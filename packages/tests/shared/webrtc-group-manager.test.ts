@@ -178,6 +178,8 @@ describe('WebRtcGroupManager', () => {
 
         expect(groupPeerLedger.ownerGroupsOfPeer('peer-a')).toEqual(['room']);
         expect(groupPeerLedger.isPeerDialAllowedByAnyGroup('peer-a')).toBe(false);
+        // A signal names a room that allows dialing its peer (D1256): with none, it has no room to name.
+        expect(groupPeerLedger.resolveSignalRoomOfPeer('peer-a')).toBeUndefined();
         expect(connection.service.activePeerIds()).toEqual(['peer-a']);
     });
 
@@ -235,6 +237,10 @@ describe('WebRtcGroupManager', () => {
         expect(rtcQBox.knownPeerIds().sort()).toEqual(['peer-a', 'peer-b', 'peer-c']);
         expect(groupPeerLedger.ownerGroupsOfPeer('peer-a')).toEqual(['group-1', 'group-2']);
         expect(groupPeerLedger.isPeerDialAllowedByAnyGroup('peer-b')).toBe(true);
+        // A signal names the first room that allows dialing its peer (D1256), in its full scope.
+        expect(groupPeerLedger.resolveSignalRoomOfPeer('peer-a')).toMatchObject({ groupId: 'group-1' });
+        expect(groupPeerLedger.resolveSignalRoomOfPeer('peer-c')).toMatchObject({ groupId: 'group-2' });
+        expect(groupPeerLedger.resolveSignalRoomOfPeer('peer-unknown')).toBeUndefined();
 
         expect(manager.state()).toEqual({
             groupIds: ['group-1', 'group-2'],

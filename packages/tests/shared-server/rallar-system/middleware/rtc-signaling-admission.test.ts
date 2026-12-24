@@ -27,6 +27,7 @@ import { ConnectionContext, JsonWebSocketServer } from '@shared/websocket/json-w
 import { deliverToOpenSocket } from '@shared-test/shared-server/deliver-to-open-socket.ts';
 import { SimulatedWebSocket } from '../../../shared/native-websocket-fixture.ts';
 import { attachTestWebSocket } from '../../../shared/websocket/attach-test-web-socket.ts';
+import { admitRoomNamingSignals, createRtcSignalingRoom } from '../communication/rtc-signaling-relay-fixture.ts';
 import { createRallarMiddlewareTestRuntime } from './rallar-middleware-test-runtime.ts';
 
 const invalidIngressCases = [
@@ -45,6 +46,8 @@ const invalidIngressCases = [
     AppTopics.clientStateSnapshot
 ] as const;
 type InvalidIngressCase = typeof invalidIngressCases[number];
+
+const ROOM = { applicationId: 'app-1', workspaceId: 'workspace-1', groupId: 'signal-room' };
 
 describe('middleware pre-admission', () => {
     it.each(invalidIngressCases)(
@@ -83,10 +86,12 @@ describe('middleware pre-admission', () => {
                     workQueue: signalingBackend.workQueue
                 }
             });
+            admitRoomNamingSignals(runtime.wsQBoxServerService);
             installRtcSignalingWsTopic({
                 service: runtime.wsQBoxServerService,
                 publication: undefined,
                 decideDelivery: deliverToOpenSocket,
+                readRoom: async () => createRtcSignalingRoom(['sender', 'receiver'], ROOM),
                 nowEpochMs: Date.now,
                 timing: undefined
             });
@@ -133,7 +138,8 @@ function signalingMessage(): ALMessage {
             offerId: 'offer-1',
             connectionGeneration: 1,
             payload: { description: { type: 'offer', sdp: 'sdp' }, candidate: null }
-        }
+        },
+        options: { groupRef: ROOM }
     });
     // A client's carrier stamps the deadline its outbound admission keeps the signal for, as every real signal names.
     return toALOutboundMessage(message, normalizeALQosPolicy(message).effective);

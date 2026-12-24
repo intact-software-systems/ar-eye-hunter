@@ -892,7 +892,8 @@ async function initialiseBrowserRtcConnection(
         maxPeerConnections: input.options.maxPeerConnections,
         faultPort: input.options.diagnosticsPorts.transportFaultPort,
         signalingDiagnostics: input.options.diagnosticsPorts.signalingDiagnostics,
-        peerAdmission: createBrowserRtcPeerAdmission(groupPeerLedger)
+        peerAdmission: createBrowserRtcPeerAdmission(groupPeerLedger),
+        resolveSignalRoom: (peerId) => groupPeerLedger.resolveSignalRoomOfPeer(peerId)
     });
     return { ...initialization, groupPeerLedger };
 }

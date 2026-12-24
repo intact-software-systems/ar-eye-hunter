@@ -16,10 +16,18 @@ import {
 const ANSWER_PAYLOAD = { description: { type: 'answer', sdp: 'sdp' }, candidate: null };
 const ICE_PAYLOAD = { description: null, candidate: { candidate: 'candidate:1 1 udp 1 10.0.0.1 9 typ host', sdpMid: '0' } };
 
+const ROOM = { applicationId: 'app', workspaceId: 'workspace', groupId: 'room' };
+
 describe('RTC signaling route authority', () => {
+    it('rejects a signal that names no room', () => {
+        const named = createSignal({});
+        const message: ALMessage = { ...named, targets: { mode: 'unicast', toPeerId: 'receiver' } };
+        expect(validateRtcSignalingMessage(message).left?.code).toBe('malformed');
+    });
+
     it('routes an offer from its authenticated origin to its bound recipient', () => {
         const message = createSignal({});
-        expect(decodeRtcSignalingRoute(message).right).toEqual({ toId: 'receiver' });
+        expect(decodeRtcSignalingRoute(message).right).toEqual({ toId: 'receiver', room: ROOM });
         expect(validateRtcSignalingMessage(message).right).toBe(message);
     });
 
@@ -85,6 +93,7 @@ function createSignal(replacement: Readonly<Record<string, unknown>>): ALMessage
             connectionGeneration: 1,
             payload: { description: { type: 'offer', sdp: 'sdp' }, candidate: null },
             ...replacement
-        }
+        },
+        options: { groupRef: ROOM }
     });
 }

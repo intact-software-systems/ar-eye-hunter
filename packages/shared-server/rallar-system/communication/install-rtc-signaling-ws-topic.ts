@@ -1,5 +1,6 @@
 import type { ALMessage } from '@shared/al-contracts/al-contract.ts';
 import { AppTopics } from '@shared/api/api-config.ts';
+import type { GroupRef, GroupSnapshot } from '@shared/api/group-types.ts';
 import type { StateScope } from '@shared/api/state-types.ts';
 import { AtMostOnceRuns } from '@shared/cache/at-most-once-runs.ts';
 import type { ResourceEntry } from '@shared/queuebox/ResourceEntry.ts';
@@ -20,6 +21,7 @@ import type { RallarServerWsRouterOptions } from '../websocket/router/rallar-ser
 import type { DecideSessionRouteDelivery } from '../websocket/session-route/session-route-delivery.ts';
 import { decodeRtcSignalingRoute } from './decode-rtc-signaling-route.ts';
 import { isInstanceLocalRtcSignal } from './is-instance-local-rtc-signal.ts';
+import { isRtcSignalBetweenRoomMembers } from './is-rtc-signal-between-room-members.ts';
 
 /** Invokes one dispatch in an isolated query scope. The same scope remains active until its timing row is recorded. */
 export interface RtcSignalingQueryTiming {
@@ -38,6 +40,11 @@ export interface InstallRtcSignalingWsTopicInput {
     readonly publication: RtcSignalingPublication | undefined;
     /** Asked once for each hand-over, with the recipient's socket here, before anything is written or published. */
     readonly decideDelivery: DecideSessionRouteDelivery;
+    /**
+     * The current snapshot of the room a signal names, read once for each hand-over before the route is asked (D1256);
+     * undefined when the store holds no such room.
+     */
+    readonly readRoom: (room: GroupRef) => Promise<GroupSnapshot | undefined>;
     readonly nowEpochMs: () => number;
     /**
      * Receives one `rtc-signaling-relay` row per hand-over of a signal, named for where that hand-over left it and
@@ -53,6 +60,7 @@ interface RelayRtcSignalingMessageInput extends InstallRtcSignalingWsTopicInput 
     readonly entry: ResourceEntry;
     readonly context: WebSocketServerMessageContext;
     readonly recipientSessionId: string;
+    readonly room: GroupRef;
     /**
      * The sockets here a signal was written to, by signal and connection generation. The lane hands a copy again when
      * its dispatch fails after that write, in an observer the lane calls after the relay, and that copy is not written
@@ -104,6 +112,7 @@ export function installRtcSignalingWsTopic(input: InstallRtcSignalingWsTopicInpu
                     entry,
                     context,
                     recipientSessionId: route.right.toId,
+                    room: route.right.room,
                     writtenSockets
                 };
                 return input.timing && input.queryTiming
@@ -148,17 +157,32 @@ async function relayRtcSignalingMessage(relay: RelayRtcSignalingMessageInput): P
 }
 
 /**
- * The session route decides before anything is written (D1254), and no read is made. A recipient whose connection is
+ * A signal names its room, and it is relayed only between current members of that room (D1256): the room is read once
+ * on this process, the sender's, before the route is asked, and a signal that fails is neither written nor published.
+ * The session route then decides before anything is written (D1254) and reads nothing. A recipient whose connection is
  * here is sent the signal at once and nothing is published. One with no connection here, or whose socket here did not
  * take the signal, has it published for the other instances, whose subscribers skip this publisher's own notices and
  * ask their own route. A signal for a connection held here is neither written nor published while this process's lease
  * is not valid; one for a recipient with no connection here is published also then.
  */
+async function readRtcSignalBetweenRoomMembers(relay: RelayRtcSignalingMessageInput): Promise<boolean> {
+    return isRtcSignalBetweenRoomMembers({
+        room: relay.room,
+        snapshot: await relay.readRoom(relay.room),
+        senderSessionId: relay.message.id.senderId,
+        recipientSessionId: relay.recipientSessionId,
+        nowEpochMs: relay.nowEpochMs()
+    });
+}
+
 async function relayRtcSignalingAttempt(attempt: RtcSignalingRelayAttempt, scope: StateScope): Promise<void> {
     const { relay } = attempt;
     const expiresAtMs = relay.entry.audit.expiryTs.epochMilliseconds;
     if (expiresAtMs <= attempt.dispatchedAtMs) {
         attempt.operation = 'expired-before-dispatch';
+        return;
+    }
+    if (!await readRtcSignalBetweenRoomMembers(relay)) {
         return;
     }
     const socket = relay.context.server.connections.get(relay.recipientSessionId);

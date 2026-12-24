@@ -89,6 +89,7 @@ function installApiV1SystemTopics(
         service: runtime.wsQBoxServerService,
         publication: input.livePublication,
         decideDelivery: runtime.sessionRoutes.decideDelivery,
+        readRoom: (room) => runtime.groupStateService.readCurrentSnapshot(room),
         queryTiming: input.rtcQueryTiming,
         nowEpochMs: input.nowEpochMs,
         timing: input.timing

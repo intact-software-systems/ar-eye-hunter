@@ -18,6 +18,7 @@ import type { ALDeliveryAdmissionVerdict } from '@shared/alm/delivery/al-deliver
 import { isPendingALOutboundWork } from '@shared/alm/outbound/al-outbound-work-entry.ts';
 import type { WsQueueBoxClientService } from '@shared/services/ws-queue-box-client-service.ts';
 import { createScriptedTransportFaultPort } from '@shared/transport-faults/transport-fault-port.ts';
+import { toQRtcSignalingAdmission } from '@shared/webrtc/qrtc-signaling-admission.ts';
 import {
     QRtcSignalingChannel,
     QRtcSignalingMsgType,
@@ -58,7 +59,10 @@ describe('WsRtcSignalingTransportUsingWsQBox', () => {
                 ignoredMessages.push(message);
             }
         });
-        const transport = new WsRtcSignalingTransportUsingWsQBox(service, 'rtc', Date.now);
+        const transport = new WsRtcSignalingTransportUsingWsQBox(service, 'rtc', {
+            creationEpochMs: Date.now,
+            resolveSignalRoom: () => ({ applicationId: 'app', workspaceId: 'workspace', groupId: 'room' })
+        });
         const socket = await openSignalingConnection(transport, observations.callbacks);
         const matching = createEnvelope('rtc', { hello: true });
         const ignored = createEnvelope('other', { ignored: true });
@@ -88,7 +92,10 @@ describe('WsRtcSignalingTransportUsingWsQBox', () => {
             }
             observations.messages.push(message);
         };
-        const transport = new WsRtcSignalingTransportUsingWsQBox(service, 'rtc', Date.now);
+        const transport = new WsRtcSignalingTransportUsingWsQBox(service, 'rtc', {
+            creationEpochMs: Date.now,
+            resolveSignalRoom: () => ({ applicationId: 'app', workspaceId: 'workspace', groupId: 'room' })
+        });
         const socket = await openSignalingConnection(transport, observations.callbacks);
         const message = createEnvelope('rtc', { hello: true });
 
@@ -101,8 +108,12 @@ describe('WsRtcSignalingTransportUsingWsQBox', () => {
     it('sends through an open socket without waking the outbox', async () => {
         const service = createSignalingQueueBox();
         let wakes = 0;
-        const transport = new WsRtcSignalingTransportUsingWsQBox(service, 'rtc', Date.now, () => {
-            wakes += 1;
+        const transport = new WsRtcSignalingTransportUsingWsQBox(service, 'rtc', {
+            creationEpochMs: Date.now,
+            resolveSignalRoom: () => ({ applicationId: 'app', workspaceId: 'workspace', groupId: 'room' }),
+            wakeOutbox: () => {
+                wakes += 1;
+            }
         });
         const events: RtcSignalingDiagnostics.Event[] = [];
         const socket = await openSignalingConnection(transport, createSignalingObservations().callbacks, {
@@ -153,7 +164,10 @@ describe('WsRtcSignalingTransportUsingWsQBox', () => {
         });
         const faults = createScriptedTransportFaultPort();
         const service = createSignalingQueueBox('session-1', faults);
-        const transport = new WsRtcSignalingTransportUsingWsQBox(service, 'rtc', Date.now);
+        const transport = new WsRtcSignalingTransportUsingWsQBox(service, 'rtc', {
+            creationEpochMs: Date.now,
+            resolveSignalRoom: () => ({ applicationId: 'app', workspaceId: 'workspace', groupId: 'room' })
+        });
         const socket = await openSignalingConnection(transport, createSignalingObservations().callbacks);
         const payloads = [createCandidateSignal('candidate-1'), createCandidateSignal('candidate-2')];
         const readWritten = () => socket.sent.map((frame) => JSON.parse(decodePersistedALMessage(frame).payload.resource));
@@ -195,7 +209,10 @@ describe('WsRtcSignalingTransportUsingWsQBox', () => {
             vi.useRealTimers();
         });
         const service = createSignalingQueueBox();
-        const transport = new WsRtcSignalingTransportUsingWsQBox(service, 'rtc', Date.now);
+        const transport = new WsRtcSignalingTransportUsingWsQBox(service, 'rtc', {
+            creationEpochMs: Date.now,
+            resolveSignalRoom: () => ({ applicationId: 'app', workspaceId: 'workspace', groupId: 'room' })
+        });
         const socket = await openSignalingConnection(transport, createSignalingObservations().callbacks);
         socket.disconnect(1006, 'network-lost');
 
@@ -211,7 +228,10 @@ describe('WsRtcSignalingTransportUsingWsQBox', () => {
 
     it('preserves the original submission error without exposing it to diagnostics', async () => {
         const service = createSignalingQueueBox();
-        const transport = new WsRtcSignalingTransportUsingWsQBox(service, 'rtc', Date.now);
+        const transport = new WsRtcSignalingTransportUsingWsQBox(service, 'rtc', {
+            creationEpochMs: Date.now,
+            resolveSignalRoom: () => ({ applicationId: 'app', workspaceId: 'workspace', groupId: 'room' })
+        });
         const events: RtcSignalingDiagnostics.Event[] = [];
         await openSignalingConnection(transport, createSignalingObservations().callbacks, {
             signalingDiagnostics: {
@@ -248,8 +268,12 @@ describe('WsRtcSignalingTransportUsingWsQBox', () => {
             };
         });
         let wakes = 0;
-        const transport = new WsRtcSignalingTransportUsingWsQBox(service, 'rtc', Date.now, () => {
-            wakes += 1;
+        const transport = new WsRtcSignalingTransportUsingWsQBox(service, 'rtc', {
+            creationEpochMs: Date.now,
+            resolveSignalRoom: () => ({ applicationId: 'app', workspaceId: 'workspace', groupId: 'room' }),
+            wakeOutbox: () => {
+                wakes += 1;
+            }
         });
 
         await transport.send(createSignalingPayload());
@@ -292,8 +316,12 @@ describe('WsRtcSignalingTransportUsingWsQBox', () => {
             };
         });
         let wakes = 0;
-        const transport = new WsRtcSignalingTransportUsingWsQBox(service, 'rtc', Date.now, () => {
-            wakes += 1;
+        const transport = new WsRtcSignalingTransportUsingWsQBox(service, 'rtc', {
+            creationEpochMs: Date.now,
+            resolveSignalRoom: () => ({ applicationId: 'app', workspaceId: 'workspace', groupId: 'room' }),
+            wakeOutbox: () => {
+                wakes += 1;
+            }
         });
 
         await transport.send(createSignalingPayload());
@@ -317,8 +345,12 @@ describe('WsRtcSignalingTransportUsingWsQBox', () => {
             };
         });
         let wakes = 0;
-        const transport = new WsRtcSignalingTransportUsingWsQBox(service, 'rtc', Date.now, () => {
-            wakes += 1;
+        const transport = new WsRtcSignalingTransportUsingWsQBox(service, 'rtc', {
+            creationEpochMs: Date.now,
+            resolveSignalRoom: () => ({ applicationId: 'app', workspaceId: 'workspace', groupId: 'room' }),
+            wakeOutbox: () => {
+                wakes += 1;
+            }
         });
 
         await expect(transport.send(createSignalingPayload())).rejects.toThrow('newer-signal-won');
@@ -327,11 +359,61 @@ describe('WsRtcSignalingTransportUsingWsQBox', () => {
         expect(wakes).toBe(0);
     });
 
+    it('names on each signal the room it shares with the peer', async () => {
+        const service = createSignalingQueueBox();
+        const sent: ALMessage[] = [];
+        vi.spyOn(service, 'enqueueOutboxIfAbsent').mockImplementation(async (message) => {
+            sent.push(message);
+            return {
+                verdict: { kind: 'admitted', durable: false, queuedAttempts: 1 },
+                message,
+                entries: [],
+                reason: 'admission-under-test',
+                trackedReceiptAlgo: 'none'
+            };
+        });
+        const asked: string[] = [];
+        const transport = new WsRtcSignalingTransportUsingWsQBox(service, 'rtc', {
+            creationEpochMs: Date.now,
+            resolveSignalRoom: (peerId) => {
+                asked.push(peerId);
+                return { applicationId: 'app', workspaceId: 'workspace', groupId: 'shared-room' };
+            }
+        });
+
+        await transport.send(createSignalingPayload());
+
+        expect(asked).toEqual(['peer-2']);
+        expect(sent.map((message) => message.targets)).toEqual([{
+            mode: 'unicast',
+            toPeerId: 'peer-2',
+            groupRef: { applicationId: 'app', workspaceId: 'workspace', groupId: 'shared-room' }
+        }]);
+    });
+
+    it('sends no signal for a peer it shares no room with, as a signal that was never admitted', async () => {
+        const service = createSignalingQueueBox();
+        const transport = new WsRtcSignalingTransportUsingWsQBox(service, 'rtc', {
+            creationEpochMs: Date.now,
+            resolveSignalRoom: () => undefined
+        });
+
+        const failure = await transport.send(createSignalingPayload()).catch((caught: Error) => caught);
+
+        expect(failure).toBeInstanceOf(Error);
+        expect(toQRtcSignalingAdmission(failure as Error)).toEqual({ outcome: 'never-admitted' });
+        expect(await service.outbox.getAllKeys()).toEqual([]);
+    });
+
     it('queues signaling while disconnected as volatile work without waking the outbox, and refuses a closed service', async () => {
         const service = createSignalingQueueBox();
         let wakes = 0;
-        const transport = new WsRtcSignalingTransportUsingWsQBox(service, 'rtc', Date.now, () => {
-            wakes += 1;
+        const transport = new WsRtcSignalingTransportUsingWsQBox(service, 'rtc', {
+            creationEpochMs: Date.now,
+            resolveSignalRoom: () => ({ applicationId: 'app', workspaceId: 'workspace', groupId: 'room' }),
+            wakeOutbox: () => {
+                wakes += 1;
+            }
         });
         const payload = createSignalingPayload();
 

@@ -3,12 +3,18 @@ import type { LiveWsNotice, LiveWsNoticeTransport } from '@shared-server/rallar-
 import type { DecideSessionRouteDelivery } from '@shared-server/rallar-system/websocket/session-route/session-route-delivery.ts';
 import { newALEventRoute, newALUnicastMessage, type ALMessage } from '@shared/al-contracts/al-contract.ts';
 import { AppTopics } from '@shared/api/api-config.ts';
+import type { GroupRef, GroupSnapshot } from '@shared/api/group-types.ts';
 import { ConnectionContext } from '@shared/websocket/json-web-socket-server.ts';
 
 import { deliverToOpenSocket } from '@shared-test/shared-server/deliver-to-open-socket.ts';
 import { SimulatedWebSocket } from '../../../shared/native-websocket-fixture.ts';
-import type { ServerIngressFixture } from '../../../shared/services/ws-queue-box-server-ingress-fixture.ts';
+import {
+    createServerIngressFixture,
+    type ServerIngressFixture,
+    type ServerIngressFixtureOptions
+} from '../../../shared/services/ws-queue-box-server-ingress-fixture.ts';
 import { attachTestWebSocket } from '../../../shared/websocket/attach-test-web-socket.ts';
+import { createGroupSnapshot } from '../websocket/ws-topic-room-authorizer-fixture.ts';
 
 export const RTC_SIGNALING_NOTICE_CHANNEL = 'ws-channel';
 
@@ -63,6 +69,39 @@ export async function installLiveWsNoticeBusSubscriber(
     });
 }
 
+/** The room every fixture signal names, in the scope the ingress fixture authenticates its connections in. */
+export const RTC_SIGNALING_ROOM: GroupRef = { applicationId: 'app', workspaceId: 'workspace', groupId: 'signal-room' };
+
+/** The fixture room with one active member, live in its presence, for each session. */
+export function createRtcSignalingRoom(
+    sessionIds: readonly [string, ...string[]] = ['sender', 'receiver'],
+    room: GroupRef = RTC_SIGNALING_ROOM
+): GroupSnapshot {
+    return createGroupSnapshot({ ...room, sessionIds, snapshotVersion: 2 });
+}
+
+/** The relay's room read for a test about the route alone: every session the relay tests address is a member. */
+export function readRtcSignalingRoom(): Promise<GroupSnapshot> {
+    return Promise.resolve(createRtcSignalingRoom(['sender', 'receiver', 'remote', 'session-1', 'session-not-here']));
+}
+
+/**
+ * Admits a signal, which names its room, as the API's router does for the topic the relay owns: the service refuses
+ * every message that names a room while no authority is installed.
+ */
+export function admitRoomNamingSignals(service: ServerIngressFixture['service']): void {
+    service.authorizeInboundMessagesWith({ sendNacks: false, authorize: async () => ({ authorized: true }) });
+}
+
+export async function createRtcSignalingServer(
+    peerId: string,
+    options: ServerIngressFixtureOptions = {}
+): Promise<ServerIngressFixture> {
+    const fixture = await createServerIngressFixture(undefined, peerId, options);
+    admitRoomNamingSignals(fixture.service);
+    return fixture;
+}
+
 export async function connectRtcSignalingReceiver(fixture: ServerIngressFixture): Promise<SimulatedWebSocket> {
     const receiver = new SimulatedWebSocket('ws://receiver');
     await receiver.open();
@@ -72,7 +111,7 @@ export async function connectRtcSignalingReceiver(fixture: ServerIngressFixture)
 
 export function createRtcSignalingMessage(
     offerId: string,
-    { sdp = 'sdp', toId = 'receiver', traceId = `trace-${offerId}` } = {}
+    { sdp = 'sdp', toId = 'receiver', traceId = `trace-${offerId}`, room = RTC_SIGNALING_ROOM } = {}
 ): ALMessage {
     return newALUnicastMessage(
         {
@@ -93,7 +132,7 @@ export function createRtcSignalingMessage(
                 connectionGeneration: 1,
                 payload: { description: { type: 'offer', sdp }, candidate: null }
             },
-            options: { traceId, ttlMs: 30000 }
+            options: { traceId, ttlMs: 30000, groupRef: room }
         }
     );
 }

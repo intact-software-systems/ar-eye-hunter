@@ -222,7 +222,7 @@ export class WebRtcGroupPeerLedger {
     private computePeerOwnership(): WebRtcPeerOwnership {
         const owners = new Map<PeerId, GroupId[]>();
         const groupKeysByPeerId = new Map<PeerId, string[]>();
-        const dialAllowedPeerIds = new Set<PeerId>();
+        const dialRoomByPeerId = new Map<PeerId, GroupRef>();
         const selections: SelectGroupDialPeerIdsInput[] = [];
         const maxConcurrentEdgeSetupsByGroupKey = new Map<string, number>();
 
@@ -238,15 +238,16 @@ export class WebRtcGroupPeerLedger {
             for (const peerId of selectGroupDialPeerIds(selection)) {
                 owners.set(peerId, [...(owners.get(peerId) ?? []), group.groupRef.groupId]);
                 groupKeysByPeerId.set(peerId, [...(groupKeysByPeerId.get(peerId) ?? []), group.groupKey]);
-                if (groupPresentPeerIds.has(peerId)) {
-                    dialAllowedPeerIds.add(peerId);
+                if (groupPresentPeerIds.has(peerId) && !dialRoomByPeerId.has(peerId)) {
+                    dialRoomByPeerId.set(peerId, group.groupRef);
                 }
             }
         }
 
         return {
             groupsByPeerId: owners,
-            dialAllowedPeerIds,
+            dialAllowedPeerIds: new Set(dialRoomByPeerId.keys()),
+            dialRoomByPeerId,
             earlyDialPeerIds: selectEarlyOnlyDialPeerIds(selections),
             groupKeysByPeerId,
             maxConcurrentEdgeSetupsByGroupKey
@@ -272,6 +273,11 @@ export class WebRtcGroupPeerLedger {
 
     isPeerDialAllowedByAnyGroup(peerId: PeerId): boolean {
         return this.readPeerOwnership().dialAllowedPeerIds.has(peerId);
+    }
+
+    /** The room a signal to the peer names (D1256): one that allows dialing it. None when no room does. */
+    resolveSignalRoomOfPeer(peerId: PeerId): GroupRef | undefined {
+        return this.readPeerOwnership().dialRoomByPeerId.get(peerId);
     }
 
     invalidatePeerOwners(): void {

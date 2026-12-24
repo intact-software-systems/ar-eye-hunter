@@ -15,13 +15,14 @@ import { toSafeApiTimingRecord } from '../../../../../apps/rallar-black-box/scri
 
 import { deliverToOpenSocket } from '@shared-test/shared-server/deliver-to-open-socket.ts';
 import { SimulatedWebSocket } from '../../../shared/native-websocket-fixture.ts';
-import { createServerIngressFixture } from '../../../shared/services/ws-queue-box-server-ingress-fixture.ts';
 import { attachTestWebSocket } from '../../../shared/websocket/attach-test-web-socket.ts';
 import {
     connectRtcSignalingReceiver,
     createLiveWsNoticeBus,
     createRtcSignalingMessage,
+    createRtcSignalingServer,
     installLiveWsNoticeBusSubscriber,
+    readRtcSignalingRoom,
     RTC_SIGNALING_NOTICE_CHANNEL
 } from './rtc-signaling-relay-fixture.ts';
 
@@ -37,8 +38,8 @@ const WORKER_TURN_MS = 5_000;
 describe('the RTC signaling relay whose publication fails', () => {
     it('writes a socket here that is not the session\'s connection nothing while its notice fails to publish, and publishes when the transport returns', async () => {
         const bus = createLiveWsNoticeBus();
-        const serverA = await createServerIngressFixture(undefined, 'sender');
-        const serverB = await createServerIngressFixture(undefined, 'peer-b');
+        const serverA = await createRtcSignalingServer('sender');
+        const serverB = await createRtcSignalingServer('peer-b');
         const staleReceiver = await connectRtcSignalingReceiver(serverA);
         const liveReceiver = await connectRtcSignalingReceiver(serverB);
         await installLiveWsNoticeBusSubscriber(serverA, bus, 'publisher-a', () => 'not-here');
@@ -61,6 +62,7 @@ describe('the RTC signaling relay whose publication fails', () => {
                 publisherId: 'publisher-a'
             },
             decideDelivery: () => 'not-here',
+            readRoom: readRtcSignalingRoom,
             nowEpochMs: Date.now,
             timing: undefined
         });
@@ -74,7 +76,7 @@ describe('the RTC signaling relay whose publication fails', () => {
     });
 
     it('writes the copy handed again to the socket its session opened here since the notice failed to publish', async () => {
-        const fixture = await createServerIngressFixture(undefined, 'sender');
+        const fixture = await createRtcSignalingServer('sender');
         const opened = new SimulatedWebSocket('ws://receiver');
         await opened.open();
         const timing: RallarTimingEvent[] = [];
@@ -95,6 +97,7 @@ describe('the RTC signaling relay whose publication fails', () => {
                 publisherId: 'publisher-a'
             },
             decideDelivery: deliverToOpenSocket,
+            readRoom: readRtcSignalingRoom,
             nowEpochMs: Date.now,
             timing: (event) => timing.push(event)
         });
@@ -114,7 +117,7 @@ describe('the RTC signaling relay whose publication fails', () => {
     });
 
     it('hands a signal for a session with no connection anywhere again while every notice fails, and writes nothing', async () => {
-        const fixture = await createServerIngressFixture(undefined, 'sender');
+        const fixture = await createRtcSignalingServer('sender');
         const stale = await connectRtcSignalingReceiver(fixture);
         let publications = 0;
         installRtcSignalingWsTopic({
@@ -131,6 +134,7 @@ describe('the RTC signaling relay whose publication fails', () => {
                 publisherId: 'publisher-a'
             },
             decideDelivery: () => 'not-here',
+            readRoom: readRtcSignalingRoom,
             nowEpochMs: Date.now,
             timing: undefined
         });
@@ -157,7 +161,7 @@ describe('the RTC signaling relay behind a notice that is not yet published', ()
         onTestFinished(() => {
             vi.useRealTimers();
         });
-        const fixture = await createServerIngressFixture(undefined, 'sender', {
+        const fixture = await createRtcSignalingServer('sender', {
             inboundVolatileStores: createVolatileALInboundRuntimeStores({ namespace: 'rtc-serial-wait' }, undefined)
         });
         const receiver = await connectRtcSignalingReceiver(fixture);
@@ -178,6 +182,7 @@ describe('the RTC signaling relay behind a notice that is not yet published', ()
                 channel: RTC_SIGNALING_NOTICE_CHANNEL,
                 publisherId: 'publisher-a'
             },
+            readRoom: readRtcSignalingRoom,
             decideDelivery: deliverToOpenSocket,
             nowEpochMs: Date.now,
             timing: undefined
@@ -210,12 +215,13 @@ describe('the RTC signaling relay behind a notice that is not yet published', ()
 
 describe('the RTC signaling relay handed a copy again after its relay succeeded', () => {
     it('writes a signal once when an observer after the relay fails once', async () => {
-        const fixture = await createServerIngressFixture(undefined, 'sender');
+        const fixture = await createRtcSignalingServer('sender');
         const receiver = await connectRtcSignalingReceiver(fixture);
         installRtcSignalingWsTopic({
             service: fixture.service,
             publication: { transport: createLiveWsNoticeBus(), channel: RTC_SIGNALING_NOTICE_CHANNEL, publisherId: 'publisher-a' },
             decideDelivery: deliverToOpenSocket,
+            readRoom: readRtcSignalingRoom,
             nowEpochMs: Date.now,
             timing: undefined
         });
@@ -238,13 +244,14 @@ describe('the RTC signaling relay handed a copy again after its relay succeeded'
     });
 
     it('records the copy handed again as with the one socket here that took it, and still writes that socket a second signal', async () => {
-        const fixture = await createServerIngressFixture(undefined, 'sender');
+        const fixture = await createRtcSignalingServer('sender');
         const receiver = await connectRtcSignalingReceiver(fixture);
         const timing: RallarTimingEvent[] = [];
         installRtcSignalingWsTopic({
             service: fixture.service,
             publication: { transport: createLiveWsNoticeBus(), channel: RTC_SIGNALING_NOTICE_CHANNEL, publisherId: 'publisher-a' },
             decideDelivery: deliverToOpenSocket,
+            readRoom: readRtcSignalingRoom,
             nowEpochMs: Date.now,
             timing: (event) => timing.push(event)
         });
