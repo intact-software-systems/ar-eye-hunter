@@ -37,20 +37,25 @@
 
 - Date: 2026-12-24
 - Status: In force
-- Question: none was put for the go-ahead itself; the maintainer said it to one agent session. Asked afterwards: "Does
+- Question: none was put for the go-ahead itself; the maintainer said it to one agent session. Asked afterwards, first: "Does
   your go-ahead include merging without an approving review, which uses administrator rights?" `main` requires one
   approving review, and GitHub does not let an author approve their own pull request.
-- Options, for the question asked afterwards: "A (recommended): yes. I merge #1339, #1352 and #1353 one at a time,
+  Second: "Who should hold the go-ahead to merge green, settled pull requests?"
+- Options, for the first: "A (recommended): yes. I merge #1339, #1352 and #1353 one at a time,
   rechecking each against the latest `main`, and #1355 once its question is settled." "B: no. You approve or merge each
   one yourself." "C: ask each time." An earlier message gave the costs. A: "Every report says when administrator rights
   were used. The cost is that nobody has to look at a change before it reaches `main`". B: "With one account, you'd have
   to merge each one yourself or have a second account approve it". C: "One request per merge, which is close to today's
-  rule".
+  rule". For the second: "A. Only a session you give it to yourself (recommended, as drafted). You'd repeat it for each
+  new session that should merge, including a new coordinating session like this one. B. A session you give it to, and any
+  session that one passes it on to. Less repeating, but a message between sessions would be enough to merge to `main`,
+  and you might not know which sessions can. C. Every agent working in this repo. Nothing to repeat, but any session
+  could merge its own work without a review or a request."
 - Decision: "Note, when a branch is green and all is settled you can merge it to main". A session to which the
   maintainer has given this go-ahead may merge a pull request into `main` through GitHub without a permission request
   for that merge. To the question on administrator rights: "yes, included, report when administrator rights were used"
-  (option A). The statement does not define its terms. `AGENTS.md` does, and its conditions are the wording of the
-  sessions that wrote it, not the maintainer's words: what green and settled mean, who holds the go-ahead, the pinned
+  (option A). To the question on who holds the go-ahead: "only sessions I give it to myself" (option A). The statement does not define its terms. `AGENTS.md` does, and its conditions are the wording of the
+  sessions that wrote it, not the maintainer's words: what green and settled mean, the pinned
   head, the rest of the report and the pull requests it leaves out. Direct commits, direct
   pushes, force pushes and history rewrites keep their per-operation approval.
 - Reason not recorded.
