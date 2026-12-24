@@ -6,12 +6,9 @@ import type { JsonWebSocketClient } from '@shared/websocket/json-web-socket-clie
 
 import {
     computeLinksAfterRemoval,
-    computeLinksAfterReturn,
     computeReportDueAtMs,
     computeWatchedLinks,
-    getDeadLinks,
-    LANE_OPENING_LIMIT_MS,
-    toReportKey,
+    toLinkKey,
     type WatchedLink
 } from './compute-dead-link-watch.ts';
 import { getLayoutLinks, type LayoutLinkSources } from './get-layout-links.ts';
@@ -48,18 +45,13 @@ const SERVER_ANSWER_LIMIT_MS = 2_000;
  * Reports the neighbours of this page's layouts whose lane is dead. It compares the layout with the lanes that are
  * open now, at every change and when a time is due, so no way in which a connection can go away escapes it.
  *
- * It reports only while the page is connected to the server. While it is not, its neighbours may close their lanes to it
- * for a good reason, so on its return such a lane counts as just named, unless another lane shows that the room kept the
- * page. A link that was dead before the loss keeps its time. The connection can look open while the page's own network
- * is gone, so the server must answer before a report is sent; when it did not, every link starts anew.
+ * It watches only while the page is connected to the server. While it is not, its neighbours close their lanes to it
+ * for a good reason, so on its return every link that is not open counts as just named. The connection can look open
+ * while the page's own network is gone, so the server must answer before a report is sent.
  */
 export class RtcDeadLinkReporter {
     readonly #input: RtcDeadLinkReporter.Input;
-    #connected = false;
-    #questionCount = 0;
-    /** The links that were dead at the last loss of the server connection; undefined when every link starts anew. */
-    #deadBeforeLoss: ReadonlyMap<string, WatchedLink> | undefined;
-    #returnedAtMs = 0;
+    #watching = false;
     #watchedLinks: ReadonlyMap<string, WatchedLink> = new Map();
     /** When the last report of each link was sent. */
     readonly #reportSentAtMs = new Map<string, number>();
@@ -72,8 +64,8 @@ export class RtcDeadLinkReporter {
     start(): void {
         const { connections, socket } = this.#input;
         socket.onWebsocketCallbacksDo(CALLBACK_ID, {
-            onOpen: () => this.#resumeReports(),
-            onClose: () => this.#suspendReports()
+            onOpen: () => this.#startWatching(),
+            onClose: () => this.#stopWatching()
         });
         connections.onRtcPeerLifecycleDo(CALLBACK_ID, {
             onCreated: (peer) => this.#observeLane(peer),
@@ -85,74 +77,50 @@ export class RtcDeadLinkReporter {
                 );
             }
         });
-        this.#resumeReports();
+        this.#startWatching();
     }
 
     stop(): void {
         const { connections, socket } = this.#input;
-        this.#suspendReports();
+        this.#stopWatching();
         socket.removeWebsocketCallbackById(CALLBACK_ID);
         connections.removeRtcPeerLifecycleById(CALLBACK_ID);
     }
 
     /** Compares the layouts with the open lanes, and reports the links that are due. */
     observeLinks(): void {
-        const nowMs = this.#input.nowMonotonicMs();
-        this.#watchedLinks = computeWatchedLinks({
-            watchedLinks: this.#watchedLinks,
-            deadBeforeLoss: this.#getLinksDeadBeforeLoss(nowMs),
-            layoutLinks: getLayoutLinks(this.#input),
-            nowMs
-        });
-        if (!this.#connected) {
+        if (!this.#watching) {
             return;
         }
+        const nowMs = this.#input.nowMonotonicMs();
+        this.#watchedLinks = computeWatchedLinks(this.#watchedLinks, getLayoutLinks(this.#input), nowMs);
         if (this.#dueLinks(nowMs).length > 0) {
             void this.#reportDueLinks();
         }
         this.#scheduleWake(nowMs);
     }
 
-    /** The room may drop the page at a loss and name its links again a moment after the return, not much later. */
-    #getLinksDeadBeforeLoss(nowMs: number): ReadonlyMap<string, WatchedLink> {
-        return this.#deadBeforeLoss !== undefined && this.#connected &&
-                nowMs < this.#returnedAtMs + LANE_OPENING_LIMIT_MS
-            ? this.#deadBeforeLoss
-            : new Map();
-    }
-
-    #resumeReports(): void {
-        const nowMs = this.#input.nowMonotonicMs();
-        this.#connected = true;
-        this.#returnedAtMs = nowMs;
-        this.#watchedLinks = this.#deadBeforeLoss === undefined
-            ? new Map()
-            : computeLinksAfterReturn(this.#watchedLinks, this.#deadBeforeLoss, nowMs);
+    #startWatching(): void {
+        this.#watching = true;
+        this.#watchedLinks = new Map();
         this.observeLinks();
     }
 
-    #suspendReports(): void {
-        if (this.#connected) {
-            // A server that has not answered may be out of reach since before the lanes closed.
-            this.#deadBeforeLoss = this.#questionCount > 0 ? undefined : getDeadLinks(this.#watchedLinks);
-        }
-        this.#connected = false;
+    #stopWatching(): void {
+        this.#watching = false;
         this.#cancelWake?.();
         this.#cancelWake = undefined;
     }
 
     async #reportDueLinks(): Promise<void> {
         const askedAtMs = this.#input.nowMonotonicMs();
-        this.#questionCount += 1;
         await this.#input.awaitServerAnswer();
-        this.#questionCount -= 1;
-        if (!this.#connected) {
+        if (!this.#watching) {
             return;
         }
         const nowMs = this.#input.nowMonotonicMs();
         if (nowMs > askedAtMs + SERVER_ANSWER_LIMIT_MS) {
-            this.#deadBeforeLoss = undefined;
-            this.#resumeReports();
+            this.#startWatching();
             return;
         }
         for (const link of this.#dueLinks(nowMs)) {
@@ -169,7 +137,7 @@ export class RtcDeadLinkReporter {
     }
 
     #readDueAtMs(link: WatchedLink): number | null {
-        return computeReportDueAtMs(link, this.#watchedLinks, this.#reportSentAtMs.get(toReportKey(link)));
+        return computeReportDueAtMs(link, this.#reportSentAtMs.get(toLinkKey(link)));
     }
 
     #observeLane(peer: WebRtcConnectionService.Peer): void {
@@ -182,7 +150,7 @@ export class RtcDeadLinkReporter {
     #sendReport(link: WatchedLink, nowMs: number): void {
         const reportId = this.#input.newReportId();
         if (this.#input.sendReport({ groupRef: link.groupRef, reportedSessionId: link.peerId, reportId }) === 'sent') {
-            this.#reportSentAtMs.set(toReportKey(link), nowMs);
+            this.#reportSentAtMs.set(toLinkKey(link), nowMs);
         }
     }
 

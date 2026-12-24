@@ -388,7 +388,7 @@ describe('a page that loses its own server connection', () => {
         expect(page.reports()).toEqual([]);
     });
 
-    it('reports a link that was dead before, whose time went on meanwhile, once it had the closed-lane limit to open', async () => {
+    it('reports a link that is still dead the opening limit after its return', async () => {
         const page = await startWithOpenLane();
 
         await page.closeByNeighbour(NEIGHBOUR);
@@ -396,68 +396,6 @@ describe('a page that loses its own server connection', () => {
         page.dropServerConnection();
         await page.advance(3_000);
         await page.connect();
-        await page.advance(LANE_CLOSED_LIMIT_MS - 1);
-        expect(page.reports()).toEqual([]);
-        await page.advance(1);
-
-        expect(page.reportedPeerIds()).toEqual([NEIGHBOUR]);
-    });
-
-    it('keeps the rest of the opening limit of a lane that has not opened yet', async () => {
-        const page = await DeadLinkReporterFixture.start([NEIGHBOUR]);
-
-        await page.advance(4_000);
-        page.dropServerConnection();
-        await page.advance(1_000);
-        await page.connect();
-        await page.advance(LANE_OPENING_LIMIT_MS - 5_001);
-        expect(page.reports()).toEqual([]);
-        await page.advance(1);
-
-        expect(page.reportedPeerIds()).toEqual([NEIGHBOUR]);
-    });
-
-    it('reports a link that never opens although the connection is lost every 9 s and the room drops the page', async () => {
-        const page = await DeadLinkReporterFixture.start([NEIGHBOUR]);
-
-        await page.advance(9_000);
-        page.dropServerConnection();
-        await page.advance(1_000);
-        await page.connect();
-        await page.acceptRoom([NEIGHBOUR, OTHER]);
-        await page.advance(1_000);
-        await page.startNewStay(SELF, [SELF, NEIGHBOUR, OTHER]);
-        await page.advance(LANE_CLOSED_LIMIT_MS - 1);
-        expect(page.reports()).toEqual([]);
-        await page.advance(1);
-
-        expect(page.reportedPeerIds()).toEqual([NEIGHBOUR]);
-    });
-
-    it('gives a neighbour that is named again long after the return its full time', async () => {
-        const page = await DeadLinkReporterFixture.start([NEIGHBOUR]);
-        await page.advance(9_000);
-        page.dropServerConnection();
-        await page.connect();
-        await page.adoptLayout([OTHER]);
-        await page.openLane(OTHER);
-        await page.advance(LANE_OPENING_LIMIT_MS);
-
-        await page.adoptLayout([OTHER, NEIGHBOUR]);
-        await page.advance(LANE_OPENING_LIMIT_MS - 1);
-        expect(page.reports()).toEqual([]);
-        await page.advance(1);
-
-        expect(page.reportedPeerIds()).toEqual([NEIGHBOUR]);
-    });
-
-    it('gives a neighbour that came back meanwhile its full time', async () => {
-        const page = await startWithOpenLane();
-        await page.closeLane(NEIGHBOUR);
-        page.dropServerConnection();
-        await page.connect();
-
-        await page.startNewStay(NEIGHBOUR);
         await page.advance(LANE_OPENING_LIMIT_MS - 1);
         expect(page.reports()).toEqual([]);
         await page.advance(1);
@@ -492,7 +430,7 @@ describe('a page that loses its own server connection', () => {
         await page.connect();
         await page.advance(200);
         await page.startNewStay(SELF);
-        await page.advance(LANE_CLOSED_LIMIT_MS - 201);
+        await page.advance(LANE_OPENING_LIMIT_MS - 1);
         expect(page.reports()).toHaveLength(1);
         await page.advance(1);
 
@@ -513,91 +451,6 @@ describe('a page that loses its own server connection', () => {
         await page.advance(1);
 
         expect(page.reports()).toHaveLength(2);
-    });
-});
-
-describe('a lane that closed while the page had no server connection', () => {
-    async function startWithTwoOpenLanes(): Promise<DeadLinkReporterFixture> {
-        const page = await DeadLinkReporterFixture.start([NEIGHBOUR, OTHER]);
-        await page.openLane(NEIGHBOUR);
-        await page.openLane(OTHER);
-        return page;
-    }
-
-    it('is reported after the closed-lane limit when another lane stayed open, so the room kept the page', async () => {
-        const page = await startWithTwoOpenLanes();
-
-        page.dropServerConnection();
-        await page.closeByNeighbour(NEIGHBOUR);
-        await page.advance(3_000);
-        await page.connect();
-        await page.advance(LANE_CLOSED_LIMIT_MS - 1);
-        expect(page.reports()).toEqual([]);
-        await page.advance(1);
-
-        expect(page.reportedPeerIds()).toEqual([NEIGHBOUR]);
-    });
-
-    it('has the opening limit when the other lanes close one after another after the return', async () => {
-        const page = await startWithTwoOpenLanes();
-
-        page.dropServerConnection();
-        await page.closeByNeighbour(NEIGHBOUR);
-        await page.connect();
-        await page.advance(1_000);
-        await page.closeByNeighbour(OTHER);
-        await page.advance(500);
-        await page.openLane(OTHER);
-        await page.advance(LANE_OPENING_LIMIT_MS - 1_501);
-        expect(page.reports()).toEqual([]);
-        await page.advance(1);
-
-        expect(page.reportedPeerIds()).toEqual([NEIGHBOUR]);
-    });
-
-    it('has the opening limit when only a lane of another room stayed open', async () => {
-        const page = await startWithOpenLane();
-        await page.joinRoom('second-room', [OTHER]);
-        await page.openLane(OTHER);
-
-        page.dropServerConnection();
-        await page.closeByNeighbour(NEIGHBOUR);
-        await page.connect();
-        await page.advance(LANE_OPENING_LIMIT_MS - 1);
-        expect(page.reports()).toEqual([]);
-        await page.advance(1);
-
-        expect(page.reportedPeerIds()).toEqual([NEIGHBOUR]);
-    });
-
-    it('has the opening limit when the room dropped the page, although another neighbour never heard of it', async () => {
-        const page = await startWithTwoOpenLanes();
-
-        page.dropServerConnection();
-        await page.closeByNeighbour(NEIGHBOUR);
-        await page.connect();
-        await page.acceptRoom([NEIGHBOUR, OTHER]);
-        await page.startNewStay(SELF, [SELF, NEIGHBOUR, OTHER]);
-        await page.openLane(OTHER);
-        await page.advance(LANE_OPENING_LIMIT_MS - 1);
-        expect(page.reports()).toEqual([]);
-        await page.advance(1);
-
-        expect(page.reportedPeerIds()).toEqual([NEIGHBOUR]);
-    });
-
-    it('has the time of a replaced connection when this page removed it itself', async () => {
-        const page = await startWithTwoOpenLanes();
-
-        page.dropServerConnection();
-        page.connections.removePeerIfPresent(NEIGHBOUR);
-        await page.advance(3_000);
-        await page.connect();
-        await page.advance(REPLACED_LANE_LIMIT_MS - 1);
-        expect(page.reports()).toEqual([]);
-        await page.advance(1);
-
-        expect(page.reportedPeerIds()).toEqual([NEIGHBOUR]);
     });
 });
 
