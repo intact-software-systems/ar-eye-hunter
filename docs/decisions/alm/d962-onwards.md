@@ -9872,7 +9872,7 @@ Record, the question as it was put and the answer, word for word:
 ### D1181
 
 - Date: 2026-12-22
-- Status: In force
+- Status: In force; amended by D1313
 - Other entries: names what counts as lost in the hosted rung whose carriers, payload and fault 1 rule D1144 settles;
   D1144 stands.
 - Question: put to the maintainer by the coordinating session and relayed by it, word for word: "In the later hosted
@@ -9897,6 +9897,105 @@ Record, the question as it was put and the answer, word for word:
   refused the frame, and were not traced to that agent; 2 are the unexplained loss. The table is in section 11.8 of
   `plans/active/alm-hosted-chain-preparation.md`. No hosted run was made.
 - Source: #1233.
+
+### D1307
+
+- Date: 2026-12-24
+- Status: In force. Not the maintainer's own answer: decided by the orchestrating session under delegation, and open to
+  being overturned by the maintainer.
+- Other entries: amends D180 (two clauses of its last sentence no longer hold while a recipe runs: that the block is read
+  "by the `stats` command alone", and that "the control client's periodic stats carry none"; the rest stands), D186 (the
+  congestion counters; stands)
+- Question: How does a distributed run record what its pages hold and how they reach each other, over its whole length?
+  Until now only a `stats` command read the page, so a run without such a command recorded nothing of it, and one that
+  stopped early lost it.
+- Decision: while a recipe runs, the control client's periodic stats carry the page readings of the `stats` command.
+  Outside a running recipe the event is as before and reads no page.
+- A third reading joins the two: `stats.rallar.rtcPaths`, for each RTC peer its connection state, the candidate types
+  of both ends and the bytes of the selected candidate pair. It holds no address, port or server name.
+- In the periodic stats each reading stands alone. One that fails or gives no answer within 1.5 s is left out, the others
+  are sent, and a `rallar.bb.stats_reading_failed` diagnostic says it once. The next interval reads the page again; a
+  reading with three answers outstanding is not asked a fourth time.
+- After its recipe ended, or once another began, a reading is left out and the plain stats is still sent. After the
+  connection or the assignment ended, nothing is sent for it. A recipe that outlives its assignment is still read, and
+  its page is reported under the new one.
+- A recording changes no run's result. RTC paths that fail, are not whole or take longer than 1.5 s do not fail the
+  `stats` command: the block is left out, with the same diagnostic. The ledger and the congestion counters fail it as
+  before, because recipes assert on them.
+- The publication workload's record reports the readings under `recordings`: connect time, pairs, relayed bytes and the
+  highest counters. None of it changes the verdict or the exit code; what is absent is `not recorded`.
+- A pair counts by the last path known of it, `direct` or `relayed`, and by whether it was relayed at some time. `failed`
+  is a pair a page read as failed, and none ever as connected or with bytes on it; `not-finished` was only read as new, connecting or closed.
+  The pairs that could not connect directly are the relayed and the failed. A peer whose session no agent named is
+  counted apart. The last path goes by the pages' own clocks, and a relay that one end sees only as a peer-reflexive
+  address reads as direct there; `relayedAtSomeTime` then still shows what the other end read.
+- Relayed bytes are a lower bound: the highest count read of each session, peer and candidate pair, added up.
+- `events.jsonl` is the only complete source of the readings: `control-run.json` keeps the last 500 stats.
+- Size of the event, in bytes of its JSON. Before: 1,097 to 2,402 in ten hosted runs. After, while a recipe runs:
+  typically about 3,800 to 5,100, at worst about 8,300. Added:
+
+  | Case                                          | Ledger and congestion | RTC paths | Together |
+  | --------------------------------------------- | --------------------- | --------- | -------- |
+  | Typical: 4 peers                              | 1,832                 | 855       | 2,687    |
+  | Worst: 14 peers, every ledger number 8 digits | about 2,900           | 2,949     | 5,850    |
+
+  The ledger's typical size is read from a hosted run's `stats` command; the other sizes are computed. The interval is
+  5 s by default.
+- Measured cost, manifest 28 with 15 Chromium pages and one in-memory API on one host, off and on in turn. Three whole
+  runs each way: 8,400 of 8,400 frames and a passed judge every time, slowest frame 250 to 291 ms off and 257 to 330 ms
+  on; API 26 to 29 % of a core off and 23 to 30 % on; control server 5.7 to 6.5 % off and 5.6 to 6.5 % on. The stored stats
+  row, with its envelope, went from a median of 2.1 kB to 4.3 to 4.5 kB, at most 5.4 kB, and `events.jsonl` from about
+  54 MB to 57 MB. Four more runs each way, read over 100 s: all browser processes together 101 to 111 % of a core off
+  and 100 to 117 % on, memory 1,744 to 1,796 MB off and 1,756 to 1,818 MB on. No reading failed.
+- Not run: a relayed pair in a real browser run. That case is proven by unit tests only; the first hosted run shows it.
+- Found on the way: the RTC diagnostics could name the wrong candidate pair. In Chromium 159, 12 connections moved from a
+  first path to a better one; both pairs then stood as succeeded and nominated, and the reader picked the abandoned one
+  in 17 of 24 readings. It now takes the pair that the transport names.
+- Code and tests: `packages/shared-test/rallar-bb-test/control-client.ts`,
+  `packages/shared-test/rallar-bb-test/control-client/periodic-page-stats.ts`,
+  `packages/shared-test/rallar-bb-test/runtime/bounded-page-reading.ts`,
+  `packages/shared-test/rallar-bb-test/runtime/page-stats-reader.ts`,
+  `packages/shared-test/rallar-bb-test/runtime/runtime-stats-contracts.ts`,
+  `packages/shared-test/rallar-bb-test/conformance/alm/publication-workload/verdict/recordings/compute-publication-workload-connection-report.ts`,
+  `packages/shared-test/rallar-bb-test/conformance/alm/publication-workload/verdict/recordings/compute-publication-workload-recordings.ts`,
+  `packages/shared-web/browser/rtc-diagnostics/read-selected-candidate-pair-diagnostics.ts`;
+  `packages/tests/shared-test/rallar-bb-test-control-client.test.ts`,
+  `packages/tests/shared-test/rallar-bb-runtime/stats.test.ts`,
+  `packages/tests/shared-test/alm-publication-workload/publication-workload-verdict.test.ts`,
+  `packages/tests/shared-web/rtc-diagnostics/read-selected-candidate-pair-diagnostics.test.ts`.
+- Database writes outside AppInbox: none.
+- Source: the orchestrating session's task of 2026-12-24.
+
+### D1313
+
+- Date: 2026-12-24
+- Status: In force
+- Other entries: amends D1181 (a frame a page first held back for the room's version, and then refused for a newer one, is
+  a skip too; the rest stands).
+- Question: put to the maintainer by the coordinating session and relayed by it, word for word: "The check that decides
+  whether the hosted ALM 1.0 runs pass: should an overtaken message count as skipped instead of lost?" It came with the
+  case below, the gaps the players saw and the six runs judged again.
+- Options: as shown, in the order shown.
+  1. "Count as skipped (Recommended)": "Listed separately and doesn't fail the run. Applies only to this one reason for
+     waiting; anything else stays a loss. Downside: the check gets slightly more lenient, based on a single observed
+     case."
+  2. "Keep it as a loss": "The check stays stricter. But a hosted run can then fail although no connection failed, and has
+     to be repeated, which costs machine time."
+- Decision: ruled by the maintainer, 2026-12-24: "Count as skipped (Recommended)".
+- Reason: not recorded beyond the option's text.
+- As built: only the refusal "Awaiting the required room snapshot version" is passed over, and only where the page's next
+  other refusal of the frame is for a newer frame of the same publisher. Every other first refusal, as "Awaiting room
+  session authority", leaves a loss. An agent below the refusing page is judged by D1181's rule, unchanged.
+- Evidence: one local run of manifest 28 with one replica stopped for 30 s, 15 Chromium agents on one host. Around a new
+  layout the relay of two subscribers refused frame 317 for the room's version at 512 ms after its send, took frame 318
+  at 728 ms and refused 317 for it at 860 ms. The three subscribers had a newer frame 758 to 833 ms after 317 was sent,
+  and 567 to 742 ms after their last one; the run's usual gap is 506 ms, its 99th percentile 834 ms. Judged again, that
+  run goes from 45 lost to 42 lost and 3 skipped, and still fails; five runs without a fault keep 0 and 0.
+- Code and tests:
+  `packages/shared-test/rallar-bb-test/conformance/alm/publication-workload/verdict/compute-publication-workload-overtaken-deliveries.ts`;
+  `packages/tests/shared-test/alm-publication-workload/publication-workload-overtaken-deliveries.test.ts`,
+  `packages/tests/shared-test/alm-publication-workload/publication-workload-room-verdict.test.ts`.
+- Database writes outside AppInbox: none.
 
 ### D1230
 
