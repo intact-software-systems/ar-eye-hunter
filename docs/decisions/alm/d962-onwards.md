@@ -4313,7 +4313,8 @@ The question and its options, word for word as put to the maintainer on 2026-12-
   stays named.
 - A leave that fails can still have ended the page's presence: the server keeps its last owner a member, or the answer was
   lost. No return is assumed then, as before this change: the page names the room only until a snapshot shows the presence
-  gone, whatever ended it, and names it again if its next socket or its presence policy brings it back. Without this rule
+  gone, whatever ended it, and names it again if its next socket or its presence policy brings it back. The answer to
+  the page's own disconnect is such a snapshot (D1327). Without this rule
   Relic Hunters entered the room again from its link in 0 of 3 runs of `full-stack-continuity.spec.ts`; with it 3 of 3, as
   on `main`.
 - Limit: a page that hears nothing of the room for 60 s drops its snapshot, and then names no room
@@ -4342,6 +4343,53 @@ The question and its options, word for word as put to the maintainer on 2026-12-
   `ar-eye-hunter-v1/arena-tournament-client.test.ts`.
 - Source: the coordinating session's message of 2026-12-23 04:04 UTC. The browser figures are in the
   pull request.
+
+### D1327
+
+- Date: 2026-12-24
+- Status: In force. Not the maintainer's own answer: decided by the orchestrating session under delegation, and open to
+  being overturned by the maintainer.
+- Other entries: D1200 (the page names a room after a failed leave only until a snapshot shows its presence gone; this
+  entry says which answer is such a snapshot), D1318 (named this fault as a limit)
+- Question: the server ends the presence of a room's last owner who leaves, and then refuses to end the membership. When
+  is that player's page out of the room?
+- Options:
+  - The page ends that presence itself when the server's answer to its disconnect no longer lists it. No extra request.
+    Chosen.
+  - The page reads the room once after the refusal. It worked 8 of 8 times in the browser, but costs a request, and that
+    read can also fail.
+  - The server also tells the session that left. It changes the audience of every such change; not tried.
+  - Storing the answer in the page's room cache. It does not work (0 of 3): it has the same revision as the snapshot the
+    page holds, so it counts as a duplicate.
+- Fault: the page dropped that answer and heard no more of the room on its socket. It showed the room, with the raw text
+  of the refusal, until its next group heartbeat: 43.9 to 44.7 s in a new arena and 21 to 24 s in a running match, where
+  the creator played on alone. A reload about 8 s after the press entered the arena again. Relic Hunters had it too.
+- Since when: the refusal is in every version run, from #747 to `main`. A poll of the moderation panel hid most of the
+  wait from #774 until #889 replaced it.
+- Decision: when the membership leave fails, the answer to the disconnect before it decides. If that answer no longer
+  lists the page's session, the presence that the page withdrew has ended, and the page names the room no more.
+- The answer counts only for the presence it names. Another tab of the same player that has its own session stays in the
+  room, and a page that entered the room again before the refusal arrived stays in it.
+- Reason: D1200 already has the rule; the page only did not use the first snapshot that shows it.
+- Unchanged: the player stays the owner, `rooms.leave` still rejects with the refusal, the room stays selected and
+  entered, and a leave that succeeds tells the app the same as before.
+- AR Eye Hunter and Relic Hunters show no message when the page is out. If it is not, they say "The server did not
+  confirm that you left the arena. Try again." ("the room" in Relic Hunters) and never the text of the API.
+- Result, from the press until the app hears of no room, 3 runs each, in-memory server, no graphics card: AR Eye Hunter
+  0.53 to 0.58 s, in a running match 1.5 to 1.7 s; Relic Hunters 3.7 to 3.9 s against 44.3 to 44.7 s. With drawing stopped
+  0.19 to 0.23 s and 0.23 to 0.25 s: drawing without a graphics card keeps the page from sending and hearing. There is no
+  wait for a heartbeat any more. PostgreSQL and a player's device were not measured.
+- Limits:
+  - If the answer to the disconnect is lost, the page still waits for the next read of the room, as before.
+  - The page is out when the refusal arrives, not when its presence ends.
+  - The room stays entered (D1200), so the page's next socket can bring the player back.
+- Database writes outside AppInbox: none.
+- Code: `leave-room.ts`, `room-group-state-workflows.ts`, `room-state-store.ts` and `entry/room-absences.ts` in
+  `packages/shared-web/browser/rooms/`.
+- Tests: `packages/tests/shared-web/rooms/leave-owned-room.test.ts`, and a browser case in
+  `tests/playwright/ar-eye-hunter/room-entry-recovery.spec.ts` and
+  `tests/playwright/relic-hunters/full-stack-room-entry-recovery.spec.ts`.
+- Source: the orchestrating session's answers of 2026-12-24.
 
 ### D1202
 
@@ -12541,9 +12589,8 @@ Card G, a dead tab's message, asked on its own after the six:
     limit ends. This is by reading only.
   - If an entry had failed before the leave, the page is hidden during the leave, and the leave is refused, the page
     does not return to the arena.
-  - The server refuses the leave of an arena's last owner, after it has ended their presence. In the browser the page then
-    still shows the arena, with the text of the refusal. It did so 5 of 5 times with this decision and 5 of 5 times
-    without it, so this is an older fault that this decision does not touch.
+  - The server refuses the leave of an arena's last owner, after it has ended their presence. The page then still showed
+    the arena, with the text of the refusal, with this decision and without it. D1327 repairs that.
 - Database writes outside AppInbox: none.
 - Code: `arena-room-entry.ts` (the wait and the limit), `actions/use-arena-session-actions.ts` and
   `transport/use-arena-connection-session-lifecycle.ts` in `apps/ar-eye-hunter-v1/src/game/arena-runtime/`; the controls
