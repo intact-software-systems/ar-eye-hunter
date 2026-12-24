@@ -25,17 +25,19 @@ it('creates private courts, admits only the claimed same-identity seat and revok
     try {
         await seedRetentionRoom(f);
         const lobbyRef = RETENTION_REF;
-        const registered = await prepareMutation(
-            f,
-            mutationDescriptor({
-                operation: 'upsertMember',
-                scope: lobbyRef,
-                groupId: lobbyRef.groupId,
-                targetPrincipalId: 'registered',
-                request: { requestId: 'seat-registered', status: 'active', actorPrincipalId: 'owner' }
-            })
-        );
-        await commitMutation(f, requireMutationWrite(registered.computed));
+        for (const targetPrincipalId of ['registered', 'staying']) {
+            const { computed } = await prepareMutation(
+                f,
+                mutationDescriptor({
+                    operation: 'upsertMember',
+                    scope: lobbyRef,
+                    groupId: lobbyRef.groupId,
+                    targetPrincipalId,
+                    request: { requestId: `seat-${targetPrincipalId}`, status: 'active', actorPrincipalId: 'owner' }
+                })
+            );
+            await commitMutation(f, requireMutationWrite(computed));
+        }
         const courtRef = { ...lobbyRef, groupId: 'court-a' };
         const credential = await toRoomGuestCredential(lobbyRef, '1'.repeat(64));
         const court = await toEventCourtGuestCredential(courtRef, credential.clientId, '3'.repeat(64));
@@ -180,13 +182,27 @@ it('creates private courts, admits only the claimed same-identity seat and revok
                 })
             )
         ).rejects.toThrow(/banned|event/);
+        await change({ action: 'propose', partyId: 'team', players: [credential.clientId] });
+        await change({
+            action: 'claim',
+            groupId: courtRef.groupId,
+            occurrence: event.courts[0]!.occurrence,
+            offerRevision: event.courts[0]!.seats[0]!.offerRevision,
+            partyId: 'team'
+        });
         const noticesBeforeClose = await readAccessNotices(f);
         await change({ action: 'close' });
         for (const ref of [lobbyRef, courtRef]) {
             expect((await f.repository.readSnapshot(ref))?.group.status).toBe('archived');
         }
-        // The owner is the only active member left in either room.
-        expect((await readAccessNotices(f)).slice(noticesBeforeClose.length).sort()).toEqual(['court-a owner', 'temporary-room owner']);
+        expect(await sessions.findBySessionId(court.sessionId)).toBeUndefined();
+        // One for each member who was active at the close: the removed 'registered' hears nothing.
+        expect((await readAccessNotices(f)).slice(noticesBeforeClose.length).sort()).toEqual([
+            `court-a ${credential.clientId}`,
+            'court-a owner',
+            'temporary-room owner',
+            'temporary-room staying'
+        ]);
     }
     finally {
         await f.storage.close();
