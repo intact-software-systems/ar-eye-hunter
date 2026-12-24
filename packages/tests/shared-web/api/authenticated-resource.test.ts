@@ -22,7 +22,7 @@ interface ResourceBrowser {
         readonly change: Mock<AuthenticatedResource.Api<View, Request>['change']>;
     };
     readonly timers: Timers;
-    login(next: AuthSession | undefined): void;
+    login(next: AuthSession | undefined, reason?: RallarAuthState['reason']): void;
     invalidate(): void;
 }
 const alice: AuthSession = {
@@ -31,6 +31,12 @@ const alice: AuthSession = {
     sessionId: 'alice-session',
     accessToken: 'test',
     expiresAtEpochMs: 9999999999999
+};
+const guest: AuthSession = {
+    ...alice,
+    clientId: 'guest',
+    sessionId: 'guest-session',
+    guestRoom: { applicationId: 'game', workspaceId: 'default', groupId: 'lobby' }
 };
 const cleanups: (() => void)[] = [];
 afterEach(() => {
@@ -69,9 +75,9 @@ function browser(timers: Timers = createDefaultTimers()): ResourceBrowser {
         api,
         timers,
         invalidate: () => changes.publishLatest(undefined),
-        login(next: AuthSession | undefined) {
+        login(next: AuthSession | undefined, reason: RallarAuthState['reason'] = next ? 'login' : 'logout') {
             session = next;
-            auth.publishLatest({ authenticated: next !== undefined, reason: next ? 'login' : 'logout', session: next });
+            auth.publishLatest({ authenticated: next !== undefined, reason, session: next });
         }
     };
 }
@@ -162,6 +168,66 @@ it('discards an uncertain command when a subsequent read discovers revoked autho
     await test.owner.refresh();
     expect(test.owner.getState()).toMatchObject({ view: null, busy: false, retryPending: false });
     expect(test.owner.getState().error).toContain('403');
+});
+
+describe('the end of a guest seat', () => {
+    async function startAsGuest(): Promise<ResourceBrowser> {
+        const test = browser();
+        test.login(guest);
+        await test.owner.start();
+        expect(test.owner.getState()).toMatchObject({ view: { name: 'guest' }, error: null });
+        return test;
+    }
+    const seatEnded = {
+        view: null,
+        busy: false,
+        retryPending: false,
+        error: 'Your seat has ended. Open a new invitation or sign in to continue.'
+    };
+
+    it.each(['expired', 'unauthorized'] as const)('is told by a running resource (%s)', async (reason) => {
+        const test = await startAsGuest();
+        test.login(undefined, reason);
+        expect(test.owner.getState()).toEqual(seatEnded);
+    });
+
+    it('is told in place of the refusal that a read met first', async () => {
+        const test = await startAsGuest();
+        test.api.read.mockRejectedValueOnce(new ApiHttpError('GET', '/private-event', 403, 'Refused'));
+        await test.owner.refresh();
+        expect(test.owner.getState().error).toContain('403');
+        test.login(undefined, 'expired');
+        expect(test.owner.getState()).toEqual(seatEnded);
+    });
+
+    it('is told by a resource that is started again after it, until another player signs in', async () => {
+        const test = await startAsGuest();
+        test.owner.stop();
+        test.login(undefined, 'expired');
+        for (let start = 0; start < 2; start++) {
+            await test.owner.start();
+            await test.owner.refresh();
+            expect(test.owner.getState()).toEqual(seatEnded);
+            test.owner.stop();
+        }
+        await test.owner.start();
+        test.login(alice);
+        await vi.waitFor(() => expect(test.owner.getState()).toMatchObject({ view: { name: 'alice' }, error: null }));
+        test.login(undefined);
+        test.owner.stop();
+        await test.owner.start();
+        expect(test.owner.getState()).toMatchObject({ view: null, error: null });
+    });
+
+    it('is not told to a guest who left, nor by a resource that never had a session', async () => {
+        const left = await startAsGuest();
+        left.login(undefined, 'logout');
+        expect(left.owner.getState()).toMatchObject({ view: null, error: null });
+        const signedOut = browser();
+        signedOut.login(undefined);
+        await signedOut.owner.start();
+        expect(signedOut.owner.getState()).toMatchObject({ view: null, error: null });
+    });
 });
 
 describe('authenticated resource refresh coverage', () => {

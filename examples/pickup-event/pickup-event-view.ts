@@ -23,9 +23,10 @@ interface PickupEventFrame {
     readonly serverTime: number | undefined;
     readonly alerts: boolean;
     readonly inCourt: boolean;
+    readonly signedIn: boolean;
 }
 
-export function renderPickupEvent({ state, opened, serverTime, alerts, inCourt }: PickupEventFrame): void {
+export function renderPickupEvent({ state, opened, serverTime, alerts, inCourt, signedIn }: PickupEventFrame): void {
     const { queue, enter, leave, notify, disable, retry, status, error, source, target, redeem } = controls;
     const { view, busy: working, error: failure, retryPending } = state;
     retry.hidden = !retryPending;
@@ -33,7 +34,7 @@ export function renderPickupEvent({ state, opened, serverTime, alerts, inCourt }
     if (failure) error.textContent = failure;
     if (!view || view.closed) {
         target.hidden = source.hidden = queue.hidden = leave.hidden = enter.hidden = notify.hidden = disable.hidden = true;
-        status.textContent = view?.closed ? 'Event closed.' : 'Recovering your event…';
+        status.textContent = view?.closed ? 'Event closed.' : signedIn ? 'Recovering your event…' : 'Event unavailable.';
         return;
     }
     const offered = view.offer;
