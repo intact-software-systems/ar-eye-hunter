@@ -12359,23 +12359,29 @@ Card G, a dead tab's message, asked on its own after the six:
 - Decision: the wait for a room goes on within its own budget when its connection is replaced.
   - The lane wait of the connection service follows the peer: to the connection that took the ended one's place, or by
     dialling again under the same admission and attempt budget. One budget covers all of them.
-  - A wait for a minimum of ready peers also goes on when a peer goes away, for the room's other and later peers.
-- It ends early only for a reason that is final:
+  - A wait for a minimum of ready peers also goes on when a peer goes away, for the room's other and later peers. When
+    the room shrinks below the minimum, it ends at its budget; before, it ended at once below its minimum.
+- A wait ends early only for a reason that is final. The room wait here is one with `minReadyPeers`:
 
-  | Reason                                                       | The room wait        | A wait for one lane    |
-  | ------------------------------------------------------------ | -------------------- | ---------------------- |
-  | This page leaves the room or loses its seat; the room closes | ends, no RTC targets | ends once disconnected |
-  | The room's transport is halted                               | ends, `halted`       | goes on                |
-  | Rallar disconnects                                           | ends                 | ends, `closed`         |
-  | The caller aborts                                            | ends, `aborted`      | ends, `aborted`        |
-  | The app or the room manager disconnects the peer             | goes on              | ends, `closed`         |
-  | No room wants the peer any more                              | goes on              | ends, `failed`         |
-  | The peer's connection attempts are used up                   | goes on              | ends, `failed`         |
+  | Reason                                            | The room wait        | A wait for one lane                |
+  | ------------------------------------------------- | -------------------- | ---------------------------------- |
+  | This page leaves the room, or the room closes     | ends, no RTC targets | ends once the peer is disconnected |
+  | The room's transport is halted                    | ends, `halted`       | goes on                            |
+  | Rallar disconnects                                | ends                 | ends, `closed`                     |
+  | The caller aborts                                 | ends, `aborted`      | ends, `aborted`                    |
+  | The app or the room manager disconnects the peer  | goes on              | ends, `closed`                     |
+  | The connection ends, and no room wants the peer   | goes on              | ends, `failed`                     |
+  | The connection ends, and the attempts are used up | goes on              | ends, `failed`                     |
 
+- A page that returns after a dropped connection has not left its room: the server drops its presence with the socket, and
+  the wait goes on, by the rule of D1200. The room store answers that for each room the page entered
+  (`RoomStateStore.isInRoom`). The first version of this change ended the wait there; a review found it.
+- The wait learns that the page left, or was refused, with the next change of the room, the layout or a connection.
 - The reason says "timeout" only when the budget is used up.
 - The other waits on the same path, when the connection is replaced:
   - `waitForLane`, `waitForOpen` and `waitForRoomLane` with `connect: true` go on, as does a call's wait.
-  - `waitForRoom` without `minReadyPeers` waits by `waitForRoomLane`, so it goes on too, but ends when a lane ends.
+  - `waitForRoom` without `minReadyPeers` waits by `waitForRoomLane`, so it goes on too, but ends when every
+    lane has opened or ended.
   - A realtime send that waits for its lane goes on, and sends on the replacement. Its age limit applies as before.
   - `waitForLane` and `waitForOpen` without `connect` watch the one connection they found. They end as before, and now
     say `closed`, not `timeout`.
@@ -12390,8 +12396,10 @@ Card G, a dead tab's message, asked on its own after the six:
   outlives it.
 - Code and tests: `packages/shared/webrtc/wait-for-rtc-peer-lane.ts`,
   `packages/shared/services/web-rtc-connection-service.ts`,
-  `packages/shared-web/browser/rtc/browser-rtc-room-runtime.ts`;
+  `packages/shared-web/browser/rtc/browser-rtc-room-runtime.ts`,
+  `packages/shared-web/browser/rooms/room-state-store.ts`;
   `packages/tests/shared/webrtc-connection-service.test.ts`,
+  `packages/tests/shared-web/rtc/browser-rtc-room-wait-end.test.ts`,
   `packages/tests/shared-web/rtc/browser-rtc-room-authority.test.ts`,
   `packages/tests/shared-web/rallar-game-match.test.ts`,
   `packages/tests/ar-eye-hunter-v1/arena-rtc-lane-readiness.test.ts`.

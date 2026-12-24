@@ -42,6 +42,8 @@ export interface RallarRoomStateStorePort {
     ): RallarUnsubscribe;
     onCacheChange(listener: StateCacheChangeListener): RallarUnsubscribe;
     resolveCurrentRoomRef(): GroupRef | undefined;
+    /** Whether the page is present in the room or on its way back to it, selected or not (D1200). */
+    isInRoom(room: string | GroupRef): boolean;
     selectedRoom(): GroupRef | undefined;
     /** The room a leave that names none, or a switch, goes from: the current one, or the selected one on its way back. */
     departureRoom(): GroupRef | undefined;
@@ -184,6 +186,20 @@ export class RoomStateStore implements RallarRoomStateStorePort {
             return undefined;
         }
         return this.findFirstGroupSnapshotRefForSession(session);
+    }
+
+    isInRoom(room: string | GroupRef): boolean {
+        const session = this.input.readSession();
+        const roomRef = this.resolveRoomRef(room);
+        if (!session || !roomRef) {
+            return false;
+        }
+        const snapshot = this.findGroupSnapshot(roomRef);
+        const isEntered = this.isEntered(roomRef);
+        // An expired snapshot says nothing of a room the page has not left.
+        return snapshot
+            ? isGroupActive(snapshot) && this.absences.isInRoom(snapshot, session, isEntered ? roomRef : undefined)
+            : isEntered;
     }
 
     readGroupSnapshots(): GroupSnapshot[] {

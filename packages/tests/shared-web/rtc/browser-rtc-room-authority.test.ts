@@ -199,6 +199,16 @@ describe('room RTC authority and native progress', () => {
         await expect(pending).resolves.toMatchObject({ rtc: { state: 'open', readyPeerIds: ['peer-a'], reason: undefined } });
     });
 
+    it('reports a lane it only watches as closed, not as timed out, when its connection is released', async () => {
+        const room = createGroupSnapshot('room-1', ['session-1', 'peer-a']);
+        const fixture = await createNativeRoomFixture([room]);
+        const pending = fixture.facade.rtc.waitForLane('peer-a', 'reliable', { connect: false, timeoutMs: 1_000 });
+        await waitForNextTask();
+        fixture.service.disconnectPeer('peer-a');
+
+        await expect(pending).resolves.toMatchObject({ status: 'closed' });
+    });
+
     it('goes on for the peer that comes when the one it waited on left the room', async () => {
         const room = createGroupSnapshot('room-1', ['session-1', 'peer-a', 'peer-b']);
         const fixture = await createNativeRoomFixture([room]);

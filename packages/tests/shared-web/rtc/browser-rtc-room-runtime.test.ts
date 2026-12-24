@@ -788,7 +788,8 @@ describe('Rallar RTC room wait', () => {
 
         await expect(readiness).resolves.toMatchObject({
             rtc: {
-                state: 'connecting',
+                state: 'idle',
+                reason: 'Room RTC wait ended with timeout.',
                 desiredPeerIds: ['peer-a'],
                 readyPeerIds: ['peer-a']
             }

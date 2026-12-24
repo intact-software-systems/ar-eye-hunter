@@ -35,6 +35,8 @@ export namespace BrowserRtcRoomRuntime {
             room: string | GroupRef,
             listener: () => void | Promise<void>
         ): RallarUnsubscribe;
+        /** Whether the page is in the room, also while it returns after a dropped connection. */
+        isInRoom(room: string | GroupRef): boolean;
         resolveRoomRef(room: string | GroupRef | undefined): GroupRef | undefined;
         toRoomId(room: string | GroupRef | undefined): string | undefined;
         resolveWaitTimeoutMs(timeoutMs?: number): number | undefined;
@@ -46,11 +48,21 @@ export namespace BrowserRtcRoomRuntime {
     }
 
     export type Readiness =
-        | Readonly<{ waitStatus: 'open' | 'empty' | 'timeout' | 'aborted'; }>
+        | Readonly<{ waitStatus: 'open' | RoomWaitEnd | 'timeout' | 'aborted'; }>
         | Readonly<{ lane: RallarRtcRoomLaneWaitResult; }>;
 }
 
+/** Why a room can no longer become ready for this page: it left the room, or Rallar disconnected. */
+type RoomWaitEnd = 'empty' | 'not-connected';
+
+interface RoomWait {
+    readonly room: string | GroupRef;
+    readonly laneId: string;
+    readEnd(): RoomWaitEnd | undefined;
+}
+
 interface RoomTransportObservation {
+    readonly end: RoomWaitEnd | undefined;
     readonly target: BrowserRoomTransportTarget;
     readonly readyPeerCount: number;
     readonly status: 'current' | 'timeout' | 'aborted';
@@ -92,7 +104,7 @@ export class BrowserRtcRoomRuntime {
             : undefined;
         const waitStatus = laneReadiness?.status ?? observedWaitStatus;
         const observedWaitFailed = observedWaitStatus === 'timeout' ||
-            observedWaitStatus === 'aborted';
+            observedWaitStatus === 'aborted' || observedWaitStatus === 'not-connected';
         const state = resolveRtcRoomTransportState({
             mode,
             hasAcceptedLayout: !observedWaitFailed &&
@@ -164,64 +176,48 @@ export class BrowserRtcRoomRuntime {
         options: RallarRtcRoomTransportOptions & Readonly<{ connect: boolean; }>
     ): Promise<BrowserRtcRoomRuntime.Readiness> {
         if (!this.input.isConnected()) {
-            return await this.waitForConnectedRoomReadiness(room, laneId, options);
+            return { lane: await this.input.waitForRoomLane(room, laneId, options) };
         }
 
+        const wait = this.createRoomWait(room, laneId);
         const timeoutMs = normalizeWaitTimeoutMs(
             this.input.resolveWaitTimeoutMs(options.timeoutMs)
         );
         if (options.connect === false) {
-            return await this.waitForObservedRoomReadiness(room, laneId, { ...options, timeoutMs });
+            return await this.waitForObservedRoomReadiness(wait, { ...options, timeoutMs });
         }
 
         const target = this.input.resolveRoomTransportTarget(room);
         if (isRoomTransportConnectTargetSettled(target, options.minReadyPeers)) {
-            return await this.waitForConnectedRoomReadiness(room, laneId, options);
+            return await this.waitForConnectedRoomReadiness(wait, options);
         }
 
         const startedAtMs = Date.now();
-        const readAuthority = (
-            status: RoomTransportObservation['status'] = 'current'
-        ): RoomTransportObservation => this.readObservation(room, laneId, status);
-        const observation = await waitForSettledRead({
-            readResult: readAuthority,
-            isSettled: (current) =>
-                isRoomTransportConnectTargetSettled(
-                    current.target,
-                    options.minReadyPeers
-                ),
-            subscribe: (listener) => this.input.subscribeRoomTransportTarget(room, listener),
-            signal: options.signal,
-            timeoutMs,
-            toTimedOut: () => readAuthority('timeout'),
-            toAborted: () => readAuthority('aborted')
-        });
-        if (
-            !isRoomTransportConnectTargetSettled(
-                observation.target,
-                options.minReadyPeers
-            )
-        ) {
-            return {
-                waitStatus: observation.status === 'aborted'
-                    ? 'aborted'
-                    : 'timeout'
-            };
+        const observation = await this.waitForObservation(
+            wait,
+            { ...options, timeoutMs },
+            (current) => isRoomTransportConnectTargetSettled(current.target, options.minReadyPeers)
+        );
+        if (observation.end !== undefined) {
+            return { waitStatus: observation.end };
+        }
+        if (observation.status !== 'current') {
+            return { waitStatus: observation.status };
         }
 
-        return await this.waitForConnectedRoomReadiness(room, laneId, {
+        return await this.waitForConnectedRoomReadiness(wait, {
             ...options,
             timeoutMs: Math.max(0, timeoutMs - (Date.now() - startedAtMs))
         });
     }
 
     private async waitForConnectedRoomReadiness(
-        room: string | GroupRef,
-        laneId: string,
+        wait: RoomWait,
         options: RallarRtcRoomTransportOptions
     ): Promise<BrowserRtcRoomRuntime.Readiness> {
-        if (!this.input.isConnected() || !(options.minReadyPeers && options.minReadyPeers > 0)) {
-            return { lane: await this.input.waitForRoomLane(room, laneId, options) };
+        const minReadyPeers = options.minReadyPeers ?? 0;
+        if (minReadyPeers <= 0) {
+            return { lane: await this.input.waitForRoomLane(wait.room, wait.laneId, options) };
         }
         if (options.signal?.aborted) {
             return { waitStatus: 'aborted' };
@@ -229,15 +225,15 @@ export class BrowserRtcRoomRuntime {
         const controller = new AbortController();
         const abort = (): void => controller.abort(options.signal?.reason);
         options.signal?.addEventListener('abort', abort, { once: true });
-        const waiting = { ...options, signal: controller.signal, expect: { min: options.minReadyPeers } };
-        const readiness = this.waitForObservedRoomReadiness(room, laneId, waiting);
-        const lanes = this.input.waitForRoomLane(room, laneId, waiting)
+        const waiting = { ...options, signal: controller.signal, expect: { min: minReadyPeers } };
+        const readiness = this.waitForObservedRoomReadiness(wait, waiting);
+        const lanes = this.input.waitForRoomLane(wait.room, wait.laneId, waiting)
             .then((lane): BrowserRtcRoomRuntime.Readiness | Promise<BrowserRtcRoomRuntime.Readiness> => {
                 if (lane.status === 'aborted' || lane.status === 'timeout') {
                     return { waitStatus: lane.status };
                 }
                 // A peer that went away leaves the room to its other and later peers (D1306).
-                return isRoomLaneReady(lane) || !this.input.isConnected() ? { lane } : readiness;
+                return lane.readyPeerIds.length >= minReadyPeers ? { lane } : readiness;
             });
         try {
             return await Promise.race([readiness, lanes]);
@@ -250,44 +246,65 @@ export class BrowserRtcRoomRuntime {
     }
 
     private async waitForObservedRoomReadiness(
-        room: string | GroupRef,
-        laneId: string,
+        wait: RoomWait,
         options: RallarRtcRoomTransportOptions
     ): Promise<BrowserRtcRoomRuntime.Readiness> {
-        const minReadyPeers = options.minReadyPeers;
-        const readReadiness = (
+        const observation = await this.waitForObservation(
+            wait,
+            options,
+            (current) => isRoomTransportReadinessSettled(current, options.minReadyPeers)
+        );
+        return { waitStatus: observation.end ?? (observation.status === 'current' ? 'open' : observation.status) };
+    }
+
+    private async waitForObservation(
+        wait: RoomWait,
+        options: RallarRtcRoomTransportOptions,
+        isSettled: (observation: RoomTransportObservation) => boolean
+    ): Promise<RoomTransportObservation> {
+        const readResult = (
             status: RoomTransportObservation['status'] = 'current'
-        ): RoomTransportObservation => this.readObservation(room, laneId, status);
-        const startedInRoom = readReadiness().target.isInRoom;
-        const observation = await waitForSettledRead({
-            readResult: readReadiness,
-            isSettled: (current) =>
-                (startedInRoom && !current.target.isInRoom) ||
-                isRoomTransportReadinessSettled(current, minReadyPeers),
-            subscribe: (listener) => this.subscribeReadiness(room, laneId, listener),
+        ): RoomTransportObservation => this.readObservation(wait, status);
+        return await waitForSettledRead({
+            readResult,
+            isSettled: (current) => current.end !== undefined || isSettled(current),
+            subscribe: (listener) => this.subscribeReadiness(wait.room, wait.laneId, listener),
             signal: options.signal,
             timeoutMs: normalizeWaitTimeoutMs(this.input.resolveWaitTimeoutMs(options.timeoutMs)),
-            toTimedOut: () => readReadiness('timeout'),
-            toAborted: () => readReadiness('aborted')
+            toTimedOut: () => readResult('timeout'),
+            toAborted: () => readResult('aborted')
         });
-        if (observation.status !== 'current') {
-            return { waitStatus: observation.status };
-        }
-        return { waitStatus: startedInRoom && !observation.target.isInRoom ? 'empty' : 'open' };
+    }
+
+    /** A wait may start before the page enters the room, so only a room it was in during the wait can be left. */
+    private createRoomWait(room: string | GroupRef, laneId: string): RoomWait {
+        let wasInRoom = false;
+        return {
+            room,
+            laneId,
+            readEnd: () => {
+                if (!this.input.isConnected()) {
+                    return 'not-connected';
+                }
+                const isInRoom = this.input.isInRoom(room);
+                wasInRoom ||= isInRoom;
+                return wasInRoom && !isInRoom ? 'empty' : undefined;
+            }
+        };
     }
 
     private readObservation(
-        room: string | GroupRef,
-        laneId: string,
+        wait: RoomWait,
         status: RoomTransportObservation['status']
     ): RoomTransportObservation {
-        const target = this.input.resolveRoomTransportTarget(room);
+        const target = this.input.resolveRoomTransportTarget(wait.room);
         return {
+            end: wait.readEnd(),
             target,
             readyPeerCount: selectRtcRoomPeers(
-                this.input.readRtcStatus({ laneId }),
+                this.input.readRtcStatus({ laneId: wait.laneId }),
                 target.peerIds,
-                laneId
+                wait.laneId
             ).readyPeerIds.length,
             status
         };
@@ -305,10 +322,6 @@ export class BrowserRtcRoomRuntime {
             unsubscribeRtc();
         };
     }
-}
-
-function isRoomLaneReady(lane: RallarRtcRoomLaneWaitResult): boolean {
-    return lane.status === 'open' || lane.status === 'partial';
 }
 
 function isRoomTransportConnectTargetSettled(

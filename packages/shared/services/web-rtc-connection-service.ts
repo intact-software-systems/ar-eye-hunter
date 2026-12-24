@@ -854,10 +854,16 @@ export class WebRtcConnectionService {
                         connected,
                         timeoutMs,
                         signal,
-                        continueAfter: (ended) =>
-                            this.readPeer(peerId) === undefined && this.disconnectedPeers.has(ended)
-                                ? undefined
-                                : this.ensurePeerConnectionStarted(peerId, options.isInitiator)
+                        continueAfter: (ended) => {
+                            if (this.readPeer(peerId) === undefined && this.disconnectedPeers.has(ended)) {
+                                return undefined;
+                            }
+                            const continued = this.ensurePeerConnectionStarted(peerId, options.isInitiator);
+                            if (continued.right?.outcome === 'setup-started') {
+                                started = continued;
+                            }
+                            return continued;
+                        }
                     }),
                 {
                     signal: options.signal,

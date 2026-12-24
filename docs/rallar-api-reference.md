@@ -3516,17 +3516,18 @@ status plus the room's RTC state and its desired, known, active, ready and
 failed peer IDs. `rtc.openRoom(room, options?)` and
 `rtc.waitForRoom(room, options?)` resolve to the same status.
 
-A wait that connects goes on within its own `timeoutMs` when a peer's connection
-ends and is replaced; its reason names a timeout only when that time is used up.
-This holds for `waitForRoom`, `waitForRoomLane`, `waitForLane` and `waitForOpen`
-with `connect: true`, and for a realtime send that waits for its lane. A
-`waitForLane`, `waitForOpen` or `waitForRoomLane` ends early when the app
-disconnects the peer, when no room wants it any more, or when its connection
-attempts are used up. `waitForRoom` with `minReadyPeers` goes on for the room's
-other and later peers, and ends early only when this page leaves the room, the
-room's transport is halted, Rallar disconnects or the caller aborts. Without
-`connect`, `waitForLane` and `waitForOpen` watch the one connection they found
-and report `closed` when it goes.
+A wait that connects goes on within its own `timeoutMs` when a peer's
+connection ends and is replaced; its reason names a timeout only when that time
+is used up. This holds for `waitForRoom`, `waitForRoomLane`, `waitForLane` and
+`waitForOpen` with `connect: true`, and for a realtime send that waits for its
+lane. A `waitForLane`, `waitForOpen` or `waitForRoomLane` ends early when the
+app disconnects the peer, or when the connection ends and no room wants the
+peer any more or its connection attempts are used up. `waitForRoom` with
+`minReadyPeers` goes on for the room's other and later peers, and ends early
+only when this page leaves the room (a page that returns after a dropped
+connection has not left it), the room's transport is halted, Rallar disconnects
+or the caller aborts. Without `connect`, `waitForLane` and `waitForOpen` watch
+the one connection they found and report `closed` when it goes.
 
 `rtc.diagnostics(options?)` resolves `RallarRtcDiagnostics`.
 `rtc.restartIce(peerId)` and `rtc.reconnectPeer(peerId, options?)` resolve a

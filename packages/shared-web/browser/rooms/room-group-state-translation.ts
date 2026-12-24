@@ -81,8 +81,6 @@ export type {
 } from '../api/state-mutation-http-contracts.ts';
 
 export interface BrowserRoomTransportTarget {
-    /** Whether this page's session is present in the active room. */
-    readonly isInRoom: boolean;
     readonly transportState?: GroupTransportState;
     readonly acceptedLayoutIdentity?: GroupLayoutIdentity;
     readonly acceptedLayoutCoversCurrentPresence: boolean;
@@ -104,7 +102,7 @@ export function resolveBrowserRoomTransportTarget(
         !isGroupActive(input.snapshot) ||
         !isSessionInGroup(input.snapshot, input.sessionId)
     ) {
-        return { isInRoom: false, acceptedLayoutCoversCurrentPresence: false, peerIds: [] };
+        return { acceptedLayoutCoversCurrentPresence: false, peerIds: [] };
     }
 
     const acceptedOverlay = input.acceptedOverlay;
@@ -114,7 +112,6 @@ export function resolveBrowserRoomTransportTarget(
         : undefined;
     const activeSessionIds = new Set(input.snapshot.activeSessions.map((session) => session.sessionId));
     return {
-        isInRoom: true,
         transportState: input.snapshot.group.transportState,
         ...(acceptedLayoutIdentity === undefined ? {} : { acceptedLayoutIdentity }),
         acceptedLayoutCoversCurrentPresence: acceptedLayoutIdentity?.presenceRevision ===

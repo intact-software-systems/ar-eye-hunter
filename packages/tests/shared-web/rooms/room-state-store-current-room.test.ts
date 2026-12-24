@@ -118,10 +118,12 @@ describe('room state store current-room projection', () => {
 
         runtime.clearCurrentRoom();
         expect(store.state().currentRoom).toBe(selected);
+        expect(store.isInRoom(selected.group)).toBe(true);
 
         const absent = { ...selected, activeSessions: [], onlineMemberCount: 0 };
         stateMocks.groups[1] = absent;
         expect(store.state().currentRoom).toBe(absent);
+        expect(store.isInRoom(selected.group)).toBe(true);
     });
 
     it.each<Readonly<{ ending: string; end: (returning: ReturningRoom) => void; }>>([
@@ -152,6 +154,7 @@ describe('room state store current-room projection', () => {
         end(returning);
 
         expect(returning.store.state().currentRoomRef).toBeUndefined();
+        expect(returning.store.isInRoom(returning.selected.group)).toBe(false);
     });
 
     it('projects active members and orders display names before username fallbacks', async () => {

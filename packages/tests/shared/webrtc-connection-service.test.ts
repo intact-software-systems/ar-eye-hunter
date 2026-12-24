@@ -874,6 +874,45 @@ describe('WebRtcConnectionService peer and lane lifecycle', () => {
         expect(runtime.createdConnections).toHaveLength(1);
     });
 
+    it('ends when no room wants the peer any more once its connection closes', async () => {
+        vi.useFakeTimers();
+        let decision: 'allow' | 'deny' = 'allow';
+        const fixture = createFixture(createInput(), { ...UNGATED_TEST_PEER_ADMISSION, decideOutbound: () => decision });
+        const pending = fixture.service.ensurePeerLaneOpen('z-peer', 'reliable', { isInitiator: true, timeoutMs: 100 });
+        await vi.advanceTimersByTimeAsync(40);
+        decision = 'deny';
+        await fixture.nativePeer('z-peer').closeRemotely();
+
+        expect(await pending).toMatchObject({ status: 'connect-failed' });
+        expect(runtime.createdConnections).toHaveLength(1);
+    });
+
+    it('ends when the connection attempts are used up within its budget', async () => {
+        vi.useFakeTimers();
+        const fixture = createFixture(budgetInput());
+        const pending = fixture.service.ensurePeerLaneOpen('z-peer', 'reliable', { isInitiator: true, timeoutMs: 1_000 });
+        await vi.advanceTimersByTimeAsync(10);
+        await fixture.nativePeer('z-peer').closeRemotely();
+        await vi.advanceTimersByTimeAsync(10);
+        await fixture.nativePeer('z-peer').closeRemotely();
+
+        expect(await pending).toMatchObject({ status: 'exhausted' });
+        expect(runtime.createdConnections).toHaveLength(2);
+    });
+
+    it('cleans up the connection it dialled in place of one that closed', async () => {
+        vi.useFakeTimers();
+        const fixture = createFixture();
+        const pending = fixture.service.ensurePeerLaneOpen('z-peer', 'reliable', { timeoutMs: 25, cleanupOnFailure: true });
+        await vi.advanceTimersByTimeAsync(5);
+        await fixture.nativePeer('z-peer').closeRemotely();
+        await vi.advanceTimersByTimeAsync(25);
+
+        expect(await pending).toMatchObject({ status: 'timeout' });
+        expect(runtime.createdConnections).toHaveLength(2);
+        expect(fixture.service.knownPeerIds()).toEqual([]);
+    });
+
     it('cancels an actual lane wait and prevents creation when already aborted', async () => {
         const fixture = createFixture();
         const controller = new AbortController();
