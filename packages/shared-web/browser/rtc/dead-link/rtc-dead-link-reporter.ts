@@ -5,6 +5,7 @@ import type { WebRtcConnectionService } from '@shared/services/web-rtc-connectio
 import type { JsonWebSocketClient } from '@shared/websocket/json-web-socket-client.ts';
 
 import {
+    computeLinksAfterOpening,
     computeLinksAfterRemoval,
     computeReportDueAtMs,
     computeWatchedLinks,
@@ -142,7 +143,10 @@ export class RtcDeadLinkReporter {
 
     #observeLane(peer: WebRtcConnectionService.Peer): void {
         peer.channel.onRtcCallbacksDo(CALLBACK_ID, {
-            onOpen: async () => this.observeLinks(),
+            onOpen: async () => {
+                this.#watchedLinks = computeLinksAfterOpening(this.#watchedLinks, peer.peerId);
+                this.observeLinks();
+            },
             onClose: async () => this.observeLinks()
         });
     }

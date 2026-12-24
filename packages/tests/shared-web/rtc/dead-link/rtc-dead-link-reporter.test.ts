@@ -201,6 +201,36 @@ describe('a page that holds no layout for a moment, because it heard of the next
         expect(page.reportedPeerIds()).toEqual([NEIGHBOUR]);
     });
 
+    it('gives a lane that opened again meanwhile and then closed its full limit', async () => {
+        const page = await startWithOpenLane();
+        await page.closeLane(NEIGHBOUR);
+        await page.advance(LANE_CLOSED_LIMIT_MS - 100);
+
+        await page.loseLayout();
+        await page.openLane(NEIGHBOUR);
+        await page.closeLane(NEIGHBOUR);
+        await page.adoptLayout([NEIGHBOUR]);
+        await page.advance(LANE_CLOSED_LIMIT_MS - 1);
+        expect(page.reports()).toEqual([]);
+        await page.advance(1);
+
+        expect(page.reportedPeerIds()).toEqual([NEIGHBOUR]);
+    });
+
+    it('reports a neighbour whose open connection it removed meanwhile once that limit has passed with the new layout', async () => {
+        const page = await startWithOpenLane();
+
+        await page.loseLayout();
+        await page.advance(200);
+        page.connections.disconnectPeer(NEIGHBOUR, { resetAttemptBudget: false });
+        await page.adoptLayout([NEIGHBOUR]);
+        await page.advance(REPLACED_LANE_LIMIT_MS - 1);
+        expect(page.reports()).toEqual([]);
+        await page.advance(1);
+
+        expect(page.reportedPeerIds()).toEqual([NEIGHBOUR]);
+    });
+
     it('does not report a neighbour that the new layout no longer names', async () => {
         const page = await startWithOpenLane();
         await page.closeLane(NEIGHBOUR);
@@ -243,7 +273,7 @@ describe('a page that holds no layout for a moment, because it heard of the next
         expect(page.reportedPeerIds()).toEqual([NEIGHBOUR]);
     });
 
-    it('gives every neighbour the time of a new one when it held no layout for longer than neighbours keep a link', async () => {
+    it('gives every neighbour the time of a new one when it held no layout for longer than a moment', async () => {
         const page = await startWithOpenLane();
         await page.closeLane(NEIGHBOUR);
 

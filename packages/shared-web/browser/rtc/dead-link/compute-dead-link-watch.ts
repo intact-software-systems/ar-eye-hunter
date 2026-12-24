@@ -28,8 +28,8 @@ export const LANE_OPENING_LIMIT_MS = 10_000;
 const REPLACED_LANE_LIMIT_MS = 5_000;
 
 /**
- * A page that holds no layout for longer than this counts every link as just named. Neighbours keep the
- * connection of a link that a layout dropped for 15 s, so within this time none of them closes a lane for that reason.
+ * A page that holds no layout for longer than this counts every link as just named. Neighbours normally
+ * keep the connection of a link that their layout dropped for 15 s, and may have heard of the layout earlier.
  */
 const LAYOUT_GAP_LIMIT_MS = 5_000;
 
@@ -80,11 +80,11 @@ export function computeWatchedLinks(
     { links, groupKeysWithoutLayout }: LayoutLinks,
     nowMs: number
 ): ReadonlyMap<string, WatchedLink> {
-    const waitingLinks = [...watchedLinks].filter(([, link]) =>
+    const keptLinks = [...watchedLinks].filter(([, link]) =>
         groupKeysWithoutLayout.has(toWebRtcGroupKey(link.groupRef))
     );
     return new Map([
-        ...waitingLinks.map(([key, link]) => [key, { ...link, layoutGoneAtMs: link.layoutGoneAtMs ?? nowMs }] as const),
+        ...keptLinks.map(([key, link]) => [key, { ...link, layoutGoneAtMs: link.layoutGoneAtMs ?? nowMs }] as const),
         ...links.map((link) => {
             const key = toLinkKey(link);
             return [key, computeWatchedLink(resumeWatchedLink(watchedLinks.get(key), nowMs), link, nowMs)] as const;
@@ -114,6 +114,16 @@ function computeWatchedLink(previous: WatchedLink | undefined, link: LayoutLink,
     return { ...link, deadAtMs: previous.deadAtMs ?? nowMs + limitMs, layoutGoneAtMs: null };
 }
 
+/** A lane that opened is alive, also while this page holds no layout. */
+export function computeLinksAfterOpening(
+    watchedLinks: ReadonlyMap<string, WatchedLink>,
+    peerId: PeerId
+): ReadonlyMap<string, WatchedLink> {
+    return new Map(
+        [...watchedLinks].map(([key, link]) => [key, link.peerId === peerId ? { ...link, deadAtMs: null } : link])
+    );
+}
+
 /**
  * This page removes its connection to a peer, and an open lane with it. A lane that had closed or never opened keeps its
  * time.
@@ -126,7 +136,9 @@ export function computeLinksAfterRemoval(
     return new Map(
         [...watchedLinks].map(([key, link]) => [
             key,
-            link.peerId === peerId ? { ...link, deadAtMs: link.deadAtMs ?? nowMs + REPLACED_LANE_LIMIT_MS } : link
+            link.peerId === peerId
+                ? { ...link, deadAtMs: link.deadAtMs ?? (link.layoutGoneAtMs ?? nowMs) + REPLACED_LANE_LIMIT_MS }
+                : link
         ])
     );
 }
