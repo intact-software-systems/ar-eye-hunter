@@ -1,5 +1,4 @@
 import type { ApiJsonValue } from '@shared/api/api-json-value.ts';
-import type { Either } from '@shared/resilience/Either.ts';
 
 import type { PublicationWorkloadClockReadings } from '../../clock/decode-publication-workload-clock-readings.ts';
 
@@ -36,8 +35,8 @@ export interface PublicationWorkloadPlacedAgent {
 
 export interface PublicationWorkloadSocketEvidence {
     readonly droppedSessions: readonly PublicationWorkloadDroppedSession[];
-    /** Each agent whose log cannot say whether its socket dropped, and why. */
-    readonly unread: readonly { readonly agentId: string; readonly issue: string; }[];
+    /** The agents with a row of their socket that cannot be read: their logs cannot say whether it dropped. */
+    readonly unreadAgentIds: readonly string[];
 }
 
 export function computePublicationWorkloadDroppedSessions(
@@ -50,10 +49,8 @@ export function computePublicationWorkloadDroppedSessions(
         dropped: computeDroppedSession(agent, eventRows, replica)
     }));
     return {
-        droppedSessions: sockets.flatMap(({ dropped }) => dropped.right ?? []),
-        unread: sockets.flatMap(({ agentId, dropped: { left } }) =>
-            left === undefined ? [] : [{ agentId, issue: left }]
-        )
+        droppedSessions: sockets.flatMap(({ dropped }) => dropped ?? []),
+        unreadAgentIds: sockets.flatMap(({ agentId, dropped }) => dropped === undefined ? [agentId] : [])
     };
 }
 
@@ -61,30 +58,32 @@ function computeDroppedSession(
     { agentId, clock }: PublicationWorkloadPlacedAgent,
     eventRows: readonly ApiJsonValue[],
     { stopRequestedAtEpochMs, healthyAtEpochMs }: PublicationWorkloadStoppedReplica
-): Either<string, readonly PublicationWorkloadDroppedSession[]> {
+): readonly PublicationWorkloadDroppedSession[] | undefined {
     // A socket closes within milliseconds of the stop, so an inexact clock can place that close before it.
     const earliestAtEpochMs = stopRequestedAtEpochMs - computeClockErrorMs(clock);
     const downUntilEpochMs = healthyAtEpochMs ?? Infinity;
-    return decodePublicationWorkloadSocketAbsences(agentId, eventRows).mapRight((absences) => {
-        const ofFault = absences.map((absence) => toAbsenceOnApiClock(absence, clock)).filter(({ closedAtEpochMs }) =>
-            closedAtEpochMs >= earliestAtEpochMs &&
-            closedAtEpochMs <= downUntilEpochMs + PUBLICATION_WORKLOAD_RECONNECT_BOUND_MS
-        );
-        const first = ofFault.at(0);
-        const last = ofFault.at(-1);
-        return first === undefined || last === undefined || first.closedAtEpochMs > downUntilEpochMs ? [] : [{
-            agentId,
-            sessionId: first.sessionId,
-            closings: ofFault.length,
-            closedAtEpochMs: first.closedAtEpochMs,
-            connectedAgainAtEpochMs: last.openedAtEpochMs,
-            awayMs: last.openedAtEpochMs === null ? null : ofFault.reduce(
-                (total, { closedAtEpochMs, openedAtEpochMs }) =>
-                    total + (openedAtEpochMs ?? closedAtEpochMs) - closedAtEpochMs,
-                0
-            )
-        }];
-    });
+    const absences = decodePublicationWorkloadSocketAbsences(agentId, eventRows);
+    if (absences === undefined) {
+        return undefined;
+    }
+    const ofFault = absences.map((absence) => toAbsenceOnApiClock(absence, clock)).filter(({ closedAtEpochMs }) =>
+        closedAtEpochMs >= earliestAtEpochMs &&
+        closedAtEpochMs <= downUntilEpochMs + PUBLICATION_WORKLOAD_RECONNECT_BOUND_MS
+    );
+    const first = ofFault.at(0);
+    const last = ofFault.at(-1);
+    return first === undefined || last === undefined || first.closedAtEpochMs > downUntilEpochMs ? [] : [{
+        agentId,
+        sessionId: first.sessionId,
+        closings: ofFault.length,
+        closedAtEpochMs: first.closedAtEpochMs,
+        connectedAgainAtEpochMs: last.openedAtEpochMs,
+        awayMs: last.openedAtEpochMs === null ? null : ofFault.reduce(
+            (total, { closedAtEpochMs, openedAtEpochMs }) =>
+                total + (openedAtEpochMs ?? closedAtEpochMs) - closedAtEpochMs,
+            0
+        )
+    }];
 }
 
 function toAbsenceOnApiClock(

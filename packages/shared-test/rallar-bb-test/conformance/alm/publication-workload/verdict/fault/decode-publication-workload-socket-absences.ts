@@ -1,5 +1,4 @@
 import type { ApiJsonValue } from '@shared/api/api-json-value.ts';
-import { Either } from '@shared/resilience/Either.ts';
 
 import {
     decodeBoolean,
@@ -23,12 +22,12 @@ export interface PublicationWorkloadSocketAbsence {
 
 /**
  * The page's absences in order, by whether each of its lifecycle rows says the socket is open: a close logged while it
- * is not is a failed attempt to reconnect. The left says that a row cannot be read, which could hide an absence.
+ * is not is a failed attempt to reconnect. `undefined` where a row cannot be read, which could hide an absence.
  */
 export function decodePublicationWorkloadSocketAbsences(
     agentId: string,
     eventRows: readonly ApiJsonValue[]
-): Either<string, readonly PublicationWorkloadSocketAbsence[]> {
+): readonly PublicationWorkloadSocketAbsence[] | undefined {
     const ownRows = eventRows.filter((row) => {
         const record = decodeRecord(row);
         return record.agentId === agentId && decodeRecord(record.value).topic === SOCKET_TOPIC;
@@ -38,7 +37,7 @@ export function decodePublicationWorkloadSocketAbsences(
     for (const row of toPublicationWorkloadPageOrder(ownRows)) {
         const state = decodeSocketState(row);
         if (state === undefined) {
-            return Either.ofLeft(`a row of the server socket of ${agentId} cannot be read`);
+            return undefined;
         }
         const { sessionId, atEpochMs } = state;
         const last = absences.at(-1);
@@ -50,7 +49,7 @@ export function decodePublicationWorkloadSocketAbsences(
         }
         isOpen = state.isOpen;
     }
-    return Either.ofRight(absences);
+    return absences;
 }
 
 interface SocketState {

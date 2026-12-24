@@ -1,5 +1,4 @@
 import type { ApiJsonValue } from '@shared/api/api-json-value.ts';
-import { Either } from '@shared/resilience/Either.ts';
 
 import { decodeRallarBlackBoxClockReading } from '../../../../../clock/decode-rallar-black-box-clock-reading.ts';
 import {
@@ -25,39 +24,57 @@ export interface PublicationWorkloadReplicaFaultReport extends PublicationWorklo
     readonly reconnectDueAtEpochMs: number | null;
     readonly droppedSessions: readonly PublicationWorkloadDroppedSession[];
     /**
-     * The agents that left no reading of their clock or, where the replica did not come back, a row of their socket
-     * that cannot be read: whether their sessions dropped is not known.
+     * The agents that left no reading of their clock, or a row of their socket that cannot be read: whether their
+     * sessions dropped is not known.
      */
     readonly unplacedAgentIds: readonly string[];
 }
 
-/** The left is every reason the evidence shows no session the stop dropped. A replica that did not come back needs none. */
 export function computePublicationWorkloadReplicaFaultReport(
     run: PublicationWorkloadRun,
     eventRows: readonly ApiJsonValue[],
     replica: PublicationWorkloadStoppedReplica
-): Either<readonly string[], PublicationWorkloadReplicaFaultReport> {
+): PublicationWorkloadReplicaFaultReport {
     const placed = toPlacedAgents(run);
-    const { droppedSessions, unread } = computePublicationWorkloadDroppedSessions(placed, eventRows, replica);
-    const issues = replica.healthyAtEpochMs === null ? [] : [
-        ...(computeSentAtEpochMs(run).length === 0
-            ? ['no publisher left the times of its frames, so the stop cannot be placed among them']
-            : []),
-        ...unread.map(({ issue }) => issue),
-        ...(unread.length === 0 && droppedSessions.length === 0
-            ? ['no session is shown to have dropped between the stop and the replica being healthy again']
-            : [])
-    ];
-    return issues.length > 0 ? Either.ofLeft(issues) : Either.ofRight({
+    const { droppedSessions, unreadAgentIds } = computePublicationWorkloadDroppedSessions(placed, eventRows, replica);
+    return {
         ...replica,
         reconnectDueAtEpochMs: replica.healthyAtEpochMs === null
             ? null
             : replica.healthyAtEpochMs + PUBLICATION_WORKLOAD_RECONNECT_BOUND_MS,
         droppedSessions,
         unplacedAgentIds: toAgents(run).map(({ agentId }) => agentId).filter((agentId) =>
-            !placed.some((agent) => agent.agentId === agentId) || unread.some((agent) => agent.agentId === agentId)
+            !placed.some((agent) => agent.agentId === agentId) || unreadAgentIds.includes(agentId)
         )
-    });
+    };
+}
+
+/** What evidence that is not whole leaves unknown of the fault, one sentence each, and what to do. */
+export function validatePublicationWorkloadFaultEvidence(
+    run: PublicationWorkloadRun,
+    { droppedSessions, unplacedAgentIds }: PublicationWorkloadReplicaFaultReport
+): readonly string[] {
+    const gaps = [
+        ...(computeSentAtEpochMs(run).length === 0
+            ? ['no publisher left the times of its frames, so whether the stop was inside the window is not known']
+            : []),
+        ...toPublicationWorkloadUnplacedIssues(unplacedAgentIds),
+        ...(droppedSessions.length === 0
+            ? ['no session is shown to have dropped after the stop, and this evidence cannot show that none did']
+            : [])
+    ];
+    return gaps.length === 0 ? [] : [
+        ...gaps,
+        'compare results.jsonl and events.jsonl with those on the API host: if these were cut, fetch them again and ' +
+        'judge again'
+    ];
+}
+
+export function toPublicationWorkloadUnplacedIssues(unplacedAgentIds: readonly string[]): readonly string[] {
+    return unplacedAgentIds.length === 0 ? [] : [
+        `whether a session dropped is not known of ${unplacedAgentIds.join(', ')}, since their clock against the ` +
+        'API\'s, or a row of their socket, cannot be read'
+    ];
 }
 
 /** A stop before the first frame or after the last measured nothing, whatever became of the replica. */

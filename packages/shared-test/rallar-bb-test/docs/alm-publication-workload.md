@@ -1303,13 +1303,21 @@ about the fault. A run is void if:
 - the record is missing, cannot be read, says `refused`, `interrupted` or `failed`, or names another unit or hold than the
   manifest;
 - the stop was requested before the first frame or after the last;
-- the replica came back and no session is shown to have dropped, or a page's row of its socket cannot be read.
+- the replica came back and no session dropped, which only whole evidence shows: every agent's results, a log with every
+  event its page counted, a clock reading for every agent, and no row of a socket that cannot be read.
+
+Where the evidence cannot show that, the run keeps the verdict it has without its fault: `failed` with incomplete evidence
+if the distributed run failed, or `unusable`. A page that stops at a failed command counts no events, so its log is never
+shown whole. The verdict then says what is not known: whether the stop was in the window, if no publisher left the times
+of its frames; the agents whose sessions could not be judged; and that no drop is shown. It also says to compare the
+journals with those on the API host, in case they were cut. A run whose evidence is otherwise whole and exact is
+`unusable`, to be run again, if a row of a socket cannot be read, since a session may then not have come back.
 
 Artifacts that were not downloaded whole are no reason to run again. If `distributed-run.json`, `results.jsonl` or
 `events.jsonl` cannot be read, the run is `unusable` and not void, and the first issue says so: fetch the artifacts again
 and judge again. They may still be in `/tmp/rallar-distributed-runs/<id>` on the API host. A fault record that is missing
-as well says nothing then; one that can be read and shows no fault still makes the run void. The log of a
-passed run that is cut at the end of a row is `unusable` too, with the gap named.
+as well says nothing then; one that can be read and shows no fault still makes the run void. A journal
+cut at the end of a row can be read, so the gap it leaves is named as what the evidence lacks.
 
 The verdict and its summary name the times of the fault and each dropped session with how long it was away
 (`replicaFault`). In a failed run an agent can lack a clock reading, or a row of its socket that can be read; it is named

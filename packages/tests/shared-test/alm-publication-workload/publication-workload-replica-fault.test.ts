@@ -38,6 +38,16 @@ const NOT_BACK = 'rallar-api-v1-2.service did not come back: it was started at 2
 const VOID = 'void, to be run again: ';
 const NONE_DROPPED = `${VOID}no session is shown to have dropped between the stop and the replica being healthy again`;
 
+const FAILED_RUN = 'the distributed run ended failed, not passed';
+const DROP_UNKNOWN = 'no session is shown to have dropped after the stop, and this evidence cannot show that none did';
+const STOP_UNPLACED = 'no publisher left the times of its frames, so whether the stop was inside the window is not known';
+const COMPARE_ARTIFACTS = 'compare results.jsonl and events.jsonl with those on the API host: if these were cut, fetch them again and judge again';
+
+/** What is not known of the sessions of these agents. */
+function toUnplacedIssue(agentIds: string): string {
+    return `whether a session dropped is not known of ${agentIds}, since their clock against the API's, or a row of their socket, cannot be read`;
+}
+
 type SocketChange = readonly [atEpochMs: number, kind: 'open' | 'close', isOpen: boolean];
 
 /** A page's own rows of its server socket, on its own clock, each `atEpochMs` being the API's. */
@@ -167,8 +177,30 @@ describe('publication workload replica fault verdict', () => {
             'agent-3': [[HEALTHY_AT + 1, 'close', false]]
         } as const;
         expect(judge({ sockets })).toEqual({ outcome: 'unusable', runState: 'passed', issues: [NONE_DROPPED] });
-        expect(judge({ sockets, run: { state: 'failed', stoppedAgentIds: ['agent-3'] } }))
+        expect(judge({ sockets, run: { state: 'failed' } }))
             .toEqual({ outcome: 'unusable', runState: 'failed', issues: [NONE_DROPPED] });
+    });
+
+    it('leaves a failed run failed where a page stopped before it counted its log, though no drop is shown', () => {
+        const verdict = judge({ sockets: {}, run: { state: 'failed', stoppedAgentIds: ['agent-3'] } });
+        expect(verdict).toMatchObject({ outcome: 'failed', evidence: 'incomplete', failures: [FAILED_RUN] });
+        expect(verdict).toHaveProperty('evidenceIssues', expect.arrayContaining([DROP_UNKNOWN, COMPARE_ARTIFACTS]));
+    });
+
+    it('leaves a failed run failed where the page the stop dropped left no results, and names its agent', () => {
+        const input = toVerdictInput({ ...EXACT_RUN, state: 'failed', extraRows: toExtraRows({ 'agent-2': SHORT_ABSENCE }) });
+        const evidence = { ...input.evidence, resultRows: input.evidence.resultRows.toSpliced(1, 1) };
+        const verdict = computePublicationWorkloadReplicaFaultVerdict({ ...input, evidence }, Either.ofRight(REPLICA));
+        expect(verdict).toMatchObject({
+            outcome: 'failed',
+            evidence: 'incomplete',
+            failures: [FAILED_RUN],
+            replicaFault: { droppedSessions: [], unplacedAgentIds: ['agent-2'] }
+        });
+        expect(verdict).toHaveProperty(
+            'evidenceIssues',
+            expect.arrayContaining([toUnplacedIssue('agent-2'), DROP_UNKNOWN, COMPARE_ARTIFACTS])
+        );
     });
 
     it.each([
@@ -190,7 +222,7 @@ describe('publication workload replica fault verdict', () => {
             .toEqual({ outcome: 'unusable', runState: 'failed', issues: [`${VOID}the record says interrupted`] });
     });
 
-    it('is void where a page\'s row of its socket cannot be read, which could hide a drop', () => {
+    it('is no pass and not void where a page\'s row of its socket cannot be read, which could hide a drop', () => {
         const input = toVerdictInput({
             ...EXACT_RUN,
             extraRows: {
@@ -198,10 +230,12 @@ describe('publication workload replica fault verdict', () => {
                 'agent-3': [toDiagnosticRow('agent-3', STOP_AT + 20, 'ws.lifecycle', { kind: 'close', status: {} })]
             }
         });
-        expect(computePublicationWorkloadReplicaFaultVerdict(input, Either.ofRight(REPLICA))).toMatchObject({
-            outcome: 'unusable',
-            issues: [`${VOID}a row of the server socket of agent-3 cannot be read`]
-        });
+        expect(computePublicationWorkloadReplicaFaultVerdict(input, Either.ofRight(REPLICA)))
+            .toEqual({
+                outcome: 'unusable',
+                runState: 'passed',
+                issues: [toUnplacedIssue('agent-3'), 'events.jsonl is whole, so fetching it again does not help: run again']
+            });
     });
 
     it('judges the sessions of a failed run with incomplete evidence, and names an agent whose clock was not read', () => {
@@ -234,13 +268,38 @@ describe('publication workload replica fault verdict', () => {
         expect(JSON.stringify(verdict)).not.toContain('void');
     });
 
-    it('calls a log cut at the end of a row unusable, not void, though it then shows no dropped session', () => {
-        const input = toVerdictInput({ ...EXACT_RUN, extraRows: toExtraRows({ 'agent-2': SHORT_ABSENCE }) });
+    it.each(
+        [
+            { state: 'passed', outcome: 'unusable', issuesAt: 'issues' },
+            { state: 'failed', outcome: 'failed', issuesAt: 'evidenceIssues' }
+        ] as const
+    )('calls a $state run whose log was cut at the end of a row $outcome, not void, though no drop is shown', ({ state, outcome, issuesAt }) => {
+        const input = toVerdictInput({ ...EXACT_RUN, state, extraRows: toExtraRows({ 'agent-2': SHORT_ABSENCE }) });
         const cutAt = input.evidence.eventRows.findIndex((row) => JSON.stringify(row).includes('"kind":"close"'));
         const evidence = { ...input.evidence, eventRows: input.evidence.eventRows.slice(0, cutAt) };
         const verdict = computePublicationWorkloadReplicaFaultVerdict({ ...input, evidence }, Either.ofRight(REPLICA));
-        expect(verdict.outcome).toBe('unusable');
+        expect(verdict.outcome).toBe(outcome);
+        expect(verdict).toHaveProperty(
+            issuesAt,
+            expect.arrayContaining([expect.stringContaining('events.jsonl lacks'), DROP_UNKNOWN, COMPARE_ARTIFACTS])
+        );
         expect(JSON.stringify(verdict)).not.toContain('void');
+    });
+
+    it('leaves a failed run failed where its publisher left no times to place the stop among', () => {
+        const input = toVerdictInput({ ...EXACT_RUN, state: 'failed', extraRows: toExtraRows({ 'agent-2': SHORT_ABSENCE }) });
+        const evidence = { ...input.evidence, resultRows: input.evidence.resultRows.slice(1) };
+        const verdict = computePublicationWorkloadReplicaFaultVerdict({ ...input, evidence }, Either.ofRight(REPLICA));
+        expect(verdict).toMatchObject({
+            outcome: 'failed',
+            evidence: 'incomplete',
+            failures: [FAILED_RUN],
+            replicaFault: { droppedSessions: [{ agentId: 'agent-2' }], unplacedAgentIds: [PUBLISHER_ID] }
+        });
+        expect(verdict).toHaveProperty(
+            'evidenceIssues',
+            expect.arrayContaining([STOP_UNPLACED, toUnplacedIssue(PUBLISHER_ID), COMPARE_ARTIFACTS])
+        );
     });
 });
 
@@ -304,8 +363,6 @@ describe('publication workload verdict on a replica that did not come back', () 
             outcome: 'failed',
             failures: ['the distributed run ended failed, not passed', NOT_BACK]
         });
-        expect(computePublicationWorkloadReplicaFaultVerdict({ ...input, evidence }, Either.ofRight(REPLICA)))
-            .toMatchObject({ outcome: 'unusable', issues: expect.arrayContaining([expect.stringContaining(`${VOID}no publisher left`)]) });
     });
 
     it('is void all the same where the replica was stopped outside the window', () => {

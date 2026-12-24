@@ -96,7 +96,7 @@ Built. Manifests 32 (`rtc`) and 33 (fallback) are manifests 26 and 28 with the f
 | Run, three processes on PostgreSQL, with #1289 | Observed | Lost | Slowest | Pages dropped | Longest away | Judge  |
 | ---------------------------------------------- | -------- | ---- | ------- | ------------- | ------------ | ------ |
 | 33 fallback, first                             | 8,400    | 0    | 0.7 s   | 3             | 0.6 s        | passed |
-| 33 fallback, second                            | 8,400    | 0    | 2.0 s   | 8             | 1.3 s        | passed |
+| 33 fallback, second                            | 8,400    | 0    | 2.0 s   | 9             | 1.7 s        | passed |
 | 32 `rtc`, first, the publisher cut off too     | 8,400    | 0    | 1.8 s   | 9             | 1.0 s        | passed |
 | 32 `rtc`, second, the publisher cut off too    | 8,400    | 0    | 1.1 s   | 5             | 0.8 s        | passed |
 
@@ -104,7 +104,7 @@ A further run failed while its pages connected, because the test machine lacked 
 stopped, and the judge said void.
 
 The same `main` (60d8d1356) without #1289 failed all four runs, with every dropped page back within 1.4 s: manifest 33 lost 53
-and 17 deliveries, manifest 32 lost 29 and 54, of frames sent in about the first 3 s after the stop.
+and 17 deliveries, manifest 32 lost 29 and 54, of frames sent in the first 5 s after the stop.
 
 Only a hosted run proves: SSH as the deploy user and a cancelled job, Caddy's switch of live sockets, reconnects and
 relayed pairs over the internet, and real players on the stopped replica.
