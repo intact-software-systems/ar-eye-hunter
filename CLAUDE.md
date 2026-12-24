@@ -126,10 +126,17 @@ Formatting (dprint owns every tree; see "Runtime split"):
 ```sh
 npm run format          # dprint fmt
 npm run format:check    # dprint check
+npm run format:changed  # dprint fmt, uncommitted files only
+npm run check:changed-format   # files changed since the merge base with origin/main; a Governance Gate phase
+npm run check:changed-format -- --fix   # format exactly the files that check fails on
 ```
 
-`dprint` shells out to `shfmt` for `*.sh` and `*.bash`. Without it on `PATH`, both commands abort
-with `Cannot start formatter process`, so any CI job running them needs a `shfmt` setup step.
+`dprint` shells out to `shfmt` for `*.sh` and `*.bash`. Without it on `PATH`, these commands fail
+on such a file with `Cannot start formatter process`, so any CI job running them needs a `shfmt` setup step.
+`check:changed-format` fails on a file that is new, or was formatted at the merge base, and is not formatted
+now; `-- --fix` formats exactly those files. The merge base's versions are judged by the merge base's own
+`dprint.json`. A file that was already unformatted is only listed (TOOL4). It runs on draft and ready pull
+requests, never on the main-push deploy.
 
 Broad local suite, selected when change risk or investigation requires it; not a per-commit
 requirement. Ordinary iteration uses focused tests, with broad release verification at handoff:
@@ -437,7 +444,8 @@ The two changed-range checks — `check-changed-repo-style.mjs` and `check-test-
 --changed` — run only when `release-gate.yml` receives a non-empty `changed_repo_style_base`. The
 main-push deploy path already omits it. On a pull request, the `skip-changed-gates` label passes the
 empty base instead. A repository-wide reformat re-keys every changed-scope finding at once and is
-the only thing that earns the label; nothing else in `release-gate.yml` is skipped.
+the only thing that earns the label; nothing else in `release-gate.yml` is skipped. The label does not
+reach `check:changed-format`, and a full reformat does not need it to: its files end up formatted.
 
 Formatting-only commits belong in `.git-blame-ignore-revs`. GitHub honours it automatically; locally
 run `git config blame.ignoreRevsFile .git-blame-ignore-revs` once per clone.

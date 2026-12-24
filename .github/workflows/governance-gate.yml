@@ -27,5 +27,15 @@ jobs:
           cache: npm
       - name: Install dependencies
         run: npm ci --ignore-scripts
+      # dprint formats shell scripts through shfmt; without it the changed-format phase fails.
+      - name: Install shfmt
+        env:
+          SHFMT_VERSION: v3.15.0
+          SHFMT_SHA256: f2492d84c0608cccadabf7b1f94f0b669352f17c5d19ecac5f1418b6835f5e41
+        run: |
+          curl -fsSL --retry 3 --max-time 60 -o "$RUNNER_TEMP/shfmt" \
+            "https://github.com/mvdan/sh/releases/download/${SHFMT_VERSION}/shfmt_${SHFMT_VERSION}_linux_amd64"
+          echo "${SHFMT_SHA256}  $RUNNER_TEMP/shfmt" | sha256sum --check
+          sudo install -m 0755 "$RUNNER_TEMP/shfmt" /usr/local/bin/shfmt
       - name: Run governance gate
         run: npm run check:governance-gate
