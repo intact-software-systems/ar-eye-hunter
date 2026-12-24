@@ -1,3 +1,4 @@
+import { AppTopics } from '@shared/api/api-config.ts';
 import { parseAuthoritativeClientSnapshot } from '@shared/api/authoritative-state-validation.ts';
 import type { GroupRef } from '@shared/api/group-types.ts';
 import type { StateScope } from '@shared/api/state-types.ts';
@@ -22,8 +23,6 @@ const RECOVERY_BATCH_LIMIT = 3;
 /** What a socket receives for its own connect. */
 const CONNECT_FRAME_TOPICS = ['client-state.snapshot', 'client-state.event'];
 const CONNECT_FRAMES_TIMEOUT_MS = 10_000;
-/** What a connect sends to each session of a room co-member of its principal. */
-const CO_MEMBER_VIEW_TOPIC = 'client-state.co-member-view';
 /** How long a rename may stay unanswered: a scenario makes it while it has processes paused, so it must not hang. */
 const PRINCIPAL_WRITE_TIMEOUT_MS = 5_000;
 /** How long a held or refused connect waits before it is made again. */
@@ -242,7 +241,7 @@ export class SessionOwnershipTrial {
      */
     async settleCoMemberViews(socket: SessionOwnershipProofSocket, coMemberConnects: number): Promise<void> {
         const arrived = await waitForOutcome(
-            () => socket.getFramePositions(CO_MEMBER_VIEW_TOPIC).length >= coMemberConnects,
+            () => socket.getFramePositions(AppTopics.clientStateCoMemberView).length >= coMemberConnects,
             CONNECT_FRAMES_TIMEOUT_MS
         );
         assert.ok(arrived, `The socket received the co-member view of each of ${coMemberConnects} co-member connects`);

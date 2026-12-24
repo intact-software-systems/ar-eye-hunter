@@ -78,7 +78,7 @@ processes and release the run database.
   what the live-delivery plan's route view must provide (`plans/active/live-delivery.md`, slice 1) while a sender
   relays batches of RTC signals to a session; both are live in one room, which each signal names (D1256). Its `lost-notices` scenario also states that a session's older
   socket, open on a process nobody told, takes no client-state frame once the session has its newer connection
-  (D1154), and that what a sender connected to that process sends until the close arrives at most once, on the old
+  (D1154): none of the session's own renames, and no co-member view of a rename a member of its room makes. It also states that what a sender connected to that process sends until the close arrives at most once, on the old
   socket (D1254). One run takes about nine minutes: the three process faults (`pause-past-expiry`, `restart`,
   `partition`) each wait out the 126 s after which a process's lease is provably lost. The PostgreSQL Release
   Gate runs the nine others and uploads their artifacts, about two and a half minutes:
