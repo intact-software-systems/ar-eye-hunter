@@ -471,7 +471,6 @@ function startGroupMaintenance({ runtime, mutation, input }: StartGroupMaintenan
         },
         timers: createDefaultBackgroundTimers(),
         now: input.nowEpochMs,
-        newObservationId: () => crypto.randomUUID(),
         onFailure: (error) => console.error('Group retention reconciliation failed:', error),
         intervalMs: 60_000,
         pageSize: 100

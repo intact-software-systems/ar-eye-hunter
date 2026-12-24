@@ -16,15 +16,13 @@ function temporaryGroup(groupId: string) {
 }
 
 describe('bounded retention reconciliation lifecycle', () => {
-    it('visits active and archived temporary rooms once per tick, skips persistent rooms, and wraps', async () => {
-        const timers = createManualTimers(1_000);
+    it('visits active temporary rooms and archived ones due for retirement once per tick, skips persistent rooms, and wraps', async () => {
+        const timers = createManualTimers(604_801_000);
         const commands: GroupRetentionService.Command[] = [];
         const cursors: (string | undefined)[] = [];
-        let scan = 0;
         const input = {
             timers,
             now: timers.nowMs,
-            newObservationId: () => `scan-${++scan}`,
             pageSize: 2,
             intervalMs: 1_000,
             onFailure: (error: Error) => {
@@ -37,7 +35,14 @@ describe('bounded retention reconciliation lifecycle', () => {
                     return options.afterKey === undefined
                         ? { groups: [temporaryGroup('one'), createTestGroup({ groupId: 'persistent' })], nextKey: 'middle' }
                         : {
-                            groups: [createTestGroup({ ...temporaryGroup('two'), status: 'archived', archived: createTestGroup().updated, deleted: null })],
+                            groups: [
+                                createTestGroup({
+                                    ...temporaryGroup('two'),
+                                    status: 'archived',
+                                    archived: { ...createTestGroup().updated, atEpochMs: timers.nowMs() - 604_800_000 },
+                                    deleted: null
+                                })
+                            ],
                             nextKey: null
                         };
                 }
@@ -67,7 +72,6 @@ describe('bounded retention reconciliation lifecycle', () => {
         const stop = startGroupRetentionReconciliation({
             timers,
             now: timers.nowMs,
-            newObservationId: () => 'scan',
             pageSize: 2,
             intervalMs: 1_000,
             onFailure: (error) => {
@@ -107,7 +111,6 @@ describe('bounded retention reconciliation lifecycle', () => {
         const stop = startGroupRetentionReconciliation({
             timers,
             now: timers.nowMs,
-            newObservationId: () => 'scan',
             pageSize: 2,
             intervalMs: 1_000,
             onFailure: (error) => failures.push(error),
