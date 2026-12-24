@@ -9703,12 +9703,85 @@ option texts were the drafted options with their costs. The shortened wording sh
   `packages/tests/repo/games-release-gate-lanes.test.ts`.
 - Source: the Grumpy Town session's messages of 2026-12-23, which name the orchestrator; #1235.
 
+### D1301
+
+- Date: 2026-12-24
+- Status: In force. Not the maintainer's own answer: decided under delegation, and open to being
+  overturned by the maintainer.
+- Other entries: D245 (stands: the first delta of a batch carries the batch's rows, and a delta at a revision
+  the page holds is a no-op; this entry changes the range the later deltas claimed), D1297 (found beside it)
+- Question: two deltas of one batch claimed the same revision range, but only the first carries the rows of
+  all its writes. A page that gets a later one first takes the new revision without the first write's rows,
+  and drops the first as already applied. Does that happen on a live server, and what repairs it?
+- Finding: it happens under ordinary load, without a failed delivery. The receiving process answers each
+  notice on its own, so the reads of two notices can finish in either order. A failed delivery, which
+  requeues one row, can do it too.
+- Options:
+  - Every delta of a batch carries all the batch's rows. No order matters, but a batch of n deltas then
+    carries its rows n times to every session.
+  - A new field says whether the delta carries its range. A page loaded before the deployment refuses
+    every delta with an unknown field, and until it reloads learns of room changes only from its heartbeat or
+    another snapshot read.
+  - A later delta claims no range, as a delta whose batch misses a write already does since #811. A page
+    behind it pulls the snapshot; a page that has the first delta drops it.
+- Decision: the last one. The coordinating session, 2026-12-24: repair only if it happens, in the form with
+  the smallest cost, and measure the extra reads.
+- The page's rule for a delta at the revision it already holds became simpler: it drops it. The old rule
+  pulled for some of them, because a delta could claim writes it did not carry. #811 ended that for the
+  first delta, and this entry ends it for the later ones.
+- Measured with three processes on PostgreSQL, three writes at a time to one room, 8 runs before and 8
+  after. Two of each 8 failed 5% of the deliveries on the receiving process, and one had queue workers on all
+  three processes. The received deltas went through a model of the page's rule, which compares the roles it
+  holds with those the server wrote:
+
+  | Server and page | Deltas | Revisions shared by several deltas | A later delta first in a batch that claims a range | Page held wrong roles | Snapshot reads |
+  | --------------- | ------ | ---------------------------------- | -------------------------------------------------- | --------------------- | -------------- |
+  | Before          | 1806   | 277                                | 5                                                  | 4                     | 144            |
+  | After           | 1864   | 260                                | 6                                                  | 0                     | 137            |
+
+  Three of the four wrong cases came without a failed delivery.
+- Limits of those runs: they hold role changes, room updates and joins, not connects or grants. The model takes
+  a snapshot read as instant, and sees only rows some delta carried.
+- How long a page stayed wrong: 186 to 261 ms in those runs, because the next write came soon. In a quiet room,
+  one browser run on the in-memory API with the second delta delivered first: the page showed a wrong role for
+  45 s and sent no request, until its first heartbeat, about 45 s after it connected. Later heartbeats came
+  every 20 s. The same run after the repair: one snapshot read, and the right role within 0.3 s.
+- What it costs in snapshot reads, like for like: each recording of deltas and write moments was played to the
+  old form and to the new one, in the same order with the same gaps. The two forms differ only in the range the
+  later deltas claim and in the page's rule.
+
+  | Recordings                               | Batches with a later delta first | Reads, old form | Reads, new form | Wrong applies, old | Wrong applies, new |
+  | ---------------------------------------- | -------------------------------- | --------------- | --------------- | ------------------ | ------------------ |
+  | 16 with three writers and one page       | 11                               | 284             | 270             | 9                  | 0                  |
+  | 12 with a room of 32 pages, reads a page | 5                                | 86              | 84              | 3                  | 0                  |
+
+  No recording cost more than one extra read a page for each reordered batch, and none without a reordered
+  batch cost any. The total is lower, because the old page rule also read again when it held the revision of a
+  batch that claims nothing. Most reads have that cause: a newer write landed before the batch's read (#811),
+  which this entry does not change. The slowest read with 32 pages took 188 ms.
+- A page loaded before the deployment keeps the old rule and is repaired too, checked in the same browser run. It
+  reads more often: 146 times in the 8 runs after, and at most once for each later delta of a batch.
+- Found in review: an event court's organizer who leaves its seat keeps the member row, so the delta did not say
+  that its publication grant had gone. The old page rule could hide that by an extra read. The event now names
+  the principal, and the delta carries the removal.
+- Database writes outside AppInbox: none.
+- Code: `computeGroupStateDeltaEnvelope` in
+  `packages/shared-server/rallar-system/group-state/presence/group-presence-summary-effects.ts`;
+  `resolveGroupStateDeltaDisposition` in
+  `packages/shared-web/browser/state-cache/group-state-delta-application.ts`; `toGroupMutationEvent` in
+  `packages/shared-server/rallar-system/group-state/mutation/to-group-mutation-event.ts`.
+- Tests: `group-presence-summary-coalesced-slices.test.ts` (server and page together, also a page that joined
+  between the two writes), `event-organizer-seat-release.test.ts`, `group-presence-summary-coalescing.test.ts`,
+  `group-state-delta-reconciliation.test.ts`.
+- Source: the coordinating session, 2026-12-24, after the review of D1297.
+
 ### D1297
 
 - Date: 2026-12-24
 - Status: In force. Not the maintainer's own answer: decided under delegation, and open to being
   overturned by the maintainer.
-- Other entries: D463 (group-state deltas are receiver-receipted; stands)
+- Other entries: D463 (group-state deltas are receiver-receipted; stands), D1301 (repairs the second fault named
+  below, and saw it on a live server)
 - Question: the group delta cluster proof failed once in a gate. It required the delta's
   `resultingCausalRevision` to equal the revision the update was answered with. Which of the two is wrong,
   the proof or the delta?
