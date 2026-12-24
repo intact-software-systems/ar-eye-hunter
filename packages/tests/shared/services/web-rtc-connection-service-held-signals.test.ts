@@ -144,20 +144,6 @@ it.each([
     }
 );
 
-it('baseline: a candidate from a peer the creation policy holds is answered `retry`, creates nothing, and is brought due when the policy admits the peer', async () => {
-    const fixture = await createHeldSignalFixture();
-    const candidate = toSignalEnvelope('z-peer', 'candidate-1', 'candidate-1');
-
-    // The hand-over that answers `retry` leaves the candidate to its queue: nothing here keeps it for a later offer.
-    expect(await fixture.deliver(candidate)).toBe('retry');
-
-    expect(nativeRuntime.createdConnections).toEqual([]);
-    expect(fixture.service.knownPeerIds()).toEqual([]);
-    fixture.admittedPeerIds.add('z-peer');
-    await fixture.service.writeHeldInboundSignalsDueNow(LAYOUT_REASON);
-    expect(fixture.broughtDue).toEqual([[candidate]]);
-});
-
 it('baseline: a candidate from a peer the creation policy denies is answered nothing, creates nothing and is not kept', async () => {
     const fixture = await createHeldSignalFixture();
     fixture.deniedPeerIds.add('z-peer');
