@@ -119,19 +119,44 @@ describe('keepOlderPageFiles', () => {
         expect(live).toHaveProperty(['assets/lobby-a.js'], 'a');
     });
 
-    it('never replaces a file of the new build, nor touches a file outside its script folder', async () => {
-        await deploy({ 'assets/shared.js': 'old', 'favicon.svg': 'old' }, FIRST_DEPLOY);
-        const list = JSON.parse(live['older-page-files.json']);
-        const [entry] = list.files;
-        list.files.push({ ...entry, path: 'index.html' }, { ...entry, path: 'assets/../../escaped.js' });
-        live['older-page-files.json'] = JSON.stringify(list);
+    it('serves the new build\'s own file where an older one has the same name', async () => {
+        await deploy({ 'assets/shared.js': 'old', 'assets/lobby-a.js': 'a', 'favicon.svg': 'old' }, FIRST_DEPLOY);
 
         const report = await deploy({ 'assets/shared.js': 'new', 'favicon.svg': 'new' }, FIRST_DEPLOY + DAY_MS);
 
         expect(live).toMatchObject({ 'index.html': INDEX_HTML, 'assets/shared.js': 'new', 'favicon.svg': 'new' });
-        expect(await readdir(root)).not.toContain('escaped.js');
-        // A list that names such a path was not written by this program, so none of it is trusted.
+        expect(report).toMatchObject({ kept: 1 });
+    });
+
+    it.each([
+        'index.html',
+        '_headers',
+        '_redirects',
+        '_worker.js',
+        'seat-alert-worker.js',
+        '/assets/a.js',
+        'assets/_headers/../../_headers',
+        'assets/..',
+        'assets/../index.html',
+        'assets/../../escaped.js',
+        'assets/%2e%2e/index.html',
+        'assets\\..\\index.html',
+        'https://elsewhere.test/a.js'
+    ])('trusts nothing in a list that names %s', async (name) => {
+        await deploy({ 'assets/lobby-a.js': 'a' }, FIRST_DEPLOY);
+        const list = JSON.parse(live['older-page-files.json']);
+        list.files.push({ ...list.files[0], path: name });
+        live['older-page-files.json'] = JSON.stringify(list);
+
+        const report = await deploy({ 'assets/lobby-b.js': 'b' }, FIRST_DEPLOY + DAY_MS);
+
         expect(report).toMatchObject({ listed: false, kept: 0 });
+        expect(live).toEqual({
+            'index.html': INDEX_HTML,
+            'assets/lobby-b.js': 'b',
+            'older-page-files.json': expect.any(String)
+        });
+        expect(await readdir(root)).not.toContain('escaped.js');
     });
 
     it('leaves out a file whose content is not what the list says', async () => {
@@ -146,7 +171,7 @@ describe('keepOlderPageFiles', () => {
     });
 
     it.each([
-        ['has no list yet', () => delete live['older-page-files.json']],
+        ['has no list yet and answers with its start page', () => delete live['older-page-files.json']],
         ['holds a broken list', () => (live['older-page-files.json'] = '{"version":1,"files":[{"path":7}]}')],
         ['cannot be reached', () => unavailable.add('*')]
     ])('deploys the new build alone when the live site %s, and starts keeping from there', async (_case, breakSite) => {
@@ -228,7 +253,7 @@ describe('keepOlderPageFiles', () => {
         expect(lists.filter((list) => list.includes('assets/lobby-b.js'))).toHaveLength(1);
     });
 
-    it('drops the files replaced longest ago when the site would hold more files than Cloudflare accepts', async () => {
+    it('drops the files replaced longest ago when the site would hold more files than its limit', async () => {
         await deploy({ 'assets/lobby-a.js': 'a' }, FIRST_DEPLOY);
         await deploy({ 'assets/lobby-b.js': 'b' }, FIRST_DEPLOY + DAY_MS);
         // index.html, the list, the new file and one older file.

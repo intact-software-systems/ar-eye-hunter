@@ -54,8 +54,8 @@ build and the deploy step:
   them again.
 - A file is kept for at least 7 days after the deployment that replaced it, and
   until the next deployment after that. When a site
-  would hold more than 20,000 files, Cloudflare's limit, those replaced longest
-  ago go first.
+  would hold more than 19,000 files, those replaced longest ago go first and the
+  job says how many. Cloudflare refuses more than 20,000.
 - A file of the new build is never replaced, and only files under `assets/` are
   kept, so never `index.html`.
 - When the list or a file cannot be read back, the deployment goes on without it
@@ -65,7 +65,8 @@ build and the deploy step:
   not helped.
 - Two deployments never run at the same time: `deploy.yml` has one concurrency
   group and does not cancel a running deployment.
-- A rollback in the Cloudflare dashboard brings back that version's files and list.
+- A rollback in the Cloudflare dashboard brings back that version's files and list,
+  also files removed with `drop_older_files`.
   Pages opened on a newer build then need a reload, also after the next deployment.
 - To remove an older file at once, start **Deploy Web + API** by hand with
   `drop_older_files` and, not to wait for the Release Gate, `skip_release_gate`.

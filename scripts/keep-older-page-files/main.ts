@@ -1,8 +1,8 @@
 import { keepOlderPageFiles, type OlderPageFilesReport } from './keep-older-page-files.ts';
 
 const MAX_AGE_MS = 7 * 86_400_000;
-/** Cloudflare's limit for one Worker version on its free plan. */
-const MAX_SITE_FILES = 20_000;
+/** Cloudflare refuses a deployment with more than 20,000 files on its free plan. */
+const MAX_SITE_FILES = 19_000;
 const DEADLINE_MS = 120_000;
 const READ_TIMEOUT_MS = 15_000;
 const RETRY_PAUSES_MS = [500, 1_000, 2_000, 4_000, 8_000];
@@ -48,7 +48,7 @@ function toMessages(report: OlderPageFilesReport): readonly string[] {
     ];
     if (report.overLimit > 0) {
         messages.push(
-            `::warning::Left out ${report.overLimit} older files: Cloudflare accepts ${MAX_SITE_FILES} in one version.`
+            `::warning::Left out ${report.overLimit} older files: a site holds at most ${MAX_SITE_FILES} files.`
         );
     }
     if (report.unreadable.length > 0) {

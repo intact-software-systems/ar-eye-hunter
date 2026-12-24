@@ -11605,4 +11605,4 @@ Card G, a dead tab's message, asked on its own after the six:
   `.github/workflows/deploy.yml`; `packages/tests/repo/keep-older-page-files/`.
 - Database writes outside AppInbox: none.
 - Source: the maintainer's answer, relayed by the orchestrating session on 2026-12-23. The scripts that ran the figures
-  stood in a scratch tree and are not in the repository. #1320.
+  stood in a scratch tree and are not in the repository. #1320, #1322.
