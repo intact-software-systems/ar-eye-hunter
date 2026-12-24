@@ -232,6 +232,39 @@ describe('replica links over the native Bun WebSocket with mutual TLS', () => {
     }
 });
 
+describe('replica links while the authority is renewed, with the old and the new one both trusted', () => {
+    const renewed = createTestCertificateAuthority();
+    afterAll(() => renewed.remove());
+    const onOld = authority.issue(['127.0.0.1']);
+    const onNew = renewed.issue(['127.0.0.1']);
+
+    test.each(
+        [
+            ['the old authority\'s host dials, the old authority first in the file', LOWER, HIGHER, `${authority.certificate}${renewed.certificate}`],
+            ['the old authority\'s host dials, the new authority first in the file', LOWER, HIGHER, `${renewed.certificate}${authority.certificate}`],
+            ['the new authority\'s host dials, the old authority first in the file', HIGHER, LOWER, `${authority.certificate}${renewed.certificate}`],
+            ['the new authority\'s host dials, the new authority first in the file', HIGHER, LOWER, `${renewed.certificate}${authority.certificate}`]
+        ] as const
+    )('a host of each authority links up: %s', async (_name, oldStreamId, newStreamId, certificateAuthority) => {
+        const oldEnd = await startEnd(oldStreamId, { ...onOld, certificateAuthority });
+        const newEnd = await startEnd(newStreamId, { ...onNew, certificateAuthority });
+        oldEnd.service.setPeers([{ streamId: newStreamId, address: addressOf(newEnd.port) }]);
+        newEnd.service.setPeers([{ streamId: oldStreamId, address: addressOf(oldEnd.port) }]);
+
+        await Promise.all([oldEnd.waitFor(isUp, 2_000), newEnd.waitFor(isUp, 2_000)]);
+    });
+
+    test('a host that trusts the new authority alone links with no host of the old one', async () => {
+        const oldEnd = await startEnd(LOWER, { ...onOld, certificateAuthority: `${authority.certificate}${renewed.certificate}` });
+        const newEnd = await startEnd(HIGHER, onNew);
+        oldEnd.service.setPeers([{ streamId: HIGHER, address: addressOf(newEnd.port) }]);
+        newEnd.service.setPeers([{ streamId: LOWER, address: addressOf(oldEnd.port) }]);
+
+        await oldEnd.waitFor(isDownFor('connect-failed'), 2_000);
+        expect(newEnd.service.getLinkStates()).toMatchObject([{ status: 'down', reason: 'not-connected' }]);
+    });
+});
+
 describe('what a replica link refuses before any frame is read', () => {
     test('a client without a certificate', async () => {
         const higher = await startEnd(HIGHER);
