@@ -341,6 +341,14 @@ Ruled on 2026-12-22 from prototypes, quoted in
 API processes go by PostgreSQL NOTIFY, "NOTIFY only (Recommended)". Lost and reordered notices are
 tested before the view is called done.
 
+Ruled on 2026-12-24 from browser runs, quoted in
+[D1255](../../docs/decisions/alm/d962-onwards.md#d1255) with its figures: a session whose second
+tab's API process is killed between the stored connect and the open socket is left with no connected
+tab until an application connects one again, "yes, state it as a limit, continue". It is a stated
+limit on [the limits page](../../docs/rallar-alm-limits.md), no longer "not ruled". Letting the
+older tab reconnect by itself is not ruled out; it needs evidence first that the older tab's process
+can tell a dead newer connection from a live one.
+
 Still to be asked, each when its slice has the evidence:
 
 1. Slices 1 to 3: their order. Slice 1's baseline found the cross-replica publication to be the
@@ -413,7 +421,7 @@ Still to be asked, each when its slice has the evidence:
   publication and deletes its cases. The memory and the later-handler case stay for as long as the
   lane can hand the relay a copy it already wrote.
 - **Decision numbers.** D1118 is #1207's, D1119 #1204's and D1120 #1195's. This plan holds D1121
-  to D1124, D1132, D1136, D1140, D1149, D1154 and D1254. D1142 is #1236's.
+  to D1124, D1132, D1136, D1140, D1149, D1154, D1254 and D1255. D1142 is #1236's.
 
 ## First two implementation slices
 

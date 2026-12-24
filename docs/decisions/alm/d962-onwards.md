@@ -5552,6 +5552,81 @@ The question and its options, word for word as put to the maintainer:
 >
 > Answered: "yes, deliver to the newest connection, continue"
 
+### D1255
+
+- Date: 2026-12-24
+- Status: In force
+- Other entries: amends none. D1149 (its handover leaves this case: an older socket is closed as `connection-replaced`
+  for a newer connection the session row counts open, and the row counts one of a dead process open until its lease
+  lapses; D1149's own text states that both tabs can then end up disconnected, so its status is unchanged); D1137 (the
+  order that makes the second tab's connection the newer one, and the `409` that played no part here); D1132 (the lease
+  whose lapse ends the row's count); D1254 (the comparison every 15 s bounds a cost there too).
+- Question: as the live delivery orchestrating session relayed it, with the maintainer's answer: "Do I state the "no
+  connected tab" case as a limit with the measured figures, riding along with the next pull request of this track?"
+  The case: one tab of a session is connected on one API process; a second tab makes its first connect on another, and
+  that process is killed after it stored the connect and before the socket opened. `docs/rallar-alm-limits.md` held it
+  as "Stated; not ruled", read from the code and not run in a browser.
+- Options: five, as the measuring session reported them to the orchestrating session with the figures below. They are
+  that session's words, listed under "The options"; the words in which they reached the maintainer are not recorded.
+- Decision: the maintainer, 2026-12-24: "yes, state it as a limit, continue". That is option 1. The case is a stated
+  limit of `docs/rallar-alm-limits.md` with the measured figures.
+- Reason not recorded.
+- What it does not decide, as the orchestrating session relayed it and not said by the maintainer: option 2, letting
+  the older tab reconnect by itself, is not ruled out. It needs evidence first on whether the older tab's process can
+  tell a dead newer connection from a live one. Options 3 and 5 were not answered.
+- The figures, stated by the measuring session and not said by the maintainer. 34 runs on `main` at `62fd5f90e`: two
+  API processes on PostgreSQL 16, two pages of one session in Chromium on the black-box workbench, each page on its own
+  process, a second user sending a durable and a volatile room note every 2 s. The scripts and artifacts are kept
+  outside the repository; none of it is a test.
+  - The process of the second tab killed (SIGKILL) at the point named, 19 runs, 19 landed: 11 with 250 ms added to each
+    database answer of that process, 8 without. In each the session row named the newer connection `active`, the second
+    tab's handshake closed without a response, the killed process had logged no `101`, and no claim was heard.
+  - The second tab: `rallar.connect()` rejected with "WebSocket error. Type: error"; no retry, 19 of 19.
+  - The first tab: closed with `1000` `connection-replaced` 0.14 s at the earliest, 7.9 s at the median and 14.7 s at
+    the latest after the kill, then stayed away. The close code of one run was lost with the page's reload.
+  - Neither tab returned by itself: 3 runs watched for 150 s, 2 for 30 s, 14 for 25 s.
+  - The session row counted the dead connection `active` for 116.5, 117.5 and 118.9 s after the kill, then read
+    `disconnected`, `server-lost`. Neither tab did anything then.
+  - Of 484 room notes sent in five runs while no tab was connected, 242 durable and 242 volatile, none arrived after a
+    tab returned. The sender's handles read `acknowledged`; why was not looked into.
+  - What brought a tab back: `rallar.connect()` on the first tab, open in 117, 193 and 265 ms, two of them while the row
+    still read `active`; 121 ms after a reload, which by itself connected nothing on the workbench. An operation on the
+    first tab was refused in 4 to 7 ms. An operation on the second tab connected it in 0.8 to 1.8 s (4 runs), after its
+    process had been started again.
+  - The time between the stored connect and the `101` the process logged: 12, 16 and 17 ms (3 runs without a fault).
+  - The process stopped in order (SIGTERM) at the same point, 3 of 3, each with the 250 ms: it answered the upgrade
+    with `500` and stored the disconnect; the first tab was closed with `1012` `replacement-not-open` 6.1, 8.7 and
+    14.2 s after the signal and was open again 133, 155 and 449 ms later. The second tab's connect was not retried.
+  - The process killed 1 s after the second tab's socket opened, 6 of 6: the second tab was told a close with code 1006
+    and reconnected by itself, open 0.6 to 2.7 s after its process was started again, which the runs did 20 s after the
+    kill. The first tab stayed away, replaced.
+  - No fault, 6 of 6: the first tab closed with `connection-replaced` 183 to 410 ms after the second tab's connect call.
+  - No connect was refused with `409` in any of the 34 runs.
+  - Not run: a game, so what a player sees is read from the code (`tab-disconnection-notice.tsx`: "… is open in another
+    tab", "Reconnect this tab"); three API processes; a newer process that is frozen and not killed; a crash at a moment
+    nobody chose; an orderly stop without the 250 ms; a second tab that was reconnecting, not connecting for the first
+    time.
+- The options, their titles word for word from the measuring session's report and the rest shortened from it:
+  1. "State it as a 1.0 limit, as it is." Cost: none. Risk: per event, the session is offline until someone acts (150 s
+     watched, no end), and what is sent meanwhile is lost (0 of 484). The window was 12 to 17 ms per connect.
+  2. "Let the older tab reconnect when its replacement never opened", closing it with `1012` in place of
+     `connection-replaced` in this case. The orderly stop already behaves so: the outage would be about 15 s at most.
+     Risk: the older tab's process cannot tell from the row alone a newer socket that is open on a live process from one
+     that never opened on a dead one; the row read `active` for about 117 s. Closing with `1012` on a newer connection
+     that is not confirmed would make the tabs of a healthy two-tab session take the connection from each other. Not
+     built, not measured.
+  3. "Close the older tab again, or tell it, when the newer connection's process is found lost." Not possible as built:
+     the older tab is closed and told to stay away within 15 s, and the loss is known at about 117 s. The outage would
+     be about 2 minutes.
+  4. "Shorten the 120 s refusal." The figures rule it out: no `409` in 34 runs, and a new connect opened in 117 to
+     265 ms while the dead connection was still counted open.
+  5. "Leave the platform and handle it in the applications." Cost: every application; and reconnecting by itself on
+     `connection-replaced` is what the rule against two tabs taking the connection from each other forbids.
+- Code and tests: none changed. `docs/rallar-alm-limits.md` ("Delivery and repeats", the entry "a crash can leave a
+  session with no connected tab"); `plans/active/live-delivery.md`.
+- Source: the maintainer's answer of 2026-12-24 in the live delivery orchestrating session, relayed by it; the
+  measuring session's report to that session.
+
 ### D1116
 
 - Date: 2026-12-19
