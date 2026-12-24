@@ -3,6 +3,7 @@ import { describe, expect, it, onTestFinished, vi } from 'vitest';
 import { TransientClockError } from '@shared-web/browser/connection/server-clock/read-server-clock-sample.ts';
 import { startDefaultBrowserServerClockSession } from '@shared-web/browser/connection/server-clock/start-default-browser-server-clock-session.ts';
 import type { PlatformBuild } from '@shared/api/api-config.ts';
+import { toError } from '@shared/resilience/to-error.ts';
 import { replyToSocketClockRequest } from '@shared/websocket/socket-clock.ts';
 
 class ClockSocket extends EventTarget {
@@ -96,14 +97,14 @@ describe('default browser clock acquisition', () => {
             signal: undefined,
             renewalDiagnostics: () => {},
             serverBuildSink: () => {}
-        }).then(() => undefined, (error: unknown) => error);
+        }).then(() => undefined, toError);
 
         await vi.advanceTimersByTimeAsync(10_000);
 
         const error = await refusal;
         expect(error).toBeInstanceOf(TransientClockError);
         expect(error).toMatchObject({ message });
-        expect((error as Error).cause).toEqual(cause);
+        expect(error?.cause).toEqual(cause);
     });
 });
 
