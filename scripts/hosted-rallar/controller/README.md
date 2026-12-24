@@ -224,8 +224,9 @@ Once the run has started it starts `20-fault-api-replica-in-window.sh` beside it
 once a second whether every agent of a role named `...-subscriber` has counted a message, waits the stated time, and
 becomes `18-fault-api-replica.sh`. The record is `api-replica-fault.json` among the run's artifacts; no file means that
 no stop was tried. Before the stop the script touches no unit, and it ends when the run ends, when the script that
-started it is gone, or when nobody reads its output any more. A fault that is still going on when the run ends is ended,
-with every replica started, before the artifacts are read. A fault that does not complete never changes the run's result.
+started it (`--runner-process-id`) is gone, or when nobody reads its output any more. A fault that is still going on when
+the run ends is ended, with every replica started, before the end is written to the log and the artifacts are read, so
+also when nobody reads the log any more. A fault that does not complete never changes the run's result.
 
 `21-start-api-replicas.sh` starts every API replica unit, for the case that the fault was killed. The runner workflow
 runs it right after the run, also after a failed or cancelled one, for a manifest with a fault. It waits up to 600 s for
@@ -236,8 +237,9 @@ the lock does not become free, and when a replica does not run after its start. 
 ./21-start-api-replicas.sh
 ```
 
-`14-run-distributed-recipe.sh` runs `19-record-api-host-figures.sh` beside every run. It records each API
-replica's resident memory every 5 s and the row counts of the tables a run grows, before and after it, in
+`14-run-distributed-recipe.sh` runs `19-record-api-host-figures.sh` beside every run. It records the build
+each API replica states as the run starts, each replica's resident memory every 5 s, and the row counts of the
+tables a run grows, before and after it, in
 `api-host-figures.json` among the run's artifacts, and ends with the run. It only reads, and its failure
 leaves the run's result alone. The fields are in
 [the recipe runbook](../../../docs/rallar-hetzner-distributed-recipes.md#artifacts).

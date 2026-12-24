@@ -128,16 +128,7 @@ for api_replica_service in "${RALLAR_ROLE_APP_SERVICES[@]}"; do
 	fi
 done
 
-# The replica's port is the one at its unit's position, as write_rallar_api_replica_units pairs them.
-unit_is_listed=0
-unit_port=""
-for replica_index in "${!RALLAR_ROLE_APP_SERVICES[@]}"; do
-	if [[ "${RALLAR_ROLE_APP_SERVICES[${replica_index}]}" == "${unit}" ]]; then
-		unit_is_listed=1
-		unit_port="${RALLAR_API_REPLICA_PORTS[${replica_index}]:-}"
-	fi
-done
-if [[ "${unit_is_listed}" == "0" ]]; then
+if ! unit_port="$(print_rallar_api_replica_port "${unit}")"; then
 	refuse_arguments "Not an api replica unit of this role: ${unit}. Expected one of: ${RALLAR_ROLE_APP_SERVICES[*]}"
 fi
 if ! [[ "${unit_port}" =~ ^[0-9]{1,5}$ ]]; then

@@ -3,15 +3,18 @@ import type { PublicationWorkloadReplicaFaultReport } from './compute-publicatio
 export function toPublicationWorkloadReplicaFaultLines(
     report: PublicationWorkloadReplicaFaultReport
 ): readonly string[] {
-    const { stopRequestedAtEpochMs, droppedSessions, unplacedAgentIds } = report;
+    const { stopRequestedAtEpochMs, healthyAtEpochMs, reconnectDueAtEpochMs, droppedSessions, unplacedAgentIds } =
+        report;
     return [
         '### The stopped replica',
         '',
         `\`${report.unit}\` was asked to stop at ${toTime(stopRequestedAtEpochMs)}, had stopped at ` +
-        `${toTime(report.stoppedAtEpochMs)}, was started at ${toTime(report.startedAtEpochMs)} and was healthy at ` +
-        `${toTime(report.healthyAtEpochMs)}. A dropped session was due back by ${
-            toTime(report.reconnectDueAtEpochMs)
-        }.`,
+        `${toTime(report.stoppedAtEpochMs)}, was started at ${toTime(report.startedAtEpochMs)}` +
+        (healthyAtEpochMs === null || reconnectDueAtEpochMs === null
+            ? '. It did not answer within the fault\'s health wait, so no session was due back by a time.'
+            : ` and was healthy at ${toTime(healthyAtEpochMs)}. A dropped session was due back by ${
+                toTime(reconnectDueAtEpochMs)
+            }.`),
         '',
         '| Agent | Dropped session | After the stop | Away | Closings |',
         '| ----- | --------------- | -------------- | ---- | -------- |',
@@ -21,7 +24,8 @@ export function toPublicationWorkloadReplicaFaultLines(
         ),
         '',
         ...(unplacedAgentIds.length === 0 ? [] : [
-            'Not known to have dropped or not, for want of a reading of their clock against the API\'s: ' +
+            'Not known to have dropped or not, since their clock against the API\'s, or a row of their socket, ' +
+            'cannot be read: ' +
             `${unplacedAgentIds.join(', ')}.`,
             ''
         ])

@@ -303,6 +303,19 @@ is_rallar_api_replica_unit() {
 	[[ "$1" =~ ^rallar-api-v1(-[0-9]+)?\.service$ ]]
 }
 
+# Prints the loopback port of one of the api role's replica units: the one at the unit's position, as
+# write_rallar_api_replica_units pairs them; nothing when none is configured there. Fails for a unit the role does not list.
+print_rallar_api_replica_port() {
+	local replica_index
+	for replica_index in "${!RALLAR_ROLE_APP_SERVICES[@]}"; do
+		if [[ "${RALLAR_ROLE_APP_SERVICES[${replica_index}]}" == "$1" ]]; then
+			printf '%s' "${RALLAR_API_REPLICA_PORTS[${replica_index}]:-}"
+			return 0
+		fi
+	done
+	return 1
+}
+
 # The app directory each of the role's services runs, once each.
 rallar_role_app_dirs() {
 	local service

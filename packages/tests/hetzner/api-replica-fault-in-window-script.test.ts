@@ -1,9 +1,10 @@
-import { chmod, mkdir, mkdtemp, readFile, rename, rm, writeFile } from 'node:fs/promises';
+import { chmod, mkdir, mkdtemp, readdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import type { TestContext } from 'vitest';
 
+import type { ApiJsonValue } from '../../shared/api/api-json-value.ts';
 import { runOwnedTestProcess, type OwnedTestProcessOutcome } from './owned-test-process.ts';
 
 const repoRoot = path.resolve(__dirname, '../../..');
@@ -21,16 +22,15 @@ const subscribers = ['controller-02', 'controller-03'];
 
 // The script gets a parent of its own, as the recipe script is on the host; both process ids and the output are files.
 const launchBesideRunner = 'echo "$$" >"${OWNED_DIRECTORY}/runner.pid"; ' +
-    'bash "$@" >"${OWNED_DIRECTORY}/output" 2>&1 & echo "$!" >"${OWNED_DIRECTORY}/fault.pid"; wait "$!"';
+    'bash "$@" --runner-process-id "$$" >"${OWNED_DIRECTORY}/output" 2>&1 & echo "$!" >"${OWNED_DIRECTORY}/fault.pid"; wait "$!"';
 // The output is a pipe whose reader has already left, as a dropped SSH session's is.
-const launchWithoutReader = 'exec > >(:) 2>&1; wait "$!"; bash "$@" & wait "$!"';
-const launchRecipe = 'exec bash "$@"';
-
-interface ReplicaFault {
-    readonly unit: string;
-    readonly holdSeconds: number;
-    readonly secondsAfterWindowOpens: number;
-}
+const launchWithoutReader = 'exec > >(:) 2>&1; wait "$!"; bash "$@" --runner-process-id "$$" & wait "$!"';
+const launchRecipe = 'echo "$$" >"${OWNED_DIRECTORY}/runner.pid"; exec bash "$@"';
+// The recipe script leads a process group of its own, as under `timeout`, so a test can signal the group.
+const launchRecipeInOwnGroup = 'setsid bash "$@" & echo "$!" >"${OWNED_DIRECTORY}/runner.pid"; wait "$!"';
+// The reader of the output leaves when the test says so.
+const launchRecipeWithLeavingReader = 'exec > >(echo "${BASHPID}" >"${OWNED_DIRECTORY}/reader.pid"; ' +
+    `until [[ -e "\${OWNED_DIRECTORY}/reader-may-leave" ]]; do sleep 0.1; done) 2>&1; ${launchRecipe}`;
 
 interface FaultFixture {
     readonly directory: string;
@@ -46,6 +46,8 @@ interface FaultRecord {
     readonly startedAtEpochMs: number;
 }
 
+type NotedProcess = 'runner' | 'fault' | 'reader';
+
 interface ScriptRun {
     readonly launch: string;
     readonly args: readonly string[];
@@ -58,7 +60,7 @@ interface AgentReading {
     readonly payload: object;
 }
 
-const quickFault: ReplicaFault = { unit: stoppedUnit, holdSeconds: 1, secondsAfterWindowOpens: 0 };
+const quickFault = { unit: stoppedUnit, holdSeconds: 1, secondsAfterWindowOpens: 0 };
 const openWindow = subscribers.map((agentId) => toAgentReading(agentId, 1));
 const closedWindow = [toAgentReading(publisher, 9), toAgentReading(subscribers[0], 4), toAgentReading(subscribers[1], 0)];
 
@@ -66,7 +68,7 @@ function toAgentReading(agentId: string, messages: number): AgentReading {
     return { agentId, payload: { kind: 'stats', payload: { counters: { messages } } } };
 }
 
-function toFaultManifest(apiReplicaFault: unknown): object {
+function toFaultManifest(apiReplicaFault: ApiJsonValue): object {
     return {
         distributedRunId: 'run',
         controlRunId: 'control',
@@ -94,8 +96,7 @@ async function createFaultFixture(context: TestContext, manifest: object): Promi
         curl: controlServerStub
     };
     for (const [name, body] of Object.entries(stubs)) {
-        await writeFile(path.join(binDirectory, name), `#!/usr/bin/env bash\n${body}\n`);
-        await chmod(path.join(binDirectory, name), 0o755);
+        await writeStub(binDirectory, name, body);
     }
     const fixture = {
         directory,
@@ -110,6 +111,11 @@ async function createFaultFixture(context: TestContext, manifest: object): Promi
     return fixture;
 }
 
+async function writeStub(binDirectory: string, name: string, body: string): Promise<void> {
+    await writeFile(path.join(binDirectory, name), `#!/usr/bin/env bash\n${body}\n`);
+    await chmod(path.join(binDirectory, name), 0o755);
+}
+
 const controlServerStub = `
 output='' method=GET bound='' url="\${*: -1}"
 arguments=("$@")
@@ -120,7 +126,7 @@ for index in "\${!arguments[@]}"; do
     --max-time) bound="\${arguments[index + 1]}" ;;
     esac
 done
-[[ "\${url}" != */api/config ]] || exit 0
+[[ "\${url}" != */api/* ]] || exit 0
 printf '%s %s\\n' "\${method}" "/\${url#*//*/}" >>"\${OWNED_DIRECTORY}/calls"
 if [[ "\${url}" == */runs/control\\?* ]]; then
     [[ -n "\${bound}" && "$*" == *"Authorization: Bearer ${adminToken}"* ]] || exit 22
@@ -172,9 +178,13 @@ async function runFaultInWindow(
     });
 }
 
-async function runRecipe(context: TestContext, fixture: FaultFixture): Promise<OwnedTestProcessOutcome> {
+async function runRecipe(
+    context: TestContext,
+    fixture: FaultFixture,
+    { launch, environment }: Omit<ScriptRun, 'args'> = { launch: launchRecipe, environment: {} }
+): Promise<OwnedTestProcessOutcome> {
     return await runScript(context, fixture, {
-        launch: launchRecipe,
+        launch,
         args: [recipeScriptPath],
         environment: {
             RALLAR_CONTROL_ENV_FILE: path.join(fixture.directory, 'control-server.env'),
@@ -184,7 +194,8 @@ async function runRecipe(context: TestContext, fixture: FaultFixture): Promise<O
             RALLAR_DISTRIBUTED_CONTROL_RUN_ID: 'control',
             RALLAR_BLACK_BOX_APPLICATION_ID: group.applicationId,
             RALLAR_BLACK_BOX_WORKSPACE_ID: group.workspaceId,
-            RALLAR_BLACK_BOX_ROOM_ID: group.groupId
+            RALLAR_BLACK_BOX_ROOM_ID: group.groupId,
+            ...environment
         }
     });
 }
@@ -211,6 +222,15 @@ async function waitForPolls(fixture: FaultFixture, count: number): Promise<void>
     await expect.poll(async () => (await readPolls(fixture)).length, { timeout: 15_000 }).toBeGreaterThanOrEqual(count);
 }
 
+async function waitForFirstPoll(fixture: FaultFixture): Promise<void> {
+    await waitForPolls(fixture, 1);
+}
+
+async function waitForOpenWindow(fixture: FaultFixture): Promise<void> {
+    await expect.poll(async () => await readFile(path.join(fixture.directory, 'output'), 'utf8').catch(() => ''), { timeout: 15_000 })
+        .toContain('The publishing window is open');
+}
+
 async function waitForCall(fixture: FaultFixture, call: string): Promise<void> {
     await expect.poll(async () => await readCalls(fixture), { timeout: 15_000 }).toContain(call);
 }
@@ -219,12 +239,16 @@ async function readRecord(fixture: FaultFixture): Promise<FaultRecord> {
     return JSON.parse(await readFile(fixture.recordPath, 'utf8'));
 }
 
-async function signalProcess(fixture: FaultFixture, owner: 'runner' | 'fault', signal: NodeJS.Signals | 0): Promise<void> {
-    process.kill(Number(await readFile(path.join(fixture.directory, `${owner}.pid`), 'utf8')), signal);
+async function readProcessId(fixture: FaultFixture, owner: NotedProcess): Promise<number> {
+    return Number(await readFile(path.join(fixture.directory, `${owner}.pid`), 'utf8'));
 }
 
-async function waitForFaultEnd(fixture: FaultFixture): Promise<void> {
-    await expect.poll(async () => await signalProcess(fixture, 'fault', 0).then(() => 'running', () => 'ended'), { timeout: 10_000 })
+async function signalProcess(fixture: FaultFixture, owner: NotedProcess, signal: NodeJS.Signals | 0): Promise<void> {
+    process.kill(await readProcessId(fixture, owner), signal);
+}
+
+async function waitForEnd(fixture: FaultFixture, owner: NotedProcess): Promise<void> {
+    await expect.poll(async () => await signalProcess(fixture, owner, 0).then(() => 'running', () => 'ended'), { timeout: 10_000 })
         .toBe('ended');
 }
 
@@ -273,19 +297,19 @@ describe('Hetzner api replica fault in the publishing window', { timeout: 30_000
 
     it.for(
         [
-            { owner: 'fault', signal: 'SIGTERM', phase: 'before the window opens', stats: closedWindow },
-            { owner: 'fault', signal: 'SIGTERM', phase: 'after the window opened', stats: openWindow },
-            { owner: 'runner', signal: 'SIGKILL', phase: 'before the window opens', stats: closedWindow },
-            { owner: 'runner', signal: 'SIGKILL', phase: 'after the window opened', stats: openWindow }
+            { owner: 'fault', signal: 'SIGTERM', phase: 'before the window opens', stats: closedWindow, waitForPhase: waitForFirstPoll },
+            { owner: 'fault', signal: 'SIGTERM', phase: 'after the window opened', stats: openWindow, waitForPhase: waitForOpenWindow },
+            { owner: 'runner', signal: 'SIGKILL', phase: 'before the window opens', stats: closedWindow, waitForPhase: waitForFirstPoll },
+            { owner: 'runner', signal: 'SIGKILL', phase: 'after the window opened', stats: openWindow, waitForPhase: waitForOpenWindow }
         ] as const
-    )('touches no unit when a $signal ends the $owner $phase', async ({ owner, signal, stats }, context) => {
+    )('touches no unit when a $signal ends the $owner $phase', async ({ owner, signal, stats, waitForPhase }, context) => {
         const fixture = await createFaultFixture(context, toFaultManifest({ ...quickFault, secondsAfterWindowOpens: 3 }));
         await writeStats(fixture, stats);
         const end = readEnd(runFaultInWindow(context, fixture, { launch: launchBesideRunner, environment: {} }));
 
-        await waitForPolls(fixture, 1);
+        await waitForPhase(fixture);
         await signalProcess(fixture, owner, signal);
-        await waitForFaultEnd(fixture);
+        await waitForEnd(fixture, 'fault');
 
         expect(await end).not.toBeNull();
         expect(await readUnitCalls(fixture)).toEqual([]);
@@ -352,6 +376,76 @@ describe('Hetzner distributed recipe run with an api replica fault', { timeout: 
         expect(calls.slice(0, exportAt).filter((call) => call.startsWith('systemctl start'))).toEqual(startEveryReplica);
         expect(JSON.parse(await readFile(path.join(fixture.directory, 'run/runner-summary.json'), 'utf8'))).toMatchObject({ ok: true });
         expect(stderr).toContain('The api replica fault did not complete: exit code 143');
+    });
+
+    it.for([
+        { end: 'passed', timeLimitSeconds: '60', state: 'passed' },
+        { end: 'was given up at its time limit', timeLimitSeconds: '6', state: 'running' }
+    ])('ends a fault that outlasts its run when nobody reads the output any more and the run $end', async ({ timeLimitSeconds, state }, context) => {
+        const fixture = await createFaultFixture(context, toFaultManifest({ ...quickFault, holdSeconds: 15 }));
+        await writeStats(fixture, openWindow);
+        const end = readEnd(runRecipe(context, fixture, {
+            launch: launchRecipeWithLeavingReader,
+            environment: { RALLAR_DISTRIBUTED_TERMINAL_TIMEOUT_SECONDS: timeLimitSeconds }
+        }));
+
+        await waitForCall(fixture, stopUnit);
+        await writeFile(path.join(fixture.directory, 'reader-may-leave'), '');
+        await waitForEnd(fixture, 'reader');
+        await writeRunState(fixture, state);
+        await end;
+
+        // The record of a fault left to itself says that the replica recovered, after the whole hold.
+        await expect.poll(async () => (await readRecord(fixture).catch(() => null))?.outcome, { timeout: 25_000 }).toBeDefined();
+        expect(await readRecord(fixture)).toMatchObject({ outcome: 'interrupted' });
+        expect((await readUnitCalls(fixture)).slice(-3)).toEqual(startEveryReplica);
+    });
+
+    it('touches no unit when its script is killed before the fault beside it has begun', async (context) => {
+        const fixture = await createFaultFixture(context, toFaultManifest(quickFault));
+        await writeStats(fixture, openWindow);
+        const heldBack = 'if [[ "$1" == */20-* ]]; then : >"${OWNED_DIRECTORY}/fault-held-back"; ' +
+            'until [[ -e "${OWNED_DIRECTORY}/fault-may-begin" ]]; do sleep 0.1; done; fi; exec "$(type -ap setsid | sed -n 2p)" "$@"';
+        await writeStub(fixture.binDirectory, 'setsid', heldBack);
+        const end = readEnd(runRecipe(context, fixture));
+
+        await expect.poll(async () => await readdir(fixture.directory), { timeout: 15_000 }).toContain('fault-held-back');
+        await signalProcess(fixture, 'runner', 'SIGKILL');
+        await waitForEnd(fixture, 'runner');
+        await writeFile(path.join(fixture.directory, 'fault-may-begin'), '');
+        // The killed script's wait for the run's state is a process of its own, and ends with that state.
+        await writeRunState(fixture, 'passed');
+
+        // The run settles once every process it left, the fault among them, has closed the output they share.
+        expect(await end).toMatchObject({ signal: 'SIGKILL' });
+        expect(await readUnitCalls(fixture)).toEqual([]);
+        await expect(readRecord(fixture)).rejects.toMatchObject({ code: 'ENOENT' });
+    });
+
+    it.for(['SIGTERM', 'SIGKILL'] as const)('lets the replica recover when a %s ends the process group of its script', async (signal, context) => {
+        const fixture = await createFaultFixture(context, toFaultManifest({ ...quickFault, holdSeconds: 2 }));
+        await writeStats(fixture, openWindow);
+        const end = readEnd(runRecipe(context, fixture, { launch: launchRecipeInOwnGroup, environment: {} }));
+
+        await waitForCall(fixture, stopUnit);
+        process.kill(-await readProcessId(fixture, 'runner'), signal);
+
+        expect(await end).not.toBeNull();
+        expect(await readRecord(fixture)).toMatchObject({ outcome: 'recovered' });
+    });
+
+    it('leaves no record of an earlier run under the same id when the stop was not tried', async (context) => {
+        const fixture = await createFaultFixture(context, toFaultManifest(quickFault));
+        await writeStats(fixture, closedWindow);
+        await mkdir(path.dirname(fixture.recordPath));
+        await writeFile(fixture.recordPath, '{"outcome":"recovered"}');
+        const run = runRecipe(context, fixture);
+
+        await waitForPolls(fixture, 1);
+        await writeRunState(fixture, 'passed');
+        await run;
+
+        await expect(readRecord(fixture)).rejects.toMatchObject({ code: 'ENOENT' });
     });
 
     it.for([

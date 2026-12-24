@@ -59,6 +59,7 @@ interface StoreRows {
 
 interface HostFigures {
     readonly schemaVersion: number;
+    readonly replicaBuilds: object;
     readonly startedAtEpochMs: number;
     readonly endedAtEpochMs: number | null;
     readonly endedBy: string | null;
@@ -108,12 +109,20 @@ async function createHostFixture(context: TestContext): Promise<HostFixture> {
     await setReplicaProcess(fixture, units[0], process.pid);
     await setReplicaProcess(fixture, units[1], process.ppid);
     await setReplicaProcess(fixture, units[2], 1);
+    for (const port of [8080, 8081, 8082]) {
+        await setReplicaClockAnswer(fixture, port, `echo '{"serverNowEpochMs":1,"build":{"id":"build-of-${port}","committedAtEpochMs":1}}'`);
+    }
     return fixture;
 }
 
-// The control server's answer to every request is the run in the state the test last wrote.
+// Each replica answers for its build on its own port, as the test's file for that port says. The control server's answer to
+// every request is the run in the state the test last wrote.
 const controlServerStub = `
-output=''
+output='' url="\${*: -1}"
+if [[ "\${url}" =~ ^http://127\\.0\\.0\\.1:([0-9]+)/api/time$ ]]; then
+    source "\${OWNED_DIRECTORY}/time-of-\${BASH_REMATCH[1]}"
+    exit
+fi
 arguments=("$@")
 for index in "\${!arguments[@]}"; do [[ "\${arguments[index]}" != -o ]] || output="\${arguments[index + 1]}"; done
 answer="{\\"state\\":\\"$(cat "\${OWNED_DIRECTORY}/state")\\",\\"files\\":{}}"
@@ -127,6 +136,21 @@ async function writeStub(binDirectory: string, name: string, body: string): Prom
 
 async function setReplicaProcess(fixture: HostFixture, unit: string, processId: number): Promise<void> {
     await writeFile(path.join(fixture.directory, `${unit}.pid`), `${processId}\n`);
+}
+
+/** What the stub `curl` does for the clock request to the replica on this port. */
+async function setReplicaClockAnswer(fixture: HostFixture, port: number, body: string): Promise<void> {
+    await writeFile(path.join(fixture.directory, `time-of-${port}`), `${body}\n`);
+}
+
+/** The builds and the time the first row count began after the recorder's start, of one whole recording. */
+async function recordBuilds(context: TestContext, fixture: HostFixture) {
+    const run = runRecorder(context, fixture, { launch: launchRecorder, role: 'api' });
+    await waitForReading(fixture, units[0], toLiveReading(process.pid));
+    await signalProcess(fixture, 'recorder', 'SIGTERM');
+    await run;
+    const { replicaBuilds, startedAtEpochMs, storeRows } = await readFigures(fixture);
+    return { replicaBuilds, delayMs: Number(storeRows.before.atEpochMs) - startedAtEpochMs };
 }
 
 function toEnvironment(fixture: HostFixture): NodeJS.ProcessEnv {
@@ -227,6 +251,44 @@ describe('Hetzner api host figures recorder', { timeout: 30_000 }, () => {
         expect(`${stdout}${stderr}${await readFile(fixture.recordPath, 'utf8')}`).not.toContain(secret);
         // The database server ends the count itself: it goes on with a query whose client is gone.
         expect(await readFile(path.join(fixture.directory, 'session-options'), 'utf8')).toMatch(/statement_timeout=\d+s .*lock_timeout=\d+s/u);
+    });
+
+    it('records the build each replica states on its own port, and that one states none', async (context) => {
+        const fixture = await createHostFixture(context);
+        await setReplicaClockAnswer(fixture, 8081, 'echo \'{"serverNowEpochMs":1,"build":null}\'');
+
+        expect((await recordBuilds(context, fixture)).replicaBuilds).toEqual({
+            [units[0]]: 'build-of-8080',
+            [units[1]]: null,
+            [units[2]]: 'build-of-8082'
+        });
+    });
+
+    it('says why it recorded no build of a replica, and records the rest', async (context) => {
+        const fixture = await createHostFixture(context);
+        await setReplicaClockAnswer(fixture, 8080, `echo ${secret} >&2; exit 7`);
+        await setReplicaClockAnswer(fixture, 8081, `echo '<html>${secret}'`);
+        await setReplicaClockAnswer(fixture, 8082, 'echo \'{"serverNowEpochMs":1}\'');
+
+        expect((await recordBuilds(context, fixture)).replicaBuilds).toEqual({
+            [units[0]]: { notRecorded: 'GET /api/time failed with curl exit code 7' },
+            [units[1]]: { notRecorded: 'GET /api/time answered without a build' },
+            [units[2]]: { notRecorded: 'GET /api/time answered without a build' }
+        });
+    });
+
+    it('waits 2 s for all the builds together when no replica answers', async (context) => {
+        const fixture = await createHostFixture(context);
+        for (const port of [8080, 8081, 8082]) {
+            await setReplicaClockAnswer(fixture, port, neverAnswers);
+        }
+
+        const { replicaBuilds, delayMs } = await recordBuilds(context, fixture);
+
+        const unread = { notRecorded: 'GET /api/time gave no answer within 2 s' };
+        expect(replicaBuilds).toEqual({ [units[0]]: unread, [units[1]]: unread, [units[2]]: unread });
+        // One wait after another would be 6 s.
+        expect(delayMs).toBeLessThan(4_000);
     });
 
     it('gives the row count\'s command nothing of what the operator\'s shell exports', async (context) => {
@@ -385,6 +447,7 @@ describe('Hetzner api host figures recorder', { timeout: 30_000 }, () => {
         const elsewhere = { notRecorded: 'this host has the control role; the api replicas and their store are on the api host' };
         expect(await readFigures(fixture)).toMatchObject({
             endedBy: 'not-an-api-host',
+            replicaBuilds: elsewhere,
             replicaMemory: elsewhere,
             storeRows: { before: elsewhere, after: elsewhere }
         });

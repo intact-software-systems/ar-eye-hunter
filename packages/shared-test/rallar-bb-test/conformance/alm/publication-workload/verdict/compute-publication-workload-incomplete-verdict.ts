@@ -6,7 +6,7 @@ import type { PublicationWorkloadRecordings } from './recordings/compute-publica
 
 type RunState = ControlDistributedRunSnapshot['state'];
 
-/** A distributed run that ended without a pass, whose evidence cannot show what it delivered. */
+/** A run that ended without a pass or whose stopped replica did not come back, and whose evidence cannot show what it delivered. */
 export interface PublicationWorkloadIncompleteVerdict extends PublicationWorkloadDeliverySoFar {
     readonly outcome: 'failed';
     readonly evidence: 'incomplete';
@@ -47,7 +47,7 @@ export function validatePublicationWorkloadRunEnded(runState: RunState): readonl
 }
 
 export function toPublicationWorkloadRunStateFailures(runState: RunState): readonly string[] {
-    return runState === 'passed' ? [] : [`the distributed run ended ${runState}, not passed`];
+    return hasPublicationWorkloadRunFailed(runState) ? [`the distributed run ended ${runState}, not passed`] : [];
 }
 
 export function toPublicationWorkloadIncompleteVerdict(

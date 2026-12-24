@@ -354,7 +354,8 @@ start_api_replica_fault() {
 	# In a session of its own, as the recorder is: a signal to this script's process group does not cut its restore short.
 	RALLAR_CONTROL_HTTP_URL="${RALLAR_CONTROL_HTTP_URL}" RALLAR_BLACK_BOX_ADMIN_TOKEN="${admin_token}" \
 		setsid "${SCRIPT_DIR}/20-fault-api-replica-in-window.sh" \
-		--manifest "${run_artifact_dir}/manifest.json" --record "${api_replica_fault_record_file}" &
+		--manifest "${run_artifact_dir}/manifest.json" --record "${api_replica_fault_record_file}" \
+		--runner-process-id "$$" &
 	api_replica_fault_pid=$!
 }
 
@@ -724,8 +725,10 @@ else
 	fi
 fi
 
-echo "Final state: ${final_state}"
+# Before anything is written: with the output closed, as after a dropped SSH session, a write ends this script, and the
+# replica would stay down for the rest of its hold.
 stop_api_replica_fault
+echo "Final state: ${final_state}"
 stop_api_host_recorder
 export_artifacts "${distributed_run_id}" "${control_run_id}" "${distributed_run_path_id}" "${control_run_path_id}"
 

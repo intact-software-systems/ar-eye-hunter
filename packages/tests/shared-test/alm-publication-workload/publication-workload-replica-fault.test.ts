@@ -4,7 +4,7 @@ import type { PublicationWorkloadVerdict } from '@shared-test/rallar-bb-test/con
 import { computePublicationWorkloadReplicaFaultVerdict } from '@shared-test/rallar-bb-test/conformance/alm/publication-workload/verdict/fault/compute-publication-workload-replica-fault-verdict.ts';
 import {
     decodePublicationWorkloadReplicaFaultRecord,
-    type PublicationWorkloadRecoveredReplica
+    type PublicationWorkloadStoppedReplica
 } from '@shared-test/rallar-bb-test/conformance/alm/publication-workload/verdict/fault/decode-publication-workload-replica-fault-record.ts';
 import { toPublicationWorkloadVerdictMarkdown } from '@shared-test/rallar-bb-test/conformance/alm/publication-workload/verdict/to-publication-workload-verdict-markdown.ts';
 import type { ApiJsonObject } from '@shared/api/api-json-value.ts';
@@ -24,13 +24,17 @@ import {
 const STOP_AT = toSentAtApiEpochMs(10);
 const HEALTHY_AT = STOP_AT + 8_000;
 const DUE_AT = HEALTHY_AT + 45_000;
-const REPLICA: PublicationWorkloadRecoveredReplica = {
+const REPLICA: PublicationWorkloadStoppedReplica = {
     unit: 'rallar-api-v1-2.service',
     stopRequestedAtEpochMs: STOP_AT,
     stoppedAtEpochMs: STOP_AT + 100,
     startedAtEpochMs: STOP_AT + 6_000,
     healthyAtEpochMs: HEALTHY_AT
 };
+/** The record of a replica that was started and did not answer. */
+const UNHEALTHY_REPLICA: PublicationWorkloadStoppedReplica = { ...REPLICA, healthyAtEpochMs: null };
+const NOT_BACK = 'rallar-api-v1-2.service did not come back: it was started at 2027-01-15T08:00:11.000Z and did not answer within the ' +
+    'fault\'s health wait';
 const VOID = 'void, to be run again: ';
 const NONE_DROPPED = `${VOID}no session is shown to have dropped between the stop and the replica being healthy again`;
 
@@ -55,7 +59,7 @@ function toExtraRows(changes: Readonly<Record<string, readonly SocketChange[]>>)
 interface FaultRunChanges {
     readonly sockets: Readonly<Record<string, readonly SocketChange[]>>;
     readonly run?: Partial<RunEvidenceInput>;
-    readonly replica?: Either<readonly string[], PublicationWorkloadRecoveredReplica>;
+    readonly replica?: Either<readonly string[], PublicationWorkloadStoppedReplica>;
 }
 
 function judge({ sockets, run = {}, replica = Either.ofRight(REPLICA) }: FaultRunChanges): PublicationWorkloadVerdict {
@@ -136,6 +140,14 @@ describe('publication workload replica fault verdict', () => {
         });
     });
 
+    it('asks nothing of a session that came back in time and closed again after the 45 s', () => {
+        const verdict = judge({ sockets: { 'agent-2': [...SHORT_ABSENCE, [DUE_AT + 1, 'close', false]] } });
+        expect(verdict).toMatchObject({
+            outcome: 'passed',
+            replicaFault: { droppedSessions: [{ agentId: 'agent-2', closings: 1, awayMs: 1_000 }] }
+        });
+    });
+
     it('takes a close up to the page\'s clock uncertainty before the stop for the fault\'s', () => {
         expect(judge({ sockets: { 'agent-2': [[STOP_AT - 4, 'close', false], [STOP_AT + 500, 'open', true]] } }).outcome).toBe('passed');
         expect(judge({ sockets: { 'agent-2': [[STOP_AT - 60, 'close', false], [STOP_AT + 500, 'open', true]] } }))
@@ -163,7 +175,7 @@ describe('publication workload replica fault verdict', () => {
         ['before the first frame', toSentAtApiEpochMs(1) - 1],
         ['after the last', toSentAtApiEpochMs(60) + 1]
     ])('is void where the replica was stopped %s', (_name, stopRequestedAtEpochMs) => {
-        const replica = Either.ofRight<readonly string[], PublicationWorkloadRecoveredReplica>({ ...REPLICA, stopRequestedAtEpochMs });
+        const replica = Either.ofRight<readonly string[], PublicationWorkloadStoppedReplica>({ ...REPLICA, stopRequestedAtEpochMs });
         const verdict = judge({ sockets: { 'agent-2': [[STOP_AT + 5_000, 'close', false], [STOP_AT + 6_000, 'open', true]] }, replica });
         expect(verdict.outcome).toBe('unusable');
         expect(verdict).toHaveProperty(
@@ -173,9 +185,9 @@ describe('publication workload replica fault verdict', () => {
     });
 
     it('is void for a fault that has no usable record, whatever else the run shows', () => {
-        const replica = Either.ofLeft<readonly string[], PublicationWorkloadRecoveredReplica>(['the record says unhealthy']);
+        const replica = Either.ofLeft<readonly string[], PublicationWorkloadStoppedReplica>(['the record says interrupted']);
         expect(judge({ sockets: { 'agent-2': SHORT_ABSENCE }, run: { state: 'failed' }, replica }))
-            .toEqual({ outcome: 'unusable', runState: 'failed', issues: [`${VOID}the record says unhealthy`] });
+            .toEqual({ outcome: 'unusable', runState: 'failed', issues: [`${VOID}the record says interrupted`] });
     });
 
     it('is void where a page\'s row of its socket cannot be read, which could hide a drop', () => {
@@ -213,13 +225,95 @@ describe('publication workload replica fault verdict', () => {
             ],
             replicaFault: { droppedSessions: [{ agentId: 'agent-2' }], unplacedAgentIds: ['agent-3'] }
         });
-        expect(toPublicationWorkloadVerdictMarkdown(verdict)).toContain('for want of a reading of their clock against the API\'s: agent-3');
+        expect(toPublicationWorkloadVerdictMarkdown(verdict)).toContain('a row of their socket, cannot be read: agent-3');
     });
 
     it('leaves evidence that can show no exact run unusable, where the fault itself is no reason to run again', () => {
         const verdict = judge({ sockets: { 'agent-2': SHORT_ABSENCE }, run: { stageCounters: { staged: 7 } } });
         expect(verdict.outcome).toBe('unusable');
         expect(JSON.stringify(verdict)).not.toContain('void');
+    });
+
+    it('calls a log cut at the end of a row unusable, not void, though it then shows no dropped session', () => {
+        const input = toVerdictInput({ ...EXACT_RUN, extraRows: toExtraRows({ 'agent-2': SHORT_ABSENCE }) });
+        const cutAt = input.evidence.eventRows.findIndex((row) => JSON.stringify(row).includes('"kind":"close"'));
+        const evidence = { ...input.evidence, eventRows: input.evidence.eventRows.slice(0, cutAt) };
+        const verdict = computePublicationWorkloadReplicaFaultVerdict({ ...input, evidence }, Either.ofRight(REPLICA));
+        expect(verdict.outcome).toBe('unusable');
+        expect(JSON.stringify(verdict)).not.toContain('void');
+    });
+});
+
+describe('publication workload verdict on a replica that did not come back', () => {
+    const replica = Either.ofRight<readonly string[], PublicationWorkloadStoppedReplica>(UNHEALTHY_REPLICA);
+
+    it('fails the run beside its lost frames, and reports every session dropped since the stop without a time it was due', () => {
+        const verdict = judge({
+            sockets: { 'agent-2': SHORT_ABSENCE, 'agent-3': [[DUE_AT + 1, 'close', false]] },
+            run: { arrivedSeqs: { ...EXACT_RUN.arrivedSeqs, 'agent-3': without(11) } },
+            replica
+        });
+        expect(verdict).toMatchObject({
+            outcome: 'failed',
+            evidence: 'whole',
+            failures: ['agent-3 lost 1 of the 60 frames of agent-1 it was owed: 11', NOT_BACK],
+            replicaFault: {
+                healthyAtEpochMs: null,
+                reconnectDueAtEpochMs: null,
+                droppedSessions: [{ agentId: 'agent-2', awayMs: 1_000 }, { agentId: 'agent-3', awayMs: null }]
+            }
+        });
+        expect(toPublicationWorkloadVerdictMarkdown(verdict)).toContain(
+            'It did not answer within the fault\'s health wait, so no session was due back by a time.'
+        );
+    });
+
+    it('fails a run in which no session dropped', () => {
+        expect(judge({ sockets: {}, replica })).toMatchObject({
+            outcome: 'failed',
+            failures: [NOT_BACK],
+            replicaFault: { droppedSessions: [], unplacedAgentIds: [] }
+        });
+    });
+
+    it('fails a run with a socket row that cannot be read, and names its agent', () => {
+        const input = toVerdictInput({
+            ...EXACT_RUN,
+            extraRows: {
+                ...toExtraRows({ 'agent-2': SHORT_ABSENCE }),
+                'agent-3': [toDiagnosticRow('agent-3', STOP_AT + 20, 'ws.lifecycle', { kind: 'close', status: {} })]
+            }
+        });
+        expect(computePublicationWorkloadReplicaFaultVerdict(input, replica)).toMatchObject({
+            outcome: 'failed',
+            failures: [NOT_BACK],
+            replicaFault: { droppedSessions: [{ agentId: 'agent-2' }], unplacedAgentIds: ['agent-3'] }
+        });
+    });
+
+    it.each(['passed', 'running'] as const)('fails a %s run whose evidence can show no exact run, with what that lacks', (state) => {
+        const verdict = judge({ sockets: {}, run: { state, stageCounters: { staged: 7 } }, replica });
+        expect(verdict).toMatchObject({ outcome: 'failed', evidence: 'incomplete', runState: state, failures: [NOT_BACK] });
+        expect(verdict).toHaveProperty('evidenceIssues', expect.arrayContaining([expect.stringContaining('agent-1')]));
+    });
+
+    it('fails a run whose publisher left no times to place the stop among', () => {
+        const input = toVerdictInput({ ...EXACT_RUN, state: 'failed', stoppedAgentIds: [PUBLISHER_ID] });
+        const evidence = { ...input.evidence, resultRows: [] };
+        expect(computePublicationWorkloadReplicaFaultVerdict({ ...input, evidence }, replica)).toMatchObject({
+            outcome: 'failed',
+            failures: ['the distributed run ended failed, not passed', NOT_BACK]
+        });
+        expect(computePublicationWorkloadReplicaFaultVerdict({ ...input, evidence }, Either.ofRight(REPLICA)))
+            .toMatchObject({ outcome: 'unusable', issues: expect.arrayContaining([expect.stringContaining(`${VOID}no publisher left`)]) });
+    });
+
+    it('is void all the same where the replica was stopped outside the window', () => {
+        const outside = { ...UNHEALTHY_REPLICA, stopRequestedAtEpochMs: toSentAtApiEpochMs(60) + 1 };
+        expect(judge({ sockets: { 'agent-2': SHORT_ABSENCE }, replica: Either.ofRight(outside) })).toMatchObject({
+            outcome: 'unusable',
+            issues: [expect.stringContaining(`${VOID}the replica was asked to stop at `)]
+        });
     });
 });
 
@@ -232,8 +326,16 @@ describe('publication workload replica fault record', () => {
         expect(decodePublicationWorkloadReplicaFaultRecord(RECORD, PLANNED).right).toEqual(REPLICA);
     });
 
+    it('reads the times of a replica that was started and did not answer', () => {
+        const record = { ...RECORD, outcome: 'unhealthy', healthyAtEpochMs: null };
+        expect(decodePublicationWorkloadReplicaFaultRecord(record, PLANNED).right).toEqual(UNHEALTHY_REPLICA);
+    });
+
     it.each([
-        ['an outcome other than recovered', { ...RECORD, outcome: 'unhealthy', healthyAtEpochMs: null }, 'the fault\'s record says unhealthy, not recovered'],
+        ['a refused stop', { ...RECORD, outcome: 'refused' }, 'the fault\'s record says refused'],
+        ['an interrupted fault', { ...RECORD, outcome: 'interrupted' }, 'the fault\'s record says interrupted'],
+        ['a failed fault', { ...RECORD, outcome: 'failed' }, 'the fault\'s record says failed'],
+        ['a recovery with no time', { ...RECORD, healthyAtEpochMs: null }, 'the fault\'s record states no healthyAtEpochMs'],
         ['no object', [], 'the fault\'s record states no outcome'],
         ['a step with no time', { ...RECORD, startedAtEpochMs: null }, 'the fault\'s record states no startedAtEpochMs'],
         ['another replica', { ...RECORD, unit: 'rallar-api-v1.service' }, 'the fault\'s record is of rallar-api-v1.service, held down for 30 s'],

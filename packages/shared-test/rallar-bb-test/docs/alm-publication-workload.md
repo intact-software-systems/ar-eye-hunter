@@ -1287,6 +1287,11 @@ replica was healthy. A socket that closed earlier or later closed for another re
 attempt to reconnect is no second close. The publisher's session counts like any other. A session that came back and
 closed again before the 45 s were over is held to its last return.
 
+A replica that was started and did not answer within the fault's health wait (the record says `unhealthy`) did not come
+back, and the run fails, with that sentence beside the lost frames. It fails also when no session dropped or the evidence
+is incomplete. `healthyAtEpochMs` and `reconnectDueAtEpochMs` are then `null`: no session was due back by a time, and every
+session whose socket closed after the stop is reported as dropped.
+
 The pages log these times (`rallar.browser.ws.lifecycle`) on their own clocks. The judge puts them on the API's clock,
 which the record is on too. A socket closes some 20 ms after the stop, so a close also counts if it is before the stop
 by no more than the page's two clock readings leave uncertain.
@@ -1295,14 +1300,20 @@ A run that measured no fault is void and has to be run again. Void is the outcom
 that start with "void, to be run again", and it comes before a failure: a run that failed without a fault says nothing
 about the fault. A run is void if:
 
-- the record is missing, cannot be read, does not say `recovered`, or names another unit or hold than the manifest;
+- the record is missing, cannot be read, says `refused`, `interrupted` or `failed`, or names another unit or hold than the
+  manifest;
 - the stop was requested before the first frame or after the last;
-- no session is shown to have dropped;
-- a page's row of its socket, or a whole artifact, cannot be read.
+- the replica came back and no session is shown to have dropped, or a page's row of its socket cannot be read.
+
+Artifacts that were not downloaded whole are no reason to run again. If `distributed-run.json`, `results.jsonl` or
+`events.jsonl` cannot be read, the run is `unusable` and not void, and the first issue says so: fetch the artifacts again
+and judge again. They may still be in `/tmp/rallar-distributed-runs/<id>` on the API host. A fault record that is missing
+as well says nothing then; one that can be read and shows no fault still makes the run void. The log of a
+passed run that is cut at the end of a row is `unusable` too, with the gap named.
 
 The verdict and its summary name the times of the fault and each dropped session with how long it was away
-(`replicaFault`). In a failed run an agent can lack a clock reading; it is named in `unplacedAgentIds`, since whether its
-session dropped is not known. A run without a stopped replica has no `replicaFault`.
+(`replicaFault`). In a failed run an agent can lack a clock reading, or a row of its socket that can be read; it is named
+in `unplacedAgentIds`, since whether its session dropped is not known. A run without a stopped replica has no `replicaFault`.
 
 ### Evidence that gives no verdict
 
@@ -1336,7 +1347,7 @@ npx tsx apps/rallar-black-box/scripts/publication-workload-verdict/write-publica
   --artifact-dir <artifacts> --manifest <artifacts>/manifest.json --out-dir <artifacts>/analysis
 ```
 
-It exits 0 for a pass, 1 for a failure and 2 for unusable evidence, and writes
+It exits 0 for a pass, 1 for a failure and 2 for `unusable`, a void run among them, and writes
 `publication-workload-verdict.json`, `publication-workload-verdict.md` and, where the evidence is whole,
 `publication-workload-figures.json`. The point is the one `metadata.point` names, in the manifest's group and over
 its loop's window. The hosted runner runs the command for every manifest of this family, and a verdict other than a

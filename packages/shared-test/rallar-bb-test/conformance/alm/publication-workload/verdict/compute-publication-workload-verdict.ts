@@ -57,7 +57,10 @@ export type PublicationWorkloadVerdict =
     | PublicationWorkloadIncompleteVerdict
     | PublicationWorkloadUnusableVerdict;
 
-/** Evidence that cannot show an exact run, of a run that did not fail or has not ended: neither a pass nor a count of what was lost. */
+/**
+ * Neither a pass nor a failure: the evidence cannot show an exact run, or not the replica fault the run was planned with.
+ * The distributed run itself may have failed.
+ */
 export interface PublicationWorkloadUnusableVerdict {
     readonly outcome: 'unusable';
     /** `null` where the evidence holds no distributed run to read it from. */
@@ -102,15 +105,16 @@ export function computePublicationWorkloadVerdict(input: PublicationWorkloadVerd
         return whole.right;
     }
     return hasPublicationWorkloadRunFailed(runState)
-        ? computeIncompleteVerdict(input, eventRows, issues)
+        ? computePublicationWorkloadIncompleteEvidenceVerdict(input, issues)
         : { outcome: 'unusable', runState, issues };
 }
 
-function computeIncompleteVerdict(
+/** A failure on evidence that cannot show an exact run, for the reasons in `issues`, with what it does show. */
+export function computePublicationWorkloadIncompleteEvidenceVerdict(
     { parameters, rooms, evidence }: PublicationWorkloadVerdictInput,
-    distinctEventRows: readonly ApiJsonValue[],
     issues: readonly string[]
 ): PublicationWorkloadIncompleteVerdict {
+    const { eventRows: distinctEventRows } = resolvePublicationWorkloadDistinctEventRows(evidence.eventRows);
     const agentRuns = resolvePublicationWorkloadStartedAgentRuns(evidence);
     const recorded = toPublicationWorkloadRun({ parameters, rooms, agentRuns, eventRows: evidence.eventRows });
     const distinct = toPublicationWorkloadRun({ parameters, rooms, agentRuns, eventRows: distinctEventRows });

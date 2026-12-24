@@ -1,9 +1,9 @@
 import type { ApiJsonValue } from '@shared/api/api-json-value.ts';
-import { Either, EitherCollectors } from '@shared/resilience/Either.ts';
+import type { Either } from '@shared/resilience/Either.ts';
 
 import type { PublicationWorkloadClockReadings } from '../../clock/decode-publication-workload-clock-readings.ts';
 
-import type { PublicationWorkloadRecoveredReplica } from './decode-publication-workload-replica-fault-record.ts';
+import type { PublicationWorkloadStoppedReplica } from './decode-publication-workload-replica-fault-record.ts';
 import {
     decodePublicationWorkloadSocketAbsences,
     type PublicationWorkloadSocketAbsence
@@ -12,7 +12,10 @@ import {
 /** How long after its replica is healthy again a dropped session may take to be connected again (D1144, ruling 7). */
 export const PUBLICATION_WORKLOAD_RECONNECT_BOUND_MS = 45_000;
 
-/** A session whose socket closed between the stop and the replica being healthy again, on the API's clock. */
+/**
+ * A session whose socket closed between the stop and the replica being healthy again, on the API's clock. Where the
+ * replica did not come back, each session whose socket closed after the stop.
+ */
 export interface PublicationWorkloadDroppedSession {
     readonly agentId: string;
     readonly sessionId: string | null;
@@ -31,34 +34,45 @@ export interface PublicationWorkloadPlacedAgent {
     readonly clock: PublicationWorkloadClockReadings;
 }
 
-/** The left names each agent whose log cannot say whether its socket dropped. */
+export interface PublicationWorkloadSocketEvidence {
+    readonly droppedSessions: readonly PublicationWorkloadDroppedSession[];
+    /** Each agent whose log cannot say whether its socket dropped, and why. */
+    readonly unread: readonly { readonly agentId: string; readonly issue: string; }[];
+}
+
 export function computePublicationWorkloadDroppedSessions(
     agents: readonly PublicationWorkloadPlacedAgent[],
     eventRows: readonly ApiJsonValue[],
-    replica: PublicationWorkloadRecoveredReplica
-): Either<readonly string[], readonly PublicationWorkloadDroppedSession[]> {
-    const dropped = agents.map((agent) => computeDroppedSession(agent, eventRows, replica));
-    const issues = EitherCollectors.toListFoldLefts(dropped);
-    return issues.length > 0
-        ? Either.ofLeft(issues)
-        : Either.ofRight(EitherCollectors.toListFoldRights(dropped).flat());
+    replica: PublicationWorkloadStoppedReplica
+): PublicationWorkloadSocketEvidence {
+    const sockets = agents.map((agent) => ({
+        agentId: agent.agentId,
+        dropped: computeDroppedSession(agent, eventRows, replica)
+    }));
+    return {
+        droppedSessions: sockets.flatMap(({ dropped }) => dropped.right ?? []),
+        unread: sockets.flatMap(({ agentId, dropped: { left } }) =>
+            left === undefined ? [] : [{ agentId, issue: left }]
+        )
+    };
 }
 
 function computeDroppedSession(
     { agentId, clock }: PublicationWorkloadPlacedAgent,
     eventRows: readonly ApiJsonValue[],
-    { stopRequestedAtEpochMs, healthyAtEpochMs }: PublicationWorkloadRecoveredReplica
+    { stopRequestedAtEpochMs, healthyAtEpochMs }: PublicationWorkloadStoppedReplica
 ): Either<string, readonly PublicationWorkloadDroppedSession[]> {
     // A socket closes within milliseconds of the stop, so an inexact clock can place that close before it.
     const earliestAtEpochMs = stopRequestedAtEpochMs - computeClockErrorMs(clock);
+    const downUntilEpochMs = healthyAtEpochMs ?? Infinity;
     return decodePublicationWorkloadSocketAbsences(agentId, eventRows).mapRight((absences) => {
         const ofFault = absences.map((absence) => toAbsenceOnApiClock(absence, clock)).filter(({ closedAtEpochMs }) =>
             closedAtEpochMs >= earliestAtEpochMs &&
-            closedAtEpochMs <= healthyAtEpochMs + PUBLICATION_WORKLOAD_RECONNECT_BOUND_MS
+            closedAtEpochMs <= downUntilEpochMs + PUBLICATION_WORKLOAD_RECONNECT_BOUND_MS
         );
         const first = ofFault.at(0);
         const last = ofFault.at(-1);
-        return first === undefined || last === undefined || first.closedAtEpochMs > healthyAtEpochMs ? [] : [{
+        return first === undefined || last === undefined || first.closedAtEpochMs > downUntilEpochMs ? [] : [{
             agentId,
             sessionId: first.sessionId,
             closings: ofFault.length,

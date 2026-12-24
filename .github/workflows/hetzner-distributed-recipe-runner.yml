@@ -947,14 +947,14 @@ jobs:
             cat "${summary}" >> "${GITHUB_STEP_SUMMARY}"
             detail="see publication-workload-verdict.json"
           else
-            # No verdict was reached, whatever the command exited with: neither a pass nor a lost frame.
+            # No verdict was reached, whatever the command exited with: neither a pass nor a failure.
             verdict_exit_code=2
             detail="no verdict was written, see this step's log"
           fi
           case "${verdict_exit_code}" in
             0) ;;
-            1) echo "::error title=Publication workload failed::A frame was lost or doubled, or the run did not pass; ${detail}." ;;
-            *) echo "::error title=Publication workload evidence unusable::The run's artifacts cannot show an exact run; ${detail}." ;;
+            1) echo "::error title=Publication workload failed::The run does not meet every condition of a pass; ${detail}." ;;
+            *) echo "::error title=Publication workload neither passed nor failed::The run has to be judged again or run again; ${detail}." ;;
           esac
           exit "${verdict_exit_code}"
 

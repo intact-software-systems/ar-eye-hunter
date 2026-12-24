@@ -4,11 +4,6 @@ import path from 'node:path';
 import { createInterface } from 'node:readline';
 
 import type { PublicationWorkloadEvidence } from '@shared-test/rallar-bb-test/conformance/alm/publication-workload/verdict/decode-publication-workload-agent-runs.ts';
-import {
-    decodePublicationWorkloadReplicaFaultRecord,
-    type PublicationWorkloadRecoveredReplica
-} from '@shared-test/rallar-bb-test/conformance/alm/publication-workload/verdict/fault/decode-publication-workload-replica-fault-record.ts';
-import type { PublicationWorkloadReplicaFault } from '@shared-test/rallar-bb-test/conformance/alm/publication-workload/verdict/fault/decode-publication-workload-replica-fault.ts';
 import type { ControlDistributedRunSnapshot } from '@shared-test/rallar-bb-test/control-snapshots.ts';
 import { decodeControlDistributedRunSnapshot } from '@shared-test/rallar-bb-test/distributed-artifact-analysis/decode-control-distributed-run-snapshot.ts';
 import type { ApiJsonValue } from '@shared/api/api-json-value.ts';
@@ -50,17 +45,15 @@ export async function readPublicationWorkloadEvidence(
     });
 }
 
-/** The record the run's operator leaves beside its artifacts; the left says why it shows no fault as planned. */
+/** The record the run's operator leaves beside its artifacts; the left says why it cannot be read. */
 export async function readPublicationWorkloadReplicaFaultRecord(
-    artifactDir: string,
-    planned: PublicationWorkloadReplicaFault
-): Promise<Either<readonly string[], PublicationWorkloadRecoveredReplica>> {
+    artifactDir: string
+): Promise<Either<string, ApiJsonValue>> {
     try {
-        const record: ApiJsonValue = JSON.parse(await readFile(path.join(artifactDir, REPLICA_FAULT_FILE), 'utf8'));
-        return decodePublicationWorkloadReplicaFaultRecord(record, planned);
+        return Either.ofRight(JSON.parse(await readFile(path.join(artifactDir, REPLICA_FAULT_FILE), 'utf8')));
     }
     catch (error) {
-        return Either.ofLeft([`${REPLICA_FAULT_FILE} cannot be read: ${toError(error).message}`]);
+        return Either.ofLeft(`${REPLICA_FAULT_FILE} cannot be read: ${toError(error).message}`);
     }
 }
 

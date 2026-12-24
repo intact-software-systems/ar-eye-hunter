@@ -17,7 +17,7 @@ source "${SCRIPT_DIR}/rallar-controller-role.sh"
 
 usage() {
 	cat <<EOF_USAGE
-Usage: 20-fault-api-replica-in-window.sh --manifest <file> --record <file>
+Usage: 20-fault-api-replica-in-window.sh --manifest <file> --record <file> --runner-process-id <id>
        20-fault-api-replica-in-window.sh --manifest <file> --check
 
 Runs 18-fault-api-replica.sh inside a run's publishing window, as the manifest's
@@ -27,8 +27,8 @@ once a second from the control server at RALLAR_CONTROL_HTTP_URL with RALLAR_BLA
 A read that fails is tried again. --check reads the manifest and ends.
 
 14-run-distributed-recipe.sh starts it beside such a run. Until the stop it touches no unit, and it
-ends when TERM asks for it, when the script that started it is gone, or when nobody reads its output
-any more. From the stop on it is 18-fault-api-replica.sh, with that script's record and exit codes.
+ends when TERM asks for it, when the process --runner-process-id names is not its parent (that script
+is gone), or when nobody reads its output any more. From the stop on it is 18-fault-api-replica.sh, with that script's record and exit codes.
 Exit 2: an invalid argument or an invalid fault in the manifest. No <file> means no stop was tried.
 EOF_USAGE
 }
@@ -40,6 +40,7 @@ refuse_arguments() {
 
 manifest_file=""
 record_file=""
+runner_process_id=""
 check_only=0
 while [[ $# -gt 0 ]]; do
 	case "$1" in
@@ -50,6 +51,10 @@ while [[ $# -gt 0 ]]; do
 	--record)
 		record_file="${2:-}"
 		shift 2 || refuse_arguments "--record requires a value."
+		;;
+	--runner-process-id)
+		runner_process_id="${2:-}"
+		shift 2 || refuse_arguments "--runner-process-id requires a value."
 		;;
 	--check)
 		check_only=1
@@ -64,6 +69,8 @@ while [[ $# -gt 0 ]]; do
 done
 [[ -n "${manifest_file}" ]] || refuse_arguments "Missing required option: --manifest"
 [[ "${check_only}" == 1 || -n "${record_file}" ]] || refuse_arguments "Missing required option: --record"
+[[ "${check_only}" == 1 || "${runner_process_id}" =~ ^[1-9][0-9]*$ ]] ||
+	refuse_arguments "--runner-process-id must be a process id. Received: ${runner_process_id}"
 apply_rallar_controller_role || exit 2
 
 read_manifest() {
@@ -98,9 +105,10 @@ if [[ -n "${RALLAR_BLACK_BOX_ADMIN_TOKEN:-}" ]]; then
 	curl_args=(-H "Authorization: Bearer ${RALLAR_BLACK_BOX_ADMIN_TOKEN}")
 fi
 
-# The parent changes when the script that started this one is gone; PPID keeps the one it had at its start.
+# The parent changes when the script that started this one is gone. That can be before this one begins, so the runner
+# states its own process id: PPID would then name the new parent.
 end_without_runner() {
-	if [[ "$(<"/proc/$$/status")" != *$'\nPPid:\t'"${PPID}"$'\n'* ]]; then
+	if [[ "$(<"/proc/$$/status")" != *$'\nPPid:\t'"${runner_process_id}"$'\n'* ]]; then
 		echo "The script that started the api replica fault is gone; nothing was stopped." >&2 || true
 		exit 1
 	fi

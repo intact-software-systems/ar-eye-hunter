@@ -17,9 +17,10 @@ code or the plan) or **estimate**.
 | Judge: pass and fail                                          | proven locally | ran: passed five full runs, failed the run with the stopped replica                         |
 | Stopping and starting one replica on systemd                  | proven locally | ran: section 3                                                                              |
 | Memory of each API replica, store rows                        | proven hosted  | hosted: manifests 01 to 05a. The first count was cut off once in ten; its limit is now 15 s |
-| Deliveries survive a clean stop of a replica                  | open           | needs #1289; without it ran: 45 of 8,400 frames lost                                        |
-| Fault 1 on `rtc`, and `rtc` and `ws` on three processes       | open           | only fallback ran with a stopped replica, and at full length on three processes             |
-| Fault 1 inside a hosted run                                   | open           | designed in section 4; waits for #1289                                                      |
+| Deliveries survive a clean stop of a replica                  | proven locally | ran: four full runs with #1289, none lost; one run without it lost 45 of 8,400              |
+| Fault 1 on `rtc` and on fallback                              | proven locally | ran: manifests 32 and 33, twice each, through the hosted run's own scripts and judge        |
+| `ws` at full length on three processes                        | open           | ran on one process only                                                                     |
+| Fault 1 inside a hosted run                                   | open           | built (section 4); only a hosted run proves the parts named there                           |
 | Connect times, direct or relayed pairs, periodic ALM counters | proven locally | ran: three whole runs with them, all passed; cost in section 2.1                            |
 | 15 browsers on five runners against the hosted API            | open           | only a hosted run proves it: no hosted 15-agent delivery pass is on record                  |
 
@@ -70,23 +71,40 @@ only; the first hosted run with one shows it.
 | The controller lock is held                    | refused, nothing stopped                                                                        |
 | Another replica is down                        | refused, nothing stopped                                                                        |
 | The terminal goes away, or TERM                | the replica is started again at once                                                            |
-| KILL                                           | **the replica stays stopped**, so the workflow needs a last step that starts every unit         |
+| KILL                                           | **the replica stays stopped**; the workflow's step starts every unit (section 4)                |
 | The store-failure mark appears during the hold | the replica does not come back and the record says `unhealthy`                                  |
 
 Only a hosted run proves: SSH from the runner as the deploy user, Caddy's own switch to the other replicas (a
 stand-in proxy ran here), and how the real players' pages behave.
 
-## 4. Fault 1 inside a hosted run: the design
+## 4. Fault 1 inside a hosted run
 
-To build after #1289, in this order:
+Built. Manifests 32 (`rtc`) and 33 (fallback) are manifests 26 and 28 with the fault named in their metadata.
 
-1. **When.** The control server already shows each agent's statistics every 5 s. When 14 subscribers count
-   messages, the window is open. Ran: the stop came 60 s after that, at frame 125 of 600.
-2. **Hook.** `14-run-distributed-recipe.sh` starts script 18 beside the run, as it does the recorder, for a manifest
-   that names a fault, and keeps its record among the artifacts.
-3. **Last step.** The runner workflow starts every API unit with `always()`, for the KILL case.
-4. **Judge.** Void when the record does not say `recovered` or the stop lies outside the window; otherwise pass or
-   fail by the gates of the ruling (D1225, D1227).
+1. **When.** `20-fault-api-replica-in-window.sh` waits until all 14 subscribers count messages in the control server's
+   statistics, waits 60 s more and becomes script 18.
+2. **Hook.** `14-run-distributed-recipe.sh` checks the fault before it creates the run, starts script 20 beside it and ends
+   it with the run. The record, `api-replica-fault.json`, is among the artifacts.
+3. **After the run.** The runner workflow starts every API unit with `always()` (`21-start-api-replicas.sh`), for the KILL
+   case. Ran on real units: all three ran again after 0.1 s; while script 18 still held the lock it waited for it.
+4. **Judge.** The rule of D1144: every admitted frame arrives once, every dropped session is connected again within 45 s of
+   the replica being healthy, and the run is void when no session dropped. It is also void when the stop has no record, was
+   refused, interrupted or failed, or came outside the window. A replica that was started and does not answer within its
+   health wait makes the run **failed**: decided by the orchestrator, 2026-12-24, as the stricter reading, because D1144 does
+   not name the case.
+
+| Run, three processes on PostgreSQL, with #1289 | Observed | Lost | Slowest | Pages dropped | Longest away | Judge  |
+| ---------------------------------------------- | -------- | ---- | ------- | ------------- | ------------ | ------ |
+| 33 fallback, first                             | 8,400    | 0    | 0.7 s   | 3             | 0.6 s        | passed |
+| 33 fallback, second                            | 8,400    | 0    | 2.0 s   | 8             | 1.3 s        | passed |
+| 32 `rtc`, first, the publisher cut off too     | 8,400    | 0    | 1.8 s   | 9             | 1.0 s        | passed |
+| 32 `rtc`, second, the publisher cut off too    | 8,400    | 0    | 1.1 s   | 5             | 0.8 s        | passed |
+
+A further run failed while its pages connected, because the test machine lacked a network interface: nothing was
+stopped, and the judge said void. The run without #1289 in section 2 was on an older `main`, so the two differ in more than #1289.
+
+Only a hosted run proves: SSH as the deploy user and a cancelled job, Caddy's switch of live sockets, reconnects and
+relayed pairs over the internet, and real players on the stopped replica.
 
 ## 5. What the rung costs and touches
 
@@ -108,7 +126,8 @@ or count the current month only.
 
 ## 6. Before the go-ahead
 
-- #1289 on `main` and live, then fault 1's hosted parts.
+- #1289 and fault 1's hosted parts on `main` and live. `GET /api/time` states the build that runs; read it before the first
+  fault run. Each run's `api-host-figures.json` states it for each replica.
 - The maintainer's word on the runs.
 - The next `inspect` proves D1309 on the live store: it counts by month of creation, and December 2026 held 18 queue rows
   with expiry year 9999 on 2026-12-24 (run 51579299615, hosted), before D1309 was live. That number must not grow.

@@ -5,30 +5,29 @@ import { decodeFiniteNumber, decodeRecord, decodeText } from '../../../../../run
 
 import type { PublicationWorkloadReplicaFault } from './decode-publication-workload-replica-fault.ts';
 
-/** When the fault stopped its replica and when that replica answered again, on the API host's clock. */
-export interface PublicationWorkloadRecoveredReplica {
+/** When the fault stopped and started its replica and when that replica answered again, on the API host's clock. */
+export interface PublicationWorkloadStoppedReplica {
     readonly unit: string;
     readonly stopRequestedAtEpochMs: number;
     readonly stoppedAtEpochMs: number;
     readonly startedAtEpochMs: number;
-    readonly healthyAtEpochMs: number;
+    /** `null` where the replica was started and did not answer within the fault's health wait. */
+    readonly healthyAtEpochMs: number | null;
 }
 
 /**
  * The record `scripts/hosted-rallar/controller/18-fault-api-replica.sh` writes of the planned fault. The left says why
- * it shows no replica that was stopped as planned and recovered.
+ * it shows no replica that was stopped and started as planned.
  */
 export function decodePublicationWorkloadReplicaFaultRecord(
     value: ApiJsonValue,
     planned: PublicationWorkloadReplicaFault
-): Either<readonly string[], PublicationWorkloadRecoveredReplica> {
+): Either<readonly string[], PublicationWorkloadStoppedReplica> {
     const record = decodeRecord(value);
-    if (record.outcome !== 'recovered') {
-        const outcome = decodeText(record.outcome);
+    const outcome = decodeText(record.outcome);
+    if (outcome !== 'recovered' && outcome !== 'unhealthy') {
         return Either.ofLeft([
-            outcome === undefined
-                ? 'the fault\'s record states no outcome'
-                : `the fault's record says ${outcome}, not recovered`
+            outcome === undefined ? 'the fault\'s record states no outcome' : `the fault's record says ${outcome}`
         ]);
     }
     if (record.unit !== planned.unit || record.holdSeconds !== planned.holdSeconds) {
@@ -40,7 +39,7 @@ export function decodePublicationWorkloadReplicaFaultRecord(
     const stopRequestedAtEpochMs = decodeFiniteNumber(record.stopRequestedAtEpochMs);
     const stoppedAtEpochMs = decodeFiniteNumber(record.stoppedAtEpochMs);
     const startedAtEpochMs = decodeFiniteNumber(record.startedAtEpochMs);
-    const healthyAtEpochMs = decodeFiniteNumber(record.healthyAtEpochMs);
+    const healthyAtEpochMs = outcome === 'unhealthy' ? null : decodeFiniteNumber(record.healthyAtEpochMs);
     if (
         stopRequestedAtEpochMs === undefined || stoppedAtEpochMs === undefined || startedAtEpochMs === undefined ||
         healthyAtEpochMs === undefined
