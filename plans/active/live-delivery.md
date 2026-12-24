@@ -952,9 +952,10 @@ The links carry no traffic.
   end asks its verifier and the link is up. The whole exchange shares one bound, the heartbeat
   timeout. A frame out of turn, a frame over 1 KiB and a frame that is not of the protocol end the
   connection; a second challenge on one connection is out of turn, so the dialing end signs one
-  proof per connection. A hello that claims a stream id the accepting end was not told about is
-  refused without a challenge and without a database read. An unknown frame kind is such a frame, so a step that adds a kind raises the protocol
-  version, and two processes of different versions do not link.
+  proof per connection. An unknown frame kind is a frame that is not of the protocol, so a step that
+  adds a kind raises the protocol version, and two processes of different versions do not link. A
+  hello that claims a stream id the accepting end was not told about is refused without a challenge
+  and without a database read.
 - **What each end knows of the other.** Both ends require a certificate of the link authority. The
   dialing end has TLS check that the accepting end's certificate names the host it dialed.
   `Bun.serve` does not show a client's certificate to its handlers (observed on Bun 1.4.5), so the
@@ -1037,8 +1038,10 @@ of 4 to 12:
   plus the read. The dialing end waits 50 to 100 ms, then 100 to 200, 200 to 400, 400 to 800 and
   800 to 1,600 ms between its dials, so a dial that is refused just before the accepting end's read
   can be followed by the next one up to 1,600 ms later: about 2,600 ms after the registration at
-  worst. A model of these waits (not a measurement) puts one such link in about 80 over 2,000 ms.
-  The 144 samples hold none; one is over 1,500 ms.
+  worst. A model of these waits (not a measurement) puts about one such link in 120 over 2,000 ms.
+  By the same model a run of the proof, which takes 12 samples, fails its bound about one time in
+  ten, and 144 samples hold no failure about three times in ten. These held none; one is over
+  1,500 ms. The proof runs in no workflow.
 - Until it was deleted in review, an accepting end that refused an unknown stream id read the peers
   at once, which let any holder of a certificate cause database reads. With it the same proof
   measured 124 to 980 ms (n = 24 in two runs).

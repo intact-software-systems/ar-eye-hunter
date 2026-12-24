@@ -9785,10 +9785,11 @@ Record, the question as it was put and the answer, word for word:
 - Reason, as the orchestrating session gave it. The choice is the session's, made on the standing
   instruction; the maintainer did not make it. One sentence in it is the maintainer's own, said on
   2026-12-24 and quoted word for word: "The point of the live lightweight plan is to not go through
-  an inbox". The rest is the orchestrating session's: its read-only breakdown of the local statement log: none of the about 12 (across processes) or 8 (one process)
-  `resource_inbox` reads per signal concerns the signal; each belongs to a pass of the shared queue
-  engine that the signal starts by entering the volatile inbox; a link removes the notice and at
-  most one pass. The figures and code references are in the plan, "Measured locally, 2026-12-24".
+  an inbox". The rest is the orchestrating session's, from its read-only breakdown of the local
+  statement log: none of the about 12 (across processes) or 8 (one process) `resource_inbox` reads
+  per signal concerns the signal; each belongs to a pass of the shared queue engine that the signal
+  starts by entering the volatile inbox; a link removes the notice and at most one pass. The
+  figures and code references are in the plan, "Measured locally, 2026-12-24".
 - Code and tests: none. `plans/active/live-delivery.md`.
 - Database writes outside AppInbox: none.
 - Source: the orchestrating session's message of 2026-12-24 to the building session, on the
