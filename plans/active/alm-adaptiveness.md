@@ -380,11 +380,19 @@ and records how today's fixed figures behave: completion within the deadline, co
 twice, delivered age, time to recover after the impairment ends.
 
 - **The impairment harness comes first, and is most of the slice.** The repository has no network
-  impairment for the lane today: a search on 2026-12-23 found none for latency, jitter, loss or a
-  bandwidth cap on WS or on WebRTC, and the "+5 ms" figures of the limits page are database
-  latency. The design chooses where each impairment is applied on each carrier, shows that a seed
-  reproduces it, and states what it cannot impair. If the harness is larger than one pull request,
-  it is its own slice and the profile follows it.
+  impairment below the application for the lane today, and the "+5 ms" figures of the limits page
+  are database latency. The search of 2026-12-23 that found "none for latency, jitter, loss or a
+  bandwidth cap on WS or on WebRTC" was too broad, and is corrected here from the code read on
+  2026-12-24: the lane already has a scripted fault port in the sending page
+  ([`transport-fault-port.ts`](../../packages/shared/transport-faults/transport-fault-port.ts)),
+  with seeded loss on `ws` and `rtc` and seeded jitter and a fixed delay on `ws` only, and full-scope
+  cells use it. That port acts on one page's own sends of one message type. It does not delay or
+  silently lose an RTC frame, reaches no frame the page receives, no receipt, heartbeat or
+  signalling frame, composes no two impairments on one frame, and counts no bytes, so it cannot
+  state an operating point for a whole path. The harness is therefore still to be built. The design
+  chooses where each impairment is applied on each carrier, shows that a seed reproduces it, and
+  states what it cannot impair. If the harness is larger than one pull request, it is its own slice
+  and the profile follows it.
 - **More than one severe point.** The profile is a small set of stated operating points, not one,
   so that a later mechanism is not tuned to a single one.
 - **The noise of the baseline.** The record repeats the fixed figures enough times to state the
