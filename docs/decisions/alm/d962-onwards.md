@@ -11737,7 +11737,7 @@ Card G, a dead tab's message, asked on its own after the six:
 
 - Date: 2026-12-23
 - Status: In force
-- Other entries: None
+- Other entries: D1319 shapes the automatic update
 - Question: how is the games server (`relic.rallar.intactss.com`, `ar-eye.rallar.intactss.com`) updated? The game pages
   go live by themselves after a merge and the server only by hand over SSH, so the two drift apart: on 2026-12-23 the
   page of #1264 was live and nobody could submit a Relic plan until the server was updated.
@@ -11775,6 +11775,44 @@ Card G, a dead tab's message, asked on its own after the six:
   `.github/actions/run-hetzner-controller-rollout/action.yml`,
   `packages/tests/hetzner/games-rollout-workflow.test.ts`.
 - Source: the maintainer's words and the answer to a question card, both of 2026-12-23, relayed by the coordinating session. The id was given by it.
+
+### D1319
+
+- Date: 2026-12-24
+- Status: In force
+- Other entries: D1247, whose second answer this builds
+- Question: when does the automatic update of the games server run, and when not?
+- Options: none were put as a card. The maintainer had chosen "Yes, after the page (Recommended)" (D1247). The
+  coordinating session asked that it stop when the page deployment failed, skip when no game server change is in the
+  range, and leave the manual run for going back. The rest was weighed by the implementing session.
+- Decision, by the implementing session within that answer:
+  - `deploy.yml` calls `deploy-hetzner-games.yml` with its own commit after every page of the deployment is live.
+  - The range starts at the build each game server states in `/api/time`, not at the last merge.
+  - "Changed" is a list of folders, not the exact files the servers load.
+  - It never replaces a newer build that a server states. When neither server answers, it rolls its own commit out. The
+    repository variable `GAMES_SERVER_AUTOMATIC_UPDATE` = `off` stops it.
+- Reason:
+  - A waiting or failed deployment never runs its own update, so a range from the last merge would lose its change.
+  - Replayed over the 68 successful deployments of 2026-12-17 to 2026-12-24, the folder list gives 47 updates and the
+    exact files 44. The list needs no installed dependencies, and a test fails when a server loads a file outside it.
+  - Without the variable, the next deployment would undo a manual run that went back.
+- What it costs: both game servers stop for 10 to 12 seconds per update (the two manual runs on the real server). The
+  busiest day of that replay, 2026-12-23, has 18 updates. The card of D1247 said 2 to 5 seconds and several short
+  pauses. A deployment that updates the servers also holds the deployment queue about 2 minutes longer.
+- Second question, 2026-12-24, as the coordinating session relayed it: "Should the games server still update itself
+  after every page deployment?", with these figures: 10 and 12 seconds of interruption in the two real updates (the
+  earlier card said 2 to 5 seconds), 47 updates in the 68 successful deployments since 17 December, 18 of them on 23
+  December; rooms and matches are kept, the round's clock keeps running.
+- Its options: "Keep it, after every page deployment (recommended)"; "Once a night instead", at most one interruption
+  a day, pages up to a day newer than the server, not built or tested.
+- Its decision: the maintainer first asked "You mean on every main build?". The coordinating session explained: only
+  after a green main build whose pages are all published, and only when code the servers run has changed; never for
+  pull requests. The maintainer, 2026-12-24: "Keep it, after every such build".
+- Database writes outside AppInbox: none.
+- Code and tests: `.github/workflows/deploy.yml`, `.github/workflows/deploy-hetzner-games.yml`,
+  `packages/tests/hetzner/games-server-changes.test.ts`, `packages/tests/hetzner/deploy-release-gate.test.ts`.
+- Source: the coordinating session's messages of 2026-12-24, after the second manual run (51609793856). The id was given
+  by it.
 
 ### D1172
 

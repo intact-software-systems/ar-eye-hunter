@@ -68,13 +68,14 @@ describe('Deploy workflow release gate', () => {
         expect(getJobBlock(workflow, 'release-gate')).toContain(releaseGateEnabledCondition);
     });
 
-    it('contains only the release-gate, navigation-report observation, and Cloudflare web jobs', async () => {
+    it('contains only the release-gate, navigation-report observation, Cloudflare web and games server jobs', async () => {
         const workflow = load(
             await readFile(path.join(repoRoot, '.github/workflows/deploy.yml'), 'utf8')
         ) as DeployWorkflow;
 
         expect(Object.keys(workflow.jobs).sort()).toEqual([
             'cloudflare-web',
+            'games-server',
             'navigation-report-observation',
             'release-gate'
         ]);
@@ -92,6 +93,20 @@ describe('Deploy workflow release gate', () => {
         expect(cloudflareWeb.if).toContain('!cancelled()');
         expect(cloudflareWeb.if).toContain('needs.release-gate.result == \'success\'');
         expect(cloudflareWeb.if).toContain('inputs.skip_release_gate == true');
+    });
+
+    it('updates the games server to the deployed commit only after every page is live, and not while switched off', async () => {
+        const workflow = await readDeployWorkflow();
+
+        expect(workflow.jobs['games-server']).toEqual({
+            name: 'Games server',
+            needs: 'cloudflare-web',
+            if: '${{ !cancelled() && needs.cloudflare-web.result == \'success\' && vars.GAMES_SERVER_AUTOMATIC_UPDATE != \'off\' }}',
+            uses: './.github/workflows/deploy-hetzner-games.yml',
+            with: { commit: '${{ github.sha }}', only_when_server_changed: true },
+            // Without it, a called workflow's job does not get the secrets of its environment.
+            secrets: 'inherit'
+        });
     });
 
     it('deploys every app that carries a Cloudflare configuration to its configured Worker', async () => {

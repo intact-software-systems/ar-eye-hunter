@@ -38,13 +38,6 @@ and it has no status list.
     `src/db`, `src/group-state`, `src/main.ts` and `prisma/`.
 
   Open: whether a rollout should depend on the test selection at all.
-- The games server updates itself right after the Relic Hunters page is live, when code it runs changed
-  (D1247). Start only after `Deploy Hetzner Games` has worked at least twice by hand on the real server.
-  - It rolls out the commit the page was deployed from, not each merge: a newer merge can replace a
-    waiting deployment.
-  - `deploy.yml` can call the same workflow. A failed rollout is a red run that names the earlier commit.
-  - It does not help with a change that makes the server refuse the old page's plans, as #1264 did. For
-    that, the server accepts both forms for one release.
 - A shared-document edit the server refuses for good (for example over `maxUpdateBytes`, unset by
   default) keeps the page's later edits from other pages, because they depend on it: 2 of 2 runs with
   a 3,000-byte limit, also after a sync and one more edit. Left as a recorded limit (D1246). Idea, not
