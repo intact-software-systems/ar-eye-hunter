@@ -7724,7 +7724,47 @@ option texts were the drafted options with their costs. The shortened wording sh
   a returning player who had 100 points at the start was measured from 80 or from 160, and D1245's 20 s
   kept a player who left 25 s before the end or dropped one who left 15 s before it. A tab whose device
   clock was corrected by 20 s over its reload was measured wrongly in the same way. All are right with it.
-- Not changed here: how far apart a shot and its hit may be, and how a refused hit is shown.
+- The 1.5 s limit on a hit stays (2026-12-24): a director refuses a hit when its match time is more than 1.5
+  s from the hit's (`resolvePlayerHitIntent`). With right clocks that is the hit's age. The target is judged
+  where the director has it at that moment, so in a simulation a hit on a target that walks or runs sideways
+  failed by itself after 0.07 to 0.18 s; the limit matters for one that stands still. It keeps out what a
+  stalled connection or a waiting director delivers late, and it is shorter than the 1.65 s until a player
+  returns, so with right clocks a shot fired before a player fell does not hurt them after their return.
+- Measured with two pages in Chromium on one machine, with the added delay in software and no real device.
+  Age of a hit when it was judged, in ms:
+
+  | Case                                                          | Hits | Median | Highest | Over 1.5 s |
+  | ------------------------------------------------------------- | ---- | ------ | ------- | ---------- |
+  | RTC, no added delay, 5 hits a second                          | 124  | 19     | 56      | 0          |
+  | RTC, 100 ms round trip                                        | 124  | 111    | 133     | 0          |
+  | RTC, 300 ms round trip                                        | 124  | 319    | 354     | 0          |
+  | RTC, 1 s round trip, jitter, 4% of messages held 1.2 s        | 199  | 761    | 1941    | 32         |
+  | RTC, both pages draw the scene at 6 to 7 fps                  | 76   | 116    | 235     | 0          |
+  | WebSocket, one hit in 2.5 s, no added delay                   | 10   | 33     | 52      | 0          |
+  | WebSocket, the same, both pages 300 ms from the server        | 15   | 336    | 347     | 0          |
+  | WebSocket, the same, director 500 ms from it, jitter, 2% loss | 29   | 617    | 1324    | 0          |
+  | WebSocket, 5 hits a second, no added delay                    | 124  | 2493   | 7093    | 99         |
+
+- After an outage the clocks still agreed: from 5 s after a guest's socket had been away for 3 s its hits
+  were at most 102 ms old, and hits fired during the outage were not judged. A connection that stood
+  still for 3 s without closing delivered its hits afterwards, up to 3.05 s old: 9 of 16 were refused.
+- The clock's part: a page's match clock is ahead of the server by at most the round trip of its best
+  reading and 2 ms, 502 ms with `BROWSER_SERVER_CLOCK_DEFAULTS`, and by up to 562 ms at the end of a
+  reading's 30 s when the clocks drift as far as that policy allows. That leaves a hit about 1.0 s for its
+  way in the worst case. A policy that takes round trips of 1000 ms would leave about 0.5 s. In a
+  simulation with that policy, 0.03% of the hits between two pages 500 ms from the server, with 100 ms of
+  jitter and 2% loss, came over 1.5 s. A higher limit would come within the 1.65 s, and a lower one would
+  refuse more hits on a poor connection.
+- Known limit: the last row is neither the clock nor the network. RTC was cut off there. Over WebSocket the
+  director's page takes one message after the other, and after each counted hit it tries to send its
+  snapshot over RTC, which waits 1 s for a lane to open (`arena-rallar-defaults.ts`). So about one hit a
+  second counts and the others wait. With 0.1 s in place of that second, as a trial, 49 of 49 hits counted,
+  at 2 a second, against 25 of 49. No higher limit would repair it: the hits were up to 7 s old.
+- Known limit: with RTC cut off, all of a guest's hits were refused as `player-missing` in two cases: after
+  its socket had been away for 3 s, and with the guest 500 ms from the server. The cause is not traced.
+- As built, a refused hit is counted by its reason on the page that refuses it: "Hits refused here" in the
+  diagnostics drawer, and `playerHitRefusals` in the JSON it copies. Each room starts from none. The
+  shooter is not told.
 - Code and tests: the two files above, `apps/ar-eye-hunter-v1/src/game/arena-runtime/use-rallar-arena.ts`
   and `apps/ar-eye-hunter-v1/src/game/scene/arena-scene-step.ts`,
   `packages/shared-web/game/director/rallar-game-host-election-runtime.ts` and
