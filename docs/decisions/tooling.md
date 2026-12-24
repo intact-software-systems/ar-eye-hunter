@@ -59,6 +59,7 @@
   does not define its terms. `AGENTS.md` does, and its conditions are the wording of the sessions that wrote it, not
   the maintainer's words: what green and settled mean, the pinned head, the rest of the report and the pull requests
   it leaves out. Direct commits, direct pushes, force pushes and history rewrites keep their per-operation approval.
+  The maintainer then approved the text of the rule: "I approve this wording".
 - Reason not recorded.
 - Code and tests: `AGENTS.md`, `CLAUDE.md`, `.agents/skills/publishing-plan-progress/SKILL.md`,
   `packages/tests/repo/general-agent-guidance/general-agent-guidance-contract.test.ts`
