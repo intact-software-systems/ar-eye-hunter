@@ -14319,7 +14319,7 @@ Card G, a dead tab's message, asked on its own after the six:
 - Measured with two Chromium pages: before, late poses took back 113 of 113 eliminations of a guest, within 138 ms, with
   enemy damage raised and 0, 40 or 100 ms added to each message. In a 7-minute duel at normal enemy damage with 40 ms
   added, one run each, the director's page counted 42 eliminations of a guest who was out 27 times; with the change it
-  counted 24 of 24. That run was made before the rule for the return was added.
+  counted 18 of 18, and 5 of 5 in a run with 200 ms added.
 - Code and tests: `packages/ar-eye-hunter/simulation.ts`;
   `packages/tests/ar-eye-hunter-v1/arena-elimination-order.test.ts`,
   `packages/tests/ar-eye-hunter-v1/arena-respawn.test.ts`.
