@@ -6,7 +6,7 @@ and it has no status list.
 
 Each entry that describes a fault ends with its evidence. `[run: ...]` names where a run that shows it is recorded,
 `[run not recorded]` a run whose record was not found, and `[read in code, not run]` a fault with no run
-behind it. On 2026-12-25 the 192 marked points were 91 with a recorded run, 9 with a run not recorded and 92 read only. A point
+behind it. On 2026-12-25 the 197 marked points were 94 with a recorded run, 11 with a run not recorded and 92 read only. A point
 inside a longer entry counts by itself. An entry with no mark is an idea or housekeeping and claims no fault. Test a
 fault that was only read before building its repair.
 
@@ -301,6 +301,18 @@ fault that was only read before building its repair.
   not to be built, since it would skip a conversation the sender has forgotten. The origin's silent refusal of
   the ask for a sequence outside the joiner's audience stays (D1118, D530). Since #1195 the page is told of a
   skipped sequence. [run: #1207]
+- A page opened for the first time while no server can be reached stays on "Failed to fetch" and does not
+  connect by itself once the server is back. Seen in Relic Hunters in 5 of 5 browser runs of #1379 and in one
+  on `main` (2026-12-25), watched for 60 s after the return. Only a page that was connected before has a way
+  back (D1205). [run: #1379]
+- Of two visible windows of one session, the older one can take the connection from the newer one after an
+  outage, once (D1205). To prevent it, a page would need to know that a newer page of its session connected. [run: #1379]
+- A page that lost its connection without being in a room says "Returning to your expedition" in Relic Hunters and
+  "Rejoining arena..." in AR Eye Hunter, also to a player who has just left (D1205). [run not recorded]
+- A Relic Hunters plan pressed while the page has no connection lapses after 30 s, and the page does not say
+  that it was not sent. [run not recorded]
+- A guest sees a match that starts while they enter an arena 2 to 9 s late, on `main` too. Measured on two
+  cores with software drawing; how much of it is loading the models is not known. [run: #1379]
 - AR Eye Hunter and Relic Hunters say nothing when their scene stops drawing
   for good, after 5 s of failed frames (D1194). The player keeps a still
   picture while the game goes on. Tell the player, with a way to reload. Relic
@@ -1450,7 +1462,7 @@ fault that was only read before building its repair.
   before any change. [read in code, not run]
 - A page keeps room frames that it cannot judge yet within bounds (D1326: 64 copies and 1 MiB for one neighbour, 128 and 2 MiB for a room, 256 and 4 MiB for the page). Two ideas left out of D1355: higher bounds, and a log line when a bound drops a frame, so that a run can show whether it ever happens. Not for 1.0 unless the maintainer rules otherwise on the bounds. [read in code, not run]
 - After more than a minute without the server a page shows for a moment that it has no room, and the player loses more than the label says.
-  Ruled on 2026-12-25 that it is repaired: decided, being built as D1357, in its own pull request. The page's snapshot of the room expires after 60 s. Measured on `main`, 2026-12-25, by the session that repairs it. HTTP and WebSocket were cut; the direct connection between the players went on for about 17 s:
+  Ruled on 2026-12-25 that it is repaired: decided, being built as D1363, in its own pull request. The page's snapshot of the room expires after 60 s. Measured on `main`, 2026-12-25, by the session that repairs it. HTTP and WebSocket were cut; the direct connection between the players went on for about 17 s:
   - Relic Hunters, a plan chosen but not sent, 65 to 72 s without the server: "No Expedition" showed in 6 of 13 steps, and in all 6 the server carried out "search" in place of the chosen "move".
   - AR Eye Hunter, 65 to 75 s without the server in a running match: 6 of 10 runs named no room for 0.36 to 0.55 s. In those 6 the player was back at a spawn point with health 100, and the match was off the screen for 2.3 to 5.0 s. Match, score and seat survived in 10 of 10.
   - Shorter losses do not show it since #1255: 0 of 36 in Relic Hunters (0.5 to 45 s), 0 of 4 in AR Eye Hunter (10 s).
