@@ -134,7 +134,7 @@ function createFrame(id: Partial<ALMessage['id']> = {}): ALMessage {
 }
 
 function toLateChildrenInput(msg: ALMessage): RtcLateChildrenInput {
-    return { msg, fromPeerId: 'parent', neighborPeerIds: ['parent', CHILD], readyPeerIds: ['parent'], qos: {}, nowMs: Date.now() };
+    return { msg, fromPeerId: 'parent', neighborPeerIds: ['parent', CHILD], readyPeerIds: ['parent'], qos: {}, plan: 'dispatch', nowMs: Date.now() };
 }
 
 describe('the copies a session holds for a child whose channel is closed', () => {
