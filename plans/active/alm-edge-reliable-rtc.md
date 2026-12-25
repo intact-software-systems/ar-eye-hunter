@@ -449,6 +449,18 @@ rounds are void because the machine was busier than 90 % under A: one at 15 page
 - One machine, no real network between the pages, and four counted rounds at 30 pages: the 30-page figures are the
   weakest.
 
+#### Follow-up runs
+
+A review of slice 1 found two gaps in the counted runs. Arm A was RTC alone, while Rallar's default for a room send is RTC with
+the WebSocket as its fallback, for which #1267 missed no pair and paid in lateness. And both arms ran before the merge of
+`main` with D1352. Written down before these runs start, on the merged code and with new seeds:
+
+- Arms: A, **F** (A over the default carrier) and B. 7 pages at 1 s, six rounds; the 30-page mesh at 45 s, two rounds.
+- B alone with a confirmation wait of 50 ms in place of 250 ms: 7 pages at 1 s and at 0.4 s, four and two rounds.
+- They answer three questions and move no mark: does B still lose nothing on the merged code; what does B gain over F
+  in repair time, traffic and CPU; and does a shorter wait remove the wrong `failed` for a player who left, at what cost
+  in ACK frames.
+
 What would follow from the results:
 
 | B's correctness marks | B's speed and load marks | C      | Outcome                                                    |

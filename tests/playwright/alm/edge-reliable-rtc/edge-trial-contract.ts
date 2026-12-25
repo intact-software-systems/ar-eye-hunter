@@ -1,5 +1,8 @@
-/** `today` sends with the `receiver` receipt; `ends-only` is the ledger of the two ends; `ends-and-cache` adds the relay cache. */
-export type EdgeTrialArm = 'today' | 'ends-only' | 'ends-and-cache';
+/**
+ * `today` sends with the `receiver` receipt over RTC alone, `today-fallback` over Rallar's default carrier, RTC with the
+ * WebSocket as its fallback; `ends-only` is the ledger of the two ends; `ends-and-cache` adds the relay cache.
+ */
+export type EdgeTrialArm = 'today' | 'today-fallback' | 'ends-only' | 'ends-and-cache';
 
 export const EDGE_TRIAL_DATA_TYPE_ID = 'edge.trial.data.v1';
 export const EDGE_TRIAL_CONFIRMATION_TYPE_ID = 'edge.trial.confirmation.v1';

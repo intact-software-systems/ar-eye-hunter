@@ -61,7 +61,7 @@ function observeFrame(handle: RallarMessageHandle): void {
     void handle.wait({ timeoutMs: EDGE_TRIAL_TTL_MS }).then(count, (error) => reportFailure(toError(error)));
 }
 
-function createTodaySend(roomId: string): SendTrialMessage {
+function createTodaySend(roomId: string, strategy: 'rtc' | 'rtc-with-ws-fallback'): SendTrialMessage {
     const channel = rallar.messages.room<EdgeTrialPayload>({
         typeId: EDGE_TRIAL_DATA_TYPE_ID,
         topicId: 'room.edge.data',
@@ -70,8 +70,14 @@ function createTodaySend(roomId: string): SendTrialMessage {
         roomId
     });
     channel.onRtc(deliver);
+    channel.onWs(deliver);
     return (payload, record) => {
-        void channel.sendRtc(payload, { ack: 'receiver', ttlMs: EDGE_TRIAL_TTL_MS, recipientPeerIds: record.audience })
+        void channel.send(payload, {
+            strategy,
+            ack: 'receiver',
+            ttlMs: EDGE_TRIAL_TTL_MS,
+            recipientPeerIds: record.audience
+        })
             .then((handle) => {
                 observeFrame(handle);
                 handle.onEvent((lifecycle) => {
@@ -80,6 +86,17 @@ function createTodaySend(roomId: string): SendTrialMessage {
                 });
             }, (error) => reportFailure(toError(error)));
     };
+}
+
+function createSend(input: EdgeTrialPageInput): SendTrialMessage {
+    switch (input.arm) {
+        case 'today':
+            return createTodaySend(input.roomId, 'rtc');
+        case 'today-fallback':
+            return createTodaySend(input.roomId, 'rtc-with-ws-fallback');
+        default:
+            return createEdgeSend(input);
+    }
 }
 
 function createEdgeSend(input: EdgeTrialPageInput): SendTrialMessage {
@@ -194,7 +211,7 @@ const page: EdgeTrialPage = {
             });
         }
         // The listeners stand before the join, so no message to this page finds none.
-        sendTrialMessage = input.arm === 'today' ? createTodaySend(input.roomId) : createEdgeSend(input);
+        sendTrialMessage = createSend(input);
         if (!input.createsRoom) {
             await rallar.rooms.join(input.roomId);
         }
