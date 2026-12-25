@@ -116,7 +116,7 @@ function validateReference(input: SchemaNodeInput): void {
 function validateAlternatives(input: SchemaNodeInput): void {
     const { schema, value, path, errors } = input;
     if (schema.oneOf) {
-        const discriminator = toDiscriminator(input);
+        const discriminator = isJsonRecordValue(value) ? toDiscriminator(value) : undefined;
         const possible = schema.oneOf.filter((candidate) => !isExcludedByDiscriminator(candidate, discriminator));
         const discriminated = toDiscriminatedSchema(possible, discriminator);
         if (discriminated && possible.length === 1) {
@@ -231,10 +231,7 @@ interface SchemaDiscriminator {
     readonly value: string;
 }
 
-function toDiscriminator({ value }: SchemaNodeInput): SchemaDiscriminator | undefined {
-    if (!isJsonRecordValue(value)) {
-        return undefined;
-    }
+function toDiscriminator(value: SchemaObjectInput['value']): SchemaDiscriminator | undefined {
     if (typeof value.kind === 'string') {
         return { property: 'kind', value: value.kind };
     }
