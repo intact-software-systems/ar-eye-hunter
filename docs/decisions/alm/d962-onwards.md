@@ -15145,9 +15145,9 @@ Card G, a dead tab's message, asked on its own after the six:
   that outlast their receipt (D1346). The limits page states both.
 - Also not covered: a child of the replaced layout alone (D1352) whose link is still closed. With both repairs, 150 random
   orders of two layout changes within 0.8 s, six sends each, gave three such misses and no duplicate.
-- Also not covered: a relay that waits with its old layout for the links of the next one, while its new child already
-  holds the next. The child is not yet the relay's when the message comes, so nothing is kept for it. Seen at 1 link in
-  the browser runs of this change: 5 updates and 7 pages, 35 deliveries. The cause is read from the page logs, not proved.
+- One run of this change missed 35 deliveries (5 updates, 7 pages) in a gap D1352 already leaves: the layout changed twice
+  within 0.6 s and three pages skipped the first change. The others forwarded over the last two layouts and no longer
+  over the one those three still held, although its links were open. Read from the page logs and link states.
 - Database writes outside AppInbox: none.
 - Code: `rtc-late-child-copies.ts`, `rtc-held-child-copies.ts`, `rtc-child-copy-order.ts`.
 - Tests: `rtc-relay-late-child-delivery.test.ts`, `rtc-relay-late-child-receipt.test.ts`, `rtc-held-child-copies.test.ts`,
