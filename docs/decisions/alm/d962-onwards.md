@@ -15105,7 +15105,7 @@ Card G, a dead tab's message, asked on its own after the six:
 - Why 128: measured in Chromium with a link shut for 10 s, copies in memory, at full and at a quarter of the processor's
   speed. 64 copies took 4 and 13 % of the page's time, 128 took 8 and 25 %, 256 took 16 and 42 %. In the stored runs of the
   15-player recipe such a link opened after 2.2 s at the latest, with at most 5 copies waiting for one child; 128 are
-  4.3 s of a room of 15 at two messages a second each.
+  4.6 s of a room of 15 at two messages a second each.
 - Evidence, 15 pages on one machine, two layouts 0.5 s apart on purpose and the new links held shut until 2.5 s after the
   second, `main` with D1352 (0999df569) against this change (fe33e462d). Counted are links with a relay as the new
   parent, and whether the newest update the relay took before the opening reached the child:
@@ -15170,20 +15170,28 @@ Card G, a dead tab's message, asked on its own after the six:
     their stream; of a stream that promises its newest value only, the newest one leaves. With receipts, messages can
     still arrive out of order, as before (D1353);
   - `hop`, `subtree` and `receiver` go on expecting that neighbour. If its link opens too late or never, the message ends
-    `receipt-exhausted` after about 8 s instead of confirming falsely, and `rtc-with-ws-fallback` then hands it to the
-    server;
+    `receipt-exhausted` after about 8 s instead of confirming falsely, naming the neighbours that did confirm, and
+    `rtc-with-ws-fallback` then hands it to the server. After a reload the page reads whom it still waits for from the
+    message's stored receipt and sends;
+  - a neighbour whose link never opens costs only its own share: the others get each message once, and a `hop` or
+    `subtree` retry sends them nothing again. A copy the server took over holds up no later one;
   - at most 128 copies wait for one neighbour. A later one leaves it out: `hop` and `subtree` end `receipt-exhausted`,
     `receiver` sends it again and can still reach it.
 - The app gets each message once; a second copy can cross the link and is dropped there.
-- With no link open nothing changes: `rtc-with-ws-fallback` hands the message to the server at once.
+- With no link open `rtc-with-ws-fallback` hands the message to the server at once, as before. Over `rtc` a stored or
+  receipted message is tried again, as before; it now leaves before the newer ones of its stream, and `hop` does not
+  confirm it without a neighbour whose link stays closed.
+- With `rtc-with-ws-fallback` three attempts that find a link closed hand a receipted message to the server (D56), and
+  every waiting copy counts as one each 4 s: with three or more such neighbours that is after about 4 s, not 8.
 - What is left: if the link never opens, a message without a receipt is lost and nothing reports it.
 - Why `hop` needed its own rule: its retry replaces the neighbours it expects by those it sends to. It would have
   confirmed the message without the neighbour whose copy still waited, and that would have ended the copy.
 - Evidence before the change: in 28 stored runs of the 15-player recipe with one stopped API process, 16 of 91 late links
   had the sender as parent; 13 updates fell into their opening and 3 missed the neighbour, in 3 runs.
 - Database writes outside AppInbox: none.
-- Code: `rtc-origin-dispatch-planner.ts`, `rtc-late-child-copies.ts`, `rtc-repair-planner.ts`.
-- Tests: `rtc-origin-late-neighbour-delivery.test.ts`, `rtc-held-child-copies.test.ts`.
+- Code: `rtc-origin-dispatch-planner.ts`, `rtc-late-child-copies.ts`, `rtc-own-late-children.ts`, `rtc-repair-planner.ts`.
+- Tests: `rtc-origin-late-neighbour-delivery.test.ts`, `rtc-silent-neighbour-delivery.test.ts`,
+  `rtc-held-child-copies.test.ts`, `browser-message-congestion.test.ts`, `browser-message-resumed-late-neighbour.test.ts`.
 
 ### D1326
 

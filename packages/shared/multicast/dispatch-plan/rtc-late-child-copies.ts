@@ -19,8 +19,8 @@ import { RtcHeldChildCopies, type RtcChildCopySend } from './rtc-held-child-copi
 import type { RtcOwnLateChildren } from './rtc-own-late-children.ts';
 
 /**
- * The unsent copies kept for one child whose channel is late, relayed and own, over all its streams: 4.5 s of a room of
- * 15 at two frames per second each. Held copies cost nothing while a child's channel opens within their first hold of
+ * The unsent copies kept for one child whose channel is late, relayed and own, over all its streams: 4.6 s of a room of
+ * 15 at two frames per second from each of the 14 others. Held copies cost nothing while a child's channel opens within their first hold of
  * four seconds; each further run costs a desktop Chromium about 2 ms of its main thread with rows in memory and 6 ms
  * with rows in IndexedDB, so 128 of them take about a twelfth and a quarter of it.
  */
