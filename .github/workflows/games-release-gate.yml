@@ -211,8 +211,6 @@ jobs:
         env:
           RALLAR_ARENA_FULL_STACK: '1'
           RALLAR_BROWSER_TIMING: '1'
-          # The pickup test foresees where weapons drop, and each drop of the AI director's own would skip one of them.
-          VITE_RALLAR_BROWSER_AI: 'off'
         run: |
           scripts/github-actions/sample-runner-processes.sh tmp/perf/ar-eye-browser/runner-processes.log &
           sampler_pid=$!
