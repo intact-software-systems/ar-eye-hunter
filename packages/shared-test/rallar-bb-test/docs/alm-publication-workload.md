@@ -535,10 +535,10 @@ What the figures say:
   the others the longest time since a stall had ended. The parts sum to the count. None names a cause: the
   channel sends a lost datagram again by itself, and no page logs that.
 - **`untilNormal` is the time to the first ten seconds in a row that are normal**: the median age is at
-  most 50 ms above the settled phase's 95th percentile, every message offered arrived and no publisher
-  that had one due was silent. A second in which nothing was due neither counts nor breaks the row. The
-  bare percentile failed 27% (`live`) and 56% (`command`) of healthy windows, since the settled range is
-  only 13 to 42 ms wide; the 50 ms hide a lasting delay smaller than about that. For `command`, at two
+  most 50 ms above the settled phase's median, every message offered arrived and no publisher that had one
+  due was silent. A second in which nothing was due neither counts nor breaks the row. The settled 95th
+  percentile is no reference: over `ws` a healthy network has a long tail, which hid 100 ms more on each
+  message. The 50 ms hide a lasting delay smaller than about that. For `command`, at two
   messages a second, the figure is coarse: it is reported, and not fit for a benefit gate unless the
   confirming runs show otherwise.
 - **The way back.** The player presses reconnect on a page that has given up when the network returns, and

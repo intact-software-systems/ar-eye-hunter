@@ -134,7 +134,7 @@ const LIMITS: readonly string[] = [
     'result stands by itself.',
     '"Back to normal" is told in steps of 1 s and from ten of them in a row, so a shorter return is not seen, and none ' +
     'that began in the last 10 s of the recovery phase.',
-    `A second is normal with a median age up to ${ALM_SEVERE_NORMAL_TOLERANCE_MS} ms above the settled 95th percentile, ` +
+    `A second is normal with a median age up to ${ALM_SEVERE_NORMAL_TOLERANCE_MS} ms above the settled median, ` +
     'so a lasting delay smaller than about that reads as back to normal.',
     '"Back to normal" for `command` is coarse, with at most two messages a second to a receiver: it is reported, and is ' +
     'not fit for a benefit gate unless the confirming runs show otherwise.',

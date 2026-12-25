@@ -18,14 +18,14 @@ function toArrivals(sentAt: number, agesMs: Readonly<Record<string, number>>): R
 
 /** The live messages of c in the recovery whose age is not 50 ms; b's are, but for the two it never gets. */
 const LIVE_AGES_OF_C: Readonly<Record<number, number>> = {
-    // Slots 20,000 and 21,000: 1 ms above the 50 ms that a slot may have over the settled 60 ms.
-    20_000: 111,
-    20_500: 111,
-    21_000: 111,
-    21_500: 111,
+    // Slots 20,000 and 21,000: 1 ms above the 50 ms that a slot may have over the settled median of 50 ms.
+    20_000: 101,
+    20_500: 101,
+    21_000: 101,
+    21_500: 101,
     // Slot 22,000: exactly at them.
-    22_000: 110,
-    22_500: 110,
+    22_000: 100,
+    22_500: 100,
     // Slot 28,000: a median of 50 beside one that came long after.
     28_500: 5000
 };
@@ -51,7 +51,7 @@ const RUN: TestRun = {
             intervalMs: 500,
             ends: 40_000,
             sends: [
-                // Of 20 ages the 19th is the 95th percentile: 60 ms for c.
+                // The two that took longer leave c's median at 50 ms.
                 toLiveSend(0, { b: 50, c: 900 }),
                 toLiveSend(500, { b: 50, c: 60 }),
                 ...Array.from({ length: 18 }, (_, index) => toLiveSend(1000 + index * 500, { b: 50, c: 50 })),
@@ -86,26 +86,26 @@ describe('the time until back to normal', () => {
             {
                 receiver: 'b',
                 kind: 'live',
-                settledP95Ms: { value: 50, tooFewSamples: false },
+                settledMedianMs: 50,
                 // Nine normal slots, one with a loss, nine more, another loss.
                 untilNormal: { kind: 'not-recovered' }
             },
             {
                 receiver: 'c',
                 kind: 'live',
-                settledP95Ms: { value: 60, tooFewSamples: false },
+                settledMedianMs: 50,
                 untilNormal: { kind: 'back-to-normal', afterMs: 6000 }
             },
             {
                 receiver: 'b',
                 kind: 'command',
-                settledP95Ms: { value: 100, tooFewSamples: true },
+                settledMedianMs: 100,
                 untilNormal: { kind: 'back-to-normal', afterMs: 2000 }
             },
             {
                 receiver: 'c',
                 kind: 'command',
-                settledP95Ms: { value: 100, tooFewSamples: true },
+                settledMedianMs: 100,
                 // The slot at 24,000 in which nothing was due to leave neither counts nor breaks the row.
                 untilNormal: { kind: 'back-to-normal', afterMs: 0 }
             }
@@ -158,13 +158,13 @@ describe('the time until back to normal', () => {
             .toEqual([{ kind: 'back-to-normal', afterMs: 2000 }, { kind: 'not-judged' }]);
         expect(withUndecided.recovery.untilNormal).toEqual({ live: { kind: 'not-judged' }, command: { kind: 'not-judged' } });
         expect(withoutSettled.recovery.receivers[1])
-            .toMatchObject({ settledP95Ms: 'nothing-to-count', untilNormal: { kind: 'not-judged' } });
+            .toMatchObject({ settledMedianMs: 'nothing-to-count', untilNormal: { kind: 'not-judged' } });
     });
 });
 
 describe('a recovery whose live messages take a little longer than settled ones', () => {
-    /** Two live messages a second, 40 ms old for 10 s of settled phase, and as old as `toAgeMs` says for 20 s of recovery. */
-    const computeAfterMs = (toAgeMs: (msSinceReturn: number) => number) => {
+    /** Two live messages a second, 40 ms old for 10 s unless said, and as old as `toAgeMs` says for 20 s of recovery. */
+    const computeAfterMs = (toAgeMs: (msSinceReturn: number) => number, toSettledAgeMs = (_sentAt: number) => 40) => {
         const { recovery } = computeAlmSevereRunMeasures(toAlmSevereRunRecord({
             phaseEnds: [10_000, 11_000, 31_000, 40_000],
             networkReturned: 11_000,
@@ -176,7 +176,7 @@ describe('a recovery whose live messages take a little longer than settled ones'
                 ends: 31_000,
                 sends: Array.from({ length: 62 }, (_, index) => {
                     const sentAt = index * 500;
-                    return toLiveSend(sentAt, { b: sentAt < 11_000 ? 40 : toAgeMs(sentAt - 11_000) });
+                    return toLiveSend(sentAt, { b: sentAt < 11_000 ? toSettledAgeMs(sentAt) : toAgeMs(sentAt - 11_000) });
                 })
             }],
             players: [{ playerId: 'a' }, { playerId: 'b' }]
@@ -184,13 +184,20 @@ describe('a recovery whose live messages take a little longer than settled ones'
         return recovery.untilNormal.live;
     };
 
-    it('is normal at 50 ms above the settled 95th percentile, and not at 51', () => {
+    it('is normal at 50 ms above the settled median, and not at 51', () => {
         expect(computeAfterMs(() => 90)).toEqual({ kind: 'back-to-normal', afterMs: 0 });
         expect(computeAfterMs(() => 91)).toEqual({ kind: 'not-recovered' });
     });
 
     it('takes the 4 s for which each message is 100 ms late, and no longer', () => {
         expect(computeAfterMs((ms) => ms < 4000 ? 140 : 40)).toEqual({ kind: 'back-to-normal', afterMs: 4000 });
+    });
+
+    it('sees a delay of 100 ms on a network of which one settled message in five was as late', () => {
+        const toSettledAgeMs = (sentAt: number) => sentAt % 2500 === 0 ? 180 : 40;
+
+        expect(computeAfterMs((ms) => ms < 4000 ? 140 : 40, toSettledAgeMs))
+            .toEqual({ kind: 'back-to-normal', afterMs: 4000 });
     });
 
     it('is not put off by a second now and then whose messages are 30 ms late', () => {

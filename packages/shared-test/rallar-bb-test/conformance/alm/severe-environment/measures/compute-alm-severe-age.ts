@@ -5,7 +5,7 @@ import { computeNumberExtrema } from '@shared/measurement/compute-number-extrema
 const FEWEST_SAMPLES_OF_P95 = 20;
 
 /** A 95th percentile by nearest rank. */
-export interface AlmSevereP95 {
+interface AlmSevereP95 {
     readonly value: number;
     /** The value is then the largest sample, and no percentile. */
     readonly tooFewSamples: boolean;

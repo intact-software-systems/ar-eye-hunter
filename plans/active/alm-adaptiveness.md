@@ -571,11 +571,11 @@ twice, delivered age, time to recover after the impairment ends.
 - **Recovery is two figures**, defined by this slice's session and the orchestrator. "Until online" is
   the time from the network's return to the moment from which the room stays online; short stalls leave
   it near zero, because a delayed command still meets its deadline. "Until back to normal" is the time
-  to the first ten seconds in a row in which the median delivered age is at most 50 ms above the 95th
-  percentile of the run's own settled phase, every message sent arrived and no publisher fell silent. If
-  there are none, the result is "not recovered". The 50 ms are there because the settled range is only 13
-  to 42 ms wide, so the bare percentile failed 27% (`live`) and 56% (`command`) of healthy windows; they
-  hide a lasting delay under about 50 ms. The figure for `command`, at two messages a second, is coarse:
+  to the first ten seconds in a row in which the median delivered age is at most 50 ms above the
+  median of the run's own settled phase, every message sent arrived and no publisher fell silent. If
+  there are none, the result is "not recovered". The settled 95th percentile is no reference: over `ws` a
+  healthy network has a long tail, which hid 100 ms more on each message. The 50 ms hide a lasting delay
+  under about that. The figure for `command`, at two messages a second, is coarse:
   it is reported, and not fit for a benefit gate unless the confirming runs show otherwise. Past the
   limit, whether and when a page gave up is recorded first, and the return after a triggered reconnect
   separately.

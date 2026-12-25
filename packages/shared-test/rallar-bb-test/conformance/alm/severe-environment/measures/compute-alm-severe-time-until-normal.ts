@@ -1,5 +1,5 @@
 import type { AlmSevereMessageKind, AlmSevereRunRecord, AlmSevereTimeSpan } from './alm-severe-run-record.ts';
-import { computeAlmSevereAge, type AlmSevereP95 } from './compute-alm-severe-age.ts';
+import { computeAlmSevereAge } from './compute-alm-severe-age.ts';
 import type { AlmSevereDelivery, AlmSevereRunDeliveries } from './compute-alm-severe-deliveries.ts';
 import { computeAlmSevereSlots, hasAlmSevereUnofferedMessage, isInAlmSevereSpan } from './compute-alm-severe-slots.ts';
 
@@ -19,7 +19,7 @@ export interface AlmSevereReceiverStream {
 
 export interface AlmSevereReceiverTimeUntilNormal extends AlmSevereReceiverStream {
     /** The rule adds its tolerance to this. */
-    readonly settledP95Ms: AlmSevereP95 | 'nothing-to-count';
+    readonly settledMedianMs: number | 'nothing-to-count';
     readonly untilNormal: AlmSevereTimeUntilNormal;
 }
 
@@ -32,8 +32,8 @@ interface JudgedSlot extends AlmSevereTimeSpan {
 
 const NORMAL_SLOTS_IN_A_ROW = 10;
 /**
- * How far above the settled 95th percentile a slot's median age may be. The settled range is only 13 to 42 ms wide, so
- * held to the bare percentile, 27% of healthy windows of `live` and 56% of `command` were not normal. What this gives up
+ * How far above the settled median a slot's median age may be. The settled 95th percentile is no reference: over ws a
+ * healthy network has a long tail, and 100 ms more on each message stayed within it. What the tolerance gives up
  * is a lasting delay of less than about 50 ms, which reads as normal.
  */
 export const ALM_SEVERE_NORMAL_TOLERANCE_MS = 50;
@@ -64,9 +64,9 @@ export function computeAlmSevereReceiverTimeUntilNormal(
     );
     const settled = computeAlmSevereAge(toAgesMs(resolveSent(received, phases.settled)));
     if (settled.kind === 'no-samples') {
-        return { ...receiverStream, settledP95Ms: 'nothing-to-count', untilNormal: { kind: 'not-judged' } };
+        return { ...receiverStream, settledMedianMs: 'nothing-to-count', untilNormal: { kind: 'not-judged' } };
     }
-    const normalUpToMs = settled.p95.value + ALM_SEVERE_NORMAL_TOLERANCE_MS;
+    const normalUpToMs = settled.median + ALM_SEVERE_NORMAL_TOLERANCE_MS;
     const slots = computeAlmSevereSlots({
         startsAtEpochMs: fromEpochMs,
         endsAtEpochMs: phases.recovery.endsAtEpochMs
@@ -77,7 +77,11 @@ export function computeAlmSevereReceiverTimeUntilNormal(
         }
         return { ...slot, state: sent.length === 0 ? 'silent' : computeSentSlotState(sent, normalUpToMs) };
     });
-    return { ...receiverStream, settledP95Ms: settled.p95, untilNormal: computeTimeUntilNormal(slots, fromEpochMs) };
+    return {
+        ...receiverStream,
+        settledMedianMs: settled.median,
+        untilNormal: computeTimeUntilNormal(slots, fromEpochMs)
+    };
 }
 
 /** That of the slowest receiver: none is slower than one that did not recover. */
