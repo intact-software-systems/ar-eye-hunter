@@ -16349,13 +16349,42 @@ Card G, a dead tab's message, asked on its own after the six:
 
 - Limits of the figures: few eliminations against enemies, so 6 and 7 mean about equal. Scripted players move and aim
   unlike people. In duels a guest is out more often than the host because more of the host's shots hit (80 % to
-  39 % before, 77 % to 39 % with this rule); this decision does not change that.
+  39 % before, 77 % to 39 % with this rule); this decision does not change that. D1368 is the answer to it.
 - Known limit: another page can show too much health for up to about a second after an enemy's hit, until the next
   snapshot reaches it. [D1365](#d1365) shortens that.
 - Code and tests: `packages/ar-eye-hunter/simulation.ts`;
   `packages/tests/ar-eye-hunter-v1/arena-damage-order.test.ts` and `arena-frame-publication.test.ts`.
 - Database writes outside AppInbox: none.
 - Source: the maintainer's answer of 2026-12-25; #1375. The scripts that ran the figures are not in the repository.
+
+### D1368
+
+- Date: 2026-12-25
+- Status: In force
+- Other entries: D1358 (the director's combat tick), D1362 (damage the host has accepted stays)
+- Question: "Should AR Eye check a guest's shot against where the target was on the guest's screen: A or B?"
+- Options: "A: Build it (my recommendation). The host checks a guest's shot against where the target was on the guest's
+  screen, at most 150 ms back. It only uses positions it stored itself." / "B: Leave it as it is. Guests stay at a
+  disadvantage, and it's recorded as a known limit."
+- Answer: "Yes, build it"
+- The cost put to the maintainer with the question: the host is hit more often by shots that seem to miss on its own
+  screen.
+- Decision: a guest's shot names the position its page checked the shot against, by that position's number. The host
+  looks the number up among the positions it held itself, by its own clock, and judges the shot there.
+  - At most 150 ms back: for an older number it takes the position it held 150 ms ago, which can have come earlier.
+  - A position that never reached the host, as when it is relayed: the next one the host took.
+  - No number, or one newer than all the host holds: where the target is now, as before.
+  - Stored positions start anew when a player comes back and when the page becomes the director again. A position the
+    host drops as older than the player's return is not stored. At most 16 are kept for each player.
+  - Health and elimination are judged as they are now, and cover on the way to the place that counts. The host's own shots and tournaments that the server
+    runs are judged where the target is now, as before.
+- Limit: a page draws other players about 75 ms behind the newest position it has, and checks a shot against that newest
+  position. So the figure on the screen stands behind the place that counts, on the guest's page and on the host's.
+- Code and tests: `apps/ar-eye-hunter-v1/src/game/arena-runtime/match/arena-held-places.ts`;
+  `packages/tests/ar-eye-hunter-v1/arena-held-places.test.ts`, `arena-shown-place.test.ts` and
+  `arena-predicted-hit.test.ts`.
+- Database writes outside AppInbox: none.
+- Source: the maintainer's answer of 2026-12-25.
 
 ### D1350
 
