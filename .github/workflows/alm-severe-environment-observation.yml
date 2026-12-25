@@ -1,0 +1,230 @@
+name: ALM Severe Environment Observation
+
+on:
+  workflow_dispatch:
+    inputs:
+      conditions:
+        description: Conditions to run, comma-separated
+        required: true
+        default: good,mobile-like,poor,narrow,past-the-limit
+        type: string
+      carriers:
+        description: Carriers to run each condition over, comma-separated
+        required: true
+        default: ws,rtc,rtc-with-ws-fallback
+        type: string
+      seeds:
+        description: Seeds the stalls are drawn from, comma-separated
+        required: true
+        default: 1,2,3,4,5
+        type: string
+      repeats:
+        description: Runs of each seed; each repeat adds one job per carrier and seed
+        required: true
+        default: '1'
+        type: string
+      keep_journals:
+        description: Keep the event journals of good runs too, about 100 MB a run
+        required: true
+        default: false
+        type: boolean
+
+permissions:
+  contents: read
+
+# One start after another: a running one is never cancelled, and `queue` keeps a waiting one from being replaced.
+concurrency:
+  group: alm-severe-environment-observation
+  cancel-in-progress: false
+  queue: max
+
+jobs:
+  # Refuses a bad input before a runner is spent on a run. A condition the build refuses is no bad input: no job runs it,
+  # and the summary counts its runs as missing.
+  plan:
+    name: Plan the severe-environment runs
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      jobs: ${{ steps.plan.outputs.jobs }}
+      asked: ${{ steps.plan.outputs.asked }}
+      refusals: ${{ steps.plan.outputs.refusals }}
+    steps:
+      - name: Checkout repo
+        uses: actions/checkout@v7
+
+      - name: Set up the lane
+        uses: ./.github/actions/release-gate-setup
+
+      - name: Plan the jobs
+        id: plan
+        shell: bash
+        env:
+          ALM_SEVERE_CONDITIONS: ${{ inputs.conditions }}
+          ALM_SEVERE_CARRIERS: ${{ inputs.carriers }}
+          ALM_SEVERE_SEEDS: ${{ inputs.seeds }}
+          ALM_SEVERE_REPEATS: ${{ inputs.repeats }}
+        run: npx tsx scripts/alm-severe-environment/run-alm-severe-observation-plan.ts | tee -a "$GITHUB_STEP_SUMMARY"
+
+  runs:
+    name: Severe environment (${{ matrix.carrier }}, seed ${{ matrix.seed }}, repeat ${{ matrix.repeat }})
+    needs: plan
+    if: ${{ needs.plan.outputs.jobs != '[]' }}
+    runs-on: ubuntu-latest
+    # Five runs that all hang end before this limit: each at Playwright's global timeout below, 15 minutes, after the
+    # migrations of its database, which are given up on after 2. The 15 minutes hold the longest stream, 4 minutes in
+    # which the lane's cells may start, and the last of them at its worst, another 4.
+    timeout-minutes: 100
+    continue-on-error: true
+    strategy:
+      fail-fast: false
+      # Leaves runners to the pull requests' gates.
+      max-parallel: 8
+      matrix:
+        include: ${{ fromJSON(needs.plan.outputs.jobs) }}
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: app
+          POSTGRES_PASSWORD: app
+          POSTGRES_DB: appdb
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U app -d appdb"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 20
+    env:
+      # Each run creates, migrates and drops a database of its own on this server, so nothing migrates `appdb`.
+      DATABASE_URL: postgresql://app:app@localhost:5432/appdb
+      ALM_SEVERE_JOB: ${{ matrix.carrier }}-seed-${{ matrix.seed }}-repeat-${{ matrix.repeat }}
+    steps:
+      - name: Checkout repo
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      # Every run refuses to start without it, so the job ends here and not after its setup.
+      - name: Check that the main commit of the checkout can be read
+        run: git merge-base HEAD origin/main
+
+      - name: Set up the lane
+        uses: ./.github/actions/release-gate-setup
+        with:
+          bun: 'true'
+          playwright: 'true'
+
+      # Each run starts servers of its own and has a recorder directory of its own. The journal of a run that failed is
+      # kept, since a refused run's file names it, and so is that of a run with a cell that did not pass.
+      - name: Run each condition, one after another
+        shell: bash
+        env:
+          ALM_SEVERE_CONDITIONS: ${{ matrix.conditions }}
+          ALM_SEVERE_KEEP_JOURNALS: ${{ inputs.keep_journals }}
+          RALLAR_BLACK_BOX_ALM_SEVERE_CARRIER: ${{ matrix.carrier }}
+          RALLAR_BLACK_BOX_ALM_SEVERE_SEED: ${{ matrix.seed }}
+        run: |
+          runs="$RUNNER_TEMP/alm-severe/runs"
+          mkdir -p "$runs"
+          export RALLAR_BLACK_BOX_ALM_SEVERE_OUTPUT_DIR="$runs"
+          report() { printf '%s\n' "$@" | tee -a "$runs/$ALM_SEVERE_JOB.md" "$GITHUB_STEP_SUMMARY"; }
+          report "Runner: $(nproc) CPUs,$(grep -m1 '^model name' /proc/cpuinfo | cut -d: -f2), image ${ImageOS:-unknown} ${ImageVersion:-unknown}." \
+            '' '| Condition, in the order run | Result | Seconds |' '| --- | --- | --- |'
+          failed=0
+          for condition in $ALM_SEVERE_CONDITIONS; do
+            diagnostics="$RUNNER_TEMP/alm-severe/diagnostics/$condition"
+            mkdir -p "$diagnostics"
+            export RALLAR_BLACK_BOX_ALM_SEVERE_CONDITION="$condition"
+            export RALLAR_BLACK_BOX_STORAGE_DIR="$diagnostics/recorder"
+            started=$SECONDS
+            exit_code=0
+            npm run test:rallar:full-stack:postgres:alm-severe -- --global-timeout=900000 2>&1 | tee "$diagnostics/run.log" || exit_code=$?
+            result=recorded
+            if [ "$exit_code" -ne 0 ]; then
+              failed=1
+              result="**failed, exit $exit_code, no file**"
+              if compgen -G "$runs/alm-severe-$condition-*.json" >/dev/null; then
+                result="**failed, exit $exit_code; its file is kept**"
+              fi
+            elif [ "$ALM_SEVERE_KEEP_JOURNALS" != true ] &&
+              jq -es 'all(.[].cells[]; .outcome.kind == "passed")' "$runs"/alm-severe-"$condition"-*.json >/dev/null; then
+              rm -rf "$diagnostics/recorder"
+            fi
+            report "| $condition | $result | $((SECONDS - started)) |"
+          done
+          exit "$failed"
+
+      # `overwrite`: a job that is run again replaces its files, so the summary never gets both.
+      - name: Upload the run files
+        if: ${{ always() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: alm-severe-runs-${{ env.ALM_SEVERE_JOB }}-${{ github.sha }}
+          path: ${{ runner.temp }}/alm-severe/runs
+          if-no-files-found: ignore
+          retention-days: 30
+          overwrite: true
+
+      - name: Upload the logs, and the journals that were kept
+        if: ${{ always() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: alm-severe-diagnostics-${{ env.ALM_SEVERE_JOB }}-${{ github.sha }}
+          path: ${{ runner.temp }}/alm-severe/diagnostics
+          if-no-files-found: ignore
+          retention-days: 7
+          overwrite: true
+
+  summary:
+    name: Severe-environment summary
+    needs: [plan, runs]
+    # Whatever became of the runs; without a plan there is nothing to count.
+    if: ${{ always() && needs.plan.result == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout repo
+        uses: actions/checkout@v7
+
+      - name: Set up the lane
+        uses: ./.github/actions/release-gate-setup
+
+      - name: Download the run files
+        uses: actions/download-artifact@v7
+        with:
+          pattern: alm-severe-runs-*
+          path: ${{ runner.temp }}/alm-severe/runs
+          merge-multiple: true
+
+      - name: Join the runs into the summary
+        shell: bash
+        env:
+          ALM_SEVERE_ASKED: ${{ needs.plan.outputs.asked }}
+          ALM_SEVERE_REFUSALS: ${{ needs.plan.outputs.refusals }}
+        run: |
+          shopt -s nullglob
+          summary="$RUNNER_TEMP/alm-severe/summary"
+          words=(--output-dir "$summary")
+          for cell in $ALM_SEVERE_ASKED; do
+            words+=(--asked "$cell")
+          done
+          if [ -n "$ALM_SEVERE_REFUSALS" ]; then
+            printf 'Not run, since this build refuses it: %s.\n\n' "$ALM_SEVERE_REFUSALS" >>"$GITHUB_STEP_SUMMARY"
+          fi
+          if ! reasons="$(npm run --silent test:rallar:full-stack:postgres:alm-severe:summary -- "${words[@]}" "$RUNNER_TEMP"/alm-severe/runs/*.json 2>&1)"; then
+            printf '```text\n%s\n```\n' "$reasons" | tee -a "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
+          cat "$summary/summary.md" >>"$GITHUB_STEP_SUMMARY"
+
+      - name: Upload the summary
+        if: ${{ always() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: alm-severe-summary-${{ github.sha }}
+          path: ${{ runner.temp }}/alm-severe/summary
+          if-no-files-found: ignore
+          retention-days: 30
+          overwrite: true

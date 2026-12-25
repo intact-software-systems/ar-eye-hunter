@@ -2328,7 +2328,7 @@ moved or changed test.
       "id": "rtc-group-refresh-reads-the-code-not-the-detail",
       "domain": "Browser RTC group authority recovery",
       "owner": "Shared Web maintainers",
-      "summary": "The recovery reads the drop code at the head of an inbound denial's reason, so a denial carrying another code requests nothing however its detail reads. Executable assertion: “does not read authority after a denial the refresh cannot repair”.",
+      "summary": "The recovery reads the drop code of an inbound denial, so a denial carrying another code requests nothing however its detail reads. Executable assertion: “does not read authority after a denial the refresh cannot repair”.",
       "semanticCoverage": "packages/tests/shared-web/state-read/rtc-group-snapshot-refresh.test.ts#does not read authority after a denial the refresh cannot repair",
       "coverageRelation": "The test reports an unauthorized denial through the public recovery callback and observes the injected authoritative group-refresh port remain unused, beside the sibling test that reports a not-yet-in-sync denial whose reason names the branch after the code.",
       "interactionRequirement": {
@@ -2336,16 +2336,16 @@ moved or changed test.
         "ownedPort": "RtcGroupSnapshotRefresh authoritative group-refresh port",
         "observableEffect": "A denial that is not not-yet-in-sync produces no authoritative point read, cache adoption, or QueueBox wake.",
         "requiredConstraint": "Only the not-yet-in-sync code may request current group authority; the detail after it never widens that set.",
-        "failureRationale": "The reason is matched by its head rather than compared whole, so a match that is too loose would send every unauthorized RTC drop to the authority endpoint, and no returned value distinguishes that from the drop itself."
+        "failureRationale": "A match on anything looser than the drop code would send every unauthorized RTC drop to the authority endpoint, and no returned value distinguishes that from the drop itself."
       }
     },
     {
       "id": "rtc-group-refresh-retries-after-failure",
       "domain": "Browser RTC group authority recovery",
       "owner": "Shared Web maintainers",
-      "summary": "A failed authoritative refresh releases its coalescing slot without re-entry so a later independent admission can request authority again.",
+      "summary": "A failed authoritative refresh releases its coalescing slot without re-entry, its message still waiting, so a later independent admission can request authority again.",
       "semanticCoverage": "packages/tests/shared-web/state-read/rtc-group-snapshot-refresh.test.ts#reports failure without re-entry and permits a later independent refresh",
-      "coverageRelation": "The test rejects the first injected group-refresh request and observes false, then independently reports the recovery condition again and observes true with two total refresh calls. It does not exercise or claim QueueBox redelivery.",
+      "coverageRelation": "The test rejects the first injected group-refresh request and observes the message still waiting, then independently reports the recovery condition for another message and observes true for both with two total refresh calls. It does not exercise or claim QueueBox redelivery.",
       "interactionRequirement": {
         "interactionKind": "count",
         "ownedPort": "RtcGroupSnapshotRefresh authoritative group-refresh port",

@@ -1,5 +1,6 @@
 import type { AlmFaultRewrite } from '@shared-test/rallar-bb-test/alm/decode-alm-fault-rewrite.ts';
 import type { RallarBlackBoxAlmDiagnostics } from '@shared-test/rallar-bb-test/browser/diagnostic-recording/rallar-black-box-alm-diagnostics.ts';
+import type { BlackBoxProductSocketAction } from '@shared-test/rallar-bb-test/rallar-black-box-test-contracts.ts';
 import type {
     RallarMessagePayload,
     RallarMessageReplyOutcome,
@@ -166,6 +167,11 @@ export interface BlackBoxRallarConfig extends Pick<RallarOperationOptions, 'rtcC
      * the ones its sends open. Absent, they declare no order, as a product channel by default.
      */
     readonly channelOrder?: 'edge';
+    /**
+     * Harness-only: `after-suspension` rejoins as the games do once the page lost its connection for good.
+     * Absent or `none`, a page that sends nothing stays away.
+     */
+    readonly rejoin?: 'none' | 'after-suspension';
 }
 
 export interface BlackBoxRallarConnectionConfig {
@@ -584,7 +590,7 @@ export interface BlackBoxRallarRewriteFault {
 export interface BlackBoxRallarProductSocketFault {
     readonly faultId: string;
     readonly carrier: 'product-socket';
-    readonly action: 'close' | 'reopen';
+    readonly action: BlackBoxProductSocketAction;
 }
 
 export interface BlackBoxRallarCloseDiagnostics {
