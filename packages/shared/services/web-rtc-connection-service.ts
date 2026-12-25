@@ -322,6 +322,9 @@ export namespace WebRtcConnectionService {
             setup: PeerSetupEstablished
         ): void;
 
+        /** The native connection of an established peer reports connected: a lane opened first, or a failed link is back. */
+        onConnectedAfterEstablished?(peer: WebRtcConnectionService.Peer): void;
+
         onConnectTimeout?(
             peer: WebRtcConnectionService.Peer,
             event: PeerEstablishmentTimeoutEvent
@@ -795,6 +798,13 @@ export class WebRtcConnectionService {
                 }
             },
             onConnected: async () => {
+                if (this.peerEntryByPeerId.get(peer.peerId)?.setup.phase === 'established') {
+                    this.notifyPeerLifecycle(
+                        'onConnectedAfterEstablished',
+                        (listener) => listener.onConnectedAfterEstablished?.(peer)
+                    );
+                    return;
+                }
                 this.markPeerEstablished(peer);
             },
             onClosed: async (_peerId, issuer) => {
