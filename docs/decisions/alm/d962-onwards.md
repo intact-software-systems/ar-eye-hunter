@@ -13370,6 +13370,19 @@ Card G, a dead tab's message, asked on its own after the six:
   case never had the fault.
 
   The one that stayed away after 180 s was answered and closed about 1 ms later, every 30 s, on a healthy network.
+- With the dead-link reports of D1225 in the same build, 2026-12-25:
+  - The 180 s row again, 24 links: back after 15 s in the mean, 4 s in the median, 49 s at the latest, all of them back.
+    In a room of two every player is linked to every other, so the server changes no layout for a report.
+  - In a tree the server leads the room around the dead link and names it no more, so it does not come back, and nothing
+    has to repair it. Rooms of 6, one link cut for 180 s, watched for two minutes after it, with one more player joining in
+    that time; 8 rooms each, this build and `main`. In all 16 the room was whole again 12 to 21 s after the cut, 5.6 to
+    6.7 s after the page lost the link, over another way. In none was the link named again, and the two pages closed their
+    connection about 15 s after the change. This decision makes no difference there.
+  - With the reports held back, the layout named the link throughout in 7 of 8 rooms. It came back within 1 to 51 s of the
+    network in six and after 73 s in one. In the eighth the server changed the layout by itself. In two of these rooms the
+    test's cut let one new connection through for 12 s.
+  - So this decision matters where the layout keeps a dead link: rooms of up to four, meshes from 16 players, and links
+    nobody reports, such as one between two guests.
 - Options: spread the timers at random; renew the window for each new remote connection; also keep an offer that meets a
   cooldown. Random timers make the collision rarer and do not end it. The renewal alone moves the loss to the cooldown.
 - Decision:
