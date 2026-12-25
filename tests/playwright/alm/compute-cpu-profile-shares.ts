@@ -23,7 +23,8 @@ export interface CpuProfileSharesInput {
 }
 
 export const TEMPORAL_POLYFILL_SOURCE = '@js-temporal/polyfill/';
-export const JSBI_SOURCE = '/jsbi/';
+/** The module a page takes in place of `jsbi` (D1364). */
+export const JSBI_SOURCE = '/page-bundle/native-big-int-jsbi.ts';
 export const CODEC_SOURCE_SUFFIX = 'queuebox/indexed-db-queue-box-entry-codec.ts';
 
 /** Self-time shares of busy CPU (every sample but `(idle)`), each rounded to 0.1 %. */

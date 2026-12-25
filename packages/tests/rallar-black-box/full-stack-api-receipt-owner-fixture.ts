@@ -423,14 +423,11 @@ class ReceiptOwnerFixture {
             const encode = this.socket.encode.bind(this.socket);
             this.socket.encode = (value) => {
                 const encoded = encode(value);
-                let reads = 0;
                 return {
-                    get text() {
-                        reads += 1;
-                        if (reads > 1) {
-                            throw new Error('after native return');
-                        }
-                        return encoded.text;
+                    text: encoded.text,
+                    // The socket server reads this only once the native send returned.
+                    get sentFrame(): never {
+                        throw new Error('after native return');
                     }
                 };
             };

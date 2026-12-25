@@ -12,6 +12,11 @@ permissions:
   contents: read
   actions: read
 
+# A checkout that crawls below 1 MB/s for a minute fails, so that actions/checkout tries it again.
+env:
+  GIT_HTTP_LOW_SPEED_LIMIT: '1000000'
+  GIT_HTTP_LOW_SPEED_TIME: '60'
+
 jobs:
   # Non-blocking and beside the gates, not inside them: the report cannot fail on findings, nothing reads
   # it but people, and it cost the Static checks lane about a quarter of its time limit. No caller waits

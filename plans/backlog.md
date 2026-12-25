@@ -108,6 +108,11 @@ and it has no status list.
   field on control-run event evidence rows instead of free-text `data.reason`;
   and the RTC send results (`black-box-rallar-rtc-send-controller.ts`), which
   still echo `sent` outside the payload-free diagnostics class.
+- All release-gate and games-gate jobs check out with `fetch-depth: 0`, which fetches every branch and
+  tag: 409 MiB on 25 December 2026, against 36 MiB for the wanted commit alone. A
+  crawling connection costs a job that much more time. Find per lane whether its commands read
+  history or another branch, prove it by running the lane's commands on a one-commit
+  clone, and fetch only the commit where they do not.
 - The api-v1 formation-large and medium-scale gates
   (`.github/workflows/api-v1-formation-gate.yml`,
   `api-v1-medium-scale-gate.yml`) wait 30 s for the managed API's startup
@@ -333,8 +338,6 @@ and it has no status list.
   back (D1205).
 - Of two visible windows of one session, the older one can take the connection from the newer one after an
   outage, once (D1205). To prevent it, a page would need to know that a newer page of its session connected.
-- A page that lost its connection without being in a room says "Returning to your expedition" in Relic Hunters and
-  "Rejoining arena..." in AR Eye Hunter, also to a player who has just left (D1205).
 - A Relic Hunters plan pressed while the page has no connection lapses after 30 s, and the page does not say
   that it was not sent.
 - A guest sees a match that starts while they enter an arena 2 to 9 s late, on `main` too. Measured on two
@@ -1830,6 +1833,14 @@ and it has no status list.
   server stop (#1289); another page reported in time each time, so no player missed
   updates for it, but a second layout can follow. A shorter time must not report a
   neighbour that this page has only just begun to dial again.
+- The bounds of the room messages that wait for a late room state (D1326: 64 copies for a neighbour, 128 for a room, 256
+  for the page) are too low for the page that hosts a full AR Eye Hunter match. Counted on 2026-12-25 with the server's
+  own planner and the page's own classes, a tree of 16 players, all firing, the state 1.7 s late: one neighbour brings
+  190 shots, or 330 messages with the relayed positions. An ordinary page reaches 34 at most, because a page sends 20 of
+  its own a second. What is refused is mostly sent again, so shots come late rather than never. Bounds of 256, 512 and
+  1,024 hold the shots. To settle first: a room of 16 is a mesh by default, where several copies of one message wait side
+  by side (counted: at most 2, in a mesh of 7), and what more waiting messages cost a slow page (D1355). A log line that
+  names the bound that was reached belongs with it.
 - The plan record's cause `dead-link-end`, the fields that feed it and the ten
   minutes an ended report's row stays serve only to name that cause. Removing
   them changes the stored record and the published list of causes.
@@ -1873,9 +1884,6 @@ and it has no status list.
   wide the panel is hidden (`.arena-blocker` in `apps/ar-eye-hunter-v1/src/styles.css`); the label at the top
   and a notice say "Rejoining arena...". Under heavy load no click was refused with #1268 (0 of 18; 12 of 15
   without).
-- AR Eye Hunter can lose a running timed match over a long server restart: after 60 s in 2 of 3 runs, never after 10 or
-  20 s (three runs each, 2026-12-25, main eba7e396e, two players in Chromium). The players come back to the arena, but
-  not to the match. The cause was not looked for.
 - AR Eye Hunter's results can lack the points of a player who is away when a match ends. Two players, a one-minute
   match, everything cut for 70 s, main 54dd1416f, 2026-12-25: with the guest away, the guest's row and 18 points were
   missing from the results on both pages (2 of 2). With the host away, the host's page showed 18 points for the host and
