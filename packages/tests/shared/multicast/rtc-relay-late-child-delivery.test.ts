@@ -2,6 +2,8 @@ import { describe, expect, it, vi } from 'vitest';
 
 import { newALMulticastMessage, type ALMessage } from '@shared/al-contracts/al-contract.ts';
 import type { ALQosPolicyRequest } from '@shared/al-contracts/al-policy.ts';
+import type { OverlayInfo } from '@shared/api/api-config.ts';
+import { toScopedOverlayId } from '@shared/api/api-type-utils.ts';
 import type { GroupRef, GroupSnapshot } from '@shared/api/group-types.ts';
 import { RTC_RELAY_LATE_CHILD_MAX_COPIES } from '@shared/multicast/dispatch-plan/rtc-relay-late-child-copies.ts';
 
@@ -84,13 +86,20 @@ async function createFrame(input: FrameInput, sessionIds: readonly string[] = Ob
     });
 }
 
+/** A frame of this session's own, as its page hands it over: neither frozen nor signed. */
+async function createOwnFrame(name: string): Promise<ALMessage> {
+    const { targets: _targets, proof: _proof, ...frame } = await createFrame({ ...PLAIN_FRAME, senderId: 'b', name });
+    return { ...frame, targets: { mode: 'multicast', groupRef: ORIGIN_ROOM } };
+}
+
 function createRelay(sessionIds: readonly string[] = Object.keys(TREE)): RtcRelayOverlayFixture {
     return createRtcRelayOverlayFixture({
         selfPeerId: 'b',
         snapshot: createOriginSnapshot(sessionIds, 4),
         neighbourPeerIds: ['a', 'c', 'd'],
         openingPeerIds: ['d'],
-        initialOverlay: createOriginOverlay(TREE.b, TREE)
+        initialOverlay: createOriginOverlay(TREE.b, TREE),
+        overlayIds: [toScopedOverlayId(ORIGIN_ROOM)]
     });
 }
 
@@ -112,6 +121,13 @@ async function acceptTwoLayouts(relay: RtcRelayOverlayFixture, trees: readonly [
     acceptNextLayout(relay, room, first);
     await vi.advanceTimersByTimeAsync(LAYOUT_GAP_MS);
     acceptNextLayout(relay, room, { ...second, version: first.version + 1 });
+}
+
+/** The room names the layout accepted before the relay has it; returns that layout. */
+function nameLayoutBeforeItArrives(relay: RtcRelayOverlayFixture, room: GroupSnapshot, layout: RoomLayout): OverlayInfo {
+    const { snapshot, overlay } = toAcceptedLayout(room, layout, 'b');
+    relay.acceptSnapshotBeforeLayout(snapshot);
+    return overlay;
 }
 
 /** The room after `d` left and joined again: every version is past the leave's. */
@@ -348,6 +364,72 @@ describe('a relay whose channel to a child opens after a frame arrived', () => {
         expect([...await readSentNames(relay, 'd')].sort()).toEqual(['live', 'plain']);
     });
 
+    it.each([
+        { next: 'keeps it below this relay', tree: TREE, arrivesAfterMs: LAYOUT_GAP_MS },
+        { next: 'keeps it below this relay and comes after the overlap', tree: TREE, arrivesAfterMs: 16_000 },
+        { next: 'moves it below another relay', tree: D_BELOW_C, arrivesAfterMs: LAYOUT_GAP_MS }
+    ])(
+        'gives the child, whose channel opens before the layout the room names arrives, its kept frame once that layout is there, when it $next',
+        async ({ tree, arrivesAfterMs }) => {
+            const relay = createRelay();
+            await relay.receive(await createFrame({ ...PLAIN_FRAME, name: 'frame' }), 'a');
+            const overlay = nameLayoutBeforeItArrives(relay, createOriginSnapshot(Object.keys(TREE), 4), toPromotedLayout(tree));
+            await relay.openEdge('d');
+            await vi.advanceTimersByTimeAsync(arrivesAfterMs);
+            expect(getSentNames(relay, 'd')).toEqual([]);
+
+            relay.acceptOverlay(overlay);
+            await vi.advanceTimersByTimeAsync(SETTLE_MS);
+            expect(getSentNames(relay, 'd')).toEqual(['frame']);
+            expect(getSentNames(relay, 'c')).toEqual(['frame']);
+        }
+    );
+
+    it('gives a child that a newer layout than the named one moved away its kept frame once over the replaced layout\'s edge', async () => {
+        const relay = createRelay();
+        const room = createOriginSnapshot(Object.keys(TREE), 4);
+        await relay.receive(await createFrame({ ...PLAIN_FRAME, name: 'frame' }), 'a');
+        const overtaken = toPromotedLayout(TREE);
+        nameLayoutBeforeItArrives(relay, room, overtaken);
+        await vi.advanceTimersByTimeAsync(LAYOUT_GAP_MS);
+        acceptNextLayout(relay, room, { tree: D_BELOW_C, version: overtaken.version + 1 });
+        await relay.openEdge('d');
+        await vi.advanceTimersByTimeAsync(SETTLE_MS);
+
+        expect(await readSentNames(relay, 'd')).toEqual(['frame']);
+    });
+
+    it('gives a child that left the room nothing while the layout the room names has not arrived, nor after', async () => {
+        const relay = createRelay();
+        await relay.receive(await createFrame({ ...PLAIN_FRAME, name: 'frame' }), 'a');
+        const left = toOriginSnapshotAfterLeave(createOriginSnapshot(Object.keys(TREE), 4), 'd');
+        const overlay = nameLayoutBeforeItArrives(relay, left, toPromotedLayout(WITHOUT_D));
+        await relay.openEdge('d');
+        await vi.advanceTimersByTimeAsync(LAYOUT_GAP_MS);
+        relay.acceptOverlay(overlay);
+        await vi.advanceTimersByTimeAsync(SETTLE_MS);
+
+        expect(getSentNames(relay, 'd')).toEqual([]);
+        expect(getSentNames(relay, 'c')).toEqual(['frame']);
+    });
+
+    it('sends its own frame over the replaced layout at once while it keeps another\'s frame for the late child', async () => {
+        const relay = createRelay();
+        await relay.receive(await createFrame({ ...PLAIN_FRAME, name: 'kept' }), 'a');
+        const overlay = nameLayoutBeforeItArrives(relay, createOriginSnapshot(Object.keys(TREE), 4), toPromotedLayout(TREE));
+        await relay.enqueue(await createOwnFrame('own-closed'));
+        await relay.openEdge('d');
+        await relay.enqueue(await createOwnFrame('own-open'));
+        await vi.advanceTimersByTimeAsync(LAYOUT_GAP_MS);
+        expect(getSentNames(relay, 'a')).toEqual(['own-closed', 'own-open']);
+        expect(getSentNames(relay, 'd')).toEqual(['own-open']);
+
+        relay.acceptOverlay(overlay);
+        await vi.advanceTimersByTimeAsync(SETTLE_MS);
+        expect(getSentNames(relay, 'c')).toEqual(['kept', 'own-closed', 'own-open']);
+        expect(getSentNames(relay, 'd')).toEqual(['own-open', 'kept']);
+    });
+
     it('gives a child that moved below another relay nothing once the replaced layout\'s overlap ended', async () => {
         const relay = createRelay();
         await relay.receive(await createFrame({ ...PLAIN_FRAME, name: 'plain' }), 'a');
@@ -494,8 +576,7 @@ describe('a relay whose channel to a child opens after a frame arrived', () => {
             await relay.receive(await createFrame({ ...PLAIN_FRAME, name: waiting[index] }), 'a');
             await relay.receive(await createFrame({ ...PLAIN_FRAME, room: OTHER_ROOM, name: served[index] }), 'a');
         }
-        const { snapshot, overlay } = toAcceptedLayout(room, toPromotedLayout(TREE), 'b');
-        relay.acceptSnapshotBeforeLayout(snapshot);
+        const overlay = nameLayoutBeforeItArrives(relay, room, toPromotedLayout(TREE));
         await relay.openEdge('d');
         await vi.advanceTimersByTimeAsync(500);
         expect(getSentNames(relay, 'd')).toEqual(served);
@@ -587,8 +668,7 @@ describe('a relay whose channel to a child opens after a frame arrived', () => {
 
     it('leaves the late child out of this session\'s own send', async () => {
         const relay = createRelay();
-        const { targets: _targets, proof: _proof, ...frame } = await createFrame({ ...PLAIN_FRAME, senderId: 'b', name: 'own' });
-        await relay.enqueue({ ...frame, targets: { mode: 'multicast', groupRef: ORIGIN_ROOM } });
+        await relay.enqueue(await createOwnFrame('own'));
         await relay.readSent('c');
         await relay.openEdge('d');
         await vi.advanceTimersByTimeAsync(SETTLE_MS);

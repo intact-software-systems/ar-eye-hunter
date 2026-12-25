@@ -445,6 +445,27 @@ describe('browser overlay topology role adoption', () => {
         expect(findPlannedOverlayById(overlayId)).toBeUndefined();
     });
 
+    it('takes each of two published layouts in turn when both arrive before the snapshot that names the first', async () => {
+        const manager = webRtcGroupManager();
+        const held = topologySnapshot(groupSnapshot(1), { groupRevision: 1, presenceRevision: 1 }, 1);
+        const first = topologySnapshot(groupSnapshot(2), { groupRevision: 2, presenceRevision: 2 }, 2);
+        const second = topologySnapshot(groupSnapshot(3), { groupRevision: 3, presenceRevision: 3 }, 3);
+        await acceptObservedSnapshot(groupSnapshot(1, toGroupLayoutIdentity(held)), manager);
+        await adoptPublication(held, manager);
+
+        await expect(adoptPublication(first, manager)).resolves.toMatchObject({ role: 'planned', changed: true });
+        await expect(adoptPublication(second, manager)).resolves.toMatchObject({ role: 'planned', changed: true });
+        await acceptObservedSnapshot(groupSnapshot(4, toGroupLayoutIdentity(first)), manager);
+
+        expect(findAcceptedOverlayById(first.overlayId)).toEqual(toOverlayInfoForSession(first, 'session-a'));
+        expect(findPlannedOverlayById(first.overlayId)).toEqual(toOverlayInfoForSession(second, 'session-a'));
+
+        await acceptObservedSnapshot(groupSnapshot(5, toGroupLayoutIdentity(second)), manager);
+
+        expect(findAcceptedOverlayById(first.overlayId)).toEqual(toOverlayInfoForSession(second, 'session-a'));
+        expect(readableLayoutTransitionsCache().read(first.overlayId)?.map((transition) => transition.replaced.overlayVersion)).toEqual([2, 1]);
+    });
+
     it('drops a delayed publication after group removal and admits publication after rejoin', async () => {
         const joined = groupSnapshot(1);
         const delayedTopology = topologySnapshot(

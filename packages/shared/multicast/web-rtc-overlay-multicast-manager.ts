@@ -85,7 +85,6 @@ import {
     planRtcCarrierGapHandling,
     toRoutedOverlayContext,
     toRtcCarrierGapFrozenMessage,
-    toRtcHeldMessageAuthority,
     type RtcCarrierGapAdmission,
     type RtcOutboundCarrierAvailability
 } from './compute-rtc-outbound-carrier-availability.ts';
@@ -127,13 +126,13 @@ import { createRtcRecipientAuthentication } from './receipt-proof/create-rtc-rec
 import { toRtcReceiptProofDispatchPlan } from './receipt-proof/to-rtc-receipt-proof-dispatch-plan.ts';
 import { createRtcInboundRoutes } from './resolve-rtc-upstream-peer-id.ts';
 import type { RtcInboundRoutes } from './resolve-rtc-upstream-peer-id.ts';
+import { RtcDispatchAuthority } from './room-authority/rtc-dispatch-authority.ts';
 import {
     computeRtcRoomSnapshotAdmission,
     toRtcRoomSnapshotHandlingPlan,
     type RtcRoomSnapshotAdmission
 } from './room-authority/rtc-room-snapshot-admission.ts';
 import { toALLayoutPlanningContext } from './room-authority/to-al-layout-planning-context.ts';
-import { toRtcDispatchRefusal } from './room-authority/to-rtc-dispatch-refusal.ts';
 import { RtcOutboundSubmission } from './rtc-outbound-submission.ts';
 import { RtcRepairPlanner } from './rtc-repair-planner.ts';
 import { toRtcControlHandoffError } from './to-rtc-control-handoff-error.ts';
@@ -187,14 +186,6 @@ interface RtcRoomMessagePlanningInput {
     readonly overlay: OverlayInfo | undefined;
     readonly observations: ALMessagePlanningObservations;
     readonly nowMs: number;
-}
-
-/** One planned copy: the hop it arrived over, null for an origin's own, and the peer it goes to. */
-interface RtcDispatchAuthorityInput {
-    readonly message: ALMessage;
-    readonly ingressPeerId: string | null;
-    readonly ingressHopVerdict: 'judged' | 'already-judged';
-    readonly recipientPeerId: string | undefined;
 }
 
 /** An origin message as its admission carries it: frozen to its room audience and normalized. */
@@ -285,6 +276,7 @@ export class WebRtcOverlayMulticastManager {
     private readonly submission: RtcOutboundSubmission;
     private readonly lateChildCopies: RtcRelayLateChildCopies;
     readonly #repairs: RtcRepairPlanner;
+    readonly #dispatchAuthority: RtcDispatchAuthority;
     /** A `receiver` or `leader` leg is carried only by a page that can verify its recipients' signatures. */
     private readonly canVerify: boolean;
     private readonly selfPrincipalId: string;
@@ -333,6 +325,12 @@ export class WebRtcOverlayMulticastManager {
             timers: dependencies.timers,
             isChannelOpen: (peerId) =>
                 this.connectionService.readPeer(peerId)?.channel?.readHealth().readyState === 'open'
+        });
+        this.#dispatchAuthority = new RtcDispatchAuthority({
+            selfPeerId: dependencies.connectionService.input.sessionId,
+            selfPrincipalId: dependencies.selfPrincipalId,
+            qosProvider: dependencies.qosProvider,
+            readOutboundObservation: (msg) => this.readOutboundObservation(msg)
         });
         this.#repairs = new RtcRepairPlanner({
             selfPeerId: dependencies.connectionService.input.sessionId,
@@ -397,8 +395,9 @@ export class WebRtcOverlayMulticastManager {
             signAdmittedMessage: async (msg) => await this.#publications.signAdmitted(msg),
             afterDequeueAdmission: undefined,
             readPendingAdmissionAuthority: async (message, prepared) =>
-                this.readPendingAdmissionAuthority(message, prepared),
-            readDequeuedAdmissionAuthority: async (message) => this.readPendingAdmissionAuthority(message, []),
+                this.#dispatchAuthority.readPendingAdmission(message, prepared),
+            readDequeuedAdmissionAuthority: async (message) =>
+                this.#dispatchAuthority.readPendingAdmission(message, []),
             relayForward: createRtcRelayForward(
                 this,
                 (msg, fromPeerId) => this.planForwarding(msg, fromPeerId, 'left-out')
@@ -509,7 +508,7 @@ export class WebRtcOverlayMulticastManager {
         carrierGap: RtcCarrierGapAdmission
     ): Promise<ALOutboundEnqueueResult> {
         const availability = !this.disposed && isRtcCarrierGapHandedOver(msg, carrierGap)
-            ? this.readCarrierAvailability(msg)
+            ? this.readCarrierAvailability(msg, carrierGap)
             : undefined;
         const acceptance = availability && this.readOriginHopAcceptance(msg, availability);
         if (isRtcOriginRouteUnavailable(acceptance)) {
@@ -842,12 +841,17 @@ export class WebRtcOverlayMulticastManager {
         return toRoutedOverlayContext(this.readOutboundObservation(msg), this.connectionService.input.sessionId);
     }
 
-    private readCarrierAvailability(msg: ALMessage): RtcOutboundCarrierAvailability {
+    private readCarrierAvailability(
+        msg: ALMessage,
+        carrierGap: RtcCarrierGapAdmission
+    ): RtcOutboundCarrierAvailability {
         return computeRtcOutboundCarrierAvailability({
             message: msg,
             observation: this.readOutboundObservation(msg),
             selfPeerId: this.connectionService.input.sessionId,
-            selfPrincipalId: this.selfPrincipalId
+            selfPrincipalId: this.selfPrincipalId,
+            carrierGap,
+            qosProvider: this.qosProvider
         });
     }
 
@@ -911,7 +915,7 @@ export class WebRtcOverlayMulticastManager {
      */
     private toRtcOriginAdmittedMessage(original: ALMessage): RtcOriginAdmittedMessage {
         const origin = this.#publications.toFreezingOrigin(original);
-        const availability = this.readCarrierAvailability(original);
+        const availability = this.readCarrierAvailability(original, 'hold');
         const context = availability.kind === 'available' ? availability.context : undefined;
         const frozen = toRtcCarrierGapFrozenMessage(original, availability, origin) ??
             toRtcOriginFrozenMessage(original, context, origin);
@@ -1033,7 +1037,7 @@ export class WebRtcOverlayMulticastManager {
         const plan = multicaster.createOriginatingPlan(msg, context, qos);
         const acceptance = RTC_STORED_SEND_STAGES.has(stage)
             ? undefined
-            : this.readOriginHopAcceptance(msg, this.readCarrierAvailability(msg));
+            : this.readOriginHopAcceptance(msg, this.readCarrierAvailability(msg, 'hold'));
         if (stage === 'hand-over' && !plan.handlingPlan.dropReason && isRtcOriginRouteUnavailable(acceptance)) {
             return { ...toRtcNoRouteDispatchPlan(msg, 'without a ready accepted RTC edge'), hopAcceptance: acceptance };
         }
@@ -1158,7 +1162,12 @@ export class WebRtcOverlayMulticastManager {
         }
         const childPeerId = msg.forwarding?.nextHopPeerIds?.[0];
         const canonicalMessage = lifecycle.canonicalMessage;
-        const readRefusal = () => this.readDispatchRefusal(canonicalMessage, ingressPeerId, childPeerId);
+        const readRefusal = () =>
+            this.#dispatchAuthority.readSendRefusal({
+                message: canonicalMessage,
+                ingressPeerId,
+                recipientPeerId: childPeerId
+            });
         if (ingressPeerId === null || childPeerId === undefined) {
             return readRefusal() ?? await this.submission.send(msg, lifecycle);
         }
@@ -1171,79 +1180,5 @@ export class WebRtcOverlayMulticastManager {
             readRefusal,
             submit: async () => await this.submission.send(msg, lifecycle)
         });
-    }
-
-    private readDispatchRefusal(
-        message: ALMessage,
-        ingressPeerId: string | null,
-        recipientPeerId: string | undefined
-    ): ALOutboundSettledSendResult | undefined {
-        // The hop a relayed copy came over was judged at its arrival: a parent that left since ends no copy it gave.
-        const admission = this.readRtcDispatchAuthority({
-            message,
-            ingressPeerId,
-            ingressHopVerdict: 'already-judged',
-            recipientPeerId
-        });
-        return toRtcDispatchRefusal(
-            admission,
-            ingressPeerId === null && message.id.senderId === this.connectionService.input.sessionId
-        );
-    }
-
-    private readPendingAdmissionAuthority(
-        message: ALMessage,
-        preparedMessages: readonly ALOutboundTransportMessage[]
-    ): ALOutboundMessageRuntime.PendingAdmissionAuthority {
-        const heldWithoutCopies = preparedMessages.length === 0;
-        const judged = { message, ingressHopVerdict: 'judged' as const };
-        const admissions = heldWithoutCopies
-            ? [this.readRtcDispatchAuthority({ ...judged, ingressPeerId: null, recipientPeerId: undefined })]
-            : preparedMessages.map(({ ingressPeerId, forwarding }) =>
-                this.readRtcDispatchAuthority({
-                    ...judged,
-                    ingressPeerId,
-                    recipientPeerId: forwarding?.nextHopPeerIds?.[0]
-                })
-            );
-        return toRtcHeldMessageAuthority({ message, heldWithoutCopies, admissions });
-    }
-
-    private readRtcDispatchAuthority(input: RtcDispatchAuthorityInput): RtcRoomSnapshotAdmission {
-        const { message, ingressPeerId, ingressHopVerdict, recipientPeerId } = input;
-        const observed = this.readOutboundObservation(message);
-        const selfPeerId = this.connectionService.input.sessionId;
-        const availability = computeRtcOutboundCarrierAvailability({
-            message,
-            observation: observed,
-            selfPeerId,
-            selfPrincipalId: this.selfPrincipalId
-        });
-        if (availability.kind === 'unavailable') {
-            return { kind: 'pending', reason: availability.reason };
-        }
-        if (availability.kind !== 'available') {
-            return availability;
-        }
-        const observation = {
-            message,
-            snapshot: readALTargetGroupRef(message) ? observed.room : undefined,
-            overlay: observed.overlay,
-            layoutChanges: observed.layoutChanges,
-            selfPeerId,
-            ingressHopVerdict,
-            nowMs: observed.nowMs
-        };
-        if (ingressPeerId !== null) {
-            const ingress = computeRtcRoomSnapshotAdmission({
-                ...observation,
-                fromPeerId: ingressPeerId,
-                recipientPeerId: undefined
-            });
-            if (ingress.kind === 'pending' || ingress.kind === 'unauthorized') {
-                return ingress;
-            }
-        }
-        return computeRtcRoomSnapshotAdmission({ ...observation, fromPeerId: undefined, recipientPeerId });
     }
 }

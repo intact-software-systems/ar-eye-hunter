@@ -6,6 +6,7 @@ import { InboxQueueReader } from '@shared/services/inbox-queue-reader.ts';
 import type { PSqlSql } from '@shared-server/postgres/p-sql-sql.ts';
 import type { PSqlResourceInboxRepository } from '@shared-server/queuebox/postgres/create-p-sql-resource-inbox-repository.ts';
 import type { ResourceInboxResultsRepository } from '@shared-server/queuebox/postgres/resource-inbox-results-repository.ts';
+import { DEFAULT_APP_INBOX_WAIT_MAX_ELAPSED_MSECS } from '@shared-server/rallar-system/app-inbox/app-inbox-options.ts';
 import type { AuthSessionRepository } from '@shared-server/rallar-system/auth/persistence/auth-session-repository.ts';
 import type { WsConnectionHolderLeaseReader } from '@shared-server/rallar-system/client-state/connection-holder/ws-connection-holder-lease.ts';
 import type { AppClientInboxService } from '@shared-server/rallar-system/client-state/inbox/app-client-inbox-service.ts';
@@ -60,6 +61,8 @@ export function createPostgresAppInboxWorkerRuntime(
         beforeMutationTransaction?: () => Promise<void>;
         /** Absent: every holder reads live, for tests that are not about the connect's fence. */
         holderLeases?: WsConnectionHolderLeaseReader;
+        /** Absent: the product's default wait. */
+        completionWaitMs?: number;
         trace: PostgresAppInboxWorkerTrace;
     }>
 ): PostgresAppInboxWorkerRuntime {
@@ -78,6 +81,7 @@ export function createPostgresAppInboxWorkerRuntime(
         ...input,
         finishedRetentionMs: input.finishedRetentionMs ?? TEST_APP_INBOX_FINISHED_RETENTION_MS,
         newLaneConcurrency: input.newLaneConcurrency ?? 1,
+        completionWaitMs: input.completionWaitMs ?? DEFAULT_APP_INBOX_WAIT_MAX_ELAPSED_MSECS,
         holderLeases: input.holderLeases ?? LIVE_WS_CONNECTION_HOLDER_LEASES,
         flightEntryListener: (settlement) => flightSettlements.push(settlement),
         transactionSql: transactionGate.sql

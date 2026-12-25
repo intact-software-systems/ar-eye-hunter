@@ -842,6 +842,19 @@ expected set. A targeted repair copy inherits the repaired dispatch's own copy
 for its peer, so a requester owns no sibling but the hops that copy carries
 (D1126). Unicast copies carry no visited list.
 
+A group snapshot can name the new layout before it arrives: the session then
+drops the layout it holds and records it as replaced from that instant. The
+record stays, from the same instant, when a newer layout of the room arrives in
+the named one's place; an older or incomparable layout, another room's, a removal
+and a tombstone clear it
+([`computeAcceptedLayoutTransitions`](../../repository/compute-accepted-layout-transitions.ts)).
+A newer layout can also arrive before the snapshot that names the one before it.
+Beside the planned layout, the session therefore keeps up to four that newer ones
+overtook, whichever arrived first, and accepts one of them when a snapshot names it
+([`readReceivedLayout`](../../repository/overlays-repository.ts)). It
+awaits no neighbour of an overtaken layout, so a relayed copy that only such a
+layout allows is refused until that snapshot arrives, and one refused is not kept.
+
 **The termination guarantee.** Termination never depends on that exclusion:
 the duplicate answer to a sender that is not the recorded parent completes an
 over-approximated owner's row. The visited list is capped at

@@ -4,6 +4,7 @@ import type { ALMessage } from '@shared/al-contracts/al-contract.ts';
 import { parseALControlMessage } from '@shared/al-contracts/al-control.ts';
 import type { ALInboundRuntimeStores } from '@shared/alm/inbound/al-inbound-message-runtime.ts';
 import type { OverlayInfo } from '@shared/api/api-config.ts';
+import { toScopedOverlayId } from '@shared/api/api-type-utils.ts';
 import type { GroupSnapshot } from '@shared/api/group-types.ts';
 
 import { createOriginOverlay, createRtcOriginOverlayFixture, type RtcOriginOverlayFixture } from './rtc-origin-overlay-fixture.ts';
@@ -110,7 +111,15 @@ export function createLayoutMesh(input: LayoutMeshInput): LayoutMesh {
         const inboundStores = input.inboundStoresBySessionId?.[sessionId];
         peers.set(
             sessionId,
-            createRtcRelayOverlayFixture({ selfPeerId: sessionId, snapshot, neighbourPeerIds, openingPeerIds, initialOverlay, inboundStores })
+            createRtcRelayOverlayFixture({
+                selfPeerId: sessionId,
+                snapshot,
+                neighbourPeerIds,
+                openingPeerIds,
+                initialOverlay,
+                inboundStores,
+                overlayIds: ['room', toScopedOverlayId(snapshot.group)]
+            })
         );
         edges.set(sessionId, neighbourPeerIds);
     }
