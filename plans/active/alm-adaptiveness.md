@@ -148,7 +148,7 @@ Asked on 2026-12-24 by the plan's orchestrator, as slice 2 started. Recorded as 
 
 Asked on 2026-12-24 by the plan's orchestrator, as the severe-environment profile was designed. The questions
 are quoted as the slice's session wrote them; the orchestrator put the options in this order in condensed wording and relayed the answer word for word.
-Recorded as D1341, D1328, D1342, D1330. Later rulings of the maintainer are D1343, D1344, D1345, D1347, D1348 and D1349.
+Recorded as D1350, D1328, D1342, D1330. Later rulings of the maintainer are D1343, D1351, D1345, D1347, D1348 and D1349.
 
 8. **When the bad network begins.** "Adaptive ALM slice 2: when should the severe-environment
    profile's bad network begin: before the players connect, or after? It matters because a browser
@@ -583,7 +583,7 @@ twice, delivered age, time to recover after the impairment ends.
   there are none, the result is "not recovered". The settled 95th percentile is no reference: over `ws` a
   healthy network has a long tail, which hid 100 ms more on each message. The 50 ms hide a lasting delay
   under about that. Twelve registered
-  runs on PostgreSQL say where the figure may judge a mechanism (D1344): over `rtc` and
+  runs on PostgreSQL say where the figure may judge a mechanism (D1351): over `rtc` and
   `rtc-with-ws-fallback`. Over `ws`, whose healthy tail is long, it is reported only. Past the
   limit, whether and when a page gave up is recorded first, and the return after a triggered reconnect
   separately.
@@ -656,16 +656,20 @@ three do not exercise the dead-link repair (slice 2).
   work.
 - **QoS levels, the shed order and the floor.** The level of section 5.1 is derived and stated;
   shedding follows the order of ruling 2; a send shed at the call is refused with a typed value.
-- **Two candidates from the trials of slice 2.** Hypotheses from few runs of "poor" over `rtc`, one seed;
-  the baseline decides.
+- **Three candidates from the trials of slice 2.** Hypotheses from few runs of one seed, the first two of "poor"
+  over `rtc`; the baseline decides.
   - **`live` that will be too old does not fill the shared queue** (one run). Messages, resends and
     receipts share one ordered channel. It held 64 KiB after 5 to 6 s, and 96 of 1,108 `live` copies
     arrived: 548 were dropped at the full channel and 287 arrived expired. Stalls and the 3.5 s after them
     explain about a third of the loss.
-  - **A try is charged only for a copy that left the page** (four runs). A `command` to a recipient whose
-    channel is full ends after 8 to 10 s of its 30 s; 11, 7, 11 and 13 of 236 copies never arrived. This is the
+  - **A try is charged only for a copy that left the page** (five runs). A `command` to a recipient whose
+    channel is full ends after 8 to 10 s of its 30 s; 11, 7, 11, 13 and 8 of 236 copies never arrived. This is the
     hold per recipient that the [limits page](../../docs/rallar-alm-limits.md) names, and the maintainer
     kept the limit for 1.0 (D1346).
+  - **The server sends no second copy into a connection that is still full** (one run of "narrow" over `ws`).
+    The page that only receives is offered twice its cap. 23 of its 120 `command` messages arrived after
+    their 30 s and were refused as expired, while the server published 295 messages again in that
+    minute. How much those copies added to the delay is not measured.
 - **Deadline-aware carrier choice.** A hand-over happens while the other carrier can still meet
   the deadline, and a send that cannot arrive in time ends at the sender. It follows the fallback
   continuity design (#1006).
@@ -689,7 +693,7 @@ three do not exercise the dead-link repair (slice 2).
     - Before its runs the mechanism names one measure, the conditions and carriers it is for, and the
       smallest gain worth having. It also names either one deciding place, or none: without one, the
       gain counts as shown only when it is clear in every named place. The other measures are watched
-      for a regression. Recovery over `ws` is neither (D1344).
+      for a regression. Recovery over `ws` is neither (D1351).
     - Each condition and carrier is judged alone. The two builds are compared seed by seed, which gives
       five differences. Their mean is clear when it is further from zero than 2.78 times their
       standard deviation divided by the square root of 5, the 95% interval of five pairs. Otherwise it

@@ -560,7 +560,7 @@ What the figures say:
   percentile is no reference: over `ws` a healthy network has a tail, which on the in-memory API hid 100 ms more
   on each message. The 50 ms hide a lasting delay smaller than about that. Over `rtc` and
   `rtc-with-ws-fallback` the figure may judge a mechanism. Over `ws` it is reported only, for both kinds, since
-  its rule failed too often there on a healthy network (D1344); the summary marks it so.
+  its rule failed too often there on a healthy network (D1351); the summary marks it so.
 - **The way back.** The player presses reconnect on a page that has given up when the network returns, and
   on one that gives up during the recovery phase as soon as it does. `triggeredReturns` says what brought
   the page back: only `trigger` credits the press, and `send` is a send that connected first. `beforeNetworkReturnedMs` says

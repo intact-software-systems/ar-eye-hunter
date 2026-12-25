@@ -15187,7 +15187,7 @@ Card G, a dead tab's message, asked on its own after the six:
 - Database writes outside AppInbox: none.
 - Source: the orchestrating session's order of 2026-12-25.
 
-### D1341
+### D1350
 
 - Date: 2026-12-24
 - Status: In force
@@ -15224,7 +15224,7 @@ Card G, a dead tab's message, asked on its own after the six:
 
 - Date: 2026-12-24
 - Status: In force
-- Other entries: D1322 (where the impairment is applied), D1341 (the same design)
+- Other entries: D1322 (where the impairment is applied), D1350 (the same design)
 - Question: "Adaptive ALM slice 2: what should run on the bad network? The plan says the lane's existing test
   cells. But a cell stops at its first failure, so on a bad network it mostly tells us 'passed' or 'failed'. A
   steady stream of messages tells us how many arrived, how late, and how long recovery took."
@@ -15255,7 +15255,7 @@ Card G, a dead tab's message, asked on its own after the six:
 
 - Date: 2026-12-24
 - Status: In force; amended by D1345
-- Other entries: D1322 (where the impairment is applied), D1341 (the same design)
+- Other entries: D1322 (where the impairment is applied), D1350 (the same design)
 - Question: "Adaptive ALM slice 2: which network conditions should the profile use? Every later adaptive
   mechanism must beat today's fixed figures on these. In each run players connect on a good network, then it
   turns bad for about a minute, then it recovers."
@@ -15286,7 +15286,7 @@ Card G, a dead tab's message, asked on its own after the six:
 
 - Date: 2026-12-24
 - Status: In force
-- Other entries: D1322 (where the impairment is applied), D1341 (the same design)
+- Other entries: D1322 (where the impairment is applied), D1350 (the same design)
 - Question: "Adaptive ALM slice 2: when should the profile call a room online? The plan promises that a room
   stays online at a minimum level before it goes offline, so that minimum needs a definition we can measure.
   This only defines the measurement. It adds nothing for applications."
@@ -15316,7 +15316,7 @@ Card G, a dead tab's message, asked on its own after the six:
 
 - Date: 2026-12-25
 - Status: In force
-- Other entries: D1328 (what runs), D1341 (the run)
+- Other entries: D1328 (what runs), D1350 (the run)
 - First taken by the orchestrating session under the maintainer's instruction for the night, then confirmed by the
   maintainer on 2026-12-25.
 - Question to the orchestrating session: "Which API mode should the profile use?"
@@ -15354,11 +15354,11 @@ Card G, a dead tab's message, asked on its own after the six:
   orchestrator relayed it. The maintainer's question, options and answer as the orchestrator relayed them, word for
   word. #1358.
 
-### D1344
+### D1351
 
 - Date: 2026-12-25
 - Status: In force
-- Other entries: D1330 (online), D1341 (the run)
+- Other entries: D1330 (online), D1350 (the run)
 - Question, first: may the rule for "back to normal" change to "settled 95th percentile plus 50 ms"? After that rule
   failed its test: "may I change the reference to the settled median plus 50 ms, tested by the same three conditions on
   the next runs?"
@@ -15438,7 +15438,8 @@ Card G, a dead tab's message, asked on its own after the six:
 - Ruling, the maintainer, 2026-12-25: "keep the limit and correct the sentence".
 - Reason: not recorded beyond the option's text.
 - What was measured: the condition "poor" of the severe-environment profile over `rtc`, seed 1, one machine, commit
-  db0d1825b on `main` 655ce6862. In four runs 11, 7, 11 and 13 of 236 `command` copies never reached a receiver. In the first
+  db0d1825b on `main` 655ce6862. In four runs 11, 7, 11 and 13 of 236 `command` copies never reached a receiver,
+  and in a fifth, on `main` eba7e396e, 8. In the first
   no copy for that receiver left the sender's page: its channel held 64 KiB unsent, each held copy was charged as a try,
   and the message ended after 8 to 10 s of its 30 s. The channel took frames again 0.07 to 4.8 s later.
 - Code and tests: the [limits page](../../rallar-alm-limits.md) states the case. No product code changes.
@@ -15449,7 +15450,7 @@ Card G, a dead tab's message, asked on its own after the six:
 
 - Date: 2026-12-25
 - Status: In force; amended by D1348
-- Other entries: D1342 (the conditions and five seeds), D1344 (where recovery may judge)
+- Other entries: D1342 (the conditions and five seeds), D1351 (where recovery may judge)
 - Question to the maintainer: how many times is each seed of the severe-environment profile run? The orchestrator put it
   before the lane cells were timed, with the totals by calculation, about 5.9 runner-hours for one run of each seed and
   about 11.8 for two, both without the cells, and with this slice's leaning towards one. The options' wording was not

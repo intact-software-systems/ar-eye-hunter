@@ -156,7 +156,7 @@ const LIMITS: readonly string[] = [
     `A second is normal with a median age up to ${ALM_SEVERE_NORMAL_TOLERANCE_MS} ms above the settled median, ` +
     'so a lasting delay smaller than about that reads as back to normal.',
     'The time until back to normal is reported only over ws, for both kinds of message, and judges no mechanism there: on ' +
-    'a healthy network its rule failed too often. Over rtc and rtc-with-ws-fallback it may (D1344).',
+    'a healthy network its rule failed too often. Over rtc and rtc-with-ws-fallback it may (D1351).',
     'The relays start to count the settled phase when the harness has seen the first send of both publishers, so what ' +
     'they carried in up to about its first 0.3 s is counted as the set-up\'s.',
     'A missing message is told by how far the pages\' logs show it got, and not by why. A channel sends a lost datagram ' +
