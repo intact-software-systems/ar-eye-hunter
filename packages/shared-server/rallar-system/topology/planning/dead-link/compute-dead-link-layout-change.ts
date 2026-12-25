@@ -38,6 +38,7 @@ export function computeDeadLinkLayoutChange(
     return {
         started: joinsMeshParts(replaced, planned, deadLinkReports) ||
             deadLinkReports.some((report) =>
+                !report.ended &&
                 nextHopsBySessionId[report.reportedSessionId] !== undefined &&
                 !endedSessionIds.includes(report.reportedSessionId) &&
                 !followsReport(replaced, report) && followsReport(planned, report)

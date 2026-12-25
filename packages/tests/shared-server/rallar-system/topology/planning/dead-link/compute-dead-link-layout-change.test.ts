@@ -21,6 +21,15 @@ describe('computeDeadLinkLayoutChange', () => {
             .toEqual({ started, ended: false });
     });
 
+    it('does not start with a tree for a report that has ended', () => {
+        expect(computeDeadLinkLayoutChange({
+            replaced: BOB_IN_THE_MIDDLE,
+            planned: BOB_ON_CAROL,
+            deadLinkReports: [{ ...REPORT, ended: true }],
+            deadLinkEndSessionIds: []
+        })).toEqual({ started: false, ended: false });
+    });
+
     it('does not start with a layout that has no place for the reported player', () => {
         expect(computeDeadLinkLayoutChange({
             replaced: BOB_IN_THE_MIDDLE,

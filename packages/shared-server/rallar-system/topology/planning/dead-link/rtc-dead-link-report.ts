@@ -14,4 +14,9 @@ export interface RtcDeadLinkReportInForce extends RtcDeadLinkReport {
      * one later. A player who vanished does neither.
      */
     readonly answered: boolean;
+    /**
+     * Whether the report has ended, so recently that the next one about its link may not have arrived yet. Only a mesh
+     * still follows it.
+     */
+    readonly ended: boolean;
 }

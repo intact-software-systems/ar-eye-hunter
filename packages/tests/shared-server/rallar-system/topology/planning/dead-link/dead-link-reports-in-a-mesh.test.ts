@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import type { RtcDeadLinkReportInForce } from '@shared-server/rallar-system/topology/planning/dead-link/rtc-dead-link-report.ts';
 import type { RallarOverlayTopologySnapshot } from '@shared/api/overlay-topology.ts';
 
+import { createRtcTopologyFixtureRttMeasurements } from '../rtc-topology-planning-fixtures.ts';
 import {
     computeDeadLinkFixturePlan,
     createDeadLinkFixtureReport,
@@ -111,6 +112,27 @@ describe('dead-link reports in a mesh', () => {
         expect(plan(planned, [])).toBe(planned);
     });
 
+    it('keep the added link after their end, when the mesh is planned from delay measurements', () => {
+        const player = RIGHT[0];
+        const neighbours = readNextHops(FORMED, player);
+        const deadLinks = neighbours.map((neighbour): Link => [neighbour, player]);
+        const reports = neighbours.map((neighbour) => ({ ...createDeadLinkFixtureReport(neighbour, player), answered: true }));
+        const joined = plan(FORMED, reports);
+        const measuredAnew = (deadLinkReports: readonly RtcDeadLinkReportInForce[]) =>
+            computeDeadLinkFixturePlan({
+                group: GROUP,
+                previous: joined,
+                reports: deadLinkReports,
+                intent: 'full-rebuild',
+                rttMeasurements: createRtcTopologyFixtureRttMeasurements(IDS, (from, to) =>
+                    [from, to].includes(player) && !includesLink(deadLinks, from, to) ? 200 : 20)
+            }).snapshot;
+        expect(isLinkedWithout(joined, deadLinks, [])).toBe(true);
+
+        expect(isLinkedWithout(measuredAnew([]), deadLinks, [])).toBe(false);
+        expect(isLinkedWithout(measuredAnew(reports.map((report) => ({ ...report, ended: true }))), deadLinks, [])).toBe(true);
+    });
+
     it('take a dead link away where a player has no free place', () => {
         const [hub, ...others] = LEFT;
         const full = toMesh([...others.slice(0, 4).map((other): Link => [hub, other]), ...toRing(others), ...toRing(RIGHT), [hub, RIGHT[0]]]);
@@ -178,6 +200,10 @@ function toMesh(links: readonly Link[]): RallarOverlayTopologySnapshot {
     return { ...FORMED, nextHopsBySessionId };
 }
 
+function includesLink(links: readonly Link[], from: string, to: string): boolean {
+    return links.some((link) => link.includes(from) && link.includes(to));
+}
+
 function readLinks(layout: RallarOverlayTopologySnapshot): readonly string[] {
     return layout.activeSessionIds.flatMap((from) => readNextHops(layout, from).filter((to) => from < to).map((to) => `${from} ${to}`));
 }
@@ -188,7 +214,7 @@ function isLinkedWithout(layout: RallarOverlayTopologySnapshot, deadLinks: reado
     const reached = new Set(living.slice(0, 1));
     for (const from of reached) {
         readNextHops(layout, from)
-            .filter((to) => living.includes(to) && !deadLinks.some((link) => link.includes(from) && link.includes(to)))
+            .filter((to) => living.includes(to) && !includesLink(deadLinks, from, to))
             .forEach((to) => reached.add(to));
     }
     return reached.size === living.length;

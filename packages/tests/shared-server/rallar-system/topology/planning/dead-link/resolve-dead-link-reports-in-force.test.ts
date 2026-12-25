@@ -30,7 +30,8 @@ const IN_FORCE = {
     reporterPrincipalId: 'user-alice',
     reportedSessionId: 'bob',
     acceptedAtEpochMs: 100_000,
-    answered: false
+    answered: false,
+    ended: false
 };
 
 describe('resolveDeadLinkReportsInForce', () => {
@@ -52,9 +53,25 @@ describe('resolveDeadLinkReportsInForce', () => {
         expect(aboutBob).toEqual([{ ...IN_FORCE, answered }]);
     });
 
-    it('drops a report from the moment it ends', () => {
+    it('gives a report as ended for the 30 s in which the next one about its link can still arrive', () => {
         expect(resolve({ atEpochMs: 249_999 })).toEqual([IN_FORCE]);
-        expect(resolve({ atEpochMs: 250_000 })).toEqual([]);
+        expect(resolve({ atEpochMs: 250_000 })).toEqual([{ ...IN_FORCE, ended: true }]);
+        expect(resolve({ atEpochMs: 279_999 })).toEqual([{ ...IN_FORCE, ended: true }]);
+        expect(resolve({ atEpochMs: 280_000 })).toEqual([]);
+    });
+
+    it('lets an ended report change neither which end of a link counts nor whether another report does', () => {
+        const ended = { ...toStoredReport('carol', 'alice', 90_000), endsAtEpochMs: 190_000 };
+        const bothEnds = [STORED, toStoredReport('bob', 'alice', 100_001)];
+        const readCounting = (reports: readonly StoredRtcDeadLinkReport[]) => resolve({ reports }).filter((report) => !report.ended);
+
+        expect(readCounting([...bothEnds, ended])).toEqual(readCounting(bothEnds));
+    });
+
+    it('still knows that the reported player answered while only its own next report is missing', () => {
+        const ofBob = { ...toStoredReport('bob', 'alice', 90_000), endsAtEpochMs: 190_000 };
+
+        expect(resolve({ reports: [STORED, ofBob] })).toContainEqual({ ...IN_FORCE, answered: true });
     });
 
     it.each(['alice', 'bob'])('drops a report when %s is gone or leaves', (sessionId) => {

@@ -13582,10 +13582,17 @@ Card G, a dead tab's message, asked on its own after the six:
   a run without the repair. The row is run again once D1326's repair is in.
 - After a repair more layouts came from delay measurements: 10 in six runs, 3 in six before it, 2 in three runs that
   needed no repair. The first came 18 to 60 s after the repair, and in three of five runs before any measurement of the
-  new connection. None of these cost an update. Calculated: a settled room gets about one more such layout per repair (1.33 against 0.15
+  new connection. None of these ten cost an update. Calculated: a settled room gets about one more such layout per repair (1.33 against 0.15
   in the first 126 s with 16 players, 600 rooms), at most 3. A mesh is rebuilt from the cheapest connections with no
   minimum gain, so once the added connection is measured the dearest one goes. It comes at least 15 s after the repair and
-  no room fell apart by it. Why three real runs changed before that measurement is not explained.
+  no room fell apart by it in the 126 s that were calculated. Why three real runs changed before that measurement is not
+  explained.
+- Found by runs of ten minutes, one player whose three connections stay silent, five runs a build: before the repair the
+  player missed 1,196 updates in every run, with it 30, 37, 73, 36 and 35. But seven layouts from delay measurements took
+  the added connection away, six of them with no other in its place, until a second repair; four of the six cost updates, 46 in
+  two of the five runs. A report counts for 150 s and the page sends the next one 165 s after the last, so for about 15 s the server
+  knew of no dead connection. A mesh now follows a report for 30 s after its end as well, the longest time in which the
+  next one can arrive. A tree does not, and nothing changes for a room that holds together.
 - Two repairs can be planned less than a second apart, which can lose updates (D1230): calculated 3 % of rooms of 16 in
   which three vanish and cut one off, 17 % of rooms of 30 in which ten vanish. No rule holds the second one back, as that
   would leave a player cut off for longer.

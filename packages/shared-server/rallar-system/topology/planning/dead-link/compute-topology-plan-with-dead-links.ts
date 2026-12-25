@@ -28,9 +28,9 @@ type ReportsBySessionId = ReadonlyMap<string, readonly RtcDeadLinkReport[]>;
  * role back the plan is the one without reports, so a report never leaves a player out.
  *
  * That is how a tree follows the reports. A mesh has other ways, so it follows them only when it would fall apart
- * otherwise, and gets the missing links alone: no player loses its role. With the default `meshParamK` of 2 it keeps them
- * when the reports end; with 1, the next plan with new delay measurements takes them away again. Every player of a star is
- * linked to every other, so no layout can add a way.
+ * otherwise, and gets the missing links alone: no player loses its role. A plan from new delay measurements can take them
+ * away again once no report counts any more, so a mesh also follows the reports whose next one may be on its way. Every
+ * player of a star is linked to every other, so no layout can add a way.
  */
 export function computeTopologyPlanWithDeadLinks(
     input: ComputeTopologyPlanWithDeadLinksInput
@@ -42,7 +42,10 @@ export function computeTopologyPlanWithDeadLinks(
     if (planWithoutReports.snapshot.topology !== 'tree') {
         return planWithoutReports;
     }
-    let receivers = computeReportedSessions(input.plan.group, input.deadLinkReports);
+    let receivers = computeReportedSessions(
+        input.plan.group,
+        input.deadLinkReports.filter((report) => !report.ended)
+    );
     while (receivers.length > 0) {
         const plan = computePlanWithReceivers(input, new Map(receivers));
         if (plan !== undefined) {

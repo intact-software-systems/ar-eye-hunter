@@ -117,8 +117,8 @@ export function computeRtcTopologyInputFingerprint(
 }
 
 /**
- * One order and one key order, whatever the reports were read from. An unanswered report omits `answered`, so its digest
- * equals the one stored before answers entered it.
+ * One order and one key order, whatever the reports were read from. A report omits `answered` and `ended` while they are
+ * false, so its digest equals the one stored before they entered it.
  */
 function toCanonicalDeadLinkReports(reports: readonly RtcDeadLinkReportInForce[]): readonly JsonWireObject[] {
     return reports
@@ -127,12 +127,13 @@ function toCanonicalDeadLinkReports(reports: readonly RtcDeadLinkReportInForce[]
             compareRtcTopologyIdentifiers(left.reporterSessionId, right.reporterSessionId) ||
             left.acceptedAtEpochMs - right.acceptedAtEpochMs
         )
-        .map(({ reporterSessionId, reporterPrincipalId, reportedSessionId, acceptedAtEpochMs, answered }) => ({
+        .map(({ reporterSessionId, reporterPrincipalId, reportedSessionId, acceptedAtEpochMs, answered, ended }) => ({
             reporterSessionId,
             reporterPrincipalId,
             reportedSessionId,
             acceptedAtEpochMs,
-            ...(answered ? { answered } : {})
+            ...(answered ? { answered } : {}),
+            ...(ended ? { ended } : {})
         }));
 }
 

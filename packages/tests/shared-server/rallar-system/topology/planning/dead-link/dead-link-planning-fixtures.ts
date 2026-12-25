@@ -74,7 +74,7 @@ export function createDeadLinkFixtureReport(
     reportedSessionId: string,
     acceptedAtEpochMs = 1_000
 ): RtcDeadLinkReportInForce {
-    return { reporterSessionId, reporterPrincipalId: reporterSessionId, reportedSessionId, acceptedAtEpochMs, answered: false };
+    return { reporterSessionId, reporterPrincipalId: reporterSessionId, reportedSessionId, acceptedAtEpochMs, answered: false, ended: false };
 }
 
 export function readNextHops(snapshot: RallarOverlayTopologySnapshot, sessionId: string): readonly string[] {

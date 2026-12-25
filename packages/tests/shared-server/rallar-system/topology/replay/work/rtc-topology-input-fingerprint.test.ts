@@ -41,7 +41,8 @@ const REPORT: RtcDeadLinkReportInForce = {
     reporterPrincipalId: 'user-1',
     reportedSessionId: 'peer-2',
     acceptedAtEpochMs: 1_000,
-    answered: false
+    answered: false,
+    ended: false
 };
 
 describe('RTC topology input fingerprint persistence', () => {
@@ -237,7 +238,8 @@ describe('RTC topology input fingerprint inputs', () => {
         { field: 'reporter\'s user', changed: { reporterPrincipalId: 'user-3' } },
         { field: 'reported player', changed: { reportedSessionId: 'peer-3' } },
         { field: 'time', changed: { acceptedAtEpochMs: 1_001 } },
-        { field: 'answer', changed: { answered: true } }
+        { field: 'answer', changed: { answered: true } },
+        { field: 'end', changed: { ended: true } }
     ])('changes when a dead-link report starts, ends, or has another $field', ({ changed }) => {
         const digestOf = (deadLinkReports: readonly RtcDeadLinkReportInForce[]) =>
             computeRtcTopologyInputFingerprint({ ...fingerprintFacts({}), deadLinkReports });

@@ -47,6 +47,17 @@ describe('a reported player in the topology plan', () => {
         expect(planned.snapshot.version).toBe(formed.version + 1);
     });
 
+    it('gets its role as in a tree without reports once the report has ended', () => {
+        const group = createDeadLinkFixtureRoom(8);
+        const formed = formRoom(group);
+        const relay = findRelay(formed);
+        const [reporter] = readNextHops(formed, relay) as [string];
+
+        const reports = [{ ...createDeadLinkFixtureReport(reporter, relay), ended: true }];
+
+        expect(computeDeadLinkFixturePlan({ group, previous: formed, reports }).snapshot).toBe(formed);
+    });
+
     it('keeps the neighbour of another user, not another tab of the reporter', () => {
         // peer-2 reports peer-1; peer-3 is another tab of peer-2's user and peer-4 is someone else.
         const group = toRoomWithSharedPrincipal(createDeadLinkFixtureRoom(6), 'peer-3', 'peer-2');
