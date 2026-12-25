@@ -10850,7 +10850,7 @@ Record, the question as it was put and the answer, word for word:
 ### D1230
 
 - Date: 2026-12-23
-- Status: Superseded by D1330
+- Status: Superseded by D1352
 - Other entries: confirms the relay case printed beside D907 (R11) as a limit, and corrects its text: a second fault is
   not needed. Leaves D645 and D648 as they are.
 - Question: "When a room's connection plan changes twice within a second, some live updates on their way are lost.
@@ -10881,7 +10881,7 @@ Record, the question as it was put and the answer, word for word:
 - Source: the maintainer, 2026-12-23, by a question card of the coordinating session, relayed by it; the traces are in
   section 11.9 of `plans/active/alm-hosted-chain-preparation.md`; #1282.
 
-### D1330
+### D1352
 
 - Date: 2026-12-25
 - Status: In force
