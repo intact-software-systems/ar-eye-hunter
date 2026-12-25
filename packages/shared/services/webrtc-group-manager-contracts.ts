@@ -1,4 +1,5 @@
 import { GroupId, PeerId } from '../api/api-config.ts';
+import type { GroupRef } from '../api/group-types.ts';
 import type { Timers } from '../resilience/timers.ts';
 
 export interface WebRtcGroupManagerState {
@@ -44,6 +45,8 @@ export interface WebRtcRttReportingPeerOptions {
 export interface WebRtcPeerOwnership {
     readonly groupsByPeerId: ReadonlyMap<PeerId, readonly GroupId[]>;
     readonly dialAllowedPeerIds: ReadonlySet<PeerId>;
+    /** The first room in the connection's application and workspace that allows dialing each peer. */
+    readonly signalRoomByPeerId: ReadonlyMap<PeerId, GroupRef>;
     /** Desired peers no room wants except through an active room's published planned layout. */
     readonly earlyDialPeerIds: ReadonlySet<PeerId>;
     /** The same ownership by the scoped group key, which the bound is keyed on. */

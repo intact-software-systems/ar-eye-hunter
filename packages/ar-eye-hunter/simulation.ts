@@ -16,6 +16,7 @@ import {
     type PlayerHitAccepted,
     type PlayerHitIntent,
     type PlayerLoadoutState,
+    type PlayerVitalsState,
     type Vec3Tuple,
     type WaveState,
     type WeaponKind,
@@ -251,7 +252,7 @@ export function upsertPlayerPose(
     nowEpochMs: number
 ): ArenaSimulationState {
     const existing = state.players.find((player) => player.sessionId === pose.sessionId);
-    if (existing && existing.seq > pose.seq) {
+    if (existing && (existing.seq > pose.seq || isPoseBeforeReturn(existing, pose.vitals))) {
         return state;
     }
     const player: PlayerArenaState = {
@@ -261,8 +262,8 @@ export function upsertPlayerPose(
         score: round2(pose.score ?? existing?.score ?? 0),
         position: roundVec3(pose.position),
         rotation: roundVec3(pose.rotation),
-        vitals: pose.vitals ?? existing?.vitals ?? createInitialVitalsState(),
-        loadout: pose.loadout ?? existing?.loadout ?? createInitialLoadoutState(),
+        vitals: resolvePosedVitals(existing?.vitals, pose.vitals),
+        loadout: resolvePosedLoadout(existing?.loadout, pose),
         seq: pose.seq,
         updatedAtEpochMs: nowEpochMs
     };
@@ -273,6 +274,44 @@ export function upsertPlayerPose(
             player
         ].slice(-16)
     };
+}
+
+/**
+ * Whether an older pose arrives after the player's return, so that its place and state are from before it. While a
+ * player's page is open it only counts eliminations up, and `toRespawnedPlayer` dates a return with the end of the
+ * wait, which a pose from the wait still names: both tell the order without comparing two pages' clocks.
+ */
+function isPoseBeforeReturn({ vitals: held }: PlayerArenaState, posed: PlayerVitalsState | undefined): boolean {
+    if (!posed) {
+        return false;
+    }
+    const isBeforeElimination = held.health > 0 && posed.deaths < held.deaths;
+    const isFromWait = posed.deadUntilEpochMs !== undefined && posed.deadUntilEpochMs === held.respawnedAtEpochMs;
+    return isBeforeElimination || isFromWait;
+}
+
+/** An older pose that arrives late takes neither an elimination nor damage back (D1362). */
+function resolvePosedVitals(
+    held: PlayerVitalsState | undefined,
+    posed: PlayerVitalsState | undefined
+): PlayerVitalsState {
+    if (!held || !posed) {
+        return posed ?? held ?? createInitialVitalsState();
+    }
+    const cameBackSince = (posed.respawnedAtEpochMs ?? 0) > (held.respawnedAtEpochMs ?? 0);
+    return posed.health > held.health && !cameBackSince ? held : posed;
+}
+
+/** An older pose does not take a pickup back. A player who returned after the pickup has lost it. */
+function resolvePosedLoadout(
+    held: PlayerLoadoutState | undefined,
+    { loadout: posed, vitals }: Readonly<{ loadout?: PlayerLoadoutState; vitals?: PlayerVitalsState; }>
+): PlayerLoadoutState {
+    if (!held || !posed) {
+        return posed ?? held ?? createInitialLoadoutState();
+    }
+    const posedSinceEpochMs = Math.max(posed.pickedAtEpochMs ?? 0, vitals?.respawnedAtEpochMs ?? 0);
+    return (held.pickedAtEpochMs ?? 0) > posedSinceEpochMs ? held : posed;
 }
 
 export function spawnWeaponPickup(

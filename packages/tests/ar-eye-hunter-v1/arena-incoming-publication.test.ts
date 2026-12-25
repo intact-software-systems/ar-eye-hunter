@@ -631,7 +631,7 @@ function incomingCombatMessages(state: ArenaSimulationState, now: number): Pick<
         throw new Error('Incoming combat fixture did not resolve.');
     }
     return {
-        hit: { protocol: 'ar-eye-hunter.v1', kind: 'director-player-hit-accepted', accepted: hit.acceptedHit },
+        hit: { protocol: 'ar-eye-hunter.v1', kind: 'director-combat-tick', shots: [], hits: [hit.acceptedHit] },
         pickup: { protocol: 'ar-eye-hunter.v1', kind: 'director-pickup-accepted', accepted: picked.acceptedPickup },
         eye: { protocol: 'ar-eye-hunter.v1', kind: 'director-eye-attack-accepted', accepted: eye.acceptedAttack }
     };

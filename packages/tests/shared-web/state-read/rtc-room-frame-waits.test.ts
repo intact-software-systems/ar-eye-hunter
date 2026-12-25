@@ -78,6 +78,117 @@ describe('the frames refused for want of their room\'s layout', () => {
         expect(fixture.scheduledCount()).toBe(0);
     });
 
+    it('are judged each in a task of its own', async () => {
+        const { refresh } = createWaits();
+        const order: string[] = [];
+        for (const resourceId of ['1', '2', '3']) {
+            void judge(refresh, createFrame(resourceId), 'b').then(async () => {
+                order.push(`${resourceId} begins`);
+                for (let step = 0; step < 100; step += 1) {
+                    await Promise.resolve();
+                }
+                order.push(`${resourceId} ends`);
+            });
+        }
+
+        await acceptLayout(ORIGIN_ROOM, 1);
+
+        expect(order).toEqual(['1 begins', '1 ends', '2 begins', '2 ends', '3 begins', '3 ends']);
+    });
+
+    it('are judged before each frame of their room that arrives meanwhile, and another room\'s frame waits for none', async () => {
+        const { refresh } = createWaits();
+        const order: string[] = [];
+        const first = judge(refresh, createFrame('1'), 'b').then(() => order.push('1'));
+        void judge(refresh, createFrame('2'), 'b').then(() => order.push('2'));
+        expect(refresh.beforeInboundAdmission(createFrame('early'), 'b')).toBeUndefined();
+
+        const accepted = acceptLayout(ORIGIN_ROOM, 1);
+        await first;
+        // Another neighbour can carry the same stream.
+        void refresh.beforeInboundAdmission(createFrame('3'), 'c')?.then((isItsTurn) => order.push(`3: ${isItsTurn}`));
+        expect(refresh.beforeInboundAdmission(createFrame('other', { roomRef: OTHER_ROOM }), 'b')).toBeUndefined();
+        await accepted;
+
+        expect(order).toEqual(['1', '2', '3: true']);
+        expect(refresh.beforeInboundAdmission(createFrame('late'), 'b')).toBeUndefined();
+    });
+
+    it('are judged before every frame that arrives meanwhile, also past the bounds', async () => {
+        const { refresh } = createWaits();
+        const order: string[] = [];
+        const first = judge(refresh, createFrame('1'), 'b');
+        void judge(refresh, createFrame('2'), 'b').then(() => order.push('2'));
+
+        void acceptLayout(ORIGIN_ROOM, 1);
+        await first;
+        const arriving = createFrames(PEER_FRAMES + 1);
+        await Promise.all(arriving.map(async (frame, index) => {
+            expect(await refresh.beforeInboundAdmission(frame, 'b')).toBe(true);
+            order.push(`arrived ${index}`);
+        }));
+
+        expect(order).toEqual(['2', ...arriving.map((_, index) => `arrived ${index}`)]);
+    });
+
+    it('leave each frame that arrives meanwhile its own deadline, at which it is judged out of turn', async () => {
+        const fixture = createWaits();
+        const first = judge(fixture.refresh, createFrame('0'), 'c');
+        const waited = fixture.wait('b', createFrames(60));
+        void acceptLayout(ORIGIN_ROOM, 1);
+        await first;
+        const judged: string[] = [];
+        for (const lifetimeMs of [3_000, 1_000, 2_000]) {
+            const frame = createFrame(`${lifetimeMs}`);
+            const arriving = { ...frame, constraints: { ...frame.constraints, expiresAtMs: START_EPOCH_MS + lifetimeMs } };
+            void fixture.refresh.beforeInboundAdmission(arriving, 'b')?.then((isJudged) => judged.push(`${lifetimeMs}: ${isJudged}`));
+        }
+
+        await fixture.advance(1_000);
+        expect(judged).toEqual(['1000: true']);
+        await fixture.advance(1_000);
+        expect(judged).toEqual(['1000: true', '2000: true']);
+        expect(countAnswers(waited).waiting).toBeGreaterThan(0);
+    });
+
+    it('are each judged in their turn although their neighbour goes, and given up when the page ends', async () => {
+        const { refresh } = createWaits();
+        const first = judge(refresh, createFrame('1'), 'b');
+        const second = judge(refresh, createFrame('2'), 'b');
+        const third = judge(refresh, createFrame('3'), 'b');
+
+        void acceptLayout(ORIGIN_ROOM, 1);
+        await first;
+        const arrived = refresh.beforeInboundAdmission(createFrame('4'), 'b');
+        refresh.removePeer('b');
+        expect(await second).toBe(true);
+        refresh.dispose();
+
+        expect([await third, await arrived]).toEqual([false, false]);
+    });
+
+    it('keep their order when the layout comes while a change without one has them judged', async () => {
+        const { refresh } = createWaits();
+        const order: string[] = [];
+        const isLayoutHeld = (): boolean => refresh.readRoomAuthority(createFrame('any')).acceptedLayout !== undefined;
+        const firstRefusedAgain = Promise.withResolvers<void>();
+        for (const resourceId of ['1', '2', '3']) {
+            const frame = createFrame(resourceId);
+            void (async () => {
+                for (await judge(refresh, frame, 'b'); !isLayoutHeld(); await judge(refresh, frame, 'b')) {
+                    firstRefusedAgain.resolve();
+                }
+                order.push(resourceId);
+            })();
+        }
+
+        void acceptRoom(1);
+        await firstRefusedAgain.promise;
+        await acceptLayout(ORIGIN_ROOM, 1);
+
+        expect(order).toEqual(['1', '2', '3']);
+    });
+
     it('keep waiting while the room\'s layout is removed', async () => {
         await acceptLayout(ORIGIN_ROOM, 1);
         const fixture = createWaits();
@@ -157,8 +268,9 @@ describe('the frames refused for want of their room\'s layout', () => {
 
     it('make room for later frames once they are admitted again', async () => {
         const fixture = createWaits();
-        fixture.wait('b', createFrames(PEER_FRAMES));
+        const frames = fixture.wait('b', createFrames(PEER_FRAMES));
         await acceptLayout(ORIGIN_ROOM, 1);
+        await expect.poll(() => countAnswers(frames).waiting).toBe(0);
 
         removeAcceptedOverlayByGroupRef(ORIGIN_ROOM);
         const [next] = fixture.wait('b', [createFrame('next')]);
@@ -326,6 +438,7 @@ function createWaits(): WaitsFixture {
     const roomReads: number[] = [];
     const refresh = new RtcGroupSnapshotRefresh({
         selfPrincipalId: SELF_PRINCIPAL_ID,
+        selfSessionId: SELF_PRINCIPAL_ID,
         refreshGroupSnapshot: async (_roomRef, minSnapshotVersion) => {
             roomReads.push(minSnapshotVersion);
             throw new Error('The server is stopped.');
@@ -428,8 +541,11 @@ function toRenewedRoom(room: GroupSnapshot): GroupSnapshot {
     };
 }
 
+/** Lets the few frames of a test be judged, each in a task of its own. */
 async function settle(): Promise<void> {
-    await new Promise<void>((resolve) => setImmediate(resolve));
+    for (let task = 0; task < 8; task += 1) {
+        await new Promise<void>((resolve) => setImmediate(resolve));
+    }
 }
 
 function createFrames(count: number, payloadKib = 0, roomRef: GroupRef = ORIGIN_ROOM): readonly ALMessage[] {
