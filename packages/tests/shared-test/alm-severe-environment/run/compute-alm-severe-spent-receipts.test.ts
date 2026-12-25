@@ -2,7 +2,10 @@ import { expect, it } from 'vitest';
 
 import type { AlmSevereLinkEstimateReading } from '@shared-test/rallar-bb-test/conformance/alm/severe-environment/run/alm-severe-run-evidence.ts';
 import { computeAlmSevereSpentReceipts } from '@shared-test/rallar-bb-test/conformance/alm/severe-environment/run/compute-alm-severe-spent-receipts.ts';
-import { ALM_SEVERE_PLAYER_ROLES } from '@shared-test/rallar-bb-test/conformance/alm/severe-environment/run/create-alm-severe-stream-recipes.ts';
+import {
+    ALM_SEVERE_PLAYER_ROLES,
+    type AlmSeverePlayerRole
+} from '@shared-test/rallar-bb-test/conformance/alm/severe-environment/run/create-alm-severe-stream-recipes.ts';
 
 import { at, toAlmSevereRunRecord, type TestStream } from '../measures/alm-severe-run-record-fixture.ts';
 import { toLinkEstimateFigures } from './alm-severe-link-estimate-fixture.ts';
@@ -38,14 +41,18 @@ function toRecord(missing: number, connectedFrom: readonly number[] = [0]) {
     });
 }
 
-/** The publisher's counts at the end of each phase; the other pages count none. */
-function toReadings(rtc: readonly Counts[], ws: readonly Counts[] = [0, 0, 0]): readonly AlmSevereLinkEstimateReading[] {
+/** One page's counts at the end of each phase; the other pages count none. */
+function toReadings(
+    rtc: readonly Counts[],
+    ws: readonly Counts[] = [0, 0, 0],
+    counting: AlmSeverePlayerRole = 'publisher'
+): readonly AlmSevereLinkEstimateReading[] {
     return (['settled', 'bad', 'recovery'] as const).flatMap((phase, index) =>
         ALM_SEVERE_PLAYER_ROLES.map((playerId): AlmSevereLinkEstimateReading => ({
             phase,
             playerId,
             atEpochMs: at(2000 * (index + 1) + 10),
-            answer: playerId === 'publisher' ? toAnswer(rtc[index], ws[index]) : toAnswer(0, 0)
+            answer: playerId === counting ? toAnswer(rtc[index], ws[index]) : toAnswer(0, 0)
         }))
     );
 }
@@ -87,15 +94,24 @@ it('counts a message that ran out on rtc and then on ws once', () => {
 });
 
 it.each<readonly [string, readonly Counts[], readonly number[], readonly Expected[]]>([
-    ['a lower count is of a new connect', [0, 4, 2], [0, 4500], [0, 4, 2]],
+    ['a new connect within a phase hides what was before', [0, 4, 2], [0, 4500], [0, 4, 'not-measured']],
+    ['a count of 0 after a new connect is no count of the phase', [0, 0, 0], [0, 2500], [0, 'not-measured', 0]],
+    ['a lower count without a known connect is not explained', [0, 4, 2], [0], [0, 4, 'not-measured']],
     ['a page without a connection counts from 0 at its next', [0, 'not-connected', 2], [0, 4500], [0, 'not-measured', 2]],
     ['a failed read leaves the phase after it open too', [0, 'failed', 2], [0], [0, 'not-measured', 'not-measured']],
-    ['a new connect whose count is no lower cannot be told', [0, 3, 4], [0, 4500], [0, 3, 'not-measured']]
+    ['a second connect after that hides the first', [0, 'not-connected', 2], [0, 4300, 5000], [0, 'not-measured', 'not-measured']]
 ])('takes the pages\' counts for no more than they say: %s', (_, counts, connectedFrom, expected) => {
     const { phases, reachedEveryReceiverAtLeast } = computeAlmSevereSpentReceipts(toReadings(counts), toRecord(0, connectedFrom));
 
     expect(phases.map(({ rtc }) => rtc)).toEqual(expected);
     expect(reachedEveryReceiverAtLeast === 'not-measured').toBe(expected.some((count) => count === 'not-measured'));
+});
+
+it('does not say how many arrived when a page that sends nothing counted one, which it relayed', () => {
+    const spent = computeAlmSevereSpentReceipts(toReadings([0, 1, 1], [0, 0, 0], 'subscriber'), toRecord(0));
+
+    expect(spent.reachedEveryReceiverAtLeast).toBe('not-measured');
+    expect(spent.phases.map(({ rtc }) => rtc)).toEqual([0, 1, 0]);
 });
 
 it('says none when fewer waits ran out than commands went missing somewhere', () => {

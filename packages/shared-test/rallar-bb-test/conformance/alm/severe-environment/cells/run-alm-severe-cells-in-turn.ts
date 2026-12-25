@@ -2,14 +2,18 @@ import type { Timers } from '@shared/resilience/timers.ts';
 import { toError } from '@shared/resilience/to-error.ts';
 
 import type { AlmConformanceCarrier } from '../../alm-conformance-carriers.ts';
-import { createNotRunAlmSevereCellRecord, type AlmSevereCellRecord } from './alm-severe-cell-record.ts';
+import {
+    createHarnessFailedAlmSevereCellOutcome,
+    createNotRunAlmSevereCellRecord,
+    type AlmSevereCellRecord
+} from './alm-severe-cell-record.ts';
 import { resolveAlmSevereCells, type AlmSevereCell } from './alm-severe-cells.ts';
 
 export interface RunAlmSevereCellsInTurnInput {
     readonly carrier: AlmConformanceCarrier;
     /** An elapsed clock. */
     readonly timers: Pick<Timers, 'nowMs'>;
-    /** Rejects for a fault of the harness, which says nothing of the condition. */
+    /** Rejects where the cell's pages or its watch did not open, which says nothing of the condition. */
     readonly runCell: (cell: AlmSevereCell) => Promise<AlmSevereCellRecord>;
     /** Told after each cell with every cell of the run: one that is still to run is `not-run`. */
     readonly recordCells: (cells: readonly AlmSevereCellRecord[]) => Promise<void>;
@@ -39,9 +43,10 @@ export async function runAlmSevereCellsInTurn(
                 carrier,
                 `the cells before it took more than ${ALM_SEVERE_CELLS_START_LIMIT_MS / 1000} s`
             )
-            : await runCell(cell).catch((error) =>
-                createNotRunAlmSevereCellRecord(cell, carrier, `the harness failed: ${toError(error).message}`)
-            );
+            : await runCell(cell).catch((error) => ({
+                ...createNotRunAlmSevereCellRecord(cell, carrier, ''),
+                outcome: createHarnessFailedAlmSevereCellOutcome(toError(error))
+            }));
         await recordCells([...records]);
     }
 }

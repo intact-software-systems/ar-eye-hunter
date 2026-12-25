@@ -563,7 +563,7 @@ twice, delivered age, time to recover after the impairment ends.
   | Condition                     | Each way                               | Stalls                       | Loss, `rtc` only | Origin                                                                                                                                               |
   | ----------------------------- | -------------------------------------- | ---------------------------- | ---------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
   | Good                          | nothing added                          | none                         | none             | the nominal profile                                                                                                                                  |
-  | Mobile-like, bad for 150 s    | 40 to 150 ms                           | 0.5 to 2 s, about every 30 s | 2%               | chosen, in #1268; the 150 s by the orchestrator and the session, so that a run holds about five stalls                                               |
+  | Mobile-like, bad for 150 s    | 40 to 150 ms                           | 0.5 to 2 s, about every 30 s | 2%               | chosen, in #1268; the 150 s by the orchestrator and the session, so that a run holds four or five stalls                                             |
   | Poor                          | 100 to 400 ms                          | 1 to 5 s, about every 15 s   | 5%               | chosen, in #1268                                                                                                                                     |
   | Narrow                        | 50 ms, 240 kbit/s                      | none                         | none             | 50 ms published (RFC 8868, read in a search extract); 240 kbit/s from a third-party copy of Apple's EDGE preset; the load, slightly above it, chosen |
   | Past the limit, bad for 150 s | half of 1.5 times the connection limit | none                         | none             | computed from the build; the 1.5 chosen, the 150 s ruled (D1345)                                                                                     |
@@ -718,8 +718,8 @@ three do not exercise the dead-link repair (slice 2).
     in the lane by letting the same seeded run deliver them. That count is a measure the gate
     names, with a stated ceiling.
 - **Comparable runs only.** A mechanism is compared against a baseline with the same connection limit,
-  server settings, workload, API mode and `main` commit. The profile's summary refuses to join or
-  compare runs that differ in any of them.
+  server settings, workload, API mode and `main` commit. The profile's summary refuses to join runs
+  that differ in any of them.
 - **Determinism.** Every estimator and every adaptive computation is a pure function with an
   injected clock; the lane seeds its impairments.
 - **Hosted runs are guidance** until the first hosted rung of the readiness plan has passed.

@@ -25,17 +25,6 @@ interface CellRunInput {
     readonly runCell: RunAlmSevereCellInput['runCell'];
 }
 
-function toCellInput(condition: AlmSevereConditionName, relays: CountingRelays) {
-    return {
-        cell: CELL,
-        carrier: 'ws',
-        parameters: { condition: toAlmSevereTestCondition(condition), seed: 1 },
-        relays,
-        timers: createDefaultTimers(),
-        readEvents: async () => []
-    } as const;
-}
-
 /** Runs the cell to its end; the times of the answer count from its start. */
 async function runCell({ condition, armedAfterMs, sendsAfterMs = [], runCell }: CellRunInput) {
     vi.setSystemTime(STARTED_AT);
@@ -45,7 +34,11 @@ async function runCell({ condition, armedAfterMs, sendsAfterMs = [], runCell }: 
         setTimeout(armed.resolve, armedAfterMs);
     }
     const running = runAlmSevereCell({
-        ...toCellInput(condition, relays),
+        cell: CELL,
+        carrier: 'ws',
+        parameters: { condition: toAlmSevereTestCondition(condition), seed: 1 },
+        relays,
+        timers: createDefaultTimers(),
         armed: armed.promise,
         readEvents: async () =>
             sendsAfterMs.map((ms) => toPageEvent('agent-a', 'rallar.browser.messages.send_started', { atEpochMs: STARTED_AT + ms })).concat(
@@ -109,22 +102,22 @@ describe('one of the lane\'s cells in a severe-environment run', () => {
         expect(record.network).toMatchObject({ changedAfterFirstSendMs: 'no-send' });
     });
 
-    it('rejects for a fault of the harness, which is no failure of the cell, and leaves a good network', async () => {
-        const relays = new CountingRelays(STARTED_AT);
-        vi.setSystemTime(STARTED_AT);
-        const running = runAlmSevereCell({
-            ...toCellInput('narrow', relays),
-            armed: Promise.resolve(),
+    it('whose harness failed is not run, and still states the network it met', async () => {
+        const { record, changes } = await runCell({
+            condition: 'narrow',
+            armedAfterMs: 10,
             runCell: async () => {
                 await new Promise((resolve) => setTimeout(resolve, 50));
                 throw new Error('the page is gone');
             }
         });
-        const rejection = expect(running).rejects.toThrow('the page is gone');
-        await vi.runAllTimersAsync();
-        await rejection;
 
-        expect(relays.changes).toEqual([[0, 'impaired'], [50, 'unimpaired']]);
+        expect(record).toMatchObject({
+            outcome: { kind: 'not-run', reason: 'the harness failed: the page is gone' },
+            durationMs: 50,
+            network: { kind: 'changed', restoredAtEpochMs: STARTED_AT + 50 }
+        });
+        expect(changes).toEqual([[10, 'impaired'], [50, 'unimpaired']]);
     });
 
     it('seen armed only after its end changes nothing for the cells after it', async () => {

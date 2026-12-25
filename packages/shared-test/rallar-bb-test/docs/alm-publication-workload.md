@@ -437,7 +437,7 @@ the `complete` barrier.
 gates. `createPublicationWorkloadWindowRecipes(parameters, window)` builds the same rooms and roles with
 the window stated beside the point. `{ kind: 'gated' }` is the point's own run, and
 `publication-workload-pinned-recipes.test.ts` holds the recipes of the points of that time to the
-hashes they had before a window could be stated. `{ kind: 'observed', commandIntervalMs, commandTtlMs }`
+hashes they had before a window could be stated, except the two whose size is a game's own frame. `{ kind: 'observed', commandIntervalMs, commandTtlMs }`
 is for a run on a bad network, which must record its figures and not end on them. The window is no field
 of a point: a point says what is sent and what is owed, and its manifest, its record and its verdict
 are of a gated run only.
@@ -531,8 +531,8 @@ unset:
 - **`<runId>.json`, `kind: 'run'`**, holds what was applied, what the relays carried in each phase, every
   measure with its limits, the branch commit and the main commit it holds, and the decoded record the
   measures were computed from. `standing` is `may-be-baseline`, or `trial` with every reason: the build
-  cannot run a condition that is meant to be under its connection limit, a phase had another length, or
-  the checkout held uncommitted changes.
+  cannot run a condition that is meant to be under its connection limit, a phase had another length, the
+  checkout held uncommitted changes, or the API did not run on PostgreSQL.
   `cells` holds what became of each cell. The file is written after the stream, every cell in it still
   `not-run`, and again after each cell, so nothing that becomes of a cell can take the stream's record away.
 - **`<runId>.refused.json`, `kind: 'refused-run'`**, is what a run leaves whose pages' logs do not settle a
@@ -572,8 +572,8 @@ What the figures say:
   carrier, from the pages' own counters. Over `rtc` or `ws` the sender then reports the message `failed`; over
   `rtc-with-ws-fallback` one that ran out on `rtc` goes on over `ws`. The pages do not name these messages, so
   `reachedEveryReceiverAtLeast` is a lowest number: each page's higher count of the two carriers, less every `command` that
-  some receiver did not get. A phase whose counts cannot be told, after a failed read or a new connect, is
-  `not-measured`.
+  some receiver did not get. It takes no publisher to have relayed for the other. A phase whose count cannot be told,
+  with a failed read or a new connect in it, is `not-measured`.
 - **`linkEstimates`** holds what each page answered of `rallar.messages.readLinkEstimateDiagnostics()` as each
   phase ended, in the product's own figures, with what each means and its unit in `meaning`. The harness asks
   the page itself, once the relays have changed, and no change of the network waits for the answer. A page
@@ -586,8 +586,8 @@ What the figures say:
   message is of, and is a second copy only for a recipient the first one reached. A phase with a failed read at
   one end is `not-measured`.
 
-The spec is `full-stack-alm-severe-environment.spec.ts`; the recipes, the phases and the decoder are in
-`conformance/alm/severe-environment/run/`, the measures beside it in `measures/`, the cells in `cells/`, and the summary in `summary/`.
+The spec is `full-stack-alm-severe-environment.spec.ts`; the recipes and the phases are in
+`conformance/alm/severe-environment/run/`, the decoders of the pages' logs beside it in `record/`, the measures in `measures/`, the cells in `cells/`, and the summary in `summary/`.
 
 #### The cells of a run
 
@@ -653,7 +653,8 @@ record or, within one condition, the phase lengths or the condition's own figure
 The rules by which pairs of players and pages become one figure of the room stand in both files. A result that is
 no number, such as `not-recovered`, is counted by its word beside the median and is never in it. The spread within
 a seed, given where one has several runs, is apart from the spread between seeds, and both are of the seeds run
-and not of all schedules. The summary is a trial when any of its runs is, with the reasons.
+and not of all schedules. The summary is a trial when any of its runs is, with the reasons,
+and when no run gave a record.
 
 #### The severe-environment run on GitHub
 

@@ -136,9 +136,10 @@ const LIMITS: readonly string[] = [
     'The publishers\' pages recorded every ALM diagnostic, which costs them time a page of an application does not spend.',
     'A retry is counted as the page charged it, when a receipt wait ended. A page whose channel is full holds the copy ' +
     'back, and one whose message had ended or expired sends none, so a retry charged is no copy sent.',
-    'Messages whose receipt waits ran out are the pages\' own counts since they last connected: what a page had counted ' +
-    'before it lost its connection within a phase is not in them, and a phase in which it connected anew is not measured ' +
-    'where the two counts cannot be told apart.',
+    'Messages whose receipt waits ran out are the pages\' own counts since they last connected, so a phase within which a ' +
+    'page connected anew is not measured. How many of them reached every receiver takes each page for the sender of what ' +
+    'it counts, as in a star whose pages all have a link to each other; a publisher that relayed for the other would be ' +
+    'counted with it.',
     'The server\'s copies published again are counted when it published them, for its whole process, which holds this one ' +
     'room, and are `command` sends over ws alone: it publishes no `live` send again, and an rtc send does not pass it.',
     'A link estimate runs on through the phases: what a page answers at the end of one still holds older samples, and its ' +

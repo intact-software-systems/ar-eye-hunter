@@ -149,7 +149,7 @@ jobs:
                 result="**failed, exit $exit_code; its file is kept**"
               fi
             elif [ "$ALM_SEVERE_KEEP_JOURNALS" != true ] &&
-              jq -e 'all(.cells[]; .outcome.kind == "passed")' "$runs"/alm-severe-"$condition"-*.json >/dev/null; then
+              jq -es 'all(.[].cells[]; .outcome.kind == "passed")' "$runs"/alm-severe-"$condition"-*.json >/dev/null; then
               rm -rf "$diagnostics/recorder"
             fi
             report "| $condition | $result | $((SECONDS - started)) |"

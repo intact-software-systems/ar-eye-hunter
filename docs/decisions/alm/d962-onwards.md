@@ -14480,7 +14480,9 @@ Card G, a dead tab's message, asked on its own after the six:
   benefit gate, and a third rule is a question for the maintainer.
 - Reason: "Comparing a second's median with a median is the better-founded rule, the tolerance is unchanged, and the test
   is set beforehand."
-- What it gives up: a lasting delay under about 50 ms counts as normal.
+- What it gives up: a lasting delay under about 50 ms counts as normal. At the page that only receives, the messages of
+  both publishers are judged together, so the slower of the two can stay late unseen there. Judged one publisher at a
+  time, one page's time was 1 s longer in two of 16 recorded runs, and the room's figure changed in none.
 - What was measured: the bare percentile failed 26.8% (`live`) and 55.7% (`command`) of the healthy windows of nine runs.
   The percentile plus 50 ms failed none of 2,034 and 39 of 2,034 in twelve new runs, but read 47 of 144 added delays of
   100 ms wrongly, all over `ws`, whose healthy tail is that long. The median plus 50 ms failed in 23 runs on the in-memory

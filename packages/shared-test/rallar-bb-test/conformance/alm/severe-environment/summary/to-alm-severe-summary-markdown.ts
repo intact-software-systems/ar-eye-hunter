@@ -12,7 +12,7 @@ export function toAlmSevereSummaryMarkdown(summary: AlmSevereSummary): string {
         '# Severe-environment summary',
         standing.kind === 'trial'
             ? toParagraphAndList('**A trial, and no baseline:**', standing.reasons)
-            : 'Every run may be part of a baseline.',
+            : 'Every recorded run may be part of a baseline.',
         toParagraphAndList('Joined:', [
             `main commit ${joined.mainCommit}`,
             `branch commit ${joined.commit}`,

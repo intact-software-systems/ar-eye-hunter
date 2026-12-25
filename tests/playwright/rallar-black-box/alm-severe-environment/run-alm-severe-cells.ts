@@ -22,6 +22,7 @@ import {
 import { runAlmLaneAgentCell, runAlmLanePairCell } from '../alm-lane-cell/run-alm-lane-cell.ts';
 import { createAgentRun, type AgentRun, type CreateAgentRunInput } from '../full-stack-agent-run.ts';
 import { startCellGateRun } from '../full-stack-cell-gate-run.ts';
+import { RecipeRunStillLiveError } from '../full-stack-helpers.ts';
 import { readRunEventRows } from './run-journal.ts';
 import { startPassedCommandWatch } from './start-passed-command-watch.ts';
 import { toFailedCheckTexts } from './to-failed-check-texts.ts';
@@ -134,11 +135,16 @@ async function runLaneCell(
     if (toAlmReloadCheckpoints(scenario.sender.metadata?.almReloadCheckpoints) !== undefined) {
         await announceReload(run.sender.page, pageReloads);
     }
-    if (scenario.laneFamily === 'two-agent') {
-        await runAlmLanePairCell(run, scenario, check);
+    try {
+        await (scenario.laneFamily === 'two-agent'
+            ? runAlmLanePairCell(run, scenario, check)
+            : runAlmLaneAgentCell(run, scenario, check));
     }
-    else {
-        await runAlmLaneAgentCell(run, scenario, check);
+    catch (error) {
+        if (!(error instanceof RecipeRunStillLiveError)) {
+            throw error;
+        }
+        failedChecks.push(error.message);
     }
     return failedChecks;
 }

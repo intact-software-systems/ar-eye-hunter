@@ -14,7 +14,7 @@ export interface AlmSevereCellRecord extends Pick<AlmSevereCell, 'scenarioKey' |
 
 /**
  * `failed`: the cell did not meet its own limits, with its own words for each. `not-run`: it says nothing of the
- * condition, since it was not started or ended before the condition could be applied.
+ * condition, since it was not started, ended before the condition could be applied, or the harness failed.
  */
 export type AlmSevereCellOutcome =
     | Readonly<{ kind: 'passed'; }>
@@ -56,4 +56,8 @@ export function createNotRunAlmSevereCellRecord(
         durationMs: 'not-started',
         network: { kind: 'not-changed' }
     };
+}
+
+export function createHarnessFailedAlmSevereCellOutcome({ message }: Error): AlmSevereCellOutcome {
+    return { kind: 'not-run', reason: `the harness failed: ${message}` };
 }
