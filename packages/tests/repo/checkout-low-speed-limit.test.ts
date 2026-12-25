@@ -8,7 +8,7 @@ interface WorkflowJob {
 }
 
 interface Workflow {
-    readonly on: Readonly<Record<string, unknown>>;
+    readonly on: Readonly<Record<string, object | null>>;
     readonly env?: Readonly<Record<string, string>>;
     readonly jobs: Readonly<Record<string, WorkflowJob>>;
 }
