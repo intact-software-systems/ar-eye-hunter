@@ -27,9 +27,11 @@ import type {
 } from '@ar-eye-hunter/arena-contracts.ts';
 import { FALLBACK_ARENA_LAYOUT } from '@ar-eye-hunter/arena-layout.ts';
 import { finishArenaMatchIfDue } from '@ar-eye-hunter/arena-match.ts';
+import { createInitialVitalsState } from '@ar-eye-hunter/arena-player-state.ts';
 import {
     applyPlayerHitAccepted,
     createInitialArenaState,
+    hydrateArenaSnapshot,
     toArenaSnapshot,
     upsertPlayerPose
 } from '@ar-eye-hunter/simulation.ts';
@@ -131,7 +133,7 @@ it.each([
     expect(runtime.acceptedHitCount).toBe(2);
 });
 
-it('restores the damage a guest\'s in-flight pose took back before the frame that shows the hit', async () => {
+it('keeps the damage when a guest\'s in-flight pose arrives before the frame that shows the hit', async () => {
     const { config, runtime } = await mountDirectorScene(createArenaWithPlayers([ATTACKER, GUEST]));
     await act(async () => runFrame({ ...frameProps(), runtime }));
 
@@ -139,7 +141,7 @@ it('restores the damage a guest\'s in-flight pose took back before the frame tha
     await act(async () => receiveHitIntent(config, GUEST, 1));
     expect(getLiveHealth(GUEST)).toBe(96.4);
     await act(async () => receiveGuestPose(config, 1));
-    expect(getLiveHealth(GUEST)).toBe(100);
+    expect(getLiveHealth(GUEST)).toBe(96.4);
 
     now += 8;
     await act(async () => runFrame({ ...frameProps(), runtime }));
@@ -148,23 +150,9 @@ it('restores the damage a guest\'s in-flight pose took back before the frame tha
 });
 
 it('keeps the director\'s kill when its pose from the frame that fired the shot still has the old count', async () => {
-    const [x, y, z] = FALLBACK_ARENA_LAYOUT.spawnPoints[0];
-    const guestPose = createPlayerPoseFixture(GUEST, 1, now);
-    const weakGuestPose: PlayerPose = { ...guestPose, position: [x, y, z + 2], vitals: { ...guestPose.vitals!, health: 1 } };
-    const { config, runtime } = await mountDirectorScene(upsertPlayerPose(createArenaWithPlayers([session.sessionId]), weakGuestPose, now));
-    mockMatch.sendIntent.mockImplementation(async (payload) => {
-        await config.onIntent?.(toArenaEnvelope('intent', session.sessionId, payload));
-        return { status: 'sent', transport: 'local' };
-    });
-    await act(async () => runFrame({ ...frameProps(), runtime }));
-
-    now += 50;
-    runtime.input.fire = true;
-    const remotePlayers = new Map([[GUEST, { pose: weakGuestPose, lastSeenMonotonicMs: now }]]);
-    await act(async () => runFrame({ ...frameProps(), remotePlayers, runtime }));
-    runtime.input.fire = false;
+    const { runtime } = await eliminateGuestFromDirectorScene();
     expect(getLivePlayer(GUEST)?.vitals).toMatchObject({ health: 0, deaths: 1 });
-    expect(getLivePlayer(session.sessionId)?.vitals.kills).toBe(0);
+    expect(getLivePlayer(session.sessionId)?.vitals.kills).toBe(1);
 
     for (const elapsedMs of [16, 50]) {
         now += elapsedMs;
@@ -172,6 +160,67 @@ it('keeps the director\'s kill when its pose from the frame that fired the shot 
         expect.soft(runtime.localPlayer.vitals.kills).toBe(1);
         expect.soft(getLivePlayer(session.sessionId)?.vitals.kills).toBe(1);
         expect.soft(getLivePlayer(GUEST)?.vitals).toMatchObject({ health: 0, deaths: 1 });
+    }
+});
+
+it('counts the director\'s second kill when it is judged before the frame that shows the first', async () => {
+    const { config, runtime } = await eliminateGuestFromDirectorScene();
+    now += 8;
+    const secondGuest = { ...createPlayerPoseFixture(ATTACKER, 1, now), vitals: { ...createInitialVitalsState(), health: 1 } };
+    await act(async () => {
+        void config.onInput?.(toArenaEnvelope('input', ATTACKER, {
+            protocol: 'ar-eye-hunter.v1',
+            kind: 'player-pose-intent',
+            pose: secondGuest
+        }));
+        void config.onIntent?.(toArenaEnvelope('intent', session.sessionId, {
+            protocol: 'ar-eye-hunter.v1',
+            kind: 'player-hit-intent',
+            intent: createHitIntent({ attackerSessionId: session.sessionId, target: getLivePlayer(ATTACKER)!, seq: 2 })
+        }));
+    });
+    for (const elapsedMs of [8, 50]) {
+        now += elapsedMs;
+        await act(async () => runFrame({ ...frameProps(), runtime }));
+    }
+    expect(getLivePlayer(ATTACKER)?.vitals).toMatchObject({ health: 0, deaths: 1 });
+    expect(runtime.localPlayer.vitals.kills).toBe(2);
+    expect(getLivePlayer(session.sessionId)?.vitals.kills).toBe(2);
+});
+
+it('counts a new match from the kills at its start when a pose from before the last kill arrives in it', async () => {
+    const { config, runtime } = await eliminateGuestFromDirectorScene();
+    const poseBeforeKill = mockMatch.sendInput.mock.calls.at(-1)![0] as PlayerPoseIntentMessage;
+    now += 12_000;
+    await act(async () => runFrame({ ...frameProps(), runtime }));
+    await act(async () =>
+        config.onIntent?.(toArenaEnvelope('intent', session.sessionId, {
+            protocol: 'ar-eye-hunter.v1',
+            kind: 'match-start-intent',
+            intent: { matchId: 'next', directorSessionId: session.sessionId, durationMs: 60_000, sentAtEpochMs: now }
+        }))
+    );
+    const pose = { ...poseBeforeKill.pose, seq: runtime.poseSeqRef.current + 1 };
+    await act(async () => config.onInput?.(toArenaEnvelope('input', session.sessionId, { ...poseBeforeKill, pose })));
+    const { match } = arena.current!.getArenaSnapshot()!;
+    expect(match).toMatchObject({ matchId: 'next', status: 'active', baseline: { [session.sessionId]: { kills: 1 } } });
+    const finished = finishArenaMatchIfDue(hydrateArenaSnapshot(arena.current!.getArenaSnapshot()!), match!.endsAtEpochMs + 1);
+    expect(finished.match?.results?.find((entry) => entry.sessionId === session.sessionId)?.killsDelta).toBe(0);
+});
+
+it('starts a player who comes back from the count its page kept, and holds that against an older pose', async () => {
+    const { config } = await mountDirectorScene(createArenaWithPlayers([ATTACKER]));
+    for (const [seq, kills] of [[1, 3], [2, 1]]) {
+        now += 50;
+        const pose = createPlayerPoseFixture(GUEST, seq, now);
+        await act(async () =>
+            config.onInput?.(toArenaEnvelope('input', GUEST, {
+                protocol: 'ar-eye-hunter.v1',
+                kind: 'player-pose-intent',
+                pose: { ...pose, vitals: { ...pose.vitals!, kills } }
+            }))
+        );
+        expect(getLivePlayer(GUEST)?.vitals.kills).toBe(3);
     }
 });
 
@@ -673,6 +722,27 @@ it('plays on when the tab refuses its storage', async () => {
 });
 
 /** A reload keeps the tab's storage and nothing else of the page. */
+/** The director's own shot eliminates a weak guest in a frame whose pose was made before the kill. */
+async function eliminateGuestFromDirectorScene(): Promise<ArenaSceneFixture> {
+    const [x, y, z] = FALLBACK_ARENA_LAYOUT.spawnPoints[0];
+    const guestPose = createPlayerPoseFixture(GUEST, 1, now);
+    const weakGuestPose: PlayerPose = { ...guestPose, position: [x, y, z + 2], vitals: { ...guestPose.vitals!, health: 1 } };
+    const initial = upsertPlayerPose(createArenaWithPlayers([session.sessionId]), weakGuestPose, now);
+    const { config, runtime } = await mountDirectorScene(initial);
+    mockMatch.sendIntent.mockImplementation(async (payload) => {
+        await config.onIntent?.(toArenaEnvelope('intent', session.sessionId, payload));
+        return { status: 'sent', transport: 'local' };
+    });
+    await act(async () => runFrame({ ...frameProps(), runtime }));
+
+    now += 50;
+    runtime.input.fire = true;
+    const remotePlayers = new Map([[GUEST, { pose: weakGuestPose, lastSeenMonotonicMs: now }]]);
+    await act(async () => runFrame({ ...frameProps(), remotePlayers, runtime }));
+    runtime.input.fire = false;
+    return { config, runtime };
+}
+
 async function reloadInMatch(role: 'guest' | 'director', matchId: string): Promise<ArenaSceneFixture> {
     await closePage();
     openPage();
@@ -884,17 +954,19 @@ function receiveHitIntent(config: ArenaMatchConfig, targetSessionId: string, seq
     void config.onIntent?.(toArenaEnvelope('intent', ATTACKER, {
         protocol: 'ar-eye-hunter.v1',
         kind: 'player-hit-intent',
-        intent: createHitIntent(getLivePlayer(targetSessionId)!, seq)
+        intent: createHitIntent({ attackerSessionId: ATTACKER, target: getLivePlayer(targetSessionId)!, seq })
     }));
 }
 
 /** The attacker fires a default pulse rifle from two metres away, straight at where the arena holds the target. */
-function createHitIntent(target: PlayerArenaState, seq: number): PlayerHitIntent {
+function createHitIntent(
+    { attackerSessionId, target, seq }: Readonly<{ attackerSessionId: string; target: PlayerArenaState; seq: number; }>
+): PlayerHitIntent {
     const [x, y, z] = target.position;
     return {
         shot: {
-            sessionId: ATTACKER,
-            username: ATTACKER,
+            sessionId: attackerSessionId,
+            username: attackerSessionId,
             color: '#00ffaa',
             origin: [x, y, z - 2],
             direction: [0, 0, 1],
@@ -916,7 +988,7 @@ function createAcceptedHit(state: ArenaSimulationState): PlayerHitAccepted {
         position: [3, 1.72, 0]
     };
     return {
-        intent: createHitIntent(target, 1),
+        intent: createHitIntent({ attackerSessionId: ATTACKER, target, seq: 1 }),
         hit: true,
         impact: target.position,
         damage: 40,

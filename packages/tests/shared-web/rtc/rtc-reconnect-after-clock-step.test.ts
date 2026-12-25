@@ -93,6 +93,7 @@ async function offerFromNewConnect(serverTime: ServerTimeReading): Promise<Extra
     const { webRtcConnectionService: service } = await initialiseRtcConnectionService({
         creationEpochMs: () => serverTime.earliestEpochMs,
         readServerExpiryEpochMs: () => serverTime.latestEpochMs,
+        resolveSignalRoom: () => ({ applicationId: 'app', workspaceId: 'workspace', groupId: 'room' }),
         webSocketQueueBox: queueBox,
         qboxEngine: new InboxOutboxEngine(),
         clientData: { clientId: RETURNING, sessionId: RETURNING, isOnline: true },

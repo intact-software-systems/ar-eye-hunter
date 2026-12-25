@@ -6,7 +6,7 @@ and it has no status list.
 
 Each entry that describes a fault ends with its evidence. `[run: ...]` names where a run that shows it is recorded,
 `[run not recorded]` a run whose record was not found, and `[read in code, not run]` a fault with no run
-behind it. On 2026-12-25 the 197 marked points were 96 with a recorded run, 10 with a run not recorded and 91 read only. A point
+behind it. On 2026-12-25 the 198 marked points were 97 with a recorded run, 10 with a run not recorded and 91 read only. A point
 inside a longer entry counts by itself. An entry with no mark is an idea or housekeeping and claims no fault. Test a
 fault that was only read before building its repair.
 
@@ -337,18 +337,6 @@ fault that was only read before building its repair.
   joins of a running match on a fast connection had a late drop or a gap, and the match was shown each time (local
   runs of 2026-12-24 on `main` fb181d562, two Chromium players, in-memory API). Slow networks, and whether the
   periodic snapshot restores the state after a drop, were not tried. [run: a unit test, only when forced]
-- An AR Eye director can skip an arena snapshot for good. A snapshot held back
-  by the once-a-second limit is sent only if it is still the current one when
-  its timer fires (`sendReliableArenaSnapshot` in
-  `apps/ar-eye-hunter-v1/src/game/arena-runtime/transport/use-arena-network-transport-support.ts`).
-  Every accepted guest pose replaces it without a new revision, so with a guest
-  posing it is dropped, and the other pages get that revision with the next
-  change. Forced on `main` `53d2bc6c0` with the director's scene mounted, as in
-  `packages/tests/ar-eye-hunter-v1/arena-frame-publication.test.ts`: publish one
-  revision, publish the next 50 ms later, let a guest pose twice with score 10,
-  wait 1.3 s. No snapshot is sent. The host still holds the 10 points and the
-  match result gives them, because scores reach it in poses. Start with that
-  case as the red test. [run: #1260]
 - A player with no direct connection (RTC) at all cannot really take part in an AR Eye Hunter match.
   The maintainer keeps that as a limit (D1325, 2026-12-24). A relay service is configured for the live
   API: measure how many such players it connects. Measured with two pages in Chromium and RTC cut off
@@ -1795,3 +1783,16 @@ fault that was only read before building its repair.
 - Grumpy Town could end a round of two at once when it can no longer be confirmed, instead of after about 29 s: a partner
   who comes back in a new session is refused as a witness (`TownMatchCheckpoints`), so the wait is in vain. The page a
   second page of the same player replaced waits in vain too. Read in code, the first also shown in a unit run. [read in code, not run with pages]
+- Shorten the 9 to 12 s that a message with a receipt can take over `rtc-with-ws-fallback` right after its sender's connection
+  dropped (D1366, which has the table). Two causes:
+  - Another player joins or leaves at that moment. A page refuses the message for good, and it goes to WS only when its
+    receipt has run out. A prototype handed it over at the refusal: over 5 s fell from 95 of 212 deliveries to 0 of 212,
+    the longest from 11.8 to 4.1 s. It is one more case in `resolve-al-delivery-fallback-trigger.ts` (an `acknowledgement`
+    that names refused recipients). Before it is built: 15 of 326 messages read `expired` although everyone still there
+    had them, and ordered streams got slower when the layout was late too.
+  - Three of six players are dropped at once: 10 of 343 deliveries took over 5 s, up to 9.0 s. The cause is not known, and
+    the prototype does not help (13 of 378). [run: D1366]
+- A page that reconnects takes its room layout away and accepts the same one again, because the server writes the new room
+  revision into it (D1354). Keeping the held layout while the room names the same version would close that gap. The version alone is not enough to go by: with no
+  earlier layout stored the server starts again at 1 (read in the code). With D1354
+  the runs lost no update to it. [run: D1354]
