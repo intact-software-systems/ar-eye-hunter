@@ -335,12 +335,16 @@ export function removePlannedOverlayByIdIfUnchanged(
     observedOverlay: OverlayInfo | undefined,
     manager?: RepositoryManager
 ): boolean {
-    return removeRoleOverlayByIdIfUnchanged({
+    const removed = removeRoleOverlayByIdIfUnchanged({
         token: plannedOverlayRepositoryToken,
         overlayId,
         observedOverlay,
         manager
     });
+    if (removed) {
+        requireObservableLatestRepository(overtakenPlannedLayoutsRepositoryToken, manager).delete(overlayId);
+    }
+    return removed;
 }
 
 export function removeAcceptedOverlayByIdIfUnchanged(

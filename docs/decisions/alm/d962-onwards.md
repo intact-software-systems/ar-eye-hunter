@@ -10934,11 +10934,13 @@ Record, the question as it was put and the answer, word for word:
   code stays on branch `claude/rtc-replaced-layout-overlap`.
 - Not tried: letting every session keep its accepted layout until the named one arrives, as a draining one does. That
   might also help relays, but it would forward other sessions' copies while no accepted layout is held, which D648 forbids.
-- What stays open: a relay without a layout and a new connection that opens late can still lose an update, so a fault run
-  that allows no loss can still fail. Not run: a gap longer than about 1 s, joining or leaving inside a gap, two pages
-  without a layout at once and page reloads. In rooms where players keep leaving and rejoining an earlier, larger fix made no difference
-  (74 against 78 lost of 6,480), and that was not run with this one. That a member who left receives nothing is shown by
-  the random histories, not on pages. With more than four layouts between two room states the oldest is dropped.
+- What stays open: a relay without a layout and a new connection that opens late can still lose an update, so a fault
+  run that allows no loss can still fail. A copy relayed over the first of two layouts that are both there, before the
+  room state that names the first, is refused for good; by the code it was so before. Not run: a gap longer than about 1
+  s, joining or leaving inside a gap, two pages without a layout at once and page reloads. In rooms where players keep
+  leaving and rejoining an earlier, larger fix made no difference (74 against 78 lost of 6,480), and that was not run
+  with this one. That a member who left receives nothing is shown by the random histories, not on pages. With more than
+  four layouts between two room states the oldest is dropped.
 - Code and tests: `overlays-repository.ts` and `compute-accepted-layout-transitions.ts` in `packages/shared/repository/`;
   `compute-rtc-outbound-carrier-availability.ts` and `room-authority/resolve-rtc-replaced-layout-context.ts` in
   `packages/shared/multicast/`; `overlays-repository-layout-transitions.test.ts`, two of whose tests expected the old

@@ -2,8 +2,11 @@ import { describe, expect, it, vi } from 'vitest';
 
 import { newALMulticastMessage, type ALMessage } from '@shared/al-contracts/al-contract.ts';
 import { toScopedOverlayId } from '@shared/api/api-type-utils.ts';
+import { toGroupPresencePublicationKey } from '@shared/api/group-presence/to-group-presence-publication-key.ts';
 import type { GroupSnapshot } from '@shared/api/group-types.ts';
 
+import { createAvailablePublicationCryptoFixture } from '../signature/publication-crypto-fixtures.ts';
+import { createRtcGrantedTopicsFixture } from './rtc-granted-topic-reader-fixtures.ts';
 import { CHAIN_PREVIOUS, toAcceptedLayout, toPromotedLayout, type AcceptedLayout, type SessionNextHops } from './rtc-layout-mesh-fixture.ts';
 import {
     createOriginOverlay,
@@ -14,7 +17,8 @@ import {
     toOriginSnapshotAfterLeave,
     useFakeClock
 } from './rtc-origin-overlay-fixture.ts';
-import { createRtcRelayOverlayFixture, type RtcRelayOverlayFixture } from './rtc-relay-overlay-fixture.ts';
+import { createPublicationRoomSnapshot, PUBLICATION_TOPIC_ID, PUBLISH_ONLY, SUBSCRIBE_ONLY } from './rtc-publication-proof-fixtures.ts';
+import { createRtcRelayOverlayFixture, type RtcRelayOverlayFixture, type RtcRelayOverlayFixtureInput } from './rtc-relay-overlay-fixture.ts';
 
 /**
  * A group snapshot names a newer accepted layout before that layout arrives, so the page `a` holds none. Its own room
@@ -54,14 +58,23 @@ interface OpenPageInput {
     readonly replacing?: SessionNextHops;
     readonly sessionIds?: readonly string[];
     readonly openPeerIds?: readonly string[];
+    readonly snapshot?: GroupSnapshot;
+    readonly pageInput?: Pick<RtcRelayOverlayFixtureInput, 'grantedTopics' | 'publicationCrypto' | 'qosProvider'>;
 }
 
 /** The page `a` holding the replaced layout. */
 function openPage(
-    { replaced = REPLACED, replacing: tree = REPLACING, sessionIds = SESSION_IDS, openPeerIds = ['b', 'c'] }: OpenPageInput
+    {
+        replaced = REPLACED,
+        replacing: tree = REPLACING,
+        sessionIds = SESSION_IDS,
+        openPeerIds = ['b', 'c'],
+        snapshot = createOriginSnapshot(sessionIds, 4),
+        pageInput
+    }: OpenPageInput
 ): OpenPage {
-    const snapshot = createOriginSnapshot(sessionIds, 4);
     const page = createRtcRelayOverlayFixture({
+        ...pageInput,
         selfPeerId: 'a',
         snapshot,
         neighbourPeerIds: openPeerIds,
@@ -132,6 +145,14 @@ describe('an own room send over rtc while the accepted slot is empty', () => {
 
         expect(result.verdict).toEqual({ kind: 'admitted', durable: false, queuedAttempts: 2 });
         expect(await readCopiesTo(page, update)).toEqual({ b: 1, c: 1 });
+    });
+
+    it('states a neighbour of the replaced layout it does not reach', async () => {
+        const { page } = openPageBetweenLayouts({ openPeerIds: ['b'] });
+
+        const result = await page.enqueue(createUpdate('closed-neighbour'));
+
+        expect(result.hopAcceptance).toEqual({ acceptedPeerIds: ['b'], refusedPeerIds: ['c'] });
     });
 
     it('goes out while a second snapshot names a still newer layout, over the layout replaced first', async () => {
@@ -259,6 +280,47 @@ describe('an own room send over rtc while the accepted slot is empty', () => {
         expect(result.verdict).toEqual({ kind: 'admitted', durable: true, queuedAttempts: 1 });
         expect(settledInGap).toEqual(new Set(['not-ready']));
         expect((await readCopiesTo(page, update)).b).toBe(1);
+    });
+});
+
+describe('a granted publication over rtc while the accepted slot is empty', () => {
+    useFakeClock();
+
+    it.each(
+        [
+            { durability: 'volatile', copies: { b: 1, c: 1 } },
+            { durability: 'local-outbox', copies: { b: 0, c: 0 } }
+        ] as const
+    )('prepared before the snapshot, follows the $durability its session gives it by default', async ({ durability, copies }) => {
+        const crypto = await createAvailablePublicationCryptoFixture();
+        const { page, nameReplacing } = openPage({
+            snapshot: createPublicationRoomSnapshot({
+                sessionIds: SESSION_IDS,
+                snapshotVersion: 4,
+                keys: { a: toGroupPresencePublicationKey(crypto)! },
+                grants: { a: PUBLISH_ONLY, b: SUBSCRIBE_ONLY, c: SUBSCRIBE_ONLY, d: SUBSCRIBE_ONLY }
+            }),
+            pageInput: {
+                grantedTopics: createRtcGrantedTopicsFixture([PUBLICATION_TOPIC_ID]),
+                publicationCrypto: crypto,
+                qosProvider: { defaultsForMessage: () => ({ durability: { algo: durability } }) }
+            }
+        });
+        const publication = newALMulticastMessage({
+            createdAtEpochMs: Date.now(),
+            senderId: 'a',
+            route: { topicId: PUBLICATION_TOPIC_ID, resourceId: 'feed', contextId: 'room' },
+            groupRef: ORIGIN_ROOM,
+            typeId: 'room.granted-feed.v1',
+            resource: { text: 'feed' },
+            options: { reliability: 'best-effort', ack: 'none', ttlMs: 30_000 }
+        });
+
+        const result = await page.enqueue(publication);
+        nameReplacing();
+
+        expect(result.verdict).toMatchObject({ kind: 'admitted', queuedAttempts: 2 });
+        expect(await readCopiesTo(page, publication)).toEqual(copies);
     });
 });
 

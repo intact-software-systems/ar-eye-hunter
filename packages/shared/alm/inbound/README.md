@@ -848,7 +848,7 @@ Beside the planned layout, the session therefore keeps up to four that newer one
 overtook, whichever arrived first, and accepts one of them when a snapshot names it
 ([`readReceivedLayout`](../../repository/overlays-repository.ts)). It
 awaits no neighbour of an overtaken layout, so a relayed copy that only such a
-layout allows is refused until that snapshot arrives.
+layout allows is refused until that snapshot arrives, and one refused is not kept.
 
 **The termination guarantee.** Termination never depends on that exclusion:
 the duplicate answer to a sender that is not the recorded parent completes an

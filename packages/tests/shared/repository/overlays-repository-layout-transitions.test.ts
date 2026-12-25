@@ -14,6 +14,7 @@ import {
     removeAcceptedOverlayByIdIfUnchanged,
     removePlannedOverlayByGroupRef,
     removePlannedOverlayByIdIfReachedBy,
+    removePlannedOverlayByIdIfUnchanged,
     setAcceptedOverlayById,
     setCurrentAcceptedServerOverlayById,
     setPlannedOverlayById
@@ -641,6 +642,39 @@ describe('overlay repository planned layouts a newer one overtook before a snaps
         nameAccepted(overlay({ version: 2 }));
 
         expect(findAcceptedOverlayById(OVERLAY_ID)).toBeUndefined();
+    });
+
+    it('forgets them when the server says the room has no planned layout', () => {
+        planThrough(3);
+        removePlannedOverlayByIdIfUnchanged(OVERLAY_ID, findPlannedOverlayById(OVERLAY_ID));
+        setPlannedOverlayById(OVERLAY_ID, overlay({ version: 4 }));
+
+        nameAccepted(overlay({ version: 2 }));
+
+        expect(findAcceptedOverlayById(OVERLAY_ID)).toBeUndefined();
+    });
+
+    it('keeps them when the planned layout changed since the server was asked', () => {
+        planThrough(3);
+        const observed = findPlannedOverlayById(OVERLAY_ID);
+        setPlannedOverlayById(OVERLAY_ID, overlay({ version: 4 }));
+
+        removePlannedOverlayByIdIfUnchanged(OVERLAY_ID, observed);
+        nameAccepted(overlay({ version: 2 }));
+
+        expect(findAcceptedOverlayById(OVERLAY_ID)?.overlayVersion).toBe(2);
+    });
+
+    it('accepted layouts that replace each other take none of their places', () => {
+        planThrough(7);
+        for (const version of [10, 11, 12, 13, 14]) {
+            setAcceptedOverlayById(OVERLAY_ID, overlay({ version }));
+        }
+        removeAcceptedOverlayByGroupRef(ROOM);
+
+        nameAccepted(overlay({ version: 3 }));
+
+        expect(findAcceptedOverlayById(OVERLAY_ID)?.overlayVersion).toBe(3);
     });
 
     it('forgets them when the session leaves the room', () => {
