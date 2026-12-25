@@ -1740,6 +1740,15 @@ and it has no status list.
 - `connect()` and `start()` ignore, without a word, options that differ from
   those of the connection they join (`session-connection-lifecycle.ts`): custom
   `dataChannelLanes` are lost when another operation connected first (D1213).
+- Grumpy Town's players can still wait for each other for ever within one round. Seen only in a simulated town, in 4 of
+  360 random sequences of outages, page reloads and returns, on `main` too (2026-12-25, D1366); not run in a browser.
+  - A host returns to the same round just after another player took over. It has confirmed a moment that the new host
+    has not reached yet and refuses the earlier one. D1201 accepts an earlier moment only of an ended round.
+  - A player's short dropout falls between two confirmations. One of the others still waits for that player's answer to
+    the earlier state and refuses the later one.
+  - The other two needed several page reloads and an absent player.
+- Grumpy Town does not tell the players who stayed who is missing. While one of two is cut off, the other's screen still
+  says "2 friends in town" (browser runs of 2026-12-25, D1366).
 - Grumpy Town pauses for the players who stayed when an absent one returns.
   After the old host's outage ended, the other two pages showed "Connection
   paused" for 6.2 to 7.8 s at the longest (4 of 4 runs on `main` 2eb95672d, 25 s

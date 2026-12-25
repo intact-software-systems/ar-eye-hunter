@@ -192,8 +192,9 @@ the round as the other player ended it and gives up that last moment, at most 4.
 of play with its points. A player who does not have to catch up keeps what it confirmed.
 This also holds for a round that had already finished on that host's screen: both screens end
 on "Round interrupted" and the winner shown there no longer counts (D1201, a stated limit).
-If the new host has meanwhile opened a new lobby, or is back in the lobby because it never saw the round
-start confirmed, the returning host drops its old round and joins that lobby (D1210).
+If the others have meanwhile opened another match, the returning player drops its old round and follows them: it joins
+a lobby and watches a round that is already running, while the others pause for a few seconds. This holds for a returning
+host and a returning guest (D1366). It also joins the lobby of a new host that never saw the round start confirmed (D1210).
 An old host can return as an observer after two survivors appoint a replacement;
 it cannot preempt the current host merely because its local heartbeat is stale.
 Real two-account browser trials now cover shared fruit/cleanup, a full three-minute

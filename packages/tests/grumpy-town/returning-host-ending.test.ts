@@ -140,15 +140,15 @@ describe('a host returning after its last confirmation was lost', () => {
         expect(host.propose(toEnding(TOWN_MATCH_CHECKPOINT_LEAD_TICKS), 'bob-session').left).toContain('rewind');
     });
 
-    it('refuses the ending of a different round', () => {
+    it('follows the player who took over to the ending of a round it never saw', () => {
         const { host } = loseLastConfirmation(toPlaying(108));
         host.changeAuthority(takeover);
-        const ended = { ...toPlaying(108), matchId: 'another', phase: 'interrupted' as const };
-        expect(host.propose(toCheckpoint(2, 9, ended), 'bob-session').left).toContain('fresh lobby');
+        const ended = { ...toPlaying(5), matchId: 'another', phase: 'interrupted' as const };
+        expect(host.propose(toCheckpoint(2, 9, ended), 'bob-session').right).toBe(true);
     });
 });
 
-describe('a host returning after the other player opened a new lobby', () => {
+describe('a player returning after the others opened another match', () => {
     const nextLobby: TownMatchState = { ...round, matchId: 'next' };
     const lostStart: TownMatchState = { ...round, phase: 'countdown', countdownTicks: 60 };
 
@@ -203,26 +203,46 @@ describe('a host returning after the other player opened a new lobby', () => {
         expect(host.propose(toCheckpoint(3, 9, nextLobby), 'alice-session').left).toContain('fresh lobby');
     });
 
-    it.each(['countdown', 'playing'] as const)('refuses a new round that is already in its %s', (phase) => {
+    it.each(['countdown', 'playing'] as const)('follows the player who took over to a new round that is already in its %s', (phase) => {
         const { host } = loseLastConfirmation(toPlaying(108));
         host.changeAuthority(takeover);
         host.recover('alice-session', toCheckpoint(1, 2, toPlaying(108)), true);
         host.recover('bob-session', toCheckpoint(1, 2, toPlaying(108)), true);
         const started = toCheckpoint(2, 9, { ...toPlaying(5), matchId: 'next', phase });
-        expect(host.propose(started, 'bob-session').left).toContain('fresh lobby');
+        expect(resolveTownFrameMatchId(toProposalFrame(started), host.getState())).toBeUndefined();
+        expect(host.propose(started, 'bob-session').right).toBe(true);
     });
 
-    it('refuses the lobby of the host it already knew', () => {
-        const guest = new TownMatchCheckpoints(firstHost, 'bob-session');
-        const confirmed = toCheckpoint(1, 2, toPlaying(108));
-        guest.propose(confirmed, 'alice-session');
-        guest.acknowledge(confirmed, 'alice-session');
-        guest.acknowledge(confirmed, 'bob-session');
-        guest.commit(confirmed, 'alice-session');
-        guest.interruptTransport();
-        const opened = toCheckpoint(1, 9, nextLobby);
-        expect(resolveTownFrameMatchId(toProposalFrame(opened), guest.getState())).toBe('round');
-        expect(guest.propose(opened, 'alice-session').left).toContain('fresh lobby');
+    describe('under the host it already knew', () => {
+        const confirmed = toCheckpoint(1, 5, toPlaying(108));
+
+        function interruptGuest(): TownMatchCheckpoints {
+            const guest = new TownMatchCheckpoints(firstHost, 'bob-session');
+            guest.propose(confirmed, 'alice-session');
+            guest.acknowledge(confirmed, 'alice-session');
+            guest.acknowledge(confirmed, 'bob-session');
+            guest.commit(confirmed, 'alice-session');
+            guest.interruptTransport();
+            return guest;
+        }
+
+        it.each([nextLobby, { ...nextLobby, phase: 'playing' as const }])('follows that host to a later $phase', (state) => {
+            const guest = interruptGuest();
+            const opened = toCheckpoint(1, 9, state);
+            expect(resolveTownFrameMatchId(toProposalFrame(opened), guest.getState())).toBeUndefined();
+            expect(guest.propose(opened, 'alice-session').right).toBe(true);
+        });
+
+        it('refuses what that host sent before the round it confirmed', () => {
+            const guest = interruptGuest();
+            const late = toCheckpoint(1, 4, { ...nextLobby, matchId: 'earlier' });
+            expect(resolveTownFrameMatchId(toProposalFrame(late), guest.getState())).toBe('round');
+            expect(guest.propose(late, 'alice-session').left).toContain('must advance');
+        });
+
+        it('keeps the round itself, whose lobby that host cannot open again', () => {
+            expect(interruptGuest().propose(toCheckpoint(1, 9, { ...toPlaying(108), phase: 'lobby' }), 'alice-session').left).toContain('restart');
+        });
     });
 
     it('refuses the late lobby of an earlier host after following a later one', () => {

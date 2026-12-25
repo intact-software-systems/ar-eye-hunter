@@ -1,0 +1,319 @@
+import type { RallarDirectorStatus } from '@shared-web/browser/director/rallar-director-facade.ts';
+import type { RallarMessage, RallarTypedPayloadListener } from '@shared-web/browser/messages/rallar-message-contracts.ts';
+import type { RallarWsLifecycleListener } from '@shared-web/browser/rallar.ts';
+import { newALUnicastMessage } from '@shared/al-contracts/al-contract.ts';
+import { isRallarGroupDirectorSessionActive, readRallarGroupDirectorFromSnapshot } from '@shared/api/group-director.ts';
+import type { GroupRef, GroupSnapshot } from '@shared/api/group-types.ts';
+import { changeRoomDirectorSuccession } from '@shared/api/room-directors/change-room-director-succession.ts';
+import {
+    observeRoomDirectorPresence,
+    settleDirectorLeaseLoss
+} from '@shared/api/room-directors/room-director-succession-presence.ts';
+import {
+    readRoomDirectorSuccession,
+    type RoomDirectorSuccession
+} from '@shared/api/room-directors/room-director-succession-record.ts';
+
+import { TownMatchSession } from '../../../apps/grumpy-town/src/match/town-match-session.ts';
+import { townGroupPresence } from '../../../apps/grumpy-town/src/online/town-server.ts';
+import {
+    createActiveGroupMemberFixture,
+    createActiveGroupPresenceSessionFixture,
+    createGroupSnapshotFixture
+} from '../shared-web/authoritative-group-fixtures.ts';
+import { createMessageDelivery } from '../shared-web/messages/test-message-delivery.ts';
+import { createManualTimers } from '../shared/resilience/manual-timers.ts';
+
+const ROOM: GroupRef = { applicationId: 'grumpy-town', workspaceId: 'default', groupId: 'square' };
+const NETWORK_DELAY_MS = 30;
+const CLOSED_SOCKET = {
+    connectState: 'idle',
+    readyState: 'closed',
+    isOpen: false,
+    reconnecting: false,
+    reconnectEnabled: false,
+    reconnectAttempts: 0,
+    maxReconnectAttempts: 0,
+    reconnectExhausted: false
+} as const;
+
+/** `closed`: the page hears that its socket closed. `silent`: nothing arrives and nothing says so. */
+export type TownOutage = 'closed' | 'silent';
+
+/** One player's open page: its match, and the room as that page last heard of it. */
+interface TownPage {
+    readonly match: TownMatchSession;
+    readonly messageListeners: Set<RallarTypedPayloadListener<string>>;
+    readonly socketListeners: Set<RallarWsLifecycleListener>;
+    room: GroupSnapshot;
+    outage: TownOutage | undefined;
+    stopRenewal: () => void;
+}
+
+/**
+ * A town on simulated time: every page runs the game's own match session over WebSocket, and one room keeps presence
+ * leases and appoints hosts by the server's own rules. A player's id is also its session's.
+ */
+export class SimulatedTown {
+    private readonly timers = createManualTimers(1_000_000);
+    private readonly pages = new Map<string, TownPage>();
+    private room: GroupSnapshot;
+    private matches = 0;
+
+    constructor(owner: string) {
+        this.room = createGroupSnapshotFixture({ ...ROOM, sessionIds: [owner] });
+    }
+
+    open(player: string): void {
+        if (!this.room.members.some((member) => member.principalId === player)) {
+            const member = createActiveGroupMemberFixture({
+                ...ROOM,
+                principalId: player,
+                role: 'member',
+                actorPrincipalId: player
+            });
+            this.room = { ...this.room, members: [...this.room.members, member] };
+        }
+        const messageListeners = new Set<RallarTypedPayloadListener<string>>();
+        const socketListeners = new Set<RallarWsLifecycleListener>();
+        const match = new TownMatchSession({
+            browser: this.createBrowser(player, messageListeners, socketListeners),
+            timers: this.timers,
+            subtle: crypto.subtle,
+            newMatchId: () => `match-${this.matches += 1}`
+        }, ROOM);
+        this.pages.set(player, {
+            match,
+            messageListeners,
+            socketListeners,
+            room: this.room,
+            outage: undefined,
+            stopRenewal: () => {}
+        });
+        this.renewPresence(player);
+        match.start();
+    }
+
+    cutOff(player: string, outage: TownOutage): void {
+        const page = this.pageOf(player);
+        page.outage = outage;
+        if (outage === 'closed') {
+            for (const listener of page.socketListeners) {
+                void listener({ kind: 'close', atEpochMs: this.timers.nowMs(), status: CLOSED_SOCKET });
+            }
+        }
+    }
+
+    bringBack(player: string): void {
+        this.pageOf(player).outage = undefined;
+        this.renewPresence(player);
+    }
+
+    view(player: string): TownMatchSession.View {
+        return this.pageOf(player).match.getView();
+    }
+
+    act(player: string, intent: TownMatchSession.Intent): Promise<void> {
+        return this.pageOf(player).match.act(intent);
+    }
+
+    host(player: string): Promise<void> {
+        return this.pageOf(player).match.appoint();
+    }
+
+    pass(durationMs: number): Promise<void> {
+        return this.timers.advance(durationMs);
+    }
+
+    /** Answers how long it took, or fails once `limitMs` has passed. */
+    async until(what: string, reached: () => boolean, limitMs: number): Promise<number> {
+        const startedAt = this.timers.nowMs();
+        while (!reached()) {
+            if (this.timers.nowMs() - startedAt >= limitMs) {
+                throw new Error(`Not within ${limitMs} ms: ${what}. ${this.describe()}`);
+            }
+            await this.timers.advance(100);
+        }
+        return this.timers.nowMs() - startedAt;
+    }
+
+    stop(): void {
+        for (const page of this.pages.values()) {
+            page.stopRenewal();
+            page.match.stop();
+        }
+    }
+
+    private describe(): string {
+        return [...this.pages.keys()].map((player) => {
+            const { match, recovering, observing, isDirector } = this.view(player);
+            return `${player}: ${match?.matchId} ${match?.phase} ${match?.tick}` +
+                `${recovering ? ' paused' : ''}${observing ? ' watching' : ''}${isDirector ? ' host' : ''}`;
+        }).join('; ');
+    }
+
+    private pageOf(player: string): TownPage {
+        const page = this.pages.get(player);
+        if (!page) {
+            throw new Error(`${player} has no page.`);
+        }
+        return page;
+    }
+
+    private renewPresence(player: string): void {
+        const page = this.pageOf(player);
+        if (page.outage) {
+            return;
+        }
+        const now = this.timers.nowMs();
+        const session = {
+            ...createActiveGroupPresenceSessionFixture({ ...ROOM, principalId: player, sessionId: player }),
+            expiresAtEpochMs: now + townGroupPresence.leaseMs
+        };
+        this.publishRoom({
+            ...this.room,
+            activeSessions: [...this.room.activeSessions.filter((other) => other.sessionId !== player), session],
+            group: { ...this.room.group, metadata: observeRoomDirectorPresence(this.room.group.metadata, session, now) }
+        });
+        page.stopRenewal();
+        page.stopRenewal = this.timers.schedule(() => this.renewPresence(player), townGroupPresence.renewalIntervalMs);
+    }
+
+    private publishRoom(room: GroupSnapshot): void {
+        this.room = room;
+        for (const page of this.pages.values()) {
+            if (!page.outage) {
+                page.room = room;
+            }
+        }
+    }
+
+    private readDirector(player: string): RallarDirectorStatus {
+        const { room, outage } = this.pageOf(player);
+        const nowEpochMs = this.timers.nowMs();
+        const appointment = readRallarGroupDirectorFromSnapshot(room);
+        const active = isRallarGroupDirectorSessionActive(room, appointment, nowEpochMs);
+        const isFresh = active && outage !== 'closed';
+        return {
+            roomRef: ROOM,
+            role: appointment ? appointment.sessionId === player ? 'director' : 'client' : 'none',
+            state: isFresh ? 'fresh' : 'stale',
+            appointment,
+            isDirector: isFresh && appointment?.sessionId === player,
+            isFresh,
+            active,
+            freshness: isFresh ? 'fresh' : 'stale',
+            nowEpochMs
+        };
+    }
+
+    private changeDirector(player: string, command: RoomDirectorSuccession.Command) {
+        const nowEpochMs = this.timers.nowMs();
+        const result = changeRoomDirectorSuccession({
+            snapshot: this.room,
+            actor: { principalId: player, sessionId: player },
+            command,
+            nowEpochMs
+        });
+        if (!('metadata' in result)) {
+            throw new Error(result.message);
+        }
+        this.publishRoom({ ...this.room, group: { ...this.room.group, metadata: result.metadata } });
+        return {
+            revision: 1,
+            appointment: readRallarGroupDirectorFromSnapshot(this.room) ?? null,
+            succession: readRoomDirectorSuccession(result.metadata)
+        };
+    }
+
+    private deliver(sender: string, payload: string, recipients: readonly string[]): void {
+        const raw = newALUnicastMessage({
+            senderId: sender,
+            createdAtEpochMs: this.timers.nowMs(),
+            route: { topicId: 'app.grumpy-town.match', contextId: ROOM.groupId, resourceId: ROOM.groupId },
+            typeId: 'grumpy-town.match.frame',
+            resource: payload,
+            toPeerId: sender,
+            options: { groupRef: ROOM }
+        });
+        const message: RallarMessage<string> = {
+            transport: 'ws',
+            typeId: raw.payload.typeId,
+            ...raw.route,
+            senderId: sender,
+            traceId: raw.id.traceId,
+            payload,
+            raw,
+            receivedAtEpochMs: this.timers.nowMs(),
+            reply: () => Promise.reject(new Error('A town sends no replies.'))
+        };
+        for (const recipient of recipients) {
+            this.timers.schedule(async () => {
+                const page = this.pages.get(recipient);
+                if (page && !page.outage) {
+                    await Promise.all([...page.messageListeners].map((listener) => listener(payload, message)));
+                }
+            }, NETWORK_DELAY_MS);
+        }
+    }
+
+    private createBrowser(
+        player: string,
+        messageListeners: Set<RallarTypedPayloadListener<string>>,
+        socketListeners: Set<RallarWsLifecycleListener>
+    ) {
+        const requireNetwork = () => {
+            if (this.pageOf(player).outage) {
+                throw new Error('Failed to fetch');
+            }
+        };
+        const browser = {
+            compareDeadline: (deadline: number) => this.timers.nowMs() < deadline ? 'before' : 'at-or-after',
+            deadlineAfter: (durationMs: number) => this.timers.nowMs() + durationMs,
+            isConnected: () => this.pageOf(player).outage !== 'closed',
+            session: () => ({ clientId: player, sessionId: player, username: player, accessToken: '', expiresAtEpochMs: Infinity }),
+            rooms: {
+                current: () => this.pageOf(player).room,
+                state: () => ({ rooms: [], members: [] }),
+                changeDirector: async (_room: GroupRef, command: RoomDirectorSuccession.Command) => {
+                    requireNetwork();
+                    return this.changeDirector(player, command);
+                },
+                session: () => ({
+                    refresh: async () => {
+                        requireNetwork();
+                        const metadata = settleDirectorLeaseLoss(this.room.group.metadata, this.timers.nowMs());
+                        this.pageOf(player).room = { ...this.room, group: { ...this.room.group, metadata } };
+                    }
+                })
+            },
+            director: { status: () => this.readDirector(player), createRelay: () => ({ stop() {} }) },
+            messages: {
+                room: () => ({
+                    onWs: (listener: RallarTypedPayloadListener<string>) => {
+                        messageListeners.add(listener);
+                        return () => messageListeners.delete(listener);
+                    },
+                    sendWs: async (payload: string, options: { readonly recipientPeerIds: readonly string[]; }) => {
+                        if (this.pageOf(player).outage === 'closed') {
+                            throw new Error('The socket is closed.');
+                        }
+                        if (!this.pageOf(player).outage) {
+                            this.deliver(player, payload, options.recipientPeerIds);
+                        }
+                        return createMessageDelivery('ws', { kind: 'admitted', durable: false, queuedAttempts: 1 }).handle;
+                    }
+                })
+            },
+            realtime: { room: () => ({ on: () => () => {}, send: async () => ({ results: [] }) }) },
+            rtc: { disconnectPeer() {} },
+            ws: {
+                onLifecycle: (listener: RallarWsLifecycleListener) => {
+                    socketListeners.add(listener);
+                    return () => socketListeners.delete(listener);
+                }
+            }
+        };
+        return browser as object as TownMatchSession.Dependencies['browser'];
+    }
+}

@@ -39,9 +39,10 @@ export function validateCheckpointProposal(proposal: CheckpointProposal): Either
     }
     const confirmed = state.recoveryCheckpoint ?? state.committed;
     if (
-        confirmed && checkpoint.epoch > confirmed.epoch &&
-        ((state.returning && checkpoint.state.phase === 'lobby') ||
-            (catchingUp && isEndingOfConfirmedRound(confirmed.state, checkpoint.state)))
+        confirmed &&
+        ((state.returning && hasMovedOnFrom(confirmed, checkpoint)) ||
+            (catchingUp && checkpoint.epoch > confirmed.epoch &&
+                isEndingOfConfirmedRound(confirmed.state, checkpoint.state)))
     ) {
         return Either.ofRight(true);
     }
@@ -57,9 +58,27 @@ export function sameCheckpoint(left: TownCheckpointIdentity | undefined, right: 
         left.digest === right.digest;
 }
 
+/** Whether the first was sent later: a host numbers its messages upwards, and a later appointment follows an earlier. */
+export function isLaterCheckpoint(
+    later: Pick<TownCheckpointIdentity, 'epoch' | 'sequence'>,
+    earlier: Pick<TownCheckpointIdentity, 'epoch' | 'sequence'>
+): boolean {
+    return later.epoch > earlier.epoch || (later.epoch === earlier.epoch && later.sequence > earlier.sequence);
+}
+
 export function sameRoster(left: readonly TownMatchIdentity[], right: readonly TownMatchIdentity[]): boolean {
     return left.length === right.length &&
         left.every((member) => right.some((other) => other.id === member.id && other.sessionId === member.sessionId));
+}
+
+/**
+ * While a player was away the others can have opened another match, and may be playing it. A round whose start only this
+ * player saw confirmed is a lobby again, but only under a new host.
+ */
+function hasMovedOnFrom(confirmed: TownCheckpoint, checkpoint: TownCheckpoint): boolean {
+    return checkpoint.state.matchId === confirmed.state.matchId
+        ? checkpoint.epoch > confirmed.epoch && checkpoint.state.phase === 'lobby'
+        : isLaterCheckpoint(checkpoint, confirmed);
 }
 
 /**
