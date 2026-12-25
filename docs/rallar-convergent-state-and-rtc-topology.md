@@ -617,7 +617,9 @@ no startup phase. Before a room names a peer the admission answers an inbound
 offer with `retry` (`deny` at a full cap with no early peer and no edge retained
 from a replaced layout to close) and an
 outbound dial with `deny`, both under the reason `stage-layout-mismatch`, and a
-layout adoption releases the held offers it now admits. Automatic reconciliation, direct lane requests, and incoming offers
+layout adoption releases the held offers it now admits. Only the side that
+answers holds them: the side that sends the offers drops a refused signal and
+makes its own offer when it connects (D1334). Automatic reconciliation, direct lane requests, and incoming offers
 use the same cached group permission. Signaling
 is decoded before retry-budget consumption or native allocation. Reusable live
 peers can process subsequent signaling even when new-peer admission is denied.

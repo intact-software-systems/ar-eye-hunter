@@ -57,6 +57,7 @@ import { useRelicPlayback } from '../../../apps/relic-hunters-v1/src/game/use-re
 import type { RelicPreferences } from '../../../apps/relic-hunters-v1/src/game/use-relic-preferences.ts';
 import { useRelicTurn } from '../../../apps/relic-hunters-v1/src/game/use-relic-turn.ts';
 import { ViewPushBrowser } from '../shared-web/api/view-push-browser.ts';
+import { createRefusedSignIn } from '../shared-web/auth/create-refused-sign-in.ts';
 import { createActiveGroupPresenceSessionFixture, createGroupSnapshotFixture } from '../shared-web/authoritative-group-fixtures.ts';
 import { requireRelicCommandApplied } from './require-relic-command-applied.ts';
 
@@ -346,6 +347,21 @@ describe('useRelicHunters auth lifecycle', () => {
             destination: { roomRef: destination, participation: 'preserve', joinCode: null }
         });
         expect(window.sessionStorage.getItem('rallar.room-entry:["rallar-server","default"]')).not.toContain('private-code');
+    });
+
+    it.each(
+        [
+            { mode: 'login', status: 401, told: 'Wrong username or password.' },
+            { mode: 'register', status: 409, told: 'This username is taken. Log in if it is yours, or choose another one.' }
+        ] as const
+    )('tells a refused $mode in words the player can use, and as no fault of the connection', async ({ mode, status, told }) => {
+        mockRallar.auth.restore.mockReturnValue(undefined);
+        mockRallar.session.mockReturnValue(undefined);
+        await renderHook();
+        const refusal = createRefusedSignIn({ request: mode, status, message: 'Refused', retryAfterMs: null });
+        mockRallar.auth[mode === 'login' ? 'login' : 'registerAndLogin'].mockRejectedValueOnce(refusal);
+        await act(async () => current?.[mode]('relic', 'wrong'));
+        expect(current).toMatchObject({ error: told, connectionState: 'signed-out' });
     });
 
     it.each(['connected', 'bootstrap'] as const)('previews a scheduled destination while preserving the current expedition (%s)', async (phase) => {

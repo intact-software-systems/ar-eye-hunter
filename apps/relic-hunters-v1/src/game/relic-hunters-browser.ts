@@ -6,6 +6,7 @@ import {
 } from '@relic-hunters/mod.ts';
 import { relicPlayerId } from '@relic-hunters/src/relic-tournament-participation.ts';
 import { subscribeViewRecovery } from '@shared-web/browser/api/subscribe-view-recovery.ts';
+import { toSignInFailure } from '@shared-web/browser/auth/to-sign-in-failure.ts';
 import { BrowserActivity } from '@shared-web/browser/browser-activity.ts';
 import { startRejoinAfterSuspension } from '@shared-web/browser/connection/server-clock/rejoin-after-suspension.ts';
 import {
@@ -65,9 +66,10 @@ export function browserRelicRuntimeDeps(): RelicHuntersRuntime.Dependencies {
         timers: createDefaultTimers(),
         serverClock: rallar,
         restoreSession: () => rallar.auth.restore(),
-        login: (username, password) => rallar.auth.login({ username, password }),
+        login: (username, password) => rallar.auth.login({ username, password }).catch(rejectSignIn),
         register: (username, password, displayName) =>
-            rallar.auth.registerAndLogin({ username, password, displayName: displayName || username }),
+            rallar.auth.registerAndLogin({ username, password, displayName: displayName || username })
+                .catch(rejectSignIn),
         logout: () => rallar.auth.logout(),
         activity: new BrowserActivity(),
         isSocketOpen: () => rallar.ws.status().isOpen,
@@ -246,4 +248,8 @@ function createRelicRoomCapabilities(
             maxAttempts: 1
         })
     };
+}
+
+function rejectSignIn(error: Error): never {
+    throw toSignInFailure(error);
 }

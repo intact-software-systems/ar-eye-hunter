@@ -705,7 +705,8 @@ window.
 
 1. Done: the fix of the re-plan loss (11.7) is on `main` (#1249), which the go-ahead waited for. It ends the losses
    the clocks cause. What remains is in 11.8: overtaken frames, which the judge lists apart (D1181), and two
-   platform gaps when layout changes come close together (11.9), ruled a stated limit for 1.0 (D1230).
+   platform gaps when layout changes come close together (11.9), first ruled a stated limit for 1.0 (D1230). The
+   second is repaired since (D1352), the first is not.
 2. Done: the judge step (11.10), and the log setting with which a subscriber's page can prove a skip
    (`subscriberAlmDiagnostics: 'admissions'`), which manifests 26 to 31 state. It does not slow deliveries. Ran on one
    4-vCPU machine with all 15 pages and no other work on it, manifest 26 in full, three runs each way in turn, every
@@ -894,7 +895,8 @@ verified: a hosted room. Among the runs with changes 9 s apart, one loss of this
 
 Both gaps were known as text: the first was accepted as a stated limit on 2026-12-02 (D907, R11), and D648 keeps the
 history "only for the identity the newest record names". Ruled 2026-12-23 (D1230): a
-stated limit for 1.0, with the finished fix kept. The table above counts skips as lost and leaves out frames that reached nobody. Recounted by the judge
+stated limit for 1.0, with the finished fix kept. Ruled again 2026-12-25 (D1352): a repair of gap 2 is built in; what this section says of gap 2, of D648 and of D96
+is how it was before. Gap 1 stays. The table above counts skips as lost and leaves out frames that reached nobody. Recounted by the judge
 of 11.10, which lists proven skips apart, with #1249: neither fix lost 27 of 4,984 deliveries in 4 runs, the second gap's trial fix alone 56 of 10,066 in 8, both
 trial fixes 17 of 10,010 in 8. Of these, 42 and 14 were frames sent while the publisher's page held no layout: over
 `rtc` alone an unreceipted send is not held then (D96), and its handle ends `failed`, `unroutable`/`no-route` (ran on

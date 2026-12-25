@@ -1109,7 +1109,9 @@ export class RelicHuntersRuntime {
     }
 
     private operationFailed(error: Error): void {
-        this.phase('error', { lastError: error.message }, { error: error.message });
+        // Without a session there is no connection that could be at fault.
+        const phase = this.connection.session ? 'error' : 'signed-out';
+        this.phase(phase, { lastError: error.message }, { error: error.message });
     }
 
     private sendRematchCommand(input: RelicRematchDraft): Promise<RelicCommandResult> {
