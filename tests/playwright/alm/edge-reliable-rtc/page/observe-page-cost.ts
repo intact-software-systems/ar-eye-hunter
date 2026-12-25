@@ -15,8 +15,7 @@ export interface ObservedPageCost {
 export function observePageCost(): ObservedPageCost {
     const cost: ObservedPageCost = { sentFrames: {}, lossShare: 0, lostFrames: 0, signatures: 0, verifications: 0 };
     const send = RTCDataChannel.prototype.send;
-    RTCDataChannel.prototype.send = function (this: RTCDataChannel, data: never) {
-        const text = data as unknown;
+    RTCDataChannel.prototype.send = function (this: RTCDataChannel, text: string | ArrayBuffer) {
         const typeId = typeof text === 'string' ? TYPE_ID.exec(text)?.[1] ?? 'other' : 'binary';
         const count = cost.sentFrames[typeId] ??= { frames: 0, bytes: 0 };
         count.frames += 1;
@@ -25,7 +24,7 @@ export function observePageCost(): ObservedPageCost {
             cost.lostFrames += 1;
             return;
         }
-        send.call(this, data);
+        Reflect.apply(send, this, [text]);
     } as RTCDataChannel['send'];
     const { sign, verify } = SubtleCrypto.prototype;
     SubtleCrypto.prototype.sign = function (this: SubtleCrypto, ...input: Parameters<SubtleCrypto['sign']>) {

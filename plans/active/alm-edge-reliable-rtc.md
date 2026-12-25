@@ -4,9 +4,9 @@ A room message over RTC should be repaired and accounted for by the page that se
 that receive it. Relays in between should only forward, and at most lend a cached copy. Today a relay also keeps receipt state for
 each message, and several stated limits exist because that state goes stale when players move.
 
-This is a design with a trial in front of it. Nothing here is built or measured. The first slice
-finds out whether the two ends can do the job alone, and whether a cache at the relays is worth
-having on top.
+This is a design with a trial in front of it. No product code is changed. The trial is built and its
+[pilot](#pilot-results) has run: the two ends did the job alone, the cache added little, and rooms laid out as a mesh
+need an answer first. The counted runs wait for the pass marks.
 
 **Scope.** RTC room sends with a `receiver` receipt, `volatile` durability. It is a track after ALM
 1.0 and changes none of the exit criteria in [the readiness plan](alm-v1-production-readiness.md).
@@ -186,6 +186,99 @@ profiles a real page before anything in the carrier path is changed.
 - **[Per-recipient fallback](alm-per-recipient-fallback.md).** A sender that knows who is missing can
   hand only those recipients to WS. Slice 2 designs this together with that plan's narrowing.
 
+## Pilot results
+
+Run on 2026-12-25 on one 4-core Linux container: real browser pages and WebRTC, the real API in memory, nothing
+injected, a closed tab or a join about every 6.5 s. Three rounds of 90 s for each arm and setting, 36 runs, none void.
+The scripts are in `tests/playwright/alm/edge-reliable-rtc/`. These runs are a pilot and will not be counted.
+
+### Missed pairs
+
+| Setting                              | Pairs an arm | A missed | Of those never sent | Of those sent and lost | B missed | C missed |
+| ------------------------------------ | -----------: | -------: | ------------------: | ---------------------: | -------: | -------: |
+| 7 pages, 1 message a second each     |        7,500 |      145 |                  95 |            50 (0.67 %) |        0 |        0 |
+| 7 pages, one every 0.4 s             |       18,800 |      341 |                 235 |           106 (0.57 %) |        0 |        0 |
+| 15 pages, one every 2.5 s            |       19,000 |      214 |                 104 |           110 (0.58 %) |        0 |        0 |
+| 30 pages kept a tree, one every 15 s |       14,400 |       56 |                   0 |            56 (0.39 %) |        0 |        0 |
+
+- **Never sent** means that the carrier refused the message with `no-route` within milliseconds, the sender was told
+  `failed`, and nothing tried again. No relay had it. B wins these only because its ledger resends, which a retry in
+  today's path might also do. That retry was not tried. The fair figure for the relay's share is **sent and lost**.
+- No arm stated a message acknowledged that a counted recipient had missed.
+- With 10 % of the frames dropped on purpose at 7 pages, one run each: A missed 27 of 1,008 pairs, B 4 and C none, the
+  cache then also forgetting half its frames.
+
+### Load and repair
+
+Means of the three runs. "Busiest" is the one page with the highest figure.
+
+| Setting        | Arm | ACK frames a message | Data frames a message | Busiest upload | Busiest page's CPU | Signatures made, checked a message | Resends | Late arrivals: median |
+| -------------- | --- | -------------------: | --------------------: | -------------: | -----------------: | ---------------------------------: | ------: | --------------------: |
+| 7 pages, 1 s   | A   |                 13.8 |                   5.4 |        72 kB/s |               21 % |                          8.8, 11.9 |         |                2.05 s |
+|                | B   |                  7.5 |                   5.5 |        73 kB/s |               15 % |                          3.3, 13.0 |     249 |                2.02 s |
+|                | C   |                  7.1 |                   5.3 |        79 kB/s |               15 % |                          3.2, 12.4 |     180 |                2.01 s |
+| 7 pages, 0.4 s | A   |                 13.2 |                   5.4 |       191 kB/s |               44 % |                          8.5, 11.8 |         |                2.05 s |
+|                | B   |                  5.4 |                   5.5 |       200 kB/s |               27 % |                          2.1, 10.8 |     636 |                2.02 s |
+|                | C   |                  5.5 |                   5.3 |       138 kB/s |               26 % |                          2.1, 10.8 |     420 |                2.01 s |
+| 15 pages       | A   |                 44.6 |                  13.4 |       134 kB/s |               50 % |                         19.5, 27.9 |         |                2.08 s |
+|                | B   |                 27.2 |                  13.6 |       140 kB/s |               35 % |                          6.7, 40.8 |     239 |                2.04 s |
+|                | C   |                 27.2 |                  13.3 |       146 kB/s |               36 % |                          6.3, 40.5 |     162 |                2.03 s |
+| 30 pages, tree | A   |                123.4 |                  28.6 |        79 kB/s |               62 % |                         40.1, 57.9 |         |                0.77 s |
+|                | B   |                 94.6 |                  31.4 |        87 kB/s |               47 % |                        19.3, 122.1 |     189 |                0.72 s |
+|                | C   |                 92.8 |                  28.6 |        86 kB/s |               45 % |                        19.4, 121.3 |     107 |                0.69 s |
+
+- Resends are the sum of the three runs; A's are not counted by the trial.
+- At 30 pages the machine was 67 to 83 % busy, and many arrivals were late from load alone. Read those times with care.
+  One machine does not hold 30 pages at one message a second each.
+- **The cache pays little.** It saved 28 to 43 % of the resends, but at 7 and 15 pages the median repair stayed
+  at 2 s, the sender's first resend. 43 to 72 % of its requests found nothing to lend.
+- **The trial's cache does not carry the sender's proof.** A lent frame is wrapped in the lender's own message, which
+  the design does not allow. The traffic is as designed, the security is not.
+
+### CPU profiles
+
+One separate run of each arm without churn; CPU time for each message of the room.
+
+| Pages, page       |      A |      B |      C |
+| ----------------- | -----: | -----: | -----: |
+| 7, busiest relay  |  36 ms |  20 ms |  18 ms |
+| 7, a leaf         |  18 ms |  12 ms |  11 ms |
+| 15, busiest relay | 117 ms | 100 ms |  78 ms |
+| 30, busiest relay | 250 ms | 299 ms | 285 ms |
+
+The 30-page profile does not agree with the pilot's own CPU figures, where B was lower, so nothing is concluded there.
+Queue box code and what it calls is 14 to 22 % in every arm. Decoding, validation and the outbound admission are the
+larger part. That confirms that a faster queue is not the first thing to build.
+
+### Two problems found
+
+**A mesh floods.** From 16 sessions the server plans a mesh by default. A relay keeps each neighbour that has any route
+to a recipient (`resolve-al-owned-child-peer-ids.ts`), and in a mesh that is nearly all of them, so a confirmation
+for one sender crosses the whole room. One message in an idle room of 30:
+
+| Layout            | A: data, ACK frames |           B: data, ACK frames |
+| ----------------- | ------------------: | ----------------------------: |
+| Tree              |             29, 105 |                       29, 129 |
+| Mesh, the default |             75, 254 | 213, 2,340 (with two resends) |
+
+With a message from each page every 10 s, the 30-page mesh under B used the whole machine and missed 80 of 3,053 pairs.
+The pilot's 30 pages were therefore kept a tree. The ways out:
+
+1. Send a narrow audience along one shortest path. A relay change, small in idea. It gives up the mesh's spare paths for
+   those frames, and the resend covers a loss.
+2. Send a confirmation back along the path its message came by. It needs relay state or a path in the frame, and the
+   path may be gone.
+3. Keep reliable rooms a tree. No new code, but a lost relay then costs its subtree more often.
+
+**The shared engine can hold the ledger back.** A pass of `InboxOutboxEngine` ends only when every task has answered
+whether it has work, and a deadline that falls due meanwhile waits for the next pass. In the 30-page rooms the ALM
+inbound tasks' answers waited 1 to 2 s for IndexedDB reads, and the ledger ran late with them. In 6 further runs the
+longest delay was 0.8 to 8.5 s; the 8.5 s case itself was not traced. At 7 and 15 pages messages ended within
+0.2 s of their time. The cost is a wrong bad report: in one pilot run 13 messages read `failed` though every
+recipient had them. Thirty pages sharing one browser's storage make this worse than one page on a player's machine
+would, by an amount not measured. The ledger should stay on the shared engine, and the engine should start a due
+in-memory task while another task's answer is outstanding. Slice 2 designs that.
+
 ## First two slices
 
 ### 1. Trial: do the two ends suffice, and does the cache pay?
@@ -216,7 +309,8 @@ B is built and correct before C is started, so the cache cannot hide a fault in 
   Telling 0.17 % from 0.05 % needs about 9,400 independent pairs an arm (one-sided 5 %, power 80 %),
   and pairs of one message are not independent. #1267's 5,900 were too few.
 - **Rates.** A page's own RTC sends are limited to 20 a second. In the trial, resends and ACKs count
-  against it as ordinary sends. Record every refusal; a run with one is void for the comparison.
+  against it as ordinary sends. Record every refusal. A run with a rate or congestion refusal is void for the comparison. A `no-route`
+  refusal is not: a send that names someone who just left gets one.
 - **Placement.** Whether one machine holds 30 real pages without distorting the result is not
   established. Check it first. A hosted run needs its own authorization.
 
@@ -235,7 +329,15 @@ after the final result would prove little, so the trial has two stages:
 
 One thing is not open: B has to be correct without the cache.
 
-The tables below are a starting point for that discussion. For B against A:
+After the pilot, these changes to the marks are proposed for the discussion:
+
+- **Count never-sent pairs apart**, and judge B by the pairs that were sent and lost.
+- **Add a mark for wrong bad reports**: messages told `failed` though every recipient had them are no more than A's.
+- **Tighten the load mark** from 1.5 times A's to 1.25. The pilot's busiest upload was at most 1.11 times A's.
+- **Leave C out of the counted runs.** It would fail its own mark of a 30 % faster median repair at 15 pages.
+- **Settle the mesh first**, or the counted runs at 30 say nothing about the default layout.
+
+The tables below are the marks as first written. For B against A:
 
 | Question                             | B passes when                                                               |
 | ------------------------------------ | --------------------------------------------------------------------------- |

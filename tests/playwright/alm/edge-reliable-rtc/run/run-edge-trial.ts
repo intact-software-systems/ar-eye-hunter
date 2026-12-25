@@ -316,7 +316,7 @@ async function evaluateTrialPage<TKey extends keyof EdgeTrialPage>(
     return await page.evaluate(async ({ key, name, args }) => {
         const trialPage = Reflect.get(globalThis, key);
         return await trialPage[name](...args);
-    }, { key: EDGE_TRIAL_GLOBAL, name: operation as string, args: input as unknown[] });
+    }, { key: EDGE_TRIAL_GLOBAL, name: operation as string, args: [...input] });
 }
 
 async function startProfile(cdp: CDPSession): Promise<void> {

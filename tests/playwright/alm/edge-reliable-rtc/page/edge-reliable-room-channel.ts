@@ -5,6 +5,7 @@ import type {
 } from '@shared-web/browser/messages/rallar-message-contracts.ts';
 import type { rallar } from '@shared-web/browser/rallar.ts';
 import { resolveALFrozenMulticastAudience } from '@shared/al-contracts/al-frozen-multicast-audience.ts';
+import { toError } from '@shared/resilience/to-error.ts';
 import type { InboxOutboxEngine } from '@shared/services/inbox-outbox-engine.ts';
 
 import {
@@ -70,7 +71,7 @@ export namespace EdgeReliableRoomChannel {
         readonly reportWorkDelay: (delayMs: number) => void;
         /** Each frame's handle, so the page can count what the carrier refused. */
         readonly observeFrame: (handle: RallarMessageHandle) => void;
-        readonly reportFailure: (error: unknown) => void;
+        readonly reportFailure: (error: Error) => void;
         /** Undefined for the two ends alone. */
         readonly cache: CacheInput | undefined;
     }
@@ -151,7 +152,7 @@ export class EdgeReliableRoomChannel<TPayload extends object> {
     private acceptData(frame: EdgeDataFrame<TPayload>, message: RallarMessage<EdgeDataFrame<TPayload>>): void {
         const { payload, ...position } = frame;
         const stamp = { senderId: message.senderId, ...position };
-        this.acceptFrame(stamp, payload, this.exchange?.readUpstreamPeerId(message));
+        this.acceptFrame(stamp, payload, this.exchange?.readUpstreamPeerId(message.raw));
         this.exchange?.keep({
             stamp,
             payload,
@@ -222,7 +223,10 @@ export class EdgeReliableRoomChannel<TPayload extends object> {
     }
 
     private sendFrame(sent: Promise<RallarMessageHandle>): void {
-        void sent.then(this.dependencies.observeFrame, this.dependencies.reportFailure);
+        void sent.then(
+            this.dependencies.observeFrame,
+            (error) => this.dependencies.reportFailure(toError(error))
+        );
     }
 
     private readEarliestDueAtMs(): number | undefined {

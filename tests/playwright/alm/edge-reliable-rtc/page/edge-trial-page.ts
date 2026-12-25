@@ -1,5 +1,6 @@
 import type { RallarMessageHandle } from '@shared-web/browser/messages/rallar-message-contracts.ts';
 import { rallar } from '@shared-web/browser/rallar.ts';
+import { toError } from '@shared/resilience/to-error.ts';
 
 import {
     EDGE_TRIAL_ACK_TIMEOUT_MS,
@@ -44,8 +45,8 @@ function deliver(payload: EdgeTrialPayload): void {
     receipts.push({ key: payload.key, atMs: Date.now() });
 }
 
-function reportFailure(error: unknown): void {
-    errors.push(error instanceof Error ? `${error.name}: ${error.message}` : String(error));
+function reportFailure(error: Error): void {
+    errors.push(`${error.name}: ${error.message}`);
 }
 
 /** Counts a frame the carrier did not send. A receipt that ran out is an end of the message, which its state tells. */
@@ -57,7 +58,7 @@ function observeFrame(handle: RallarMessageHandle): void {
             refusals[reason] = (refusals[reason] ?? 0) + 1;
         }
     };
-    void handle.wait({ timeoutMs: EDGE_TRIAL_TTL_MS }).then(count, reportFailure);
+    void handle.wait({ timeoutMs: EDGE_TRIAL_TTL_MS }).then(count, (error) => reportFailure(toError(error)));
 }
 
 function createTodaySend(roomId: string): SendTrialMessage {
@@ -77,7 +78,7 @@ function createTodaySend(roomId: string): SendTrialMessage {
                     record.state = lifecycle.state;
                     record.endedAtMs = Date.now();
                 });
-            }, reportFailure);
+            }, (error) => reportFailure(toError(error)));
     };
 }
 

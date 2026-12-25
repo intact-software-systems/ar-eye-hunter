@@ -1,9 +1,10 @@
 import type {
-    RallarMessage,
     RallarMessageHandle,
     RallarTypedMessageChannel
 } from '@shared-web/browser/messages/rallar-message-contracts.ts';
 import type { rallar } from '@shared-web/browser/rallar.ts';
+import type { ALMessage } from '@shared/al-contracts/al-contract.ts';
+import { toError } from '@shared/resilience/to-error.ts';
 
 import {
     EDGE_TRIAL_CACHE_REQUEST_TYPE_ID,
@@ -34,7 +35,7 @@ export namespace EdgeCacheExchange {
         readonly readStatements: () => readonly EdgeStreamStatement[];
         readonly acceptFrame: (frame: EdgeCachedFrame<TPayload>, fromPeerId: string) => 'first' | 'duplicate';
         readonly observeFrame: (handle: RallarMessageHandle) => void;
-        readonly reportFailure: (error: unknown) => void;
+        readonly reportFailure: (error: Error) => void;
         readonly counts: EdgeTrialCacheCounts;
         /** The share of frames the cache forgets at once, to show that no delivery depends on it. */
         readonly forgetShare: number;
@@ -86,8 +87,8 @@ export class EdgeCacheExchange<TPayload extends object> {
     }
 
     /** The neighbour that passed `message` on: the one direct neighbour among the peers it visited. */
-    readUpstreamPeerId(message: RallarMessage<unknown>): string | undefined {
-        const visited = message.raw.diagnostics?.visitedPeerIds ?? [];
+    readUpstreamPeerId(message: ALMessage): string | undefined {
+        const visited = message.diagnostics?.visitedPeerIds ?? [];
         return this.dependencies.readNeighbourIds().find((peerId) => visited.includes(peerId));
     }
 
@@ -125,6 +126,6 @@ export class EdgeCacheExchange<TPayload extends object> {
             reliability: 'best-effort',
             ttlMs: EXCHANGE_TTL_MS
         })
-            .then(this.dependencies.observeFrame, this.dependencies.reportFailure);
+            .then(this.dependencies.observeFrame, (error) => this.dependencies.reportFailure(toError(error)));
     }
 }
