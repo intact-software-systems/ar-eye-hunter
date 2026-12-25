@@ -10778,7 +10778,7 @@ Record, the question as it was put and the answer, word for word:
     and for actions, and also by `RallarRoomEvent.enterCourt` and `returnToLobby`, which reject to their caller, and
     by the tournament catalogue, which has a session handling of its own. A view's own read or action that is refused
     does not end the session; the room and connection operations behind `enterCourt` and `returnToLobby` do, as before.
-    A 403 and every other failure keep their text.
+    A 403 and every other failure keep their text. The operator's room panel in the black-box console reads the same.
   - A guest's 401 keeps the API's answer until the auth change tells the end of the seat (D1312). It does not say that
     the seat has ended: the routes for accounts, such as parties, friends, matchmaking, tournaments and room lobbies,
     look for the token among the accounts' sessions only and so answer every guest with 401, and the management of a
@@ -10835,6 +10835,7 @@ Record, the question as it was put and the answer, word for word:
   `packages/tests/ar-eye-hunter-v1/arena-guest-seat-ended-results.test.ts`,
   `packages/tests/ar-eye-hunter-v1/arena-disconnection.test.ts`,
   `packages/tests/grumpy-town/online-lobby-session-end.test.ts`,
+  `tests/playwright/rallar-black-box/full-stack-room-operations.spec.ts`,
   `packages/tests/grumpy-town/online-session-end.test.ts`.
 - Database writes outside AppInbox: none.
 - Source: the orchestrating session's task of 2026-12-24.
