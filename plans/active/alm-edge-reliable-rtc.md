@@ -5,7 +5,7 @@ that receive it. Relays in between should only forward, and at most lend a cache
 each message, and several stated limits exist because that state goes stale when players move.
 
 This is a design with a trial in front of it. The trial is built and its [pilot](#pilot-results) has run: the two ends
-did the job alone and the cache added little. The pass marks are set, and an unreceipted send to a small part of a mesh
+did the job alone and the cache added little on one machine without network delay or loss. The pass marks are set, and an unreceipted send to a small part of a mesh
 room now takes one path to each recipient, the one product change so far. The [counted runs](#counted-results) are done: the two ends
 lost no sent pair, and pass the marks, one of them as the maintainer ruled it. Against Rallar's default carrier, which
 lost nothing either, the [follow-up runs](#follow-up-runs) show a shorter tail and less traffic. The maintainer's go or stop is next.
@@ -233,7 +233,14 @@ Means of the three runs. "Busiest" is the one page with the highest figure.
 - Resends are the sum of the three runs; A's are not counted by the trial.
 - At 30 pages the machine was 67 to 83 % busy, and many arrivals were late from load alone. Read those times with care.
   One machine does not hold 30 pages at one message a second each.
-- **The cache pays little.** It saved 28 to 43 % of the resends, but at 7 and 15 pages the median repair stayed
+- **Whether the cache pays on a real network is open.** The pilot had no network delay and, but for one round, no added loss,
+  which is the case where a cache next door helps least. It was also judged by the median alone. One round lost 10 % of the
+  frames: B missed 4 of 1,008 pairs, C none, with the same median. That is too little to decide. Three rounds at 30 pages on a stalling machine
+  favour it: 928 late pairs against 1,558, 95th percentile 1.16 s against 2.03 s. With delay the sender's timer has to grow with the whole
+  path and a request to a neighbour with one hop only, so the gain should grow with room and latency. Against that, a room's
+  RTC channel resends lost packets itself on each hop, so packet loss arrives as delay, and the cache helps only with frames that were
+  refused or lost with a link. None of this is measured. The cache stays in the plan until B and C are compared on a delayed, lossy network.
+- **In the pilot the cache paid little.** It saved 28 to 43 % of the resends, but at 7 and 15 pages the median repair stayed
   at 2 s, the sender's first resend. 43 to 72 % of its requests found nothing to lend.
 - **The trial's cache does not carry the sender's proof.** A lent frame is wrapped in the lender's own message, which
   the design does not allow. The traffic is as designed, the security is not.
