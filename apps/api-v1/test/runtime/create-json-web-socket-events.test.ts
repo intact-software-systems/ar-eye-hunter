@@ -65,3 +65,42 @@ test('a frame arriving after the server closed its socket gets no clock reply an
 
     assert.deepEqual({ sent, dispatched }, { sent: [], dispatched: ['{"before":"close"}'] });
 });
+
+const LARGEST_MESSAGE = 'a'.repeat(128 * 1_024);
+const OVERSIZED_MESSAGE = LARGEST_MESSAGE + 'a';
+
+/** The codes the server closes one connection with when each message arrives at its own instant. */
+async function readCloseCodes(
+    messages: readonly { readonly data: string; readonly atEpochMs: number; }[]
+): Promise<readonly (number | undefined)[]> {
+    const closeCodes: (number | undefined)[] = [];
+    let nowEpochMs = 0;
+    const socket: ConnectionContext.Socket = {
+        readyState: 1,
+        send: (text) => text.length,
+        close: (code) => closeCodes.push(code)
+    };
+    const ws = { raw: socket } as WSContext<ConnectionContext.Socket>;
+    const events = createJsonWebSocketEvents(
+        new JsonWebSocketServer(),
+        { id: 'session-1', generationId: 'generation-1', generationStartedAtEpochMs: 1, generationVersion: 1 },
+        { serverPeerId: 'node-a', nowEpochMs: () => nowEpochMs, build: null }
+    );
+    events.onOpen?.(new Event('open'), ws);
+    for (const { data, atEpochMs } of messages) {
+        nowEpochMs = atEpochMs;
+        await events.onMessage?.(new MessageEvent('message', { data }), ws);
+    }
+    return closeCodes;
+}
+
+test.each([
+    { name: 'the tenth within 10 s closes', data: OVERSIZED_MESSAGE, count: 10, everyMs: 1_111, codes: [1009] },
+    { name: 'nine at once do not', data: OVERSIZED_MESSAGE, count: 9, everyMs: 0, codes: [] },
+    { name: 'a steady nine in 10 s do not', data: OVERSIZED_MESSAGE, count: 40, everyMs: 1_112, codes: [] },
+    { name: 'messages of exactly 128 KiB do not', data: LARGEST_MESSAGE, count: 40, everyMs: 0, codes: [] }
+])('messages over 128 KiB on one connection: $name', async ({ data, count, everyMs, codes }) => {
+    const messages = Array.from({ length: count }, (_, index) => ({ data, atEpochMs: index * everyMs }));
+
+    assert.deepEqual(await readCloseCodes(messages), codes);
+});

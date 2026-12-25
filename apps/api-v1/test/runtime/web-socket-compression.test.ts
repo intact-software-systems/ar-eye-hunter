@@ -313,6 +313,23 @@ test.each(['dedicated', 'shared', 'off'])('with %s a client that sends over 1 Mi
     }
 });
 
+test('a client that keeps sending small frames that unpack past 128 KiB is closed after ten', async () => {
+    const server = serveSocketServer({});
+    const client = await connectRawClient(server.port, 'permessage-deflate');
+    try {
+        await server.connected;
+        const frame = toCompressedClientFrame(toMessageText(MAX_MESSAGE_BYTES));
+        client.write(Buffer.concat(Array<Buffer>(200).fill(frame)));
+        await client.closed;
+
+        assert.equal(server.received.length, 9);
+    }
+    finally {
+        client.close();
+        await server.stop();
+    }
+});
+
 test('an unknown compression mode is a configuration error', () => {
     assert.throws(
         () => decodeWithEnvironment({ RALLAR_WS_COMPRESSION: 'gzip' }),

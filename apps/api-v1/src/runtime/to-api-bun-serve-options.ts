@@ -3,7 +3,7 @@ import type { ApiV1Configuration, ApiV1WebSocketCompression } from '../configura
 
 /**
  * Counted after decompression, so it bounds what a small compressed frame can make the server unpack. Bun closes the
- * connection past it; the socket server drops a frame over 128 KiB, far below it, without closing.
+ * connection past it; the socket server drops a frame over 128 KiB, far below it, and only a run of those closes.
  */
 const MAX_SOCKET_MESSAGE_BYTES = 1_048_576;
 

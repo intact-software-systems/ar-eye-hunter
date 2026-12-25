@@ -651,6 +651,12 @@ between the connection gate and the sender gate:
    callback names no `onRejected`. This is the drop the ruling keeps. A guest
    socket applies the same limit earlier, in its own gate.
 
+   API-v1 also counts these frames per connection, before either gate. The tenth
+   within 10 seconds closes the connection with code 1009 and writes one warning
+   with the connection id (ruled 2026-12-25, "Build with all three"). Each may have
+   made the server unpack up to 1 MiB, and Bun unpacks no further frame of a closed
+   connection. The client may reconnect at once.
+
    The connection gate then judges every frame that passed limits 1 and 2,
    including one the decoder refuses, and holds each it admits.
 3. **The AL decoder, 64 KiB of payload and 128 KiB of envelope.** The callback
