@@ -3,8 +3,15 @@ import type { EdgeCacheMissReason } from './ledger/edge-relay-cache.ts';
 /**
  * `today` sends with the `receiver` receipt over RTC alone, `today-fallback` over Rallar's default carrier, RTC with the
  * WebSocket as its fallback; `ends-only` is the ledger of the two ends; `ends-and-cache` adds the relay cache.
+ * `early-fallback` is `today-fallback` handing over after one resend, `deadline-fallback` at the first missed deadline.
  */
-export type EdgeTrialArm = 'today' | 'today-fallback' | 'ends-only' | 'ends-and-cache';
+export type EdgeTrialArm =
+    | 'today'
+    | 'today-fallback'
+    | 'early-fallback'
+    | 'deadline-fallback'
+    | 'ends-only'
+    | 'ends-and-cache';
 
 export const EDGE_TRIAL_DATA_TYPE_ID = 'edge.trial.data.v1';
 export const EDGE_TRIAL_CONFIRMATION_TYPE_ID = 'edge.trial.confirmation.v1';
@@ -49,6 +56,14 @@ export interface EdgeTrialSendRecord {
     endedAtMs: number | undefined;
     /** Who had not confirmed when the ledger ended the message; empty for today's receipt. */
     missing: readonly string[];
+    /** When and why today's carrier handed the message to the server; undefined when it did not. */
+    handedOver: EdgeTrialHandOver | undefined;
+}
+
+export interface EdgeTrialHandOver {
+    readonly atMs: number;
+    /** `receipt-exhausted` or another end of an RTC leg, or why RTC did not take the message at all, as `no-route`. */
+    readonly reason: string;
 }
 
 /**

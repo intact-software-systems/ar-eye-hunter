@@ -99,6 +99,8 @@ function createSend(input: EdgeTrialPageInput): SendTrialMessage {
         case 'today':
             return createTodaySend(input.roomId, 'rtc');
         case 'today-fallback':
+        case 'early-fallback':
+        case 'deadline-fallback':
             return createTodaySend(input.roomId, 'rtc-with-ws-fallback');
         default:
             return createEdgeSend(input);
@@ -189,7 +191,8 @@ function sendOne(filler: string): void {
         audience: readOtherSessionIds(),
         state: 'open',
         endedAtMs: undefined,
-        missing: []
+        missing: [],
+        handedOver: undefined
     };
     sends.push(record);
     if (record.audience.length > 0) {

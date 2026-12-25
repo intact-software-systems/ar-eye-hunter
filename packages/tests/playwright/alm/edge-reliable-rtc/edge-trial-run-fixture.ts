@@ -53,6 +53,7 @@ export function createTrialSend(observed: Partial<EdgeTrialSendRecord> = {}): Ed
         state: 'acknowledged',
         endedAtMs: TRIAL_SENT_AT_MS + 100,
         missing: [],
+        handedOver: undefined,
         ...observed
     };
 }

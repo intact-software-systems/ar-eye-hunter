@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { createInitialALDeliveryLifecycle, type ALDeliverySettlement } from '@shared/alm/delivery/al-delivery-lifecycle.ts';
 import { computeALDeliveryLifecycle } from '@shared/alm/delivery/compute-al-delivery-lifecycle.ts';
 
-import { toSendEnd } from '../../../../../tests/playwright/alm/edge-reliable-rtc/page/to-send-end.ts';
+import { toHandOver, toSendEnd } from '../../../../../tests/playwright/alm/edge-reliable-rtc/page/to-send-end.ts';
 import { createTrialSend } from './edge-trial-run-fixture.ts';
 
 const SETTLED = { msgId: 'm', carrier: 'rtc', traceId: 'trace' } as const;
@@ -62,14 +62,7 @@ describe('the end of a message under today\'s receipt', () => {
 
 /** What the page records after each settlement of a message that asked for a `receiver` receipt. */
 function readEnds(settlements: readonly ALDeliverySettlement[]) {
-    let lifecycle = createInitialALDeliveryLifecycle({
-        msgId: 'm',
-        typeId: 'edge.trial.data.v1',
-        ackMode: 'receiver',
-        receiptAlgo: 'receiver',
-        expiresAtMs: 30_000,
-        submittedAtMs: 0
-    });
+    let lifecycle = createLifecycle();
     let record = createTrialSend({ state: 'open', endedAtMs: undefined });
     return settlements.map((settlement) => {
         lifecycle = computeALDeliveryLifecycle(lifecycle, settlement);
@@ -78,3 +71,33 @@ function readEnds(settlements: readonly ALDeliverySettlement[]) {
         return end;
     });
 }
+
+function createLifecycle() {
+    return createInitialALDeliveryLifecycle({
+        msgId: 'm',
+        typeId: 'edge.trial.data.v1',
+        ackMode: 'receiver',
+        receiptAlgo: 'receiver',
+        expiresAtMs: 30_000,
+        submittedAtMs: 0
+    });
+}
+
+describe('the hand-over of a message to the server', () => {
+    it('is the end of an admitted RTC leg', () => {
+        const fallback: ALDeliverySettlement = {
+            ...SETTLED,
+            kind: 'carrier-fallback',
+            atMs: 4_000,
+            to: 'ws',
+            reason: 'receipt-exhausted',
+            detail: 'The receipt ran out.'
+        };
+
+        expect(toHandOver(computeALDeliveryLifecycle(createLifecycle(), fallback))).toEqual({ atMs: 4_000, reason: 'receipt-exhausted' });
+    });
+
+    it('is none for a message RTC still carries', () => {
+        expect(toHandOver(createLifecycle())).toBeUndefined();
+    });
+});

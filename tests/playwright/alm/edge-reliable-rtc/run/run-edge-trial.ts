@@ -18,6 +18,7 @@ import {
 } from '../edge-trial-contract.ts';
 import { startEdgeTrialApiServer } from './edge-trial-api-server.ts';
 import { EdgeTrialNetwork, type EdgeTrialNetworkEvidence } from './edge-trial-network.ts';
+import { createFallbackLegResendsPlugin, resolveFallbackLegResends } from './fallback-leg-resends-plugin.ts';
 
 const REPOSITORY_ROOT = resolve(import.meta.dirname, '../../../../..');
 const PAGE_PORT = 5_199;
@@ -35,7 +36,7 @@ export interface EdgeTrialRunInput {
     readonly durationMs: number;
     /**
      * From the last send to the reading of the pages. A receipt gives up after about 8 s, but a message that
-     * `today-fallback` handed over stays open to its deadline, 30 s; one still open at the reading keeps its state of then.
+     * a fallback arm handed over stays open to its deadline, 30 s; one still open at the reading keeps its state of then.
      * A page that leaves during the run is read as it leaves.
      */
     readonly drainMs: number;
@@ -100,7 +101,8 @@ interface OpenParticipant {
     readonly contactedHosts: ReadonlySet<string>;
 }
 
-export async function bundleEdgeTrialPage(): Promise<string> {
+export async function bundleEdgeTrialPage(arm: EdgeTrialArm): Promise<string> {
+    const fallbackLegResends = resolveFallbackLegResends(arm);
     const result = await build({
         absWorkingDir: REPOSITORY_ROOT,
         entryPoints: ['tests/playwright/alm/edge-reliable-rtc/page/edge-trial-page.ts'],
@@ -110,6 +112,7 @@ export async function bundleEdgeTrialPage(): Promise<string> {
         platform: 'browser',
         target: 'es2022',
         write: false,
+        plugins: fallbackLegResends === undefined ? [] : [createFallbackLegResendsPlugin(fallbackLegResends)],
         logLevel: 'error'
     });
     return result.outputFiles[0]!.text;
