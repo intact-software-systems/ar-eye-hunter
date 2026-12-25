@@ -17,7 +17,7 @@ code or the plan) or **estimate**.
 | Judge: pass and fail                                          | proven locally | ran: passed five full runs, failed the run with the stopped replica                                                                                                           |
 | Stopping and starting one replica on systemd                  | proven locally | ran: section 3                                                                                                                                                                |
 | Memory of each API replica, store rows                        | proven hosted  | hosted: manifests 01 to 05a. The first count was cut off once in ten; its limit is now 15 s                                                                                   |
-| Deliveries survive a clean stop of a replica                  | open           | ran with #1289: 7 of 8 full runs lost none, one lost 2; with D1326 too: 7 of 8 lost none, one lost 5 through the limit of D1230; without either 4 of 4 lost 17 to 54 of 8,400 |
+| Deliveries survive a clean stop of a replica                  | open           | ran with #1289: 7 of 8 full runs lost none, one lost 2; with D1326 too: 7 of 8 lost none, one lost 5 before the repair of D1352; without either 4 of 4 lost 17 to 54 of 8,400 |
 | Fault 1 on `rtc` and on fallback                              | open           | ran: manifests 32 and 33, four times each, through the hosted run's own scripts and judge, and the same again with D1326: 33 passed all four, 32 three of four                |
 | `ws` at full length on three processes                        | open           | ran on one process only                                                                                                                                                       |
 | Fault 1 inside a hosted run                                   | open           | built (section 4); only a hosted run proves the parts named there                                                                                                             |
@@ -122,7 +122,7 @@ without #1289 has the same gap. D1326 lets such a frame wait for the layout.
 D1326 kept two frames in these eight runs: one was let in, the other is among the 5 lost. All 5 come from the limit of D1230. The
 layout changed twice within a second, and the page that fed two others got a newer layout than the one its room state had named, so
 it no longer took frames from its old neighbour nor passed them to its old child. The new link opened 10 ms too late. The four
-fault runs wait for D1326 and for what the maintainer decides about D1230; the other 12 do not.
+fault runs wait for D1326 and D1352, both on `main` since 2026-12-25, to be live, and for the repairs D1353 and D1354; the other 12 do not.
 
 On the final head with newer `main` (1fdaa96ab) manifest 33 passed and **manifest 32 failed**: 1 lost, 4 overtaken. Frame 439
 was sent 160 s after the stop, while the layout changed. The lost page's new relay had the frame 0.3 s before the link between
@@ -165,8 +165,10 @@ In this order:
 
 1. Done: fault 1's hosted parts are on `main` (#1360, f6421b480), and so is #1289 (dfc9c2184).
 2. D1326 live; it is on `main` since 2026-12-25 (#1362, af78fa93e). Its local fault runs are done (section 4).
-3. The maintainer's word on D1230: repair it, or keep it as a limit and accept that a fault run can fail through it. If it is
-   repaired, the local fault runs are repeated with the repair. Only the four runs that stop a replica wait for 2 and 3.
+3. D1352 live; it is on `main` since 2026-12-25 (#1381, 0999df569): the maintainer ruled the repair of D1230 in on 2026-12-25. Two other causes are repaired
+   separately: a relay without a layout (D1354), and a new connection that opens late (D1353), which cost 3 of 67,200 deliveries in
+   eight runs with D1352's first version. With all three on `main` the local fault runs are repeated once, before
+   the go-ahead. Only the four runs that stop a replica wait for 2 and 3.
 4. The maintainer's go-ahead for the runs.
 
 `GET /api/time` states the build that runs; read it before the first fault run. Each run's `api-host-figures.json` states it

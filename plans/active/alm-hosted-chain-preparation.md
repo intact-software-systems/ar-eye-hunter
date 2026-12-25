@@ -330,8 +330,8 @@ said two carriers and 14.
 | 1, 2   | Steady state                                                                       | `rtc`                  | 2    | Yes: 26         | Nothing more to build                                      |
 | 3, 4   | Steady state                                                                       | `ws`                   | 2    | Yes: 27         | Nothing more to build                                      |
 | 5, 6   | Steady state                                                                       | `rtc-with-ws-fallback` | 2    | Yes: 28         | Nothing more to build                                      |
-| 7, 8   | Fault 1: one API replica stopped for 30 s                                          | `rtc`                  | 2    | Yes: 32         | The repairs D1352 and D1353; the fault step is built (4.3) |
-| 9, 10  | Fault 1                                                                            | `rtc-with-ws-fallback` | 2    | Yes: 33         | The repairs D1352 and D1353                                |
+| 7, 8   | Fault 1: one API replica stopped for 30 s                                          | `rtc`                  | 2    | Yes: 32         | The repairs D1353 and D1354; the fault step is built (4.3) |
+| 9, 10  | Fault 1                                                                            | `rtc-with-ws-fallback` | 2    | Yes: 33         | The repairs D1353 and D1354                                |
 | 11, 12 | Fault 2: 10 % seeded loss                                                          | `rtc`                  | 2    | Yes: 29         | A hosted read of seeded loss                               |
 | 13, 14 | Fault 2                                                                            | `rtc-with-ws-fallback` | 2    | Yes: 31         | A hosted read of seeded loss                               |
 | 15, 16 | Fault 2 (a tenth of the frames lost, nothing repairs them)                         | `ws`                   | 2    | Yes: 30         | A hosted read of seeded loss                               |
@@ -587,7 +587,7 @@ Not ready, in the order the chain needs them:
 1. The rung's manifests in the catalogue, with their tests: built (11.2). Not run hosted.
 2. Manifest 25 (3.1). The principal step and the topic declaration are built; only a hosted run proves them.
 3. The clock offset (3.2). The local work is done (11.6); the hosted reading is not.
-4. The hosted fault step (4.3): built (#1360), not run hosted. The four runs with a stopped server wait for the repairs D1352 and D1353 (D1326 is on `main` since 2026-12-25); the other 12 do not.
+4. The hosted fault step (4.3): built (#1360), not run hosted. The four runs with a stopped server wait for the repairs D1353 and D1354, and for one repeat of the local fault runs with them (D1326 and D1352 are on `main` since 2026-12-25); the other 12 do not.
 5. The recorders: on `main` with #1342 (section 6), not yet run hosted. Those of the API replicas' memory and the store's row counts are
    built (11.5, item 4) and have run hosted, in manifests 01 to 05a (`alm-first-rung-readiness.md`).
 6. A hosted 15-agent delivery pass: none is on record; the rung's first steady-state run over `rtc` is that pass.
@@ -726,7 +726,8 @@ window.
 
 1. Done: the fix of the re-plan loss (11.7) is on `main` (#1249), which the go-ahead waited for. It ends the losses
    the clocks cause. What remains is in 11.8: overtaken frames, which the judge lists apart (D1181), and two
-   platform gaps when layout changes come close together (11.9), ruled a stated limit for 1.0 (D1230).
+   platform gaps when layout changes come close together (11.9), first ruled a stated limit for 1.0 (D1230). The
+   second is repaired since (D1352), the first is not.
 2. Done: the judge step (11.10), and the log setting with which a subscriber's page can prove a skip
    (`subscriberAlmDiagnostics: 'admissions'`), which manifests 26 to 31 state. It does not slow deliveries. Ran on one
    4-vCPU machine with all 15 pages and no other work on it, manifest 26 in full, three runs each way in turn, every
@@ -914,7 +915,8 @@ verified: a hosted room. Among the runs with changes 9 s apart, one loss of this
 
 Both gaps were known as text: the first was accepted as a stated limit on 2026-12-02 (D907, R11), and D648 keeps the
 history "only for the identity the newest record names". Ruled 2026-12-23 (D1230): a
-stated limit for 1.0, with the finished fix kept. The table above counts skips as lost and leaves out frames that reached nobody. Recounted by the judge
+stated limit for 1.0, with the finished fix kept. Ruled again 2026-12-25 (D1352): a repair of gap 2 is built in; what this section says of gap 2, of D648 and of D96
+is how it was before. Gap 1 stays. The table above counts skips as lost and leaves out frames that reached nobody. Recounted by the judge
 of 11.10, which lists proven skips apart, with #1249: neither fix lost 27 of 4,984 deliveries in 4 runs, the second gap's trial fix alone 56 of 10,066 in 8, both
 trial fixes 17 of 10,010 in 8. Of these, 42 and 14 were frames sent while the publisher's page held no layout: over
 `rtc` alone an unreceipted send is not held then (D96), and its handle ends `failed`, `unroutable`/`no-route` (ran on

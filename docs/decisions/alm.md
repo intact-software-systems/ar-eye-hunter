@@ -151,7 +151,7 @@ sentence, or the question); its status.
 - [D93](alm/d1-d476.md#d93): S3c-ii, delivering D75. Status: In force.
 - [D94](alm/d1-d476.md#d94): S3c-ii: the conformance lane names a peer by role (`toPeer`: `server` or `receiver`) and lowers the volatile … Status: In force.
 - [D95](alm/d1-d476.md#d95): #566: a commit asks the inbound rotation for one head read (`ALInboundRotationPage.requestHeadRead`) in place … Status: In force.
-- [D96](alm/d1-d476.md#d96): #566: an RTC room-authority gap (no snapshot, room not `flowing`, no exact accepted overlay) picks the … Status: In force.
+- [D96](alm/d1-d476.md#d96): #566: an RTC room-authority gap (no snapshot, room not `flowing`, no exact accepted overlay) picks the … Status: In force; amended by D1352.
 - [D97](alm/d1-d476.md#d97): #566: RTC signaling correlates an Offer and its Answer by a required `offerId`; an Answer is applied only … Status: In force.
 - [D98](alm/d1-d476.md#d98): #566, the reload case of #594. Status: In force.
 - [D99](alm/d1-d476.md#d99): #566: the carrier follows the topic's declared fanout alone, never the QoS (D71): `outbox` writes a … Status: In force.
@@ -700,10 +700,10 @@ sentence, or the question); its status.
 - [D642](alm/d477-d681.md#d642): The horizon after Slice 9, reordered. Status: In force.
 - [D643](alm/d477-d681.md#d643): The first hosted campaign's targets. Status: In force.
 - [D644](alm/d477-d681.md#d644): Make-before-break routing moves to the front. Status: In force.
-- [D645](alm/d477-d681.md#d645): The replaced layout's overlap as a trust rule served at connect. Status: In force; confirmed by D917.
+- [D645](alm/d477-d681.md#d645): The replaced layout's overlap as a trust rule served at connect. Status: In force; amended by D1352; confirmed by D917.
 - [D646](alm/d477-d681.md#d646): The early dial, the lagging receiver's answer and the relay's forward diagnostic, under D645. Status: In force; amended by D669, D792; confirmed by D917.
 - [D647](alm/d477-d681.md#d647): Lane determinism: every lane cell starts from a declared, settled room. Status: In force; confirmed by D918.
-- [D648](alm/d477-d681.md#d648): The overlap's record, fallback and proof, under D645. Status: In force.
+- [D648](alm/d477-d681.md#d648): The overlap's record, fallback and proof, under D645. Status: In force; amended by D1352.
 - [D649](alm/d477-d681.md#d649): The connection service's admission is a construction input. Status: In force; amended by D792.
 - [D650](alm/d477-d681.md#d650): The measurement home, under D642. Status: In force; confirmed by D919.
 - [D651](alm/d477-d681.md#d651): The publication figures, under D642. Status: In force; amended by D656; confirmed by D919.
@@ -1254,7 +1254,8 @@ sentence, or the question); its status.
 - [D1181](alm/d962-onwards.md#d1181): The hosted rung: does a frame a receiver skipped because it held a newer one count as lost? "List them separately (Recommended)": skipped frames are counted and shown on their own; any other missing frame, and one that cannot be proven to be a skip, fails the run. Status: In force; amended by D1313.
 - [D1307](alm/d962-onwards.md#d1307): How does a distributed run record what its pages hold and how they reach each other, over its whole length? While a recipe runs, the periodic stats carry the page readings of the `stats` command and each RTC peer's path, without addresses; the publication workload's record reports them and judges none; decided by the orchestrating session under delegation. Status: In force.
 - [D1313](alm/d962-onwards.md#d1313): Should an overtaken message count as skipped instead of lost when the page first held it back for the room's version? "Count as skipped (Recommended)": it is listed separately; any other first refusal stays a loss. Status: In force.
-- [D1230](alm/d962-onwards.md#d1230): When a room's layout changes twice within a second, some live updates on their way are lost: should this be a stated limit for 1.0? "State it as a limit (Recommended)": nothing is built, the limits page gives the figures, and the finished fix is kept. Status: In force.
+- [D1230](alm/d962-onwards.md#d1230): When a room's layout changes twice within a second, some live updates on their way are lost: should this be a stated limit for 1.0? "State it as a limit (Recommended)": nothing is built, the limits page gives the figures, and the finished fix is kept. Status: Superseded by D1352.
+- [D1352](alm/d962-onwards.md#d1352): Should the repair of the losses when a room's layout changes twice within a second be built into 1.0? "Build it in": a page keeps the layouts that newer ones overtook, and sends its own volatile updates over the replaced layout until the named one arrives. Status: In force.
 - [D1192](alm/d962-onwards.md#d1192): Why does `relayed-gap-renewal` fail more often on pull requests than on `main`? It follows the runner's speed: no pull request is held for it, nor for `granted-rtc-ordered-relay` on a slow runner, the platform and the cells stay as they are, and the lane prints the processor and its time to `receipted-relay-path`. Development build of the page only. Status: In force.
 - [D1225](alm/d962-onwards.md#d1225): A direct connection that dies cuts players off from live updates: may a page report its dead neighbour? "Build it for 1.0 (Recommended)": the reported player passes nothing on for a while and stays in the room; a cleanly stopping server leaves its players 20 s to return; only a tree follows reports. Status: In force; amended by D1324.
 - [D1324](alm/d962-onwards.md#d1324): In a large room several players who vanish at once can cut healthy ones off: repair it inside #1289 or next? "Merge now, repair next": a mesh follows dead-link reports only when its players could no longer all reach each other. Status: In force.
