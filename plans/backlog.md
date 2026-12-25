@@ -327,6 +327,18 @@ and it has no status list.
   `0` as nothing owed is not to be built, since it would skip a conversation
   the sender has forgotten. The origin's silent refusal of the ask for a
   sequence outside the joiner's audience stays (D1118, D530).
+- A page opened for the first time while no server can be reached stays on "Failed to fetch" and does not
+  connect by itself once the server is back. Seen in Relic Hunters in 5 of 5 browser runs of #1379 and in one
+  on `main` (2026-12-25), watched for 60 s after the return. Only a page that was connected before has a way
+  back (D1205).
+- Of two visible windows of one session, the older one can take the connection from the newer one after an
+  outage, once (D1205). To prevent it, a page would need to know that a newer page of its session connected.
+- A page that lost its connection without being in a room says "Returning to your expedition" in Relic Hunters and
+  "Rejoining arena..." in AR Eye Hunter, also to a player who has just left (D1205).
+- A Relic Hunters plan pressed while the page has no connection lapses after 30 s, and the page does not say
+  that it was not sent.
+- A guest sees a match that starts while they enter an arena 2 to 9 s late, on `main` too. Measured on two
+  cores with software drawing; how much of it is loading the models is not known.
 - AR Eye Hunter and Relic Hunters say nothing when their scene stops drawing
   for good, after 5 s of failed frames (D1194). The player keeps a still
   picture while the game goes on. Tell the player, with a way to reload. Relic
@@ -1623,6 +1635,10 @@ and it has no status list.
   runs. Read from the code, not run; on `main` before the C2-a reclaim, which
   handles only its own `schema-mismatch` reset this way. It needs a red test
   before any change.
+- AR Eye Hunter's top bar does not fit a phone held upright. At 390x844 and 360x640 "Diag" lies outside the right
+  edge, so diagnostics and "Request sync" cannot be reached, and "Ops" covers part of the audio button. Held
+  sideways (844x390) all are free (2026-12-25). The scene asks the player to rotate the phone, so decide first
+  whether upright use of the menus is meant.
 - AR Eye Hunter: an arena link opened while a leave is in flight joins at once,
   and when the leave lands last the player is left outside with no message.
   Page and server agree, so no wrong state is shown. Five browser runs on the
@@ -1814,16 +1830,64 @@ and it has no status list.
   server stop (#1289); another page reported in time each time, so no player missed
   updates for it, but a second layout can follow. A shorter time must not report a
   neighbour that this page has only just begun to dial again.
+- The bounds of the room messages that wait for a late room state (D1326: 64 copies for a neighbour, 128 for a room, 256
+  for the page) are too low for the page that hosts a full AR Eye Hunter match. Counted on 2026-12-25 with the server's
+  own planner and the page's own classes, a tree of 16 players, all firing, the state 1.7 s late: one neighbour brings
+  190 shots, or 330 messages with the relayed positions. An ordinary page reaches 34 at most, because a page sends 20 of
+  its own a second. What is refused is mostly sent again, so shots come late rather than never. Bounds of 256, 512 and
+  1,024 hold the shots. To settle first: a room of 16 is a mesh by default, where several copies of one message wait side
+  by side (counted: at most 2, in a mesh of 7), and what more waiting messages cost a slow page (D1355). A log line that
+  names the bound that was reached belongs with it.
 - The plan record's cause `dead-link-end`, the fields that feed it and the ten
   minutes an ended report's row stays serve only to name that cause. Removing
   them changes the stored record and the published list of causes.
-- The transport's room routing keeps no trace when a message that arrives just
-  before its layout is in use is held and never given out. Seen once in 171
-  browser runs of #1289: a copy came 50 ms early, was refused as pending, and
-  its player never got the update. Start with a trace of the pending copies.
+- 30 test files under `packages/tests/shared-server` wait on the product's 500 ms AppInbox poll, because their
+  services have no completion notifications: 99 s idle in unit shard 2 and 15 s in shard 1, spread over the
+  workers (2026-12-25). `TEST_APP_INBOX_RESULT_WAIT` removes the wait. It does not shorten the gate today, since
+  the unit jobs end 9 to 13 minutes before the last test job.
 - Six cases of `packages/tests/shared/services/ws-queue-box-server-ws-leg-carrier-prior-passed.test.ts`
   ("delivers the copies released after one that expires before its dispatch") let chat-2 reach the server
   4 to 20 ms before chat-4 expires. On a loaded machine it arrives after the expiry: 439 of 1,152 cases
   with 16 processes at once, none of 24 on a quiet one (2026-12-24). Such a case passes without testing
   its point. The arrival is timed by the real clock. A server clock the test holds, as it now holds the
   origin's, may make it certain: the server's stores and service take a clock. Not tried.
+- A layout stored without a push silences the automatic work that follows with the same content: that work ends as
+  `skipped-fingerprint` and announces nothing. An explicit pushing reconfigure is not skipped. This was half the cause
+  of job 160013770082 (2026-12-25): the layout was stored with `publish: false` at 09:12:41.163Z, the later work was
+  skipped at 09:12:42.186Z and 09:12:42.193Z, and a member whose socket had opened just before the store got no layout
+  in the 15 s the recipe waited. Only recipes and the replay proof store without a push today; no app does, though the
+  API accepts it from any caller. Not shown on a real page, which also reads the layout after connecting.
+- Closing the connections of a lost server can be made faster (option C of D1341). Each close reads the
+  sessions of everybody who shares a room with its player, so the time grows with the rooms. Measured on one
+  machine, two runs each, from the loss to the last close:
+
+  | Lost connections | Rooms                    | Time          |
+  | ---------------- | ------------------------ | ------------- |
+  | 1,000            | all in the same two      | 57.5 / 58.9 s |
+  | 500              | all in the same two      | 21.4 / 18.9 s |
+  | 250              | all in the same two      | 8.9 / 9.6 s   |
+  | 1,000            | 100 connections per room | 28.2 / 29.1 s |
+  | 1,000            | 20 connections per room  | 34.1 / 24.8 s |
+
+  #1010's trials: about 40 % less without the session read, and 13 s with the whole audience read taken out.
+  Connecting reads the same audience: with 1,000 members in the same two rooms, 25 connects at once took
+  1.1 / 1.3 s when nobody was connected and 1.8 / 2.2 s when 975 were. In rooms of 100 they took about 0.5 s
+  throughout. Option C alters who is told when a player drops, so notices could go missing, and it helps
+  only with many hundreds of players in the same rooms. A room holds 256 by default.
+- Give the "Reconnecting..." panel of AR Eye Hunter a text for each of its two states, or let a player shoot
+  in both. While the arena is rejoined, clicks are refused: 34 in 10 forced rejoins, for 1.1 to 3.2 s after the
+  panel appeared. In a long network cut they are accepted: all 651 clicks made under the panel fired on the
+  player's own screen. Whether those shots count for the other player was not measured. On screens up to 710 px
+  wide the panel is hidden (`.arena-blocker` in `apps/ar-eye-hunter-v1/src/styles.css`); the label at the top
+  and a notice say "Rejoining arena...". Under heavy load no click was refused with #1268 (0 of 18; 12 of 15
+  without).
+- AR Eye Hunter can lose a running timed match over a long server restart: after 60 s in 2 of 3 runs, never after 10 or
+  20 s (three runs each, 2026-12-25, main eba7e396e, two players in Chromium). The players come back to the arena, but
+  not to the match. The cause was not looked for.
+- Three errors are read out twice by a screen reader, because two alerts on the page show the same text (D1335): in AR Eye
+  Hunter a refused rematch while Ops is open, in Relic Hunters a failed room refresh and a room that could not be created.
+- Grumpy Town's lobby shows the other player by an id instead of the name after "New round" (seen on main eba7e396e,
+  2026-12-25). The cause was not looked for.
+- Grumpy Town could end a round of two at once when it can no longer be confirmed, instead of after about 29 s: a partner
+  who comes back in a new session is refused as a witness (`TownMatchCheckpoints`), so the wait is in vain. The page a
+  second page of the same player replaced waits in vain too. Read in code, the first also shown in a unit run.

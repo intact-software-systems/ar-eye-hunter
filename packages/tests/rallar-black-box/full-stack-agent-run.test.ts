@@ -18,6 +18,7 @@ import {
     type AgentRecipeRun
 } from '../../../tests/playwright/rallar-black-box/full-stack-agent-run.ts';
 
+import { RecipeRunStillLiveError } from '../../../tests/playwright/rallar-black-box/full-stack-helpers.ts';
 import { openRecordingControlRequest } from './recording-control-request-fixture.ts';
 
 /** How many recipe gates the lane has begun to wait on: a gate's first read follows its start at once. */
@@ -125,11 +126,11 @@ describe('ALM run on an agent per role', () => {
         }
     });
 
-    it('selects exactly the audience scenarios and, over ws, the server-ordered entry cell for the same-principal family, each with a sibling', () => {
+    it('selects exactly the audience scenarios and, over ws, the server-ordered cells for the same-principal family, each with a sibling', () => {
         for (const carrier of ALM_CONFORMANCE_CARRIERS) {
             const samePrincipal = toScenarios(carrier).filter((scenario) => scenario.laneFamily === 'same-principal');
             expect(samePrincipal.map((scenario) => scenario.scenarioKey), carrier).toEqual([
-                ...(carrier === 'ws' ? ['server-ordered-entry'] : []),
+                ...(carrier === 'ws' ? ['server-ordered-entry', 'server-ordered-gap-repair'] : []),
                 'principal-delivery',
                 'fixed-list-delivery',
                 'edge-order-audiences',
@@ -431,6 +432,29 @@ describe('ALM run on an agent per role', () => {
         }
     });
 
+    it('fails the family as one with a live recipe when an agent answers the cancel with an error', async () => {
+        let nowEpochMs = 1_000;
+        vi.spyOn(Date, 'now').mockImplementation(() => nowEpochMs);
+        const fixture = await createSiblingContinuationFixture('refused-cancel-run', (posted, runIds) => {
+            nowEpochMs += 30_000;
+            return {
+                gateOpen: true,
+                results: posted.filter((commandId) => commandId !== runIds.sibling)
+                    .map((commandId) => commandId.startsWith('cancel-') ? { commandId, ok: false, error: SENDER_FAILURE } : { commandId, ok: true })
+            };
+        });
+        try {
+            const failure = await runRecipesOnAgents(fixture.run, fixture.recipes, undefined).catch((error) => error);
+
+            expect(failure).toBeInstanceOf(RecipeRunStillLiveError);
+            expect(failure.message).toContain(`cancel-${fixture.runIds.sibling} to agent`);
+        }
+        finally {
+            vi.restoreAllMocks();
+            await fixture.control.close();
+        }
+    });
+
     it('fails the family without starting the continuation when the role holding it is still live after its cancel', async () => {
         let nowEpochMs = 1_000;
         vi.spyOn(Date, 'now').mockImplementation(() => nowEpochMs);
@@ -445,9 +469,10 @@ describe('ALM run on an agent per role', () => {
         });
         const { control, runIds } = fixture;
         try {
-            await expect(runRecipesOnAgents(fixture.run, fixture.recipes, fixture.continuation)).rejects.toThrow(
-                `${runIds.sibling} is still running after its deadline and cancellation`
-            );
+            const failure = await runRecipesOnAgents(fixture.run, fixture.recipes, fixture.continuation).catch((error) => error);
+
+            expect(failure).toBeInstanceOf(RecipeRunStillLiveError);
+            expect(failure.message).toContain(`${runIds.sibling} is still running after its deadline and cancellation`);
 
             expect(fixture.posted()).toContain(`cancel-${runIds.sibling}`);
             expect(fixture.posted()).not.toContain(runIds.continuation);

@@ -18,6 +18,12 @@ export interface ApiV1ConfigurationProfile {
     readonly appliedEnvironmentOverrideNames: readonly string[];
 }
 
+/**
+ * How every WebSocket compresses what it carries: `dedicated` keeps one context per connection in both directions,
+ * `shared` keeps none between messages (less memory, more bytes), `off` negotiates no compression.
+ */
+export type ApiV1WebSocketCompression = 'dedicated' | 'shared' | 'off';
+
 export interface ApiV1HttpConfiguration {
     /** The address the server binds; a host whose proxy reaches it over loopback binds only loopback. */
     readonly hostname: string;
@@ -28,6 +34,7 @@ export interface ApiV1HttpConfiguration {
     readonly preflightMaxAgeSeconds: number;
     /** The bound on the whole graceful stop after SIGTERM or SIGINT. */
     readonly shutdownDeadlineMs: number;
+    readonly webSocketCompression: ApiV1WebSocketCompression;
 }
 
 export interface ApiV1PublicApiConfiguration {
@@ -325,6 +332,26 @@ export interface ApiV1ObservabilityConfiguration {
     readonly startupSummary: boolean;
 }
 
+/**
+ * The links between API processes (live delivery, slice 3). They are on when all six settings are given and off
+ * when none is; a part of them is a configuration error. There is no mode without mutual TLS.
+ */
+export type ApiV1ReplicaLinkConfiguration =
+    | Readonly<{ mode: 'disabled'; }>
+    | ApiV1MutualTlsReplicaLinkConfiguration;
+
+export interface ApiV1MutualTlsReplicaLinkConfiguration {
+    readonly mode: 'mutual-tls';
+    /** The address the link listener binds: one only the other API hosts reach, never a public one. */
+    readonly listenHostname: string;
+    readonly listenPort: number;
+    /** The `wss:` address the other processes dial; its host is one this host's certificate names. */
+    readonly advertisedAddress: string;
+    readonly certificatePath: string;
+    readonly privateKeyPath: string;
+    readonly certificateAuthorityPath: string;
+}
+
 export interface ApiV1FriendsConfiguration extends FriendsConfig {
     readonly rateLimit: ApiV1RateLimitConfiguration;
 }
@@ -371,4 +398,5 @@ export interface ApiV1Configuration {
     readonly wsCapacityLimits: WsQueueBoxServerCapacityLimits;
     readonly blackBox: ApiV1BlackBoxConfiguration;
     readonly observability: ApiV1ObservabilityConfiguration;
+    readonly replicaLink: ApiV1ReplicaLinkConfiguration;
 }

@@ -1,7 +1,8 @@
 import { test } from 'bun:test';
 
 import { requireApiAuthSession } from '@api-v1/src/services/request-auth-service.ts';
-import { issueTracedTestSession, preparePGliteTracedRallarServer, waitFor } from '@api-v1/test/db/pglite-traced-rallar-test-runtime.ts';
+import { issueTracedTestSession, preparePGliteTracedRallarServer } from '@api-v1/test/db/pglite-traced-rallar-test-runtime.ts';
+import { waitFor } from '@api-v1/test/wait-for.ts';
 import { decodeArenaTournamentSnapshot, type ArenaTournamentSnapshot } from '@ar-eye-hunter/arena-tournament-snapshot.ts';
 import { ARENA_TOURNAMENT_SNAPSHOT_SENDER, decodeArenaTournamentFrame } from '@ar-eye-hunter/arena-tournament-stream.ts';
 import { AR_EYE_TOURNAMENT_DATA_BINDING } from '@ar-eye-hunter/server/arena-tournament-room.ts';
@@ -12,6 +13,9 @@ import { decodeTournamentSnapshot } from '@shared/api/tournaments/tournament-sna
 import assert from 'node:assert/strict';
 import { registerArenaTournamentRoutes } from '../src/arena-tournament-routes.ts';
 import { ARENA_TOURNAMENT_GAME_PROFILE, createArenaTournamentServices } from '../src/create-arena-tournament-services.ts';
+
+/** The database and server start alone take about 2 s, and the whole test up to 5.7 s against Bun's default limit of 5 s. */
+const TEST_TIMEOUT_MS = 30_000;
 
 test('committed bracket start reaches the native arena through the embedded durable worker', async () => {
     const server = await preparePGliteTracedRallarServer({
@@ -104,7 +108,7 @@ test('committed bracket start reaches the native arena through the embedded dura
     finally {
         await server.stop();
     }
-});
+}, TEST_TIMEOUT_MS);
 
 function headers(session: AuthSession): Record<string, string> {
     return { authorization: `Bearer ${session.accessToken}`, 'x-client-id': session.clientId, 'content-type': 'application/json' };

@@ -82,7 +82,8 @@ const DEFAULT_TOP_LEVEL_KEYS = new Set([
     'roomScopedWsTopics',
     'wsCapacityLimits',
     'blackBox',
-    'observability'
+    'observability',
+    'replicaLink'
 ]);
 
 const OVERLAY_TOP_LEVEL_KEYS = new Set([
@@ -92,7 +93,15 @@ const OVERLAY_TOP_LEVEL_KEYS = new Set([
 
 const CONFIGURATION_KEYS_BY_PATH: Readonly<Record<string, ReadonlySet<string>>> = {
     profile: new Set(['productionHardening']),
-    http: new Set(['hostname', 'port', 'replicaCount', 'corsOrigins', 'preflightMaxAgeSeconds', 'shutdownDeadlineMs']),
+    http: new Set([
+        'hostname',
+        'port',
+        'replicaCount',
+        'corsOrigins',
+        'preflightMaxAgeSeconds',
+        'shutdownDeadlineMs',
+        'webSocketCompression'
+    ]),
     publicApi: new Set(['apiBaseUrl', 'wsBaseUrl', 'clockPeerId', 'rtcReplacedLayoutOverlapMs', 'build']),
     'publicApi.build': new Set(['id', 'committedAtEpochMs']),
     database: new Set([
@@ -229,7 +238,15 @@ const CONFIGURATION_KEYS_BY_PATH: Readonly<Record<string, ReadonlySet<string>>> 
     blackBox: new Set(['operatorToken', 'pgliteEvidence']),
     'blackBox.operatorToken': new Set(['mode', 'allowedClientIds', 'ttlMs']),
     'blackBox.pgliteEvidence': new Set(['mode', 'directory', 'pollIntervalMs']),
-    observability: new Set(['timingLogs', 'heapSampleIntervalMs', 'startupSummary'])
+    observability: new Set(['timingLogs', 'heapSampleIntervalMs', 'startupSummary']),
+    replicaLink: new Set([
+        'listenHostname',
+        'listenPort',
+        'advertisedAddress',
+        'certificatePath',
+        'privateKeyPath',
+        'certificateAuthorityPath'
+    ])
 };
 
 const ENVIRONMENT_NAME_BY_PATH: Readonly<Record<string, string>> = {
@@ -237,6 +254,7 @@ const ENVIRONMENT_NAME_BY_PATH: Readonly<Record<string, string>> = {
     'http.port': 'PORT',
     'http.replicaCount': 'RALLAR_API_REPLICA_COUNT',
     'http.shutdownDeadlineMs': 'RALLAR_SHUTDOWN_DEADLINE_MS',
+    'http.webSocketCompression': 'RALLAR_WS_COMPRESSION',
     'http.corsOrigins': 'CORS_ORIGINS',
     'publicApi.apiBaseUrl': 'RALLAR_API_BASE_URL',
     'publicApi.clockPeerId': 'RALLAR_SERVER_CLOCK_PEER_ID',
@@ -301,7 +319,13 @@ const ENVIRONMENT_NAME_BY_PATH: Readonly<Record<string, string>> = {
     'blackBox.operatorToken.allowedClientIds': 'RALLAR_BLACK_BOX_OPERATOR_CLIENT_IDS',
     'blackBox.operatorToken.ttlMs': 'RALLAR_BLACK_BOX_OPERATOR_TOKEN_TTL_MS',
     'blackBox.pgliteEvidence.directory': 'RALLAR_BLACK_BOX_PGLITE_SNAPSHOT_DIR',
-    'observability.timingLogs': 'RALLAR_TIMING_LOGS'
+    'observability.timingLogs': 'RALLAR_TIMING_LOGS',
+    'replicaLink.listenHostname': 'RALLAR_REPLICA_LINK_LISTEN_HOSTNAME',
+    'replicaLink.listenPort': 'RALLAR_REPLICA_LINK_LISTEN_PORT',
+    'replicaLink.advertisedAddress': 'RALLAR_REPLICA_LINK_ADVERTISED_ADDRESS',
+    'replicaLink.certificatePath': 'RALLAR_REPLICA_LINK_CERTIFICATE_PATH',
+    'replicaLink.privateKeyPath': 'RALLAR_REPLICA_LINK_PRIVATE_KEY_PATH',
+    'replicaLink.certificateAuthorityPath': 'RALLAR_REPLICA_LINK_CA_PATH'
 };
 
 export function readApiV1ConfigurationDecodedSources(

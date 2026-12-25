@@ -95,7 +95,8 @@ defaults-config.json
 The exact non-secret override allowlist is:
 
 - HTTP/public API: `PORT`, `CORS_ORIGINS`, `RALLAR_API_BASE_URL`,
-  `RALLAR_WS_BASE_URL`, `RALLAR_BUILD_ID`, `RALLAR_BUILD_COMMITTED_AT_EPOCH_MS`.
+  `RALLAR_WS_BASE_URL`, `RALLAR_WS_COMPRESSION`, `RALLAR_BUILD_ID`,
+  `RALLAR_BUILD_COMMITTED_AT_EPOCH_MS`.
 - Database: `RALLAR_SQL_BACKEND`, `RALLAR_PGLITE_DATA_DIR`,
   `RALLAR_PGLITE_SCHEMA_INIT`, `RALLAR_DB_PUBSUB`,
   `RALLAR_BLACK_BOX_PGLITE_SNAPSHOT_DIR`.
@@ -123,6 +124,9 @@ The exact non-secret override allowlist is:
   `RALLAR_RTC_TOPOLOGY_RTT_REFINEMENT_MIN_INTERVAL_MS`,
   `RALLAR_RTC_TOPOLOGY_RTT_VIVALDI_DELTA_MS`,
   `RALLAR_RTC_TOPOLOGY_REPLAY`, `RALLAR_API_QUEUE_WORKERS`.
+- Replica links: `RALLAR_REPLICA_LINK_LISTEN_HOSTNAME`, `RALLAR_REPLICA_LINK_LISTEN_PORT`,
+  `RALLAR_REPLICA_LINK_ADVERTISED_ADDRESS`, `RALLAR_REPLICA_LINK_CERTIFICATE_PATH`,
+  `RALLAR_REPLICA_LINK_PRIVATE_KEY_PATH`, `RALLAR_REPLICA_LINK_CA_PATH`.
 - AppInbox/observability: `RALLAR_APP_INBOX_PHASE_TIMING`,
   `RALLAR_APP_INBOX_NEW_LANE_CONCURRENCY`,
   `RALLAR_APP_INBOX_NEW_LANE_HELD_ROWS`,
@@ -159,6 +163,7 @@ readers.
 | `CORS_ORIGINS`                       | No                | Profile/defaults | Exact comma-separated browser origins. Hardened production requires exact HTTPS origins.                                                                                                                                                                                                                              |
 | `RALLAR_API_BASE_URL`                | No                | Profile/defaults | Canonical public HTTP API URL.                                                                                                                                                                                                                                                                                        |
 | `RALLAR_WS_BASE_URL`                 | No                | Profile/defaults | Canonical public WebSocket URL.                                                                                                                                                                                                                                                                                       |
+| `RALLAR_WS_COMPRESSION`              | No                | `dedicated`      | `permessage-deflate` on every WebSocket. `dedicated` keeps one compression context per connection in both directions (fewest bytes, about 0.35 MiB per connection); `shared` compresses each message on its own (little memory, more bytes); `off` negotiates none. Other values reject startup.                      |
 | `RALLAR_BUILD_ID`                    | With the next     | None             | The full commit id the process was started from (`git rev-parse HEAD`), stated as `build.id` on every clock answer: `GET /api/time` and the socket clock reply. Both or neither; without them it states `build: null`. The Hetzner API and game server units set both; see [Page build](#page-build).                 |
 | `RALLAR_BUILD_COMMITTED_AT_EPOCH_MS` | With the previous | None             | That commit's committer time in epoch milliseconds (`git show -s --format=%ct HEAD` times 1000), stated as `build.committedAtEpochMs`; it orders two builds whose ids differ.                                                                                                                                         |
 | `RALLAR_STATE_STRICT_READ_AUTH`      | No                | Profile/defaults | Applies full-state read authorization to client/group list, snapshot, and event reads. SPA statistics retain independent route-local authentication and group-policy checks.                                                                                                                                          |
@@ -239,6 +244,77 @@ Startup also rejects:
 
 `RALLAR_APP_INBOX_WAIT_JITTER_RATIO` must be a number from `0` through `1`.
 
+### Replica Links
+
+One WebSocket over mutual TLS between each pair of API processes (live delivery, slice 3). The links carry no
+traffic yet; `GET /api/admin/operations/realtime` shows them under `replicaLinks`. Give all six variables or
+none. With none the process starts no links and logs one line saying so. With some but not all it refuses to
+start and names the missing ones. There is no setting for a link without TLS.
+
+With all six it checks what it can check alone, before it writes its lease row, and refuses to start with a
+message that names what is wrong:
+
+- a file that cannot be read, or that holds no usable certificate or key;
+- a key that is not the certificate's, or that cannot sign;
+- a certificate that no configured authority issued, that is outside its dates, or that is too large;
+- a certificate that does not name the host of this process's advertised address;
+- a certificate whose extended key usage is given and lacks `serverAuth` or `clientAuth`;
+- a listener that cannot listen.
+
+It cannot check what only another host shows: whether the advertised address reaches this listener, whether the
+other hosts trust the same authority, and whether the clocks agree. Such a link stays down, with its reason in
+the admin read. Nothing watches the listener after the start either: a listener that stopped while the process
+lives would show only as links that do not come up again.
+
+| Variable                                 | Required            | Default | Usage                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| ---------------------------------------- | ------------------- | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `RALLAR_REPLICA_LINK_LISTEN_HOSTNAME`    | With the other five | None    | The interface the process listens on for links from other API processes. Use a private interface; the port must not be reachable from the internet.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
+| `RALLAR_REPLICA_LINK_LISTEN_PORT`        | With the other five | None    | The TCP port of that listener, `1` to `65535`. A second listening port per API process, apart from `PORT`. Each process on one host needs its own.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
+| `RALLAR_REPLICA_LINK_ADVERTISED_ADDRESS` | With the other five | None    | The `wss://host:port` address the other processes dial. The process writes it into its row of `rtc_topology_delivery_stream` (`link_address`) when it starts; the others read it there. Its host must be a name or IP address in this process's certificate, or the process does not start. Letter case and the spelling of an IPv6 address (`[::1]`) do not matter.                                                                                                                                                                                                                                                                        |
+| `RALLAR_REPLICA_LINK_CERTIFICATE_PATH`   | With the other five | None    | PEM certificate of this host, issued by the links' private authority, valid for both server and client use, naming the advertised host itself as a subject alternative name (a wildcard name such as `*.internal` and the common name do not count), and not able to issue (`CA:FALSE`). At most 738 bytes of DER, because a peer receives it in one 1,024-byte frame: an EC certificate (P-256 about 420 bytes, P-384 about 450) fits, and so does an RSA certificate of 2,048 bits that an EC authority signed (about 620); an RSA certificate that an RSA authority signed (about 810) and one of 3,072 bits do not. Read once at start. |
+| `RALLAR_REPLICA_LINK_PRIVATE_KEY_PATH`   | With the other five | None    | PEM private key of that certificate: EC (P-256 and P-384 are tested) or RSA. An Ed25519 key cannot sign the link's proof and is refused at start. Read once at start. Keep it readable by the API user only.                                                                                                                                                                                                                                                                                                                                                                                                                                |
+| `RALLAR_REPLICA_LINK_CA_PATH`            | With the other five | None    | PEM certificate of the private authority. A peer whose certificate it did not issue is refused. The file may hold several certificates, one after another; a certificate of any of them is accepted, so the old and the new authority can both be trusted while the hosts' certificates are replaced. Read once at start.                                                                                                                                                                                                                                                                                                                   |
+
+The files are read once: a renewed certificate takes effect at the next restart of the process. The process
+compares the dates of a dialing peer's certificate with its own clock, so the hosts' clocks must agree. A peer
+whose proof is refused is counted under `replicaLinks.proofRefusals` on the process that refused it, by cause
+(`expired` among them).
+
+An example for the process on host `api-1.internal`, whose peers dial it by that name:
+
+```sh
+RALLAR_REPLICA_LINK_LISTEN_HOSTNAME=10.0.0.1
+RALLAR_REPLICA_LINK_LISTEN_PORT=9443
+RALLAR_REPLICA_LINK_ADVERTISED_ADDRESS=wss://api-1.internal:9443
+RALLAR_REPLICA_LINK_CERTIFICATE_PATH=/etc/rallar/link.crt
+RALLAR_REPLICA_LINK_PRIVATE_KEY_PATH=/etc/rallar/link.key
+RALLAR_REPLICA_LINK_CA_PATH=/etc/rallar/link-ca.crt
+```
+
+An authority and that host's certificate (about 456 bytes of DER) with OpenSSL 3.0. The authority's key, `link-ca.key`,
+stays off the API hosts:
+
+```sh
+openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -nodes -days 365 \
+  -subj '/CN=replica link authority' -keyout link-ca.key -out link-ca.crt
+
+openssl req -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -nodes \
+  -subj '/CN=api-1' -keyout link.key -out link.csr
+printf '%s\n' 'subjectAltName=DNS:api-1.internal,IP:10.0.0.1' \
+  'extendedKeyUsage=serverAuth,clientAuth' 'basicConstraints=critical,CA:FALSE' > link.ext
+openssl x509 -req -in link.csr -CA link-ca.crt -CAkey link-ca.key -CAcreateserial \
+  -days 90 -extfile link.ext -out link.crt
+```
+
+The process logs these events as JSON lines:
+
+| `event`                             | When                                                                                                                                                                        |
+| ----------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `api-v1.replica-links`              | Once at start: `mode` is `disabled`, or `mutual-tls` once the listener listens.                                                                                             |
+| `api-v1.replica-link`               | A link's `status` changed, or the `reason` it is down.                                                                                                                      |
+| `api-v1.replica-link-proof-refused` | This process refused a dialing peer's proof: the stream id claimed and the `cause`, nothing of the certificate.                                                             |
+| `api-v1.replica-link-peer-read`     | The read of the other processes' lease rows failed (`status` is `failed`, once per outage) or works again (`recovered`). While it fails the process keeps the links it has. |
+
 ### Black Box Operator Tokens
 
 | Variable                                 | Required                                                              | Default                                                 | Usage                                                                                                                                                                                                                                                            |
@@ -304,9 +380,9 @@ Its Vite build also reads `RALLAR_BUILD_ID` and `RALLAR_BUILD_COMMITTED_AT_EPOCH
 | `VITE_RALLAR_BROWSER_AI_ENABLED` | No       | Enabled                             | Optional boolean override. `false`, `0`, `no`, or `off` disables browser RallarAI even if `VITE_RALLAR_BROWSER_AI=webllm`.                                                                                                                                                             |
 | `VITE_RALLAR_WEBLLM_MODEL`       | No       | `Llama-3.2-1B-Instruct-q4f16_1-MLC` | WebLLM model ID used when `VITE_RALLAR_BROWSER_AI=webllm`. Choose a small prebuilt WebLLM model for iPad/phone safety.                                                                                                                                                                 |
 
-| Variable                  | Required | Default  | Usage                                                                                                                                                                        |
-| ------------------------- | -------- | -------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `RALLAR_ARENA_FULL_STACK` | No       | Disabled | `1` enables `director-capability-delivery.spec.ts` and `pickup-claim.spec.ts` in `tests/playwright/ar-eye-hunter/`, which need the local API-v1 memory fixture on port 8080. |
+| Variable                  | Required | Default  | Usage                                                                                                                                                                                                          |
+| ------------------------- | -------- | -------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `RALLAR_ARENA_FULL_STACK` | No       | Disabled | `1` enables `director-capability-delivery.spec.ts`, `director-shot-delivery.spec.ts` and `pickup-claim.spec.ts` in `tests/playwright/ar-eye-hunter/`, which need the local API-v1 memory fixture on port 8080. |
 
 The app defaults browser RallarAI to enabled with the deterministic in-browser
 provider. The production build (the `cloudflare-web` job in
@@ -817,29 +893,31 @@ The shared black-box runner can resolve variables from arbitrary recipe
 descriptors using `env` or `fromEnv`. The fixed variables below are used by
 bundled live recipes, preflight checks, and remote-browser providers.
 
-| Variable                            | Required                                                  | Default                                                                                                     | Usage                                                                                             |
-| ----------------------------------- | --------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------- |
-| `RALLAR_API_BASE_URL`               | Required for live shared-runner Rallar API recipes        | `https://api.example.com` in dry validation helpers; some preflight docs default to `http://localhost:8080` | Base URL for a live Rallar API service.                                                           |
-| `RALLAR_ROOM_ID`                    | Required by live browser validation helper                | `room-1` in dry validation helper                                                                           | Room/group ID used by live browser validation.                                                    |
-| `RALLAR_ALICE_USERNAME`             | Required by live browser validation and many live recipes | `alice` in dry validation helper                                                                            | Alice test user.                                                                                  |
-| `RALLAR_ALICE_PASSWORD`             | Required by live browser validation and many live recipes | `secret` in dry validation helper                                                                           | Alice test password. Treated as secret in redaction.                                              |
-| `RALLAR_BOB_USERNAME`               | Required by live browser validation and many live recipes | `bob` in dry validation helper                                                                              | Bob test user.                                                                                    |
-| `RALLAR_BOB_PASSWORD`               | Required by live browser validation and many live recipes | `secret` in dry validation helper                                                                           | Bob test password. Treated as secret in redaction.                                                |
-| `RALLAR_MESSAGE_TYPE_ID`            | No                                                        | `black-box.chat.message`                                                                                    | Message type ID for shared live browser validation.                                               |
-| `RALLAR_TOPIC_ID`                   | No                                                        | `black-box.chat`                                                                                            | Topic ID for shared live browser validation.                                                      |
-| `RALLAR_BLACK_BOX_CONTROL_BASE_URL` | No                                                        | `http://localhost:5180` (remote-browser provider); `http://127.0.0.1:5180` (full-stack Playwright)          | Base URL for the black-box control server. A recipe `control` block or runner option outranks it. |
-| `RALLAR_BLACK_BOX_RUN_ID`           | No                                                        | `remote-browser-run`                                                                                        | Run ID for the remote browser provider.                                                           |
-| `RALLAR_BLACK_BOX_AGENT_ID`         | Required by some remote-browser-control live recipes      | `visible-agent-local`                                                                                       | Agent ID for the remote browser provider.                                                         |
-| `RALLAR_BLACK_BOX_CONTROL_TOKEN`    | No                                                        | None                                                                                                        | Control token used by the remote browser provider.                                                |
-| `RALLAR_BB_USERNAME`                | No                                                        | None                                                                                                        | Generic fallback username for live preflight credential checks.                                   |
-| `RALLAR_BB_PASSWORD`                | No                                                        | None                                                                                                        | Generic fallback password for live preflight credential checks.                                   |
-| `RALLAR_BB_PREFLIGHT_GROUP_ID`      | No                                                        | `bb-live-preflight`                                                                                         | Group ID used by live preflight.                                                                  |
-| `RALLAR_BB_GROUP_ID`                | No                                                        | `bb-live-preflight` fallback                                                                                | Recipe/preflight group ID variable.                                                               |
-| `RALLAR_BB_SOAK_GROUP_ID`           | No                                                        | `bb-live-preflight` fallback                                                                                | Soak recipe/preflight group ID variable.                                                          |
-| `RALLAR_BB_APPLICATION_ID`          | No                                                        | `black-box-app`                                                                                             | Application ID used by live preflight group setup.                                                |
-| `RALLAR_BB_WORKSPACE_ID`            | No                                                        | `default`                                                                                                   | Workspace ID used by live preflight group setup.                                                  |
-| `RALLAR_BB_GROUP_NAME`              | No                                                        | Group ID                                                                                                    | Group display name used by live preflight group setup.                                            |
-| `RALLAR_PREFLIGHT_CORS_ORIGIN`      | No                                                        | None                                                                                                        | CORS origin used by shared-runner live preflight checks when configured.                          |
+| Variable                             | Required                                                  | Default                                                                                                     | Usage                                                                                                                                                       |
+| ------------------------------------ | --------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `RALLAR_API_BASE_URL`                | Required for live shared-runner Rallar API recipes        | `https://api.example.com` in dry validation helpers; some preflight docs default to `http://localhost:8080` | Base URL for a live Rallar API service.                                                                                                                     |
+| `RALLAR_ROOM_ID`                     | Required by live browser validation helper                | `room-1` in dry validation helper                                                                           | Room/group ID used by live browser validation.                                                                                                              |
+| `RALLAR_ALICE_USERNAME`              | Required by live browser validation and many live recipes | `alice` in dry validation helper                                                                            | Alice test user.                                                                                                                                            |
+| `RALLAR_ALICE_PASSWORD`              | Required by live browser validation and many live recipes | `secret` in dry validation helper                                                                           | Alice test password. Treated as secret in redaction.                                                                                                        |
+| `RALLAR_BOB_USERNAME`                | Required by live browser validation and many live recipes | `bob` in dry validation helper                                                                              | Bob test user.                                                                                                                                              |
+| `RALLAR_BOB_PASSWORD`                | Required by live browser validation and many live recipes | `secret` in dry validation helper                                                                           | Bob test password. Treated as secret in redaction.                                                                                                          |
+| `RALLAR_MESSAGE_TYPE_ID`             | No                                                        | `black-box.chat.message`                                                                                    | Message type ID for shared live browser validation.                                                                                                         |
+| `RALLAR_TOPIC_ID`                    | No                                                        | `black-box.chat`                                                                                            | Topic ID for shared live browser validation.                                                                                                                |
+| `RALLAR_BLACK_BOX_CONTROL_BASE_URL`  | No                                                        | `http://localhost:5180` (remote-browser provider); `http://127.0.0.1:5180` (full-stack Playwright)          | Base URL for the black-box control server. A recipe `control` block or runner option outranks it.                                                           |
+| `RALLAR_BLACK_BOX_RUN_ID`            | No                                                        | `remote-browser-run`                                                                                        | Run ID for the remote browser provider.                                                                                                                     |
+| `RALLAR_BLACK_BOX_AGENT_ID`          | Required by some remote-browser-control live recipes      | `visible-agent-local`                                                                                       | Agent ID for the remote browser provider.                                                                                                                   |
+| `RALLAR_BLACK_BOX_CONTROL_TOKEN`     | No                                                        | None                                                                                                        | Control token used by the remote browser provider.                                                                                                          |
+| `RALLAR_BB_REPLICA_LINKS`            | No                                                        | Unset                                                                                                       | `1` gives every API process of a managed cluster proof the replica link settings, with a private authority and a certificate made by `openssl` for the run. |
+| `RALLAR_BB_REPLICA_LINK_PORT_OFFSET` | No                                                        | `100`                                                                                                       | How far above its API port a managed process listens for replica links.                                                                                     |
+| `RALLAR_BB_USERNAME`                 | No                                                        | None                                                                                                        | Generic fallback username for live preflight credential checks.                                                                                             |
+| `RALLAR_BB_PASSWORD`                 | No                                                        | None                                                                                                        | Generic fallback password for live preflight credential checks.                                                                                             |
+| `RALLAR_BB_PREFLIGHT_GROUP_ID`       | No                                                        | `bb-live-preflight`                                                                                         | Group ID used by live preflight.                                                                                                                            |
+| `RALLAR_BB_GROUP_ID`                 | No                                                        | `bb-live-preflight` fallback                                                                                | Recipe/preflight group ID variable.                                                                                                                         |
+| `RALLAR_BB_SOAK_GROUP_ID`            | No                                                        | `bb-live-preflight` fallback                                                                                | Soak recipe/preflight group ID variable.                                                                                                                    |
+| `RALLAR_BB_APPLICATION_ID`           | No                                                        | `black-box-app`                                                                                             | Application ID used by live preflight group setup.                                                                                                          |
+| `RALLAR_BB_WORKSPACE_ID`             | No                                                        | `default`                                                                                                   | Workspace ID used by live preflight group setup.                                                                                                            |
+| `RALLAR_BB_GROUP_NAME`               | No                                                        | Group ID                                                                                                    | Group display name used by live preflight group setup.                                                                                                      |
+| `RALLAR_PREFLIGHT_CORS_ORIGIN`       | No                                                        | None                                                                                                        | CORS origin used by shared-runner live preflight checks when configured.                                                                                    |
 
 The api-v1 black-box runner (`npm run test:api-v1:black-box:*`) sets these for recipes; do not set them by
 hand: `RALLAR_BB_RUN_ID` (also part of the default preflight group ID

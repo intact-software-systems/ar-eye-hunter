@@ -4,10 +4,10 @@ import type { WebRtcGroupPeerLedger } from '@shared/services/group-dial/web-rtc-
 import type { WebRtcConnectionService } from '@shared/services/web-rtc-connection-service.ts';
 import type { WebRtcGroupManagerOptions } from '@shared/services/webrtc-group-manager-contracts.ts';
 
-/** Why a peer is refused until this browser adopts the layout that names it; adoption releases its held offers. */
+/** Why a peer is refused until this browser adopts the layout that names it; adoption releases the offers the answering side held. */
 export const BROWSER_RTC_STAGE_LAYOUT_MISMATCH_REASON = 'stage-layout-mismatch';
 /**
- * Why an early-dial peer's offer waits: no connection slot is free for it. The end of every reconcile pass releases
+ * Why an early-dial peer's offer waits on the answering side: no connection slot is free for it. The end of every reconcile pass releases
  * these holds, so a slot freed by a closed peer or an ended grace admits the held offer at once.
  */
 const BROWSER_RTC_EARLY_DIAL_CAPACITY_REASON = 'early-dial-capacity';
@@ -45,7 +45,7 @@ export function createBrowserRtcPeerAdmission(
 /**
  * A peer no room dials yet is held while a peer the cap ranks closable (an early peer, or an edge retained from a
  * replaced layout) could make room for it, so the adoption that names it releases it; with none it is refused. Nothing
- * closes while it is held.
+ * closes while it is held. The offering side holds none (D1334).
  */
 function toPeerCapDecision(
     ledger: BrowserRtcPeerAdmissionLedger,

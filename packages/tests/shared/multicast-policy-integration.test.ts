@@ -292,7 +292,7 @@ describe('multicast QoS integration', () => {
                 'peer-2',
                 'peer-3'
             ]),
-            { fromPeerId: 'peer-1', qos: undefined }
+            { fromPeerId: 'peer-1', awaitedChildPeerIds: [], qos: undefined }
         );
 
         expect(plan.handlingPlan.dropReason).toBeUndefined();
@@ -340,7 +340,7 @@ describe('multicast QoS integration', () => {
         const plan = service.createForwardingPlan(
             signed,
             createOverlayContext(['self', 'sender-1', 'peer-1', 'peer-2', 'peer-3'], ['peer-1', 'peer-2', 'peer-3']),
-            { fromPeerId: 'peer-1', qos: undefined }
+            { fromPeerId: 'peer-1', awaitedChildPeerIds: [], qos: undefined }
         );
 
         expect(plan.transportMessages).toHaveLength(2);

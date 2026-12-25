@@ -112,10 +112,10 @@ export class WsRtcSignalingTransportUsingWsQBox implements QRtcSignalingTranspor
     }
 
     /**
-     * A rejected signal is re-admitted once, as the same message rather than a new negotiation: the
-     * peer that produced it is already in `have-local-offer`, where `onnegotiationneeded` cannot fire
-     * again, so a dropped offer strands that peer for the rest of its life. Re-admitting the same
-     * message id is idempotent, and a status that will never clear is thrown immediately instead.
+     * A rejected signal is re-admitted once, as the same message. Re-admitting the same message id is
+     * idempotent, and a status that will never clear is thrown immediately instead. Each call is a new
+     * message, so a signal that its owner sends again passes the receiver's duplicate check, and it names
+     * the room that allows dialing the peer when it is sent.
      *
      * A signal names its room, and the server relays it only between current members of that room (D1256): a signal
      * for a peer that no room of the connection's application and workspace allows dialing is never admitted.

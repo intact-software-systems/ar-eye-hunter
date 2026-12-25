@@ -11,6 +11,7 @@ import type { GuestTransferCommand } from '@shared/api/room-guests/guest-transfe
 import { isRoomGuestAccess } from '@shared/api/room-guests/invitation.ts';
 import { decodeExactGroupRef } from '@shared/encoding/decode-exact-group-ref.ts';
 import { createDefaultTimers } from '@shared/resilience/timers.ts';
+import { toError } from '@shared/resilience/to-error.ts';
 import { readApiBaseUrl } from '../../api-client-config.ts';
 import { AuthenticatedResource } from '../../api/authenticated-resource.ts';
 import { ApiHttpError } from '../../api/http-error.ts';
@@ -19,6 +20,7 @@ import { sendApiHttpRequest } from '../../api/send-api-http-request.ts';
 import { toStateGroupHttpPath } from '../../api/state-http-path.ts';
 import type { SubscribeViewRecovery } from '../../api/subscribe-view-recovery.ts';
 import { browserCredentialStore } from '../../auth/browser-credential-store.ts';
+import { toRequestFailureMessage } from '../../auth/to-session-end-message.ts';
 import { BrowserActivity } from '../../browser-activity.ts';
 import type { RallarFacade } from '../../rallar.ts';
 import type { RallarAuthFacade } from '../../session/rallar-auth-facade.ts';
@@ -180,6 +182,9 @@ export class RallarRoomEvent extends AuthenticatedResource<RoomEvent.View | null
             }
             await this.selectRoom(room, signal);
         }
+        catch (caught) {
+            throw toOperationError(toError(caught), attempt.session);
+        }
         finally {
             this.finishOperation(attempt);
         }
@@ -203,6 +208,9 @@ export class RallarRoomEvent extends AuthenticatedResource<RoomEvent.View | null
             }
             await this.selectRoom(this.lobby, signal);
             await this.refresh();
+        }
+        catch (caught) {
+            throw toOperationError(toError(caught), attempt.session);
         }
         finally {
             this.finishOperation(attempt);
@@ -237,6 +245,12 @@ export class RallarRoomEvent extends AuthenticatedResource<RoomEvent.View | null
         signal.throwIfAborted();
         await this.browser.rooms.join(room, { signal, presenceOnly: true, preserveCurrentMembership: true });
     }
+}
+
+/** What the resource's state would say of the refusal, which stays the cause, for an operation that rejects to its caller. */
+function toOperationError(error: Error, session: AuthSession): Error {
+    const message = toRequestFailureMessage(error, session);
+    return message === error.message ? error : new Error(message, { cause: error });
 }
 
 interface EventActionRequest {

@@ -73,6 +73,14 @@ processes and release the run database.
   The PostgreSQL Release Gate runs this proof and uploads its artifacts. Use
   `-- --artifact-dir=/absolute/path --run-id=label` for an explicit artifact location.
 
+- `npm run test:api-v1:black-box:postgres:replica-link` runs
+  [replica links](./cluster-proofs/replica-link/replica-link-cluster-scenario.mts): the three processes hold links
+  over mutual TLS, with certificates the proof issues itself. Each process lists the other two up within 2 s of the
+  newest one's registration, on the first start, on ten restarts of C and on a start after a kill; a killed C is
+  listed down at once and leaves the lists when its lease expires, so one run takes about three minutes. It writes
+  its measured times to `replica-link-cluster-result.json`. It runs in no lane. `RALLAR_BB_REPLICA_LINKS=1` gives
+  the other cluster proofs the same links.
+
 - `npm run test:api-v1:black-box:postgres:session-ownership` runs
   [single session ownership](./cluster-proofs/session-ownership/session-ownership-cluster-scenario.mts), which states
   what the live-delivery plan's route view must provide (`plans/active/live-delivery.md`, slice 1) while a sender

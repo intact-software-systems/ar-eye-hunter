@@ -804,7 +804,12 @@ a peer whose adjacency places none of the recipients keeps none (D1118). A
 validated server layout of two or more sessions has no edgeless row, so that
 check is defensive. A layout
 without an adjacency keeps every child. A peer that is the only recipient keeps no
-child. A relay that is no recipient, whose adjacency places a recipient and leads
+child. A child of the accepted layout whose channel to the relay is still closed is owned too, for a relayed
+frame whose fan-out is `all`: the relay keeps its copy until the channel opens, does not name the child in
+`visitedPeerIds`, and does not confirm the subtree before the child has. Past 128 kept copies the child is
+left out, and the receipt does not expect it
+([the outbound README](../outbound/README.md#a-relays-copies-for-a-late-child)) (D1353).
+A relay that is no recipient, whose adjacency places a recipient and leads
 none of its children to one, reads its layout as disagreeing with its sender's (the
 recipient is behind its sender, or outside its tree), so it keeps every neighbour,
 as the flood did. That fallback cascades: once one peer keeps every child (no adjacency,
@@ -836,6 +841,19 @@ same exclusion governs the forward of a retried copy and the relay row's
 expected set. A targeted repair copy inherits the repaired dispatch's own copy
 for its peer, so a requester owns no sibling but the hops that copy carries
 (D1126). Unicast copies carry no visited list.
+
+A group snapshot can name the new layout before it arrives: the session then
+drops the layout it holds and records it as replaced from that instant. The
+record stays, from the same instant, when a newer layout of the room arrives in
+the named one's place; an older or incomparable layout, another room's, a removal
+and a tombstone clear it
+([`computeAcceptedLayoutTransitions`](../../repository/compute-accepted-layout-transitions.ts)).
+A newer layout can also arrive before the snapshot that names the one before it.
+Beside the planned layout, the session therefore keeps up to four that newer ones
+overtook, whichever arrived first, and accepts one of them when a snapshot names it
+([`readReceivedLayout`](../../repository/overlays-repository.ts)). It
+awaits no neighbour of an overtaken layout, so a relayed copy that only such a
+layout allows is refused until that snapshot arrives, and one refused is not kept.
 
 **The termination guarantee.** Termination never depends on that exclusion:
 the duplicate answer to a sender that is not the recorded parent completes an
@@ -1502,7 +1520,7 @@ snapshot it holds before planning it
 verdicts in [`resolve-rtc-room-peer-denial.ts`](../../multicast/room-authority/resolve-rtc-room-peer-denial.ts)). Behind the
 send's `minSnapshotVersion` or its `rosterVersion` the verdict is `pending`: the message is dropped
 `not-yet-in-sync`, its hop is NACKed with that reason, and the receiver refreshes the room once and
-re-admits the message once. At or beyond both, a sender whose member is absent or not `active` is
+judges the message again ("A frame waits for its room's authority" below). At or beyond both, a sender whose member is absent or not `active` is
 `membership-fenced`: the message is dropped with that code and its hop is NACKed with that reason,
 with no ordering hints, no repair request and no refresh. A sender whose session is absent while its
 member is present stays `pending` at its own roster, since presence is not the roster, and is fenced
@@ -1534,6 +1552,61 @@ write in the runtime's `parkLosses` (the WS server README's "Parked messages"). 
 the refusal sends one (see
 "Replay authority and deadlines"); a message still kept at its deadline is answered nothing, and the handle reads
 `expired` (outbound README, "Server receipts on WS").
+
+**A frame waits for its room's authority.** An RTC receiver that refuses a room copy `not-yet-in-sync` keeps it and
+judges it again in full after a change of its room, however the change arrives
+([`rtc-group-snapshot-refresh.ts`](../../../shared-web/browser/state-read/rtc-group-snapshot-refresh.ts)). Every accepted
+layout lets the room's copies in, also one newer than the layout the page's snapshot names. A changed snapshot lets them
+in when it names no accepted layout or exactly the one the page holds; one that names a layout the page does not hold
+lets no copy in, and that layout does when it is accepted.
+
+The receiver also has the room read for the copy, up to the snapshot version the copy asks for, and judges it again when
+that read succeeds, whatever the read left missing. It runs one read of a room at a time. A read that succeeds serves
+the copies refused while it ran too, if they ask for no higher version; when copies are left that no read served or was
+begun for, one more read follows, up to the highest version they ask for. A copy that no longer waits causes no read. A
+read can bring the layout as well as the snapshot, since a snapshot that names a layout the page holds planned promotes
+it. Only a copy whose relay a planned layout names causes no read; the promotion is on its way.
+
+A copy refused again waits again, and nothing but such a change or its own read has it judged again: no timer, no poll,
+no read that failed. A change that comes while a copy is being judged is not missed: the receiver compares the snapshot
+and the accepted layout its caches hold for the copy's room before and after the admission, and judges the copy again at
+once when either is another, also when that admission was rejected because the room changed under it.
+
+Each refusal NACKs the hop, so a copy that lacks both the snapshot and the layout is NACKed at its arrival and again
+when its own read leaves it without the layout; a copy that waits sends nothing, however often leases are renewed or
+sessions come and go before the layout is there. A sender that re-sends on its receipt schedule meanwhile hands over
+copies that wait too; the first is admitted and the others are duplicates of it, each acknowledged. An ordered lane
+delivers its messages in the order of their sequence, those that waited before those that came after the layout.
+
+The copies are let in in the order they were first refused, one in each browser task, so the page draws and takes input
+between them, and each is judged by the room as it is at its turn. A copy of the room that arrives before the last of
+them is let in takes its turn behind them, whichever neighbour it comes from, and takes no share of the bounds below;
+one that states no expiry is judged at once. A copy that queued at its arrival and expires before its turn is judged at
+its expiry and refused as `expired`; one that had waited for its room is given up at its expiry without a judgement.
+
+Under a steady load above the rate the page judges at, the turns do not run out. Judged all at once, such copies wait in
+the browser's own queue instead; in turns they wait here, and the page keeps drawing. No bound applies to them: their
+number grows by the arrival rate less the judging rate, up to the arrival rate times the copies' time to live.
+
+A copy waits ([`rtc-room-frame-waits.ts`](../../../shared-web/browser/state-read/rtc-room-frame-waits.ts)) until its own
+expiry at most, and one that states none does not wait. The copies of a peer that still wait for their room when its
+connection ends or is replaced are given up with it; those whose room is there are still judged, each in its turn. All
+of them are given up when the session ends. A room that the page removes, or whose snapshot says that this
+session's principal left it, neither lets its copies in nor gives them up, because their own read or a later change can
+bring the room back; without either they stay to their expiry. A copy that arrives after this page left the room waits
+until its expiry at most.
+
+One neighbour's waiting copies are at most 64 and 1 MiB of envelopes, one room's 128 and 2 MiB, and all of a page's 256
+and 4 MiB. A leaf's one neighbour carries the whole room's traffic to it: 14
+publishers at two frames a second of up to 12 KiB each make 48 copies and 576 KiB in 1.7 s, the longest absence of a
+page's WebSocket in the local runs with one stopped API process. The bound holds 2.3 s of those copies, and an absence
+longer than that loses the copies past it.
+
+A copy that arrives past a bound is dropped, causes no read, and leaves those already waiting where they are, so an
+ordered lane keeps the unbroken run it already holds. The room's bound leaves a second neighbour its whole share. A copy
+that is judged again gives up its share of the bounds, though not its place in the order, and takes a share anew if it
+is refused again, so after a change a copy that arrived later can hold that share, and the earlier one is then the one
+dropped.
 
 **Room-bounded audiences.** A principal or fixed-list send is a room send whose audience is narrowed
 to the principal's sessions or the listed sessions in the room (D156, D159). Over RTC the origin

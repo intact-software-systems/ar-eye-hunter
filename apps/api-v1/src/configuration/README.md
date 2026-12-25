@@ -99,7 +99,7 @@ The configuration reader recognizes only these operational overrides:
 
 - Profile: `RALLAR_API_CONFIGURATION_PROFILE`.
 - HTTP and public URLs: `RALLAR_HTTP_HOSTNAME`, `RALLAR_API_REPLICA_COUNT`, `PORT`, `CORS_ORIGINS`, `RALLAR_API_BASE_URL`,
-  `RALLAR_WS_BASE_URL`, `RALLAR_SERVER_CLOCK_PEER_ID`, `RALLAR_SHUTDOWN_DEADLINE_MS`. `RALLAR_HTTP_HOSTNAME`
+  `RALLAR_WS_BASE_URL`, `RALLAR_WS_COMPRESSION`, `RALLAR_SERVER_CLOCK_PEER_ID`, `RALLAR_SHUTDOWN_DEADLINE_MS`. `RALLAR_HTTP_HOSTNAME`
   (`http.hostname`) is the bind address. No committed profile names it: the
   decoder binds every interface (`0.0.0.0`), as local dev, CI and containers
   need, and the Hetzner replica units set `127.0.0.1` because Caddy fronts them.
@@ -111,6 +111,10 @@ The configuration reader recognizes only these operational overrides:
   the shared Bun server default from `packages/shared-server/process`, and the
   hosted units set the variable with their `TimeoutStopSec`. Its drain (the
   deadline less 15 s) must outlast the HTTP idle bound.
+  `RALLAR_WS_COMPRESSION` (`http.webSocketCompression`) is `dedicated` by default: Bun keeps one compression
+  context per connection for what the server sends and one for what the client sends. `shared` keeps none between
+  messages, for a host short of memory, and `off` negotiates no compression. A frame under 256 characters is sent as
+  it is in every mode (`src/runtime/to-compressing-server-socket.ts`).
 - Build: `RALLAR_BUILD_ID` and `RALLAR_BUILD_COMMITTED_AT_EPOCH_MS`
   (`publicApi.build`), both or neither. Every clock answer states them as
   `build`, or `build: null` without them; the Hetzner API replica units set both

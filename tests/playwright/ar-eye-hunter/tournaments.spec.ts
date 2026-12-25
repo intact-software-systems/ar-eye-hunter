@@ -13,6 +13,7 @@ import {
     cancelPlayingTournament,
     recoverTournamentFromHistory,
     registerTournament,
+    startFirstTournamentMatch,
     startTournamentMatch,
     tournamentMatch
 } from '../tournament-journey.ts';
@@ -42,7 +43,9 @@ tournamentBrowserTest(
                 ['final', players[0], players[2], entrants[0]]
             ] as const
         ) {
-            await startTournamentMatch(page, [winner, opponent], slot);
+            await (slot === 'semifinal-1'
+                ? startFirstTournamentMatch(players)
+                : startTournamentMatch(page, [winner, opponent], slot));
             if (slot === 'semifinal-1') {
                 const watcher = players[2];
                 await tournamentMatch(watcher, slot).getByRole('button', {

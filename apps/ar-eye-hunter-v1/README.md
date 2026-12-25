@@ -29,8 +29,10 @@ platform does not repair (D1158):
 
 - The page was hidden, frozen or offline for too long. The last frame of the arena
   stays, and shared-web's `startRejoinAfterSuspension` enters it again once the
-  page is visible and online. If the arena is gone, a notice says so. If every
-  attempt fails, the player is asked.
+  page is visible and online. If the arena is gone, a notice says so. If it could
+  not return within 15 minutes of trying, the player is asked. A player who leaves
+  the arena meanwhile is out at once; the page tells the server when it is back
+  (D1205).
 - Another visible tab took the connection. The page leaves its arena, closes the
   operations panels, whose own reads would connect it again, and shows
   shared-react's `disconnection/tab-disconnection-notice.tsx` until its player
@@ -89,6 +91,13 @@ whose only way to the director runs through such a player receives or sends litt
 or nothing (2 of 4 trial runs with 6 players).
 The generic game envelope still identifies rooms by `roomId`; this app fallback
 repair does not claim full scope isolation for that separate shared protocol.
+
+An eliminated player comes back after 1.65 s at a spawn point. The player's own page and the director's page
+apply the same rule, `toRespawnedPlayer` in `packages/ar-eye-hunter/simulation.ts`, and its result depends only on the
+elimination, so they agree without waiting for each other and a player also comes back while no page directs (D1332).
+Limit: a page that draws fewer than 20 frames a second moves its player more slowly, while attacks, damage and the
+wait for a respawn keep their pace, because one frame moves a player by at most 50 ms of time. Sprinting covers 11.4
+units a second at 20 frames a second and more, 5.7 at 10 and 1.1 at 2.
 
 ## API deployment origins
 

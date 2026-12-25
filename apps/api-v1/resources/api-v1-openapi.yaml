@@ -6817,6 +6817,84 @@ components:
                     retried.
                 processLocal:
                   type: boolean
+        - type: object
+          required: [replicaLinks]
+          properties:
+            replicaLinks:
+              type: object
+              description: >-
+                This API process's links to the other API processes. The links carry no traffic yet. Process-local:
+                each process answers for its own links only.
+              required: [mode, links, refusals, proofRefusals, processLocal]
+              properties:
+                mode:
+                  type: string
+                  enum: [disabled, mutual-tls]
+                  description: >-
+                    `disabled` when the deployment gave none of the `RALLAR_REPLICA_LINK_*` settings: the process
+                    then listens for no links, dials none, and `links` is empty.
+                links:
+                  type: array
+                  description: >-
+                    One entry per other API process that holds a valid delivery stream lease with a link address.
+                    A process that stopped without retiring its lease stays listed, `down`, until the lease expires.
+                  items:
+                    type: object
+                    required: [peerStreamId, status, forMs]
+                    properties:
+                      peerStreamId:
+                        type: string
+                        description: The other process's topology delivery stream id; new at every start of it.
+                      status:
+                        type: string
+                        enum: [up, down]
+                      forMs:
+                        type: integer
+                        minimum: 0
+                        description: How long the link has been in this status, or down for this reason.
+                      reason:
+                        type: string
+                        description: Only while down; why the last attempt or the last link ended.
+                      roundTripMs:
+                        type: number
+                        minimum: 0
+                        description: Only while up, once a heartbeat has returned; its round trip.
+                refusals:
+                  type: object
+                  description: >-
+                    The inbound connections this process closed without making them a link, by cause, since it
+                    started. A connection the TLS layer refused (no certificate, or one of another authority) is
+                    not seen by the process and not counted.
+                  required:
+                    - busy
+                    - silent
+                    - hello-refused
+                    - unknown-peer
+                    - proof-refused
+                    - verifier-refused
+                    - out-of-turn
+                    - frame-too-large
+                  additionalProperties:
+                    type: integer
+                    minimum: 0
+                proofRefusals:
+                  type: object
+                  description: >-
+                    The `proof-refused` count of `refusals`, by what was wrong: the frame held no certificate, the
+                    certificate is of no configured authority, it is not valid yet or expired by this process's
+                    clock, or its key did not sign this handshake. The process also logs one line per refused
+                    proof (`api-v1.replica-link-proof-refused`) with the stream id claimed and the cause.
+                  required:
+                    - not-a-certificate
+                    - wrong-authority
+                    - not-yet-valid
+                    - expired
+                    - bad-signature
+                  additionalProperties:
+                    type: integer
+                    minimum: 0
+                processLocal:
+                  type: boolean
 
     RtcTopologyAdminMetrics:
       type: object
@@ -8074,6 +8152,12 @@ components:
             minimum: 0
         wsEgressBytesByTopicId:
           type: object
+          description: >-
+            The UTF-8 bytes of every frame this process's session WebSockets
+            took since the last reset, by topic. Counted once per recipient,
+            before compression and without the WebSocket frame headers. A clock
+            reply names no topic and counts under rallar.clock.reply.v1. The
+            notices of the guest booking watch are not counted.
           additionalProperties:
             type: integer
             minimum: 0
