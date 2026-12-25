@@ -683,8 +683,10 @@ three do not exercise the dead-link repair (slice 2).
   - A difference counts as an improvement or a regression only when it is larger than the
     run-to-run spread for that measure, judged as the next point says.
   - **One run for each seed, a second only where it is close** (D1337). Set before any comparison:
-    - The mechanism names one measure, and the conditions and carriers it is for, before its runs. The
-      other measures are watched for a regression. Recovery over `ws` is neither (D1334).
+    - Before its runs the mechanism names one measure, the conditions and carriers it is for, and the
+      smallest gain worth having. It also names either one deciding place, or none: without one, the
+      gain counts as shown only when it is clear in every named place. The other measures are watched
+      for a regression. Recovery over `ws` is neither (D1334).
     - Each condition and carrier is judged alone. The two builds are compared seed by seed, which gives
       five differences. Their mean is clear when it is further from zero than 2.78 times their
       standard deviation divided by the square root of 5, the 95% interval of five pairs. Otherwise it
@@ -692,10 +694,21 @@ three do not exercise the dead-link repair (slice 2).
     - The spread is that of the five differences themselves, from the runners the comparison ran on. No
       spread is carried over from another condition, carrier or machine.
     - A second run of each seed, on both builds, follows where the named measure is close or a watched
-      measure is clearly worse. The first runs are A then B and the second B then A, so together they
-      are the A-B-B-A. Each seed then counts with the mean of its two runs.
-    - That second judgement is final. A difference that is still close is reported as not shown, and is
-      not an improvement.
+      measure is clearly worse: with many watched measures, one is expected to look worse by chance.
+      The first runs are A then B and the second B then A, so together they are the A-B-B-A.
+    - Of the two runs, each seed's differences are averaged first. Five values remain, so 2.78 stays
+      right; they are never treated as ten independent values. This second judgement is final. A
+      difference that is still close is reported as not shown, and is not an improvement.
+    - Looking twice raises the chance that two equal builds come out clear from 5% to about 9%, half of
+      it as a gain (simulated, normal differences).
+    - A clear difference below the smallest gain worth having is not an improvement. The interval is
+      reported beside every result, so a reader sees which gain the test could not have found. From
+      ten runs of one build, that is about 380 ms for the worst pair's 95th percentile of `command` on
+      "mobile-like" over `rtc`, on values of 1,400 to 2,900 ms.
+    - **Cost.** Only runs on one `main` commit are compared, so the baseline is run again beside the
+      mechanism once `main` has moved. The full profile then costs about twice one set, 11.8
+      runner-hours by calculation and without the lane cells; fewer named places cost less. The tool that
+      compares two builds belongs to slice 3.
   - The improvement holds on every severe operating point of the profile, or the points where it
     does not are stated with the mechanism's bounds.
   - A mechanism that ends a send early also reports sends ended that would have arrived, counted
