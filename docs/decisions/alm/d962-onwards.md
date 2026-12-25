@@ -5580,6 +5580,9 @@ The question and its options, word for word as put to the maintainer:
     again.
   - A signal handed again can arrive after a later one of the same pair, as one can after a failed read or a failed
     notice. A browser holds an ICE candidate that comes before its description, the newest 64 for each connection.
+- Limit: a signal that names a room one of the two sessions is just leaving is not relayed, also when they share another
+  room. A page names the room until it hears of the leave. The limits page has the case of a media change at that
+  moment.
 - Decided by the orchestrating session under delegation, 2026-12-25: a page does not dial a peer it shares only rooms of
   another application or workspace with. A signal for that peer can name no room its connection may name, so a dial
   only uses up the peer's attempt budget: in a local run 11 signals of such a dial failed, and then the budget was
