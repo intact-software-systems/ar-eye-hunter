@@ -129,8 +129,9 @@ Set `RALLAR_BROWSER_TIMING=1` to capture both players in cases using
 `roomBrowserTest` (the two-player AR Eye private entry and Quick Join cases, and
 Relic full-stack private entry cases). Each test attempt writes `browser-timing-host.jsonl`
 and, when a guest is used, `browser-timing-guest.jsonl` in its output directory.
-The flag is off by default; the hosted AR Eye room lane enables it, and so do the two
-tournament lanes for their tournaments and the disconnected tab cases. In AR Eye's
+The flag is off by default; the hosted AR Eye room lane enables it, and so do the tournaments
+and the AR Eye room files that run as a second command of the `move-together` and
+`ar-eye-tournaments` lanes. In AR Eye's
 full-stack config it also retains native traces for successful cases, preserving
 the existing snapshot capture and disabled filmstrip screenshots. This lets a
 passing but stalled action be correlated with metrics. It does not
@@ -149,8 +150,7 @@ artifact is partial. The test outcome still comes from Playwright.
 Metrics include task/script/layout durations, JS heap and DOM counts. They do
 not identify JS hot functions, allocation sites, GC pauses or a GPU driver stall.
 
-The AR Eye room lane and the disconnected tab step of the `ar-eye-tournaments` lane also
-retain `runner-processes.log`: epoch milliseconds,
+The AR Eye room lane and those second commands also retain `runner-processes.log`: epoch milliseconds,
 `ps` PID/parent/cumulative CPU-percent/RSS-KiB/command-name rows, and Linux aggregate
 `/proc/stat` CPU counters. Command arguments and environment are excluded. Use
 CPU counter deltas for interval utilization; `ps` CPU percentage is a lifetime
@@ -158,7 +158,7 @@ average. These system samples continue if a renderer stops responding. Match
 Chromium process IDs with the browser samples; unrelated runner processes are
 context, not attribution to the game. The timing artifact is uploaded on pass or
 failure before component tests clear the output directory. The same artifact,
-`ar-eye-browser-timing` or `tournament-browser-timing-ar-eye-tournaments`, includes the
+`ar-eye-browser-timing` or `browser-timing-<lane>`, includes the
 retained native `trace.zip` files of those cases; these are broader synthetic-account test
 evidence, not redacted numeric records.
 

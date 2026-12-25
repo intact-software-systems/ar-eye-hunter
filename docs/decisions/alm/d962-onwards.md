@@ -12247,8 +12247,9 @@ Card G, a dead tab's message, asked on its own after the six:
 - Question: which families does each of a carrier's two full-scope jobs run, so that the longer job ends sooner?
 - Decision: `two-agent` runs alone; `addressed`, `three-agent`, `same-context`, `same-principal` and `four-role` run in the other job. All three carriers, in the Release Gate and in the observation. Still two jobs a carrier, with the same cells, order, rooms and time limits.
 - Reason: middle family times in 7 gates of 2026-12-24 and 2026-12-25, in minutes for `ws`, `rtc` and the fallback: two-agent 15.8, 18.0, 18.1; addressed 2.3, 1.2, 1.6; same-context 1.8, 1.5, 0.9; three-agent 5.2, 10.7, 7.4; same-principal 1.9, 1.9, 1.6; four-role 1.8, 2.4, 2.9. Each job adds about 1.5. The longest job was 22.2 minutes at the middle and is 19.6 by calculation.
+- Browser lanes of the games, same date and order: files move between the existing lanes so that each stays under about 26 of its 30 minutes on a runner 40 % slower than usual. By calculation from the middle file times of the same days, with the new cases of #1359 and #1252, the longest is `ar-eye` with 17.3 minutes, 24.2 on such a runner.
 - Considered and not taken: splitting `two-agent` itself. Its cells run in one room in one order, so a split changes what the lane observes.
-- Code and tests: `.github/workflows/release-gate.yml` (`alm-full`), `.github/workflows/alm-conformance-observation.yml`, `packages/tests/repo/alm-observation-workflow.test.ts`.
+- Code and tests: `.github/workflows/release-gate.yml` (`alm-full`), `.github/workflows/games-release-gate.yml` (`e2e-game-rooms`), `.github/workflows/alm-conformance-observation.yml`, `packages/tests/repo/alm-observation-workflow.test.ts`.
 - Database writes outside AppInbox: none.
 - Source: the orchestrating session's order of 2026-12-25.
 

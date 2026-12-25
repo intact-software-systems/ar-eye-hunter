@@ -133,12 +133,9 @@ jobs:
           trap 'kill "$sampler_pid" 2>/dev/null || true' EXIT
           npx playwright test --config apps/ar-eye-hunter-v1/playwright.config.ts \
             tests/playwright/ar-eye-hunter/director-capability-delivery.spec.ts \
-            tests/playwright/ar-eye-hunter/device-clock.spec.ts \
             tests/playwright/ar-eye-hunter/open-arena-directory.spec.ts \
             tests/playwright/ar-eye-hunter/pickup-claim.spec.ts \
             tests/playwright/ar-eye-hunter/private-room-entry.spec.ts \
-            tests/playwright/ar-eye-hunter/room-moderation.spec.ts \
-            tests/playwright/ar-eye-hunter/room-entry-recovery.spec.ts \
             tests/playwright/ar-eye-hunter/quick-join.spec.ts --project=desktop-delivery
 
       - name: Upload AR Eye browser timing
@@ -189,18 +186,31 @@ jobs:
             tests/playwright/relic-hunters/full-stack-propagation.spec.ts \
             --output=apps/relic-hunters-v1/test-results/propagation --trace=retain-on-failure
 
-      # Relic's own three files run in the 'relic' and 'relic-tournaments' lanes.
-      - name: Run AR Eye move together, scheduling and friends browser tests
+      # Relic's same journeys run in the 'relic' (scheduling) and 'relic-tournaments' (move together) lanes.
+      - name: Run AR Eye move together and scheduling browser tests
         if: ${{ matrix.lane == 'move-together' }}
         env:
           RALLAR_ARENA_FULL_STACK: '1'
         run: |
           npx playwright test --config apps/ar-eye-hunter-v1/playwright.config.ts \
             tests/playwright/ar-eye-hunter/move-together.spec.ts \
-            tests/playwright/ar-eye-hunter/scheduled-sessions.spec.ts \
-            tests/playwright/ar-eye-hunter/friends.spec.ts --project=desktop-delivery
+            tests/playwright/ar-eye-hunter/scheduled-sessions.spec.ts --project=desktop-delivery
 
-      - name: Run matchmaking browser tests in both games
+      # A Playwright command empties its output directory first, so a lane's second command writes to its own.
+      - name: Run AR Eye room entry recovery browser tests
+        if: ${{ !cancelled() && matrix.lane == 'move-together' }}
+        env:
+          RALLAR_ARENA_FULL_STACK: '1'
+          RALLAR_BROWSER_TIMING: '1'
+        run: |
+          scripts/github-actions/sample-runner-processes.sh tmp/perf/ar-eye-browser/runner-processes.log &
+          sampler_pid=$!
+          trap 'kill "$sampler_pid" 2>/dev/null || true' EXIT
+          npx playwright test --config apps/ar-eye-hunter-v1/playwright.config.ts \
+            tests/playwright/ar-eye-hunter/room-entry-recovery.spec.ts --project=desktop-delivery \
+            --output=apps/ar-eye-hunter-v1/test-results/rooms
+
+      - name: Run matchmaking and friends browser tests in both games
         if: ${{ matrix.lane == 'matchmaking' }}
         env:
           RALLAR_ARENA_FULL_STACK: '1'
@@ -208,9 +218,11 @@ jobs:
           RELIC_HUNTERS_BUILT_PREVIEW: '1'
         run: |
           npx playwright test --config apps/ar-eye-hunter-v1/playwright.config.ts \
-            tests/playwright/ar-eye-hunter/matchmaking.spec.ts --project=desktop-delivery
+            tests/playwright/ar-eye-hunter/matchmaking.spec.ts \
+            tests/playwright/ar-eye-hunter/friends.spec.ts --project=desktop-delivery
           npx playwright test --config apps/relic-hunters-v1/playwright.full-stack.config.ts \
-            tests/playwright/relic-hunters/full-stack-matchmaking.spec.ts --trace=retain-on-failure
+            tests/playwright/relic-hunters/full-stack-matchmaking.spec.ts \
+            tests/playwright/relic-hunters/full-stack-friends.spec.ts --trace=retain-on-failure
 
       - name: Run native AR Eye tournament browser tests
         if: ${{ matrix.lane == 'ar-eye-tournaments' }}
@@ -221,8 +233,7 @@ jobs:
           npx playwright test --config apps/ar-eye-hunter-v1/playwright.config.ts \
             tests/playwright/ar-eye-hunter/tournaments.spec.ts --project=desktop-delivery --trace=retain-on-failure
 
-      # A Playwright command empties its output directory first, so a lane's second command writes to its own.
-      - name: Run AR Eye disconnected tab browser tests
+      - name: Run AR Eye disconnected tab, device clock and moderation browser tests
         if: ${{ !cancelled() && matrix.lane == 'ar-eye-tournaments' }}
         env:
           RALLAR_ARENA_FULL_STACK: '1'
@@ -232,8 +243,10 @@ jobs:
           sampler_pid=$!
           trap 'kill "$sampler_pid" 2>/dev/null || true' EXIT
           npx playwright test --config apps/ar-eye-hunter-v1/playwright.config.ts \
-            tests/playwright/ar-eye-hunter/disconnected-tab.spec.ts --project=desktop-delivery \
-            --output=apps/ar-eye-hunter-v1/test-results/disconnected-tab
+            tests/playwright/ar-eye-hunter/disconnected-tab.spec.ts \
+            tests/playwright/ar-eye-hunter/device-clock.spec.ts \
+            tests/playwright/ar-eye-hunter/room-moderation.spec.ts --project=desktop-delivery \
+            --output=apps/ar-eye-hunter-v1/test-results/rooms
 
       - name: Run native Relic tournament browser tests
         if: ${{ matrix.lane == 'relic-tournaments' }}
@@ -245,7 +258,7 @@ jobs:
           npx playwright test --config apps/relic-hunters-v1/playwright.full-stack.config.ts \
             tests/playwright/relic-hunters/full-stack-tournaments.spec.ts --trace=retain-on-failure
 
-      - name: Run Relic move together and friends browser tests
+      - name: Run Relic move together browser tests
         if: ${{ !cancelled() && matrix.lane == 'relic-tournaments' }}
         env:
           RELIC_HUNTERS_FULL_STACK: '1'
@@ -253,17 +266,16 @@ jobs:
         run: |
           npx playwright test --config apps/relic-hunters-v1/playwright.full-stack.config.ts \
             tests/playwright/relic-hunters/full-stack-move-together.spec.ts \
-            tests/playwright/relic-hunters/full-stack-friends.spec.ts \
             --output=apps/relic-hunters-v1/test-results/together --trace=retain-on-failure
 
-      - name: Upload tournament browser timing
-        if: ${{ always() && (matrix.lane == 'ar-eye-tournaments' || matrix.lane == 'relic-tournaments') }}
+      - name: Upload second-command and tournament browser timing
+        if: ${{ always() && contains(fromJSON('["move-together", "ar-eye-tournaments", "relic-tournaments"]'), matrix.lane) }}
         uses: actions/upload-artifact@v7
         with:
-          name: tournament-browser-timing-${{ matrix.lane }}
+          name: browser-timing-${{ matrix.lane }}
           path: |
             apps/ar-eye-hunter-v1/test-results/**/browser-timing-*.jsonl
-            apps/ar-eye-hunter-v1/test-results/disconnected-tab/**/trace.zip
+            apps/ar-eye-hunter-v1/test-results/rooms/**/trace.zip
             tmp/perf/ar-eye-browser/runner-processes.log
             apps/relic-hunters-v1/test-results/**/browser-timing-*.jsonl
           if-no-files-found: warn
@@ -276,7 +288,7 @@ jobs:
           name: game-room-journeys-${{ matrix.lane }}
           path: |
             apps/ar-eye-hunter-v1/test-results/room-journeys.json
-            apps/ar-eye-hunter-v1/test-results/disconnected-tab/room-journeys.json
+            apps/ar-eye-hunter-v1/test-results/rooms/room-journeys.json
             apps/relic-hunters-v1/test-results/room-journeys.json
             apps/relic-hunters-v1/test-results/propagation/room-journeys.json
             apps/relic-hunters-v1/test-results/together/room-journeys.json
