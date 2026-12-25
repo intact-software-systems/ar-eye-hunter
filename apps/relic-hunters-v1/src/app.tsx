@@ -75,11 +75,14 @@ export default function App({ pageReload }: AppProps) {
     );
 }
 
-/** A hunter whose socket reconnects for long plays on, and reads what a returning one does. */
+/** A hunter whose socket reconnects for long plays on, and reads what a returning one does; without a room none returns. */
 function toRelicStatusPhase(
-    { connectionState, snapshot }: RelicHuntersRuntime.Connection,
+    { connectionState, roomId, snapshot }: RelicHuntersRuntime.Connection,
     longReconnect: boolean
 ): string {
+    if (connectionState === 'rejoining' && roomId === undefined) {
+        return 'reconnecting';
+    }
     const returning = connectionState === 'rejoining' || longReconnect && snapshot !== undefined;
     return returning ? 'rejoining' : snapshot?.phase ?? connectionState;
 }
