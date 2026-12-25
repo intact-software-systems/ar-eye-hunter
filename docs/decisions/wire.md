@@ -18,6 +18,7 @@ meter and the two budgets.
 | [RW11](#rw11) | Director liveness derives from the session lease                    | In force |
 | [RW12](#rw12) | A recipient copy keeps `targets.groupRef`                           | In force |
 | [RW13](#rw13) | The game-free workload is a new two-member room recipe              | In force |
+| [RW14](#rw14) | API-v1 also keeps a context for what clients send                   | In force |
 
 ### RW1
 
@@ -206,3 +207,18 @@ meter and the two budgets.
 - Code and tests: `plans/active/rallar-wire.md`
 - Source: [PR #1313](https://github.com/intact-software-systems/ar-eye-hunter/pull/1313); the maintainer's answer
   in the session that reviewed the plan
+
+### RW14
+
+- Date: 2026-12-25
+- Status: In force
+- Question: "Should I build compression into API-v1 on a new draft, with context kept in both directions?"
+- Options: build it that way, or not. RW10 had settled only what the server sends; the session recommended keeping a
+  context for what clients send too.
+- Decision: "Build compression". API-v1 sets Bun's `compress` and `decompress` both to `dedicated`. The per-deployment
+  fallback of RW10 sets both to `shared`.
+- Reason, as the recommendation gives it: In the compression trial it took a host's upload from 9.5 to 2.1 KiB/s for
+  about 42 KiB more memory per connection.
+- Code and tests: `apps/api-v1/src/runtime/to-api-bun-serve-options.ts`,
+  `apps/api-v1/test/runtime/web-socket-compression.test.ts`
+- Source: the maintainer's answer in the session that ran the compression trial

@@ -255,13 +255,43 @@ What it costs the server, from one recorded round played to and from 300 sockets
   mode at 11.5.
 - **RW10 decides only what the server sends.** Bun's `decompress` option decides what browsers send.
   Its `dedicated` setting takes a host's upload from 9.5 to 2.1 KiB/s for about 42 KiB more per
-  connection. Which of the two API-v1 uses is an open decision below.
+  connection. API-v1 uses it (RW14).
 - **A thousand connections cost about 300 MiB more than today**, and compressing for one guest takes
   about 0.14% of a core. This is Bun alone on a four-core machine, not a medium-scale API run.
 - **Browsers read every message back unchanged.** Chromium echoed 6,000 recorded and random messages
   in each mode without a difference, and Bun refused a small frame that unpacked past its size limit.
 - **API CPU did not separate the modes.** One in-memory API used 50–100% of a core for two members in
   every mode, `off` included. That load is not compression, and its cause is not known.
+
+### Compression in API-v1, 2026-12-25
+
+API-v1 built with compression as its own setting (`RALLAR_WS_COMPRESSION`), no preload. The same proxy
+counted one round of each workload per mode, in KiB/s:
+
+| Member                | Off  | `shared` | `dedicated` |
+| --------------------- | ---- | -------- | ----------- |
+| Town guest, received  | 77.4 | 13.7     | 5.0         |
+| Town host, sent       | 68.2 | 11.3     | 2.2         |
+| Note sender, received | 9.5  | 5.2      | 0.9         |
+| Note receiver, sent   | 5.4  | 2.7      | 0.7         |
+
+The medium-scale gate passed in all four runs, its constants unchanged (2,842 operations, no failure):
+
+| Run         | CPU of the three APIs | Highest resident memory of one API |
+| ----------- | --------------------- | ---------------------------------- |
+| on, first   | 170 s                 | 439 MB                             |
+| off, first  | 170 s                 | 449 MB                             |
+| on, second  | 204 s                 | 425 MB                             |
+| off, second | 217 s                 | 438 MB                             |
+
+- **On and off do not differ beyond the spread between runs**, which meets RW10's condition for
+  `dedicated` as the default. That gate holds at most 14 sockets per API, so it says nothing about
+  memory with hundreds of them. The estimate above, about 350 KiB per connection, stands for that.
+- **Compression passes a TLS Caddy proxy** configured like the hosted one: the client negotiated it and
+  received compressed frames with the context kept.
+- **A small hostile frame costs more than before.** A 16 KiB frame can unpack to Bun's 16 MiB limit and
+  takes 8 ms of CPU before the 128 KiB limit drops it. Per byte received that is about 14 to 23 times
+  what a flood of tiny plain frames costs. A lower `maxPayloadLength` bounds the memory, not the CPU.
 
 ### Not measured
 
@@ -271,8 +301,8 @@ What it costs the server, from one recorded round played to and from 300 sockets
   (`packages/shared-web/browser/state-cache/group-heartbeat-snapshot-adoption.ts`).
 - NACKs, and steady-state topology pushes (two frames of ~4,600 B appeared during setup only).
 - Postgres-backed delivery, more than one API instance, and real networks.
-- CPU and memory cost of compression on phones, and on a server at medium scale.
-- Compression behind a TLS proxy or load balancer, which may strip or repeat it.
+- CPU and memory cost of compression on phones, and on a server with hundreds of sockets.
+- Compression through Cloudflare or another load balancer in front of the hosted servers.
 
 ## Wire rules
 
@@ -410,14 +440,16 @@ slice's evidence select it.
   can be turned off per deployment.
 - **Compression can leak through size.** A shared context compresses everything on a connection
   together, so a frame's size can reveal whether content a sender controls repeats a secret in the
-  same stream. Slice 2 lists what secrets travel over the WebSocket and states whether any shares a
-  context with content another principal chooses.
-- **Rulings are recorded.** The rulings so far are RW1 to RW13 in `docs/decisions/wire.md`. Each
+  same stream. Two kinds of secret do share a context with messages other room members choose: the
+  ICE password and DTLS fingerprint inside RTC signaling, and the SHA-256 verifiers of a join code or
+  guest invitation inside group state. Access tokens, socket tickets, TURN credentials, join codes and
+  invitation secrets travel over HTTP only (read from the wire contracts, not captured). Reading either
+  needs an observer of the encrypted frame sizes who also sends into the room. `shared` keeps nothing
+  between messages, for a deployment that must rule it out.
+- **Rulings are recorded.** The rulings so far are RW1 to RW14 in `docs/decisions/wire.md`. Each
   further ruling becomes the next `RW` entry, in the pull request that first
   acts on it.
 
 ## Decisions still open
 
 1. The traffic budget numbers, once slice 1 has run the workloads (RW9).
-2. Whether API-v1 also keeps a context for what browsers send (`decompress: 'dedicated'`), which RW10
-   does not settle. Recommended: yes, from the compression trial above.
