@@ -28,6 +28,7 @@ export namespace RtcOwnLateChildren {
     export type Admission = Pick<ALOutboundEnqueueResult, 'message' | 'verdict' | 'trackedReceiptAlgo'>;
 
     export interface Dependencies {
+        readonly selfPeerId: string;
         readonly timers: Pick<Timers, 'nowMs'>;
         /** Whether no other page of the session runs its stored work: another page's copies are unknown to this one. */
         readonly ownsStoredWorkAlone: () => boolean;
@@ -80,8 +81,11 @@ export class RtcOwnLateChildren {
         this.#accept(message, { ...known, peerIds: new Set([...known.peerIds, ...childPeerIds]) });
     }
 
-    /** The late children of a message with a `hop` or `subtree` receipt. */
+    /** The late children of a message with a `hop` or `subtree` receipt; one that this session relays has none. */
     async readPeerIds(msg: ALMessage): Promise<readonly string[]> {
+        if (msg.id.senderId !== this.#dependencies.selfPeerId) {
+            return [];
+        }
         const known = this.#getKnown(msg);
         return known.isRunHere
             ? [...known.peerIds]

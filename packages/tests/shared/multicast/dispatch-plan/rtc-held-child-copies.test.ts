@@ -24,10 +24,13 @@ interface CopyRun {
     readonly senderId?: string;
     readonly signal?: AbortSignal;
     readonly stream?: 'plain' | 'live';
+    /** This session's own message, planned while the channel was open; absent, a relayed one. */
+    readonly ownOnTime?: ALMessage;
 }
 
 interface LateChildCopiesFixture {
     readonly copies: RtcLateChildCopies;
+    readonly ownLateChildren: RtcOwnLateChildren;
     readonly sent: readonly string[];
     openChannel(): void;
     /** Runs the row of one copy, as a claim of it does. */
@@ -43,23 +46,30 @@ function createLateChildCopies(timers: Timers = createDefaultTimers(), onSubmit 
         canonicalScope: 'browser-session:parent',
         decodePrepared: decodeALOutboundTransportMessage
     });
+    const ownLateChildren = new RtcOwnLateChildren({
+        selfPeerId: 'parent',
+        timers,
+        ownsStoredWorkAlone: () => true,
+        readStoredSends: async () => admissionStore
+    });
     const copies = new RtcLateChildCopies({
         timers,
         isChannelOpen: () => open,
-        ownLateChildren: new RtcOwnLateChildren({ timers, ownsStoredWorkAlone: () => true, readStoredSends: async () => admissionStore }),
+        ownLateChildren,
         diagnostics: undefined
     });
     return {
         copies,
+        ownLateChildren,
         sent,
         openChannel: () => {
             open = true;
         },
-        run: async ({ msgId, senderId = 'parent', signal = new AbortController().signal, stream = 'plain' }) => {
+        run: async ({ msgId, senderId = 'parent', signal = new AbortController().signal, stream = 'plain', ownOnTime }) => {
             const result = await copies.send({
-                copy: toRtcChildCopy(createFrame({ msgId, senderId }), CHILD),
-                isAwaited: true,
-                ownMessage: undefined,
+                copy: toRtcChildCopy(ownOnTime ?? createFrame({ msgId, senderId }), CHILD),
+                isAwaited: ownOnTime === undefined,
+                ownMessage: ownOnTime,
                 lifecycle: { signal, expiresAtMs: undefined },
                 isOrdered: () => stream === 'plain',
                 readRefusal: () => undefined,
@@ -142,6 +152,19 @@ describe('the copies a session holds for a child whose channel is closed', () =>
     });
     afterEach(() => {
         vi.useRealTimers();
+    });
+
+    it('do not make the child a late one of an own message that waits behind them in an open channel alone', async () => {
+        const { ownLateChildren, openChannel, run, sent } = createLateChildCopies();
+        const waiting = run({ msgId: 'waiting' });
+        openChannel();
+        const message = createFrame();
+        const behind = run({ msgId: message.id.msgId, ownOnTime: message });
+        await vi.advanceTimersByTimeAsync(1_000);
+        await Promise.all([waiting, behind]);
+
+        expect(sent).toEqual(['waiting', message.id.msgId]);
+        expect(await ownLateChildren.readPeerIds(message)).toEqual([]);
     });
 
     it('wait for one whose claim was lost, and leave once each after it ran again', async () => {
@@ -316,6 +339,17 @@ describe('the bound of the copies kept for one child', () => {
         expect(copies.readLateChildren(toLateChildrenInput(createFrame()))).toEqual({ awaitedPeerIds: [], leftOutPeerIds: [CHILD] });
         expect(copies.readLateChildren(toLateChildrenInput(createFrame({ msgId: frame.msg.id.msgId, senderId: 'other' }))))
             .toEqual({ awaitedPeerIds: [], leftOutPeerIds: [CHILD] });
+    });
+
+    it('makes the child it leaves out a late one of an own message alone, not of a relayed one', async () => {
+        const { copies, ownLateChildren, run } = createLateChildCopies();
+        keepCopies(run, RTC_LATE_CHILD_MAX_COPIES);
+        const [own, relayed] = [createFrame(), createFrame()];
+        copies.readLateChildren({ ...toLateChildrenInput(own), fromPeerId: undefined });
+        copies.readLateChildren(toLateChildrenInput(relayed));
+
+        expect(await ownLateChildren.readPeerIds(own)).toEqual([CHILD]);
+        expect(await ownLateChildren.readPeerIds(relayed)).toEqual([]);
     });
 
     it('does not count a copy whose row no longer runs', async () => {

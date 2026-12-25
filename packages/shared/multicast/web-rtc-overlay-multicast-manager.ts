@@ -315,6 +315,7 @@ export class WebRtcOverlayMulticastManager {
             diagnostics: dependencies.outboundDiagnostics
         });
         this.#ownLateChildren = new RtcOwnLateChildren({
+            selfPeerId: dependencies.connectionService.input.sessionId,
             timers: dependencies.timers,
             ownsStoredWorkAlone: () => dependencies.outboundRuntime.durableWorkOwnership.ownsAlone(),
             readStoredSends: async (msgId) => await this.outboundRuntime.readAdmissionStoreForMessage(msgId)
@@ -433,10 +434,9 @@ export class WebRtcOverlayMulticastManager {
 
     /** The late children every repair of this session's own message keeps expected, under a receipt that counts hops. */
     private async readOwnLateChildPeerIds(msg: ALMessage): Promise<readonly string[]> {
-        return msg.id.senderId === this.connectionService.input.sessionId &&
-                isALHopReceiptMode(
-                    this.readOutgoingQosPolicy(msg, this.readRoutedOverlayContext(msg)).effective.ack.algo
-                )
+        return isALHopReceiptMode(
+                this.readOutgoingQosPolicy(msg, this.readRoutedOverlayContext(msg)).effective.ack.algo
+            )
             ? await this.#ownLateChildren.readPeerIds(msg)
             : [];
     }

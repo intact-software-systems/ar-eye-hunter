@@ -49,6 +49,7 @@ function createStores(): ALOutboundRuntimeStores<ALOutboundTransportMessage> {
 function createOwnLateChildren(storedSends: StoredSends = createStores().admissionStore, runsAlone = true) {
     let storedReadCount = 0;
     const children = new RtcOwnLateChildren({
+        selfPeerId: 'a',
         timers: { nowMs: Date.now },
         ownsStoredWorkAlone: () => runsAlone,
         readStoredSends: async () => {
@@ -106,6 +107,14 @@ describe('the late children of a page\'s own message', () => {
         expect(await children.readPeerIds(message)).toEqual([]);
         children.record(message, ['d']);
         expect(await children.readPeerIds(message)).toEqual(['d']);
+        expect(readStoredCount()).toBe(0);
+    });
+
+    it('are none for a message this session relays, without a read of its row', async () => {
+        const message = createMessage();
+        const { children, readStoredCount } = createOwnLateChildren();
+
+        expect(await children.readPeerIds({ ...message, id: { ...message.id, senderId: 'other' } })).toEqual([]);
         expect(readStoredCount()).toBe(0);
     });
 
