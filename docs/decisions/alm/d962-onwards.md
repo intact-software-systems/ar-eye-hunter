@@ -15977,10 +15977,19 @@ Card G, a dead tab's message, asked on its own after the six:
   | A host, to a lobby of two   | in the lobby | in the lobby after 3.1 and 4.1 s (`main`: 4.2 and 4.6 s)    |
 
 - Random outages, returns, page reloads and new rounds in a simulated town, 600 sequences on both, half of them with
-  uneven delays: everybody stuck at the end in 135 on `main` and in 23 with #1397, in none that was not stuck on `main`.
-- A host whose page is loaded again numbers its messages from 1. In a browser it got a new appointment each time, with a
-  guest present and with the guest away (one run each), and the later appointment decides. A page back within the 0.5 s
-  for which the server keeps the role would keep its appointment and be refused; that was not reached.
+  uneven delays: four minutes after everyone was back, not all played together in 135 on `main` and in 22 with #1397, in
+  none that did not fail on `main` too. The causes of the 22, read from what each page held at the end:
+  - 9: a player that was behind the others is host, see "Open defect";
+  - 5: the host's page was loaded again and opens a new match, and a player who was never away keeps its round, which is
+    the rule below under "Unchanged";
+  - 6: a player missed another one's answer to an earlier state;
+  - 1: the former host came back with a later moment than the new host had, and a player who stayed followed it;
+  - 1: a page loaded again after the roster changed refuses the running round.
+- A host whose page is loaded again numbers its messages from 1. In a browser, one run each: with a
+  guest present the guest took over, and with the guest away the reloaded page was appointed again. Both times the next
+  host had a later appointment, which decides. A page back within the 0.5 s
+  for which the server keeps the role would keep its appointment and be refused. That was not reached in a browser; in a
+  simulated town all stayed stuck for the 300 s watched, on `main` too.
 - Unchanged: a player who was never away keeps its round; what an earlier host sent, or the same host before the state
   the player confirmed, is refused; a lobby of the same match needs a later appointment.
 - Why D1210 measured 2 of 2 joining a round that was already played: most likely those were rounds started again after a
@@ -15990,11 +15999,9 @@ Card G, a dead tab's message, asked on its own after the six:
   page then offers the old round, those who stayed refuse it, and nobody can go on. In a simulated town all stayed stuck
   for the 120 s watched in 12 of 12 cases, on `main` too; not seen in a browser yet. The coordinating session,
   2026-12-25: it is inside the ruling, gets a pull request of its own, and that one comes before the page that keeps
-  trying.
-- Known limits, older than this entry: a host that returns to the same round while the new host has not yet reached the
-  last moment the returning one confirmed can leave everyone paused (D1201 refuses that moment on purpose), and so can a
-  player that missed another one's answer to an earlier state. Seen in a simulated town only; both are in
-  `plans/backlog.md`.
+  trying. The quick reload goes with it.
+- Known limits, older than this entry: the other causes counted above. Seen in a simulated town only; `plans/backlog.md`
+  lists them.
 - Database writes outside AppInbox: none.
 - Code and tests: `apps/grumpy-town/src/match/agreement/checkpoint-policy.ts`,
   `apps/grumpy-town/src/match/realtime/resolve-town-frame-match-id.ts`,

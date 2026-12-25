@@ -153,9 +153,9 @@ describe('a player who returns after the others opened another match', () => {
         expect(town.view('bob').isDirector).toBe(true);
     });
 
-    it.each([[30], [30, 350, 90], [600, 30, 250, 30, 900]])(
-        'settles on the present host when messages take %j ms in turn and the former host still plays the old round',
-        async (...delaysMs) => {
+    it.each([{ delaysMs: [30] }, { delaysMs: [30, 350, 90] }, { delaysMs: [600, 30, 250, 30, 900] }])(
+        'settles on the present host when messages take $delaysMs ms in turn and the former host still plays the old round',
+        async ({ delaysMs }) => {
             const town = await openTown(['alice', 'bob', 'carol']);
             town.cutOff('alice', 'silent');
             town.cutOff('carol', 'silent');

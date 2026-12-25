@@ -233,6 +233,19 @@ describe('a player returning after the others opened another match', () => {
         expect(host.recoveryReport(false)?.checkpoint).toBe(played);
     });
 
+    it('agrees on that state too when it still kept an unconfirmed moment of its own round', () => {
+        const { host } = loseLastConfirmation(toPlaying(108));
+        host.propose(toCheckpoint(1, 3, toPlaying(112)), 'alice-session');
+        host.changeAuthority(takeover);
+        const played = toCheckpoint(2, 9, { ...nextLobby, phase: 'playing' });
+        host.propose(played, 'bob-session');
+        const carol = { id: 'carol', sessionId: 'carol-session', displayName: 'Carol' };
+        host.changeAuthority({ ...takeover, members: [alice, bob, carol] });
+
+        expect(host.recover('bob-session', played, true).left).toBeUndefined();
+        expect(host.recoveryReport(false)?.checkpoint).toBe(played);
+    });
+
     describe('under the host it already knew', () => {
         const confirmed = toCheckpoint(1, 5, toPlaying(108));
 
