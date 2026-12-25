@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import { RTC_DEAD_LINK_REPORTS_NAMESPACE } from '@shared-server/rallar-system/topology/dead-link-report/stored-rtc-dead-link-report.ts';
 import { computeCoalescedRtcTopologyGroupRevisionWork } from '@shared-server/rallar-system/topology/replay/work/rtc-topology-coalesced-group-revision-work.ts';
+import type { RallarOverlayTopologySnapshot } from '@shared/api/overlay-topology.ts';
 import { NotReadyException } from '@shared/queuebox/resource-inbox/not-ready-exception.ts';
 import type { ResourceEntry } from '@shared/queuebox/ResourceEntry.ts';
 
@@ -33,6 +34,17 @@ const LARGER_TREE = toTreeLayout(
     ]),
     3
 );
+const RING_PLAYERS = ['alice', 'bob', 'carol', 'dan', 'erin', 'frank'].map((name) => ({ principalId: name, sessionId: `${name}-session` }));
+/** Every player has two links, and a place for a third. */
+const MESH_RING: RallarOverlayTopologySnapshot = {
+    ...createLayout(
+        DEAD_LINK_ROOM,
+        7,
+        RING_PLAYERS.map(({ sessionId }, index) => [sessionId, RING_PLAYERS[(index + 1) % RING_PLAYERS.length].sessionId])
+    ),
+    topology: 'mesh',
+    degreeLimit: 3
+};
 const BOB = { principalId: 'bob', sessionId: 'bob-session' };
 
 describe('the layout of a room with a dead-link report', () => {
@@ -213,6 +225,25 @@ describe('the layout of a room with a dead-link report', () => {
         expect((await room.readLayout()).version).toBe(mesh.version);
     });
 
+    it('gives a player of a mesh a new link when it answers the last of the reports that its two links are dead', async () => {
+        const room = await createDeadLinkRoomHarness([MESH_RING], RING_PLAYERS);
+        await room.useKind('mesh');
+        const reports = [['alice', 'bob'], ['carol', 'bob'], ['bob', 'alice'], ['bob', 'carol']];
+
+        for (const [index, [reporter, reported]] of reports.entries()) {
+            room.clock.nowEpochMs += 500;
+            await room.report({
+                reporterSessionId: `${reporter}-session`,
+                reportedSessionId: `${reported}-session`,
+                reportId: toReportId(index + 1)
+            });
+            await room.runPlanWork();
+        }
+
+        const { nextHopsBySessionId } = await room.readLayout();
+        expect(nextHopsBySessionId['bob-session'].filter((nextHop) => !['alice-session', 'carol-session'].includes(nextHop))).toHaveLength(1);
+    });
+
     describe('in a tree whose leader was reported and had one link', () => {
         it.each([0, 1, 10_000])(
             'gives the links back also when the server that planned with the report was %i ms behind the one that accepted it',
@@ -290,8 +321,8 @@ describe('the layout of a room with a dead-link report', () => {
             await room.report({});
             await room.runPlanWork();
             const { nextHopsBySessionId } = await room.readLayout();
-            await room.takePlaceOfAlice(2, 'alice-session');
-            await room.takePlaceOfAlice(3, 'alice-session');
+            await room.takePlaceOfAlice(2, 'carol-session');
+            await room.takePlaceOfAlice(3, 'carol-session');
 
             room.clock.nowEpochMs += 150_000;
             const reportedSessionId = nextHopsBySessionId['alice-second-session'][0];

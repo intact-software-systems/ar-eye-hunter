@@ -239,7 +239,12 @@ describe('a Grumpy Town guest match in a browser that stores an account', () => 
         status.textContent = '';
 
         for (const [listener] of lifecycle.mock.calls) {
-            listener({ kind: 'disconnected', status: rallar.ws.status(), reason: 'server-clock-ended:lease', atEpochMs: Date.now() });
+            listener({
+                kind: 'disconnected',
+                status: rallar.ws.status(),
+                reason: 'server-clock-ended: Remote clock observation has expired.',
+                atEpochMs: Date.now()
+            });
         }
         status.textContent = '';
         await vi.waitFor(() => expect(status.textContent).toBe('Your seat is saved. Reconnect to play.'));

@@ -15,6 +15,10 @@ import {
     ResourceInboxHandlerEntryError,
     type DequeueResourceEntryOptions
 } from '../queuebox/resource-inbox/create-default-resource-inbox-dequeuer.ts';
+import {
+    dequeueResourceInbox,
+    type ResourceInboxDequeueObserver
+} from '../queuebox/resource-inbox/dequeue-resource-inbox.ts';
 import type {
     ResourceInboxAttempt,
     ResourceInboxAttemptTelemetry
@@ -50,7 +54,7 @@ export namespace QueueMessageReader {
      * pass claimed and the handler of every claimed entry, which with a standing flight may run after the pass. One
      * observer at a time; the owner measures what it will at each step.
      */
-    export interface DequeuePassObserver extends QueueBoxUtilities.DequeueHandlerObserver {
+    export interface DequeuePassObserver extends ResourceInboxDequeueObserver {
         onProbeStarted(): void;
         onProbeFinished(advertisedLanes: DequeueController.WorkAdvertisement): void;
         onPassStarted(): void;
@@ -169,7 +173,7 @@ export class QueueMessageReader {
         const observer = this.dequeuePassObserver;
         observer?.onPassStarted();
         try {
-            return await QueueBoxUtilities.defaultDequeue(
+            return await dequeueResourceInbox(
                 {
                     qbox: this.repository,
                     typesToDequeue: input.typesToDequeue,

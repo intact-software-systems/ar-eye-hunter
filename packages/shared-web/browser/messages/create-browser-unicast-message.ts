@@ -1,3 +1,4 @@
+import type { BrowserServerMessageTimes } from '@shared-web/browser/connection/server-clock/browser-server-clock-session.ts';
 import type { ResolvedWsMessageInput } from '@shared-web/browser/messages/browser-message-input-validator.ts';
 import type {
     RallarMessagePayload,
@@ -23,7 +24,7 @@ import {
 export type BrowserPeerSendStrategy = Exclude<RallarTypedMessageSendStrategy, 'ws-then-rtc'>;
 
 export interface CreateBrowserUnicastMessageInput<T> {
-    readonly createdAtEpochMs: number;
+    readonly times: BrowserServerMessageTimes;
     readonly creation: Readonly<{ createUnicast: typeof newALUnicastMessage; newResourceId(): string; }>;
     readonly resolved: ResolvedWsMessageInput<T>;
     readonly peerId: string;
@@ -54,7 +55,7 @@ export function createBrowserUnicastMessage<T>(
     });
     return input.creation.createUnicast(
         {
-            createdAtEpochMs: input.createdAtEpochMs,
+            ...input.times,
             senderId: input.senderId,
             route: newALRoute(
                 send.topicId ?? send.typeId,

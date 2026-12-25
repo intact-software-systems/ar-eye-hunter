@@ -38,7 +38,10 @@ platform does not repair (D1158):
   It never reconnects by itself, so two visible tabs do not take the connection
   from each other in turns.
 
-A dropped socket that the platform reconnects changes nothing on screen.
+A dropped socket that the platform reconnects leaves the arena running. Once it has
+been closed for 7 s (shared-react's `disconnection/use-long-reconnect.ts`), the
+link chip reads "Rejoining arena..." and the line over the arena "Reconnecting...",
+until the socket opens again.
 
 Capability delivery reuses the shared message handle. Appointment completion
 does not end delivery observation. Replacement, network-generation end and

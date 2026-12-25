@@ -21,6 +21,7 @@ interface BundleBoundary {
 
 interface EsbuildMetafile {
     readonly inputs: Readonly<Record<string, ApiJsonValue>>;
+    readonly outputs: Readonly<Record<string, ApiJsonValue>>;
 }
 
 interface SharedWebPackageManifest {
@@ -28,14 +29,14 @@ interface SharedWebPackageManifest {
     readonly devDependencies?: Readonly<Record<string, string>>;
 }
 
-interface BrowserBundleMeasurement {
+interface BrowserBundle {
     readonly label: string;
-    readonly brotliKiB: number;
+    readonly minified: Buffer;
     readonly metafile: EsbuildMetafile;
 }
 
-// The budget test bundles and compresses every budgeted entry with esbuild; on a loaded CI runner that takes longer than
-// Vitest's 5 s default.
+// The budget test compresses the bundle of every budgeted entry; on a loaded CI runner that takes longer than Vitest's
+// 5 s default.
 const BUNDLE_BUDGET_TEST_TIMEOUT_MS = 60_000;
 
 const repoRoot = process.cwd();
@@ -58,6 +59,9 @@ function budgetFor(label: string): number {
     }
     return budget;
 }
+
+// Every case reads the same bundle of an entry, so each entry is built once per run of this file.
+const bundlesByEntry = new Map<string, BrowserBundle>();
 
 const budgetedEntries: readonly BundleBoundary[] = [
     {
@@ -222,13 +226,17 @@ describe('shared-web browser package boundary', () => {
             'shared-web package manifest.dependencies must be an object'
         );
 
-        const metafile = toEsbuildMetafile({ inputs: { 'entry.ts': {} } });
+        const metafile = toEsbuildMetafile({ inputs: { 'entry.ts': {} }, outputs: { 'entry.js': {} } });
         expect(Object.keys(metafile.inputs)).toEqual(['entry.ts']);
+        expect(Object.keys(metafile.outputs)).toEqual(['entry.js']);
         expect(() => toEsbuildMetafile([])).toThrow(
             'esbuild metafile must be an object'
         );
         expect(() => toEsbuildMetafile({ inputs: null })).toThrow(
             'esbuild metafile inputs must be an object'
+        );
+        expect(() => toEsbuildMetafile({ inputs: {}, outputs: null })).toThrow(
+            'esbuild metafile outputs must be an object'
         );
     });
 });
@@ -299,14 +307,23 @@ describe('shared-web browser bundle boundaries', () => {
         expect(inputs).not.toContainEqual(expect.stringContaining('packages/shared/alm/receipt-record/'));
     });
 
+    // A page never drains a resource inbox. A class in the bundle keeps all its static methods and what they call.
+    it('keeps the server queue reader out of the full facade (D1331)', () => {
+        const bundled = toBundledModulePaths(bundleForBoundary(budgetedEntries[0]).metafile);
+        expect(bundled).toContain('packages/shared/services/queue-box-utilities.ts');
+        expect(bundled).not.toContain('packages/shared/queuebox/dequeue/dequeue-lane-flight.ts');
+        expect(bundled).not.toContain('packages/shared/queuebox/resource-inbox/dequeue-resource-inbox.ts');
+        expect(bundled).not.toContain('packages/shared/services/queue-message-reader.ts');
+    });
+
     it('keeps measured browser entry points under their Brotli budgets', () => {
         for (const entry of budgetedEntries) {
-            const result = bundleForBoundary(entry);
+            const brotliKiB = computeBrotliKiB(bundleForBoundary(entry).minified);
 
             expect(
-                result.brotliKiB,
-                `${entry.label} measures ${result.brotliKiB.toFixed(3)} KiB against ${entry.brotliBudgetKiB} in ` +
-                    `packages/shared-web/bundle-budgets.json; budgets are adjustable, so raise it to ${Math.floor(result.brotliKiB) + 1} and say so in the PR`
+                brotliKiB,
+                `${entry.label} measures ${brotliKiB.toFixed(3)} KiB against ${entry.brotliBudgetKiB} in ` +
+                    `packages/shared-web/bundle-budgets.json; budgets are adjustable, so raise it to ${Math.floor(brotliKiB) + 1} and say so in the PR`
             ).toBeLessThan(entry.brotliBudgetKiB);
         }
     }, BUNDLE_BUDGET_TEST_TIMEOUT_MS);
@@ -334,7 +351,13 @@ describe('shared-web browser bundle boundaries', () => {
     });
 });
 
-function bundleForBoundary(entry: BundleBoundary): BrowserBundleMeasurement {
+function bundleForBoundary(entry: BundleBoundary): BrowserBundle {
+    const bundled = bundlesByEntry.get(entry.entry) ?? buildBrowserBundle(entry);
+    bundlesByEntry.set(entry.entry, bundled);
+    return bundled;
+}
+
+function buildBrowserBundle(entry: BundleBoundary): BrowserBundle {
     mkdirSync(outputDir, { recursive: true });
     const outputPath = path.join(outputDir, entry.output);
     const metafilePath = `${outputPath}.meta.json`;
@@ -358,18 +381,16 @@ function bundleForBoundary(entry: BundleBoundary): BrowserBundleMeasurement {
         }
     );
 
-    const bytes = readFileSync(outputPath);
-    const brotliBytes = brotliCompressSync(bytes, {
-        params: {
-            [constants.BROTLI_PARAM_QUALITY]: 11
-        }
-    }).length;
-
     return {
         label: entry.label,
-        brotliKiB: brotliBytes / 1024,
+        minified: readFileSync(outputPath),
         metafile: toEsbuildMetafile(JSON.parse(readFileSync(metafilePath, 'utf8')))
     };
+}
+
+function computeBrotliKiB(bytes: Buffer): number {
+    const params = { [constants.BROTLI_PARAM_QUALITY]: 11 };
+    return brotliCompressSync(bytes, { params }).length / 1024;
 }
 
 function toSharedWebPackageManifest(value: ApiJsonValue): SharedWebPackageManifest {
@@ -386,8 +407,19 @@ function toSharedWebPackageManifest(value: ApiJsonValue): SharedWebPackageManife
 function toEsbuildMetafile(value: ApiJsonValue): EsbuildMetafile {
     const metafile = toJsonObject(value, 'esbuild metafile');
     return {
-        inputs: toJsonObject(metafile.inputs, 'esbuild metafile inputs')
+        inputs: toJsonObject(metafile.inputs, 'esbuild metafile inputs'),
+        outputs: toJsonObject(metafile.outputs, 'esbuild metafile outputs')
     };
+}
+
+/** The modules whose code is in the bundle; `inputs` also names those it reads and then drops whole. */
+function toBundledModulePaths(metafile: EsbuildMetafile): readonly string[] {
+    return Object.entries(metafile.outputs).flatMap(([outputPath, output]) => {
+        const inputs = toJsonObject(toJsonObject(output, outputPath).inputs, `${outputPath} inputs`);
+        return Object.entries(inputs)
+            .filter(([modulePath, input]) => Number(toJsonObject(input, modulePath).bytesInOutput) > 0)
+            .map(([modulePath]) => modulePath);
+    });
 }
 
 function toOptionalStringRecord(

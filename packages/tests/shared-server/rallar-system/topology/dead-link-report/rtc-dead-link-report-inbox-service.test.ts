@@ -223,6 +223,27 @@ describe('the three places a user has in a room', () => {
         });
     });
 
+    it('are taken again by the next report of the same link, else by one that had none, else where the end is longest ago', async () => {
+        const readReported = async (room: DeadLinkRoomHarness) => (await room.readReports()).map((report) => report.reportedSessionId);
+        const full = await createDeadLinkRoomHarness([MESH]);
+        await takeEveryPlaceOfAlice(full);
+        const partlyFull = await createDeadLinkRoomHarness([MESH]);
+        await partlyFull.report({ reportedSessionId: 'bob-session', reportId: toReportId(1) });
+        full.clock.nowEpochMs += 150_000;
+        partlyFull.clock.nowEpochMs += 150_000;
+
+        await full.report({ reportedSessionId: 'carol-session', reportId: toReportId(4) });
+        await partlyFull.report({ reportedSessionId: 'carol-session', reportId: toReportId(4) });
+        expect(await readReported(full)).toEqual(['bob-session', 'carol-session', 'alice-second-session']);
+        expect(await readReported(partlyFull)).toEqual(['bob-session', 'carol-session']);
+
+        full.clock.nowEpochMs += 1_000;
+        await full.report({ reportedSessionId: 'bob-session', reportId: toReportId(5) });
+        full.clock.nowEpochMs += 150_000;
+        await full.report({ reporterSessionId: 'alice-second-session', reportedSessionId: 'bob-session', reportId: toReportId(6) });
+        expect((await full.readReports()).map((report) => report.reportId)).toEqual([toReportId(5), toReportId(4), toReportId(6)]);
+    });
+
     it('take a second report of the same link under another id, which leaves the first one\'s end as it was', async () => {
         const room = await createDeadLinkRoomHarness([STAR]);
         await room.report({ reportId: toReportId(1) });

@@ -1,7 +1,7 @@
 import type { PeerId } from '@shared/api/api-config.ts';
 import { toWebRtcGroupKey } from '@shared/api/api-type-utils.ts';
 import type { GroupRef } from '@shared/api/group-types.ts';
-import { RTC_DEAD_LINK_REPORT_DURATION_MS } from '@shared/rtc/rtc-dead-link-report-request.ts';
+import { RTC_DEAD_LINK_REPORT_INTERVAL_MS } from '@shared/rtc/rtc-dead-link-report-request.ts';
 
 /**
  * A lane that closed is dead when it is still closed after this time. A new dial can open it sooner: this is about ten
@@ -32,12 +32,6 @@ const REPLACED_LANE_LIMIT_MS = 5_000;
  * keep the connection of a link that their layout dropped for 15 s, and may have heard of the layout earlier.
  */
 const LAYOUT_GAP_LIMIT_MS = 5_000;
-
-/** The latest a report can reach the server, counted from when it was sent. */
-export const DEAD_LINK_REPORT_TTL_MS = 15_000;
-
-/** An accepted report has ended by then, however late it arrived, so one link never holds two report places. */
-const REPORT_INTERVAL_MS = RTC_DEAD_LINK_REPORT_DURATION_MS + DEAD_LINK_REPORT_TTL_MS;
 
 /** The link to one neighbour that the layout of one room names. */
 export interface LayoutLink {
@@ -153,5 +147,5 @@ export function computeReportDueAtMs(link: WatchedLink, lastSentAtMs: number | u
     }
     return lastSentAtMs === undefined
         ? link.deadAtMs
-        : Math.max(link.deadAtMs, lastSentAtMs + REPORT_INTERVAL_MS);
+        : Math.max(link.deadAtMs, lastSentAtMs + RTC_DEAD_LINK_REPORT_INTERVAL_MS);
 }
