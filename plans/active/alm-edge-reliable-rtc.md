@@ -550,6 +550,9 @@ from the code as it is, and the run of item 4 with a link that stays closed, in 
 has to stay, the advice is to stop this plan. If both turn out well, the design is next compared with a smaller change, an improved
 resend in today's path.
 
+A third check ([D1373](../../docs/decisions/alm/d962-onwards.md#d1373)) compares Rallar's default, B and C on a good, a mobile-like and
+a poor network, to find out whether the cache pays there and whether the other results hold with network delay.
+
 The rest only after a go. Settle, with the trial's figures and in this order, as the first can still end the plan:
 
 1. **What cannot move.** Whether `group-leader`, hop order and the `hop` and `subtree` receipts leave the relay's

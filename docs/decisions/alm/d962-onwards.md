@@ -15733,6 +15733,20 @@ Card G, a dead tab's message, asked on its own after the six:
 - Database writes outside AppInbox: none.
 - Source: the maintainer in person, 2026-12-25, in the session that ran the trial.
 
+### D1373
+
+- Date: 2026-12-25
+- Status: In force
+- Other entries: D1370 (new runs were judged without the cache arm), D1372 (the two other checks)
+- Question: "Should I start that as a third sub-session?" That is: compare Rallar's default with edge-owned delivery, with and without the
+  relay cache, on a good, a mobile-like and a poor network, with the repository's network impairment relay.
+- Options: "Start the cache check"; "Not now".
+- Decision: "Start the cache check". Claude had called the cache "not needed". The maintainer asked for the evidence, and named what
+  the pilot lacked: real latency, real loss, and the longer paths of larger groups. The claim was withdrawn.
+- What follows: whether the cache pays is open until this check is in, and the arm C returns to the comparison for it. No production code changes.
+- Database writes outside AppInbox: none.
+- Source: the maintainer in person, 2026-12-25, in the session that ran the trial.
+
 ### D1350
 
 - Date: 2026-12-24
