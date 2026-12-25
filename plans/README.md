@@ -16,12 +16,13 @@ completion record here.
 - A written multi-slice spec, when one is useful, lives at
   `plans/active/<topic>.md`. The pull request remains the delivery record.
   There is no index of those files.
-- The ALM keep-set at `playground/alm/` is five documents: the delivery
+- The ALM keep-set at `playground/alm/` is six documents: the delivery
   roadmap `alm-improvement-plan.md`, the product contract
   `alm-complete-product-description.md`, the persistence and performance QoS
   plan `alm-qos-product-plan.md`, the publication QoS and pub/sub addendum
-  `alm-publication-qos-addendum.md` (the design that continues) and the first
-  hosted campaign's targets `alm-first-hosted-campaign-targets.md`. The snapshot
+  `alm-publication-qos-addendum.md` (the design that continues), the first
+  hosted campaign's targets `alm-first-hosted-campaign-targets.md`, and the baseline
+  on a bad network `alm-severe-baseline.md` with `alm-severe-baseline-summary.md`, its every figure. The snapshot
   readers in `playground/alm/tools/` read a control run snapshot from the hosted
   ALM lane artifact `alm-conformance-lane-<carrier>-<scope>-<sha>`
   (`alm-observation/<carrier>-<scope>-snapshot.json`, such as
