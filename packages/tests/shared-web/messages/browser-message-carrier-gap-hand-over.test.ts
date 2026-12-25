@@ -9,7 +9,9 @@ import { newALMulticastMessage, type ALMessage } from '@shared/al-contracts/al-c
 import { AL_DELIVERY_ADMITTED_STATES } from '@shared/alm/delivery/al-delivery-lifecycle.ts';
 import { resolveALDeliveryReceiptAlgo } from '@shared/alm/delivery/resolve-al-delivery-receipt-algo.ts';
 import type { ALOutboundEnqueueResult } from '@shared/alm/outbound/al-outbound-message-runtime.ts';
+import { toScopedOverlayId } from '@shared/api/api-type-utils.ts';
 import type { GroupSnapshot } from '@shared/api/group-types.ts';
+import type { RtcCarrierGapAdmission } from '@shared/multicast/compute-rtc-outbound-carrier-availability.ts';
 import { createDefaultTimers } from '@shared/resilience/timers.ts';
 import {
     describe,
@@ -17,23 +19,62 @@ import {
     it
 } from 'vitest';
 
+import { toAcceptedLayout, toPromotedLayout } from '../../shared/multicast/rtc-layout-mesh-fixture.ts';
 import {
     createOriginSnapshot,
     createRtcOriginOverlayFixture,
     ORIGIN_ROOM,
+    readCopies,
     type RtcOriginOverlayFixture
 } from '../../shared/multicast/rtc-origin-overlay-fixture.ts';
+import { createRtcRelayOverlayFixture, type RtcRelayOverlayFixture } from '../../shared/multicast/rtc-relay-overlay-fixture.ts';
 import { createDefaultApiMiddlewareTestDouble } from '../api-middleware-test-double.ts';
 
 type CarrierGap = 'no room snapshot' | 'room halted' | 'no accepted layout';
 type Durability = 'volatile' | 'local-outbox';
 
-interface CarrierGapFixture {
-    readonly origin: RtcOriginOverlayFixture;
+type EnqueueRtcLeg = (message: ALMessage, carrierGap: RtcCarrierGapAdmission) => Promise<ALOutboundEnqueueResult>;
+
+interface DispatchFixture {
     readonly wsAdmissions: ALMessage[];
     /** An RTC first leg; `canFallback` is the default `rtc-with-ws-fallback` strategy, false is `rtc` alone. */
     send(message: ALMessage, canFallback: boolean): Promise<RallarMessageHandle>;
 }
+
+interface CarrierGapFixture extends DispatchFixture {
+    readonly origin: RtcOriginOverlayFixture;
+}
+
+interface PageBetweenLayouts {
+    readonly page: RtcRelayOverlayFixture;
+    readonly dispatch: DispatchFixture;
+}
+
+describe('a room send while the layout its room names has not arrived', () => {
+    it('goes out on rtc alone over the replaced layout, and its handle reads as an ordinary send\'s', async () => {
+        const { page, dispatch } = createPageBetweenLayouts();
+        const message = createRoomCommand('replaced-layout', 'volatile');
+
+        const handle = await dispatch.send(message, false);
+
+        expect(handle.lifecycle()).toMatchObject({ state: 'queued', evidence: { failure: undefined, attempts: [] } });
+        expect(readCopies(await page.readSent('b'), message)).toBe(1);
+        expect(dispatch.wsAdmissions).toEqual([]);
+    });
+
+    it.each(['volatile', 'local-outbox'] as const)('goes to WS at once with a fallback (%s), and nothing goes out on RTC', async (durability) => {
+        const { page, dispatch } = createPageBetweenLayouts();
+        const message = createRoomCommand(`fallback-${durability}`, durability);
+
+        const handle = await dispatch.send(message, true);
+
+        expect(dispatch.wsAdmissions.map((admitted) => admitted.id.msgId)).toEqual([message.id.msgId]);
+        expect(handle.lifecycle().evidence.attempts).toEqual([
+            expect.objectContaining({ carrier: 'rtc', outcome: 'unroutable', unroutableReason: 'no-route' })
+        ]);
+        expect(readCopies(await page.readSent('b'), message)).toBe(0);
+    });
+});
 
 describe('a room send whose RTC carrier is in a gap at admission', () => {
     it.each(
@@ -98,7 +139,25 @@ function createCarrierGapFixture(gap: CarrierGap): CarrierGapFixture {
     else {
         origin.groups.accept('room', snapshot);
     }
-    const { context, wsAdmissions } = createCarrierGapAdmissions(origin);
+    return { origin, ...createDispatchFixture((message, carrierGap) => origin.manager.enqueueLegIfAbsent(message, carrierGap)) };
+}
+
+/** The page `a` once a snapshot named a layout that has not arrived, with its lanes to `b` and `c` open. */
+function createPageBetweenLayouts(): PageBetweenLayouts {
+    const snapshot = createOriginSnapshot(['a', 'b', 'c'], 4);
+    const page = createRtcRelayOverlayFixture({
+        selfPeerId: 'a',
+        snapshot,
+        neighbourPeerIds: ['b', 'c'],
+        overlayIds: [toScopedOverlayId(ORIGIN_ROOM)]
+    });
+    page.acceptSnapshotBeforeLayout(toAcceptedLayout(snapshot, toPromotedLayout({ a: ['b'], b: ['a', 'c'], c: ['b'] }), 'a').snapshot);
+    return { page, dispatch: createDispatchFixture((message, carrierGap) => page.enqueue(message, carrierGap)) };
+}
+
+/** The browser's own dispatch and delivery registry over `enqueueRtcLeg`. */
+function createDispatchFixture(enqueueRtcLeg: EnqueueRtcLeg): DispatchFixture {
+    const { context, wsAdmissions } = createCarrierGapAdmissions(enqueueRtcLeg);
     const deliveries = new BrowserRallarDeliveryRegistry({
         timers: createDefaultTimers(),
         nowMs: Date.now,
@@ -121,7 +180,6 @@ function createCarrierGapFixture(gap: CarrierGap): CarrierGapFixture {
         readPublicationPermissions: () => undefined
     });
     return {
-        origin,
         wsAdmissions,
         send: async (message, canFallback) => {
             const handle = deliveries.open({ message: message, carrier: 'rtc', readDeadlineEpochMs: Date.now });
@@ -150,13 +208,13 @@ interface CarrierGapAdmissions {
 }
 
 /** Real RTC overlay admission and a WS queue recording the envelopes handed over. */
-function createCarrierGapAdmissions(origin: RtcOriginOverlayFixture): CarrierGapAdmissions {
+function createCarrierGapAdmissions(enqueueRtcLeg: EnqueueRtcLeg): CarrierGapAdmissions {
     const wsAdmissions: ALMessage[] = [];
     const context = createDefaultApiMiddlewareTestDouble({
         session: { sessionId: 'a' },
         middleware: {
             rtcRxStreamer: {
-                enqueueOutboxIfAbsent: (message, carrierGap) => origin.manager.enqueueLegIfAbsent(message, carrierGap)
+                enqueueOutboxIfAbsent: enqueueRtcLeg
             },
             webSocketQueueBox: {
                 enqueueOutboxIfAbsent: async (message): Promise<ALOutboundEnqueueResult> => {

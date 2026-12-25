@@ -45,6 +45,7 @@ import type { GroupSnapshot } from '@shared/api/group-types.ts';
 import { LatestRepository } from '@shared/cache/LatestRepository.ts';
 import { RepositoryManager } from '@shared/cache/RepositoryManager.ts';
 import * as shared from '@shared/mod.ts';
+import type { RtcCarrierGapAdmission } from '@shared/multicast/compute-rtc-outbound-carrier-availability.ts';
 import type { RtcGrantedTopicReader } from '@shared/multicast/publication/rtc-granted-topic-reader.ts';
 import { RtcPublicationProofVerifier } from '@shared/multicast/publication/rtc-publication-proof-verifier.ts';
 import type { RtcTopicSubscriptionReader } from '@shared/multicast/publication/rtc-topic-subscription-reader.ts';
@@ -127,8 +128,8 @@ export interface RtcRelayOverlayFixture {
     readonly delivered: readonly ALMessage[];
     /** What this session's app heard, in order: each copy delivered, as its seq, and each skip it was told. */
     readonly heard: readonly string[];
-    /** Admits a message this session sends, as the browser sender hands it to the RTC carrier. */
-    enqueue(message: ALMessage): Promise<ALOutboundEnqueueResult>;
+    /** Admits a message this session sends, as the browser sender hands it to the RTC carrier; a leg holds by default. */
+    enqueue(message: ALMessage, carrierGap?: RtcCarrierGapAdmission): Promise<ALOutboundEnqueueResult>;
     /** Replaces the room this relay sees, as a membership change reaches it. */
     acceptSnapshot(snapshot: GroupSnapshot): void;
     /** Closes this session's channel to `peerId`, as a neighbour that left or restarted does. */
@@ -143,9 +144,9 @@ export interface RtcRelayOverlayFixture {
      */
     acceptSnapshotPromotion(snapshot: GroupSnapshot, overlay: OverlayInfo): void;
     /**
-     * Accepts a group snapshot that names a new accepted layout this session does not hold planned, as the browser's
-     * snapshot sync does when the snapshot reaches it before the layout's publication: the mismatched accepted layout is
-     * removed and the slot stays empty until `acceptOverlay` delivers the layout. A session draining in the snapshot,
+     * Accepts a group snapshot that names a new accepted layout as the browser's snapshot sync does: the mismatched
+     * accepted layout is removed, and the named one takes its place when this session received it. When the snapshot
+     * came first, the slot stays empty until `acceptOverlay` delivers the layout. A session draining in the snapshot,
      * which that layout does not name, keeps the layout it holds.
      */
     acceptSnapshotBeforeLayout(snapshot: GroupSnapshot): void;
@@ -266,9 +267,9 @@ class RtcRelayOverlaySession implements RtcRelayOverlayFixture {
         });
     }
 
-    async enqueue(message: ALMessage): Promise<ALOutboundEnqueueResult> {
+    async enqueue(message: ALMessage, carrierGap: RtcCarrierGapAdmission = 'hold'): Promise<ALOutboundEnqueueResult> {
         await this.ready;
-        return await this.dependencies.service.enqueueOutboxIfAbsent(message, 'hold');
+        return await this.dependencies.service.enqueueOutboxIfAbsent(message, carrierGap);
     }
 
     acceptSnapshot(snapshot: GroupSnapshot): void {
@@ -317,8 +318,12 @@ class RtcRelayOverlaySession implements RtcRelayOverlayFixture {
                 overlayId,
                 repositories: overlayRepositories
             });
-            if (findAcceptedOverlayById(overlayId, overlayRepositories) === undefined) {
+            const accepted = findAcceptedOverlayById(overlayId, overlayRepositories);
+            if (accepted === undefined) {
                 overlays.delete(overlayId);
+            }
+            else {
+                overlays.accept(overlayId, accepted);
             }
         }
     }

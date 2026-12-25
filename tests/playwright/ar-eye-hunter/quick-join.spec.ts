@@ -10,6 +10,7 @@ import { observeBrowserWebGlContexts } from '../../../packages/shared-test/obser
 import type { GroupSnapshot } from '../../../packages/shared/api/group-types.ts';
 
 import { PAGE_STALL_MS } from '../delayed-room-heartbeat.ts';
+import { setGameWindow, WIDE_LOW_GAME_WINDOW } from '../game-window.ts';
 import { roomBrowserTest } from '../room-browser-fixture.ts';
 import { appointArenaDirector, clickArenaCanvas } from '../room-player-journey.ts';
 
@@ -105,6 +106,7 @@ roomBrowserTest(
         // Automatic failure artifacts own screenshots; full-page success captures add substantial diagnostic overhead.
         roomBrowserTest.setTimeout(180_000 + PAGE_STALL_MS);
         roomBrowserTest.skip(process.env.RALLAR_ARENA_FULL_STACK !== '1', 'Requires the local API-v1 memory fixture.');
+        await setGameWindow([alice, bob], WIDE_LOW_GAME_WINDOW);
         await alice.addInitScript(installAnimationFrameGate);
         await bob.addInitScript(installRematchStall, PAGE_STALL_MS);
         const [aliceOperations, bobOperations] = await Promise.all([signIn(alice, 'alice'), signIn(bob, 'bob')]);

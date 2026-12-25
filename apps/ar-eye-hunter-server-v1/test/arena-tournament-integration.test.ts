@@ -14,6 +14,9 @@ import assert from 'node:assert/strict';
 import { registerArenaTournamentRoutes } from '../src/arena-tournament-routes.ts';
 import { ARENA_TOURNAMENT_GAME_PROFILE, createArenaTournamentServices } from '../src/create-arena-tournament-services.ts';
 
+/** The database and server start alone take about 2 s, and the whole test up to 5.7 s against Bun's default limit of 5 s. */
+const TEST_TIMEOUT_MS = 30_000;
+
 test('committed bracket start reaches the native arena through the embedded durable worker', async () => {
     const server = await preparePGliteTracedRallarServer({
         group: { roomOwnedAppDataBindings: [{ ...AR_EYE_TOURNAMENT_DATA_BINDING }] },
@@ -105,7 +108,7 @@ test('committed bracket start reaches the native arena through the embedded dura
     finally {
         await server.stop();
     }
-});
+}, TEST_TIMEOUT_MS);
 
 function headers(session: AuthSession): Record<string, string> {
     return { authorization: `Bearer ${session.accessToken}`, 'x-client-id': session.clientId, 'content-type': 'application/json' };
