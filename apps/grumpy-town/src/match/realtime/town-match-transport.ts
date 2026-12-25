@@ -14,8 +14,8 @@ import { TOWN_AGREEMENT_TTL_MS } from '../agreement/town-match-recovery-window.t
 import { decodeTownMatchFrame, type TownMatchFrame } from '../match-protocol.ts';
 
 /**
- * The sender stamps the earliest server time its clock sample allows and the receiver judges expiry by the latest its
- * own sample allows, so the error of each sample (up to its round trip, at most 500 ms) comes out of this lifetime.
+ * The receiver judges expiry by the latest server time its own clock allows, so what that clock does not know (about its
+ * round trip, at most 1 s) comes out of this lifetime. The sender's own uncertainty does not (D1199).
  * Receivers still refuse an older sequence and hold a frame for at most 250 ms (D1167).
  */
 const LIVE_WS_TTL_MS = 1_000;

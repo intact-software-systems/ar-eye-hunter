@@ -6,7 +6,7 @@ and it has no status list.
 
 Each entry that describes a fault ends with its evidence. `[run: ...]` names where a run that shows it is recorded,
 `[run not recorded]` a run whose record was not found, and `[read in code, not run]` a fault with no run
-behind it. On 2026-12-24 the 176 marked points were 82 with a recorded run, 7 with a run not recorded and 87 read only. A point
+behind it. On 2026-12-24 the 181 marked points were 85 with a recorded run, 7 with a run not recorded and 89 read only. A point
 inside a longer entry counts by itself. An entry with no mark is an idea or housekeeping and claims no fault. Test a
 fault that was only read before building its repair.
 
@@ -1521,6 +1521,20 @@ fault that was only read before building its repair.
   expiry does not decode. Latent, so not a stated limit. Dropworks' own transport
   was not traced. A repair keeps the row's existing end on a rewrite, and starts
   with a red test. [run not recorded]
+- Grumpy Town says nothing about a lost connection in its lobby and on the guest
+  page; in a round it does (2026-12-23, D1199, #1268). [read in code, not run]
+- Grumpy Town's guest page drops the reason when it cannot connect
+  (`open-guest-match.ts`): a guest refused for a slow connection reads "Your seat
+  is saved. Reconnect to play." and not that the connection is too slow (2026-12-24, D1199, #1268). [read in code, not run]
+- Dropworks shows "Waiting for the host to reconnect…" also when the player's own
+  connection is the lost one. It should name the player's own connection. Seen in
+  slow-network browser runs on 2026-12-23 (D1199). [run: #1268]
+- Judge a clock answer by when it reached the browser, not by when a busy page
+  read it. At a round trip of 0.85 s, AR Eye Hunter's slow guest was refused in
+  1 of 60 entries with a prototype and in 3 of 60 without it, which can be
+  chance. Missing: enough entries to tell them apart, and two of three planned
+  rounds of the three-game runs. The prototype read the browser's resource
+  timing: four files in `shared-web`, no server change (D1199). [run: #1268]
 - `connect()` and `start()` ignore, without a word, options that differ from those of the connection they join
   (`session-connection-lifecycle.ts`): custom `dataChannelLanes` are lost when another operation connected first
   (D1213). AR Eye's own case is repaired (#1286). [run: D1213]
@@ -1668,6 +1682,13 @@ fault that was only read before building its repair.
   owner's delete goes through the same retirement. To prove first: rooms with connected players, where topology work
   that finishes late could write a row again after the delete.
   [run: local runs of 2026-12-24, by the session of #1342]
+- Hold incoming messages while the server time is in doubt. A device clock that
+  jumps forward by about 1.5 s or more ends the page's connection once (D1199).
+  Keeping the connection and asking for a fresh reading was tried and dropped:
+  messages that arrive before the reading are lost, a new room layout among
+  them. It needs both carriers to hold incoming messages in order until the time
+  is known, and every direct reader of the time, apps included, to tell this
+  state from a lost connection. [run: #1268]
 - Ruled "Merge now, repair next" on 2026-12-24 (D1225), so this one is being built, as D1324. A mesh could follow dead-link reports when the room would otherwise fall apart,
   and only then. Today only a tree follows reports, because in browser runs they
   brought a mesh nothing and cost up to seven more layouts. Those runs took away

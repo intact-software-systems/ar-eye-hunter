@@ -5,9 +5,8 @@ import {
 } from '@playwright/test';
 
 import {
-    expireRoomSnapshots,
-    installRoomCacheClock,
-    renewRoomAfterDelayedCallbacks
+    renewRoomAfterDelayedCallbacks,
+    stallPageUntilRoomSnapshotsExpire
 } from '../delayed-room-heartbeat.ts';
 import { roomBrowserTest } from '../room-browser-fixture.ts';
 import { joinRelicHuntersWithKeeper } from '../room-player-journey.ts';
@@ -71,7 +70,6 @@ test(
     'recovers a private expedition after delayed browser callbacks and can still begin play',
     async ({ page }, testInfo) => {
         test.skip(process.env.RELIC_HUNTERS_FULL_STACK !== '1', 'Requires the paired Relic server.');
-        await installRoomCacheClock(page);
         await page.goto('/');
         await registerPrivateHunter(page, 'delayed-heartbeat');
         await page.getByRole('button', { name: 'New invite-only room', exact: true }).click();
@@ -94,7 +92,6 @@ test(
     'finishes sharing a code room when cached presence expires during previous-room cleanup',
     async ({ page }, testInfo) => {
         test.skip(process.env.RELIC_HUNTERS_FULL_STACK !== '1', 'Requires the paired Relic server.');
-        await installRoomCacheClock(page);
         await page.goto('/');
         await registerPrivateHunter(page, 'code-recovery');
         await page.getByRole('button', { name: 'New unlisted room', exact: true }).click();
@@ -126,15 +123,13 @@ test(
             await page.getByRole('button', { name: 'New code room', exact: true }).click();
             await leavePending.promise;
             // Expire the browser cache while the created room remains live on the server.
-            await expireRoomSnapshots(page);
+            await stallPageUntilRoomSnapshotsExpire(page);
             await recoveryPending.promise;
             releaseLeave.resolve();
             await leaveDelivered.promise;
-            // The cache read recovers one browser-clock second after the cleanup refusal arrives.
-            await page.clock.runFor(1_000);
+            // The cache read recovers one second after the cleanup refusal arrives.
+            await page.waitForTimeout(1_000);
             releaseRecovery.resolve();
-            await page.clock.setSystemTime(new Date());
-            await page.clock.resume();
             await expect(roomLink).not.toHaveValue(previousLink);
             await expect(roomLink).toHaveValue(/joinCode=/);
             await expect(page.locator('.lobby-party-row')).toHaveCount(0);
