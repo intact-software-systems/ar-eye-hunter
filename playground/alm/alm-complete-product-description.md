@@ -534,7 +534,7 @@ snapshot, a room that is not `flowing`, no accepted layout or a `bootstrap` one,
 there is no overlay, an overlay other than the accepted layout) means RTC cannot carry the send now, never
 that the send is unauthorized. The send's strategy decides what the gap does: `rtc-with-ws-fallback` hands
 it to WS at admission (`no-route`) or, for a copy already prepared, after three `not-ready` attempts; `rtc`,
-and the RTC leg of `ws-then-rtc`, hold a durable send (a volatile one reads `no-route`, as before): it reads
+and the RTC leg of `ws-then-rtc`, hold a durable send (a volatile one reads `no-route`, unless it can go over the layout just replaced, D1330): it reads
 `accepted`, states one `not-ready` attempt per claim, has no receipt row until copies are planned, and ends
 `expired` at its deadline unless the accepted overlay returns first. A peer unicast keeps its ordinary
 admission (`deferred` while there is no room snapshot); only its dispatch sees the gap, as `not-ready`. Relays plan a forward only over the exact accepted

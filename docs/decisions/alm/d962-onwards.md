@@ -10885,9 +10885,10 @@ Record, the question as it was put and the answer, word for word:
 
 - Date: 2026-12-25
 - Status: In force
-- Other entries: supersedes D1230; amends D648 (an own live send no longer waits for the layout that arrives; a newer
-  layout than the named one takes the record over) and D96 (a volatile `rtc` send in one kind of gap has a route).
-  D1328 and D1343 are two neighbouring causes of loss that this does not cover.
+- Other entries: supersedes D1230; amends D645 (the record of the replaced layout is no longer cleared when a newer layout
+  than the named one arrives, or when a later snapshot names a newer one), D648 (an own volatile send may leave while no
+  accepted layout is held; the same record) and D96 (a volatile `rtc` send in one kind of gap has a route). Found
+  after the ruling: a third older text, D645, says the same; reported to the maintainer on 2026-12-25.
 - Question: "Should the repair be built into ALM 1.0: A or B?" The repair is of the losses when a room's layout changes
   twice within a second.
 - Options, as shown:
@@ -10903,26 +10904,39 @@ Record, the question as it was put and the answer, word for word:
   - It keeps up to four layouts that newer ones overtook, whichever arrived first, and takes one when its room names it.
   - Its own volatile `rtc` room send goes over the replaced layout, for at most 7.5 s, while the named one has not
     arrived. A durable send waits as before, a copy from another session is still refused, and a leg with a fallback
-    still hands over to WS.
-- Evidence, all local, 15 Chromium pages, criteria written before the runs, on #1362 without and with the repair:
+    still hands over to WS at admission. What counts is that the send is volatile, so one that asks a receipt goes too.
+- Evidence, all local, 15 Chromium pages, criteria written before the runs, on #1362 without and with the repair (the
+  forced case in 12 runs without and 4 with it):
 
-  | Case                                                       | Without       | With             |
-  | ---------------------------------------------------------- | ------------- | ---------------- |
-  | Forced: two layouts close together, deliveries missed      | 244 of 51,492 | 0 of 17,136      |
-  | Forced: updates that reached anyone, sent without a layout | 0 of 40       | 45 of 45         |
-  | An API process stopped: the same, not forced directly      | 0 of 5        | 1 of 1 (9 of 13) |
-  | The named layout is not the newest: it was never used      | 502 of 502    | 0 of 329         |
-  | Ordinary room, deliveries missed                           | 0 of 18,648   | 0 of 9,310       |
-  | An update shown twice                                      | 0             | 0                |
+  | Case                                                       | Without       | With        |
+  | ---------------------------------------------------------- | ------------- | ----------- |
+  | Forced: two layouts close together, deliveries missed      | 244 of 51,492 | 0 of 17,136 |
+  | Forced: updates that reached anyone, sent without a layout | 0 of 40       | 45 of 45    |
+  | An API process stopped: the same, not forced directly      | 0 of 5        | 1 of 1      |
+  | The named layout is not the newest: it was never used      | 502 of 502    | 0 of 329    |
+  | Ordinary room, deliveries missed                           | 0 of 18,648   | 0 of 9,310  |
+  | An update shown twice                                      | 0             | 0           |
 
+  - That 1 update reached 9 of the 13 other players.
+  - Left out: one series whose log lines broke the page's own waiting, except for which layouts were used.
   - How often: never in 30 minutes of steady play; 4 in 262 layout changes with players coming and going; 67 times in
     one series of runs with a deliberate fault, 18 of them with losses.
-  - A first version missed the case of a newer layout that arrives first and failed its criterion there.
+  - A first version missed the case of a newer layout that arrives first and failed its criterion there. It missed 1 of
+    34,300 deliveries in the forced case, and 3 of 67,200 in eight runs with a stopped API process, all over a new
+    connection that opened late. The runs with a stopped process have not been repeated with the final version.
+  - D1230 reports 20 of 10,080 lost with the first half of its fix alone, which is the first of the three parts here.
+    It was another series with another test, so the figures do not say how much each part gives.
   - 1,500 random histories against the code before: no step with less than before, 3,642 with more.
 - Cost: 333 bytes in the browser (brotli). Memory of the four kept layouts, measured with four links a player: 22 KiB in a
   room of 15, 126 KiB in a room of 100.
-- What stays open: a gap longer than about 1 s, joining or leaving inside a gap, two pages without a layout at once and
-  page reloads were not run. In rooms where players keep leaving and rejoining an earlier, larger fix made no difference
+- Not built: the second half of D1230's fix, forwarding over every replaced layout still in its window. A page still
+  forwards over the accepted layout and the one replaced last, not over the open connections of the layout before. That
+  code stays on branch `claude/rtc-replaced-layout-overlap`.
+- Not tried: letting every session keep its accepted layout until the named one arrives, as a draining one does. That
+  might also help relays, but it would forward other sessions' copies while no accepted layout is held, which D648 forbids.
+- What stays open: a relay without a layout and a new connection that opens late can still lose an update, so a fault run
+  that allows no loss can still fail. Not run: a gap longer than about 1 s, joining or leaving inside a gap, two pages
+  without a layout at once and page reloads. In rooms where players keep leaving and rejoining an earlier, larger fix made no difference
   (74 against 78 lost of 6,480), and that was not run with this one. That a member who left receives nothing is shown by
   the random histories, not on pages. With more than four layouts between two room states the oldest is dropped.
 - Code and tests: `overlays-repository.ts` and `compute-accepted-layout-transitions.ts` in `packages/shared/repository/`;

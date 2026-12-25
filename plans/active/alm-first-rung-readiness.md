@@ -167,7 +167,7 @@ In this order:
 2. D1326 on `main` and live. Its local fault runs are done (section 4).
 3. D1330 on `main` and live: the maintainer ruled the repair of D1230 in on 2026-12-25. The local fault runs are repeated
    with it. Eight runs with its first version lost nothing between two layout changes, and 3 of 67,200 deliveries over a new
-   connection that opened late (D1343). Only the four runs that stop a replica wait for 2 and 3.
+   connection that opened late, which can still fail a run. Only the four runs that stop a replica wait for 2 and 3.
 4. The maintainer's go-ahead for the runs.
 
 `GET /api/time` states the build that runs; read it before the first fault run. Each run's `api-host-figures.json` states it
