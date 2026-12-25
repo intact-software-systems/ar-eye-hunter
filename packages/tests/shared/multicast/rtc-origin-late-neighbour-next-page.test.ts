@@ -27,8 +27,8 @@ import {
 } from './rtc-origin-overlay-fixture.ts';
 
 /**
- * A `hop` or `subtree` message of a session whose next page goes on with it. The channel to the neighbour `b` is open
- * and the one to the neighbour `d` stays closed, so no receipt of the message is ever complete.
+ * A receipted message of a session whose next page goes on with it. The channel to the neighbour `b` is open
+ * and the one to the neighbour `d` is closed, at first or for good.
  */
 
 const TREE = { a: ['b', 'd'], b: ['a'], d: ['a'] };
@@ -38,9 +38,10 @@ const RECEIPT_ENDED_MS = 20_000;
 const CHECKPOINT_SAVED_MS = TEST_CHECKPOINT_SETTINGS.intervalMs + STEP_MS;
 
 type HopReceipt = Extract<ALAckAlgo, 'hop' | 'subtree'>;
+type Receipt = HopReceipt | 'receiver';
 type StoredDurability = 'local-checkpoint' | 'local-outbox';
 
-const ANSWER_STATUS = { hop: 'accepted', subtree: 'subtree-complete' } as const;
+const ANSWER_STATUS = { hop: 'accepted', subtree: 'subtree-complete', receiver: 'delivered' } as const;
 
 /** The rows a session keeps in the browser, which its pages open one after the other or at the same time. */
 interface SessionStorage {
@@ -106,7 +107,7 @@ function openPage({ dbName, backend }: SessionStorage, ownership: ALDurableWorkO
     };
 }
 
-function createFrame(name: string, input: { readonly ack: HopReceipt; readonly durability: StoredDurability; }): ALMessage {
+function createFrame(name: string, input: { readonly ack: Receipt; readonly durability: StoredDurability; }): ALMessage {
     return newALMulticastMessage({
         createdAtEpochMs: Date.now(),
         senderId: 'a',
@@ -116,9 +117,9 @@ function createFrame(name: string, input: { readonly ack: HopReceipt; readonly d
         resource: { name },
         options: {
             reliability: 'at-least-once',
-            ack: 'none',
+            ack: input.ack === 'receiver' ? 'all-logical-recipients' : 'none',
             ttlMs: 60_000,
-            qos: { durability: { algo: input.durability }, ack: { algo: input.ack } }
+            qos: { durability: { algo: input.durability }, ...(input.ack === 'receiver' ? {} : { ack: { algo: input.ack } }) }
         }
     });
 }
@@ -150,11 +151,11 @@ async function join<T>(work: Promise<T>): Promise<T> {
     return await settled;
 }
 
-async function answerAsNeighbour(page: RtcOriginOverlayFixture, message: ALMessage, ack: HopReceipt): Promise<void> {
+async function answerAsNeighbour(page: RtcOriginOverlayFixture, message: ALMessage, ack: Receipt, peerId = 'b'): Promise<void> {
     await join(acknowledgeAtOrigin(page.manager, {
         msgId: message.id.msgId,
-        fromPeerId: 'b',
-        logicalRecipientPeerId: 'b',
+        fromPeerId: peerId,
+        logicalRecipientPeerId: peerId,
         status: ANSWER_STATUS[ack],
         key: ROOM_PUBLICATION_CRYPTO
     }));
@@ -186,7 +187,7 @@ function readReceiptEnds(page: RtcOriginOverlayFixture): readonly string[] {
     );
 }
 
-describe.each(['hop', 'subtree'] as const)('a stored %s message the next page of its session goes on with', (ack) => {
+function useStorageClock(): void {
     beforeEach(() => {
         vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'] });
         vi.setSystemTime(new Date('2026-01-01T00:00:00Z'));
@@ -195,6 +196,10 @@ describe.each(['hop', 'subtree'] as const)('a stored %s message the next page of
     afterEach(() => {
         vi.useRealTimers();
     });
+}
+
+describe.each(['hop', 'subtree'] as const)('a stored %s message the next page of its session goes on with', (ack) => {
+    useStorageClock();
 
     it.each(['local-checkpoint', 'local-outbox'] as const)(
         'is not confirmed without the late neighbour, nor sent to the open one again, after a crash (%s)',
@@ -283,5 +288,39 @@ describe.each(['hop', 'subtree'] as const)('a stored %s message the next page of
         expect(readSentCount(runner, 'b')).toBe(1);
         expect(readSentCount(admitter, 'b')).toBe(0);
         expect(readReceiptEnds(admitter)).toEqual(['receipt-exhausted']);
+    });
+});
+
+describe('a stored receiver message whose neighbour\'s channel closed just after it was planned', () => {
+    useStorageClock();
+
+    // The same course ends a `hop` message confirmed without the neighbour (a stated limit of D1359).
+    it.each(
+        (['local-checkpoint', 'local-outbox'] as const).flatMap((durability) => [
+            { durability, answering: ['b'], end: 'receipt-exhausted' },
+            { durability, answering: ['b', 'd'], end: 'acknowledgement' }
+        ])
+    )('ends $end after a crash once $answering answered ($durability)', async ({ durability, answering, end }) => {
+        const storage = createSessionStorage();
+        const before = openPage(storage, createTestDurableWorkOwnership(true));
+        before.ready.peerIds = ['b', 'd'];
+        const message = createFrame('message', { ack: 'receiver', durability });
+        await before.manager.enqueueLegIfAbsent(message, 'hold');
+        before.ready.peerIds = ['b'];
+        await advance(STEP_MS);
+        expect(readSentCount(before, 'd')).toBe(0);
+        before.ready.peerIds = ['b', 'd'];
+        await advance(CHECKPOINT_SAVED_MS);
+        expect(readSentCount(before, 'd')).toBeGreaterThan(0);
+        before.crash();
+        const after = openPage(storage, createTestDurableWorkOwnership(true));
+        after.ready.peerIds = ['b', 'd'];
+        await join(after.manager.watchResumedFallbacks(() => {}));
+        for (const peerId of answering) {
+            await answerAsNeighbour(after, message, 'receiver', peerId);
+        }
+        await advance(RECEIPT_ENDED_MS);
+
+        expect(readReceiptEnds(after)).toEqual([end]);
     });
 });
