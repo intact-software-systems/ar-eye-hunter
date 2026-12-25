@@ -54,6 +54,7 @@ roomBrowserTest(
         const firstSockets = countRoomSockets(first);
         await setDrawing(first, 'pause');
         const second = await duplicateTab(first);
+        await setGameWindow([second], COMPACT_GAME_WINDOW);
         await expect(replacedNotice(first)).toBeVisible();
         await expect(reconnectButton(first)).toBeFocused();
         await first.keyboard.press('Escape');

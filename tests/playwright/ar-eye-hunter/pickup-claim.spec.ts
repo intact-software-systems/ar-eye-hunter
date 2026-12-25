@@ -36,8 +36,8 @@ roomBrowserTest(
             .locator('dd');
         await bob.getByText('Stats', { exact: true }).click();
         await expect(weapon).toHaveText('Pulse Rifle');
-        // Movement keys act once the canvas, not a control, holds the focus.
         await keepPointerFree(bob);
+        // Movement keys act once the canvas, not a control, holds the focus.
         await bob.getByLabel('AR Eye Hunter gameplay canvas').click({ position: { x: 400, y: 200 } });
         // A step covers at most 50 ms however long the frame took, so a slowly drawn page walks slowly.
         await setGameWindow([alice, bob], COMPACT_GAME_WINDOW);

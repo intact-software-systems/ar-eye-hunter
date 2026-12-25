@@ -1,4 +1,4 @@
-import type { Page } from '@playwright/test';
+import type { Page, ViewportSize } from '@playwright/test';
 
 /**
  * Hosted runners draw the game in software, and a click waits for drawn frames: about 2 s each at the full 1280x720.
@@ -8,6 +8,6 @@ import type { Page } from '@playwright/test';
 export const COMPACT_GAME_WINDOW = { width: 480, height: 270 };
 export const WIDE_LOW_GAME_WINDOW = { width: 970, height: 270 };
 
-export async function setGameWindow(pages: readonly Page[], size: typeof COMPACT_GAME_WINDOW): Promise<void> {
+export async function setGameWindow(pages: readonly Page[], size: ViewportSize): Promise<void> {
     await Promise.all(pages.map((page) => page.setViewportSize(size)));
 }
