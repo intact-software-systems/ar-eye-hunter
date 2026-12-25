@@ -577,6 +577,49 @@ describe('an arena tab the platform disconnected', () => {
         expect(enteredAfterLeave).toEqual([true]);
     });
 
+    it('tells the server of such a leave when its player only looks at a session of the arena', async () => {
+        await leaveWhileNoServerAnswers();
+        arenaRoomEntry.enter({
+            intent: 'preview-session',
+            roomRef: { ...arenaRoomRef, workspaceId: 'default', groupId: 'arena-1' },
+            joinCode: null,
+            participation: 'preserve'
+        });
+        await waitForState(() => arena.current?.connectionState === 'connected');
+
+        expect(leaves).toEqual(['arena-1']);
+    });
+
+    it.each([
+        { control: 'the list', choose: () => arena.current?.joinRoom('arena-2') },
+        { control: 'Quick Join', choose: () => arena.current?.quickJoinArenaRoom() }
+    ])('enters no arena chosen by $control for the account that signs in before such a leave ends', async ({ choose }) => {
+        await leaveWhileNoServerAnswers();
+        const leaving = Promise.withResolvers<void>();
+        answerLeaves(() => leaving.promise);
+        await waitForState(() => leaves.length === 1);
+        const enteredAs: (string | undefined)[] = [];
+        mockRallar.rooms.enter.mockImplementationOnce(async () => {
+            enteredAs.push(mockRallar.session()?.clientId);
+            return { roomId: 'arena-2' };
+        });
+        mockRallar.rooms.quickJoin.mockImplementation(async () => {
+            enteredAs.push(mockRallar.session()?.clientId);
+            return { status: 'unavailable' };
+        });
+        let chosen: Promise<unknown> | undefined;
+        await act(async () => {
+            chosen = choose();
+        });
+        await emitAuthState({ authenticated: false, reason: 'logout' });
+        mockRallar.session.mockReturnValue({ ...session, clientId: 'other-client', sessionId: 'other-session' });
+        await act(async () => {
+            leaving.resolve();
+            await chosen;
+        });
+        expect(enteredAs).toEqual([]);
+    });
+
     it('says nothing when the arena of such a leave no longer exists', async () => {
         await leaveWhileNoServerAnswers();
         answerLeaves(async () => {

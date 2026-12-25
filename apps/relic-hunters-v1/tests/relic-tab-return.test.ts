@@ -300,6 +300,17 @@ describe('a Relic Hunters tab the platform disconnected', () => {
             expect(runtime.getState()).toMatchObject({ roomId: undefined, error: undefined });
         });
 
+        it('is told when its player only looks at a session of the room', async () => {
+            const left = observeLeaves();
+            const runtime = await startInExpedition();
+            setVisibility('hidden');
+            backend.disconnect(SUSPENDED);
+            await runtime.getState().leaveRoom();
+            chooseRoom('room-1', 'preview-session');
+            setVisibility('visible');
+            await vi.waitFor(() => expect(left).toEqual(['room-1']));
+        });
+
         it('is forgotten when its player signs out', async () => {
             const left = observeLeaves();
             const runtime = await leaveWhileAway();

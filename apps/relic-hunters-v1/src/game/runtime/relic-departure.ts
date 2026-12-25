@@ -101,7 +101,7 @@ export class RelicDeparture {
         if (!leave) {
             return { told: false, refusal: undefined };
         }
-        const isWanted = leave.clientId === attempt.session.clientId && !this.triesRoom(leave.roomId);
+        const isWanted = leave.clientId === attempt.session.clientId && !this.choosesRoom(leave.roomId);
         const refusal = isWanted ? await this.leaveAfterReturn(attempt, leave.roomId) : undefined;
         if (this.page.isCurrent(attempt)) {
             this.untoldLeave = undefined;
@@ -109,10 +109,11 @@ export class RelicDeparture {
         return { told: true, refusal };
     }
 
-    /** Its player chose the room again. */
-    private triesRoom(roomId: string): boolean {
+    /** Its player chose the room again; one who opens a session of it only looks. */
+    private choosesRoom(roomId: string): boolean {
         const { status, destination } = this.deps.roomEntry.getState();
-        return ['pending', 'joining', 'failed'].includes(status) && destination?.roomRef.groupId === roomId;
+        return ['pending', 'joining', 'failed'].includes(status) && destination?.intent === 'join' &&
+            destination.roomRef.groupId === roomId;
     }
 
     /** Answers why the server refused; a room that no longer exists is left. */
@@ -235,7 +236,7 @@ export class RelicDeparture {
     private async withdrawAndLeave(attempt: RelicHuntersRuntime.Attempt, roomId: string): Promise<void> {
         const { session } = attempt;
         // Its player can choose the room again while the requests run.
-        const isWanted = () => this.page.isCurrent(attempt) && !this.triesRoom(roomId);
+        const isWanted = () => this.page.isCurrent(attempt) && !this.choosesRoom(roomId);
         await this.deps.withParticipationLock(roomId, session.sessionId, async () => {
             try {
                 await this.participation.withdraw({ roomId, session }, isWanted);

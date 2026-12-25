@@ -451,6 +451,7 @@ function resetArenaRoomsFixture(): void {
         currentRoomId: undefined
     });
     mockRallar.rooms.directory.mockResolvedValue({ entries: [], nextCursor: null });
+    mockRallar.rooms.enter.mockReset();
     mockRallar.rooms.quickJoin.mockReset().mockResolvedValue({ status: 'unavailable' });
     mockRallar.rooms.create.mockReset();
     mockRallar.rooms.createAndSwitch.mockReset();

@@ -232,6 +232,9 @@ async function quickJoinArena(
     let result: QuickJoinGroupResult;
     try {
         await waitForArenaLeave();
+        if (!isCurrent()) {
+            return undefined;
+        }
         result = await rallar.rooms.quickJoin({ kind: 'room', q: OPEN_ARENA_DIRECTORY_QUERY });
     }
     catch (error) {
@@ -337,12 +340,17 @@ async function enterArenaRoom(
     if (!session) {
         return;
     }
+    const isCurrent = () =>
+        sessionRef.current?.sessionId === session.sessionId && sessionRef.current?.clientId === session.clientId;
     arenaRoomEntry.cancel();
     keepArena(nextRoomId);
     let roomId: string;
     let notice: string | undefined;
     try {
         await waitForArenaLeave();
+        if (!isCurrent()) {
+            return;
+        }
         roomId = (await rallar.rooms.enter(nextRoomId)).roomId;
     }
     catch (error) {
@@ -353,7 +361,7 @@ async function enterArenaRoom(
         roomId = joinedRoom.group.groupId;
         notice = PREVIOUS_ARENA_KEPT;
     }
-    if (sessionRef.current?.sessionId !== session.sessionId || sessionRef.current?.clientId !== session.clientId) {
+    if (!isCurrent()) {
         return;
     }
     input.setError(notice);

@@ -108,7 +108,7 @@ export async function tellUntoldArenaLeave(clientId: string, isConnected: () => 
         return { told: false, refusal: undefined };
     }
     let refusal: Error | undefined;
-    if (leave.clientId === clientId && !triesArena(leave.roomId)) {
+    if (leave.clientId === clientId && !choosesArena(leave.roomId)) {
         try {
             // An arena chosen since could not be reached either, and is entered afterwards.
             await startArenaLeave(leave, () => false);
@@ -150,6 +150,11 @@ async function leaveAndForgetArena(
     }
     forgetEnteredArena(roomId);
     return 'told';
+}
+
+/** One who opens a session of the arena only looks at it. */
+function choosesArena(roomId: string): boolean {
+    return triesArena(roomId) && arenaRoomEntry.getState().destination?.intent === 'join';
 }
 
 function triesArena(roomId: string): boolean {
