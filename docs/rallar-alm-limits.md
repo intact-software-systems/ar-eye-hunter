@@ -129,6 +129,10 @@ Every entry states `main` as of #1011, except an entry whose source names a late
   - Applies to: Every carrier; edge-ordered room channels, at a receiving page.
   - Removed by: Nothing planned.
   - Source: [API reference, Edge Order](rallar-api-reference.md#edge-order) ("A release timer that runs late", "What remains"); "a release wake that runs late" in `edge-order-receiver.test.ts`; "a disconnect while a release wake is due", "counts page work that runs between a stream's turns" and "keeps a stream's timeline until $otherStreams other streams' turns end after its own" in `edge-order-independent-streams.test.ts`; the clock ends on `visibilitychange` to hidden, `freeze` and `pagehide` in [`browser-server-clock-session.ts`](../packages/shared-web/browser/connection/server-clock/browser-server-clock-session.ts). Ruled 2026-12-18, asked "On an edge-ordered channel, may the app be handed a message after its own deadline (ttl) when the only reason is that the release timer ran late?": "Yes, timer lateness only (Recommended)".
+- **Stated limit for 1.0.** No game's test shows a missing ordered message being asked for and repaired. The one ordered track whose content a game shows, Relic Hunters' round transitions, starts at the next message when its first one is lost, and asks for nothing.
+  - Applies to: `ws`; the games in this repository.
+  - Removed by: Nothing planned.
+  - Source: [D1197](decisions/alm/d962-onwards.md#d1197), which names the tests that cover the repair outside a game.
 
 The ordering gaps of `rtc-with-ws-fallback` are under [Carriers](#carriers).
 

@@ -12410,8 +12410,13 @@ Record, the question as it was put and the answer, word for word:
   | Relic, as Keeper and as hunter                 | 0 of 5 returned    | 4 of 4 returned and played the round      |
 
   Every page that did not return showed the notice of another tab. The existing browser cases with a real second tab pass
-  in both games with the change. How often this happens in play was not measured. The scripts that force it stood in a
-  scratch tree and are not in the repository; the unit tests guard the rule.
+  in both games with the change. The scripts that force it stood in a scratch tree and are not in the repository; the
+  unit tests guard the rule.
+- When it occurs: the server ranks connections by the order in which their tickets were issued, so the old request must
+  reach the server after the newer one. An old answer that only comes back late closes nothing. Without the change, as a
+  Relic Keeper, three runs each: the notice came in 3 of 3 with the old request held past the newer one, and in 0 of 3
+  each with a late answer, an outage that released both requests together, a page hidden for 2 s, and a clock jump as
+  after sleep. How often players meet it was not measured.
 - Code and tests: `packages/shared/websocket/json-web-socket-client.ts`;
   `packages/tests/shared/websocket/json-web-socket-client.test.ts`,
   `packages/tests/shared/services/ws-queue-box-client-reconnect.test.ts`.
@@ -13307,6 +13312,52 @@ Card G, a dead tab's message, asked on its own after the six:
   `packages/shared-test/black-box-runner/cluster-proofs/api-v1-auth-logout-cluster-proof.mts`.
 - Source: the maintainer, 2026-12-22, by four question cards of the coordinating session, relayed
   by it; #1234. The id was given by the coordinating session.
+
+### D1197
+
+- Date: 2026-12-23
+- Status: In force; decided under delegation, so the maintainer can change it
+- Other entries: D1143 (what "runs in a game" means; stands), D1129 and D1130 (the ordered tracks that
+  reach a page).
+- Question: as the implementing session put it to the coordinating session: "The 1.0 mode 'Ordering with
+  gap repair': what must a game prove?"
+- Options, word for word, in the order shown:
+  - "The ordered send in a game, the repair in the ALM lane (recommended)": "row 15 counts this mode as
+    met by #1235; the limits page says that no 1.0 game relies on the repair today. No new code."
+  - "A game must show the repair": "Relic's round events would have to change so that a gap is possible.
+    Cost not measured. It would be a product change made for a test."
+  - "Only the ALM lane counts for this mode": "the same result as A, but stated as an exception to
+    criterion 8."
+- Decision: the coordinating session, 2026-12-23, under the maintainer's delegation as that session
+  relayed it ("Choose recommended if backed by evidence"): the first option. The maintainer did not see
+  this question.
+- Reason, as the coordinating session gave it: the second is "a product change made for a test", the
+  third "an exception that A does not need".
+- Evidence put with the question, local runs in headless Chromium:
+  - Relic Hunters' round transitions: with one copy of the first message withheld, the server's retry
+    sent it again before the second existed; with every copy withheld, the page started at the second and
+    asked for nothing. One run each. By source, each round is a new track sent as a broadcast, and a page
+    asks for a track's missing start only when a frozen multicast names it.
+  - Client state-sync events, the only other ordered track that reaches a game's page: with every copy of
+    one event withheld, the page asked for it and passed it on in order, 5 of 5. Two earlier sets of runs
+    passed 2 of 3 and 0 of 6; in the failed ones that were logged the page had closed its own socket under
+    the test's socket routing. No game shows these events, and after a forced reconnect the page did not
+    ask for the one it missed.
+- Code and tests: the ordered send: the member who enters during a round, in
+  `tests/playwright/relic-hunters/full-stack-propagation.spec.ts` (#1235). The repair: the ALM
+  conformance lane's `ordering-gap-repair` and `server-ordered-gap-repair` cells; the second and its
+  test-only fault are new in #1252.
+- What those cells cover, added in review after the decision: over `ws`, the lane's required carrier,
+  `ordering-gap-repair` shows the server asking the sending page. On the tracks that reach a game's
+  page the page asks the server. `server-ordered-gap-repair`, `ws` only and added after the decision,
+  shows that direction on the client state-sync track: a page that lost every copy of one event asks
+  the server for it, gets it once and hands the events on in order. The page asks in two ways at once,
+  a gap NACK and a `missing-seq` request; either may bring the event, and the cell does not tell them
+  apart. Unit tests cover its halves too: the receiver that asks, in
+  `packages/tests/shared/alm/inbound/gap-renewal/al-inbound-gap-renewal.test.ts`, and the server that
+  answers, in `packages/tests/shared/services/ws-queue-box-server-ordered-repair.test.ts`. The browser
+  runs above are not in the repository.
+- Source: the coordinating session's message of 2026-12-23; #1252. The id was given by it.
 
 ### D1180
 
