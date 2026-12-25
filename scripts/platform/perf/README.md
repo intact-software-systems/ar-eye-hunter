@@ -86,6 +86,24 @@ belong under `tmp/perf/`; only the scheduled publication path writes the
 append-only `performance-observations/rtc-b05/**` or
 `performance-observations/rtc-b06/**` repository stream.
 
+## Wire meter
+
+`npm run perf:wire` measures the bytes a room member receives and sends: in a two-member room without a director or a
+game, idle and then with about five small messages a second, and in a two-player Grumpy Town round. It runs each workload
+twice without compression and twice with API-v1's default, on servers of its own, and writes
+`tmp/perf/wire-meter/report.md`. It takes about twenty minutes. No figure fails a run.
+
+- The report states three instruments side by side: the server's `wsEgressBytesByTopicId`, the frames the browsers
+  received, and a proxy that counts each connection's bytes. Read its first table before any other: where the
+  instruments disagree by more than a few percent, a frame crossed the edge of the window or something is not counted.
+- **Measured** figures were counted on the running system. **Derived** ones were computed from the recorded frames: what
+  deflate leaves of them, and what they would hold without JSON text inside JSON text.
+- The proxy cannot tell topics apart, so the only compressed figure per topic is a Derived one. Its deflate context
+  starts empty in each window, where a real connection's is warm.
+- RTC frames, the guest booking watch's notices and TLS overhead are not counted.
+- The figures name topics and types only. No recorded frame is written.
+- Set `WIRE_METER_CHROMIUM` to use an installed Chromium instead of Playwright's own.
+
 ## Prerequisites
 
 Run commands from the repository root.
