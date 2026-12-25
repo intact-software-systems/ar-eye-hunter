@@ -114,6 +114,7 @@ export class BrowserRtcLifecycleRuntime {
             onEstablished: (peer) => {
                 this.emitLifecycle('peer-established', { peerId: peer.peerId });
             },
+            onConnectedAfterEstablished: () => this.emitStatus(),
             onDeleted: (peer) => {
                 this.unregisterPeerCallbacks(peer);
                 queueMicrotask(() => this.emitLifecycle('peer-deleted', { peerId: peer.peerId }));

@@ -2,6 +2,7 @@ import { devices, expect, type Locator, type Page } from '@playwright/test';
 
 import { installAnimationFrameGate } from '../../../packages/shared-test/install-animation-frame-gate.ts';
 
+import { COMPACT_GAME_WINDOW, setGameWindow } from '../game-window.ts';
 import { installPageVisibility, setPageVisibility } from '../page-visibility.ts';
 import { roomBrowserTest } from '../room-browser-fixture.ts';
 import { appointArenaDirector, openArenaOperations, signInRoomPlayer } from '../room-player-journey.ts';
@@ -40,6 +41,7 @@ roomBrowserTest.beforeEach(() => {
 roomBrowserTest(
     'a duplicated tab leaves one live tab, and the player chooses which one plays the running match',
     async ({ page: first, guest: bob }) => {
+        await setGameWindow([first, bob], COMPACT_GAME_WINDOW);
         await first.context().addInitScript(installAnimationFrameGate);
         const arena = await createArena(first, 'alice');
         await signInRoomPlayer(bob, 'bob', 'arena');
@@ -52,6 +54,7 @@ roomBrowserTest(
         const firstSockets = countRoomSockets(first);
         await setDrawing(first, 'pause');
         const second = await duplicateTab(first);
+        await setGameWindow([second], COMPACT_GAME_WINDOW);
         await expect(replacedNotice(first)).toBeVisible();
         await expect(reconnectButton(first)).toBeFocused();
         await first.keyboard.press('Escape');
@@ -168,10 +171,8 @@ for (
             await appointArenaDirector(alice);
             await alice.getByRole('button', { name: '3m', exact: true }).click();
             const matchId = await readMatchId(bob);
-            for (const page of [alice, bob]) {
-                // Software rendering at full size stalls the page until the clock of the other page ends too.
-                await page.setViewportSize({ width: 480, height: 270 });
-            }
+            // At full size the drawing stalls the page until the clock of the other page ends too.
+            await setGameWindow([alice, bob], COMPACT_GAME_WINDOW);
             await expect.poll(() => readOpenLanes(0), { timeout: LANES_OPEN_TIMEOUT_MS })
                 .toEqual([GAME_LANE_LABELS, GAME_LANE_LABELS]);
 

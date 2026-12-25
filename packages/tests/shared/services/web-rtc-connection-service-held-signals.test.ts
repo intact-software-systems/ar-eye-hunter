@@ -110,6 +110,24 @@ it('keeps a hold while the peer cap is full and brings it due once a slot frees'
     expect(fixture.broughtDue).toEqual([[offer]]);
 });
 
+it.each([LAYOUT_REASON, OTHER_REASON])(
+    'keeps no signal refused for now on the side that sends the offers, so its next connection makes its own offer (%s)',
+    async (reason) => {
+        const fixture = await createHeldSignalFixture();
+        fixture.refusalReasons.set('0-peer', reason);
+
+        expect(await fixture.deliver(toSignalEnvelope('0-peer', 'outdated-offer'))).toBeUndefined();
+        expect(await fixture.deliver(toSignalEnvelope('0-peer', 'outdated-candidate', 'candidate-1'))).toBeUndefined();
+        fixture.admittedPeerIds.add('0-peer');
+        await fixture.service.writeHeldInboundSignalsDueNow(reason);
+        expect(fixture.broughtDue).toEqual([]);
+
+        fixture.service.ensurePeerConnectionStarted('0-peer');
+        await nativeRuntime.createdConnections[0]!.onnegotiationneeded?.(new Event('negotiationneeded'));
+        expect(fixture.sent.map((signal) => signal.signalType)).toEqual(['Offer']);
+    }
+);
+
 // Baselines for live delivery slice 2: what a candidate that overtakes its offer meets at the recipient today.
 it.each([
     { order: 'after', peerId: 'z-peer' },
