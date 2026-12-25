@@ -96,8 +96,6 @@ function sendArenaPose(
         input.runBestEffortNetworkTask(() => directorPoses.send(match, poseIntent), generation);
     }
 
-    const own = match?.status() as any;
-    if ((globalThis as any).__sendLess?.once && own?.directorIsFresh && (own?.directorPeerId === currentSession.sessionId || own?.director?.isDirector)) return;
     input.runBestEffortNetworkTask(() =>
         match?.sendPresence(presence, {
             laneId: GAME_MOTION_LANE_ID,

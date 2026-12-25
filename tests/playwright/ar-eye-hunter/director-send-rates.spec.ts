@@ -4,13 +4,6 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { cpus, loadavg } from 'node:os';
 import { dirname } from 'node:path';
 
-import { keepPointerFree } from './keep-pointer-free.ts';
-import { initRelayedPeerConnections } from '../../../packages/shared-test/network-impairment/relayed-peer-connections/init-relayed-peer-connections.ts';
-import { RelayedPeerEndpoints } from '../../../packages/shared-test/network-impairment/relayed-peer-connections/relayed-peer-endpoints.ts';
-import { NetworkImpairmentDatagramRelay } from '../../../packages/shared-test/network-impairment/network-impairment-datagram-relay.ts';
-import { NetworkImpairmentStreamRelay, NETWORK_IMPAIRMENT_STREAM_MAX_HELD_BYTES, NETWORK_IMPAIRMENT_STREAM_SEGMENT_BYTES } from '../../../packages/shared-test/network-impairment/network-impairment-stream-relay.ts';
-import { UNIMPAIRED_NETWORK } from '../../../packages/shared-test/network-impairment/network-impairment.ts';
-import { createDefaultElapsedTimers } from '../../../packages/shared/resilience/timers.ts';
 import { roomBrowserTest, useIsolatedRoomPage, type IsolatedRoomPageRole } from '../room-browser-fixture.ts';
 import { openArenaOperations } from '../room-player-journey.ts';
 import {
@@ -85,32 +78,6 @@ async function measure(players: readonly Page[], testInfo: TestInfo): Promise<vo
     const apiBaseUrl = `http://127.0.0.1:${process.env.RALLAR_ARENA_API_PORT ?? '8080'}`;
     // A smaller canvas costs a software-rendered browser less per frame, so its pose loop can reach its 20 a second.
     const viewport = toViewport(process.env.RALLAR_DIRECTOR_SEND_RATES_VIEWPORT);
-    const timers = createDefaultElapsedTimers();
-    const relay = NetworkImpairmentDatagramRelay.create({ impairment: UNIMPAIRED_NETWORK, timers, ownerWaitMs: 5000 }).fold((i) => { throw new Error(i.join()); }, (r) => r);
-    const endpoints = new RelayedPeerEndpoints({ relay, timers, registrationWaitMs: 5000 });
-    for (const [index, player] of players.entries()) await initRelayedPeerConnections({ target: player, pageLabel: `p${index}`, endpoints });
-    for (const player of players) await player.addInitScript((less) => { (window as any).__sendLess = less; }, { once: (process.env.TRIAL_LESS ?? '').includes('once'), half: (process.env.TRIAL_LESS ?? '').includes('half'), ref: (process.env.TRIAL_LESS ?? '').includes('ref') });
-    let stream: NetworkImpairmentStreamRelay | undefined;
-    if (process.env.TRIAL_SHARED === '1') {
-        const port = Number(process.env.RALLAR_ARENA_API_PORT); const relayPort = port + 5;
-        stream = (await NetworkImpairmentStreamRelay.open({ impairment: UNIMPAIRED_NETWORK, timers, route: { listenHost: '127.0.0.1', listenPort: relayPort, upstreamHost: '127.0.0.1', upstreamPort: port }, direction: { segmentBytes: NETWORK_IMPAIRMENT_STREAM_SEGMENT_BYTES, maxHeldBytes: NETWORK_IMPAIRMENT_STREAM_MAX_HELD_BYTES } })).fold((f) => { throw new Error(JSON.stringify(f)); }, (r) => r);
-        await players[0]!.addInitScript(({ port, relayPort, rule, bytes }) => {
-            const Native = window.WebSocket;
-            window.WebSocket = class extends Native { constructor(url: string | URL, protocols?: string | string[]) { super(String(url).replace(`:${port}`, `:${relayPort}`), protocols); } } as any;
-            const log = { doomed: 0, asked: 0 }; const seen: Record<string, { t: number; drained: number; }[]> = {}; (window as any).__trialLog = log;
-            (window as any).__trial = (where: string, peer: string, now: { buffered: number; drained: number; }, type: string) => {
-                const t = performance.now(); const list = seen[peer] ??= []; list.push({ t, drained: now.drained }); while (list.length > 2 && t - list[1]!.t > 1000) list.shift();
-                if (!type.endsWith('.live.v1') || rule === 'none') return false;
-                if ((where === 'admit') !== rule.endsWith('ws')) return false;
-                log.asked++;
-                let doomed = false;
-                if (rule.startsWith('fixed')) doomed = now.buffered >= bytes;
-                else { const old = list[0]!; const dt = t - old.t; const rate = (now.drained - old.drained) / Math.max(dt, 1) * 1000; doomed = now.buffered > 0 && dt >= 300 && (now.buffered + 7000) / Math.max(rate, 1) > 0.9; }
-                if (doomed) log.doomed++;
-                return doomed;
-            };
-        }, { port, relayPort, rule: process.env.TRIAL_RULE ?? 'none', bytes: Number(process.env.TRIAL_BYTES ?? 16384) });
-    }
     const readCaptures = players.map((player, index) => startPageFrameCapture(player, index, DIRECTOR_TOPIC_ID));
     // Opt-in: the director's page writes its own stream on the director's topic at this rate through the window, so
     // the WS server's send buckets meet a busy stream beside the heartbeat.
@@ -123,14 +90,6 @@ async function measure(players: readonly Page[], testInfo: TestInfo): Promise<vo
         await enterOneRoom(players, requireBaseUrl(testInfo), viewport);
         await startMatch(players);
         const rtcReadyPeersAtStart = await Promise.all(players.map(readRtcReadyPeers));
-        for (const player of players) { await keepPointerFree(player); const close = player.getByRole('button', { name: 'Close Ops', exact: true }); if (await close.isVisible()) await close.click(); await player.mouse.click(300, 300); }
-        let walking = true; let back = false;
-        void (async () => { while (walking) { const key = back ? 'KeyS' : 'KeyW'; await Promise.all(players.map((q) => q.keyboard.down(key))); await new Promise((d) => setTimeout(d, 1500)); await Promise.all(players.map((q) => q.keyboard.up(key))); await Promise.all(players.map((q) => q.mouse.click(300, 300))); back = !back; } })().catch(() => undefined);
-        const cap = Number(process.env.TRIAL_CAP ?? 0);
-        const before = relay.getCounts();
-        if (cap > 0) relay.setImpairment({ ...UNIMPAIRED_NETWORK, latencyMs: 50, bytesPerSecond: cap, queueLimitMs: 1000 }).fold((i) => { throw new Error(i.join()); }, () => undefined);
-        else relay.setImpairment({ ...UNIMPAIRED_NETWORK, latencyMs: 50 });
-        stream?.setImpairment({ ...UNIMPAIRED_NETWORK, latencyMs: 50, bytesPerSecond: cap > 0 ? cap : 'uncapped' });
         const windowStartEpochMs = Math.ceil((Date.now() + 1_000) / 1_000) * 1_000;
         const windowEndEpochMs = windowStartEpochMs + WINDOW_MS;
         await waitUntil(windowStartEpochMs);
@@ -140,8 +99,6 @@ async function measure(players: readonly Page[], testInfo: TestInfo): Promise<vo
         await waitUntil(windowEndEpochMs + ARRIVAL_GRACE_MS);
         const rtcReadyPeersAtEnd = await Promise.all(players.map(readRtcReadyPeers));
         const captures = await Promise.all(readCaptures.map((read) => read()));
-        walking = false; for (const [i, q] of players.entries()) await q.screenshot({ path: `${process.env.TRIAL_OUT}-${i}.png` });
-        writeFileSync(process.env.TRIAL_OUT!, JSON.stringify({ cap, windowStartEpochMs, windowEndEpochMs, traffic: relay.getCounts(), less: process.env.TRIAL_LESS ?? '', links: [...relay.getCounts().byLinkName], ws: stream ? [...stream.getCounts().byLinkName] : [], rule: process.env.TRIAL_RULE, log: await players[0]!.evaluate(() => (window as any).__trialLog), before, captures }));
         const capture: DirectorSendRatesCapture = {
             pageCount: players.length,
             directorPageIndex: 0,
@@ -175,7 +132,6 @@ async function measure(players: readonly Page[], testInfo: TestInfo): Promise<vo
         }, testInfo);
     }
     finally {
-        await relay.close?.(); await stream?.close();
         capacity.stop();
     }
 }
