@@ -438,7 +438,7 @@ it('brings the text of a refused sign-in into view below its form', async () => 
         await act(async () => form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })));
         expect(brought).toHaveLength(attempt);
     }
-    expect(new Set(brought)).toEqual(new Set(['The server did not answer. Try again in a moment.']));
+    expect(new Set(brought)).toEqual(new Set(['Could not reach the server. Try again in a moment.']));
 });
 
 it('shows the rule text of a refused command where the command error shows', async () => {

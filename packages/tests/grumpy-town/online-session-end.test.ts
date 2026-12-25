@@ -148,9 +148,13 @@ describe('a server that no longer accepts the session of an online page', () => 
         await vi.waitFor(() => expect(online.getState().error).toBe(SESSION_ENDED));
     });
 
-    it('is not told of a wrong password, though the browser still stores the session', async () => {
+    it.each([
+        { register: false, status: 401, told: 'Wrong username or password.' },
+        { register: true, status: 409, told: 'This username is taken. Log in if it is yours, or choose another one.' }
+    ])('is told "$told" for a refused sign-in, though the browser still stores the session', async ({ register, status, told }) => {
+        vi.stubGlobal('fetch', async () => Response.json({ error: 'Refused' }, { status }));
         const online = openOnlinePage();
-        await online.authenticate({ username: 'anna', password: 'wrong' }, false);
-        expect(online.getState().error).toBe('Wrong username or password.');
+        await online.authenticate({ username: 'anna', password: 'wrong' }, register);
+        expect(online.getState().error).toBe(told);
     });
 });

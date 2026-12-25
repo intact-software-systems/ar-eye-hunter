@@ -1,6 +1,8 @@
+import { CommandTimedOutError } from '@shared/cache/Command.ts';
 import { ApiHttpError } from '../api/http-error.ts';
+import { toApiFailureMessage } from '../api/to-api-failure-message.ts';
 
-const NO_ANSWER = 'The server did not answer. Try again in a moment.';
+const UNREACHABLE = 'Could not reach the server. Try again in a moment.';
 
 /**
  * A failed login or registration in words for the player; the cause stays with it. Only for these two requests: a 401
@@ -13,19 +15,36 @@ export function toSignInFailure(error: Error): Error {
 
 function toSignInFailureMessage(error: Error): string {
     if (!(error instanceof ApiHttpError)) {
-        // The browser rejects a request that got no answer with a TypeError.
-        return error instanceof TypeError ? NO_ANSWER : error.message;
+        return isUnanswered(error) ? UNREACHABLE : error.message;
     }
-    switch (error.status) {
+    if (error.status === 429) {
+        return `Too many attempts. Wait ${toWait(error)} and try again.`;
+    }
+    const refusal = error.path.startsWith('/api/auth/register')
+        ? toRegistrationRefusal(error.status)
+        : error.status === 401
+        ? 'Wrong username or password.'
+        : undefined;
+    // An answer without the server's own message came from something before the server.
+    return refusal ??
+        (error.status < 500 && error.mutationFailure ? toApiFailureMessage(error) : UNREACHABLE);
+}
+
+function toRegistrationRefusal(status: number): string | undefined {
+    switch (status) {
         case 401:
-            return 'Wrong username or password.';
+        case 403:
+            return 'New accounts cannot be registered here. Log in with an account you have.';
         case 409:
-            return 'This username is taken. Choose another one.';
-        case 429:
-            return `Too many attempts. Wait ${toWait(error)} and try again.`;
+            return 'This username is taken. Log in if it is yours, or choose another one.';
         default:
-            return error.status < 500 ? error.mutationFailure?.message ?? NO_ANSWER : NO_ANSWER;
+            return undefined;
     }
+}
+
+/** The browser rejects a request without an answer with a TypeError, and an answer that is no JSON with a SyntaxError. */
+function isUnanswered(error: Error): boolean {
+    return error instanceof TypeError || error instanceof SyntaxError || error instanceof CommandTimedOutError;
 }
 
 function toWait({ mutationFailure }: ApiHttpError): string {

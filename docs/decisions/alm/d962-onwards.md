@@ -10699,7 +10699,7 @@ Record, the question as it was put and the answer, word for word:
 - Database writes outside AppInbox: none.
 - Source: the orchestrating session's task of 2026-12-24.
 
-### D1350
+### D1335
 
 - Date: 2026-12-25
 - Status: In force. Not the maintainer's own answer: decided by the orchestrating session under delegation, and open to
@@ -10712,21 +10712,28 @@ Record, the question as it was put and the answer, word for word:
   cut off. In Relic Hunters at 1280x720 the text began below the visible part of its panel. Dropworks has no password
   form.
 - Decision:
-  - `toSignInFailure` words a failed login or registration: "Wrong username or password.", "This username is taken.
-    Choose another one.", "Too many attempts. Wait 60 seconds and try again." with the server's own wait, "The server did
-    not answer. Try again in a moment." for no answer or a server error, and the server's message for its other
-    refusals, such as a name with a forbidden character. The cause stays with the error.
+  - `toSignInFailure` words a failed login or registration; the cause stays with the error:
+    - a login refused with 401: "Wrong username or password."
+    - a taken name: "This username is taken. Log in if it is yours, or choose another one." It is the player's own when
+      a registration succeeded and its answer or the login after it was lost.
+    - a server where only an administrator registers accounts: "New accounts cannot be registered here. Log in with an
+      account you have."
+    - too many attempts: "Too many attempts. Wait 60 seconds and try again.", with the server's own wait
+    - no answer, a server error, or an answer that is not the server's own: "Could not reach the server. Try again in a
+      moment."
+    - any other refusal, such as a name with a forbidden character: the server's message
   - A wrong password and an unknown name read the same, as the server answers them the same.
   - The games ask for it at the login and registration calls only. A 401 to a later request of the same sign-in, such as
     the connect, is no word about the password.
-  - The error panels of Relic Hunters and AR Eye Hunter break any long text, so none widens its panel, and Relic
-    Hunters scrolls to the text while nobody is signed in, as AR Eye Hunter does.
+  - A refused sign-in is no fault of the connection: Relic Hunters and AR Eye Hunter stay signed out, where they said
+    "Connection error" and "Arena link shaky".
+  - The error texts in the side panels of Relic Hunters and AR Eye Hunter break anywhere, so none widens its panel, as
+    in Grumpy Town before. Relic Hunters scrolls to the text while nobody is signed in, as AR Eye Hunter does.
 - Reason: the page knew the reason and showed it in a form that a player cannot read. The 401 is told apart from D1320's
   by the request that got it, so the two are not one mapping.
-- Not covered: after a refused sign-in Relic Hunters' header says "Connection error" and AR Eye Hunter's link chip says
-  "Arena link shaky", as before.
 - Code and tests: `packages/shared-web/browser/session/to-sign-in-failure.ts`,
   `apps/relic-hunters-v1/src/game/relic-hunters-browser.ts`,
+  `apps/relic-hunters-v1/src/game/relic-hunters-runtime.ts`,
   `apps/relic-hunters-v1/src/game/hud/relic-side-panel.tsx`,
   `apps/ar-eye-hunter-v1/src/game/arena-runtime/actions/use-arena-session-actions.ts`,
   `apps/grumpy-town/src/online/online-session.ts`;

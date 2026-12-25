@@ -348,14 +348,19 @@ describe('useRelicHunters auth lifecycle', () => {
         expect(window.sessionStorage.getItem('rallar.room-entry:["rallar-server","default"]')).not.toContain('private-code');
     });
 
-    it.each(['login', 'register'] as const)('tells a refused %s in words the player can use', async (mode) => {
+    it.each(
+        [
+            { mode: 'login', status: 401, told: 'Wrong username or password.' },
+            { mode: 'register', status: 409, told: 'This username is taken. Log in if it is yours, or choose another one.' }
+        ] as const
+    )('tells a refused $mode in words the player can use, and as no fault of the connection', async ({ mode, status, told }) => {
         mockRallar.auth.restore.mockReturnValue(undefined);
         mockRallar.session.mockReturnValue(undefined);
         await renderHook();
-        const refusal = new ApiHttpError('POST', '/api/auth/login', 401, '{"error":"Unauthorized"}');
+        const refusal = new ApiHttpError('POST', `/api/auth/${mode}`, status, '{"error":"Refused"}');
         mockRallar.auth[mode === 'login' ? 'login' : 'registerAndLogin'].mockRejectedValueOnce(refusal);
         await act(async () => current?.[mode]('relic', 'wrong'));
-        expect(current?.error).toBe('Wrong username or password.');
+        expect(current).toMatchObject({ error: told, connectionState: 'signed-out' });
     });
 
     it.each(['connected', 'bootstrap'] as const)('previews a scheduled destination while preserving the current expedition (%s)', async (phase) => {

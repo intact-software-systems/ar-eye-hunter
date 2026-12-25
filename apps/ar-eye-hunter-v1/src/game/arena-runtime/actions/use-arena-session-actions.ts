@@ -131,20 +131,19 @@ async function authenticateArena(
     authentication: ArenaAuthentication,
     pendingLogout: Promise<void> | undefined
 ): Promise<void> {
+    if (pendingLogout) {
+        await pendingLogout;
+    }
+    input.setError(undefined);
     try {
-        if (pendingLogout) {
-            await pendingLogout;
-        }
-        input.setConnectionState('connecting');
-        input.setError(undefined);
-        const session = await signIn(authentication);
-        input.setSession(session);
-        await input.connect();
+        input.setSession(await signIn(authentication));
     }
     catch (error) {
-        input.setConnectionState('error');
-        input.setError(error instanceof Error ? error.message : String(error));
+        // The connection has not begun, so a refusal is no fault of it.
+        input.setError(toError(error).message);
+        return;
     }
+    await input.connect();
 }
 
 async function signIn({ mode, username, password, displayName }: ArenaAuthentication): Promise<AuthSession> {

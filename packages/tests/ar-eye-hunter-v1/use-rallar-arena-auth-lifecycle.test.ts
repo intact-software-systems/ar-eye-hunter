@@ -164,13 +164,19 @@ describe('useRallarArena auth lifecycle', () => {
         expect(arena.current?.openRoomsStatus).toBe('ready');
     });
 
-    it.each(['login', 'register'] as const)('tells a refused %s in words the player can use', async (mode) => {
+    it.each(
+        [
+            { mode: 'login', status: 401, told: 'Wrong username or password.' },
+            { mode: 'register', status: 409, told: 'This username is taken. Log in if it is yours, or choose another one.' }
+        ] as const
+    )('tells a refused $mode in words the player can use, and as no fault of the connection', async ({ mode, status, told }) => {
         mockRallar.session.mockReturnValue(undefined);
+        mockRallar.start.mockResolvedValueOnce({ session: undefined, connected: false });
         await arena.render();
-        const refusal = new ApiHttpError('POST', '/api/auth/login', 401, '{"error":"Unauthorized"}');
+        const refusal = new ApiHttpError('POST', `/api/auth/${mode}`, status, '{"error":"Refused"}');
         mockRallar.auth[mode === 'login' ? 'login' : 'registerAndLogin'].mockRejectedValueOnce(refusal);
         await act(async () => arena.current?.[mode]('hunter', 'wrong'));
-        expect(arena.current?.error).toBe('Wrong username or password.');
+        expect(arena.current).toMatchObject({ error: told, connectionState: 'signed-out' });
     });
 
     it('blocks stale canvas callbacks while manual logout revoke is pending', async () => {
