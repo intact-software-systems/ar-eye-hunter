@@ -1,10 +1,10 @@
 import { expect, test } from '@playwright/test';
 
-import { art } from '../../../apps/fjordfall/audit/art.ts';
-import { drawRecipe } from '../../../apps/fjordfall/audit/draw-recipe.ts';
-import { sketches } from '../../../apps/fjordfall/audit/wonder/sketches.ts';
 import { computeToyForms } from '../../../apps/fjordfall/src/drawing/forms/compute-toy-forms.ts';
 import { depthVariants } from '../../../apps/fjordfall/src/drawing/forms/depth-variants.ts';
+import { art } from './drawings/art.ts';
+import { drawRecipe } from './drawings/draw-recipe.ts';
+import { sketches } from './drawings/sketches.ts';
 import { button, worldFile } from './studio-controls.ts';
 
 test('compare body profiles on a phone and keep the source offline', async ({ page, context }) => {

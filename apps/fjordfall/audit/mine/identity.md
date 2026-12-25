@@ -39,7 +39,7 @@ device storage. A hard shutdown during the write can still lose a change.
 
 ## 6A–6C · Back from dry land
 
-![Winged trout with walking legs above the water](ashore.png)
+[Winged trout with walking legs above the water](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/mine/ashore.png)
 
 Try Walk → Keep for later, then Fly → Keep for later on the same drawing.
 Choose Swim and release it in Archipelago. Become fish → Walk ashore

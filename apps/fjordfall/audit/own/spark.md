@@ -8,7 +8,7 @@ saves an editable version locally first. Placement can then be adjusted
 or cancelled without losing that version. A failed save leaves the sheet
 open. Returning to play uses the existing walking position and encounters.
 
-![A single dot with the guide hidden](stage.png)
+[A single dot with the guide hidden](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/own/stage.png)
 
 The offline phone test cancelled, reopened, drew, placed one object,
 compared the earlier paper and undid the placement. A second phone test
@@ -57,4 +57,4 @@ switching a stage invitation to **Crossing**. The stage now takes priority
 on a clear patch. Water and occupied ground still take precedence.
 The freely opened **Ideas here** keeps its contextual suggestions.
 
-![A stage suggestion with three choices](invitation.png)
+[A stage suggestion with three choices](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/own/invitation.png)

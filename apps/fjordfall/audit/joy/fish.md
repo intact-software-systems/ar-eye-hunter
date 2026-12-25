@@ -7,13 +7,13 @@ and x = 50. The goal was the eastern pool, near its centre. A script drew
 a fish outline with eight line strokes and a fill. A second run used the
 starter trout. These are known-control journeys with team artwork.
 
-![A hand-drawn swimmer before release on a small phone](before-swim.jpg)
+[A hand-drawn swimmer before release on a small phone](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/joy/before-swim.jpg)
 
 | WebKit viewport | General placement and cancel | Drawing through Swim | Starter through Swim | Swimming friend preview |
-| --- | --- | --- | --- | --- |
-| 320 × 568 | 3.7 s | 6.5 s | 5.3 s | 3.9 s |
-| 390 × 844 | 3.6 s | 7.0 s | 5.1 s | 3.3 s |
-| 1100 × 844 | 2.9 s | 5.7 s | 5.9 s | 4.4 s |
+| --------------- | ---------------------------- | -------------------- | -------------------- | ----------------------- |
+| 320 × 568       | 3.7 s                        | 6.5 s                | 5.3 s                | 3.9 s                   |
+| 390 × 844       | 3.6 s                        | 7.0 s                | 5.1 s                | 3.3 s                   |
+| 1100 × 844      | 2.9 s                        | 5.7 s                | 5.9 s                | 4.4 s                   |
 
 Times include setup, waits and screenshots. All twelve scripts completed.
 General placement showed Land, Road, Water and Air. Cancel returned to
@@ -36,8 +36,8 @@ player's original attempt.
 
 ## Place by touching the water
 
-![Park a swimmer in the 3D preview](moving.png)
-![Undo swim on shore](swim-undo.png)
+[Park a swimmer in the 3D preview](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/joy/moving.png)
+[Undo swim on shore](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/joy/swim-undo.png)
 
 The release preview now uses the swim loop camera. Tap or drag in the
 water to park the fish. Arrows nudge one block. Escape during a drag
@@ -77,15 +77,15 @@ checked centre-point hits before scrolling. With the tools beside the
 preview in landscape and both dive choices sharing a row, all ten
 WebKit and Chromium runs passed, including the earlier skyline test.
 
-![Placement on a small phone](placement320.jpg)
-![The same preview after rotating](placement568.jpg)
-![Actions below the swimmer](live320.jpg)
-![The same actions above the swimmer in landscape](live568.jpg)
+[Placement on a small phone](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/joy/placement320.jpg)
+[The same preview after rotating](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/joy/placement568.jpg)
+[Actions below the swimmer](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/joy/live320.jpg)
+[The same actions above the swimmer in landscape](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/joy/live568.jpg)
 
 ## Distant pool and dry world
 
-![A hand-drawn fish at the eastern pool](east.jpg)
-![A reversible preview of My pond](pond.png)
+[A hand-drawn fish at the eastern pool](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/joy/east.jpg)
+[A reversible preview of My pond](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/joy/pond.png)
 
 The matched WebKit repeat completed all twelve scripts in 49 seconds.
 From Make 3D the distant swim now takes seven actions. **Place in water**
@@ -117,7 +117,7 @@ Polish 3D → Use shape** then removed the parked action altogether.
 A browser replay failed at that action. A separate map unit test caught
 the unwanted offset.
 
-![The polished fish at the chosen map location](reshaped.jpg)
+[The polished fish at the chosen map location](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/joy/reshaped.jpg)
 
 The search now offers the selected cell first when the fish, bank and
 clearance fit. Unsafe taps still use nearby suggestions. Shape previews
@@ -139,8 +139,8 @@ copies passed 43 of 44 checks. Trying suggested parts exposed a sticky
 Choose world button that covered settings and left Free swim and Stay
 nearby below the fold.
 
-![Before, the destination button overlaps settings](before-suggest.jpg)
-![After, swim modes and both destinations have dedicated rows](suggest390.jpg)
+[Before, the destination button overlaps settings](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/joy/before-suggest.jpg)
+[After, swim modes and both destinations have dedicated rows](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/joy/suggest390.jpg)
 
 Swimmer parts, personality, rest and speed now scroll in their own
 keyboard-focusable panel. The swim modes and destinations stay visible

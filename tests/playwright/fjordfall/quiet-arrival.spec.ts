@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 
-import { drawRecipe } from '../../../apps/fjordfall/audit/draw-recipe.ts';
+import { drawRecipe } from './drawings/draw-recipe.ts';
 import { button, worldFile } from './studio-controls.ts';
 
 test('keeping a drawing leaves room to see it until I ask to edit', async ({ page }) => {

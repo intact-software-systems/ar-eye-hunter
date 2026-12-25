@@ -27,12 +27,12 @@ after a hint as assisted.
 Keep only anonymous notes. Leave out names, artwork and identifying details.
 Take no screenshots, recordings or copies of saves. Use a fresh sheet per trial.
 
-| Goal | Hesitation or wrong turn | Recovery or hint | Completed unaided / assisted / stopped | Unexpected cost of a shortcut |
-| --- | --- | --- | --- | --- |
-| Flight | | | | |
-| Rescue | | | | |
-| Companion | | | | |
-| Next day | | | | |
+| Goal      | Hesitation or wrong turn | Recovery or hint | Completed unaided / assisted / stopped | Unexpected cost of a shortcut |
+| --------- | ------------------------ | ---------------- | -------------------------------------- | ----------------------------- |
+| Flight    |                          |                  |                                        |                               |
+| Rescue    |                          |                  |                                        |                               |
+| Companion |                          |                  |                                        |                               |
+| Next day  |                          |                  |                                        |                               |
 
 Count taps through actual control, including dismissals. Note drawing gestures,
 optional edits, scrolling and waits separately. Afterwards ask “What happened
@@ -40,10 +40,6 @@ that you didn’t expect?” If a default made a task harder, check the longer r
 separately, keep it available and revisit the shortcut before reusing it.
 
 </details>
-
-| On the grid | Over the trees | Home on the water |
-| --- | --- | --- |
-| ![Blue fish with a gold crown and red smile](first-play/king-fin-fish.png) | ![Winged fish flying at 29 km/h](first-play/king-fin-bank.png) | ![Crowned fish in a round cabin](first-play/king-fin-home.png) |
 
 ## Take off
 
@@ -94,4 +90,4 @@ The pictures show a scripted Chromium run at 390 × 844 using taps, mouse and
 keyboard. It reopened the [installed game offline](README.md#offline-solo-play)
 with the browser clock advanced one day and checked the saved fish, trick, home,
 switch and motor edit. Actual overnight retention and first-time phone use remain
-untested. For a belt that moves a parcel, try [cranes and conveyor belts](README.md#cranes-and-conveyor-belts).
+untested. For a belt that moves a parcel, try [cranes and conveyor belts](player-guide.md#cranes-and-conveyor-belts).

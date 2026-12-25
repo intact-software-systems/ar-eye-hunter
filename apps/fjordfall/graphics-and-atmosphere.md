@@ -29,7 +29,7 @@ for a season or returning on a schedule.
 Each phase pairs a design goal with a playable example. Start with a
 drawing you recognise, then change the light, surface or weather around
 it. To begin with a purpose, go straight to [the five adventures](#phase-12--new-fantasy-landscapes).
-To compare a scene, keep its seed and camera the same and use [Photo mode](README.md#freeze-and-take-a-photo).
+To compare a scene, keep its seed and camera the same and use [Photo mode](player-guide.md#freeze-and-take-a-photo).
 
 ## The original cove
 
@@ -39,18 +39,15 @@ landscapes have [underwater lighting](src/scene/landscape/water/underwater-light
 [daylight and fog](src/scene/landscape/daylight.ts),
 [precipitation](src/scene/landscape/precipitation.ts)
 and a [northern sky](src/scene/landscape/create-northern-sky.ts).
-The [clear-night photo](first-play/phone-northern-sky.png)
-and [Broken Bridge crossing](first-play/phone-broken-bridge.png)
-show the starting look.
 
 ## Water and wind
 
 ### Phase 1 · Living water
 
-[Compare the same painted lake by day and night](README.md#watch-the-shoreline).
+[Compare the same painted lake by day and night](player-guide.md#watch-the-shoreline).
 The [surface decision](../../docs/decisions/fjordfall/fj61.md#fj61) explains
 why editable shores use the neighbouring terrain and the visible sky.
-[Follow the boat through a turn](README.md#follow-a-wake)
+[Follow the boat through a turn](player-guide.md#follow-a-wake)
 to see how [short trails](../../docs/decisions/fjordfall/fj62.md#fj62)
 preserve the shape of a crossing until the water settles.
 
@@ -88,15 +85,7 @@ surface and diving variants place the targets at the player's depth.
 Each photo matched its online counterpart after reopening offline and
 selecting High again on a WebKit phone profile with reduced motion.
 
-| View | Noon | Midnight |
-| --- | --- | --- |
-| Surface | [Bank and pearl](first-play/phone-crossing-noon-surface.png) | [Night crossing](first-play/phone-crossing-midnight-surface.png) |
-| 2.4 m underwater | [Sunlit reef](first-play/phone-crossing-noon-reef.png) | [Dark reef](first-play/phone-crossing-midnight-reef.png) |
-
-The diving photos above show the earlier lighting. Compare the same raised
-bank with the [current noon light](first-play/reef-daylight.png), the
-[previous midnight light](first-play/reef-before-midnight.png) and the
-[warmer moonlight](first-play/reef-moonlight.png). Start with the tiny gold
+Dive at the raised bank at noon and again at midnight. Start with the tiny gold
 block on the right. Check that the pearl ahead stays cool and the charcoal
 cross remains dark against the bank.
 
@@ -109,7 +98,7 @@ unaided on a real phone remains an open question.
 
 ### Phase 2 · Wind and living vegetation
 
-[Follow a gust past a painted pool](README.md#follow-the-breeze).
+[Follow a gust past a painted pool](player-guide.md#follow-the-breeze).
 The [planting rules](../../docs/decisions/fjordfall/fj63.md#fj63) keep
 the [five-part kit](../../assets/3d/fjord-meadow/) separate from editable
 trees and player drawings.
@@ -137,7 +126,7 @@ visible seams, plants blocking selection and growing resource counts.
 
 ### Phase 3 · Cinematic lighting and shadows
 
-[Follow the light home](README.md#find-the-way-home-at-dusk)
+[Follow the light home](player-guide.md#find-the-way-home-at-dusk)
 and compare the same porch from the opposite bank. The
 [lighting decision](../../docs/decisions/fjordfall/fj64.md#fj64) covers
 glowing windows, warm spill, moving cloud shade and grounding shadows.
@@ -150,10 +139,10 @@ distinguish a path from a drop and find a dark-coloured companion.
 
 ### Phase 4 · Handcrafted Blender environment kits
 
-[See the six starting views](README.md#six-skylines),
+[See the six starting views](player-guide.md#six-skylines),
 open the [Blender kit](../../assets/3d/fjord-landmarks/) or read the
 [placement rules](../../docs/decisions/fjordfall/fj65.md#fj65).
-[Borrow a landmark](README.md#borrow-a-landmark)
+[Borrow a landmark](player-guide.md#borrow-a-landmark)
 explains how the [22 drawings](../../docs/decisions/fjordfall/fj66.md#fj66)
 work with paint, attachments and motors.
 
@@ -161,19 +150,19 @@ Give each landscape a recognisable skyline and a few objects a player
 would want to borrow for their own world. Offer reusable pieces with
 editable colours and natural places to attach a drawing.
 
-| Landscape | Distinctive pieces |
-| --- | --- |
-| Fjordfall | Timber cabins, pine ridges, stepped waterfalls and orange bridges |
-| Archipelago | Red boathouses, fishing jetties, mooring posts and lighthouses |
-| Highlands | Stone crossings, cairns, heather and mountain trails |
-| Snowlands | Frosted pines, lantern posts, snowy roofs and frozen lake edges |
-| Grasslands | Flower meadows, fences, farm buildings and working windmills |
-| Sky Islands | Cloud banks, suspended ruins, turbines and falling streams |
-| Blank world | An empty start with the same pieces available by choice |
+| Landscape   | Distinctive pieces                                                |
+| ----------- | ----------------------------------------------------------------- |
+| Fjordfall   | Timber cabins, pine ridges, stepped waterfalls and orange bridges |
+| Archipelago | Red boathouses, fishing jetties, mooring posts and lighthouses    |
+| Highlands   | Stone crossings, cairns, heather and mountain trails              |
+| Snowlands   | Frosted pines, lantern posts, snowy roofs and frozen lake edges   |
+| Grasslands  | Flower meadows, fences, farm buildings and working windmills      |
+| Sky Islands | Cloud banks, suspended ruins, turbines and falling streams        |
+| Blank world | An empty start with the same pieces available by choice           |
 
 ### Phase 5 · Beautiful drawing materials
 
-[Compare the dragon in three finishes](README.md#compare-drawing-finishes)
+[Compare the dragon in three finishes](player-guide.md#compare-drawing-finishes)
 and see [how all ten styles preserve handling](../../docs/decisions/fjordfall/fj67.md#fj67).
 Companion droplets, snow and tracks belong with the weather below.
 
@@ -186,11 +175,11 @@ leave weight, grip, collision and the outcome of a race unchanged.
 
 ### Phase 6 · Interactive weather
 
-[Follow the tracks](README.md#follow-the-tracks)
+[Follow the tracks](player-guide.md#follow-the-tracks)
 shows the same companion in rain and snow and compares two roofs.
 [FJ68](../../docs/decisions/fjordfall/fj68.md#fj68) covers shelter and
 temporary marks on the ground.
-[Watch a shower clear](README.md#watch-a-shower-clear)
+[Watch a shower clear](player-guide.md#watch-a-shower-clear)
 shows the weather cycle, falling stars and the lantern in fog.
 [FJ70](../../docs/decisions/fjordfall/fj70.md#fj70) explains how the
 sky and water share the play clock.
@@ -203,7 +192,7 @@ ice that changes handling belongs to an explicit gameplay choice.
 
 ### Phase 7 · Wildlife and ambient life
 
-[See the six visits](README.md#stand-still-and-look)
+[See the six visits](player-guide.md#stand-still-and-look)
 or inspect the [four painted animals](../../assets/3d/fjord-wildlife/).
 [FJ71](../../docs/decisions/fjordfall/fj71.md#fj71) covers the quiet setting
 and how to leave room for a player's creations.
@@ -220,10 +209,10 @@ its jumping pose instead. Turn off **Ambient wildlife** to leave the pool quiet.
 
 ### Phase 8 · Environmental drawing abilities
 
-[Try six local effects](README.md#give-a-drawing-a-world-effect)
+[Try six local effects](player-guide.md#give-a-drawing-a-world-effect)
 in solo free play. [FJ72](../../docs/decisions/fjordfall/fj72.md#fj72)
 explains why a moving drawing keeps its own Start and Stop controls.
-[Walk across a rainbow](README.md#walk-across-a-rainbow)
+[Walk across a rainbow](player-guide.md#walk-across-a-rainbow)
 shows the separate [walking surface](../../docs/decisions/fjordfall/fj73.md#fj73)
 over the cove and a trench.
 
@@ -236,11 +225,11 @@ can tell when it is safe to cross.
 
 ### Phase 9 · Living villages
 
-[Build a mill](README.md#build-a-mill) in one edit
+[Build a mill](player-guide.md#build-a-mill) in one edit
 or borrow individual drawings. [FJ74](../../docs/decisions/fjordfall/fj74.md#fj74)
 records how the workshop leaves room for a resident.
 
-[Invite a neighbour](README.md#invite-a-neighbour)
+[Invite a neighbour](player-guide.md#invite-a-neighbour)
 to the bench, through the door or along for a ride. [FJ75](../../docs/decisions/fjordfall/fj75.md#fj75)
 keeps the two-building delivery line running independently of the visit.
 
@@ -252,7 +241,7 @@ playable when the player chooses to hide its inhabitants.
 
 ### Phase 10 · Seasons
 
-[Four seasons at the mill](README.md#four-seasons-at-the-mill)
+[Four seasons at the mill](player-guide.md#four-seasons-at-the-mill)
 shows one garden across the four looks. [FJ76](../../docs/decisions/fjordfall/fj76.md#fj76)
 keeps existing water crossings and adds optional skating in winter.
 
@@ -263,10 +252,10 @@ a frozen lake traversable. Nobody loses progress by spending time away.
 
 ### Phase 11 · Cinematic cameras and albums
 
-[Film a trip](README.md#film-a-trip) with six optional
+[Film a trip](player-guide.md#film-a-trip) with six optional
 views. [FJ77](../../docs/decisions/fjordfall/fj77.md#fj77) covers quick
 exits, obstacles, water depth and the steady default.
-[My Fjordfall Album](README.md#my-fjordfall-album)
+[My Fjordfall Album](player-guide.md#my-fjordfall-album)
 adds focus, weather previews and local postcards. [FJ78](../../docs/decisions/fjordfall/fj78.md#fj78)
 records the storage limits and privacy choices.
 
@@ -278,13 +267,13 @@ steady camera available and give the player immediate control back.
 
 ### Phase 12 · New fantasy landscapes
 
-[The Deep Blue](README.md#the-deep-blue) opens with
+[The Deep Blue](player-guide.md#the-deep-blue) opens with
 a homemade submarine. [FJ79](../../docs/decisions/fjordfall/fj79.md#fj79)
 covers seabed travel and guidance.
-[Cloud Kingdom and Dragon Island](README.md#cloud-kingdom-and-dragon-island)
+[Cloud Kingdom and Dragon Island](player-guide.md#cloud-kingdom-and-dragon-island)
 add a high crossing and a warm rescue. [FJ80](../../docs/decisions/fjordfall/fj80.md#fj80)
 covers altitude, companions and pickup visibility.
-[The Enchanted Forest and The Forgotten Valley](README.md#the-enchanted-forest-and-the-forgotten-valley)
+[The Enchanted Forest and The Forgotten Valley](player-guide.md#the-enchanted-forest-and-the-forgotten-valley)
 give a lantern and a machine new jobs. [FJ81](../../docs/decisions/fjordfall/fj81.md#fj81)
 records how a light or a motor changes the destination.
 
@@ -314,12 +303,12 @@ benefit from extra work.
 
 ### Quality and access
 
-| Setting | Visual priorities |
-| --- | --- |
-| Low | Strong silhouettes, simple water, still plants and inexpensive grounding shadows |
-| Medium | Local ripples, moving plants, modest particles and warm lights |
-| High | Richer reflections, shadow detail, wildlife animation and atmospheric depth |
-| Ultra | Longer scenic views, denser decoration and finer water and lighting effects |
+| Setting | Visual priorities                                                                |
+| ------- | -------------------------------------------------------------------------------- |
+| Low     | Strong silhouettes, simple water, still plants and inexpensive grounding shadows |
+| Medium  | Local ripples, moving plants, modest particles and warm lights                   |
+| High    | Richer reflections, shadow detail, wildlife animation and atmospheric depth      |
+| Ultra   | Longer scenic views, denser decoration and finer water and lighting effects      |
 
 Keep every creative tool, route, interaction and objective available at
 every quality. Apply reduced motion independently. Preserve the full
@@ -327,10 +316,10 @@ lightweight solo experience offline. Offer extra scenery packs on demand,
 show their size before download and cache chosen packs for offline use.
 If a pack is missing, keep the world editable with lightweight substitutes.
 
-[Alpine Flowers](README.md#alpine-flowers) adds pink and violet bells
+[Alpine Flowers](player-guide.md#alpine-flowers) adds pink and violet bells
 and blue spruce to Grasslands and spring meadows. Compare the same
-[ordinary meadow](first-play/phone-base-meadow.png) with the
-[optional kit](first-play/phone-alpine-meadow.png).
+ordinary meadow with the
+optional kit.
 [FJ82](../../docs/decisions/fjordfall/fj82.md#fj82) explains how downloaded
 art stays separate from the offline game.
 
@@ -346,13 +335,6 @@ In Grasslands, look between the closest pines on the left. Ultra extends
 grass from 23 to 26 metres and pines from 48 to 54 metres. This is easiest
 to see on a wide display. The same five plant batches use the terrain
 already in memory. Flower locations and building clearances stay the same.
-
-| View | Earlier Ultra | Current Ultra |
-| --- | --- | --- |
-| Painted lake, still | [Open water](first-play/ultra-lake-before.png) | [Fine crests](first-play/ultra-lake-after.png) |
-| Meadow, wide view | [Near pines](first-play/ultra-meadow-before.png) | [Far pines](first-play/ultra-meadow-after.png) |
-| Lake in motion | [Earlier clip](first-play/ultra-lake-before.webm) | [Current clip](first-play/ultra-lake-after.webm) |
-| Meadow in motion | [Earlier clip](first-play/ultra-meadow-before.webm) | [Current clip](first-play/ultra-meadow-after.webm) |
 
 The short clips show the scene alone in a 390 × 844 Chromium touch view.
 Each pair starts at the same location. Wind, wildlife and moving parts
@@ -371,8 +353,7 @@ documentation and stay outside the offline game.
 - **Protect the first visit.** Compare compressed response bytes through
   offline installation with the previous build. Explain growth by asset
   and look for reuse, compression or deferral before accepting it. A richer
-  scene can justify growth. There is no fixed byte ceiling. Run the [cold visit
-  check](../../tests/playwright/fjordfall/first-visit.spec.ts) and
+  scene can justify growth. There is no fixed byte ceiling. Run the [cold visit check](../../tests/playwright/fjordfall/first-visit.spec.ts) and
   [offline journey](../../tests/playwright/fjordfall/offline.spec.ts).
   Check the new scene again offline with optional assets unavailable.
 - **Check the play, too.** Repeat [underwater](../../tests/playwright/fjordfall/underwater.spec.ts),

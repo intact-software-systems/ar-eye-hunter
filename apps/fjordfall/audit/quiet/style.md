@@ -27,12 +27,12 @@ The first pass left Light dependent on fill and weight. A second comparison
 without focus showed two flat buttons. Give the primary action a rounder
 silhouette and a raised edge so selection, emphasis and focus differ.
 
-| Original | After |
-| --- | --- |
-| ![Paper with three solid actions](style/paper-before.jpg) | ![Paper with Make 3D emphasised](style/paper-after.jpg) |
-| ![Two mint choices on phone](style/phone-before.jpg) | ![Single highlighted workshop action on phone](style/phone-after.jpg) |
-| ![Desktop with individual boxes](style/desktop-before.jpg) | ![Grouped desktop tools](style/desktop-after.jpg) |
-| ![First Light pass without focus](style/light-flat.jpg) | ![Raised primary in Light without focus](style/light-raised.jpg) |
+| Original                                                                                                                                                                                    | After                                                                                                                                                                                                  |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| [Paper with three solid actions](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/quiet/style/paper-before.jpg)  | [Paper with Make 3D emphasised](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/quiet/style/paper-after.jpg)               |
+| [Two mint choices on phone](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/quiet/style/phone-before.jpg)       | [Single highlighted workshop action on phone](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/quiet/style/phone-after.jpg) |
+| [Desktop with individual boxes](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/quiet/style/desktop-before.jpg) | [Grouped desktop tools](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/quiet/style/desktop-after.jpg)                     |
+| [First Light pass without focus](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/quiet/style/light-flat.jpg)    | [Raised primary in Light without focus](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/quiet/style/light-raised.jpg)      |
 
 The original dark screens include a keyboard focus ring on Play or Bring
 to life. The final captures show the idle screen. The Light pair compares

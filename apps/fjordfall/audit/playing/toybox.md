@@ -13,7 +13,7 @@ before opening the dialog let WebKit restore it on return. At 320 × 568
 the preview, pause and back controls fit. After returning and dismissing
 the offer, Abilities stayed selected and the exported world was identical.
 
-![A trout tries wings in a private preview](what-if.png)
+[A trout tries wings in a private preview](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/playing/what-if.png)
 
 ## Keep both · 4B
 
@@ -32,7 +32,7 @@ four WebKit cases passed, including the dragon's paired paddles, undo,
 redo, offline recovery, and a flyer and swimmer with independent names
 in the same Archipelago. The app type check passed.
 
-![A dragon tries swimming](paddle.png)
+[A dragon tries swimming](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/playing/paddle.png)
 
 ## Pick it up · 4C
 
@@ -61,5 +61,5 @@ tower heights. WebKit at 320 × 568 showed the camera label wrapping and a
 dark action on a dark background. The camera icon and mint primary button
 kept the action legible in the retest.
 
-![Aim a toss on a small phone](toy-aim.png)
-![After the toss the outline is gone and Undo is available](toy-tossed.png)
+[Aim a toss on a small phone](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/playing/toy-aim.png)
+[After the toss the outline is gone and Undo is available](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/playing/toy-tossed.png)

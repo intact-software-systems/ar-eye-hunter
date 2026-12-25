@@ -60,8 +60,7 @@ leave the library untouched.
 
 A tree, rescue marker or postcard can stand for a remembered event. Each
 is an editable drawing with no private history attached. Use Build to
-remove it. For the bridge, [keep a crossing and give a courier a post
-route](../../README.md#keep-crossing) using the existing controls. These
+remove it. For the bridge, [keep a crossing and give a courier a post route](../../player-guide.md#keep-crossing) using the existing controls. These
 actions leave the original adventure available to replay.
 
 All 14 harbour unit checks passed, including removal of each keepsake from

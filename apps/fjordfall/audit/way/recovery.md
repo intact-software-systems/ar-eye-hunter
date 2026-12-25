@@ -14,14 +14,14 @@ Review then found two workspace revisions for a single placement. Refusing only 
 
 A separate WebKit phone probe refused one workspace write on Swim now in a disposable browser session. This sequence records the first fix before the redundant write was removed.
 
-| Action | Result |
-| --- | --- |
-| Swim now | [Build reports the workspace failure](recovery/Retry-Swim%20now.jpg). |
-| Home | [Retry replaces the two recent cards while Continue stays visible](recovery/Retry-Home%20screen.jpg). |
-| Retry draft save | [Home offers the project again](recovery/Retry-Retry%20draft%20save.jpg). |
-| Reload offline | [Continue is available](recovery/Retry-Reload.jpg). |
-| Continue | [The selected fish has a Visit action](recovery/Retry-Continue.jpg). |
-| Visit creation | [Follow fish and Become fish are available](recovery/Retry-Visit%20creation.jpg). |
-| Edit world | [The original is still present](recovery/Retry-Edit%20world.jpg). The exported world contained exactly one swimmer. |
+| Action           | Result                                                                                                                                                                                                                                              |
+| ---------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Swim now         | [Build reports the workspace failure](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/way/recovery/Retry-Swim%20now.jpg).                                               |
+| Home             | [Retry replaces the two recent cards while Continue stays visible](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/way/recovery/Retry-Home%20screen.jpg).               |
+| Retry draft save | [Home offers the project again](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/way/recovery/Retry-Retry%20draft%20save.jpg).                                           |
+| Reload offline   | [Continue is available](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/way/recovery/Retry-Reload.jpg).                                                                 |
+| Continue         | [The selected fish has a Visit action](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/way/recovery/Retry-Continue.jpg).                                                |
+| Visit creation   | [Follow fish and Become fish are available](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/way/recovery/Retry-Visit%20creation.jpg).                                   |
+| Edit world       | [The original is still present](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/way/recovery/Retry-Edit%20world.jpg). The exported world contained exactly one swimmer. |
 
 This fixes a missing selection. It does not establish physical storage durability if the operating system kills the browser during a write.

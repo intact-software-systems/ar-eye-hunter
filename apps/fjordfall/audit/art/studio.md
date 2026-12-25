@@ -17,7 +17,7 @@ the mountain silhouettes, the precision grid stays visible at 29% opacity,
 and a warm rear fill inside the workshop lifts the dark edges. The existing
 soft contact shadow draws over the grid. The fill needs no shadow map.
 
-![Same smooth trout before and after in Chromium at 390 × 844](studio.jpg)
+[Same smooth trout before and after in Chromium at 390 × 844](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/art/studio.jpg)
 
 An independent reviewer found the belly and dorsal contrast clearer and
 the silhouette unchanged. The phone screenshots use browser emulation.
@@ -43,21 +43,21 @@ paint, undo and first placement before the transparency correction.
 ### Material comparisons
 
 WebKit, 390 × 844, Low graphics, reduced motion. Redraw the mug and robot
-from [the audit strokes](../art.ts), choose Smooth and open Magic paint.
+from [the audit strokes](../../../../tests/playwright/fjordfall/drawings/art.ts), choose Smooth and open Magic paint.
 Select Pine for the mug and Sky blue for the robot. Turn once in Day.
 Each pair of rows reads Clay, Carved wood, Jelly, Crystal, then Magical,
 Metal, Porcelain and Toy plastic. The heart and eyes stay separate from the
 material. Metal and Magical produce the busiest highlights. Jelly suggests
 depth through bead shading. The underlying transparency stays editable.
 
-![Mug and robot with eight finishes each](finishes.jpg)
+[Mug and robot with eight finishes each](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/art/finishes.jpg)
 
 Below, the porcelain mug and plastic robot appear in the workshop, in the
 world after saving and in the Day turntable at 28° after a successful local
 postcard save. The portrait column shows the source frame. The handle
 opening, heart, visor and eyes remain legible. Light changes with the scene.
 
-![Two kept finishes through placement and postcard framing](placed.jpg)
+[Two kept finishes through placement and postcard framing](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/art/placed.jpg)
 
 These captures establish continuity on the tested screens. They leave
 physical phone timing and moving-highlight flicker unverified. A Blender

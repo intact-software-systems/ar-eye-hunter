@@ -4,8 +4,8 @@ import {
     type Page
 } from '@playwright/test';
 
-import { drawRecipe } from '../../../apps/fjordfall/audit/draw-recipe.ts';
 import { terrainCell } from '../../../apps/fjordfall/src/terrain/voxel-world.ts';
+import { drawRecipe } from './drawings/draw-recipe.ts';
 import { failDatabaseOpen } from './fail-database-open.ts';
 import {
     button,

@@ -10,10 +10,10 @@ before visiting Try shapes, with WebKit at 390 × 844, reduced motion
 and the camera settled on Right. See the challenge sheets for the paper,
 front and rear markings.
 
-| Before | After |
-| --- | --- |
-| ![Broad fin](fish-thick.jpg) | ![Thin fin with flared root](fish-taper.jpg) |
-| ![Thick wings](butterfly-thick.jpg) | ![Thin wings around a spine](butterfly-taper.jpg) |
+| Before                                                                                                                                                              | After                                                                                                                                                                             |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [Broad fin](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/mine/fish-thick.jpg)        | [Thin fin with flared root](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/mine/fish-taper.jpg)      |
+| [Thick wings](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/mine/butterfly-thick.jpg) | [Thin wings around a spine](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/mine/butterfly-taper.jpg) |
 
 1. **Volume.** A broad upper patch with its own ink and a wider body below
    gets a thinner tip. For a narrow central spine between matching lobes

@@ -6,9 +6,9 @@ to the traveller. With the shelter, follow the prints first and light the
 shelter when you reach it. The traveller lights up and jumps. A bell
 accompanies both outcomes.
 
-| Look up | Change camera |
-| --- | --- |
-| ![Frozen waterfall](wilderness.png) | ![Boot track from behind](wilderness-camera.png) |
+| Look up                                                                                                                                                                | Change camera                                                                                                                                                                       |
+| ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [Frozen waterfall](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/playing/wilderness.png) | [Boot track from behind](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/playing/wilderness-camera.png) |
 
 Twelve split boot soles alternate down the path. They are editable
 drawings in the world. They remain when the player's own prints fade.

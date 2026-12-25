@@ -41,7 +41,7 @@ world's current paper may have cleared after placement.
 
 ## The rounded foot
 
-Replaying the [heart mug](baseline/mug.jpg) exposed two errors that the
+Replaying the [heart mug](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/art/baseline/mug.jpg) exposed two errors that the
 straight-sided unit fixture missed. First the narrower floor blocked the
 whole operation. Stopping at the first narrower row then left a shallow
 recess. The [browser test](../../../../tests/playwright/fjordfall/shape-family.spec.ts)
@@ -52,6 +52,6 @@ and an open handle with its outer grip intact. Paint wraps through the
 wall so the heart also shows inside. The grey marks above the opening
 are the two steam strokes seen end-on.
 
-| Top | Front top right |
-| --- | --- |
-| ![Mug opening with two steam strokes](mug-top.jpg) | ![The handle, foot and heart after opening](mug-turn.jpg) |
+| Top                                                                                                                                                                               | Front top right                                                                                                                                                                          |
+| --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [Mug opening with two steam strokes](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/art/mug-top.jpg) | [The handle, foot and heart after opening](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/art/mug-turn.jpg) |

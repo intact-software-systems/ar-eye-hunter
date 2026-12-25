@@ -2,17 +2,17 @@
 
 ## Wing and landing on the unchanged build
 
-The same [butterfly](drawings.ts) went through Drive → Berry → Wings and
+The same [butterfly](../../../../tests/playwright/fjordfall/drawings/elaborated-drawings.ts) went through Drive → Berry → Wings and
 wheels → Choose world → Fjordfall → Start driving. I chose Take flight,
 then Land. Both WebKit runs reported 4.0 m and 0.0 m at the two stops.
 The profile was 390 × 844, reduced motion, fresh browser storage with
 service workers disabled. In the second run I blocked only the feather
 request to see the built-in procedural substitute.
 
-| State | Blender feather | Procedural wing |
-| --- | --- | --- |
-| Air | ![Feathered](modelair.jpg) | ![Plain](plainair.jpg) |
-| Land | ![Folded feather](modelland.jpg) | ![Folded substitute](plainland.jpg) |
+| State | Blender feather                                                                                                                                                  | Procedural wing                                                                                                                                                     |
+| ----- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Air   | [Feathered](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/mine/modelair.jpg)       | [Plain](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/mine/plainair.jpg)              |
+| Land  | [Folded feather](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/mine/modelland.jpg) | [Folded substitute](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/mine/plainland.jpg) |
 
 The [Blender source](../../../../assets/3d/feather-wing/README.md) passed
 the repository artist check. Both shapes hinge and keep their wheels in
@@ -95,29 +95,29 @@ demonstrate flower contact or a whale crossing a particular canopy.
 
 ## Watch the twelve trials
 
-The clips start with the [same strokes](drawings.ts). In the second column,
+The clips start with the [same strokes](../../../../tests/playwright/fjordfall/drawings/elaborated-drawings.ts). In the second column,
 skip to Bring to life. For land and air, take control, move or climb,
 turn left, then stop. Swimmers follow their autonomous preview. These
 WebKit runs use 390 × 844 emulation with full motion, captured at
 320 × 692. A second pass on touch Chromium completed all twelve trials.
 The videos are research material outside the game bundle.
 
-| First build | Movement trial | What to look for |
-| --- | --- | --- |
-| [Dragon](dragon.webm) | [Silly](dragon-motion.webm) | The flight controls wrap onto two readable rows. |
-| [Octopus](octopus.webm) | [Rippling](octopus-motion.webm) | The spotted head holds while the lower strokes curl. |
-| [Butterfly](butterfly.webm) | [Graceful](butterfly-motion.webm) | The spare feathers still compete with the drawing. Try painted wings. |
-| [Dinosaur](dinosaur.webm) | [Heavy](dinosaur-motion.webm) | The body settles over small feet at the base of the ramp. |
-| [Fish](fish.webm) | [Curious](fish-motion.webm) | Control case for the conventional swimmer. |
-| [Cat](cat.webm) | [Sneaky](cat-motion.webm) | The gentle sideways shift is subtle in the small preview. |
-| [Truck](truck.webm) | [Bouncy](truck-motion.webm) | Extra wheels remain visible beside the painted tyres. Compare Painted wheels. |
-| [Castle](castle.webm) | [Heavy](castle-motion.webm) | The opening remains visible between the supports. |
-| [Spaceship](spaceship.webm) | [Gentle](spaceship-motion.webm) | Remove wings, climb, go forward and turn with the nose still clear. |
-| [Jellyfish](jellyfish.webm) | [Pulsing](jellyfish-motion.webm) | The bell narrows to a sliver as it turns away. |
-| [Robot](robot.webm) | [Bouncy](robot-motion.webm) | Watch the antenna. This run uses Round. |
-| [Whale](whale.webm) | [Graceful](whale-motion.webm) | Remove wings. The rider sits beside the spray. |
+| First build                                                                                                                                                  | Movement trial                                                                                                                                                     | What to look for                                                              |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------- |
+| [Dragon](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/mine/dragon.webm)       | [Silly](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/mine/dragon-motion.webm)       | The flight controls wrap onto two readable rows.                              |
+| [Octopus](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/mine/octopus.webm)     | [Rippling](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/mine/octopus-motion.webm)   | The spotted head holds while the lower strokes curl.                          |
+| [Butterfly](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/mine/butterfly.webm) | [Graceful](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/mine/butterfly-motion.webm) | The spare feathers still compete with the drawing. Try painted wings.         |
+| [Dinosaur](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/mine/dinosaur.webm)   | [Heavy](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/mine/dinosaur-motion.webm)     | The body settles over small feet at the base of the ramp.                     |
+| [Fish](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/mine/fish.webm)           | [Curious](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/mine/fish-motion.webm)       | Control case for the conventional swimmer.                                    |
+| [Cat](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/mine/cat.webm)             | [Sneaky](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/mine/cat-motion.webm)         | The gentle sideways shift is subtle in the small preview.                     |
+| [Truck](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/mine/truck.webm)         | [Bouncy](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/mine/truck-motion.webm)       | Extra wheels remain visible beside the painted tyres. Compare Painted wheels. |
+| [Castle](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/mine/castle.webm)       | [Heavy](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/mine/castle-motion.webm)       | The opening remains visible between the supports.                             |
+| [Spaceship](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/mine/spaceship.webm) | [Gentle](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/mine/spaceship-motion.webm)   | Remove wings, climb, go forward and turn with the nose still clear.           |
+| [Jellyfish](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/mine/jellyfish.webm) | [Pulsing](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/mine/jellyfish-motion.webm)  | The bell narrows to a sliver as it turns away.                                |
+| [Robot](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/mine/robot.webm)         | [Bouncy](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/mine/robot-motion.webm)       | Watch the antenna. This run uses Round.                                       |
+| [Whale](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/mine/whale.webm)         | [Graceful](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/mine/whale-motion.webm)     | Remove wings. The rider sits beside the spray.                                |
 
-The first wingless whale run [seated the rider on its spout](spout.jpg).
+The first wingless whale run [seated the rider on its spout](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/mine/spout.jpg).
 Checking the full width of a rider fixed that case, then hid the rocket's
 pilot behind a fin. Drawings at least as wide as they are tall get the full
 width check. Replaying both drawings confirmed the improvement. These last two

@@ -12,12 +12,12 @@ pair follows the same recipe at the same camera angle. The images record
 the first shape experiment. They are browser captures, separate from any
 observations by players.
 
-| Drawing | Before | First shape experiment |
-| --- | --- | --- |
-| Blueberry, right side | ![Two slabs with equal depth](old-06-whale-side.jpg) | ![Tapered body and narrow spray](first-06-whale-side.jpg) |
-| Warm heart | ![Dark fill in the mug handle](old-07-mug-first.jpg) | ![Open mug handle](first-07-mug-first.jpg) |
-| Sun key | ![Filled key openings](old-08-key-first.jpg) | ![View through both openings](first-08-key-first.jpg) |
-| Relay | ![Original stepped robot](old-12-bot-turn.jpg) | ![Preserved square panels](first-12-bot-turn.jpg) |
+| Drawing               | Before                                                                                                                                                                                        | First shape experiment                                                                                                                                                                             |
+| --------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Blueberry, right side | [Two slabs with equal depth](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/worth-showing/old-06-whale-side.jpg) | [Tapered body and narrow spray](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/worth-showing/first-06-whale-side.jpg) |
+| Warm heart            | [Dark fill in the mug handle](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/worth-showing/old-07-mug-first.jpg) | [Open mug handle](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/worth-showing/first-07-mug-first.jpg)                |
+| Sun key               | [Filled key openings](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/worth-showing/old-08-key-first.jpg)         | [View through both openings](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/worth-showing/first-08-key-first.jpg)     |
+| Relay                 | [Original stepped robot](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/worth-showing/old-12-bot-turn.jpg)       | [Preserved square panels](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/worth-showing/first-12-bot-turn.jpg)         |
 
 - Blueberry took 24 drawing actions. The body and spray each measured
   60 screen pixels deep from the side. The new body spans 160 and the
@@ -41,9 +41,9 @@ Change Size to increase the height. Apply supports Undo and Redo.
 **Keep both** also stores two independent drafts in My library.
 Try opening each offline in an empty world.
 
-| Before | Raise patch | Reopened original | Reopened second version |
-| --- | --- | --- | --- |
-| ![Flat tab](before.png) | ![Raised tab](raised.png) | ![First library copy](original-copy.png) | ![Raised library copy](raised-copy.png) |
+| Before                                                                                                                                                           | Raise patch                                                                                                                                                        | Reopened original                                                                                                                                                                 | Reopened second version                                                                                                                                                          |
+| ---------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [Flat tab](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/worth-showing/before.png) | [Raised tab](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/worth-showing/raised.png) | [First library copy](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/worth-showing/original-copy.png) | [Raised library copy](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/worth-showing/raised-copy.png) |
 
 Puff recomputed 5,336 blocks outside the selection in the control case.
 Raise patch grows only the connected colour the player taps. The offline
@@ -56,10 +56,10 @@ can also prevent an edit. The original stays available.
 Compare the lower halves of the wheels and the thin purple strands.
 These are cropped to the game's photo preview on Low graphics.
 
-| Before | Rejected | Kept |
-| --- | --- | --- |
-| ![Luma before](low-jelly.png) | ![Stripes across the dome](litlow-jelly.png) | ![Soft edge on the strands](tyreslow-jelly.png) |
-| ![Racer before](roadlow-racer.png) | ![Washed out tyres](edgecar-racer.png) | ![Dark tyres with original contact shadow](tyrescar-racer.png) |
+| Before                                                                                                                                                                      | Rejected                                                                                                                                                                              | Kept                                                                                                                                                                                                    |
+| --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [Luma before](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/worth-showing/low-jelly.png)      | [Stripes across the dome](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/worth-showing/litlow-jelly.png) | [Soft edge on the strands](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/worth-showing/tyreslow-jelly.png)                |
+| [Racer before](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/worth-showing/roadlow-racer.png) | [Washed out tyres](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/worth-showing/edgecar-racer.png)       | [Dark tyres with original contact shadow](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/worth-showing/tyrescar-racer.png) |
 
 At 390 × 844 the median peak luminance ratio along the first strand
 against nearby water rose from 1.00 to 1.43 on Low and 1.00 to 1.79 on
@@ -80,9 +80,9 @@ joint test. Manual parts stayed at rest. Tap either half or press a
 left or right arrow. The reply turns towards that side and settles
 within 800 ms. Pause stops it. Back to drawing keeps the paper intact.
 
-| Tap left | Right arrow | Again |
-| --- | --- | --- |
-| ![Left pose](left.png) | ![Right pose](right.png) | ![Alternate still pose](again.png) |
+| Tap left                                                                                                                                                        | Right arrow                                                                                                                                                       | Again                                                                                                                                                                       |
+| --------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [Left pose](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/worth-showing/left.png) | [Right pose](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/worth-showing/right.png) | [Alternate still pose](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/worth-showing/again.png) |
 
 These WebKit captures at 320 × 568 use reduced motion. A reply holds
 its pose until the next choice. Review found that Again initially
@@ -93,7 +93,7 @@ Keep movement stores the selected movement, without recording taps.
 
 ## Twelve drawings without repairs
 
-[Open the full comparison](twelve.jpg). Each row follows the same
+[Open the full comparison](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/worth-showing/twelve.jpg). Each row follows the same
 [paper recipe](../creations.md) through Painted side, the first Make 3D
 view, three camera turns and play. The browser used 390 × 844, reduced
 motion and equal 216 × 273 crops. The working build included the contour
@@ -101,22 +101,22 @@ fix and concurrent Wake work. Five drawings flew, walked, crawled, swam
 or drove. Seven used Step ashore. No manual repairs or missing marks
 were observed. Turning can still hide a mark behind the drawing.
 
-![Twelve rows of paper, painted side, first shape, three turns and play](twelve.jpg)
+[Twelve rows of paper, painted side, first shape, three turns and play](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/worth-showing/twelve.jpg)
 
-| Drawing | Strongest cue | Weakest view |
-| --- | --- | --- |
-| Cinder | Split cheeks and ears | Far eye disappears on the turn |
-| Luma | Four tapered strands | Short dark seams on the lower bell in play |
-| Orchard moth | Antennae against the sky | Bulky wings on the turn |
-| Mossback | Ridge and tooth | Straight slab from the side |
-| Clawdia | Smile | Claws overlap the eyes and legs crowd together |
-| Blueberry | Spray and flipper in the water | Eye compresses edge-on and the tail is harder to identify |
-| Warm heart | Heart and open handle | Low contrast steam |
-| Sun key | Two clear openings | Solid edges hide both openings on the turn |
-| Cherry racer | Tyres and hubs against grass | Extra driving wheels at the ends |
-| Tangerine sail | Flag and windows | Thick wake reads as a second hull |
-| Peppermint light | Stripes around the body | Rays crowd the lamp |
-| Relay | Heart hands and square face | One forearm masks a heart on the turn |
+| Drawing          | Strongest cue                  | Weakest view                                              |
+| ---------------- | ------------------------------ | --------------------------------------------------------- |
+| Cinder           | Split cheeks and ears          | Far eye disappears on the turn                            |
+| Luma             | Four tapered strands           | Short dark seams on the lower bell in play                |
+| Orchard moth     | Antennae against the sky       | Bulky wings on the turn                                   |
+| Mossback         | Ridge and tooth                | Straight slab from the side                               |
+| Clawdia          | Smile                          | Claws overlap the eyes and legs crowd together            |
+| Blueberry        | Spray and flipper in the water | Eye compresses edge-on and the tail is harder to identify |
+| Warm heart       | Heart and open handle          | Low contrast steam                                        |
+| Sun key          | Two clear openings             | Solid edges hide both openings on the turn                |
+| Cherry racer     | Tyres and hubs against grass   | Extra driving wheels at the ends                          |
+| Tangerine sail   | Flag and windows               | Thick wake reads as a second hull                         |
+| Peppermint light | Stripes around the body        | Rays crowd the lamp                                       |
+| Relay            | Heart hands and square face    | One forearm masks a heart on the turn                     |
 
 A second agent matched 12 of 12 shuffled turns to paper. The agent
 had previously seen the racer and jellyfish colours. The crab and whale
@@ -126,9 +126,9 @@ to show it to someone. Mossback is the next side profile to investigate.
 
 ## One arrival and a private picture
 
-| Choose from Wake up | Swim on a dry start | Save a pose | Open offline |
-| --- | --- | --- | --- |
-| ![Destination choices](choose.png) | ![Trout in the Archipelago](arrival.png) | ![Boot and postcard controls](paper-postcard.png) | ![Reopened postcard](offline-postcard.png) |
+| Choose from Wake up                                                                                                                                                         | Swim on a dry start                                                                                                                                                               | Save a pose                                                                                                                                                                                | Open offline                                                                                                                                                                        |
+| --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [Destination choices](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/worth-showing/choose.png) | [Trout in the Archipelago](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/worth-showing/arrival.png) | [Boot and postcard controls](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/worth-showing/paper-postcard.png) | [Reopened postcard](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/worth-showing/offline-postcard.png) |
 
 The WebKit exercise on a 320 × 568 viewport starts with a blank world.
 Cancel Play now, check there is no placed object, then try Swim, Walk
@@ -143,7 +143,7 @@ browser offline after editing the paper recovered the original PNG.
 The album belongs to this browser profile. Anyone using it can see the
 pictures. The controls use a separate strip above the artwork.
 The first fixed lift pushed a single block out of view on Spin.
-[The corrected dot](spin.png) stays framed with a lift and sideways
+[The corrected dot](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/worth-showing/spin.png) stays framed with a lift and sideways
 offset limited by its height. The projection check samples 41 frames
 per movement with left and right replies.
 
@@ -155,9 +155,9 @@ deliberate repetition and physical tap latency remain unknown.
 
 ## A shore that notices
 
-| Before | Swim | Walk with residents off | Drive |
-| --- | --- | --- | --- |
-| ![Empty bank](old-water.png) | ![Seal leads the trout](guide.png) | ![Split rock and shell](quiet.png) | ![Pebbles beside the wheels](pebbles.png) |
+| Before                                                                                                                                                                | Swim                                                                                                                                                                        | Walk with residents off                                                                                                                                                     | Drive                                                                                                                                                                              |
+| --------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [Empty bank](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/worth-showing/old-water.png) | [Seal leads the trout](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/worth-showing/guide.png) | [Split rock and shell](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/worth-showing/quiet.png) | [Pebbles beside the wheels](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/worth-showing/pebbles.png) |
 
 On the starter Archipelago, steer across the water towards the cabin.
 A seal follows the first ripple towards the split rock. With residents
@@ -176,7 +176,7 @@ follow it unprompted is unknown.
 
 ## 3B · A choice of routes
 
-[Blocked on foot](blocked.png) · [Lifting the fork](lifting.png) · [Following seeds](breeze.png)
+[Blocked on foot](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/worth-showing/blocked.png) · [Lifting the fork](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/worth-showing/lifting.png) · [Following seeds](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/worth-showing/breeze.png)
 
 Before, the walker went straight through to the shore. A fork now stops
 the direct crossing. Tests reach the far side around its end, by driving
@@ -194,7 +194,7 @@ across the same profiles. Whether players notice the connection is open.
 
 ## 4A · Take the shell home
 
-[At the cove](shell-found.png) · [Welcome home](welcome.png) · [A taught hop](hop.png)
+[At the cove](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/worth-showing/shell-found.png) · [Welcome home](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/worth-showing/welcome.png) · [A taught hop](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/worth-showing/hop.png)
 
 A boot that reached the cove initially had no Shell option. Now the friend
 travelling with you remembers it. The check matches the actual drawing in
@@ -214,7 +214,7 @@ break is an open player question.
 
 ## 4B · Choose a view and a guest copy
 
-[Two worlds with one name](namesakes.png) · [Missing picture](home-fallback.png) · [Choosing pages](guest-selection.png)
+[Two worlds with one name](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/worth-showing/namesakes.png) · [Missing picture](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/worth-showing/home-fallback.png) · [Choosing pages](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/worth-showing/guest-selection.png)
 
 Continue used the latest creation. Now the picture button beside it can
 remember a landmark and an optional album portrait for each world.
@@ -249,18 +249,18 @@ needs to find the controls. No participant recording or analytics were added.
 
 ## 5B · What broke in the automated walks
 
-| Priority | Reproduced problem | Change and repeat check |
-| --- | --- | --- |
-| Lost choice | A failed album read could silently clear the selected portrait. | Retain the unresolved reference and retry. An unavailable editor blocks saving. Both failure paths passed Chromium and WebKit. |
-| Blocked play | Small friends jammed at a branch, while a large follower or flyer could never qualify for the shell. | Test the detour with two widths and use the actual following distance. Return offline with a taught friend. |
-| Unclear feedback | At contact on foot the obstacle can fall below the camera. | Give a brief route hint, then check the walker can go around. |
+| Priority         | Reproduced problem                                                                                   | Change and repeat check                                                                                                        |
+| ---------------- | ---------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
+| Lost choice      | A failed album read could silently clear the selected portrait.                                      | Retain the unresolved reference and retry. An unavailable editor blocks saving. Both failure paths passed Chromium and WebKit. |
+| Blocked play     | Small friends jammed at a branch, while a large follower or flyer could never qualify for the shell. | Test the detour with two widths and use the actual following distance. Return offline with a taught friend.                    |
+| Unclear feedback | At contact on foot the obstacle can fall below the camera.                                           | Give a brief route hint, then check the walker can go around.                                                                  |
 
 These are reproducible software problems. Which pause matters most to
 players and whether a fix helps a fresh group remain open.
 
 ### Cold installation
 
-[Original crop](lagoon-before.png) · [AVIF crop](lagoon-after.png)
+[Original crop](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/worth-showing/lagoon-before.png) · [AVIF crop](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/worth-showing/lagoon-after.png)
 
 On macOS arm64 with Node 26.15.0, run the following on the production
 preview at d5da31e31f with the new budget assertion, then after changing
@@ -273,14 +273,14 @@ outside this measure.
 npm -w fjordfall run test:browser -- first-visit.spec.ts -g measure --repeat-each=2 --workers=1 --reporter=json --project=desktop
 ```
 
-| Gzip response bytes | Before | After | Change |
-| --- | ---: | ---: | ---: |
-| Lagoon | 569,159 | 296,822 | −272,337 |
-| JavaScript including worker | 1,184,580 | 1,184,596 | +16 |
-| Models | 451,445 | 451,445 | 0 |
-| CSS | 36,211 | 36,211 | 0 |
-| HTML | 1,830 | 1,828 | −2 |
-| **Total, 26 responses** | **2,243,225** | **1,970,902** | **−272,323** |
+| Gzip response bytes         |        Before |         After |       Change |
+| --------------------------- | ------------: | ------------: | -----------: |
+| Lagoon                      |       569,159 |       296,822 |     −272,337 |
+| JavaScript including worker |     1,184,580 |     1,184,596 |          +16 |
+| Models                      |       451,445 |       451,445 |            0 |
+| CSS                         |        36,211 |        36,211 |            0 |
+| HTML                        |         1,830 |         1,828 |           −2 |
+| **Total, 26 responses**     | **2,243,225** | **1,970,902** | **−272,323** |
 
 Both repetitions agreed in each build. No asset body repeated. The
 2,000,000-byte test failed before the change and passed after it.
@@ -309,7 +309,7 @@ A subsequent intentional turn took 55 ms. A first-frame regression
 test found the canvas immediately, with no chance to show the paper
 before the graphics context was created.
 
-Wake now opens on [the drawing with working controls](first-paper.png). The 3D preview
+Wake now opens on [the drawing with working controls](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/worth-showing/first-paper.png). The 3D preview
 starts after the paper has had a chance to paint. A turn made on paper
 survives the transition. Six separate browser probes checked the visible
 ink, button position and retained direction for a dot, boot and line in
@@ -341,19 +341,19 @@ Software rendering and emulation cannot measure physical touch latency
 or displayed frames. A browser can schedule more callbacks than a
 phone display presents.
 
-[Busy shore in landscape](busy-bank.png) · [Probe](../../../../tests/playwright/fjordfall/worth-showing-performance.spec.ts)
+[Busy shore in landscape](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/worth-showing/busy-bank.png) · [Probe](../../../../tests/playwright/fjordfall/worth-showing-performance.spec.ts)
 
 The table shows the second pass after the other Fjordfall browser jobs
 finished. The host was shared. Times are rounded milliseconds. The two
 scene columns show callbacks per second, slow count / total and worst
 gap in milliseconds.
 
-| Browser and viewport | Paper | Bob canvas | Turn | Map | Wake | Busy shore |
-| --- | ---: | ---: | ---: | ---: | --- | --- |
-| Chromium 158.0.8127.18 software 390 × 844 | 29 | 1,062 | 33 | 47 | 29.5, 3/59, 909 | 50.5, 7/98, 77 |
-| Chromium 844 × 390 | 53 | 464 | 33 | 42 | 52.0, 3/104, 256 | 60.2, 0/120, 18 |
-| WebKit 27.2 emulated 390 × 844 | 28 | 39 | 6 | 12 | 164.4, 0/329, 13 | 164.9, 0/330, 12 |
-| WebKit 844 × 390 | 25 | 101 | 7 | 11 | 165.0, 0/330, 8 | 163.1, 0/326, 30 |
+| Browser and viewport                      | Paper | Bob canvas | Turn | Map | Wake             | Busy shore       |
+| ----------------------------------------- | ----: | ---------: | ---: | --: | ---------------- | ---------------- |
+| Chromium 158.0.8127.18 software 390 × 844 |    29 |      1,062 |   33 |  47 | 29.5, 3/59, 909  | 50.5, 7/98, 77   |
+| Chromium 844 × 390                        |    53 |        464 |   33 |  42 | 52.0, 3/104, 256 | 60.2, 0/120, 18  |
+| WebKit 27.2 emulated 390 × 844            |    28 |         39 |    6 |  12 | 164.4, 0/329, 13 | 164.9, 0/330, 12 |
+| WebKit 844 × 390                          |    25 |        101 |    7 |  11 | 165.0, 0/330, 8  | 163.1, 0/326, 30 |
 
 Across both passes the paper appeared within 53 ms in all eight cases.
 The first pass overlapped other jobs. Chromium took up to 2,356 ms for
@@ -372,7 +372,7 @@ retried and reloaded the saved name. Physical interruption remains open.
 
 ### Walking immediately after Skip
 
-[Position after the first input](walk-after-skip.png) · [Browser exercise](../../../../tests/playwright/fjordfall/companion-shell.spec.ts)
+[Position after the first input](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/worth-showing/walk-after-skip.png) · [Browser exercise](../../../../tests/playwright/fjordfall/companion-shell.spec.ts)
 
 Closing a dialog alone cannot prove the next key reaches play. After
 reopening offline at (0, 10), freeze the test clock, skip the still

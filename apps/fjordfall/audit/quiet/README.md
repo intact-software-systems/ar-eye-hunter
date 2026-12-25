@@ -4,25 +4,25 @@
 
 ## What the maker sees
 
-| On the same 390 × 780 display | Before | After |
-| --- | --- | --- |
-| Place | ![Placement with tools open](before/390-06-place.jpg) | ![The world and the target](after/final-390-06-place.jpg) |
-| Keep | ![Inspector covering the new creation](before/390-09-saved.jpg) | ![A quiet confirmation after choosing water](after/final-390-09-saved.jpg) |
+| On the same 390 × 780 display | Before                                                                                                                                                                                           | After                                                                                                                                                                                                       |
+| ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Place                         | [Placement with tools open](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/quiet/before/390-06-place.jpg)           | [The world and the target](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/quiet/after/final-390-06-place.jpg)                  |
+| Keep                          | [Inspector covering the new creation](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/quiet/before/390-09-saved.jpg) | [A quiet confirmation after choosing water](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/quiet/after/final-390-09-saved.jpg) |
 
 ## Decisions and evidence
 
-| Phase | Result |
-| --- | --- |
-| 0 | [Baseline](before/README.md) reproduced a trout kept on dry land after Water. |
-| 1 | [Visual language](style.md) gives the main action priority. |
-| 2 | [Workshop and destinations](workshop.md) keep navigation in reach and maps, settings and help at the edge. |
-| 3 | [Placement](placement.md) and [Shape](shape.md) reveal precise tools on request. Remember Advanced belongs to the chosen task on this device. |
-| 4 | [Paper](paper.md) gives priority to the first stroke. [Sculpture](workshop.md#protecting-the-artwork) moves cosmetic choices away from the model. |
-| 5 | [Water](water.md) requires a valid destination. [Arrival](arrival.md) keeps the creation within reach when starting Play. |
-| 6 | [Actions](actions.md) and [exploration](explore.md) leave the player visible. [Rescue and Bridge](adventures.md) keep objectives clear of navigation. |
-| 7 | [Build](build.md) groups related tasks and machinery. [Personal spaces](personal.md) protect work and return focus. |
-| 8 | [Guide](build.md) uses the current control names. [Keyboard checks](../../../../tests/playwright/fjordfall/quiet-keyboard.spec.ts) cover Tab, Escape, browser Back, larger text and reduced motion. |
-| 9 | [Six-size comparison and whole journey](after/README.md) include shortfalls and the open first-time maker trial. |
+| Phase | Result                                                                                                                                                                                              |
+| ----- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 0     | [Baseline](before/README.md) reproduced a trout kept on dry land after Water.                                                                                                                       |
+| 1     | [Visual language](style.md) gives the main action priority.                                                                                                                                         |
+| 2     | [Workshop and destinations](workshop.md) keep navigation in reach and maps, settings and help at the edge.                                                                                          |
+| 3     | [Placement](placement.md) and [Shape](shape.md) reveal precise tools on request. Remember Advanced belongs to the chosen task on this device.                                                       |
+| 4     | [Paper](paper.md) gives priority to the first stroke. [Sculpture](workshop.md#protecting-the-artwork) moves cosmetic choices away from the model.                                                   |
+| 5     | [Water](water.md) requires a valid destination. [Arrival](arrival.md) keeps the creation within reach when starting Play.                                                                           |
+| 6     | [Actions](actions.md) and [exploration](explore.md) leave the player visible. [Rescue and Bridge](adventures.md) keep objectives clear of navigation.                                               |
+| 7     | [Build](build.md) groups related tasks and machinery. [Personal spaces](personal.md) protect work and return focus.                                                                                 |
+| 8     | [Guide](build.md) uses the current control names. [Keyboard checks](../../../../tests/playwright/fjordfall/quiet-keyboard.spec.ts) cover Tab, Escape, browser Back, larger text and reduced motion. |
+| 9     | [Six-size comparison and whole journey](after/README.md) include shortfalls and the open first-time maker trial.                                                                                    |
 
 The [twelve-step replay](journey.md) counts taps, hidden controls and
 available space at each step. The [phone flight comparison](flight.md)

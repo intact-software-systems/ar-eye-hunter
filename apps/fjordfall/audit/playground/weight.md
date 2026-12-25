@@ -1,6 +1,6 @@
 # 3E · Where the toy meets the ground
 
-![Chair, car and sign](weight.jpg)
+[Chair, car and sign](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/playground/weight.jpg)
 
 Before and phase 4 at 390, first the workshop pair then Play. The same
 hand strokes, Deep band for chair and Round for car and sign. The chair

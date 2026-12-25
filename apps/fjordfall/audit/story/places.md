@@ -14,7 +14,7 @@ forced graphics loss and recovery, WebKit walked to the cave on both
 Low and High and verified the position on the map. The entrance and
 waterline remain visible at both settings.
 
-[Low after recovery](stream-Low.png) · [High after recovery](stream-High.png)
+[Low after recovery](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/story/stream-Low.png) · [High after recovery](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/story/stream-High.png)
 
 The shallow channel and falls use existing editable water blocks,
 with surface reflections at supported quality levels. The falling
@@ -28,9 +28,9 @@ to Winter and Night. Porch and interior lamps respond to visitors.
 Each lamp inside a cabin sits below a skylight so it stays on the floor
 under the same placement rules as other drawings.
 
-![Summer daylight, front doors and the editable snow hare](summer.png)
+[Summer daylight, front doors and the editable snow hare](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/story/summer.png)
 
-![Winter night with warm light on timber and snow on roof edges](winter.png)
+[Winter night with warm light on timber and snow on roof edges](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/story/winter.png)
 
 The first comparison exposed two problems. The automatic lamps kept
 a “Lights on” message across the entrance, and snow on top faces alone

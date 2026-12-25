@@ -2,8 +2,8 @@
 
 The [Clarity Challenge journey](../../../../tests/playwright/fjordfall/quiet-personal.spec.ts)
 checks one visible destination across 390×780, 568×320 and 1366×768.
-[My explorer](personal/explorer.jpg) stopped 15.6 pixels short of the edge
-in portrait. [Decorate house](personal/house.jpg) stopped 25.6 pixels short
+[My explorer](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/quiet/personal/explorer.jpg) stopped 15.6 pixels short of the edge
+in portrait. [Decorate house](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/quiet/personal/house.jpg) stopped 25.6 pixels short
 in landscape. Removing the competing size caps keeps both previews and the
 existing editing controls in the shared panel. Back returns to the launcher.
 
@@ -16,11 +16,11 @@ Using the outer panel there left Back to editing inert on the first save.
 The nearest dialog now determines where to open a step. The full-album
 journey checks eight saves, refusal at capacity and reopening after reload.
 
-| Test | Before | After |
-| --- | --- | --- |
-| Save a second postcard at 320×568 | [91.4% of Read story visible](personal/clipped.png) | [Read story, Add to story and Back fully visible](personal/postcards.png) |
-| Turn sideways and scroll | The exit competes with the image | [Postcard and exit stay in view](personal/story.png) |
-| Choose a page for an offline guest copy | [Caption squeezed to a single letter per line](personal/squeezed.png) | [Caption, selection, download and return](personal/guest.png) |
+| Test                                    | Before                                                                                                                                                                                                  | After                                                                                                                                                                                                       |
+| --------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Save a second postcard at 320×568       | [91.4% of Read story visible](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/quiet/personal/clipped.png)                   | [Read story, Add to story and Back fully visible](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/quiet/personal/postcards.png) |
+| Turn sideways and scroll                | The exit competes with the image                                                                                                                                                                        | [Postcard and exit stay in view](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/quiet/personal/story.png)                      |
+| Choose a page for an offline guest copy | [Caption squeezed to a single letter per line](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/quiet/personal/squeezed.png) | [Caption, selection, download and return](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/quiet/personal/guest.png)             |
 
 Only a full postcard or pair preview splits the landscape view. Guest
 thumbnails stay with their captions. The selection starts empty and the
@@ -35,9 +35,9 @@ journey verifies the unfinished sequence and focus through both returns.
 
 ## Saved work
 
-In the [original Home library](personal/files.jpg), file and history
+In the [original Home library](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/quiet/personal/files.jpg), file and history
 instructions competed with the first drawing even in an empty library.
-[My library](personal/library.jpg) now groups those controls under
+[My library](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/quiet/personal/library.jpg) now groups those controls under
 **Import, backup and transfer**. Closing the group unmounts its session.
 Worlds already requires opening My library, so that route retains direct
 access to file tools after the existing disclosure.

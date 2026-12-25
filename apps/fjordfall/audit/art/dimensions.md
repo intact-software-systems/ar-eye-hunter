@@ -14,5 +14,5 @@ Choose Draw in space and pick an anchor. Line keeps the original one-block strok
 
 Three new unit cases failed first because the second stencil and both taper orientations were ignored. All 38 focused tests then passed, including a crossing, an overflowing edge and a locked neighbour outside the centre line. Independent reviews prompted clearer conflict recovery and a fix for hidden blocks incorrectly highlighted in a preview. The browser sailboat fixture now chooses Block and six layers explicitly because automatic shaping varied both. A paired Chromium capture of a stationary model while drawing and on release differed by at most two levels per colour channel. The test checks every channel within that tolerance and still verifies the exact saved blocks.
 
-![Bow narrowed from above with the affected columns shown in gold](bow.png)
-![Changing a two-step path to Taper before Apply](taper.png)
+[Bow narrowed from above with the affected columns shown in gold](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/art/bow.png)
+[Changing a two-step path to Taper before Apply](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/art/taper.png)

@@ -6,8 +6,8 @@ import {
 } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
 
-import { drawRecipe } from '../../../apps/fjordfall/audit/draw-recipe.ts';
 import { isVersion } from '../../../apps/fjordfall/src/library/library-version.ts';
+import { drawRecipe } from './drawings/draw-recipe.ts';
 import {
     button,
     hasDrawingAndWater,

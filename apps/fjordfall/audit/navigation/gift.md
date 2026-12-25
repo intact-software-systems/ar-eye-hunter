@@ -4,7 +4,7 @@
 
 Open **My library**, choose a drawing, then **Make a gift**. The selected drawing goes directly to the preview. A working draft, a saved draft and a saved creation each have one drawing to offer. Choosing a past version uses that version. Whole worlds, games and collections do not get this shortcut. The existing **Play together → Make a gift** chooser remains available.
 
-![One editable trout with Cancel and Download gift visible in a short landscape viewport](library-gift.png)
+[One editable trout with Cancel and Download gift visible in a short landscape viewport](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/navigation/library-gift.png)
 
 Both routes use the same [drawing copy rules](../../src/library/drawing-gift.ts), world validation and preview. Only **Download gift** writes a file. A friend can import it through Worlds → Import. Cancel and Done return focus to the chosen card. The file excludes the private name and version history. No network connection, account or live room is required.
 

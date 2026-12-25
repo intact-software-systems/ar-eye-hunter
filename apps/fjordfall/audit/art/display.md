@@ -6,5 +6,5 @@ Keep portrait stores a thumbnail and settings under the selected version’s dev
 
 The new Playwright journey initially failed because there was no Turntable. Desktop and phone runs then passed alongside both drawing gift journeys. The test goes offline before opening, scrubs, saves in landscape, makes a postcard, checks focus and reloads offline before cancelling a gift. Review prompted stricter stored-choice validation, guarding context loss, preventing changes during save and increasing native selectors to 44 px. Screenshots show emulation. Real phone comfort and unaided discovery are unmeasured.
 
-![Night with Sea, narrow portrait](portrait.png)
-![Night with Sea, short landscape](turntable.png)
+[Night with Sea, narrow portrait](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/art/portrait.png)
+[Night with Sea, short landscape](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/art/turntable.png)

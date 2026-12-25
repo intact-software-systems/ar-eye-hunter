@@ -13,7 +13,7 @@ can keep refining the parts, rules and world around it.
 
 ## What changes for the player
 
-[Today's workshop](../../apps/fjordfall/README.md#release-a-swimmer) already
+[Today's workshop](../../apps/fjordfall/player-guide.md#release-a-swimmer) already
 offers free swimming, personalities, suggested parts, editable clips and a
 private original. Keep those strengths. The gap is most obvious when a drawing
 looks nothing like a fish.
@@ -92,12 +92,12 @@ workflow and prepared files. Give Three.js its own narrow runtime entry in
 [game-assets](../../packages/game-assets/). This keeps Fjordfall on its
 current renderer and lets another Three.js game use the same work.
 
-| Owner | Responsibility |
-| --- | --- |
-| Blender and asset preparation | Editable source, rights, revision, metres, pivots, clips, attachment points, validated GLBs and per-game geometry, texture and download limits |
-| Shared Three.js runtime | Load the selected detail, share immutable resources, isolate each instance's pose and tint, play clips and release resources on cancellation or disposal |
-| Fjordfall | Part placement, player intent, undo, saves, accepted simulation, collision, rules, accessibility and fallback appearance |
-| Asset Studio and game tests | Compare the same pose and material across detail levels, then prove it works inside each consuming game |
+| Owner                         | Responsibility                                                                                                                                           |
+| ----------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Blender and asset preparation | Editable source, rights, revision, metres, pivots, clips, attachment points, validated GLBs and per-game geometry, texture and download limits           |
+| Shared Three.js runtime       | Load the selected detail, share immutable resources, isolate each instance's pose and tint, play clips and release resources on cancellation or disposal |
+| Fjordfall                     | Part placement, player intent, undo, saves, accepted simulation, collision, rules, accessibility and fallback appearance                                 |
+| Asset Studio and game tests   | Compare the same pose and material across detail levels, then prove it works inside each consuming game                                                  |
 
 Use [Studio's Three.js inspection path](../../tests/game-asset-preview/inspected-model.ts)
 as a reference. Keep viewer controls and Babylon dependencies out of the
@@ -122,13 +122,13 @@ a collision boundary or award a point.
 
 ## Where this can grow
 
-| Opportunity | What a player could make |
-| --- | --- |
-| Living creations | A dragon that glides and perches, a robot that waves, a boat that rocks, or a walking house that follows a friend |
-| Building kit | Mix drawn parts with wings, wheels, propellers, hinges, lanterns and doors. Connect them with existing triggers and rules. |
-| Seven Nordic landscapes | Recognisable timber workshops, orange bridges, waterwheels, caves and kelp forests. Use restrained colours and chunky silhouettes so a child's bright drawing stays legible. Preserve editable terrain. |
-| Adventures | Rescue the Trout with a homemade vehicle, relight the Lost Lighthouse by boat, explore Dragon Island by air or build a Viking village together. Keep objectives editable and accept surprising solutions. |
-| Shared play | Adapt the Rallar Explorer for expressive visitors who can wave, carry and ride. Share confirmed creations through the room's existing authority. Keep drafts private and allow different graphics settings. |
+| Opportunity             | What a player could make                                                                                                                                                                                    |
+| ----------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Living creations        | A dragon that glides and perches, a robot that waves, a boat that rocks, or a walking house that follows a friend                                                                                           |
+| Building kit            | Mix drawn parts with wings, wheels, propellers, hinges, lanterns and doors. Connect them with existing triggers and rules.                                                                                  |
+| Seven Nordic landscapes | Recognisable timber workshops, orange bridges, waterwheels, caves and kelp forests. Use restrained colours and chunky silhouettes so a child's bright drawing stays legible. Preserve editable terrain.     |
+| Adventures              | Rescue the Trout with a homemade vehicle, relight the Lost Lighthouse by boat, explore Dragon Island by air or build a Viking village together. Keep objectives editable and accept surprising solutions.   |
+| Shared play             | Adapt the Rallar Explorer for expressive visitors who can wave, carry and ride. Share confirmed creations through the room's existing authority. Keep drafts private and allow different graphics settings. |
 
 ## How we will know
 
@@ -156,16 +156,16 @@ anything. Choose **Add fin**, tap the left heel or use the arrow keys and
 Enter, then try **Berry** and **Right**. Pause to compare flat and upright.
 **Keep** makes one edit. **Cancel** discards the preview.
 
-| [Lantern on approach](../../apps/fjordfall/first-play/phone-shore-lantern.png) | [A fin on the heel](../../apps/fjordfall/first-play/phone-heel-fin.png) |
-| --- | --- |
-| <img src="../../apps/fjordfall/first-play/phone-shore-lantern.png" width="260" alt="A trout swims past the lit lantern in Explore lagoon"> | <img src="../../apps/fjordfall/first-play/phone-heel-fin.png" width="260" alt="The selected heel block, rightward heading and striped Berry fin on a yellow boot"> |
+| [Lantern on approach](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/first-play/phone-shore-lantern.png) | [A fin on the heel](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/first-play/phone-heel-fin.png) |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| <img src="../../apps/fjordfall/first-play/phone-shore-lantern.png" width="260" alt="A trout swims past the lit lantern in Explore lagoon">                                      | <img src="../../apps/fjordfall/first-play/phone-heel-fin.png" width="260" alt="The selected heel block, rightward heading and striped Berry fin on a yellow boot">       |
 
 **Choose world → Archipelago**. A large boot may need a smaller swimming
 copy. Confirm the size on the release button or try deeper water.
 [FJ36](../../docs/decisions/fjordfall/fj36.md) keeps the original size in
 the workshop. Choose **Follow fish** to see the boot lead with its toe.
 
-![The boot and its striped fin in Follow](../../apps/fjordfall/first-play/desktop-boot-follow.png)
+[The boot and its striped fin in Follow](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/first-play/desktop-boot-follow.png)
 
 Revisit **My library → Edit a copy** to make another version. Remove the fin
 and check which way the boot swims. If a shape edit takes away the hinge,

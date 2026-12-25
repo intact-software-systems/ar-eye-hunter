@@ -13,7 +13,7 @@ and explains where the original stays. Back or Escape abandons the
 preview. A swimmer, linked group, existing resident, game or shared
 room does not take this shortcut.
 
-![A static copy in a new world at 320 × 568](island.png)
+[A static copy in a new world at 320 × 568](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/quiet/island.png)
 
 The visit button captures the pending object and original world alongside
 the [preview](../../src/world/release/launch.ts). Copying uses the ordinary
@@ -24,7 +24,7 @@ The existing [save path](../../src/world/release/save-release.ts) checks
 that the placement is still current while writing the library copy and
 switching worlds. A failed write leaves the preview available for retry.
 
-![Library unavailable during a rotated, offline retry at 568 × 320](retry.png)
+[Library unavailable during a rotated, offline retry at 568 × 320](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/quiet/retry.png)
 
 Both scenarios passed in touch Chromium and WebKit device emulation.
 
@@ -55,7 +55,7 @@ Edit tools for that selection. Undo placement requires real undo history.
 The dry-world test now follows Move again after closing the export instead
 of looking for Reposition inside the unopened editor.
 
-![The trout after closing Worlds in WebKit at 320 × 568](water-arrival.png)
+[The trout after closing Worlds in WebKit at 320 × 568](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/quiet/water-arrival.png)
 
 Touch Chromium and WebKit passed both water cases, the dry-world check
 and explicit editing from the quiet arrival. The stationary case also

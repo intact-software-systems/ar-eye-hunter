@@ -26,4 +26,4 @@ The visitor can fly through the high song and land by the giant or dragon, or fo
 
 Independent review found no blocking issues.
 
-A [320 × 568 offline preview](story-selection.png) exposed a 23 px story selector in WebKit. Reusing the workshop dropdown styling brought both the story and invitation selectors to 44 px. Four WebKit and touch Chromium preview checks passed, including backing out of the story and returning to a regular View only invitation.
+A [320 × 568 offline preview](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/mine/story-selection.png) exposed a 23 px story selector in WebKit. Reusing the workshop dropdown styling brought both the story and invitation selectors to 44 px. Four WebKit and touch Chromium preview checks passed, including backing out of the story and returning to a regular View only invitation.

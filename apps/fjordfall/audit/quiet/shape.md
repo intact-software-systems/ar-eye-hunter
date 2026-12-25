@@ -1,14 +1,14 @@
 # 4B and 4C · Shape a drawing by hand
 
-The [original 320 × 568 panel](shape/before.jpg) started with a block count
+The [original 320 × 568 panel](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/quiet/shape/before.jpg) started with a block count
 and ended with an orphaned Draw in space button. The shape preset and
 surface choices were below the fold. The initial [Shape check](../../../../tests/playwright/fjordfall/quiet-shape.spec.ts)
 caught the missing Thickness and Stretch controls, the offscreen preset
 and visible footprint measurements.
 
-| Small phone | Phone | Short landscape | Desktop |
-| --- | --- | --- | --- |
-| [320 × 568](shape/shape-320.jpg) | [390 × 844](shape/shape-390.jpg) | [568 × 320](shape/shape-568.jpg) | [1366 × 768](shape/shape-1366.jpg) |
+| Small phone                                                                                                                                                        | Phone                                                                                                                                                              | Short landscape                                                                                                                                                    | Desktop                                                                                                                                                              |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [320 × 568](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/quiet/shape/shape-320.jpg) | [390 × 844](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/quiet/shape/shape-390.jpg) | [568 × 320](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/quiet/shape/shape-568.jpg) | [1366 × 768](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/quiet/shape/shape-1366.jpg) |
 
 ## What changed
 

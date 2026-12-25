@@ -22,7 +22,7 @@ All seven focused shape patch tests passed. The Shape by touch suite passed sixt
 
 In **Paint → Try finishes**, toggle Smooth edges and Crisp edges without leaving the current view. Soft is the existing plush finish. Material offers clay, painted wood, glass, metal and enamel. Enamel uses the existing polished clear coat. Dusk previews the same fixed sun at a lower light level. Original resets the edge and finish changes. Keep finish records them together. Light and camera angle stay local to the preview.
 
-![Trout on Low with crisp edges, smooth edges, then smooth edges at dusk](materials.jpg)
+[Trout on Low with crisp edges, smooth edges, then smooth edges at dusk](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/playing/materials.jpg)
 
 Left to right are clay, plush, painted wood, glass, metal and enamel. The rows show crisp daylight, smooth daylight and smooth dusk. These are Chromium captures from the Low setting at 320 × 568. The first glass and metal trial put strong highlights over the eye and outline. The revised default applies these two materials to the largest unlocked colour only. Choose a colour explicitly for a smaller accent. The dark outline, eye and light stripe now remain distinguishable at dusk. Edge changes are subtle at this size.
 

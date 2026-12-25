@@ -23,10 +23,10 @@ Review flagged painted wheels tilting with the body. Recheck them against the gr
 
 ## Feet on the road
 
-| The trunk is free | The nose leads |
-| --- | --- |
-| ![Shoes under both feet](elephant-Walk.jpg) | ![Painted tyres](sports-Drive.jpg) |
-| [Original](movement/elephant-Walk.webm) · [Replayed](elephant-Walk.webm) | [Original](movement/sports-Drive.webm) · [Drive now](sports-Drive.webm) |
+| The trunk is free                                                                                                                                                                                                                                                                                                                                | The nose leads                                                                                                                                                                                                                                                                                                                                  |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [Shoes under both feet](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/playing/elephant-Walk.jpg)                                                                                                                                                                   | [Painted tyres](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/playing/sports-Drive.jpg)                                                                                                                                                                           |
+| [Original](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/playing/movement/elephant-Walk.webm) · [Replayed](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/playing/elephant-Walk.webm) | [Original](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/playing/movement/sports-Drive.webm) · [Drive now](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/playing/sports-Drive.webm) |
 
 The original fitted walk put the left shoe under the raised trunk. Two
 separate bottom patches now guide the shoe positions on a front-facing
@@ -51,9 +51,9 @@ journeys and both Chromium replays.
 
 ## Ride with me
 
-| [Chair before](movement/chair-Walk.webm) | [Creature before](movement/imaginary-Walk.webm) |
-| --- | --- |
-| ![Riding the seat](chair-Walk.jpg) | ![Between two ears](imaginary-Walk.jpg) |
+| [Chair before](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/playing/movement/chair-Walk.webm) | [Creature before](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/playing/movement/imaginary-Walk.webm) |
+| ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [Riding the seat](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/playing/chair-Walk.jpg)        | [Between two ears](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/playing/imaginary-Walk.jpg)          |
 
 The original chair balanced the pilot on its backrest. The first
 [seat test](../../../../packages/tests/fjordfall/scene/explorer/seated-pilot.test.ts)

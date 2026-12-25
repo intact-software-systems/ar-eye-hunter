@@ -8,17 +8,17 @@ These probes stop at the first ambiguous step. Timings include navigation,
 automation and captures. Three desktop steps exceeded a 3.9 second limit
 in the first parallel run. Replayed serially with Metal and a longer wait.
 
-| Row | Goal and attempt | Observation |
-| --- | --- | --- |
-| 05 | Start a purple creature with a square body. Make 3D → Shape → Shape by touch → tap centre → Pull → Keep edit. | The bump survives. Turning requires finding empty space. The canvas fills 53% and 58% of the phone viewport. No named top or rear view here to check the other side. |
-| 09 | From the trout, Place in world → Draw → Make 3D → Place in world. | Back in placement after six actions from a fresh sketch in 3.6 / 3.7 / 3.5 seconds. This control leaves the drawing unchanged. It cannot establish that a tail edit preserves the location. |
-| 12 | Try the trout → Make 3D → Place in world → Place → Move. | Blocked after five actions. Move opens a path ability and asks for speed. This does not reposition the object. |
-| 13 | Try the trout → Make 3D, then Bring to life and Keep for later for Fly and Drive. Choose Swim. | Ten actions to reach the swimming screen. It asks for water. The screen does not demonstrate the three movements together. |
+| Row | Goal and attempt                                                                                              | Observation                                                                                                                                                                                 |
+| --- | ------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 05  | Start a purple creature with a square body. Make 3D → Shape → Shape by touch → tap centre → Pull → Keep edit. | The bump survives. Turning requires finding empty space. The canvas fills 53% and 58% of the phone viewport. No named top or rear view here to check the other side.                        |
+| 09  | From the trout, Place in world → Draw → Make 3D → Place in world.                                             | Back in placement after six actions from a fresh sketch in 3.6 / 3.7 / 3.5 seconds. This control leaves the drawing unchanged. It cannot establish that a tail edit preserves the location. |
+| 12  | Try the trout → Make 3D → Place in world → Place → Move.                                                      | Blocked after five actions. Move opens a path ability and asks for speed. This does not reposition the object.                                                                              |
+| 13  | Try the trout → Make 3D, then Bring to life and Keep for later for Fly and Drive. Choose Swim.                | Ten actions to reach the swimming screen. It asks for water. The screen does not demonstrate the three movements together.                                                                  |
 
-![Raised patch in the original editor](old320-5face.jpg)
-![Back at the placement controls](old320-9return.jpg)
-![Move opens the path tool](old320-12move.jpg)
-![Trying Swim after wings and wheels](old320-13mix.jpg)
+[Raised patch in the original editor](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/joy/old320-5face.jpg)
+[Back at the placement controls](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/joy/old320-9return.jpg)
+[Move opens the path tool](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/joy/old320-12move.jpg)
+[Trying Swim after wings and wheels](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/joy/old320-13mix.jpg)
 
 ## The one-eared creature · phase 4
 
@@ -35,7 +35,7 @@ symmetry and edge protection. Use Pull or Push to change strength. In the
 main workshop, Shape → Sculpt offers Pull, Push, Puff, Smooth and Pinch.
 Shape by touch also has Bend for moving a tip.
 
-![Compact shape controls with a raised cheek](compact.png)
+[Compact shape controls with a raised cheek](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/joy/compact.png)
 
 In Paint → Try finishes choose a starting style. Each of the seven choices
 sets the surface finish and edge treatment together. Existing protected
@@ -53,10 +53,10 @@ inspected all sides, placed the result and recovered all three attached
 parts offline. The complete sequence including captures took 8.4 seconds
 on 320, 7.1 on 390 and 7.7 on desktop. Only team artwork was used.
 
-![Front of the creature](moose320Front.jpg)
-![Side view of the cheek](moose320Side.jpg)
-![Back of the wings and ear](moose320Rear.jpg)
-![Fitted view](moose320Fit.jpg)
+[Front of the creature](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/joy/moose320Front.jpg)
+[Side view of the cheek](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/joy/moose320Side.jpg)
+[Back of the wings and ear](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/joy/moose320Rear.jpg)
+[Fitted view](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/joy/moose320Fit.jpg)
 
 ### Checks and remaining questions
 
@@ -99,16 +99,16 @@ palette in one 56 px row in both modes at ten sampled widths from 320 to
 Fresh 320 × 568 WebKit runs with reduced motion after the movement
 changes resolved the earlier ambiguity.
 
-| Row | Attempt and result |
-| --- | --- |
-| 02 | Kept Walk, selected Swim and released into Archipelago. The saved swimming copy retained its gait artwork. |
-| 09 | Parked at X = 12, changed one drawing pixel at the tail, chose Update creation and reopened placement. The block count rose from 2,940 to 2,946. X remained 12. |
-| 13 | Kept Fly and Drive, then chose Swim. The saved swimming copy had both wing and wheel designs. A wheel design on a fish does not confer driving. The source retains travel controls. |
-| 14 | Replayed the swimming companion's Find water, Meet companion and return visit with the phone-sized browser. The remembered home was reachable again. |
+| Row | Attempt and result                                                                                                                                                                  |
+| --- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 02  | Kept Walk, selected Swim and released into Archipelago. The saved swimming copy retained its gait artwork.                                                                          |
+| 09  | Parked at X = 12, changed one drawing pixel at the tail, chose Update creation and reopened placement. The block count rose from 2,940 to 2,946. X remained 12.                     |
+| 13  | Kept Fly and Drive, then chose Swim. The saved swimming copy had both wing and wheel designs. A wheel design on a fish does not confer driving. The source retains travel controls. |
+| 14  | Replayed the swimming companion's Find water, Meet companion and return visit with the phone-sized browser. The remembered home was reachable again.                                |
 
-![Swimming copy after choosing Walk](key2swim.jpg)
-![Revising one pixel](key9edit.jpg)
-![A swimming preview with wings and wheels](key13choice.jpg)
+[Swimming copy after choosing Walk](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/joy/key2swim.jpg)
+[Revising one pixel](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/joy/key9edit.jpg)
+[A swimming preview with wings and wheels](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/joy/key13choice.jpg)
 
 The flight rehearsal, Back, parked preview, reopening offline, editable
 pond, rotation, dive and companion checks passed across 13 browser cases.
@@ -134,4 +134,4 @@ front became too deep on the first turn. Attach part was disabled and the
 reason appeared. Three further turns restored the exact original preview
 and enabled attachment again. All eleven assembly browser checks passed.
 
-![A rolled kit ear with the joint moved to the right](turned-ear.png)
+[A rolled kit ear with the joint moved to the right](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/joy/turned-ear.png)

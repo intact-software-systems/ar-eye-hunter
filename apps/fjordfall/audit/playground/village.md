@@ -7,7 +7,7 @@ browser loading, file import, capture and contention. Recording overhead
 was not isolated. These scripted touch runs used keyboard W to approach
 cargo or the stream. They measure neither unaided discovery nor device speed.
 
-![Waiting and acting in both sizes](inventions.jpg)
+[Waiting and acting in both sizes](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/playground/inventions.jpg)
 
 We brought in original voxel silhouettes and a second parcel through
 Worlds → Import. The taxi arrived with a Walk gait and the pot with Fly.
@@ -15,13 +15,13 @@ The existing transports and mobile crane tests supplied control names.
 Times are seconds from navigation, larger then smaller. Tap counts include
 Worlds and exclude file selection and key holds.
 
-| Job | First obstacle | Recovery and first visible response | Next action |
-| --- | --- | --- | --- |
-| Walking chair taxi | Out of reach at rest | W revealed Lift. Four taps to Carrying Parcel at 5.8 / 5.7 | Unload |
-| Flying teapot crane | Exit while airborne said to land | Fit gripper, then Grip Parcel after the refused exit. Ten taps to Gripped Parcel at 4.2 / 4.6 | Deliver in the air |
-| Jellyfish lift | Fit alone left no interaction | Edit, connect a switch to Whole creation and interact. Fifteen taps to Gripped Parcel at 5.2 / 4.8 | Inspect pickup |
-| Crab conveyor | A fitted belt also stood idle | Same fifteen taps, Conveying Parcel at 4.3 / 5.2 | Compare against lift |
-| Musical drawbridge | Walking for 1.1 s left the lever out of reach | Moved the bell lever to z 7.6 and linked the light to the same switch in a second file. Three taps to operate at 3.4 / 3.1 after rotating to 844 × 390 | Edit → Worlds → Together → Host at 9.7 / 9.4 |
+| Job                 | First obstacle                                | Recovery and first visible response                                                                                                                    | Next action                                  |
+| ------------------- | --------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------- |
+| Walking chair taxi  | Out of reach at rest                          | W revealed Lift. Four taps to Carrying Parcel at 5.8 / 5.7                                                                                             | Unload                                       |
+| Flying teapot crane | Exit while airborne said to land              | Fit gripper, then Grip Parcel after the refused exit. Ten taps to Gripped Parcel at 4.2 / 4.6                                                          | Deliver in the air                           |
+| Jellyfish lift      | Fit alone left no interaction                 | Edit, connect a switch to Whole creation and interact. Fifteen taps to Gripped Parcel at 5.2 / 4.8                                                     | Inspect pickup                               |
+| Crab conveyor       | A fitted belt also stood idle                 | Same fifteen taps, Conveying Parcel at 4.3 / 5.2                                                                                                       | Compare against lift                         |
+| Musical drawbridge  | Walking for 1.1 s left the lever out of reach | Moved the bell lever to z 7.6 and linked the light to the same switch in a second file. Three taps to operate at 3.4 / 3.1 after rotating to 844 × 390 | Edit → Worlds → Together → Host at 9.7 / 9.4 |
 
 Story Harbour supplied a working boat, span and parcel. Added a house door,
 path and landing seat and named the destination Shop. An overlapping
@@ -41,7 +41,7 @@ missing support. Keep feedback away from the moving parcel.
 
 ## 2A · A basket for the market
 
-![Pip waits, walks across a plank and sets down the basket at both widths](crossing.jpg)
+[Pip waits, walks across a plank and sets down the basket at both widths](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/playground/crossing.jpg)
 
 Choose world → Little Fjord Village creates an independent editable
 harbour. The ordinary drawing route starts with Quick build → Draw a
@@ -111,7 +111,7 @@ preview never appeared. Quick build → Village now offers Show residents
 in an imported village. This is a local choice. Loading a file cannot
 enable strangers' visits or alter the global default.
 
-The [22-second recording](fish-bridge.webm) shows the first successful
+The [22-second recording](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/playground/fish-bridge.webm) shows the first successful
 320 × 568 WebKit replay, after opting in became possible. It preserves
 the original timing at 12 encoded frames per second. Video capture,
 screenshots and other concurrent tests add unmeasured overhead. The
@@ -119,7 +119,7 @@ market offered tiny previews and the flight controls covered much of the
 harbour switch. We enlarged the two stall drawings and moved the switch
 to the clear side of the path.
 
-![Golden fish crossing, market, working switch and quiet return](fish-bridge.jpg)
+[Golden fish crossing, market, working switch and quiet return](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/playground/fish-bridge.jpg)
 
 Read across two rows per width, 320 first. Begin in a quiet village.
 After opting in, use the fish as a crossing. Pip delivers a basket. Swap

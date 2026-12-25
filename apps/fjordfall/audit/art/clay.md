@@ -7,7 +7,7 @@ away from the contact point. The number counts all target faces including
 reflections. The inset shows a nine-cell window around the latest sample on
 the starting face, in grid coordinates. The model shows the whole path.
 
-![A held one-cell Pull on a 320 pixel screen](sculpt-offset.png)
+[A held one-cell Pull on a 320 pixel screen](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/art/sculpt-offset.png)
 
 Focus the canvas and use arrows to aim, Shift and arrows for single pixels,
 then Enter for one stroke. The pointer and keyboard both pass through the

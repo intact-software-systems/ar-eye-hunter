@@ -13,10 +13,10 @@ covers keeping independent flying and swimming siblings.
 From Home open Choose world, Discovery trails and The Mountain Workshop.
 Choose the dragon in Your drawing and Start the motor. Walk until the
 action appears. Interact, then step back. A personal motor originally
-[filled the view](mill-before.jpg). Moving its right edge just off the
+[filled the view](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/playing/mill-before.jpg). Moving its right edge just off the
 path revealed the paddles across the stream.
 
-![Paper, paddle trial, trail choice, motor, visitor and return to the drawing](dragon.jpg)
+[Paper, paddle trial, trail choice, motor, visitor and return to the drawing](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/playing/dragon.jpg)
 
 The host shared the mill through Play together. A second browser joined
 using a room code. The visitor entered the mill world. Both left the room.
@@ -30,7 +30,7 @@ in portrait. Turning the phone sideways shows the whole dragon. A future
 framing pass could use this pair as a test for seeing two related objects
 together on a narrow screen.
 
-![Visitor looking down the path at the dragon and the mill wheel](visitor.jpg)
+[Visitor looking down the path at the dragon and the mill wheel](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/playing/visitor.jpg)
 
 ## A day in Fjordfall, again
 
@@ -43,7 +43,7 @@ Return via the recent project marked Friend’s home. The house preview
 retained its roof, paint, flowers, lantern and picture. The export had
 both creations. Re-enter at 320 × 568 and 844 × 390.
 
-![Driving, flight, cabin, solo win, guest win and the bird's house](redo.jpg)
+[Driving, flight, cabin, solo win, guest win and the bird's house](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/playing/redo.jpg)
 
 These are scripted Chromium journeys at phone dimensions using two
 browsers and a local in-memory server. The dragon uses the assisted
@@ -53,11 +53,11 @@ exercise more varied outlines.
 
 ## Installation and motion
 
-| Production preview | Gzip response bytes, including offline installation |
-| --- | ---: |
-| Before this work | 1,979,060 |
-| [After packing only](packing.md) | 1,918,974 |
-| All five initiatives at `39a1eec0ee` | 1,933,200 |
+| Production preview                   | Gzip response bytes, including offline installation |
+| ------------------------------------ | --------------------------------------------------: |
+| Before this work                     |                                           1,979,060 |
+| [After packing only](packing.md)     |                                           1,918,974 |
+| All five initiatives at `39a1eec0ee` |                                           1,933,200 |
 
 Both WebKit and Chromium measured the same final total. The six
 [first-visit checks](../../../../tests/playwright/fjordfall/first-visit.spec.ts)

@@ -48,4 +48,4 @@ Meet by Creation 1. After an offline reload the choice was still active.
 Forget meeting cleared it. The replay took 13.2 seconds. Movement of
 the meeting when the toy moves was checked separately in simulation.
 
-![Pipkin visiting Pebble with the saved meeting selected offline](meeting.jpg)
+[Pipkin visiting Pebble with the saved meeting selected offline](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/playground/meeting.jpg)

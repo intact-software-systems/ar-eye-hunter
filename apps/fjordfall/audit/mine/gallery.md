@@ -24,9 +24,9 @@ above Restore as new version. Review checked the single-object validation
 for creations and drafts. There is no reconstruction of discarded strokes
 before the first save. Versions saved with identical art still look alike.
 
-| Paused motor | Past version at 320 × 568 |
-| --- | --- |
-| ![Trout on a motor](exhibit.png) | ![Three views beside one another](compare.png) |
+| Paused motor                                                                                                                                                     | Past version at 320 × 568                                                                                                                                                      |
+| ---------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| [Trout on a motor](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/mine/exhibit.png) | [Three views beside one another](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/mine/compare.png) |
 
 WebKit and Chromium touch passed all eight combined gallery, comparison
 and turntable checks. These included an unchanged exported home world

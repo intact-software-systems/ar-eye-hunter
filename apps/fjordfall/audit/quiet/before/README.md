@@ -18,23 +18,23 @@ sliders, selects and coordinate fields. Canvas bounds include padding and
 anything underneath overlays. Inspect the pictures for actual obstruction.
 The taps column is cumulative on the 390 × 780 route.
 
-| Screen reached | Taps | 320 × 568 | 390 × 780 | 1366 × 768 |
-| --- | ---: | ---: | ---: | ---: |
-| [Home](390-01-home.jpg) | 0 | 9 / — | 9 / — | 9 / — |
-| [Start drawing](390-02-paper.jpg) | 1 | 32 / 39% | 32 / 60% | 44 / 58% |
-| [Try the trout](390-03-trout.jpg) | 2 | 31 / 48% | 31 / 60% | 43 / 58% |
-| [Make 3D](390-04-workshop.jpg) | 3 | 26 / 68% | 26 / 73% | 25 / 80% |
-| [Show tools where available](390-05-more.jpg) | 4 | 32 / 35% | 32 / 45% | unchanged |
-| [Bring into my world](390-06-place.jpg) | 5 | 24 / 35% | 24 / 39% | 25 / 68% |
-| [Water](390-07-water.jpg) | 6 | 24 / 35% | 24 / 39% | [25 / 68%](1366-07-water.jpg) |
-| [Hide tools](390-08-hidden.jpg) | 7 | 13 / 83% | 13 / 88% | 19 / 84% |
-| [Keep here](390-09-saved.jpg) | 8 | [31 / 24%](320-09-saved.jpg) | 33 / 31% | 39 / 68% |
-| [Play](390-10-play.jpg) | 9 | 11 / 100% | 11 / 100% | 11 / 100% |
-| [Actions](390-11-actions.jpg) | 10 | 7 / 100% | 7 / 100% | 7 / 100% |
+| Screen reached                                                                                                                                                                         | Taps |                                                                                                                                                             320 × 568 | 390 × 780 |                                                                                                                                                             1366 × 768 |
+| -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---: | --------------------------------------------------------------------------------------------------------------------------------------------------------------------: | --------: | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------: |
+| [Home](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/quiet/before/390-01-home.jpg)                       |    0 |                                                                                                                                                                 9 / — |     9 / — |                                                                                                                                                                  9 / — |
+| [Start drawing](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/quiet/before/390-02-paper.jpg)             |    1 |                                                                                                                                                              32 / 39% |  32 / 60% |                                                                                                                                                               44 / 58% |
+| [Try the trout](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/quiet/before/390-03-trout.jpg)             |    2 |                                                                                                                                                              31 / 48% |  31 / 60% |                                                                                                                                                               43 / 58% |
+| [Make 3D](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/quiet/before/390-04-workshop.jpg)                |    3 |                                                                                                                                                              26 / 68% |  26 / 73% |                                                                                                                                                               25 / 80% |
+| [Show tools where available](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/quiet/before/390-05-more.jpg) |    4 |                                                                                                                                                              32 / 35% |  32 / 45% |                                                                                                                                                              unchanged |
+| [Bring into my world](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/quiet/before/390-06-place.jpg)       |    5 |                                                                                                                                                              24 / 35% |  24 / 39% |                                                                                                                                                               25 / 68% |
+| [Water](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/quiet/before/390-07-water.jpg)                     |    6 |                                                                                                                                                              24 / 35% |  24 / 39% | [25 / 68%](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/quiet/before/1366-07-water.jpg) |
+| [Hide tools](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/quiet/before/390-08-hidden.jpg)               |    7 |                                                                                                                                                              13 / 83% |  13 / 88% |                                                                                                                                                               19 / 84% |
+| [Keep here](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/quiet/before/390-09-saved.jpg)                 |    8 | [31 / 24%](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/quiet/before/320-09-saved.jpg) |  33 / 31% |                                                                                                                                                               39 / 68% |
+| [Play](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/quiet/before/390-10-play.jpg)                       |    9 |                                                                                                                                                             11 / 100% | 11 / 100% |                                                                                                                                                              11 / 100% |
+| [Actions](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/quiet/before/390-11-actions.jpg)                 |   10 |                                                                                                                                                              7 / 100% |  7 / 100% |                                                                                                                                                               7 / 100% |
 
-| Water | Tools hidden | Saved |
-| --- | --- | --- |
-| ![Archipelago hint without a direct action](390-07-water.jpg) | ![The warning disappears but Keep here remains](390-08-hidden.jpg) | ![Move again, Reposition and rules immediately return](390-09-saved.jpg) |
+| Water                                                                                                                                                                                                 | Tools hidden                                                                                                                                                                                               | Saved                                                                                                                                                                                                            |
+| ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [Archipelago hint without a direct action](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/quiet/before/390-07-water.jpg) | [The warning disappears but Keep here remains](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/quiet/before/390-08-hidden.jpg) | [Move again, Reposition and rules immediately return](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/quiet/before/390-09-saved.jpg) |
 
 Home keeps the landscape visible behind Create and Play. The finished
 drawing has Wake up and Make 3D beside a separate row with Create 3D,
@@ -69,10 +69,10 @@ a square using the shorter canvas dimension at default zoom. The square
 receiving marks therefore has the following approximate footprint. Percentages
 are relative to the whole viewport, using rounded CSS pixel dimensions.
 
-| Viewport | Blank paper | Trout |
-| --- | --- | --- |
-| 320 × 568 | 229² px, 29% | 281² px, 43% |
-| 390 × 780 | 374² px, 46% | 374² px, 46% |
+| Viewport   | Blank paper  | Trout        |
+| ---------- | ------------ | ------------ |
+| 320 × 568  | 229² px, 29% | 281² px, 43% |
+| 390 × 780  | 374² px, 46% | 374² px, 46% |
 | 1366 × 768 | 545² px, 28% | 545² px, 28% |
 
 On the 390 × 780 placement screen, the camera strip spans roughly
@@ -91,6 +91,6 @@ subject. The wheel covers 354 × 358 pixels (42% of the viewport), the
 list 354 × 342 (40%). These are dialog bounds, excluding the dimmed
 backdrop. A full-size canvas underneath still leaves no view of the fish.
 
-| Change world · 11 button centres | Show list · 7 button centres |
-| --- | --- |
-| ![Archipelago offered before placement](extra-390-destination.jpg) | ![List covers the trout and player](extra-390-list.jpg) |
+| Change world · 11 button centres                                                                                                                                                                           | Show list · 7 button centres                                                                                                                                                                    |
+| ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [Archipelago offered before placement](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/quiet/before/extra-390-destination.jpg) | [List covers the trout and player](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/quiet/before/extra-390-list.jpg) |

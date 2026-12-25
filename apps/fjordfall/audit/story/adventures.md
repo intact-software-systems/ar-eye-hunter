@@ -9,7 +9,7 @@ can share names. Tap an arrow to change the order. Play privately, return
 with **Edit world** and use **Keep story** to apply one undoable edit.
 Existing courses ask before replacing objectives. Cancel leaves them alone.
 
-![Phone rehearsal with the expanded tray](cards.png)
+[Phone rehearsal with the expanded tray](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/story/cards.png)
 
 The browser first stopped at missing My story and then at missing map
 selection. Review exposed a valid key order that still put the guardian

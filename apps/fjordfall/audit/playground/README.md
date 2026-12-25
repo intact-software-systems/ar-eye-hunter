@@ -12,15 +12,15 @@ travel, host and visitor mill views and the car in motion. Screenshots
 include only team drawings. Wall times include startup, automation and
 earlier screenshots. Recording cost was not isolated.
 
-![Action menu, touch edit, rotation, offline family, home, mill from both sides and moving car](controls.jpg)
+[Action menu, touch edit, rotation, offline family, home, mill from both sides and moving car](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/playground/controls.jpg)
 
-| Intent in order | Observed response and recovery | Input and time at 390 / 320 |
-| --- | --- | --- |
-| Draw a boot and give it a home | Round roof still selected on offline reload. Opened the house to check the paint. | Enter world → My companion → Decorate house, three taps after reload. 6.1 / 6.6 s from launch. |
-| Keep a flying trout called Cloud | Worlds → My library shows two similar thumbnails. Fly distinguishes the copy. Opened the first and verified both names by export. | Two taps from offline Home to the family, 5.2 / 4.2 s from launch. |
-| Pull a trout tip in Play | X opens Guide and Edit. Followed Edit creation → Shape → Shape by touch and turned the phone. The preview survived. | One key and three taps to reach the tool. Menu at 3.2 / 2.8 s, tool at 3.6 / 3.0 s. |
-| Show the dragon motor to a visitor | Joined and left the workshop, returned to the original. The visitor can see the wheel but loses most of the dragon at left. | Chromium replay 18.7 s including waits. |
-| Bring the bird, car and visitor through the day | Drove, flew, landed, boarded the cabin and finished solo. First guest attempt timed out waiting for Together won while holding W. | 25 s assertion limit. Keep this failure in the comparison. |
+| Intent in order                                 | Observed response and recovery                                                                                                    | Input and time at 390 / 320                                                                    |
+| ----------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
+| Draw a boot and give it a home                  | Round roof still selected on offline reload. Opened the house to check the paint.                                                 | Enter world → My companion → Decorate house, three taps after reload. 6.1 / 6.6 s from launch. |
+| Keep a flying trout called Cloud                | Worlds → My library shows two similar thumbnails. Fly distinguishes the copy. Opened the first and verified both names by export. | Two taps from offline Home to the family, 5.2 / 4.2 s from launch.                             |
+| Pull a trout tip in Play                        | X opens Guide and Edit. Followed Edit creation → Shape → Shape by touch and turned the phone. The preview survived.               | One key and three taps to reach the tool. Menu at 3.2 / 2.8 s, tool at 3.6 / 3.0 s.            |
+| Show the dragon motor to a visitor              | Joined and left the workshop, returned to the original. The visitor can see the wheel but loses most of the dragon at left.       | Chromium replay 18.7 s including waits.                                                        |
+| Bring the bird, car and visitor through the day | Drove, flew, landed, boarded the cabin and finished solo. First guest attempt timed out waiting for Together won while holding W. | 25 s assertion limit. Keep this failure in the comparison.                                     |
 
 Reviewer judgment. The family labels and persistent house feel reassuring.
 The trout menu requires knowing that Edit leads out of Play to a second
@@ -50,15 +50,15 @@ Start in **Choose world → Little Fjord Village**. The project is editable.
 To see the world answer a drawing, open Quick build → Village, try a
 crossing, and step back. Try the same walk with residents hidden.
 
-| Question | Change and observed result | Evidence |
-| --- | --- | --- |
-| Can I reach the ear I want to pull? | Tap the drawing or press X, choose Shape, drag and keep. The former Edit route still works. A failed placement beside the workshop led to a clear first preview. | [Hands](hands.md), [crooked ear](ear.jpg) |
-| Can I see why the crossing works? | Pip waits for a supported path, delivers and leaves the maker to decide about stalls. The boat passes under a raised golden fish. | [Market](village.md), [22-second recording](fish-bridge.webm) |
-| Can I see what my invention does? | The second player could see the mill wheel but lost most of the motor. A second camera adjustment kept both wings in view. | [View](workshop-view.md), [shore](shore.md), [windows](windows.md), [weight](weight.md), [motion and Blender](motion.md) |
-| Can a companion start something I can ignore? | A familiar toy prompts an invitation. Wave or Celebrate can start a lesson. Skipping leaves the trick book alone. | [Friends](friends.md) |
-| Can I share a result and keep my world? | A visitor carried Song to the market. Both screens reported success. After leaving, the original had no game attached. | [Adventures](adventures.md), [decision FJ168](../../../../docs/decisions/fjordfall/fj168.md#fj168) |
+| Question                                      | Change and observed result                                                                                                                                       | Evidence                                                                                                                                                                                             |
+| --------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Can I reach the ear I want to pull?           | Tap the drawing or press X, choose Shape, drag and keep. The former Edit route still works. A failed placement beside the workshop led to a clear first preview. | [Hands](hands.md), [crooked ear](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/playground/ear.jpg)                     |
+| Can I see why the crossing works?             | Pip waits for a supported path, delivers and leaves the maker to decide about stalls. The boat passes under a raised golden fish.                                | [Market](village.md), [22-second recording](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/playground/fish-bridge.webm) |
+| Can I see what my invention does?             | The second player could see the mill wheel but lost most of the motor. A second camera adjustment kept both wings in view.                                       | [View](workshop-view.md), [shore](shore.md), [windows](windows.md), [weight](weight.md), [motion and Blender](motion.md)                                                                             |
+| Can a companion start something I can ignore? | A familiar toy prompts an invitation. Wave or Celebrate can start a lesson. Skipping leaves the trick book alone.                                                | [Friends](friends.md)                                                                                                                                                                                |
+| Can I share a result and keep my world?       | A visitor carried Song to the market. Both screens reported success. After leaving, the original had no game attached.                                           | [Adventures](adventures.md), [decision FJ168](../../../../docs/decisions/fjordfall/fj168.md#fj168)                                                                                                   |
 
-![Before and after the visitor camera correction, sidestep, guest win and home](return.jpg)
+[Before and after the visitor camera correction, sidestep, guest win and home](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/playground/return.jpg)
 
 The two repeat passes each covered 120 drawing and angle cases, 98
 destination attempts and the five invention and harbour comparisons.

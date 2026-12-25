@@ -21,12 +21,12 @@ The [drawing audit](../../apps/fjordfall/audit/creations.md) and the
 why the second angle matters. These are scripted browser observations. Player
 preference and physical phone performance remain open questions.
 
-| Current result | What to preserve | What the next turn should reveal |
-| --- | --- | --- |
-| [Fox in profile](../../apps/fjordfall/audit/navigation/polish/01-fox-after-side.jpg) | Crooked ears, cheek colours and eye spacing | A forehead, projecting muzzle and continuous back without a duplicate face |
-| [Whale](../../apps/fjordfall/audit/navigation/polish/06-whale-after.jpg) | Narrow tail, flipper and detached spray | A full belly without concentric steps |
-| [Heart mug](../../apps/fjordfall/audit/navigation/polish/07-mug-after.jpg) | Raised heart and clear handle | A round wall and open rim when the maker chooses a vessel |
-| [Robot](../../apps/fjordfall/audit/navigation/polish/12-bot-after.jpg) | Flat panels, bright visor and heart hands | Depth at the joints and crisp edges under a highlight |
+| Current result                                                                                                                                                                        | What to preserve                            | What the next turn should reveal                                           |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------- | -------------------------------------------------------------------------- |
+| [Fox in profile](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/navigation/polish/01-fox-after-side.jpg) | Crooked ears, cheek colours and eye spacing | A forehead, projecting muzzle and continuous back without a duplicate face |
+| [Whale](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/navigation/polish/06-whale-after.jpg)             | Narrow tail, flipper and detached spray     | A full belly without concentric steps                                      |
+| [Heart mug](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/navigation/polish/07-mug-after.jpg)           | Raised heart and clear handle               | A round wall and open rim when the maker chooses a vessel                  |
+| [Robot](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/navigation/polish/12-bot-after.jpg)               | Flat panels, bright visor and heart hands   | Depth at the joints and crisp edges under a highlight                      |
 
 [Worth Showing](fjordfall-worth-showing.md) and the [workshop](../../apps/fjordfall/README.md)
 already provide reversible shaping, regional thickness, paint, six views,
@@ -49,14 +49,14 @@ helps, but the silhouette still shows the steps. Build on those editable tools.
 Draw twelve originals through the visible paper tools. Keep the stroke recipes,
 including uneven lines, and give each drawing a feature that must survive.
 
-| Drawing | Check | Drawing | Check |
-| --- | --- | --- | --- |
-| Five-stroke cat | Whiskers stay separate | Whale | Belly rounds beneath thin spray |
-| Butterfly | Wings stay thin beside a full body | Dragon | Bent tail keeps its tip |
-| Teddy bear | Ears meet the head cleanly | Sports car | Wheels stay clear of the body |
-| Robot | Visor and corners stay sharp | Mug | Light passes through the handle |
-| Castle | Archway stays open | Flower | Stem reaches every petal |
-| Imaginary creature | Unequal eyes stay unequal | Scribble | A gap survives beside a loop |
+| Drawing            | Check                              | Drawing    | Check                           |
+| ------------------ | ---------------------------------- | ---------- | ------------------------------- |
+| Five-stroke cat    | Whiskers stay separate             | Whale      | Belly rounds beneath thin spray |
+| Butterfly          | Wings stay thin beside a full body | Dragon     | Bent tail keeps its tip         |
+| Teddy bear         | Ears meet the head cleanly         | Sports car | Wheels stay clear of the body   |
+| Robot              | Visor and corners stay sharp       | Mug        | Light passes through the handle |
+| Castle             | Archway stays open                 | Flower     | Stem reaches every petal        |
+| Imaginary creature | Unequal eyes stay unequal          | Scribble   | A gap survives beside a loop    |
 
 Retain the audited fox as an additional front and back check. Capture paper,
 first Make 3D and accepted Polish where available. Record an unavailable option
@@ -93,12 +93,12 @@ extending it. Set device budgets from the measurements.
 
 ## Phase 1 · Sculpted forms
 
-| Slice | Player outcome and acceptance |
-| --- | --- |
-| 1A · Curves and edges | Turn a whale and a robot under the same light. Refine curved areas, preserve deliberate planes and keep thin disconnected marks visible. |
-| 1B · Front and back | Choose the painted front, then pull the fox's nose forward. The skull rounds behind it. The eyes stay on the chosen side. A striped fish can still have two painted sides. |
-| 1C · Joins and openings | Blend an ear into a head while preserving the mug handle, castle arch and gaps around moving joints. A separate piece stays separate until joined. |
-| 1D · Back into play | Paint, pick, undo, place, reopen and export the same model. Hits follow the visible surface and map to the intended editable face. A rolling vehicle still fits the same gate. |
+| Slice                   | Player outcome and acceptance                                                                                                                                                  |
+| ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| 1A · Curves and edges   | Turn a whale and a robot under the same light. Refine curved areas, preserve deliberate planes and keep thin disconnected marks visible.                                       |
+| 1B · Front and back     | Choose the painted front, then pull the fox's nose forward. The skull rounds behind it. The eyes stay on the chosen side. A striped fish can still have two painted sides.     |
+| 1C · Joins and openings | Blend an ear into a head while preserving the mug handle, castle arch and gaps around moving joints. A separate piece stays separate until joined.                             |
+| 1D · Back into play     | Paint, pick, undo, place, reopen and export the same model. Hits follow the visible surface and map to the intended editable face. A rolling vehicle still fits the same gate. |
 
 Advance when the new shape survives the full turn and the round trip through
 play. If visible geometry and placement disagree, keep the existing body for
@@ -106,11 +106,11 @@ that case and resolve the mismatch before offering it by default.
 
 ## Phase 2 · Beautiful by default
 
-| Slice | Player outcome and acceptance |
-| --- | --- |
-| 2A · The first turn | Make 3D frames the whole drawing in neutral clay with its original colours. A gentle optional turn reveals depth. Reduced motion gets a still three-quarter view and manual orbit. Wake up agrees with the accepted shape. |
-| 2B · Choose by looking | Offer Sculpt, Plush and Blocky as live pictures of this drawing when they differ. Start angular drawings on a crisp version. Compare from the same angle, keep openings editable and accept in one undoable action. |
-| 2C · Make it mine | Reveal the existing Shape, Paint, Parts and Actions tools on demand. Keep the model large, the exit obvious and the two routes to placement and motion visible on short phones. |
+| Slice                  | Player outcome and acceptance                                                                                                                                                                                              |
+| ---------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 2A · The first turn    | Make 3D frames the whole drawing in neutral clay with its original colours. A gentle optional turn reveals depth. Reduced motion gets a still three-quarter view and manual orbit. Wake up agrees with the accepted shape. |
+| 2B · Choose by looking | Offer Sculpt, Plush and Blocky as live pictures of this drawing when they differ. Start angular drawings on a crisp version. Compare from the same angle, keep openings editable and accept in one undoable action.        |
+| 2C · Make it mine      | Reveal the existing Shape, Paint, Parts and Actions tools on demand. Keep the model large, the exit obvious and the two routes to placement and motion visible on short phones.                                            |
 
 A player happy with the first shape can go straight to play. Compare taps, time
 to the first usable model, visible canvas area and wrong turns with phase 0.
@@ -118,68 +118,68 @@ Do not add a second confirmation to the existing happy path.
 
 ## Phase 3 · The toy studio
 
-| Slice | Player outcome and acceptance |
-| --- | --- |
-| 3A · A place to look | A quiet background, soft contact shadow, gentle rim and local shading reveal depth. The grid remains available for precision. Dark paint and white markings stay legible. |
-| 3B · Touch and compare | Begin with Clay, Plush and Toy plastic. Reuse the finish picker. Switching a finish keeps paint, proportions and movement identical. Show the actual model in daylight before committing. |
-| 3C · Special surfaces | Extend the existing finishes toward Porcelain, Wood, Metal, Jelly, Crystal and Fantasy. Compare grain, reflections, translucency and glow on the mug and robot. Hide redundant choices and avoid flicker or unreadable eyes at low quality. |
+| Slice                  | Player outcome and acceptance                                                                                                                                                                                                               |
+| ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 3A · A place to look   | A quiet background, soft contact shadow, gentle rim and local shading reveal depth. The grid remains available for precision. Dark paint and white markings stay legible.                                                                   |
+| 3B · Touch and compare | Begin with Clay, Plush and Toy plastic. Reuse the finish picker. Switching a finish keeps paint, proportions and movement identical. Show the actual model in daylight before committing.                                                   |
+| 3C · Special surfaces  | Extend the existing finishes toward Porcelain, Wood, Metal, Jelly, Crystal and Fantasy. Compare grain, reflections, translucency and glow on the mug and robot. Hide redundant choices and avoid flicker or unreadable eyes at low quality. |
 
 Use Blender reference renders to judge highlights and contact. Require a matched
 workshop, world and postcard comparison before calling a finish complete.
 
 ## Phase 4 · Magic fingers
 
-| Slice | Player outcome and acceptance |
-| --- | --- |
-| 4A · Shape by touch | Puff a cheek, Push a dent and Pull a nose directly on the model. Show the affected patch clear of the finger. A drag on empty space still turns the model. |
-| 4B · Refine a stroke | Smooth a seam or Pinch an ear tip. Adjustable brush size and visible limits protect thin parts and openings. One stroke takes one Undo. |
-| 4C · Pose a part | Stretch a leg, Bend a tail or Mirror a selected wing. Show the symmetry plane first and leave the other side alone by default. Cancelling a gesture, rotating the phone or switching tools leaves no half edit. |
+| Slice                | Player outcome and acceptance                                                                                                                                                                                   |
+| -------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 4A · Shape by touch  | Puff a cheek, Push a dent and Pull a nose directly on the model. Show the affected patch clear of the finger. A drag on empty space still turns the model.                                                      |
+| 4B · Refine a stroke | Smooth a seam or Pinch an ear tip. Adjustable brush size and visible limits protect thin parts and openings. One stroke takes one Undo.                                                                         |
+| 4C · Pose a part     | Stretch a leg, Bend a tail or Mirror a selected wing. Show the symmetry plane first and leave the other side alone by default. Cancelling a gesture, rotating the phone or switching tools leaves no half edit. |
 
 Keep tap and keyboard alternatives for precise edits. Verify that a maker can
 change one eye without changing its neighbour or accidentally orbiting.
 
 ## Phase 5 · Intelligent shapes
 
-| Slice | Player outcome and acceptance |
-| --- | --- |
-| 5A · Suggestions with an exit | Use outline, thickness, symmetry, openings and colour regions to suggest one family. On uncertain marks start with Freeform. The player can always choose another family or keep the original. |
-| 5B · Living bodies | Soft toy, Creature, Bird and Fish vary torso depth, taper and the relationship between body and limbs. Let the maker point out a wing or tail when the guess is wrong. |
-| 5C · Made things | Vehicle, Robot and Building preserve flat panels and clearances. Vessel asks the maker to mark a rim before opening a cavity. Check the mug from above and through its handle. |
-| 5D · Growing and strange things | Plant follows stems and branches. Freeform keeps unusual disconnected shapes. A fish can become a vehicle without losing its markings or acquiring movement without consent. |
+| Slice                           | Player outcome and acceptance                                                                                                                                                                  |
+| ------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 5A · Suggestions with an exit   | Use outline, thickness, symmetry, openings and colour regions to suggest one family. On uncertain marks start with Freeform. The player can always choose another family or keep the original. |
+| 5B · Living bodies              | Soft toy, Creature, Bird and Fish vary torso depth, taper and the relationship between body and limbs. Let the maker point out a wing or tail when the guess is wrong.                         |
+| 5C · Made things                | Vehicle, Robot and Building preserve flat panels and clearances. Vessel asks the maker to mark a rim before opening a cavity. Check the mug from above and through its handle.                 |
+| 5D · Growing and strange things | Plant follows stems and branches. Freeform keeps unusual disconnected shapes. A fish can become a vehicle without losing its markings or acquiring movement without consent.                   |
 
 Try the same drawing with two conflicting interpretations. Both must remain
 editable. Choosing a family never replaces the drawing with stock artwork.
 
 ## Phase 6 · Living details
 
-| Slice | Player outcome and acceptance |
-| --- | --- |
-| 6A · This is an eye | Tap a dot or curve to preview a raised eye, highlight, blink or smile using existing face controls. Keep spacing, colour and asymmetry. Remove it to reveal the original ink. |
-| 6B · This is a moving part | Turn a triangle into an ear or beak, a patch into a fin, a circle into a wheel or a line into a jointed tail. Preview pivot and range. Reject detached or conflicting attachments visibly. |
-| 6C · Take it along | Try an expression or moving part in play. Keep companion personality, tricks, home, existing controls and invention connections through a return visit. Still creations remain still by choice. |
+| Slice                      | Player outcome and acceptance                                                                                                                                                                   |
+| -------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 6A · This is an eye        | Tap a dot or curve to preview a raised eye, highlight, blink or smile using existing face controls. Keep spacing, colour and asymmetry. Remove it to reveal the original ink.                   |
+| 6B · This is a moving part | Turn a triangle into an ear or beak, a patch into a fin, a circle into a wheel or a line into a jointed tail. Preview pivot and range. Reject detached or conflicting attachments visibly.      |
+| 6C · Take it along         | Try an expression or moving part in play. Keep companion personality, tricks, home, existing controls and invention connections through a return visit. Still creations remain still by choice. |
 
 Use a walking teapot as the combined test. Its handle can wag, its eyes can
 blink and its feet can move without changing its ability to stand on a shelf.
 
 ## Phase 7 · Drawing in dimensions
 
-| Slice | Player outcome and acceptance |
-| --- | --- |
+| Slice                    | Player outcome and acceptance                                                                                                                                                                      |
+| ------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | 7A · A second silhouette | Offer Draw the side beside the current six-view tools. Align front and side against shared guides, preview their common volume and let the maker resolve mismatches without erasing either sketch. |
-| 7B · A view from above | Add an optional top outline for a car or boat. Show which parts become narrower. Removing that view restores the two-view model. |
-| 7C · Spin a profile | Turn half a vase around a visible axis. Choose wall thickness and an open rim. Inspect the base and interior before accepting. |
-| 7D · Follow a path | Carry a cross-section along a drawn curve to form a dragon or curled tail. Preview taper and tight bends. A self-intersection offers a correction and leaves the original safe. |
+| 7B · A view from above   | Add an optional top outline for a car or boat. Show which parts become narrower. Removing that view restores the two-view model.                                                                   |
+| 7C · Spin a profile      | Turn half a vase around a visible axis. Choose wall thickness and an open rim. Inspect the base and interior before accepting.                                                                     |
+| 7D · Follow a path       | Carry a cross-section along a drawn curve to form a dragon or curled tail. Preview taper and tight bends. A self-intersection offers a correction and leaves the original safe.                    |
 
 A single view must still be enough to finish a creation. Preserve the maker's
 guides for later editing only after a save and import design has been verified.
 
 ## Phase 8 · My masterpiece
 
-| Slice | Player outcome and acceptance |
-| --- | --- |
-| 8A · Turntable | Frame the finished model with a chosen background, light and angle. Pause or scrub the turn. The camera never changes its travel direction or saved pose. |
-| 8B · My collection | Give a saved creation a local portrait. Reopen the editable version from My library, revise it and compare it with its earlier self. |
-| 8C · Show someone | Save a still to Postcards or deliberately choose an editable gift. Preview exactly what leaves the device. Back and Cancel export nothing. Verify the recipient can reopen the selected copy offline. |
+| Slice              | Player outcome and acceptance                                                                                                                                                                         |
+| ------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 8A · Turntable     | Frame the finished model with a chosen background, light and angle. Pause or scrub the turn. The camera never changes its travel direction or saved pose.                                             |
+| 8B · My collection | Give a saved creation a local portrait. Reopen the editable version from My library, revise it and compare it with its earlier self.                                                                  |
+| 8C · Show someone  | Save a still to Postcards or deliberately choose an editable gift. Preview exactly what leaves the device. Back and Cancel export nothing. Verify the recipient can reopen the selected copy offline. |
 
 End with a maker showing a favourite detail, returning to the drawing and
 changing it again. A public feed, ranking system and account are unnecessary.

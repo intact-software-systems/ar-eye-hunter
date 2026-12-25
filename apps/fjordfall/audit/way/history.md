@@ -11,24 +11,24 @@ Start at `/#studio` in a fresh world. Choose Try the trout → Make 3D → Bring
 1. **Resume.** Reload at the preview. Browser Back showed Creation 1 in Create 3D with Shape, Paint, Parts, Moves and Bring into my world. The second Back showed the placement preview with Water, Air, Cancel and Keep here again. The third and fourth repeated those screens. Escape after reload and Back one stage after Home → Continue each repeated the same four steps. Cancel → Draw worked. The [stage history](../../src/controls/actions/use-creation-back.ts) began in Build after remount. The fallback to Create counted as a fresh visit from Build, making the preview the previous stage again.
 2. **Save.** Instead tap Keep here. Wait for “Creation 1 lives here · Saved”. Tap Back one stage three times and use browser Back twice. Build stayed open with Move again, Undo placement and Edit tools. Each attempt showed “Draw a shape before making it 3D.” Back tried to revisit Create after placing had consumed the draft. The [mode handler](../../src/world/studio/creation-mode.ts) refused to create from empty paper. Back should skip that unavailable stage while keeping the saved trout.
 
-| Browser Back after reload | First | Second |
-| --- | --- | --- |
-| Phone | [3D editor](history/390-1.jpg) | [Preview again](history/390-2.jpg) |
-| Tablet | [3D editor](history/820-1.jpg) | [Preview again](history/820-2.jpg) |
+| Browser Back after reload | First                                                                                                                                                          | Second                                                                                                                                                             |
+| ------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Phone                     | [3D editor](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/way/history/390-1.jpg) | [Preview again](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/way/history/390-2.jpg) |
+| Tablet                    | [3D editor](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/way/history/820-1.jpg) | [Preview again](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/way/history/820-2.jpg) |
 
 ## Entry checks
 
 WebKit touch emulation at 390×844 and 820×1180, local preview bundle `index-B77paCRA.js`. Each trial used a disposable browser context with a previous Home document at `/?prior` and a distinct `?trial=` query on the next document. The table shows only the fragment unless the document changed. Both layouts agreed. Focus returned to the document body unless a control is named. Each browser Back was followed by a 220 ms settling interval. These scripted observations cannot establish physical gesture behavior.
 
-| Starting state | First browser Back | Second browser Back |
-| --- | --- | --- |
-| Clean `#studio`, blank Draw | Home, no fragment, Start drawing | Previous document `/?prior`, Home |
-| Reload pending at `#studio`, or Home → Continue | Creation 1 in Create 3D, `#studio` | Place Creation 1, `#studio` |
-| Change pending URL to `#studio/other` in the same document, then reload | Home, Continue offers placement, `#studio/other` | Home still offers placement, `#studio` |
-| Hold the [world write](../../../../tests/playwright/fjordfall/studio-controls.ts) during Keep here | Saving copy, Creation 1, `#studio` | Same saving state, `#studio` |
-| Try the trout → Home → Choose world → Worlds → Archipelago → Edit world → header Draw | Home, Continue offers Archipelago · Draw, no fragment | Same Home, URL now `#studio`. Reload opened Draw |
-| From Home, Choose world → Worlds → Design your world → My templates, focus on Close | Design, focus on My templates | Worlds, focus on Design your world. Both stayed at the Home URL |
-| Uninterrupted placement → More tools → Advanced, focus Height (m), then two consecutive Escape presses | Create 3D, Creation 1, `#studio` | Draw with Pencil, Brush, Fill and Eraser, `#studio` |
+| Starting state                                                                                         | First browser Back                                    | Second browser Back                                             |
+| ------------------------------------------------------------------------------------------------------ | ----------------------------------------------------- | --------------------------------------------------------------- |
+| Clean `#studio`, blank Draw                                                                            | Home, no fragment, Start drawing                      | Previous document `/?prior`, Home                               |
+| Reload pending at `#studio`, or Home → Continue                                                        | Creation 1 in Create 3D, `#studio`                    | Place Creation 1, `#studio`                                     |
+| Change pending URL to `#studio/other` in the same document, then reload                                | Home, Continue offers placement, `#studio/other`      | Home still offers placement, `#studio`                          |
+| Hold the [world write](../../../../tests/playwright/fjordfall/studio-controls.ts) during Keep here     | Saving copy, Creation 1, `#studio`                    | Same saving state, `#studio`                                    |
+| Try the trout → Home → Choose world → Worlds → Archipelago → Edit world → header Draw                  | Home, Continue offers Archipelago · Draw, no fragment | Same Home, URL now `#studio`. Reload opened Draw                |
+| From Home, Choose world → Worlds → Design your world → My templates, focus on Close                    | Design, focus on My templates                         | Worlds, focus on Design your world. Both stayed at the Home URL |
+| Uninterrupted placement → More tools → Advanced, focus Height (m), then two consecutive Escape presses | Create 3D, Creation 1, `#studio`                      | Draw with Pencil, Brush, Fill and Eraser, `#studio`             |
 
 The held write completed once released. Export showed one object. Repeating without export still left Build visible after three browser Backs, one visible Back and two more browser Backs. This isolates the failed exit from the save delay and export dialog.
 
@@ -90,4 +90,4 @@ Six focused checks passed after the change. Twelve independent dismissal checks 
 
 Browser Back also left the player in Try it or Try a copy. The first correction restored the card but lost focus on the next return from My library. The [regression](../../../../tests/playwright/fjordfall/home-panel-back.spec.ts) now follows both callers all the way to the preceding document. A trial ends without keeping changes. When the library is shown again, the launcher regains focus before the dialog opens so that closing the dialog has a return target.
 
-An independent run saved a Blue trout, tried a copy and restarted it. Both visible Back and browser Back returned to the same card on [phone](history/trial-phone.png) and [tablet](history/trial-tablet.png). The next Back restored My library on Home. One more reached the previous document. Reopening the draft and comparing exports confirmed the private world was identical in all four runs.
+An independent run saved a Blue trout, tried a copy and restarted it. Both visible Back and browser Back returned to the same card on [phone](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/way/history/trial-phone.png) and [tablet](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/way/history/trial-tablet.png). The next Back restored My library on Home. One more reached the previous document. Reopening the draft and comparing exports confirmed the private world was identical in all four runs.

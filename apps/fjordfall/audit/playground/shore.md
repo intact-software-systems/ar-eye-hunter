@@ -1,6 +1,6 @@
 # 3B and 3C · Reading the gap
 
-![Workshop, span and far side](shore.jpg)
+[Workshop, span and far side](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/playground/shore.jpg)
 
 Same route and pairs as [3A](workshop-view.md), followed by a short walk
 toward the bridge. The original ground ended at a straight edge. Now stones,

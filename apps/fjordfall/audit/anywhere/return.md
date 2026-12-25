@@ -28,7 +28,7 @@ The changed-file style check flagged the nested destination loop in the swimming
 
 ## Bird or camera?
 
-Portrait and tablet both kept a stationary bird and used Resume to fly away without it. Desktop gave it Fly during placement. Landscape discovered Powers after visiting the stationary bird. Preserve the choice to make a sculpture. Reveal Stay on [the placement button](repairs/placement-bird-320.jpg), retain Powers on [arrival](repairs/arrival-bird-320.jpg) and distinguish Play with it from Resume exploring. The screenshots use a minimal filled test drawing.
+Portrait and tablet both kept a stationary bird and used Resume to fly away without it. Desktop gave it Fly during placement. Landscape discovered Powers after visiting the stationary bird. Preserve the choice to make a sculpture. Reveal Stay on [the placement button](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/anywhere/repairs/placement-bird-320.jpg), retain Powers on [arrival](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/anywhere/repairs/arrival-bird-320.jpg) and distinguish Play with it from Resume exploring. The screenshots use a minimal filled test drawing.
 
 The first test failed because Stay was invisible. The repaired route works directly from arrival through keyboard activation and Fly. All 30 focused checks passed, including compact viewport and touch size assertions. The production build then measured 1,990,628 compressed response bytes with ten passing first visit and offline checks. A fresh attempt still needs to establish whether the distinction is discoverable.
 

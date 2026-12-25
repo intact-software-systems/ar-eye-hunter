@@ -8,7 +8,7 @@ back. Use Drawing fit to keep the full outline or reduce its size. Wear a
 matching pair of boots. Keep the whole design together, or cancel. Undo
 outfit restores the previous explorer while the fitting room stays open.
 
-![A boot worn as a small tail and a crest](tail.png)
+[A boot worn as a small tail and a crest](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/story/tail.png)
 
 The original save check rejected the new fitted outfit. The phone test
 also stopped at the missing Jacket choice. After adding the mounts,
@@ -24,7 +24,7 @@ feature** previews its paint on a tail, fins or wings. Keep the feature
 for your regular look. Switching to the full drawing and back preserves
 that choice. Remove it at Home. The companion and its lessons stay intact.
 
-![My explorer flying on a pair of drawn boots](wings.png)
+[My explorer flying on a pair of drawn boots](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/story/wings.png)
 
 **Fly with wings** starts a solo flight from Play menu when wearing wings.
 Steer and rise using the existing flight controls. **Land at start**
@@ -47,7 +47,7 @@ The device stores up to eight named copies, independently of current wear.
 **Keep explorer** applies the current preview. Rooms show the standard
 avatar to others and keep your private wardrobe on this device.
 
-![Choosing a personal greeting and a saved outfit](wardrobe.png)
+[Choosing a personal greeting and a saved outfit](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/story/wardrobe.png)
 
 The first browser test stopped at the missing Wardrobe button. In the
 combined run a 568 × 320 menu overflowed by 38 px. Compact rows and 44 px

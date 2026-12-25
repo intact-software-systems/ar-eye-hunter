@@ -1,6 +1,6 @@
 # 3A · The view from the workshop
 
-![Village, moving basket and mill](framing.jpg)
+[Village, moving basket and mill](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/playground/framing.jpg)
 
 Read each pair before and after. Left is 390 × 844 High, right is
 320 × 568 Low with reduced motion. Same Chromium touch setup as the
@@ -23,7 +23,7 @@ separate visitor replay is the test for a player's own wide drawing.
 
 ## A visitor arriving beside the host
 
-The [two-browser replay](return.jpg) exposed a miss. The motor was mostly
+The [two-browser replay](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/playground/return.jpg) exposed a miss. The motor was mostly
 outside the left edge for a visitor starting 0.68 m to the right of the
 host. A second-player test with a 64-cell wing reproduced it. The camera
 now accounts for that lateral start and the projected width of the rotor,

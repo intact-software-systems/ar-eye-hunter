@@ -37,11 +37,11 @@ browser. Keep the route understandable on a phone.
 
 ## Play the result
 
-[Try the boot on a phone](../../apps/fjordfall/README.md#fly-or-drive-a-drawing).
-The [workshop](../../apps/fjordfall/first-play/phone-travel-drive.png)
-and [flight](../../apps/fjordfall/first-play/phone-travel-flight.png)
+[Try the boot on a phone](../../apps/fjordfall/player-guide.md#fly-or-drive-a-drawing).
+The [workshop](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/first-play/phone-travel-drive.png)
+and [flight](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/first-play/phone-travel-flight.png)
 show the same red eye and dark sole. Compare the
-[toe-first version](../../apps/fjordfall/first-play/phone-travel-side.png)
+[toe-first version](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/first-play/phone-travel-side.png)
 after setting a different front.
 
 [FJ37](../../docs/decisions/fjordfall/fj37.md) records the fit and transfer

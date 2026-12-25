@@ -23,10 +23,10 @@ year, everyone will still be happy to see me.
 
 The [Magic Workshop](../../apps/fjordfall/magic-workshop.md) gives a drawing
 volume, colour, moving parts and a choice of finish. A player can already
-[travel with a companion](../../apps/fjordfall/README.md#take-a-companion-between-worlds),
+[travel with a companion](../../apps/fjordfall/player-guide.md#take-a-companion-between-worlds),
 teach tricks, decorate a home, invite a resident to sit or ride, and keep
 photos locally. The original single choice discarded learned behaviour and the house when switching.
-[My friends](../../apps/fjordfall/README.md#many-little-friends) now keeps each friend by home world and drawing.
+[My friends](../../apps/fjordfall/player-guide.md#many-little-friends) now keeps each friend by home world and drawing.
 
 Keep the existing distinction between a drawing, a friend with memories and
 a visitor. A visit leaves the host's saved world and export alone. A player
@@ -34,20 +34,20 @@ can still build an empty world or use a kettle as an ordinary kettle.
 
 ## Twelve phases
 
-| Phase | What the player can do | What would make it worth keeping |
-| --- | --- | --- |
-| 1 · Many little friends | Keep several drawings as friends with separate names, homes, tricks and preferences. | I can change who comes with me without losing anyone. |
-| 2 · Full of personality | See a shy dragon peek out and an excited boat stamp its boots. | I can tell how each feels even with sound off. |
-| 3 · Making friends | Introduce two creations and recognise their own shared greeting later. | I notice that these two have met before. |
-| 4 · A life of their own | Watch friends explore, play, rest and revisit favourite places. | I can follow a little story or pause it to build. |
-| 5 · Home sweet home | Give inhabitants places to sleep, doors to use and seats for guests. | Moving a chair changes where a friend sits. |
-| 6 · My living garden | Draw a seedling that blooms in its own colours and responds to weather. | I recognise my flower at every stage and it survives my absence. |
-| 7 · My little village | Give a neighbour a job, a workshop or a route between buildings. | My painted post boat takes parcels to a house I built. |
-| 8 · A world that responds | Choose which results of an adventure to keep back home. | A repaired crossing becomes a route for neighbours while the adventure stays replayable. |
-| 9 · Our memories | Make a private illustrated storybook from chosen moments and album pictures. | I can revisit a favourite event or remove it without losing my friend. |
-| 10 · My island | Arrange a personal harbour, gallery, homes and portals to saved worlds. | I can find an old invention and play with it again from here. |
-| 11 · Come and visit | Invite trusted people to see the island, introduce friends and build together by choice. | We both understand what guests can change and what stays private when they leave. |
-| 12 · A place I love | Return easily on a phone, even offline, and pick up an unfinished idea. | A first-time player comes back unaided and chooses what to create next. |
+| Phase                     | What the player can do                                                                   | What would make it worth keeping                                                         |
+| ------------------------- | ---------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------- |
+| 1 · Many little friends   | Keep several drawings as friends with separate names, homes, tricks and preferences.     | I can change who comes with me without losing anyone.                                    |
+| 2 · Full of personality   | See a shy dragon peek out and an excited boat stamp its boots.                           | I can tell how each feels even with sound off.                                           |
+| 3 · Making friends        | Introduce two creations and recognise their own shared greeting later.                   | I notice that these two have met before.                                                 |
+| 4 · A life of their own   | Watch friends explore, play, rest and revisit favourite places.                          | I can follow a little story or pause it to build.                                        |
+| 5 · Home sweet home       | Give inhabitants places to sleep, doors to use and seats for guests.                     | Moving a chair changes where a friend sits.                                              |
+| 6 · My living garden      | Draw a seedling that blooms in its own colours and responds to weather.                  | I recognise my flower at every stage and it survives my absence.                         |
+| 7 · My little village     | Give a neighbour a job, a workshop or a route between buildings.                         | My painted post boat takes parcels to a house I built.                                   |
+| 8 · A world that responds | Choose which results of an adventure to keep back home.                                  | A repaired crossing becomes a route for neighbours while the adventure stays replayable. |
+| 9 · Our memories          | Make a private illustrated storybook from chosen moments and album pictures.             | I can revisit a favourite event or remove it without losing my friend.                   |
+| 10 · My island            | Arrange a personal harbour, gallery, homes and portals to saved worlds.                  | I can find an old invention and play with it again from here.                            |
+| 11 · Come and visit       | Invite trusted people to see the island, introduce friends and build together by choice. | We both understand what guests can change and what stays private when they leave.        |
+| 12 · A place I love       | Return easily on a phone, even offline, and pick up an unfinished idea.                  | A first-time player comes back unaided and chooses what to create next.                  |
 
 ## The first two experiments
 

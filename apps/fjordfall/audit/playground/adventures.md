@@ -44,7 +44,7 @@ market stalls offline and inviting Pip to the café. All five passed.
 
 ## Shared concert · follow the player across the deck
 
-![Little Fjord Village, editor, visitor's approach and shared win](concert.jpg)
+[Little Fjord Village, editor, visitor's approach and shared win](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/playground/concert.jpg)
 
 The first host attempt exceeded the 12.5 s control wait. With more time
 to join, a visitor picked up Song and stopped before the market.

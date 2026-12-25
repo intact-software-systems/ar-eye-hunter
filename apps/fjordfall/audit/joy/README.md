@@ -4,9 +4,9 @@
 
 ## 10–11 · Can I find my way back?
 
-| Make 3D | Swim | Place in world after Escape |
-| --- | --- | --- |
-| ![Trout in Shape](phone320shape.jpg) | ![Swim options scrolled past Back](phone320swim.jpg) | ![Fish above dry ground](phone320place.jpg) |
+| Make 3D                                                                                                                                                             | Swim                                                                                                                                                                                | Place in world after Escape                                                                                                                                                |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [Trout in Shape](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/joy/phone320shape.jpg) | [Swim options scrolled past Back](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/joy/phone320swim.jpg) | [Fish above dry ground](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/joy/phone320place.jpg) |
 
 Six runs on the unchanged production bundle used WebKit and touch Chromium
 at 320 × 568, 390 × 844 and 1366 × 768. Each used reduced motion and a
@@ -47,9 +47,9 @@ history only handles navigation.
 
 ## Shape, rehearsal and return
 
-| Depth after reopening Shape | Steering a winged trout |
-| --- | --- |
-| ![Depth above the longer tool list](depth.jpg) | ![Manual flight on the practice course](climb.jpg) |
+| Depth after reopening Shape                                                                                                                                                   | Steering a winged trout                                                                                                                                                           |
+| ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [Depth above the longer tool list](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/joy/depth.jpg) | [Manual flight on the practice course](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/joy/climb.jpg) |
 
 At 320 and 390 the longer tool list pushed Depth out of reach. Putting
 the slider first restored both checks. The swimming preview and its
@@ -102,7 +102,7 @@ keep the previous 3D angle, pan and zoom for the session.
 
 ## Release candidate · 20 December 2026
 
-[Watch a trout return to the chosen water cell](fish.webm) ·
+[Watch a trout return to the chosen water cell](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/joy/fish.webm) ·
 [Why the spot is private](../../../../docs/decisions/fjordfall/fj170.md#fj170)
 
 On the recording, watch the position before Back to Shape and after
@@ -110,15 +110,15 @@ Place in water. Both reads show X = 14.5. The recorded WebKit run used
 the included trout and a 390 × 844 viewport. The movie lives with these
 notes and stays out of the download.
 
-| Phase | Change the maker can try | How to check it |
-| --- | --- | --- |
-| 0 · Challenge | Compare the two routes from paper with a hand-drawn fish and the trout. | The baseline above and the three linked reports cover journeys 01–15. Some use simplified drawings or seeded worlds. |
-| 1 · Navigation | Browser Back on paper returns Home. Escape from Swim returns to movement choices. Cancel from a resumed swim forgets that water preview. | Continue the same drawing. Reload offline immediately after the dialog closes. Check for Bring to life instead of a discarded spot. |
-| 2 · Workshop | Choose Make 3D, Animate or Place from paper. Back to Shape parks a swimming preview. | Change the tail, then resume. A changed lake or a larger drawing must pass the current fit check. |
-| 3 · Placement | Tap or drag, try a dive and confirm. Use Move again or Undo on arrival. | For a ready swimmer in suitable water, Place in water → tap → Let it swim! takes three actions. The distant lake still needs area selection. See the exported coordinates in [fish](fish.md). |
-| 4 · Shape | Choose Puff, adjust the brush, lift a cheek and inspect it in View. Try a paired wing or a new finish. | Check the opposite face and Undo. See [clay](clay.md) for the block, paint and attachment comparisons. |
-| 5 · Rehearsal | Take control of a practice flight. Try Float or Stay still directly in Animate. | Back restores keyboard focus to the chosen motion. Stay still anchors the copy while existing part animations play. Boat and Building placement still handle confirmation. |
-| 6 · Consistency | Hide tools, rotate the phone, return from an inspection angle, then open offline. | At 320 × 568 compact sculpting and general placement each leave about 74% for interaction. This measurement does not extend to every open drawer or orientation. See [building](build.md). |
+| Phase           | Change the maker can try                                                                                                                 | How to check it                                                                                                                                                                               |
+| --------------- | ---------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 0 · Challenge   | Compare the two routes from paper with a hand-drawn fish and the trout.                                                                  | The baseline above and the three linked reports cover journeys 01–15. Some use simplified drawings or seeded worlds.                                                                          |
+| 1 · Navigation  | Browser Back on paper returns Home. Escape from Swim returns to movement choices. Cancel from a resumed swim forgets that water preview. | Continue the same drawing. Reload offline immediately after the dialog closes. Check for Bring to life instead of a discarded spot.                                                           |
+| 2 · Workshop    | Choose Make 3D, Animate or Place from paper. Back to Shape parks a swimming preview.                                                     | Change the tail, then resume. A changed lake or a larger drawing must pass the current fit check.                                                                                             |
+| 3 · Placement   | Tap or drag, try a dive and confirm. Use Move again or Undo on arrival.                                                                  | For a ready swimmer in suitable water, Place in water → tap → Let it swim! takes three actions. The distant lake still needs area selection. See the exported coordinates in [fish](fish.md). |
+| 4 · Shape       | Choose Puff, adjust the brush, lift a cheek and inspect it in View. Try a paired wing or a new finish.                                   | Check the opposite face and Undo. See [clay](clay.md) for the block, paint and attachment comparisons.                                                                                        |
+| 5 · Rehearsal   | Take control of a practice flight. Try Float or Stay still directly in Animate.                                                          | Back restores keyboard focus to the chosen motion. Stay still anchors the copy while existing part animations play. Boat and Building placement still handle confirmation.                    |
+| 6 · Consistency | Hide tools, rotate the phone, return from an inspection angle, then open offline.                                                        | At 320 × 568 compact sculpting and general placement each leave about 74% for interaction. This measurement does not extend to every open drawer or orientation. See [building](build.md).    |
 
 ### What changed after review
 
@@ -149,9 +149,9 @@ callback intervals on the host, including automation overhead. They do
 not establish displayed frame rates or physical device responsiveness.
 
 | Engine at 390 × 844 | Puff samples / median / p95 | Water samples / median / p95 |
-| --- | --- | --- |
-| Chromium touch | 31 / 16.4 ms / 22.6 ms | 107 / 16.7 ms / 18.3 ms |
-| WebKit | 56 / 6 ms / 14 ms | 21 / 6 ms / 8 ms |
+| ------------------- | --------------------------- | ---------------------------- |
+| Chromium touch      | 31 / 16.4 ms / 22.6 ms      | 107 / 16.7 ms / 18.3 ms      |
+| WebKit              | 56 / 6 ms / 14 ms           | 21 / 6 ms / 8 ms             |
 
 ### Limits to preserve in the next playtest
 

@@ -10,18 +10,18 @@ Use the existing channel. Keep the bridge, piers, workshop island, shore decorat
 
 ## What the player sees
 
-| Check | Phone | Desktop |
-| --- | --- | --- |
-| First view of the drawing | [Phone](placement/ghost-phone-initial.jpg) | [Desktop](placement/ghost-desktop-initial.jpg) |
-| Swimming and direction | [Phone](placement/ghost-phone-swimming.jpg) | [Desktop](placement/ghost-desktop-swimming.jpg) |
-| Reduced motion | [Phone](placement/ghost-phone-reduced.jpg) | [Desktop](placement/ghost-desktop-reduced.jpg) |
+| Check                     | Phone                                                                                                                                                                            | Desktop                                                                                                                                                                              |
+| ------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| First view of the drawing | [Phone](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/anywhere/placement/ghost-phone-initial.jpg)  | [Desktop](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/anywhere/placement/ghost-desktop-initial.jpg)  |
+| Swimming and direction    | [Phone](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/anywhere/placement/ghost-phone-swimming.jpg) | [Desktop](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/anywhere/placement/ghost-desktop-swimming.jpg) |
+| Reduced motion            | [Phone](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/anywhere/placement/ghost-phone-reduced.jpg)  | [Desktop](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/anywhere/placement/ghost-desktop-reduced.jpg)  |
 
 The first placement camera showed a bank covering the entire drawing. A ray from the portrait chase camera to the boat hit ground first. The new checks use the real landscape. They also caught foam on top of playable water. Below are separate Play captures from the cove.
 
-| Quality | At home | Above | Below |
-| --- | --- | --- | --- |
-| Low | [Home](placement/cove-final-Low-home.jpg) | [Above](placement/cove-final-Low-above.jpg) | [Below](placement/cove-final-Low-below.jpg) |
-| Ultra | [Home](placement/cove-final-Ultra-home.jpg) | [Above](placement/cove-final-Ultra-above.jpg) | [Below](placement/cove-final-Ultra-below.jpg) |
+| Quality | At home                                                                                                                                                                          | Above                                                                                                                                                                              | Below                                                                                                                                                                              |
+| ------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Low     | [Home](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/anywhere/placement/cove-final-Low-home.jpg)   | [Above](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/anywhere/placement/cove-final-Low-above.jpg)   | [Below](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/anywhere/placement/cove-final-Low-below.jpg)   |
+| Ultra   | [Home](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/anywhere/placement/cove-final-Ultra-home.jpg) | [Above](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/anywhere/placement/cove-final-Ultra-above.jpg) | [Below](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/anywhere/placement/cove-final-Ultra-below.jpg) |
 
 ## What changes when
 
@@ -41,8 +41,8 @@ These are automated browser and simulation results. They do not measure real tou
 
 The initial action strip crowded the screen at 320 pixels and hid Advanced in short landscape. The corrected strip uses the side of the landscape screen and leaves 55.9% for the scene at 568 × 320. The 16 focused browser checks include the Guide, Resume, visible actions and keyboard focus after Undo.
 
-| CSS viewport | Adjust | Saved |
-| --- | --- | --- |
-| 320 × 568 | [More tools](placement/more320.jpg) | [Arrival](placement/arrive320.jpg) |
-| 390 × 780 | [More tools](placement/more390.jpg) | [Arrival](placement/arrive390.jpg) |
-| 568 × 320 | [More tools](placement/more568.jpg) | [Arrival](placement/arrive568.jpg) |
+| CSS viewport | Adjust                                                                                                                                                                   | Saved                                                                                                                                                                   |
+| ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 320 × 568    | [More tools](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/anywhere/placement/more320.jpg) | [Arrival](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/anywhere/placement/arrive320.jpg) |
+| 390 × 780    | [More tools](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/anywhere/placement/more390.jpg) | [Arrival](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/anywhere/placement/arrive390.jpg) |
+| 568 × 320    | [More tools](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/anywhere/placement/more568.jpg) | [Arrival](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/anywhere/placement/arrive568.jpg) |

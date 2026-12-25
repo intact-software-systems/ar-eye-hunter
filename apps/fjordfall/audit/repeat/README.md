@@ -20,9 +20,9 @@ left a resident at (13.5, 27.5) in Archipelago. These runs distinguish
 a saved drawing, a rehearsal and a resident. They do not identify which
 path the original player took.
 
-| Before confirmation | After confirmation | Practice | Steering a swimmer |
-| --- | --- | --- | --- |
-| ![Saved on a preview](placing.jpg) | ![Busy object editor](placed.jpg) | ![Flight practice](practice.jpg) | ![Fish controls](swimming.jpg) |
+| Before confirmation                                                                                                                                                  | After confirmation                                                                                                                                                  | Practice                                                                                                                                                           | Steering a swimmer                                                                                                                                               |
+| -------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [Saved on a preview](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/repeat/placing.jpg) | [Busy object editor](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/repeat/placed.jpg) | [Flight practice](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/repeat/practice.jpg) | [Fish controls](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/repeat/swimming.jpg) |
 
 ## What changed
 
@@ -30,13 +30,13 @@ path the original player took.
 - [Keeping a home](homes.md) records a chosen spot. Launch establishes the first home. After swimming or climbing, Keep here updates that resident. Return home resets the simulation. Ordinary movement leaves the saved position alone.
 - [Fresh paper](paper.md) keeps the same world. Use Draw another immediately after keeping a creation, Draw in solo Play or Draw new at Home. New world is a separate decision. Resume drawing retrieves private work on this device.
 
-| House before Keep here | Same house after confirmation |
-| --- | --- |
-| ![Preview and Finding a home in Fjordfall](before.png) | ![Saved with Undo placement and Draw another](after.png) |
-| **Swim to the cove** | **Climb above the swimmer** |
-| ![Away from home in the water](cove.png) | ![Bird in flight](bird.png) |
-| **Turn the house on the bank** | **Rotate the phone during flight** |
-| ![House awaiting confirmation](bank.png) | ![Landscape flight with Keep here and Return home](rotation.png) |
+| House before Keep here                                                                                                                                                                   | Same house after confirmation                                                                                                                                                                      |
+| ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [Preview and Finding a home in Fjordfall](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/repeat/before.png) | [Saved with Undo placement and Draw another](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/repeat/after.png)         |
+| **Swim to the cove**                                                                                                                                                                     | **Climb above the swimmer**                                                                                                                                                                        |
+| [Away from home in the water](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/repeat/cove.png)               | [Bird in flight](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/repeat/bird.png)                                      |
+| **Turn the house on the bank**                                                                                                                                                           | **Rotate the phone during flight**                                                                                                                                                                 |
+| [House awaiting confirmation](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/repeat/bank.png)               | [Landscape flight with Keep here and Return home](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/repeat/rotation.png) |
 
 ## Replay the invitation
 
@@ -57,15 +57,15 @@ object list and its saved home. They show the proposed spot before saving.
 
 ## Results on f16c21dd61
 
-| Check | Result |
-| --- | --- |
-| Desktop Chromium 1366 × 768 and touch Chromium and WebKit 390 × 844 | 9/9 across the journey, repeated confirmation and failed storage scenarios |
-| Touch Chromium and WebKit 320 × 568 → 568 × 320 → portrait, Low graphics and reduced motion | 2/2 complete journeys |
-| Double click and reposition | One house with the same ID and a changed rotation |
-| Block opening the library once, go offline, reload and retry | Preview retained X and Z. One resident after retry and reload |
-| Fjordfall unit suite | 2,661 passed in 341 files |
-| Test type check and production build | Passed. Vite still reports large chunks |
-| First visit including offline installation | 6/6 passed. 1,963,266 gzip response bytes, up 3,062 with 36,734 bytes left under the limit |
+| Check                                                                                       | Result                                                                                     |
+| ------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------ |
+| Desktop Chromium 1366 × 768 and touch Chromium and WebKit 390 × 844                         | 9/9 across the journey, repeated confirmation and failed storage scenarios                 |
+| Touch Chromium and WebKit 320 × 568 → 568 × 320 → portrait, Low graphics and reduced motion | 2/2 complete journeys                                                                      |
+| Double click and reposition                                                                 | One house with the same ID and a changed rotation                                          |
+| Block opening the library once, go offline, reload and retry                                | Preview retained X and Z. One resident after retry and reload                              |
+| Fjordfall unit suite                                                                        | 2,661 passed in 341 files                                                                  |
+| Test type check and production build                                                        | Passed. Vite still reports large chunks                                                    |
+| First visit including offline installation                                                  | 6/6 passed. 1,963,266 gzip response bytes, up 3,062 with 36,734 bytes left under the limit |
 
 ### Steering measurements
 
@@ -83,11 +83,11 @@ for v in base current; do
 done
 ```
 
-| Measured in milliseconds | Original runs | Updated runs |
-| --- | --- | --- |
-| Keydown to next animation callback | 2, 5, 3 | 1, 6, 4 |
-| 95th percentile interval | 11, 11, 10 | 11, 11, 10 |
-| Intervals over 33 ms | 0, 0, 0 | 0, 0, 0 |
+| Measured in milliseconds           | Original runs | Updated runs |
+| ---------------------------------- | ------------- | ------------ |
+| Keydown to next animation callback | 2, 5, 3       | 1, 6, 4      |
+| 95th percentile interval           | 11, 11, 10    | 11, 11, 10   |
+| Intervals over 33 ms               | 0, 0, 0       | 0, 0, 0      |
 
 No large change observed in this sample. Room tests ran concurrently.
 Callbacks cannot establish input-to-display latency or physical phone

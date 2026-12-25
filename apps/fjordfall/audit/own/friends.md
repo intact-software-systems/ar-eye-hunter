@@ -17,7 +17,7 @@ the original favourite. The reduced-motion poses change once between turns.
 This is scripted evidence. Whether a child can recognise the lesson unaided
 is open.
 
-![A visitor shows Ripple before the host answers](favourite.png)
+[A visitor shows Ripple before the host answers](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/own/favourite.png)
 
 ## Come and look · 1B
 

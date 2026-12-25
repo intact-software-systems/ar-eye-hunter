@@ -1,2 +1,8 @@
 dist/
 test-results/
+
+# Keep captures out of git. Attach them to the pull request or save them under tmp/.
+audit/**/*.png
+audit/**/*.jpg
+audit/**/*.webm
+first-play/

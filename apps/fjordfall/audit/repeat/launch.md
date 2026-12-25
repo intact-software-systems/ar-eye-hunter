@@ -9,7 +9,7 @@ Release fish lets the maker watch from shore.
 
 For a still drawing, Bring into my world goes directly to the current
 world. The adjacent world name opens other destinations. On a 320 × 568
-screen the [picker](destination.png) and the [rotated controls](destination-wide.png)
+screen the [picker](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/repeat/destination.png) and the [rotated controls](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/repeat/destination-wide.png)
 were visible together. Selecting Archipelago and visiting placed one
 creation there. These checks use a team drawing and emulated screens.
 

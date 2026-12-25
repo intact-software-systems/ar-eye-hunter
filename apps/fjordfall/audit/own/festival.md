@@ -6,7 +6,7 @@ From Home open **Choose world → Festival of Inventions**. Rehearse offline wit
 
 Queue Hop, Spin and Wiggle in any order, undo the last move or stop mid-show. The existing trick player supplies the same timings and reduced-motion cues. Select Great Flying Parade and set the width. Watch from a stationary viewpoint on the ground while your drawings follow four stops at different heights. Use Edit world to move the stops or another display.
 
-![Rehearsal on a 390 × 844 WebKit viewport](rehearsal.png)
+[Rehearsal on a 390 × 844 WebKit viewport](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/own/rehearsal.png)
 
 The first browser test could not find the festival. The first geometry check lacked a parade generator. The resulting flight route validated without copying a private version reference. Independent review prompted distinct saved world labels and one active rendering canvas even for a cast of three. A second WebKit test measured a 23 px selector. The corrected selector reaches 44 px. The WebKit journey stopped Spin, launched the parade offline and read the chosen width back from the exported world.
 
@@ -28,7 +28,7 @@ Both new browser tests initially failed on missing festival choices. WebKit now 
 
 Choose **Saved creations** in the festival to bring the latest drafts from Draw here or saved creations to the stage. Pick **Wake up** for a greeting, interrupt it with **Skip greeting** or watch it finish. The same drawing keeps its frame between greeting and performance. **Save** captures the current pose to the device album. No sharing happens here.
 
-![A trout saved from the stage on WebKit](stage-postcard.png)
+[A trout saved from the stage on WebKit](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/own/stage-postcard.png)
 
 The first journey stopped at the missing library picker. WebKit and touch Chromium subsequently placed a trout, saved it, loaded the creation on stage, interrupted a greeting and found a nonblank PNG in the album. The test samples the saved pixels because a WebGL canvas can be blank after presentation. The capture redraws the current pose synchronously. Review prompted explicit Draft labels and using the player's chosen graphics quality for both views. The test uses an emulated viewport. Device frame time and unaided discovery remain unmeasured.
 

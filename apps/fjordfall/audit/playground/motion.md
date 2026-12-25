@@ -1,6 +1,6 @@
 # 3F · A wave, a landing and a turn
 
-![Village approach, working motor, puffin approach and landing](motion.jpg)
+[Village approach, working motor, puffin approach and landing](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/playground/motion.jpg)
 
 Low above High. Approach the waiting basket carrier. Pip tips the lid
 and waves the spout. A first replay showed **How did you do that?**
@@ -24,7 +24,7 @@ separately worked at both settings.
 
 ## Blender reference
 
-![Reference layout, game from the bank and a step closer](blender.jpg)
+[Reference layout, game from the bank and a step closer](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/playground/blender.jpg)
 
 I staged fresh GLBs from the repository's [fjord landmarks](../../../../assets/3d/fjord-landmarks/README.md)
 and [Pip](../../../../assets/3d/pip-kettle/README.md) in Blender 5.3.1,
@@ -62,11 +62,11 @@ No screenshot during the sample. The input column measures keydown to
 the next animation timestamp, excluding display scanout and hardware delay.
 
 | Quality | Intervals | Median ms | p95 ms | Input to next frame ms |
-| --- | ---: | ---: | ---: | ---: |
-| Low | 168 | 16.7 | 16.7 | 16.6 |
-| Low | 168 | 16.7 | 16.8 | 9.8 |
-| High | 171 | 16.7 | 16.8 | 7.1 |
-| High | 172 | 16.7 | 16.8 | 9.6 |
+| ------- | --------: | --------: | -----: | ---------------------: |
+| Low     |       168 |      16.7 |   16.7 |                   16.6 |
+| Low     |       168 |      16.7 |   16.8 |                    9.8 |
+| High    |       171 |      16.7 |   16.8 |                    7.1 |
+| High    |       172 |      16.7 |   16.8 |                    9.6 |
 
 The temporary probes ran with these commands.
 

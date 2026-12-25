@@ -4,9 +4,9 @@
 
 ## 1 · Find every stroke
 
-Draw the bicycle on dark paper. The first [two navy circles](../gallery/bicycle-paper.jpg)
+Draw the bicycle on dark paper. The first [two navy circles](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/challenge/gallery/bicycle-paper.jpg)
 almost disappeared. Changing the paper rescued the wheels but made
-the [cream rocket](../gallery/rocket-light.jpg) harder to see. The crab
+the [cream rocket](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/challenge/gallery/rocket-light.jpg) harder to see. The crab
 needs both colours on the same sheet.
 
 **Paper** beside the colours now shows the sheet you can switch to.
@@ -14,11 +14,11 @@ It shares the Light paper setting in Options. A thin contrasting edge
 under the paint separates faint strokes from empty space. This is a
 canvas effect. It never enters the drawing, fill boundaries or model.
 
-| Subject | Dark | Light |
-| --- | --- | --- |
-| Bicycle | ![Outlined wheels and saddle](bicycle-dark.jpg) | ![Both rings on light paper](bicycle-light.jpg) |
-| Rocket | ![Pale fuselage on dark paper](rocket-dark.jpg) | ![Outline around cream on light paper](rocket-light.jpg) |
-| Crab | ![Dark pupils and smile on dark paper](crab-dark.jpg) | ![Light eye stalks on light paper](crab-light.jpg) |
+| Subject | Dark                                                                                                                                                                                              | Light                                                                                                                                                                                                |
+| ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Bicycle | [Outlined wheels and saddle](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/challenge/replay/bicycle-dark.jpg)       | [Both rings on light paper](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/challenge/replay/bicycle-light.jpg)          |
+| Rocket  | [Pale fuselage on dark paper](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/challenge/replay/rocket-dark.jpg)       | [Outline around cream on light paper](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/challenge/replay/rocket-light.jpg) |
+| Crab    | [Dark pupils and smile on dark paper](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/challenge/replay/crab-dark.jpg) | [Light eye stalks on light paper](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/challenge/replay/crab-light.jpg)       |
 
 The [browser regression](../../../../../tests/playwright/fjordfall/drawing-paper.spec.ts)
 first measured only 37 and 26 in the red channel at the dark stroke
@@ -59,9 +59,9 @@ test. The new entry view shows the bridge, both wings and the ground
 beside the car. The same red-pixel measure fell to 4.7% on both entries.
 The player can still Drive. The camera changes, the world stays put.
 
-| After landing and entering Play | Home and back | At the water |
-| --- | --- | --- |
-| ![Both wings and bridge](after-flight.jpg) | ![Path past the car](return.jpg) | ![Whale and player](whale.jpg) |
+| After landing and entering Play                                                                                                                                                        | Home and back                                                                                                                                                                | At the water                                                                                                                                                               |
+| -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [Both wings and bridge](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/challenge/replay/after-flight.jpg) | [Path past the car](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/challenge/replay/return.jpg) | [Whale and player](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/challenge/replay/whale.jpg) |
 
 The first fix worked for a centred car. Independent review found that
 parking two metres to one side put a corner beyond the screen, and the
@@ -73,15 +73,15 @@ Small vehicles that fit already keep their usual view.
 
 [Projection tests](../../../../../packages/tests/fjordfall/play/arrival-view.test.ts)
 and the other play tests passed (478 total), as did the two WebKit
-journeys. Compare the original [return](../day/35-returned.jpg) and
-[whale](../day/18-whale.jpg). The [full return](#a-day-in-fjordfall-replayed) and
+journeys. Compare the original [return](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/challenge/day/35-returned.jpg) and
+[whale](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/challenge/day/18-whale.jpg). The [full return](#a-day-in-fjordfall-replayed) and
 [cabin controls](#visit-the-whale-and-find-the-way-out) follow below.
 
 ### Meet the drawing on its painted side
 
-| Ground | Ground | Sky | Sky |
-| --- | --- | --- | --- |
-| ![Fish tail](fish-world.jpg) | ![Forked tongue](snake-world.jpg) | ![Bat](bat-world.jpg) | ![Dragon](dragon-world.jpg) |
+| Ground                                                                                                                                                                   | Ground                                                                                                                                                                        | Sky                                                                                                                                                               | Sky                                                                                                                                                                     |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [Fish tail](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/challenge/replay/fish-world.jpg) | [Forked tongue](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/challenge/replay/snake-world.jpg) | [Bat](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/challenge/replay/bat-world.jpg) | [Dragon](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/challenge/replay/dragon-world.jpg) |
 
 The fish and snake could turn edge-on. A small angle to the painted
 face shows the tail, tongue and depth together. The first flight now
@@ -104,13 +104,13 @@ on desktop and touch Chromium with one worker and Metal rendering.
 
 [Original comparison](../finishes.md) · [Browser checks](../../../../../tests/playwright/fjordfall/finish-drawing.spec.ts)
 
-| Kept | First meeting | What to look for |
-| --- | --- | --- |
-| ![Jellyfish](jellyfish.jpg) | ![Jellyfish in Play](jellyfish-world.jpg) | Two eyes and a red smile |
-| ![Lantern](lantern.jpg) | ![Lantern in Play](lantern-world.jpg) | Flame between the rails |
-| ![Mushroom](mushroom.jpg) | ![Mushroom in Play](mushroom-world.jpg) | Two cream spots |
-| ![Moon](imaginary.jpg) | ![Moon in Play](imaginary-world.jpg) | Dark pupil and detached dot |
-| ![Flower](flower.jpg) | ![Flower in Play](flower-world.jpg) | Petal ring and green stem |
+| Kept                                                                                                                                                                    | First meeting                                                                                                                                                                         | What to look for            |
+| ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------- |
+| [Jellyfish](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/challenge/replay/jellyfish.jpg) | [Jellyfish in Play](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/challenge/replay/jellyfish-world.jpg) | Two eyes and a red smile    |
+| [Lantern](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/challenge/replay/lantern.jpg)     | [Lantern in Play](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/challenge/replay/lantern-world.jpg)     | Flame between the rails     |
+| [Mushroom](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/challenge/replay/mushroom.jpg)   | [Mushroom in Play](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/challenge/replay/mushroom-world.jpg)   | Two cream spots             |
+| [Moon](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/challenge/replay/imaginary.jpg)      | [Moon in Play](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/challenge/replay/imaginary-world.jpg)      | Dark pupil and detached dot |
+| [Flower](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/challenge/replay/flower.jpg)       | [Flower in Play](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/challenge/replay/flower-world.jpg)       | Petal ring and green stem   |
 
 The original pattern covered the smile. Even sparse stars landed on the
 eyes in the first repeat. Magical now keeps the underlying ink and skips
@@ -130,15 +130,15 @@ All 14 WebKit finish checks and 10 style tests passed after corrections.
 
 ### Shape the side without repainting
 
-| Try shapes | Side | Kept |
-| --- | --- | --- |
-| Fan out | ![Arm tips in three planes](octopus-side.jpg) | ![Eight painted arms](octopus.jpg) |
-| Deep band | ![Thicker seat](chair-side.jpg) | ![Space below the seat](chair.jpg) |
+| Try shapes | Side                                                                                                                                                                                      | Kept                                                                                                                                                                           |
+| ---------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Fan out    | [Arm tips in three planes](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/challenge/replay/octopus-side.jpg) | [Eight painted arms](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/challenge/replay/octopus.jpg) |
+| Deep band  | [Thicker seat](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/challenge/replay/chair-side.jpg)               | [Space below the seat](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/challenge/replay/chair.jpg) |
 
 The first spread still projected as one block. A test counted one group
 of tips from the side. Fan out now bends separated ends gradually into
 three bands, leaving visible gaps. Deep band extends the widest horizontal
-strip independently of the legs. The [castle](castle-side.jpg) also has
+strip independently of the legs. The [castle](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/challenge/replay/castle-side.jpg) also has
 a horizontal strip, which is why the control describes a band instead
 of guessing what the drawing represents. Use Camera → Side and switch
 between My original and a shape before committing. Both alternatives are
@@ -152,9 +152,9 @@ placement and the complete placed sketch after Undo and Redo.
 
 ### Recess a bell
 
-| Before | Preview | Kept |
-| --- | --- | --- |
-| ![Solid end](trumpet-before.jpg) | ![Gold inset](trumpet-preview.jpg) | ![Recessed bell](trumpet-after.jpg) |
+| Before                                                                                                                                                                       | Preview                                                                                                                                                                        | Kept                                                                                                                                                                            |
+| ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [Solid end](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/challenge/replay/trumpet-before.jpg) | [Gold inset](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/challenge/replay/trumpet-preview.jpg) | [Recessed bell](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/challenge/replay/trumpet-after.jpg) |
 
 The original thin lip can be too narrow to carve safely. Choose Round,
 then Shape by touch → Recess → Right side. Tap the bell and choose Deeper.
@@ -178,14 +178,14 @@ and a second confirmation. A regression in the longer path also exposed
 a missing world name reference. After corrections, six discovery checks,
 22 focused phone journeys and a desktop keyboard return passed.
 
-| Width | Launch destination | Home | Worlds |
-| --- | --- | --- | --- |
-| 320 | ![Bird beside paper car](place320.jpg) | ![Continue and recent projects](home320.jpg) | ![Both saves visible](library320.jpg) |
-| 390 | ![Bird and car at launch](place390.jpg) | ![Two covers](home390.jpg) | ![Save list](library390.jpg) |
+| Width | Launch destination                                                                                                                                                                  | Home                                                                                                                                                                                     | Worlds                                                                                                                                                                            |
+| ----- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 320   | [Bird beside paper car](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/challenge/replay/place320.jpg)  | [Continue and recent projects](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/challenge/replay/home320.jpg) | [Both saves visible](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/challenge/replay/library320.jpg) |
+| 390   | [Bird and car at launch](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/challenge/replay/place390.jpg) | [Two covers](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/challenge/replay/home390.jpg)                   | [Save list](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/challenge/replay/library390.jpg)          |
 
 The bird identifies the home even after the car arrives. Resting
 companions count. Chosen covers and favourites remain available.
-Compare the [original two cars](../day/16-home.jpg). In the first
+Compare the [original two cars](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/challenge/day/16-home.jpg). In the first
 repeat the second row was clipped at 320 pixels. Both rows now fit.
 The [identity tests](../../../../../tests/playwright/fjordfall/save-identity.spec.ts),
 favourite and offline cover checks passed, plus both replay widths.
@@ -205,11 +205,11 @@ an inferred default can still be ambiguous. No save migration was added.
 
 ### Bring the villager home
 
-| Solo at 320 px | Guest who helped | Host |
-| --- | --- | --- |
-| ![Rabbit on the doorstep](reunion320.jpg) | ![You brought Villager home](guest.jpg) | ![Helper credited](host.jpg) |
+| Solo at 320 px                                                                                                                                                                        | Guest who helped                                                                                                                                                                    | Host                                                                                                                                                                     |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| [Rabbit on the doorstep](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/challenge/replay/reunion320.jpg) | [You brought Villager home](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/challenge/replay/guest.jpg) | [Helper credited](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/challenge/replay/host.jpg) |
 
-The old [guest](../day/31-peerwin.jpg) and [host](../day/32-team.jpg)
+The old [guest](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/challenge/day/31-peerwin.jpg) and [host](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/challenge/day/32-team.jpg)
 saw reeds and the underside of the village. The first camera fix showed
 a house with no rabbit. It had landed inside a six-metre-wide building.
 The lift, dragon and stairs tests now check a clear spot on the doorstep.
@@ -217,8 +217,8 @@ The game credits the escort using the rescue's player order and tells
 the helper “You”. Untimed open adventures omit the timer and ranking.
 The result is a still shot in both motion settings.
 
-[Portrait](reunion390.jpg) · [Landscape](reunion760.jpg) ·
-[Guest returns](guest-back.jpg) · [Host returns](host-back.jpg)
+[Portrait](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/challenge/replay/reunion390.jpg) · [Landscape](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/challenge/replay/reunion760.jpg) ·
+[Guest returns](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/challenge/replay/guest-back.jpg) · [Host returns](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/challenge/replay/host-back.jpg)
 
 Back to play works independently for each player. Review caught an
 automatic light label covering the rabbit and a held Forward input
@@ -234,13 +234,13 @@ this stage, including offline installation.
 
 ### Try wings and water before choosing a home
 
-| Width | Bird with wings | Rocket with its own fins | Fish in water |
-| --- | --- | --- | --- |
-| 320 | ![Bird](bird320.jpg) | ![Rocket](rocket320.jpg) | ![Fish](fish320.jpg) |
-| 390 | ![Bird](bird390.jpg) | ![Rocket](rocket390.jpg) | ![Fish](fish390.jpg) |
+| Width | Bird with wings                                                                                                                                                  | Rocket with its own fins                                                                                                                                             | Fish in water                                                                                                                                                    |
+| ----- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 320   | [Bird](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/challenge/replay/bird320.jpg) | [Rocket](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/challenge/replay/rocket320.jpg) | [Fish](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/challenge/replay/fish320.jpg) |
+| 390   | [Bird](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/challenge/replay/bird390.jpg) | [Rocket](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/challenge/replay/rocket390.jpg) | [Fish](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/challenge/replay/fish390.jpg) |
 
 Fly shows the drawing with its fitted wings. Turn off Extra wings to
-keep just the painted silhouette. The [returning rocket](rocket-reload390.jpg)
+keep just the painted silhouette. The [returning rocket](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/challenge/replay/rocket-reload390.jpg)
 keeps the choice with the companion. Older companions still receive
 wings. Review caught a malformed optional setting discarding the whole
 friend. Reading now drops just that setting. Swim shows a side view
@@ -250,10 +250,10 @@ recipe replays passed.
 
 ### Drive on the wheels I drew
 
-| Nose | Painted wheels | Extra wheels | Moving |
-| --- | --- | --- | --- |
-| Left | ![Painted](leftPainted.jpg) | ![Fitted](leftExtra.jpg) | ![Driving](left-drive.jpg) |
-| Right | ![Painted](rightPainted.jpg) | ![Fitted](rightExtra.jpg) | ![Driving](right-drive.jpg) |
+| Nose  | Painted wheels                                                                                                                                                           | Extra wheels                                                                                                                                                          | Moving                                                                                                                                                                  |
+| ----- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Left  | [Painted](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/challenge/replay/leftPainted.jpg)  | [Fitted](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/challenge/replay/leftExtra.jpg)  | [Driving](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/challenge/replay/left-drive.jpg)  |
+| Right | [Painted](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/challenge/replay/rightPainted.jpg) | [Fitted](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/challenge/replay/rightExtra.jpg) | [Driving](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/challenge/replay/right-drive.jpg) |
 
 The car's rims touch diagonally. The first pass missed them. Expanding
 the selection too far picked up a bumper. Offer Painted wheels for a
@@ -270,10 +270,10 @@ replays passed. All 64 focused unit checks passed after the reopen fix.
 
 ### Visit the whale and find the way out
 
-| Width | At the dock | In the cabin | Back outside | Driving |
-| --- | --- | --- | --- | --- |
-| 320 | ![Dock](320dock.jpg) | ![Cabin](320cabin.jpg) | ![Shore](320shore.jpg) | ![Drive](320drive.jpg) |
-| 390 | ![Dock](390dock.jpg) | ![Cabin](390cabin.jpg) | ![Shore](390shore.jpg) | ![Drive](390drive.jpg) |
+| Width | At the dock                                                                                                                                                      | In the cabin                                                                                                                                                       | Back outside                                                                                                                                                       | Driving                                                                                                                                                            |
+| ----- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| 320   | [Dock](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/challenge/replay/320dock.jpg) | [Cabin](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/challenge/replay/320cabin.jpg) | [Shore](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/challenge/replay/320shore.jpg) | [Drive](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/challenge/replay/320drive.jpg) |
+| 390   | [Dock](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/challenge/replay/390dock.jpg) | [Cabin](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/challenge/replay/390cabin.jpg) | [Shore](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/challenge/replay/390shore.jpg) | [Drive](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/challenge/replay/390drive.jpg) |
 
 Drive whale used to be the obvious action even when the visitor wanted
 to go inside. Board cabin now faces the fittings and puts Return to
@@ -296,13 +296,13 @@ the whale cabin, the player completed The Floating Village solo, then
 hosted a second player who brought the villager home. The journey used
 a local server and two browser contexts.
 
-| Driving | Flying | After landing |
-| --- | --- | --- |
-| ![Driving](rolling.jpg) | ![Flying](airborne.jpg) | ![Entering Play](first.jpg) |
+| Driving                                                                                                                                                             | Flying                                                                                                                                                              | After landing                                                                                                                                                           |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [Driving](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/challenge/replay/rolling.jpg) | [Flying](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/challenge/replay/airborne.jpg) | [Entering Play](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/challenge/replay/first.jpg) |
 
-| Back from the village | Open Friend’s home | Check decorations |
-| --- | --- | --- |
-| ![Bird on Home](recent.jpg) | ![Return](returned.jpg) | ![Round roof, flowers, portrait and lantern](proof.jpg) |
+| Back from the village                                                                                                                                                   | Open Friend’s home                                                                                                                                                  | Check decorations                                                                                                                                                                                   |
+| ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [Bird on Home](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/challenge/replay/recent.jpg) | [Return](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/challenge/replay/returned.jpg) | [Round roof, flowers, portrait and lantern](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/challenge/replay/proof.jpg) |
 
 The route used the home badge, with no save number in the selection.
 Export showed Creation 1 and Creation 2. The bird was still resting in
@@ -317,11 +317,11 @@ Review then found four shorter or wider layouts still failed. Reserve
 vertical room for the route as well, only on this parked view. The
 far wing is still behind the body from this angle.
 
-| Before | Re-enter at 390 × 844 | Resize to 320 × 568 |
-| --- | --- | --- |
-| ![Hidden bridge](blocked.jpg) | ![Clear approach](again.jpg) | ![Compact](compact.jpg) |
+| Before                                                                                                                                                                    | Re-enter at 390 × 844                                                                                                                                                    | Resize to 320 × 568                                                                                                                                                 |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [Hidden bridge](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/challenge/replay/blocked.jpg) | [Clear approach](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/challenge/replay/again.jpg) | [Compact](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/challenge/replay/compact.jpg) |
 
-[Landscape at 844 × 390](wide.jpg) · [Original day](../day/day.md)
+[Landscape at 844 × 390](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/challenge/replay/wide.jpg) · [Original day](../day/day.md)
 
 ## Verification and limits
 

@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
-import { drawRecipe } from '../../../apps/fjordfall/audit/draw-recipe.ts';
-import { drawings } from '../../../apps/fjordfall/audit/mine/drawings.ts';
+import { drawRecipe } from './drawings/draw-recipe.ts';
+import { drawings } from './drawings/elaborated-drawings.ts';
 import { button, worldFile } from './studio-controls.ts';
 
 for (const subject of ['octopus', 'robot']) {

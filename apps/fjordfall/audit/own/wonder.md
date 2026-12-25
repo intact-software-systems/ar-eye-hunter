@@ -20,9 +20,9 @@ the whole model. Choose a paint colour to try Feathers, Scales or Fur on
 matching regions. Custom faces retain their own finish. **See original**
 keeps the camera and lighting in place. Tap again to return to the draft.
 
-| Original | Crisp edges and feathers on orange |
-| --- | --- |
-| ![A smooth trout](soft.png) | ![Feather strokes on the orange regions](crisp.png) |
+| Original                                                                                                                                                   | Crisp edges and feathers on orange                                                                                                                                                 |
+| ---------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [A smooth trout](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/own/soft.png) | [Feather strokes on the orange regions](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/own/crisp.png) |
 
 All four WebKit phone checks passed. The new test measured a visible
 change, checked that returning to the original restored the picture, then

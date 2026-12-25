@@ -11,7 +11,7 @@ shows the blinking eye. They choose **Try the eyes on mine**, draw a wonky
 yellow boot and put an eye on the heel. They keep the face, then place a
 copy on the path. The boot looks at the kettle. The kettle looks back.
 
-The next question belongs to the child. *What if my whole house could do that?*
+The next question belongs to the child. _What if my whole house could do that?_
 
 ## The promise
 
@@ -22,25 +22,25 @@ The best evidence of success is a creation the designers never thought of.
 
 [Living drawings](fjordfall-living-drawings.md) introduced the lagoon and
 the fin. [Wings and wheels](fjordfall-wings-wheels.md) let the same drawing
-drive and fly. The [current workshop](../../apps/fjordfall/README.md#fly-or-drive-a-drawing)
+drive and fly. The [current workshop](../../apps/fjordfall/player-guide.md#fly-or-drive-a-drawing)
 also offers animation, walking and companion recipes.
 
 ## Play the experiments on PR #1181
 
-Start with [the awakening and personality goals](fjordfall.md#a-living-imagination-playground) and [try both with one drawing](../../apps/fjordfall/README.md#wake-up-a-drawing).
+Start with [the awakening and personality goals](fjordfall.md#a-living-imagination-playground) and [try both with one drawing](../../apps/fjordfall/player-guide.md#wake-up-a-drawing).
 
-1. [Give your drawing a face](../../apps/fjordfall/README.md#give-a-drawing-a-face).
+1. [Give your drawing a face](../../apps/fjordfall/player-guide.md#give-a-drawing-a-face).
    Try a single painted block or put a pair of shy eyes on a moving boot.
-2. [Meet Pip](../../apps/fjordfall/README.md#meet-pip) in a new quick
+2. [Meet Pip](../../apps/fjordfall/player-guide.md#meet-pip) in a new quick
    Fjordfall world. Save a private draft and decide whether to place a
    copy. The suggested size and position leave space for the encounter.
    Change either before confirming.
 
-3. [Meet five more neighbours](../../apps/fjordfall/README.md#borrow-a-trick).
+3. [Meet five more neighbours](../../apps/fjordfall/player-guide.md#borrow-a-trick).
    A drawing can swim with Skim's fin, hop like Tumble, glow like Glim,
    ride along in your hands like Bramble's cart or drive and fly like Kite.
 
-![A hand-drawn letter and Pip looking at each other after placement](../../apps/fjordfall/first-play/phone-pip-glance.png)
+[A hand-drawn letter and Pip looking at each other after placement](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/first-play/phone-pip-glance.png)
 
 [The revised trial order](../../docs/decisions/fjordfall/fj40.md) brings all
 six encounters into the solo experiment. We still need to watch first-time
@@ -52,11 +52,11 @@ stays with the drawing and what stays on the device.
 
 ## Two ways to begin
 
-| When I want to… | What I can do |
-| --- | --- |
-| Make something I already imagined | Start drawing → Make 3D → Bring to life → Face. Try a reaction, keep it or undo it. |
-| Find an idea | Choose world → Meet residents → approach a character → borrow one trick. |
-| Build in peace | Switch off Meet residents before entering, or hide them during play. Blank world always starts empty. |
+| When I want to…                   | What I can do                                                                                         |
+| --------------------------------- | ----------------------------------------------------------------------------------------------------- |
+| Make something I already imagined | Start drawing → Make 3D → Bring to life → Face. Try a reaction, keep it or undo it.                   |
+| Find an idea                      | Choose world → Meet residents → approach a character → borrow one trick.                              |
+| Build in peace                    | Switch off Meet residents before entering, or hide them during play. Blank world always starts empty. |
 
 Both paths lead to the same workshop. No character, quest, account or
 recognisable body shape is required. Keep the original pixels, names, colours
@@ -107,31 +107,31 @@ encounter. Offer one neighbour per landscape and keep Blank world empty.
 Players can explore the [seven landscapes](../../apps/fjordfall/src/terrain/landscapes.ts).
 Each character demonstrates one idea that works on an unrelated drawing.
 
-| Landscape | What the player sees | What they might invent |
-| --- | --- | --- |
-| Fjordfall | **Pip**, the shy kettle, peeks out and makes eye contact. | A door that wakes up when someone knocks. |
-| Archipelago | **Skim**, a paper ray, flicks its fin, swims to food and rests. | A swimming sandwich with a tail. |
-| Highlands | **Tumble**, a stone goat, folds its legs and springs onto a ledge. | A walking cabin that hops over streams. |
-| Snowlands | **Glim**, a woolly lantern, shakes off snow and glows at dusk or when approached. | A scarf that glows near a friend. |
-| Grasslands | **Bramble**, a wheeled beetle, picks up a tiny apple cart. | A wheeled picnic hamper I can carry. |
-| Sky Islands | **Kite**, a little mail cart, rolls to the edge and unfolds its wings. | A flying post office that lands on wheels. |
-| Blank world | No residents, hints or automatic scenery. | A stage where every idea is the player's. |
+| Landscape   | What the player sees                                                              | What they might invent                     |
+| ----------- | --------------------------------------------------------------------------------- | ------------------------------------------ |
+| Fjordfall   | **Pip**, the shy kettle, peeks out and makes eye contact.                         | A door that wakes up when someone knocks.  |
+| Archipelago | **Skim**, a paper ray, flicks its fin, swims to food and rests.                   | A swimming sandwich with a tail.           |
+| Highlands   | **Tumble**, a stone goat, folds its legs and springs onto a ledge.                | A walking cabin that hops over streams.    |
+| Snowlands   | **Glim**, a woolly lantern, shakes off snow and glows at dusk or when approached. | A scarf that glows near a friend.          |
+| Grasslands  | **Bramble**, a wheeled beetle, picks up a tiny apple cart.                        | A wheeled picnic hamper I can carry.       |
+| Sky Islands | **Kite**, a little mail cart, rolls to the edge and unfolds its wings.            | A flying post office that lands on wheels. |
+| Blank world | No residents, hints or automatic scenery.                                         | A stage where every idea is the player's.  |
 
 ## Where the creative tools could go
 
-| Direction | Player experience | What Blender could contribute |
-| --- | --- | --- |
-| Faces and personality | Try Curious, Shy, Sleepy, Playful and Grumpy on the same potato. A blink, glance or ear twitch makes the difference readable. | Small eyes, lids, brows, mouths, cheeks, ears, tails and antennae with short expressive clips. |
-| [Walking and crawling](fjordfall.md#walk-and-crawl-with-my-drawing) | Steer a house on two boots or a refrigerator on six legs. Watch the feet settle when stopped. | The first two gaits fit joints in Three.js. Future art could include eight legs, tentacles, tracks and springs with a clear contact point. |
-| [Transformations](fjordfall.md#transformations) | Drive, take flight and land in one drawing. Explore opening fins at a jetty and surfacing to fly. Let the player decide when to switch. | Hinged wings, retractable axles, propellers, opening shells and inflatable floats. Water transitions need new movement rules. |
-| Companions | [Name a drawing and travel together](fjordfall.md#take-my-companion-along). [Fly or swim together](fjordfall.md#fly-and-swim-together), [go on adventures](fjordfall.md#my-drawing-helps-on-adventures), [take turns copying tricks](fjordfall.md#teach-my-companion-tricks) and [build and decorate a home](fjordfall.md#build-my-companion-a-home). | Expressive idle poses, wearable accessories and attachment points that follow motion. |
-| [Automated delivery lines](fjordfall.md#automated-delivery-lines) | Detect another drawing or free cargo, trigger a switch and transfer the parcel to the next machine. | Show active connections and manage waiting parcels. |
-| [Mobile cranes](fjordfall.md#mobile-cranes-and-grippers) | Drive a drawing with a gripper or fly over a parcel and winch it up. Deliver it to another machine. | Hover alignment and landing markers. |
-| [Delivery lines](fjordfall.md#cranes-and-conveyor-belts) | Fit a gripper or belt to a drawing or a part and hand a parcel between machines in solo play. | Landing previews and height guides. |
-| [Invention physics](fjordfall.md#invention-physics) | Push a line of crates or lift another drawing onto a vehicle and deliver it in solo play. | Loads on uneven ground. |
-| [Working inventions](fjordfall.md#working-inventions) | Fit motors and hinges to combined drawings and control them with switches. Build a rescue crane, a musical staircase or a ferry that carries a passenger. Connect parts to existing rules. | Seats, magnets, lamps and instrument keys. |
-| Living landscapes | Paint a patch of flowers that opens as a creature passes. Place a turning mill or a working harbour. | Small coordinated sets of plants, wildlife, moving landmarks and lighting cues. |
-| Riders and inhabitants | See an explorer climb aboard a hand-drawn bus or a neighbour sit on a dragon. | Rigged characters, reusable actions and named hand and seat attachments. |
+| Direction                                                           | Player experience                                                                                                                                                                                                                                                                                                                                     | What Blender could contribute                                                                                                              |
+| ------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
+| Faces and personality                                               | Try Curious, Shy, Sleepy, Playful and Grumpy on the same potato. A blink, glance or ear twitch makes the difference readable.                                                                                                                                                                                                                         | Small eyes, lids, brows, mouths, cheeks, ears, tails and antennae with short expressive clips.                                             |
+| [Walking and crawling](fjordfall.md#walk-and-crawl-with-my-drawing) | Steer a house on two boots or a refrigerator on six legs. Watch the feet settle when stopped.                                                                                                                                                                                                                                                         | The first two gaits fit joints in Three.js. Future art could include eight legs, tentacles, tracks and springs with a clear contact point. |
+| [Transformations](fjordfall.md#transformations)                     | Drive, take flight and land in one drawing. Explore opening fins at a jetty and surfacing to fly. Let the player decide when to switch.                                                                                                                                                                                                               | Hinged wings, retractable axles, propellers, opening shells and inflatable floats. Water transitions need new movement rules.              |
+| Companions                                                          | [Name a drawing and travel together](fjordfall.md#take-my-companion-along). [Fly or swim together](fjordfall.md#fly-and-swim-together), [go on adventures](fjordfall.md#my-drawing-helps-on-adventures), [take turns copying tricks](fjordfall.md#teach-my-companion-tricks) and [build and decorate a home](fjordfall.md#build-my-companion-a-home). | Expressive idle poses, wearable accessories and attachment points that follow motion.                                                      |
+| [Automated delivery lines](fjordfall.md#automated-delivery-lines)   | Detect another drawing or free cargo, trigger a switch and transfer the parcel to the next machine.                                                                                                                                                                                                                                                   | Show active connections and manage waiting parcels.                                                                                        |
+| [Mobile cranes](fjordfall.md#mobile-cranes-and-grippers)            | Drive a drawing with a gripper or fly over a parcel and winch it up. Deliver it to another machine.                                                                                                                                                                                                                                                   | Hover alignment and landing markers.                                                                                                       |
+| [Delivery lines](fjordfall.md#cranes-and-conveyor-belts)            | Fit a gripper or belt to a drawing or a part and hand a parcel between machines in solo play.                                                                                                                                                                                                                                                         | Landing previews and height guides.                                                                                                        |
+| [Invention physics](fjordfall.md#invention-physics)                 | Push a line of crates or lift another drawing onto a vehicle and deliver it in solo play.                                                                                                                                                                                                                                                             | Loads on uneven ground.                                                                                                                    |
+| [Working inventions](fjordfall.md#working-inventions)               | Fit motors and hinges to combined drawings and control them with switches. Build a rescue crane, a musical staircase or a ferry that carries a passenger. Connect parts to existing rules.                                                                                                                                                            | Seats, magnets, lamps and instrument keys.                                                                                                 |
+| Living landscapes                                                   | Paint a patch of flowers that opens as a creature passes. Place a turning mill or a working harbour.                                                                                                                                                                                                                                                  | Small coordinated sets of plants, wildlife, moving landmarks and lighting cues.                                                            |
+| Riders and inhabitants                                              | See an explorer climb aboard a hand-drawn bus or a neighbour sit on a dragon.                                                                                                                                                                                                                                                                         | Rigged characters, reusable actions and named hand and seat attachments.                                                                   |
 
 Prefer parts a child can combine over finished models they can only collect.
 Try feet next if children ask why Pip can hop and their boot cannot. If they
@@ -273,15 +273,15 @@ condition. Set up each session in a new quick Fjordfall world on the same
 device. Give no hints until the independent part ends. If help is needed,
 mark the step as assisted. Keep names, recordings and artwork out of the notes.
 
-| Record once per session | Observation |
-| --- | --- |
-| Anonymous session number, input device, order, Pip on or off | |
-| First thing noticed and time to first original edit | |
-| Borrowed a trick on a new shape without help | |
-| Next idea or second use, in the player's words | |
-| Could tell which work belonged to them | |
-| Found Hide and Show after the quiet-world request | |
-| Where help was needed or building slowed down | |
+| Record once per session                                      | Observation |
+| ------------------------------------------------------------ | ----------- |
+| Anonymous session number, input device, order, Pip on or off |             |
+| First thing noticed and time to first original edit          |             |
+| Borrowed a trick on a new shape without help                 |             |
+| Next idea or second use, in the player's words               |             |
+| Could tell which work belonged to them                       |             |
+| Found Hide and Show after the quiet-world request            |             |
+| Where help was needed or building slowed down                |             |
 
 Use the Pip-on session for the borrowing and quiet controls counts.
 For each player, compare time to the first original edit across both starts.

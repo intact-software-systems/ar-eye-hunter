@@ -1,6 +1,6 @@
 # 3D · Finding the way home at night
 
-![Rain, clear night and snowfall](lanterns.jpg)
+[Rain, clear night and snowfall](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/playground/lanterns.jpg)
 
 Same pairs as [3A](workshop-view.md). From Edit → Build → Landscape
 choose Rain, then Clear and Night, then Snow. Enter world after each.

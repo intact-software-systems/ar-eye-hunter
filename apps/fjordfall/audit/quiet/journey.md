@@ -8,20 +8,20 @@ held portrait throughout, tried a different body and turned the house
 twice to face the water. These measurements precede the launch Position
 control and the history follow-up below.
 
-| Step and sampled screen | Taps | Other input | Buttons now / scroll | Stage / clear % | Primary button |
-| --- | ---: | --- | ---: | ---: | --- |
-| 1 Fish on paper | 7 | 3 strokes, 1 fill | 20 / 15 | 74 / 74 | Make 3D |
-| 2 Workshop before opening Shape | 3 | 1 preset selection | 20 / 0 | 77 / 75 | Bring into my world |
-| 3 Swim on dry land | 2 | — | 9 / 0 | 31 / 29 | Choose world |
-| 4 Archipelago preview | 3 | — | 13 / 0 | 38 / 36 | Keep here |
-| 5 Swimming away | 1 | Hold W | 13 / 0 | 100 / 84 | Keep here |
-| 6 Bird on paper | 6 | 2 strokes, 1 fill | 20 / 15 | 74 / 74 | Make 3D |
-| 7 Flying above the fish | 7 | Hold R | 17 / 0 | 100 / 82 | Keep here |
-| 8 House rotated on bank | 12 | 2 strokes, 1 fill | 17 / 0 | 75 / 70 | Keep here |
-| 9 House after Redo | 3 | — | 33 / 17 | 31 / 31 | Play · Enter world |
-| 10 Advanced after typing | 2 | Height 0.1 m | 17 / 5 | 45 / 40 | Keep here |
-| 11 Placement after hiding tools | 2 | — | 16 / 0 | 82 / 76 | Keep here |
-| 12 Offline Continue on paper | 5 | 1 stroke | 21 / 15 | 74 / 74 | Make 3D |
+| Step and sampled screen         | Taps | Other input        | Buttons now / scroll | Stage / clear % | Primary button      |
+| ------------------------------- | ---: | ------------------ | -------------------: | --------------: | ------------------- |
+| 1 Fish on paper                 |    7 | 3 strokes, 1 fill  |              20 / 15 |         74 / 74 | Make 3D             |
+| 2 Workshop before opening Shape |    3 | 1 preset selection |               20 / 0 |         77 / 75 | Bring into my world |
+| 3 Swim on dry land              |    2 | —                  |                9 / 0 |         31 / 29 | Choose world        |
+| 4 Archipelago preview           |    3 | —                  |               13 / 0 |         38 / 36 | Keep here           |
+| 5 Swimming away                 |    1 | Hold W             |               13 / 0 |        100 / 84 | Keep here           |
+| 6 Bird on paper                 |    6 | 2 strokes, 1 fill  |              20 / 15 |         74 / 74 | Make 3D             |
+| 7 Flying above the fish         |    7 | Hold R             |               17 / 0 |        100 / 82 | Keep here           |
+| 8 House rotated on bank         |   12 | 2 strokes, 1 fill  |               17 / 0 |         75 / 70 | Keep here           |
+| 9 House after Redo              |    3 | —                  |              33 / 17 |         31 / 31 | Play · Enter world  |
+| 10 Advanced after typing        |    2 | Height 0.1 m       |               17 / 5 |         45 / 40 | Keep here           |
+| 11 Placement after hiding tools |    2 | —                  |               16 / 0 |         82 / 76 | Keep here           |
+| 12 Offline Continue on paper    |    5 | 1 stroke           |              21 / 15 |         74 / 74 | Make 3D             |
 
 ## How to read the numbers
 
@@ -66,9 +66,9 @@ Redo left the inspector open, exposing terms such as Trace signal.
 
 ## Follow-up on the same house
 
-| Undo before | Undo after |
-| --- | --- |
-| ![Inspector open](journey/undo-before.jpg) | ![Selected house with Show tools](journey/undo-after.jpg) |
+| Undo before                                                                                                                                                                 | Undo after                                                                                                                                                                                 |
+| --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| [Inspector open](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/quiet/journey/undo-before.jpg) | [Selected house with Show tools](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/quiet/journey/undo-after.jpg) |
 
 The [arrival regression](../../../../tests/playwright/fjordfall/quiet-arrival.spec.ts)
 failed because Show tools was missing after Undo. The build tray now owns

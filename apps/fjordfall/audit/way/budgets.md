@@ -8,29 +8,29 @@
 
 Each column counts activations after reaching the stated starting point. A range in a device column means two different starting states were exercised. This is a scripted check with known routes. It does not measure how long it takes to find the control.
 
-| Starting state and action | Checked outcome | Target | Phone | Tablet |
-| --- | --- | ---: | ---: | ---: |
-| Ordinary shore Play or 3D edit → Home | Opening menu with Continue | 1 | 1 | 1 |
-| Fresh Home → Start drawing | First mark sticks | 1 | 1 | 1 |
-| Saved placement → Draw another | Blank paper accepts a new mark | 1 | 1 | 1 |
-| Trout on paper → Make 3D | Shape, Paint, Parts and Moves appear | 1 | 1 | 1 |
-| Ready trout → Bring into my world | Placement preview with enabled Keep here | 1 | 1 | 1 |
-| Valid default spot → Keep here | Lives here and Saved, one object in export | 1 | 1 | 1 |
-| Selected creation → Edit creation, or Edit tools → Edit creation just after placement | Apply changes and Cancel for Creation 1 | 1–2 | 1–2 | 1–2 |
-| Shore Play → Edit, or Build → Play | Object controls or live fish controls respectively | 1 | 1 | 1 |
-| After Apply changes → Resume | Play with Follow fish and Become fish | 1 | 1 | 1 |
-| First pencil mark → Undo | Export returns to zero painted cells | 1 | 1 | 1 |
-| Home → My library with one saved creation | Creation 1 and Draft · 1 object on the card | 1–2 | 1 | 1 |
-| Shape by touch → Cancel | Shape stays open with Shape by touch available | 1 | 1 | 1 |
-| Placement preview → More tools → Advanced | Fine adjustments with X, Z, Height and Grid snap | 1–2 | 2 | 2 |
+| Starting state and action                                                             | Checked outcome                                    | Target | Phone | Tablet |
+| ------------------------------------------------------------------------------------- | -------------------------------------------------- | -----: | ----: | -----: |
+| Ordinary shore Play or 3D edit → Home                                                 | Opening menu with Continue                         |      1 |     1 |      1 |
+| Fresh Home → Start drawing                                                            | First mark sticks                                  |      1 |     1 |      1 |
+| Saved placement → Draw another                                                        | Blank paper accepts a new mark                     |      1 |     1 |      1 |
+| Trout on paper → Make 3D                                                              | Shape, Paint, Parts and Moves appear               |      1 |     1 |      1 |
+| Ready trout → Bring into my world                                                     | Placement preview with enabled Keep here           |      1 |     1 |      1 |
+| Valid default spot → Keep here                                                        | Lives here and Saved, one object in export         |      1 |     1 |      1 |
+| Selected creation → Edit creation, or Edit tools → Edit creation just after placement | Apply changes and Cancel for Creation 1            |    1–2 |   1–2 |    1–2 |
+| Shore Play → Edit, or Build → Play                                                    | Object controls or live fish controls respectively |      1 |     1 |      1 |
+| After Apply changes → Resume                                                          | Play with Follow fish and Become fish              |      1 |     1 |      1 |
+| First pencil mark → Undo                                                              | Export returns to zero painted cells               |      1 |     1 |      1 |
+| Home → My library with one saved creation                                             | Creation 1 and Draft · 1 object on the card        |    1–2 |     1 |      1 |
+| Shape by touch → Cancel                                                               | Shape stays open with Shape by touch available     |      1 |     1 |      1 |
+| Placement preview → More tools → Advanced                                             | Fine adjustments with X, Z, Height and Grid snap   |    1–2 |     2 |      2 |
 
 ## Proof that the paper works
 
-| Moment | WebKit phone | WebKit tablet |
-| --- | --- | --- |
-| Start drawing | [Blank](budgets/390-paper.jpg) → [first dot](budgets/390-mark.jpg) | [Blank](budgets/820-paper.jpg) → [first dot](budgets/820-mark.jpg) |
-| Placing the trout | [Preview](budgets/390-preview.jpg) → [saved](budgets/390-saved.jpg) | [Preview](budgets/820-preview.jpg) → [saved](budgets/820-saved.jpg) |
-| Draw another | [Blank](budgets/390-another.jpg) → [new dot](budgets/390-second.jpg) | [Blank](budgets/820-another.jpg) → [new dot](budgets/820-second.jpg) |
+| Moment            | WebKit phone                                                                                                                                                                                                                                                                                                                         | WebKit tablet                                                                                                                                                                                                                                                                                                                        |
+| ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Start drawing     | [Blank](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/way/budgets/390-paper.jpg) → [first dot](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/way/budgets/390-mark.jpg)   | [Blank](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/way/budgets/820-paper.jpg) → [first dot](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/way/budgets/820-mark.jpg)   |
+| Placing the trout | [Preview](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/way/budgets/390-preview.jpg) → [saved](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/way/budgets/390-saved.jpg)  | [Preview](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/way/budgets/820-preview.jpg) → [saved](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/way/budgets/820-saved.jpg)  |
+| Draw another      | [Blank](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/way/budgets/390-another.jpg) → [new dot](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/way/budgets/390-second.jpg) | [Blank](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/way/budgets/820-another.jpg) → [new dot](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/way/budgets/820-second.jpg) |
 
 The centre tap landed on the canvas at (195, 367) and (410, 561.5). The first export contained one painted cell and no objects. Undo returned the paper to zero painted cells. In a separate fresh session, the second paper export contained one painted cell and exactly one placed trout with 490 painted cells. This worked after inspecting the advanced controls and again on the direct placement path. The [offline four-drawing test](../../../../tests/playwright/fjordfall/draw-play-repeat.spec.ts) covers a longer sequence.
 

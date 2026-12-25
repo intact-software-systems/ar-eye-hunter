@@ -1,8 +1,8 @@
 import { expect, test } from '@playwright/test';
 
-import { art } from '../../../apps/fjordfall/audit/art.ts';
-import { drawRecipe } from '../../../apps/fjordfall/audit/draw-recipe.ts';
-import { drawings } from '../../../apps/fjordfall/audit/playing/drawings.ts';
+import { art } from './drawings/art.ts';
+import { drawRecipe } from './drawings/draw-recipe.ts';
+import { drawings } from './drawings/playing-drawings.ts';
 import { button, worldFile } from './studio-controls.ts';
 test('Drive now uses the two painted tyres and starts nose first', async ({ page }) => {
     await page.goto('/');

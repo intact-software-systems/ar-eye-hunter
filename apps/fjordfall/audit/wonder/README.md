@@ -6,17 +6,17 @@ the door or make the bird smaller. Keep the version you like.
 
 ## Five ways to start
 
-| Slices | Start here | What to try |
-| --- | --- | --- |
-| [1A–F · Everything I Make Is Amazing](shapes.md) | Make 3D → Try shapes | Turn the drawing sideways. Compare the tips, edit a cheek in Shape by touch, then try Wild in Paint. |
-| [2A–F · A Life of Their Own](friends.md) | My friends → Introduce | Play twice, remember a place, teach a step and offer a ride. See who joins a welcome. |
-| [3A–F · Build Anything, Live Anywhere](homes.md) | Build → Landscape → Create terrain | Turn a picture into a walk-in room. Paint the windows, check the doorway, mark a road and ride the post line. |
-| [4A–F · A Thousand Ways to Adventure](adventures.md) | Build → Games → Open adventures | Escort villagers. Try different endings in rehearsal. Bring a friend to the railway or save your own festival. |
-| [5A–F · A World Worth Getting Lost In](valley.md) | Choose world → Follow the stream | Look behind the falls. Try Secret islands to drive a whale, invert a garden walk or leave a clue. |
+| Slices                                               | Start here                         | What to try                                                                                                    |
+| ---------------------------------------------------- | ---------------------------------- | -------------------------------------------------------------------------------------------------------------- |
+| [1A–F · Everything I Make Is Amazing](shapes.md)     | Make 3D → Try shapes               | Turn the drawing sideways. Compare the tips, edit a cheek in Shape by touch, then try Wild in Paint.           |
+| [2A–F · A Life of Their Own](friends.md)             | My friends → Introduce             | Play twice, remember a place, teach a step and offer a ride. See who joins a welcome.                          |
+| [3A–F · Build Anything, Live Anywhere](homes.md)     | Build → Landscape → Create terrain | Turn a picture into a walk-in room. Paint the windows, check the doorway, mark a road and ride the post line.  |
+| [4A–F · A Thousand Ways to Adventure](adventures.md) | Build → Games → Open adventures    | Escort villagers. Try different endings in rehearsal. Bring a friend to the railway or save your own festival. |
+| [5A–F · A World Worth Getting Lost In](valley.md)    | Choose world → Follow the stream   | Look behind the falls. Try Secret islands to drive a whale, invert a garden walk or leave a clue.              |
 
 [Original plan](../../../../plans/active/fjordfall-the-wonder-of-creation.md) ·
 [Product decisions](../../../../docs/decisions/fjordfall/fj164.md#fj164) ·
-[Originals and Polish](raw.jpg) · [Shape comparisons](taper.jpg)
+[Originals and Polish](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/wonder/raw.jpg) · [Shape comparisons](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/wonder/taper.jpg)
 
 ## What carries over
 

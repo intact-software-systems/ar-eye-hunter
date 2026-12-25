@@ -115,7 +115,7 @@ Check the round trip from both workshop entry points, including undo and
 redo. Watch whether a player can spot a landing place and return to driving
 without leaving the seat. Fins and underwater transitions remain open.
 
-[Try both paths with a boot](../../apps/fjordfall/README.md#evolving-creatures-and-transformations).
+[Try both paths with a boot](../../apps/fjordfall/player-guide.md#evolving-creatures-and-transformations).
 
 ### Inventions assembled from several drawings
 
@@ -131,7 +131,7 @@ return after a save. Redrawing an unrelated pixel should leave the part
 intact. In a player session, watch whether someone can turn two drawings
 into a vehicle they recognise and find how to move one piece on its own.
 
-[Build a fish-topped boot](../../apps/fjordfall/README.md#combine-drawings-into-an-invention).
+[Build a fish-topped boot](../../apps/fjordfall/player-guide.md#combine-drawings-into-an-invention).
 
 ### Working inventions
 
@@ -150,7 +150,7 @@ Moving collision surfaces and load-bearing joints need separate simulation
 work. In a player session, see whether someone can turn a second drawing
 into a control and predict what the next press will do.
 
-[Build a switched invention](../../apps/fjordfall/README.md#working-inventions).
+[Build a switched invention](../../apps/fjordfall/player-guide.md#working-inventions).
 
 ### Invention physics
 
@@ -166,7 +166,7 @@ the world and reset play positions on each visit.
   Check the space above the vehicle and along both loading paths. A blocked
   landing must leave the parcel on board.
 
-[Try a delivery](../../apps/fjordfall/README.md#invention-physics).
+[Try a delivery](../../apps/fjordfall/player-guide.md#invention-physics).
 Watch whether players can discover the setting on the parcel and explain
 why a loaded vehicle cannot fit under a roof.
 
@@ -182,7 +182,7 @@ a whole creation or a named part. Pick a start condition or connect a switch.
   Hand it to another belt or let it settle at the edge. A gripper gets first
   choice when both start together.
 
-[Build the trout delivery line](../../apps/fjordfall/README.md#cranes-and-conveyor-belts).
+[Build the trout delivery line](../../apps/fjordfall/player-guide.md#cranes-and-conveyor-belts).
 Watch whether a player can line up the handoff without help. If reach or
 height is hard to judge, try a landing preview before adding more tools.
 
@@ -198,7 +198,7 @@ drawing or an exposed part. Keep the vehicle controls familiar in solo play.
   the flyer. Keep the parcel attached until the landing is clear and within
   cable range. Protect the delivered drawing while the pilot moves away.
 
-[Try both deliveries](../../apps/fjordfall/README.md#mobile-cranes-and-grippers).
+[Try both deliveries](../../apps/fjordfall/player-guide.md#mobile-cranes-and-grippers).
 Watch whether players can judge cable length and line up a hover pickup.
 Try a ground marker if they struggle to see where the parcel will land.
 
@@ -216,19 +216,19 @@ starting the next machine.
   when the next signal arrives. Watch a crane feed a waiting belt, then use
   the receiving platform to stop the belt.
 
-[Build a line](../../apps/fjordfall/README.md#automated-delivery-lines).
+[Build a line](../../apps/fjordfall/player-guide.md#automated-delivery-lines).
 Watch whether a player can tell which drawing detected a parcel and why a
 handoff stalled. Explore visible connections and queues if needed.
 
 ### Where to explore next
 
-| Direction | Ideas to try | What would make it worthwhile |
-| --- | --- | --- |
-| Creativity | Preview the landing spot and trace which machines receive each arrival signal | A player invents a way across a broken bridge and can explain what makes it work. |
-| Living worlds | Several companions with separate memories, friendships, gardens, villages built from drawings, keepsakes and a journal | A returning player recognises a place they changed and finds a reason to revisit it. |
-| [Graphics and atmosphere](../../apps/fjordfall/graphics-and-atmosphere.md) | Start with living water and wind in the vegetation. Build towards a Nordic storybook world shaped by player drawings. | The drawing remains easy to recognise on a small screen. Compare the same route on real devices before increasing detail. |
-| Creative adventures | Restore missing colours, wake a giant with music or exhibit inventions at a festival. Explore Cloud Kingdom and the Deep Blue first. | Different creations can solve the same problem. |
-| Playing together | Private invitations, visits, cooperative building, races and sharing copies by choice | Each participant can tell what stays private, what visitors can change and how to leave. |
+| Direction                                                                  | Ideas to try                                                                                                                         | What would make it worthwhile                                                                                             |
+| -------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------- |
+| Creativity                                                                 | Preview the landing spot and trace which machines receive each arrival signal                                                        | A player invents a way across a broken bridge and can explain what makes it work.                                         |
+| Living worlds                                                              | Several companions with separate memories, friendships, gardens, villages built from drawings, keepsakes and a journal               | A returning player recognises a place they changed and finds a reason to revisit it.                                      |
+| [Graphics and atmosphere](../../apps/fjordfall/graphics-and-atmosphere.md) | Start with living water and wind in the vegetation. Build towards a Nordic storybook world shaped by player drawings.                | The drawing remains easy to recognise on a small screen. Compare the same route on real devices before increasing detail. |
+| Creative adventures                                                        | Restore missing colours, wake a giant with music or exhibit inventions at a festival. Explore Cloud Kingdom and the Deep Blue first. | Different creations can solve the same problem.                                                                           |
+| Playing together                                                           | Private invitations, visits, cooperative building, races and sharing copies by choice                                                | Each participant can tell what stays private, what visitors can change and how to leave.                                  |
 
 Use Blender for reusable buildings, furniture, plants and character rigs,
 with several levels of detail where measurements justify them. Let Three.js
@@ -248,7 +248,7 @@ experiments give players ways to create a solution. Adventures connect those
 tools to editable games. Leave free building, the original template editor
 and quiet worlds available.
 
-[Play the adventures](../../apps/fjordfall/README.md#bring-a-creation-into-an-adventure) ·
+[Play the adventures](../../apps/fjordfall/player-guide.md#bring-a-creation-into-an-adventure) ·
 [Why each adventure gets a separate project](../../docs/decisions/fjordfall/fj41.md#fj41)
 
 ### 1. Rescue with my creation
@@ -294,7 +294,7 @@ bank. Flying past, carrying the parcel overhead or placing it on the target
 in the editor earns nothing. Keep the course untimed. Replay restores the
 edited starting arrangement.
 
-**Proof.** [Try the crossing](../../apps/fjordfall/README.md#the-broken-bridge)
+**Proof.** [Try the crossing](../../apps/fjordfall/player-guide.md#the-broken-bridge)
 with a new drawing and the starter plane. Test an unattended sensor crane
 with the ride removed. On a future playtest, watch whether someone invents
 another route without seeing a demonstration.
@@ -320,7 +320,7 @@ switching between wheels and legs. A wall should stop the steps. A boat
 should sail at its usual speed even if the source has legs. Keep physical
 device and first-time player observations separate from browser checks.
 
-[Try it](../../apps/fjordfall/README.md#walk-or-crawl-with-a-drawing) ·
+[Try it](../../apps/fjordfall/player-guide.md#walk-or-crawl-with-a-drawing) ·
 [How a drawing gets legs](../../docs/decisions/fjordfall/fj42.md#fj42)
 
 ### Take my companion along
@@ -330,7 +330,7 @@ device and first-time player observations separate from browser checks.
 1. **Give it a home.** Name any drawing, choose a solo project and meet it on foot at a spot the player picks. Save a resting copy there. Keep the original editable and leave its rules behind. Confirm that failed placement keeps the previous companion.
 2. **Travel together.** Follow the player on the ground and visit another solo project without adding an object to its save. Show both world names, including a way to tell identically named projects apart. Let the player send the companion home, reload, call it back or return to its spot. Prove both exports stay unchanged by a visit.
 
-The [first playable version](../../apps/fjordfall/README.md#take-a-companion-between-worlds)
+The [first playable version](../../apps/fjordfall/player-guide.md#take-a-companion-between-worlds)
 remembers one choice per browser. A player can replace or forget it without losing artwork.
 The two solo adventures can invite this companion. Other games and shared rooms stay separate. See [FJ43](../../docs/decisions/fjordfall/fj43.md#fj43) and [FJ45](../../docs/decisions/fjordfall/fj45.md#fj45).
 
@@ -345,7 +345,7 @@ Check both missions with and without a companion. Compare progress, collisions,
 inventory, victory and exports. Replay starts the guide at the first objective.
 Players can send a guide home or call it back from the paw. In unaided trials,
 watch whether players notice a warning, change course and finish independently.
-See the [illustrated journey](../../apps/fjordfall/README.md#take-a-companion-on-an-adventure).
+See the [illustrated journey](../../apps/fjordfall/player-guide.md#take-a-companion-on-an-adventure).
 
 ### Build my companion a home
 
@@ -354,7 +354,7 @@ See the [illustrated journey](../../apps/fjordfall/README.md#take-a-companion-on
 1. **Build around the drawing.** Use its chosen spot. Show the drawing in a live 3D cabin preview, let the player shape and paint the roof, then save or cancel. A resting drawing should fit under the roof without changing its original size in the editor.
 2. **Make it familiar.** Furnish the two sides independently. Visit another solo project, redecorate from there, reload and come home. Check that the remembered house matches the last save, both world exports stay unchanged and the player can remove the house while keeping the companion.
 
-In an unaided session, watch whether players find the builder, distinguish **Send home** from **Go home** and recognise their own porch on return. On a physical phone, check the full cabin at arrival and inspect nearby scenery on slopes. See the [illustrated walkthrough](../../apps/fjordfall/README.md#build-a-companion-home) and [FJ47](../../docs/decisions/fjordfall/fj47.md#fj47).
+In an unaided session, watch whether players find the builder, distinguish **Send home** from **Go home** and recognise their own porch on return. On a physical phone, check the full cabin at arrival and inspect nearby scenery on slopes. See the [illustrated walkthrough](../../apps/fjordfall/player-guide.md#build-a-companion-home) and [FJ47](../../docs/decisions/fjordfall/fj47.md#fj47).
 
 ### Teach my companion tricks
 
@@ -363,7 +363,7 @@ In an unaided session, watch whether players find the builder, distinguish **Sen
 1. **Teach and remember.** Name a sequence of up to five hops, spins and wiggles. Let the player undo a move, preview the drawing in 3D and teach it. Recall up to three tricks after a reload, a rest or a change of movement. Warn when device storage fails and offer a retry.
 2. **Take turns.** The companion demonstrates a learned trick and the player copies it. Show each move in words, keep correct moves after a miss and celebrate a match. Let the player watch again without a clock or score.
 
-In a first play session, watch whether someone can teach a drawing a move, find it again in another world and recognise when to take their turn. Try the same steps with reduced motion. Check physical phones before deciding whether to expand the move set. See the [illustrated walkthrough](../../apps/fjordfall/README.md#teach-a-companion-tricks) and [FJ46](../../docs/decisions/fjordfall/fj46.md#fj46).
+In a first play session, watch whether someone can teach a drawing a move, find it again in another world and recognise when to take their turn. Try the same steps with reduced motion. Check physical phones before deciding whether to expand the move set. See the [illustrated walkthrough](../../apps/fjordfall/player-guide.md#teach-a-companion-tricks) and [FJ46](../../docs/decisions/fjordfall/fj46.md#fj46).
 
 ### Fly and swim together
 
@@ -386,7 +386,6 @@ Sharing living creations would let friends solve a problem together. Living
 landscapes, working machines and transformations could open more solutions.
 Keep physical-device performance and unassisted discovery as separate studies.
 Watch whether players try a second approach without being prompted.
-
 
 ## Solo scope
 
@@ -558,12 +557,12 @@ reopen on another device. Rules survive and temporary motion does not.
 
 ## Device and release checks for both slices
 
-| Task | Desktop | Tablet and phone |
-| --- | --- | --- |
-| Draw and sculpt | Mouse drag, wheel zoom, orbit handle | Finger or pen, two-finger pan and zoom, explicit orbit tool |
-| Pick targets | Click object or keyboard list | Tap scene or searchable bottom sheet, confirm highlighted target |
-| Walk and look | WASD, mouse look, Escape releases capture, drag fallback | Left thumb stick, right drag, visible Interact |
-| Drive | WASD, H horn, F lights, E enter or exit | Steering stick, accelerator, brake/reverse and labelled action buttons |
+| Task            | Desktop                                                  | Tablet and phone                                                       |
+| --------------- | -------------------------------------------------------- | ---------------------------------------------------------------------- |
+| Draw and sculpt | Mouse drag, wheel zoom, orbit handle                     | Finger or pen, two-finger pan and zoom, explicit orbit tool            |
+| Pick targets    | Click object or keyboard list                            | Tap scene or searchable bottom sheet, confirm highlighted target       |
+| Walk and look   | WASD, mouse look, Escape releases capture, drag fallback | Left thumb stick, right drag, visible Interact                         |
+| Drive           | WASD, H horn, F lights, E enter or exit                  | Steering stick, accelerator, brake/reverse and labelled action buttons |
 
 Keep touch targets at least 44 CSS px. Avoid hover-only actions. On narrow screens
 collapse the inspector to a bottom sheet, respect safe areas and keep the active
@@ -711,186 +710,186 @@ controls and low-frequency readouts. See [decisions FJ1–FJ15](../../docs/decis
 ### Phase 1 • Abilities first
 
 - [ ] **Selection and draft.** Start with `world/inspector.tsx`, `world/studio-view.ts`,
-  `world/studio.ts`, `abilities/ability-editor.tsx`, `studio.css`. Select a creation to see
-  its name, thumbnail, Shape and Abilities. Show “What can Trout do?” using the actual name.
-  Use two columns on desktop and three on phones where space permits, with a scrollable
-  bottom sheet, persistent actions, safe area, reachable close, keyboard focus and rotation
-  recovery. Lead with Drive, Fly, Float, Light up, Play sound, Bounce. Below them show Open
-  and close, Follow, Move, Pick up, Teleport and Spin. Do not expose inactive placeholders.
-  A selected tile describes its effect before any edit. Keep settings separate from sculpting.
+      `world/studio.ts`, `abilities/ability-editor.tsx`, `studio.css`. Select a creation to see
+      its name, thumbnail, Shape and Abilities. Show “What can Trout do?” using the actual name.
+      Use two columns on desktop and three on phones where space permits, with a scrollable
+      bottom sheet, persistent actions, safe area, reachable close, keyboard focus and rotation
+      recovery. Lead with Drive, Fly, Float, Light up, Play sound, Bounce. Below them show Open
+      and close, Follow, Move, Pick up, Teleport and Spin. Do not expose inactive placeholders.
+      A selected tile describes its effect before any edit. Keep settings separate from sculpting.
 - [ ] **First vertical slice.** In `abilities/ability.ts` and `rules/object-rule.ts`, represent
-  simple configuration once. Reuse the same simulation actions as authored rules. Replace
-  Drive preset and immediate default Toggle open. A selected Drive can be tested directly
-  with speed, horn and lights. Validate competing actions before applying. Name both actions
-  and let the player cancel or explicitly resolve them. Never silently drop custom rules.
-  In `controls/play-session.tsx` and `scene/stage.tsx`, run an isolated SoloPlay on the
-  candidate with Testing Drive, Back and Keep ability. Restore selection and camera on Back.
-  Keep applies one validated Studio edit and one undo. Reject a stale candidate after a room
-  change. Use the same preview for other abilities and rules.
+      simple configuration once. Reuse the same simulation actions as authored rules. Replace
+      Drive preset and immediate default Toggle open. A selected Drive can be tested directly
+      with speed, horn and lights. Validate competing actions before applying. Name both actions
+      and let the player cancel or explicitly resolve them. Never silently drop custom rules.
+      In `controls/play-session.tsx` and `scene/stage.tsx`, run an isolated SoloPlay on the
+      candidate with Testing Drive, Back and Keep ability. Restore selection and camera on Back.
+      Keep applies one validated Studio edit and one undo. Reject a stale candidate after a room
+      change. Use the same preview for other abilities and rules.
 - [ ] **Advanced rules.** Replace `rules/rule-editor.tsx` with a separate editor. Begin blank.
-  Compose When, optional If, Then, Which object, Add another action. Use the actual object
-  name, a searchable list and picking on the existing landscape. Draw a mint dashed line
-  and endpoint labels in `scene/fjord-scene.ts`. Show “When I honk, open Bridge Gate.”
-  Try rule is isolated. Save rule is explicit. Support edit, remove, cancel, keyboard use,
-  and contextual errors. Focus the first field and keep it visible. Hide irrelevant inputs.
+      Compose When, optional If, Then, Which object, Add another action. Use the actual object
+      name, a searchable list and picking on the existing landscape. Draw a mint dashed line
+      and endpoint labels in `scene/fjord-scene.ts`. Show “When I honk, open Bridge Gate.”
+      Try rule is isolated. Save rule is explicit. Support edit, remove, cancel, keyboard use,
+      and contextual errors. Focus the first field and keep it visible. Hide irrelevant inputs.
 - [ ] **Execution.** Extend `rules/object-rule.ts`, `rules/rule-timeline.ts`,
-  `world/is-world-shape.ts`, `world/world-file.ts` and `play/solo-play.ts`. Keep interaction,
-  touch entry, horn and lights. Add timers and proximity entry, state, counters, player
-  properties including team and inventory, exact open and close, conditional sequences,
-  waits and multiple actions. Order by simulation tick, source, player and authored index.
-  Schedule waits on simulation ticks, bound queued work, clear on reset and ignore removed
-  targets. A blocked closing gate must remain open. Prohibit arbitrary scripts and recursion.
+      `world/is-world-shape.ts`, `world/world-file.ts` and `play/solo-play.ts`. Keep interaction,
+      touch entry, horn and lights. Add timers and proximity entry, state, counters, player
+      properties including team and inventory, exact open and close, conditional sequences,
+      waits and multiple actions. Order by simulation tick, source, player and authored index.
+      Schedule waits on simulation ticks, bound queued work, clear on reset and ignore removed
+      targets. A blocked closing gate must remain open. Prohibit arbitrary scripts and recursion.
 - [ ] **Proof.** In `abilities/ability.test.ts`, `rules/rule-timeline.test.ts` and
-  `abilities.spec.ts`, prove cancellation leaves the same document, Keep then Undo restores it,
-  a new rule never commits a default, repeated Drive stays singular, and the first drive works.
-  Test honk to open a second object, and key plus proximity to open, ring, wait five seconds
-  and close at tick 300 only when clear. Exercise the same journey with touch and keyboard.
-  Replace old label-dependent selectors while preserving the gameplay and conflict assertions.
+      `abilities.spec.ts`, prove cancellation leaves the same document, Keep then Undo restores it,
+      a new rule never commits a default, repeated Drive stays singular, and the first drive works.
+      Test honk to open a second object, and key plus proximity to open, ring, wait five seconds
+      and close at tick 300 only when clear. Exercise the same journey with touch and keyboard.
+      Replace old label-dependent selectors while preserving the gameplay and conflict assertions.
 
 ### Phase 2 • Twelve abilities, material physics and cameras
 
 - [ ] **Motion.** Extend `play/participant.ts`, `play/physics/play-space.ts`, `play/solo-play.ts`,
-  `controls/player-input.ts` and `multiplayer/room-protocol.ts`. Use a single fixed-step
-  body with position, heading, velocity, support, driver and held object. Drive steers on
-  ground, Fly ascends and descends, Float follows the water surface. Combine freely. Resolve
-  ascent to flight, touchdown to driving and water contact to floating automatically with
-  stable thresholds and preserved momentum. Disallow unavailable modes. Sweep to avoid
-  tunneling and reject unsafe exits. Replicate altitude, ownership, actions and discontinuities.
+      `controls/player-input.ts` and `multiplayer/room-protocol.ts`. Use a single fixed-step
+      body with position, heading, velocity, support, driver and held object. Drive steers on
+      ground, Fly ascends and descends, Float follows the water surface. Combine freely. Resolve
+      ascent to flight, touchdown to driving and water contact to floating automatically with
+      stable thresholds and preserved momentum. Disallow unavailable modes. Sweep to avoid
+      tunneling and reject unsafe exits. Replicate altitude, ownership, actions and discontinuities.
 - [ ] **Interaction.** Implement a configurable coloured light with visible illumination and
-  reduced-motion-safe flashing, sound selection and audition with mute, bounce impulse on
-  contact entry, reversible opening with clearance checks, Follow with spacing, Move along
-  editable waypoints, Pick up and safe drop, Teleport with destination clearance and a
-  return-loop guard, and Spin with signed axis speed and pivot. Let players combine compatible
-  effects. Reject simultaneous competing pose owners with actionable feedback. Honor item
-  permissions and clean up on exit, reset and disconnect.
+      reduced-motion-safe flashing, sound selection and audition with mute, bounce impulse on
+      contact entry, reversible opening with clearance checks, Follow with spacing, Move along
+      editable waypoints, Pick up and safe drop, Teleport with destination clearance and a
+      return-loop guard, and Spin with signed axis speed and pivot. Let players combine compatible
+      effects. Reject simultaneous competing pose owners with actionable feedback. Honor item
+      permissions and clean up on exit, reset and disconnect.
 - [ ] **Materials.** In `drawing/palette.ts` and `play/physics/material-physics.ts` supply visible
-  Wood, Metal, Rubber, Ice, Stone and Glass options alongside existing drawing choices.
-  Derive weight, grip, restitution and gravity from material with bounded overrides and a
-  reset control. Wood floats, metal carries momentum, rubber rebounds, ice slips, stone is
-  stable and glass can break on hard impacts. Breakage lasts only for the round. Explicit
-  abilities override defaults. Show units and convert km/h at the control boundary.
+      Wood, Metal, Rubber, Ice, Stone and Glass options alongside existing drawing choices.
+      Derive weight, grip, restitution and gravity from material with bounded overrides and a
+      reset control. Wood floats, metal carries momentum, rubber rebounds, ice slips, stone is
+      stable and glass can break on hard impacts. Breakage lasts only for the round. Explicit
+      abilities override defaults. Show units and convert km/h at the control boundary.
 - [ ] **Camera.** Walking starts first person, controlling a creation starts third person.
-  Allow switching, orbit, size-aware framing and obstruction checks. Place an editable
-  camera block on an occupied cell, adjust orientation and preview through it. Transform
-  with the parent and part. Recover a safe view if removed. Keep the camera player-local.
-  Provide keyboard, pointer and touch steering, ascend, descend, pedals, horn, lights, camera
-  and context actions. Clear holds on blur and lost capture.
+      Allow switching, orbit, size-aware framing and obstruction checks. Place an editable
+      camera block on an occupied cell, adjust orientation and preview through it. Transform
+      with the parent and part. Recover a safe view if removed. Keep the camera player-local.
+      Provide keyboard, pointer and touch steering, ascend, descend, pedals, horn, lights, camera
+      and context actions. Clear holds on blur and lost capture.
 - [ ] **Proof.** Replay each ability, material and override at 30, 60 and 144 Hz. Test shore
-  transitions, blocked teleports, competing pickups and camera rotation in `play/solo-play.test.ts`
-  and `play/material-physics.test.ts`. Drive, launch, land, switch camera and reopen a saved
-  drawing from desktop, tablet and phone. Compare director and guest outcomes.
+      transitions, blocked teleports, competing pickups and camera rotation in `play/solo-play.test.ts`
+      and `play/material-physics.test.ts`. Drive, launch, land, switch camera and reopen a saved
+      drawing from desktop, tablet and phone. Compare director and guest outcomes.
 
 ### Phase 3 • Parts, animation and autonomy
 
 - [ ] **Selection.** Add `parts/part-selection.ts` to `drawing/drawing-board.tsx` and
-  `controls/bind-build-gestures.ts`. Brush, rectangle and closed freehand lasso support
-  additive and subtractive selection. Extrude selected painted columns through depth,
-  refine individual occupied cells in 3D, and commit a named part with stable local indices.
-  Highlight, hide, isolate, lock and rename. Prevent overlapping membership and accidental
-  edits to locked cells. Preserve valid membership through depth and sculpt changes.
+      `controls/bind-build-gestures.ts`. Brush, rectangle and closed freehand lasso support
+      additive and subtractive selection. Extrude selected painted columns through depth,
+      refine individual occupied cells in 3D, and commit a named part with stable local indices.
+      Highlight, hide, isolate, lock and rename. Prevent overlapping membership and accidental
+      edits to locked cells. Preserve valid membership through depth and sculpt changes.
 - [ ] **Parts.** In `parts/part-editor.tsx` and `scene/voxel-mesh.ts` attach part meshes
-  to the parent transform. Support per-part abilities, pivot, direction, travel and lighting.
-  Keep stationary cells in the parent mesh. Picking, visible geometry, interaction and
-  camera anchors follow transforms. Remap copied references and surface broken references.
+      to the parent transform. Support per-part abilities, pivot, direction, travel and lighting.
+      Keep stationary cells in the parent mesh. Picking, visible geometry, interaction and
+      camera anchors follow transforms. Remap copied references and surface broken references.
 - [ ] **Animation.** In `parts/animation/animation.ts` and `parts/animation/timeline.tsx` record translation,
-  rotation and scale at key times. Interpolate position and scale and continuous angular
-  motion. Scrub, preview, edit, remove, loop, reverse, repeat and adjust duration and speed.
-  Provide Flap, Swing, Pulse, Bounce, Shake and Spin. Abilities and rules start and stop
-  clips. Share start tick and playback state. Reset returns every part to its authored pose.
+      rotation and scale at key times. Interpolate position and scale and continuous angular
+      motion. Scrub, preview, edit, remove, loop, reverse, repeat and adjust duration and speed.
+      Provide Flap, Swing, Pulse, Bounce, Shake and Spin. Abilities and rules start and stop
+      clips. Share start tick and playback state. Reset returns every part to its authored pose.
 - [ ] **Behavior.** In `play/autonomy.ts` implement Follow, Wander, Patrol, Flee, Return home,
-  Seek, Carry and React. Configure speed, spacing, home, route, pickup, destination,
-  reaction range and effect. Stable target order and seeded choices make replays deterministic.
-  Yield to manual control, prevent cycles and resume safely when a target disappears.
+      Seek, Carry and React. Configure speed, spacing, home, route, pickup, destination,
+      reaction range and effect. Stable target order and seeded choices make replays deterministic.
+      Yield to manual control, prevent cycles and resume safely when a target disappears.
 - [ ] **Proof.** In `parts/part-selection.test.ts`, `parts/animation.test.ts`,
-  `play/autonomy.test.ts` and `parts.spec.ts`, animate only a rotor on a moving parent,
-  test locked and hidden cells, shrinking depth, rotation, clip boundaries, repeated previews,
-  all eight behaviors, losing a target, and save, copy and room round trips.
+      `play/autonomy.test.ts` and `parts.spec.ts`, animate only a rotor on a moving parent,
+      test locked and hidden cells, shrinking depth, rotation, clip boundaries, repeated previews,
+      all eight behaviors, losing a target, and save, copy and room round trips.
 
 ### Phase 4 • Voxel worlds
 
 - [ ] **Terrain.** Add `terrain/voxel-world.ts` and `terrain/landscapes.ts`. Offer Fjordfall,
-  Archipelago, Highlands, Snowlands, Grasslands, Sky Islands and Blank world. Provide 256,
-  512, 1000 and 2000 metre sides and 512 metres vertical extent. Use integer metre terrain
-  cells distinct from drawing cells. Deterministic seeded generation plus sparse chunk edits
-  avoids allocating a whole world. Address negative cells by floor division. Retain explicit
-  air cuts. Sample solid, empty and water at each height, including below overhangs.
+      Archipelago, Highlands, Snowlands, Grasslands, Sky Islands and Blank world. Provide 256,
+      512, 1000 and 2000 metre sides and 512 metres vertical extent. Use integer metre terrain
+      cells distinct from drawing cells. Deterministic seeded generation plus sparse chunk edits
+      avoids allocating a whole world. Address negative cells by floor division. Retain explicit
+      air cuts. Sample solid, empty and water at each height, including below overhangs.
 - [ ] **Editing.** Add `terrain/terrain-editor.tsx` with raise, lower, flatten, paint,
-  dig and place brushes, brush radius, slice depth and undo per stroke. Support caves,
-  tunnels, platforms, lakes, rivers, grass, rock, sand, snow, roads, trees, rocks and props.
-  Guard spawn and existing objects. Show selection and brush preview before applying.
+      dig and place brushes, brush radius, slice depth and undo per stroke. Support caves,
+      tunnels, platforms, lakes, rivers, grass, rock, sand, snow, roads, trees, rocks and props.
+      Guard spawn and existing objects. Show selection and brush preview before applying.
 - [ ] **Integration.** In `scene/terrain-mesh.ts`, `scene/build-camera.ts` and
-  `play/physics/play-space.ts` share one cell query for collision, water, spawn, placement, picking
-  and meshing. Stream nearby chunks first, cull interior faces, invalidate neighbors at seams,
-  limit work per frame, adapt view distance, evict distant geometry and cancel stale generation.
-  Provide day/night, weather and fog with reduced motion. Publish environment settings and
-  chunk edits rather than generated cells.
+      `play/physics/play-space.ts` share one cell query for collision, water, spawn, placement, picking
+      and meshing. Stream nearby chunks first, cull interior faces, invalidate neighbors at seams,
+      limit work per frame, adapt view distance, evict distant geometry and cancel stale generation.
+      Provide day/night, weather and fog with reduced motion. Publish environment settings and
+      chunk edits rather than generated cells.
 - [ ] **Proof.** Test generation across all 28 combinations, bounded resident chunks at 2 km,
-  seam edits on negative axes, tunnel traversal, sky landing, buoyancy, reload, concurrent
-  changes and context restoration in `terrain/voxel-world.test.ts` and `terrain.spec.ts`.
-  Measure frame time and GPU resources during repeated travel and return.
+      seam edits on negative axes, tunnel traversal, sky landing, buoyancy, reload, concurrent
+      changes and context restoration in `terrain/voxel-world.test.ts` and `terrain.spec.ts`.
+      Measure frame time and GPU resources during repeated travel and return.
 
 ### Phase 5 • Games and templates
 
 - [ ] **Rules of play.** Create `games/game-definition.ts`, `games/session/game-session.ts` and
-  `games/editor/game-editor.tsx`. Configure collectibles, ordered checkpoints, timers, scores,
-  teams, spawn points, inventory, victory conditions, respawn and session leaderboards.
-  Include free play. Expose objective progress, time, place and restart in the HUD. Use
-  host ticks, one award per eligible contact, stable tie handling and checkpoint respawn.
-  Keep inventories, scores, current winners and player positions out of authored data.
+      `games/editor/game-editor.tsx`. Configure collectibles, ordered checkpoints, timers, scores,
+      teams, spawn points, inventory, victory conditions, respawn and session leaderboards.
+      Include free play. Expose objective progress, time, place and restart in the HUD. Use
+      host ticks, one award per eligible contact, stable tie handling and checkpoint respawn.
+      Keep inventories, scores, current winners and player positions out of authored data.
 - [ ] **Templates.** In `games/templates.ts` instantiate editable copies with real geometry,
-  named targets, spawn, objectives and instructions. Race through ordered gates, collect
-  treasure, use a key to escape, reach an obstacle finish, deliver cargo and coordinate two
-  switches in a cooperative puzzle. Support changing the course and saving a reusable game.
+      named targets, spawn, objectives and instructions. Race through ordered gates, collect
+      treasure, use a key to escape, reach an obstacle finish, deliver cargo and coordinate two
+      switches in a cooperative puzzle. Support changing the course and saving a reusable game.
 - [ ] **Proof.** In `games/game-session.test.ts` and `games.spec.ts` finish each template
-  via legal simulation inputs. Check premature finish, duplicate pickup, timeout, simultaneous
-  win, team totals, checkpoint death, spectator exclusion, restart and unchanged originals.
+      via legal simulation inputs. Check premature finish, duplicate pickup, timeout, simultaneous
+      win, team totals, checkpoint death, spectator exclusion, restart and unchanged originals.
 
 ### Phase 6 • Host-controlled sessions
 
 - [ ] **Capacity and roles.** Replace four-player constants across `multiplayer/connect-room.ts`,
-  `room-session.ts`, `room-protocol.ts`, `room-play.ts` and `together.tsx` with a host-selected
-  capacity from 2 to 16 including the owner. Keep one session per member. Room admission
-  and director checks enforce capacity. Owner manages the session. Builders edit. Players
-  interact. Spectators explore without collision, scoring or mutation. Host controls roles,
-  teams, edit locks, player or team ownership and who may drive. Validate current authority
-  on receipt and again before accepting queued edits. Do not trust role claims in payloads.
+      `room-session.ts`, `room-protocol.ts`, `room-play.ts` and `together.tsx` with a host-selected
+      capacity from 2 to 16 including the owner. Keep one session per member. Room admission
+      and director checks enforce capacity. Owner manages the session. Builders edit. Players
+      interact. Spectators explore without collision, scoring or mutation. Host controls roles,
+      teams, edit locks, player or team ownership and who may drive. Validate current authority
+      on receipt and again before accepting queued edits. Do not trust role claims in payloads.
 - [ ] **Round lifecycle.** Host starts, pauses, resumes, resets and ends games and enables or
-  disables late joining. Freeze timers and clear held controls on pause. Bind inputs to room,
-  epoch, round and sender. Give late joiners an accepted revision plus complete current
-  state before deltas. Release seats and cargo on departure. Restore the private studio
-  after leave. Preserve export on host loss. No host-independent persistent rooms.
+      disables late joining. Freeze timers and clear held controls on pause. Bind inputs to room,
+      epoch, round and sender. Give late joiners an accepted revision plus complete current
+      state before deltas. Release seats and cargo on departure. Restore the private studio
+      after leave. Preserve export on host loss. No host-independent persistent rooms.
 - [ ] **Transport.** In `room-document.ts`, `world-packet.ts`, `merge-world.ts` and
-  `room-link.ts` use bounded revision manifests and chunks where the existing 12,000-character
-  transport limit would reject a world. Validate sizes, identity, order and completeness
-  before replacing a revision. Merge independent edits and reject conflicting ones. Keep
-  commands reliable and deduplicated. Pace nearby changes more frequently than distant ones,
-  with periodic full recovery. Never omit a critical event, score, ownership change or reset.
-  Keep user-visible degraded state and the room heartbeat separate from rendering.
+      `room-link.ts` use bounded revision manifests and chunks where the existing 12,000-character
+      transport limit would reject a world. Validate sizes, identity, order and completeness
+      before replacing a revision. Merge independent edits and reject conflicting ones. Keep
+      commands reliable and deduplicated. Pace nearby changes more frequently than distant ones,
+      with periodic full recovery. Never omit a critical event, score, ownership change or reset.
+      Keep user-visible degraded state and the room heartbeat separate from rendering.
 - [ ] **Proof.** Test the role matrix, stale commands, concurrent locks, cross-room signals,
-  loss, pause and reconnect, 16 accepted identities and rejection of 17. Keep a four-person
-  cap case. Run the actual API with isolated browser profiles and measure traffic, input
-  latency and frame times at 2, 4, 8 and 16. Distinguish headless clients from real devices.
+      loss, pause and reconnect, 16 accepted identities and rejection of 17. Keep a four-person
+      cap case. Run the actual API with isolated browser profiles and measure traffic, input
+      latency and frame times at 2, 4, 8 and 16. Distinguish headless clients from real devices.
 
 ### Phase 7 • Personal library and private sharing
 
 - [ ] **Local library.** Extend `world/world-library.ts`, `world/studio-files.ts` and
-  `library/collection/library-panel.tsx` for named folders, thumbnails, reusable creations, worlds and
-  game templates. Keep version history. Restore as a new revision. Export/import separately.
-  Copy parts, abilities, rules and clips, remap internal IDs, and require a new selection
-  for external references. Never import session authority or executable content.
+      `library/collection/library-panel.tsx` for named folders, thumbnails, reusable creations, worlds and
+      game templates. Keep version history. Restore as a new revision. Export/import separately.
+      Copy parts, abilities, rules and clips, remap internal IDs, and require a new selection
+      for external references. Never import session authority or executable content.
 - [ ] **Opt-in sync.** Use principal-scoped Rallar CRDT in `library/cloud-library.ts` with
-  policy configured in `apps/fjordfall/start-rallar.ts`. Require explicit login and opt-in.
-  Keep offline work local, merge independent version IDs, surface divergent edits as copies,
-  fence responses on logout and show pending, synced and error states accurately. Exercise
-  durable server configuration separately from the disposable in-memory development API.
+      policy configured in `apps/fjordfall/start-rallar.ts`. Require explicit login and opt-in.
+      Keep offline work local, merge independent version IDs, surface divergent edits as copies,
+      fence responses on logout and show pending, synced and error states accurately. Exercise
+      durable server configuration separately from the disposable in-memory development API.
 - [ ] **Private copies.** Use an explicit snapshot share action, unguessable private code or
-  link, bounded encrypted content and authenticated Rallar storage. Keep decryption material
-  out of server logs and URLs sent to the server. Preview before copying, reject tampering,
-  permit remix of a copy and isolate the original. Never publish the library or add public
-  discovery. Reserve custom ability authoring and marketplace features for future work.
+      link, bounded encrypted content and authenticated Rallar storage. Keep decryption material
+      out of server logs and URLs sent to the server. Preview before copying, reject tampering,
+      permit remix of a copy and isolate the original. Never publish the library or add public
+      discovery. Reserve custom ability authoring and marketplace features for future work.
 - [ ] **Proof.** Test device-only boot, cloud opt-out, account isolation, loss and retry,
-  version restore, concurrent saves, malformed files, wrong codes, cross-profile copies
-  and independent edits in `library/cloud-library.test.ts` and `library.spec.ts`.
+      version restore, concurrent saves, malformed files, wrong codes, cross-profile copies
+      and independent edits in `library/cloud-library.test.ts` and `library.spec.ts`.
 
 ### Verification and rollback
 

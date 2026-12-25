@@ -20,13 +20,13 @@ The [player guide](../../apps/fjordfall/look-what-i-made.md) walks through all
 30 slices. The [Fjordfall decisions](../../docs/decisions/fjordfall.md)
 record the choices behind them, from FJ118 through FJ147.
 
-| Start here | Try this | What to watch |
-| --- | --- | --- |
-| [The first five minutes](../../apps/fjordfall/look-what-i-made.md#the-first-five-minutes) | Draw a boot, wake it, step ashore, invite it along and return offline. | Can a new player find the boot again and keep a private postcard? |
-| [Extraordinary creations](../../apps/fjordfall/look-what-i-made.md#extraordinary-creations) | Give a trout a sharp fin, textured side and an eye of its own. | Does it still look like the drawing when it turns? |
-| [Truly living companions](../../apps/fjordfall/look-what-i-made.md#truly-living-companions) | Repeat a trick, revisit a shared discovery and play pass with two friends. | Can the player recognise the memory and choose when to stop? |
-| [A world worth exploring](../../apps/fjordfall/look-what-i-made.md#a-world-worth-exploring) | In a spare world, try Sandbox. Use the boot as a switch and return to the open gate. | Can the player find the cave, follow the island signals home and reverse the change? |
-| [The ultimate building toy](../../apps/fjordfall/look-what-i-made.md#the-ultimate-building-toy) | Fit a hinge, tune a loaded cart, thread a pulley, run the factory, teach a route and turn the shell walk into a race. | Can a friend take a second turn without coaching? |
+| Start here                                                                                      | Try this                                                                                                              | What to watch                                                                        |
+| ----------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------ |
+| [The first five minutes](../../apps/fjordfall/look-what-i-made.md#the-first-five-minutes)       | Draw a boot, wake it, step ashore, invite it along and return offline.                                                | Can a new player find the boot again and keep a private postcard?                    |
+| [Extraordinary creations](../../apps/fjordfall/look-what-i-made.md#extraordinary-creations)     | Give a trout a sharp fin, textured side and an eye of its own.                                                        | Does it still look like the drawing when it turns?                                   |
+| [Truly living companions](../../apps/fjordfall/look-what-i-made.md#truly-living-companions)     | Repeat a trick, revisit a shared discovery and play pass with two friends.                                            | Can the player recognise the memory and choose when to stop?                         |
+| [A world worth exploring](../../apps/fjordfall/look-what-i-made.md#a-world-worth-exploring)     | In a spare world, try Sandbox. Use the boot as a switch and return to the open gate.                                  | Can the player find the cave, follow the island signals home and reverse the change? |
+| [The ultimate building toy](../../apps/fjordfall/look-what-i-made.md#the-ultimate-building-toy) | Fit a hinge, tune a loaded cart, thread a pulley, run the factory, teach a route and turn the shell walk into a race. | Can a friend take a second turn without coaching?                                    |
 
 The cart carries a miniature of its drawing. The factory is an editable
 example with a size sensor and a returning pair of shells. Route teaching
@@ -41,13 +41,13 @@ phone performance and touch precision also need physical-device trials.
 
 ## Recommended order
 
-| Initiative | What the player should feel | Why it comes here |
-| --- | --- | --- |
-| 1. The First Five Minutes | “I did that myself.” | Find out where the first drawing loses momentum before adding more tools. |
-| 2. Extraordinary Creations | “Nobody else made one like mine.” | Make shape, material and movement reflect the player's choices. |
-| 3. Truly Living Companions | “It knows what we did together.” | Give those choices meaning through a relationship. |
-| 4. A World Worth Exploring | “I wonder what’s behind that.” | Give player and companion places to discover and change. |
-| 5. The Ultimate Building Toy | “I invented a game. Come try it.” | Turn the places and activities players love into things they can build. |
+| Initiative                   | What the player should feel       | Why it comes here                                                         |
+| ---------------------------- | --------------------------------- | ------------------------------------------------------------------------- |
+| 1. The First Five Minutes    | “I did that myself.”              | Find out where the first drawing loses momentum before adding more tools. |
+| 2. Extraordinary Creations   | “Nobody else made one like mine.” | Make shape, material and movement reflect the player's choices.           |
+| 3. Truly Living Companions   | “It knows what we did together.”  | Give those choices meaning through a relationship.                        |
+| 4. A World Worth Exploring   | “I wonder what’s behind that.”    | Give player and companion places to discover and change.                  |
+| 5. The Ultimate Building Toy | “I invented a game. Come try it.” | Turn the places and activities players love into things they can build.   |
 
 The [previous five journeys](fjordfall-the-magic-of-making.md#play-the-five-ideas-in-pr-1181)
 are the starting point. Each numbered slice below should leave something
@@ -108,17 +108,17 @@ target. Never put a countdown in the game.
 
 ### Phase 1B · Play before reading instructions
 
-| Slice | Player outcome | Evidence to look for |
-| --- | --- | --- |
-| 1.3 · Step ashore | Release a copy beside the lagoon in a safe spot, or choose a different world. | The player can find the copy immediately and return to the same paper. |
-| 1.4 · Show me what I can do | A nearby ripple, perch or ramp invites one action suited to the creation. | A player discovers a movement through play. Ignoring the invitation leaves free play open. |
+| Slice                       | Player outcome                                                                | Evidence to look for                                                                       |
+| --------------------------- | ----------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------ |
+| 1.3 · Step ashore           | Release a copy beside the lagoon in a safe spot, or choose a different world. | The player can find the copy immediately and return to the same paper.                     |
+| 1.4 · Show me what I can do | A nearby ripple, perch or ramp invites one action suited to the creation.     | A player discovers a movement through play. Ignoring the invitation leaves free play open. |
 
 ### Phase 1C · A reason to come back
 
-| Slice | Player outcome | Evidence to look for |
-| --- | --- | --- |
-| 1.5 · First friend | A resident offers a greeting. Invite the drawing along, leave it here or keep the world quiet. | The player understands which character is theirs and can change their mind. |
-| 1.6 · Look what I made | Return to the drawing in context and optionally take a private postcard. | After an offline restart the player can find, change and show the creation without publishing anything. |
+| Slice                  | Player outcome                                                                                 | Evidence to look for                                                                                    |
+| ---------------------- | ---------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------- |
+| 1.5 · First friend     | A resident offers a greeting. Invite the drawing along, leave it here or keep the world quiet. | The player understands which character is theirs and can change their mind.                             |
+| 1.6 · Look what I made | Return to the drawing in context and optionally take a private postcard.                       | After an offline restart the player can find, change and show the creation without publishing anything. |
 
 **First play study.** Give a beginner a phone and say “Make something
 you’d like to play with.” Let them choose the subject. Note first mark,
@@ -137,24 +137,24 @@ drawing before opening detailed controls. Keep the block style available.
 
 ### Phase 2A · Shape from every angle
 
-| Slice | Player outcome | Evidence to look for |
-| --- | --- | --- |
-| 2.1 · Soft where it matters | Round a belly while keeping ears thin, handles open and corners deliberately sharp. | A rotated mug, animal and machine keep their distinctive outlines and useful holes. |
-| 2.2 · Shape by touch | Pull a cheek or taper a tail directly from a side or top view. | One local edit leaves the opposite side, paint and attached details predictable. Undo restores the earlier form. |
+| Slice                       | Player outcome                                                                      | Evidence to look for                                                                                             |
+| --------------------------- | ----------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
+| 2.1 · Soft where it matters | Round a belly while keeping ears thin, handles open and corners deliberately sharp. | A rotated mug, animal and machine keep their distinctive outlines and useful holes.                              |
+| 2.2 · Shape by touch        | Pull a cheek or taper a tail directly from a side or top view.                      | One local edit leaves the opposite side, paint and attached details predictable. Undo restores the earlier form. |
 
 ### Phase 2B · Character in the details
 
-| Slice | Player outcome | Evidence to look for |
-| --- | --- | --- |
-| 2.3 · Living surfaces | Brush directional fur, overlapping feathers or scales across a seam. Try polished metal on the same shape. | The stripe still belongs to the player. Low graphics quality keeps the pattern readable. |
-| 2.4 · A look of its own | Set eye depth, gaze and highlights. Move one eye independently or give an object a single lens. | Expressions read at play distance on pale and dark bodies, with reflections disabled too. |
+| Slice                   | Player outcome                                                                                             | Evidence to look for                                                                      |
+| ----------------------- | ---------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------- |
+| 2.3 · Living surfaces   | Brush directional fur, overlapping feathers or scales across a seam. Try polished metal on the same shape. | The stripe still belongs to the player. Low graphics quality keeps the pattern readable.  |
+| 2.4 · A look of its own | Set eye depth, gaze and highlights. Move one eye independently or give an object a single lens.            | Expressions read at play distance on pale and dark bodies, with reflections disabled too. |
 
 ### Phase 2C · Parts that fit and move
 
-| Slice | Player outcome | Evidence to look for |
-| --- | --- | --- |
+| Slice                        | Player outcome                                                                                          | Evidence to look for                                                                  |
+| ---------------------------- | ------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------- |
 | 2.5 · Find a place for wings | Preview likely joints for wings, feet, ears and accessories. Drag a suggestion elsewhere or decline it. | Asymmetric and tiny drawings get a usable fit or a clear way to place a part by hand. |
-| 2.6 · Make it move my way | Bend a neck, fold a wing or teach a tail to follow a turn. Reuse the idea on a vehicle or house. | Contact, balance and joint limits remain convincing in motion and after reopening. |
+| 2.6 · Make it move my way    | Bend a neck, fold a wing or teach a tail to follow a turn. Reuse the idea on a vehicle or house.        | Contact, balance and joint limits remain convincing in motion and after reopening.    |
 
 Use Blender for reusable parts and rigs that benefit from authored motion.
 Fit them to player geometry locally. Try one small interchangeable family
@@ -170,80 +170,80 @@ forget a preference. Keep personality independent of progress and rewards.
 
 ### Phase 3A · I can read my friend
 
-| Slice | Player outcome | Evidence to look for |
-| --- | --- | --- |
-| 3.1 · Notice and respond | A companion looks towards a nearby invention, pauses and invites attention. | A player can tell what caught its eye without reading a caption. A still cue works too. |
-| 3.2 · Believable movement | Feet settle on slopes, wings bank and fins turn through water. | A change of terrain or travel mode keeps the companion close without snapping or blocking the player. |
+| Slice                     | Player outcome                                                              | Evidence to look for                                                                                  |
+| ------------------------- | --------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
+| 3.1 · Notice and respond  | A companion looks towards a nearby invention, pauses and invites attention. | A player can tell what caught its eye without reading a caption. A still cue works too.               |
+| 3.2 · Believable movement | Feet settle on slopes, wings bank and fins turn through water.              | A change of terrain or travel mode keeps the companion close without snapping or blocking the player. |
 
 ### Phase 3B · Our shared history
 
-| Slice | Player outcome | Evidence to look for |
-| --- | --- | --- |
-| 3.3 · A favourite game | Repeated choices shape a gentle preference for a toy, trick or place. | Two otherwise identical companions develop different habits. A new choice can replace a favourite. |
+| Slice                        | Player outcome                                                             | Evidence to look for                                                                                   |
+| ---------------------------- | -------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
+| 3.3 · A favourite game       | Repeated choices shape a gentle preference for a toy, trick or place.      | Two otherwise identical companions develop different habits. A new choice can replace a favourite.     |
 | 3.4 · Remember the adventure | A companion recalls a specific shared event near its keepsake or landmark. | The correct friend recognises the event after reload. A friend who stayed home has no invented memory. |
 
 ### Phase 3C · Life between invitations
 
-| Slice | Player outcome | Evidence to look for |
-| --- | --- | --- |
-| 3.5 · Curious neighbours | Friends investigate a harmless creation and invite each other to play. | A shy friend can decline. An unattended machine never starts because a companion looked at it. |
-| 3.6 · Play together | Join a spontaneous game, call a friend home or pause the activity to build. | Stopping is immediate, a quiet world stays quiet and absence carries no penalty. |
+| Slice                    | Player outcome                                                              | Evidence to look for                                                                           |
+| ------------------------ | --------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
+| 3.5 · Curious neighbours | Friends investigate a harmless creation and invite each other to play.      | A shy friend can decline. An unattended machine never starts because a companion looked at it. |
+| 3.6 · Play together      | Join a spontaneous game, call a friend home or pause the activity to build. | Stopping is immediate, a quiet world stays quiet and absence carries no penalty.               |
 
 ## 4. A World Worth Exploring
 
 **Recommended path.** Make one short loop worth revisiting before adding
-more islands. Build on [the island playground](../../apps/fjordfall/README.md#explore-the-island-playground).
+more islands. Build on [the island playground](../../apps/fjordfall/player-guide.md#explore-the-island-playground).
 Give every destination a landmark, a question and a change the player can
 recognise from a distance.
 
 ### Phase 4A · Follow a clue
 
-| Slice | Player outcome | Evidence to look for |
-| --- | --- | --- |
+| Slice                  | Player outcome                                                                      | Evidence to look for                                                                 |
+| ---------------------- | ----------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------ |
 | 4.1 · The singing cove | Follow a visible trail of shells and a soft echo from the harbour to a hidden cave. | A first-time explorer can locate the entrance with sound muted and find the way out. |
-| 4.2 · Beneath the tide | Swim, pilot a drawing or open a dry passage into an underwater kingdom. | Each route offers a discovery and a safe way home, even without a companion. |
+| 4.2 · Beneath the tide | Swim, pilot a drawing or open a dry passage into an underwater kingdom.             | Each route offers a discovery and a safe way home, even without a companion.         |
 
 ### Phase 4B · A landscape that changes
 
-| Slice | Player outcome | Evidence to look for |
-| --- | --- | --- |
+| Slice                      | Player outcome                                                                   | Evidence to look for                                                                                     |
+| -------------------------- | -------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
 | 4.3 · Weather opens a path | Rain fills a channel, frost bridges a pool or a seasonal bloom reveals a secret. | Players can revisit the conditions during play without waiting for a real date or losing access to home. |
-| 4.4 · Follow the wildlife | Animals shelter, migrate and leave clues that reflect local weather. | Their behaviour leads to an optional place or puzzle and remains legible with fewer animals on screen. |
+| 4.4 · Follow the wildlife  | Animals shelter, migrate and leave clues that reflect local weather.             | Their behaviour leads to an optional place or puzzle and remains legible with fewer animals on screen.   |
 
 ### Phase 4C · Leave a mark
 
-| Slice | Player outcome | Evidence to look for |
-| --- | --- | --- |
-| 4.5 · The tide gate | Solve an environmental puzzle by lifting, diverting water or signalling a friend. | A player-made device leaves a visible, reversible change after saving and returning. A reset cannot erase unrelated builds. |
-| 4.6 · A second horizon | Discover a contrasting island by its silhouette, wildlife and local building possibilities. | Players describe a reason to return to each island and can navigate between them without a quest list. |
+| Slice                  | Player outcome                                                                              | Evidence to look for                                                                                                        |
+| ---------------------- | ------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
+| 4.5 · The tide gate    | Solve an environmental puzzle by lifting, diverting water or signalling a friend.           | A player-made device leaves a visible, reversible change after saving and returning. A reset cannot erase unrelated builds. |
+| 4.6 · A second horizon | Discover a contrasting island by its silhouette, wildlife and local building possibilities. | Players describe a reason to return to each island and can navigate between them without a quest list.                      |
 
 ## 5. The Ultimate Building Toy
 
 **Recommended path.** Begin with a cart that can cross the cove. Build on
-[working inventions](../../apps/fjordfall/README.md#working-inventions)
-and [signals](../../apps/fjordfall/README.md#trace-a-signal). Keep the
+[working inventions](../../apps/fjordfall/player-guide.md#working-inventions)
+and [signals](../../apps/fjordfall/player-guide.md#trace-a-signal). Keep the
 simple action visible and reveal precise controls when someone asks for them.
 
 ### Phase 5A · Build by hand
 
-| Slice | Player outcome | Evidence to look for |
-| --- | --- | --- |
-| 5.1 · Snap and test | Bring two drawings close, see the intended connection and choose a fixed joint or hinge. | A misplaced connection is reversible. Free placement remains available and neither original is damaged. |
-| 5.2 · A cart for rough ground | Add steering and suspension, attach a trailer and try the cart on the same uneven route. | The player sees why the load tipped and can change one part to improve the next run. |
+| Slice                         | Player outcome                                                                           | Evidence to look for                                                                                    |
+| ----------------------------- | ---------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------- |
+| 5.1 · Snap and test           | Bring two drawings close, see the intended connection and choose a fixed joint or hinge. | A misplaced connection is reversible. Free placement remains available and neither original is damaged. |
+| 5.2 · A cart for rough ground | Add steering and suspension, attach a trailer and try the cart on the same uneven route. | The player sees why the load tipped and can change one part to improve the next run.                    |
 
 ### Phase 5B · Machines that cooperate
 
-| Slice | Player outcome | Evidence to look for |
-| --- | --- | --- |
-| 5.3 · A working pulley | Run a rope through a pulley, raise a gate and release the load safely. | Slack, tension and travel limits are visible. Detaching or resetting leaves no stranded cargo. |
-| 5.4 · A shell factory | Link a feeder, sensor, sorter and delivery cart into a repeating production line. | A full destination pauses the line. Clearing a jam resumes it without duplicating or losing a shell. |
+| Slice                  | Player outcome                                                                    | Evidence to look for                                                                                 |
+| ---------------------- | --------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
+| 5.3 · A working pulley | Run a rope through a pulley, raise a gate and release the load safely.            | Slack, tension and travel limits are visible. Detaching or resetting leaves no stranded cargo.       |
+| 5.4 · A shell factory  | Link a feeder, sensor, sorter and delivery cart into a repeating production line. | A full destination pauses the line. Clearing a jam resumes it without duplicating or losing a shell. |
 
 ### Phase 5C · Invent a game
 
-| Slice | Player outcome | Evidence to look for |
-| --- | --- | --- |
-| 5.5 · Teach by showing | Demonstrate a route or action to a creature or machine. Combine it with a visible condition and test one step at a time. | The player can explain what triggered an action, stop a loop and change one step without rebuilding. |
-| 5.6 · Come try my game | Turn the shell run into a race, rescue or cooperative puzzle with a start, objective, finish and reset. | A friend can play twice without the author explaining the rules. Reset restores the course while preserving the original drawings. |
+| Slice                  | Player outcome                                                                                                           | Evidence to look for                                                                                                               |
+| ---------------------- | ------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------- |
+| 5.5 · Teach by showing | Demonstrate a route or action to a creature or machine. Combine it with a visible condition and test one step at a time. | The player can explain what triggered an action, stop a loop and change one step without rebuilding.                               |
+| 5.6 · Come try my game | Turn the shell run into a race, rescue or cooperative puzzle with a start, objective, finish and reset.                  | A friend can play twice without the author explaining the rules. Reset restores the course while preserving the original drawings. |
 
 ## Evidence and release choices
 
@@ -263,7 +263,7 @@ simple action visible and reveal precise controls when someone asks for them.
   Additional collections should show download size and offline availability.
 - **Keep control with the player.** Preserve [the explorer](../../apps/fjordfall/the-magic-of-making.md#my-explorer)
   and personal work across journeys. Preview exactly what a visitor can see,
-  save or edit. Keep room roles separate from [giving an editable drawing](../../apps/fjordfall/README.md#give-one-drawing-to-a-friend).
+  save or edit. Keep room roles separate from [giving an editable drawing](../../apps/fjordfall/player-guide.md#give-one-drawing-to-a-friend).
   Test a second browser, a spectator and a disconnected guest before widening shared play.
 - **Review each slice.** Demonstrate the result with visible controls.
   Check simulation and saved state at their existing owners. Have separate

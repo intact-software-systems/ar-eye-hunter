@@ -23,13 +23,13 @@ return. Follow the same pair and the same stage through all five initiatives.
 Repeat with a quiet fish and an abstract mark to expose assumptions about
 faces, feet, speech and life on land.
 
-| Order | Initiative | Question that earns the next step |
-| --- | --- | --- |
-| 1 | A Life of Their Own | Can I tell who started a game and what my friend learned from me? |
-| 2 | The Creative Spark | Does something I see make me want to draw again? |
-| 3 | My Living Island | Can I find that creation another day and change what happens there? |
-| 4 | The Festival of Inventions | Can two makers invent different ways to put on a show? |
-| 5 | The Art of Wonder | Can I see the personality and recognise the artwork on a small phone? |
+| Order | Initiative                 | Question that earns the next step                                     |
+| ----- | -------------------------- | --------------------------------------------------------------------- |
+| 1     | A Life of Their Own        | Can I tell who started a game and what my friend learned from me?     |
+| 2     | The Creative Spark         | Does something I see make me want to draw again?                      |
+| 3     | My Living Island           | Can I find that creation another day and change what happens there?   |
+| 4     | The Festival of Inventions | Can two makers invent different ways to put on a show?                |
+| 5     | The Art of Wonder          | Can I see the personality and recognise the artwork on a small phone? |
 
 Start with **1A and 2A** as one short story in solo play. Then deepen
 the first two initiatives in order before expanding the island, festival
@@ -41,7 +41,7 @@ checks from the first experiment.
 
 ### 1A · They're playing without me
 
-**Today.** [Introduced friends](../../apps/fjordfall/README.md#introduce-two-friends)
+**Today.** [Introduced friends](../../apps/fjordfall/player-guide.md#introduce-two-friends)
 can recognise each other. [Pass the star and favourite tricks](../../apps/fjordfall/look-what-i-made.md#pass-the-star)
 already let a player join in or repeat a lesson. Capture what happens when
 the player simply stands nearby after a reunion. Look for the taught trick
@@ -101,18 +101,18 @@ a blank patch instead. A player who happily keeps painting is also succeeding.
 
 ## Initiative 1 · A Life of Their Own
 
-Build on [walks, gardens and deliveries](../../apps/fjordfall/README.md#a-favourite-place-to-play).
+Build on [walks, gardens and deliveries](../../apps/fjordfall/player-guide.md#a-favourite-place-to-play).
 Start with short, readable actions around the player. Direct commands always
 win. No activity accrues while the game is closed.
 
-| Phase | Implementation slice | What a player can verify |
-| --- | --- | --- |
-| Encounters | 1A · They're playing without me | Recognise a taught trick and another friend's answer on a return visit. |
-| Encounters | 1B · Come and look | One curious friend draws another to a new invention. Both stop safely and leave every switch untouched. |
-| Everyday life | 1C · Favourite corners | A flyer visits a safe perch, a swimmer prefers water and a walker rests near home. Removing the destination gives each a safe way back. |
-| Everyday life | 1D · A change in the weather | Friends seek shelter or watch the sunset according to personality. Fixed daylight and an empty landscape work too. |
-| Shared routines | 1E · Our little ritual | A familiar pair reuses a chosen meeting spot and greeting. Moving the spot changes the meeting. Forgetting it leaves their friendship intact. |
-| Shared routines | 1F · Let me build | Allow nearby background play while decorating, away from the active tool. Pause it immediately during precise edits. Quiet keeps manual greetings and commands available. |
+| Phase           | Implementation slice            | What a player can verify                                                                                                                                                  |
+| --------------- | ------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Encounters      | 1A · They're playing without me | Recognise a taught trick and another friend's answer on a return visit.                                                                                                   |
+| Encounters      | 1B · Come and look              | One curious friend draws another to a new invention. Both stop safely and leave every switch untouched.                                                                   |
+| Everyday life   | 1C · Favourite corners          | A flyer visits a safe perch, a swimmer prefers water and a walker rests near home. Removing the destination gives each a safe way back.                                   |
+| Everyday life   | 1D · A change in the weather    | Friends seek shelter or watch the sunset according to personality. Fixed daylight and an empty landscape work too.                                                        |
+| Shared routines | 1E · Our little ritual          | A familiar pair reuses a chosen meeting spot and greeting. Moving the spot changes the meeting. Forgetting it leaves their friendship intact.                             |
+| Shared routines | 1F · Let me build               | Allow nearby background play while decorating, away from the active tool. Pause it immediately during precise edits. Quiet keeps manual greetings and commands available. |
 
 **Advance when** the maker can recognise two different personalities without
 sound, interrupt either one and resume building without losing a stroke.
@@ -125,14 +125,14 @@ Let a situation suggest a possibility. Choose from the role the player gave
 a creation, nearby usable space and recent actions. Keep interpretation
 local. A flying boot is as welcome at a perch as a bird.
 
-| Phase | Implementation slice | What a player can verify |
-| --- | --- | --- |
-| Notice | 2A · I know what to draw next | A shared moment leads back to the same patch with one creation the player chose. |
-| Notice | 2B · A place for me | Offer a perch near a tree or a hiding place by water only when placement is possible. A different idea or dismissal works equally well. |
-| Make | 2C · My way to help | At a crossing, try a vehicle, a bridge or an existing drawing from My library. The world responds to what actually crosses. |
-| Make | 2D · Make it work | A waiting parcel can inspire a belt or grabber. Preview the landing and trace the signal before deliberately starting the machine. |
-| Discover | 2E · What happens next? | A planted flower might attract a visitor, a boat might invite a passenger. Let the player discover the result before another suggestion appears. |
-| Discover | 2F · My own idea | Let the player mark a spot for later, revisit it and clear it. Turning suggestions off leaves their own marks accessible. |
+| Phase    | Implementation slice          | What a player can verify                                                                                                                         |
+| -------- | ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Notice   | 2A · I know what to draw next | A shared moment leads back to the same patch with one creation the player chose.                                                                 |
+| Notice   | 2B · A place for me           | Offer a perch near a tree or a hiding place by water only when placement is possible. A different idea or dismissal works equally well.          |
+| Make     | 2C · My way to help           | At a crossing, try a vehicle, a bridge or an existing drawing from My library. The world responds to what actually crosses.                      |
+| Make     | 2D · Make it work             | A waiting parcel can inspire a belt or grabber. Preview the landing and trace the signal before deliberately starting the machine.               |
+| Discover | 2E · What happens next?       | A planted flower might attract a visitor, a boat might invite a passenger. Let the player discover the result before another suggestion appears. |
+| Discover | 2F · My own idea              | Let the player mark a spot for later, revisit it and clear it. Turning suggestions off leaves their own marks accessible.                        |
 
 **Advance when** different responses to the same situation work, and a
 maker can ignore every suggestion. Keep one invitation in view at most.
@@ -141,19 +141,19 @@ drawing, danger, modal dialogs or active adventures.
 
 ## Initiative 3 · My Living Island
 
-Start with [My island](../../apps/fjordfall/README.md#my-island), where
+Start with [My island](../../apps/fjordfall/player-guide.md#my-island), where
 displays are snapshots and destinations stay on the device. Expand an
 existing harbour by choice. Keep Home, Continue and the world list as direct
 routes. A player never has to walk across an island to reach a tool.
 
-| Phase | Implementation slice | What a player can verify |
-| --- | --- | --- |
-| Find my way | 3A · Welcome home | Return beside the last chosen landmark, recognise the explorer's house and see where to find a friend. Fall back to the pier if the spot is gone. |
-| Find my way | 3B · Through the gallery | Travel through a display and back. Identify a snapshot, its editable original and a missing destination before making a change. |
-| Give places a purpose | 3C · Village square | Arrange homes around the stage. A visiting friend can attend and go home without changing residence. Leave an empty square if preferred. |
-| Give places a purpose | 3D · Workshop, harbour and hangar | Display a machine, launch a boat or fly a copy directly from its berth. Returning leaves the original safe and avoids duplicate copies. |
-| Remember | 3E · My first exhibition | Put an early drawing beside a later version in a sculpture garden. Change a display without deleting either source. |
-| Remember | 3F · A place with a past | Choose a postcard, a rescue marker or a tree for a remembered event. Follow a courier over a kept bridge. Removing the keepsake leaves the event replayable. |
+| Phase                 | Implementation slice              | What a player can verify                                                                                                                                     |
+| --------------------- | --------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Find my way           | 3A · Welcome home                 | Return beside the last chosen landmark, recognise the explorer's house and see where to find a friend. Fall back to the pier if the spot is gone.            |
+| Find my way           | 3B · Through the gallery          | Travel through a display and back. Identify a snapshot, its editable original and a missing destination before making a change.                              |
+| Give places a purpose | 3C · Village square               | Arrange homes around the stage. A visiting friend can attend and go home without changing residence. Leave an empty square if preferred.                     |
+| Give places a purpose | 3D · Workshop, harbour and hangar | Display a machine, launch a boat or fly a copy directly from its berth. Returning leaves the original safe and avoids duplicate copies.                      |
+| Remember              | 3E · My first exhibition          | Put an early drawing beside a later version in a sculpture garden. Change a display without deleting either source.                                          |
+| Remember              | 3F · A place with a past          | Choose a postcard, a rescue marker or a tree for a remembered event. Follow a courier over a kept bridge. Removing the keepsake leaves the event replayable. |
 
 **Advance when** a returning player can locate a favourite from the world
 and from a menu, revise it and explain which copy changed. Preview names
@@ -167,15 +167,15 @@ chooser. Begin with a solo rehearsal. Let the player keep an exhibit,
 restart the event or leave with their original drawings intact. Reuse
 [working builds and races](../../apps/fjordfall/look-what-i-made.md#the-ultimate-building-toy).
 
-| Phase | Implementation slice | What a player can verify |
-| --- | --- | --- |
-| Put on a show | 4A · Creature Show | Use the stage from 2A or any clear space. Choose performers, order tricks and stop midway without changing favourites. |
-| Put on a show | 4B · Great Flying Parade | Fly a bird, teapot or impossible machine through a route the maker adjusts. Watch from the ground with a still-camera option. |
-| Solve it your way | 4C · Impossible Race | Lay checkpoints and demonstrate two different ways through. Offer a practice run without a clock and a reset that restores the course. |
-| Solve it your way | 4D · Delivery Challenge | Carry, fly or automate the same parcel to a chosen destination. Trace a failed handoff and retry without duplicating cargo. |
-| Solve it your way | 4E · Wonderful Machine | Arrange a chain reaction, step through each signal and stop a loop safely. Reset the demonstration without altering the invention. |
-| Celebrate | 4F · Night of Lights | Link painted lights and musical drawings into a show. Keep a steady, silent alternative and restore the earlier sky on exit. |
-| Celebrate | 4G · Grand Exhibition | Curate exhibits for a private visit. Preview the invitation, distinguish watching from permitted building and end the visit without changing the originals. |
+| Phase             | Implementation slice     | What a player can verify                                                                                                                                    |
+| ----------------- | ------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Put on a show     | 4A · Creature Show       | Use the stage from 2A or any clear space. Choose performers, order tricks and stop midway without changing favourites.                                      |
+| Put on a show     | 4B · Great Flying Parade | Fly a bird, teapot or impossible machine through a route the maker adjusts. Watch from the ground with a still-camera option.                               |
+| Solve it your way | 4C · Impossible Race     | Lay checkpoints and demonstrate two different ways through. Offer a practice run without a clock and a reset that restores the course.                      |
+| Solve it your way | 4D · Delivery Challenge  | Carry, fly or automate the same parcel to a chosen destination. Trace a failed handoff and retry without duplicating cargo.                                 |
+| Solve it your way | 4E · Wonderful Machine   | Arrange a chain reaction, step through each signal and stop a loop safely. Reset the demonstration without altering the invention.                          |
+| Celebrate         | 4F · Night of Lights     | Link painted lights and musical drawings into a show. Keep a steady, silent alternative and restore the earlier sky on exit.                                |
+| Celebrate         | 4G · Grand Exhibition    | Curate exhibits for a private visit. Preview the invitation, distinguish watching from permitted building and end the visit without changing the originals. |
 
 **Advance when** two different inventions can solve one challenge and a
 solo maker can enjoy the whole festival offline. Add guests only after
@@ -188,13 +188,13 @@ Use the same dragon, teapot, fish and scribble before and after each visual
 change. Include the [whale, mug and square robot](../../apps/fjordfall/audit/art/angles.md)
 as counterexamples. A flat panel, crooked ear or hole can be intentional.
 
-| Phase | Implementation slice | What a player can verify |
-| --- | --- | --- |
-| Believable bodies | 5A · Look before you leap | Gaze, anticipation and a pause make the initiator of a trick obvious. Preserve hand-placed eyes and let a faceless drawing communicate through pose. |
-| Believable bodies | 5B · Weight and balance | Feet settle on slopes, a heavy pot lands differently from a bird and fins follow turns. Visual movement leaves controls, hits and clearance unchanged. |
-| Believable bodies | 5C · Still my drawing | Preview softer joins, a crisp silhouette or hints of feather, scale and fur on selected regions. Compare with the original and undo in one step. |
-| A place to inhabit | 5D · Leave a trace | Footprints, ripples and bent grass follow actual contact. Traces fade within a fixed budget and do not become saved terrain edits. |
-| A place to inhabit | 5E · Come inside | Frame a small room with warm windows and soft contact light. Keep dark eyes, white paint, the doorway and the way out clear on Low. |
+| Phase                  | Implementation slice           | What a player can verify                                                                                                                                |
+| ---------------------- | ------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Believable bodies      | 5A · Look before you leap      | Gaze, anticipation and a pause make the initiator of a trick obvious. Preserve hand-placed eyes and let a faceless drawing communicate through pose.    |
+| Believable bodies      | 5B · Weight and balance        | Feet settle on slopes, a heavy pot lands differently from a bird and fins follow turns. Visual movement leaves controls, hits and clearance unchanged.  |
+| Believable bodies      | 5C · Still my drawing          | Preview softer joins, a crisp silhouette or hints of feather, scale and fur on selected regions. Compare with the original and undo in one step.        |
+| A place to inhabit     | 5D · Leave a trace             | Footprints, ripples and bent grass follow actual contact. Traces fade within a fixed budget and do not become saved terrain edits.                      |
+| A place to inhabit     | 5E · Come inside               | Frame a small room with warm windows and soft contact light. Keep dark eyes, white paint, the doorway and the way out clear on Low.                     |
 | A moment worth keeping | 5F · From paper to performance | Follow a creation from sketch to first greeting to stage. Preserve framing across transitions, allow immediate interruption and offer a still postcard. |
 
 **Advance when** independent viewers recognise the same drawing and read

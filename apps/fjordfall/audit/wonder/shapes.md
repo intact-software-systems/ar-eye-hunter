@@ -9,29 +9,29 @@ protections on hand edits.
 
 ## Twelve phone comparisons
 
-Each row is one [drawing recipe](sketches.ts), replayed with the normal
+Each row is one [drawing recipe](../../../../tests/playwright/fjordfall/drawings/sketches.ts), replayed with the normal
 pencil, brush, shapes and fill at 390 × 844 in WebKit. Each group shows
 front, angled and side views with reduced motion. The original, default
 Polish and a manually selected Plush treatment give three baselines.
 The last is one reproducible manual choice. Only makers can judge which
 result they prefer. The second sheet shows Tapered and Round.
 
-[Three baselines](raw.jpg) · [Two new interpretations](taper.jpg)
+[Three baselines](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/wonder/raw.jpg) · [Two new interpretations](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/wonder/taper.jpg)
 
-| Drawing | Drawing actions | Look for |
-| --- | ---: | --- |
-| Dragon | 10 | A high crooked wing narrows above the body |
-| Elephant | 27 | The trunk and two legs stay separate |
-| Octopus | 17 | Thin tips below a soft head |
-| Bird | 22 | The slender diagonal feather and beak retain their marks |
-| Fish | 12 | A tapered tail and flat eye paint |
-| Flower | 29 | A stem thinner than the flower head |
-| Submarine | 14 | A detached bubble and a narrow periscope |
-| Car | 18 | The wheel paint stays part of the body |
-| Castle | 8 | Original keeps the straight masonry |
-| Chair | 13 | Original keeps square corners and an open leg gap |
-| Mushroom | 14 | Spots stay on the surface |
-| Imaginary creature | 14 | One asymmetric eye and an isolated mark |
+| Drawing            | Drawing actions | Look for                                                 |
+| ------------------ | --------------: | -------------------------------------------------------- |
+| Dragon             |              10 | A high crooked wing narrows above the body               |
+| Elephant           |              27 | The trunk and two legs stay separate                     |
+| Octopus            |              17 | Thin tips below a soft head                              |
+| Bird               |              22 | The slender diagonal feather and beak retain their marks |
+| Fish               |              12 | A tapered tail and flat eye paint                        |
+| Flower             |              29 | A stem thinner than the flower head                      |
+| Submarine          |              14 | A detached bubble and a narrow periscope                 |
+| Car                |              18 | The wheel paint stays part of the body                   |
+| Castle             |               8 | Original keeps the straight masonry                      |
+| Chair              |              13 | Original keeps square corners and an open leg gap        |
+| Mushroom           |              14 | Spots stay on the surface                                |
+| Imaginary creature |              14 | One asymmetric eye and an isolated mark                  |
 
 Actions count tool and ink changes, strokes and fills. The 12 baseline
 runs took 1.3 minutes, the 12 comparison runs 1.2 minutes including
@@ -108,7 +108,7 @@ The first 320 px check showed only 66–74% of Keep edit. The grid
 inherited the minimum width of its controls. A flexible column and
 stacked checkbox labels now keep the button visible. Both browsers
 passed a cancelled drag before and after rotating the viewport.
-[Portrait](320.png) · [Landscape](568.png)
+[Portrait](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/wonder/320.png) · [Landscape](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/wonder/568.png)
 
 On review the ring could hide beneath the finger. A second indicator
 now sits 54 px to one side. Tests check its position and cancel via

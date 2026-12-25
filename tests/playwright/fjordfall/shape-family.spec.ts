@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 
-import { drawRecipe } from '../../../apps/fjordfall/audit/draw-recipe.ts';
+import { drawRecipe } from './drawings/draw-recipe.ts';
 import { button, worldFile } from './studio-controls.ts';
 
 test('try two bodies on the same drawing, cancel and undo without changing its paint', async ({ page }) => {

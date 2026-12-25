@@ -1,14 +1,14 @@
 import { expect, test } from '@playwright/test';
 
-import { art } from '../../../apps/fjordfall/audit/art.ts';
-import { subjects } from '../../../apps/fjordfall/audit/challenge/subjects.ts';
-import { drawRecipe } from '../../../apps/fjordfall/audit/draw-recipe.ts';
-import { drawings } from '../../../apps/fjordfall/audit/playing/drawings.ts';
 import {
     AREA,
     computeVolume,
     GRID_SIZE
 } from '../../../apps/fjordfall/src/drawing/extrusion.ts';
+import { art } from './drawings/art.ts';
+import { drawRecipe } from './drawings/draw-recipe.ts';
+import { drawings } from './drawings/playing-drawings.ts';
+import { subjects } from './drawings/subjects.ts';
 import { button, worldFile } from './studio-controls.ts';
 
 test('keep the racing stripe and two separate tyre tracks on a broad car', async ({ page }) => {

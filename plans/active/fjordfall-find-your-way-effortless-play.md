@@ -16,41 +16,41 @@ All [13 sampled interaction budgets](../../apps/fjordfall/audit/way/budgets.md) 
 
 Start with the gap between what a player expects and what happens. These examples guide the order of work.
 
-| Captured moment | Question to settle | Recommended direction |
-| --- | --- | --- |
-| [After placement](../../apps/fjordfall/audit/way/budgets/390-saved.jpg) | Why choose between Draw, Draw another, Create 3D and Edit tools now? | Confirm the resident, then offer Play and Draw another. |
-| [Fresh paper](../../apps/fjordfall/audit/way/budgets/390-another.jpg) | Does Draw mine look like a required step? | Accept the first stroke immediately. Group optional starters under Ideas. |
-| [One saved drawing](../../apps/fjordfall/audit/way/history/trial-phone.png) | Which action affects my original? | Lead with its picture, location and the safest likely action. |
-| [Two original drawings](../../apps/fjordfall/audit/way/recheck.md#two-drawings-of-my-own) | Can I join the hull and sail without opening a new world? | Preserve active work and make the other drawing recognisable. Recheck the revised Combine default. |
+| Captured moment                                                                                                                                                              | Question to settle                                                   | Recommended direction                                                                              |
+| ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------- |
+| [After placement](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/way/budgets/390-saved.jpg)     | Why choose between Draw, Draw another, Create 3D and Edit tools now? | Confirm the resident, then offer Play and Draw another.                                            |
+| [Fresh paper](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/way/budgets/390-another.jpg)       | Does Draw mine look like a required step?                            | Accept the first stroke immediately. Group optional starters under Ideas.                          |
+| [One saved drawing](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/way/history/trial-phone.png) | Which action affects my original?                                    | Lead with its picture, location and the safest likely action.                                      |
+| [Two original drawings](../../apps/fjordfall/audit/way/recheck.md#two-drawings-of-my-own)                                                                                    | Can I join the hull and sail without opening a new world?            | Preserve active work and make the other drawing recognisable. Recheck the revised Combine default. |
 
 ## Phase 0 · Measure discovery and recovery
 
 **0A · Expanded No Instructions Challenge.** Run the following ten goals once per layout before changes, with a fresh independent explorer per attempt. Use disposable worlds on a production build. Give only the quoted goal and access to the running game. Keep the setup and scoring columns private from the explorer. No source, selectors, route hints, screenshots of the solution or coaching. Rotate task order and artwork. Record any in-game help. Keep prediction interviews separate from silent attempts.
 
-| Explorer | Prompt | Setup and independent proof |
-| --- | --- | --- |
-| Creator | “Draw a fish, a bird and a house. Make them live together. Play with each and start another picture.” | Clean world. Verify water, air and land, actual interaction, exactly three residents and an unfinished fourth picture after offline reopen. |
-| Explorer | “Go somewhere new, find something interesting and get back to where you started.” | Start with a distinctive creation. Identify the destination and recover that creation and activity. |
-| Inventor | “Draw two different things yourself. Join them, make one part move, correct a mistake and try it.” | Empty collection. Confirm movement, correction and both originals. A kit part is partial. |
-| Returning Artist | “Find the creature you made yesterday, change its colour and play with it again.” | Prepared returning world with similar residents. Confirm the intended resident changed once and can be controlled. Record a simulated return separately. |
-| Collector | “Find both of your similar pictures. Try one without changing it, then visit the other where it lives.” | Same-name drawings, versions and placements. Compare original exports and destination identity. |
-| Mistake Maker | “Explore a tool you have never used, change your mind and carry on with your picture.” | Layered draft. Check the picture, selection, tool and next successful stroke. |
-| Adventurer | “Start a rescue, take a break, come back and finish it.” | Include vehicle control, a Home interruption and rotation. Verify progress, completion and exit. |
-| Impatient Player | “Get your creation into the world quickly and begin another while the first is saving.” | Delay a write safely. Record retries and check for duplicates, false success and lost work. |
-| Minimal Reader | “Use the pictures as much as you can to make something fly and bring it back.” | Fresh session. Record where reading or help was needed. Verify flight and safe return. This cannot establish literacy or accessibility outcomes. |
-| Offline Player | “Without a connection, create something, leave, come back and change it.” | Previously installed build, disconnected before launch. Verify the change after a second offline reopen. |
+| Explorer         | Prompt                                                                                                  | Setup and independent proof                                                                                                                              |
+| ---------------- | ------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Creator          | “Draw a fish, a bird and a house. Make them live together. Play with each and start another picture.”   | Clean world. Verify water, air and land, actual interaction, exactly three residents and an unfinished fourth picture after offline reopen.              |
+| Explorer         | “Go somewhere new, find something interesting and get back to where you started.”                       | Start with a distinctive creation. Identify the destination and recover that creation and activity.                                                      |
+| Inventor         | “Draw two different things yourself. Join them, make one part move, correct a mistake and try it.”      | Empty collection. Confirm movement, correction and both originals. A kit part is partial.                                                                |
+| Returning Artist | “Find the creature you made yesterday, change its colour and play with it again.”                       | Prepared returning world with similar residents. Confirm the intended resident changed once and can be controlled. Record a simulated return separately. |
+| Collector        | “Find both of your similar pictures. Try one without changing it, then visit the other where it lives.” | Same-name drawings, versions and placements. Compare original exports and destination identity.                                                          |
+| Mistake Maker    | “Explore a tool you have never used, change your mind and carry on with your picture.”                  | Layered draft. Check the picture, selection, tool and next successful stroke.                                                                            |
+| Adventurer       | “Start a rescue, take a break, come back and finish it.”                                                | Include vehicle control, a Home interruption and rotation. Verify progress, completion and exit.                                                         |
+| Impatient Player | “Get your creation into the world quickly and begin another while the first is saving.”                 | Delay a write safely. Record retries and check for duplicates, false success and lost work.                                                              |
+| Minimal Reader   | “Use the pictures as much as you can to make something fly and bring it back.”                          | Fresh session. Record where reading or help was needed. Verify flight and safe return. This cannot establish literacy or accessibility outcomes.         |
+| Offline Player   | “Without a connection, create something, leave, come back and change it.”                               | Previously installed build, disconnected before launch. Verify the change after a second offline reopen.                                                 |
 
 **0B · Wrong Turn Challenge.** A different tester takes each detour on both layouts. Capture the starting screen, subject, world, save state and expected exit first. Repeat from each caller that changes the result. Compare the recovered creation and exported world with an untouched copy. Score before helping.
 
-| Detour to induce | Expected recovery |
-| --- | --- |
-| Pick the wrong movement or destination, open an unfamiliar tool, back out of nested settings | One level per dismissal, same draft, angle and tool underneath. |
-| Double-tap placement, drag instead of tapping, touch an unavailable object | One intentional result at most. Preview stays adjustable. Explain a refusal near its cause. |
-| Begin another drawing mid-save, open the library during placement, switch objects or worlds mid-edit | Preserve both works. Wait safely or offer a direct route back to the unfinished step. |
-| Interrupt a write, fail a retry, reconnect after another tab changed the world | Keep the last good save, distinguish pending from saved and protect the newer work. |
-| Rotate while drawing or driving, go Home mid-adventure, switch Play and Edit rapidly | Preserve the correct subject, progress and viewpoint. Release held inputs. |
-| Use repeated Back, Close, Cancel, Escape and browser Back through a panel, trial and library | Restore the exact caller and focus. Leave only when intended. Include the [reload exception](../../apps/fjordfall/audit/way/history.md#counting-the-extra-step). |
-| Move a swimmer, resume, switch worlds and return | Verify identity and location. Make finding the moved swimmer obvious without silently moving the player. |
+| Detour to induce                                                                                     | Expected recovery                                                                                                                                                |
+| ---------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Pick the wrong movement or destination, open an unfamiliar tool, back out of nested settings         | One level per dismissal, same draft, angle and tool underneath.                                                                                                  |
+| Double-tap placement, drag instead of tapping, touch an unavailable object                           | One intentional result at most. Preview stays adjustable. Explain a refusal near its cause.                                                                      |
+| Begin another drawing mid-save, open the library during placement, switch objects or worlds mid-edit | Preserve both works. Wait safely or offer a direct route back to the unfinished step.                                                                            |
+| Interrupt a write, fail a retry, reconnect after another tab changed the world                       | Keep the last good save, distinguish pending from saved and protect the newer work.                                                                              |
+| Rotate while drawing or driving, go Home mid-adventure, switch Play and Edit rapidly                 | Preserve the correct subject, progress and viewpoint. Release held inputs.                                                                                       |
+| Use repeated Back, Close, Cancel, Escape and browser Back through a panel, trial and library         | Restore the exact caller and focus. Leave only when intended. Include the [reload exception](../../apps/fjordfall/audit/way/history.md#counting-the-extra-step). |
+| Move a swimmer, resume, switch worlds and return                                                     | Verify identity and location. Make finding the moved swimmer obvious without silently moving the player.                                                         |
 
 For both challenges begin at 390 × 844 and 820 × 1180. Cross-check touch behaviour in WebKit and Chromium. Replay failures at 320 × 568, short landscape and tablet split widths. Record build, engine, actual dimensions, orientation, input, motion, text size, connection and starting state. Use visible controls. Keep inspection of saved data separate from exploration.
 
@@ -111,14 +111,14 @@ Update the [Navigation Atlas](../../apps/fjordfall/audit/way/README.md#navigatio
 
 ### Engineering targets
 
-| Measure | Target for the repeat round |
-| --- | --- |
-| Unaided completion | At least 9 of 10 agent goals on each layout. Investigate every miss. |
+| Measure             | Target for the repeat round                                                                       |
+| ------------------- | ------------------------------------------------------------------------------------------------- |
+| Unaided completion  | At least 9 of 10 agent goals on each layout. Investigate every miss.                              |
 | First useful action | Under five seconds of active interaction on each measured core start. Report unknowns separately. |
-| Wrong turns | At most one per core journey. Zero unexplained context changes. |
-| Recovery | Every detour recoverable. One action to leave an unwanted tool, one per nested level. |
-| Integrity | Zero lost work, accidental duplicates, unintended sharing or false save confirmations. |
-| Clarity | Zero unexplained disabled primary actions. No lost capability or repeated core confusion. |
+| Wrong turns         | At most one per core journey. Zero unexplained context changes.                                   |
+| Recovery            | Every detour recoverable. One action to leave an unwanted tool, one per nested level.             |
+| Integrity           | Zero lost work, accidental duplicates, unintended sharing or false save confirmations.            |
+| Clarity             | Zero unexplained disabled primary actions. No lost capability or repeated core confusion.         |
 
 A strong aggregate cannot excuse an unsafe route. Any critical failure reopens the responsible slice. These are design targets for agent trials. Human acceptance remains separate.
 

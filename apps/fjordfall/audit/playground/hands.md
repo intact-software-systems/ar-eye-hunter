@@ -12,7 +12,7 @@ uses the walking return point and a short still acknowledgement. Play
 restarts the local simulation, so temporary motion elsewhere can reset.
 Active rides, swimmers, shared worlds and adventures keep existing controls.
 
-[Five drawings](shape.jpg) in the same browser as [the baseline](drawings.md).
+[Five drawings](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/playground/shape.jpg) in the same browser as [the baseline](drawings.md).
 Open, drag and return at 390, then 320. Dragon, elephant, sports car,
 octopus and scribble. Eight of ten first attempts worked. Pull on the
 octopus reported no room at both widths. Switching to Bend kept the

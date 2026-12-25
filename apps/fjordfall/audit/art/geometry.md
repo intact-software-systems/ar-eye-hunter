@@ -16,10 +16,10 @@ same spray, colours, eye and flipper. A few underside steps and a centre stripe
 remain. The mug handle stayed open. Both reviewers saw a square robot, though
 one noted softer visor corners.
 
-| View | A · Positions and normals | B · Normals only | C · Original Polish |
-| --- | --- | --- | --- |
-| Three-quarter | ![Curved whale](curves/A.jpg) | ![Relit whale](curves/B.jpg) | ![Original whale](curves/C.jpg) |
-| Side | ![Curved profile](curves/A-side.jpg) | ![Relit profile](curves/B-side.jpg) | ![Original profile](curves/C-side.jpg) |
+| View          | A · Positions and normals                                                                                                                                           | B · Normals only                                                                                                                                                   | C · Original Polish                                                                                                                                                   |
+| ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Three-quarter | [Curved whale](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/art/curves/A.jpg)        | [Relit whale](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/art/curves/B.jpg)        | [Original whale](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/art/curves/C.jpg)        |
+| Side          | [Curved profile](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/art/curves/A-side.jpg) | [Relit profile](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/art/curves/B-side.jpg) | [Original profile](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/art/curves/C-side.jpg) |
 
 A finer mesh would require a new mapping from triangles to editable faces and
 mounts. The experiment first tried relaxing the existing connected surface.

@@ -10,7 +10,7 @@ expressions and offsets. Pair and the existing position tools still allow
 unequal spacing. The shortcut intentionally creates one eye, replacing a
 pair if kept. Cancel keeps the previous face. Remove face reveals the ink.
 
-![A single raised eye sampled from a slate dot](my-eye.png)
+[A single raised eye sampled from a slate dot](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/art/my-eye.png)
 
 The new browser journey initially stopped at the missing shortcut. It now
 checks the saved tint, style and original one-dot drawing. Existing WebKit
@@ -34,8 +34,8 @@ remove that support. Detached pieces, unsupported wheels, overlapping
 parts and moving a face or fin mount are refused before keeping. The
 rotation sketch shows the range. It does not check collisions over time.
 
-![Painted teapot](teapot.png)
-![Handle with the Tail motion at 32 degrees](wag.png)
+[Painted teapot](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/art/teapot.png)
+[Handle with the Tail motion at 32 degrees](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/art/wag.png)
 
 The first browser test found no Make it move action. It then caught
 the preview canvas covering the choices. A separate regression found
@@ -52,7 +52,7 @@ checks the entire object after an offline reload. Both desktop Chromium
 and phone-sized WebKit passed. Face, gait and part clips use existing
 fields. A saved pose is unnecessary.
 
-![The teapot walking under player control](walking-pot.png)
+[The teapot walking under player control](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/art/walking-pot.png)
 
 The captures use simulated phone dimensions. Physical-device and
 unaided player trials remain open.

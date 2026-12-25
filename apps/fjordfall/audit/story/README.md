@@ -13,15 +13,15 @@ practise the ending and take a postcard. Return to the editor. Only
 Each guide records the starting behaviour, review findings, checks and
 limits of the implementation.
 
-| Guide | Try it | Scope |
-| --- | --- | --- |
-| [The Little Wonders](wonders.md) · 1A–F | Put a running invention near two friends. Watch who approaches. Play Pass or Hide twice and stop. | Familiar friends remember a toy and game. Watching alone teaches no permanent trick. |
-| [A World That Changes Because of Me](crossing.md) · 2A–F | Repair the bridge, follow the courier and raise the span for a mail boat. Paint the sandy channel beside the Rain lily. | Couriers look for a nearby straight crossing. Story Harbour is an editable copy with a working example of a delivery route. |
-| [My Extraordinary Self](self.md) · 3A–F | Try a boot as a pair of wings, dress for a flight and save a greeting. | The wardrobe stays on the device. Solo flight returns to its launch point. Visitors see a standard explorer. |
-| [The Greatest Adventure Is Mine](adventures.md) · 4A–F | Recast one of eight prompts with your drawings, rehearse a scene and invite someone to play a copy. | The board checks dependencies. Play through the terrain to check physical access. Rehearsals keep the normal spawn and required pickups. |
-| [The Art of Enchantment](places.md) · 5A–F | Follow the stream to a cave. Return on a winter night. | See [movement and optional camera shots](wonders.md) for 5A, 5B and 5E, and [paired postcards](crossing.md) for 5F. The player chooses the moment. |
+| Guide                                                    | Try it                                                                                                                  | Scope                                                                                                                                              |
+| -------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [The Little Wonders](wonders.md) · 1A–F                  | Put a running invention near two friends. Watch who approaches. Play Pass or Hide twice and stop.                       | Familiar friends remember a toy and game. Watching alone teaches no permanent trick.                                                               |
+| [A World That Changes Because of Me](crossing.md) · 2A–F | Repair the bridge, follow the courier and raise the span for a mail boat. Paint the sandy channel beside the Rain lily. | Couriers look for a nearby straight crossing. Story Harbour is an editable copy with a working example of a delivery route.                        |
+| [My Extraordinary Self](self.md) · 3A–F                  | Try a boot as a pair of wings, dress for a flight and save a greeting.                                                  | The wardrobe stays on the device. Solo flight returns to its launch point. Visitors see a standard explorer.                                       |
+| [The Greatest Adventure Is Mine](adventures.md) · 4A–F   | Recast one of eight prompts with your drawings, rehearse a scene and invite someone to play a copy.                     | The board checks dependencies. Play through the terrain to check physical access. Rehearsals keep the normal spawn and required pickups.           |
+| [The Art of Enchantment](places.md) · 5A–F               | Follow the stream to a cave. Return on a winter night.                                                                  | See [movement and optional camera shots](wonders.md) for 5A, 5B and 5E, and [paired postcards](crossing.md) for 5F. The player chooses the moment. |
 
-![Lanterns in the winter valley](winter.png)
+[Lanterns in the winter valley](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/story/winter.png)
 
 ## Evidence on PR #1181
 

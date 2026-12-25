@@ -1,7 +1,7 @@
 # The Imagination Challenge
 
 [Plan and subject briefs](../../../../plans/active/fjordfall-the-magic-is-mine.md) ·
-[Drawing instructions](drawings.ts) · [First shapes](shape.md) · [Wing comparison and movement](movement.md) ·
+[Drawing instructions](../../../../tests/playwright/fjordfall/drawings/elaborated-drawings.ts) · [First shapes](shape.md) · [Wing comparison and movement](movement.md) ·
 [One creation](identity.md) · [Village](village.md) · [Gallery](gallery.md) · [Trusted visits](visits.md)
 
 ## Before product edits · 6680b7d10a
@@ -16,20 +16,20 @@ the requested behaviour emerged. Watch the 390 × 844 WebKit clips from
 paper to rehearsal to placement. The last few seconds deliberately leave
 a blocked placement on screen where the first attempt stalled.
 
-| Drawing and recording | Mark to follow | Drawing actions | Motion tried | What the replay tests |
-| --- | --- | ---: | --- | --- |
-| [Dragon](dragon.webm) | Bent horn | 20 | Fly | Takeoff and steering. Labels collide on the phone. |
-| [Octopus](octopus.webm) | Dotted arms | 23 | Swim | Default swimmer motion. No individual arm grip. |
-| [Butterfly](butterfly.webm) | Unequal spots | 21 | Fly | Thick wing edges. Compare the two landings separately. |
-| [Dinosaur](dinosaur.webm) | Two gold bands | 18 | Walk | Check mass and contact when stopping. |
-| [Fish](fish.webm) | Yellow fin | 29 | Swim | Body and fin look equally thick. Leaving Swim leads to general placement. |
-| [Cat](cat.webm) | Odd socks | 20 | Walk | The irregular face outline needs inspection for lost fill. |
-| [Truck](truck.webm) | N on door | 50 | Drive | Compare drawn wheels with fitted wheels. |
-| [Castle](castle.webm) | Arch and flag | 15 | Walk | The arch stays open. No working gate was fitted. |
-| [Spaceship](spaceship.webm) | Open window | 33 | Fly | The flight controls add wings to a rocket. |
-| [Jellyfish](jellyfish.webm) | Smile | 22 | Swim | Inspect face and lack of a distinct bell pulse. |
-| [Robot](robot.webm) | Green switch | 39 | Walk | Repeated with Round. Claw operation requires further assembly. |
-| [Whale](whale.webm) | Three spots | 29 | Fly | Compare gliding and returning to water. |
+| Drawing and recording                                                                                                                                        | Mark to follow | Drawing actions | Motion tried | What the replay tests                                                     |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------------- | --------------: | ------------ | ------------------------------------------------------------------------- |
+| [Dragon](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/mine/dragon.webm)       | Bent horn      |              20 | Fly          | Takeoff and steering. Labels collide on the phone.                        |
+| [Octopus](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/mine/octopus.webm)     | Dotted arms    |              23 | Swim         | Default swimmer motion. No individual arm grip.                           |
+| [Butterfly](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/mine/butterfly.webm) | Unequal spots  |              21 | Fly          | Thick wing edges. Compare the two landings separately.                    |
+| [Dinosaur](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/mine/dinosaur.webm)   | Two gold bands |              18 | Walk         | Check mass and contact when stopping.                                     |
+| [Fish](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/mine/fish.webm)           | Yellow fin     |              29 | Swim         | Body and fin look equally thick. Leaving Swim leads to general placement. |
+| [Cat](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/mine/cat.webm)             | Odd socks      |              20 | Walk         | The irregular face outline needs inspection for lost fill.                |
+| [Truck](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/mine/truck.webm)         | N on door      |              50 | Drive        | Compare drawn wheels with fitted wheels.                                  |
+| [Castle](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/mine/castle.webm)       | Arch and flag  |              15 | Walk         | The arch stays open. No working gate was fitted.                          |
+| [Spaceship](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/mine/spaceship.webm) | Open window    |              33 | Fly          | The flight controls add wings to a rocket.                                |
+| [Jellyfish](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/mine/jellyfish.webm) | Smile          |              22 | Swim         | Inspect face and lack of a distinct bell pulse.                           |
+| [Robot](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/mine/robot.webm)         | Green switch   |              39 | Walk         | Repeated with Round. Claw operation requires further assembly.            |
+| [Whale](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/mine/whale.webm)         | Three spots    |              29 | Fly          | Compare gliding and returning to water.                                   |
 
 Drawing counts include strokes, fill taps and changes of ink or tool.
 After Make 3D, accept the initial offer if present. Try shapes → Round
@@ -65,12 +65,12 @@ the initial Front, Right and Back above the opening preview and the same
 three angles after trying another shape. Front in the camera menu can
 show a horizontally reversed drawing. Compare both sides.
 
-| | | |
-| --- | --- | --- |
-| ![Dragon](dragon.jpg) | ![Octopus](octopus.jpg) | ![Butterfly](butterfly.jpg) |
-| ![Dinosaur](dinosaur.jpg) | ![Fish](fish.jpg) | ![Cat](cat.jpg) |
-| ![Truck](truck.jpg) | ![Castle](castle.jpg) | ![Spaceship](spaceship.jpg) |
-| ![Jellyfish](jellyfish.jpg) | ![Robot](robot.jpg) | ![Whale](whale.jpg) |
+|                                                                                                                                                             |                                                                                                                                                         |                                                                                                                                                             |
+| ----------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [Dragon](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/mine/dragon.jpg)       | [Octopus](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/mine/octopus.jpg) | [Butterfly](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/mine/butterfly.jpg) |
+| [Dinosaur](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/mine/dinosaur.jpg)   | [Fish](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/mine/fish.jpg)       | [Cat](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/mine/cat.jpg)             |
+| [Truck](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/mine/truck.jpg)         | [Castle](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/mine/castle.jpg)   | [Spaceship](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/mine/spaceship.jpg) |
+| [Jellyfish](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/mine/jellyfish.jpg) | [Robot](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/mine/robot.jpg)     | [Whale](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/mine/whale.jpg)         |
 
 The fish fin swells to the depth of the belly. The butterfly looks like
 a single solid lozenge from the side. Preserve the narrow centre and
