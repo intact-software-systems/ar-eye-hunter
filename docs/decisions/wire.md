@@ -22,6 +22,7 @@ meter and the two budgets.
 | [RW15](#rw15) | A WebSocket message over 1 MiB closes its connection                | In force |
 | [RW16](#rw16) | What compressed frame sizes can reveal is accepted                  | In force |
 | [RW17](#rw17) | Ten messages over 128 KiB in 10 seconds close the connection        | In force |
+| [RW18](#rw18) | Refused messages are read up to a limit, then dropped unread        | In force |
 
 ### RW1
 
@@ -276,4 +277,23 @@ meter and the two budgets.
   count. 5,000 of exactly 128 KiB take 2.5 to 3.4 s of server CPU for 0.83 MB of upload, and the connection stays open.
 - Code and tests: `apps/api-v1/src/runtime/oversized-socket-messages.ts`,
   `apps/api-v1/test/runtime/create-json-web-socket-events.test.ts`
+- Source: the maintainer's answer in the session that ran the compression trial
+
+### RW18
+
+- Date: 2026-12-25
+- Status: In force
+- Question: "Should I build this read limit, for accounts and guests?", on messages of 128 KiB or less that the capacity
+  gate refuses only after they are parsed.
+- Options: limit how many bytes of refused messages a connection may have read; only check the size once, faster, which
+  leaves most of the cost; close a connection after many refusals, which can hit a busy honest client; or leave it. The
+  session recommended the first.
+- Decision: "Build the read limit". Besides what the gate admits, the server reads at most 1 MiB a second of refused
+  messages per connection, with a burst of 2 MiB. Past that a refused message is dropped unread, without an
+  `overloaded` reply. The connection stays open. It covers accounts and guests, and dropped messages count under an
+  existing refusal counter.
+- Reason, as the recommendation gives it: 5,000 messages of exactly 128 KiB cost 2.4 s of server CPU as text and 15.8 s
+  as small objects; a prototype took 0.4 s and 0.6 s. A client within the limits sees no difference. One that sends 2,500
+  acknowledgements a second got 19 `overloaded` replies instead of 50. The guest part had no prototype when this was ruled.
+- Code and tests: to come with the pull request that builds it
 - Source: the maintainer's answer in the session that ran the compression trial
