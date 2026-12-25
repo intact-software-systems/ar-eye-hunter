@@ -90,4 +90,15 @@ describe('what the hunter sees after a command (D57 as applied, D72)', () => {
         expect(toFailedRelicCommandPhase('submit-action', new RelicCommandRefusedError(code, 'The server said no.'), snapshot))
             .toEqual({ phase, patch: { lastError: 'The server said no.' }, error: 'The server said no.', result });
     });
+
+    it.each(
+        [
+            { phase: 'planning', result: 'accepted', error: undefined },
+            { phase: 'review', result: 'refused', error: 'There is no review to continue.' }
+        ] as const
+    )('reads a refused "continue review" as $result while the page shows $phase', ({ phase, result, error }) => {
+        const snapshot = { ...toPublicRelicSnapshot(createRelicGame('game', 'expedition', 1_000)), phase };
+        const refusal = new RelicCommandRefusedError('rule-refused', 'There is no review to continue.');
+        expect(toFailedRelicCommandPhase('continue-review', refusal, snapshot)).toMatchObject({ phase: 'ready', result, error });
+    });
 });

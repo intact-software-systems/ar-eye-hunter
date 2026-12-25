@@ -30,7 +30,7 @@ export class WebRtcOverlayMulticastService implements WebRtcOverlayMulticaster {
         context: OverlayMulticasterContext,
         qos?: ALQosNormalizationInput
     ): OverlayMulticastDispatchPlan {
-        return this.createDispatchPlan(msg, context, { fromPeerId: undefined, qos });
+        return this.createDispatchPlan(msg, context, { fromPeerId: undefined, awaitedChildPeerIds: [], qos });
     }
 
     createForwardingPlan(
@@ -68,6 +68,7 @@ export class WebRtcOverlayMulticastService implements WebRtcOverlayMulticaster {
             selfPeerId,
             fromPeerId: forwarding.fromPeerId,
             connectedPeerIds: this.connectionService.readyPeerIdsForLane(),
+            awaitedChildPeerIds: forwarding.awaitedChildPeerIds,
             ...layouts
         }, forwarding.qos);
         const handlingPlan = toRtcRoomSnapshotHandlingPlan(plan, admission, forwarding.fromPeerId);
@@ -77,22 +78,23 @@ export class WebRtcOverlayMulticastService implements WebRtcOverlayMulticaster {
         const nextHopPeerIds = handlingPlan.forwarding.nextHopPeerIds;
         return {
             handlingPlan,
-            transportMessages: this.toTransportCopies(msg, nextHopPeerIds, forwarding.fromPeerId !== undefined),
+            transportMessages: this.toTransportCopies(msg, nextHopPeerIds, forwarding),
             servedRecipientPeerIds: toRtcServedRecipientPeerIds({ msg, selfPeerId, nextHopPeerIds, layouts })
         };
     }
 
+    /** An awaited child is not visited yet: while its channel is closed, another session may still serve it. */
     private toTransportCopies(
         msg: ALMessage,
         nextHopPeerIds: readonly PeerId[],
-        isForward: boolean
+        forwarding: OverlayMulticastForwarding
     ): readonly ALMessage[] {
         const visitedPeerIds = toRtcTransportVisitedPeerIds({
             visitedPeerIds: msg.diagnostics?.visitedPeerIds,
             selfPeerId: this.connectionService.input.sessionId,
-            nextHopPeerIds
+            nextHopPeerIds: nextHopPeerIds.filter((peerId) => !forwarding.awaitedChildPeerIds.includes(peerId))
         });
-        const ttlHops = isForward && msg.constraints?.ttlHops !== undefined
+        const ttlHops = forwarding.fromPeerId !== undefined && msg.constraints?.ttlHops !== undefined
             ? msg.constraints.ttlHops - 1
             : msg.constraints?.ttlHops;
         return nextHopPeerIds.map((peerId) => ({

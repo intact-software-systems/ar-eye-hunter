@@ -10,6 +10,7 @@ import { observeBrowserWebGlContexts } from '../../../packages/shared-test/obser
 import type { GroupSnapshot } from '../../../packages/shared/api/group-types.ts';
 
 import { PAGE_STALL_MS } from '../delayed-room-heartbeat.ts';
+import { setGameWindow, WIDE_LOW_GAME_WINDOW } from '../game-window.ts';
 import { roomBrowserTest } from '../room-browser-fixture.ts';
 import { appointArenaDirector, clickArenaCanvas } from '../room-player-journey.ts';
 
@@ -36,15 +37,18 @@ roomBrowserTest(
             (route) => route.fulfill({ status: 404, contentType: 'text/plain', body: '404 Not Found' })
         );
         await bobOperations.getByRole('button', { name: 'Quick Join', exact: true }).click();
-        await expect(bobOperations.getByRole('status').filter({ hasText: '404 Not Found' })).toBeVisible();
+        await expect(
+            bobOperations.getByText(
+                'Room entry was denied. Check that the room and invitation or code are still valid.',
+                { exact: true }
+            )
+        ).toBeVisible();
         await expect(bobOperations.getByRole('button', { name: 'Quick Join', exact: true })).toBeEnabled();
         await expect(bobOperations.locator('.room-row.active')).toHaveCount(0);
         await bob.unroute('**/groups/quick-join/requests/*');
         await bobOperations.getByRole('button', { name: 'Quick Join', exact: true }).click();
         await expect(
-            bobOperations.getByRole('status').filter({
-                hasText: /^No available arena\. Try again or create one\.$/
-            })
+            bobOperations.getByText('No available arena. Try again or create one.', { exact: true })
         ).toBeVisible();
         await expect(bobOperations.getByRole('button', { name: 'New Arena', exact: true })).toBeEnabled();
         await bob.screenshot({ path: testInfo.outputPath('quick-join-unavailable.png'), fullPage: true });
@@ -105,6 +109,7 @@ roomBrowserTest(
         // Automatic failure artifacts own screenshots; full-page success captures add substantial diagnostic overhead.
         roomBrowserTest.setTimeout(180_000 + PAGE_STALL_MS);
         roomBrowserTest.skip(process.env.RALLAR_ARENA_FULL_STACK !== '1', 'Requires the local API-v1 memory fixture.');
+        await setGameWindow([alice, bob], WIDE_LOW_GAME_WINDOW);
         await alice.addInitScript(installAnimationFrameGate);
         await bob.addInitScript(installRematchStall, PAGE_STALL_MS);
         const [aliceOperations, bobOperations] = await Promise.all([signIn(alice, 'alice'), signIn(bob, 'bob')]);

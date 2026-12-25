@@ -57,6 +57,7 @@ import { useRelicPlayback } from '../../../apps/relic-hunters-v1/src/game/use-re
 import type { RelicPreferences } from '../../../apps/relic-hunters-v1/src/game/use-relic-preferences.ts';
 import { useRelicTurn } from '../../../apps/relic-hunters-v1/src/game/use-relic-turn.ts';
 import { ViewPushBrowser } from '../shared-web/api/view-push-browser.ts';
+import { createRefusedSignIn } from '../shared-web/auth/create-refused-sign-in.ts';
 import { createActiveGroupPresenceSessionFixture, createGroupSnapshotFixture } from '../shared-web/authoritative-group-fixtures.ts';
 import { requireRelicCommandApplied } from './require-relic-command-applied.ts';
 
@@ -108,7 +109,7 @@ const mockRallar = vi.hoisted(() => ({
     channels: {
         room: vi.fn()
     },
-    ws: { onLifecycle: vi.fn<ViewPushBrowser['ws']['onLifecycle']>() },
+    ws: { onLifecycle: vi.fn<ViewPushBrowser['ws']['onLifecycle']>(), status: () => ({ isOpen: true }) },
     rtc: {
         onStatus: vi.fn(),
         waitForRoomLane: vi.fn()
@@ -346,6 +347,21 @@ describe('useRelicHunters auth lifecycle', () => {
             destination: { roomRef: destination, participation: 'preserve', joinCode: null }
         });
         expect(window.sessionStorage.getItem('rallar.room-entry:["rallar-server","default"]')).not.toContain('private-code');
+    });
+
+    it.each(
+        [
+            { mode: 'login', status: 401, told: 'Wrong username or password.' },
+            { mode: 'register', status: 409, told: 'This username is taken. Log in if it is yours, or choose another one.' }
+        ] as const
+    )('tells a refused $mode in words the player can use, and as no fault of the connection', async ({ mode, status, told }) => {
+        mockRallar.auth.restore.mockReturnValue(undefined);
+        mockRallar.session.mockReturnValue(undefined);
+        await renderHook();
+        const refusal = createRefusedSignIn({ request: mode, status, message: 'Refused', retryAfterMs: null });
+        mockRallar.auth[mode === 'login' ? 'login' : 'registerAndLogin'].mockRejectedValueOnce(refusal);
+        await act(async () => current?.[mode]('relic', 'wrong'));
+        expect(current).toMatchObject({ error: told, connectionState: 'signed-out' });
     });
 
     it.each(['connected', 'bootstrap'] as const)('previews a scheduled destination while preserving the current expedition (%s)', async (phase) => {
@@ -856,6 +872,33 @@ describe('useRelicHunters auth lifecycle', () => {
             await emitAuthState({ authenticated: false, reason });
             expect(current?.snapshot).toBeUndefined();
         });
+    });
+
+    it.each(
+        [
+            ['expired', 'Your session has ended. Sign in to continue.'],
+            ['unauthorized', 'Your session has ended. Sign in to continue.'],
+            ['logout', undefined]
+        ] as const
+    )('says beside the sign-in form why the player is signed out (%s)', async (reason, error) => {
+        await renderHook();
+        await waitForState(() => current?.connectionState === 'connected');
+        await emitAuthState({ authenticated: false, reason });
+        expect(current?.connectionState).toBe('signed-out');
+        expect(current?.error).toBe(error);
+        mockRallar.start.mockReturnValue(new Promise(() => {}));
+        await emitAuthState({ authenticated: true, reason: 'login', session: { ...session, sessionId: 'next-session' } });
+        expect(current?.error).toBeUndefined();
+    });
+
+    it('leaves the end of a guest seat to its own notice', async () => {
+        const guest = { ...session, guestRoom: { applicationId: 'rallar-server', workspaceId: 'default', groupId: 'relic-room-1' } };
+        mockRallar.session.mockReturnValue(guest);
+        mockRallar.auth.restore.mockReturnValue(guest);
+        await renderHook();
+        await emitAuthState({ authenticated: false, reason: 'expired' });
+        expect(current?.connectionState).toBe('signed-out');
+        expect(current?.error).toBeUndefined();
     });
 
     it('forgets the hunter event when the page signs out', async () => {

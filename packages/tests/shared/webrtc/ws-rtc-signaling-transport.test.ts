@@ -106,6 +106,66 @@ describe('WsRtcSignalingTransportUsingWsQBox', () => {
         expect(observations.messages).toEqual([message]);
     });
 
+    it('hands a signal that was sent twice to its receiver twice, and one frame that arrives twice once', async () => {
+        const sender = new WsRtcSignalingTransportUsingWsQBox(createSignalingQueueBox('peer-1'), 'rtc', {
+            creationEpochMs: Date.now,
+            resolveSignalRoom: () => undefined
+        });
+        const sending = await openSignalingConnection(sender, createSignalingObservations().callbacks, {
+            sessionId: 'peer-1'
+        });
+        const observations = createSignalingObservations();
+        const receiver = new WsRtcSignalingTransportUsingWsQBox(createSignalingQueueBox('peer-2'), 'rtc', {
+            creationEpochMs: Date.now,
+            resolveSignalRoom: () => undefined
+        });
+        const receiving = await openSignalingConnection(receiver, observations.callbacks, { sessionId: 'peer-2' });
+
+        await sender.send(createSignalingPayload());
+        await sender.send(createSignalingPayload());
+        await expect.poll(() => sending.sent).toHaveLength(2);
+        const [first, second] = sending.sent;
+        for (const frame of [first, first, second, second]) {
+            receiving.receive(frame);
+        }
+
+        await expect.poll(() => observations.messages).toHaveLength(2);
+        expect(observations.messages.map(({ payload }) => payload.resource)).toEqual([
+            JSON.stringify(createSignalingPayload()),
+            JSON.stringify(createSignalingPayload())
+        ]);
+    });
+
+    it('writes every copy of an offer that was sent while its socket was closed once the socket is open again', async () => {
+        vi.useFakeTimers();
+        onTestFinished(() => {
+            vi.useRealTimers();
+        });
+        const service = createSignalingQueueBox('peer-1');
+        const transport = new WsRtcSignalingTransportUsingWsQBox(service, 'rtc', {
+            creationEpochMs: Date.now,
+            resolveSignalRoom: () => undefined
+        });
+        const { callbacks } = createSignalingObservations();
+        const socket = await openSignalingConnection(transport, callbacks, { sessionId: 'peer-1' });
+        socket.disconnect(1006, 'network-lost');
+
+        await transport.send(createSignalingPayload());
+        for (const waitMs of [2_000, 4_000, 8_000]) {
+            await vi.advanceTimersByTimeAsync(waitMs);
+            await transport.send(createSignalingPayload());
+        }
+        const reopening = service.socket.connect();
+        await vi.advanceTimersByTimeAsync(0);
+        const reopened = TestWebSocket.instances.at(-1);
+        reopened?.open();
+        await reopening;
+        await vi.advanceTimersByTimeAsync(2_000);
+
+        expect(socket.sent).toEqual([]);
+        expect(reopened?.sent).toHaveLength(4);
+    });
+
     it('sends through an open socket without waking the outbox', async () => {
         const service = createSignalingQueueBox();
         let wakes = 0;

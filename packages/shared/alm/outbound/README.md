@@ -810,16 +810,27 @@ cached overlay that is the exact accepted server layout (a missing, `bootstrap` 
 decides what a gap means at admission. A leg with a fallback carrier (`rtc-with-ws-fallback`) admits through
 `WebRtcOverlayMulticastManager.enqueueLegIfAbsent(msg, 'hand-over')` and reads a gap `unroutable`/`no-route` at
 once, so WS takes the send (D56). A leg without one (`rtc`, or the RTC leg of `ws-then-rtc`) passes `'hold'`: a
-volatile send still reads `no-route`, and a durable one is admitted with no prepared copy and waits as
-`dequeue-message` work. Its claim states one `not-ready` attempt when the gap begins and stays reserved while it
-re-checks the authority in memory every 50 ms, so the gap writes nothing to storage; it releases the row once, when
+volatile send reads `no-route` unless it goes out over the replaced layout (below), and a durable one is admitted
+with no prepared copy and waits as `dequeue-message` work. Its claim states one `not-ready`
+attempt when the gap begins and stays reserved while it re-checks the authority in memory every 50 ms, so the gap writes nothing to storage; it releases the row once, when
 the authority returns, at its 10 s lease end (the next claim states the attempt again, on the same attempt row), or
 at the deadline. When the exact accepted overlay returns inside the deadline the dequeue plans the copies to the
 audience frozen at admission, and the receipt starts with them; otherwise the row's deadline ends the message
-`expired` (D10). A unicast keeps its own admission. A copy already prepared when a gap opens settles `not-ready` on every attempt, so
-`rtc-with-ws-fallback` hands it to WS after three and `rtc` alone retries it to the deadline. A re-plan that
+`expired` (D10). A unicast keeps its own admission. A copy already prepared when a gap opens settles `not-ready` on
+every attempt (a volatile one only while it cannot go out over the replaced layout), so `rtc-with-ws-fallback`
+hands it to WS after three and `rtc` alone retries it to the deadline. A re-plan that
 states no `ackTracking` keeps the captured `receiver` set, so a durable RTC send whose provider defaults
 change during a gap keeps its receipt (D96).
+
+**A volatile send over the replaced layout.** One gap has a layout to use: the room names a newer accepted layout
+that has not arrived, and the session holds the record of the layout that one replaced. On a `'hold'` leg this
+session's own volatile room fanout then goes out over the replaced layout
+([`resolve-rtc-replaced-layout-context.ts`](../../multicast/room-authority/resolve-rtc-replaced-layout-context.ts)),
+for the first half of the overlap (7.5 s of the default 15 s) from the instant it was replaced, once an authorized
+neighbour there is connected. Its audience is the newest room state's, so a member that left gets nothing; one that
+joined has no place in the replaced layout and misses an unreceipted send. A durable send waits for the layout that
+arrives, which places the joiner. Another session's copy and a unicast never use it, and a `'hand-over'`
+leg does not at admission, where WS takes the send.
 
 ### The frozen audience
 
@@ -1580,6 +1591,27 @@ origin's overlay next hop, is missing from the room's active sessions, or the ro
 one-member receipt (D71). A peer send to the server id is refused `unsupported` on an
 RTC strategy: the server is addressed over WS (D76). A peer send whose `contextId` names another room than its own is
 refused at the sender.
+
+### A relay's copies for a late child
+
+A relay forwards a room frame to every child of its accepted layout, also to one whose channel is still closed
+(D1353). [`RtcRelayHeldCopies`](../../multicast/dispatch-plan/rtc-relay-held-copies.ts) holds that copy with its row
+claimed, the retained attempt a queued native send uses too, so nothing is read or written while it waits. One hold
+lasts at most 4 s, below half the 10 s work lease; the row then runs again and its authority, deadline and
+supersedence are checked anew. While the room names a layout that has not arrived, a kept copy waits for it, and for
+no longer than its deadline: the replaced layout carries this session's own sends only (D1352). Once the channel opens (looked at in memory every 100 ms) the copies leave one after
+the other, in portions of about 8 ms with a new task between them, so the page can draw.
+
+- Copies keep their order per child and stream, a stream being one sender's sends of one topic and type in one room.
+  Streams never wait for each other. A copy whose submission fails keeps its place for 100 ms, then only its row's
+  own retries go on.
+- A newest-value (`latest-wins`) stream keeps no order: its row's own check lets only the newest leave.
+- At most 128 copies are kept per child over all streams. A frame past that is forwarded without the child, which
+  the `relay-child-left-out` diagnostic states; newest-value copies do not count.
+- The order is in memory. A relay page that reloads or is frozen for more than 30 s can send a newer frame first; the receiver of an ordered
+  stream without receipts then drops the older ones.
+
+An origin's own sends, unicasts, repairs and a frame whose fan-out is limited are not kept for a closed channel.
 
 ### Replies and `actions`
 

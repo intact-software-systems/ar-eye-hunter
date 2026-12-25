@@ -149,13 +149,15 @@ describe('authenticated resource command lifetime', () => {
     });
 });
 
-it.each([401, 403])('clears private state and pending work immediately when an action loses authority (%s)', async (status) => {
+it.each([
+    [401, 'Your session has ended. Sign in to continue.'],
+    [403, 'API POST /private-command failed: 403 Refused']
+])('clears private state and pending work immediately when an action loses authority (%s)', async (status, error) => {
     const test = browser();
     await test.owner.start();
     test.api.change.mockRejectedValueOnce(new ApiHttpError('POST', '/private-command', status, 'Refused'));
     await test.owner.act({ name: 'change' });
-    expect(test.owner.getState()).toMatchObject({ view: null, busy: false, retryPending: false });
-    expect(test.owner.getState().error).toContain(String(status));
+    expect(test.owner.getState()).toEqual({ view: null, busy: false, retryPending: false, error });
 });
 
 it('discards an uncertain command when a subsequent read discovers revoked authority', async () => {
@@ -242,6 +244,72 @@ describe('the end of a guest seat', () => {
         signedOut.login(undefined);
         await signedOut.owner.start();
         expect(signedOut.owner.getState()).toMatchObject({ view: null, error: null });
+    });
+});
+
+describe('the end of a registered player\'s session', () => {
+    const sessionEnded = {
+        view: null,
+        busy: false,
+        retryPending: false,
+        error: 'Your session has ended. Sign in to continue.'
+    };
+
+    it.each(['expired', 'unauthorized'] as const)('is told until the next session, also after a restart (%s)', async (reason) => {
+        const test = browser();
+        await test.owner.start();
+        test.login(undefined, reason);
+        expect(test.owner.getState()).toEqual(sessionEnded);
+        test.owner.stop();
+        expect(test.owner.getState().error).toBeNull();
+        await test.owner.start();
+        await test.owner.refresh();
+        expect(test.owner.getState()).toEqual(sessionEnded);
+        test.login(alice);
+        await vi.waitFor(() => expect(test.owner.getState()).toMatchObject({ view: { name: 'alice' }, error: null }));
+    });
+
+    it('is told once', async () => {
+        const test = browser();
+        await test.owner.start();
+        const errors: (string | null)[] = [];
+        test.owner.onChange(({ error }) => errors.push(error));
+        test.login(undefined, 'expired');
+        test.login(undefined, 'unauthorized');
+        expect(errors).toEqual([null, sessionEnded.error]);
+    });
+
+    it.each(['logout', 'replaced'] as const)('is not told when the page left the session by itself (%s)', async (reason) => {
+        const test = browser();
+        await test.owner.start();
+        test.login(undefined, reason);
+        expect(test.owner.getState()).toMatchObject({ view: null, error: null });
+        test.owner.stop();
+        await test.owner.start();
+        expect(test.owner.getState()).toMatchObject({ view: null, error: null });
+    });
+});
+
+describe('a request refused with 401', () => {
+    const refusal = new ApiHttpError('GET', '/api/parties/game', 401, '{"type":"api-mutation-failure"}');
+
+    it.each([
+        ['tells a registered player that the session has ended', alice, 'Your session has ended. Sign in to continue.'],
+        ['does not tell a guest, whose seat may stand, that it has ended', guest, refusal.message]
+    ])('%s, for a read and for an action', async (_player, session, error) => {
+        const test = browser();
+        test.login(session);
+        await test.owner.start();
+        test.api.read.mockRejectedValueOnce(refusal);
+        await test.owner.refresh();
+        expect(test.owner.getState()).toMatchObject({ view: null, busy: false, error });
+        await test.owner.refresh();
+        expect(test.owner.getState()).toMatchObject({ view: { name: session.clientId }, error: null });
+        test.api.change.mockRejectedValueOnce(refusal);
+        await test.owner.act({ name: 'change' });
+        expect(test.owner.getState()).toMatchObject({ view: null, busy: false, retryPending: false, error });
+        test.login(undefined, 'logout');
+        expect(test.owner.getState()).toMatchObject({ view: null, error: null });
     });
 });
 

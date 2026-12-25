@@ -45,12 +45,14 @@ import type { GroupSnapshot } from '@shared/api/group-types.ts';
 import { LatestRepository } from '@shared/cache/LatestRepository.ts';
 import { RepositoryManager } from '@shared/cache/RepositoryManager.ts';
 import * as shared from '@shared/mod.ts';
+import type { RtcCarrierGapAdmission } from '@shared/multicast/compute-rtc-outbound-carrier-availability.ts';
 import type { RtcGrantedTopicReader } from '@shared/multicast/publication/rtc-granted-topic-reader.ts';
 import { RtcPublicationProofVerifier } from '@shared/multicast/publication/rtc-publication-proof-verifier.ts';
 import type { RtcTopicSubscriptionReader } from '@shared/multicast/publication/rtc-topic-subscription-reader.ts';
 import { readRtcGroupSnapshotByRef, readRtcOutboundObservation } from '@shared/multicast/read-rtc-outbound-observation.ts';
 import { computeRtcRoomSnapshotAdmission, type RtcRoomSnapshotAdmission } from '@shared/multicast/room-authority/rtc-room-snapshot-admission.ts';
 import { InMemoryQueueBox } from '@shared/queuebox/in-memory-queue-box.ts';
+import type { ResourceEntry } from '@shared/queuebox/ResourceEntry.ts';
 import {
     findAcceptedOverlayById,
     readableLayoutTransitionsCache,
@@ -67,6 +69,7 @@ import {
     createPassThroughTransportFaultPort,
     type TransportFaultPort
 } from '@shared/transport-faults/transport-fault-port.ts';
+import type { QRtcDataChannel } from '@shared/webrtc/qrtc-data-channel.ts';
 
 import { configureTestCacheRepositories } from '../../configure-test-cache-repositories.ts';
 import {
@@ -86,6 +89,8 @@ export interface RtcRelayOverlayFixtureInput {
     readonly snapshot: GroupSnapshot;
     /** The overlay neighbours of the relay: its parent and its children, each with an open channel. */
     readonly neighbourPeerIds: readonly string[];
+    /** The neighbours of `neighbourPeerIds` whose channel is still opening until `openEdge`; absent, none. */
+    readonly openingPeerIds?: readonly string[];
     /**
      * The layout the session holds accepted from the start, with no layout replaced; absent, every neighbour as a
      * next hop. A test's "previous" layout belongs here: an accept of it would record the starting layout as replaced.
@@ -121,16 +126,26 @@ export interface RtcRelayOverlayFixture {
     /** Receives each of `messages` from `fromPeerId` in order, then waits once for the work they queued. */
     receiveEach(messages: readonly ALMessage[], fromPeerId: string): Promise<void>;
     readSent(peerId: string): Promise<readonly ALMessage[]>;
+    /** What `readSent` answers, as it is now: for a test in which a row stays claimed over an open channel. */
+    getSent(peerId: string): readonly ALMessage[];
     /** The ACKs and NACKs this session sent `peerId`, in send order. */
     readSentControls(peerId: string): Promise<readonly ALPeerControlMessage[]>;
     /** The messages this session delivered to its own inbox, in arrival order. */
     readonly delivered: readonly ALMessage[];
     /** What this session's app heard, in order: each copy delivered, as its seq, and each skip it was told. */
     readonly heard: readonly string[];
-    /** Admits a message this session sends, as the browser sender hands it to the RTC carrier. */
-    enqueue(message: ALMessage): Promise<ALOutboundEnqueueResult>;
+    /** Admits a message this session sends, as the browser sender hands it to the RTC carrier; a leg holds by default. */
+    enqueue(message: ALMessage, carrierGap?: RtcCarrierGapAdmission): Promise<ALOutboundEnqueueResult>;
     /** Replaces the room this relay sees, as a membership change reaches it. */
     acceptSnapshot(snapshot: GroupSnapshot): void;
+    /** Adds another room of this relay, with the layout it holds accepted there. */
+    acceptOtherRoom(snapshot: GroupSnapshot, overlay: OverlayInfo): void;
+    /** Opens this session's channel to a neighbour named in `openingPeerIds`. */
+    openEdge(peerId: string): Promise<void>;
+    /** The session's lane to `peerId`, as its outbound carrier sends over it. */
+    readLane(peerId: string): QRtcDataChannel;
+    /** Disposes the session's outbound runtime, as the page's disconnect does. */
+    dispose(): Promise<void>;
     /** Closes this session's channel to `peerId`, as a neighbour that left or restarted does. */
     closeEdge(peerId: string): Promise<void>;
     /** Replaces the layout this relay holds accepted, as the server's promotion of a new layout reaches it. */
@@ -143,9 +158,9 @@ export interface RtcRelayOverlayFixture {
      */
     acceptSnapshotPromotion(snapshot: GroupSnapshot, overlay: OverlayInfo): void;
     /**
-     * Accepts a group snapshot that names a new accepted layout this session does not hold planned, as the browser's
-     * snapshot sync does when the snapshot reaches it before the layout's publication: the mismatched accepted layout is
-     * removed and the slot stays empty until `acceptOverlay` delivers the layout. A session draining in the snapshot,
+     * Accepts a group snapshot that names a new accepted layout as the browser's snapshot sync does: the mismatched
+     * accepted layout is removed, and the named one takes its place when this session received it. When the snapshot
+     * came first, the slot stays empty until `acceptOverlay` delivers the layout. A session draining in the snapshot,
      * which that layout does not name, keeps the layout it holds.
      */
     acceptSnapshotBeforeLayout(snapshot: GroupSnapshot): void;
@@ -200,6 +215,8 @@ namespace RtcRelayOverlaySession {
         readonly inboundStores: ALInboundRuntimeStores;
         readonly diagnostics: readonly ALInboundRuntimeDiagnosticsEvent[];
         readonly heard: string[];
+        readonly neighbourPeerIds: readonly string[];
+        readonly openingPeerIds: readonly string[];
     }
 }
 
@@ -213,7 +230,7 @@ class RtcRelayOverlaySession implements RtcRelayOverlayFixture {
     readonly outboundSettlements: readonly ALDeliverySettlement[];
     readonly outboundAdmissionStore: ALOutboundMessageRuntime.Resources<ALOutboundTransportMessage>['admissionStore'];
 
-    constructor(dependencies: RtcRelayOverlaySession.Dependencies, neighbourPeerIds: readonly string[]) {
+    constructor(dependencies: RtcRelayOverlaySession.Dependencies) {
         this.dependencies = dependencies;
         this.diagnostics = dependencies.diagnostics;
         this.heard = dependencies.heard;
@@ -228,14 +245,16 @@ class RtcRelayOverlaySession implements RtcRelayOverlayFixture {
                 this.heard.push(String(message.ordering?.seq));
             }
         });
-        this.ready = Promise.all(neighbourPeerIds.map((peerId) => {
+        this.ready = Promise.all(dependencies.neighbourPeerIds.map((peerId) => {
             connection.service.ensurePeerConnectionStarted(peerId, true);
             const peer = connection.service.readPeer(peerId);
             if (peer === undefined) {
                 throw new Error('The RTC relay neighbour was not created.');
             }
             service.addPeer(peer);
-            return connection.nativePeer(peerId).channels[0].open();
+            return dependencies.openingPeerIds.includes(peerId)
+                ? Promise.resolve()
+                : connection.nativePeer(peerId).channels[0].open();
         }));
     }
 
@@ -250,13 +269,24 @@ class RtcRelayOverlaySession implements RtcRelayOverlayFixture {
             await connection.nativePeer(fromPeerId).channels[0].receive(JSON.stringify(message));
         }
         await waitForOwnedQueueWork(inboundStores.workQueue);
-        await waitForOwnedQueueWork(outboundResources.workQueue);
+        await waitForOwnedQueueWork(outboundResources.workQueue, (entry) => this.isHeldForClosedChannel(entry));
     }
 
     async readSent(peerId: string): Promise<readonly ALMessage[]> {
-        const { connection, outboundResources } = this.dependencies;
-        await waitForOwnedQueueWork(outboundResources.workQueue);
-        return connection.nativePeer(peerId).channels[0].sent.map((frame) => decodePersistedALMessage(String(frame)));
+        await waitForOwnedQueueWork(this.dependencies.outboundResources.workQueue, (entry) => this.isHeldForClosedChannel(entry));
+        return this.getSent(peerId);
+    }
+
+    getSent(peerId: string): readonly ALMessage[] {
+        return this.dependencies.connection.nativePeer(peerId).channels[0].sent.map((frame) => decodePersistedALMessage(String(frame)));
+    }
+
+    /** Whether the row is a copy to a neighbour whose channel is closed: the relay holds it until the channel opens. */
+    private isHeldForClosedChannel(entry: ResourceEntry): boolean {
+        const { payload } = JSON.parse(entry.resource);
+        const peerId: string | undefined = payload?.prepared?.forwarding?.nextHopPeerIds?.[0];
+        return payload?.kind === 'send-prepared' && peerId !== undefined &&
+            this.dependencies.connection.service.readPeer(peerId)?.channel?.readHealth().readyState !== 'open';
     }
 
     async readSentControls(peerId: string): Promise<readonly ALPeerControlMessage[]> {
@@ -266,13 +296,37 @@ class RtcRelayOverlaySession implements RtcRelayOverlayFixture {
         });
     }
 
-    async enqueue(message: ALMessage): Promise<ALOutboundEnqueueResult> {
+    async enqueue(message: ALMessage, carrierGap: RtcCarrierGapAdmission = 'hold'): Promise<ALOutboundEnqueueResult> {
         await this.ready;
-        return await this.dependencies.service.enqueueOutboxIfAbsent(message, 'hold');
+        return await this.dependencies.service.enqueueOutboxIfAbsent(message, carrierGap);
     }
 
     acceptSnapshot(snapshot: GroupSnapshot): void {
         this.dependencies.groups.accept('room', snapshot);
+    }
+
+    acceptOtherRoom(snapshot: GroupSnapshot, overlay: OverlayInfo): void {
+        const { groupId } = snapshot.group;
+        this.dependencies.groups.accept(groupId, snapshot);
+        writeAcceptedServerOverlay(groupId, overlay, this.dependencies.overlayRepositories);
+        this.dependencies.overlays.accept(groupId, overlay);
+    }
+
+    async openEdge(peerId: string): Promise<void> {
+        await this.ready;
+        await this.dependencies.connection.nativePeer(peerId).channels[0].open();
+    }
+
+    readLane(peerId: string): QRtcDataChannel {
+        const lane = this.dependencies.connection.service.readPeer(peerId)?.channel;
+        if (lane === undefined) {
+            throw new Error(`No lane to ${peerId}`);
+        }
+        return lane;
+    }
+
+    async dispose(): Promise<void> {
+        await this.dependencies.multicast.dispose();
     }
 
     async closeEdge(peerId: string): Promise<void> {
@@ -317,8 +371,12 @@ class RtcRelayOverlaySession implements RtcRelayOverlayFixture {
                 overlayId,
                 repositories: overlayRepositories
             });
-            if (findAcceptedOverlayById(overlayId, overlayRepositories) === undefined) {
+            const accepted = findAcceptedOverlayById(overlayId, overlayRepositories);
+            if (accepted === undefined) {
                 overlays.delete(overlayId);
+            }
+            else {
+                overlays.accept(overlayId, accepted);
             }
         }
     }
@@ -403,10 +461,16 @@ export function createRtcRelayOverlayFixture(input: RtcRelayOverlayFixtureInput)
         onOrderingSkip: (skip) => heard.push(`${skip.reason} ${skip.fromSeq}-${skip.throughSeq}`)
     });
     onTestFinished(() => service.dispose());
-    return new RtcRelayOverlaySession(
-        { ...resources, connection, service, inboundStores, diagnostics, heard },
-        input.neighbourPeerIds
-    );
+    return new RtcRelayOverlaySession({
+        ...resources,
+        connection,
+        service,
+        inboundStores,
+        diagnostics,
+        heard,
+        neighbourPeerIds: input.neighbourPeerIds,
+        openingPeerIds: input.openingPeerIds ?? []
+    });
 }
 
 /** The relay session's memory pair under `namespace`, whose admission map the test reads back. */

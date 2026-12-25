@@ -39,6 +39,7 @@ import { createApiV1TestQueueResilience } from '../api-v1-test-queue-resilience.
 import { API_V1_TEST_WS_OUTBOUND_ADMISSION_NAMESPACE } from '../api-v1-test-ws-outbound-admission-namespace.ts';
 import { createTestSessionRouteHandover } from '../create-test-session-route-handover.ts';
 import { createTracedApiTestApp } from '../services/create-traced-api-test-app.ts';
+import { waitFor, waitUntil } from '../wait-for.ts';
 import { completePGliteAppInboxRetry, createPGliteAppInboxWsCloseHarness } from './pglite-app-inbox-ws-close-test-harness.ts';
 import { FUTURE_MS, withPGliteSql } from './pglite-auth-test-harness.ts';
 
@@ -235,9 +236,7 @@ async function readHeldGenerationIds(sql: PGliteSql): Promise<readonly string[]>
 
 /** The queue's rows once `count` of them are stored, each drained by one more pass of its lane. */
 async function drainUntilQueued(fixture: WsConnectFixture, count: number): Promise<readonly QueuedRow[]> {
-    for (let attempt = 0; attempt < 200 && (await readQueuedRows(fixture.sql)).length < count; attempt += 1) {
-        await new Promise((resolve) => setTimeout(resolve, 2));
-    }
+    await waitUntil(`${count} queued row(s)`, async () => (await readQueuedRows(fixture.sql)).length >= count);
     await fixture.reader.dequeueInbox(InboxQueueReader.INBOX_DEQUEUE_TYPES, createApiV1TestQueueResilience());
     return await readQueuedRows(fixture.sql);
 }
@@ -292,7 +291,9 @@ test('a WebSocket connect consumes its ticket in its own transaction: one lane i
         // Until the client completes the handshake, the connect's own outbox rows wait for this socket.
         assert.equal(fixture.socketServer.expectedConnections.isAwaiting(SESSION.sessionId), true);
         openUpgradedSocket(fixture);
-        assert.equal(fixture.socketServer.connections.get(SESSION.sessionId)?.socket, fixture.upgradedSockets[0]);
+        const encoded = fixture.socketServer.encode({ route: { topicId: 'room.reaches-player' } });
+        fixture.socketServer.sendEncoded(SESSION.sessionId, encoded);
+        assert.deepEqual(fixture.upgradedSockets[0]?.sent, [encoded.text]);
         assert.equal(fixture.socketServer.expectedConnections.isAwaiting(SESSION.sessionId), false);
         assert.deepEqual(await readActiveSessionIds(fixture), [SESSION.sessionId]);
         // The separate ticket-consume lane item cost 46 statements together with the connect (D269 baseline).
@@ -357,11 +358,14 @@ test('of two connects that commit in ticket order, the older one whose socket op
         assert.equal((await requestUpgrade(fixture, newerTicket)).status, 101);
         openUpgradedSocket(fixture, 1);
         const newer = fixture.socketServer.connections.get(SESSION.sessionId);
+        assert.ok(newer);
 
         openUpgradedSocket(fixture, 0);
 
         assert.equal(fixture.socketServer.connections.get(SESSION.sessionId), newer);
-        assert.equal(newer?.socket, fixture.upgradedSockets[1]);
+        const encoded = fixture.socketServer.encode({ route: { topicId: 'room.reaches-newer' } });
+        fixture.socketServer.sendEncoded(SESSION.sessionId, encoded);
+        assert.deepEqual(fixture.upgradedSockets.map((socket) => socket.sent), [[], [encoded.text]]);
         assert.equal(fixture.upgradedSockets[1]?.closedWith, undefined);
         assert.deepEqual(fixture.upgradedSockets[0]?.closedWith, { code: 1000, reason: 'connection-replaced' });
         assert.equal((await readHeldGenerationIds(sql)).length, 2);
@@ -521,7 +525,7 @@ test('a connect whose ticket was spent after its read conflicts on the guarded d
 });
 
 async function waitForQueuedConnectKey(reader: InboxQueueReader, sql: PGliteSql, generationId: string) {
-    for (let attempt = 0; attempt < 200; attempt += 1) {
+    return await waitFor(`the queued ${generationId} connect`, async () => {
         const [row] = await sql<{ topic: string; resource: string; context: string; }[]>`
             select ri_topic_id as topic, ri_resource_id as resource, fk_ext_bank_id as context from resource_inbox
             where ri_type_id = 'APP_INBOX' and ri_resource like ${`%${generationId}%`}
@@ -531,9 +535,8 @@ async function waitForQueuedConnectKey(reader: InboxQueueReader, sql: PGliteSql,
             assert.ok(await reader.inbox.getItem(key));
             return key;
         }
-        await new Promise((resolve) => setTimeout(resolve, 2));
-    }
-    throw new Error(`The ${generationId} connect was not queued`);
+        return undefined;
+    });
 }
 
 test('a connect that commits after shutdown began is refused before the upgrade and closes its generation', async () => {

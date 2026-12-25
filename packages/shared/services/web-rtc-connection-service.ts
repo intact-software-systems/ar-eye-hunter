@@ -322,6 +322,9 @@ export namespace WebRtcConnectionService {
             setup: PeerSetupEstablished
         ): void;
 
+        /** The native connection of an established peer reports connected: a lane opened first, or a failed link is back. */
+        onConnectedAfterEstablished?(peer: WebRtcConnectionService.Peer): void;
+
         onConnectTimeout?(
             peer: WebRtcConnectionService.Peer,
             event: PeerEstablishmentTimeoutEvent
@@ -656,19 +659,15 @@ export class WebRtcConnectionService {
             accepted.left?.kind ?? accepted.right?.outcome
         );
         if (accepted.left) {
-            if (this.isHeldUntilCooldownEnd(accepted.left, peerId)) {
+            // The offering page waits a full window for an answer, so its offer is kept for the peer that starts when
+            // the cooldown ends (D1321).
+            if (accepted.left.kind === 'connect-exhausted' && this.admission.isAnsweringSide(peerId)) {
                 const reason = RTC_CONNECT_ATTEMPT_BUDGET_EXHAUSTED_REASON;
                 this.heldInboundSignals.hold({ envelope, signal: message, reason });
                 return 'retry';
             }
             this.logPeerConnectionLeft(peerId, accepted.left);
         }
-    }
-
-    // The offering page waits a full window for an answer, so its offer is kept for the peer that starts when the
-    // cooldown ends (D1321). Only the answering side keeps it: there a later offer replaces an outdated one.
-    private isHeldUntilCooldownEnd(left: WebRtcConnectionService.PeerConnectionLeft, peerId: string): boolean {
-        return left.kind === 'connect-exhausted' && this.isPolite(peerId);
     }
 
     /** Brings the signals held for `reason` that a delivery would now admit due at once. */
@@ -710,7 +709,7 @@ export class WebRtcConnectionService {
 
     ensurePeerConnectionStarted(
         peerId: string,
-        isInitiator: boolean = !this.isPolite(peerId)
+        isInitiator: boolean = !this.admission.isAnsweringSide(peerId)
     ): WebRtcConnectionService.PeerConnectionResult {
         this.observations.beginBatch();
         try {
@@ -799,6 +798,13 @@ export class WebRtcConnectionService {
                 }
             },
             onConnected: async () => {
+                if (this.peerEntryByPeerId.get(peer.peerId)?.setup.phase === 'established') {
+                    this.notifyPeerLifecycle(
+                        'onConnectedAfterEstablished',
+                        (listener) => listener.onConnectedAfterEstablished?.(peer)
+                    );
+                    return;
+                }
                 this.markPeerEstablished(peer);
             },
             onClosed: async (_peerId, issuer) => {
@@ -823,8 +829,8 @@ export class WebRtcConnectionService {
     /**
      * A setup whose offer never reached admission -- the browser refused it, or the send failed before the
      * transport gave a verdict -- has no offer outstanding and makes no other: `onnegotiationneeded` does not fire
-     * again. An offer whose admission the transport rejected is left to the establishment timeout (decision
-     * RTC2). The setup is released, as its establishment timeout would
+     * again. An offer whose admission the transport rejected stays open, and its connection sends it again
+     * (decisions RTC2 and RTC3). The setup is released, as its establishment timeout would
      * release it later, without refunding the attempt it spent, so the dialer starts the peer again on a fresh
      * native connection under the same attempt budget: the first such release at once, a later one after the
      * peer's backoff. An established peer keeps its connection.
@@ -1012,7 +1018,7 @@ export class WebRtcConnectionService {
                 token: this.input.token,
                 peerSessionId: peerId,
                 iceCandidates: this.input.iceCandidates,
-                isPolite: this.isPolite(peerId),
+                isPolite: this.admission.isAnsweringSide(peerId),
                 connectionGeneration
             },
             this.dependencies
@@ -1258,10 +1264,6 @@ export class WebRtcConnectionService {
             },
             ...explicit
         ];
-    }
-
-    private isPolite(peerId: string) {
-        return this.input.sessionId < peerId;
     }
 
     private logPeerConnectionLeft(

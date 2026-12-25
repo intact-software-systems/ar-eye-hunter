@@ -601,6 +601,28 @@ it('states an ordered delivery\'s sequence on its message event, before the trac
     await runtime.close();
 });
 
+it('states a delivery\'s own deadline on its message event, before the trace pair, and none for a message without one', async () => {
+    const { runtime } = await loadConnectedMessageRuntime();
+    await sendTypedMessage(runtime, 'handle-1');
+    const wsListener = facade.records.typedWsListeners[0];
+    if (wsListener === undefined) {
+        throw new Error('The typed channel subscription was not recorded.');
+    }
+    const delivered = typedInboundMessage();
+    const expiring = { ...delivered, raw: { ...delivered.raw, constraints: { ttlHops: 0, expiresAtMs: 1_900_000 } } };
+
+    await wsListener(expiring.payload, expiring);
+    await wsListener(delivered.payload, delivered);
+
+    const [withDeadline, without] = events.filter((event) => event.topic === 'rallar.browser.ws.message')
+        .map((event) => JSON.stringify(event.data));
+    expect(withDeadline).toContain(
+        `"expiresAtMs":1900000,"traceId":"${delivered.traceId}","corrId":"ws-message-1"}`
+    );
+    expect(without).not.toContain('expiresAtMs');
+    await runtime.close();
+});
+
 it.each(['messages.rtc', 'messages.ws'] as const)(
     'subscribes the typed inbound channel at connect over %s so a receiver never has to send',
     async (transport) => {

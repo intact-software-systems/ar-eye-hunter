@@ -123,9 +123,11 @@ Use this checklist when Rallar behavior is surprising in a browser or server int
   `rtc-connect-attempt-budget-exhausted`; `waitForRoomLane(...)` carries the
   reason on each `notReady[]` entry, not on the room-level result.
 - Inbound RTC offers from peers the local group cache does not yet allow are
-  not dropped: the browser's peer admission answers `retry` with reason
+  not dropped on the side that answers (the lower session id): the browser's peer admission answers `retry` with reason
   `stage-layout-mismatch`, the offer is held, and a layout adoption
-  releases the held offers it now admits (the transport's redelivery remains the fallback). Hard rejects still apply to malformed/self/wrong-target
+  releases the held offers it now admits (the transport's redelivery remains the fallback). The side that sends the
+  offers (the higher session id) drops such a signal and records `policy-deny`, or `peer-cap` at a full cap; its own
+  offer follows when it adopts the layout. Hard rejects still apply to malformed/self/wrong-target
   signals, answers for unknown peers, and exhausted or cap-blocked peers.
 
 ## Realtime Data Channels

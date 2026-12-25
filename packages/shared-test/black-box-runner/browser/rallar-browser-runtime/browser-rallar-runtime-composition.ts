@@ -166,7 +166,11 @@ export interface BlackBoxBrowserRoomsDependency {
 }
 
 export interface BlackBoxBrowserMessagesDependency
-    extends Pick<RallarMessagesOperations, 'room' | 'rtc' | 'ws' | 'readUsage' | 'onOrderingTrackBreak'> {}
+    extends
+        Pick<
+            RallarMessagesOperations,
+            'room' | 'rtc' | 'ws' | 'readUsage' | 'readLinkEstimateDiagnostics' | 'onOrderingTrackBreak'
+        > {}
 
 /** The session registry that the facade senders open handles in, so the ledger holds none of its own. */
 export interface BlackBoxBrowserDeliveriesDependency extends Pick<BrowserRallarDeliveryRegistry, 'getHandle'> {

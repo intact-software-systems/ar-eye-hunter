@@ -187,6 +187,7 @@ export class RelicRuntimeBackend implements RelicHuntersRuntime.Dependencies {
         }, { scope: { applicationId: 'rallar-server', workspaceId: 'default' } });
     }
 
+    public isSocketOpen = (): boolean => true;
     public onSocketLifecycle(listener: (event: RallarWsLifecycleEvent) => void) {
         return this.socketListeners.subscribe(listener).unsubscribe;
     }
@@ -372,7 +373,7 @@ export class RelicRuntimeBackend implements RelicHuntersRuntime.Dependencies {
 
     public signOut(): void {
         this.session = undefined;
-        this.authListeners.publishLatest({ authenticated: false, reason: 'unauthorized', session: undefined });
+        this.authListeners.publishLatest({ authenticated: false, reason: 'logout', session: undefined });
     }
 
     public signIn(session: AuthSession): void {

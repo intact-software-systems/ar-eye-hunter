@@ -33,7 +33,8 @@ const CONFIGURATION_DEFAULTS_SOURCE = {
             'http://localhost:5175',
             'http://localhost:5176'
         ],
-        preflightMaxAgeSeconds: 600
+        preflightMaxAgeSeconds: 600,
+        webSocketCompression: 'dedicated'
     },
     publicApi: {
         apiBaseUrl: 'http://localhost:8080',

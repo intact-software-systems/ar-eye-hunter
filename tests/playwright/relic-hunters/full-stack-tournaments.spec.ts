@@ -6,6 +6,7 @@ import { tournamentBrowserTest } from '../tournament-browser-fixture.ts';
 import {
     recoverTournamentFromHistory,
     registerTournament,
+    startFirstTournamentMatch,
     startTournamentMatch,
     tournamentMatch
 } from '../tournament-journey.ts';
@@ -34,7 +35,9 @@ tournamentBrowserTest(
                 ['final', players[0], players[2]]
             ] as const
         ) {
-            await startTournamentMatch(page, [winner, opponent], slot);
+            await (slot === 'semifinal-1'
+                ? startFirstTournamentMatch(players)
+                : startTournamentMatch(page, [winner, opponent], slot));
             await expectRenderingAdvances(winner);
             if (slot === 'semifinal-1') {
                 await tournamentMatch(players[2], slot).getByRole('button', {

@@ -72,6 +72,7 @@ describe('AR Eye Quick Join action and controls', () => {
         expect(button('Joining…').disabled).toBe(true);
         expect(button('New Arena')).toBeDefined();
         await act(async () => result.resolve({ status: 'unavailable' }));
+        await renderOperations();
 
         expect(container.textContent).toContain('No available arena. Try again or create one.');
         expect(button('Quick Join').disabled).toBe(false);
@@ -83,8 +84,9 @@ describe('AR Eye Quick Join action and controls', () => {
         await renderOperations();
 
         await act(async () => button('Quick Join').click());
+        await renderOperations();
 
-        expect(container.textContent).toContain('Admission service unavailable');
+        expect(container.textContent).toContain('Could not enter the room. Check your connection and retry.');
         expect(container.textContent).not.toContain('No available arena.');
         expect(button('Quick Join').disabled).toBe(false);
         expect(arena.current?.roomId).toBe('arena-1');
@@ -239,7 +241,7 @@ describe('AR Eye Quick Join action and controls', () => {
     it('discards a completion from the old session after authentication changes', async () => {
         const result = Promise.withResolvers<QuickJoinGroupResult>();
         mockRallar.rooms.quickJoin.mockReturnValue(result.promise);
-        let pending: Promise<'joined' | 'unavailable' | undefined> | undefined;
+        let pending: Promise<boolean> | undefined;
         await act(async () => {
             pending = arena.current?.quickJoinArenaRoom();
         });
