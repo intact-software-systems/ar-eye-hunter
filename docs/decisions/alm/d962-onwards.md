@@ -15425,8 +15425,11 @@ Card G, a dead tab's message, asked on its own after the six:
   - A frame whose author's connection ended is judged once more only: when the room names another layout just before its
     turn, it is not passed on.
   - A frame that arrives while the layout does can be passed on twice; the next page drops the second copy.
-- Not explained: why a page that reconnects takes its layout away and accepts the same version again. 138 of the 162
-  deliveries were lost then. The code has three places that remove it; the runs did not record which one did.
+- Why a page that reconnects takes its layout away and accepts the same version again: the server plans again, finds the
+  same neighbours and keeps the version, but writes the new room revision into the layout. The page compares both, so it
+  drops the layout it holds until the new copy arrives. Seen in a separate run with 6 pages and a log line at each place
+  that removes a layout: 10 of 15 removals after a process was killed were of this kind, the others were real changes. It
+  was not checked in the 9 runs above. This decision does not change it.
 - Code: `rtc-group-snapshot-refresh.ts`; `rtc-room-snapshot-admission.ts` (`hop` and `subtree`);
   `web-rtc-overlay-multicast-manager.ts` (`forwardRetriedCopy`).
 - Tests: `rtc-author-frame-between-layouts.test.ts`, `al-outbound-admitted-message-lane.test.ts`.
