@@ -54,8 +54,8 @@ describe('the places where weapons drop', () => {
                 startsAtEpochMs: 1_000,
                 expiresAtEpochMs: 9_000
             } as const;
-            const [here, there] = [0, 7].map((nextPickupSeq) => applyArenaEvent({ ...arena, nextPickupSeq }, event).pickups[0].position);
-            expect(there).toEqual(here);
+            const places = [0, 7, 12, 30].map((nextPickupSeq) => applyArenaEvent({ ...arena, nextPickupSeq }, event).pickups[0].position.join());
+            expect(new Set(places).size).toBe(1);
         }
     });
 });

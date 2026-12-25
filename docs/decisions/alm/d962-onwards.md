@@ -13983,11 +13983,17 @@ Card G, a dead tab's message, asked on its own after the six:
   spawn point itself.
 - Also changed: the sound and the vibration of a return now play whenever the page's own player comes back. The page
   that directs never played them before.
+- What other pages draw: they hide an eliminated player until a pose says that the player is back, and then draw them at
+  the spawn point. They no longer draw the way there: a move of more than 15 units between two poses is a jump.
+- Known limit, older than this decision: a player's pose carries its own health. A pose sent just before the player's
+  page hears of the elimination can overwrite it on the director's page. If the director publishes a snapshot in that
+  moment, the player goes on in place without waiting.
 - Measured with two Chromium pages at 29 to 42 frames a second and enemy damage raised for the runs: on main the player
   who directs came back in place 14 of 14 times and the guest 18 of 19. With the change they came back at a spawn point
   3 of 3 and 5 of 5 times.
 - Code and tests: `packages/ar-eye-hunter/simulation.ts`, `packages/ar-eye-hunter/arena-player-state.ts`,
-  `apps/ar-eye-hunter-v1/src/game/scene/arena-scene-step.ts`;
+  `apps/ar-eye-hunter-v1/src/game/scene/arena-scene-step.ts`,
+  `apps/ar-eye-hunter-v1/src/game/scene/arena-peer-view.ts`;
   `packages/tests/ar-eye-hunter-v1/arena-respawn.test.ts`.
 - Database writes outside AppInbox: none.
 - Source: the orchestrating session's order of 2026-12-25. The scripts that ran the figures are not in the repository.

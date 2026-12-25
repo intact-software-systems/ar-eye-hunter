@@ -2,7 +2,7 @@
 import { NullEngine } from '@babylonjs/core/Engines/nullEngine.js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import type { ArenaSimulationState, ArenaSnapshot, Vec3Tuple } from '@ar-eye-hunter/arena-contracts.ts';
+import type { ArenaSimulationState, ArenaSnapshot, PlayerHitAccepted, Vec3Tuple } from '@ar-eye-hunter/arena-contracts.ts';
 import { pickSpawnPoint } from '@ar-eye-hunter/arena-layout.ts';
 import {
     createInitialArenaState,
@@ -12,7 +12,7 @@ import {
     upsertPlayerPose
 } from '@ar-eye-hunter/simulation.ts';
 import { createDefaultArenaAudioSettings } from '../../../apps/ar-eye-hunter-v1/src/game/arena-audio.ts';
-import type { PlayerPose } from '../../../apps/ar-eye-hunter-v1/src/game/arena-contracts.ts';
+import type { PlayerPose, RemotePlayer } from '../../../apps/ar-eye-hunter-v1/src/game/arena-contracts.ts';
 import { createDefaultMobileControlSettings } from '../../../apps/ar-eye-hunter-v1/src/game/mobile-input.ts';
 import type { BabylonArenaProps } from '../../../apps/ar-eye-hunter-v1/src/game/scene/arena-scene-contracts.ts';
 import { ArenaSceneRuntime } from '../../../apps/ar-eye-hunter-v1/src/game/scene/arena-scene-runtime.ts';
@@ -72,6 +72,31 @@ describe('an eliminated player', () => {
         playFrames([host, guest], 20, 50);
         guest.loseDirector();
         expectRespawnOnce(playUntilRespawned([guest], guest, 50), GUEST);
+    });
+
+    it('is seen by the other pages at the spawn point at once, not on the way there', () => {
+        const { host, guest } = createRoom(GUEST);
+        const seenAt: number[] = [];
+        while (clock.nowEpochMs < RESPAWN_AT_EPOCH_MS + 500) {
+            playFrames([host, guest], 1, 50);
+            const avatar = host.runtime.avatars.get(GUEST)?.root;
+            if (avatar?.isEnabled()) {
+                seenAt.push(distance([avatar.position.x, 0, avatar.position.z], spawnPointOf(GUEST)));
+            }
+        }
+        expect(seenAt.length).toBeGreaterThan(10);
+        expect(Math.max(...seenAt)).toBeLessThan(0.5);
+        expect(Math.max(...guest.sentSpeeds)).toBeLessThan(1);
+    });
+
+    it('is not taken back by a hit that it landed before and that is accepted late', () => {
+        const { host, guest } = createRoom(GUEST);
+        while (guest.runtime.localPlayer.vitals.health === 0) {
+            guest.acceptedHits = clock.nowEpochMs + FRAME_MS >= RESPAWN_AT_EPOCH_MS ? [createAcceptedHit(GUEST, HOST)] : [];
+            playFrames([host, guest], 1, 50);
+        }
+        playFrames([host, guest], 10, 50);
+        expect(guest.runtime.respawnCount).toBe(1);
     });
 
     it('is not taken back by a snapshot from before its return', () => {
@@ -153,6 +178,38 @@ function eliminate(state: ArenaSimulationState, sessionId: string): ArenaSimulat
     };
 }
 
+function createAcceptedHit(attackerId: string, targetId: string): PlayerHitAccepted {
+    const held = createQuietArena([attackerId, targetId]).players;
+    const [attacker, target] = [attackerId, targetId].map((id) => held.find((player) => player.sessionId === id)!);
+    return {
+        intent: {
+            shot: {
+                sessionId: attackerId,
+                username: attackerId,
+                color: '#00ffaa',
+                weaponKind: 'pulse-rifle',
+                origin: attacker.position,
+                direction: [0, 0, 1],
+                seq: 1,
+                sentAtEpochMs: START_EPOCH_MS
+            },
+            targetSessionId: targetId,
+            targetSeq: 0,
+            predictedImpact: target.position,
+            sentAtEpochMs: START_EPOCH_MS
+        },
+        attacker,
+        target,
+        eliminated: false,
+        hit: true,
+        damage: 1,
+        weaponKind: 'pulse-rifle',
+        impact: target.position,
+        revision: 1,
+        acceptedAtEpochMs: clock.nowEpochMs
+    };
+}
+
 function spawnPointOf(sessionId: string): Vec3Tuple {
     return pickSpawnPoint(createInitialArenaState(44, START_EPOCH_MS).layout, sessionId, 1);
 }
@@ -180,6 +237,10 @@ class ArenaPage {
     readonly runtime: ArenaSceneRuntime;
     peer: ArenaPage | undefined;
     arena: ArenaSnapshot;
+    acceptedHits: readonly PlayerHitAccepted[] = [];
+    /** Units a second, as this page tells the others its player moves. */
+    readonly sentSpeeds: number[] = [];
+    private readonly peerPoses = new Map<string, RemotePlayer>();
     private readonly sessionId: string;
     private readonly options: ArenaPageOptions;
     private readonly inbox: SentMessage[] = [];
@@ -228,8 +289,11 @@ class ArenaPage {
             if ('snapshot' in message) {
                 this.arena = message.snapshot;
             }
-            else if (this.options.directs) {
-                this.acceptPose(message.pose);
+            else {
+                this.peerPoses.set(message.pose.sessionId, { pose: message.pose, lastSeenMonotonicMs: clock.nowEpochMs });
+                if (this.options.directs) {
+                    this.acceptPose(message.pose);
+                }
             }
         }
     }
@@ -260,13 +324,14 @@ class ArenaPage {
             },
             linkState: { tone: 'live', label: 'Live', detail: '', playerCount: 2, actionNeeded: false },
             presenceNotices: [],
-            remotePlayers: new Map(),
+            remotePlayers: this.peerPoses,
             remoteShots: [],
-            remotePlayerHits: [],
+            remotePlayerHits: this.acceptedHits,
             remoteEvents: [],
             getArenaSnapshot: () => roomId === undefined ? undefined : this.arena,
             onLocalPose: (pose) => {
                 const own = { ...pose, sessionId: this.sessionId, username: this.sessionId, color: '#00ffaa' };
+                this.sentSpeeds.push(Math.hypot(...(pose.velocity ?? [])));
                 if (directs) {
                     this.acceptPose(own);
                 }

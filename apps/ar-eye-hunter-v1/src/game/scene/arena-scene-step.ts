@@ -571,8 +571,7 @@ export function syncLocalPlayerFromSnapshot(
         return;
     }
     // A snapshot can still hold the elimination that this page's player has already come back from.
-    const player = toRespawnedPlayer(observed, snapshot.layout, runtime.clock.nowEpochMs());
-    signalRespawn(runtime, player);
+    const player = respawnLocalPlayer(runtime, observed);
     if (
         player.vitals.lastDamagedAtEpochMs &&
         player.vitals.lastDamagedAtEpochMs !== runtime.localPlayer.vitals.lastDamagedAtEpochMs
@@ -595,8 +594,7 @@ function syncLocalPlayerFromArenaState(runtime: ArenaSceneRuntime, localSessionI
         return;
     }
     // The director's step has respawned everyone by now; on any other page nobody has.
-    const player = toRespawnedPlayer(held, runtime.arenaState.layout, runtime.clock.nowEpochMs());
-    signalRespawn(runtime, player);
+    const player = respawnLocalPlayer(runtime, held);
     runtime.localPlayer = {
         ...runtime.localPlayer,
         position: player.position,
@@ -605,13 +603,25 @@ function syncLocalPlayerFromArenaState(runtime: ArenaSceneRuntime, localSessionI
     };
 }
 
-function signalRespawn(runtime: ArenaSceneRuntime, player: PlayerArenaState): void {
+/** The arena takes the return too, or a hit accepted late would bring the elimination back from it. */
+function respawnLocalPlayer(runtime: ArenaSceneRuntime, held: PlayerArenaState): PlayerArenaState {
+    const { arenaState } = runtime;
+    const player = toRespawnedPlayer(held, arenaState.layout, runtime.clock.nowEpochMs());
+    if (player !== held) {
+        runtime.arenaState = {
+            ...arenaState,
+            players: arenaState.players.map((entry) => entry.sessionId === player.sessionId ? player : entry)
+        };
+    }
     const { respawnedAtEpochMs } = player.vitals;
     if (respawnedAtEpochMs && respawnedAtEpochMs !== runtime.localPlayer.vitals.respawnedAtEpochMs) {
+        // The way to the spawn point is not movement, so the next pose measures its speed anew.
+        runtime.localPoseRef.current = undefined;
         runtime.respawnCount += 1;
         runtime.audio.play({ kind: 'respawn' });
         triggerHaptic(runtime, 30);
     }
+    return player;
 }
 
 function freezeInput(input: MutableInputState): PlayerInputState {
