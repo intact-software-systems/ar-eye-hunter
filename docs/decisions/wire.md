@@ -222,3 +222,19 @@ meter and the two budgets.
 - Code and tests: `apps/api-v1/src/runtime/to-api-bun-serve-options.ts`,
   `apps/api-v1/test/runtime/web-socket-compression.test.ts`
 - Source: the maintainer's answer in the session that ran the compression trial
+
+### RW15
+
+- Date: 2026-12-25
+- Status: In force
+- Question: "Should I lower the limit to 1 MiB in PR #1374?"
+- Options: lower the largest WebSocket message API-v1 accepts from Bun's default of 16 MiB to 1 MiB, or keep it. The
+  session recommended lowering it.
+- Decision: "Lower it to 1 MiB". API-v1 and both game servers set `maxPayloadLength` to 1,048,576 bytes, counted after
+  decompression, and close a connection past it. A frame from 128 KiB to 1 MiB is still dropped silently (D1030).
+- Reason, as the recommendation gives it: On Bun alone, one connection sending the largest compressed frames took the
+  server to 185 MB at 16 MiB and 58 MB at 1 MiB. The limit does not bound the CPU: at any limit about 1.5 to 2 MB/s of
+  upload can keep one process busy. Closing a connection that keeps sending refused frames is a possible follow-up.
+- Code and tests: `apps/api-v1/src/runtime/to-api-bun-serve-options.ts`,
+  `apps/api-v1/test/runtime/web-socket-compression.test.ts`
+- Source: the maintainer's answer in the session that ran the compression trial

@@ -289,12 +289,10 @@ The medium-scale gate passed in all four runs, its constants unchanged (2,842 op
   memory with hundreds of them. The estimate above, about 350 KiB per connection, stands for that.
 - **Compression passes a TLS Caddy proxy** configured like the hosted one: the client negotiated it and
   received compressed frames with the context kept.
-- **A small hostile frame costs more than before.** A 16 KiB frame can unpack to Bun's 16 MiB limit and
-  takes 8 ms of CPU before the 128 KiB limit drops it. Per byte received that is about 14 to 23 times
-  what a flood of tiny plain frames costs. A lower `maxPayloadLength` bounds the memory, not the CPU.
-
-### Not measured
-
+- **A small hostile frame costs more than before.** At Bun's default limit a 16 KiB frame unpacked to 16 MiB and took
+  about 8 ms of CPU. API-v1 now closes a connection whose message is over 1 MiB (RW15), which bounds the memory. The CPU
+  stays unbounded: about 1.5 to 2 MB/s of small bombs keeps one process busy. Closing a connection that keeps sending
+  refused frames is a possible follow-up.
 - RTC data-channel frames, including the envelope a realtime room send carries.
 - What a heartbeat's HTTP response needs to carry. It returns room snapshots, and it is how a member
   learns the leases others renewed
