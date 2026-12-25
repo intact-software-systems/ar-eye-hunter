@@ -11867,7 +11867,7 @@ Record, the question as it was put and the answer, word for word:
 ### D1294
 
 - Date: 2026-12-23
-- Status: In force. Not the maintainer's own answer: decided under delegation, and open to being
+- Status: In force; amended by D1360. Not the maintainer's own answer: decided under delegation, and open to being
   overturned by the maintainer.
 - Other entries: D1211 (runs the file as an observation; stands), D1188 (the same kind of question for
   the smoothness test)
@@ -11924,6 +11924,55 @@ Record, the question as it was put and the answer, word for word:
     says what a player saw.
 - Code and tests: `tests/playwright/grumpy-town/online-host-loss.spec.ts`.
 - Source: the coordinating session's message of 2026-12-23.
+
+### D1360
+
+- Date: 2026-12-25
+- Status: In force
+- Other entries: amends D1294, which left Grumpy Town's 14.5 s as it was; the rest of it stands
+- Question: "how long should a Grumpy Town round wait when the players lose the server?" ... "Should a Grumpy Town round
+  wait up to 30 s?"
+- Options, as put:
+  - A. "Wait up to 30 s (my recommendation). The only option that also saves the round when just one player is cut off.
+    The price: if your only partner really leaves, you see "Connection paused" about 15 s longer. "Back to solo" works all
+    that time."
+  - B. "Count only the time in which the server answers. A partner who leaves is noticed as fast as today, but one player
+    cut off alone still ends the round."
+  - C. "Keep 14.5 s and state it as a limit."
+  - "With A, about 20 s remains the edge: play resumed after 25 to 30 s there, so a longer outage can still end the round;
+    outages in which the direct connection breaks as well not measured."
+- Before answering the maintainer asked: "Explain and give me context" and "Is this a game code change or using Rallar with
+  a different config." The answer was: game code only, two numbers in `town-match-recovery-window.ts`; Rallar is unchanged.
+- Decision: the maintainer, 2026-12-25: "Wait up to 30 s".
+- As built: `TOWN_MATCH_MAX_COMMIT_SILENCE_MS` is 30 s, from the last state every player confirmed, and the wait from the
+  moment the page notices is 28.5 s (13 s before). The earlier of the two ends the round.
+- Measured on main eba7e396e in Chromium, two players, the direct connection between their pages up all the time. "Goes
+  on" means the same match with its points and clock, and what both players do arrives:
+
+  | Case                                               | 14.5 s         | A: 30 s        | B: answered time |
+  | -------------------------------------------------- | -------------- | -------------- | ---------------- |
+  | Both cut off for 10, 13 or 20 s: the round goes on | 2 of 18        | 26 of 26       | 36 of 38         |
+  | One of the two cut off for 20 s: the round goes on | 0 of 4         | 4 of 4         | 0 of 4           |
+  | Partner gone for good: until "Round interrupted"   | 13.3 to 13.5 s | 28.8 to 29.3 s | 13.2 to 13.5 s   |
+  | Three players, a silent host: the others play on   | 12.0 to 13.0 s | 12.6 to 13.4 s | 12.5 to 13.0 s   |
+
+  - With A play resumed, counted from the start of a 20 s outage: 22.5 to 23.5 s when the server was restarted, 25.5 to
+    27.9 s when both connections went silent, and 25.0 to 29.7 s when one did. The latest is later than the earliest
+    "Round interrupted" of the third row, so 20 s is the edge and no promise.
+  - B's two lost rounds were 10 s outages, and other work may have disturbed them. B has no end of its own: after a 300 s
+    outage the page stayed on "Connection paused" in 2 of 2 runs.
+  - Measured after the ruling, server and direct connection silent together for both players, three runs each for 10 and
+    20 s: with 30 s the round went on in 6 of 6 (after 14.3 to 20.8 s and 27.4 to 28.5 s), with 14.5 s in 0 of 6. The
+    direct connection came back by itself each time; the last to return was the agreement, which goes through the server.
+- Found after the ruling: a partner who comes back in a new session (another browser, or a new sign-in) cannot confirm
+  the round of two any more, so both wait the full time, about 15 s longer than before, for "Round interrupted". A
+  reload keeps the session and is not affected. Reported to the coordinating session on 2026-12-25; in the backlog.
+- Code and tests: `apps/grumpy-town/src/match/agreement/town-match-recovery-window.ts`,
+  `packages/tests/grumpy-town/town-match-recovery-window.test.ts`, the browser tests in `tests/playwright/grumpy-town/`
+  that wait for an interruption.
+- Database writes outside AppInbox: none.
+- Source: the maintainer's answer of 2026-12-25 to the orchestrator's question, relayed by it word for word. The scripts
+  that ran the figures are not in the repository.
 
 ### D1145
 
