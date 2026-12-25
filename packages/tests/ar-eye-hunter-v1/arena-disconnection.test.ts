@@ -30,7 +30,7 @@ describe('an arena tab the platform disconnected', () => {
     const arena = new ArenaRuntimeTestHarness();
     let visibility: DocumentVisibilityState;
     /** The arenas the server was asked to take the player out of. */
-    let leaves: string[];
+    let leaves: (string | undefined)[];
     beforeEach(() => {
         arena.reset();
         visibility = 'visible';
