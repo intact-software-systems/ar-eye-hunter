@@ -15,9 +15,9 @@ import { ApiHttpError } from '../api/http-error.ts';
 import { subscribeViewInvalidations } from '../api/subscribe-view-invalidations.ts';
 import type { SubscribeViewRecovery } from '../api/subscribe-view-recovery.ts';
 import { toAuthSessionKey } from '../auth/to-auth-session-key.ts';
+import { toRequestFailureMessage } from '../auth/to-session-end-message.ts';
 import { BrowserActivity } from '../browser-activity.ts';
 import type { RallarRoomEntry } from '../rooms/entry/rallar-room-entry.ts';
-import { toRequestFailureMessage } from '../session/to-session-end-message.ts';
 import { readTournamentCatalogRange } from './read-tournament-catalog-range.ts';
 import { tournamentCatalogHttpApi } from './tournament-catalog-http-api.ts';
 

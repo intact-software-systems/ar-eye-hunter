@@ -1,5 +1,5 @@
+import { toRequestFailureMessage } from '@shared-web/browser/auth/to-session-end-message.ts';
 import type { RallarFacade } from '@shared-web/browser/rallar.ts';
-import { toRequestFailureMessage } from '@shared-web/browser/session/to-session-end-message.ts';
 import type { AuthSession } from '@shared/api/api-config.ts';
 import { isSameGroupRef } from '@shared/api/api-type-utils.ts';
 import type { GroupRef } from '@shared/api/group-types.ts';

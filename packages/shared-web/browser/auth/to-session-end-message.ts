@@ -1,8 +1,8 @@
 import type { AuthSession } from '@shared/api/api-config.ts';
 
 import { hasApiErrorStatus } from '../api/http-error.ts';
-import { isUnrequestedSessionEnd } from './is-guest-seat-end.ts';
-import type { RallarAuthState } from './rallar-auth-facade.ts';
+import { isUnrequestedSessionEnd } from '../session/is-guest-seat-end.ts';
+import type { RallarAuthState } from '../session/rallar-auth-facade.ts';
 
 /** The server names no cause to a guest whose seat has ended, so neither does this. */
 const GUEST_SEAT_ENDED = 'Your seat has ended. Open a new invitation or sign in to continue.';

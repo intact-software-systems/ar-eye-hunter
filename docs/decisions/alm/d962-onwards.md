@@ -10738,7 +10738,7 @@ Record, the question as it was put and the answer, word for word:
     stays silent. An object first created after the end stays silent as well.
   - Owners outside the base that show a failed request's own text: `RallarRoomMove`, the session series, the guest
     booking, the seat alerts and the room moderation panel.
-- Code and tests: `packages/shared-web/browser/session/to-session-end-message.ts`,
+- Code and tests: `packages/shared-web/browser/auth/to-session-end-message.ts`,
   `packages/shared-web/browser/session/is-guest-seat-end.ts`,
   `packages/shared-web/browser/api/authenticated-resource.ts`,
   `packages/shared-web/browser/rooms/events/rallar-room-event.ts`,

@@ -1,6 +1,6 @@
+import { toSessionEndNotice } from '@shared-web/browser/auth/to-session-end-message.ts';
 import type { RallarAuthState } from '@shared-web/browser/rallar.ts';
 import { isGuestSeatEnd } from '@shared-web/browser/session/is-guest-seat-end.ts';
-import { toSessionEndNotice } from '@shared-web/browser/session/to-session-end-message.ts';
 
 import type { RelicHuntersRuntime } from '../relic-hunters-runtime.ts';
 import { createInitialRelicRuntimeDiagnostics } from '../relic-runtime-diagnostics.ts';
