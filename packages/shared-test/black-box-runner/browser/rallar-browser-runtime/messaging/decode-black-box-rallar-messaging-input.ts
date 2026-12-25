@@ -23,6 +23,7 @@ import type {
     BlackBoxRallarRewriteFault,
     BlackBoxRallarStorageCountersInput
 } from '../black-box-rallar-operation-contracts.ts';
+import { decodeProductSocketFault } from '../connection/decode-product-socket-fault.ts';
 import {
     decodeBlackBoxCommandNumber,
     decodeBlackBoxCommandString,
@@ -36,8 +37,6 @@ const FAULT_CONTROL_TYPES: readonly NonNullable<TransportFaultMatch['controlType
 
 const FAULT_NAMED_ACTIONS = ['drop', 'not-ready', 'backpressure'] as const;
 const FAULT_RTC_ACTIONS: readonly ScriptedTransportFault['action'][] = ['drop', 'backpressure'];
-
-const PRODUCT_SOCKET_ACTIONS = ['close', 'reopen', 'receive-all'] as const;
 
 /**
  * The RTC data channel treats a delay decision as pass and has no submission readiness port, so arming
@@ -133,30 +132,6 @@ function decodeRewriteFault(
                 remaining
             }))
     );
-}
-
-function decodeProductSocketFault(
-    value: BlackBoxRallarCommandRecord
-): Either<BlackBoxRallarInputIssue, BlackBoxRallarProductSocketFault> {
-    const faultId = decodeBlackBoxCommandString(value.faultId);
-    if (faultId === undefined) {
-        return toInputIssue('fault.inject.faultId is required.');
-    }
-    const action = decodeProductSocketAction(value.action);
-    return action === undefined
-        ? toInputIssue(
-            'fault.inject.action must be close, reopen, receive-all or an object naming withholdReceived on the ' +
-                'product-socket carrier.'
-        )
-        : Either.ofRight({ faultId, carrier: 'product-socket', action });
-}
-
-function decodeProductSocketAction(value: unknown): BlackBoxRallarProductSocketFault['action'] | undefined {
-    if (!isBlackBoxCommandRecord(value)) {
-        return PRODUCT_SOCKET_ACTIONS.find((candidate) => candidate === value);
-    }
-    const withholdReceived = decodeBlackBoxCommandString(value.withholdReceived);
-    return withholdReceived === undefined ? undefined : { withholdReceived };
 }
 
 function decodeTransportFault(
