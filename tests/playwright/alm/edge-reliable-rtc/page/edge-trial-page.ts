@@ -134,7 +134,8 @@ function createEdgeSend(input: EdgeTrialPageInput): SendTrialMessage {
                     policy: CACHE_POLICY,
                     readNeighbourIds: () => rallar.rtc.activePeerIds(),
                     counts: cacheCounts,
-                    forgetShare: input.cacheForgetShare
+                    forgetShare: input.cacheForgetShare,
+                    exchangeTtlMs: input.ackTimeoutMs
                 }
                 : undefined
         },
@@ -148,7 +149,8 @@ function createEdgeSend(input: EdgeTrialPageInput): SendTrialMessage {
                 ackDelayMs: input.ackDelayMs,
                 forgetAfterMs: FORGET_STREAM_AFTER_MS,
                 gapWaitMs: lends ? input.gapWaitMs : undefined
-            }
+            },
+            confirmationTtlMs: input.confirmationTtlMs
         }
     );
     channel.start();

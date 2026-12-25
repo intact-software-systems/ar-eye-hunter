@@ -46,6 +46,7 @@ export interface EdgeTrialRunInput {
     readonly sendIntervalMs: number;
     readonly payloadBytes: number;
     readonly ackDelayMs: number;
+    readonly confirmationTtlMs: number;
     readonly ackTimeoutMs: number;
     readonly maxResends: number;
     readonly gapWaitMs: number;
@@ -54,6 +55,8 @@ export interface EdgeTrialRunInput {
     /** The pages reach the API here, through a relay; the API itself listens on the port after it. */
     readonly port: number;
     readonly meshMinSize: number;
+    /** The most links the server gives one page; fewer make a deeper tree. Its own default is 5. */
+    readonly degreeLimit: number;
     readonly apiLogPath: string;
     /** Where each page that stays to the end leaves a CPU profile of the sending time; undefined for a measured run. */
     readonly profilePathPrefix: string | undefined;
@@ -121,6 +124,7 @@ export async function runEdgeTrial(input: EdgeTrialRunInput, script: string): Pr
             advertisedBaseUrl: toAdvertisedBaseUrl(input),
             pageOrigin: PAGE_ORIGIN,
             meshMinSize: input.meshMinSize,
+            degreeLimit: input.degreeLimit,
             logPath: input.apiLogPath
         });
         try {
@@ -297,10 +301,20 @@ class EdgeTrialRoom {
         page.on('websocket', (socket) => contactedHosts.add(new URL(socket.url()).host));
         await page.goto(PAGE_ORIGIN);
         await page.waitForFunction((key) => Reflect.has(globalThis, key), EDGE_TRIAL_GLOBAL);
-        const { arm, ackDelayMs, ackTimeoutMs, maxResends, gapWaitMs, lossShare, cacheForgetShare } = this.input;
+        const {
+            arm,
+            ackDelayMs,
+            confirmationTtlMs,
+            ackTimeoutMs,
+            maxResends,
+            gapWaitMs,
+            lossShare,
+            cacheForgetShare
+        } = this.input;
         await evaluateTrialPage(page, 'enter', {
             arm,
             ackDelayMs,
+            confirmationTtlMs,
             ackTimeoutMs,
             maxResends,
             gapWaitMs,

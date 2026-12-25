@@ -31,8 +31,6 @@ import {
 import { EdgeCacheExchange } from './edge-cache-exchange.ts';
 
 const ENGINE_TASK_ID = 'edge-trial-ledger';
-/** A confirmation nobody received within this time is replaced by the one a resend asks for. */
-const CONFIRMATION_TTL_MS = 5_000;
 
 interface EdgeDataFrame<TPayload> {
     readonly stream: string;
@@ -52,11 +50,13 @@ export namespace EdgeReliableRoomChannel {
         readonly readNeighbourIds: () => readonly string[];
         readonly counts: EdgeTrialCacheCounts;
         readonly forgetShare: number;
+        readonly exchangeTtlMs: number;
     }
 
     export interface Policy {
         readonly sender: EdgeSenderPolicy;
         readonly receiver: EdgeReceiverPolicy;
+        readonly confirmationTtlMs: number;
     }
 
     export interface Dependencies<TPayload> {
@@ -85,6 +85,7 @@ export namespace EdgeReliableRoomChannel {
  */
 export class EdgeReliableRoomChannel<TPayload extends object> {
     private readonly dependencies: EdgeReliableRoomChannel.Dependencies<TPayload>;
+    private readonly policy: EdgeReliableRoomChannel.Policy;
     private readonly stream = crypto.randomUUID();
     private readonly sender: EdgeSenderStream<TPayload>;
     private readonly receiver: EdgeReceiverStreams;
@@ -94,6 +95,7 @@ export class EdgeReliableRoomChannel<TPayload extends object> {
 
     constructor(dependencies: EdgeReliableRoomChannel.Dependencies<TPayload>, policy: EdgeReliableRoomChannel.Policy) {
         this.dependencies = dependencies;
+        this.policy = policy;
         this.sender = new EdgeSenderStream(policy.sender);
         this.receiver = new EdgeReceiverStreams(policy.receiver);
         const channel = { purpose: 'notification', access: 'members', roomId: dependencies.roomId } as const;
@@ -137,7 +139,7 @@ export class EdgeReliableRoomChannel<TPayload extends object> {
     askNewNeighbour(neighbourId: string): void {
         if (this.dependencies.cache !== undefined) {
             this.dependencies.cache.counts.newNeighbourRequests += 1;
-            this.exchange?.ask(neighbourId);
+            this.exchange?.ask(neighbourId, 'everything');
         }
     }
 
@@ -204,7 +206,7 @@ export class EdgeReliableRoomChannel<TPayload extends object> {
             this.sendFrame(this.confirmations.sendRtc({ confirmations }, {
                 ack: 'none',
                 reliability: 'best-effort',
-                ttlMs: CONFIRMATION_TTL_MS,
+                ttlMs: this.policy.confirmationTtlMs,
                 recipientPeerIds: [...new Set(confirmations.map(({ senderId }) => senderId))]
             }));
         }
@@ -214,7 +216,7 @@ export class EdgeReliableRoomChannel<TPayload extends object> {
     private askForGap(neighbourId: string): void {
         if (this.dependencies.cache !== undefined) {
             this.dependencies.cache.counts.gapRequests += 1;
-            this.exchange?.ask(neighbourId);
+            this.exchange?.ask(neighbourId, 'gaps');
         }
     }
 

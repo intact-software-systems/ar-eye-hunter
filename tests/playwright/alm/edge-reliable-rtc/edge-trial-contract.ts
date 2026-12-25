@@ -20,6 +20,8 @@ export interface EdgeTrialPageInput {
     readonly roomId: string;
     readonly createsRoom: boolean;
     readonly ackDelayMs: number;
+    /** A confirmation still under way after this is dropped: a resend asks for the next one. */
+    readonly confirmationTtlMs: number;
     /** How long the sender's ledger waits before each resend, and after the last one before it gives up. */
     readonly ackTimeoutMs: number;
     readonly maxResends: number;

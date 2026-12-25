@@ -161,7 +161,7 @@ describe('the relay cache', () => {
 
     function readPayloads(cache: EdgeRelayCache<string>, requester: string, ranges: readonly PositionRange[], nowMs = 0) {
         const statement = { senderId: 'a', stream: 's', ranges, lowestOpenPosition: 1 };
-        return cache.readFramesFor(requester, [statement], nowMs).map(({ payload }) => payload);
+        return cache.readFramesFor(requester, { statements: [statement], wants: 'everything' }, nowMs).map(({ payload }) => payload);
     }
 
     it('lends what the requester lacks, and only to a member of the signed audience', () => {
@@ -170,6 +170,17 @@ describe('the relay cache', () => {
 
         expect(readPayloads(cache, 'b', [[2, 2]])).toEqual(['m1', 'm3']);
         expect(readPayloads(cache, 'stranger', [])).toEqual([]);
+    });
+
+    it('lends a page that asks for its gaps none of the frames that may still be under way to it', () => {
+        const cache = new EdgeRelayCache<string>(POLICY);
+        [1, 2, 3, 4].forEach((position) => cache.keep(toFrame(position), 100, 0));
+        cache.keep({ ...toFrame(1), stamp: { ...toStamp(1), senderId: 'z' }, payload: 'z1' }, 100, 0);
+        const statements = [{ senderId: 'a', stream: 's', ranges: [[1, 1], [3, 3]], lowestOpenPosition: 1 }] as const;
+        const readFor = (wants: 'gaps' | 'everything') => cache.readFramesFor('b', { statements, wants }, 0).map(({ payload }) => payload);
+
+        expect(readFor('gaps')).toEqual(['m2']);
+        expect(readFor('everything')).toEqual(['m2', 'm4', 'z1']);
     });
 
     it('keeps the first copy, whose audience a resend narrows', () => {
@@ -203,7 +214,7 @@ describe('the relay cache', () => {
         held.forEach((frame) => cache.keep(frame, 100, 0));
         const statements = [{ senderId: 'a', stream: 's', ranges, lowestOpenPosition: 1 }];
 
-        expect(cache.readFramesFor('b', statements, 0)).toEqual([]);
+        expect(cache.readFramesFor('b', { statements, wants: 'everything' }, 0)).toEqual([]);
         expect(cache.resolveMissReason(statements)).toBe(reason);
     });
 });

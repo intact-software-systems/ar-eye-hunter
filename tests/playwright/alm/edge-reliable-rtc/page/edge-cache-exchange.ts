@@ -12,14 +12,12 @@ import {
     type EdgeTrialCacheCounts
 } from '../edge-trial-contract.ts';
 import type { EdgeStreamStatement } from '../ledger/edge-receiver-streams.ts';
-import { EdgeRelayCache, type EdgeCachedFrame, type EdgeRelayCachePolicy } from '../ledger/edge-relay-cache.ts';
-
-/** A request or an answer that finds no link now is not worth sending later: the sender's resend covers it. */
-const EXCHANGE_TTL_MS = 2_000;
-
-interface CacheRequest {
-    readonly statements: readonly EdgeStreamStatement[];
-}
+import {
+    EdgeRelayCache,
+    type EdgeCachedFrame,
+    type EdgeCacheRequest,
+    type EdgeRelayCachePolicy
+} from '../ledger/edge-relay-cache.ts';
 
 interface CachedFrames<TPayload> {
     readonly frames: readonly EdgeCachedFrame<TPayload>[];
@@ -39,6 +37,8 @@ export namespace EdgeCacheExchange {
         readonly counts: EdgeTrialCacheCounts;
         /** The share of frames the cache forgets at once, to show that no delivery depends on it. */
         readonly forgetShare: number;
+        /** After this a request or an answer is not worth delivering: the sender's resend covers it. */
+        readonly exchangeTtlMs: number;
     }
 }
 
@@ -50,14 +50,14 @@ export namespace EdgeCacheExchange {
 export class EdgeCacheExchange<TPayload extends object> {
     private readonly dependencies: EdgeCacheExchange.Dependencies<TPayload>;
     private readonly cache: EdgeRelayCache<TPayload>;
-    private readonly requests: RallarTypedMessageChannel<CacheRequest>;
+    private readonly requests: RallarTypedMessageChannel<EdgeCacheRequest>;
     private readonly answers: RallarTypedMessageChannel<CachedFrames<TPayload>>;
 
     constructor(dependencies: EdgeCacheExchange.Dependencies<TPayload>, policy: EdgeRelayCachePolicy) {
         this.dependencies = dependencies;
         this.cache = new EdgeRelayCache(policy);
         const channel = { purpose: 'notification', access: 'members', roomId: dependencies.roomId } as const;
-        this.requests = dependencies.messages.room<CacheRequest>({
+        this.requests = dependencies.messages.room<EdgeCacheRequest>({
             ...channel,
             typeId: EDGE_TRIAL_CACHE_REQUEST_TYPE_ID,
             topicId: 'room.edge.cache-request'
@@ -70,7 +70,7 @@ export class EdgeCacheExchange<TPayload extends object> {
     }
 
     start(): void {
-        this.requests.onRtc(({ statements }, message) => this.answer(message.senderId, statements));
+        this.requests.onRtc((request, message) => this.answer(message.senderId, request));
         this.answers.onRtc(({ frames }, message) => this.acceptAnswer(frames, message.senderId));
     }
 
@@ -81,8 +81,8 @@ export class EdgeCacheExchange<TPayload extends object> {
         }
     }
 
-    ask(neighbourId: string): void {
-        this.sendTo(neighbourId, this.requests, { statements: this.dependencies.readStatements() });
+    ask(neighbourId: string, wants: EdgeCacheRequest['wants']): void {
+        this.sendTo(neighbourId, this.requests, { statements: this.dependencies.readStatements(), wants });
     }
 
     /** The neighbour that passed `message` on: the one direct neighbour among the peers it visited. */
@@ -91,10 +91,10 @@ export class EdgeCacheExchange<TPayload extends object> {
         return this.dependencies.readNeighbourIds().find((peerId) => visited.includes(peerId));
     }
 
-    private answer(requester: string, statements: readonly EdgeStreamStatement[]): void {
-        const frames = this.cache.readFramesFor(requester, statements, this.dependencies.nowMs());
+    private answer(requester: string, request: EdgeCacheRequest): void {
+        const frames = this.cache.readFramesFor(requester, request, this.dependencies.nowMs());
         if (frames.length === 0) {
-            this.dependencies.counts.misses[this.cache.resolveMissReason(statements)] += 1;
+            this.dependencies.counts.misses[this.cache.resolveMissReason(request.statements)] += 1;
             return;
         }
         this.lend(requester, frames);
@@ -123,7 +123,7 @@ export class EdgeCacheExchange<TPayload extends object> {
             peerId,
             ack: 'none',
             reliability: 'best-effort',
-            ttlMs: EXCHANGE_TTL_MS
+            ttlMs: this.dependencies.exchangeTtlMs
         })
             .then(this.dependencies.observeFrame, (error) => this.dependencies.reportFailure(toError(error)));
     }

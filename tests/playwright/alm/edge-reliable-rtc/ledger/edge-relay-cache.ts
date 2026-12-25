@@ -21,6 +21,16 @@ export interface EdgeRelayCachePolicy {
     readonly maxFramesPerAnswer: number;
 }
 
+/**
+ * What a page asks its neighbour for. `gaps` are the positions missing below the last one it has of each stream: what
+ * lies above may still be under way on the link, which keeps its order. A link that just opened carried nothing before,
+ * so its new neighbour is asked for `everything`.
+ */
+export interface EdgeCacheRequest {
+    readonly statements: readonly EdgeStreamStatement[];
+    readonly wants: 'gaps' | 'everything';
+}
+
 interface HeldFrame<TPayload> {
     readonly frame: EdgeCachedFrame<TPayload>;
     readonly bytes: number;
@@ -62,17 +72,19 @@ export class EdgeRelayCache<TPayload> {
     /** The held frames whose audience names `requester` and that its statements do not cover. */
     readFramesFor(
         requester: string,
-        statements: readonly EdgeStreamStatement[],
+        { statements, wants }: EdgeCacheRequest,
         nowMs: number
     ): readonly EdgeCachedFrame<TPayload>[] {
         this.forgetOld(nowMs);
         const statementByStream = toStatementByStream(statements);
         return [...this.held.values()]
             .map(({ frame }) => frame)
-            .filter(({ audience, stamp }) =>
-                audience.includes(requester) &&
-                !isCovered(statementByStream.get(`${stamp.senderId}/${stamp.stream}`), stamp.position)
-            )
+            .filter(({ audience, stamp: { senderId, stream, position } }) => {
+                const statement = statementByStream.get(`${senderId}/${stream}`);
+                const lastPosition = statement?.ranges.at(-1)?.[1] ?? 0;
+                return audience.includes(requester) && !isCovered(statement, position) &&
+                    (wants === 'everything' || position < lastPosition);
+            })
             .slice(0, this.policy.maxFramesPerAnswer);
     }
 

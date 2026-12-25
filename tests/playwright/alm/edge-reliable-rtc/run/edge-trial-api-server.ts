@@ -20,6 +20,7 @@ export async function startEdgeTrialApiServer(input: {
     readonly logPath: string;
     /** The room size from which the server plans a mesh and no longer a tree; its own default is 16. */
     readonly meshMinSize: number;
+    readonly degreeLimit: number;
 }): Promise<EdgeTrialApiServer> {
     const listenBaseUrl = `http://localhost:${input.listenPort}`;
     if (await doesApiAnswer(listenBaseUrl)) {
@@ -34,6 +35,7 @@ export async function startEdgeTrialApiServer(input: {
             RALLAR_REGISTRATION_IP_RATE_LIMIT: HIGH_AUTH_LIMIT,
             RALLAR_LOGIN_IP_RATE_LIMIT: HIGH_AUTH_LIMIT,
             RALLAR_ICE_RATE_LIMIT_REQUESTS: HIGH_AUTH_LIMIT,
+            RALLAR_RTC_TOPOLOGY_DEGREE_LIMIT: String(input.degreeLimit),
             RALLAR_RTC_TOPOLOGY_MESH_MIN_SIZE: String(input.meshMinSize),
             RALLAR_API_BASE_URL: input.advertisedBaseUrl,
             RALLAR_WS_BASE_URL: input.advertisedBaseUrl.replace('http', 'ws'),

@@ -74,6 +74,7 @@ export function createTrialRun(
             sendIntervalMs: 1_000,
             payloadBytes: 200,
             ackDelayMs: 250,
+            confirmationTtlMs: 5_000,
             ackTimeoutMs: 2_000,
             maxResends: 3,
             gapWaitMs: 300,
@@ -81,6 +82,7 @@ export function createTrialRun(
             cacheForgetShare: 0,
             port: 18_091,
             meshMinSize: 16,
+            degreeLimit: 5,
             apiLogPath: '',
             profilePathPrefix: undefined,
             chromiumPath: undefined
