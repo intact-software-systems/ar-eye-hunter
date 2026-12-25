@@ -14,19 +14,21 @@ import { ALWAYS_OWNED_AL_DURABLE_WORK } from '@shared/alm/work/al-durable-work-o
 
 import { GLOBAL_CHECKPOINT_TIMERS, TEST_CHECKPOINT_SETTINGS } from '../../shared/alm/checkpoint/al-checkpoint-test-support.ts';
 import {
+    acknowledgeAtOrigin,
     createOriginSnapshot,
     createRtcOriginOverlayFixture,
     ORIGIN_ROOM,
     type RtcOriginOverlayFixture
 } from '../../shared/multicast/rtc-origin-overlay-fixture.ts';
+import { ROOM_PUBLICATION_CRYPTO } from '../../shared/signature/publication-crypto-fixtures.ts';
 import { createResumedFixture, type ResumedFixture } from './browser-message-resumed-hand-over-fixture.ts';
 
-/** This page `a` with its neighbours `b`, whose channel is open, and `c`, whose channel is still opening. */
+/** This page `a` with its neighbours `b` and `c`. */
 const TREE = { a: ['b', 'c'], b: ['a'], c: ['a'] };
-/** Past three holds of a copy to a closed channel, after which the browser hands its message to WS. */
-const HANDED_OVER_MS = 12_500;
+/** Past the end of every receipt's retries. */
+const RECEIPT_ENDED_MS = 22_500;
 
-function createRoomSend(name: string, durability: 'volatile' | 'local-checkpoint' | 'local-outbox'): ALMessage {
+function createRoomSend(name: string, durability: 'local-checkpoint' | 'local-outbox'): ALMessage {
     return newALMulticastMessage({
         createdAtEpochMs: Date.now(),
         senderId: 'a',
@@ -34,7 +36,7 @@ function createRoomSend(name: string, durability: 'volatile' | 'local-checkpoint
         groupRef: ORIGIN_ROOM,
         typeId: 'position.frame.v1',
         resource: { name },
-        options: { reliability: 'best-effort', ack: 'none', ttlMs: 30_000, qos: { durability: { algo: durability } } }
+        options: { reliability: 'at-least-once', ack: 'none', ttlMs: 60_000, qos: { ack: { algo: 'hop' }, durability: { algo: durability } } }
     });
 }
 
@@ -46,7 +48,36 @@ async function advance(durationMs: number): Promise<void> {
     }
 }
 
-describe('a stored send without a receipt that a reload resumed while a neighbour\'s channel is closed', () => {
+/** The page's rows, which the page a reload opens reads again. */
+interface PageRows {
+    readonly dbName: string;
+    readonly backend: ReturnType<typeof createVolatileALOutboundMemory>['backend'];
+}
+
+function openPage({ dbName, backend }: PageRows, onSettlement?: (settlement: ALDeliverySettlement) => void): RtcOriginOverlayFixture {
+    return createRtcOriginOverlayFixture({
+        snapshot: createOriginSnapshot(Object.keys(TREE), 4),
+        nextHopPeerIds: TREE.a,
+        nextHopsBySessionId: TREE,
+        stores: createDefaultInMemoryALOutboundRuntimeStores({
+            nowMs: Date.now,
+            canonicalScope: 'browser-session:a',
+            decodePrepared: decodeALOutboundTransportMessage,
+            outboundBackend: backend
+        }),
+        checkpointStores: createCheckpointALOutboundRuntimeStores({
+            dbName,
+            namespace: 'resumed-late-neighbour',
+            decodePrepared: decodeALOutboundTransportMessage,
+            ownership: ALWAYS_OWNED_AL_DURABLE_WORK,
+            ...TEST_CHECKPOINT_SETTINGS,
+            timers: GLOBAL_CHECKPOINT_TIMERS
+        }),
+        onSettlement
+    });
+}
+
+describe('a stored hop send with a WS fallback whose neighbour closed after its planning, once the page reloaded', () => {
     beforeEach(() => {
         vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'] });
         vi.setSystemTime(new Date('2026-01-01T00:00:00Z'));
@@ -56,50 +87,44 @@ describe('a stored send without a receipt that a reload resumed while a neighbou
         vi.useRealTimers();
     });
 
-    it.each(['local-checkpoint', 'local-outbox'] as const)('holds up no later send to that neighbour once WS took it (%s)', async (durability) => {
-        const dbName = `resumed-late-neighbour-${crypto.randomUUID()}`;
-        const { backend } = createVolatileALOutboundMemory({ nowMs: Date.now, workNowMs: Date.now }, undefined);
-        const openPage = (onSettlement?: (settlement: ALDeliverySettlement) => void): RtcOriginOverlayFixture => {
-            const page = createRtcOriginOverlayFixture({
-                snapshot: createOriginSnapshot(Object.keys(TREE), 4),
-                nextHopPeerIds: TREE.a,
-                nextHopsBySessionId: TREE,
-                stores: createDefaultInMemoryALOutboundRuntimeStores({
-                    nowMs: Date.now,
-                    canonicalScope: 'browser-session:a',
-                    decodePrepared: decodeALOutboundTransportMessage,
-                    outboundBackend: backend
-                }),
-                checkpointStores: createCheckpointALOutboundRuntimeStores({
-                    dbName,
-                    namespace: 'resumed-late-neighbour',
-                    decodePrepared: decodeALOutboundTransportMessage,
-                    ownership: ALWAYS_OWNED_AL_DURABLE_WORK,
-                    ...TEST_CHECKPOINT_SETTINGS,
-                    timers: GLOBAL_CHECKPOINT_TIMERS
-                }),
-                onSettlement
+    it.each(['local-checkpoint', 'local-outbox'] as const)(
+        'is not confirmed without that neighbour and hands over to WS (%s)',
+        async (durability) => {
+            const { backend } = createVolatileALOutboundMemory({ nowMs: Date.now, workNowMs: Date.now }, undefined);
+            const rows = { dbName: `resumed-late-neighbour-${crypto.randomUUID()}`, backend };
+            const before = openPage(rows);
+            before.ready.peerIds = ['b', 'c'];
+            const message = createRoomSend('resumed', durability);
+            await before.manager.enqueueLegIfAbsent(message, 'hand-over');
+            before.ready.peerIds = ['b'];
+            await advance(100);
+            expect(before.channels.c!.sent).toHaveLength(0);
+            before.ready.peerIds = ['b', 'c'];
+            await advance(1_500);
+            expect(before.channels.c!.sent).toHaveLength(1);
+            await before.manager.dispose();
+
+            const resumed: ResumedFixture = createResumedFixture({
+                watchResumedFallbacks: async (watch) => await after.manager.watchResumedFallbacks(watch),
+                handOverOutbox: async (msgId) => await after.manager.handOver(msgId)
             });
-            page.ready.peerIds = ['b'];
-            return page;
-        };
-        const before = openPage();
-        await before.manager.enqueueLegIfAbsent(createRoomSend('resumed', durability), 'hand-over');
-        await advance(500);
-        await before.manager.dispose();
+            const after = openPage(rows, (settlement) => resumed.settle(settlement));
+            after.ready.peerIds = ['b'];
+            await resumed.dispatch.watchResumedLegs(resumed.context);
+            after.ready.peerIds = ['b', 'c'];
+            await acknowledgeAtOrigin(after.manager, {
+                msgId: message.id.msgId,
+                fromPeerId: 'b',
+                logicalRecipientPeerId: 'b',
+                status: 'accepted',
+                key: ROOM_PUBLICATION_CRYPTO
+            });
+            await advance(RECEIPT_ENDED_MS);
+            const ends = after.settlements.flatMap((settled) =>
+                settled.kind === 'receipt-exhausted' || settled.kind === 'acknowledgement' && settled.complete ? [settled.kind] : []
+            );
 
-        const resumed: ResumedFixture = createResumedFixture({
-            watchResumedFallbacks: async (watch) => await after.manager.watchResumedFallbacks(watch),
-            handOverOutbox: async (msgId) => await after.manager.handOver(msgId)
-        });
-        const after = openPage((settlement) => resumed.settle(settlement));
-        await resumed.dispatch.watchResumedLegs(resumed.context);
-        await advance(HANDED_OVER_MS);
-        after.ready.peerIds = ['b', 'c'];
-        await after.manager.enqueueLegIfAbsent(createRoomSend('later', 'volatile'), 'hand-over');
-        await advance(200);
-
-        expect(resumed.handedOver).toHaveLength(1);
-        expect(after.channels.c!.sent.map((message) => message.route.resourceId)).toEqual(['later']);
-    });
+            expect({ ends, handedOver: resumed.handedOver }).toEqual({ ends: ['receipt-exhausted'], handedOver: [message.id.msgId] });
+        }
+    );
 });

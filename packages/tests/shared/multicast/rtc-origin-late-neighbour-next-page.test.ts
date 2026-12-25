@@ -291,22 +291,29 @@ describe.each(['hop', 'subtree'] as const)('a stored %s message the next page of
     });
 });
 
-describe('a stored receiver message whose neighbour\'s channel closed just after it was planned', () => {
+/** What the channels to `b` and `d` were at the planning of a message that waits because of what they became. */
+const PLANNED_CHANNELS = [
+    { planned: 'with both channels open, the one to d closed just after', openAtPlanning: ['b', 'd'], openAfter: ['b'] },
+    { planned: 'with no channel open', openAtPlanning: [], openAfter: [] }
+];
+
+describe.each(PLANNED_CHANNELS)('a stored message planned $planned', ({ openAtPlanning, openAfter }) => {
     useStorageClock();
 
-    // The same course ends a `hop` message confirmed without the neighbour (a stated limit of D1359).
     it.each(
-        (['local-checkpoint', 'local-outbox'] as const).flatMap((durability) => [
-            { durability, answering: ['b'], end: 'receipt-exhausted' },
-            { durability, answering: ['b', 'd'], end: 'acknowledgement' }
-        ])
-    )('ends $end after a crash once $answering answered ($durability)', async ({ durability, answering, end }) => {
+        (['hop', 'subtree', 'receiver'] as const).flatMap((ack) =>
+            (['local-checkpoint', 'local-outbox'] as const).flatMap((durability) => [
+                { ack, durability, answering: ['b'], end: 'receipt-exhausted' },
+                { ack, durability, answering: ['b', 'd'], end: 'acknowledgement' }
+            ])
+        )
+    )('ends $end after a crash once $answering answered ($ack, $durability)', async ({ ack, durability, answering, end }) => {
         const storage = createSessionStorage();
         const before = openPage(storage, createTestDurableWorkOwnership(true));
-        before.ready.peerIds = ['b', 'd'];
-        const message = createFrame('message', { ack: 'receiver', durability });
+        before.ready.peerIds = openAtPlanning;
+        const message = createFrame('message', { ack, durability });
         await before.manager.enqueueLegIfAbsent(message, 'hold');
-        before.ready.peerIds = ['b'];
+        before.ready.peerIds = openAfter;
         await advance(STEP_MS);
         expect(readSentCount(before, 'd')).toBe(0);
         before.ready.peerIds = ['b', 'd'];
@@ -314,11 +321,11 @@ describe('a stored receiver message whose neighbour\'s channel closed just after
         expect(readSentCount(before, 'd')).toBeGreaterThan(0);
         before.crash();
         const after = openPage(storage, createTestDurableWorkOwnership(true));
-        after.ready.peerIds = ['b', 'd'];
         await join(after.manager.watchResumedFallbacks(() => {}));
         for (const peerId of answering) {
-            await answerAsNeighbour(after, message, 'receiver', peerId);
+            await answerAsNeighbour(after, message, ack, peerId);
         }
+        after.ready.peerIds = ['b', 'd'];
         await advance(RECEIPT_ENDED_MS);
 
         expect(readReceiptEnds(after)).toEqual([end]);

@@ -17,12 +17,19 @@ import {
 } from '../../alm/outbound/al-outbound-work-entry.ts';
 import { computeALOutboundDefaultExpiresAtMs } from '../../alm/outbound/to-al-outbound-message.ts';
 import { LatestRepository } from '../../cache/LatestRepository.ts';
+import { EntityStatus, type ResourceEntry } from '../../queuebox/ResourceEntry.ts';
+
+/**
+ * How long after its planning a copy to an open channel has left at the latest. One that left later waited, for its
+ * channel or for the page: its row tells no more. One that waited for less left as promptly as a copy that did not.
+ */
+const RTC_PROMPT_COPY_MS = 100;
 
 /** What the stored row of one send tells. */
 interface RtcStoredSend {
     readonly childPeerId: string | undefined;
-    /** Whether the send was planned while the channel to its child was closed. */
-    readonly isAwaited: boolean;
+    /** Whether the send waited for the channel to its child: planned while it was closed, or left only later. */
+    readonly isLate: boolean;
     readonly isQueued: boolean;
 }
 
@@ -113,7 +120,7 @@ export class RtcOwnLateChildren {
             const sendsToPeer = sends.filter((send) => send?.childPeerId === peerId);
             return sendsToPeer.length === 0
                 ? !sends.includes(undefined)
-                : sendsToPeer.some((send) => send?.isAwaited) || sendsToPeer.every((send) => send?.isQueued);
+                : sendsToPeer.some((send) => send?.isLate) || sendsToPeer.every((send) => send?.isQueued);
         });
     }
 
@@ -151,16 +158,23 @@ async function readStoredSend(
     const diagnostics = prepared?.diagnostics ?? undefined;
     return {
         childPeerId,
-        isAwaited: childPeerId !== undefined &&
-            isRtcAwaitedOwnCopy({ targets: msg.targets, diagnostics }, childPeerId),
+        isLate: hasLeftLate(row) ||
+            childPeerId !== undefined && isRtcAwaitedOwnCopy({ targets: msg.targets, diagnostics }, childPeerId),
         isQueued: isPendingALOutboundWork(row)
     };
+}
+
+/** Whether the copy of a completed row left late; the end of its last run is when it left. */
+function hasLeftLate({ audit, dequeueAudit, status }: ResourceEntry): boolean {
+    return status === EntityStatus.COMPLETED && dequeueAudit.endTs !== undefined &&
+        dequeueAudit.endTs.epochMilliseconds - audit.createdTs.toZonedDateTime('UTC').epochMilliseconds >=
+            RTC_PROMPT_COPY_MS;
 }
 
 /**
  * Whether an own prepared copy was planned while its child's channel was closed. The stored copy says so itself: such a
  * child is no visited peer of any copy of its dispatch, and an open one is of every copy, a retry's and a repair's too.
- * Only a copy planned over a layout says it.
+ * Only a copy planned over a layout says it, and none planned while no channel at all was open: it lists every child.
  */
 export function isRtcAwaitedOwnCopy(
     { targets, diagnostics }: Pick<ALMessage, 'targets' | 'diagnostics'>,
