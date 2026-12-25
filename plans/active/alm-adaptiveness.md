@@ -594,9 +594,30 @@ twice, delivered age, time to recover after the impairment ends.
 - **Three players form a star.** The server builds a tree from 5 players on, and only a tree follows a
   page's report of a dead RTC link (#1289). So the baseline does not exercise that repair, and every
   record states this limit.
-- It writes down the platform floor per carrier (section 5.2): which frames are ALM's, which are
-  not, and whether anything orders the two on a shared connection. It records slice 1's link estimate
-  in each phase, which section 5.1 needs to decide how many levels can be told apart.
+- It records slice 1's link estimate in each phase, which section 5.1 needs to decide how many levels
+  can be told apart.
+- **The platform floor per carrier** (section 5.2), for three players on the in-memory API:
+  - **Which frames** (read from code). On the API connections the platform sends session and presence
+    heartbeats (HTTP, every 20 s), the client state that follows each, a server-clock sample (15 s), RTT
+    reports (5 s for each pair) and, on a change, topology, room state, signalling and dead-link reports.
+    On a peer connection it sends a ping (5 s) and the browser's own ICE, DTLS and SCTP traffic. ALM's are
+    the application messages, ACKs, NACKs, repairs, receipts, ordering reports and resends.
+  - **Which path** (read from code). Client and room state, topology and signalling are the platform's, but
+    pass through ALM's own queue, so ALM could order them. Heartbeats, clock samples, RTT and dead-link
+    reports and pings do not.
+  - **How much** (measured, in trial runs). After the first minute the room's API connections carry 3.8 KB a
+    second without ALM (14 runs), and a peer connection about 90 bytes a second each way (6 runs). That is
+    at most about 5% of a busy connection of the profile.
+  - **Nothing orders the two on a shared connection** (read from code). A WebSocket is one first-in,
+    first-out buffer at each end. The work queue goes by time, and a message's congestion priority is
+    recorded and orders nothing. Pings share ALM's ordered data channel, and no channel states a priority.
+    Only the heartbeats are apart, on their own HTTP connection.
+  - **What follows** (computed, not measured). A page holds its sends back at 256 KiB unsent, which is 8.7 s
+    of queue at 240 kbit/s, while a clock sample is refused above a 500 ms round trip. So "protects the
+    platform floor" can only mean that ALM sends less, and earlier, until something orders the two.
+  - **Limits.** The relays count bytes and read no frames. Their cap is for each connection and direction, so
+    in "narrow" the HTTP heartbeats do not compete with ALM. The settled phase ends before the first
+    heartbeat, so it carries less platform traffic than the recovery it is compared with.
 - **The baseline is taken after #1268 merges** (ruling 10), five times per condition and carrier:
   enough for a spread, not for a failure rate. A run on an earlier build is a trial and is named one.
 - Acceptance: each operating point's impairment schedule is reproducible from a seed, within the
