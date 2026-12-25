@@ -1756,12 +1756,12 @@ and it has no status list.
   those of the connection they join (`session-connection-lifecycle.ts`): custom
   `dataChannelLanes` are lost when another operation connected first (D1213).
 - In Grumpy Town one page that cannot agree stops everybody: every present player must confirm each state, a watching
-  player too. D1366 removed the case of a player who returns during another match. These are left, all seen only in a
+  player too. D1376 removed the case of a player who returns during another match. These are left, all seen only in a
   simulated town (2026-12-25), on `main` too, and not run in a browser. The counts are of the 22 in 600 random sequences
   that still failed. One way out is that a watching or silent page has no veto; that needs a decision.
   - 9: a player who was away becomes host before it has caught up, because the host drops out just then. It knows only
     the old round, or an earlier moment, which those who stayed refuse: stuck for the 120 s watched in 12 of 12 cases.
-    This one is ruled to be repaired before a page keeps trying to return (D1366). Its player may not know that it was
+    This one is ruled to be repaired before a page keeps trying to return (D1376). Its player may not know that it was
     away: a short silence closes nothing.
   - 5: the host's page is loaded again. It knows no round and opens a new match, which a player who was never away
     refuses.
@@ -1779,7 +1779,7 @@ and it has no status list.
   - 1: a page is loaded again and the roster changes before it holds any state. It refuses the running round, because
     it waits for an agreement that it cannot take part in.
 - Grumpy Town does not tell the players who stayed who is missing. While one of two is cut off, the other's screen still
-  says "2 friends in town" (browser runs of 2026-12-25, D1366).
+  says "2 friends in town" (browser runs of 2026-12-25, D1376).
 - Grumpy Town pauses for the players who stayed when an absent one returns.
   After the old host's outage ended, the other two pages showed "Connection
   paused" for 6.2 to 7.8 s at the longest (4 of 4 runs on `main` 2eb95672d, 25 s

@@ -194,7 +194,7 @@ This also holds for a round that had already finished on that host's screen: bot
 on "Round interrupted" and the winner shown there no longer counts (D1201, a stated limit).
 If the others have meanwhile opened another match, the returning player drops its old round and follows them: it joins
 a lobby and watches a round that is already running, while the others pause for a few seconds. This holds for a returning
-host and a returning guest (D1366). It also joins the lobby of a new host that never saw the round start confirmed (D1210).
+host and a returning guest (D1376). It also joins the lobby of a new host that never saw the round start confirmed (D1210).
 Known ways in which a return can still leave everybody paused are in `plans/backlog.md`, among them a returning player who
 is made host before it has caught up.
 An old host can return as an observer after two survivors appoint a replacement;

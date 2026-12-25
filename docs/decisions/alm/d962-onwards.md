@@ -10227,7 +10227,7 @@ Record, the question as it was put and the answer, word for word:
 ### D1210
 
 - Date: 2026-12-23
-- Status: In force; amended by D1366. Not the maintainer's own answer: decided under delegation, and open to
+- Status: In force; amended by D1376. Not the maintainer's own answer: decided under delegation, and open to
   being overturned by the maintainer.
 - Question: a host loses its connection and another player takes over. When the first host comes back,
   that player is already in a new lobby, or is back in the lobby because it never saw the round start
@@ -16148,7 +16148,7 @@ Card G, a dead tab's message, asked on its own after the six:
 - Database writes outside AppInbox: none.
 - Source: the maintainer's question, options and answer as the orchestrator relayed them.
 
-### D1366
+### D1376
 
 - Date: 2026-12-25
 - Status: In force
