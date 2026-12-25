@@ -324,6 +324,7 @@ function useArenaConnectionActions(
         connectionState: state.connectionState,
         isNetworkEnabled: state.isNetworkEnabled,
         resetForSignedOutAuth: state.resetForSignedOutAuth,
+        roomId: state.roomId,
         roomIdRef: state.roomIdRef,
         rooms: state.rooms,
         sessionRef: state.sessionRef,

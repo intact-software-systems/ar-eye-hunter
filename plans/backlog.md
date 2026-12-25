@@ -6,7 +6,7 @@ and it has no status list.
 
 Each entry that describes a fault ends with its evidence. `[run: ...]` names where a run that shows it is recorded,
 `[run not recorded]` a run whose record was not found, and `[read in code, not run]` a fault with no run
-behind it. On 2026-12-25 the 187 marked points were 89 with a recorded run, 8 with a run not recorded and 90 read only. A point
+behind it. On 2026-12-25 the 188 marked points were 89 with a recorded run, 9 with a run not recorded and 90 read only. A point
 inside a longer entry counts by itself. An entry with no mark is an idea or housekeeping and claims no fault. Test a
 fault that was only read before building its repair.
 
@@ -1450,11 +1450,12 @@ fault that was only read before building its repair.
   before any change. [read in code, not run]
 - A page keeps room frames that it cannot judge yet within bounds (D1326: 64 copies and 1 MiB for one neighbour, 128 and 2 MiB for a room, 256 and 4 MiB for the page). Two ideas left out of D1355: higher bounds, and a log line when a bound drops a frame, so that a run can show whether it ever happens. Not for 1.0 unless the maintainer rules otherwise on the bounds. [read in code, not run]
 - After more than a minute without the server a page shows for a moment that it has no room, and the player loses more than the label says.
-  Ruled on 2026-12-25 that it is repaired: decided, being built as D1357, in its own pull request after #1378. The page's snapshot of the room expires after 60 s. Measured on `main`, 2026-12-25, by the session that repairs it. HTTP and WebSocket were cut; the direct connection between the players went on for about 17 s:
+  Ruled on 2026-12-25 that it is repaired: decided, being built as D1357, in its own pull request. The page's snapshot of the room expires after 60 s. Measured on `main`, 2026-12-25, by the session that repairs it. HTTP and WebSocket were cut; the direct connection between the players went on for about 17 s:
   - Relic Hunters, a plan chosen but not sent, 65 to 72 s without the server: "No Expedition" showed in 6 of 13 steps, and in all 6 the server carried out "search" in place of the chosen "move".
   - AR Eye Hunter, 65 to 75 s without the server in a running match: 6 of 10 runs named no room for 0.36 to 0.55 s. In those 6 the player was back at a spawn point with health 100, and the match was off the screen for 2.3 to 5.0 s. Match, score and seat survived in 10 of 10.
   - Shorter losses do not show it since #1255: 0 of 36 in Relic Hunters (0.5 to 45 s), 0 of 4 in AR Eye Hunter (10 s).
   - Delete this entry when that pull request is on `main`. [run not recorded]
+- AR Eye Hunter: a room link to a full arena says "Room entry was denied. Check that the room and invitation or code are still valid." (3 of 3 runs, `main` 655ce6862, 2026-12-25). A click on the arena in the list says that it is full since D1338 (#1378). By reading, the game can tell the case without a platform change: `entry.failure.cause` is the server's error with the code `group-full`. Shown in `arena-ui/arena-room-entry.tsx`. [run not recorded]
 - AR Eye Hunter's top bar does not fit a phone held upright. At 390x844 and 360x640 "Diag" lies outside the right
   edge, so diagnostics and "Request sync" cannot be reached, and "Ops" covers part of the audio button. Held
   sideways (844x390) all are free (2026-12-25). The scene asks the player to rotate the phone, so decide first
