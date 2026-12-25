@@ -131,6 +131,35 @@ sweep every 60 s releases the finished ones, so how long a message stays is a ma
 **Not planned.** The sender does not order a relay to resend from its cache. That saves some upload,
 and costs logic at the relay and a further delay on every miss.
 
+### How the facade runs
+
+**It reuses the page's event loop.** The ledger is one task on the page's shared `InboxOutboxEngine`
+(`qboxEngine`), registered with `includeTask`. It tells the engine its earliest deadline with
+`wakeAt`: the next resend, combined ACK, cache request or expiry. It has no timer of its own for a
+message, a recipient or a stream. `ALOutboundPublicationStage` already works this way, with values
+held in memory, no queue rows, and `dispose` at the end of the connect. The ledger follows it.
+
+**It writes no queue row.** Its state is plain maps and position ranges, changed in the turn an ACK or
+a frame arrives. A send or a resend still enters the RTC carrier, whose own admission is unchanged.
+
+**A faster queue is not planned.** The in-memory queue box is not where the time goes. Measured on
+2026-12-25 on a 4-core Linux container with Node 26, in the relay test fixture, as a rough guide only:
+
+| Step                                                                   |          Time |
+| ---------------------------------------------------------------------- | ------------: |
+| Write one row to the in-memory queue box, with 0 to 4,096 rows waiting |      0.008 ms |
+| Drain one empty row through `ALWorkLoop` (960 rows)                    |       0.54 ms |
+| Open a message in a map and close it by 29 recipients                  |     0.0014 ms |
+| Sign once, check once (ECDSA P-256)                                    | 0.07, 0.11 ms |
+| CPU for a relay to receive and forward one message, `receiver` receipt |        ~12 ms |
+| The same with `ack: 'none'`                                            |         ~9 ms |
+
+The last two include the fixture's own work and spread widely (8 to 19 ms and 5 to 13 ms), so they
+show the order of size and not the gain. In a CPU profile of them, queue box code and all it calls is 13 to
+15 % of the time. Decoding, validation, planning and the outbound admission are most of the rest. So
+the saving is in the rows and steps a message does not need, not in a faster store for them. Slice 1
+profiles a real page before anything in the carrier path is changed.
+
 ### What an application gives up
 
 - **The sender reloads.** Its unconfirmed messages are lost, and the page starts a new stream.
@@ -193,10 +222,20 @@ B is built and correct before C is started, so the cache cannot hide a fault in 
 
 Record for each arm: missed pairs by cause, duplicates given to the application, time from send to
 last receipt for repaired pairs, data and ACK frames and bytes for each message, and at the sender
-its upload, CPU time, signatures made and signatures verified. For C also record requests, hits,
+its upload, CPU time, signatures made and signatures verified, with one CPU profile of a sender and of
+a relay in each room size. For C also record requests, hits,
 misses, cache bytes, and messages repaired by both the cache and the sender.
 
-Write the pass marks into the pull request before the first counted run. Proposed for B against A:
+**The pass marks are open.** The maintainer wants to discuss them when there is evidence. Marks chosen
+after the final result would prove little, so the trial has two stages:
+
+1. **Pilot.** All three arms, a few runs each in every room size. It shows the spread, the sender's
+   real load and whether the setup holds. The marks are then discussed and written into the pull request.
+2. **Counted runs.** New runs, judged by those marks. Pilot runs are not counted.
+
+One thing is not open: B has to be correct without the cache.
+
+The tables below are a starting point for that discussion. For B against A:
 
 | Question                             | B passes when                                                               |
 | ------------------------------------ | --------------------------------------------------------------------------- |
@@ -206,7 +245,7 @@ Write the pass marks into the pull request before the first counted run. Propose
 | Can the sender carry it at 30?       | Its peak upload and CPU time are at most 1.5 times A's.                     |
 | Does combining ACKs pay?             | Fewer ACK frames for each message at the higher rate, no more at the lower. |
 
-The first two are correctness marks, and B must meet them without the cache. Proposed for C against B:
+The first two are correctness marks. For C against B:
 
 | Question              | C passes when                                                                                      |
 | --------------------- | -------------------------------------------------------------------------------------------------- |
@@ -214,7 +253,7 @@ The first two are correctness marks, and B must meet them without the cache. Pro
 | Does the cache pay?   | At 15 or 30 pages, median repair time or the sender's peak upload is at least 30 % lower than B's. |
 | Is the overlap small? | RTC data frames for each message are at most 5 % above B's.                                        |
 
-What follows from the results:
+What would follow from the results:
 
 | B's correctness marks | B's speed and load marks | C      | Outcome                                                    |
 | --------------------- | ------------------------ | ------ | ---------------------------------------------------------- |
@@ -265,7 +304,8 @@ Each when its slice has the evidence:
    of one? Does hop order over RTC keep its own gap repair?
 3. **`hop` and `subtree` receipts over RTC.** They are preview capabilities that report on hops. Are
    they removed with the relay rows?
-4. **Go, go with the cache, or stop**, after slice 1.
+4. **The pass marks**, after slice 1's pilot.
+5. **Go, go with the cache, or stop**, after slice 1's counted runs.
 
 ## Validation
 
