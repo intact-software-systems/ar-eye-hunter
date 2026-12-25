@@ -37,6 +37,7 @@ import { toDirectorAppointment } from '../shared-web/director-group-snapshot-fix
 import { createDirectorRelayPage, type DirectorRelayPage } from '../shared-web/director/director-relay-page-fixture.ts';
 import { settleTurns } from '../shared-web/messages/edge-order/edge-order-page-fixture.ts';
 import { createGameRoomStateFixture } from '../shared-web/rallar-game-room-state-fixture.ts';
+import { toExpiredRoomState } from '../shared-web/rooms/to-expired-room-state.ts';
 import { createLiveArenaSnapshotFixture, type LiveArenaSnapshotFixture } from './live-arena-snapshot-fixture.ts';
 
 /**
@@ -336,6 +337,23 @@ describe('an AR Eye director that reloads at Play again', () => {
         expect(room.commands).toEqual([]);
     });
 
+    it('appoints no successor by a room that expired after its player answered the offer', async () => {
+        const room = createArenaRoom({ role: 'owner', sessionIds: [DIRECTOR_SESSION_ID, PEER_SESSION_ID] });
+        const director = await startArenaPage(DIRECTOR_SESSION_ID, room);
+        const peer = await startArenaPage(PEER_SESSION_ID, room);
+        await playCompletedMatch(room, director, peer);
+
+        const handingOver = director.handOver();
+        await settleTurns();
+        await deliverSent(director, peer);
+        await deliverSent(peer, director);
+        room.roomState = toExpiredRoomState(room.roomState);
+        await deliverFor(HAND_OVER_BOUND_MS + 1_000, [[director, peer], [peer, director]]);
+
+        expect(await handingOver).toBe('kept');
+        expect(room.commands).toEqual([]);
+    });
+
     it('reloads at once when no other player session is in the room', async () => {
         const room = createArenaRoom({ role: 'owner', sessionIds: [DIRECTOR_SESSION_ID] });
         const director = await startArenaPage(DIRECTOR_SESSION_ID, room);
@@ -554,6 +572,44 @@ describe('an AR Eye page that becomes its room\'s director', () => {
         expect(late.holdsArena()).toBe(false);
     });
 
+    it('ends its hold once the room expired while it asks, since it takes no player\'s answer by that room', async () => {
+        const room = createArenaRoom({ role: 'owner', sessionIds: [DIRECTOR_SESSION_ID, PEER_SESSION_ID] });
+        const director = await startArenaPage(DIRECTOR_SESSION_ID, room);
+        const peer = await startArenaPage(PEER_SESSION_ID, room);
+        const routes: ArenaRoutes = [[director, peer]];
+        await deliverFor(1_000, routes);
+        expect(director.holdsArena()).toBe(true);
+
+        room.roomState = toExpiredRoomState(room.roomState);
+        await deliverFor(500, routes);
+
+        expect(director.holdsArena()).toBe(false);
+    });
+
+    it('keeps the players of its arena when the room expires after only one of them answered', async () => {
+        const room = createArenaRoom({ role: 'owner', sessionIds: [DIRECTOR_SESSION_ID, PEER_SESSION_ID, LATE_SESSION_ID] });
+        const director = await startArenaPage(DIRECTOR_SESSION_ID, room);
+        const peer = await startArenaPage(PEER_SESSION_ID, room);
+        const late = await startArenaPage(LATE_SESSION_ID, room);
+        await settleDirectorRecovery(director, [peer, late]);
+        await playReadyVoteOnlyPeerHolds(room, director, peer, late);
+        const readPlayerIds = () => late.arenaSnapshotRef.current?.players.map((player) => player.sessionId);
+        const before = readPlayerIds();
+        expect(before).toHaveLength(2);
+        await director.stop();
+        appointSession(room, LATE_SESSION_ID);
+        const routes: ArenaRoutes = [[late, peer], [peer, late]];
+        await deliverUntil(() => late.holdsArena(), routes);
+        await deliverFor(1_000, routes);
+        expect(late.holdsArena()).toBe(true);
+
+        room.roomState = toExpiredRoomState(room.roomState);
+        await deliverFor(500, routes);
+
+        expect(late.holdsArena()).toBe(false);
+        expect(readPlayerIds()).toEqual(before);
+    });
+
     it('does not take itself to be alone while its page holds no server time, and asks its players once it does', async () => {
         const room = createArenaRoom({ role: 'owner', sessionIds: [DIRECTOR_SESSION_ID, PEER_SESSION_ID, LATE_SESSION_ID] });
         const director = await startArenaPage(DIRECTOR_SESSION_ID, room);
@@ -651,7 +707,7 @@ function createArenaRoom(input: ArenaRoomInput): ArenaRoom {
     };
     return {
         readLatestServerEpochMs: () => Date.now(),
-        roomState: { ...roomState, currentRoom: snapshot },
+        roomState: { ...roomState, currentRoom: snapshot, shownRoom: snapshot },
         snapshots: [snapshot],
         commands: []
     };
@@ -659,7 +715,7 @@ function createArenaRoom(input: ArenaRoomInput): ArenaRoom {
 
 /** The room every page holds after a change the server made. */
 function replaceRoom(room: ArenaRoom, snapshot: GroupSnapshot): void {
-    room.roomState = { ...room.roomState, currentRoom: snapshot };
+    room.roomState = { ...room.roomState, currentRoom: snapshot, shownRoom: snapshot };
     room.snapshots[0] = snapshot;
 }
 

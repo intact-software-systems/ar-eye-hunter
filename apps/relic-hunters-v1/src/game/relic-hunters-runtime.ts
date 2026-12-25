@@ -212,6 +212,7 @@ export class RelicHuntersRuntime {
     private roomListeners: RallarSubscriptionScope | undefined;
     private snapshotRequest = 0;
     private roomRefreshRequest = 0;
+    private isRoomOnlyShown = false;
     private stopSnapshotRepair: (() => void) | undefined;
     private readonly admission: RelicExpeditionParticipation;
     private readonly roundRepair: RelicRoundDeadlineRepair;
@@ -558,7 +559,7 @@ export class RelicHuntersRuntime {
         const roomState = entry.status === 'entered'
             ? this.deps.roomState()
             : entry.status !== 'idle' && entry.destination?.intent !== 'preview-session'
-            ? { rooms: [], currentRoomId: undefined, members: [] }
+            ? { rooms: [], currentRoomId: undefined, shownRoom: undefined, members: [] }
             : started.roomState ?? await this.deps.refreshRooms();
         if (!this.current(attempt)) {
             return;
@@ -663,15 +664,23 @@ export class RelicHuntersRuntime {
             this.snapshotRequest++;
             this.roundRepair.clear();
         }
+        // The page took no snapshot of the expedition while its room was only shown.
+        const isBack = this.isRoomOnlyShown && state.currentRoom !== undefined;
+        this.isRoomOnlyShown = state.shownRoom !== undefined && !state.currentRoom;
+        if (this.isRoomOnlyShown) {
+            // A read under way could still create the game.
+            this.snapshotRequest++;
+        }
         this.publish(connection);
+        const roomId = state.shownRoom?.group.groupId;
         if (
-            !this.current(attempt) || this.connection.roomId !== state.currentRoomId ||
-            change === 'none' || !this.connection.diagnostics.middlewareConnected
+            !this.current(attempt) || this.connection.roomId !== roomId || (change === 'none' && !isBack) ||
+            !this.connection.diagnostics.middlewareConnected
         ) {
             return;
         }
         this.installRoomListeners();
-        if (hydrate && state.currentRoomId && this.current(attempt) && this.connection.roomId === state.currentRoomId) {
+        if (hydrate && roomId && this.current(attempt) && this.connection.roomId === roomId) {
             void this.hydrateRoom('room-hydration');
         }
     }
@@ -793,7 +802,7 @@ export class RelicHuntersRuntime {
 
     private async hydrateRoom(source: RelicSnapshotSource): Promise<void> {
         const attempt = this.attempt();
-        if (!attempt?.roomId) {
+        if (!attempt?.roomId || this.isRoomOnlyShown) {
             return;
         }
         const { roomId, session } = attempt;
@@ -1168,7 +1177,10 @@ export class RelicHuntersRuntime {
 
     private async sendCommand(input: RelicCommandDraft): Promise<RelicCommandResult> {
         const connected = this.connectedAttempt();
-        if (!connected?.roomId || !this.admission.accepts(input.kind, this.connection)) {
+        if (
+            !connected?.roomId || this.isRoomOnlyShown ||
+            !this.admission.accepts(input.kind, this.connection)
+        ) {
             return 'interrupted';
         }
         const attempt = { ...connected, roomId: connected.roomId };

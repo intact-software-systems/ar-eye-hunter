@@ -27,6 +27,7 @@ import {
 import type { ArenaMatchStartRefusal } from '../../../apps/ar-eye-hunter-v1/src/game/arena-runtime/state/use-arena-match-start-state.ts';
 import { useArenaStateAcceptance, type ArenaStateAcceptance } from '../../../apps/ar-eye-hunter-v1/src/game/arena-runtime/state/use-arena-state-acceptance.ts';
 import type { ArenaRallarGameMatchHandle } from '../../../apps/ar-eye-hunter-v1/src/game/rallar-game-match-adapter.ts';
+import { toExpiredRoomState } from '../shared-web/rooms/to-expired-room-state.ts';
 import { createLiveArenaSnapshotFixture, type LiveArenaSnapshotFixture } from './live-arena-snapshot-fixture.ts';
 
 import { rallar } from '@shared-web/browser/rallar.ts';
@@ -46,7 +47,7 @@ vi.mock('@shared-web/browser/rallar.ts', async () => {
     return {
         rallar: {
             session: () => ({ clientId: 'attacker', sessionId: 'attacker', username: 'attacker', accessToken: 'test', expiresAtEpochMs: 9999999999999 }),
-            rooms: { state: () => ({ currentRoom: snapshot }) },
+            rooms: { state: () => ({ rooms: [], currentRoom: snapshot, shownRoom: snapshot }) },
             // A server time inside the fixture's leases, which end at 60 s.
             deadlineAfter: (durationMs: number) => 1_000 + durationMs
         }
@@ -302,6 +303,40 @@ describe('accepted match-start lifetime', () => {
         expect(sent.map((snapshot) => [snapshot.match?.matchId, snapshot.revision])).toEqual([[started.match?.matchId, started.revision + 1]]);
     });
 
+    it('starts no match and no scheduled session by a room that expired since the start was accepted', async () => {
+        const fixture = incomingFixture(incomingMessages().snapshot);
+        const room = rallar.rooms.state().currentRoom!;
+        const schedule = { revision: 1, startsAtEpochMs: 1_000, cancelledAtEpochMs: null };
+        const metadata = { ...room.group.metadata, rallarSessionSchedule: schedule };
+        vi.spyOn(rallar.rooms, 'state').mockReturnValue(
+            toExpiredRoomState({ ...rallar.rooms.state(), currentRoom: { ...room, group: { ...room.group, metadata } } })
+        );
+        const read = vi.spyOn(scheduledSessionHttpApi, 'read').mockRejectedValue(new Error('The server does not answer.'));
+        const published = capturePublications(fixture);
+        mounted = await mountIncoming(fixture);
+
+        await mounted.acceptance.acceptMatchStartIntent(
+            { matchId: 'expired-start', directorSessionId: 'attacker', durationMs: 60000, sentAtEpochMs: 1000 },
+            () => true
+        );
+
+        expect(fixture.startRefusal).toEqual({ reason: 'interrupted' });
+        expect(read).not.toHaveBeenCalled();
+        expect(published).toEqual([]);
+    });
+
+    it('starts no rematch by a room that expired since the command was accepted', async () => {
+        const fixture = incomingFixture(readyRematchSnapshot());
+        vi.spyOn(rallar.rooms, 'state').mockReturnValue(toExpiredRoomState(rallar.rooms.state()));
+        const published = capturePublications(fixture);
+        mounted = await mountIncoming(fixture);
+
+        await mounted.acceptance.acceptRematchIntent({ ...REMATCH, sessionId: 'attacker', kind: 'start' }, () => true);
+
+        expect(fixture.live.arenaSnapshotRef.current?.match?.status).toBe('complete');
+        expect(published).toEqual(['director-rematch-refused']);
+    });
+
     it('binds an unscoped bootstrap snapshot to the current room', async () => {
         const fixture = incomingFixture({ ...incomingMessages().snapshot, roomId: undefined });
         const snapshots: ArenaSnapshot[] = [];
@@ -551,6 +586,23 @@ function incomingMessages(): IncomingMessages {
         ...incomingCombatMessages(state, now),
         motion: { protocol: 'ar-eye-hunter.v1', kind: 'player-pose', pose }
     };
+}
+
+/** What the fixture's match publishes: the kind of each event, and `snapshot` for each arena. */
+function capturePublications(fixture: IncomingFixture): readonly string[] {
+    const published: string[] = [];
+    fixture.matchRef.current = {
+        status: attackerDirectorStatus,
+        publishEvent: async (event) => {
+            published.push(event.kind);
+            return { status: 'sent' };
+        },
+        publishSnapshot: async () => {
+            published.push('snapshot');
+            return { status: 'sent' };
+        }
+    };
+    return published;
 }
 
 const REMATCH = { completedGameId: 'completed', settingsKey: 'duration:60000:0' } as const;

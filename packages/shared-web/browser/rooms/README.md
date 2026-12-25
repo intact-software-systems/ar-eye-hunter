@@ -15,6 +15,12 @@ outage in every room the page entered, selected or not.
 Applications must keep a bounded unavailable outcome and local exit for a room
 that cannot be restored, including a missing or inactive room.
 
+`rooms.state().shownRoom` is `currentRoom`, or, once that snapshot has expired, the last
+one the page knew until the server answers (D1363). A game reads it in two places only:
+where it shows the room, and where it resets what it shows because the room is gone.
+Whatever sends, accepts, appoints or changes reads `currentRoom`. `toShownRooms` in
+`room-group-state-translation.ts` gives the room list with the shown room in it.
+
 | Capability                                                                 | Owner                                                                             |
 | -------------------------------------------------------------------------- | --------------------------------------------------------------------------------- |
 | Private link, pending sign-in destination, scoped reload, and cancellation | `entry/rallar-room-entry.ts` and `entry/room-entry-validation.ts`                 |

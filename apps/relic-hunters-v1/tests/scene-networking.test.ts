@@ -3,9 +3,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { RelicPublicSnapshot } from '@relic-hunters/mod.ts';
 import type { RallarFacade, RallarRoomRealtimeJsonChannel, RallarRoomRealtimeJsonDefaults } from '@shared-web/browser/rallar.ts';
-import type { GroupRef } from '@shared/api/group-types.ts';
+import type { GroupRef, GroupSnapshot } from '@shared/api/group-types.ts';
 
 import { createGroupSnapshotFixture } from '../../../packages/tests/shared-web/authoritative-group-fixtures.ts';
+import { toExpiredRoomState } from '../../../packages/tests/shared-web/rooms/to-expired-room-state.ts';
 
 import {
     applyRelicMotionPayload,
@@ -127,6 +128,17 @@ describe('Relic scene realtime motion networking', () => {
         ).toBe(false);
         await broadcastLocalPosition(runtime);
         expect(rallarMock.roomSend).toHaveBeenCalledTimes(1);
+    });
+
+    it('neither moves nor sends a hunter by an expired room', async () => {
+        rallarMock.roomState.mockReturnValue(toExpiredRoomState(createRoomState('flowing')));
+        const runtime = sceneRuntime();
+
+        expect(
+            applyRelicMotionPayload({ runtime, payload: motionPayload({ pid: 'bob-session', seq: 1 }), senderPeerId: 'bob-session', receivedAtEpochMs: 1000 })
+        ).toBe(false);
+        await broadcastLocalPosition(runtime);
+        expect(rallarMock.roomSend).not.toHaveBeenCalled();
     });
 
     it('moves hunters on a device whose clock is past their leases', async () => {
@@ -512,6 +524,7 @@ function createSceneSnapshot(): RelicPublicSnapshot {
 
 function createRoomState(transportState: 'flowing' | 'halted'): ReturnType<RallarFacade['rooms']['state']> {
     const snapshot = createGroupSnapshotFixture({ ...gameRoomRef, sessionIds: ['alice-session', 'bob-session'] });
+    const currentRoom: GroupSnapshot = { ...snapshot, group: { ...snapshot.group, transportState } };
     return {
         rooms: [],
         members: snapshot.members.map((member) => ({
@@ -526,6 +539,7 @@ function createRoomState(transportState: 'flowing' | 'halted'): ReturnType<Ralla
         })),
         currentRoomId: gameRoomRef.groupId,
         currentRoomRef: gameRoomRef,
-        currentRoom: { ...snapshot, group: { ...snapshot.group, transportState } }
+        currentRoom,
+        shownRoom: currentRoom
     };
 }

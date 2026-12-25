@@ -120,13 +120,13 @@ export function createArenaMatchRuntime(
  * refused (D1116 Q9).
  */
 function acceptArenaSnapshot(input: ArenaMatchRuntimeInput, isCurrent: () => boolean, payload: ArenaSnapshot): boolean {
+    const { currentRoom, currentRoomRef } = rallar.rooms.state();
     if (
-        !isCurrent() || !hasValidArenaRematch(payload.match) ||
+        !currentRoomRef || !isCurrent() || !hasValidArenaRematch(payload.match) ||
         isArenaSnapshotBehindCompletedMatch(input.arenaSnapshotRef.current, payload)
     ) {
         return false;
     }
-    const { currentRoom } = rallar.rooms.state();
     const snapshot = {
         ...payload,
         players: payload.players.filter((player) => keepsArenaPlayerSession(currentRoom, player.sessionId))

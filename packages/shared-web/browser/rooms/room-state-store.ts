@@ -120,6 +120,7 @@ export class RoomStateStore implements RallarRoomStateStorePort {
     private readonly absences: RoomAbsences;
     private selection: { session: string; room: GroupRef; } | undefined;
     private clearedSelectionSession: string | undefined;
+    private lastShownRoom: GroupSnapshot | undefined;
 
     constructor(input: RoomStateStore.Input) {
         this.input = input;
@@ -139,11 +140,13 @@ export class RoomStateStore implements RallarRoomStateStorePort {
             clientViews: this.readCurrentRoomClientViews(currentRoom),
             sessionId,
             currentRoomRef,
-            currentRoom
+            currentRoom,
+            keptRoom: currentRoom ? undefined : this.findKeptRoom()
         });
     }
 
     emit(state: RallarRoomState): boolean {
+        this.lastShownRoom = state.shownRoom;
         return this.notifications.publishLatest(state);
     }
 
@@ -219,6 +222,36 @@ export class RoomStateStore implements RallarRoomStateStorePort {
         // Reading before a first connect is ordinary; the snapshot cache does
         // not exist yet, and an absent snapshot is the honest answer.
         return readConfiguredValue(() => this.findCachedGroupSnapshot(room));
+    }
+
+    /**
+     * The last snapshot the page knew of the selected room, once the cache holds none and while the page is still to be
+     * in that room (D1363). An expired snapshot lists an ended presence for good, so a room the page was refused or
+     * asked to leave is not kept.
+     */
+    private findKeptRoom(): GroupSnapshot | undefined {
+        const returningRoom = this.returningRoom();
+        const session = this.input.readSession();
+        if (
+            !returningRoom || this.findGroupSnapshot(returningRoom) ||
+            !this.absences.isInRoom(undefined, session, returningRoom)
+        ) {
+            return undefined;
+        }
+        const lastKnown = this.findLastKnownSnapshot(returningRoom);
+        return this.absences.isInRoom(lastKnown, session, returningRoom) ? lastKnown : undefined;
+    }
+
+    /**
+     * The cache keeps an expired snapshot until it is removed. A new connection starts with an empty cache, which never
+     * held the room: until it does, the room is as the page last reported it.
+     */
+    private findLastKnownSnapshot(room: GroupRef): GroupSnapshot | undefined {
+        if (this.wasGroupSnapshotObserved(room)) {
+            return this.input.stateCache.findLastGroupSnapshotByRef(room);
+        }
+        const shown = this.lastShownRoom;
+        return shown && isSameGroupRef(shown.group, room) ? shown : undefined;
     }
 
     private findCachedGroupSnapshot(room: string | GroupRef): GroupSnapshot | undefined {

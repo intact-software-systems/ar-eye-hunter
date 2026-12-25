@@ -24,6 +24,7 @@ import { useArenaPresenceActions } from './state/use-arena-presence-actions.ts';
 import { useArenaPresenceLifecycle } from './state/use-arena-presence-lifecycle.ts';
 import { useArenaRuntimeState } from './state/use-arena-runtime-state.ts';
 import { useArenaStateAcceptance } from './state/use-arena-state-acceptance.ts';
+import type { ArenaSessionSubscriptionsInput } from './transport/start-arena-session-subscriptions.ts';
 import { useArenaConnectionSessionLifecycle } from './transport/use-arena-connection-session-lifecycle.ts';
 import { useArenaNetworkTransportSupport } from './transport/use-arena-network-transport-support.ts';
 import { useArenaRtcLifecycle } from './transport/use-arena-rtc-lifecycle.ts';
@@ -77,7 +78,8 @@ export function useRallarArena(clock: ArenaPageClock): ArenaConnection {
     });
     const { connect, reconnect } = useArenaConnectionLifecycle(state, clock, {
         attemptDirectorAppointment,
-        isDirectorAway
+        isDirectorAway,
+        runBestEffortNetworkTask: transport.runBestEffortNetworkTask
     });
     useArenaAiDirectorLifecycle({
         nowMs: clock.nowMatchEpochMs,
@@ -216,11 +218,14 @@ function useArenaMessageAcceptance(
 function useArenaConnectionLifecycle(
     state: ReturnType<typeof useArenaRuntimeState>,
     clock: ArenaPageClock,
-    director: Pick<ReturnType<typeof useArenaMatchLifecycles>, 'attemptDirectorAppointment' | 'isDirectorAway'>
+    actions: Pick<
+        ArenaSessionSubscriptionsInput,
+        'attemptDirectorAppointment' | 'isDirectorAway' | 'runBestEffortNetworkTask'
+    >
 ) {
     return useArenaConnectionSessionLifecycle({
-        attemptDirectorAppointment: director.attemptDirectorAppointment,
-        isDirectorAway: director.isDirectorAway,
+        ...actions,
+        arenaMatchRef: state.arenaMatchRef,
         directorAttemptRef: state.directorAttemptRef,
         arenaSnapshotRef: state.arenaSnapshotRef,
         setArenaSnapshot: state.setArenaSnapshot,

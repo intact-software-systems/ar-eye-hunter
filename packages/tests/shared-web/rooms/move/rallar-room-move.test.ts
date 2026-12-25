@@ -1,4 +1,8 @@
+// @vitest-environment happy-dom
+
+import { createRallarFacade } from '@shared-web/browser/rallar.ts';
 import { RallarRoomMove } from '@shared-web/browser/rooms/move/rallar-room-move.ts';
+import type { RallarRoomState } from '@shared-web/browser/rooms/rallar-room-contracts.ts';
 import type { RallarAuthState } from '@shared-web/browser/session/rallar-auth-facade.ts';
 import type { AuthSession } from '@shared/api/api-config.ts';
 import type { GroupMove, GroupMoveRequest } from '@shared/api/mutation/group-move.ts';
@@ -12,6 +16,9 @@ import {
     vi,
     type Mock
 } from 'vitest';
+
+import { createGroupSnapshotFixture } from '../../authoritative-group-fixtures.ts';
+import { toExpiredRoomState } from '../to-expired-room-state.ts';
 
 const source = { applicationId: 'game', workspaceId: 'default', groupId: 'source' };
 const destination = { ...source, groupId: 'destination' };
@@ -308,6 +315,45 @@ describe('Move together browser lifecycle', () => {
         await b.owner.start();
         await b.owner.propose(destination);
         expect(b.api.commands[0].source).toEqual(source);
+    });
+
+    it('proposes no move and enters none by an expired room', async () => {
+        const requests: string[] = [];
+        vi.stubGlobal('fetch', async (_url: string, init?: RequestInit) => {
+            requests.push(init?.method ?? 'GET');
+            return Response.json([committed]);
+        });
+        cleanups.push(() => vi.unstubAllGlobals());
+        const activateMove = vi.fn(() => Promise.reject(new Error('The game keeps its room.')));
+        const currentRoom = createGroupSnapshotFixture({ ...source, sessionIds: ['alice-session'] });
+        const entered = { rooms: [], members: [], currentRoomId: 'source', currentRoomRef: source, currentRoom, shownRoom: currentRoom };
+        let state: RallarRoomState = toExpiredRoomState(entered);
+        const facade = createRallarFacade();
+        const owner = RallarRoomMove.createBrowser(
+            {
+                ...facade,
+                session: () => session,
+                rooms: {
+                    ...facade.rooms,
+                    activateMove,
+                    state: () => state
+                }
+            },
+            (_destination, run) => run(),
+            { scope: source }
+        );
+        cleanups.push(() => owner.stop());
+        await owner.start();
+        expect(owner.getState().moves).toEqual([committed]);
+        await owner.propose(destination);
+
+        expect(owner.getState().error).toBe('Enter a source room first.');
+        expect(activateMove).not.toHaveBeenCalled();
+        expect(requests).toEqual(['GET']);
+
+        state = entered;
+        await owner.refresh();
+        expect(activateMove).toHaveBeenCalledOnce();
     });
 
     it('re-reads a notification that arrives while the preceding read is in flight', async () => {

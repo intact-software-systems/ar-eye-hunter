@@ -15,6 +15,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ApiHttpError } from '@shared-web/browser/api/http-error.ts';
 import type { GroupRef } from '@shared/api/group-types.ts';
 import { arenaRoomEntry } from '../../../apps/ar-eye-hunter-v1/src/game/arena-runtime/arena-room-entry.ts';
+import { toExpiredRoomState } from '../shared-web/rooms/to-expired-room-state.ts';
 
 const REPLACED = { kind: 'disconnected', reason: 'connection-replaced' } as const;
 const SUSPENDED = {
@@ -103,6 +104,23 @@ describe('an arena tab the platform disconnected', () => {
         await waitForState(() => arena.current?.connectionState === 'connected');
         expect(arena.current?.roomId).toBe('arena-1');
         expect(entered).toEqual(['arena-1', 'arena-1']);
+    });
+
+    it('enters its arena again when its cached room had expired before the connection ended', async () => {
+        observeRooms();
+        arenaRoomEntry.stop();
+        const entered = await renderInArena();
+        const expired = toExpiredRoomState(mockRallar.rooms.state());
+        await act(async () => mockRallar.rooms.onChange.mock.calls.forEach(([listener]) => listener(expired)));
+        await hidePage();
+        // The next connection has not read the room yet.
+        mockRallar.start.mockResolvedValue({ ...await mockRallar.start(), roomState: expired });
+
+        await setVisibility('visible');
+        await waitForState(() => arena.current?.connectionState === 'connected');
+
+        expect(entered).toEqual(['arena-1', 'arena-1']);
+        expect(arena.current?.roomId).toBe('arena-1');
     });
 
     it('rejoins once shown when the page was hidden again during an attempt', async () => {

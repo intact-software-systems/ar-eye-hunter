@@ -1864,6 +1864,13 @@ and it has no status list.
 - AR Eye Hunter can lose a running timed match over a long server restart: after 60 s in 2 of 3 runs, never after 10 or
   20 s (three runs each, 2026-12-25, main eba7e396e, two players in Chromium). The players come back to the arena, but
   not to the match. The cause was not looked for.
+- AR Eye Hunter's results can lack the points of a player who is away when a match ends. Two players, a one-minute
+  match, everything cut for 70 s, main 54dd1416f, 2026-12-25: with the guest away, the guest's row and 18 points were
+  missing from the results on both pages (2 of 2). With the host away, the host's page showed 18 points for the host and
+  the other page 0 (2 of 2). The cause was not looked for.
+- In AR Eye Hunter two pages act as the director while the director is away without any connection: the absent page keeps
+  the role, and another takes it over. Main 54dd1416f, 2026-12-25: 41 to 51 s with two players (8 runs), 32 to 58 s with
+  three (4 runs), in all 12 runs; never after the return. What a player sees of it was not measured.
 - Three errors are read out twice by a screen reader, because two alerts on the page show the same text (D1335): in AR Eye
   Hunter a refused rematch while Ops is open, in Relic Hunters a failed room refresh and a room that could not be created.
 - Grumpy Town's lobby shows the other player by an id instead of the name after "New round" (seen on main eba7e396e,
