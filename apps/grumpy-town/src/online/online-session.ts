@@ -11,9 +11,8 @@ import type { FriendsView } from '@shared/api/friends/friends-view.ts';
 import type { MatchmakingSnapshot } from '@shared/api/matchmaking/matchmaking-snapshot.ts';
 import { SynchronousNotifications } from '@shared/cache/synchronous-notifications.ts';
 import { SubscriptionScope } from '@shared/resilience/subscription-scope.ts';
-import { finishTownSearch } from './finish-town-search.ts';
 import { issueTownInvitation } from './issue-town-invitation.ts';
-import { leaveCurrentTown } from './leave-current-town.ts';
+import { finishTownSearch, leaveCurrentTown } from './leave-current-town.ts';
 import { trackAccountTownRecovery } from './track-account-town-recovery.ts';
 
 import { GRUMPY_TOWN_SCOPE, townGroupPresence } from './town-server.ts';
