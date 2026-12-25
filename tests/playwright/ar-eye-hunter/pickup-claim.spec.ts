@@ -24,7 +24,7 @@ interface SentFrame {
 roomBrowserTest(
     'a guest who walks onto a pickup sends an exclusive claim for it and takes its weapon',
     async ({ page: alice, guest: bob }) => {
-        // The guest walks 45 units across the software-rendered arena, then waits there for a pickup to drop.
+        // The guest walks up to 90 units across the software-rendered arena to the pickup it can be at soonest.
         roomBrowserTest.setTimeout(300_000);
         roomBrowserTest.skip(process.env.RALLAR_ARENA_FULL_STACK !== '1', 'Requires the local API-v1 memory fixture.');
         const pickupIntentSends = observePickupIntentSends(bob);
