@@ -1,6 +1,4 @@
-import type {
-    RelicHuntersRuntimePhase
-} from './relic-hunters-runtime.ts';
+import type { RelicHuntersRuntimePhase } from './relic-hunters-runtime-phase.ts';
 import type { RelicRuntimeDiagnostics } from './relic-runtime-diagnostics.ts';
 
 import type { RelicPublicSnapshot } from '@relic-hunters/mod.ts';

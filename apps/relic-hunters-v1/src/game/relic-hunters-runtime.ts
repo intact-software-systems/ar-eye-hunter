@@ -40,6 +40,7 @@ import type { Timers } from '@shared/resilience/timers.ts';
 import { startRepeating } from '@shared/resilience/timing/start-repeating.ts';
 import { toError } from '@shared/resilience/to-error.ts';
 
+import type { RelicHuntersRuntimePhase } from './relic-hunters-runtime-phase.ts';
 import {
     createInitialRelicRuntimeDiagnostics,
     toAcceptedRelicSnapshotDiagnostics,
@@ -69,7 +70,7 @@ import {
     toFailedRelicCommandFeedback
 } from './runtime/relic-hunter-feedback.ts';
 import { RelicRoundDeadlineRepair } from './runtime/relic-round-deadline-repair.ts';
-import { RelicTabReturn, UNFINISHED_EXPEDITION, type RelicDisconnectedPhase } from './runtime/relic-tab-return.ts';
+import { RelicTabReturn, UNFINISHED_EXPEDITION } from './runtime/relic-tab-return.ts';
 import { subscribeRelicRoom, type RelicRoomSubscription } from './runtime/subscribe-relic-room.ts';
 import { toCreatedRelicRoomSnapshot } from './runtime/to-created-relic-room-snapshot.ts';
 import { toRelicRoomConnection } from './runtime/to-relic-room-connection.ts';
@@ -79,17 +80,6 @@ import { toFailedRelicCommandPhase, toRelicCommandPhase, type RelicCommandResult
 
 const SNAPSHOT_REPAIR_INTERVAL_MS = 2_000;
 const LEAVE_IN_FLIGHT = 'leave-expedition';
-
-export type RelicHuntersRuntimePhase =
-    | RelicDisconnectedPhase
-    | 'signed-out'
-    | 'authenticating'
-    | 'connecting'
-    | 'connected'
-    | 'joining-room'
-    | 'ready'
-    | 'degraded'
-    | 'error';
 
 interface RelicAuthentication {
     readonly mode: 'login' | 'register';
