@@ -4,13 +4,13 @@
 
 ## Implementation evidence on PR #1181
 
-| Initiative | Evidence and open questions |
-| --- | --- |
-| Beautiful by Default | [Twelve comparisons](../../apps/fjordfall/audit/worth-showing/README.md#twelve-drawings-without-repairs) include the weakest side views. |
-| The Magic Moment | [Wake and release](../../apps/fjordfall/audit/worth-showing/README.md#the-first-reply) cover directional replies, replay, postcards and a single editable placement. |
-| A Living World | [The shore and ridge](../../apps/fjordfall/audit/worth-showing/README.md#a-shore-that-notices) respond in solo play. Unaided discovery remains open. |
-| My Little Universe | [A shared visit](../../apps/fjordfall/audit/worth-showing/README.md#4a--take-the-shell-home) can leave a souvenir, welcome and story. Offline recovery is tested. Recall after a break is unknown. |
-| Playtest and Polish | [Automated findings](../../apps/fjordfall/audit/worth-showing/README.md#5b--what-broke-in-the-automated-walks) include the measured cold install. The [field trial](../../apps/fjordfall/audit/worth-showing/field-trial.md) needs first visits, returns, new-player retests and physical phones. |
+| Initiative           | Evidence and open questions                                                                                                                                                                                                                                                                       |
+| -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Beautiful by Default | [Twelve comparisons](../../apps/fjordfall/audit/worth-showing/README.md#twelve-drawings-without-repairs) include the weakest side views.                                                                                                                                                          |
+| The Magic Moment     | [Wake and release](../../apps/fjordfall/audit/worth-showing/README.md#the-first-reply) cover directional replies, replay, postcards and a single editable placement.                                                                                                                              |
+| A Living World       | [The shore and ridge](../../apps/fjordfall/audit/worth-showing/README.md#a-shore-that-notices) respond in solo play. Unaided discovery remains open.                                                                                                                                              |
+| My Little Universe   | [A shared visit](../../apps/fjordfall/audit/worth-showing/README.md#4a--take-the-shell-home) can leave a souvenir, welcome and story. Offline recovery is tested. Recall after a break is unknown.                                                                                                |
+| Playtest and Polish  | [Automated findings](../../apps/fjordfall/audit/worth-showing/README.md#5b--what-broke-in-the-automated-walks) include the measured cold install. The [field trial](../../apps/fjordfall/audit/worth-showing/field-trial.md) needs first visits, returns, new-player retests and physical phones. |
 
 ## The experience we want
 
@@ -31,20 +31,19 @@ paper into play. The [twelve drawings](../../apps/fjordfall/audit/creations.md)
 exposed the cost of losing a recognisable feature during a turn. The
 [follow-up captures](../../apps/fjordfall/audit/changes/README.md) show the
 repairs already available, including two-angle comparison, local thickness,
-painted joints and improved steering views. Players can also [wake a drawing,
-meet it and return offline](../../apps/fjordfall/look-what-i-made.md).
+painted joints and improved steering views. Players can also [wake a drawing, meet it and return offline](../../apps/fjordfall/look-what-i-made.md).
 
 The next question is how much of that quality a beginner gets **before
 finding the advanced tools**. The audit used scripted input. It cannot tell us
 what a child notices, enjoys or chooses to revisit.
 
-| Order | Initiative | Question that earns the next investment |
-| --- | --- | --- |
-| 1 | Beautiful by Default | Is it mine from the first turn, without repair? |
-| 2 | The Magic Moment | Does it respond to something I did? |
-| 3 | A Living World | Can I see a consequence and follow it somewhere? |
-| 4 | My Little Universe | When I return, can I tell what we did together? |
-| 5 | Playtest and Polish | Can a newcomer do this unaided on a real phone? |
+| Order | Initiative           | Question that earns the next investment          |
+| ----- | -------------------- | ------------------------------------------------ |
+| 1     | Beautiful by Default | Is it mine from the first turn, without repair?  |
+| 2     | The Magic Moment     | Does it respond to something I did?              |
+| 3     | A Living World       | Can I see a consequence and follow it somewhere? |
+| 4     | My Little Universe   | When I return, can I tell what we did together?  |
+| 5     | Playtest and Polish  | Can a newcomer do this unaided on a real phone?  |
 
 [Product direction FJ148](../../docs/decisions/fjordfall/fj148.md#fj148)
 sets the order. Each phase below has two playable slices. The first two

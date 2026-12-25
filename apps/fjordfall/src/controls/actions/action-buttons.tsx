@@ -87,7 +87,9 @@ function AvatarActions({ input, hud, occupied, flight, context }: ActionButtonsP
                     onClick={flight}
                     style={{ paddingBlock: 2, fontSize: 14, lineHeight: 1.1 }}
                 >
-                    <span>Free flight<br />Camera only</span>
+                    <span>
+                        Free flight<br />Camera only
+                    </span>
                 </button>
             )}
             {hud.whaleCabin && (

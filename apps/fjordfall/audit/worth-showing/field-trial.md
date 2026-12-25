@@ -24,12 +24,12 @@ at controls. Give help if requested, recording when and what kind. Ask
 Note any voluntary replay, shore detour or return.
 
 | Session | First mark (s) | Drawing (s) | First reply (s) | Unaided by 5 min? | Wrong turns / help | Replayed? | Short path s / help |
-| --- | --- | --- | --- | --- | --- | --- | --- |
-| A | — | — | — | — | — | — | — |
-| B | — | — | — | — | — | — | — |
-| C | — | — | — | — | — | — | — |
-| D | — | — | — | — | — | — | — |
-| E | — | — | — | — | — | — | — |
+| ------- | -------------- | ----------- | --------------- | ----------------- | ------------------ | --------- | ------------------- |
+| A       | —              | —           | —               | —                 | —                  | —         | —                   |
+| B       | —              | —           | —               | —                 | —                  | —         | —                   |
+| C       | —              | —           | —               | —                 | —                  | —         | —                   |
+| D       | —              | —           | —               | —                 | —                  | —         | —                   |
+| E       | —              | —           | —               | —                 | —                  | —         | —                   |
 
 Measure the short path separately with a simple mark. Time from first
 mark to a deliberate response. Record seconds and help against the 30 s
@@ -45,12 +45,12 @@ Ask “What happened here?” after the choice. Leave showing a postcard
 entirely optional. Confirm that editing a copy leaves the original intact.
 
 | Session | Found unaided? | Seconds | Wrong turns / help | Recalled event? | Chose to show? | Changed together? | Original intact? |
-| --- | --- | --- | --- | --- | --- | --- | --- |
-| A | — | — | — | — | — | — | — |
-| B | — | — | — | — | — | — | — |
-| C | — | — | — | — | — | — | — |
-| D | — | — | — | — | — | — | — |
-| E | — | — | — | — | — | — | — |
+| ------- | -------------- | ------- | ------------------ | --------------- | -------------- | ----------------- | ---------------- |
+| A       | —              | —       | —                  | —               | —              | —                 | —                |
+| B       | —              | —       | —                  | —               | —              | —                 | —                |
+| C       | —              | —       | —                  | —               | —              | —                 | —                |
+| D       | —              | —       | —                  | —               | —              | —                 | —                |
+| E       | —              | —       | —                  | —               | —              | —                 | —                |
 
 Count observed successes, assisted attempts, unsuccessful attempts and
 missing sessions separately. Aim for four of five unaided in each exercise.
@@ -72,13 +72,13 @@ during Wake and the busy cove, and memory before and after switching.
 Report missing counters as unavailable. Compare taps to 100 ms and
 ordinary play to 30 fps. Record build, run count and measurement method.
 
-| Phone | Orientation | Start | Tap ms | Wake slow / total | Shore slow / total | Memory change | Recovery |
-| --- | --- | --- | --- | --- | --- | --- | --- |
-| Small Android | Portrait | Cold | — | — | — | — | — |
-| Small Android | Portrait | Offline | — | — | — | — | — |
-| Small Android | Landscape | Cold | — | — | — | — | — |
-| Small Android | Landscape | Offline | — | — | — | — | — |
-| iPhone | Portrait | Cold | — | — | — | — | — |
-| iPhone | Portrait | Offline | — | — | — | — | — |
-| iPhone | Landscape | Cold | — | — | — | — | — |
-| iPhone | Landscape | Offline | — | — | — | — | — |
+| Phone         | Orientation | Start   | Tap ms | Wake slow / total | Shore slow / total | Memory change | Recovery |
+| ------------- | ----------- | ------- | ------ | ----------------- | ------------------ | ------------- | -------- |
+| Small Android | Portrait    | Cold    | —      | —                 | —                  | —             | —        |
+| Small Android | Portrait    | Offline | —      | —                 | —                  | —             | —        |
+| Small Android | Landscape   | Cold    | —      | —                 | —                  | —             | —        |
+| Small Android | Landscape   | Offline | —      | —                 | —                  | —             | —        |
+| iPhone        | Portrait    | Cold    | —      | —                 | —                  | —             | —        |
+| iPhone        | Portrait    | Offline | —      | —                 | —                  | —             | —        |
+| iPhone        | Landscape   | Cold    | —      | —                 | —                  | —             | —        |
+| iPhone        | Landscape   | Offline | —      | —                 | —                  | —             | —        |

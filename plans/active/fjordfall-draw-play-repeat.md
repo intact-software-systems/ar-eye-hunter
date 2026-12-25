@@ -35,14 +35,14 @@ world, near the player. Keep the camera on it. Let the player tap, drag or
 take control immediately. Swim suggests water, Fly allows height and a still
 building rests on ground. A player can change their mind without redrawing.
 
-| What the player sees | What it means | What happens next |
-| --- | --- | --- |
-| Finding a home · Preview | No resident yet. Show draft save status separately. | Steer or drag. Keep here confirms the visible spot. |
-| Lives here | The creation already has a saved home. | Play freely. Move home offers Keep here at the current pose. |
-| Away from home | Play has moved a resident away from home. Mark the saved spot. | Keep here changes its home. Keep playing dismisses the offer. Return home restores the saved pose. |
-| Saving… | The position is captured. | Prevent a duplicate tap. Preserve the draft until storage confirms. |
-| Fish lives here · Saved | The world contains the creation once. | Show Undo, Keep playing and Draw another without a blocking dialog. |
-| Couldn't save · Try again | The last good world is intact. | Keep the drawing and intended spot available. Never show Saved for a failed write. |
+| What the player sees      | What it means                                                  | What happens next                                                                                  |
+| ------------------------- | -------------------------------------------------------------- | -------------------------------------------------------------------------------------------------- |
+| Finding a home · Preview  | No resident yet. Show draft save status separately.            | Steer or drag. Keep here confirms the visible spot.                                                |
+| Lives here                | The creation already has a saved home.                         | Play freely. Move home offers Keep here at the current pose.                                       |
+| Away from home            | Play has moved a resident away from home. Mark the saved spot. | Keep here changes its home. Keep playing dismisses the offer. Return home restores the saved pose. |
+| Saving…                   | The position is captured.                                      | Prevent a duplicate tap. Preserve the draft until storage confirms.                                |
+| Fish lives here · Saved   | The world contains the creation once.                          | Show Undo, Keep playing and Draw another without a blocking dialog.                                |
+| Couldn't save · Try again | The last good world is intact.                                 | Keep the drawing and intended spot available. Never show Saved for a failed write.                 |
 
 Use the drawing's own name or thumbnail. Show the actual world name on the
 placement bar. A short ripple, landing shadow or footprint reinforces the
@@ -87,51 +87,51 @@ here. A silent move to the nearest valid spot fails the test.
 
 ### Phase 0 · Reproduce the frustration
 
-| Slice | Change or experiment | Evidence required |
-| --- | --- | --- |
-| 0A · Where did it go? | Run the full invitation on the previous build through rehearsal, direct placement and launch. Include an existing swimmer. | Capture the first wrong turn, visible buttons, intended spot, exported objects and reopened result. Keep failed attempts. |
-| 0B · Can I draw again? | Try from Play, Edit, a pending placement and Home. Interrupt before and after confirmation. | Count taps, unwanted copies, changed world IDs, lost drafts and help requests. Add failing browser checks for the smallest reproducible breaks. |
+| Slice                  | Change or experiment                                                                                                       | Evidence required                                                                                                                               |
+| ---------------------- | -------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
+| 0A · Where did it go?  | Run the full invitation on the previous build through rehearsal, direct placement and launch. Include an existing swimmer. | Capture the first wrong turn, visible buttons, intended spot, exported objects and reopened result. Keep failed attempts.                       |
+| 0B · Can I draw again? | Try from Play, Edit, a pending placement and Home. Interrupt before and after confirmation.                                | Count taps, unwanted copies, changed world IDs, lost drafts and help requests. Add failing browser checks for the smallest reproducible breaks. |
 
 ### Phase 1 · Make placement unmistakable
 
-| Slice | Implementation | Exit check |
-| --- | --- | --- |
-| 1A · One entrance | Default Bring into my world to the current editable world. Put destination changes behind the world name. Offer practice separately with a visible return. | A still drawing reaches the real bank without a destination picker or movement wizard. Practice never claims placement. |
-| 1B · One confirmation | Use the same Keep here action and saved feedback for new, moved and launched creations. Check for an existing resident before adding one. | Double tap, slow storage and an existing launch each leave exactly one object. An error offers retry. |
-| 1C · First repeat | Put Draw another beside Keep playing immediately after confirmation. | Place two simple drawings consecutively without opening Home, the library or Quick build. |
+| Slice                 | Implementation                                                                                                                                             | Exit check                                                                                                              |
+| --------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
+| 1A · One entrance     | Default Bring into my world to the current editable world. Put destination changes behind the world name. Offer practice separately with a visible return. | A still drawing reaches the real bank without a destination picker or movement wizard. Practice never claims placement. |
+| 1B · One confirmation | Use the same Keep here action and saved feedback for new, moved and launched creations. Check for an existing resident before adding one.                  | Double tap, slow storage and an existing launch each leave exactly one object. An error offers retry.                   |
+| 1C · First repeat     | Put Draw another beside Keep playing immediately after confirmation.                                                                                       | Place two simple drawings consecutively without opening Home, the library or Quick build.                               |
 
 ### Phase 2 · Let play choose the spot
 
-| Slice | Implementation | Exit check |
-| --- | --- | --- |
-| 2A · Fish first | Take the steered swimmer's actual position, depth and facing on Keep here. Check clearance and the existing swim route. | Swim away from the suggestion and keep the cove without repeating placement. If too shallow, highlight safe water and offer a visible adjustment. |
-| 2B · Bird | Preserve height and heading. Show a ground shadow and simple Up, Down and Land controls. | Keep the bird over the fish. A blocked flight position remains adjustable. Landing is optional. |
-| 2C · House and machines | Support direct drag, tap to move, turn and optional fine adjustment. Keep vehicles where stopped. Move linked parts as a unit. | Place the house facing the lake. Driving a crane home preserves its joints. Explain unsafe loads before committing. |
-| 2D · Change home | Offer Keep here when an existing resident stops away from home. Keep ordinary play temporary until chosen. | Move the same fish twice, undo once and return. Identity, abilities, memories and unrelated objects survive. |
+| Slice                   | Implementation                                                                                                                 | Exit check                                                                                                                                        |
+| ----------------------- | ------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 2A · Fish first         | Take the steered swimmer's actual position, depth and facing on Keep here. Check clearance and the existing swim route.        | Swim away from the suggestion and keep the cove without repeating placement. If too shallow, highlight safe water and offer a visible adjustment. |
+| 2B · Bird               | Preserve height and heading. Show a ground shadow and simple Up, Down and Land controls.                                       | Keep the bird over the fish. A blocked flight position remains adjustable. Landing is optional.                                                   |
+| 2C · House and machines | Support direct drag, tap to move, turn and optional fine adjustment. Keep vehicles where stopped. Move linked parts as a unit. | Place the house facing the lake. Driving a crane home preserves its joints. Explain unsafe loads before committing.                               |
+| 2D · Change home        | Offer Keep here when an existing resident stops away from home. Keep ordinary play temporary until chosen.                     | Move the same fish twice, undo once and return. Identity, abilities, memories and unrelated objects survive.                                      |
 
 ### Phase 3 · Make another drawing effortless
 
-| Slice | Implementation | Exit check |
-| --- | --- | --- |
-| 3A · Always reachable | Keep Draw visible in Play and Edit. Separate New world from Draw on Home. Return to the same camera and nearby landmark. | One tap from the world to paper on a narrow phone. No clearing the old canvas by hand. |
-| 3B · Protect unfinished work | Preserve the previous draft, selection and intended pose before opening fresh paper. Offer Resume with a thumbnail. | Start another while positioning. Resume either drawing without overwriting the other or planting an extra resident. If preservation fails, stay with the drawing and explain. |
-| 3C · Predictable exits | Back returns one step. Cancel reverts just the open tool. Done accepts that tool. Home preserves work. Undo reverses a committed world change. | Browser Back, touch Back, Escape and Home followed by Continue agree. No tool silently commits a placement. |
+| Slice                        | Implementation                                                                                                                                 | Exit check                                                                                                                                                                    |
+| ---------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 3A · Always reachable        | Keep Draw visible in Play and Edit. Separate New world from Draw on Home. Return to the same camera and nearby landmark.                       | One tap from the world to paper on a narrow phone. No clearing the old canvas by hand.                                                                                        |
+| 3B · Protect unfinished work | Preserve the previous draft, selection and intended pose before opening fresh paper. Offer Resume with a thumbnail.                            | Start another while positioning. Resume either drawing without overwriting the other or planting an extra resident. If preservation fails, stay with the drawing and explain. |
+| 3C · Predictable exits       | Back returns one step. Cancel reverts just the open tool. Done accepts that tool. Home preserves work. Undo reverses a committed world change. | Browser Back, touch Back, Escape and Home followed by Continue agree. No tool silently commits a placement.                                                                   |
 
 ### Phase 4 · Make the world trustworthy
 
-| Slice | Implementation | Exit check |
-| --- | --- | --- |
-| 4A · Interrupted saves | Recheck the destination and permissions on return. Reconcile a pending draft with any completed placement before retrying. | Interrupt before, during and after saving. Reopen to one recoverable draft or one resident. A deleted destination never redirects silently. |
-| 4B · Safe boundaries | Start with editable solo worlds. Keep adventures, guest visits, shared editing and explicit copies subject to their current permissions. | Explain where changes can be kept. A visitor cannot change the host's home or expose private drafts. Older worlds reopen without a forced conversion. |
-| 4C · Phone layout | Keep the model and target visible above one stable action row. Use labelled targets at least 44 CSS pixels high and wide, safe areas and keyboard equivalents. | Rotate during flight, open a drawer and return. Keep here, Back and Draw stay reachable without overlapping steering. |
+| Slice                  | Implementation                                                                                                                                                 | Exit check                                                                                                                                            |
+| ---------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 4A · Interrupted saves | Recheck the destination and permissions on return. Reconcile a pending draft with any completed placement before retrying.                                     | Interrupt before, during and after saving. Reopen to one recoverable draft or one resident. A deleted destination never redirects silently.           |
+| 4B · Safe boundaries   | Start with editable solo worlds. Keep adventures, guest visits, shared editing and explicit copies subject to their current permissions.                       | Explain where changes can be kept. A visitor cannot change the host's home or expose private drafts. Older worlds reopen without a forced conversion. |
+| 4C · Phone layout      | Keep the model and target visible above one stable action row. Use labelled targets at least 44 CSS pixels high and wide, safe areas and keyboard equivalents. | Rotate during flight, open a drawer and return. Keep here, Back and Draw stay reachable without overlapping steering.                                 |
 
 ### Phase 5 · Prove the whole loop
 
-| Slice | Implementation | Exit check |
-| --- | --- | --- |
-| 5A · Repeatable journey | Automate the complete invitation through visible controls on desktop Chromium and phone WebKit and Chromium. Repeat at 320 × 568 and 390 × 844, landscape, Low and reduced motion. | All runs preserve the three homes, marks and fourth draft offline. One confirmation per home, one action to fresh paper, zero duplicates or surprise worlds. |
-| 5B · Real makers | Observe five first-time makers on physical phones, including a next-day return. Record anonymous counts and the first hesitation. | Each maker can tell what was placed and start another drawing unaided. Investigate every loss, rescue prompt or wrong-world return before expanding features. |
-| 5C · Release checks | Compare first visit, offline restart, steering response and frame pacing against the frozen build. Replay the older creation, undo, room and adventure journeys. | Stay below 2,000,000 gzip response bytes including offline installation in both engines. Publish failures and remaining uncertainty separately from passes. |
+| Slice                   | Implementation                                                                                                                                                                     | Exit check                                                                                                                                                    |
+| ----------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 5A · Repeatable journey | Automate the complete invitation through visible controls on desktop Chromium and phone WebKit and Chromium. Repeat at 320 × 568 and 390 × 844, landscape, Low and reduced motion. | All runs preserve the three homes, marks and fourth draft offline. One confirmation per home, one action to fresh paper, zero duplicates or surprise worlds.  |
+| 5B · Real makers        | Observe five first-time makers on physical phones, including a next-day return. Record anonymous counts and the first hesitation.                                                  | Each maker can tell what was placed and start another drawing unaided. Investigate every loss, rescue prompt or wrong-world return before expanding features. |
+| 5C · Release checks     | Compare first visit, offline restart, steering response and frame pacing against the frozen build. Replay the older creation, undo, room and adventure journeys.                   | Stay below 2,000,000 gzip response bytes including offline installation in both engines. Publish failures and remaining uncertainty separately from passes.   |
 
 ## Implementation discipline
 

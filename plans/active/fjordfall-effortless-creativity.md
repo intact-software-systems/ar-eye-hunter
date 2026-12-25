@@ -16,15 +16,15 @@ The walkthrough covered 39 views, principally at 390 × 844 with a 1200 × 760
 desktop comparison. These are observations from the browser. We still need to
 watch first-time players use real phones and check shared sessions with two people.
 
-| Journey | Observed route | Target on the ordinary path |
-| --- | --- | --- |
-| Start drawing | Start drawing (1) | Create (1), directly on a usable canvas |
-| Fly the starter | Start drawing → Try the trout → Make 3D → Bring to life → Fly → Choose world → Sky Islands → Take flight (8) | Create → Try the trout → Make 3D → Bring to life → Fly now (5). Offer a relevant one-tap suggestion when it saves a step (4). |
-| Fly a finished model already open in Create | Bring to life through Take flight (5) | Bring to life → Fly now (2) |
-| Start Rescue | Choose world → Adventures → Rescue → Use starter → Start adventure (5) | Play → Rescue in a car (2), or choose a ride first (3 for a ready starter) |
-| Open a recent project | Tap its portrait (1) | Keep one tap and restore the right draft |
-| Teach a trick | My companion → Teach & play (2) | One or two taps to the moves |
-| Return from the editor | Worlds → Home (2) | At most two, with progress intact |
+| Journey                                     | Observed route                                                                                               | Target on the ordinary path                                                                                                   |
+| ------------------------------------------- | ------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------- |
+| Start drawing                               | Start drawing (1)                                                                                            | Create (1), directly on a usable canvas                                                                                       |
+| Fly the starter                             | Start drawing → Try the trout → Make 3D → Bring to life → Fly → Choose world → Sky Islands → Take flight (8) | Create → Try the trout → Make 3D → Bring to life → Fly now (5). Offer a relevant one-tap suggestion when it saves a step (4). |
+| Fly a finished model already open in Create | Bring to life through Take flight (5)                                                                        | Bring to life → Fly now (2)                                                                                                   |
+| Start Rescue                                | Choose world → Adventures → Rescue → Use starter → Start adventure (5)                                       | Play → Rescue in a car (2), or choose a ride first (3 for a ready starter)                                                    |
+| Open a recent project                       | Tap its portrait (1)                                                                                         | Keep one tap and restore the right draft                                                                                      |
+| Teach a trick                               | My companion → Teach & play (2)                                                                              | One or two taps to the moves                                                                                                  |
+| Return from the editor                      | Worlds → Home (2)                                                                                            | At most two, with progress intact                                                                                             |
 
 Keep creative decisions. Remove the need to confirm a good default three times.
 Count a tap whenever a visible control must be activated, including confirmations

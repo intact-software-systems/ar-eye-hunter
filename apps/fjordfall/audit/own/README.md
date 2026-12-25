@@ -20,19 +20,19 @@
 
 ## What changed and what we tested
 
-| Slices | Playable outcome | Evidence and review |
-| --- | --- | --- |
-| 1A–B | Friends trade a favourite trick and point out a shared interest. | [Timing, interruption and stationary gestures](friends.md) |
-| 1C–F | Choose a resting place, watch weather responses, move a meeting and decorate undisturbed. | [Outings, collision checks and Quiet](friends.md#favourite-corners-and-weather--1cd) |
-| 2A–B | Start on separate paper with an optional guide. | [Drawing and placement](spark.md) |
-| 2C–F | Try a crossing, inspect a parcel, greet the result or pin the idea for later. | [First hop, Undo and phone controls](spark.md#returning-with-an-idea) |
-| 3A–B | Return to a landmark and distinguish a snapshot from its source. | [Offline return and private links](island.md) |
-| 3C–F | Set up a square, launch a copy, display two versions and add a keepsake. | [Berths and expansion](island.md#a-stage-and-working-berths) |
-| 4A–B | Rehearse a show or fly a parade. | [Cast, interruption and route width](festival.md) |
-| 4C–E | Race, deliver or step through a machine. | [Course simulations and factory](festival.md#impossible-race-delivery-challenge-and-wonderful-machine) |
-| 4F–G | Conduct the lights and prepare an invitation. | [Silent rehearsal and sharing boundary](festival.md#night-of-lights-and-grand-exhibition) |
-| 5A–C | Follow a gaze, see weight and compare finishes with the source. | [Poses and matched trout views](wonder.md) |
-| 5D–F | Bend grass, see inside a cabin and keep a performance. | [Contact and light](wonder.md#5de--ground-and-shelter) · [Postcard](festival.md#from-paper-to-performance) |
+| Slices | Playable outcome                                                                          | Evidence and review                                                                                        |
+| ------ | ----------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
+| 1A–B   | Friends trade a favourite trick and point out a shared interest.                          | [Timing, interruption and stationary gestures](friends.md)                                                 |
+| 1C–F   | Choose a resting place, watch weather responses, move a meeting and decorate undisturbed. | [Outings, collision checks and Quiet](friends.md#favourite-corners-and-weather--1cd)                       |
+| 2A–B   | Start on separate paper with an optional guide.                                           | [Drawing and placement](spark.md)                                                                          |
+| 2C–F   | Try a crossing, inspect a parcel, greet the result or pin the idea for later.             | [First hop, Undo and phone controls](spark.md#returning-with-an-idea)                                      |
+| 3A–B   | Return to a landmark and distinguish a snapshot from its source.                          | [Offline return and private links](island.md)                                                              |
+| 3C–F   | Set up a square, launch a copy, display two versions and add a keepsake.                  | [Berths and expansion](island.md#a-stage-and-working-berths)                                               |
+| 4A–B   | Rehearse a show or fly a parade.                                                          | [Cast, interruption and route width](festival.md)                                                          |
+| 4C–E   | Race, deliver or step through a machine.                                                  | [Course simulations and factory](festival.md#impossible-race-delivery-challenge-and-wonderful-machine)     |
+| 4F–G   | Conduct the lights and prepare an invitation.                                             | [Silent rehearsal and sharing boundary](festival.md#night-of-lights-and-grand-exhibition)                  |
+| 5A–C   | Follow a gaze, see weight and compare finishes with the source.                           | [Poses and matched trout views](wonder.md)                                                                 |
+| 5D–F   | Bend grass, see inside a cabin and keep a performance.                                    | [Contact and light](wonder.md#5de--ground-and-shelter) · [Postcard](festival.md#from-paper-to-performance) |
 
 ## Limits worth trying in play
 

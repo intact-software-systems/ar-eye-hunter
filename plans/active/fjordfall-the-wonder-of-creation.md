@@ -94,17 +94,17 @@ actions than the baseline and no loss of precision before widening the tool.
 
 ### Phase 2 · Give every part a shape
 
-| Slice | Player experience | Evidence to advance |
-| --- | --- | --- |
-| 1C · Join and soften | Round a belly, inflate a cheek and smooth the seam between head and neck. Tap to keep a hard edge. | Rotate the owl and chair. The neck stays joined, the chair stays angular and the space under its seat stays open. |
-| 1D · Stretch and bend | Pinch a beak, bend a horn and stretch a tail. Mirror a chosen pair of limbs if wanted. | Keep the crooked wing asymmetric. A moving tail stays attached through a turn. Undo restores shape and attachment. |
+| Slice                 | Player experience                                                                                  | Evidence to advance                                                                                                |
+| --------------------- | -------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
+| 1C · Join and soften  | Round a belly, inflate a cheek and smooth the seam between head and neck. Tap to keep a hard edge. | Rotate the owl and chair. The neck stays joined, the chair stays angular and the space under its seat stays open.  |
+| 1D · Stretch and bend | Pinch a beak, bend a horn and stretch a tail. Mirror a chosen pair of limbs if wanted.             | Keep the crooked wing asymmetric. A moving tail stays attached through a turn. Undo restores shape and attachment. |
 
 ### Phase 3 · Give it character
 
-| Slice | Player experience | Evidence to advance |
-| --- | --- | --- |
-| 1E · Try a finish | Try Soft, Wild, Wooden, Magical and Mechanical treatments on the chosen shape. Start with painted grain and feathers. Add fur, scales, glow and joints as lightweight variations. | Compare the same owl on Low and High. Preserve colour, silhouette and the option to remove the finish independently. |
-| 1F · The finishing touch | Wrap a painted scarf around the body. Place eyes and a mouth, then watch the result blink and turn. Leave a chair faceless. | Inspect the back and moving joints. The scarf follows the neck, painted eyes stay visible and no face appears without consent. |
+| Slice                    | Player experience                                                                                                                                                                 | Evidence to advance                                                                                                            |
+| ------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
+| 1E · Try a finish        | Try Soft, Wild, Wooden, Magical and Mechanical treatments on the chosen shape. Start with painted grain and feathers. Add fur, scales, glow and joints as lightweight variations. | Compare the same owl on Low and High. Preserve colour, silhouette and the option to remove the finish independently.           |
+| 1F · The finishing touch | Wrap a painted scarf around the body. Place eyes and a mouth, then watch the result blink and turn. Leave a chair faceless.                                                       | Inspect the back and moving joints. The scarf follows the neck, painted eyes stay visible and no face appears without consent. |
 
 ## 2 · A Life of Their Own
 
@@ -116,24 +116,24 @@ existing Quiet controls. No external service or background care cycle.
 
 ### Phase 1 · A first friendship
 
-| Slice | Player experience | Evidence to advance |
-| --- | --- | --- |
-| 2A · May I come closer? | A curious mouse approaches a shy dragon. The dragon backs away, then lowers its head when the mouse waits. | Reverse the personalities. Check that movement changes, both respect obstacles and either can leave immediately. |
+| Slice                   | Player experience                                                                                              | Evidence to advance                                                                                                                             |
+| ----------------------- | -------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
+| 2A · May I come closer? | A curious mouse approaches a shy dragon. The dragon backs away, then lowers its head when the mouse waits.     | Reverse the personalities. Check that movement changes, both respect obstacles and either can leave immediately.                                |
 | 2B · Our favourite spot | After repeated friendly encounters, the pair choose a familiar meeting place. The maker can move or forget it. | Reunite offline among identical-looking creatures. Removing the spot gives them a safe alternative. Forgetting dissolves only that association. |
 
 ### Phase 2 · Something to do together
 
-| Slice | Player experience | Evidence to advance |
-| --- | --- | --- |
+| Slice                  | Player experience                                                                                            | Evidence to advance                                                                                                            |
+| ---------------------- | ------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------ |
 | 2C · Look what I found | A bird likes shiny things. A sleepy animal seeks a warm window. Offer a drawing as a toy or nest decoration. | Observe different choices in the same room. A favourite cannot take a working lever, a parcel or a drawing without permission. |
-| 2D · Follow my lead | Friends invent a dance from gestures they know. Invite a watcher to learn one step or let it simply watch. | Stop mid-dance. Only a deliberately taught step survives. Silent, still poses communicate whose turn it is. |
+| 2D · Follow my lead    | Friends invent a dance from gestures they know. Invite a watcher to learn one step or let it simply watch.   | Stop mid-dance. Only a deliberately taught step survives. Silent, still poses communicate whose turn it is.                    |
 
 ### Phase 3 · A small community
 
-| Slice | Player experience | Evidence to advance |
-| --- | --- | --- |
-| 2E · A helping wing | A flyer offers a tired walker a ride. A family group waits for its smallest member at a crossing. | Decline, interrupt or remove the landing place. Nobody is stranded and the player keeps control. |
-| 2F · Welcome home | A pair notices a decorated house and invites neighbours to a brief welcome. A shy friend watches from a distance. | Return after a long absence. No missed duties, accumulated demands or forced performance. Quiet leaves manual invitations available. |
+| Slice               | Player experience                                                                                                 | Evidence to advance                                                                                                                  |
+| ------------------- | ----------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
+| 2E · A helping wing | A flyer offers a tired walker a ride. A family group waits for its smallest member at a crossing.                 | Decline, interrupt or remove the landing place. Nobody is stranded and the player keeps control.                                     |
+| 2F · Welcome home   | A pair notices a decorated house and invites neighbours to a brief welcome. A shy friend watches from a distance. | Return after a long absence. No missed duties, accumulated demands or forced performance. Quiet leaves manual invitations available. |
 
 ## 3 · Build Anything, Live Anywhere
 
@@ -143,24 +143,24 @@ sculpture usable at any scale. Let **Make enterable** be an explicit choice.
 
 ### Phase 1 · Step inside a drawing
 
-| Slice | Player experience | Evidence to advance |
-| --- | --- | --- |
+| Slice                    | Player experience                                                                                       | Evidence to advance                                                                                                                     |
+| ------------------------ | ------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
 | 3A · My first front door | Mark a doorway on a teapot house. Preview a walkable floor and headroom, then step inside and back out. | A small mouse fits. A large owl needs a wider door. Show the obstruction and let the maker fix it. Preserve the handle and a safe exit. |
-| 3B · A room with a view | Paint working windows, draw a bed and let a companion choose a resting place. | See the same window from both sides. Save furniture positions offline. Moving a bed across the exit cannot trap a visitor. |
+| 3B · A room with a view  | Paint working windows, draw a bed and let a companion choose a resting place.                           | See the same window from both sides. Save furniture positions offline. Moving a bed across the exit cannot trap a visitor.              |
 
 ### Phase 2 · Build at any scale
 
-| Slice | Player experience | Evidence to advance |
-| --- | --- | --- |
-| 3C · A stair for a giant | Scale a room for a tiny creature or giant. Join floors with stairs and ramps. | Preview clearance with the intended occupant. Check camera comfort, door reach and walking in both directions. |
-| 3D · From treehouse to castle | Save a balcony, turret or painted arch as a reusable part. Combine copies into a treehouse, underground home or castle. | Repaint one copy and undo its placement without changing the source or neighbouring rooms. |
+| Slice                         | Player experience                                                                                                       | Evidence to advance                                                                                            |
+| ----------------------------- | ----------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
+| 3C · A stair for a giant      | Scale a room for a tiny creature or giant. Join floors with stairs and ramps.                                           | Preview clearance with the intended occupant. Check camera comfort, door reach and walking in both directions. |
+| 3D · From treehouse to castle | Save a balcony, turret or painted arch as a reusable part. Combine copies into a treehouse, underground home or castle. | Repaint one copy and undo its placement without changing the source or neighbouring rooms.                     |
 
 ### Phase 3 · Join up a settlement
 
-| Slice | Player experience | Evidence to advance |
-| --- | --- | --- |
+| Slice             | Player experience                                                                                                                                | Evidence to advance                                                                                                          |
+| ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------- |
 | 3E · The way home | Connect homes to [Story Harbour](../../apps/fjordfall/audit/story/crossing.md) with roads, tunnels and bridges. Let residents use marked routes. | Follow one resident around a bend beyond the current straight crossing search. Break and repair a link without losing cargo. |
-| 3F · All aboard | Use a drawn carriage on rails, then a cable car to a floating home. Give a working invention a station. | Carry a passenger and a parcel between stops. Delete a station mid-trip and recover both safely. |
+| 3F · All aboard   | Use a drawn carriage on rails, then a cable car to a floating home. Give a working invention a station.                                          | Carry a passenger and a parcel between stops. Delete a station mid-trip and recover both safely.                             |
 
 ## 4 · A Thousand Ways to Adventure
 
@@ -170,23 +170,23 @@ unless the maker explicitly wants a particular challenge.
 
 ### Phase 1 · One problem, several answers
 
-| Slice | Player experience | Evidence to advance |
-| --- | --- | --- |
+| Slice                     | Player experience                                                                 | Evidence to advance                                                                                                        |
+| ------------------------- | --------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
 | 4A · The Floating Village | Bring a stranded villager home on a dragon, up a staircase or in a homemade lift. | All three solutions reach the same ending. An empty vehicle, a dropped passenger or the player's arrival alone cannot win. |
-| 4B · The Great Migration | Guide a group over changing ground. Offer a detour, a repair or transport. | Count distinct arrivals. A returning animal cannot stand in for another. A broken route leaves a playable recovery. |
+| 4B · The Great Migration  | Guide a group over changing ground. Offer a detour, a repair or transport.        | Count distinct arrivals. A returning animal cannot stand in for another. A broken route leaves a playable recovery.        |
 
 ### Phase 2 · Write the consequences
 
-| Slice | Player experience | Evidence to advance |
-| --- | --- | --- |
+| Slice                      | Player experience                                                                                                 | Evidence to advance                                                                                                        |
+| -------------------------- | ----------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
 | 4C · The Sleeping Mountain | Add a picture choice to wake a gentle giant with a song or a sunrise. Let a character remember the chosen ending. | Rehearse both branches, expose unreachable cards and replay from a clean start. Keep the ending in a world only by choice. |
-| 4D · The Last Firefly | Draw light sources to guide the last firefly home. Keep the path glowing for future visits. | Verify the destination under fixed daylight and reduced motion. A temporary rehearsal never changes the village. |
+| 4D · The Last Firefly      | Draw light sources to guide the last firefly home. Keep the path glowing for future visits.                       | Verify the destination under fixed daylight and reduced motion. A temporary rehearsal never changes the village.           |
 
 ### Phase 3 · Invent it together
 
-| Slice | Player experience | Evidence to advance |
-| --- | --- | --- |
-| 4E · The Impossible Railway | One player builds track while another operates a crane. A solo maker can alternate jobs. | Two clients see the same delivery once after a reconnect. A spectator cannot edit. The solo route remains playable offline. |
+| Slice                        | Player experience                                                                                     | Evidence to advance                                                                                                             |
+| ---------------------------- | ----------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| 4E · The Impossible Railway  | One player builds track while another operates a crane. A solo maker can alternate jobs.              | Two clients see the same delivery once after a reconnect. A spectator cannot edit. The solo route remains playable offline.     |
 | 4F · The Festival of Dragons | Turn a homemade challenge into an invitation. Let a guest remix the goal, cast and endings on a copy. | Preview what travels. Decline the copy, accept it and change the ending in separate runs. Compare both originals after leaving. |
 
 ## 5 · A World Worth Getting Lost In
@@ -197,38 +197,38 @@ way back. Spend the art budget on things a player can discover or change.
 
 ### Phase 1 · Follow a clue
 
-| Slice | Player experience | Evidence to advance |
-| --- | --- | --- |
+| Slice                     | Player experience                                                                               | Evidence to advance                                                                                                          |
+| ------------------------- | ----------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
 | 5A · Where the river goes | Follow foam, birds and the sound of falling water from the mountain village to a hidden valley. | Find the entrance with sound off and return on Low after graphics recovery. A stationary visual cue survives reduced motion. |
-| 5B · Beneath the ice | Draw a light or use reflected daylight to find a glacial cave. Discover a dormant invention. | Navigate in winter and summer without timed access. Check the exit, white paint and dark eyes against bright ice. |
+| 5B · Beneath the ice      | Draw a light or use reflected daylight to find a glacial cave. Discover a dormant invention.    | Navigate in winter and summer without timed access. Check the exit, white paint and dark eyes against bright ice.            |
 
 ### Phase 2 · Change the way you travel
 
-| Slice | Player experience | Evidence to advance |
-| --- | --- | --- |
-| 5C · The Sunken Kingdom | Take a submarine through an underwater forest. Repair a mechanical whale with drawings and turn it into a travelling home. | Surface, disembark, reopen offline and revisit the interior. A player who leaves the submarine behind still has a way home. |
-| 5D · The Upside-Down Forest | Fly to floating gardens and walk on the underside of an island within a marked area. | Show orientation before entry. Offer a steady camera and an ordinary route. Leaving restores normal movement and cargo. |
+| Slice                       | Player experience                                                                                                          | Evidence to advance                                                                                                         |
+| --------------------------- | -------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
+| 5C · The Sunken Kingdom     | Take a submarine through an underwater forest. Repair a mechanical whale with drawings and turn it into a travelling home. | Surface, disembark, reopen offline and revisit the interior. A player who leaves the submarine behind still has a way home. |
+| 5D · The Upside-Down Forest | Fly to floating gardens and walk on the underside of an island within a marked area.                                       | Show orientation before entry. Offer a steady camera and an ordinary route. Leaving restores normal movement and cargo.     |
 
 ### Phase 3 · Make the journey yours
 
-| Slice | Player experience | Evidence to advance |
-| --- | --- | --- |
-| 5E · Seasons on my island | Return to a connected island chain in fog, blossom or snow. Reuse small Blender-made buildings, shared materials and painted details. | Compare the same walk on Low and High. Weather preserves authored surfaces and paths. A fixed season remains available. |
-| 5F · My secret route | Connect favourite places with handmade signs. Leave a clue for a trusted visitor to find a hidden workshop. | A visitor can follow the clues and leave safely. Guest copies contain only chosen places and creations. Private discoveries stay local. |
+| Slice                     | Player experience                                                                                                                     | Evidence to advance                                                                                                                     |
+| ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
+| 5E · Seasons on my island | Return to a connected island chain in fog, blossom or snow. Reuse small Blender-made buildings, shared materials and painted details. | Compare the same walk on Low and High. Weather preserves authored surfaces and paths. A fixed season remains available.                 |
+| 5F · My secret route      | Connect favourite places with handmade signs. Leave a clue for a trusted visitor to find a hidden workshop.                           | A visitor can follow the clues and leave safely. Guest copies contain only chosen places and creations. Private discoveries stay local. |
 
 ## How to decide what deserves to stay
 
 **Treat the following as design targets.** Start timing when Home is
 usable. Record download time separately. Never put a timer on the player.
 
-| First visit | Target |
-| --- | --- |
-| Make a first mark | 5 seconds |
-| Finish a simple drawing | 30 seconds |
-| See a convincing 3D interpretation | 45 seconds |
-| Bring it to life | 60 seconds |
-| Cause a deliberate response | 90 seconds |
-| Voluntarily begin another drawing | 5 minutes |
+| First visit                               | Target     |
+| ----------------------------------------- | ---------- |
+| Make a first mark                         | 5 seconds  |
+| Finish a simple drawing                   | 30 seconds |
+| See a convincing 3D interpretation        | 45 seconds |
+| Bring it to life                          | 60 seconds |
+| Cause a deliberate response               | 90 seconds |
+| Voluntarily begin another drawing         | 5 minutes  |
 | Find the saved creation on a return visit | 10 seconds |
 
 Use the [five-player study](../../apps/fjordfall/audit/worth-showing/field-trial.md)

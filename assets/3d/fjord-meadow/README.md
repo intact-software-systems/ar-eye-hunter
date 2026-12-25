@@ -6,13 +6,13 @@ can plant them separately. The base sits at zero. One Blender unit is one
 metre. Keep the root and all mesh transforms at identity, with Blender +Z
 pointing up.
 
-| Mesh | Art direction | Height |
-| --- | --- | --- |
-| Grass | Broad fan with yellow-green tips | 0.40 m |
+| Mesh    | Art direction                      | Height |
+| ------- | ---------------------------------- | ------ |
+| Grass   | Broad fan with yellow-green tips   | 0.40 m |
 | Flowers | Small meadow flowers on slim stems | 0.59 m |
-| Reeds | Rushes with warm seed heads | 0.90 m |
-| Pine | Layered crown on a short trunk | 2.60 m |
-| Leaf | A single loose leaf, 0.22 m long | 0.04 m |
+| Reeds   | Rushes with warm seed heads        | 0.90 m |
+| Pine    | Layered crown on a short trunk     | 2.60 m |
+| Leaf    | A single loose leaf, 0.22 m long   | 0.04 m |
 
 Keep the active vertex colours and a single white, two-sided material.
 The blades and petals use both sides. Paint the mesh in place and keep

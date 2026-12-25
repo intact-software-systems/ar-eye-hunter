@@ -5,18 +5,18 @@ off-centre eye. Turn it around, toggle **Front only** and look behind that
 eye. On a second drawing, choose **Shape → Shape family → Vessel** and tap
 the top of a mug. The maker chooses where the opening goes.
 
-| Plan slices | What to look for | Evidence |
-| --- | --- | --- |
-| 0A | Thirteen originals, including a scribble, steam and disconnected spray | [234 baseline captures and replay](angles.md) |
-| 0B, 1A, 1C, 1D | The smoother belly, thin tip, open handle, crisp panels and editable surface | [Blind comparison, costs and limits](geometry.md) |
-| 1B, 2B | Keep eyes on one side or stripes on both. Compare Sculpt, Plush and Blocky | [Front, back and original](toys.md) |
-| 2A, 3A–C | Framing, lighting, grid, paint and comparison through placement | [Toy studio and finish sheets](studio.md) |
-| 2C | Reach the four categories, motion and placement on short phones | [Before and after, both orientations](short-workshop.md) |
-| 4A–C | Aim above a finger, Pinch, Smooth and pose a part | [Sculpting and cancellation](clay.md) |
-| 5A–D, 7C | Try ten bodies, mark a patch, open a rim or spin a profile | [Families and the heart mug](families.md) |
-| 6A–C | Raise a painted eye, wag a handle and walk home offline | [Living details and return visits](living.md) |
-| 7A, 7B, 7D | Combine two silhouettes with a third guide or taper a bent stroke | [Boat and path](dimensions.md) |
-| 8A–C | Scrub a turn, keep a portrait, save a still or preview an editable gift | [Turntable and library](display.md) |
+| Plan slices    | What to look for                                                             | Evidence                                                 |
+| -------------- | ---------------------------------------------------------------------------- | -------------------------------------------------------- |
+| 0A             | Thirteen originals, including a scribble, steam and disconnected spray       | [234 baseline captures and replay](angles.md)            |
+| 0B, 1A, 1C, 1D | The smoother belly, thin tip, open handle, crisp panels and editable surface | [Blind comparison, costs and limits](geometry.md)        |
+| 1B, 2B         | Keep eyes on one side or stripes on both. Compare Sculpt, Plush and Blocky   | [Front, back and original](toys.md)                      |
+| 2A, 3A–C       | Framing, lighting, grid, paint and comparison through placement              | [Toy studio and finish sheets](studio.md)                |
+| 2C             | Reach the four categories, motion and placement on short phones              | [Before and after, both orientations](short-workshop.md) |
+| 4A–C           | Aim above a finger, Pinch, Smooth and pose a part                            | [Sculpting and cancellation](clay.md)                    |
+| 5A–D, 7C       | Try ten bodies, mark a patch, open a rim or spin a profile                   | [Families and the heart mug](families.md)                |
+| 6A–C           | Raise a painted eye, wag a handle and walk home offline                      | [Living details and return visits](living.md)            |
+| 7A, 7B, 7D     | Combine two silhouettes with a third guide or taper a bent stroke            | [Boat and path](dimensions.md)                           |
+| 8A–C           | Scrub a turn, keep a portrait, save a still or preview an editable gift      | [Turntable and library](display.md)                      |
 
 ## Decisions and checks
 

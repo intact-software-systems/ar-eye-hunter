@@ -22,20 +22,20 @@ started but unfinished and **–** for unattempted. A wrong turn that the
 maker recovers from without coaching still counts as independent.
 Count a continuous drag or steering hold once, separately from taps.
 
-| Goal | Result | Taps | Strokes | Steering | First hesitation, wrong turn, help and recovery |
-| --- | --- | --- | --- | --- | --- |
-| 1 · Draw fish | | | | | |
-| 2 · Shape and reverse a change | | | | | |
-| 3 · Choose swimming | | | | | |
-| 4 · Keep fish in water | | | | | |
-| 5 · Swim and keep a home | | | | | |
-| 6 · Start a new bird | | | | | |
-| 7 · Fly above fish and keep height and heading | | | | | |
-| 8 · Face house towards water on the bank | | | | | |
-| 9 · Change one creation, undo and redo | | | | | |
-| 10 · Find and use precision | | | | | |
-| 11 · Put tools away | | | | | |
-| 12 · Go Home and return | | | | | |
+| Goal                                           | Result | Taps | Strokes | Steering | First hesitation, wrong turn, help and recovery |
+| ---------------------------------------------- | ------ | ---- | ------- | -------- | ----------------------------------------------- |
+| 1 · Draw fish                                  |        |      |         |          |                                                 |
+| 2 · Shape and reverse a change                 |        |      |         |          |                                                 |
+| 3 · Choose swimming                            |        |      |         |          |                                                 |
+| 4 · Keep fish in water                         |        |      |         |          |                                                 |
+| 5 · Swim and keep a home                       |        |      |         |          |                                                 |
+| 6 · Start a new bird                           |        |      |         |          |                                                 |
+| 7 · Fly above fish and keep height and heading |        |      |         |          |                                                 |
+| 8 · Face house towards water on the bank       |        |      |         |          |                                                 |
+| 9 · Change one creation, undo and redo         |        |      |         |          |                                                 |
+| 10 · Find and use precision                    |        |      |         |          |                                                 |
+| 11 · Put tools away                            |        |      |         |          |                                                 |
+| 12 · Go Home and return                        |        |      |         |          |                                                 |
 
 For a hesitation, record the step number and what the maker could see.
 Note competing buttons, unfamiliar words, a control only found after

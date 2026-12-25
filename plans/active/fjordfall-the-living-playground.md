@@ -19,8 +19,7 @@ one creature has also had a complete day.
 ## One place to test the whole idea
 
 Build **Little Fjord Village** as an optional, editable solo project. Start
-with a small stream in an existing landscape. Reuse the [crossing and Story
-Harbour](../../apps/fjordfall/audit/story/crossing.md) and [walk-in buildings](../../apps/fjordfall/audit/wonder/homes.md).
+with a small stream in an existing landscape. Reuse the [crossing and Story Harbour](../../apps/fjordfall/audit/story/crossing.md) and [walk-in buildings](../../apps/fjordfall/audit/wonder/homes.md).
 Put the workshop and landing on the near bank, a path to the market on
 the far bank and the broken span between them. The waterfall leads uphill
 to the forest and mountain path. Leave level ground for whatever the maker
@@ -55,12 +54,12 @@ for comparison. Draw the other eight by hand. Record the intended feature
 before seeing the result. Save the strokes and colours of these team-made
 examples so a later comparison can use identical input.
 
-| Set | Five drawings | What to look for |
-| --- | --- | --- |
-| Familiar creatures | Elephant, dragon, octopus, bird, crab | A trunk stays free, a crooked ear survives and feet and wings meet the body. |
-| Strange silhouettes | Jellyfish, imaginary creature, six-legged pet, one-line scribble, spiral snail | Transparent edges, uneven legs, open curls and asymmetry stay recognisable. |
-| Things to ride or use | Bicycle, sports car, sailboat, chair, teapot | Spokes, separated tyres, sail, seat gap and open handle survive a turn. |
-| Things to build with | Fish bridge, tall thin tower, hinged gate, hollow cabin, flat painted sign | A load can pass, a door can open and deliberate flatness survives. |
+| Set                   | Five drawings                                                                  | What to look for                                                             |
+| --------------------- | ------------------------------------------------------------------------------ | ---------------------------------------------------------------------------- |
+| Familiar creatures    | Elephant, dragon, octopus, bird, crab                                          | A trunk stays free, a crooked ear survives and feet and wings meet the body. |
+| Strange silhouettes   | Jellyfish, imaginary creature, six-legged pet, one-line scribble, spiral snail | Transparent edges, uneven legs, open curls and asymmetry stay recognisable.  |
+| Things to ride or use | Bicycle, sports car, sailboat, chair, teapot                                   | Spokes, separated tyres, sail, seat gap and open handle survive a turn.      |
+| Things to build with  | Fish bridge, tall thin tower, hinged gate, hollow cabin, flat painted sign     | A load can pass, a door can open and deliberate flatness survives.           |
 
 For each drawing try to make it beautiful with the ordinary controls. Compare
 the untouched result with one chosen edit, turn it through the weakest angle,
@@ -87,8 +86,7 @@ Keep failed attempts alongside successes.
    leave midway at least once and find the way home. Record when the game
    demands a preset, another project or a specific object.
 4. Close the game, return offline and find the original, its variation,
-   a friend and a change to the village. Repeat the [bird and car day and
-   dragon journey](../../apps/fjordfall/audit/playing/journeys.md) as controls.
+   a friend and a change to the village. Repeat the [bird and car day and dragon journey](../../apps/fjordfall/audit/playing/journeys.md) as controls.
 
 ### 0C · Compare, publish and choose
 
@@ -142,18 +140,18 @@ that edit in one action. Retain the full workshop for detailed work.
   Offer a still response under reduced motion. Begin with stationary solo
   creations. Keep active rides and visitor edits on their existing safe paths.
 
-| Slice | Player experience | Evidence to keep |
-| --- | --- | --- |
-| 1B · Squash and stretch | Pull a long nose, squash a body or curl a tail while holding its base still. | Compare the opposite edge, holes and joints before and after undo. |
-| 1C · Draw into space | Start on the skin, sketch a horn or handle and turn the view to set depth. | The handle is open from the side. A cancelled stroke leaves no stray blocks. |
+| Slice                   | Player experience                                                            | Evidence to keep                                                             |
+| ----------------------- | ---------------------------------------------------------------------------- | ---------------------------------------------------------------------------- |
+| 1B · Squash and stretch | Pull a long nose, squash a body or curl a tail while holding its base still. | Compare the opposite edge, holes and joints before and after undo.           |
+| 1C · Draw into space    | Start on the skin, sketch a horn or handle and turn the view to set depth.   | The handle is open from the side. A cancelled stroke leaves no stray blocks. |
 
 ### Phase 2 · Teach by doing
 
-| Slice | Player experience | Evidence to keep |
-| --- | --- | --- |
-| 1D · Snap where I mean | Bring a wheel or wing near a body. Highlight a working pivot and let the maker override it. | Spin the wheel before attaching. Detach without damaging either drawing. |
-| 1E · Show me the move | Guide a tail through a wag, replay it and keep a short editable movement. | Compare one slow and one quick wag. Preserve earlier tracks unless replacement is confirmed. |
-| 1F · Try it alive | Walk, flap or steer during the preview and return to the same spot to refine the result. | Switch between direct editing and precise tools. A rejected change never becomes live. |
+| Slice                  | Player experience                                                                           | Evidence to keep                                                                             |
+| ---------------------- | ------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------- |
+| 1D · Snap where I mean | Bring a wheel or wing near a body. Highlight a working pivot and let the maker override it. | Spin the wheel before attaching. Detach without damaging either drawing.                     |
+| 1E · Show me the move  | Guide a tail through a wag, replay it and keep a short editable movement.                   | Compare one slow and one quick wag. Preserve earlier tracks unless replacement is confirmed. |
+| 1F · Try it alive      | Walk, flap or steer during the preview and return to the same spot to refine the result.    | Switch between direct editing and precise tools. A rejected change never becomes live.       |
 
 ## Initiative 2 · A World That Responds
 
@@ -184,36 +182,36 @@ this stream and one walker. Start with a straight, level span.
   removed one. Undo restores passage. Keep the basket, walker and span
   readable together in portrait. Repeat with residents disabled.
 
-| Slice | Player experience | Evidence to keep |
-| --- | --- | --- |
-| 2B · Give it a purpose | Offer simple, reversible uses such as seat, shelter, crossing and light. | A chair works for a small friend. A giant needs a larger seat. Removing the role stops new visits. |
-| 2C · Paths people choose | Link a doorstep, road, bridge and harbour. A traveller chooses a usable route. | Block the short way, reopen it and compare the next journey. A walker never cuts through a wall. |
+| Slice                    | Player experience                                                              | Evidence to keep                                                                                   |
+| ------------------------ | ------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------- |
+| 2B · Give it a purpose   | Offer simple, reversible uses such as seat, shelter, crossing and light.       | A chair works for a small friend. A giant needs a larger seat. Removing the role stops new visits. |
+| 2C · Paths people choose | Link a doorstep, road, bridge and harbour. A traveller chooses a usable route. | Block the short way, reopen it and compare the next journey. A walker never cuts through a wall.   |
 
 ### Phase 4 · A village grows around the player
 
-| Slice | Player experience | Evidence to keep |
-| --- | --- | --- |
-| 2D · A place to gather | A garden draws butterflies, a fountain attracts animals and a playground invites play. | Move a garden and watch visits follow. Cap visitors and preserve quiet mode. |
-| 2E · Open for business | Let a resident use a table at a café, a boat call at a landing and a vehicle follow a marked road. | The same boat waits at a closed span and reaches the dock when it opens. |
-| 2F · My change stays | Preview a market visit after a delivery. Let the player keep stalls, rearrange them or decline. | Return offline and undo the kept change. A guest visit never silently changes the host's village. |
+| Slice                  | Player experience                                                                                  | Evidence to keep                                                                                  |
+| ---------------------- | -------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------- |
+| 2D · A place to gather | A garden draws butterflies, a fountain attracts animals and a playground invites play.             | Move a garden and watch visits follow. Cap visitors and preserve quiet mode.                      |
+| 2E · Open for business | Let a resident use a table at a café, a boat call at a landing and a vehicle follow a marked road. | The same boat waits at a closed span and reaches the dock when it opens.                          |
+| 2F · My change stays   | Preview a market visit after a delivery. Let the player keep stalls, rearrange them or decline.    | Return offline and undo the kept change. A guest visit never silently changes the host's village. |
 
 ## Initiative 3 · Beautiful Little Worlds
 
 ### Phase 5 · Give the fjord a recognisable silhouette
 
-| Slice | Player experience | Evidence to keep |
-| --- | --- | --- |
-| 3A · The view from the workshop | Frame the player's drawing, broken span and destination from the near bank. | A narrow screen reveals the relationship before a camera adjustment. Repeat the visitor mill view. |
-| 3B · A handmade shoreline | Combine rounded rocks, moss, grasses, flowers, pines and distant ridges around the path. | Compare the same bend on Low and High. Feet meet the path and scenery leaves exits visible. |
-| 3C · Follow the water | Read the stream through ripples, foam, falling water and reflections. | A player can see a gap in the bridge at noon and dusk with sound and motion off. |
+| Slice                           | Player experience                                                                        | Evidence to keep                                                                                   |
+| ------------------------------- | ---------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------- |
+| 3A · The view from the workshop | Frame the player's drawing, broken span and destination from the near bank.              | A narrow screen reveals the relationship before a camera adjustment. Repeat the visitor mill view. |
+| 3B · A handmade shoreline       | Combine rounded rocks, moss, grasses, flowers, pines and distant ridges around the path. | Compare the same bend on Low and High. Feet meet the path and scenery leaves exits visible.        |
+| 3C · Follow the water           | Read the stream through ripples, foam, falling water and reflections.                    | A player can see a gap in the bridge at noon and dusk with sound and motion off.                   |
 
 ### Phase 6 · Make the drawing belong
 
-| Slice | Player experience | Evidence to keep |
-| --- | --- | --- |
-| 3D · A light in the window | Warm cabins, lanterns, snow and aurora make the same village recognisable by night. | Compare daylight, rain and night. Keep fixed daylight for editing and one readable route home. |
-| 3E · Toys with weight | Improve generated edges, surface joins, contact shadows and the feel of sand, ice, grass and boards. | Replay the chair, car and flat sign. Preserve paint and holes. Show a footfall without moving the collision boundary. |
-| 3F · The village moves | Give a resident a readable wave, a bird a landing and working machinery a visible rhythm. | A distant pose and close-up agree. Missing assets and reduced motion leave each signal understandable. |
+| Slice                      | Player experience                                                                                    | Evidence to keep                                                                                                      |
+| -------------------------- | ---------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
+| 3D · A light in the window | Warm cabins, lanterns, snow and aurora make the same village recognisable by night.                  | Compare daylight, rain and night. Keep fixed daylight for editing and one readable route home.                        |
+| 3E · Toys with weight      | Improve generated edges, surface joins, contact shadows and the feel of sand, ice, grass and boards. | Replay the chair, car and flat sign. Preserve paint and holes. Show a footfall without moving the collision boundary. |
+| 3F · The village moves     | Give a resident a readable wave, a bird a landing and working machinery a visible rhythm.            | A distant pose and close-up agree. Missing assets and reduced motion leave each signal understandable.                |
 
 **Art direction.** Build a Nordic miniature around the player's colours.
 Reuse the [selected scenery, wildlife, Pip and fitted parts](../../apps/fjordfall/game-assets.json)
@@ -230,19 +228,19 @@ rigging infrastructure and optional art packs until a measured need exists.
 
 ### Phase 7 · Friends with preferences
 
-| Slice | Player experience | Evidence to keep |
-| --- | --- | --- |
-| 4A · My favourite toy | A friend chooses a familiar toy and invites the player to join. | Swap two toys, put one away and call the friend back. No choice blocks the player. |
-| 4B · Learn by watching | A creature tries a demonstrated gesture and offers to remember it. | Ignore, teach or forget it. Existing favourite tricks survive a rejected lesson. |
+| Slice                   | Player experience                                                         | Evidence to keep                                                                        |
+| ----------------------- | ------------------------------------------------------------------------- | --------------------------------------------------------------------------------------- |
+| 4A · My favourite toy   | A friend chooses a familiar toy and invites the player to join.           | Swap two toys, put one away and call the friend back. No choice blocks the player.      |
+| 4B · Learn by watching  | A creature tries a demonstrated gesture and offers to remember it.        | Ignore, teach or forget it. Existing favourite tricks survive a rejected lesson.        |
 | 4C · My kind of weather | A shy creature seeks cover while a playful one splashes or explores snow. | Compare two personalities in the same rain. Both can reach home and answer immediately. |
 
 ### Phase 8 · A little community
 
-| Slice | Player experience | Evidence to keep |
-| --- | --- | --- |
-| 4D · Neighbours at play | Friends visit porches, invent a chase, join a dance or watch from a roof. | Stop, recall or remove one participant. The others resume a safe activity. |
-| 4E · Remember our day | A friend revisits a meaningful spot, repeats a trick or brings a keepsake from an outing. | Move the landmark, decline a gift and reopen offline. Respect forgotten associations. |
-| 4F · Follow me | A friend occasionally leads the player to something they can change or explore. | A bird points out a blocked landing. Ignoring it ends the invitation quietly. |
+| Slice                   | Player experience                                                                         | Evidence to keep                                                                      |
+| ----------------------- | ----------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------- |
+| 4D · Neighbours at play | Friends visit porches, invent a chase, join a dance or watch from a roof.                 | Stop, recall or remove one participant. The others resume a safe activity.            |
+| 4E · Remember our day   | A friend revisits a meaningful spot, repeats a trick or brings a keepsake from an outing. | Move the landmark, decline a gift and reopen offline. Respect forgotten associations. |
+| 4F · Follow me          | A friend occasionally leads the player to something they can change or explore.           | A bird points out a blocked landing. Ignoring it ends the invitation quietly.         |
 
 Build from [Little Lives](../../apps/fjordfall/audit/playing/lives.md).
 Start with one active pair. Increase the crowd only when measured on a
@@ -254,19 +252,19 @@ offline chores or autonomous changes to a player's drawing.
 
 ### Phase 9 · Discover the problem first
 
-| Slice | Player experience | Evidence to keep |
-| --- | --- | --- |
-| 5A · A friend up a tree | Discover a stranded creature while walking. Make a ladder, crane, trampoline or flying rescue. | Two physically different rescues bring the friend to safety without choosing a solution in advance. |
-| 5B · Across the water | Encounter a flooded street or stranded boat. Try a ferry, raised platform, bridge or pump. | Judge safe arrival. Permit a strange invention, interruption and a dry escape. |
-| 5C · Wake the village | Restore power at the mill or wake a sleeping giant with music. | A windmill and a hand-cranked drawing both drive the mechanism. A quiet visual signal shows success. |
+| Slice                   | Player experience                                                                              | Evidence to keep                                                                                     |
+| ----------------------- | ---------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
+| 5A · A friend up a tree | Discover a stranded creature while walking. Make a ladder, crane, trampoline or flying rescue. | Two physically different rescues bring the friend to safety without choosing a solution in advance.  |
+| 5B · Across the water   | Encounter a flooded street or stranded boat. Try a ferry, raised platform, bridge or pump.     | Judge safe arrival. Permit a strange invention, interruption and a dry escape.                       |
+| 5C · Wake the village   | Restore power at the mill or wake a sleeping giant with music.                                 | A windmill and a hand-cranked drawing both drive the mechanism. A quiet visual signal shows success. |
 
 ### Phase 10 · Make a story worth sharing
 
-| Slice | Player experience | Evidence to keep |
-| --- | --- | --- |
-| 5D · Beyond the falls | Search for a lost animal or cross the mountain by cable car, tunnel or flight. | Follow tracks or scout from above. Return with the companion and the original creation. |
-| 5E · The village celebration | Turn a restored crossing into a market, concert or parade using the player's inventions. | Solo play works. A trusted visitor can contribute a reviewed copy. Leaving keeps private originals intact. |
-| 5F · My challenge for you | Use the story editor to choose a goal, rehearse it and invite another maker to solve it their way. | A visitor succeeds with an unexpected tool. Reset the rehearsal and reopen the host's untouched original. |
+| Slice                        | Player experience                                                                                  | Evidence to keep                                                                                           |
+| ---------------------------- | -------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
+| 5D · Beyond the falls        | Search for a lost animal or cross the mountain by cable car, tunnel or flight.                     | Follow tracks or scout from above. Return with the companion and the original creation.                    |
+| 5E · The village celebration | Turn a restored crossing into a market, concert or parade using the player's inventions.           | Solo play works. A trusted visitor can contribute a reviewed copy. Leaving keeps private originals intact. |
+| 5F · My challenge for you    | Use the story editor to choose a goal, rehearse it and invite another maker to solve it their way. | A visitor succeeds with an unexpected tool. Reset the rehearsal and reopen the host's untouched original.  |
 
 Keep [Discovery trails](../../apps/fjordfall/audit/playing/trails.md) as
 guided examples. In the village, test the outcome in the world. For a
@@ -307,14 +305,14 @@ five initiatives now meet in **Choose world → Little Fjord Village**.
 The village is an optional project. Existing saved villages retain their
 own objects. Start a fresh village to see the complete set of landmarks.
 
-| Phases | How to try them | Evidence |
-| --- | --- | --- |
-| 0 | Compare the twenty drawings, ridiculous inventions and destination attempts at both widths. | [Drawing sheet](../../apps/fjordfall/audit/playground/drawings.md) and [routes](../../apps/fjordfall/audit/playground/destinations.md) |
-| 1–2 | Tap a stationary drawing in solo Play, choose Shape, then Keep or Cancel. Open the workshop for fitted parts and motion. | [Hand tools](../../apps/fjordfall/audit/playground/hands.md) |
-| 3–4 | Open Quick build → Village. Fit a fish or lay a plank. Follow Pip, preview stalls and open the harbour. | [Village and boat](../../apps/fjordfall/audit/playground/village.md) |
-| 5–6 | Compare the banks, move the market, wait for night and follow a landing bird. | [Framing](../../apps/fjordfall/audit/playground/workshop-view.md), [shore](../../apps/fjordfall/audit/playground/shore.md), [light](../../apps/fjordfall/audit/playground/windows.md), [surfaces](../../apps/fjordfall/audit/playground/weight.md) and [motion](../../apps/fjordfall/audit/playground/motion.md) |
-| 7–8 | Wave with a companion, choose whether to teach it and set up a meeting by a favourite toy. | [Friends](../../apps/fjordfall/audit/playground/friends.md) |
-| 9–10 | Find the owl, flooded street, giant and hare. Rehearse a village celebration and share a separate copy. | [Concert](../../apps/fjordfall/audit/playground/adventures.md) and [FJ168](../../docs/decisions/fjordfall/fj168.md#fj168) |
+| Phases | How to try them                                                                                                          | Evidence                                                                                                                                                                                                                                                                                                         |
+| ------ | ------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 0      | Compare the twenty drawings, ridiculous inventions and destination attempts at both widths.                              | [Drawing sheet](../../apps/fjordfall/audit/playground/drawings.md) and [routes](../../apps/fjordfall/audit/playground/destinations.md)                                                                                                                                                                           |
+| 1–2    | Tap a stationary drawing in solo Play, choose Shape, then Keep or Cancel. Open the workshop for fitted parts and motion. | [Hand tools](../../apps/fjordfall/audit/playground/hands.md)                                                                                                                                                                                                                                                     |
+| 3–4    | Open Quick build → Village. Fit a fish or lay a plank. Follow Pip, preview stalls and open the harbour.                  | [Village and boat](../../apps/fjordfall/audit/playground/village.md)                                                                                                                                                                                                                                             |
+| 5–6    | Compare the banks, move the market, wait for night and follow a landing bird.                                            | [Framing](../../apps/fjordfall/audit/playground/workshop-view.md), [shore](../../apps/fjordfall/audit/playground/shore.md), [light](../../apps/fjordfall/audit/playground/windows.md), [surfaces](../../apps/fjordfall/audit/playground/weight.md) and [motion](../../apps/fjordfall/audit/playground/motion.md) |
+| 7–8    | Wave with a companion, choose whether to teach it and set up a meeting by a favourite toy.                               | [Friends](../../apps/fjordfall/audit/playground/friends.md)                                                                                                                                                                                                                                                      |
+| 9–10   | Find the owl, flooded street, giant and hare. Rehearse a village celebration and share a separate copy.                  | [Concert](../../apps/fjordfall/audit/playground/adventures.md) and [FJ168](../../docs/decisions/fjordfall/fj168.md#fj168)                                                                                                                                                                                        |
 
 The independent field trial and sustained physical phone measurements
 remain open. Automated replays cannot answer whether a first-time player

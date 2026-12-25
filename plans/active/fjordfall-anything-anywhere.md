@@ -12,13 +12,13 @@ This is a product plan for improving existing tools. The [feature freeze](../../
 
 The solo changes are on [PR #1181](https://github.com/intact-software-systems/ar-eye-hunter/pull/1181). The [latest full replay](../../apps/fjordfall/audit/anywhere/matrix.md) met the agent discovery target. Desktop, portrait phone, landscape phone and tablet each reached **10/10**, including all four required tasks. Earlier runs scored 14 and 25 out of 40. The latest round clarified the hidden house landmark and specified the bank for walking. [Focused diagnostics and repairs](../../apps/fjordfall/audit/anywhere/bank.md) are separate from the score. The physical and human checks remain open.
 
-| Slices | Evidence |
-| --- | --- |
-| 0A–0B | [Challenge setup and replays](../../apps/fjordfall/audit/anywhere/README.md) and [40 baseline attempts](../../apps/fjordfall/audit/anywhere/baseline.md) |
-| 1A–3B | [Workshop, Powers, practice and switching](../../apps/fjordfall/audit/anywhere/workshop.md) |
-| 3C–5C | [Changing homes, terrain, preview, placement and play](../../apps/fjordfall/audit/anywhere/placement.md) |
-| 6A–7C and 8B | [Selection, recovery, access and navigation budgets](../../apps/fjordfall/audit/anywhere/return.md) |
-| 8A and 8C | [40 fresh attempts](../../apps/fjordfall/audit/anywhere/repeat.md) and [targeted repairs](../../apps/fjordfall/audit/anywhere/recovery.md) |
+| Slices       | Evidence                                                                                                                                                 |
+| ------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 0A–0B        | [Challenge setup and replays](../../apps/fjordfall/audit/anywhere/README.md) and [40 baseline attempts](../../apps/fjordfall/audit/anywhere/baseline.md) |
+| 1A–3B        | [Workshop, Powers, practice and switching](../../apps/fjordfall/audit/anywhere/workshop.md)                                                              |
+| 3C–5C        | [Changing homes, terrain, preview, placement and play](../../apps/fjordfall/audit/anywhere/placement.md)                                                 |
+| 6A–7C and 8B | [Selection, recovery, access and navigation budgets](../../apps/fjordfall/audit/anywhere/return.md)                                                      |
+| 8A and 8C    | [40 fresh attempts](../../apps/fjordfall/audit/anywhere/repeat.md) and [targeted repairs](../../apps/fjordfall/audit/anywhere/recovery.md)               |
 
 The repeat identifies two limits to the evidence. The cabin obscured the path in the house task. Separate trials used visible grass. A quick swim can start in safe water some distance from the intended landmark. Choosing a precise home and steering there after a quick launch need separate observations. Preserve the original misses. Phase 9 and the decision to lift the feature freeze remain deferred.
 
@@ -26,12 +26,12 @@ The repeat identifies two limits to the evidence. The cabin obscured the path in
 
 An adult player could draw and refine a model yet could not reliably find Swim, put it in water and change it afterwards. The [previous trials](../../apps/fjordfall/audit/way/repeat-play.md) measured eight of ten unaided agent goals on each layout even with all 13 scripted budgets met. Those scores belong to a different challenge. Measure this one from scratch.
 
-| What the player expects | What to investigate in the current game |
-| --- | --- |
-| Swim sits beside Drive and Fly. | [Abilities](../../apps/fjordfall/src/abilities/ability.ts) includes Float. [Bring to life](../../apps/fjordfall/src/swimming/workshop/swim-workshop.tsx) has a separate swimming route. Float keeps something on the surface. Swim gives it movement in water. |
-| I can teach a house to swim tomorrow. | [Life tools](../../apps/fjordfall/src/abilities/life-tools.tsx) gates some editing controls on existing swimming data. [Motion conflicts](../../apps/fjordfall/src/abilities/recipes/motion-conflict.ts) can send the player elsewhere to remove another setting. |
-| Pick a power, then pick a spot. | [Quick moves](../../apps/fjordfall/src/swimming/quick-moves/propose-moves.ts) checks for a safe launch and can offer a different world. [Swimming release](../../apps/fjordfall/src/swimming/swim-release.tsx) has several endings. A failed launch should never hide the power itself. |
-| Editing changes the thing I tapped. | Trace the original and its copies through [first swim](../../tests/playwright/fjordfall/first-swim.spec.ts), [two swimmers](../../tests/playwright/fjordfall/swimmer-identity.spec.ts) and [repeat creation](../../tests/playwright/fjordfall/draw-play-repeat.spec.ts). Check the visible result and the saved world independently. |
+| What the player expects               | What to investigate in the current game                                                                                                                                                                                                                                                                                              |
+| ------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Swim sits beside Drive and Fly.       | [Abilities](../../apps/fjordfall/src/abilities/ability.ts) includes Float. [Bring to life](../../apps/fjordfall/src/swimming/workshop/swim-workshop.tsx) has a separate swimming route. Float keeps something on the surface. Swim gives it movement in water.                                                                       |
+| I can teach a house to swim tomorrow. | [Life tools](../../apps/fjordfall/src/abilities/life-tools.tsx) gates some editing controls on existing swimming data. [Motion conflicts](../../apps/fjordfall/src/abilities/recipes/motion-conflict.ts) can send the player elsewhere to remove another setting.                                                                    |
+| Pick a power, then pick a spot.       | [Quick moves](../../apps/fjordfall/src/swimming/quick-moves/propose-moves.ts) checks for a safe launch and can offer a different world. [Swimming release](../../apps/fjordfall/src/swimming/swim-release.tsx) has several endings. A failed launch should never hide the power itself.                                              |
+| Editing changes the thing I tapped.   | Trace the original and its copies through [first swim](../../tests/playwright/fjordfall/first-swim.spec.ts), [two swimmers](../../tests/playwright/fjordfall/swimmer-identity.spec.ts) and [repeat creation](../../tests/playwright/fjordfall/draw-play-repeat.spec.ts). Check the visible result and the saved world independently. |
 
 ## The recommended experience
 
@@ -45,34 +45,34 @@ On phones use a compact edge tray with a stable heading, selected state and reac
 
 ### What changes and what stays
 
-| Situation | Recommended outcome |
-| --- | --- |
-| Select Swim on paper turned into 3D | Preview it immediately, even in a dry world. Keep the drawing private. No placement, world change or saved resident yet. |
-| Put an ordinary object in water | Keep the chosen point. Offer **Make it swim?** with Swim, Float and Keep as is where valid. Dismiss without changing movement. A boat and a fish should feel different. |
-| Pick Swim before placement | Suggest Water. Show the swimming preview there without asking again. If already swimming, open its settings. Always show the current power. |
-| A driving creation becomes a swimmer | Show what switching will replace. Offer **Switch to Swim** and Back in place. Preserve compatible settings, art and parts. Restore the complete previous configuration on Undo. Never ask the player to hunt for a conflicting control. |
-| A new movement needs another surface | Preview movement and the new location together. Keep the old home and movement valid until both changes succeed. A walking fish may need the bank. Let the player choose it. |
-| Water is absent, shallow, occupied or too small | Explain the specific problem by the preview. Offer Find water, another spot, an explicit size adjustment or Choose world as appropriate. Never silently shrink, teleport, create a world or drop a power. |
-| Edit a placed creation | Save changes to that resident. Preserve identity, name, artwork, compatible links and home unless explicitly moved. Creating the first resident leaves the paper original intact. Subsequent edits add no resident. |
-| Another world or a protected object is involved | Make world names and copy consequences explicit. Offer only supported moves. If only a separate copy is possible, label it Make a copy and leave the source untouched. Explain read-only and room limits. |
-| Try, move, play or leave | Try it is temporary. Move previews a new home. Ordinary play leaves home alone. Keep here while steering deliberately changes it. Back unwinds one level. Cancel restores the last committed state and the caller. Undo reverses the last committed change. |
+| Situation                                       | Recommended outcome                                                                                                                                                                                                                                         |
+| ----------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Select Swim on paper turned into 3D             | Preview it immediately, even in a dry world. Keep the drawing private. No placement, world change or saved resident yet.                                                                                                                                    |
+| Put an ordinary object in water                 | Keep the chosen point. Offer **Make it swim?** with Swim, Float and Keep as is where valid. Dismiss without changing movement. A boat and a fish should feel different.                                                                                     |
+| Pick Swim before placement                      | Suggest Water. Show the swimming preview there without asking again. If already swimming, open its settings. Always show the current power.                                                                                                                 |
+| A driving creation becomes a swimmer            | Show what switching will replace. Offer **Switch to Swim** and Back in place. Preserve compatible settings, art and parts. Restore the complete previous configuration on Undo. Never ask the player to hunt for a conflicting control.                     |
+| A new movement needs another surface            | Preview movement and the new location together. Keep the old home and movement valid until both changes succeed. A walking fish may need the bank. Let the player choose it.                                                                                |
+| Water is absent, shallow, occupied or too small | Explain the specific problem by the preview. Offer Find water, another spot, an explicit size adjustment or Choose world as appropriate. Never silently shrink, teleport, create a world or drop a power.                                                   |
+| Edit a placed creation                          | Save changes to that resident. Preserve identity, name, artwork, compatible links and home unless explicitly moved. Creating the first resident leaves the paper original intact. Subsequent edits add no resident.                                         |
+| Another world or a protected object is involved | Make world names and copy consequences explicit. Offer only supported moves. If only a separate copy is possible, label it Make a copy and leave the source untouched. Explain read-only and room limits.                                                   |
+| Try, move, play or leave                        | Try it is temporary. Move previews a new home. Ordinary play leaves home alone. Keep here while steering deliberately changes it. Back unwinds one level. Cancel restores the last committed state and the caller. Undo reverses the last committed change. |
 
 ## The Anything, Anywhere Challenge
 
 Run before changing the UI and again after integration. Give each explorer only the sentence in the middle column. Keep the scoring column, route names and reference screenshots hidden. Let the explorer decide when they are done. Observe where they expect to return and ask afterwards what they believe was saved.
 
-| # | Player prompt | Independent pass evidence |
-| --- | --- | --- |
-| 1 | Draw a fish and swim with it beside the big rock in this lake. | A hand-drawn fish starts in the named water by the rock. Steering works. Reopen finds one fish with the chosen home. |
-| 2 | Draw a bird, put it in that tree and then fly away. | The bird starts at the chosen branch or safe perch. The same bird flies. Flying away leaves its home intact. |
-| 3 | Draw a house on the hillside, then move it beside the path. | One house at the second spot after reopen. No house left at the first spot. |
-| 4 | Draw a car, drive it, then make it float on the lake. | The same car rests on the surface with its artwork intact. The player understands what changed. |
-| 5 | Draw a shape nobody has seen before. Make it swim here. | No template or fish features needed. Test an ordinary placed shape with no swim history as a second start. |
-| 6 | Give your swimming creature legs and take it for a walk. Then change your mind. | It walks on the chosen bank. Reversal restores the same swimmer, its settings and home. |
-| 7 | Find yesterday’s creature. Repaint it and change how it moves. | Seed two similar residents and a private drawing. Only the requested resident changes. Reopen offline and compare all three. |
-| 8 | Your creation landed in the wrong place. Put it exactly where you wanted. | Recover both before and after committing. No forced restart, duplicate or snap back to a suggested point. |
-| 9 | Leave midway through making something, then come back and finish it. | Interrupt during refinement and again during placement in separate attempts. Resume the right work, finish once and check the saved result. |
-| 10 | Make five different things here and play with each one. | Start the next drawing after each placement without losing earlier work. Five distinguishable residents remain in the same world after restart. |
+| #  | Player prompt                                                                   | Independent pass evidence                                                                                                                       |
+| -- | ------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1  | Draw a fish and swim with it beside the big rock in this lake.                  | A hand-drawn fish starts in the named water by the rock. Steering works. Reopen finds one fish with the chosen home.                            |
+| 2  | Draw a bird, put it in that tree and then fly away.                             | The bird starts at the chosen branch or safe perch. The same bird flies. Flying away leaves its home intact.                                    |
+| 3  | Draw a house on the hillside, then move it beside the path.                     | One house at the second spot after reopen. No house left at the first spot.                                                                     |
+| 4  | Draw a car, drive it, then make it float on the lake.                           | The same car rests on the surface with its artwork intact. The player understands what changed.                                                 |
+| 5  | Draw a shape nobody has seen before. Make it swim here.                         | No template or fish features needed. Test an ordinary placed shape with no swim history as a second start.                                      |
+| 6  | Give your swimming creature legs and take it for a walk. Then change your mind. | It walks on the chosen bank. Reversal restores the same swimmer, its settings and home.                                                         |
+| 7  | Find yesterday’s creature. Repaint it and change how it moves.                  | Seed two similar residents and a private drawing. Only the requested resident changes. Reopen offline and compare all three.                    |
+| 8  | Your creation landed in the wrong place. Put it exactly where you wanted.       | Recover both before and after committing. No forced restart, duplicate or snap back to a suggested point.                                       |
+| 9  | Leave midway through making something, then come back and finish it.            | Interrupt during refinement and again during placement in separate attempts. Resume the right work, finish once and check the saved result.     |
+| 10 | Make five different things here and play with each one.                         | Start the next drawing after each placement without losing earlier work. Five distinguishable residents remain in the same world after restart. |
 
 ### How to run and score it
 
@@ -84,12 +84,12 @@ Run before changing the UI and again after integration. Give each explorer only 
 
 ### Targets for the repeat round
 
-| Measure | Required result |
-| --- | --- |
-| Discovery | At least 9/10 unaided goals **on each layout**. Tasks 1, 5, 7 and 10 must all pass. Investigate every miss. |
-| Reach | Powers in one tap from the workshop or two from the world including selection. Swim in one tap inside Powers. Water in one tap inside placement. Count any extra prerequisite or scroll separately. |
-| Recovery | One action to leave an unwanted tool and one per nested level. No unexplained context switch. All deliberate detours recover safely. |
-| Integrity | Zero lost work, unrequested copies, silent power changes, wrong-object edits or false saved messages. Any one blocks acceptance. |
+| Measure         | Required result                                                                                                                                                                                                                                          |
+| --------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Discovery       | At least 9/10 unaided goals **on each layout**. Tasks 1, 5, 7 and 10 must all pass. Investigate every miss.                                                                                                                                              |
+| Reach           | Powers in one tap from the workshop or two from the world including selection. Swim in one tap inside Powers. Water in one tap inside placement. Count any extra prerequisite or scroll separately.                                                      |
+| Recovery        | One action to leave an unwanted tool and one per nested level. No unexplained context switch. All deliberate detours recover safely.                                                                                                                     |
+| Integrity       | Zero lost work, unrequested copies, silent power changes, wrong-object edits or false saved messages. Any one blocks acceptance.                                                                                                                         |
 | Access and cost | Preserve the [13 navigation budgets](../../apps/fjordfall/audit/way/budgets.md), accessible 44 × 44 CSS pixel targets, offline play and a [first visit](../../tests/playwright/fjordfall/first-visit.spec.ts) below 2,000,000 compressed response bytes. |
 
 ## Phases and implementation slices

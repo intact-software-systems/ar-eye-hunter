@@ -24,13 +24,13 @@ Use the same device and world on a later day. Read the Returning player goal. Ob
 
 Use one tally per family and round. Record only task counts and short anonymous notes on first surprises and recovery. Do not retain a participant identifier. Leave unavailable results empty. Denominators count actual attempts.
 
-| Outcome | Phone succeeded / attempted | iPad succeeded / attempted |
-| --- | --- | --- |
-| Made a creation | — / 0 | — / 0 |
-| Placed it and identified where it lives | — / 0 | — / 0 |
-| Played with the placed creation | — / 0 | — / 0 |
-| Started another drawing | — / 0 | — / 0 |
-| Escaped and recovered the work | — / 0 | — / 0 |
-| Later visit, found, changed, escaped and resumed | — / 0 | — / 0 |
+| Outcome                                          | Phone succeeded / attempted | iPad succeeded / attempted |
+| ------------------------------------------------ | --------------------------- | -------------------------- |
+| Made a creation                                  | — / 0                       | — / 0                      |
+| Placed it and identified where it lives          | — / 0                       | — / 0                      |
+| Played with the placed creation                  | — / 0                       | — / 0                      |
+| Started another drawing                          | — / 0                       | — / 0                      |
+| Escaped and recovered the work                   | — / 0                       | — / 0                      |
+| Later visit, found, changed, escaped and resumed | — / 0                       | — / 0                      |
 
 Before a release decision require at least four of five unaided successes per core task on **each** family, five of five safe recoveries, and five observed later attempts per family. Any critical failure reopens the route. Review the outstanding risks, accessibility and offline results with the owner before resuming feature work. These small rounds can identify problems but cannot estimate population-wide success.

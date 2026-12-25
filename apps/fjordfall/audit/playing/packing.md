@@ -13,13 +13,13 @@ with `separateVertexAttributes`. The [preparation pipeline](../../../../scripts/
 keeps the original layout for every selection that omits this switch.
 The change requires no decoder, no rendering changes and no new cache rules.
 
-| Response bodies | Original | Separate attributes | Saving |
-| --- | ---: | ---: | ---: |
-| Beacon, all four detail levels | 210,919 | 173,717 | 37,202 |
-| Landmarks | 80,949 | 70,651 | 10,298 |
-| Other core models | 115,020 | 102,415 | 12,605 |
-| All core models | 406,888 | 346,783 | 60,105 |
-| Whole cold install including new asset references | 1,979,060 | 1,918,974 | 60,086 |
+| Response bodies                                   |  Original | Separate attributes | Saving |
+| ------------------------------------------------- | --------: | ------------------: | -----: |
+| Beacon, all four detail levels                    |   210,919 |             173,717 | 37,202 |
+| Landmarks                                         |    80,949 |              70,651 | 10,298 |
+| Other core models                                 |   115,020 |             102,415 | 12,605 |
+| All core models                                   |   406,888 |             346,783 | 60,105 |
+| Whole cold install including new asset references | 1,979,060 |           1,918,974 | 60,086 |
 
 Raw GLB storage grew by 9,196 bytes within the existing budgets. Across
 all 13 emitted GLBs, including the optional model, reloading both builds

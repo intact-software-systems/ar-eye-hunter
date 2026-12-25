@@ -13,8 +13,8 @@ import {
     type FjordWorld,
     type WorldObject
 } from '../world/fjord-world.ts';
-import type { Studio } from '../world/studio.ts';
 import type { StudioView } from '../world/studio-view.ts';
+import type { Studio } from '../world/studio.ts';
 import {
     HomeViewButton,
     Portrait,
@@ -130,9 +130,7 @@ export function RecentProjects(props: RecentProjectsProps) {
     }
     return (
         <section className="projects" aria-label="Recent projects">
-            {worlds.slice(0, 3).map((slot) => (
-                <RecentProject key={slot.id} {...props} slot={slot} roster={roster} />
-            ))}
+            {worlds.slice(0, 3).map((slot) => <RecentProject key={slot.id} {...props} slot={slot} roster={roster} />)}
         </section>
     );
 }

@@ -19,9 +19,8 @@ export type AlbumEdit = StoryChange | { readonly remove: string; readonly expect
 export type AlbumChange = { readonly save: Blob; } | AlbumEdit;
 
 export function storyPages(cards: readonly Postcard[]) {
-    return cards.filter((card): card is Postcard & { readonly page: NonNullable<Postcard['page']>; } =>
-        !!card.page
-    ).sort((a, b) => a.page.order - b.page.order);
+    return cards.filter((card): card is Postcard & { readonly page: NonNullable<Postcard['page']>; } => !!card.page)
+        .sort((a, b) => a.page.order - b.page.order);
 }
 
 const capacity = 8;

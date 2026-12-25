@@ -99,7 +99,7 @@ describe('Games Release Gate lanes', () => {
                 }
                 expect(step.with?.path).not.toContain('tmp/fjordfall-multiplayer');
                 if (job === gamesReleaseGate.jobs['e2e-game-rooms'] && step.if?.includes('failure()')) {
-                    expect(step.if).toContain("matrix.lane != 'fjordfall'");
+                    expect(step.if).toContain('matrix.lane != \'fjordfall\'');
                 }
             }
         }

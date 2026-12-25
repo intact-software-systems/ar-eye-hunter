@@ -22,15 +22,15 @@ Use the [earlier navigation audit](../../apps/fjordfall/audit/navigation/README.
 
 Organise the review around four intentions. **Home** chooses a starting point. **Create** makes and refines a drawing. **World** arranges creations and builds places. **Play** experiences them. Test these terms against the player's language and existing Draw, Create 3D, Build and Edit routes before renaming anything. Keep the fewest destinations that explain the game. Do not add four permanent tabs by assumption.
 
-| Control | What the player can count on |
-| --- | --- |
-| Back | Retrace one meaningful step to the actual caller. A nested tool closes first. No double exit or silent acceptance. |
-| Close | Dismiss a temporary surface and restore the opener, focus and position. A dirty operation needs an explicit resolution. |
-| Cancel | Abandon only this preview or operation, restoring its starting state. Earlier accepted edits survive. |
-| Done or a named action | Accept the stated edit once and return to the parent. Prefer a precise verb when the result changes location or saves work. |
-| Undo and Redo | Reverse or restore a creative change. Navigation alone leaves edit history intact. |
-| Home | Reach the opening screen from Play or Edit with work recoverable. Respect an active confirmation or pending write. Resume the same context. |
-| Play and Edit | Make the transition explicit. Preserve world, creation and relevant viewpoint. A trial must distinguish a temporary copy from a saved object. |
+| Control                | What the player can count on                                                                                                                  |
+| ---------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
+| Back                   | Retrace one meaningful step to the actual caller. A nested tool closes first. No double exit or silent acceptance.                            |
+| Close                  | Dismiss a temporary surface and restore the opener, focus and position. A dirty operation needs an explicit resolution.                       |
+| Cancel                 | Abandon only this preview or operation, restoring its starting state. Earlier accepted edits survive.                                         |
+| Done or a named action | Accept the stated edit once and return to the parent. Prefer a precise verb when the result changes location or saves work.                   |
+| Undo and Redo          | Reverse or restore a creative change. Navigation alone leaves edit history intact.                                                            |
+| Home                   | Reach the opening screen from Play or Edit with work recoverable. Respect an active confirmation or pending write. Resume the same context.   |
+| Play and Edit          | Make the transition explicit. Preserve world, creation and relevant viewpoint. A trial must distinguish a temporary copy from a saved object. |
 
 Use one clear primary action, a stable route back and a visible answer to “Where did my work go?” Keep ordinary navigation and feedback at the edges. Leave the drawing, placement target and player clear. Hide precision tools behind meaningful labels. Never hide the way out, a blocking error or the current save state. Confirm real loss, replacement, publication or leaving other people. Avoid asking twice for an ordinary reversible edit.
 
@@ -56,18 +56,18 @@ Produce an interactive, filterable map and a readable table of the same routes. 
 
 ### Required coverage
 
-| Area | Include both entry and escape |
-| --- | --- |
-| Arrival | Home, continue, samples, worlds, switching, map, guide, settings, accessibility and first-run prompts |
-| Making | Blank paper, templates, layers, paint, selection, 2D to 3D, camera, shape, sculpt, parts, finishes, animation and advanced settings |
-| Bringing to life | Abilities, previews, swimming, flight, driving, walking, crawling, transformations, companions, personality, tricks and homes |
-| Placement | Destination, land, air, water, invalid or occupied spot, move, duplicate, confirm, undo, edit again and new drawing |
-| Playing | Explore, avatar and wardrobe, contextual actions, vehicles, controls, pause, photo mode, exit and resume |
-| Adventures | Rescue, The Lost Lighthouse, The Broken Bridge, goals, restart, finish, keep, replay, return and custom games |
-| Building | Terrain, structures, scenery, multiple drawings, inventions, joints, motors, cranes, delivery lines, switches and rules |
-| Personal work | Library, collections, stories, album, gifts, import, export, copies, deletion, recovery and account choices |
-| Shared worlds | Host, guest, invitations, permissions, read-only state, join, leave, disconnect, reconnect and publication boundaries |
-| System states | Empty, busy, unavailable, denied, full storage, conflict, failed save, stale data, offline, backgrounded and restored |
+| Area             | Include both entry and escape                                                                                                       |
+| ---------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
+| Arrival          | Home, continue, samples, worlds, switching, map, guide, settings, accessibility and first-run prompts                               |
+| Making           | Blank paper, templates, layers, paint, selection, 2D to 3D, camera, shape, sculpt, parts, finishes, animation and advanced settings |
+| Bringing to life | Abilities, previews, swimming, flight, driving, walking, crawling, transformations, companions, personality, tricks and homes       |
+| Placement        | Destination, land, air, water, invalid or occupied spot, move, duplicate, confirm, undo, edit again and new drawing                 |
+| Playing          | Explore, avatar and wardrobe, contextual actions, vehicles, controls, pause, photo mode, exit and resume                            |
+| Adventures       | Rescue, The Lost Lighthouse, The Broken Bridge, goals, restart, finish, keep, replay, return and custom games                       |
+| Building         | Terrain, structures, scenery, multiple drawings, inventions, joints, motors, cranes, delivery lines, switches and rules             |
+| Personal work    | Library, collections, stories, album, gifts, import, export, copies, deletion, recovery and account choices                         |
+| Shared worlds    | Host, guest, invitations, permissions, read-only state, join, leave, disconnect, reconnect and publication boundaries               |
+| System states    | Empty, busy, unavailable, denied, full storage, conflict, failed save, stale data, offline, backgrounded and restored               |
 
 For each edge record the visible starting cue, exact label or gesture, predicted outcome **before** acting, actual result, preserved state, return action, end state, taps, decisions, scrolls, time, wrong turns, evidence link and severity. Attach the source owner and nearest behavioural test after the independent attempt.
 
@@ -79,26 +79,26 @@ Start tracing from [studio state](../../apps/fjordfall/src/world/studio.ts), [fr
 
 **2A · Give goals only.** Fresh independent explorers receive the running app and one plain-language goal. No source, route map, selectors, walkthrough, button names, screenshots of the answer or coaching. Allow visible in-game help and record its use. Rotate task order and use clean sessions to avoid teaching later routes. Separate first attempts, retries and returning attempts.
 
-| Explorer | Prompt to give verbatim |
-| --- | --- |
-| Creator | “Make a fish that swims in the sea. Make a bird too. Show me both again.” |
-| Curious explorer | “Try changing the shape. Change your mind halfway through and keep drawing where you left off.” |
-| Playful explorer | “Try things in any order. Turn the screen around, leave halfway through and come back to finish.” |
-| Returning player | “Find yesterday’s creation, change its colour, move it and carry on with your adventure.” |
-| Inventor | “Join two drawings, make a part move, try it out, fix a mistake and find the original drawings.” |
-| Lost player | “From here, get back to your game. Find your last creation. Start a different drawing without losing it.” |
+| Explorer         | Prompt to give verbatim                                                                                   |
+| ---------------- | --------------------------------------------------------------------------------------------------------- |
+| Creator          | “Make a fish that swims in the sea. Make a bird too. Show me both again.”                                 |
+| Curious explorer | “Try changing the shape. Change your mind halfway through and keep drawing where you left off.”           |
+| Playful explorer | “Try things in any order. Turn the screen around, leave halfway through and come back to finish.”         |
+| Returning player | “Find yesterday’s creation, change its colour, move it and carry on with your adventure.”                 |
+| Inventor         | “Join two drawings, make a part move, try it out, fix a mistake and find the original drawings.”          |
+| Lost player      | “From here, get back to your game. Find your last creation. Start a different drawing without losing it.” |
 
 **2B · Capture the first surprise.** Before a consequential tap, ask the explorer what they expect without suggesting an answer. Capture the first wrong turn, missed control, hesitation, scroll search, repeated tap, backtrack, request for help and eventual recovery. Keep silent task runs separate from prediction interviews. Verify actual results independently, including what survives reload. A mistaken belief that work was saved counts as a failure.
 
 **2C · Rank the findings.** Stop a stuck attempt after two minutes without progress, three repeats of the same unsuccessful loop, a request to stop or any risk to real work. Mark assisted completion separately. Provide safe recovery after scoring. Publish anonymised counts, representative sequences, unanswered questions and the ranked backlog. Automated exploration and human observation have separate results.
 
-| Priority | Meaning | Treatment |
-| --- | --- | --- |
-| P0 | Trapped, work lost, unintended sharing or no safe recovery | Block further rollout and reproduce safely first |
-| P1 | Misleading destination, wrong save belief, inaccessible essential action | Fix before convenience work |
-| P2 | Avoidable steps, hidden prerequisite, repeated searching or oversized decision | Rank by frequency, reach and recovery cost |
-| P3 | Inconsistent terminology, location or interaction | Correct with the owning pattern |
-| P4 | Spacing, alignment, animation or cosmetic distraction | Polish after verifying behaviour |
+| Priority | Meaning                                                                        | Treatment                                        |
+| -------- | ------------------------------------------------------------------------------ | ------------------------------------------------ |
+| P0       | Trapped, work lost, unintended sharing or no safe recovery                     | Block further rollout and reproduce safely first |
+| P1       | Misleading destination, wrong save belief, inaccessible essential action       | Fix before convenience work                      |
+| P2       | Avoidable steps, hidden prerequisite, repeated searching or oversized decision | Rank by frequency, reach and recovery cost       |
+| P3       | Inconsistent terminology, location or interaction                              | Correct with the owning pattern                  |
+| P4       | Spacing, alignment, animation or cosmetic distraction                          | Polish after verifying behaviour                 |
 
 Raise severity when a layout issue hides an exit or makes a task impossible. A single failure on iPad stands on its own. Never average it away with desktop successes.
 
@@ -120,21 +120,21 @@ Pass when every audited state has a visible safe exit or a clearly explained tem
 
 Count from the named starting state with default tools and valid prerequisites. Count each activation, including opening a menu. Report scrolling, gestures, creative work, waiting, decisions and recovery separately. Count an unexpected extra confirmation. Show both the shortest verified route and actual first-attempt distribution. Record justified exceptions alongside the risk they protect.
 
-| Starting state → outcome | Target taps |
-| --- | ---: |
-| Ordinary Play or Edit → Home | 1 |
-| Home → paper ready for a first stroke | 1 |
-| Successful placement → blank paper | 1 |
-| Valid drawing → first 3D result | 1 |
-| Ready 3D creation → interactive placement | 1 |
-| Valid chosen spot → confirmed placement | 1 |
-| Selected creation → edit that creation | 1–2 |
-| Play → Edit or Edit → Play | 1 |
-| Finished edit → resume previous play | 1 |
-| Reversible change → undo | 1 |
-| Home → find a saved creation in the collection | 1–2 |
-| Open unwanted tool → previous context | 1 |
-| Relevant task → advanced controls | 1–2 |
+| Starting state → outcome                       | Target taps |
+| ---------------------------------------------- | ----------: |
+| Ordinary Play or Edit → Home                   |           1 |
+| Home → paper ready for a first stroke          |           1 |
+| Successful placement → blank paper             |           1 |
+| Valid drawing → first 3D result                |           1 |
+| Ready 3D creation → interactive placement      |           1 |
+| Valid chosen spot → confirmed placement        |           1 |
+| Selected creation → edit that creation         |         1–2 |
+| Play → Edit or Edit → Play                     |           1 |
+| Finished edit → resume previous play           |           1 |
+| Reversible change → undo                       |           1 |
+| Home → find a saved creation in the collection |         1–2 |
+| Open unwanted tool → previous context          |           1 |
+| Relevant task → advanced controls              |         1–2 |
 
 ## Phase 5 · Creating Without Friction
 
@@ -164,11 +164,11 @@ Pass when the player can say when each object became part of the world, find it 
 
 Run each touch family in portrait and landscape. Start with these representative CSS viewport sizes and record actual usable bounds. Include the sizes where layout changes, one step either side, and rotation **during** each high-risk operation.
 
-| Family | Portrait sizes or desktop window |
-| --- | --- |
+| Family                           | Portrait sizes or desktop window                                |
+| -------------------------------- | --------------------------------------------------------------- |
 | Small, standard and large phones | 320 × 568, 390 × 844, 430 × 932, plus 480 × 320 short landscape |
-| iPad mini, standard and large | 744 × 1133, 820 × 1180, 1024 × 1366 |
-| Desktop | 1280 × 720 and 1440 × 900, windowed and full screen |
+| iPad mini, standard and large    | 744 × 1133, 820 × 1180, 1024 × 1366                             |
+| Desktop                          | 1280 × 720 and 1440 × 900, windowed and full screen             |
 
 Use WebKit and Chromium touch emulation, desktop mouse and keyboard, then physical Safari on phone and iPad. Capture matched before/after sequences with controls visible. Check hit testing and the resulting state as well as screenshots. Keep the frame, font, world and starting selection comparable.
 
