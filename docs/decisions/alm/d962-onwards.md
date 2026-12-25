@@ -9099,7 +9099,7 @@ Record, the question as it was put and the answer, word for word:
   and show the room. In Relic Hunters a leave asked for while another command has no answer is not taken: the page says to
   wait, and its player asks again.
 - Known limit: of two visible windows of one session, a tab that is still trying takes the connection from a newer one
-  that connected first, once. It is so on `main`: in 2 of 2 runs in Relic Hunters where the newer one connected first,
+  that connected first, once. It is so on `main`: in 3 of 3 runs in Relic Hunters where the newer one connected first,
   after 60 s without a server; with the change 2 of 2 after 300 s. A hidden older tab does not try: 0 of 10 runs, the new
   tab opened during the outage or right after it.
 - Known limit, on `main` too: a page opened for the first time during an outage shows "Failed to fetch" and does not
