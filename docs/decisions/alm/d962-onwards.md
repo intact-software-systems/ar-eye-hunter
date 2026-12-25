@@ -10220,7 +10220,7 @@ Record, the question as it was put and the answer, word for word:
 ### D1225
 
 - Date: 2026-12-23
-- Status: In force
+- Status: In force; amended by D1324
 - Other entries: amends D1144. Its fault 1 stops one API server cleanly and asks that every admitted frame arrives; a
   server that stops cleanly now leaves its players in the room for 20 s, where it removed them at once. D1227 settles
   how the reports are stored. D1230 states what is left when a layout changes twice within a second.
@@ -10304,6 +10304,67 @@ Record, the question as it was put and the answer, word for word:
   part in `packages/shared-web/browser/`; the recipes `api-v1-rtc-dead-link-report` and
   `api-v1-cluster-subscriber-server-stop`. The [limits page](../../rallar-alm-limits.md) states what remains.
 - Source: the maintainer, 2026-12-23, by a question card of the coordinating session, relayed by it; #1289.
+
+### D1324
+
+- Date: 2026-12-24
+- Status: In force
+- Other entries: amends D1225, in which only a tree followed reports.
+- Question, options and answer: the third question under D1225, 20:12 UTC. "Should I merge #1289 as it is and have the
+  repair for large rooms built next?" The maintainer: "Merge now, repair next".
+- Rule: the server plans the mesh as it would without reports. It leaves out the links reported dead, and the players
+  whom two users reported and who did not answer. If the others can then no longer all reach each other, it adds one link for each part that fell off. A player with no free place gives up a dead link for it, or else one to a player taken to have vanished. Otherwise the mesh stays as it is. A player answers by reporting the same link, or
+  any link later.
+- Decided by the coordinating session under delegation:
+  - One rule for one dead connection and for several vanished players, no new row and no new write path.
+  - A layout that was not needed is accepted when three or more players vanish at once. A vanished player whose
+    neighbours all vanished too looks like a healthy one who is cut off. Leaving such a part alone avoids those layouts,
+    but then 0.8 to 4.7 % of the rooms of 16 stay cut off.
+- What the calculation shows is on the [limits page](../../rallar-alm-limits.md). Two of the eight criteria written
+  before it failed: the needless layouts above, and a layout when the reports ended, in 4 of 18,000 rooms.
+- Run with real pages in a room of 16, the players chosen so that their loss cuts one healthy player off, three runs a
+  build, criteria written before; seconds until that player's last missed update:
+
+  | Vanished at once | Before              | With the repair  |
+  | ---------------- | ------------------- | ---------------- |
+  | 3                | 115.0, 115.5, 121.0 | 18.0, 17.5, 15.0 |
+  | 4                | 73.9, 111.4, 106.9  | 15.9, 30.4, 12.4 |
+
+  Three players whose loss cut nobody off, a silent connection and a lying page, three runs each, caused no repair. In the runs with the repair one of the four vanished was not needed for the cut; before it, all four were.
+- So a harder row followed: all four neighbours of one player vanish, four runs a build. Last missed update before 124.0,
+  123.0, 110.5, 109.0 s; with the repair 116.0, 30.0, 31.5, 16.0 s. **The criterion of 40 s failed in one run.** There the
+  repair came at 21.9 s and nothing was missed for 94 s; then one update was lost at the next layout, because the page
+  refused a relayed frame before it had switched to the layout that names the relay (D1326). The same loss came once in
+  a run without the repair. The row was run again with D1326's repair (#1362, not merged then), criteria unchanged: 30.5, 31.5, 25.5, 27.4 s, all passed, and nothing was missed after the repair. No frame had to be held in these runs, so they show that the two repairs work together, not that D1326's heals the lost update. The failed criterion stays failed as written; that run is D1326's case.
+- After a repair more layouts came from delay measurements: 10 in six runs, 3 in six before it, 2 in three runs that
+  needed no repair. The first came 18 to 60 s after the repair, and in three of five runs before any measurement of the
+  new connection. None of these ten cost an update. Calculated: a settled room gets about one more such layout per repair (1.33 against 0.15
+  in the first 126 s with 16 players, 600 rooms), at most 3. A mesh is rebuilt from the cheapest connections with no
+  minimum gain, so once the added connection is measured the dearest one goes. It comes at least 15 s after the repair and
+  no room fell apart by it in the 126 s that were calculated. Why three real runs changed before that measurement is not
+  explained.
+- Found by runs of ten minutes, one player whose three connections stay silent, five runs a build: before the repair the
+  player missed 1,196 updates in every run, with it 30, 37, 73, 36 and 35. But seven layouts from delay measurements took
+  the added connection away, six of them with no other in its place, until a second repair; four of the six cost updates, 46 in
+  two of the five runs. A report counts for 150 s and the page sends the next one 165 s after the last, so for about 15 s the server
+  did not know every dead connection; the oldest report at a removal was 164 s old. A mesh now follows a report for 30 s after its end as well; the next one arrives 15 to 17 s after it, and more only when the page or a server is slow. A tree does not, and a room that holds together keeps its layout. A report now takes the place of the last one about its link, so that it does not remove another link's. The price: when the connections are healthy again, the added one can stay up to 30 s longer. The reported ones are used at once as before, since a mesh keeps them in the layout unless a player had no free place.
+  - Calculated with the server's own code, rooms of 16 in which the two or three connections of one player are dead for 15 minutes: with reports that arrive at once the player was cut off again 82 times in 23 rooms before and once in 27 now; with reports that take up to 15 s, 108 times in 24 rooms and once in 27. With the two ends reporting a minute apart it still came 18 times in 27 rooms, as the later end's report ends with the first one's.
+  - Run again with real pages, three runs of ten minutes, criteria written before, all passed: 26, 35 and 31 updates missed, none after the repair at 12.9, 17.5 and 14.9 s, and the added connection stayed to the end. 11 plans from delay measurements fell into the time between two reports and changed nothing. No report came late in them, so the rule about its place is shown by tests and the calculation only.
+  - What is left: a layout can drop a dead connection itself, so that nobody reports it any more. A later one can take it up again, and the player is cut off for about 10 s, until the page reports it.
+- Two repairs can be planned less than a second apart, which can lose updates (D1230): calculated 3 % of rooms of 16 in
+  which three vanish and cut one off, 17 % of rooms of 30 in which ten vanish. No rule holds the second one back, as that
+  would leave a player cut off for longer.
+- The added connection can lead to a player who vanished too and whom nobody can report. The healthy end reports it
+  after 10 s. Calculated, everyone was reached again within one more round, 28.3 s after the event at the latest.
+- A lying player can now move a mesh, which it could not before. Calculated for 16 players: one liar forces at most
+  three layouts in 150 s and makes no way longer; two together force at most five. One alone cuts nobody off. Two together can, in 1 of 2,400 tries, move the mesh so that one player reaches 13 others only through them, and could then cut it off by passing nothing on.
+- Found by review: the stored digest of a plan's inputs did not hold whether a reported player had answered, so the
+  server skipped the plan that would have repaired the room. It holds it now. The digests of rooms without such an
+  answer are as before.
+- Code and tests: `packages/shared-server/rallar-system/topology/planning/dead-link/join-mesh-parts.ts` and
+  `dead-link-reports-in-a-mesh.test.ts`.
+- Database writes outside AppInbox: none.
+- Source: the maintainer's answer of 2026-12-24 to the coordinating session's question, relayed by it word for word.
 
 ### D1227
 
