@@ -57,10 +57,9 @@ export function decodeRtcSignalingMessage(serialized: string): QRtcSignalingMess
             'connectionGeneration',
             'payload'
         ];
-        if (message.signalType !== 'IceCandidate') {
-            fields.push('offerId');
-        }
-        requirePersistedALFields(message, message.signalType === 'Offer' ? [...fields, 'repeated'] : fields, fields);
+        // `decodeRtcSignal` decides which signal carries an offer id.
+        const optionalFields = message.signalType === 'Offer' ? ['offerId', 'repeated'] : ['offerId'];
+        requirePersistedALFields(message, [...fields, ...optionalFields], fields);
         if (message.channel !== 'RtcSignal' || message.type !== 'Signal') {
             throw new RtcSignalingDecodeError('Invalid RTC signaling channel or type');
         }

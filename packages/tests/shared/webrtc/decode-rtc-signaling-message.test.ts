@@ -50,4 +50,20 @@ describe('decodeRtcSignal', () => {
             'Invalid RTC signaling message'
         );
     });
+
+    it.each(['Offer', 'Answer'])('refuses an %s message without the identity of its offer', (signalType) => {
+        const message = {
+            channel: 'RtcSignal',
+            type: 'Signal',
+            fromId: 'a',
+            toId: 'z',
+            sessionId: 'a',
+            token: 'token',
+            signalType,
+            connectionGeneration: 1,
+            payload: { description: { type: signalType.toLowerCase(), sdp: 'sdp' }, candidate: null }
+        };
+
+        expect(() => decodeRtcSignalingMessage(JSON.stringify(message))).toThrow('Invalid RTC offer identity');
+    });
 });
