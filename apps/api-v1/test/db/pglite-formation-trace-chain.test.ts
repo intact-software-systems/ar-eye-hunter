@@ -6,10 +6,10 @@ import type { GroupRef, GroupSnapshot } from '@shared/api/group-types.ts';
 
 import type { ApiV1Runtime } from '../../src/composition/api-v1-runtime.ts';
 import type { PGliteSql } from '../../src/db/pglite-sql-adapter.ts';
+import { waitFor } from '../wait-for.ts';
 import {
     createPGliteTracedRallarServer,
     issueTracedTestSession,
-    waitFor,
     writeTracedRequest
 } from './pglite-traced-rallar-test-runtime.ts';
 

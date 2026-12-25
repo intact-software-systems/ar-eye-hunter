@@ -167,6 +167,11 @@ export interface BlackBoxRallarConfig extends Pick<RallarOperationOptions, 'rtcC
      * the ones its sends open. Absent, they declare no order, as a product channel by default.
      */
     readonly channelOrder?: 'edge';
+    /**
+     * Harness-only: `after-suspension` rejoins as the games do once the page lost its connection for good.
+     * Absent or `none`, a page that sends nothing stays away.
+     */
+    readonly rejoin?: 'none' | 'after-suspension';
 }
 
 export interface BlackBoxRallarConnectionConfig {

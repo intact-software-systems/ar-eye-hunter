@@ -271,8 +271,8 @@ describe('toAlmLaneObservedRuns', () => {
     });
 });
 
-const FIRST_FAMILIES = 'two-agent,addressed,same-context';
-const SECOND_FAMILIES = 'three-agent,same-principal,four-role';
+const FIRST_FAMILIES = 'two-agent';
+const SECOND_FAMILIES = 'addressed,three-agent,same-context,same-principal,four-role';
 const rtcTwoAgent = toFixtureResult('rtc', 'two-agent', new Map([['a', 'passed'], ['b', 'passed']]));
 const rtcThreeAgent = toFixtureResult('rtc', 'three-agent', new Map([['c', 'passed']]));
 
