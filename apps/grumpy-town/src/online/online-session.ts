@@ -11,6 +11,7 @@ import type { FriendsView } from '@shared/api/friends/friends-view.ts';
 import type { MatchmakingSnapshot } from '@shared/api/matchmaking/matchmaking-snapshot.ts';
 import { SynchronousNotifications } from '@shared/cache/synchronous-notifications.ts';
 import { SubscriptionScope } from '@shared/resilience/subscription-scope.ts';
+import { finishTownSearch } from './finish-town-search.ts';
 import { issueTownInvitation } from './issue-town-invitation.ts';
 import { leaveCurrentTown } from './leave-current-town.ts';
 import { trackAccountTownRecovery } from './track-account-town-recovery.ts';
@@ -367,22 +368,7 @@ export class OnlineSession {
 
     private async finishSearch(): Promise<void> {
         await this.matchmakingAction;
-        if (this.matchmaking.getState().retryPending) {
-            await this.matchmaking.retry();
-        }
-        if (this.browser.session() && !this.matchmaking.getState().view) {
-            await this.matchmaking.refresh();
-        }
-        if (!this.matchmaking.getState().retryPending) {
-            await this.matchmaking.cancel();
-        }
-        const state = this.matchmaking.getState();
-        if (
-            (this.browser.session() && !state.view) || state.retryPending ||
-            state.view?.state.status === 'searching' || state.view?.state.status === 'confirming'
-        ) {
-            throw new Error('Search cancellation could not be confirmed. Reopen online play to retry.');
-        }
+        await finishTownSearch(this.matchmaking, () => this.browser.session() !== undefined);
     }
 
     private publish(): void {
