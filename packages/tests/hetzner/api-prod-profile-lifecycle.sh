@@ -27,7 +27,7 @@ fi
 if [[ "${1:-}" != --inside ]]; then
 	for scenario in deploy-success deploy-initial deploy-stop-api-fail deploy-still-active deploy-migration-fail deploy-secret-directory \
 		deploy-control-success deploy-games-success \
-		rollout-success rollout-metered-preserve rollout-migration-fail rollout-secret-directory rollout-secret-syntax \
+		rollout-success rollout-metered-preserve rollout-configuration-refused rollout-migration-fail rollout-secret-directory rollout-secret-syntax \
 		rollout-public-preserve rollout-public-missing rollout-public-malformed rollout-public-mirror \
 		rollout-public-api-cors rollout-public-control-cors rollout-public-spa-origin rollout-public-syntax; do
 		docker run --rm --network none --user root \
@@ -39,9 +39,10 @@ if [[ "${1:-}" != --inside ]]; then
 	exit 0
 fi
 
-mkdir -p /fixture/bin /fixture/checkout/.git /fixture/checkout/apps/api-v1 /fixture/playwright/active /etc/rallar /etc/systemd/system /var/www/rallar-black-box
+mkdir -p /fixture/bin /fixture/checkout/.git /fixture/checkout/apps/{api-v1,relic-hunter-server-v1,ar-eye-hunter-server-v1}/src /fixture/playwright/active /etc/rallar /etc/systemd/system /var/www/rallar-black-box
 useradd -M rallar
 useradd -M caddy
+touch /fixture/checkout/apps/{api-v1,relic-hunter-server-v1,ar-eye-hunter-server-v1}/src/check-configuration.ts
 printf '{"packages":{"node_modules/playwright":{"version":"1.0.0"}}}\n' >/fixture/checkout/package-lock.json
 database_url="postgres://rallar:$(printf 'a%.0s' {1..64})@127.0.0.1:5432/rallar_api_v1"
 cat >/etc/rallar/api-v1.env <<EOF
@@ -90,6 +91,9 @@ case "${name}" in
 			exit 1
 		fi
 		;;
+	systemd-run)
+		if [[ "${TEST_SCENARIO}" == rollout-configuration-refused ]]; then exit 1; fi
+		;;
 	runuser)
 		if [[ "$2" == postgres ]]; then
 			sql="$(cat)"
@@ -129,7 +133,7 @@ case "${name}" in
 esac
 EOF
 chmod 0755 /fixture/bin/record-command
-for command in systemctl runuser git dpkg-query curl jq npm bun rsync caddy chown free journalctl; do
+for command in systemctl systemd-run runuser git dpkg-query curl jq npm bun rsync caddy chown free journalctl; do
 	ln -s record-command "/fixture/bin/${command}"
 done
 
@@ -307,6 +311,16 @@ deploy-success | deploy-initial | rollout-success | rollout-metered-preserve | r
 	else
 		assert_before 'systemctl stop rallar-api-v1.service' 'runuser -u rallar -- bunx prisma migrate deploy'
 	fi
+	assert_before 'systemd-run ' 'runuser -u rallar -- bunx prisma migrate deploy'
+	if [[ "${TEST_SCENARIO}" != deploy-initial ]]; then
+		assert_before 'systemd-run ' 'systemctl stop rallar-api-v1.service'
+	fi
+	[[ "$(stat -c '%a %U %G' /etc/rallar/replica-link-ca/ca.key)" == '600 root root' ]]
+	[[ "$(stat -c '%a %U %G' /etc/rallar-replica-link/link.key)" == '640 root rallar' ]]
+	if grep -q 'PRIVATE KEY' /fixture/output.log; then
+		echo 'A private key reached the output.' >&2
+		exit 1
+	fi
 	if [[ "${TEST_SCENARIO}" == deploy-success || "${TEST_SCENARIO}" == deploy-initial ]]; then
 		grep -Fq 'ConditionPathExists=!/etc/rallar/api-v1.store-failure' /etc/systemd/system/rallar-api-v1.service
 		assert_before 'runuser -u rallar -- bunx prisma migrate deploy' 'systemctl enable --now rallar-api-v1.service'
@@ -334,6 +348,8 @@ deploy-control-success)
 	;;
 deploy-games-success)
 	[[ "$(grep -c 'postgres-sql create-role' /fixture/commands.log || true)" == 2 ]]
+	assert_before 'systemd-run ' 'postgres-sql create-role'
+	grep -Fq 'Environment=RALLAR_REPLICA_LINK_LISTEN_PORT=8191' /etc/systemd/system/rallar-ar-eye-hunter-server-v1.service
 	[[ "$(grep -c 'runuser -u rallar -- bunx prisma migrate deploy' /fixture/commands.log || true)" == 2 ]]
 	grep -Fq 'ExecStart=/usr/local/bin/bun run src/main.ts' /etc/systemd/system/rallar-relic-hunter-server-v1.service
 	grep -Fq 'ExecStart=/usr/local/bin/bun run src/main.ts' /etc/systemd/system/rallar-ar-eye-hunter-server-v1.service
@@ -360,7 +376,7 @@ rollout-public-*)
 	grep -Fq 'public settings' /fixture/output.log
 	[[ ! -e /fixture/readiness.json ]]
 	;;
-deploy-secret-directory | rollout-secret-directory | rollout-secret-syntax)
+deploy-secret-directory | rollout-secret-directory | rollout-secret-syntax | rollout-configuration-refused)
 	[[ "$(cat /etc/rallar/api-v1.env)" == "${original_api_environment}" ]]
 	[[ "$(cat /etc/rallar/control-server.env)" == "${original_control_environment}" ]]
 	[[ "${commands}" != *'systemctl stop rallar-api-v1.service'* && "${commands}" != *'prisma migrate deploy'* ]]

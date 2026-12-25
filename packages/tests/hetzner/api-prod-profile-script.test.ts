@@ -427,7 +427,7 @@ describe('Hetzner controller API prod profile on the VM Postgres', () => {
         });
 
         expect(stdout).toContain(`RALLAR_API_CONFIGURATION_PROFILE=${profile}`);
-        expect(stdout.includes('WARNING:')).toBe(warns);
+        expect(stdout.includes('WARNING: RALLAR_API_CONFIGURATION_PROFILE=')).toBe(warns);
         expect(await readStubLog(stubDirectory)).toContain('systemctl status postgresql.service --no-pager');
     });
 

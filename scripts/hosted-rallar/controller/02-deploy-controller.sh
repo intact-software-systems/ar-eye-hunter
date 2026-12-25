@@ -16,6 +16,7 @@ source "${SCRIPT_DIR}/rallar-playwright-install.sh"
 source "${SCRIPT_DIR}/rallar-api-prod-profile.sh"
 source "${SCRIPT_DIR}/rallar-headless-worker-env.sh"
 source "${SCRIPT_DIR}/rallar-games-prod-profile.sh"
+source "${SCRIPT_DIR}/rallar-configuration-check.sh"
 apply_rallar_controller_role
 
 RALLAR_REPO_URL="${RALLAR_REPO_URL:-https://github.com/intact-software-systems/ar-eye-hunter.git}"
@@ -172,8 +173,14 @@ EOF
 	chmod 0600 /etc/rallar/api-v1.env
 	echo "API-v1 uses the prod profile on this VM's Postgres store ${RALLAR_API_DATABASE_NAME}; deploy and rollout preserve existing data."
 
+	echo "==> Ensuring the replica link certificates"
+	ensure_rallar_replica_link_certificates
+
 	echo "==> Writing systemd services"
 	write_rallar_api_replica_units
+
+	echo "==> Checking the configuration"
+	check_rallar_role_configuration /etc/systemd/system
 
 	echo "==> Writing Caddyfile"
 	write_rallar_role_caddyfile
@@ -291,6 +298,12 @@ games)
 		"${RALLAR_AR_EYE_HOST}" "${RALLAR_AR_EYE_PORT}" "${RALLAR_AR_EYE_DATABASE_ROLE}" "${RALLAR_AR_EYE_DATABASE_NAME}" \
 		"${RALLAR_AR_EYE_CORS_ORIGINS}" \
 		'[{"applicationId":"ar-eye-hunter","workspaceId":"default","namespace":"app:ar-eye","storeName":"tournament-arenas"}]'
+
+	echo "==> Ensuring the replica link certificates"
+	ensure_rallar_replica_link_certificates
+
+	echo "==> Checking the configuration"
+	check_rallar_role_configuration /etc/systemd/system
 
 	echo "==> Writing Caddyfile"
 	write_rallar_role_caddyfile

@@ -1,0 +1,196 @@
+import { mkdir, mkdtemp, readdir, readFile, rm, symlink, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { describe, expect, it } from 'vitest';
+import type { TestContext } from 'vitest';
+
+import { runOwnedTestProcess, type OwnedTestProcessOutcome } from './owned-test-process.ts';
+import { writeInstallWithoutOwners } from './write-install-without-owners.ts';
+
+const rolloutScript = path.resolve(__dirname, '../../../scripts/hosted-rallar/controller/08-rollout-controller.sh');
+const relicService = 'rallar-relic-hunter-server-v1.service';
+const API_ENVIRONMENT = `DATABASE_URL=postgres://rallar:${'a'.repeat(64)}@127.0.0.1:5432/rallar_api_v1
+RALLAR_AUTH_CREDENTIAL_SECRET=${'x'.repeat(32)}
+RALLAR_BLACK_BOX_OPERATOR_TOKEN_SECRET=stable-operator-token
+RALLAR_BLACK_BOX_OPERATOR_CLIENT_IDS=operations-admin
+CORS_ORIGINS=https://old.example.test
+RALLAR_UNKNOWN=dropped
+`;
+const COMMIT = 'abcdef0123456789abcdef0123456789abcdef01';
+
+interface ControllerHost {
+    readonly unitDir: string;
+    readonly apiEnvironmentFile: string;
+    /** A copy of the environment file the last check was given. */
+    readonly checkedEnvironmentFile: string;
+    readonly temporaryDir: string;
+    readonly rollOut: (check: 'accepts' | 'refuses') => Promise<OwnedTestProcessOutcome>;
+    /** The commands of the last rollout that reach outside the script, in order. */
+    readonly readCommands: () => Promise<readonly string[]>;
+}
+
+/**
+ * An API or games host in one directory: the whole rollout script runs, with every path it writes or cleans inside that
+ * directory and the commands that reach the system recorded instead of run.
+ */
+async function createControllerHost(
+    context: TestContext,
+    input: { readonly role: 'api' | 'games'; readonly hasCheck: boolean; }
+): Promise<ControllerHost> {
+    const directory = await mkdtemp(path.join(tmpdir(), 'rallar-controller-host-'));
+    context.onTestFinished(() => rm(directory, { recursive: true, force: true }));
+    const at = (name: string) => path.join(directory, name);
+    const directories = ['bin', 'units', 'env', 'checkout/.git', 'tmp', 'artifacts', 'control', 'npm-cache', 'npm-logs', 'playwright/active'];
+    for (const name of directories) {
+        await mkdir(at(name), { recursive: true });
+    }
+    for (const app of ['api-v1', 'relic-hunter-server-v1', 'ar-eye-hunter-server-v1']) {
+        await mkdir(at(`checkout/apps/${app}/src`), { recursive: true });
+        if (input.hasCheck) {
+            await writeFile(at(`checkout/apps/${app}/src/check-configuration.ts`), '');
+        }
+    }
+    for (const [name, role] of [['relic', 'relic_hunter_v1'], ['ar-eye', 'ar_eye_hunter_v1']]) {
+        await writeFile(at(`env/${name}.env`), `DATABASE_URL=postgres://${role}:${'a'.repeat(64)}@127.0.0.1:5432/${role}\n`);
+    }
+    await writeFile(at('env/api.env'), API_ENVIRONMENT);
+    await writeFile(at(`units/${relicService}`), 'the old unit\n');
+    await writeInstallWithoutOwners(at('bin'), at('owners.log'));
+    await writeFile(
+        at('bin/record-command'),
+        `#!/usr/bin/env bash
+name="$(basename "$0")"
+printf '%s %s\\n' "\${name}" "$*" >>"${at('commands.log')}"
+case "\${name}:$*" in
+id:-u) echo 0 ;;
+systemd-run:*)
+	for argument in "$@"; do
+		case "\${argument}" in --property=EnvironmentFile=/*) cp "\${argument#--property=EnvironmentFile=}" "${at('checked.env')}" ;; esac
+	done
+	[[ "\${CHECK}" == accepts ]] || { echo 'RALLAR_REPLICA_LINK_CA_PATH is missing.' >&2; exit 1; }
+	;;
+git:*'rev-parse --short HEAD') echo abcdef0 ;;
+git:*rev-parse*) echo ${COMMIT} ;;
+git:*'show -s --format=%ct HEAD') echo 1799999000 ;;
+git:*/deno.json) exit 1 ;;
+git:*rallar-bun-runtime.sh) echo 'RALLAR_MIN_BUN_VERSION="\${RALLAR_MIN_BUN_VERSION:-1.4.4}"' ;;
+dpkg-query:*) printf installed ;;
+esac
+`,
+        { mode: 0o755 }
+    );
+    const recorded = ['id', 'git', 'npm', 'bun', 'rsync', 'caddy', 'systemctl', 'systemd-run', 'runuser', 'curl', 'chown', 'dpkg-query', 'free', 'journalctl'];
+    for (const command of recorded) {
+        await symlink('record-command', at(`bin/${command}`));
+    }
+    const rollOut = async (check: string) => {
+        await writeFile(at('commands.log'), '');
+        return await runOwnedTestProcess(context, {
+            executable: 'bash',
+            args: [rolloutScript],
+            options: {
+                env: {
+                    PATH: `${at('bin')}:${process.env.PATH}`,
+                    TMPDIR: at('tmp'),
+                    CHECK: check,
+                    RALLAR_CONTROLLER_ROLE: input.role,
+                    RALLAR_API_CORS_ORIGINS: 'https://new.example.test',
+                    RALLAR_BUN_SELF_TEST_VERSION: '1.4.4',
+                    RALLAR_CONTROLLER_LOCK_ROOT: at('lock'),
+                    RALLAR_CHECKOUT_DIR: at('checkout'),
+                    RALLAR_SYSTEMD_UNIT_DIR: at('units'),
+                    RALLAR_API_ENV_FILE: at('env/api.env'),
+                    RALLAR_CONTROL_ENV_FILE: at('env/control.env'),
+                    RALLAR_BLACK_BOX_SPA_ENV_FILE: at('env/spa.env'),
+                    RALLAR_RELIC_ENV_FILE: at('env/relic.env'),
+                    RALLAR_AR_EYE_ENV_FILE: at('env/ar-eye.env'),
+                    RALLAR_RELIC_STORE_FAILURE_FILE: at('env/relic.store-failure'),
+                    RALLAR_AR_EYE_STORE_FAILURE_FILE: at('env/ar-eye.store-failure'),
+                    RALLAR_API_SECRET_FILE: at('env/api.secrets.env'),
+                    RALLAR_REPLICA_LINK_AUTHORITY_DIR: at('authority'),
+                    RALLAR_REPLICA_LINK_DIR: at('link'),
+                    RALLAR_CADDYFILE: at('Caddyfile'),
+                    RALLAR_PLAYWRIGHT_ROOT: at('playwright'),
+                    RALLAR_DISTRIBUTED_ARTIFACT_DIR: at('artifacts'),
+                    RALLAR_ROLLOUT_CONTROL_STATE_DIR: at('control'),
+                    RALLAR_ROLLOUT_TMP_DIR: at('tmp'),
+                    RALLAR_ROLLOUT_NPM_CACHE_DIR: at('npm-cache'),
+                    RALLAR_ROLLOUT_NPM_LOG_DIR: at('npm-logs')
+                }
+            }
+        });
+    };
+    return {
+        unitDir: at('units'),
+        apiEnvironmentFile: at('env/api.env'),
+        checkedEnvironmentFile: at('checked.env'),
+        temporaryDir: at('tmp'),
+        rollOut,
+        readCommands: async () => (await readFile(at('commands.log'), 'utf8')).trim().split('\n')
+    };
+}
+
+describe('the configuration check of a rollout', () => {
+    it('stops nothing and changes no unit when the new build refuses its configuration', async (context) => {
+        const host = await createControllerHost(context, { role: 'games', hasCheck: true });
+
+        const refusal = await host.rollOut('refuses').then(() => undefined, (error: { readonly stderr: string; }) => error);
+
+        const commands = await host.readCommands();
+        expect(commands.filter((command) => /^systemctl (stop|disable|enable --now rallar|daemon-reload)/.test(command))).toEqual([]);
+        expect(commands.filter((command) => command.includes('prisma'))).toEqual([]);
+        expect(refusal?.stderr).toContain('RALLAR_REPLICA_LINK_CA_PATH is missing.');
+        expect(refusal?.stderr).toContain(`::error::${relicService}: the new build refuses its configuration`);
+        expect(await readdir(host.unitDir)).toEqual([relicService]);
+        expect(await readFile(path.join(host.unitDir, relicService), 'utf8')).toBe('the old unit\n');
+    });
+
+    it('asks an API build with the environment this rollout would install, and leaves the live one alone', async (context) => {
+        const host = await createControllerHost(context, { role: 'api', hasCheck: true });
+
+        await expect(host.rollOut('refuses')).rejects.toThrow();
+
+        const commands = await host.readCommands();
+        expect(commands.filter((command) => command.startsWith('systemd-run '))).toHaveLength(3);
+        expect(commands.filter((command) => command.startsWith('systemctl stop'))).toEqual([]);
+        expect(await readFile(host.apiEnvironmentFile, 'utf8')).toBe(API_ENVIRONMENT);
+        const checked = await readFile(host.checkedEnvironmentFile, 'utf8');
+        expect(checked).toContain('CORS_ORIGINS=https://new.example.test,');
+        expect(checked).toContain('RALLAR_API_CONFIGURATION_PROFILE=prod\n');
+        expect(checked).not.toContain('RALLAR_UNKNOWN');
+        // The staged copy holds the secrets, so nothing of it may stay behind.
+        expect(await readdir(host.temporaryDir)).toEqual([]);
+    });
+
+    it('asks each game server\'s build with the unit it will start with, then stops and starts both', async (context) => {
+        const host = await createControllerHost(context, { role: 'games', hasCheck: true });
+
+        await host.rollOut('accepts');
+
+        const commands = await host.readCommands();
+        const checks = commands.filter((command) => command.startsWith('systemd-run '));
+        expect(checks).toHaveLength(2);
+        const unit = await readFile(path.join(host.unitDir, relicService), 'utf8');
+        const kept = unit.split('[Service]\n')[1]!.split('\n\n')[0]!.split('\n').filter((line) =>
+            !/^(Type|Restart|RestartSec|TimeoutStopSec|ExecStart)=/.test(line)
+        );
+        expect(kept).toContain('Environment=RALLAR_REPLICA_LINK_ADVERTISED_ADDRESS=wss://127.0.0.1:8190');
+        expect(kept).toContain('User=rallar');
+        expect(checks[0]).toBe(
+            `systemd-run --quiet --pipe --wait --collect --property=RuntimeMaxSec=60 ${kept.map((line) => `--property=${line}`).join(' ')} ` +
+                '/usr/local/bin/bun run src/check-configuration.ts'
+        );
+        const lastCheck = commands.lastIndexOf(checks[1]!);
+        expect(commands.indexOf(`systemctl stop ${relicService}`)).toBeGreaterThan(lastCheck);
+        expect(commands.indexOf(`systemctl enable --now ${relicService}`)).toBeGreaterThan(lastCheck);
+    });
+
+    it('rolls back to a build from before the check, and says that nothing was asked', async (context) => {
+        const host = await createControllerHost(context, { role: 'games', hasCheck: false });
+
+        const { stderr } = await host.rollOut('refuses');
+
+        expect(stderr).toContain(`::warning::${relicService}: this build has no configuration check`);
+        expect(await host.readCommands()).toContain(`systemctl enable --now ${relicService}`);
+    });
+});

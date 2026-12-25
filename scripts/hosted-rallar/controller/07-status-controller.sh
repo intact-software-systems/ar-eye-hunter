@@ -456,6 +456,13 @@ if [[ "${RALLAR_ROLE_HAS_POSTGRES}" == "1" ]]; then
 	done
 fi
 
+if [[ "${RALLAR_CONTROLLER_ROLE}" != control ]]; then
+	source "${SCRIPT_DIR}/rallar-replica-link.sh"
+	echo
+	echo "==> Replica link certificate"
+	print_rallar_replica_link_certificate_status
+fi
+
 echo
 echo "==> Memory"
 free -h
