@@ -718,7 +718,81 @@
       }
     },
     {
-      "name": "bobLeavesTheRosterAfterTheStop",
+      "name": "aliceSendsBobAUnicastWhileHisCloseWaits",
+      "type": "ws.send",
+      "connection": "wsAlicePrimary",
+      "request": {
+        "send": {
+          "id": {
+            "v": 4,
+            "msgId": "csss-unicast-{runId}",
+            "ts": 0,
+            "senderId": "{aliceSessionId}",
+            "sessionId": "{aliceSessionId}",
+            "traceId": "csss-unicast-trace-{runId}"
+          },
+          "route": {
+            "topicId": "room.chat",
+            "resourceId": "csss-unicast-{runId}",
+            "contextId": "{groupId}"
+          },
+          "targets": {
+            "mode": "unicast",
+            "toPeerId": "{bobSessionId}",
+            "groupRef": {
+              "applicationId": "{applicationId}",
+              "workspaceId": "{workspaceId}",
+              "groupId": "{groupId}"
+            }
+          },
+          "delivery": {
+            "reliability": "at-least-once",
+            "ack": "receiver"
+          },
+          "payload": {
+            "typeId": "chat.message.v1",
+            "contentType": "application/json",
+            "resource": "{\"text\":\"for bob\",\"runId\":\"{runId}\"}"
+          }
+        }
+      }
+    },
+    {
+      "name": "theUnicastToBobIsAdmitted",
+      "type": "ws.wait",
+      "connection": "wsAlicePrimary",
+      "request": {
+        "outputs": {
+          "admittedUnicastResource": "matchedMessage.data.payload.resource"
+        }
+      },
+      "expect": {
+        "connection": "wsAlicePrimary",
+        "withinMs": 15000,
+        "message": {
+          "route": {
+            "topicId": "al-control"
+          },
+          "targets": {
+            "mode": "unicast",
+            "toPeerId": "{aliceSessionId}"
+          },
+          "payload": {
+            "typeId": "al.control.receipt.v1",
+            "resource": {
+              "msgId": "csss-unicast-{runId}",
+              "phase": "admitted"
+            }
+          }
+        },
+        "consume": true,
+        "decodeJsonPaths": [
+          "payload.resource"
+        ]
+      }
+    },
+    {
+      "name": "bobStaysInTheRosterAfterTheStop",
       "type": "http.poll-until",
       "connection": "primary",
       "request": {
@@ -731,8 +805,79 @@
         "poll": {
           "maxAttempts": 40,
           "maxDurationMs": 15000,
-          "backoffMs": 150,
-          "backoffMultiplier": 1.2
+          "backoffMs": 500,
+          "backoffMultiplier": 1,
+          "stableForMs": 10000
+        }
+      },
+      "expect": {
+        "status": 200,
+        "comparison": "compatible-complete",
+        "body": {
+          "activeSessions": [
+            {
+              "sessionId": "{aliceSessionId}"
+            },
+            {
+              "sessionId": "{bobSessionId}"
+            },
+            {
+              "sessionId": "{carolSessionId}"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "theUnicastToBobTimesOutUnconfirmed",
+      "type": "ws.wait",
+      "connection": "wsAlicePrimary",
+      "request": {
+        "outputs": {
+          "timedoutUnicastResource": "matchedMessage.data.payload.resource"
+        }
+      },
+      "expect": {
+        "connection": "wsAlicePrimary",
+        "withinMs": 15000,
+        "message": {
+          "route": {
+            "topicId": "al-control"
+          },
+          "targets": {
+            "mode": "unicast",
+            "toPeerId": "{aliceSessionId}"
+          },
+          "payload": {
+            "typeId": "al.control.receipt.v1",
+            "resource": {
+              "msgId": "csss-unicast-{runId}",
+              "phase": "timed-out"
+            }
+          }
+        },
+        "consume": true,
+        "decodeJsonPaths": [
+          "payload.resource"
+        ]
+      }
+    },
+    {
+      "name": "theStoppedServersCloseDropsBob",
+      "type": "http.poll-until",
+      "connection": "primary",
+      "request": {
+        "method": "GET",
+        "path": "/api/state/apps/{applicationId}/workspaces/{workspaceId}/groups/{groupId}",
+        "headers": {
+          "Authorization": "{aliceAuthHeader}",
+          "x-client-id": "{aliceClientId}"
+        },
+        "poll": {
+          "maxAttempts": 40,
+          "maxDurationMs": 40000,
+          "backoffMs": 1000,
+          "backoffMultiplier": 1
         }
       },
       "expect": {
@@ -748,6 +893,114 @@
             }
           ]
         }
+      }
+    },
+    {
+      "name": "bobsClientEventsHoldOneSocketClosedDisconnect",
+      "type": "http.poll-until",
+      "connection": "primary",
+      "request": {
+        "method": "GET",
+        "path": "/api/state/apps/{applicationId}/workspaces/{workspaceId}/clients/{bobClientId}/events/page?eventType=session-disconnected&limit=500",
+        "headers": {
+          "Authorization": "{bobAuthHeader}",
+          "x-client-id": "{bobClientId}"
+        },
+        "poll": {
+          "maxAttempts": 40,
+          "maxDurationMs": 15000,
+          "backoffMs": 150,
+          "backoffMultiplier": 1.2
+        }
+      },
+      "expect": {
+        "status": 200,
+        "comparison": "compatible-complete",
+        "body": {
+          "events": [
+            {
+              "eventType": "session-disconnected",
+              "sessionId": "{bobSessionId}",
+              "reason": "socket-closed",
+              "requestId": "authorised-ws:disconnect:{bobSessionId}:{bobSocketGenerationId}"
+            }
+          ],
+          "hasMore": false
+        }
+      }
+    },
+    {
+      "name": "aliceSendsBobAUnicastAfterHisClose",
+      "type": "ws.send",
+      "connection": "wsAlicePrimary",
+      "request": {
+        "send": {
+          "id": {
+            "v": 4,
+            "msgId": "csss-unicast-late-{runId}",
+            "ts": 0,
+            "senderId": "{aliceSessionId}",
+            "sessionId": "{aliceSessionId}",
+            "traceId": "csss-unicast-late-trace-{runId}"
+          },
+          "route": {
+            "topicId": "room.chat",
+            "resourceId": "csss-unicast-late-{runId}",
+            "contextId": "{groupId}"
+          },
+          "targets": {
+            "mode": "unicast",
+            "toPeerId": "{bobSessionId}",
+            "groupRef": {
+              "applicationId": "{applicationId}",
+              "workspaceId": "{workspaceId}",
+              "groupId": "{groupId}"
+            }
+          },
+          "delivery": {
+            "reliability": "at-least-once",
+            "ack": "receiver"
+          },
+          "payload": {
+            "typeId": "chat.message.v1",
+            "contentType": "application/json",
+            "resource": "{\"text\":\"for bob\",\"runId\":\"{runId}\"}"
+          }
+        }
+      }
+    },
+    {
+      "name": "theUnicastToBobIsRefusedOnceHeIsGone",
+      "type": "ws.wait",
+      "connection": "wsAlicePrimary",
+      "request": {
+        "outputs": {
+          "lateUnicastNackResource": "matchedMessage.data.payload.resource"
+        }
+      },
+      "expect": {
+        "connection": "wsAlicePrimary",
+        "withinMs": 15000,
+        "message": {
+          "route": {
+            "topicId": "al-control"
+          },
+          "targets": {
+            "mode": "unicast",
+            "toPeerId": "{aliceSessionId}"
+          },
+          "payload": {
+            "typeId": "al.control.nack.v5",
+            "resource": {
+              "msgId": "csss-unicast-late-{runId}",
+              "reason": "unauthorized"
+            }
+          }
+        },
+        "consume": true,
+        "decodeJsonPaths": [
+          "payload.resource"
+        ]
       }
     },
     {
@@ -788,7 +1041,7 @@
           "payload": {
             "typeId": "chat.message.v1",
             "contentType": "application/json",
-            "resource": "{\"text\":\"after a subscriber server stopped\",\"runId\":\"{runId}\"}"
+            "resource": "{\"text\":\"after a stopped server's subscriber left\",\"runId\":\"{runId}\"}"
           }
         }
       }

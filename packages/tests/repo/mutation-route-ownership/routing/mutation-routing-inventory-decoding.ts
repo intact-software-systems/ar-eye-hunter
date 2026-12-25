@@ -45,6 +45,7 @@ const PATHS = {
     presenceExpiry: 'packages/shared-server/rallar-system/group-state/presence/' +
         'reconcile-expired-group-presence.ts',
     rtcRttTopic: 'packages/shared-server/rallar-system/rtc-rtt/topic/install-rtc-rtt-system-topic.ts',
+    rtcDeadLinkTopic: 'packages/shared-server/rallar-system/topology/dead-link-report/install-rtc-dead-link-report-topic.ts',
     crdtTopics: 'packages/shared-server/rallar-system/crdt/realtime/install-rallar-crdt-ws-topics.ts',
     groupInbox: 'packages/shared-server/rallar-system/group-state/inbox/group-state-inbox-service.ts',
     systemInstallers: 'apps/api-v1/src/composition/create-api-v1-system-installers.ts'

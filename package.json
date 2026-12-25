@@ -134,6 +134,7 @@
     "check:adaptive-agent-evaluation": "node .agents/evaluations/adaptive-agent-execution/v1/validate-result.mjs",
     "check:repo-structure": "node scripts/repo-structure-check.mjs",
     "check:transaction-writes": "node scripts/transaction-write-check/check-transaction-writes.mjs",
+    "check:changed-format": "node scripts/check-changed-format.mjs",
     "check:direct-writes": "node scripts/direct-write-check/check-direct-writes.mjs",
     "test:transaction-writes": "vitest run packages/tests/repo/transaction-write-check.test.ts",
     "test:repo-structure": "vitest run packages/tests/repo/repo-structure-check",

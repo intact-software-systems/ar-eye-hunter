@@ -16,11 +16,15 @@ import { isCurrentArenaSpectator, keepsArenaPlayerSession } from '../arena-parti
 import type { ArenaPeerMessageAcceptance } from '../messages/use-arena-peer-message-acceptance.ts';
 import { resolveArenaActiveEvent } from '../state/resolve-arena-active-event.ts';
 import type { ArenaStateAcceptance } from '../state/use-arena-state-acceptance.ts';
-import { acceptArenaMatchInput } from './acceptance/accept-arena-match-input.ts';
+import {
+    acceptArenaMatchInput,
+    acceptArenaRelayedPose,
+    type ArenaMatchInputEnvelope,
+    type ArenaMatchInputOwner
+} from './acceptance/accept-arena-match-input.ts';
 import { acceptArenaMatchIntent } from './acceptance/accept-arena-match-intent.ts';
 import type { ArenaDirectorOfferAnswers } from './arena-director-offer-answers.ts';
 import type { ArenaDirectorStateRecovery } from './arena-director-state-recovery.ts';
-import type { ArenaAcceptedPose } from './to-arena-director-pose-frame.ts';
 
 export interface ArenaMatchRuntimeInput
     extends
@@ -49,13 +53,19 @@ export interface ArenaMatchRuntimeInput
     readonly setRemoteEvents: Dispatch<SetStateAction<readonly ArenaEvent[]>>;
 }
 
+export interface ArenaMatchRuntime {
+    readonly match: ArenaRallarGameMatchHandle;
+    /** Takes a position that reached this page through other players' links. */
+    readonly acceptRelayedPose: (envelope: ArenaMatchInputEnvelope) => Promise<void>;
+}
+
 export function createArenaMatchRuntime(
     input: ArenaMatchRuntimeInput,
     generation: number,
     roomId: string
-): ArenaRallarGameMatchHandle {
+): ArenaMatchRuntime {
     const isCurrent = () => input.isCurrentNetworkGeneration(generation);
-    const acceptedPoses = new Map<string, ArenaAcceptedPose>();
+    const poseOwner: ArenaMatchInputOwner = { input, generation, acceptedPoses: new Map() };
     const match = createArenaRallarGameMatch({
         rallar,
         nowEpochMs: input.nowMs,
@@ -67,7 +77,7 @@ export function createArenaMatchRuntime(
                 input.acceptMotionMessage(envelope.senderId, envelope.payload, isCurrent);
             }
         },
-        onInput: (envelope) => acceptArenaMatchInput({ input, generation, acceptedPoses }, envelope),
+        onInput: (envelope) => acceptArenaMatchInput(poseOwner, envelope),
         onIntent: (envelope) => acceptArenaMatchIntent(input, generation, envelope),
         onEvent: (envelope) => {
             if (isCurrent() && envelope.payload.kind === 'director-hand-over-offer') {
@@ -101,7 +111,7 @@ export function createArenaMatchRuntime(
         adoptSnapshot: (snapshot) => acceptArenaSnapshot(input, isCurrent, snapshot)
     });
     match.onStatus(() => input.stateRecovery.observe(match));
-    return match;
+    return { match, acceptRelayedPose: (envelope) => acceptArenaRelayedPose(poseOwner, envelope) };
 }
 
 /**

@@ -117,7 +117,38 @@ export interface ComputeRtcTopologyReshapeDueEntryInput {
     readonly traceId: string;
 }
 
-type RtcTopologyWork = RtcTopologyGroupRevisionWork | RtcTopologyRttRefreshWork | RtcTopologyReshapeDueWork;
+/**
+ * A dead-link report's start or end: the acceptance of the report queues one row for each, so the room is planned with
+ * the report and planned again without it although nothing else happens in it.
+ */
+export interface RtcTopologyDeadLinkReportWork {
+    readonly kind: 'dead-link-report';
+    readonly overlayId: string;
+    readonly groupRef: GroupRef;
+    /** When the report ends; null for its start, which is due at once. */
+    readonly notBeforeEpochMs: number | null;
+    readonly requestedAtEpochMs: number;
+    readonly requestOptions: CanonicalGroupTopologyConfigPatch;
+    readonly publish: boolean;
+}
+
+export interface ComputeRtcTopologyDeadLinkReportEntriesInput {
+    readonly groupRef: GroupRef;
+    readonly reporterSessionId: string;
+    /** The report's place among its user's; with the session and the time of the acceptance it names the report. */
+    readonly place: number;
+    readonly acceptedAtEpochMs: number;
+    readonly endsAtEpochMs: number;
+    /** How long past its due time each row lives. */
+    readonly finishedRetentionMs: number;
+    readonly traceId: string;
+}
+
+type RtcTopologyWork =
+    | RtcTopologyGroupRevisionWork
+    | RtcTopologyRttRefreshWork
+    | RtcTopologyReshapeDueWork
+    | RtcTopologyDeadLinkReportWork;
 
 interface RtcTopologyWorkEnvelope {
     readonly type: typeof AppOutboxType.RTC_TOPOLOGY_RECOMPUTE;
@@ -205,6 +236,35 @@ export function computeRtcTopologyReshapeDueEntry(input: ComputeRtcTopologyResha
         ordering: { epoch: 0, seq: 0 },
         notBeforeEpochMs: input.notBeforeEpochMs
     });
+}
+
+/** Insert-only: a report starts and ends once, and no two reports of a session take the same place at the same time. */
+export function computeRtcTopologyDeadLinkReportEntries(
+    input: ComputeRtcTopologyDeadLinkReportEntriesInput
+): readonly ResourceEntry[] {
+    const { groupRef, reporterSessionId, place, acceptedAtEpochMs, endsAtEpochMs } = input;
+    const overlayId = toScopedOverlayId(groupRef);
+    return ([['start', null], ['end', endsAtEpochMs]] as const).map(([moment, notBeforeEpochMs]) =>
+        toRtcTopologyWorkEntry({
+            groupRef,
+            resourceId: `${overlayId}:dead-link-report:${reporterSessionId}:${place}:${acceptedAtEpochMs}:${moment}`,
+            senderId: reporterSessionId,
+            data: {
+                kind: 'dead-link-report',
+                overlayId,
+                groupRef: toCanonicalGroupRef(groupRef),
+                notBeforeEpochMs,
+                requestedAtEpochMs: acceptedAtEpochMs,
+                requestOptions: toCanonicalGroupTopologyConfigPatch({}),
+                publish: true
+            },
+            createdAtEpochMs: acceptedAtEpochMs,
+            expireAtEpochMs: (notBeforeEpochMs ?? acceptedAtEpochMs) + input.finishedRetentionMs,
+            traceId: input.traceId,
+            ordering: { epoch: 0, seq: 0 },
+            notBeforeEpochMs
+        })
+    );
 }
 
 function toRtcTopologyWorkEntry(input: ToRtcTopologyWorkEntryInput): ResourceEntry {

@@ -145,6 +145,7 @@ function registerTopologyAppOutboxHandler(
     const topologyManagement = createGroupTopologyRuntimeOwners({
         findGroupSnapshotByRef: () => input.groupSnapshot,
         readCurrentGroupSnapshot: async (ref) => await groupStateRepository.readSnapshot(ref),
+        readDeadLinkReports: async () => [],
         readRttMeasurements: () => [],
         topologyService: new RallarRtcTopologyService({ rttReplanMinimumLayoutAgeMs: 15_000, now: () => input.atEpochMs })
     });
