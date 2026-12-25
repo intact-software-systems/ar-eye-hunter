@@ -824,14 +824,19 @@ describe('a short room lease', () => {
 
     it('ends the session on a 401 to a room renewal between two client renewals', async () => {
         const server = installServer();
-        const onAuthInvalid = vi.fn();
-        await initHeartbeat(client, { ...options, onAuthInvalid });
+        const authFailures: Error[] = [];
+        await initHeartbeat(client, {
+            ...options,
+            onAuthInvalid: (error) => {
+                authFailures.push(error);
+            }
+        });
         await vi.advanceTimersByTimeAsync(1_000);
         server.groups = [createJoinedRoomFixture('other-room')];
         server.otherRoomAnswer = { status: 401, code: 'unauthorized' };
         groupSnapshots.setGroupStateSnapshots(server.groups);
         await vi.advanceTimersByTimeAsync(5_000);
-        expect(onAuthInvalid).toHaveBeenCalledOnce();
+        expect(authFailures).toHaveLength(1);
         expect(server.clientHeartbeats).toHaveLength(1);
         expect(server.requests.filter((request) => request.path.includes('/groups/other-room/'))).toHaveLength(1);
     });
