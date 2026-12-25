@@ -7,7 +7,8 @@ each message, and several stated limits exist because that state goes stale when
 This is a design with a trial in front of it. The trial is built and its [pilot](#pilot-results) has run: the two ends
 did the job alone and the cache added little. The pass marks are set, and an unreceipted send to a small part of a mesh
 room now takes one path to each recipient, the one product change so far. The [counted runs](#counted-results) are done: the two ends
-lost no sent pair and met every mark but one, whose reading is open. The maintainer's go or stop is next.
+lost no sent pair, but by the wording of one correctness mark they fail. Follow-up runs against Rallar's default carrier come before the
+maintainer's go or stop.
 
 **Scope.** RTC room sends with a `receiver` receipt, `volatile` durability. It is a track after ALM
 1.0 and changes none of the exit criteria in [the readiness plan](alm-v1-production-readiness.md).
@@ -296,8 +297,9 @@ of 4,436 pairs and B 221 of 4,639, and nothing about the design can be read from
 rate of about one every 45 s, or a hosted run.
 
 It costs a spare. A resend takes the same path unless a page on the way knows of a closed link, so it can meet the same
-dead end. In a simulation of the routing alone, on random meshes with one closed link, 18 of 4,190 pairs were missed and
-9 of them again after one resend; with every way used, none. The [limits page](../../docs/rallar-alm-limits.md) states it.
+dead end, and a resend to one recipient always does. In a simulation of the routing alone, on the server's own layouts with one closed link, 7
+of 2,500 sends to one recipient were missed and all 7 again after a resend; with every way used, none. A confirmation to one
+sender is such a send, so its message would end `failed`. The [limits page](../../docs/rallar-alm-limits.md) states it.
 No browser run had a link that stayed closed. Slice 2 has to give a resend another way.
 
 **The shared engine can hold the ledger back.** A pass of `InboxOutboxEngine` ends only when every task has answered
@@ -439,8 +441,8 @@ rounds are void because the machine was busier than 90 % under A: one at 15 page
 - The void rounds do not favour B. With them B still lost none of 83,115 pairs, and A's sent and lost at 15 and 30 pages
   rise to 1,178 and 107, which is a full machine rather than a fault of the design.
 - **B's own weakness is the player who leaves.** A recipient takes the message, closes the tab before its confirmation
-  went out, and the sender reads `failed` 9 s later. In 120 of the 128 such messages, void rounds included, the recipient
-  left within 300 ms of receiving, which is the 250 ms that B waits to combine confirmations. The statement is that this
+  went out, and the sender reads `failed` 9 s later. In 127 of the 128 such messages, void rounds included, the recipient
+  left within the 250 ms that B waits to combine confirmations. The statement is that this
   recipient did not confirm, which is true, but the message was delivered. The narrower reading of the mark was written
   after the stopped rounds had shown this, so the maintainer should judge it, not this document. Slice 2 can shorten
   the wait or end a message by naming who left; neither was tried.
@@ -448,6 +450,23 @@ rounds are void because the machine was busier than 90 % under A: one at 15 page
   A's losses. Neither arm was measured with it.
 - One machine, no real network between the pages, and four counted rounds at 30 pages: the 30-page figures are the
   weakest.
+- **What the two readings mean.** By the table below, a failed correctness mark stops the plan or changes the design. As
+  the mark is worded that is the outcome. It passes only if the maintainer accepts that a recipient who left is
+  counted apart.
+- **A here is RTC alone, not Rallar's default.** An application that names no carrier gets the WebSocket as a fallback, and
+  #1267 missed no pair that way, at the price of repairs 8 to 9.6 s late. So these losses are not what most
+  senders see today. The follow-up runs below compare with the default.
+- **The trial compares two whole designs, not one change.** B also retries a refused message, sends a resend as a new
+  frame to the missing recipients only, combines confirmations, and sends them by D1370's one path. Most of what A lost at 7 pages (about 7 of 10 pairs)
+  was to a recipient that had just joined. A resend in a new frame inside today's path might repair much of that. It was not tried.
+- "Upload" and "CPU" are the busiest page's average over its stay. The burst a sender carries when a relay near it is
+  lost was not measured.
+- At 30 pages the repair time is mostly a full machine under A, not repair: few of B's late pairs waited for a resend.
+- **Larger groups are not shown.** At 30 pages the room had about 0.7 messages a second in all. ACK frames for each pair
+  grow more slowly under B, 1.2, 1.8 and 2.8 at 7, 15 and 30 pages against 2.2, 3.3 and 10.9, which is a direction and
+  no proof.
+- The sender hears later that all is well: at 7 pages the median is about 0.3 s under B and 0.1 s under A, because of the
+  250 ms wait. The ledger again ran late on the shared engine, by up to 2.1 s at 15 pages and 4.2 s at 30.
 
 #### Follow-up runs
 
@@ -476,18 +495,24 @@ ruled.
 
 ### 2. Contract and cutover design
 
-Only after a go. Settle, with the trial's figures:
+Only after a go. Settle, with the trial's figures and in this order, as the first can still end the plan:
 
-- The wire form: the stream, position and lowest open position on a frame, and the ACK with ranges.
-  This is a message-format change and follows the [upgrade rule](../../docs/rallar-alm-upgrade-rule.md).
-- How a relay passes an ACK upstream without a row. A gap NACK on an unreceipted send already travels
-  that way.
-- How a resend takes another way than the copy it replaces, in a mesh.
-- Whether resends and ACKs are exempt from the own-send limit, as retransmissions and control
-  hand-offs are today.
-- With the cache: its bounds, the wait before a request, and the sender's timeout beside it.
-- One owner for positions, so that an edge-ordered channel does not carry two numberings.
-- The questions below.
+1. **What cannot move.** Whether stored sends, `group-leader`, hop order and the `hop` and `subtree` receipts leave the relay's
+   receipt code (questions 1 to 3 below). If they keep it, the plan does not delete what it set out to delete.
+2. **What a player who leaves does to a message:** a shorter wait before confirming, or an end that names who left.
+3. **The WebSocket fallback**, for the missing recipients only, with
+   [per-recipient fallback](alm-per-recipient-fallback.md).
+4. **Another way for a resend and for a confirmation** than the copy it replaces, in a mesh. Proved by a run in which a
+   link stays closed.
+5. **An engine that starts due in-memory work on time** while another task's answer is outstanding. Proved by the longest ledger
+   delay at 30 pages.
+6. How a relay passes an ACK upstream without a row. A gap NACK on an unreceipted send already travels that way.
+7. Whether resends and ACKs are exempt from the own-send limit, as retransmissions and control hand-offs are today.
+8. The ledger's bound in bytes, which rule 7 asks for and the trial does not have.
+9. With the cache: its bounds, the wait before a request, and the sender's timeout beside it.
+10. One owner for positions, so that an edge-ordered channel does not carry two numberings.
+11. The wire form last, as it is the dearest to change: the stream, position and lowest open position on a frame, and the
+    ACK with ranges. It follows the [upgrade rule](../../docs/rallar-alm-upgrade-rule.md).
 
 Done when each question is ruled and the change that replaces the relay's receipt state is planned as
 its own slices.
@@ -513,7 +538,8 @@ Each when its slice has the evidence:
    of one? Does hop order over RTC keep its own gap repair?
 3. **`hop` and `subtree` receipts over RTC.** They are preview capabilities that report on hops. Are
    they removed with the relay rows?
-4. **Go, go with the cache, or stop**, after slice 1's counted runs.
+4. **Go, go with the cache, or stop**, after slice 1's follow-up runs, together with question 1 and the reading of the
+   truthful-report mark.
 
 ## Validation
 
