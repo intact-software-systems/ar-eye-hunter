@@ -13567,6 +13567,19 @@ Card G, a dead tab's message, asked on its own after the six:
     but then 0.8 to 4.7 % of the rooms of 16 stay cut off.
 - What the calculation shows is on the [limits page](../../rallar-alm-limits.md). Two of the eight criteria written
   before it failed: the needless layouts above, and a layout when the reports ended, in 4 of 18,000 rooms.
+- Run with real pages in a room of 16, the players chosen so that their loss cuts one healthy player off, three runs a
+  build, criteria written before; seconds until that player's last missed update:
+
+  | Vanished at once | Before              | With the repair  |
+  | ---------------- | ------------------- | ---------------- |
+  | 3                | 115.0, 115.5, 121.0 | 18.0, 17.5, 15.0 |
+  | 4                | 73.9, 111.4, 106.9  | 15.9, 30.4, 12.4 |
+
+  Three players whose loss cut nobody off, a silent connection and a lying page, three runs each, caused no repair. In the
+  runs with the repair one of the four vanished was not needed for the cut; before it, all four were.
+- After a repair more layouts came from delay measurements: 10 in six runs, 3 in six before it, 2 in three runs that
+  needed no repair. The first came 18 to 60 s after the repair, and in three of five runs before any measurement of the
+  new connection. None cost an update, so D1230 is not touched. The cause of their number is not proven.
 - A lying player can now move a mesh, which it could not before. Calculated for 16 players: one liar forces at most
   three layouts in 150 s and makes no way longer; two together force at most five. Nobody is cut off by them.
 - Found by review: the stored digest of a plan's inputs did not hold whether a reported player had answered, so the
