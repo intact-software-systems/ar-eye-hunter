@@ -438,18 +438,20 @@ describe('an arena tab the platform disconnected', () => {
         });
     });
 
-    async function leaveWhileNoServerAnswers(): Promise<void> {
-        await renderInArena();
+    /** Answers the arenas that the page enters after the leave. */
+    async function leaveWhileNoServerAnswers(): Promise<() => readonly string[]> {
+        const entered = await renderInArena();
         const connects = mockRallar.start.getMockImplementation();
         mockRallar.start.mockRejectedValue(new Error('Server unreachable'));
         await emitSocketLifecycle(SUSPENDED);
         await act(async () => arena.current?.leaveRoom());
-        mockRallar.rooms.join.mockClear();
+        const enteredBefore = entered.length;
         mockRallar.start.mockImplementation(connects!);
+        return () => entered.slice(enteredBefore);
     }
 
     it('tells the server again when it was too busy for such a leave, and stays out of the arena', async () => {
-        await leaveWhileNoServerAnswers();
+        const enteredSince = await leaveWhileNoServerAnswers();
         answerLeaves(async () => {
             throw new ApiHttpError('PUT', '/members/hunter', 503, 'Unavailable');
         });
@@ -459,7 +461,7 @@ describe('an arena tab the platform disconnected', () => {
         await waitForState(() => arena.current?.connectionState === 'connected');
 
         expect(arena.current?.error).toBeUndefined();
-        expect(mockRallar.rooms.join).not.toHaveBeenCalled();
+        expect(enteredSince()).toEqual([]);
     });
 
     it('lets its player leave while the page is entering the arena again', async () => {
@@ -495,7 +497,7 @@ describe('an arena tab the platform disconnected', () => {
     it('stays out when the connection is lost again before the server took such a leave', async () => {
         observeRooms();
         arenaRoomEntry.stop();
-        await leaveWhileNoServerAnswers();
+        const enteredSince = await leaveWhileNoServerAnswers();
         const connects = mockRallar.start.getMockImplementation()!;
         const rooms = mockRallar.rooms.state();
         mockRallar.start.mockImplementation(async (...options) => {
@@ -512,7 +514,7 @@ describe('an arena tab the platform disconnected', () => {
         await waitForState(() => arena.current?.connectionState === 'connected');
 
         expect(leaves).toEqual(['arena-1', 'arena-1']);
-        expect(mockRallar.rooms.join).not.toHaveBeenCalled();
+        expect(enteredSince()).toEqual([]);
         expect(arena.current?.roomId).toBeUndefined();
     });
 

@@ -9088,9 +9088,10 @@ Record, the question as it was put and the answer, word for word:
   connects again without the room and tells the server of the leave before it enters anything. A server that gives no
   answer, or cannot serve the request just now, is told again with the next attempt. Only a refusal, as for the last owner
   or a tournament match, shows the room again, with the reason. A leave that was running when the connection was lost is
-  kept in the same way as soon as its request fails; before this entry it was dropped.
-- A leave that was not told yet is forgotten when another tab takes the connection. That tab shows the room, and its player
-  can leave it there.
+  kept in the same way as soon as its request fails; before this entry it was dropped. So is one that no server answered
+  while the socket still counted as open. It also stands when the connection is lost again before the server was told.
+- A leave that was not told yet is forgotten when another tab takes the connection, since that tab shows the room and its
+  player can leave it there, when the player chooses the same room again, and at a sign-out.
 - Limits of leaving: a page closed or loaded again before the server was told forgets the leave. The presence then ends by
   the server's own time, and a page loaded again within it can show the room. A running leave whose request neither fails
   nor is answered holds the page: AR Eye Hunter waits for it up to 20 s, and Relic Hunters can come back before it ends
@@ -9110,7 +9111,7 @@ Record, the question as it was put and the answer, word for word:
 - Code and tests: `packages/shared-web/browser/connection/server-clock/rejoin-after-suspension.ts`,
   `packages/tests/shared-web/connection/rejoin-after-suspension.test.ts`. Leaving:
   `apps/ar-eye-hunter-v1/src/game/arena-runtime/arena-room-entry.ts` with `arena-disconnection.test.ts`, and
-  `apps/relic-hunters-v1/src/game/runtime/relic-tab-return.ts` with `relic-tab-return.test.ts`.
+  `apps/relic-hunters-v1/src/game/runtime/relic-departure.ts` with `relic-tab-return.test.ts`.
 
 ### D1231
 
