@@ -14315,7 +14315,10 @@ Card G, a dead tab's message, asked on its own after the six:
 - Unchanged: the return after 1.65 s, a rematch, and an arena that another page takes over from a snapshot, each with a
   test. A page that was reloaded numbers its poses from 1, so the director refuses them while it still holds the player,
   as before; the player still returns. The server-run tournament steps its own arena and was never affected.
-- Known limit: a director's page of the old version behaves as before until it is reloaded.
+- Known limits: a director's page of the old version behaves as before until it is reloaded. A page that misses both the
+  elimination and the return goes on sending the lower count; the director's page then keeps the player at the spawn
+  point until the next snapshot reaches that page. A snapshot from before the elimination that reaches the player's page
+  after the news of it can still take the elimination back, as before; this was shown in a test only, not between pages.
 - Measured with two Chromium pages: before, late poses took back 113 of 113 eliminations of a guest, within 138 ms, with
   enemy damage raised and 0, 40 or 100 ms added to each message. In a 7-minute duel at normal enemy damage with 40 ms
   added, one run each, the director's page counted 42 eliminations of a guest who was out 27 times; with the change it

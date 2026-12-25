@@ -96,6 +96,27 @@ describe('an eliminated player', () => {
         });
     });
 
+    it('is taken in again from the next snapshot when their page missed the elimination and the return', () => {
+        const { host, guest } = createRoom(undefined);
+        playFrames([host, guest], 20, 50);
+        guest.losesSnapshots = true;
+        host.publish(toArenaSnapshot(eliminate(hydrateArenaSnapshot(host.arena), GUEST), 'arena', clock.nowEpochMs));
+        while (clock.nowEpochMs < RESPAWN_AT_EPOCH_MS + 500) {
+            playFrames([host, guest], 1, 50);
+        }
+        expect(hostHeld(host, GUEST)).toMatchObject({ position: spawnPointOf(GUEST), vitals: { deaths: 1 } });
+        guest.losesSnapshots = false;
+        host.publish(host.arena);
+        playFrames([host, guest], 20, 50);
+        guest.runtime.input.moveZ = 1;
+        playFrames([host, guest], 30, 50);
+        guest.runtime.input.moveZ = 0;
+        playFrames([host, guest], 60, 50);
+        expect(distance(guest.runtime.localPlayer.position, spawnPointOf(GUEST))).toBeGreaterThan(0.5);
+        expect(distance(hostHeld(host, GUEST)!.position, guest.runtime.localPlayer.position)).toBeLessThan(0.1);
+        expect(hostHeld(host, GUEST)?.vitals).toMatchObject({ health: 100, deaths: 1 });
+    });
+
     it('is seen by the other pages at the spawn point at once, not on the way there', () => {
         const { host, guest } = createRoom(GUEST);
         const seenAt: number[] = [];
@@ -261,6 +282,7 @@ class ArenaPage {
     peer: ArenaPage | undefined;
     arena: ArenaSnapshot;
     acceptedHits: readonly PlayerHitAccepted[] = [];
+    losesSnapshots = false;
     /** Units a second, as this page tells the others its player moves. */
     readonly sentSpeeds: number[] = [];
     private readonly peerPoses = new Map<string, RemotePlayer>();
@@ -315,7 +337,7 @@ class ArenaPage {
         while (this.inbox.length > 0 && this.inbox[0].sentAtEpochMs + delayMs <= clock.nowEpochMs) {
             const message = this.inbox.shift()!;
             if ('snapshot' in message) {
-                this.arena = message.snapshot;
+                this.arena = this.losesSnapshots ? this.arena : message.snapshot;
             }
             else {
                 this.peerPoses.set(message.pose.sessionId, { pose: message.pose, lastSeenMonotonicMs: clock.nowEpochMs });
