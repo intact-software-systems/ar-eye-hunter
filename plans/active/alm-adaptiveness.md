@@ -148,7 +148,7 @@ Asked on 2026-12-24 by the plan's orchestrator, as slice 2 started. Recorded as 
 
 Asked on 2026-12-24 by the plan's orchestrator, as the severe-environment profile was designed. The questions
 are quoted as the slice's session wrote them; the orchestrator put the options in this order in condensed wording and relayed the answer word for word.
-Recorded as D1331, D1328, D1332, D1330. Later rulings of the maintainer are D1333, D1334, D1335, D1337 and D1338.
+Recorded as D1341, D1328, D1342, D1330. Later rulings of the maintainer are D1343, D1344, D1345, D1347 and D1348.
 
 8. **When the bad network begins.** "Adaptive ALM slice 2: when should the severe-environment
    profile's bad network begin: before the players connect, or after? It matters because a browser
@@ -566,7 +566,7 @@ twice, delivered age, time to recover after the impairment ends.
   | Mobile-like, bad for 150 s    | 40 to 150 ms                           | 0.5 to 2 s, about every 30 s | 2%               | chosen, in #1268; the 150 s by the orchestrator and the session, so that a run holds about five stalls                                               |
   | Poor                          | 100 to 400 ms                          | 1 to 5 s, about every 15 s   | 5%               | chosen, in #1268                                                                                                                                     |
   | Narrow                        | 50 ms, 240 kbit/s                      | none                         | none             | 50 ms published (RFC 8868, read in a search extract); 240 kbit/s from a third-party copy of Apple's EDGE preset; the load, slightly above it, chosen |
-  | Past the limit, bad for 150 s | half of 1.5 times the connection limit | none                         | none             | computed from the build; the 1.5 chosen, the 150 s ruled (D1335)                                                                                     |
+  | Past the limit, bad for 150 s | half of 1.5 times the connection limit | none                         | none             | computed from the build; the 1.5 chosen, the 150 s ruled (D1345)                                                                                     |
 
   The profile refuses to run a condition meant to be under the connection limit that is not. Loss is an
   `rtc` figure. A stall delays bytes on `ws` and drops packets on `rtc`. Nothing was measured on real
@@ -583,15 +583,15 @@ twice, delivered age, time to recover after the impairment ends.
   there are none, the result is "not recovered". The settled 95th percentile is no reference: over `ws` a
   healthy network has a long tail, which hid 100 ms more on each message. The 50 ms hide a lasting delay
   under about that. Twelve registered
-  runs on PostgreSQL say where the figure may judge a mechanism (D1334): over `rtc` and
+  runs on PostgreSQL say where the figure may judge a mechanism (D1344): over `rtc` and
   `rtc-with-ws-fallback`. Over `ws`, whose healthy tail is long, it is reported only. Past the
   limit, whether and when a page gave up is recorded first, and the return after a triggered reconnect
   separately.
-- **The noise of the baseline.** The baseline runs each seed once (D1337), and "mobile-like" twice over
-  all three carriers (D1338), which gives the run-to-run spread of each measure for that condition. The
+- **The noise of the baseline.** The baseline runs each seed once (D1347), and "mobile-like" twice over
+  all three carriers (D1348), which gives the run-to-run spread of each measure for that condition. The
   two identical runs also test the method of section 7: where they differ clearly on any measure, that
   is reported before any comparison is run.
-- **PostgreSQL in its own process, for all three carriers** (D1333, ruled by the maintainer on 2026-12-25). The in-memory API runs its database in the one thread that also passes
+- **PostgreSQL in its own process, for all three carriers** (D1343, ruled by the maintainer on 2026-12-25). The in-memory API runs its database in the one thread that also passes
   messages on. On a healthy network that blocks the thread for 50 to 53 ms at the worst of a median
   second, against 2 ms with PostgreSQL 16, and the settled 95th percentile of `live` over `ws` is 72 to
   107 ms against 42 to 61 (two runs each, alternating). Over `rtc` both read 16 to 20 ms. Each run gets a
@@ -664,7 +664,7 @@ three do not exercise the dead-link repair (slice 2).
   - **A try is charged only for a copy that left the page** (four runs). A `command` to a recipient whose
     channel is full ends after 8 to 10 s of its 30 s; 11, 7, 11 and 13 of 236 copies never arrived. This is the
     hold per recipient that the [limits page](../../docs/rallar-alm-limits.md) names, and the maintainer
-    kept the limit for 1.0 (D1336).
+    kept the limit for 1.0 (D1346).
 - **Deadline-aware carrier choice.** A hand-over happens while the other carrier can still meet
   the deadline, and a send that cannot arrive in time ends at the sender. It follows the fallback
   continuity design (#1006).
@@ -684,11 +684,11 @@ three do not exercise the dead-link repair (slice 2).
   mechanism that fails the gate is not merged as a default, and the finding is recorded.
   - A difference counts as an improvement or a regression only when it is larger than the
     run-to-run spread for that measure, judged as the next point says.
-  - **One run for each seed, a second only where it is close** (D1337). Set before any comparison:
+  - **One run for each seed, a second only where it is close** (D1347). Set before any comparison:
     - Before its runs the mechanism names one measure, the conditions and carriers it is for, and the
       smallest gain worth having. It also names either one deciding place, or none: without one, the
       gain counts as shown only when it is clear in every named place. The other measures are watched
-      for a regression. Recovery over `ws` is neither (D1334).
+      for a regression. Recovery over `ws` is neither (D1344).
     - Each condition and carrier is judged alone. The two builds are compared seed by seed, which gives
       five differences. Their mean is clear when it is further from zero than 2.78 times their
       standard deviation divided by the square root of 5, the 95% interval of five pairs. Otherwise it

@@ -35,6 +35,9 @@ import {
     type ArenaDirectoryActionsInput
 } from './use-arena-directory-actions.ts';
 
+const PREVIOUS_ARENA_KEPT =
+    'You are in the arena, but leaving the previous arena failed. Your membership there may remain.';
+
 interface ArenaSessionActionsInput extends ArenaDirectoryActionsInput {
     readonly attemptDirectorAppointment: (source: DirectorAttemptSource) => Promise<void>;
     readonly clearRoomScopedArenaState: () => void;
@@ -211,6 +214,7 @@ async function quickJoinArena(
     const isCurrent = () =>
         input.sessionRef.current?.sessionId === session.sessionId &&
         input.sessionRef.current?.clientId === session.clientId;
+    input.setError(undefined);
     let result: QuickJoinGroupResult;
     try {
         result = await rallar.rooms.quickJoin({ kind: 'room', q: OPEN_ARENA_DIRECTORY_QUERY });
@@ -220,17 +224,11 @@ async function quickJoinArena(
             return undefined;
         }
         const joinedRoom = error instanceof Error ? toJoinedRoomSnapshot(error, 'quick-join') : undefined;
-        if (joinedRoom) {
-            adoptArenaRoom(input, joinedRoom.group.groupId);
-            try {
-                await refreshRooms();
-            }
-            finally {
-                // The room is already current; retain the cleanup failure for the user even if refresh fails too.
-                throw error;
-            }
+        if (!joinedRoom) {
+            throw error;
         }
-        throw error;
+        result = { status: 'joined', snapshot: joinedRoom };
+        input.setError(PREVIOUS_ARENA_KEPT);
     }
     if (!isCurrent()) {
         return undefined;
@@ -324,11 +322,24 @@ async function enterArenaRoom(
         return;
     }
     arenaRoomEntry.cancel();
-    const room = await rallar.rooms.enter(nextRoomId);
+    let roomId: string;
+    let notice: string | undefined;
+    try {
+        roomId = (await rallar.rooms.enter(nextRoomId)).roomId;
+    }
+    catch (error) {
+        const joinedRoom = error instanceof Error ? toJoinedRoomSnapshot(error, 'join') : undefined;
+        if (!joinedRoom) {
+            throw error;
+        }
+        roomId = joinedRoom.group.groupId;
+        notice = PREVIOUS_ARENA_KEPT;
+    }
     if (sessionRef.current?.sessionId !== session.sessionId || sessionRef.current?.clientId !== session.clientId) {
         return;
     }
-    adoptArenaRoom(input, room.roomId);
+    input.setError(notice);
+    adoptArenaRoom(input, roomId);
     await refreshRooms();
 }
 
@@ -366,11 +377,16 @@ async function leaveArenaRoom(
     input.setLeaving(true);
     try {
         await leaveArena(roomId).finally(() => input.setLeaving(false));
-        await refreshRooms();
     }
     catch (error) {
-        if (input.roomIdRef.current === roomId && input.sessionRef.current === session) {
+        if (input.sessionRef.current !== session) {
+            return;
+        }
+        // A refused last owner is out of the arena, though still its member; after any other failure the page stays in.
+        if (input.roomIdRef.current === roomId) {
             input.setError(error instanceof Error ? error.message : String(error));
+            return;
         }
     }
+    await refreshRooms();
 }

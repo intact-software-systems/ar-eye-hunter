@@ -560,7 +560,7 @@ What the figures say:
   percentile is no reference: over `ws` a healthy network has a tail, which on the in-memory API hid 100 ms more
   on each message. The 50 ms hide a lasting delay smaller than about that. Over `rtc` and
   `rtc-with-ws-fallback` the figure may judge a mechanism. Over `ws` it is reported only, for both kinds, since
-  its rule failed too often there on a healthy network (D1334); the summary marks it so.
+  its rule failed too often there on a healthy network (D1344); the summary marks it so.
 - **The way back.** The player presses reconnect on a page that has given up when the network returns, and
   on one that gives up during the recovery phase as soon as it does. `triggeredReturns` says what brought
   the page back: only `trigger` credits the press, and `send` is a send that connected first. `beforeNetworkReturnedMs` says
@@ -703,7 +703,7 @@ GitHub starts it only once its file is on `main`; `--ref` then runs a branch's o
   `alm-severe-diagnostics-<job>-<commit>` with every run's log, and the journals of the runs that failed, for 7.
 
 **The baseline** is two starts on one commit: one with the default inputs, and one with
-`-f conditions=mobile-like` for that condition's second run of each seed (D1338). Each start summarizes its own
+`-f conditions=mobile-like` for that condition's second run of each seed (D1348). Each start summarizes its own
 runs. To join them, download the `alm-severe-runs-*` artifacts of both and run the summary command above over all
 the files, with `--asked mobile-like/<carrier>=10` and `=5` for every other cell.
 
@@ -758,7 +758,7 @@ the sizes the games' own builders give ("The games' frame sizes" below): `one-ro
 AR Eye pose event as its director sent it until #1078, 1,867 bytes, with the game's 20 Hz as the cadence,
 50 ms, offered 40 ms apart; `one-room-motion-frames`, a Relic motion frame, 464 bytes, with the
 game's 33 ms as the cadence, offered 25 ms apart, on `rtc-with-ws-fallback`; and
-`one-room-snapshot-frames`, the AR Eye arena snapshot of eight players, 21,084 bytes, once a second
+`one-room-snapshot-frames`, the AR Eye arena snapshot of eight players, 21,110 bytes, once a second
 at the 100 ms cadence. The pose and the motion point offer above their cadence so that a boundary
 paces every frame. The sizes are the games'; the carriage is the family's live publication, which
 is not how a game sends a pose or a motion frame.
@@ -779,7 +779,7 @@ is not how a game sends a pose or a motion frame.
 | `one-room-above-cadence`        | `rtc`                  | none             | 1     | 3, lateness measured, 50 ms apart                                                              | 1                 | 30 s   | 600                | 0.95                  | 0.95              |
 | `one-room-pose-frames`          | `rtc`                  | none             | 1     | 3, lateness measured, 1,867-byte payloads 40 ms apart at a 50 ms cadence                       | 1                 | 30 s   | 750                | 0.95                  | 0.95              |
 | `one-room-motion-frames`        | `rtc-with-ws-fallback` | none             | 1     | 3, lateness measured, 464-byte payloads 25 ms apart at a 33 ms cadence                         | 1                 | 30 s   | 1,200              | 0.95                  | 0.95              |
-| `one-room-snapshot-frames`      | `rtc`                  | none             | 1     | 3, lateness measured, 21,084-byte payloads 1 s apart                                           | 1                 | 30 s   | 30                 | 0.95                  | 0.95              |
+| `one-room-snapshot-frames`      | `rtc`                  | none             | 1     | 3, lateness measured, 21,110-byte payloads 1 s apart                                           | 1                 | 30 s   | 30                 | 0.95                  | 0.95              |
 
 Over `ws` the seed decides which frames are lost, so `one-room-ws-loss` asks for exactly what it
 expects: the stage hands on all 60 frames, and each subscriber counts exactly the 42 the loss lets
@@ -942,8 +942,8 @@ What the figures show about the drift:
   had its median age at 3 to 5 ms and its largest at 12 to 13 ms; one earlier run of `one-room`
   on the same branch had 3 to 5 ms and 14 ms.
 - **The stage charged a payload and about 1,005 bytes**: 1,260 to 1,262 bytes for 256, 1,466 to
-  1,470 for 464, 2,870 to 2,873 for 1,867 and 22,088 to 22,090 for 21,084 (`envelopeBytes`). A game's
-  own envelope for the same payload is larger, 3,058 and 24,466 bytes for the pose event of #1078's time and the
+  1,470 for 464, 2,870 to 2,873 for 1,867 and 22,088 to 22,090 for 21,110 (`envelopeBytes`). A game's
+  own envelope for the same payload is larger, 3,058 and 24,492 bytes for the pose event of #1078's time and the
   snapshot: its payload is JSON inside a JSON string, so each quote is escaped, and the family's
   filler holds none.
 
@@ -1723,14 +1723,14 @@ carriers that record what they are handed.
 | AR Eye | `director-pose-frame`                | `room.ar-eye-hunter.director.live.v1`      | ALM over `rtc`, `ws` fallback, live channel | one per 100 ms: each player's newest pose accepted in the last second, six players here | 7,137 (six players)                                                                  | 9,005 (six players)            |
 | AR Eye | shot intent                          | `room.ar-eye-hunter.director.intent.v1`    | ALM over `rtc`, `ws` fallback               | per shot                                                                                | 1,103                                                                                | 2,211                          |
 | AR Eye | `player-hit-intent`                  | `...director.intent.v1`                    | ALM over `rtc`, `ws` fallback               | per predicted hit                                                                       | 1,025                                                                                | 2,127                          |
-| AR Eye | `pickup-intent`                      | `...director.intent.v1`                    | ALM over `ws`                               | per pickup                                                                              | 776                                                                                  | 1,742                          |
+| AR Eye | `pickup-intent`                      | `...director.intent.v1`                    | ALM over `ws`                               | per pickup                                                                              | 778                                                                                  | 1,744                          |
 | AR Eye | accepted shot event                  | `...director.event.v1`                     | ALM over `rtc`, `ws` fallback               | per shot                                                                                | 1,211                                                                                | 2,320                          |
 | AR Eye | `director-player-hit-accepted`       | `...director.event.v1`                     | ALM over `rtc`, `ws` fallback               | per accepted hit                                                                        | 2,112                                                                                | 3,327                          |
-| AR Eye | `director-pickup-accepted`           | `...director.event.v1`                     | ALM over `rtc`, `ws` fallback               | per accepted pickup                                                                     | 1,673                                                                                | 2,836                          |
+| AR Eye | `director-pickup-accepted`           | `...director.event.v1`                     | ALM over `rtc`, `ws` fallback               | per accepted pickup                                                                     | 1,685                                                                                | 2,848                          |
 | AR Eye | peer shot, no fresh director         | lane `combat`                              | lane                                        | per shot                                                                                | 648                                                                                  |                                |
 | AR Eye | heartbeat                            | `room.ar-eye-hunter.director.heartbeat.v1` | ALM over `ws`                               | every 5 s                                                                               | 292                                                                                  | 1,177                          |
-| AR Eye | snapshot                             | lane `arena-snapshot`                      | lane                                        | after each accepted hit or pickup                                                       | 6,710 (2 players, empty), 20,855 (8 players, 3 minutes in), 25,553 (16 players)      |                                |
-| AR Eye | snapshot                             | `room.ar-eye-hunter.director.snapshot.v1`  | ALM over `rtc`, `ws` fallback               | at most once a second                                                                   | 6,939, 21,084, 25,782                                                                | 8,793, 24,466, 29,676          |
+| AR Eye | snapshot                             | lane `arena-snapshot`                      | lane                                        | after each accepted hit or pickup                                                       | 6,710 (2 players, empty), 20,881 (8 players, 3 minutes in), 25,579 (16 players)      |                                |
+| AR Eye | snapshot                             | `room.ar-eye-hunter.director.snapshot.v1`  | ALM over `rtc`, `ws` fallback               | at most once a second                                                                   | 6,939, 21,110, 25,808                                                                | 8,793, 24,492, 29,702          |
 | Relic  | `relic-motion`                       | lane `realtime`                            | lane                                        | every 33 ms moving, 150 ms idle                                                         | 328, 464, about 490                                                                  |                                |
 | Relic  | snapshot repair                      | `relic-hunters.authority.snapshot.v1`      | ALM over `rtc`                              | every 2 s a player                                                                      | 3,892 (1 hunter, round 1), 14,819 (4 hunters, round 4), 19,780 (4 hunters, finished) | 5,490, 17,727, 23,238          |
 | Relic  | command to the server                | `relic.command.v1`                         | ALM over `ws`, unicast                      | per command                                                                             | 117, 249                                                                             | 999, 1,147                     |
@@ -1740,14 +1740,14 @@ carriers that record what they are handed.
 
 The realistic figure of each kind is the constant the module exports. The tests pin the ladders
 too: the arena snapshot at 2, 4, 8 and 16 players, empty and three minutes into a match with 24
-events and 8 pickups (lane 6,710 to 12,627 and 17,321 to 25,553 bytes), and the Relic snapshot at
+events and 8 pickups (lane 6,710 to 12,627 and 17,347 to 25,579 bytes), and the Relic snapshot at
 1, 2 and 4 hunters after 0, 3 and 10 planning rounds (repair envelope 5,490 to 23,238 bytes).
 Relic admits four hunters at most.
 
 Read from them:
 
 - **The largest live frame of either game is under a quarter of the envelope limit.** The AR Eye
-  snapshot of 16 players is 25,782 bytes of payload, 39 % of 64 KiB, in an envelope of 29,635 bytes,
+  snapshot of 16 players is 25,808 bytes of payload, 39 % of 64 KiB, in an envelope of 29,702 bytes,
   23 % of 128 KiB; the Relic snapshot repair at the end of a four-hunter expedition is 19,780 and
   23,238 bytes, 30 % and 18 %. The one topic cap either game meets is the server's 16 KiB on
   `relic.command.v1`, of which a command uses about 1 %.

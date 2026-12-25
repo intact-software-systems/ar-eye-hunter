@@ -4313,7 +4313,8 @@ The question and its options, word for word as put to the maintainer on 2026-12-
   stays named.
 - A leave that fails can still have ended the page's presence: the server keeps its last owner a member, or the answer was
   lost. No return is assumed then, as before this change: the page names the room only until a snapshot shows the presence
-  gone, whatever ended it, and names it again if its next socket or its presence policy brings it back. Without this rule
+  gone, whatever ended it, and names it again if its next socket or its presence policy brings it back. Exception: once
+  the server has ended the presence and refused to end the membership, the page forgets the room (D1327). Without this rule
   Relic Hunters entered the room again from its link in 0 of 3 runs of `full-stack-continuity.spec.ts`; with it 3 of 3, as
   on `main`.
 - Limit: a page that hears nothing of the room for 60 s drops its snapshot, and then names no room
@@ -4342,6 +4343,72 @@ The question and its options, word for word as put to the maintainer on 2026-12-
   `ar-eye-hunter-v1/arena-tournament-client.test.ts`.
 - Source: the coordinating session's message of 2026-12-23 04:04 UTC. The browser figures are in the
   pull request.
+
+### D1327
+
+- Date: 2026-12-25
+- Status: In force. Not the maintainer's own answers: decided by the orchestrating session under delegation, and open to
+  being overturned by the maintainer.
+- Other entries: D1200 (what a page names after a failed leave; this entry adds the exception for a refused one), D1318
+  (named this fault as a limit)
+- Fault: a leave is two requests. The first ends the player's presence, the second their membership. The server refuses
+  the second to a room's last owner. The page then dropped the answer to the first, and the server tells a session that
+  left nothing more. The page showed the room, with the raw text of the refusal, until its next regular check-in with
+  the server: 44.0 to 44.7 s in a new arena (5 runs) and about 21 to 24 s in a running match (9 runs), where the
+  creator played on alone. A reload about 8 s after the press entered the arena again. Relic Hunters had it too.
+- Since when: at least since 31 October 2026, the oldest version run (#747). From 3 November (#774) until 23 November
+  (#889) another regular read of the room hid most of the wait.
+- Question 1: when is that player's page out of the room?
+- Options:
+  - The page uses the server's answer to its disconnect, once that no longer lists the page's session. No extra request.
+    Chosen.
+  - The page reads the room once after the refusal. It worked 8 of 8 times in the browser, but costs a request, and that
+    read can also fail.
+  - The server also tells the session that left. It changes the audience of every such change; not tried.
+  - Storing the answer in the page's room cache. It does not work (0 of 3): it has the same revision as the snapshot the
+    page holds, so it counts as a duplicate.
+- Question 2: with question 1 answered, the room still stayed selected and entered (D1200). After a dropped connection the
+  page put the creator back into the room they had left, 6 of 6 times, as on `main`. When they entered another room the
+  page left the old one again and was refused again, 18 of 18 times. What does the page do with the room?
+- Options, as put to the orchestrating session:
+  - A. "Once the server has confirmed that the presence ended and has refused the membership leave (the last owner's
+    403), the page forgets the room as after a leave that succeeds." Price: this exception to D1200; a leave that names
+    no room can no longer end the membership later, one that names the room can. Trial: 6 of 6 stayed out, 18 of 18
+    entered the next room without a second leave. Chosen.
+  - B. "Only "entered" is dropped, the room stays selected." Price: `rooms.selected()` can name a room the player left,
+    and one update names the new room as current while `selected()` is still the old one (6 of 6).
+  - C. "Keep D1200 as it is, state the return as a limit, and repair only the texts and the unhandled error in AR Eye."
+    Price: the player is still put back after a drop.
+- Decision: A. Only the server's refusal (403) counts. After any other failure, such as a 503, a 429 or a timeout, the
+  room stays and the player can press Leave again.
+- Reason: the player asked to leave and the server ended their presence. Nothing is lost: they stay a member and owner,
+  and come back by link, row or list.
+- The answer counts only for the presence it answers. Another tab of the same player that has its own session stays in the
+  room, and a page that entered the room again before the refusal arrived stays in it.
+- Unchanged: `rooms.leave` still rejects with the refusal, and a leave that succeeds tells the app the same as before.
+- A page hidden while the leave runs does not enter the arena again when it is shown, also when the server then refuses.
+- AR Eye Hunter and Relic Hunters show no message when the page is out. If the leave itself fails otherwise, they say "The
+  server did not confirm that you left the arena. Try again." ("the room" in Relic Hunters), not the text of the API.
+- An owner who enters another arena without pressing Leave first is told that leaving the previous arena failed, because
+  they remain its owner. In AR Eye Hunter Quick Join showed the raw text of the API there, and a room row showed nothing
+  and threw an unhandled error; both now show a sentence.
+- Result, from the press until the app hears of no room, 3 runs each, in-memory server, no graphics card: AR Eye Hunter
+  0.53 to 0.58 s, in a running match 1.5 to 1.7 s; Relic Hunters 3.7 to 3.9 s against 44.3 to 44.7 s. With drawing stopped
+  0.19 to 0.23 s and 0.23 to 0.25 s: drawing without a graphics card keeps the page from sending and hearing. There is no
+  wait for a check-in any more. PostgreSQL and a player's device were not measured. These runs were made before the
+  answer to question 2.
+- Limits:
+  - If the answer to the disconnect is lost, the page still waits for its next read of the room, as before.
+  - If the server answers the disconnect with 404, the page keeps naming the room and says "Try again".
+  - The page is out when the refusal arrives, not when its presence ends.
+- Database writes outside AppInbox: none.
+- Code: `leave-room.ts`, `room-group-state-workflows.ts`, `room-state-store.ts` and `entry/room-absences.ts` in
+  `packages/shared-web/browser/rooms/`; `use-arena-session-actions.ts` and `arena-room-entry.ts` in AR Eye
+  Hunter.
+- Tests: `packages/tests/shared-web/rooms/leave-owned-room.test.ts`, `arena-quick-join.test.ts` and
+  `arena-disconnection.test.ts` in `packages/tests/ar-eye-hunter-v1/`, and browser cases in `tests/playwright/ar-eye-hunter/room-entry-recovery.spec.ts`
+  and `tests/playwright/relic-hunters/full-stack-room-entry-recovery.spec.ts`.
+- Source: the orchestrating session's answers of 2026-12-24 and 2026-12-25.
 
 ### D1202
 
@@ -12738,7 +12805,8 @@ Card G, a dead tab's message, asked on its own after the six:
   confirm in time that you left the arena. Try again."; that message stays although a waiting entry succeeded.
 - A leave that is refused or runs out of time never enters an arena and saves none.
 - Still true: a leave that was running when the page was hidden stays a leave. A page shown again waits for it before it
-  reads its saved arena, and enters that arena again if the leave was refused.
+  reads its saved arena, and enters that arena again if the server did not confirm the leave. A last owner whom the
+  server refuses is out and stays out (D1327).
 - Ways that neither wait nor are disabled: a Quick Join, a new arena, a row, Join as player or a move that was already
   running when the player pressed Leave arena. Login, sign-out and the match controls enter no other arena.
 - Limits:
@@ -12748,9 +12816,8 @@ Card G, a dead tab's message, asked on its own after the six:
     limit ends. This is by reading only.
   - If an entry had failed before the leave, the page is hidden during the leave, and the leave is refused, the page
     does not return to the arena.
-  - The server refuses the leave of an arena's last owner, after it has ended their presence. In the browser the page then
-    still shows the arena, with the text of the refusal. It did so 5 of 5 times with this decision and 5 of 5 times
-    without it, so this is an older fault that this decision does not touch.
+  - The server refuses the leave of an arena's last owner, after it has ended their presence. The page then still showed
+    the arena, with the text of the refusal, with this decision and without it. D1327 repairs that.
 - Database writes outside AppInbox: none.
 - Code: `arena-room-entry.ts` (the wait and the limit), `actions/use-arena-session-actions.ts` and
   `transport/use-arena-connection-session-lifecycle.ts` in `apps/ar-eye-hunter-v1/src/game/arena-runtime/`; the controls
@@ -14161,7 +14228,74 @@ Card G, a dead tab's message, asked on its own after the six:
 - Source: the orchestrating session's order of 2026-12-25, after the failed check on
   [PR #1350](https://github.com/intact-software-systems/ar-eye-hunter/pull/1350#issuecomment-8051266911).
 
-### D1331
+### D1332
+
+- Date: 2026-12-25
+- Status: In force; decided by the orchestrating session under the maintainer's delegation, not by the maintainer
+- Other entries: none
+- Question: AR Eye Hunter: where does an eliminated player come back?
+- Finding: The director's page moved an eliminated player to a spawn point, as the server-run tournament does. Each page
+  also revived its own player where they fell, in the same instant. The director's own page did that first in every
+  frame, so the player who directs always came back in place. A guest's place depended on which page's word arrived
+  first.
+- Decision: Every eliminated player comes back at a spawn point, the one who directs included.
+- As built: One rule, `toRespawnedPlayer`, which the player's own page and the director's page both apply; the revival in
+  place is deleted. The spawn point follows from the player, their number of eliminations and the arena's layout, and
+  the time of the return is the end of the wait instead of the moment a page noticed it. Both pages therefore reach the
+  same result alone, and nobody waits for a message.
+- Rejected: a guest that waits for the director's word. The guest would stay out for the way there and back, and for as
+  long as no page directs.
+- When the director leaves during the wait: the player's own page brings them back at the same moment, and the next
+  director's page agrees with it.
+- Unchanged: the 1.65 s, the full health and the first weapon after a return, the score, and the server-run tournament,
+  whose steps already fell on the end of the wait. There was no protection after a return and there is none now.
+- Pages of two versions in one room, until each has loaded the new one: a player on an old page comes back as before. A
+  player on a new page comes back at the spawn point, which is the same one that an old director's page picks.
+- Also changed: the sound and the vibration of a return now play whenever the page's own player comes back. The page
+  that directs never played them before.
+- What other pages draw: they hide an eliminated player until they hear of the return, and then draw them at the spawn
+  point. They no longer draw the way there: a move of more than 15 units between two poses is a jump.
+- Known limit, older than this decision: an older pose that arrives late can take the elimination back. D1336 is about
+  that.
+- Measured with two Chromium pages at 29 to 42 frames a second and enemy damage raised for the runs: on main the player
+  who directs came back in place 14 of 14 times and the guest 18 of 19. With the change they came back at a spawn point
+  3 of 3 and 5 of 5 times.
+- Code and tests: `packages/ar-eye-hunter/simulation.ts`, `packages/ar-eye-hunter/arena-player-state.ts`,
+  `apps/ar-eye-hunter-v1/src/game/scene/arena-scene-step.ts`,
+  `apps/ar-eye-hunter-v1/src/game/scene/arena-peer-view.ts`;
+  `packages/tests/ar-eye-hunter-v1/arena-respawn.test.ts`.
+- Database writes outside AppInbox: none.
+- Source: the orchestrating session's order of 2026-12-25. The scripts that ran the figures are not in the repository.
+
+### D1333
+
+- Date: 2026-12-25
+- Status: In force; decided by the orchestrating session under the maintainer's delegation, not by the maintainer
+- Other entries: none
+- Question: AR Eye Hunter: where do weapons drop?
+- Finding: The layout names nine places with weights, but an arena used one place for many drops in a row: the first ten
+  fell in the east and the next fourteen in the south, in every arena. The place came from a hash of a text that ends in
+  the drop's number, and the hashes of neighbouring numbers are neighbours. Nothing in the history asks for one place:
+  the weights and the choice came in one commit of 2026-06-12.
+- Decision: The drops follow the weights. No random source: the same arena and drop number give the same place on every
+  page and server.
+- As built: The hash is mixed before it is used, and it now includes the arena's seed. An AI drop is placed by its event's
+  revision, which every page holds, instead of by each page's own count of drops.
+- Measured over 200 seeds with 40 drops each: every place took between 8.1% and 14.0% of the drops, within one point of
+  its weight. Before, two places took the first 24 drops.
+- Also changed: the frames with drops that the publication workload copies from the game are 2 to 26 bytes larger,
+  because other places appear in them. The snapshot of eight players is 21,110 bytes instead of 21,084.
+- Known limit: Rooms outside tournaments all start from one seed, so their drops fall in the same order in every new
+  arena. A new host's page counts from the drops lying in the arena when it takes over, as before.
+- Pages of two versions in one room, until each has loaded the new one: the director's page chooses the place and sends
+  it, so all pages show the same drop. An AI drop is the exception: a page of the other version can show it elsewhere
+  until the director's next arena snapshot.
+- Code and tests: `packages/ar-eye-hunter/arena-layout.ts`, `packages/ar-eye-hunter/arena-math.ts`,
+  `packages/ar-eye-hunter/simulation.ts`; `packages/tests/ar-eye-hunter/pickup-places.test.ts`.
+- Database writes outside AppInbox: none.
+- Source: the orchestrating session's order of 2026-12-25.
+
+### D1341
 
 - Date: 2026-12-24
 - Status: In force
@@ -14198,7 +14332,7 @@ Card G, a dead tab's message, asked on its own after the six:
 
 - Date: 2026-12-24
 - Status: In force
-- Other entries: D1322 (where the impairment is applied), D1331 (the same design)
+- Other entries: D1322 (where the impairment is applied), D1341 (the same design)
 - Question: "Adaptive ALM slice 2: what should run on the bad network? The plan says the lane's existing test
   cells. But a cell stops at its first failure, so on a bad network it mostly tells us 'passed' or 'failed'. A
   steady stream of messages tells us how many arrived, how late, and how long recovery took."
@@ -14225,11 +14359,11 @@ Card G, a dead tab's message, asked on its own after the six:
   wrote them. [`plans/active/alm-adaptiveness.md`](../../../plans/active/alm-adaptiveness.md), section 2,
   ruling 9; #1358.
 
-### D1332
+### D1342
 
 - Date: 2026-12-24
 - Status: In force
-- Other entries: D1322 (where the impairment is applied), D1331 (the same design)
+- Other entries: D1322 (where the impairment is applied), D1341 (the same design)
 - Question: "Adaptive ALM slice 2: which network conditions should the profile use? Every later adaptive
   mechanism must beat today's fixed figures on these. In each run players connect on a good network, then it
   turns bad for about a minute, then it recovers."
@@ -14260,7 +14394,7 @@ Card G, a dead tab's message, asked on its own after the six:
 
 - Date: 2026-12-24
 - Status: In force
-- Other entries: D1322 (where the impairment is applied), D1331 (the same design)
+- Other entries: D1322 (where the impairment is applied), D1341 (the same design)
 - Question: "Adaptive ALM slice 2: when should the profile call a room online? The plan promises that a room
   stays online at a minimum level before it goes offline, so that minimum needs a definition we can measure.
   This only defines the measurement. It adds nothing for applications."
@@ -14286,11 +14420,11 @@ Card G, a dead tab's message, asked on its own after the six:
   wrote them. [`plans/active/alm-adaptiveness.md`](../../../plans/active/alm-adaptiveness.md), section 2,
   ruling 11; #1358.
 
-### D1333
+### D1343
 
 - Date: 2026-12-25
 - Status: In force
-- Other entries: D1328 (what runs), D1331 (the run)
+- Other entries: D1328 (what runs), D1341 (the run)
 - First taken by the orchestrating session under the maintainer's instruction for the night, then confirmed by the
   maintainer on 2026-12-25.
 - Question to the orchestrating session: "Which API mode should the profile use?"
@@ -14328,11 +14462,11 @@ Card G, a dead tab's message, asked on its own after the six:
   orchestrator relayed it. The maintainer's question, options and answer as the orchestrator relayed them, word for
   word. #1358.
 
-### D1334
+### D1344
 
 - Date: 2026-12-25
 - Status: In force
-- Other entries: D1330 (online), D1331 (the run)
+- Other entries: D1330 (online), D1341 (the run)
 - Question, first: may the rule for "back to normal" change to "settled 95th percentile plus 50 ms"? After that rule
   failed its test: "may I change the reference to the settled median plus 50 ms, tested by the same three conditions on
   the next runs?"
@@ -14366,14 +14500,14 @@ Card G, a dead tab's message, asked on its own after the six:
 - Code and tests: `measures/compute-alm-severe-time-until-normal.ts` in
   `packages/shared-test/rallar-bb-test/conformance/alm/severe-environment/`.
 - Database writes outside AppInbox: none.
-- Source: the orchestrator's answers of 2026-12-25 to this slice's session, under the same instruction as D1333, and the maintainer's ruling that it
+- Source: the orchestrator's answers of 2026-12-25 to this slice's session, under the same instruction as D1343, and the maintainer's ruling that it
   relayed the same day. #1358.
 
-### D1335
+### D1345
 
 - Date: 2026-12-25
 - Status: In force
-- Other entries: amends D1332, whose condition past the limit lasted 120 s
+- Other entries: amends D1342, whose condition past the limit lasted 120 s
 - Question to the maintainer: "should the bad period in the "past the limit" condition last 150 seconds instead of 120?"
 - Options, word for word, in the order shown:
   - "A (recommended): 150 seconds. This should cover the whole sequence: cut off, failed attempts, giving up, and the
@@ -14392,7 +14526,7 @@ Card G, a dead tab's message, asked on its own after the six:
 - Database writes outside AppInbox: none.
 - Source: the maintainer's question, options and answer as the orchestrator relayed them, word for word. #1358.
 
-### D1336
+### D1346
 
 - Date: 2026-12-25
 - Status: In force
@@ -14417,11 +14551,11 @@ Card G, a dead tab's message, asked on its own after the six:
 - Database writes outside AppInbox: none.
 - Source: the maintainer's question, options and answer as the orchestrator relayed them, word for word. #1358.
 
-### D1337
+### D1347
 
 - Date: 2026-12-25
-- Status: In force; amended by D1338
-- Other entries: D1332 (the conditions and five seeds), D1334 (where recovery may judge)
+- Status: In force; amended by D1348
+- Other entries: D1342 (the conditions and five seeds), D1344 (where recovery may judge)
 - Question to the maintainer: how many times is each seed of the severe-environment profile run? The orchestrator put it
   before the lane cells were timed, with the totals by calculation, about 5.9 runner-hours for one run of each seed and
   about 11.8 for two, both without the cells, and with this slice's leaning towards one. The options' wording was not
@@ -14438,11 +14572,11 @@ Card G, a dead tab's message, asked on its own after the six:
 - Database writes outside AppInbox: none.
 - Source: the maintainer's answer as the orchestrator relayed it, word for word. #1358.
 
-### D1338
+### D1348
 
 - Date: 2026-12-25
 - Status: In force
-- Other entries: amends D1337 for one condition
+- Other entries: amends D1347 for one condition
 - Question to the maintainer: "should the baseline run one condition, mobile-like, twice?"
 - Options, as the orchestrator put them:
   - "A (recommended): mobile-like twice, all three connection types" (15 extra runs, about 7.9 runner-hours in all

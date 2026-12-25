@@ -293,7 +293,7 @@ export const PUBLICATION_WORKLOAD_LOCAL_POINTS: readonly PublicationWorkloadPoin
     },
     {
         name: 'one-room-snapshot-frames',
-        description: 'AR Eye arena snapshots of eight players, 21,084 bytes, once a second: 30 live frames on rtc.',
+        description: 'AR Eye arena snapshots of eight players, 21,110 bytes, once a second: 30 live frames on rtc.',
         parameters: {
             ...ONE_ROOM_LATENESS_PARAMETERS,
             publishIntervalMs: 1_000,

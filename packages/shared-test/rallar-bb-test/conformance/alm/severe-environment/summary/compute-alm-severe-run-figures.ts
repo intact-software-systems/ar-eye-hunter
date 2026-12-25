@@ -31,7 +31,7 @@ const RECONNECT_UNTIL_NORMAL = {
     live: 'reconnect until back to normal, live',
     command: 'reconnect until back to normal, command'
 };
-/** D1334: over ws these are reported only, since their rule failed too often there on a healthy network. */
+/** D1344: over ws these are reported only, since their rule failed too often there on a healthy network. */
 export const ALM_SEVERE_UNTIL_NORMAL_MEASURES: readonly string[] = [
     ...Object.values(UNTIL_NORMAL),
     ...Object.values(RECONNECT_UNTIL_NORMAL)
