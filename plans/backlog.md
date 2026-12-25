@@ -1805,15 +1805,8 @@ and it has no status list.
   them. It needs both carriers to hold incoming messages in order until the time
   is known, and every direct reader of the time, apps included, to tell this
   state from a lost connection.
-- A mesh could follow dead-link reports when the room would otherwise fall apart,
-  and only then. Today only a tree follows reports, because in browser runs they
-  brought a mesh nothing and cost up to seven more layouts. Those runs took away
-  at most two neighbours. Calculated, 11 % of the rooms of 16 are cut in parts
-  when three players vanish at once and 31 % when a third does, and following the
-  reports repaired them (`docs/rallar-alm-limits.md`). It needs its own proof in
-  the browser: such a loss, no new layout from any other report, a lying player.
-- A page could hold back a dead-link report while its layout is a star or a mesh,
-  where no plan follows it. It would save about 7 rows a report and two planning
+- A page could hold back a dead-link report while its layout is a star, where no
+  plan follows it. It would save about 7 rows a report and two planning
   works. The first tree after it may then use the dead connection for a moment.
 - A page that comes back with a new stay of its own, as after its server stopped,
   counts every neighbour as new. A lane that had already closed then gets the 10 s
