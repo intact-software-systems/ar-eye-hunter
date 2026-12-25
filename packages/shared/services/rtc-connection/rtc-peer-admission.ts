@@ -36,11 +36,11 @@ export class RtcPeerAdmission {
     }
 
     /**
-     * Whether a signal refused for now is kept until it is admitted. Only the answering side keeps one. The offering
-     * side has no connection when it refuses, so the signal belongs to a connection whose other end is gone: applied
-     * to the next one it takes the place of this side's own offer, and both pages wait (D1321, D1334).
+     * Whether this page answers `peerId`'s offers and sends none of its own. Only the answering side keeps a signal
+     * refused for now: on the offering side it can be of a remote connection that is gone, and applied to the next
+     * connection it takes the place of this side's own offer, so both pages wait (D1321, D1334).
      */
-    isRefusedSignalKept(peerId: PeerId): boolean {
+    isAnsweringSide(peerId: PeerId): boolean {
         return this.context.sessionId < peerId;
     }
 
@@ -120,7 +120,7 @@ export class RtcPeerAdmission {
     // A refusal the attempt budget will give is decided before the admission may close a peer to make room.
     private shouldCreatePeerAtPeerCap(message: QRtcSignalingMessage): PeerCreationAdmission {
         const isRefusedByBudget = this.context.attemptBudget.wouldRefuse(message.fromId);
-        if (isRefusedByBudget && this.isRefusedSignalKept(message.fromId)) {
+        if (isRefusedByBudget && this.isAnsweringSide(message.fromId)) {
             this.observeSignalRoute('policy-retry', message, undefined);
             return { allowed: false, reason: RTC_CONNECT_ATTEMPT_BUDGET_EXHAUSTED_REASON, retryInboundSignal: true };
         }
@@ -195,7 +195,7 @@ export class RtcPeerAdmission {
             return { allowed: false };
         }
 
-        if (decision.decision === 'retry' && this.isRefusedSignalKept(peerId)) {
+        if (decision.decision === 'retry' && this.isAnsweringSide(peerId)) {
             return { allowed: false, reason: decision.reason, retryInboundSignal: true };
         }
 

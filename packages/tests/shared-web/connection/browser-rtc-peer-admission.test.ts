@@ -367,6 +367,22 @@ describe('browser RTC peer admission', () => {
             expect(sortedKnownPeerIds(runtime)).toEqual([...accepted, ...early]);
         });
 
+        it('the side that sends the offers keeps no such offer and closes no one for it; it makes its own once the layout names the peer', async () => {
+            const runtime = await createFullCapRuntime({ accepted, planned: early });
+
+            expect(await runtime.connection.receive(offer('0-peer'))).toBeUndefined();
+            expect(sortedKnownPeerIds(runtime)).toEqual([...accepted, ...early]);
+
+            await adoptSecondRoomLayout(runtime, ['0-peer']);
+            await runtime.connection.service.writeHeldInboundSignalsDueNow(BROWSER_RTC_STAGE_LAYOUT_MISMATCH_REASON);
+            const native = runtime.connection.nativePeer('0-peer');
+            await native.onnegotiationneeded?.call(native, new Event('negotiationneeded'));
+
+            expect(runtime.connection.broughtDueSenderIds).toEqual([]);
+            expect(native.receivedDescriptions).toEqual([]);
+            expect(native.localDescription?.type).toBe('offer');
+        });
+
         it('the held offer is delivered when the layout is adopted, and one early peer closes for it', async () => {
             const runtime = await createFullCapRuntime({ accepted, planned: early });
             expect(await runtime.connection.receive(offer('c1'))).toBe('retry');

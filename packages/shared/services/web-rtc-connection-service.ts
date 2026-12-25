@@ -661,7 +661,7 @@ export class WebRtcConnectionService {
         if (accepted.left) {
             // The offering page waits a full window for an answer, so its offer is kept for the peer that starts when
             // the cooldown ends (D1321).
-            if (accepted.left.kind === 'connect-exhausted' && this.admission.isRefusedSignalKept(peerId)) {
+            if (accepted.left.kind === 'connect-exhausted' && this.admission.isAnsweringSide(peerId)) {
                 const reason = RTC_CONNECT_ATTEMPT_BUDGET_EXHAUSTED_REASON;
                 this.heldInboundSignals.hold({ envelope, signal: message, reason });
                 return 'retry';
@@ -709,7 +709,7 @@ export class WebRtcConnectionService {
 
     ensurePeerConnectionStarted(
         peerId: string,
-        isInitiator: boolean = !this.isPolite(peerId)
+        isInitiator: boolean = !this.admission.isAnsweringSide(peerId)
     ): WebRtcConnectionService.PeerConnectionResult {
         this.observations.beginBatch();
         try {
@@ -1018,7 +1018,7 @@ export class WebRtcConnectionService {
                 token: this.input.token,
                 peerSessionId: peerId,
                 iceCandidates: this.input.iceCandidates,
-                isPolite: this.isPolite(peerId),
+                isPolite: this.admission.isAnsweringSide(peerId),
                 connectionGeneration
             },
             this.dependencies
@@ -1264,10 +1264,6 @@ export class WebRtcConnectionService {
             },
             ...explicit
         ];
-    }
-
-    private isPolite(peerId: string) {
-        return this.input.sessionId < peerId;
     }
 
     private logPeerConnectionLeft(
