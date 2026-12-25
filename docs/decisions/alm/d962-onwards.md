@@ -15200,3 +15200,329 @@ Card G, a dead tab's message, asked on its own after the six:
   `packages/ar-eye-hunter/simulation.ts`; `packages/tests/ar-eye-hunter/pickup-places.test.ts`.
 - Database writes outside AppInbox: none.
 - Source: the orchestrating session's order of 2026-12-25.
+
+### D1350
+
+- Date: 2026-12-24
+- Status: In force
+- Other entries: D1322 (where the impairment is applied)
+- Question: "Adaptive ALM slice 2: when should the severe-environment profile's bad network begin: before the
+  players connect, or after? It matters because a browser session refuses to connect at all when a round trip
+  to the server takes more than 500 ms."
+- Options:
+  - "After they connect, with one point past the limit (Recommended)": "players connect and form the room on a
+    good network, then the network turns bad, then it recovers. Most points stay under the 500 ms limit, so
+    they measure how today's fixed figures behave. One point goes past it for a stated time, to show how long
+    a connected room survives. Cost: it says nothing about joining a room on a bad network, and the lane must
+    learn to change the network during a run (the harness can already do this)."
+  - "Before they connect, all points under the limit": "the whole run is impaired, joining included. Simplest,
+    because the lane can do it today. Loses: no time to recover, which slice 2 must record, and nothing about
+    conditions past the limit."
+  - "Both": "the recommended profile, plus one point impaired from the start, under the limit, to measure
+    joining. Cost: one more operating point in every run."
+  - "Before they connect, past the limit too": "Loses: beyond the limit it records only 'cannot connect',
+    which is already measured below."
+- Decision: "after they connect, with one point past the limit", which is the first option. Accepted cost: the
+  profile says nothing about joining a room on a bad network. The limit is read from the build, because #1268
+  changes it.
+- Reason: not recorded beyond the option's text.
+- Code and tests: the severe-environment profile,
+  `packages/shared-test/rallar-bb-test/conformance/alm/severe-environment/`. No product code changes.
+- Database writes outside AppInbox: none.
+- Source: the maintainer's answer of 2026-12-24; the orchestrator put the options in this order in condensed
+  wording and relayed the answer word for word. The question and options are quoted as the slice's session
+  wrote them. [`plans/active/alm-adaptiveness.md`](../../../plans/active/alm-adaptiveness.md), section 2,
+  ruling 8; #1358.
+
+### D1328
+
+- Date: 2026-12-24
+- Status: In force
+- Other entries: D1322 (where the impairment is applied), D1350 (the same design)
+- Question: "Adaptive ALM slice 2: what should run on the bad network? The plan says the lane's existing test
+  cells. But a cell stops at its first failure, so on a bad network it mostly tells us 'passed' or 'failed'. A
+  steady stream of messages tells us how many arrived, how late, and how long recovery took."
+- Options:
+  - "The steady stream, plus a few existing cells (Recommended)": "the stream gives the figures. A handful of
+    cells, for example one each for receipts, ordering, carrier hand-over and rejoin after a reload, show
+    which features stop working. Cost: roughly 3 to 5 minutes per carrier and network condition. Loses: most
+    cells are never tried on a bad network."
+  - "The steady stream only": "about 1 to 2 minutes per carrier and condition. Loses: nothing says which
+    features break, and the plan's 'existing cells' is dropped."
+  - "Every existing cell, plus the stream": "closest to the plan. Cost: at least 106 runner-minutes per
+    condition for one pass over the three carriers, so three conditions repeated five times is about 26
+    runner-hours. Failing cells take longer, because they wait out their time limits."
+  - "Existing cells only": "the plan as written. Loses: time to recover and message age, which slice 2 must
+    record, because no existing cell sends a steady timed stream."
+- Decision: "1", which is the first option, numbered 1. Accepted loss: most cells are never tried on a bad
+  network. Slice 2's "runs existing cells" is amended.
+- Reason: not recorded beyond the option's text.
+- Code and tests: the severe-environment profile,
+  `packages/shared-test/rallar-bb-test/conformance/alm/severe-environment/`. No product code changes.
+- Database writes outside AppInbox: none.
+- Source: the maintainer's answer of 2026-12-24; the orchestrator put the options in this order in condensed
+  wording and relayed the answer word for word. The question and options are quoted as the slice's session
+  wrote them. [`plans/active/alm-adaptiveness.md`](../../../plans/active/alm-adaptiveness.md), section 2,
+  ruling 9; #1358.
+
+### D1342
+
+- Date: 2026-12-24
+- Status: In force; amended by D1345
+- Other entries: D1322 (where the impairment is applied), D1350 (the same design)
+- Question: "Adaptive ALM slice 2: which network conditions should the profile use? Every later adaptive
+  mechanism must beat today's fixed figures on these. In each run players connect on a good network, then it
+  turns bad for about a minute, then it recovers."
+- Options:
+  - "Five conditions from everyday to extreme (Recommended)": "good, mobile-like, poor, narrow and past the
+    limit, as listed below. Five repeats over three carriers: about 6 runner-hours. The baseline is taken
+    after #1268 merges, because "poor" is over today's connection limit and under the new one. Loses: when a
+    figure moves, a condition that mixes delay, stalls and loss does not say which of them caused it."
+  - "A ladder of steady delays": "good, then 50, 150 and 300 ms each way with nothing else wrong, then past
+    the limit. About 6 runner-hours. Easy to read, and based on published delay levels. Loses: no stalls, no
+    loss and no narrow bandwidth, which are the conditions under which retries and slowing down matter."
+  - "Three conditions": "good, poor and past the limit. About 4 runner-hours. Loses: nothing between good and
+    poor, and no bandwidth limit, which the plan asks for."
+- Decision: "option 1", which is the first option. The conditions and the origin of each figure are in the
+  plan, section 6, slice 2. The orchestrator added, before the answer and not in the maintainer's words, that
+  a one-minute bad period of "mobile-like" holds only about two stalls; it is 2.5 minutes. The cost is about
+  7.2 runner-hours, not 6.
+- Reason: not recorded beyond the option's text.
+- Code and tests: the severe-environment profile,
+  `packages/shared-test/rallar-bb-test/conformance/alm/severe-environment/`. No product code changes.
+- Database writes outside AppInbox: none.
+- Source: the maintainer's answer of 2026-12-24; the orchestrator put the options in this order in condensed
+  wording and relayed the answer word for word. The question and options are quoted as the slice's session
+  wrote them. [`plans/active/alm-adaptiveness.md`](../../../plans/active/alm-adaptiveness.md), section 2,
+  ruling 10; #1358.
+
+### D1330
+
+- Date: 2026-12-24
+- Status: In force
+- Other entries: D1322 (where the impairment is applied), D1350 (the same design)
+- Question: "Adaptive ALM slice 2: when should the profile call a room online? The plan promises that a room
+  stays online at a minimum level before it goes offline, so that minimum needs a definition we can measure.
+  This only defines the measurement. It adds nothing for applications."
+- Options:
+  - "Connected, listed and delivering (Recommended)": "a player is online while their page is connected, the
+    server lists them in the room, and the important messages (`command`) sent to them arrive before their 30
+    s deadline. The room is online while every player is. Late or missing `live` updates do not count against
+    it, because the maintainer ruled that they are given up first. Loses: strict, since one player dropping
+    out makes the room offline. The record therefore also states it per player."
+  - "Connected and listed": "what the platform itself tracks today. Loses: a room where nothing arrives still
+    counts as online."
+  - "Delivering only": "important messages arrive in time, whatever the connection state. Loses: a player who
+    dropped out and came back within 30 s counts as online throughout."
+- Decision: "connected, listed and delivering", which is the first option. It defines a measurement and adds
+  nothing for applications. The profile's two recovery figures are the session's and the orchestrator's
+  definitions, not part of this ruling.
+- Reason: not recorded beyond the option's text.
+- Code and tests: the severe-environment profile,
+  `packages/shared-test/rallar-bb-test/conformance/alm/severe-environment/`. No product code changes.
+- Database writes outside AppInbox: none.
+- Source: the maintainer's answer of 2026-12-24; the orchestrator put the options in this order in condensed
+  wording and relayed the answer word for word. The question and options are quoted as the slice's session
+  wrote them. [`plans/active/alm-adaptiveness.md`](../../../plans/active/alm-adaptiveness.md), section 2,
+  ruling 11; #1358.
+
+### D1343
+
+- Date: 2026-12-25
+- Status: In force
+- Other entries: D1328 (what runs), D1350 (the run)
+- First taken by the orchestrating session under the maintainer's instruction for the night, then confirmed by the
+  maintainer on 2026-12-25.
+- Question to the orchestrating session: "Which API mode should the profile use?"
+- Options, with the figures given:
+  1. "Postgres for all three carriers (my recommendation). The ws figures then no longer hold a stall that this harness
+     adds. rtc is the same on both, so nothing is lost there, carriers stay comparable, and both fallback paths see one
+     server."
+  2. "Postgres for ws and fallback, memory for rtc. Saves almost nothing, and the summary would have to compare across
+     modes."
+  3. "Stay in memory and state the limit. No work, but every ws figure would carry a harness delay of up to about 100 ms
+     after each `command`."
+- Costs given: the runs took 2.2 to 2.3 minutes on both; by estimate 0.25 runner-hours more on a full set of 5.6; a
+  script, a changed refusal and the database service in the workflow; the ws part of the recovery rule's test again.
+- Its decision: "option 1, Postgres for all three carriers", with a fresh database for each run. The in-memory runs stay
+  trials.
+- Question to the maintainer, 2026-12-25: "should the slice 2 profile run against a real Postgres database, instead of the
+  in-memory server?"
+- Options, word for word, in the order shown:
+  - "A (recommended): yes, for all three connection types. The figures no longer include a delay caused by the test setup,
+    and the connection types stay comparable. It adds an estimated 0.25 hours of machine time to a full set."
+  - "B: no, stay in memory. This needs no Postgres in the runs, but every server-connection figure would include that
+    delay. The profile would have to be switched back, because it already runs on Postgres."
+- Ruling, the maintainer, 2026-12-25: "A".
+- Reason, the orchestrating session's: "The change of one thing removed the thread's blocking (50 and 53 ms to 2 and 2) and 40 to 45% of the tail, rtc
+  is the same on both, and the cost is small."
+- What was measured: with a `command` every 5 s and not every second the thread's block falls from 50 and 53 ms to 7
+  (one run). A healthy network, three players on one machine, two alternating runs on each database over `ws`
+  and one on each over `rtc`. Fewer room readings and no relay (one run each) did not remove the tail. What is left of it
+  on PostgreSQL has no known cause.
+- Code and tests: `packages/shared-test/rallar-bb-test/conformance/alm/severe-environment/`; the
+  [limits page](../../rallar-alm-limits.md) states the delay of the in-memory API. No product code changes.
+- Database writes outside AppInbox: none.
+- Source: the orchestrator's answer of 2026-12-25 to this slice's session, under the maintainer's instruction for the
+  night of 2026-12-24: "Choose recommended options when solid proof/evidence exists. Otherwise ask for evidence.", as the
+  orchestrator relayed it. The maintainer's question, options and answer as the orchestrator relayed them, word for
+  word. #1358.
+
+### D1351
+
+- Date: 2026-12-25
+- Status: In force
+- Other entries: D1330 (online), D1350 (the run)
+- Question, first: may the rule for "back to normal" change to "settled 95th percentile plus 50 ms"? After that rule
+  failed its test: "may I change the reference to the settled median plus 50 ms, tested by the same three conditions on
+  the next runs?"
+- Options given the second time:
+  - The settled median plus 50 ms (recommended): a second is judged by its median, so it is compared with a median, and
+    the tolerance is unchanged.
+  - "Alternative: keep the present rule and state that the recovery figure is blind to delays under about 150 ms over ws.
+    That costs nothing, but ws recovery could then not judge a mechanism."
+- Decision: "yes, change the reference to the settled median plus 50 ms." It is the last change under the orchestrator's
+  authority: where it fails for a carrier and message kind, that recovery figure is reported only and is not fit for a
+  benefit gate, and a third rule is a question for the maintainer.
+- Reason: "Comparing a second's median with a median is the better-founded rule, the tolerance is unchanged, and the test
+  is set beforehand."
+- What it gives up: a lasting delay under about 50 ms counts as normal. At the page that only receives, the messages of
+  both publishers are judged together, so the slower of the two can stay late unseen there. Judged one publisher at a
+  time, one page's time was 1 s longer in two of 16 recorded runs, and the room's figure changed in none.
+- What was measured: the bare percentile failed 26.8% (`live`) and 55.7% (`command`) of the healthy windows of nine runs.
+  The percentile plus 50 ms failed none of 2,034 and 39 of 2,034 in twelve new runs, but read 47 of 144 added delays of
+  100 ms wrongly, all over `ws`, whose healthy tail is that long. The median plus 50 ms failed in 23 runs on the in-memory
+  API, over `ws` and for `live` over `rtc-with-ws-fallback`.
+- The final test, twelve runs on PostgreSQL on `main` 655ce6862, conditions set before the runs: it passes over `rtc`
+  and `rtc-with-ws-fallback` and fails over `ws`, where 4.3% of the healthy windows of `live` (limit 1%) and 11.7% of
+  `command` (limit 10%) failed and 8 of 48 added delays were read wrongly. So over `ws` the figure is reported only.
+  #1358 holds the tables, the conditions, and a correction of the judging script made after the first run of all.
+- Ruling of the maintainer, 2026-12-25, with the rule and the table of the twelve runs before them. Question: "do you
+  accept this rule for deciding when a room is back to normal, and using it only where it passed?" Options:
+  - "A (recommended): accept it. Recovery time is used to judge later changes over the two connection types that use
+    direct connections. Over the server alone, it's reported but not used for judging. The cost is that slice 3 can't
+    claim faster recovery there, and a lasting delay under about 50 ms counts as normal."
+  - "B: look for a rule that works for all three. This needs another measure and new test runs, and #1358 would wait for
+    it."
+- Answer, word for word: "accept the rule and use it only where it passed".
+- Code and tests: `measures/compute-alm-severe-time-until-normal.ts` in
+  `packages/shared-test/rallar-bb-test/conformance/alm/severe-environment/`.
+- Database writes outside AppInbox: none.
+- Source: the orchestrator's answers of 2026-12-25 to this slice's session, under the same instruction as D1343, and the maintainer's ruling that it
+  relayed the same day. #1358.
+
+### D1345
+
+- Date: 2026-12-25
+- Status: In force
+- Other entries: amends D1342, whose condition past the limit lasted 120 s
+- Question to the maintainer: "should the bad period in the "past the limit" condition last 150 seconds instead of 120?"
+- Options, word for word, in the order shown:
+  - "A (recommended): 150 seconds. This should cover the whole sequence: cut off, failed attempts, giving up, and the
+    player reconnecting. The expected margin is about 13 seconds, from one trial per connection type, and confirming runs
+    at 150 seconds are queued. It adds about 8 minutes of machine time to a full set."
+  - "B: keep 120 seconds. No extra time, but giving up and being reconnected by the player are never measured."
+- Ruling, the maintainer, 2026-12-25: "A".
+- Reason: not recorded beyond the option's text.
+- What was measured, on `main` 655ce6862 with PostgreSQL, a round trip of 1.3 s, one run each over `ws` and `rtc`:
+  - At 120 s the pages were cut off after 60.6 to 61.3 s, five attempts to return failed, and the network returned as the
+    sixth was starting or about to. No page gave up.
+  - At 150 s all three pages gave up before the network returned: the two publishers 27.6 to 28.1 s before it, the page
+    that only receives 13.1 s. The room was online 2 and 3 s after the return.
+- Code and tests: `create-alm-severe-conditions.ts` in
+  `packages/shared-test/rallar-bb-test/conformance/alm/severe-environment/`. No product code changes.
+- Database writes outside AppInbox: none.
+- Source: the maintainer's question, options and answer as the orchestrator relayed them, word for word. #1358.
+
+### D1346
+
+- Date: 2026-12-25
+- Status: In force
+- Other entries: amends D903, whose limit it keeps
+- Question to the maintainer: "should the limit you accepted on 2 December still stand for ALM 1.0?" It was put with these
+  facts: the question of D903 said "No message is lost", which turned out to be wrong; 11 and 7 of 236 copies never
+  arrived in two runs on a poor network over direct connections; the sender is told "failed" (all 7 in the run that
+  recorded it, nothing wrongly reported as delivered); 67 of 78 and 50 of 57 commands reported failed had reached both
+  players; in the one trial with fallback every command arrived.
+- Options, word for word, in the order shown:
+  - "A (recommended): keep the limit and correct the sentence. The fix becomes a candidate for slice 3. Until then, games
+    using only direct connections can lose a few commands on a poor network."
+  - "B: fix it before 1.0. This removes this cause of loss, but the original question called it a large piece of work of
+    its own, and 1.0 would wait for it."
+- Ruling, the maintainer, 2026-12-25: "keep the limit and correct the sentence".
+- Reason: not recorded beyond the option's text.
+- What was measured: the condition "poor" of the severe-environment profile over `rtc`, seed 1, one machine, commit
+  db0d1825b on `main` 655ce6862. In four runs 11, 7, 11 and 13 of 236 `command` copies never reached a receiver,
+  and in a fifth, on `main` eba7e396e, 8. In the first
+  no copy for that receiver left the sender's page: its channel held 64 KiB unsent, each held copy was charged as a try,
+  and the message ended after 8 to 10 s of its 30 s. The channel took frames again 0.07 to 4.8 s later.
+- Code and tests: the [limits page](../../rallar-alm-limits.md) states the case. No product code changes.
+- Database writes outside AppInbox: none.
+- Source: the maintainer's question, options and answer as the orchestrator relayed them, word for word. #1358.
+
+### D1347
+
+- Date: 2026-12-25
+- Status: In force; amended by D1348
+- Other entries: D1342 (the conditions and five seeds), D1351 (where recovery may judge)
+- Question to the maintainer: how many times is each seed of the severe-environment profile run? The orchestrator put it
+  before the lane cells were timed, with the totals by calculation, about 5.9 runner-hours for one run of each seed and
+  about 11.8 for two, both without the cells, and with this slice's leaning towards one. The options' wording was not
+  relayed.
+- Ruling, the maintainer, 2026-12-25: "one run each, a second only where it's close".
+- Reason: not recorded.
+- What it gives up: one run of each seed does not show how much two identical runs differ on a hosted runner.
+- What "close" means is not part of the ruling. This plan sets it before any comparison is run, in section 7 of
+  [its plan](../../../plans/active/alm-adaptiveness.md).
+- What was measured for it: "mobile-like" over `rtc`, two runs of one build for each of five seeds on one development
+  machine, in memory. The five differences within a seed average 3 ms for the worst pair's 95th percentile of `command`,
+  with a 95% interval of 377 ms to each side, and -0.001 for `live` arrived per offered, with 0.011.
+- Code and tests: the input `repeats` of `.github/workflows/alm-severe-environment-observation.yml`, by default 1.
+- Database writes outside AppInbox: none.
+- Source: the maintainer's answer as the orchestrator relayed it, word for word. #1358.
+
+### D1348
+
+- Date: 2026-12-25
+- Status: In force
+- Other entries: amends D1347 for one condition
+- Question to the maintainer: "should the baseline run one condition, mobile-like, twice?"
+- Options, as the orchestrator put them:
+  - "A (recommended): mobile-like twice, all three connection types" (15 extra runs, about 7.9 runner-hours in all
+    without the lane cells).
+  - "B: mobile-like twice, direct connections only" (5 extra runs, about 6.6).
+  - "C: strictly one run each" (none, about 5.9).
+- Ruling, the maintainer, 2026-12-25: "A".
+- Reason: not recorded beyond the costs put with the options: A also tests the method, since two runs of one version
+  should come out as no clear difference; B leaves that unknown for the two connection types that use the server; with C
+  the baseline cannot say how much is chance.
+- What it gives up: the other four conditions have no run-to-run spread in the baseline. A comparison takes its spread
+  from its own runs (section 7 of the plan).
+- What follows: where the two identical runs differ clearly on any measure, that is reported before any comparison is
+  run, because the method then needs another look. The baseline belongs to a pull request of its own.
+- Code and tests: none of its own; the workflow's inputs `conditions` and `repeats`.
+- Database writes outside AppInbox: none.
+- Source: the maintainer's question, options and answer as the orchestrator relayed them. #1358.
+
+### D1349
+
+- Date: 2026-12-25
+- Status: In force
+- Other entries: D1347 and D1348 (the runs of the baseline)
+- Question to the maintainer: "the full baseline comes to about 10.5 hours of machine time. Should it run as planned?"
+- Options, as the orchestrator put them:
+  - "A (recommended): yes, run it as planned."
+  - "B: run the extra tests with only one of the five network patterns, about 8.5 hours. Failures that only happen
+    sometimes could easily be missed."
+- Ruling, the maintainer, 2026-12-25: "yes, run the full baseline as planned".
+- Reason: not recorded beyond the options' text.
+- What follows, set by the orchestrator: the set is started once #1358 is merged and a small hosted trial has passed.
+  The hosted times of the trial are multiplied out first, and a set above about 12 runner-hours goes back to the
+  orchestrator before it is started. The baseline's report states for each lane cell how many of its sends began during
+  a stall, which counts no copy sent again and no send that a stall met on its way.
+- What was measured: the lane cells' time on one development machine, 80 to 91 s a run over `ws` and `rtc` and 122 to
+  125 s over `rtc-with-ws-fallback`. The total is by calculation.
+- Code and tests: the workflow's inputs; `sends` in a cell's record, in
+  `packages/shared-test/rallar-bb-test/conformance/alm/severe-environment/cells/`.
+- Database writes outside AppInbox: none.
+- Source: the maintainer's question, options and answer as the orchestrator relayed them. #1358.
