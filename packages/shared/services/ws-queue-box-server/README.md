@@ -396,7 +396,8 @@ Where each gate sits, and the state it keeps:
   one connection can be in flight together. The state leaves when its socket closes, through an `onClose`
   callback the service registers under its name and removes on `dispose`, which
   also drops both gates' states. A frame over 128 KiB is still dropped silently
-  before the callback, as ruled (see
+  before the callback, as ruled, and API-v1 closes a connection at its tenth
+  such frame within 10 seconds (see
   [the sizes a frame meets](#the-sizes-a-frame-meets)).
 - **The sender gate**
   ([`WsQueueBoxServerSenderCapacity`](./capacity/ws-queue-box-server-sender-capacity.ts))
