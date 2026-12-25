@@ -48,6 +48,9 @@ const ADMISSION_EVENT_KINDS: ReadonlySet<ALInboundRuntimeDiagnosticsEvent['kind'
     'undecoded-rejection'
 ]);
 
+/** What the refresh of these tests holds of a room. */
+const ROOM_NOT_READ: WebRtcRxStreamerService.RoomAuthority = { snapshot: undefined, acceptedLayout: undefined };
+
 const MESSAGE_TO_ANOTHER_PEER = newALUnicastMessage(
     {
         createdAtEpochMs: Date.now(),
@@ -109,7 +112,7 @@ describe('RTC receiver admission of data-channel messages', () => {
     it('records expiry after authority refresh advances the supplied clock', async () => {
         let serverNow = 10_000_000;
         const endpoint = createReceivingEndpoint(() => serverNow, {
-            changeCount: 0,
+            readRoomAuthority: () => ROOM_NOT_READ,
             afterInboundAdmission: async ({ acceptance }) => {
                 serverNow = 10_000_100;
                 return acceptance?.kind === 'admitted';
@@ -143,7 +146,7 @@ describe('RTC receiver admission of data-channel messages', () => {
         const answers = [true, true, false];
         const waitingPeerIds: string[] = [];
         const endpoint = createReceivingEndpoint(Date.now, {
-            changeCount: 0,
+            readRoomAuthority: () => ROOM_NOT_READ,
             afterInboundAdmission: async ({ fromPeerId }) => {
                 waitingPeerIds.push(fromPeerId);
                 return answers.shift()!;
@@ -158,37 +161,37 @@ describe('RTC receiver admission of data-channel messages', () => {
         expect(endpoint.admissionEvents).toHaveLength(3);
     });
 
-    it('names the change count each admission began with', async () => {
-        const counts: number[] = [];
-        const refresh = {
-            changeCount: 4,
-            afterInboundAdmission: async ({ changeCountBefore }: WebRtcRxStreamerService.JudgedRoomCopy) => {
-                counts.push(changeCountBefore);
-                refresh.changeCount += 1;
-                return counts.length < 2;
+    it('names the room authority each admission began with', async () => {
+        const changed = { ...ROOM_NOT_READ };
+        let held = ROOM_NOT_READ;
+        const before: WebRtcRxStreamerService.RoomAuthority[] = [];
+        let readClock = (): number => Date.now();
+        const endpoint = createReceivingEndpoint(() => readClock(), {
+            readRoomAuthority: () => held,
+            afterInboundAdmission: async ({ authorityBefore }) => {
+                before.push(authorityBefore);
+                return before.length < 2;
             },
             removePeer: () => {},
             dispose: () => {}
-        };
-        let readClock = (): number => Date.now();
-        const endpoint = createReceivingEndpoint(() => readClock(), refresh);
+        });
         // The admission reads the clock, so the room changes while the first admission runs.
         readClock = () => {
             readClock = () => Date.now();
-            refresh.changeCount += 1;
+            held = changed;
             return Date.now();
         };
 
         await endpoint.wire.receive(createReceivedMessage());
 
-        expect(counts).toEqual([4, 6]);
+        expect(before.map((authority) => authority === changed)).toEqual([false, true]);
     });
 
     it('gives up the copies that wait when their peer is removed, and admits none of them again', async () => {
         const answer = Promise.withResolvers<boolean>();
         const removedPeerIds: string[] = [];
         const endpoint = createReceivingEndpoint(Date.now, {
-            changeCount: 0,
+            readRoomAuthority: () => ROOM_NOT_READ,
             afterInboundAdmission: async () => await answer.promise,
             removePeer: (peerId) => void removedPeerIds.push(peerId),
             dispose: () => {}
@@ -208,7 +211,7 @@ describe('RTC receiver admission of data-channel messages', () => {
         const waitingPeerIds: string[] = [];
         let readClock = (): number => Date.now();
         const endpoint = createReceivingEndpoint(() => readClock(), {
-            changeCount: 0,
+            readRoomAuthority: () => ROOM_NOT_READ,
             afterInboundAdmission: async ({ fromPeerId }) => {
                 waitingPeerIds.push(fromPeerId);
                 return false;

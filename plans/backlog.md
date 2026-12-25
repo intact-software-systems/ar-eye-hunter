@@ -1799,10 +1799,6 @@ and it has no status list.
 - The plan record's cause `dead-link-end`, the fields that feed it and the ten
   minutes an ended report's row stays serve only to name that cause. Removing
   them changes the stored record and the published list of causes.
-- The transport's room routing keeps no trace when a message that arrives just
-  before its layout is in use is held and never given out. Seen once in 171
-  browser runs of #1289: a copy came 50 ms early, was refused as pending, and
-  its player never got the update. Start with a trace of the pending copies.
 - Six cases of `packages/tests/shared/services/ws-queue-box-server-ws-leg-carrier-prior-passed.test.ts`
   ("delivers the copies released after one that expires before its dispatch") let chat-2 reach the server
   4 to 20 ms before chat-4 expires. On a loaded machine it arrives after the expiry: 439 of 1,152 cases

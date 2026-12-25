@@ -125,6 +125,64 @@ describe('RTC group-snapshot refresh', () => {
         expect(await readAnswer(again)).toBe(true);
     });
 
+    it('reads a room once at a time, the second read at the highest floor the first left', async () => {
+        const reads: { readonly floor: number; readonly end: PromiseWithResolvers<void>; }[] = [];
+        const refresh = createRefresh(async (_roomRef, floor) => {
+            const end = Promise.withResolvers<void>();
+            reads.push({ floor, end });
+            await end.promise;
+        });
+        const answers = Array.from({ length: PEER_FRAMES }, (_, index) => judge(refresh, roomMessage(index + 1), SNAPSHOT_AWAITED, 'sender'));
+        await settle();
+        expect(reads.map(({ floor }) => floor)).toEqual([1]);
+
+        reads[0]!.end.resolve();
+        await settle();
+        expect(reads.map(({ floor }) => floor)).toEqual([1, PEER_FRAMES]);
+        expect(await Promise.all(answers.slice(0, 2).map(readAnswer))).toEqual([true, 'waiting']);
+        reads[1]!.end.resolve();
+
+        expect(await Promise.all(answers)).toEqual(answers.map(() => true));
+        expect(reads).toHaveLength(2);
+    });
+
+    it('reads for the frames that waited through a failed read, and for none that no longer waits', async () => {
+        const firstRead = Promise.withResolvers<void>();
+        const floors: number[] = [];
+        const refresh = createRefresh(async (_roomRef, floor) => {
+            floors.push(floor);
+            await (floors.length === 1 ? firstRead.promise : Promise.resolve());
+        });
+        const first = judge(refresh, roomMessage(9), SNAPSHOT_AWAITED, 'sender');
+        const lower = judge(refresh, roomMessage(6), SNAPSHOT_AWAITED, 'sender');
+        const gone = judge(refresh, roomMessage(12), SNAPSHOT_AWAITED, 'gone');
+        await settle();
+
+        refresh.removePeer('gone');
+        firstRead.reject(new Error('point read failed'));
+
+        await expect(lower).resolves.toBe(true);
+        await expect(gone).resolves.toBe(false);
+        expect(await readAnswer(first)).toBe('waiting');
+        expect(floors).toEqual([9, 6]);
+    });
+
+    it('starts no read once it is disposed', async () => {
+        const floors: number[] = [];
+        const refresh = createRefresh(async (_roomRef, floor, signal) => {
+            floors.push(floor);
+            await new Promise((_resolve, reject) => signal.addEventListener('abort', () => reject(signal.reason)));
+        });
+        const answers = [6, 7].map((floor) => judge(refresh, roomMessage(floor), SNAPSHOT_AWAITED, 'sender'));
+        await settle();
+
+        refresh.dispose();
+
+        expect(await Promise.all(answers)).toEqual([false, false]);
+        await settle();
+        expect(floors).toEqual([6]);
+    });
+
     it('answers at the end of a read only the frames that waited for it', async () => {
         const refresh = createRefresh(async () => undefined);
         const message = roomMessage(6);
@@ -273,7 +331,7 @@ async function judge(
     acceptance: ALInboundMessageRuntime.Acceptance,
     fromPeerId: string
 ): Promise<boolean> {
-    return await refresh.afterInboundAdmission({ message, acceptance, fromPeerId, changeCountBefore: refresh.changeCount });
+    return await refresh.afterInboundAdmission({ message, acceptance, fromPeerId, authorityBefore: refresh.readRoomAuthority(message) });
 }
 
 async function adoptRoom(): Promise<void> {

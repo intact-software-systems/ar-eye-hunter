@@ -3499,7 +3499,7 @@ A receiver judges a room send against the room snapshot it holds:
   holds both, until the message expires, and the sender retries. A message that
   states no expiry does not wait, and neither does a copy past the bounds: 64
   copies and 1 MiB from one neighbour, 128 and 2 MiB in one room, 256 and 4 MiB
-  in a page, repeated copies of one message each counted. The WS server retains the send as a
+  in a page. The WS server retains the send as a
   pending admission, answers an advisory NACK once that pending admission is saved (a send it fails to save
   is answered nothing, so the sender of a receipted send retries), and
   re-authorizes it every 50 ms

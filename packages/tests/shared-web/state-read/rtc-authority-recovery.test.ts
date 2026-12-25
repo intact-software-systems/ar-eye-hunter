@@ -1161,7 +1161,7 @@ class NativeAuthorityEndpoint {
         this.multicast = new WebRtcOverlayMulticastManager({
             quotaNow: Date.now,
             timers: createDefaultTimers(),
-            selfPrincipalId: 'receiver',
+            selfPrincipalId: 'sender',
             creationNow: Temporal.Now.instant,
             connectionService: this.connection.service,
             groupCache: input.groups,

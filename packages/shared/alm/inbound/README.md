@@ -1536,20 +1536,23 @@ the refusal sends one (see
 `expired` (outbound README, "Server receipts on WS").
 
 **A frame waits for its room's authority.** An RTC receiver that refuses a room copy `not-yet-in-sync` keeps it and
-judges it again in full when its room is whole after a change: the room snapshot is there with the accepted layout it
-names, if it names one, however either arrives
-([`rtc-group-snapshot-refresh.ts`](../../../shared-web/browser/state-read/rtc-group-snapshot-refresh.ts)). A changed
-snapshot that names a layout the page does not hold lets no copy in; the layout does when it is accepted.
+judges it again in full after a change of its room, however the change arrives
+([`rtc-group-snapshot-refresh.ts`](../../../shared-web/browser/state-read/rtc-group-snapshot-refresh.ts)). Every accepted
+layout lets the room's copies in, also one newer than the layout the page's snapshot names. A changed snapshot lets them
+in when it names no accepted layout or exactly the one the page holds; one that names a layout the page does not hold
+lets no copy in, and that layout does when it is accepted.
 
-The receiver also has the room read once for the copy, up to the snapshot version the copy asks for, and judges it again
-when that read succeeds, whatever the read left missing. Copies that ask for the same version and are refused meanwhile
-join the one read. A read can bring the layout as well as the snapshot, since a snapshot that names a layout the page
-holds planned promotes it. Only a copy whose relay a planned layout names causes no read; the promotion is on its way.
+The receiver also has the room read for the copy, up to the snapshot version the copy asks for, and judges it again when
+that read succeeds, whatever the read left missing. It runs one read of a room at a time. A read that succeeds serves
+the copies refused while it ran too, if they ask for no higher version; when copies are left that no read served or was
+begun for, one more read follows, up to the highest version they ask for. A copy that no longer waits causes no read. A
+read can bring the layout as well as the snapshot, since a snapshot that names a layout the page holds planned promotes
+it. Only a copy whose relay a planned layout names causes no read; the promotion is on its way.
 
 A copy refused again waits again, and nothing but such a change or its own read has it judged again: no timer, no poll,
-no read that failed. A change that comes while a copy is being judged is not missed: the receiver counts the changes,
-and a copy whose count moved during its admission is judged again at once, also when that admission was rejected because
-the room changed under it.
+no read that failed. A change that comes while a copy is being judged is not missed: the receiver compares the snapshot
+and the accepted layout its caches hold for the copy's room before and after the admission, and judges the copy again at
+once when either is another, also when that admission was rejected because the room changed under it.
 
 Each refusal NACKs the hop, so a copy that lacks both the snapshot and the layout is NACKed at its arrival and again
 when its own read leaves it without the layout; a copy that waits sends nothing, however often leases are renewed or
@@ -1566,7 +1569,7 @@ bring the room back; without either they stay to their expiry. A copy that arriv
 until its expiry at most.
 
 One neighbour's waiting copies are at most 64 and 1 MiB of envelopes, one room's 128 and 2 MiB, and all of a page's 256
-and 4 MiB. Repeated copies of one message each count. A leaf's one neighbour carries the whole room's traffic to it: 14
+and 4 MiB. A leaf's one neighbour carries the whole room's traffic to it: 14
 publishers at two frames a second of up to 12 KiB each make 48 copies and 576 KiB in 1.7 s, the longest absence of a
 page's WebSocket in the local runs with one stopped API process. The bound holds 2.3 s of those copies, and an absence
 longer than that loses the copies past it.

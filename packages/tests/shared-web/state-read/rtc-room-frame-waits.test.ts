@@ -11,6 +11,7 @@ import { defaultRepositoryManager } from '@shared/cache/defaultRepositoryManager
 import {
     configureGroupStateSnapshotRepository,
     findGroupStateSnapshotByRef,
+    onGroupStateSnapshotChange,
     refreshGroupStateSnapshotIfUnchanged,
     removeGroupStateSnapshotByRef,
     setGroupStateSnapshot
@@ -186,22 +187,46 @@ describe('the frames refused for want of their room\'s layout', () => {
     )('are admitted again at once when $change came while they were being refused, and wait at the next refusal', async ({ changeRoom }) => {
         const { refresh } = createWaits();
         const frame = createFrame('1');
-        const changeCountBefore = refresh.changeCount;
+        const authorityBefore = refresh.readRoomAuthority(frame);
         await changeRoom();
 
         // `g` is no neighbour in the layout: a replaced layout's neighbour is admitted for its overlap all the same.
-        expect(await readAnswer(judge(refresh, frame, 'g', changeCountBefore))).toBe('admit-again');
+        expect(await readAnswer(judge(refresh, frame, 'g', authorityBefore))).toBe('admit-again');
         expect(await readAnswer(judge(refresh, frame, 'g'))).toBe('waiting');
     });
 
     it('are admitted again when their admission was rejected while the room changed, and only then', async () => {
         const { refresh } = createWaits();
-        const rejected = { message: createFrame('1'), acceptance: undefined, fromPeerId: 'b', changeCountBefore: refresh.changeCount };
+        const rejected = { message: createFrame('1'), acceptance: undefined, fromPeerId: 'b', authorityBefore: refresh.readRoomAuthority(createFrame('1')) };
 
         expect(await refresh.afterInboundAdmission(rejected)).toBe(false);
         await acceptLayout(ORIGIN_ROOM, 1);
 
         expect(await refresh.afterInboundAdmission(rejected)).toBe(true);
+    });
+
+    it('are admitted again when the room changed while they were being admitted, before its observers heard of it', async () => {
+        const { refresh } = createWaits();
+        const observed = Promise.withResolvers<void>();
+        onTestFinished(onGroupStateSnapshotChange(async () => await observed.promise));
+        await acceptRoom(1);
+        const message = createFrame('1');
+        const authorityBefore = refresh.readRoomAuthority(message);
+        await acceptRoom(2);
+
+        const answer = refresh.afterInboundAdmission({ message, acceptance: undefined, fromPeerId: 'b', authorityBefore });
+        observed.resolve();
+
+        expect(await answer).toBe(true);
+    });
+
+    it('are not admitted again because another room changed while they were being refused', async () => {
+        const { refresh } = createWaits();
+        const frame = createFrame('1');
+        const authorityBefore = refresh.readRoomAuthority(frame);
+        await acceptLayout(OTHER_ROOM, 1);
+
+        expect(await readAnswer(judge(refresh, frame, 'b', authorityBefore))).toBe('waiting');
     });
 
     it('are admitted again at each change of the room\'s snapshot, and at no renewal of the one held', async () => {
@@ -212,10 +237,8 @@ describe('the frames refused for want of their room\'s layout', () => {
         expect(await readAnswer(first)).toBe('admit-again');
 
         const second = judge(fixture.refresh, frame, 'b');
-        const changeCount = fixture.refresh.changeCount;
         refreshGroupStateSnapshotIfUnchanged(snapshot, snapshot);
         expect(await readAnswer(second)).toBe('waiting');
-        expect(fixture.refresh.changeCount).toBe(changeCount);
         await acceptRoom(2);
 
         expect(await readAnswer(second)).toBe('admit-again');
@@ -242,14 +265,12 @@ describe('the frames refused for want of their room\'s layout', () => {
         const fixture = createWaits();
         await acceptLayout(ORIGIN_ROOM, 1);
         const [frame] = fixture.wait('g', [createFrame('1')]);
-        const changeCount = fixture.refresh.changeCount;
 
         await acceptRoom(1, 2);
         expect(frame!.answer).toBe('waiting');
         await acceptRoom(2, 1);
 
         expect(frame!.answer).toBe('admit-again');
-        expect(fixture.refresh.changeCount).toBe(changeCount + 2);
     });
 
     it.each(
@@ -297,17 +318,6 @@ describe('the frames refused for want of their room\'s layout', () => {
         expect(frame!.answer).toBe('given-up');
         expect(fixture.scheduledCount()).toBe(0);
     });
-
-    it('are heard of no more after dispose: no change of a room reaches it', async () => {
-        const { refresh } = createWaits();
-        refresh.dispose();
-        const changeCount = refresh.changeCount;
-
-        await acceptLayout(ORIGIN_ROOM, 1);
-        await acceptRoom(1);
-
-        expect(refresh.changeCount).toBe(changeCount);
-    });
 });
 
 function createWaits(): WaitsFixture {
@@ -353,14 +363,14 @@ function createWaits(): WaitsFixture {
     };
 }
 
-/** Hands over a frame the page refused; the admission that refused it began with the room at `changeCountBefore`. */
+/** Hands over a frame the page refused; the admission that refused it began with the room at `authorityBefore`. */
 async function judge(
     refresh: RtcGroupSnapshotRefresh,
     message: ALMessage,
     fromPeerId: string,
-    changeCountBefore = refresh.changeCount
+    authorityBefore = refresh.readRoomAuthority(message)
 ): Promise<boolean> {
-    return await refresh.afterInboundAdmission({ message, acceptance: LAYOUT_AWAITED, fromPeerId, changeCountBefore });
+    return await refresh.afterInboundAdmission({ message, acceptance: LAYOUT_AWAITED, fromPeerId, authorityBefore });
 }
 
 async function readAnswer(answer: Promise<boolean>): Promise<Answer> {

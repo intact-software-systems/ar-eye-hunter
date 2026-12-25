@@ -42,6 +42,8 @@ import { ROOM_PUBLICATION_CRYPTO, ROOM_PUBLICATION_KEY, UNAVAILABLE_PUBLICATION_
 import { toTestALAckPayload, verifyTestALReceiptControl } from '../al-control-test-payloads.ts';
 import { UNGATED_TEST_PEER_ADMISSION } from './ungated-test-peer-admission.ts';
 
+const ROOM_NOT_READ: shared.WebRtcRxStreamerService.RoomAuthority = { snapshot: undefined, acceptedLayout: undefined };
+
 const roomRef = { applicationId: 'app-1', workspaceId: 'workspace-1', groupId: 'group-1' };
 
 describe('WebRtcRxStreamerService channel receive pipeline', () => {
@@ -263,7 +265,7 @@ describe('WebRtcRxStreamerService channel receive pipeline', () => {
 
     it('requests current room authority when durable admission waits for a newer snapshot', async () => {
         const roomAuthorityRefresh = {
-            changeCount: 7,
+            readRoomAuthority: () => ROOM_NOT_READ,
             afterInboundAdmission: vi.fn(async () => false),
             removePeer: vi.fn(),
             dispose: vi.fn()
@@ -288,7 +290,7 @@ describe('WebRtcRxStreamerService channel receive pipeline', () => {
                 dropReasonCode: 'not-yet-in-sync'
             },
             fromPeerId: 'peer-1',
-            changeCountBefore: 7
+            authorityBefore: ROOM_NOT_READ
         });
     });
 
@@ -297,7 +299,7 @@ describe('WebRtcRxStreamerService channel receive pipeline', () => {
         const fixture = new RtcReceiveFixture(
             shared.createDefaultInMemoryALInboundRuntimeStores(),
             {
-                changeCount: 0,
+                readRoomAuthority: () => ROOM_NOT_READ,
                 afterInboundAdmission: async () => false,
                 removePeer: () => {},
                 dispose: () => {

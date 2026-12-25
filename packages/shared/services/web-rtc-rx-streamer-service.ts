@@ -30,9 +30,11 @@ import type { ALOutboundCancelOutcome, ALOutboundEnqueueResult } from '../alm/ou
 import type { ALDurableWorkOwnership } from '../alm/work/al-durable-work-ownership.ts';
 import {
     EnqueuedType,
+    type OverlayInfo,
     type PeerId,
     type RttMeasurementInfo
 } from '../api/api-config.ts';
+import type { GroupSnapshot } from '../api/group-types.ts';
 import type { RtcCarrierGapAdmission } from '../multicast/compute-rtc-outbound-carrier-availability.ts';
 import { RtcReceiptProofSigner } from '../multicast/receipt-proof/rtc-receipt-proof-signer.ts';
 import type { WebRtcOverlayMulticastManager } from '../multicast/web-rtc-overlay-multicast-manager.ts';
@@ -67,21 +69,26 @@ export namespace WebRtcRxStreamerService {
         mediaPolicy: QRtcMediaPolicy | undefined;
     }
 
-    /** A copy, what one admission answered, and the change count read before that admission began. */
+    /** What the page holds of a room, each as the very object its cache keeps. */
+    export interface RoomAuthority {
+        readonly snapshot: GroupSnapshot | undefined;
+        readonly acceptedLayout: OverlayInfo | undefined;
+    }
+
+    /** A copy, what one admission answered, and its room's authority read before that admission began. */
     export interface JudgedRoomCopy {
         readonly message: ALMessage;
         /** `undefined`: the admission rejected the copy, as it also does when the room changed while it ran. */
         readonly acceptance: ALInboundMessageRuntime.Acceptance | undefined;
         readonly fromPeerId: PeerId;
-        readonly changeCountBefore: number;
+        readonly authorityBefore: RoomAuthority;
     }
 
     export interface RoomAuthorityRefresh {
-        /** How many changes of room authority this session has seen. */
-        readonly changeCount: number;
+        readRoomAuthority(message: ALMessage): RoomAuthority;
         /**
-         * Resolves true once room authority has changed since `changeCountBefore`, which admits the copy again through
-         * the full check; false when the answer is final or the copy is given up.
+         * Resolves true once the copy's room has changed since `authorityBefore` or was read for it, which admits the
+         * copy again through the full check; false when the answer is final or the copy is given up.
          */
         afterInboundAdmission(copy: JudgedRoomCopy): Promise<boolean>;
         /** Gives up every copy of the peer that still waits. */
@@ -262,15 +269,15 @@ export class WebRtcRxStreamerService {
         const refresh = this.dependencies.roomAuthorityRefresh;
         let pass: ObservedRtcAdmission['pass'] = 'initial';
         while (this.isCurrentPeer(peer)) {
-            const changeCountBefore = refresh?.changeCount ?? 0;
+            const authorityBefore = refresh?.readRoomAuthority(message);
             const { right: acceptance } = await this.admitObservedRtcMessage({ message, source, observation, pass });
             if (
-                !this.isCurrentPeer(peer) ||
-                !await refresh?.afterInboundAdmission({
+                !refresh || !authorityBefore || !this.isCurrentPeer(peer) ||
+                !await refresh.afterInboundAdmission({
                     message,
                     acceptance,
                     fromPeerId: peer.peerId,
-                    changeCountBefore
+                    authorityBefore
                 })
             ) {
                 return;

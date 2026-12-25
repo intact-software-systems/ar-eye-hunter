@@ -4,6 +4,7 @@ import {
     describe,
     expect,
     it,
+    onTestFinished,
     vi
 } from 'vitest';
 
@@ -13,6 +14,8 @@ import { toScopedOverlayId } from '@shared/api/api-type-utils.ts';
 import { defaultRepositoryManager } from '@shared/cache/defaultRepositoryManager.ts';
 import { RtcPublicationProofVerifier } from '@shared/multicast/publication/rtc-publication-proof-verifier.ts';
 import { removeGroupStateSnapshotByRef, setGroupStateSnapshot } from '@shared/repository/group-state-snapshots-repository.ts';
+
+import { onAcceptedOverlayChange } from '@shared/repository/overlays-repository.ts';
 
 import { advanceUntil } from '../../shared/advance-until.ts';
 import {
@@ -204,6 +207,31 @@ describe('a frame that reaches a page ahead of its room', () => {
 
         expect(page.readAdmissionReasons(frame!)).toEqual(['malformed', 'admitted']);
         expect(readHandedOver(page, frame!)).toEqual({ delivered: 1, forwarded: 1 });
+    });
+
+    it('keeps its place in its ordered lane when a later one is admitted first, before the page heard of its layout', async () => {
+        const frames = await createRelayedFrames('b', [1, 2, 3, 4].map(createOrderedFrame));
+        const page = await openPage({ revision: HELD, tree: CHAIN, openPeerIds: ['b', 'd'] });
+        const roomRead = Promise.withResolvers<void>();
+        page.server.state = { ...createServerRoom(CURRENT, REPLACING), roomReadAnswered: roomRead.promise };
+        frames.slice(0, 3).forEach((frame) => page.startReceive(frame, 'b'));
+        await settle();
+        await receiveRoom(page);
+        const observed = Promise.withResolvers<void>();
+        onTestFinished(onAcceptedOverlayChange(async () => await observed.promise));
+        const layout = createAcceptedOverlay();
+        const otherRoom = { ...ORIGIN_ROOM, groupId: 'other-room' };
+        writeAcceptedServerOverlay('other-room', { ...layout, overlayId: 'other-room', groupRef: otherRoom }, defaultRepositoryManager);
+        writeAcceptedServerOverlay(toScopedOverlayId(ORIGIN_ROOM), layout, defaultRepositoryManager);
+
+        page.startReceive(frames[3]!, 'b');
+        await settle();
+        expect(frames.map((frame) => page.readAdmissionReasons(frame).at(-1) === 'admitted')).toEqual([false, false, false, true]);
+        observed.resolve();
+        roomRead.resolve();
+        await settle();
+
+        expect(page.delivered.map((message) => message.ordering?.seq)).toEqual([1, 2, 3, 4]);
     });
 
     it('is handed over with the 59 others that one neighbour sent during a slow read of the room', async () => {

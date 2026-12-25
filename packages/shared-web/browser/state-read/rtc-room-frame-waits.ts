@@ -11,14 +11,18 @@ import { scheduleAtDeadline } from '@shared/resilience/timing/schedule-at-deadli
 const MAX_PEER_FRAMES = 64;
 const MAX_PEER_BYTES = 1024 * 1024;
 
-interface WaitingFrame {
+interface HeldFrame {
     readonly message: ALMessage;
     readonly overlayId: string;
     readonly fromPeerId: string;
+    /** Whether a read of the room can bring what the frame lacks. */
+    readonly awaitsRead: boolean;
+}
+
+interface WaitingFrame extends HeldFrame {
     readonly byteLength: number;
     /** Ends the wait: true admits the frame again, false gives it up. */
     readonly settle: (isAdmittedAgain: boolean) => void;
-    readonly settled: Promise<boolean>;
 }
 
 /** The room frames refused for want of room authority, each kept until that authority changes or the frame expires. */
@@ -31,35 +35,41 @@ export class RtcRoomFrameWaits {
     }
 
     /** The frame's wait; `undefined` when it states no expiry or a bound is reached, and those already waiting stay. */
-    hold(overlayId: string, message: ALMessage, fromPeerId: string): WaitingFrame | undefined {
+    hold(held: HeldFrame): Promise<boolean> | undefined {
+        const { message } = held;
         const expireAtEpochMs = resolveALMessageEffectiveExpireAtMs(message);
         const byteLength = computeALMessageEnvelopeBytes(message).right ?? AL_MESSAGE_RESOURCE_LIMITS.envelopeBytes;
-        const { promise: settled, resolve: settle } = Promise.withResolvers<boolean>();
-        const frame: WaitingFrame = { message, overlayId, fromPeerId, byteLength, settle, settled };
+        const { promise: settled, resolve } = Promise.withResolvers<boolean>();
+        const frame: WaitingFrame = {
+            ...held,
+            byteLength,
+            settle: (isAdmittedAgain) => {
+                cancelExpiry();
+                this.#waiting.delete(frame);
+                resolve(isAdmittedAgain);
+            }
+        };
         if (expireAtEpochMs === undefined || !this.#isWithinBounds(frame)) {
             return undefined;
         }
         this.#waiting.add(frame);
-        const cancelExpiry = scheduleAtDeadline(this.#timers, expireAtEpochMs, () => settle(false));
-        void settled.then(() => {
-            cancelExpiry();
-            this.#waiting.delete(frame);
-        });
-        return frame;
+        const cancelExpiry = scheduleAtDeadline(this.#timers, expireAtEpochMs, () => frame.settle(false));
+        return settled;
+    }
+
+    /** The waiting frames `selects` names, in the order they began to wait. */
+    select(selects: (frame: WaitingFrame) => boolean): readonly WaitingFrame[] {
+        return [...this.#waiting].filter(selects);
     }
 
     /** Ends the wait of every frame `selects` names, in the order they began to wait. */
     settleEach(selects: (frame: WaitingFrame) => boolean, isAdmittedAgain: boolean): void {
-        for (const frame of this.#waiting) {
-            if (selects(frame)) {
-                frame.settle(isAdmittedAgain);
-            }
-        }
+        this.select(selects).forEach((frame) => frame.settle(isAdmittedAgain));
     }
 
     #isWithinBounds(arriving: WaitingFrame): boolean {
         const fits = (share: number, counts: (frame: WaitingFrame) => boolean): boolean => {
-            const counted = [...this.#waiting].filter(counts);
+            const counted = this.select(counts);
             return counted.length < MAX_PEER_FRAMES * share &&
                 counted.reduce((sum, frame) => sum + frame.byteLength, arriving.byteLength) <= MAX_PEER_BYTES * share;
         };

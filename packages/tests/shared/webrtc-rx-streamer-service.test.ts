@@ -236,7 +236,12 @@ describe('RTC receiver owned inbound completion', () => {
         const fixture = createMediaFixture({
             queueEngine: engine,
             inboundStores: resources,
-            roomAuthorityRefresh: { changeCount: 0, afterInboundAdmission: async () => false, removePeer: () => {}, dispose: authority }
+            roomAuthorityRefresh: {
+                readRoomAuthority: () => ({ snapshot: undefined, acceptedLayout: undefined }),
+                afterInboundAdmission: async () => false,
+                removePeer: () => {},
+                dispose: authority
+            }
         });
         const registration = vi.spyOn(fixture.peer.channel, 'onRtcMessageDo');
         const diagnostics = vi.spyOn(console, 'error').mockImplementation(() => {});
