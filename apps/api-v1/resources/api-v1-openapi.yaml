@@ -8153,11 +8153,11 @@ components:
         wsEgressBytesByTopicId:
           type: object
           description: >-
-            The UTF-8 bytes of every AL message frame this process's WebSockets
+            The UTF-8 bytes of every frame this process's session WebSockets
             took since the last reset, by topic. Counted once per recipient,
-            before compression and without the WebSocket frame headers. The
-            clock reply and the guest booking notices are no AL messages and
-            are not counted.
+            before compression and without the WebSocket frame headers. A clock
+            reply names no topic and counts under rallar.clock.reply.v1. The
+            notices of the guest booking watch are not counted.
           additionalProperties:
             type: integer
             minimum: 0

@@ -56,7 +56,7 @@ export namespace ConnectionContext {
 }
 
 /** Bun's `send` status for a frame the socket dropped instead of writing or queueing. */
-const DROPPED_FRAME = 0;
+export const DROPPED_FRAME = 0;
 
 /** A frame the socket refused: the send fails exactly as a throwing native send does. */
 export class JsonWebSocketDroppedFrameError extends Error {
@@ -94,6 +94,7 @@ export namespace JsonWebSocketServer {
     }
 
     export interface SentFrame {
+        /** The message's topic, or the name of a frame that is no AL message, such as a clock reply. */
         readonly topicId: string;
         /** The UTF-8 bytes of the frame's text, before compression and without the frame header. */
         readonly byteLength: number;
@@ -426,7 +427,8 @@ export class JsonWebSocketServer {
         return true;
     }
 
-    private reportFrameSent(frame: JsonWebSocketServer.SentFrame): void {
+    /** Every send here reports its own frame; a caller that writes to a socket itself reports it here. */
+    reportFrameSent(frame: JsonWebSocketServer.SentFrame): void {
         for (const callback of this.webSocketServerCallbacks.values()) {
             try {
                 callback.onFrameSent?.(frame);

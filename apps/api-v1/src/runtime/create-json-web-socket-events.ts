@@ -1,6 +1,11 @@
 import type { PlatformBuild } from '@shared/api/api-config.ts';
-import { ConnectionContext, type JsonWebSocketServer } from '@shared/websocket/json-web-socket-server.ts';
-import { replyToSocketClockRequest } from '@shared/websocket/socket-clock.ts';
+import { computeUtf8ByteLength } from '@shared/encoding/compute-utf8-byte-length.ts';
+import {
+    ConnectionContext,
+    DROPPED_FRAME,
+    type JsonWebSocketServer
+} from '@shared/websocket/json-web-socket-server.ts';
+import { replyToSocketClockRequest, SOCKET_CLOCK_REPLY_PREFIX } from '@shared/websocket/socket-clock.ts';
 import type { WSContext, WSEvents } from 'hono/ws';
 import type { RoomGuestSocket } from './room-guest-socket.ts';
 import { toCompressingServerSocket } from './to-compressing-server-socket.ts';
@@ -49,7 +54,12 @@ export function createJsonWebSocketEvents(
                 ? replyToSocketClockRequest(event.data, clock, clock.nowEpochMs)
                 : undefined;
             if (reply !== undefined) {
-                toServerSocket(ws).send(reply);
+                if (toServerSocket(ws).send(reply) !== DROPPED_FRAME) {
+                    socketServer.reportFrameSent({
+                        topicId: SOCKET_CLOCK_REPLY_PREFIX.trimEnd(),
+                        byteLength: computeUtf8ByteLength(reply)
+                    });
+                }
                 return;
             }
             if (guest && (typeof event.data !== 'string' || !await guest.allowsInbound(event.data))) {
