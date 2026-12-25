@@ -327,6 +327,16 @@ and it has no status list.
   `0` as nothing owed is not to be built, since it would skip a conversation
   the sender has forgotten. The origin's silent refusal of the ask for a
   sequence outside the joiner's audience stays (D1118, D530).
+- A page opened for the first time while no server can be reached stays on "Failed to fetch" and does not
+  connect by itself once the server is back. Seen in Relic Hunters in 5 of 5 browser runs of #1379 and in one
+  on `main` (2026-12-25), watched for 60 s after the return. Only a page that was connected before has a way
+  back (D1205).
+- Of two visible windows of one session, the older one can take the connection from the newer one after an
+  outage, once (D1205). To prevent it, a page would need to know that a newer page of its session connected.
+- A Relic Hunters plan pressed while the page has no connection lapses after 30 s, and the page does not say
+  that it was not sent.
+- A guest sees a match that starts while they enter an arena 2 to 9 s late, on `main` too. Measured on two
+  cores with software drawing; how much of it is loading the models is not known.
 - AR Eye Hunter and Relic Hunters say nothing when their scene stops drawing
   for good, after 5 s of failed frames (D1194). The player keeps a still
   picture while the game goes on. Tell the player, with a way to reload. Relic

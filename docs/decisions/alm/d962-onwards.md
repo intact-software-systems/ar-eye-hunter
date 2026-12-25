@@ -9099,7 +9099,11 @@ Record, the question as it was put and the answer, word for word:
   and show the room. In Relic Hunters a leave asked for while another command has no answer is not taken: the page says to
   wait, and its player asks again.
 - Known limit: of two visible windows of one session, a tab that is still trying takes the connection from a newer one
-  that connected first, once. It was so before, for a shorter time.
+  that connected first, once. It is so on `main`: in 2 of 2 runs in Relic Hunters where the newer one connected first,
+  after 60 s without a server; with the change 2 of 2 after 300 s. A hidden older tab does not try: 0 of 10 runs, the new
+  tab opened during the outage or right after it.
+- Known limit, on `main` too: a page opened for the first time during an outage shows "Failed to fetch" and does not
+  connect by itself afterwards.
 - Evidence, two Chromium pages and the in-memory API, the guest alone without a server for 300 s:
 
   | Game          | `main` eba7e396e                                     | As decided                                               |
@@ -9107,8 +9111,9 @@ Record, the question as it was put and the answer, word for word:
   | AR Eye Hunter | 0 of 3 returned; gave up after 175 to 184 s          | 3 of 3 returned to the arena, 3.3 to 4.1 s after its end |
   | Relic Hunters | 0 of 2 returned; gave up 143 to 151 s after the loss | 3 of 3 returned to the round, 1.8 to 5.5 s after its end |
 
-- Evidence, leaving 20 s into an outage of 60 s, one browser run for each game, made before the server was told again after
-  a failure: the player stayed out in both. On `main` AR Eye Hunter put the player back.
+- Evidence, leaving 20 s into an outage of 60 s, with the server's first answer to the leave a 503, and with 503 for 5 s;
+  one browser run of each for each game: the player was out at once and stayed out in all four, and the server took the
+  leave 5 to 10 s after the outage. On `main` AR Eye Hunter put the player back.
 - Database writes outside AppInbox: none.
 - Code and tests: `packages/shared-web/browser/connection/server-clock/rejoin-after-suspension.ts`,
   `packages/tests/shared-web/connection/rejoin-after-suspension.test.ts`. Leaving:
