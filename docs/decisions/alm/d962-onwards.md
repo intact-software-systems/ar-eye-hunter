@@ -13093,7 +13093,7 @@ Card G, a dead tab's message, asked on its own after the six:
 ### D1236
 
 - Date: 2026-12-23
-- Status: In force
+- Status: In force; amended by D1339
 - Other entries: amends D794, which made `ws` required; accepts, for `rtc` and `rtc-with-ws-fallback`, what D702's second condition asks and D1196 keeps for runs before the page change.
 - Question: as the coordinating session relayed it from its question card: "Should the full ALM delivery tests be required before a merge for direct connections between players, and for direct connections with the server as backup? Today they are required only for the connection through the server. The other two already run on ready pull requests that can affect them, but nothing waits for them. You wanted to decide after #1237 had been through some runs: five have finished, all green. Since the test page became the production page, 24 runs on main have finished: direct failed 1, direct with backup 0. In 7 pull request runs neither failed. The one failure is a known fault that is not fixed: after a page reload, the connection formed too late (30 seconds). Green does not mean the ordering faults are gone: a faster page hides them."
 - Options, in the order shown:
@@ -13109,6 +13109,20 @@ Card G, a dead tab's message, asked on its own after the six:
 - What stands behind the card: the run counts are from the results of the lane's jobs and their logs. The ledger command could not finish where they were counted, because the network there refuses some of GitHub's artifact hosts.
 - Code and tests: `.github/workflows/release-gate.yml` (`alm-full`), `.github/workflows/alm-conformance-observation.yml`, `packages/tests/repo/alm-observation-workflow.test.ts`.
 - Source: the maintainer's answer of 2026-12-23 to a question card of the coordinating session, relayed by it.
+
+### D1339
+
+- Date: 2026-12-25
+- Status: In force; decided by the orchestrator under the maintainer's delegation
+- Other entries: amends the family lists that D735, D736 and D794 name, and the split of the fallback carrier that D1236 records.
+- Question: which families does each of a carrier's two full-scope jobs run, so that the longer job ends sooner?
+- Decision: `two-agent` runs alone; `addressed`, `three-agent`, `same-context`, `same-principal` and `four-role` run in the other job. All three carriers, in the Release Gate and in the observation. Still two jobs a carrier, with the same cells, order, rooms and time limits.
+- Reason: middle family times in 7 gates of 2026-12-24 and 2026-12-25, in minutes for `ws`, `rtc` and the fallback: two-agent 15.8, 18.0, 18.1; addressed 2.3, 1.2, 1.6; same-context 1.8, 1.5, 0.9; three-agent 5.2, 10.7, 7.4; same-principal 1.9, 1.9, 1.6; four-role 1.8, 2.4, 2.9. Each job adds about 1.5. The longest job was 22.2 minutes at the middle and is 19.6 by calculation.
+- Browser lanes of the games, same date and order: files move between the existing lanes so that each stays under about 26 of its 30 minutes on a runner 40 % slower than usual. By calculation from the middle file times of the same days, with the new cases of #1359 and #1252, the longest is `ar-eye` with 18.2 minutes, 25.4 on such a runner.
+- Considered and not taken: splitting `two-agent` itself. Its cells run in one room in one order, so a split changes what the lane observes.
+- Code and tests: `.github/workflows/release-gate.yml` (`alm-full`), `.github/workflows/games-release-gate.yml` (`e2e-game-rooms`), `.github/workflows/alm-conformance-observation.yml`, `packages/tests/repo/alm-observation-workflow.test.ts`.
+- Database writes outside AppInbox: none.
+- Source: the orchestrating session's order of 2026-12-25.
 
 ### D1241
 

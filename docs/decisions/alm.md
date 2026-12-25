@@ -790,8 +790,8 @@ sentence, or the question); its status.
 - [D732](alm/d682-d851.md#d732): The gates at `7224ef828` with these records, and the bundle budgets part C raised (D703). Status: In force.
 - [D733](alm/d682-d851.md#d733): What part C did not show, the findings it left, and the backlog (D703 to D732, D734); with ruling 23, no call order is promised between sends in flight at once (#869). Status: In force.
 - [D734](alm/d682-d851.md#d734): The hop limit: a gap NACK carries `relayHopsLeft`, every relay forwards it one lower to its current upstream … Status: In force; confirmed by D924.
-- [D735](alm/d682-d851.md#d735): The full scope's `rtc` carrier runs as two jobs split by family, and the ledger reads a carrier's jobs as one … Status: In force; amended by D736.
-- [D736](alm/d682-d851.md#d736): The full scope's `ws` carrier runs as two jobs split by family too (amends D735). Status: In force; amended by D794.
+- [D735](alm/d682-d851.md#d735): The full scope's `rtc` carrier runs as two jobs split by family, and the ledger reads a carrier's jobs as one … Status: In force; amended by D736, D1339.
+- [D736](alm/d682-d851.md#d736): The full scope's `ws` carrier runs as two jobs split by family too (amends D735). Status: In force; amended by D794, D1339.
 - [D737](alm/d682-d851.md#d737): No decision: the ledger has no row with this id. Status: In force.
 - [D738](alm/d682-d851.md#d738): No decision: the ledger has no row with this id. Status: In force.
 - [D739](alm/d682-d851.md#d739): No decision: the ledger has no row with this id. Status: In force.
@@ -849,7 +849,7 @@ sentence, or the question); its status.
 - [D791](alm/d682-d851.md#d791): As built (#1005): every ordinary RTC room send carries its origin's publisher proof (S1, S2; decision 3). Status: In force.
 - [D792](alm/d682-d851.md#d792): As built (item 32 of the 1.0 plan, ruled 2026-12-02 with D645 and D646: "Confirm, fix the two … Status: In force.
 - [D793](alm/d682-d851.md#d793): As built (item 33, S8): a room presence connect is refused once its socket's close is recorded, where every … Status: In force.
-- [D794](alm/d682-d851.md#d794): The full scope's `ws` carrier is required: the Release Gate's `alm-full` lane, on every pull request the lane … Status: In force; amended by D1236.
+- [D794](alm/d682-d851.md#d794): The full scope's `ws` carrier is required: the Release Gate's `alm-full` lane, on every pull request the lane … Status: In force; amended by D1236, D1339.
 - [D795](alm/d682-d851.md#d795): Is D783, decided on the maintainer's behalf in #885, the maintainer's ruling? Status: In force.
 - [D796](alm/d682-d851.md#d796): Is every ordinary RTC room send signed in 1.0? Status: In force.
 - [D797](alm/d682-d851.md#d797): What does ALM 1.0 cover? Status: In force; confirmed by D1060.
@@ -1303,7 +1303,8 @@ sentence, or the question); its status.
 - [D1222](alm/d962-onwards.md#d1222): A page that crashes between two saves while it resends a receipted WebSocket message sends one copy fewer: a stated limit for ALM 1.0? "Yes, state it as a limit (Recommended)", with three corrections to the limits page. Status: In force.
 - [D1223](alm/d962-onwards.md#d1223): A waiting `local-checkpoint` message is lost when its page is frozen just after hiding and then closed: a stated limit for ALM 1.0? "Yes, state it as a limit (Recommended)"; the guide says what `admittedDurable` means there and what to use instead. Status: In force.
 - [D1228](alm/d962-onwards.md#d1228): A player who passes updates on loses only the connection to the server, and those behind miss live updates for a moment: a stated limit for ALM 1.0? "Yes, state it as a limit (Recommended)": nothing is built, and the limits page gives the figures and what was not measured. Status: In force.
-- [D1236](alm/d962-onwards.md#d1236): Are the full ALM delivery tests required before a merge over `rtc` and `rtc-with-ws-fallback` too? "Require both (Recommended)": older failures without a known cause are accepted, and a failed required test is re-run only once its cause is written down. Status: In force.
+- [D1236](alm/d962-onwards.md#d1236): Are the full ALM delivery tests required before a merge over `rtc` and `rtc-with-ws-fallback` too? "Require both (Recommended)": older failures without a known cause are accepted, and a failed required test is re-run only once its cause is written down. Status: In force; amended by D1339.
+- [D1339](alm/d962-onwards.md#d1339): Which families does each of a carrier's two full-scope ALM jobs run? `two-agent` alone, the other five together, so the longest job falls from about 22 to 20 minutes; decided by the orchestrator under the maintainer's delegation. Status: In force; amends D735, D736, D794 and D1236.
 - [D1241](alm/d962-onwards.md#d1241): An app that states its own `seq` and goes on past a refused send stops its WebSocket stream: what do the documents say? They warn of it; no code changes. Status: In force; documents only, ordered by the coordinating session.
 - [D1242](alm/d962-onwards.md#d1242): Does a receipt over WebSocket cover a member who was away, and is that member told? Only members present at admission; the returning app was told `gave-up`. Status: In force; documents only, ordered by the coordinating session.
 - [D1179](alm/d962-onwards.md#d1179): On an ordered RTC stream where newer values replace older ones, a recipient can wait 7 to 10 seconds for a message never sent to it: what should ALM 1.0 do? "State it as a limit (Recommended)": the limits entry is corrected and advises a lifetime well above 10 s; the trial fix is kept for when an application first needs it. Status: In force.
