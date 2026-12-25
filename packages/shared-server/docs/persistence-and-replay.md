@@ -151,10 +151,13 @@ authorised socket generation. Its owner is
   outages and scheduling delays can therefore extend observed detection.
   AppInbox then
   runs the closes at room-cleanup throughput, and room cleanups in one scope run
-  one after another (since #1010, 1,000 sessions of one lost server in one
-  workspace close in about 30 s locally and 50.5 s on CI from the lapse to the
-  last completed close; `lost-ws-connection-holder-closes.test.ts` asserts under
-  60 s). Stream retirement must still wait longer than a connection reservation.
+  one after another. A close reads the sessions of everybody who shares a room
+  with its player, so the time grows with the size of the rooms: 1,000 sessions
+  in the same two rooms took about 60 s on one 4-core machine, and about 30 s in
+  rooms of 100 or 20. No time is promised;
+  `lost-ws-connection-holder-closes.test.ts` bounds the statements, rows and
+  stored values each close reads (D1341). Stream retirement must still wait
+  longer than a connection reservation.
 - **A connect accepted but never upgraded:** a connect the lost server accepted
   but never upgraded ends after detection plus the time to run one close. Its
   command, enqueued before the loss, runs on any server's worker; while the

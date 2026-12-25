@@ -5360,7 +5360,7 @@ The question and its options, word for word as put to the maintainer:
 ### D1112
 
 - Date: 2026-12-18
-- Status: In force; amended by D1113
+- Status: In force; amended by D1113 and D1341
 - Other entries: confirms D854
 - Question: How do database deadlines affect the holder lease and loss detection?
 - Options: “Derive it from lease + lapse margin + poll interval (126 seconds by default)” or
@@ -14119,6 +14119,45 @@ Card G, a dead tab's message, asked on its own after the six:
 - Database writes outside AppInbox: none.
 - Source: the maintainer's answer of 2026-12-24 to the orchestrator's question, relayed by it word for word;
   [`plans/active/alm-adaptiveness.md`](../../../plans/active/alm-adaptiveness.md), section 2, ruling 7; #1339.
+
+### D1341
+
+- Date: 2026-12-25
+- Status: In force
+- Other entries: amends D1112 (its last sentence: the 60 s drain test) and the ruling "Assert under 60 s in CI" of #1010
+- Question: "What should the test that closes a lost server's 1,000 connections check: A, B or C?" Put after the test
+  had missed its 60 s three times on CI: 63.2 s, 60.1 s (on `main`) and 67.0 s.
+- Options:
+  - A: "Count the work instead of the time (my recommendation). The test checks how much gets read from the database per
+    closed connection. That varied by less than 0.5%, however slow the machine was, and it catches the fault the test was
+    made for. Slower code with the same number of reads would slip through, but only up to the existing 90 s safety
+    limit."
+  - B: "Raise the limit to 90 s. One line, but it still depends on the machine and would hide a slowdown of about half."
+  - C: "Make closing itself faster. Up to about 13 s is possible, but it changes who gets told when a player drops, so
+    notices could go missing. It only helps with many hundreds of players in the same rooms."
+- Decision: "A".
+- Reason: not recorded beyond the option's text.
+- As built: three counts per close, of the statements the closes' commands send to the runtime state store. A version
+  probe returns a row for each member and no value, so a count of rows alone does not see the membership cache go; the
+  count of rows with a stored value does. The runs shared one machine, so the times are longer than alone.
+
+  | Run, 1,000 connections                                         | Time to the last close | Statements | Rows  | Stored values |
+  | -------------------------------------------------------------- | ---------------------- | ---------- | ----- | ------------- |
+  | As on `main`                                                   | 66.0 s                 | 23.0       | 2,586 | 557           |
+  | As on `main`, second run                                       | 77.3 s                 | 23.0       | 2,591 | 562           |
+  | The same on one processor core shared with three busy programs | 254 s                  | 23.0       | 2,576 | 547           |
+  | #1010's membership cache out                                   | 93.5 s                 | 23.0       | 2,564 | 2,547         |
+  | Full room rows read in place of group and member rows          | 98.0 s                 | 23.9       | 6,468 | 2,429         |
+  | Every session of a co-member read, not only the connected ones | 60.7 s                 | 23.0       | 3,085 | 1,056         |
+  | All three                                                      | 117.7 s                | 23.0       | 5,067 | 5,050         |
+  | Bound                                                          | 90 s (existing wait)   | 25         | 2,850 | 650           |
+
+- The margins: 9 %, 10 % and 16 % above the highest count measured, and below the lowest count with a part of #1010's
+  repair out.
+- Code and tests: `packages/tests/shared-server/integration/postgres/lost-ws-connection-holder-closes.test.ts`,
+  `packages/tests/shared-server/integration/postgres/test-support/record-postgres-statements.ts`. No product code changes.
+- Database writes outside AppInbox: none.
+- Source: the maintainer's answer of 2026-12-25 to the orchestrator's question, relayed by it word for word.
 
 ### D1325
 

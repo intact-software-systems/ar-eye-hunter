@@ -18,6 +18,7 @@ import {
     loseHolder,
     readFirstLapse,
     registerHolderStream,
+    sumStateWork,
     waitForDatabaseClock,
     withLostHolderCluster,
     type LostHolderCluster,
@@ -38,6 +39,7 @@ import {
     createPostgresAppInboxWorkerTrace
 } from './test-support/postgres-app-inbox-worker-runtime.ts';
 import { readPostgresHeldGenerations } from './test-support/read-postgres-held-generations.ts';
+import type { PostgresStateWork } from './test-support/record-postgres-statements.ts';
 
 const postgresIt = process.env.RALLAR_POSTGRES_INTEGRATION === '1' ? it : it.skip;
 
@@ -45,8 +47,11 @@ const postgresIt = process.env.RALLAR_POSTGRES_INTEGRATION === '1' ? it : it.ski
 const LOST_HOLDER_SESSIONS = 1_000;
 /** The sockets each survivor holds itself, which neither survivor may close. */
 const SURVIVOR_HOLDER_SESSIONS = 2;
-/** Preserve the 1,000-session drain target independently of the lease duration. */
-const CI_DRAIN_BOUND_MS = 60_000;
+/**
+ * The state work the survivors may spend on one of the lost sockets, all in the same two rooms (D1341). Measured: 23.0
+ * statements, at most 2,592 rows and 562 stored values, the same with the closes four times slower.
+ */
+const CLOSE_STATE_WORK_BOUND: PostgresStateWork = { statements: 25, rows: 2_850, storedValues: 650 };
 const RETIRE_AFTER_LAPSE_MS = 3_000;
 /** A reconnect opens a new socket after the browser's first socket opened. */
 const RECONNECT_AFTER_SOCKET_MS = 100;
@@ -55,7 +60,7 @@ type ThreeInstanceCluster = LostHolderCluster<'a' | 'b' | 'c'>;
 
 describe('A lost server\'s sockets on PostgreSQL with three instances', () => {
     postgresIt(
-        'closes every socket the lost instance held once, at its lapse and within the bound, and retires its stream only afterwards',
+        'closes every socket the lost instance held once, at its lapse and with bounded reads, and retires its stream only afterwards',
         async () => {
             await withLostHolderCluster({ applicationId: 'lost-ws-connection-holder-closes-test', instanceNames: ['a', 'b', 'c'] }, async (cluster) => {
                 const { a, b, c } = cluster.instances;
@@ -65,16 +70,17 @@ describe('A lost server\'s sockets on PostgreSQL with three instances', () => {
                 const { lost, survivors, reconnected } = await connectRunSockets(cluster);
                 const observations: LostHolderPollObservations = { failures: [], absentHolderIds: [] };
                 const polls = createLostHolderPolls([a, c], observations);
+                const workBefore = sumStateWork([a, c]);
                 polls.start();
                 try {
                     await loseHolder(cluster, b);
                     const closedAll = waitForServerLostCloses(cluster, { lost: b, closes: lost.length });
-                    const [lapsedAtEpochMs, lastClosedAtEpochMs] = await Promise.all([
+                    const [lapsedAtEpochMs] = await Promise.all([
                         readFirstLapse(cluster, b),
                         a.runtime.dequeueUntilSettled(closedAll),
                         c.runtime.dequeueUntilSettled(closedAll)
                     ]);
-                    expect(lastClosedAtEpochMs - lapsedAtEpochMs).toBeLessThan(CI_DRAIN_BOUND_MS);
+                    expectCloseWorkWithinBound(workBefore, sumStateWork([a, c]), lost.length);
 
                     const late = await expectLateRecordHoldsLostStream(cluster, polls, { lapsedAtEpochMs, closedBefore: lost.length });
                     const closes = lost.length + 1;
@@ -106,6 +112,12 @@ interface RunSockets {
     readonly lost: readonly HeldSocket[];
     readonly survivors: readonly HeldSocket[];
     readonly reconnected: HeldSocket;
+}
+
+function expectCloseWorkWithinBound(before: PostgresStateWork, after: PostgresStateWork, closes: number): void {
+    for (const kind of ['statements', 'rows', 'storedValues'] as const) {
+        expect((after[kind] - before[kind]) / closes, `${kind} per close`).toBeLessThanOrEqual(CLOSE_STATE_WORK_BOUND[kind]);
+    }
 }
 
 /** Every socket of the run connected through its holder, each with its presence in both rooms. */

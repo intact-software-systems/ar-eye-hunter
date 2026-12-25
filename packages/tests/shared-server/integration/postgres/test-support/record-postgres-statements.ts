@@ -8,6 +8,8 @@ export interface RecordedPostgresStatement {
     readonly text: string;
     readonly values: readonly PSqlParameter[];
     readonly rowCount: number;
+    /** The rows that carry a stored value: a version probe's rows and a selector that found nothing carry none. */
+    readonly storedValueCount: number;
 }
 
 /** What a statement-count pin compares: the statement's leading verb and the transaction it ran in. */
@@ -21,6 +23,19 @@ export interface PostgresStatementLog {
     transactions: number;
 }
 
+/** Where a recording puts each statement: a log keeps it, a tally adds it up and lets it go. */
+interface PostgresStatementSink {
+    readonly statements: Readonly<{ push(statement: RecordedPostgresStatement): void; }>;
+    transactions: number;
+}
+
+/** The statements that name `runtime_state_store`, the rows they gave, and those rows that carry a stored value. */
+export interface PostgresStateWork {
+    statements: number;
+    rows: number;
+    storedValues: number;
+}
+
 export function toRecordedPostgresStatementShape(statement: RecordedPostgresStatement): RecordedPostgresStatementShape {
     return { verb: statement.text.split(' ', 1)[0] ?? '', transaction: statement.transaction };
 }
@@ -31,7 +46,7 @@ export function toRecordedPostgresStatementShape(statement: RecordedPostgresStat
  */
 export function recordPostgresStatements(
     source: PSqlSql,
-    log: PostgresStatementLog,
+    log: PostgresStatementSink,
     transaction: number | null
 ): PSqlSql {
     const recording = createPostgresSqlCall(
@@ -39,7 +54,7 @@ export function recordPostgresStatements(
         async <Result>(strings: TemplateStringsArray, ...values: readonly PSqlParameter[]): Promise<Result> => {
             const text = strings.join('?').replace(/\s+/gu, ' ').trim().toLowerCase();
             const rows = await source<Result>(strings, ...values);
-            log.statements.push({ transaction, text, values, rowCount: Array.isArray(rows) ? rows.length : 0 });
+            log.statements.push({ transaction, text, values, ...countRows(rows) });
             return rows;
         }
     );
@@ -58,4 +73,25 @@ export function recordPostgresStatements(
                 ) as T
         })
     });
+}
+
+/** Adds each state statement to the work as it answers, keeping neither its text nor its values. */
+export function tallyPostgresStateWork(source: PSqlSql, work: PostgresStateWork): PSqlSql {
+    return recordPostgresStatements(source, {
+        statements: {
+            push: ({ text, rowCount, storedValueCount }) => {
+                if (text.includes('runtime_state_store')) {
+                    work.statements += 1;
+                    work.rows += rowCount;
+                    work.storedValues += storedValueCount;
+                }
+            }
+        },
+        transactions: 0
+    }, null);
+}
+
+function countRows(result: unknown): Pick<RecordedPostgresStatement, 'rowCount' | 'storedValueCount'> {
+    const rows: readonly { store_value?: string | null; }[] = Array.isArray(result) ? result : [];
+    return { rowCount: rows.length, storedValueCount: rows.filter((row) => typeof row.store_value === 'string').length };
 }

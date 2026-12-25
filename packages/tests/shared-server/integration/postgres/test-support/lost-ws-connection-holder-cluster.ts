@@ -25,6 +25,7 @@ import {
     createPostgresAppInboxWorkerTrace,
     type PostgresAppInboxWorkerRuntime
 } from './postgres-app-inbox-worker-runtime.ts';
+import { tallyPostgresStateWork, type PostgresStateWork } from './record-postgres-statements.ts';
 
 /** Each instance's poll runs every 200 ms, as the API's runs every 5 s. */
 export const POLL_INTERVAL_MS = 200;
@@ -34,6 +35,8 @@ export interface LostHolderInstance {
     readonly holderId: string;
     readonly sql: PostgresSql;
     readonly runtime: PostgresAppInboxWorkerRuntime;
+    /** The state work of the runtime's commands; the instance's poll and the run's own reads are not in it. */
+    readonly stateWork: PostgresStateWork;
 }
 
 /** What every row of one run shares, whichever instance writes it. */
@@ -136,6 +139,15 @@ export async function readFirstLapse(run: LostHolderRun, lost: LostHolderInstanc
     throw new Error('The lost instance never lapsed');
 }
 
+/** The state work of the instances' commands so far, added up. */
+export function sumStateWork(instances: readonly LostHolderInstance[]): PostgresStateWork {
+    return instances.reduce<PostgresStateWork>((sum, { stateWork }) => ({
+        statements: sum.statements + stateWork.statements,
+        rows: sum.rows + stateWork.rows,
+        storedValues: sum.storedValues + stateWork.storedValues
+    }), { statements: 0, rows: 0, storedValues: 0 });
+}
+
 export function createLostHolderPolls(instances: readonly LostHolderInstance[], observations: LostHolderPollObservations): LostHolderPolls {
     let running: readonly (() => Promise<void>)[] = [];
     return {
@@ -169,11 +181,13 @@ export function waitMs(delayMs: number): Promise<void> {
 }
 
 function createInstance(input: Readonly<{ holderId: string; sql: PostgresSql; atEpochMs: number; }>): LostHolderInstance {
+    const stateWork: PostgresStateWork = { statements: 0, rows: 0, storedValues: 0 };
     return {
         holderId: input.holderId,
         sql: input.sql,
+        stateWork,
         runtime: createPostgresAppInboxWorkerRuntime({
-            sql: input.sql,
+            sql: tallyPostgresStateWork(input.sql, stateWork),
             serviceId: `lost-holder-${input.holderId}`,
             atEpochMs: input.atEpochMs,
             newLaneConcurrency: 8,
