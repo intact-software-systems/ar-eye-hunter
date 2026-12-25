@@ -16,6 +16,7 @@ import {
     type PlayerHitAccepted,
     type PlayerHitIntent,
     type PlayerLoadoutState,
+    type PlayerVitalsState,
     type Vec3Tuple,
     type WaveState,
     type WeaponKind,
@@ -261,7 +262,7 @@ export function upsertPlayerPose(
         score: round2(pose.score ?? existing?.score ?? 0),
         position: roundVec3(pose.position),
         rotation: roundVec3(pose.rotation),
-        vitals: pose.vitals ?? existing?.vitals ?? createInitialVitalsState(),
+        vitals: resolvePosedVitals(existing?.vitals, pose.vitals),
         loadout: pose.loadout ?? existing?.loadout ?? createInitialLoadoutState(),
         seq: pose.seq,
         updatedAtEpochMs: nowEpochMs
@@ -273,6 +274,20 @@ export function upsertPlayerPose(
             player
         ].slice(-16)
     };
+}
+
+/**
+ * An older pose that arrives late does not take an elimination back. A player's eliminations are only ever counted up,
+ * so the counts tell the order without comparing two pages' clocks.
+ */
+function resolvePosedVitals(
+    held: PlayerVitalsState | undefined,
+    posed: PlayerVitalsState | undefined
+): PlayerVitalsState {
+    if (!held || !posed) {
+        return posed ?? held ?? createInitialVitalsState();
+    }
+    return held.health <= 0 && posed.deaths < held.deaths ? held : posed;
 }
 
 export function spawnWeaponPickup(

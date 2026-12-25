@@ -14294,3 +14294,27 @@ Card G, a dead tab's message, asked on its own after the six:
   `packages/ar-eye-hunter/simulation.ts`; `packages/tests/ar-eye-hunter/pickup-places.test.ts`.
 - Database writes outside AppInbox: none.
 - Source: the orchestrating session's order of 2026-12-25.
+
+### D1336
+
+- Date: 2026-12-25
+- Status: In force; decided by the orchestrating session under the maintainer's delegation, not by the maintainer
+- Other entries: closes the known limit that [D1332](#d1332) names
+- Question: AR Eye Hunter: what happens to an elimination when an older pose of the same player arrives late?
+- Finding: The director's page took the player's state from every pose. A pose sent before the player's page had heard of
+  the elimination took the elimination back, and the player was then eliminated a second time.
+- Decision: An older pose that arrives late does not take an elimination back.
+- As built: While the director's page holds a player as eliminated, a pose with fewer eliminations than the page holds is
+  the older one, and the held state stays. The count only ever goes up, so it gives the order without comparing two
+  pages' clocks. The position and the weapon still follow the pose.
+- Unchanged: the return after 1.65 s, a rematch, a reload and a change of director, each with a test. The server-run
+  tournament steps its own arena and was never affected.
+- Measured with two Chromium pages: before, late poses took back 113 of 113 eliminations of a guest, within 138 ms, with
+  enemy damage raised and 0, 40 or 100 ms added to each message. In a 7-minute duel at normal enemy damage with 40 ms
+  added, one run each, the director's page counted 42 eliminations of a guest who was out 27 times; with the change it
+  counted 24 of 24.
+- Code and tests: `packages/ar-eye-hunter/simulation.ts`;
+  `packages/tests/ar-eye-hunter-v1/arena-elimination-order.test.ts`,
+  `packages/tests/ar-eye-hunter-v1/arena-respawn.test.ts`.
+- Database writes outside AppInbox: none.
+- Source: the orchestrating session's order of 2026-12-25. The scripts that ran the figures are not in the repository.
