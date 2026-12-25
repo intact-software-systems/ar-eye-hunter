@@ -10,7 +10,7 @@ import {
 } from 'vitest';
 
 import { AL_RTC_OVERLAY_CAPABILITIES, toALCarrierQosInputProvider } from '@shared/al-contracts/al-carrier-capabilities.ts';
-import { newALUnicastMessage } from '@shared/al-contracts/al-contract.ts';
+import { newALUnicastMessage, type ALMessage } from '@shared/al-contracts/al-contract.ts';
 import type { ALInboundRuntimeDiagnosticsEvent } from '@shared/alm/inbound/al-inbound-runtime-diagnostics.ts';
 import { decodeALOutboundTransportMessage } from '@shared/alm/outbound/al-outbound-transport-message.ts';
 import {
@@ -39,6 +39,8 @@ interface ReceivingEndpoint {
     readonly wire: RecordingDataChannel;
     readonly admissionEvents: ALInboundRuntimeDiagnosticsEvent[];
     readonly delivered: string[];
+    readonly streamer: WebRtcRxStreamerService;
+    readonly peer: WebRtcConnectionService.Peer;
 }
 
 const ADMISSION_EVENT_KINDS: ReadonlySet<ALInboundRuntimeDiagnosticsEvent['kind']> = new Set([
@@ -107,10 +109,12 @@ describe('RTC receiver admission of data-channel messages', () => {
     it('records expiry after authority refresh advances the supplied clock', async () => {
         let serverNow = 10_000_000;
         const endpoint = createReceivingEndpoint(() => serverNow, {
-            afterInboundAdmission: async () => {
+            changeCount: 0,
+            afterInboundAdmission: async ({ acceptance }) => {
                 serverNow = 10_000_100;
-                return true;
+                return acceptance?.kind === 'admitted';
             },
+            removePeer: () => {},
             dispose: () => {}
         });
         const message = {
@@ -133,6 +137,96 @@ describe('RTC receiver admission of data-channel messages', () => {
             expect.objectContaining({ msgId: message.id.msgId, outcome: 'rejected', reason: 'expired' })
         ]);
         expect(warnings).not.toHaveBeenCalled();
+    });
+
+    it('admits a refused copy again each time the authority it waits for changes, and no more often', async () => {
+        const answers = [true, true, false];
+        const waitingPeerIds: string[] = [];
+        const endpoint = createReceivingEndpoint(Date.now, {
+            changeCount: 0,
+            afterInboundAdmission: async ({ fromPeerId }) => {
+                waitingPeerIds.push(fromPeerId);
+                return answers.shift()!;
+            },
+            removePeer: () => {},
+            dispose: () => {}
+        });
+
+        await endpoint.wire.receive(createReceivedMessage());
+
+        expect(waitingPeerIds).toEqual(['peer-1', 'peer-1', 'peer-1']);
+        expect(endpoint.admissionEvents).toHaveLength(3);
+    });
+
+    it('names the change count each admission began with', async () => {
+        const counts: number[] = [];
+        const refresh = {
+            changeCount: 4,
+            afterInboundAdmission: async ({ changeCountBefore }: WebRtcRxStreamerService.JudgedRoomCopy) => {
+                counts.push(changeCountBefore);
+                refresh.changeCount += 1;
+                return counts.length < 2;
+            },
+            removePeer: () => {},
+            dispose: () => {}
+        };
+        let readClock = (): number => Date.now();
+        const endpoint = createReceivingEndpoint(() => readClock(), refresh);
+        // The admission reads the clock, so the room changes while the first admission runs.
+        readClock = () => {
+            readClock = () => Date.now();
+            refresh.changeCount += 1;
+            return Date.now();
+        };
+
+        await endpoint.wire.receive(createReceivedMessage());
+
+        expect(counts).toEqual([4, 6]);
+    });
+
+    it('gives up the copies that wait when their peer is removed, and admits none of them again', async () => {
+        const answer = Promise.withResolvers<boolean>();
+        const removedPeerIds: string[] = [];
+        const endpoint = createReceivingEndpoint(Date.now, {
+            changeCount: 0,
+            afterInboundAdmission: async () => await answer.promise,
+            removePeer: (peerId) => void removedPeerIds.push(peerId),
+            dispose: () => {}
+        });
+        const receiving = endpoint.wire.receive(createReceivedMessage());
+        await expect.poll(() => endpoint.admissionEvents.length).toBe(1);
+
+        endpoint.streamer.removePeer(endpoint.peer);
+        answer.resolve(true);
+        await receiving;
+
+        expect(removedPeerIds).toEqual(['peer-1']);
+        expect(endpoint.admissionEvents).toHaveLength(1);
+    });
+
+    it('lets no copy wait whose peer was removed while it was being refused', async () => {
+        const waitingPeerIds: string[] = [];
+        let readClock = (): number => Date.now();
+        const endpoint = createReceivingEndpoint(() => readClock(), {
+            changeCount: 0,
+            afterInboundAdmission: async ({ fromPeerId }) => {
+                waitingPeerIds.push(fromPeerId);
+                return false;
+            },
+            removePeer: () => {},
+            dispose: () => {}
+        });
+        // The admission reads the clock, so the peer is removed while the admission runs.
+        readClock = () => {
+            readClock = () => Date.now();
+            endpoint.streamer.removePeer(endpoint.peer);
+            return Date.now();
+        };
+
+        await endpoint.wire.receive(createReceivedMessage());
+
+        expect(endpoint.admissionEvents).toHaveLength(1);
+        expect(waitingPeerIds).toEqual([]);
     });
 
     it.each([-20_000, 20_000])('uses its supplied epoch for admission and delivery with local offset %i', async (offsetMs) => {
@@ -230,7 +324,19 @@ function createReceivingEndpoint(
     streamer.addPeer(peer);
     channel.connect(true);
     wire.open();
-    return { wire, admissionEvents, delivered };
+    return { wire, admissionEvents, delivered, streamer, peer };
+}
+
+function createReceivedMessage(): ALMessage {
+    return newALUnicastMessage({
+        createdAtEpochMs: Date.now(),
+        senderId: 'peer-1',
+        route: { topicId: 'test', resourceId: 'waiting', contextId: 'inbound' },
+        toPeerId: 'self',
+        typeId: 'received',
+        resource: {},
+        options: { ttlMs: 30_000 }
+    });
 }
 
 function createMulticast(): WebRtcOverlayMulticastManager {

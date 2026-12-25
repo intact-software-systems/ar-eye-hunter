@@ -263,7 +263,9 @@ describe('WebRtcRxStreamerService channel receive pipeline', () => {
 
     it('requests current room authority when durable admission waits for a newer snapshot', async () => {
         const roomAuthorityRefresh = {
+            changeCount: 7,
             afterInboundAdmission: vi.fn(async () => false),
+            removePeer: vi.fn(),
             dispose: vi.fn()
         };
         const fixture = new RtcReceiveFixture(
@@ -278,14 +280,16 @@ describe('WebRtcRxStreamerService channel receive pipeline', () => {
 
         await fixture.receive(message, 'peer-1');
 
-        expect(roomAuthorityRefresh.afterInboundAdmission).toHaveBeenCalledWith(
+        expect(roomAuthorityRefresh.afterInboundAdmission).toHaveBeenCalledWith({
             message,
-            {
+            acceptance: {
                 kind: 'not-admitted',
                 reason: 'not-yet-in-sync: Awaiting the required room snapshot version',
                 dropReasonCode: 'not-yet-in-sync'
-            }
-        );
+            },
+            fromPeerId: 'peer-1',
+            changeCountBefore: 7
+        });
     });
 
     it('disposes the owned room-authority refresh with the receive runtime', async () => {
@@ -293,7 +297,9 @@ describe('WebRtcRxStreamerService channel receive pipeline', () => {
         const fixture = new RtcReceiveFixture(
             shared.createDefaultInMemoryALInboundRuntimeStores(),
             {
+                changeCount: 0,
                 afterInboundAdmission: async () => false,
+                removePeer: () => {},
                 dispose: () => {
                     disposed = true;
                 }

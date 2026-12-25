@@ -139,6 +139,7 @@ describe('RTC room authority recovery', () => {
         onTestFinished(() => nativeRuntime.dispose());
         const receiverRepository = configureGroupStateSnapshotRepository({ ttlMs: 60_000 });
         onTestFinished(() => receiverRepository.dispose());
+        configureOverlayRepositories({ plannedOverlays: { ttlMs: 60_000 }, acceptedOverlays: { ttlMs: 60_000 }, nowEpochMs: Date.now });
         const senderGroups = new LatestRepository<string, GroupSnapshot>();
         onTestFinished(() => senderGroups.dispose());
         const snapshot = createAcceptedRoomSnapshot();
@@ -150,6 +151,8 @@ describe('RTC room authority recovery', () => {
             return response.promise;
         });
         const refresh = new RtcGroupSnapshotRefresh({
+            timers: createDefaultTimers(),
+            selfPrincipalId: 'receiver',
             refreshGroupSnapshot: async (roomRef, minSnapshotVersion, signal) => {
                 const read = await readStateGroupSnapshot(roomRef.groupId, roomRef, {
                     authSession: {
@@ -300,6 +303,22 @@ describe('RTC room authority recovery', () => {
                 ? new Response('', { status: 503 })
                 : snapshotResponse(snapshot, scenario)
         );
+        const laterSnapshot = {
+            ...snapshot,
+            group: { ...snapshot.group, snapshotVersion: 2 },
+            causalRevision: { ...snapshot.causalRevision, groupRevision: 2 }
+        };
+        if (higherFloorMessage !== undefined) {
+            // The read it joined was for a lower floor: refused again, it waits for the room it names.
+            const { msgId } = higherFloorMessage.id;
+            await drainUntil(() => receiver.admissions.filter((event) => 'msgId' in event && event.msgId === msgId).length === 2);
+            expect(receiver.delivered.map((entry) => entry.id.msgId)).toEqual([message.id.msgId]);
+            await acceptAuthoritativeGroupStateSnapshot(laterSnapshot, room);
+        }
+        if (['refresh-failed', 'wrong-scope', 'removed-member', 'insufficient-floor'].includes(scenario)) {
+            // The read brought no room the frame can be judged by, and none follows before the frame expires.
+            await vi.advanceTimersByTimeAsync(30_000);
+        }
         await Promise.all([receiving, ...duplicateAdmissions]);
         await receiverDisposal;
         await vi.advanceTimersByTimeAsync(0);
@@ -321,7 +340,10 @@ describe('RTC room authority recovery', () => {
             }));
         }
         await waitForOwnedQueueWork(receiver.inboundStores.workQueue);
-        expect(receiver.delivered.map((entry) => entry.id.msgId)).toEqual(shouldDeliver ? [message.id.msgId] : []);
+        expect(receiver.delivered.map((entry) => entry.id.msgId)).toEqual([
+            ...shouldDeliver ? [message.id.msgId] : [],
+            ...higherFloorMessage !== undefined ? [higherFloorMessage.id.msgId] : []
+        ]);
         expect(reads).toHaveLength(1);
         if (higherFloorMessage !== undefined) {
             expect(receiver.admissions).toContainEqual(expect.objectContaining({
@@ -346,7 +368,7 @@ describe('RTC room authority recovery', () => {
                 payload: message.payload,
                 constraints: { expiresAtMs: 31_000 }
             });
-            expect(findGroupStateSnapshotByRef(room)).toEqual(currentSnapshot);
+            expect(findGroupStateSnapshotByRef(room)).toEqual(higherFloorMessage === undefined ? currentSnapshot : laterSnapshot);
         }
     });
 });
@@ -381,6 +403,8 @@ describe('the roster fence at an RTC receiver', () => {
             nativeRuntime,
             groups: receiverGroups,
             refresh: new RtcGroupSnapshotRefresh({
+                timers: createDefaultTimers(),
+                selfPrincipalId: 'receiver',
                 refreshGroupSnapshot: async (_roomRef, minSnapshotVersion) => {
                     refreshedFloors.push(minSnapshotVersion);
                 }
@@ -1131,6 +1155,7 @@ class NativeAuthorityEndpoint {
         this.multicast = new WebRtcOverlayMulticastManager({
             quotaNow: Date.now,
             timers: createDefaultTimers(),
+            selfPrincipalId: 'receiver',
             creationNow: Temporal.Now.instant,
             connectionService: this.connection.service,
             groupCache: input.groups,
@@ -1153,8 +1178,7 @@ class NativeAuthorityEndpoint {
             grantedTopics: NO_RTC_GRANTED_TOPICS,
             publicationCrypto: ROOM_PUBLICATION_CRYPTO,
             publicationVerifier: createRoomPublicationVerifier(input.groups),
-            topicSubscriptions: NO_RTC_TOPIC_SUBSCRIPTIONS,
-            selfPrincipalId: 'sender'
+            topicSubscriptions: NO_RTC_TOPIC_SUBSCRIPTIONS
         });
         onTestFinished(() => this.multicast.dispose());
         this.streamer = createDefaultWebRtcRxStreamerService({

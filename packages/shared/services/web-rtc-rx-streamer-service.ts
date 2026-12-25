@@ -67,12 +67,25 @@ export namespace WebRtcRxStreamerService {
         mediaPolicy: QRtcMediaPolicy | undefined;
     }
 
+    /** A copy, what one admission answered, and the change count read before that admission began. */
+    export interface JudgedRoomCopy {
+        readonly message: ALMessage;
+        /** `undefined`: the admission rejected the copy, as it also does when the room changed while it ran. */
+        readonly acceptance: ALInboundMessageRuntime.Acceptance | undefined;
+        readonly fromPeerId: PeerId;
+        readonly changeCountBefore: number;
+    }
+
     export interface RoomAuthorityRefresh {
-        /** True permits one admission re-entry after authority refresh, subject to normal admission checks. */
-        afterInboundAdmission(
-            message: ALMessage,
-            acceptance: ALInboundMessageRuntime.Acceptance
-        ): Promise<boolean>;
+        /** How many changes of room authority this session has seen. */
+        readonly changeCount: number;
+        /**
+         * Resolves true once room authority has changed since `changeCountBefore`, which admits the copy again through
+         * the full check; false when the answer is final or the copy is given up.
+         */
+        afterInboundAdmission(copy: JudgedRoomCopy): Promise<boolean>;
+        /** Gives up every copy of the peer that still waits. */
+        removePeer(peerId: PeerId): void;
         dispose(): void;
     }
 
@@ -234,7 +247,7 @@ export class WebRtcRxStreamerService {
     }
 
     private async admitPeerMessage(peer: WebRtcConnectionService.Peer, value: unknown): Promise<void> {
-        if (this.disposed || this.peersByPeerId.get(peer.peerId) !== peer || isHeartbeatMessage(value)) {
+        if (!this.isCurrentPeer(peer) || isHeartbeatMessage(value)) {
             return;
         }
         const decoded = decodeALMessageValue(value);
@@ -246,18 +259,28 @@ export class WebRtcRxStreamerService {
         const source = toALRtcPeerSource(peer.peerId, message);
         const observation = ALInboundRtcAckObservation.tryCreate(this.dependencies, message, peer.peerId);
         observation?.callbackEntered();
-        const acceptance = await this.admitObservedRtcMessage({ message, source, observation, pass: 'initial' });
-        if (!acceptance.right) {
-            return;
+        const refresh = this.dependencies.roomAuthorityRefresh;
+        let pass: ObservedRtcAdmission['pass'] = 'initial';
+        while (this.isCurrentPeer(peer)) {
+            const changeCountBefore = refresh?.changeCount ?? 0;
+            const { right: acceptance } = await this.admitObservedRtcMessage({ message, source, observation, pass });
+            if (
+                !this.isCurrentPeer(peer) ||
+                !await refresh?.afterInboundAdmission({
+                    message,
+                    acceptance,
+                    fromPeerId: peer.peerId,
+                    changeCountBefore
+                })
+            ) {
+                return;
+            }
+            pass = 'after-authority-refresh';
         }
-        const refreshed = await this.dependencies.roomAuthorityRefresh?.afterInboundAdmission(
-            message,
-            acceptance.right
-        );
-        if (!refreshed || this.disposed || this.peersByPeerId.get(peer.peerId) !== peer) {
-            return;
-        }
-        await this.admitObservedRtcMessage({ message, source, observation, pass: 'after-authority-refresh' });
+    }
+
+    private isCurrentPeer(peer: WebRtcConnectionService.Peer): boolean {
+        return !this.disposed && this.peersByPeerId.get(peer.peerId) === peer;
     }
 
     private async admitObservedRtcMessage(
@@ -321,6 +344,7 @@ export class WebRtcRxStreamerService {
 
     removePeer(peer: WebRtcConnectionService.Peer): void {
         this.peersByPeerId.delete(peer.peerId);
+        this.dependencies.roomAuthorityRefresh?.removePeer(peer.peerId);
 
         peer.media.removeOnRemoteStreamCallbackById(this.toRtcMediaSubscriptionId(peer.peerId));
         peer.channel.removeOnRtcMessageCallbackById(this.toRtcChannelSubscriptionId(peer.peerId));

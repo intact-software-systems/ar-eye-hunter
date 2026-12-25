@@ -825,7 +825,9 @@ function createBrowserRtcGroupSnapshotRefresh(
 ): RtcGroupSnapshotRefresh {
     return new RtcGroupSnapshotRefresh({
         refreshGroupSnapshot: async (roomRef, minSnapshotVersion, signal) =>
-            await refreshBrowserRtcGroupSnapshot(input, { roomRef, minSnapshotVersion, signal })
+            await refreshBrowserRtcGroupSnapshot(input, { roomRef, minSnapshotVersion, signal }),
+        timers: { ...createDefaultTimers(), nowMs: input.workNowEpochMs },
+        selfPrincipalId: input.clientData.clientId
     });
 }
 

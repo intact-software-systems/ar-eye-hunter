@@ -1,0 +1,395 @@
+import { beforeEach, describe, expect, it, onTestFinished } from 'vitest';
+
+import { RtcGroupSnapshotRefresh } from '@shared-web/browser/state-read/rtc-group-snapshot-refresh.ts';
+import { newALMulticastMessage, type ALMessage } from '@shared/al-contracts/al-contract.ts';
+import type { ALInboundMessageRuntime } from '@shared/alm/inbound/al-inbound-message-runtime.ts';
+import type { OverlayInfo } from '@shared/api/api-config.ts';
+import { toScopedOverlayId } from '@shared/api/api-type-utils.ts';
+import type { GroupRef, GroupSnapshot } from '@shared/api/group-types.ts';
+import { defaultRepositoryManager } from '@shared/cache/defaultRepositoryManager.ts';
+import {
+    refreshGroupStateSnapshotIfUnchanged,
+    removeGroupStateSnapshotByRef,
+    setGroupStateSnapshot
+} from '@shared/repository/group-state-snapshots-repository.ts';
+import { removeAcceptedOverlayByGroupRef } from '@shared/repository/overlays-repository.ts';
+
+import { configureTestCacheRepositories } from '../../configure-test-cache-repositories.ts';
+import {
+    createOriginOverlay,
+    createOriginSnapshot,
+    ORIGIN_ROOM,
+    toOriginSnapshotAfterLeave,
+    writeAcceptedServerOverlay
+} from '../../shared/multicast/rtc-origin-overlay-fixture.ts';
+
+const OTHER_ROOM: GroupRef = { ...ORIGIN_ROOM, groupId: 'other-room' };
+const SELF_PRINCIPAL_ID = 'y';
+const START_EPOCH_MS = 1_000_000;
+const TTL_MS = 30_000;
+/** What one neighbour may have waiting, and what one room may, as the README states them. */
+const PEER_FRAMES = 64;
+const ROOM_FRAMES = 128;
+const PEER_KIB = 1024;
+const ROOM_KIB = 2048;
+/** What all the frames that wait at a page may hold. */
+const PAGE_FRAMES = 256;
+
+const LAYOUT_AWAITED: ALInboundMessageRuntime.Acceptance = {
+    kind: 'not-admitted',
+    reason: 'not-yet-in-sync: Awaiting server room relay authority',
+    dropReasonCode: 'not-yet-in-sync'
+};
+
+type Answer = 'admit-again' | 'given-up' | 'waiting';
+
+interface WaitsFixture {
+    readonly refresh: RtcGroupSnapshotRefresh;
+    /** The floor of each read of a room begun so far; every read fails. */
+    readonly roomReads: readonly number[];
+    /** Hands over each frame `fromPeerId` sent and the page refused for want of a layout, one after another. */
+    wait(fromPeerId: string, frames: readonly ALMessage[]): readonly { readonly answer: Answer; }[];
+    /** The clock moves on by `elapsedMs`, and the timers due by then run. */
+    advance(elapsedMs: number): Promise<void>;
+    readonly scheduledCount: () => number;
+}
+
+describe('the frames refused for want of their room\'s layout', () => {
+    beforeEach(() => configureTestCacheRepositories());
+
+    it('are admitted again at the next accepted layout of their room, oldest first, and at no other room\'s', async () => {
+        const fixture = createWaits();
+        const order: string[] = [];
+        for (const resourceId of ['1', '2', '3']) {
+            void judge(fixture.refresh, createFrame(resourceId), 'b').then(() => order.push(resourceId));
+        }
+
+        await acceptLayout(OTHER_ROOM, 1);
+        expect(order).toEqual([]);
+        await acceptLayout(ORIGIN_ROOM, 1);
+
+        expect(order).toEqual(['1', '2', '3']);
+        expect(fixture.scheduledCount()).toBe(0);
+    });
+
+    it('keep waiting while the room\'s layout is removed', async () => {
+        await acceptLayout(ORIGIN_ROOM, 1);
+        const fixture = createWaits();
+        const [frame] = fixture.wait('d', [createFrame('1')]);
+
+        removeAcceptedOverlayByGroupRef(ORIGIN_ROOM);
+        await settle();
+
+        expect(frame!.answer).toBe('waiting');
+    });
+
+    it('are given up at their own expiry', async () => {
+        const fixture = createWaits();
+        const [frame] = fixture.wait('b', [createFrame('1')]);
+
+        await fixture.advance(TTL_MS - 1);
+        expect(frame!.answer).toBe('waiting');
+        await fixture.advance(1);
+
+        expect(frame!.answer).toBe('given-up');
+    });
+
+    it('do not wait at all without an expiry', async () => {
+        const fixture = createWaits();
+        const [frame] = fixture.wait('b', [{ ...createFrame('1'), constraints: undefined }]);
+        await settle();
+
+        expect(frame!.answer).toBe('given-up');
+        expect(fixture.scheduledCount()).toBe(0);
+    });
+
+    it('keep to one neighbour\'s count: a frame past it is given up and those before it stay', async () => {
+        const fixture = createWaits();
+        const frames = fixture.wait('b', createFrames(PEER_FRAMES + 1));
+        const [neighbour] = fixture.wait('c', [createFrame('of-c')]);
+        await settle();
+
+        expect(countAnswers(frames)).toEqual({ waiting: PEER_FRAMES, givenUp: 1 });
+        expect(frames.at(-1)!.answer).toBe('given-up');
+        expect(neighbour!.answer).toBe('waiting');
+    });
+
+    it('keep to one neighbour\'s bytes', async () => {
+        const fixture = createWaits();
+        const frames = fixture.wait('b', createFrames(PEER_KIB / 32, 32));
+        const [neighbour] = fixture.wait('c', createFrames(1, 32));
+        await settle();
+
+        // The envelope around each payload takes its own bytes, so one payload fewer fits.
+        expect(countAnswers(frames)).toEqual({ waiting: PEER_KIB / 32 - 1, givenUp: 1 });
+        expect(neighbour!.answer).toBe('waiting');
+    });
+
+    it('keep to one room\'s count, and one neighbour\'s frames never displace another\'s', async () => {
+        const fixture = createWaits();
+        const first = fixture.wait('b', createFrames(PEER_FRAMES));
+        const second = fixture.wait('c', createFrames(ROOM_FRAMES - PEER_FRAMES));
+        const [past] = fixture.wait('e', [createFrame('past')]);
+        const [other] = fixture.wait('d', [createFrame('other', { roomRef: OTHER_ROOM })]);
+        await settle();
+
+        expect([countAnswers(first).givenUp, countAnswers(second).givenUp]).toEqual([0, 0]);
+        expect(past!.answer).toBe('given-up');
+        expect(other!.answer).toBe('waiting');
+    });
+
+    it('keep to one room\'s bytes', async () => {
+        const fixture = createWaits();
+        const kept = ['b', 'c'].flatMap((peerId) => fixture.wait(peerId, createFrames(ROOM_KIB / 64 - 1, 32)));
+        const [filling] = fixture.wait('d', createFrames(1, 8));
+        const [past] = fixture.wait('d', createFrames(1, 32));
+        await settle();
+
+        expect(countAnswers(kept).givenUp).toBe(0);
+        expect([filling!.answer, past!.answer]).toEqual(['waiting', 'given-up']);
+    });
+
+    it('make room for later frames once they are admitted again', async () => {
+        const fixture = createWaits();
+        fixture.wait('b', createFrames(PEER_FRAMES));
+        await acceptLayout(ORIGIN_ROOM, 1);
+
+        removeAcceptedOverlayByGroupRef(ORIGIN_ROOM);
+        const [next] = fixture.wait('b', [createFrame('next')]);
+        await settle();
+
+        expect(next!.answer).toBe('waiting');
+    });
+
+    it('keep to one page\'s count over all its rooms', async () => {
+        const fixture = createWaits();
+        const kept = ['b', 'c', 'd', 'e'].flatMap((peerId) =>
+            fixture.wait(peerId, createFrames(PAGE_FRAMES / 4, 0, { ...ORIGIN_ROOM, groupId: `room-of-${peerId}` }))
+        );
+        const [past] = fixture.wait('f', [createFrame('past')]);
+        await settle();
+
+        expect(countAnswers(kept)).toEqual({ waiting: PAGE_FRAMES, givenUp: 0 });
+        expect(past!.answer).toBe('given-up');
+    });
+
+    it.each(
+        [
+            { change: 'a layout', changeRoom: async () => await acceptLayout(ORIGIN_ROOM, 1) },
+            { change: 'a snapshot', changeRoom: async () => await acceptRoom(1) }
+        ]
+    )('are admitted again at once when $change came while they were being refused, and wait at the next refusal', async ({ changeRoom }) => {
+        const { refresh } = createWaits();
+        const frame = createFrame('1');
+        const changeCountBefore = refresh.changeCount;
+        await changeRoom();
+
+        // `g` is no neighbour in the layout: a replaced layout's neighbour is admitted for its overlap all the same.
+        expect(await readAnswer(judge(refresh, frame, 'g', changeCountBefore))).toBe('admit-again');
+        expect(await readAnswer(judge(refresh, frame, 'g'))).toBe('waiting');
+    });
+
+    it('are admitted again when their admission was rejected while the room changed, and only then', async () => {
+        const { refresh } = createWaits();
+        const rejected = { message: createFrame('1'), acceptance: undefined, fromPeerId: 'b', changeCountBefore: refresh.changeCount };
+
+        expect(await refresh.afterInboundAdmission(rejected)).toBe(false);
+        await acceptLayout(ORIGIN_ROOM, 1);
+
+        expect(await refresh.afterInboundAdmission(rejected)).toBe(true);
+    });
+
+    it('are admitted again at each change of the room\'s snapshot, and at no renewal of the one held', async () => {
+        const fixture = createWaits();
+        const frame = createFrame('1');
+        const first = judge(fixture.refresh, frame, 'b');
+        const snapshot = await acceptRoom(1);
+        expect(await readAnswer(first)).toBe('admit-again');
+
+        const second = judge(fixture.refresh, frame, 'b');
+        const changeCount = fixture.refresh.changeCount;
+        refreshGroupStateSnapshotIfUnchanged(snapshot, snapshot);
+        expect(await readAnswer(second)).toBe('waiting');
+        expect(fixture.refresh.changeCount).toBe(changeCount);
+        await acceptRoom(2);
+
+        expect(await readAnswer(second)).toBe('admit-again');
+        expect(fixture.roomReads).toHaveLength(1);
+    });
+
+    it('are given up when this session\'s principal left their room, and another room\'s stay', async () => {
+        const fixture = createWaits();
+        const room = await acceptRoom(1);
+        const left = fixture.wait('b', createFrames(PEER_FRAMES - 1));
+        const [kept] = fixture.wait('b', [createFrame('other', { roomRef: OTHER_ROOM })]);
+
+        await adoptSnapshot(toOriginSnapshotAfterLeave(room, 'y'));
+        const [next] = fixture.wait('b', [createFrame('next', { roomRef: OTHER_ROOM })]);
+        await settle();
+
+        expect(countAnswers(left)).toEqual({ waiting: 0, givenUp: PEER_FRAMES - 1 });
+        expect([kept!.answer, next!.answer]).toEqual(['waiting', 'waiting']);
+    });
+
+    it('are given up when their room is removed from this session', async () => {
+        const fixture = createWaits();
+        await acceptRoom(1);
+        const [frame] = fixture.wait('b', [createFrame('1')]);
+
+        removeGroupStateSnapshotByRef(ORIGIN_ROOM);
+        await settle();
+
+        expect(frame!.answer).toBe('given-up');
+    });
+
+    it('are given up with their neighbour, and another neighbour\'s stay', async () => {
+        const fixture = createWaits();
+        const [removed] = fixture.wait('b', [createFrame('1')]);
+        const [kept] = fixture.wait('c', [createFrame('2')]);
+
+        fixture.refresh.removePeer('b');
+        await settle();
+
+        expect([removed!.answer, kept!.answer]).toEqual(['given-up', 'waiting']);
+        expect(fixture.scheduledCount()).toBe(1);
+    });
+
+    it('are given up on dispose, and stay given up at a later layout', async () => {
+        const fixture = createWaits();
+        const [frame] = fixture.wait('b', [createFrame('1')]);
+
+        fixture.refresh.dispose();
+        await acceptLayout(ORIGIN_ROOM, 1);
+
+        expect(frame!.answer).toBe('given-up');
+        expect(fixture.scheduledCount()).toBe(0);
+    });
+
+    it('are heard of no more after dispose: no change of a room reaches it', async () => {
+        const { refresh } = createWaits();
+        refresh.dispose();
+        const changeCount = refresh.changeCount;
+
+        await acceptLayout(ORIGIN_ROOM, 1);
+        await acceptRoom(1);
+
+        expect(refresh.changeCount).toBe(changeCount);
+    });
+});
+
+function createWaits(): WaitsFixture {
+    let nowMs = START_EPOCH_MS;
+    const scheduled = new Set<{ readonly dueAtMs: number; readonly run: () => void | Promise<void>; }>();
+    const roomReads: number[] = [];
+    const refresh = new RtcGroupSnapshotRefresh({
+        selfPrincipalId: SELF_PRINCIPAL_ID,
+        refreshGroupSnapshot: async (_roomRef, minSnapshotVersion) => {
+            roomReads.push(minSnapshotVersion);
+            throw new Error('The server is stopped.');
+        },
+        timers: {
+            nowMs: () => nowMs,
+            schedule: (run, delayMs) => {
+                const entry = { dueAtMs: nowMs + delayMs, run };
+                scheduled.add(entry);
+                return () => void scheduled.delete(entry);
+            }
+        }
+    });
+    onTestFinished(() => refresh.dispose());
+    return {
+        refresh,
+        roomReads,
+        wait: (fromPeerId, frames) =>
+            frames.map((frame) => {
+                const waiting: { answer: Answer; } = { answer: 'waiting' };
+                void judge(refresh, frame, fromPeerId).then((isAdmittedAgain) => {
+                    waiting.answer = isAdmittedAgain ? 'admit-again' : 'given-up';
+                });
+                return waiting;
+            }),
+        advance: async (elapsedMs) => {
+            nowMs += elapsedMs;
+            for (const entry of [...scheduled].filter(({ dueAtMs }) => dueAtMs <= nowMs)) {
+                scheduled.delete(entry);
+                await entry.run();
+            }
+            await settle();
+        },
+        scheduledCount: () => scheduled.size
+    };
+}
+
+/** Hands over a frame the page refused; the admission that refused it began with the room at `changeCountBefore`. */
+async function judge(
+    refresh: RtcGroupSnapshotRefresh,
+    message: ALMessage,
+    fromPeerId: string,
+    changeCountBefore = refresh.changeCount
+): Promise<boolean> {
+    return await refresh.afterInboundAdmission({ message, acceptance: LAYOUT_AWAITED, fromPeerId, changeCountBefore });
+}
+
+async function readAnswer(answer: Promise<boolean>): Promise<Answer> {
+    return await Promise.race([
+        answer.then((isAdmittedAgain) => isAdmittedAgain ? 'admit-again' as const : 'given-up' as const),
+        settle().then(() => 'waiting' as const)
+    ]);
+}
+
+function countAnswers(frames: readonly { readonly answer: Answer; }[]): { readonly waiting: number; readonly givenUp: number; } {
+    return {
+        waiting: frames.filter(({ answer }) => answer === 'waiting').length,
+        givenUp: frames.filter(({ answer }) => answer === 'given-up').length
+    };
+}
+
+async function acceptLayout(roomRef: GroupRef, overlayVersion: number): Promise<void> {
+    const overlay: OverlayInfo = {
+        ...createOriginOverlay(['b', 'c']),
+        overlayId: toScopedOverlayId(roomRef),
+        groupRef: roomRef,
+        overlayVersion
+    };
+    writeAcceptedServerOverlay(overlay.overlayId, overlay, defaultRepositoryManager);
+    await settle();
+}
+
+async function acceptRoom(snapshotVersion: number): Promise<GroupSnapshot> {
+    const snapshot = {
+        ...createOriginSnapshot(['a', 'b', 'y'], snapshotVersion),
+        causalRevision: { groupRevision: snapshotVersion, presenceRevision: 1 }
+    };
+    await adoptSnapshot(snapshot);
+    return snapshot;
+}
+
+async function adoptSnapshot(snapshot: GroupSnapshot): Promise<void> {
+    setGroupStateSnapshot(snapshot);
+    await settle();
+}
+
+async function settle(): Promise<void> {
+    await new Promise<void>((resolve) => setImmediate(resolve));
+}
+
+function createFrames(count: number, payloadKib = 0, roomRef: GroupRef = ORIGIN_ROOM): readonly ALMessage[] {
+    return Array.from({ length: count }, (_, index) => createFrame(`frame-${index}`, { payloadKib, roomRef }));
+}
+
+function createFrame(
+    resourceId: string,
+    options: { readonly roomRef?: GroupRef; readonly payloadKib?: number; } = {}
+): ALMessage {
+    const roomRef = options.roomRef ?? ORIGIN_ROOM;
+    const frame = newALMulticastMessage({
+        createdAtEpochMs: START_EPOCH_MS,
+        senderId: 'a',
+        route: { topicId: 'position', resourceId, contextId: roomRef.groupId },
+        groupRef: roomRef,
+        typeId: 'position.frame.v1',
+        resource: 'x'.repeat((options.payloadKib ?? 0) * 1024),
+        options: {}
+    });
+    return { ...frame, constraints: { ...frame.constraints, expiresAtMs: START_EPOCH_MS + TTL_MS } };
+}
