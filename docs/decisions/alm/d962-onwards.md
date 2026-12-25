@@ -4432,8 +4432,12 @@ The question and its options, word for word as put to the maintainer on 2026-12-
   full. Choose another one or start your own." Every other case has the sentence of the room link.
 - Reason: the player learns what happened and what to do next, and one case has one sentence.
 - "New Arena" stands with the other buttons that create an arena and says what they say.
-- Every refusal is shown in the page's one error panel. It is shown only of the player's latest attempt, and goes once
-  they try again or are in another arena, by whatever way.
+- The list, "Join as player", Quick Join and the "New … arena" buttons say in the page's one error panel why the player
+  was not let in, or that leaving the previous arena failed. The room link, the reference form and Watch show their own
+  message in the room entry section.
+- Only the player's latest attempt speaks. What it said goes once the player tries again, or is in another arena than
+  when it was said, by whatever way. An attempt that is refused after the player got into another arena still says so: the
+  latest press is never silent.
 - When an arena is created but its first join code fails, the page says that of the code. It said "Could not create the
   arena".
 - The panel was wider than its frame, which cut the sentence off: as soon as an open arena was listed, because a list of
@@ -4442,13 +4446,15 @@ The question and its options, word for word as put to the maintainer on 2026-12-
 - Limits:
   - The room link still says "Room entry was denied" of a full arena.
   - A failed read of the list still shows its raw text.
+  - While a tournament error stands in the error panel, it hides these sentences.
   - How often a player meets this was not measured. A missing answer was only forced.
 - Database writes outside AppInbox: none.
 - Code: `use-arena-session-actions.ts`, `use-arena-entry-attempts.ts`, `arena-operations.tsx`,
   `arena-room-hosting.tsx` and `styles.css` in AR Eye Hunter; `to-room-entry-failure.ts` in
   `packages/shared-web/browser/rooms/entry/`, moved out of `rallar-room-entry.ts` with its sentences unchanged.
-- Tests: `arena-entry-refusal.test.ts` and `arena-room-sharing.test.ts` in `packages/tests/ar-eye-hunter-v1/`, and steps in `private-room-entry.spec.ts`,
-  `quick-join.spec.ts` and `open-arena-directory.spec.ts` in `tests/playwright/ar-eye-hunter/`.
+- Tests: `arena-entry-refusal.test.ts` and `arena-room-sharing.test.ts` in `packages/tests/ar-eye-hunter-v1/`, and steps
+  in `private-room-entry.spec.ts`, `quick-join.spec.ts` and `open-arena-directory.spec.ts` in
+  `tests/playwright/ar-eye-hunter/`.
 - Source: the orchestrating session's answers of 2026-12-25.
 
 ### D1202

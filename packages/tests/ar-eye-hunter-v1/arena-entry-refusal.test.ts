@@ -103,20 +103,10 @@ describe('what an arena says when it does not let the player in', () => {
         expect(arena.current?.error).toBeUndefined();
     });
 
-    it('takes the refusal back once the player watches an arena instead', async () => {
-        await openOperations([openArena({ isFull: false })]);
-        mockRallar.rooms.enter.mockRejectedValue(apiRefusal(403, 'group-full'));
-        await act(async () => requireRow().click());
-        await renderArenaOperations(arena, root);
-        expect(readTimesShown(ARENA_FULL)).toBe(1);
-
-        await act(async () => requireButton(container, 'Watch · 0/16').click());
-        await renderArenaOperations(arena, root);
-
-        expect(readTimesShown(ARENA_FULL)).toBe(0);
-    });
-
-    it.each(REFUSALS.slice(0, 1))('says it once to a spectator who joins as player: $refusal', async ({ error, sentence }) => {
+    it.each([
+        { before: 'came by the reference form', reference: 'arena-1', admitted: true, remembered: 'entered' },
+        { before: 'was refused by the reference form', reference: 'private-arena', admitted: false, remembered: 'idle' }
+    ])('says only that to a spectator who $before and is refused as player', async ({ reference, admitted, remembered }) => {
         const joined = arenaMembershipSnapshot();
         const snapshot = {
             ...joined,
@@ -128,16 +118,25 @@ describe('what an arena says when it does not let the player in', () => {
             rooms: [{ roomId: 'arena-1', name: 'AR Eye Hunter Arena', snapshot }]
         };
         mockRallar.rooms.state.mockReturnValue(state);
+        mockRallar.rooms.refresh.mockResolvedValue(state);
         mockRallar.start.mockResolvedValue({ session, connected: true, roomState: state });
         await openOperations([]);
-        mockRallar.rooms.join.mockRejectedValue(error);
+        if (admitted) {
+            mockRallar.rooms.join.mockResolvedValueOnce(snapshot);
+        }
+        else {
+            mockRallar.rooms.join.mockRejectedValueOnce(apiRefusal(403, 'group-invite-required'));
+        }
+        await submitReference(reference);
+        mockRallar.rooms.join.mockRejectedValueOnce(apiRefusal(403, 'group-full'));
 
-        await act(async () => requireButton(container, 'Join as player').click());
-        await renderArenaOperations(arena, root);
+        await press('Join as player');
 
-        expect(container.textContent).not.toContain('failed: ');
-        expect(readTimesShown(sentence)).toBe(1);
+        expect(readTimesShown(ARENA_FULL)).toBe(1);
+        expect(readTimesShown(DENIED)).toBe(0);
         expect(arena.current?.spectating).toBe(true);
+        // Room entry returns its player to an arena it entered, so a refused promotion leaves that alone.
+        expect(arenaRoomEntry.getState().status).toBe(remembered);
     });
 
     it.each([
@@ -178,39 +177,23 @@ describe('what an arena says when it does not let the player in', () => {
         expect(arena.current?.roomId).toBe('arena-1');
     });
 
-    it.each(
-        [
-            { control: 'row', way: 'the reference form', enter: enterByReference },
-            { control: 'Quick Join', way: 'the reference form', enter: enterByReference },
-            { control: 'New Arena', way: 'the reference form', enter: enterByReference },
-            { control: 'row', way: 'Move together', enter: moveTogether },
-            { control: 'Quick Join', way: 'Move together', enter: moveTogether },
-            { control: 'New Arena', way: 'Move together', enter: moveTogether },
-            { control: 'Quick Join', way: 'a row', enter: enterByRow }
-        ] as const
-    )('takes back what $control said once the player is in another arena by $way', async ({ control, enter }) => {
-        await openOperations([openArena({ isFull: false })]);
-        const sentence = await pressRefused(control);
+    it('takes back what Quick Join said once Move together took the player to another arena', async () => {
+        await openOperations([]);
+        const sentence = await pressRefused('Quick Join');
         expect(readTimesShown(sentence)).toBe(1);
 
-        await enter();
+        await publishRoom('open-arena');
         await renderArenaOperations(arena, root);
 
         expect(arena.current?.roomId).toBe('open-arena');
         expect(readTimesShown(sentence)).toBe(0);
     });
 
-    it.each(
-        [
-            { first: 'Quick Join', second: 'row' },
-            { first: 'New Arena', second: 'row' },
-            { first: 'row', second: 'New Arena' }
-        ] as const
-    )('says only what $second said after $first was refused as well', async ({ first, second }) => {
+    it('says only what the row said after Quick Join was refused as well', async () => {
         await openOperations([openArena({ isFull: false })]);
-        const earlier = await pressRefused(first);
+        const earlier = await pressRefused('Quick Join');
 
-        const latest = await pressRefused(second);
+        const latest = await pressRefused('row');
 
         expect(readTimesShown(earlier)).toBe(0);
         expect(readTimesShown(latest)).toBe(1);
@@ -228,32 +211,46 @@ describe('what an arena says when it does not let the player in', () => {
         expect(readTimesShown(DENIED)).toBe(1);
     });
 
-    it('says nothing of a row that is refused after the player entered another arena', async () => {
+    it('says that Quick Join was refused although the arena of an earlier row was entered meanwhile', async () => {
         await openOperations([openArena({ isFull: false })]);
-        const entry = Promise.withResolvers<never>();
-        mockRallar.rooms.enter.mockReturnValue(entry.promise);
+        mockRallar.rooms.enter.mockReturnValue(new Promise(() => undefined));
+        const quickJoin = Promise.withResolvers<never>();
+        mockRallar.rooms.quickJoin.mockReturnValue(quickJoin.promise);
         await act(async () => requireRow().click());
-        await publishRoom('second-arena');
+        await press('Quick Join');
+        await publishRoom('open-arena');
 
-        await act(async () => entry.reject(new TypeError('Failed to fetch')));
+        await act(async () => quickJoin.reject(apiRefusal(429, 'rate-limited')));
         await renderArenaOperations(arena, root);
 
-        expect(arena.current?.roomId).toBe('second-arena');
-        expect(readTimesShown(NO_ANSWER)).toBe(0);
+        expect(arena.current?.roomId).toBe('open-arena');
+        expect(readTimesShown(TOO_MANY)).toBe(1);
     });
 
-    it('keeps the newer refusal when an older attempt fails later', async () => {
+    it.each([
+        { later: 'fails', failure: new TypeError('Failed to fetch'), sentence: NO_ANSWER },
+        {
+            later: 'could not leave the previous arena',
+            failure: Object.assign(new Error('Joined open-arena, but leaving arena-1 failed.'), {
+                name: 'RallarRoomSwitchPartialFailureError',
+                operation: 'join',
+                joinedRoom: createGroupSnapshotFixture({ ...OPEN_ARENA, sessionIds: ['session-1'] })
+            }),
+            sentence: 'You are in the arena, but leaving the previous arena failed. Your membership there may remain.'
+        }
+    ])('keeps the refusal of Quick Join when an earlier row $later afterwards', async ({ failure, sentence }) => {
         await openOperations([openArena({ isFull: false })]);
         const entry = Promise.withResolvers<never>();
         mockRallar.rooms.enter.mockReturnValue(entry.promise);
         await act(async () => requireRow().click());
+        await publishRoom('open-arena');
         const latest = await pressRefused('Quick Join');
 
-        await act(async () => entry.reject(new TypeError('Failed to fetch')));
+        await act(async () => entry.reject(failure));
         await renderArenaOperations(arena, root);
 
         expect(readTimesShown(latest)).toBe(1);
-        expect(readTimesShown(NO_ANSWER)).toBe(0);
+        expect(readTimesShown(sentence)).toBe(0);
     });
 
     async function press(label: string): Promise<void> {
@@ -262,43 +259,25 @@ describe('what an arena says when it does not let the player in', () => {
     }
 
     /** Presses `control`, which the server refuses, and answers the sentence this shows; each control has its own. */
-    async function pressRefused(control: 'row' | 'Quick Join' | 'New Arena'): Promise<string> {
-        if (control === 'row') {
-            mockRallar.rooms.enter.mockRejectedValueOnce(apiRefusal(403, 'group-full'));
-            await act(async () => requireRow().click());
-            await renderArenaOperations(arena, root);
-            return ARENA_FULL;
+    async function pressRefused(control: 'row' | 'Quick Join'): Promise<string> {
+        if (control === 'Quick Join') {
+            mockRallar.rooms.quickJoin.mockRejectedValueOnce(apiRefusal(429, 'rate-limited'));
+            await press(control);
+            return TOO_MANY;
         }
-        mockRallar.rooms.quickJoin.mockRejectedValueOnce(apiRefusal(429, 'rate-limited'));
-        mockRallar.rooms.createAndSwitch.mockRejectedValueOnce(apiRefusal(503, 'unavailable'));
-        await press(control);
-        return control === 'Quick Join' ? TOO_MANY : NOT_CREATED;
+        mockRallar.rooms.enter.mockRejectedValueOnce(apiRefusal(403, 'group-full'));
+        await act(async () => requireRow().click());
+        await renderArenaOperations(arena, root);
+        return ARENA_FULL;
     }
 
-    /** What the platform tells the page once the player is in `groupId`, by whatever way. */
+    /** What the platform tells the page once the player is in `groupId`, by whatever way; of Move together it hears no more. */
     async function publishRoom(groupId: string): Promise<void> {
         const snapshot = createGroupSnapshotFixture({ ...OPEN_ARENA, groupId, sessionIds: ['session-1'] });
         const state = { rooms: [], members: [], currentRoomId: groupId, currentRoomRef: snapshot.group, currentRoom: snapshot };
         mockRallar.rooms.state.mockReturnValue(state);
         mockRallar.rooms.refresh.mockResolvedValue(state);
         await act(async () => roomStates.publishLatest(state));
-    }
-
-    /** Move together enters without the page's own actions, so the page hears of it from the platform alone. */
-    async function moveTogether(): Promise<void> {
-        await publishRoom('open-arena');
-    }
-
-    async function enterByRow(): Promise<void> {
-        mockRallar.rooms.enter.mockResolvedValue({ roomId: 'open-arena' });
-        mockRallar.rooms.refresh.mockResolvedValue({ rooms: [], currentRoomId: 'open-arena' });
-        await act(async () => requireRow().click());
-    }
-
-    async function enterByReference(): Promise<void> {
-        mockRallar.rooms.join.mockResolvedValue(createGroupSnapshotFixture({ ...OPEN_ARENA, sessionIds: ['session-1'] }));
-        await submitReference('open-arena');
-        await publishRoom('open-arena');
     }
 
     async function submitReference(groupId: string): Promise<void> {

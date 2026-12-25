@@ -253,7 +253,7 @@ function ArenaQuickJoin({ arena }: Pick<ArenaOperationsProps, 'arena'>) {
     const [status, setStatus] = useState<'idle' | 'joining' | 'joined'>('idle');
     const join = async () => {
         setStatus('joining');
-        setStatus(await arena.quickJoinArenaRoom() === 'joined' ? 'joined' : 'idle');
+        setStatus(await arena.quickJoinArenaRoom() ? 'joined' : 'idle');
     };
     return (
         <div className="stack">

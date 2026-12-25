@@ -15,39 +15,42 @@ interface ArenaEntryAttemptsInput {
     readonly setError: Dispatch<SetStateAction<string | undefined>>;
 }
 
-interface ArenaEntryAttempt {
-    /** The arena the player was in when they pressed. */
+interface ArenaEntrySentence {
+    readonly sentence: string;
+    /** The arena the player was in when it was said. */
     readonly roomId: string | undefined;
-    readonly refusal: string | undefined;
 }
 
-/** Shows why an attempt did not let the player into an arena. */
-export type RefuseArenaEntry = (sentence: string) => void;
+/** Says what came of an attempt to enter an arena. */
+export type SayArenaEntrySentence = (sentence: string) => void;
 
 /**
- * Starts the player's next attempt to enter an arena, which takes back what the page said before. A refusal is shown
- * only of the latest attempt, and only until the player is in another arena, by whatever way.
+ * Starts the player's next attempt to enter an arena, which takes back what the page said before. Only the latest
+ * attempt speaks, and what it said goes once the player is in another arena, by whatever way.
  */
 export function useArenaEntryAttempts(
     { roomId, roomIdRef, setError }: ArenaEntryAttemptsInput
-): () => RefuseArenaEntry {
-    const latest = useRef<ArenaEntryAttempt | undefined>(undefined);
+): () => SayArenaEntrySentence {
+    const latest = useRef<SayArenaEntrySentence | undefined>(undefined);
+    const said = useRef<ArenaEntrySentence | undefined>(undefined);
     const startEntryAttempt = useCallback(() => {
-        const attempt = { roomId: roomIdRef.current, refusal: undefined };
-        latest.current = attempt;
-        setError(undefined);
-        return (refusal: string) => {
-            if (latest.current === attempt && !isInAnotherArena(attempt, roomIdRef.current)) {
-                latest.current = { ...attempt, refusal };
-                setError(refusal);
+        const say = (sentence: string) => {
+            if (latest.current === say) {
+                said.current = { sentence, roomId: roomIdRef.current };
+                setError(sentence);
             }
         };
+        latest.current = say;
+        said.current = undefined;
+        setError(undefined);
+        return say;
     }, [roomIdRef, setError]);
     useEffect(() => {
-        const attempt = latest.current;
-        if (attempt?.refusal && isInAnotherArena(attempt, roomId)) {
-            latest.current = undefined;
-            setError((error) => error === attempt.refusal ? undefined : error);
+        const last = said.current;
+        // The page can be between arenas for a moment, which is not another arena.
+        if (last && roomId !== undefined && roomId !== last.roomId) {
+            said.current = undefined;
+            setError((error) => error === last.sentence ? undefined : error);
         }
     }, [roomId, setError]);
     // The room link, the reference form, Watch and the panels enter here and show their own message.
@@ -58,9 +61,4 @@ export function useArenaEntryAttempts(
             }
         }), [startEntryAttempt]);
     return startEntryAttempt;
-}
-
-/** The page can be between arenas for a moment, which is not another arena. */
-function isInAnotherArena(attempt: ArenaEntryAttempt, roomId: string | undefined): boolean {
-    return roomId !== undefined && roomId !== attempt.roomId;
 }

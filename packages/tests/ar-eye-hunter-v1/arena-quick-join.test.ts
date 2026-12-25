@@ -241,7 +241,7 @@ describe('AR Eye Quick Join action and controls', () => {
     it('discards a completion from the old session after authentication changes', async () => {
         const result = Promise.withResolvers<QuickJoinGroupResult>();
         mockRallar.rooms.quickJoin.mockReturnValue(result.promise);
-        let pending: Promise<'joined' | 'unavailable' | undefined> | undefined;
+        let pending: Promise<boolean> | undefined;
         await act(async () => {
             pending = arena.current?.quickJoinArenaRoom();
         });
