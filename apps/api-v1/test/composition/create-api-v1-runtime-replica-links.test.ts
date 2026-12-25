@@ -8,9 +8,9 @@ import { createApiV1Runtime } from '../../src/composition/create-api-v1-runtime.
 import type { PGliteSql } from '../../src/db/pglite-sql-adapter.ts';
 import { createRuntimeStateExpiryLifecycle } from '../../src/services/runtime-state-expiry-startup.ts';
 import { createApiV1TestPGliteDatabaseLifecycle } from '../db/api-v1-test-pglite-database.ts';
-import { waitFor } from '../db/pglite-traced-rallar-test-runtime.ts';
 import { readFreePort } from '../runtime/read-free-port.ts';
 import { createTestCertificateAuthority } from '../runtime/replica-link-test-certificates.ts';
+import { waitFor } from '../wait-for.ts';
 import { createApiV1RuntimeTestInput, TestNotificationPort } from './api-v1-runtime-test-input.ts';
 
 /** Three hosts on one machine: every 127.0.0.x is the loopback, and each has a certificate that names it alone. */
