@@ -290,10 +290,7 @@ function isPoseBeforeReturn({ vitals: held }: PlayerArenaState, posed: PlayerVit
     return isBeforeElimination || isFromWait;
 }
 
-/**
- * An older pose that arrives while the player is still out does not take the elimination back. Kills only count up, so
- * the higher count is the later one: the director's own pose can be from just before its kill.
- */
+/** An older pose that arrives while the player is still out does not take the elimination back. */
 function resolvePosedVitals(
     held: PlayerVitalsState | undefined,
     posed: PlayerVitalsState | undefined
@@ -301,8 +298,7 @@ function resolvePosedVitals(
     if (!held || !posed) {
         return posed ?? held ?? createInitialVitalsState();
     }
-    const vitals = held.health <= 0 && posed.deaths < held.deaths ? held : posed;
-    return { ...vitals, kills: Math.max(held.kills, posed.kills) };
+    return held.health <= 0 && posed.deaths < held.deaths ? held : posed;
 }
 
 /** An older pose does not take a pickup back. A player who returned after the pickup has lost it. */

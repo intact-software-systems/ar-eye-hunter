@@ -63,7 +63,7 @@ export async function acceptArenaMatchInput(
         const next = toArenaSnapshot(
             upsertPlayerPose(
                 hydrateArenaSnapshot(previous),
-                { ...pose, recentTotals: message.recentTotals },
+                { ...pose, vitals: toVitalsWithHeldKills(previous, pose), recentTotals: message.recentTotals },
                 nowEpochMs
             ),
             previous.roomId ?? input.roomIdRef.current,
@@ -78,6 +78,12 @@ export async function acceptArenaMatchInput(
 
     acceptedPoses.set(pose.sessionId, { pose, acceptedAtMonotonicMs: nowMonotonicMs });
     await input.arenaMatchRef.current?.publishLive(toArenaDirectorPoseFrame(acceptedPoses, nowMonotonicMs));
+}
+
+/** The director counts the kills it accepts. A pose can be from before one, also the director's own from that frame. */
+function toVitalsWithHeldKills(held: ArenaSnapshot, { sessionId, vitals }: PlayerPose): PlayerPose['vitals'] {
+    const player = held.players.find((candidate) => candidate.sessionId === sessionId);
+    return player && vitals ? { ...vitals, kills: player.vitals.kills } : vitals;
 }
 
 /** While a player's page is open it only counts eliminations up, so a lower count is from before it heard of one. */
