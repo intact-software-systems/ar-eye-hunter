@@ -550,6 +550,13 @@ twice, delivered age, time to recover after the impairment ends.
 - **A run** (ruling 8). Three players connect through the relays on a good network and settle for 30 s.
   The network is then bad for 60 s, returns, and is watched for 60 s more, and the last commands are
   given their lifetime to arrive. Joining on a bad network is not measured.
+- **The existing cells** (ruling 9). After its stream each run takes four of the lane's cells through the same
+  condition, each on pages of its own and unchanged: `missing-recipient-retry` for receipts, `edge-order-stream`
+  for ordering, `hand-over-mid-stream` for the hand-over, over the fallback carrier only, and `delivery-reload`
+  for the rejoin. The network turns bad once every role is armed, and is good again before the reload. A cell
+  passes, fails with its reason or is not run with a reason, and never fails the run. In the first trial runs, one
+  seed each, every cell passed on every condition tried. Their sends are over in 0.5 to 7.5 s, before the seed's first
+  stall, so a pass says nothing of stalls. The stream measures those.
 - **More than one severe point** (ruling 10), so that a later mechanism is not tuned to a single one.
   Each figure's origin stands beside it, here and in every record:
 
@@ -575,8 +582,9 @@ twice, delivered age, time to recover after the impairment ends.
   median of the run's own settled phase, every message sent arrived and no publisher fell silent. If
   there are none, the result is "not recovered". The settled 95th percentile is no reference: over `ws` a
   healthy network has a long tail, which hid 100 ms more on each message. The 50 ms hide a lasting delay
-  under about that. The figure for `command`, at two messages a second, is coarse:
-  it is reported, and not fit for a benefit gate unless the confirming runs show otherwise (D1334). Past the
+  under about that. Twelve registered
+  runs on PostgreSQL say where the figure may judge a mechanism (D1334): over `rtc` and
+  `rtc-with-ws-fallback`. Over `ws`, whose healthy tail is long, it is reported only. Past the
   limit, whether and when a page gave up is recorded first, and the return after a triggered reconnect
   separately.
 - **The noise of the baseline.** The record repeats the fixed figures enough times to state the
@@ -651,8 +659,8 @@ three do not exercise the dead-link repair (slice 2).
     receipts share one ordered channel. It held 64 KiB after 5 to 6 s, and 96 of 1,108 `live` copies
     arrived: 548 were dropped at the full channel and 287 arrived expired. Stalls and the 3.5 s after them
     explain about a third of the loss.
-  - **A try is charged only for a copy that left the page** (three runs). A `command` to a recipient whose
-    channel is full ends after 8 to 10 s of its 30 s; 11, 7 and 11 of 236 copies never arrived. This is the
+  - **A try is charged only for a copy that left the page** (four runs). A `command` to a recipient whose
+    channel is full ends after 8 to 10 s of its 30 s; 11, 7, 11 and 13 of 236 copies never arrived. This is the
     hold per recipient that the [limits page](../../docs/rallar-alm-limits.md) names, and the maintainer
     kept the limit for 1.0 (D1336).
 - **Deadline-aware carrier choice.** A hand-over happens while the other carrier can still meet

@@ -14349,8 +14349,12 @@ Card G, a dead tab's message, asked on its own after the six:
 - What it gives up: a lasting delay under about 50 ms counts as normal.
 - What was measured: the bare percentile failed 26.8% (`live`) and 55.7% (`command`) of the healthy windows of nine runs.
   The percentile plus 50 ms failed none of 2,034 and 39 of 2,034 in twelve new runs, but read 47 of 144 added delays of
-  100 ms wrongly, all over `ws`, whose healthy tail is that long. #1358 holds the tables, the conditions set before the
-  runs, and a correction of the judging script made after its first run.
+  100 ms wrongly, all over `ws`, whose healthy tail is that long. The median plus 50 ms failed in 23 runs on the in-memory
+  API, over `ws` and for `live` over `rtc-with-ws-fallback`.
+- The final test, twelve runs on PostgreSQL on `main` 655ce6862, conditions set before the runs: it passes over `rtc`
+  and `rtc-with-ws-fallback` and fails over `ws`, where 4.3% of the healthy windows of `live` (limit 1%) and 11.7% of
+  `command` (limit 10%) failed and 8 of 48 added delays were read wrongly. So over `ws` the figure is reported only.
+  #1358 holds the tables, the conditions, and a correction of the judging script made after the first run of all.
 - Code and tests: `measures/compute-alm-severe-time-until-normal.ts` in
   `packages/shared-test/rallar-bb-test/conformance/alm/severe-environment/`.
 - Database writes outside AppInbox: none.
@@ -14397,7 +14401,7 @@ Card G, a dead tab's message, asked on its own after the six:
 - Ruling, the maintainer, 2026-12-25: "keep the limit and correct the sentence".
 - Reason: not recorded beyond the option's text.
 - What was measured: the condition "poor" of the severe-environment profile over `rtc`, seed 1, one machine, commit
-  db0d1825b on `main` 655ce6862. In three runs 11, 7 and 11 of 236 `command` copies never reached a receiver. In the first
+  db0d1825b on `main` 655ce6862. In four runs 11, 7, 11 and 13 of 236 `command` copies never reached a receiver. In the first
   no copy for that receiver left the sender's page: its channel held 64 KiB unsent, each held copy was charged as a try,
   and the message ended after 8 to 10 s of its 30 s. The channel took frames again 0.07 to 4.8 s later.
 - Code and tests: the [limits page](../../rallar-alm-limits.md) states the case. No product code changes.
