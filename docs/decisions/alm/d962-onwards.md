@@ -10263,7 +10263,7 @@ Record, the question as it was put and the answer, word for word:
   123.0, 110.5, 109.0 s; with the repair 116.0, 30.0, 31.5, 16.0 s. **The criterion of 40 s failed in one run.** There the
   repair came at 21.9 s and nothing was missed for 94 s; then one update was lost at the next layout, because the page
   refused a relayed frame before it had switched to the layout that names the relay (D1326). The same loss came once in
-  a run without the repair. The row is run again once D1326's repair is in.
+  a run without the repair. The row was run again with D1326's repair (#1362, not merged then), criteria unchanged: 30.5, 31.5, 25.5, 27.4 s, all passed, and nothing was missed after the repair. No frame had to be held in these runs, so they show that the two repairs work together, not that D1326's heals the lost update. The failed criterion stays failed as written; that run is D1326's case.
 - After a repair more layouts came from delay measurements: 10 in six runs, 3 in six before it, 2 in three runs that
   needed no repair. The first came 18 to 60 s after the repair, and in three of five runs before any measurement of the
   new connection. None of these ten cost an update. Calculated: a settled room gets about one more such layout per repair (1.33 against 0.15
@@ -10275,7 +10275,7 @@ Record, the question as it was put and the answer, word for word:
   player missed 1,196 updates in every run, with it 30, 37, 73, 36 and 35. But seven layouts from delay measurements took
   the added connection away, six of them with no other in its place, until a second repair; four of the six cost updates, 46 in
   two of the five runs. A report counts for 150 s and the page sends the next one 165 s after the last, so for about 15 s the server
-  knew of no dead connection. A mesh now follows a report for 30 s after its end as well, the longest time in which the
+  did not know every dead connection; the oldest report at a removal was 164 s old. A mesh now follows a report for 30 s after its end as well, the longest time in which the
   next one can arrive. A tree does not, and nothing changes for a room that holds together. The price: when the connections are healthy again, the added one can stay up to 30 s longer. The reported ones are used at once as before, since a mesh keeps them in the layout unless a player had no free place.
 - Two repairs can be planned less than a second apart, which can lose updates (D1230): calculated 3 % of rooms of 16 in
   which three vanish and cut one off, 17 % of rooms of 30 in which ten vanish. No rule holds the second one back, as that
