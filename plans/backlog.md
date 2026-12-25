@@ -6,7 +6,7 @@ and it has no status list.
 
 Each entry that describes a fault ends with its evidence. `[run: ...]` names where a run that shows it is recorded,
 `[run not recorded]` a run whose record was not found, and `[read in code, not run]` a fault with no run
-behind it. On 2026-12-24 the 183 marked points were 86 with a recorded run, 8 with a run not recorded and 89 read only. A point
+behind it. On 2026-12-25 the 182 marked points were 85 with a recorded run, 8 with a run not recorded and 89 read only. A point
 inside a longer entry counts by itself. An entry with no mark is an idea or housekeeping and claims no fault. Test a
 fault that was only read before building its repair.
 
@@ -1703,15 +1703,8 @@ fault that was only read before building its repair.
   them. It needs both carriers to hold incoming messages in order until the time
   is known, and every direct reader of the time, apps included, to tell this
   state from a lost connection. [run: #1268]
-- Ruled "Merge now, repair next" on 2026-12-24 (D1225), so this one is being built, as D1324. A mesh could follow dead-link reports when the room would otherwise fall apart,
-  and only then. Today only a tree follows reports, because in browser runs they
-  brought a mesh nothing and cost up to seven more layouts. Those runs took away
-  at most two neighbours. Calculated, 11 % of the rooms of 16 are cut in parts
-  when three players vanish at once and 31 % when a third does, and following the
-  reports repaired them (`docs/rallar-alm-limits.md`). It needs its own proof in
-  the browser: such a loss, no new layout from any other report, a lying player. [run: #1289; the shares are calculated]
-- A page could hold back a dead-link report while its layout is a star or a mesh,
-  where no plan follows it. It would save about 7 rows a report and two planning
+- A page could hold back a dead-link report while its layout is a star, where no
+  plan follows it. It would save about 7 rows a report and two planning
   works. The first tree after it may then use the dead connection for a moment. [read in code, not run]
 - A page that comes back with a new stay of its own, as after its server stopped,
   counts every neighbour as new. A lane that had already closed then gets the 10 s

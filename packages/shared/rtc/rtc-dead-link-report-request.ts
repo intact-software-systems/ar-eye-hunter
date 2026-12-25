@@ -14,6 +14,15 @@ import { decodeExactGroupRef } from '../encoding/decode-exact-group-ref.ts';
  */
 export const RTC_DEAD_LINK_REPORT_DURATION_MS = 150_000;
 
+/** The latest a report can reach the server, counted from when it was sent. */
+export const RTC_DEAD_LINK_REPORT_TTL_MS = 15_000;
+
+/**
+ * From one report of a link to the next: an accepted one has ended by then, however late it arrived, so
+ * one link never holds two report places.
+ */
+export const RTC_DEAD_LINK_REPORT_INTERVAL_MS = RTC_DEAD_LINK_REPORT_DURATION_MS + RTC_DEAD_LINK_REPORT_TTL_MS;
+
 /** What a page sends on `AppTopics.rtcDeadLink`: its own link to one neighbour in one room is dead. */
 export interface RtcDeadLinkReportRequest {
     readonly groupRef: GroupRef;
