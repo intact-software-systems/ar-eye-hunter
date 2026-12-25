@@ -15023,7 +15023,7 @@ Card G, a dead tab's message, asked on its own after the six:
   only page that can still serve it, and the copy has an expiry that ends the wait.
 - What is kept, and for how long:
   - at most 128 copies per child, each until its own expiry; a later one leaves that child out, and the page logs
-    `relay-child-left-out`;
+    `late-child-left-out`;
   - of a stream that promises its newest value only, only the newest copy leaves; the older ones are replaced, as before;
   - order holds per child and stream (room, sender, topic and type), so one room or sender does not hold up another;
   - a copy whose send keeps failing gives up its place after 100 ms and is tried on until its expiry, as before;
@@ -15058,8 +15058,8 @@ Card G, a dead tab's message, asked on its own after the six:
 - Also not covered: a child of the replaced layout alone (D1352) whose link is still closed. With both repairs, 150 random
   orders of two layout changes within 0.8 s, six sends each, gave three such misses and no duplicate.
 - Database writes outside AppInbox: none.
-- Code: `rtc-relay-late-child-copies.ts`, `rtc-relay-held-copies.ts`, `rtc-relay-copy-order.ts`.
-- Tests: `rtc-relay-late-child-delivery.test.ts`, `rtc-relay-late-child-receipt.test.ts`, `rtc-relay-held-copies.test.ts`,
+- Code: `rtc-late-child-copies.ts`, `rtc-held-child-copies.ts`, `rtc-child-copy-order.ts`.
+- Tests: `rtc-relay-late-child-delivery.test.ts`, `rtc-relay-late-child-receipt.test.ts`, `rtc-held-child-copies.test.ts`,
   `rtc-layout-late-link-delivery.test.ts`, `rtc-layout-second-promotion-delivery.test.ts`.
 - Source: the orchestrating session's answers of 2026-12-25, and #1384.
 

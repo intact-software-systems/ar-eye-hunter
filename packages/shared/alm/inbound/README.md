@@ -807,8 +807,9 @@ without an adjacency keeps every child. A peer that is the only recipient keeps 
 child. A child of the accepted layout whose channel to the relay is still closed is owned too, for a relayed
 frame whose fan-out is `all`: the relay keeps its copy until the channel opens, does not name the child in
 `visitedPeerIds`, and does not confirm the subtree before the child has. Past 128 kept copies the child is
-left out, and the receipt does not expect it
-([the outbound README](../outbound/README.md#a-relays-copies-for-a-late-child)) (D1353).
+left out, and the relay's receipt does not expect it
+([the outbound README](../outbound/README.md#copies-for-a-late-child)) (D1353). The origin keeps its own send for such a
+child in the same way, and its `hop` or `subtree` receipt expects also a child left out (D1359).
 A relay that is no recipient, whose adjacency places a recipient and leads
 none of its children to one, reads its layout as disagreeing with its sender's (the
 recipient is behind its sender, or outside its tree), so it keeps every neighbour,

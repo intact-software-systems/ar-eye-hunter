@@ -1592,26 +1592,41 @@ one-member receipt (D71). A peer send to the server id is refused `unsupported` 
 RTC strategy: the server is addressed over WS (D76). A peer send whose `contextId` names another room than its own is
 refused at the sender.
 
-### A relay's copies for a late child
+### Copies for a late child
 
-A relay forwards a room frame to every child of its accepted layout, also to one whose channel is still closed
-(D1353). [`RtcRelayHeldCopies`](../../multicast/dispatch-plan/rtc-relay-held-copies.ts) holds that copy with its row
+A room frame goes to every child of the layout it goes out over, also to one whose channel is still closed: a relay's
+forward over its accepted layout (D1353), and a session's own send over the accepted layout or, while the named one has
+not arrived, the replaced one (D1352, D1359).
+[`RtcHeldChildCopies`](../../multicast/dispatch-plan/rtc-held-child-copies.ts) holds that copy with its row
 claimed, the retained attempt a queued native send uses too, so nothing is read or written while it waits. One hold
 lasts at most 4 s, below half the 10 s work lease; the row then runs again and its authority, deadline and
-supersedence are checked anew. While the room names a layout that has not arrived, a kept copy waits for it, and for
-no longer than its deadline: the replaced layout carries this session's own sends only (D1352). Once the channel opens (looked at in memory every 100 ms) the copies leave one after
-the other, in portions of about 8 ms with a new task between them, so the page can draw.
+supersedence are checked anew. While the room names a layout that has not arrived, a kept relayed copy waits for it, and
+for no longer than its deadline: the replaced layout carries this session's own sends only (D1352). Once the channel opens
+(looked at in memory every 100 ms) the copies leave one after the other, in portions of about 8 ms with a new task
+between them, so the page can draw.
 
 - Copies keep their order per child and stream, a stream being one sender's sends of one topic and type in one room.
   Streams never wait for each other. A copy whose submission fails keeps its place for 100 ms, then only its row's
   own retries go on.
 - A newest-value (`latest-wins`) stream keeps no order: its row's own check lets only the newest leave.
-- At most 128 copies are kept per child over all streams. A frame past that is forwarded without the child, which
-  the `relay-child-left-out` diagnostic states; newest-value copies do not count.
-- The order is in memory. A relay page that reloads or is frozen for more than 30 s can send a newer frame first; the receiver of an ordered
-  stream without receipts then drops the older ones.
+- At most 128 copies, relayed and own together, are kept per child over all streams. A frame past that goes out without
+  the child, which the `late-child-left-out` diagnostic states; newest-value copies do not count.
+- The order is in memory. A page that reloads or is frozen for more than 30 s can send a newer frame first; the receiver
+  of an ordered stream without receipts then drops the older ones.
+- A page's orderly disconnect ends the wait and not the copy: its row is released, and a stored one runs again on the
+  page a reload opens.
 
-An origin's own sends, unicasts, repairs and a frame whose fan-out is limited are not kept for a closed channel.
+For an own send ([`RtcOriginDispatchPlanner`](../../multicast/dispatch-plan/rtc-origin-dispatch-planner.ts)):
+
+- It waits for a closed child only while another child's channel is open. With none open it is
+  planned as before: a volatile send without retries has no route, and a leg with a fallback carrier hands it over.
+- `hopAcceptance` still names a child it waits for among the refused ones: it states the channels at the admission.
+- A copy planned to an open child does not wait for a channel that closes: it answers `not-ready` at once, which a leg with
+  a fallback carrier counts (D56). It leaves behind the kept copies of its stream.
+- A `hop` or `subtree` receipt goes on expecting a late child over every retry, so it never confirms the message without
+  it. One past the 128 is expected too but gets no copy, so the receipt ends `receipt-exhausted`.
+
+Unicasts, repairs and a frame whose fan-out is limited are not kept for a closed channel.
 
 ### Replies and `actions`
 

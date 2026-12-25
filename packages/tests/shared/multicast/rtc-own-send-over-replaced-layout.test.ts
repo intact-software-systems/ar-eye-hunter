@@ -58,6 +58,8 @@ interface OpenPageInput {
     readonly replacing?: SessionNextHops;
     readonly sessionIds?: readonly string[];
     readonly openPeerIds?: readonly string[];
+    /** The neighbours whose channel is still opening. */
+    readonly openingPeerIds?: readonly string[];
     readonly snapshot?: GroupSnapshot;
     readonly pageInput?: Pick<RtcRelayOverlayFixtureInput, 'grantedTopics' | 'publicationCrypto' | 'qosProvider'>;
 }
@@ -69,6 +71,7 @@ function openPage(
         replacing: tree = REPLACING,
         sessionIds = SESSION_IDS,
         openPeerIds = ['b', 'c'],
+        openingPeerIds = [],
         snapshot = createOriginSnapshot(sessionIds, 4),
         pageInput
     }: OpenPageInput
@@ -77,7 +80,8 @@ function openPage(
         ...pageInput,
         selfPeerId: 'a',
         snapshot,
-        neighbourPeerIds: openPeerIds,
+        neighbourPeerIds: [...openPeerIds, ...openingPeerIds],
+        openingPeerIds,
         initialOverlay: createOriginOverlay(replaced.a ?? [], replaced),
         overlayIds: [OVERLAY_ID]
     });
@@ -94,7 +98,7 @@ function openPageBetweenLayouts(input: OpenPageInput = {}): PageBetweenLayouts {
 
 interface UpdateOptions {
     readonly durability?: 'volatile' | 'local-outbox';
-    readonly ack?: 'none' | 'receiver';
+    readonly ack?: 'none' | 'hop' | 'receiver';
 }
 
 function createUpdate(resourceId: string, { durability = 'volatile', ack = 'none' }: UpdateOptions = {}): ALMessage {
@@ -107,9 +111,9 @@ function createUpdate(resourceId: string, { durability = 'volatile', ack = 'none
         resource: { resourceId },
         options: {
             reliability: ack === 'none' ? 'best-effort' : 'at-least-once',
-            ack,
+            ack: ack === 'hop' ? 'none' : ack,
             ttlMs: 30_000,
-            qos: { durability: { algo: durability } }
+            qos: { durability: { algo: durability }, ...(ack === 'hop' ? { ack: { algo: ack } } : {}) }
         }
     });
 }
@@ -153,6 +157,20 @@ describe('an own room send over rtc while the accepted slot is empty', () => {
         const result = await page.enqueue(createUpdate('closed-neighbour'));
 
         expect(result.hopAcceptance).toEqual({ acceptedPeerIds: ['b'], refusedPeerIds: ['c'] });
+    });
+
+    it.each(['none', 'hop', 'receiver'] as const)('keeps the copy (ack %s) for a neighbour of the replaced layout until its channel opens', async (ack) => {
+        const { page } = openPageBetweenLayouts({ openPeerIds: ['b'], openingPeerIds: ['c'] });
+        const update = createUpdate('late-neighbour', { ack });
+
+        const result = await page.enqueue(update);
+        await vi.advanceTimersByTimeAsync(1_000);
+        expect(await readCopiesTo(page, update)).toEqual({ b: 1, c: 0 });
+        await page.openEdge('c');
+        await vi.advanceTimersByTimeAsync(500);
+
+        expect(result.verdict).toEqual({ kind: 'admitted', durable: false, queuedAttempts: 2 });
+        expect(await readCopiesTo(page, update)).toEqual({ b: 1, c: 1 });
     });
 
     it('goes out while a second snapshot names a still newer layout, over the layout replaced first', async () => {
@@ -265,6 +283,21 @@ describe('an own room send over rtc while the accepted slot is empty', () => {
             expect(await readCopiesTo(page, update)).toEqual({ b: 1, c: 1 });
         }
     );
+
+    it('a durable send that waited for the layout reaches a session whose channel opens after the layout arrived', async () => {
+        const { page, replacing } = openPageBetweenLayouts({ ...JOINER_CASE, openPeerIds: ['b'], openingPeerIds: ['c'] });
+        const update = createUpdate('durable-late-neighbour', { durability: 'local-outbox' });
+
+        await page.enqueue(update);
+        await vi.advanceTimersByTimeAsync(500);
+        page.acceptOverlay(replacing.overlay);
+        await vi.advanceTimersByTimeAsync(1_000);
+        expect(await readCopiesTo(page, update)).toEqual({ b: 1, c: 0 });
+        await page.openEdge('c');
+        await vi.advanceTimersByTimeAsync(500);
+
+        expect(await readCopiesTo(page, update)).toEqual({ b: 1, c: 1 });
+    });
 
     it('a durable send whose copies were prepared before the snapshot waits for the layout that arrives', async () => {
         const { page, replacing, nameReplacing } = openPage(JOINER_CASE);

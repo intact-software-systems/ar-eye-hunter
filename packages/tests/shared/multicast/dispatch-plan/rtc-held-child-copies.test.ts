@@ -4,12 +4,13 @@ import { newALMulticastMessage, type ALMessage } from '@shared/al-contracts/al-c
 import type { ALOutboundSettledSendResult } from '@shared/alm/outbound/al-outbound-message-runtime.ts';
 import { toALOutboundTransportMessage } from '@shared/alm/outbound/al-outbound-transport-message.ts';
 import { ALWorkClaimLeases } from '@shared/alm/work/al-work-claim-leases.ts';
-import { toRtcRelayedCopy } from '@shared/multicast/dispatch-plan/rtc-relay-copy-order.ts';
+import { toRtcChildCopy } from '@shared/multicast/dispatch-plan/rtc-child-copy-order.ts';
 import {
-    RTC_RELAY_LATE_CHILD_MAX_COPIES,
-    RtcRelayLateChildCopies,
-    type RtcRelayedFrame
-} from '@shared/multicast/dispatch-plan/rtc-relay-late-child-copies.ts';
+    isRtcAwaitedOwnCopy,
+    RTC_LATE_CHILD_MAX_COPIES,
+    RtcLateChildCopies,
+    type RtcLateChildrenInput
+} from '@shared/multicast/dispatch-plan/rtc-late-child-copies.ts';
 import { createDefaultTimers, type Timers } from '@shared/resilience/timers.ts';
 
 const CHILD = 'child';
@@ -25,18 +26,18 @@ interface CopyRun {
 }
 
 interface LateChildCopiesFixture {
-    readonly copies: RtcRelayLateChildCopies;
+    readonly copies: RtcLateChildCopies;
     readonly sent: readonly string[];
     openChannel(): void;
     /** Runs the row of one copy, as a claim of it does. */
     run(input: CopyRun): Promise<ALOutboundSettledSendResult>;
 }
 
-/** The copies of a relay to one child whose channel is closed; `onSubmit` runs with each submission. */
+/** The copies of a session to one child whose channel is closed; `onSubmit` runs with each submission. */
 function createLateChildCopies(timers: Timers = createDefaultTimers(), onSubmit = () => {}): LateChildCopiesFixture {
     const sent: string[] = [];
     let open = false;
-    const copies = new RtcRelayLateChildCopies({ timers, isChannelOpen: () => open });
+    const copies = new RtcLateChildCopies({ timers, isChannelOpen: () => open });
     return {
         copies,
         sent,
@@ -45,7 +46,9 @@ function createLateChildCopies(timers: Timers = createDefaultTimers(), onSubmit 
         },
         run: async ({ msgId, senderId = 'parent', signal = new AbortController().signal, stream = 'plain' }) => {
             const result = await copies.send({
-                copy: toRtcRelayedCopy(createFrame({ msgId, senderId }), CHILD),
+                copy: toRtcChildCopy(createFrame({ msgId, senderId }), CHILD),
+                isAwaited: true,
+                isOwn: false,
                 lifecycle: { signal, expiresAtMs: undefined },
                 isOrdered: () => stream === 'plain',
                 readRefusal: () => undefined,
@@ -118,11 +121,11 @@ function createFrame(id: Partial<ALMessage['id']> = {}): ALMessage {
     return { ...frame, id: { ...frame.id, ...id } };
 }
 
-function toRelayedFrame(msg: ALMessage): RtcRelayedFrame {
-    return { msg, fromPeerId: 'parent', acceptedPeerIds: ['parent', CHILD], readyPeerIds: ['parent'], qos: {}, nowMs: Date.now() };
+function toLateChildrenInput(msg: ALMessage): RtcLateChildrenInput {
+    return { msg, fromPeerId: 'parent', neighborPeerIds: ['parent', CHILD], readyPeerIds: ['parent'], qos: {}, nowMs: Date.now() };
 }
 
-describe('the copies a relay holds for a child whose channel is closed', () => {
+describe('the copies a session holds for a child whose channel is closed', () => {
     beforeEach(() => {
         vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] });
     });
@@ -201,7 +204,7 @@ describe('the copies a relay holds for a child whose channel is closed', () => {
     ])('of $streams all leave once the channel opened, and let the page draw in between', async ({ toSenderId }) => {
         const { timers, work, runTask } = createTaskTimers();
         const { run, openChannel, sent } = createLateChildCopies(timers, () => work(3));
-        const runs = Array.from({ length: RTC_RELAY_LATE_CHILD_MAX_COPIES }, (_, index) => run({ msgId: `kept-${index}`, senderId: toSenderId(index) }));
+        const runs = Array.from({ length: RTC_LATE_CHILD_MAX_COPIES }, (_, index) => run({ msgId: `kept-${index}`, senderId: toSenderId(index) }));
         openChannel();
         const taskDurationsMs: number[] = [];
         while (sent.length < runs.length && timers.nowMs() < 4_000) {
@@ -239,6 +242,50 @@ describe('the copies a relay holds for a child whose channel is closed', () => {
     });
 });
 
+describe('an own copy that waits for its child\'s channel', () => {
+    const frame = createFrame();
+    const toCopy = (targets: ALMessage['targets'], visitedPeerIds: readonly string[] | undefined): ALMessage => ({
+        ...frame,
+        targets,
+        forwarding: { nextHopPeerIds: [CHILD] },
+        diagnostics: visitedPeerIds === undefined ? undefined : { visitedPeerIds }
+    });
+
+    it.each([
+        { copy: 'planned while the channel was closed', message: toCopy(frame.targets, ['self', 'open']), isAwaited: true },
+        { copy: 'of a dispatch or repair that names the child', message: toCopy(frame.targets, ['self', CHILD]), isAwaited: false },
+        { copy: 'that names no visited peer', message: toCopy(frame.targets, undefined), isAwaited: false },
+        { copy: 'to the one peer it names', message: toCopy({ mode: 'unicast', toPeerId: CHILD }, ['self']), isAwaited: false },
+        { copy: 'without a target', message: toCopy(undefined, ['self']), isAwaited: false }
+    ])('is told from the copy alone: $copy, $isAwaited', ({ message, isAwaited }) => {
+        expect(isRtcAwaitedOwnCopy(message, CHILD)).toBe(isAwaited);
+    });
+});
+
+describe('the copies held when their owner is disposed', () => {
+    beforeEach(() => {
+        vi.useFakeTimers();
+    });
+    afterEach(() => {
+        vi.useRealTimers();
+    });
+
+    it('are released to run again at once, not ended, although their signal is aborted with the owner', async () => {
+        const { copies, run, openChannel, sent } = createLateChildCopies();
+        const owner = new AbortController();
+        const runs = ['first', 'second'].map((msgId) => run({ msgId, signal: owner.signal }));
+        await vi.advanceTimersByTimeAsync(1_000);
+        copies.dispose();
+        owner.abort();
+        openChannel();
+        const results = await Promise.all(runs);
+
+        expect(results.map(({ status }) => status)).toEqual(['not-ready', 'not-ready']);
+        expect(sent).toEqual([]);
+        expect(vi.getTimerCount()).toBe(0);
+    });
+});
+
 describe('the bound of the copies kept for one child', () => {
     beforeEach(() => {
         vi.useFakeTimers();
@@ -249,28 +296,28 @@ describe('the bound of the copies kept for one child', () => {
 
     it('is read once for a message, so its forward awaits every child its receipt expects', () => {
         const { copies, run } = createLateChildCopies();
-        const frame = toRelayedFrame(createFrame());
-        keepCopies(run, RTC_RELAY_LATE_CHILD_MAX_COPIES - 1);
+        const frame = toLateChildrenInput(createFrame());
+        keepCopies(run, RTC_LATE_CHILD_MAX_COPIES - 1);
         expect(copies.readLateChildren(frame)).toEqual({ awaitedPeerIds: [CHILD], leftOutPeerIds: [] });
         void run({ msgId: 'last' });
 
         expect(copies.readLateChildren(frame)).toEqual({ awaitedPeerIds: [CHILD], leftOutPeerIds: [] });
-        expect(copies.readLateChildren(toRelayedFrame(createFrame()))).toEqual({ awaitedPeerIds: [], leftOutPeerIds: [CHILD] });
-        expect(copies.readLateChildren(toRelayedFrame(createFrame({ msgId: frame.msg.id.msgId, senderId: 'other' }))))
+        expect(copies.readLateChildren(toLateChildrenInput(createFrame()))).toEqual({ awaitedPeerIds: [], leftOutPeerIds: [CHILD] });
+        expect(copies.readLateChildren(toLateChildrenInput(createFrame({ msgId: frame.msg.id.msgId, senderId: 'other' }))))
             .toEqual({ awaitedPeerIds: [], leftOutPeerIds: [CHILD] });
     });
 
     it('does not count a copy whose row no longer runs', async () => {
         const { copies, run } = createLateChildCopies();
-        keepCopies(run, RTC_RELAY_LATE_CHILD_MAX_COPIES);
+        keepCopies(run, RTC_LATE_CHILD_MAX_COPIES);
         await vi.advanceTimersByTimeAsync(31_000);
 
-        expect(copies.readLateChildren(toRelayedFrame(createFrame()))).toEqual({ awaitedPeerIds: [CHILD], leftOutPeerIds: [] });
+        expect(copies.readLateChildren(toLateChildrenInput(createFrame()))).toEqual({ awaitedPeerIds: [CHILD], leftOutPeerIds: [] });
     });
 
     it('does not count a copy whose forward could not be admitted', async () => {
         const { copies } = createLateChildCopies();
-        for (let index = 0; index < RTC_RELAY_LATE_CHILD_MAX_COPIES; index += 1) {
+        for (let index = 0; index < RTC_LATE_CHILD_MAX_COPIES; index += 1) {
             const msg = createFrame();
             const prepared = toALOutboundTransportMessage({ ...msg, forwarding: { nextHopPeerIds: [CHILD] } });
             const admission = copies.admitForward(
@@ -280,7 +327,7 @@ describe('the bound of the copies kept for one child', () => {
             await expect(admission).rejects.toThrow('The store is gone.');
         }
 
-        expect(copies.readLateChildren(toRelayedFrame(createFrame()))).toEqual({ awaitedPeerIds: [CHILD], leftOutPeerIds: [] });
+        expect(copies.readLateChildren(toLateChildrenInput(createFrame()))).toEqual({ awaitedPeerIds: [CHILD], leftOutPeerIds: [] });
     });
 });
 

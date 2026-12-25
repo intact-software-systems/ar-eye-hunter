@@ -4,10 +4,12 @@ import { newALMulticastMessage, type ALMessage } from '@shared/al-contracts/al-c
 import type { ALAckAlgo } from '@shared/al-contracts/al-policy.ts';
 import { createDefaultInMemoryALOutboundRuntimeStores, createVolatileALOutboundMemory } from '@shared/alm/al-runtime-stores.ts';
 import type { ALDeliverySettlement } from '@shared/alm/delivery/al-delivery-lifecycle.ts';
+import { AL_FALLBACK_NOT_READY_ATTEMPTS } from '@shared/alm/delivery/resolve-al-delivery-fallback-trigger.ts';
 import type { ALOutboundRuntimeStores } from '@shared/alm/outbound/al-outbound-message-runtime.ts';
 import { decodeALOutboundTransportMessage, type ALOutboundTransportMessage } from '@shared/alm/outbound/al-outbound-transport-message.ts';
 import type { GroupSnapshot } from '@shared/api/group-types.ts';
 import type { RtcCarrierGapAdmission } from '@shared/multicast/compute-rtc-outbound-carrier-availability.ts';
+import { RTC_LATE_CHILD_MAX_COPIES } from '@shared/multicast/dispatch-plan/rtc-late-child-copies.ts';
 
 import {
     acceptMeshLayout,
@@ -334,6 +336,60 @@ describe.each(CARRIER_GAPS)('a page\'s own send while the channel to one neighbo
         expect(readSentNames(before, 'b')).toEqual(names);
         expect(readSentNames(after, 'b')).toEqual([]);
         expect(readSentNames(after, 'd')).toEqual(names);
+    });
+
+    it('gives the neighbour a stored message when the page is disposed and opened again while its channel is still closed', async () => {
+        const storage = createPageStorage();
+        const before = createPage(['b'], storage.openedByFirstPage);
+        const names = ['message-0', 'message-1'];
+        for (const name of names) {
+            await before.manager.enqueueLegIfAbsent(createFrame({ ...PLAIN_FRAME, durability: 'local-outbox', name }), carrierGap);
+        }
+        await vi.advanceTimersByTimeAsync(1_000);
+        await before.manager.dispose();
+        const after = createPage(['b'], storage.openedByNextPage);
+        await after.manager.watchResumedFallbacks(() => {});
+        await vi.advanceTimersByTimeAsync(PROMPT_MS);
+        after.ready.peerIds = ['b', 'd'];
+        await vi.advanceTimersByTimeAsync(SETTLE_MS);
+
+        expect(readSentNames(before, 'b')).toEqual(names);
+        expect(readSentNames(after, 'b')).toEqual([]);
+        expect(readSentNames(after, 'd')).toEqual(names);
+    });
+
+    // The neighbour's places are all taken by streams without a receipt; the open neighbour confirms the last message.
+    it.each(['hop', 'subtree'] as const)('never confirms a %s receipt without the neighbour a message past the bound left out', async (ack) => {
+        const room = createRoom(TREE);
+        for (let index = 0; index < RTC_LATE_CHILD_MAX_COPIES; index += 1) {
+            await room.origin.manager.enqueueLegIfAbsent(createFrame({ ...PLAIN_FRAME, name: `kept-${index}` }), carrierGap);
+            await vi.advanceTimersByTimeAsync(50);
+        }
+        // Only the last message travels: the others are there to take the places.
+        room.carriedCounts.set('a>b', room.origin.channels.b!.sent.length);
+        const last = createFrame({ ...PLAIN_FRAME, ack, name: 'left-out' });
+        await room.origin.manager.enqueueLegIfAbsent(last, carrierGap);
+        await exchangeOver(room, RECEIPT_ENDED_MS);
+
+        expect(room.origin.diagnostics).toContainEqual(
+            expect.objectContaining({ kind: 'late-child-left-out', msgId: last.id.msgId, childPeerId: 'd' })
+        );
+        expect(readDeliveredNames(room, 'c')).toContain('left-out');
+        expect(readEnds(room.origin, last)).toEqual(['receipt-exhausted']);
+    });
+
+    it('answers a receiver receipt\'s retry at once when every channel closed while a copy waits', async () => {
+        const room = createRoom(TREE);
+        const message = createFrame({ ...PLAIN_FRAME, ack: 'receiver', name: 'message' });
+        await room.origin.manager.enqueueLegIfAbsent(message, carrierGap);
+        await exchangeOver(room, 1_000);
+        room.origin.ready.peerIds = [];
+        await vi.advanceTimersByTimeAsync(2_000);
+
+        const notReady = room.origin.settlements.filter((settled) =>
+            settled.kind === 'attempt-settled' && settled.msgId === message.id.msgId && settled.outcome === 'not-ready'
+        );
+        expect(notReady.length).toBeGreaterThanOrEqual(AL_FALLBACK_NOT_READY_ATTEMPTS);
     });
 
     it('answers no route at once when no channel is open, and keeps no copy for a later opening', async () => {

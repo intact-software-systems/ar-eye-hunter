@@ -5,7 +5,7 @@ import type { ALQosPolicyRequest } from '@shared/al-contracts/al-policy.ts';
 import type { OverlayInfo } from '@shared/api/api-config.ts';
 import { toScopedOverlayId } from '@shared/api/api-type-utils.ts';
 import type { GroupRef, GroupSnapshot } from '@shared/api/group-types.ts';
-import { RTC_RELAY_LATE_CHILD_MAX_COPIES } from '@shared/multicast/dispatch-plan/rtc-relay-late-child-copies.ts';
+import { RTC_LATE_CHILD_MAX_COPIES } from '@shared/multicast/dispatch-plan/rtc-late-child-copies.ts';
 
 import { conflictOutboundCommitAttempts } from '../alm/outbound-runtime-test-fixture.ts';
 import { SimulatedNativeRtcDataChannel } from '../native-rtc-connection-fixture.ts';
@@ -217,7 +217,7 @@ function dropNextQueuedSend(relay: RtcRelayOverlayFixture): void {
 }
 
 function readLeftOutEvents(relay: RtcRelayOverlayFixture) {
-    return relay.outboundDiagnostics.filter((event) => event.kind === 'relay-child-left-out');
+    return relay.outboundDiagnostics.filter((event) => event.kind === 'late-child-left-out');
 }
 
 describe('a relay whose channel to a child opens after a frame arrived', () => {
@@ -422,12 +422,12 @@ describe('a relay whose channel to a child opens after a frame arrived', () => {
         await relay.enqueue(await createOwnFrame('own-open'));
         await vi.advanceTimersByTimeAsync(LAYOUT_GAP_MS);
         expect(getSentNames(relay, 'a')).toEqual(['own-closed', 'own-open']);
-        expect(getSentNames(relay, 'd')).toEqual(['own-open']);
+        expect(getSentNames(relay, 'd')).toEqual(['own-closed', 'own-open']);
 
         relay.acceptOverlay(overlay);
         await vi.advanceTimersByTimeAsync(SETTLE_MS);
         expect(getSentNames(relay, 'c')).toEqual(['kept', 'own-closed', 'own-open']);
-        expect(getSentNames(relay, 'd')).toEqual(['own-open', 'kept']);
+        expect(getSentNames(relay, 'd')).toEqual(['own-closed', 'own-open', 'kept']);
     });
 
     it('gives a child that moved below another relay nothing once the replaced layout\'s overlap ended', async () => {
@@ -666,7 +666,7 @@ describe('a relay whose channel to a child opens after a frame arrived', () => {
         expect(await readSentNames(relay, 'd')).toEqual([]);
     });
 
-    it('leaves the late child out of this session\'s own send', async () => {
+    it('gives the late child this session\'s own send once its channel opens', async () => {
         const relay = createRelay();
         await relay.enqueue(await createOwnFrame('own'));
         await relay.readSent('c');
@@ -674,7 +674,7 @@ describe('a relay whose channel to a child opens after a frame arrived', () => {
         await vi.advanceTimersByTimeAsync(SETTLE_MS);
 
         expect(await readSentNames(relay, 'c')).toEqual(['own']);
-        expect(await readSentNames(relay, 'd')).toEqual([]);
+        expect(await readSentNames(relay, 'd')).toEqual(['own']);
     });
 
     it('ends at once with 128 kept frames when the page disposes the relay, and sends nothing after', async () => {
@@ -692,7 +692,7 @@ describe('a relay whose channel to a child opens after a frame arrived', () => {
     it('leaves the child out of a frame past the bound, states it, and serves the open child', async () => {
         const relay = createRelay();
         const frames = await Promise.all(
-            Array.from({ length: RTC_RELAY_LATE_CHILD_MAX_COPIES + 1 }, (_, index) => createFrame({ ...PLAIN_FRAME, name: `frame-${index}` }))
+            Array.from({ length: RTC_LATE_CHILD_MAX_COPIES + 1 }, (_, index) => createFrame({ ...PLAIN_FRAME, name: `frame-${index}` }))
         );
         await relay.receiveEach(frames, 'a');
         const live = await createFrame({ ...LIVE_FRAME, name: 'live' });
@@ -700,11 +700,11 @@ describe('a relay whose channel to a child opens after a frame arrived', () => {
         const names = frames.map((frame) => frame.route.resourceId);
 
         expect(readLeftOutEvents(relay)).toEqual([{
-            kind: 'relay-child-left-out',
+            kind: 'late-child-left-out',
             msgId: frames.at(-1)!.id.msgId,
             typeId: 'position.frame.v1',
             childPeerId: 'd',
-            limit: RTC_RELAY_LATE_CHILD_MAX_COPIES,
+            limit: RTC_LATE_CHILD_MAX_COPIES,
             traceId: frames.at(-1)!.id.traceId,
             corrId: frames.at(-1)!.id.msgId
         }]);

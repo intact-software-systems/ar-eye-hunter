@@ -5,6 +5,7 @@ import type { ALOutboundTransportMessage } from '../alm/outbound/al-outbound-tra
 import type { OverlayInfo, PeerId } from '../api/api-config.ts';
 import type { GroupSnapshot } from '../api/group-types.ts';
 import type { ReadableKeyedValues } from '../cache/RepositoryInterfaces.ts';
+import { toRtcLateHopsExpectedPlan } from './dispatch-plan/to-rtc-late-hops-expected-plan.ts';
 import type { RtcLayoutsInForce } from './dispatch-plan/to-rtc-served-recipient-peer-ids.ts';
 import {
     toRtcTargetedRepairDispatchPlan,
@@ -33,6 +34,8 @@ export namespace RtcRepairPlanner {
         readonly readOutgoingEffectivePolicy: (msg: ALMessage) => ALQosEffectivePolicy;
         /** The origin's re-plan of a retained message, as its receipt retry plans it. */
         readonly replanOutgoingMessage: (msg: ALMessage) => ALOutboundDispatchPlan<ALOutboundTransportMessage>;
+        /** The late children a receipt of this session's own message goes on expecting; none for another's message. */
+        readonly readOwnLateChildPeerIds: (msg: ALMessage) => readonly string[];
     }
 }
 
@@ -54,6 +57,16 @@ export class RtcRepairPlanner {
     }
 
     planRepairMessage(
+        msg: ALMessage,
+        request: ALOutboundRepairRequest,
+        isRepairTargetAdmitted: RtcSignedPublicationCarrier.RepairTargetAdmission
+    ): ALOutboundDispatchPlan<ALOutboundTransportMessage> | undefined {
+        const plan = this.planRepairDispatch(msg, request, isRepairTargetAdmitted);
+        // A `hop` repair replaces the expected hops; an open child that never answered is no late one (D1118).
+        return plan && toRtcLateHopsExpectedPlan(plan, this.#dependencies.readOwnLateChildPeerIds(msg));
+    }
+
+    private planRepairDispatch(
         msg: ALMessage,
         request: ALOutboundRepairRequest,
         isRepairTargetAdmitted: RtcSignedPublicationCarrier.RepairTargetAdmission

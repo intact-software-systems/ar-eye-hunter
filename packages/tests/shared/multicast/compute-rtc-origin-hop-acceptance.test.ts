@@ -31,13 +31,13 @@ describe('the hop acceptance an RTC origin room send states at admission', () =>
     });
 
     it.each(['hand-over', 'hold'] as const)(
-        'accepts the owned children whose lane is open and refuses the rest (%s leg)',
+        'accepts the owned children whose lane is open, refuses the rest and keeps their copies (%s leg)',
         async (carrierGap: RtcCarrierGapAdmission) => {
             const fixture = createHopFixture(['b', 'c']);
 
             const admitted = await fixture.manager.enqueueLegIfAbsent(createLiveFrame('subset'), carrierGap);
 
-            expect(admitted.verdict).toEqual({ kind: 'admitted', durable: false, queuedAttempts: 2 });
+            expect(admitted.verdict).toEqual({ kind: 'admitted', durable: false, queuedAttempts: 3 });
             expect(admitted.hopAcceptance).toEqual({ acceptedPeerIds: ['b', 'c'], refusedPeerIds: ['d'] });
         }
     );
