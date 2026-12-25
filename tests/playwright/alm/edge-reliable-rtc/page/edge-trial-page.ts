@@ -17,7 +17,7 @@ import {
 } from '../edge-trial-contract.ts';
 import { EdgeReliableRoomChannel } from './edge-reliable-room-channel.ts';
 import { observePageCost } from './observe-page-cost.ts';
-import { toSendEnd } from './to-send-end.ts';
+import { TodaySendEnds } from './today-send-ends.ts';
 
 /** Longer than a message can stay open, so a stream is never forgotten while its sender still resends. */
 const FORGET_STREAM_AFTER_MS = 60_000;
@@ -30,6 +30,7 @@ const ROOM_SCOPE = { applicationId: 'edge-trial', workspaceId: 'default' };
 type SendTrialMessage = (payload: EdgeTrialPayload, record: EdgeTrialSendRecord) => void;
 
 const cost = observePageCost();
+const todaySendEnds = new TodaySendEnds();
 const sends: EdgeTrialSendRecord[] = [];
 const receipts: EdgeTrialReceiptRecord[] = [];
 const refusals: Record<string, number> = {};
@@ -81,9 +82,7 @@ function createTodaySend(roomId: string, strategy: 'rtc' | 'rtc-with-ws-fallback
         })
             .then((handle) => {
                 observeFrame(handle);
-                handle.onEvent((lifecycle) => {
-                    Object.assign(record, toSendEnd(record, lifecycle, Date.now()));
-                });
+                todaySendEnds.follow(record, handle);
             }, (error) => reportFailure(toError(error)));
     };
 }
@@ -229,17 +228,20 @@ const page: EdgeTrialPage = {
         clearTimeout(sending);
         clearInterval(sending);
     },
-    readRecord: () => ({
-        sessionId,
-        sends,
-        receipts,
-        ...cost,
-        cache: cacheCounts,
-        refusals,
-        resends,
-        longestLedgerDelayMs,
-        errors
-    })
+    readRecord: () => {
+        todaySendEnds.readOpenHandles();
+        return {
+            sessionId,
+            sends,
+            receipts,
+            ...cost,
+            cache: cacheCounts,
+            refusals,
+            resends,
+            longestLedgerDelayMs,
+            errors
+        };
+    }
 };
 
 Reflect.set(globalThis, EDGE_TRIAL_GLOBAL, page);

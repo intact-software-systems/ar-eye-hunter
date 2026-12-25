@@ -26,7 +26,11 @@ export interface EdgeTrialRunInput {
     readonly seed: number;
     readonly pageCount: number;
     readonly durationMs: number;
-    /** From the last send to the reading of the pages: longer than a message can stay open, so each one has ended. */
+    /**
+     * From the last send to the reading of the pages. A receipt gives up after about 8 s, but a message that
+     * `today-fallback` handed over stays open to its deadline, 30 s; one still open at the reading keeps its state of then.
+     * A page that leaves during the run is read as it leaves.
+     */
     readonly drainMs: number;
     /** 0 keeps the room as it formed. */
     readonly churnEveryMs: number;
