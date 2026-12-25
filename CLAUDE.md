@@ -439,6 +439,9 @@ hold, and a failed track step.
 The IDE navigation report (`npm run check:repo-style:navigation-details`, which always exits 0) runs the
 same way in `navigation-report-observation.yml`, started beside the gate by
 `branch-release-gate.yml` and by `deploy.yml` on a `main` push.
+`alm-severe-environment-observation.yml` runs the ALM severe-environment profile and publishes its summary; it
+starts on dispatch only, and nothing waits for it (`packages/shared-test/rallar-bb-test/docs/alm-publication-workload.md`,
+"The severe-environment run on GitHub").
 
 The two changed-range checks — `check-changed-repo-style.mjs` and `check-test-structure-coupling.mjs
 --changed` — run only when `release-gate.yml` receives a non-empty `changed_repo_style_base`. The

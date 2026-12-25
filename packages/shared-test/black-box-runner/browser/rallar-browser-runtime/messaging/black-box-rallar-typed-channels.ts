@@ -321,6 +321,9 @@ export class BlackBoxRallarTypedChannels {
                 transport: message.transport,
                 payload: message.payload,
                 ...(message.raw.ordering === undefined ? {} : { seq: message.raw.ordering.seq }),
+                ...(message.raw.constraints?.expiresAtMs === undefined
+                    ? {}
+                    : { expiresAtMs: message.raw.constraints.expiresAtMs }),
                 ...toALMessageTrace(message.raw)
             }
         });

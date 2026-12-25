@@ -54,6 +54,7 @@ import { filterDurablyLiveWsSessionIds } from '../../src/services/filter-durably
 import { filterGrantedWsRecipientSessionIds } from '../../src/services/filter-granted-ws-recipient-session-ids.ts';
 import { filterRoomAudienceWsSessionIds } from '../../src/services/filter-room-audience-ws-session-ids.ts';
 import { createApiV1RoomWsAuthorizer } from '../../src/services/ws-topic-room-authorizer.ts';
+import { waitUntil } from '../wait-for.ts';
 
 const ROOM: GroupRef = { applicationId: 'app-1', workspaceId: 'workspace-1', groupId: 'room-1' };
 const FEED = 'room.feed';
@@ -1219,9 +1220,7 @@ async function readRelayRows(harness: GrantedDeliveryHarness, message: ALMessage
 }
 
 async function waitFor(isSettled: () => boolean | Promise<boolean>): Promise<void> {
-    for (let attempt = 0; attempt < 300 && !await isSettled(); attempt += 1) {
-        await new Promise((resolve) => setTimeout(resolve, 5));
-    }
+    await waitUntil('the granted delivery to settle', isSettled);
 }
 
 async function settle(): Promise<void> {

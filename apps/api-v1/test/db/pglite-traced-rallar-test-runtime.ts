@@ -19,8 +19,6 @@ import { validDecodeApiV1ConfigurationInput } from '../configuration/api-v1-conf
 import { createTracedApiTestApp } from '../services/create-traced-api-test-app.ts';
 import { createApiV1TestPGliteDatabaseLifecycle } from './api-v1-test-pglite-database.ts';
 
-const SETTLE_TIMEOUT_MS = 30_000;
-
 /** The default server with its workers started, its REST routes on an in-process app, and no listener. */
 export interface PGliteTracedRallarServer {
     readonly rallar: RallarServerApplication<ApiV1Runtime, Hono>;
@@ -109,17 +107,4 @@ export async function writeTracedRequest(app: Hono, session: AuthSession, reques
     });
     const body = await response.text();
     assert.ok(response.ok, `${request.method} ${request.path} answered ${response.status}: ${body}`);
-}
-
-export async function waitFor<T>(label: string, read: () => Promise<T | undefined>): Promise<T> {
-    const deadline = performance.now() + SETTLE_TIMEOUT_MS;
-    do {
-        const value = await read();
-        if (value !== undefined) {
-            return value;
-        }
-        await new Promise((resolve) => setTimeout(resolve, 50));
-    }
-    while (performance.now() < deadline);
-    throw new Error(`Timed out after ${SETTLE_TIMEOUT_MS} ms waiting for ${label}`);
 }

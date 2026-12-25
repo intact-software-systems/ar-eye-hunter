@@ -790,8 +790,8 @@ sentence, or the question); its status.
 - [D732](alm/d682-d851.md#d732): The gates at `7224ef828` with these records, and the bundle budgets part C raised (D703). Status: In force.
 - [D733](alm/d682-d851.md#d733): What part C did not show, the findings it left, and the backlog (D703 to D732, D734); with ruling 23, no call order is promised between sends in flight at once (#869). Status: In force.
 - [D734](alm/d682-d851.md#d734): The hop limit: a gap NACK carries `relayHopsLeft`, every relay forwards it one lower to its current upstream … Status: In force; confirmed by D924.
-- [D735](alm/d682-d851.md#d735): The full scope's `rtc` carrier runs as two jobs split by family, and the ledger reads a carrier's jobs as one … Status: In force; amended by D736.
-- [D736](alm/d682-d851.md#d736): The full scope's `ws` carrier runs as two jobs split by family too (amends D735). Status: In force; amended by D794.
+- [D735](alm/d682-d851.md#d735): The full scope's `rtc` carrier runs as two jobs split by family, and the ledger reads a carrier's jobs as one … Status: In force; amended by D736, D1339.
+- [D736](alm/d682-d851.md#d736): The full scope's `ws` carrier runs as two jobs split by family too (amends D735). Status: In force; amended by D794, D1339.
 - [D737](alm/d682-d851.md#d737): No decision: the ledger has no row with this id. Status: In force.
 - [D738](alm/d682-d851.md#d738): No decision: the ledger has no row with this id. Status: In force.
 - [D739](alm/d682-d851.md#d739): No decision: the ledger has no row with this id. Status: In force.
@@ -849,7 +849,7 @@ sentence, or the question); its status.
 - [D791](alm/d682-d851.md#d791): As built (#1005): every ordinary RTC room send carries its origin's publisher proof (S1, S2; decision 3). Status: In force.
 - [D792](alm/d682-d851.md#d792): As built (item 32 of the 1.0 plan, ruled 2026-12-02 with D645 and D646: "Confirm, fix the two … Status: In force.
 - [D793](alm/d682-d851.md#d793): As built (item 33, S8): a room presence connect is refused once its socket's close is recorded, where every … Status: In force.
-- [D794](alm/d682-d851.md#d794): The full scope's `ws` carrier is required: the Release Gate's `alm-full` lane, on every pull request the lane … Status: In force; amended by D1236.
+- [D794](alm/d682-d851.md#d794): The full scope's `ws` carrier is required: the Release Gate's `alm-full` lane, on every pull request the lane … Status: In force; amended by D1236, D1339.
 - [D795](alm/d682-d851.md#d795): Is D783, decided on the maintainer's behalf in #885, the maintainer's ruling? Status: In force.
 - [D796](alm/d682-d851.md#d796): Is every ordinary RTC room send signed in 1.0? Status: In force.
 - [D797](alm/d682-d851.md#d797): What does ALM 1.0 cover? Status: In force; confirmed by D1060.
@@ -958,7 +958,7 @@ sentence, or the question); its status.
 - [D900](alm/d852-d961.md#d900): How does the live-id rule hold on the in-memory (volatile) lane, where an unreceipted owner row is reclaimed … Status: Superseded by D902.
 - [D901](alm/d852-d961.md#d901): What does the receipt record write for a copy that is a duplicate only by its live id? Status: In force.
 - [D902](alm/d852-d961.md#d902): What does the volatile lane keep for the live-id rule, given the memory the kept owner rows cost? Status: In force.
-- [D903](alm/d852-d961.md#d903): Is held-send charging (a retry charged at each 2 s deadline for a not-ready recipient) fixed before 1.0? Status: In force.
+- [D903](alm/d852-d961.md#d903): Is held-send charging (a retry charged at each 2 s deadline for a not-ready recipient) fixed before 1.0? Status: In force; confirmed by D1346.
 - [D904](alm/d852-d961.md#d904): Queue claims and lease recovery: what is fixed? Status: In force.
 - [D905](alm/d852-d961.md#d905): When does an outbound commit take the sender's version fence? Status: In force.
 - [D906](alm/d852-d961.md#d906): How are the granted-topic preview's leftovers placed? Status: In force.
@@ -1303,7 +1303,8 @@ sentence, or the question); its status.
 - [D1222](alm/d962-onwards.md#d1222): A page that crashes between two saves while it resends a receipted WebSocket message sends one copy fewer: a stated limit for ALM 1.0? "Yes, state it as a limit (Recommended)", with three corrections to the limits page. Status: In force.
 - [D1223](alm/d962-onwards.md#d1223): A waiting `local-checkpoint` message is lost when its page is frozen just after hiding and then closed: a stated limit for ALM 1.0? "Yes, state it as a limit (Recommended)"; the guide says what `admittedDurable` means there and what to use instead. Status: In force.
 - [D1228](alm/d962-onwards.md#d1228): A player who passes updates on loses only the connection to the server, and those behind miss live updates for a moment: a stated limit for ALM 1.0? "Yes, state it as a limit (Recommended)": nothing is built, and the limits page gives the figures and what was not measured. Status: In force.
-- [D1236](alm/d962-onwards.md#d1236): Are the full ALM delivery tests required before a merge over `rtc` and `rtc-with-ws-fallback` too? "Require both (Recommended)": older failures without a known cause are accepted, and a failed required test is re-run only once its cause is written down. Status: In force.
+- [D1236](alm/d962-onwards.md#d1236): Are the full ALM delivery tests required before a merge over `rtc` and `rtc-with-ws-fallback` too? "Require both (Recommended)": older failures without a known cause are accepted, and a failed required test is re-run only once its cause is written down. Status: In force; amended by D1339.
+- [D1339](alm/d962-onwards.md#d1339): Which families does each of a carrier's two full-scope ALM jobs run? `two-agent` alone, the other five together, so the longest job falls from about 22 to 20 minutes; decided by the orchestrator under the maintainer's delegation. Status: In force; amends D735, D736, D794 and D1236.
 - [D1241](alm/d962-onwards.md#d1241): An app that states its own `seq` and goes on past a refused send stops its WebSocket stream: what do the documents say? They warn of it; no code changes. Status: In force; documents only, ordered by the coordinating session.
 - [D1242](alm/d962-onwards.md#d1242): Does a receipt over WebSocket cover a member who was away, and is that member told? Only members present at admission; the returning app was told `gave-up`. Status: In force; documents only, ordered by the coordinating session.
 - [D1179](alm/d962-onwards.md#d1179): On an ordered RTC stream where newer values replace older ones, a recipient can wait 7 to 10 seconds for a message never sent to it: what should ALM 1.0 do? "State it as a limit (Recommended)": the limits entry is corrected and advises a lifetime well above 10 s; the trial fix is kept for when an application first needs it. Status: In force.
@@ -1351,3 +1352,14 @@ sentence, or the question); its status.
 - [D1333](alm/d962-onwards.md#d1333): AR Eye Hunter: where do weapons drop? At the layout's nine places by their weights, the same on every page and server, where one place took many drops in a row; decided by the orchestrating session under delegation. Status: In force.
 - [D1340](alm/d962-onwards.md#d1340): Reliable RTC delivery owned by the two ends: does its ledger survive a reload? "Memory only". Status: In force.
 - [D1341](alm/d962-onwards.md#d1341): How does an unreceipted room send to a small part of a mesh travel, and by which marks is the edge-owned trial judged? One shortest path to each recipient; five marks changed. Status: In force.
+- [D1350](alm/d962-onwards.md#d1350): Adaptive ALM slice 2: when does the severe-environment profile's bad network begin? After the players connect, with one point past the connection limit. Status: In force
+- [D1328](alm/d962-onwards.md#d1328): Adaptive ALM slice 2: what runs on the bad network? The steady stream of the publication workload, plus a few existing cells. Status: In force
+- [D1342](alm/d962-onwards.md#d1342): Adaptive ALM slice 2: which network conditions does the profile use? Five: good, mobile-like, poor, narrow and past the limit, with the baseline after #1268. Status: In force; amended by D1345
+- [D1330](alm/d962-onwards.md#d1330): Adaptive ALM slice 2: when does the profile call a room online? While every player is connected, listed by the server and receiving `command` messages before their deadline. Status: In force
+- [D1343](alm/d962-onwards.md#d1343): Adaptive ALM slice 2: which API mode does the severe-environment profile use? PostgreSQL in its own process for all three carriers. Status: In force
+- [D1351](alm/d962-onwards.md#d1351): Adaptive ALM slice 2: when is a room back to normal? While a second's median age is at most the settled median plus 50 ms, ten seconds in a row. Used to judge a mechanism over `rtc` and `rtc-with-ws-fallback` only. Status: In force
+- [D1345](alm/d962-onwards.md#d1345): Adaptive ALM slice 2: how long is the network bad in the condition past the connection limit? 150 s, so that every page gives up before it returns. Status: In force
+- [D1346](alm/d962-onwards.md#d1346): Does the limit of D903 stand for ALM 1.0, though a receipted send to a recipient whose connection is not ready can be lost? Yes, with its sentence corrected. Status: In force
+- [D1347](alm/d962-onwards.md#d1347): Adaptive ALM slice 2: how many runs does each seed of the severe-environment profile get? One, and a second only where a comparison is close. Status: In force; amended by D1348
+- [D1348](alm/d962-onwards.md#d1348): Adaptive ALM slice 2: does the baseline run "mobile-like" twice? Yes, over all three carriers, 15 more runs. Status: In force
+- [D1349](alm/d962-onwards.md#d1349): Adaptive ALM slice 2: does the whole baseline run, at about 10.5 runner-hours? Yes, as planned. Status: In force
