@@ -781,7 +781,7 @@ it again when a copy reaches it again. A hop still completes only on its own
 terminal ACK, a relay's own terminal names itself, and a session outside the
 frozen audience is never counted as a recipient.
 
-**One path to a small audience (D1341).** A multicast frozen to its recipients that asks for no receipt (`none`) and
+**One path to a small audience (D1370).** A multicast frozen to its recipients that asks for no receipt (`none`) and
 names fewer than half of the sessions its layout places takes one shortest path to each recipient, not every way there
 is. The rules below keep each neighbour with any route to a recipient, which in a mesh is nearly the whole room. Every
 page derives the same tree of shortest paths from the origin's place in the layout, and sends only to its children in

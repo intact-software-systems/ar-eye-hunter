@@ -6,7 +6,8 @@ each message, and several stated limits exist because that state goes stale when
 
 This is a design with a trial in front of it. The trial is built and its [pilot](#pilot-results) has run: the two ends
 did the job alone and the cache added little. The pass marks are set, and an unreceipted send to a small part of a mesh
-room now takes one path to each recipient, the one product change so far. The counted runs are next.
+room now takes one path to each recipient, the one product change so far. The [counted runs](#counted-results) are done: the two ends
+lost no sent pair and met every mark but one, whose reading is open. The maintainer's go or stop is next.
 
 **Scope.** RTC room sends with a `receiver` receipt, `volatile` durability. It is a track after ALM
 1.0 and changes none of the exit criteria in [the readiness plan](alm-v1-production-readiness.md).
@@ -270,7 +271,7 @@ The pilot's 30 pages were therefore kept a tree. The ways out:
    path may be gone.
 3. Keep reliable rooms a tree. No new code, but a lost relay then costs its subtree more often.
 
-The maintainer chose the first on 2026-12-25 ([D1341](../../docs/decisions/alm/d962-onwards.md#d1341)), and it is built:
+The maintainer chose the first on 2026-12-25 ([D1370](../../docs/decisions/alm/d962-onwards.md#d1370)), and it is built:
 an unreceipted send to fewer than half of the room takes one shortest path to each recipient. The 30-page mesh with it:
 
 | One message in an idle room      | Data frames | ACK frames |
@@ -359,7 +360,7 @@ two stages:
 One thing is not open: B has to be correct without the cache.
 
 The maintainer accepted these marks on 2026-12-25, after the pilot
-([D1341](../../docs/decisions/alm/d962-onwards.md#d1341)). C is left out of the counted runs: it would fail its own mark
+([D1370](../../docs/decisions/alm/d962-onwards.md#d1370)). C is left out of the counted runs: it would fail its own mark
 of a 30 % faster median repair at 15 pages.
 
 **How the counted runs are judged**, written before the first of them:
@@ -406,6 +407,47 @@ The first three are correctness marks. For C against B, kept for the case that C
 | Is it still correct?  | It misses no more than B, also in a run where the cache evicts at random.                          |
 | Does the cache pay?   | At 15 or 30 pages, median repair time or the sender's peak upload is at least 30 % lower than B's. |
 | Is the overlap small? | RTC data frames for each message are at most 5 % above B's.                                        |
+
+#### Counted results
+
+Run on 2026-12-25 at commit `919e78dd5`, on the pilot's machine: 24 rounds, 48 runs, nothing else running. Five
+rounds are void because the machine was busier than 90 % under A: one at 15 pages, four at 30. The 19 others, each figure as A / B:
+
+| Figure                                             | 7 pages, 1 s    | 7 pages, 0.4 s  | 15 pages        | 30 pages, mesh |
+| -------------------------------------------------- | --------------- | --------------- | --------------- | -------------- |
+| Rounds counted                                     | 8               | 4               | 3               | 4              |
+| Pairs                                              | 20,003 / 20,049 | 25,057 / 25,086 | 18,890 / 18,920 | 6,315 / 6,387  |
+| Sent and lost                                      | 105 / 0         | 133 / 0         | 110 / 0         | 8 / 0          |
+| Never sent                                         | 235 / 0         | 275 / 0         | 65 / 0          | 0 / 0          |
+| Told `failed`, all had it and stayed               | 0 / 0           | 0 / 0           | 0 / 0           | 4 / 0          |
+| Told `failed`, all had it, one left before the end | 0 / 59          | 0 / 38          | 3 / 16          | 14 / 1         |
+| Repair time, 95th percentile                       | 2.30 / 2.07 s   | 2.54 / 2.10 s   | 2.37 / 2.23 s   | 3.54 / 1.11 s  |
+| ACK frames a message                               | 13.5 / 7.3      | 13.1 / 5.4      | 45.8 / 25.3     | 316 / 82       |
+| Data frames a message                              | 5.4 / 5.5       | 5.4 / 5.5       | 13.4 / 13.6     | 75 / 71        |
+| Busiest upload, kB/s                               | 77 / 79         | 196 / 181       | 132 / 132       | 22 / 14        |
+| Busiest page's CPU                                 | 30 / 23 %       | 74 / 44 %       | 69 / 47 %       | 66 / 30 %      |
+
+| Mark                                 | Result                                                                                   |
+| ------------------------------------ | ---------------------------------------------------------------------------------------- |
+| Does it miss fewer pairs at 7 pages? | Pass. B was lower in all 12 rounds, p = 1 in 4,096.                                      |
+| Does it lose anything new?           | Pass. B lost no sent pair in any size.                                                   |
+| Does it report truthfully?           | Pass as applied, 0 against 4. **Fail as the mark is worded**, 114 against 21. See below. |
+| Does it repair as fast?              | Pass in every setting.                                                                   |
+| Can the sender carry it at 30?       | Pass. Upload 0.65 and CPU 0.46 times A's.                                                |
+| Does combining ACKs pay?             | Pass. Fewer frames at both rates.                                                        |
+
+- The void rounds do not favour B. With them B still lost none of 83,115 pairs, and A's sent and lost at 15 and 30 pages
+  rise to 1,178 and 107, which is a full machine rather than a fault of the design.
+- **B's own weakness is the player who leaves.** A recipient takes the message, closes the tab before its confirmation
+  went out, and the sender reads `failed` 9 s later. In 120 of the 128 such messages, void rounds included, the recipient
+  left within 300 ms of receiving, which is the 250 ms that B waits to combine confirmations. The statement is that this
+  recipient did not confirm, which is true, but the message was delivered. The narrower reading of the mark was written
+  after the stopped rounds had shown this, so the maintainer should judge it, not this document. Slice 2 can shorten
+  the wait or end a message by naming who left; neither was tried.
+- The runs predate the merge of `main` that brought D1352 (a page's own sends over a replaced layout), which could lower
+  A's losses. Neither arm was measured with it.
+- One machine, no real network between the pages, and four counted rounds at 30 pages: the 30-page figures are the
+  weakest.
 
 What would follow from the results:
 

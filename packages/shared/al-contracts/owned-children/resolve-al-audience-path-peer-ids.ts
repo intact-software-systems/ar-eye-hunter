@@ -16,7 +16,7 @@ export interface ResolveALAudiencePathPeerIdsInput {
 
 /**
  * The next hops of an unreceipted multicast that names fewer than half of the sessions its layout places: one shortest
- * path to each recipient instead of every way there is, which in a mesh is the whole room (D1341). The accepted layout
+ * path to each recipient instead of every way there is, which in a mesh is the whole room (D1370). The accepted layout
  * decides. A replaced one still in force only adds its path, as its way to a recipient may lead through a session that
  * left. Undefined for any other message, and when no open neighbour leads to a recipient this peer owes, which leaves
  * the choice to the caller.

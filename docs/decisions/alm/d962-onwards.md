@@ -15542,7 +15542,7 @@ Card G, a dead tab's message, asked on its own after the six:
 - Database writes outside AppInbox: none.
 - Source: the maintainer in person, 2026-12-25, in the session that wrote the plan.
 
-### D1341
+### D1370
 
 - Date: 2026-12-25
 - Status: In force
@@ -15564,6 +15564,9 @@ Card G, a dead tab's message, asked on its own after the six:
   alone when the accepted one kept every way: just after a member left, confirmations then went only toward that member,
   and 9 messages in four 90 s runs of 7 pages were told `failed` though everyone had them (none with the rule off, none
   after the correction, same seeds).
+- Mark 2 as applied: a message is a wrong bad report only if every recipient that had it also stayed until the message ended.
+  Claude narrowed it on 2026-12-25 without asking, after two stopped rounds had shown the other kind and before the
+  counted runs. Read word for word, the ends-only arm fails it: 114 messages against 21 in the counted runs.
 - Known cost: the spare paths are gone for these sends, and a resend can meet the same dead end; `docs/rallar-alm-limits.md`
   states it with figures. AR Eye Hunter's position relay to the director is such a send.
 - Code and tests: `packages/shared/al-contracts/owned-children/resolve-al-audience-path-peer-ids.ts`,

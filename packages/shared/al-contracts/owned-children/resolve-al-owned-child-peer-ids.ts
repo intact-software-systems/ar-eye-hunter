@@ -19,7 +19,7 @@ export interface ALOverlayLayout {
  * A frozen multicast drops a neighbour only when no route from it to a recipient avoids this peer: over its own
  * layout, or over the union of the layouts in force when a visited path child may have been addressed over the other.
  * A recipient behind the sender in every layout in force means the layouts disagree, so every neighbour stays.
- * An unreceipted multicast to a small part of the room takes one path to each recipient instead (D1341).
+ * An unreceipted multicast to a small part of the room takes one path to each recipient instead (D1370).
  */
 export function resolveALOwnedChildPeerIds(
     msg: ALMessage,
