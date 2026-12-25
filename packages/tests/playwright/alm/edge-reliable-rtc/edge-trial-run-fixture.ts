@@ -30,6 +30,7 @@ export function createTrialParticipant(
         resends: 0,
         longestLedgerDelayMs: 0,
         errors: [],
+        linkObservation: undefined,
         ...observed
     };
 }
@@ -65,6 +66,7 @@ export function createTrialRun(
             cacheForgetShare: 0,
             port: 18_091,
             meshMinSize: 16,
+            closedLink: undefined,
             apiLogPath: '',
             profilePathPrefix: undefined,
             chromiumPath: undefined
@@ -73,6 +75,7 @@ export function createTrialRun(
         stoppedAtMs: TRIAL_STARTED_AT_MS + 90_000,
         participants,
         hostBusyShare: 0.5,
+        closedLink: undefined,
         ...observed
     };
 }

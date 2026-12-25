@@ -12,6 +12,7 @@ const JUST_JOINED_MS = 3_000;
 
 /** What became of one message whose sender stayed to its end. */
 export interface EdgeTrialMessageOutcome {
+    readonly sentAtMs: number;
     readonly state: string;
     /** The recipients that stayed to the message's end, each a pair with its sender. */
     readonly pairs: number;
@@ -59,6 +60,7 @@ function computeMessageOutcome(send: EdgeTrialSendRecord, room: ObservedRoom): E
     const losers = recipients.filter((_, index) => arrivals[index] === undefined);
     const neverSent = send.state === 'failed' && send.endedAtMs! - send.atMs < REFUSED_WITHIN_MS;
     return {
+        sentAtMs: send.atMs,
         state: send.state,
         pairs: recipients.length,
         missed: losers.length,

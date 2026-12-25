@@ -1,3 +1,4 @@
+import { CONGESTION_REFUSAL, countFramesOverClosedLink } from '../closed-link/compute-closed-link-figures.ts';
 import type { EdgeTrialArm } from '../edge-trial-contract.ts';
 import { computeEdgeTrialFigures, type EdgeTrialFigures } from './compute-edge-trial-figures.ts';
 import { computeEdgeTrialMessageOutcomes } from './compute-edge-trial-message-outcomes.ts';
@@ -32,7 +33,12 @@ export interface EdgeTrialRound {
 
 export function toJudgedEdgeTrialRun(directory: string, run: EdgeTrialRun): JudgedEdgeTrialRun {
     const { arm, pageCount, seed, sendIntervalMs } = run.input;
-    const refusals = run.participants.flatMap((participant) => Object.keys(participant.refusals));
+    const refusals = run.participants.flatMap(({ sessionId, refusals: counts }) =>
+        Object.keys(counts).filter((reason) =>
+            !(CONGESTION_REFUSAL.test(reason) && run.closedLink?.effect.link.includes(sessionId))
+        )
+    );
+    const framesOverClosedLink = countFramesOverClosedLink(run);
     return {
         setting: `${directory}: ${pageCount} pages, one message each every ${sendIntervalMs} ms`,
         pageCount,
@@ -44,7 +50,8 @@ export function toJudgedEdgeTrialRun(directory: string, run: EdgeTrialRun): Judg
             ...new Set(refusals.filter((reason) => VOIDING_REFUSAL.test(reason))),
             ...(run.hostBusyShare > MOST_HOST_BUSY_SHARE
                 ? [`host ${(run.hostBusyShare * 100).toFixed(1)} % busy`]
-                : [])
+                : []),
+            ...(framesOverClosedLink > 0 ? [`${framesOverClosedLink} frame(s) over the closed link`] : [])
         ]
     };
 }

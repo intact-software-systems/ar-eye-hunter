@@ -8,13 +8,10 @@ import { join, resolve } from 'node:path';
 
 import { createSeededRandom } from '@shared/random/create-seeded-random.ts';
 
-import {
-    EDGE_TRIAL_GLOBAL,
-    type EdgeTrialArm,
-    type EdgeTrialPage,
-    type EdgeTrialPageRecord
-} from '../edge-trial-contract.ts';
+import { runClosedLink, type ClosedLinkPlan, type ClosedLinkRecord } from '../closed-link/run-closed-link.ts';
+import { EDGE_TRIAL_GLOBAL, type EdgeTrialArm, type EdgeTrialPageRecord } from '../edge-trial-contract.ts';
 import { startEdgeTrialApiServer, type EdgeTrialApiServer } from './edge-trial-api-server.ts';
+import { evaluateTrialPage } from './evaluate-trial-page.ts';
 
 const REPOSITORY_ROOT = resolve(import.meta.dirname, '../../../../..');
 const PAGE_PORT = 5_199;
@@ -41,6 +38,8 @@ export interface EdgeTrialRunInput {
     readonly cacheForgetShare: number;
     readonly port: number;
     readonly meshMinSize: number;
+    /** Undefined for a run that closes no link. */
+    readonly closedLink: ClosedLinkPlan | undefined;
     readonly apiLogPath: string;
     /** Where each page that stays to the end leaves a CPU profile of the sending time; undefined for a measured run. */
     readonly profilePathPrefix: string | undefined;
@@ -66,10 +65,13 @@ export interface EdgeTrialRun {
     readonly participants: readonly EdgeTrialParticipant[];
     /** The share of the machine's CPU in use while the room was sending; near 1, the run measures the machine. */
     readonly hostBusyShare: number;
+    /** Undefined in a run that closed no link. */
+    readonly closedLink: ClosedLinkRecord | undefined;
 }
 
 interface OpenParticipant {
     readonly name: string;
+    readonly sessionId: string;
     readonly page: Page;
     readonly cdp: CDPSession;
     readonly joinedAtMs: number;
@@ -145,6 +147,8 @@ class EdgeTrialRoom {
     private readonly ended: EdgeTrialParticipant[] = [];
     private present: OpenParticipant[] = [];
     private opened = 0;
+    /** Sessions that no churn closes. */
+    private keptSessionIds: readonly string[] = [];
 
     constructor(input: EdgeTrialRunInput, api: EdgeTrialApiServer, browser: Browser) {
         this.input = input;
@@ -171,8 +175,14 @@ class EdgeTrialRoom {
             await Promise.all(this.present.map(({ cdp }) => startProfile(cdp)));
         }
         await Promise.all(this.present.map((participant) => this.startSending(participant)));
-        await this.churnUntil(startedAtMs + this.input.durationMs);
+        const [closedLink] = await Promise.all([
+            this.closeLink(startedAtMs),
+            this.churnUntil(startedAtMs + this.input.durationMs)
+        ]);
         await Promise.all(this.present.map(({ page }) => evaluateTrialPage(page, 'stopSending')));
+        if (closedLink !== undefined) {
+            await evaluateTrialPage(this.readPage(closedLink.probePair.from), 'stopProbe');
+        }
         const stoppedAtMs = Date.now();
         const hostAtStop = readHostCpuTimes();
         const taskMs = await Promise.all(this.present.map(({ cdp }) => readTaskMs(cdp)));
@@ -188,8 +198,24 @@ class EdgeTrialRoom {
             startedAtMs,
             stoppedAtMs,
             participants: this.ended,
-            hostBusyShare: (hostAtStop.busy - hostAtStart.busy) / (hostAtStop.total - hostAtStart.total)
+            hostBusyShare: (hostAtStop.busy - hostAtStart.busy) / (hostAtStop.total - hostAtStart.total),
+            closedLink
         };
+    }
+
+    private async closeLink(startedAtMs: number): Promise<ClosedLinkRecord | undefined> {
+        const plan = this.input.closedLink;
+        return plan && await runClosedLink({
+            plan,
+            startedAtMs,
+            readPage: (sessionId) => this.readPage(sessionId),
+            readLayout: async () => await evaluateTrialPage(this.present[0]!.page, 'readLayout'),
+            keepPresent: (sessionIds) => this.keptSessionIds = sessionIds
+        });
+    }
+
+    private readPage(sessionId: string): Page {
+        return this.present.find((participant) => participant.sessionId === sessionId)!.page;
     }
 
     private async writeProfiles(): Promise<void> {
@@ -216,12 +242,14 @@ class EdgeTrialRoom {
 
     /** Closes a random tab but the first, whose player owns the room. */
     private async leave(): Promise<void> {
-        const [participant] = this.present.splice(1 + Math.floor(this.random() * (this.present.length - 1)), 1);
+        const leavers = this.present.slice(1).filter(({ sessionId }) => !this.keptSessionIds.includes(sessionId));
+        const participant = leavers[Math.floor(this.random() * leavers.length)]!;
+        this.present = this.present.filter((stayer) => stayer !== participant);
         const leftAtMs = Date.now();
         this.ended.push(
-            await toEnded(participant!, { leftAtMs, endedAtMs: leftAtMs, taskMs: await readTaskMs(participant!.cdp) })
+            await toEnded(participant, { leftAtMs, endedAtMs: leftAtMs, taskMs: await readTaskMs(participant.cdp) })
         );
-        await participant!.page.context().close();
+        await participant.page.context().close();
     }
 
     private async join(sends: boolean): Promise<void> {
@@ -239,11 +267,12 @@ class EdgeTrialRoom {
         await page.goto(PAGE_ORIGIN);
         await page.waitForFunction((key) => Reflect.has(globalThis, key), EDGE_TRIAL_GLOBAL);
         const { arm, ackDelayMs, lossShare, cacheForgetShare } = this.input;
-        await evaluateTrialPage(page, 'enter', {
+        const sessionId = await evaluateTrialPage(page, 'enter', {
             arm,
             ackDelayMs,
             lossShare,
             cacheForgetShare,
+            observesLinks: this.input.closedLink !== undefined,
             apiBaseUrl: this.api.baseUrl,
             pageName: name,
             roomId: 'trial',
@@ -251,6 +280,7 @@ class EdgeTrialRoom {
         });
         const participant = {
             name,
+            sessionId,
             page,
             cdp: await context.newCDPSession(page),
             joinedAtMs: Date.now(),
@@ -312,17 +342,6 @@ async function toEnded(
         measuredMs: end.endedAtMs - measuredFromMs,
         consoleErrors
     };
-}
-
-async function evaluateTrialPage<TKey extends keyof EdgeTrialPage>(
-    page: Page,
-    operation: TKey,
-    ...input: Parameters<EdgeTrialPage[TKey]>
-): Promise<Awaited<ReturnType<EdgeTrialPage[TKey]>>> {
-    return await page.evaluate(async ({ key, name, args }) => {
-        const trialPage = Reflect.get(globalThis, key);
-        return await trialPage[name](...args);
-    }, { key: EDGE_TRIAL_GLOBAL, name: operation as string, args: [...input] });
 }
 
 async function startProfile(cdp: CDPSession): Promise<void> {
