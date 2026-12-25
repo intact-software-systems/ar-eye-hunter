@@ -13,6 +13,7 @@ import { fileURLToPath } from 'node:url';
 
 import { isJsonRecordValue } from '@shared-test/rallar-bb-test/schema/json-schema-validation.ts';
 import type { RallarWsLifecycleEvent } from '@shared-web/browser/rallar-realtime-facade.ts';
+import type { RallarRoomPresenceRestoreEvent } from '@shared-web/browser/rooms/rallar-room-contracts.ts';
 import type { AuthSession } from '@shared/api/api-config.ts';
 import {
     validateAuthoritativeClientEventList,
@@ -86,6 +87,7 @@ interface RealtimeReceiverProbe {
 interface SilentSocketProbe {
     readonly roomId: string;
     readonly lifecycle: RallarWsLifecycleEvent[];
+    readonly presenceRestores: RallarRoomPresenceRestoreEvent['status'][];
     readonly receivedMarkers: string[];
 }
 
@@ -398,6 +400,8 @@ test.describe('full-stack Browser Rallar resilience', () => {
                 async () => (await readLifecycle()).map((event) => event.kind),
                 { timeout: 45_000 }
             ).toEqual(DROPPED_AND_REOPENED);
+            // An open socket is not yet back in the room, and a note sent before it is reaches nobody (D1221).
+            await expect.poll(async () => await probe.evaluate((held) => held.presenceRestores)).toContain('restored');
             await joinRoomAndSendNote(senderPage, { roomId, marker: 'over-second-socket' });
             await expect.poll(readReceivedMarkers, { timeout: 15_000 }).toContain('over-second-socket');
 
@@ -1233,9 +1237,13 @@ async function acquireSilentSocketProbe(page: Page, roomName: string): Promise<J
             rallar.configure({ apiBaseUrl });
             rallar.setDefaults({ applicationId: 'ar-eye-hunter', workspaceId: 'default' });
             const lifecycle: RallarWsLifecycleEvent[] = [];
+            const presenceRestores: RallarRoomPresenceRestoreEvent['status'][] = [];
             const receivedMarkers: string[] = [];
             rallar.ws.onLifecycle((event) => {
                 lifecycle.push(event);
+            });
+            rallar.rooms.onPresenceRestore((event) => {
+                presenceRestores.push(event.status);
             });
             await rallar.connect({ timeoutMs: 20_000 });
             const { group } = await rallar.rooms.create({
@@ -1252,7 +1260,7 @@ async function acquireSilentSocketProbe(page: Page, roomName: string): Promise<J
             }).onWs((marker) => {
                 receivedMarkers.push(marker);
             });
-            return { roomId: group.groupId, lifecycle, receivedMarkers };
+            return { roomId: group.groupId, lifecycle, presenceRestores, receivedMarkers };
         },
         {
             apiBaseUrl: config.apiBaseUrl,

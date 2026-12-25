@@ -921,7 +921,8 @@ async function initialiseBrowserRtcConnection(
         maxPeerConnections: input.options.maxPeerConnections,
         faultPort: input.options.diagnosticsPorts.transportFaultPort,
         signalingDiagnostics: input.options.diagnosticsPorts.signalingDiagnostics,
-        peerAdmission: createBrowserRtcPeerAdmission(groupPeerLedger)
+        peerAdmission: createBrowserRtcPeerAdmission(groupPeerLedger),
+        resolveSignalRoom: (peerId) => groupPeerLedger.resolveSignalRoomOfPeer(peerId)
     });
     return { ...initialization, groupPeerLedger };
 }
@@ -929,6 +930,7 @@ async function initialiseBrowserRtcConnection(
 function createBrowserGroupPeerLedger(input: InitialiseBrowserRtcTransportInput): WebRtcGroupPeerLedger {
     return new WebRtcGroupPeerLedger({
         localSessionId: input.clientData.sessionId,
+        connectionScope: input.options.scope ?? defaultStateScope(),
         repositories: {
             groupCache: groupStateSnapshotsRepository.readableGroupStateSnapshotCache(),
             plannedOverlayCache: overlaysRepository.readablePlannedOverlayCache(),

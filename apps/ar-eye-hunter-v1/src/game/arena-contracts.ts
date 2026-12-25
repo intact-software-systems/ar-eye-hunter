@@ -78,11 +78,6 @@ export type GameRealtimeMessage =
     }>
     | Readonly<{
         protocol: typeof GAME_PROTOCOL;
-        kind: 'player-shot-intent';
-        shot: ShotIntent;
-    }>
-    | Readonly<{
-        protocol: typeof GAME_PROTOCOL;
         kind: 'player-pose-intent';
         pose: PlayerPose;
         /** For the host alone, and present only while its running match awaits this player's start values. */
@@ -97,11 +92,6 @@ export type GameRealtimeMessage =
         protocol: typeof GAME_PROTOCOL;
         kind: 'player-hit-intent';
         intent: PlayerHitIntent;
-    }>
-    | Readonly<{
-        protocol: typeof GAME_PROTOCOL;
-        kind: 'director-player-hit-accepted';
-        accepted: PlayerHitAccepted;
     }>
     | Readonly<{
         protocol: typeof GAME_PROTOCOL;
@@ -151,9 +141,11 @@ export type GameRealtimeMessage =
         poses: readonly PlayerPose[];
     }>
     | Readonly<{
+        /** The shots and judged hits a director collected in one tick (`ArenaCombatTick`), hits in the order judged. */
         protocol: typeof GAME_PROTOCOL;
-        kind: 'director-shot-event';
-        shot: ShotIntent;
+        kind: 'director-combat-tick';
+        shots: readonly ShotAccepted[];
+        hits: readonly PlayerHitAccepted[];
     }>
     | Readonly<{
         protocol: typeof GAME_PROTOCOL;
@@ -178,6 +170,8 @@ export type GameRealtimeMessage =
         snapshot: ArenaSnapshot | null;
     }>;
 
+export type ArenaCombatTickMessage = Extract<GameRealtimeMessage, Readonly<{ kind: 'director-combat-tick'; }>>;
+
 export type ArenaHandOverAnswer = Extract<GameRealtimeMessage, Readonly<{ kind: 'player-hand-over-answer'; }>>;
 
 export type ArenaMatchLifecycleMessage = Extract<
@@ -195,7 +189,6 @@ export interface RemotePlayer {
 
 export interface RemoteShot {
     readonly id: string;
-    readonly accepted?: ShotAccepted;
-    readonly shot: ShotIntent;
+    readonly accepted: ShotAccepted;
     readonly receivedAtEpochMs: number;
 }

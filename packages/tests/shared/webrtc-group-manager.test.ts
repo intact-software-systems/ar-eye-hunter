@@ -178,6 +178,8 @@ describe('WebRtcGroupManager', () => {
 
         expect(groupPeerLedger.ownerGroupsOfPeer('peer-a')).toEqual(['room']);
         expect(groupPeerLedger.isPeerDialAllowedByAnyGroup('peer-a')).toBe(false);
+        // A signal names a room that allows dialing its peer: with none, it has no room to name.
+        expect(groupPeerLedger.resolveSignalRoomOfPeer('peer-a')).toBeUndefined();
         expect(connection.service.activePeerIds()).toEqual(['peer-a']);
     });
 
@@ -208,6 +210,32 @@ describe('WebRtcGroupManager', () => {
         expect(connection.nativePeer('z-peer')).toBe(answeringSetup);
     });
 
+    it('names the next room that allows dialing a peer once the first one no longer does', async () => {
+        const groupCache = new LatestRepository<string, GroupSnapshot>();
+        const rtcQBox = createRtcConnectionHarness('self');
+        const acceptedOverlayCache = new LatestRepository<string, OverlayInfo>();
+        const groupPeerLedger = createTestGroupPeerLedger(rtcQBox.service.input.sessionId, { groupCache, acceptedOverlayCache }, {
+            overlayTransitionGraceMs: 0
+        });
+        const manager = new WebRtcGroupManager(
+            rtcQBox.service,
+            groupPeerLedger,
+            { onOverlayAdopted: async () => {}, onReconcilePassEnded: () => {}, timers: createDefaultTimers() }
+        );
+        const first = createGroupSnapshot({ groupId: 'group-1', membershipVersion: 1, memberSessionIds: ['self', 'peer-a'] });
+        await acceptActiveLayoutGroup(manager, acceptedOverlayCache, first);
+        await acceptActiveLayoutGroup(
+            manager,
+            acceptedOverlayCache,
+            createGroupSnapshot({ groupId: 'group-2', membershipVersion: 1, memberSessionIds: ['self', 'peer-a'] })
+        );
+        expect(groupPeerLedger.resolveSignalRoomOfPeer('peer-a')).toMatchObject({ groupId: 'group-1' });
+
+        await manager.acceptGroupUpdate(toPresenceUpdate(first, 2, ['self']));
+
+        expect(groupPeerLedger.resolveSignalRoomOfPeer('peer-a')).toMatchObject({ groupId: 'group-2' });
+    });
+
     it('reports group-scoped desired and connectable peers', async () => {
         const groupCache = new LatestRepository<string, GroupSnapshot>();
         const rtcQBox = createRtcConnectionHarness('self', ['peer-orphan']);
@@ -235,6 +263,10 @@ describe('WebRtcGroupManager', () => {
         expect(rtcQBox.knownPeerIds().sort()).toEqual(['peer-a', 'peer-b', 'peer-c']);
         expect(groupPeerLedger.ownerGroupsOfPeer('peer-a')).toEqual(['group-1', 'group-2']);
         expect(groupPeerLedger.isPeerDialAllowedByAnyGroup('peer-b')).toBe(true);
+        // A signal names the first room that allows dialing its peer, in its full scope.
+        expect(groupPeerLedger.resolveSignalRoomOfPeer('peer-a')).toMatchObject({ groupId: 'group-1' });
+        expect(groupPeerLedger.resolveSignalRoomOfPeer('peer-c')).toMatchObject({ groupId: 'group-2' });
+        expect(groupPeerLedger.resolveSignalRoomOfPeer('peer-unknown')).toBeUndefined();
 
         expect(manager.state()).toEqual({
             groupIds: ['group-1', 'group-2'],

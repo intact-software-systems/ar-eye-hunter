@@ -108,6 +108,11 @@ and it has no status list.
   field on control-run event evidence rows instead of free-text `data.reason`;
   and the RTC send results (`black-box-rallar-rtc-send-controller.ts`), which
   still echo `sent` outside the payload-free diagnostics class.
+- All release-gate and games-gate jobs check out with `fetch-depth: 0`, which fetches every branch and
+  tag: 409 MiB on 25 December 2026, against 36 MiB for the wanted commit alone. A
+  crawling connection costs a job that much more time. Find per lane whether its commands read
+  history or another branch, prove it by running the lane's commands on a one-commit
+  clone, and fetch only the commit where they do not.
 - The api-v1 formation-large and medium-scale gates
   (`.github/workflows/api-v1-formation-gate.yml`,
   `api-v1-medium-scale-gate.yml`) wait 30 s for the managed API's startup
@@ -342,8 +347,6 @@ and it has no status list.
   back (D1205).
 - Of two visible windows of one session, the older one can take the connection from the newer one after an
   outage, once (D1205). To prevent it, a page would need to know that a newer page of its session connected.
-- A page that lost its connection without being in a room says "Returning to your expedition" in Relic Hunters and
-  "Rejoining arena..." in AR Eye Hunter, also to a player who has just left (D1205).
 - A Relic Hunters plan pressed while the page has no connection lapses after 30 s, and the page does not say
   that it was not sent.
 - A guest sees a match that starts while they enter an arena 2 to 9 s late, on `main` too. Measured on two
