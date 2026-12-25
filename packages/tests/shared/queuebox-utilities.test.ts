@@ -313,7 +313,7 @@ describe('QueueBoxUtilities', () => {
         expect(handled.indexOf('fresh')).toBe(passClaims[0]);
     });
 
-    it('short-circuits defaultDequeue when resilience blocks dequeuing', async () => {
+    it('short-circuits dequeueResourceInbox when resilience blocks dequeuing', async () => {
         const warnings: string[] = [];
         const warn = vi.spyOn(console, 'warn').mockImplementation((message) => {
             warnings.push(String(message));

@@ -304,7 +304,7 @@ describe('shared-web browser bundle boundaries', () => {
         expect(inputs).not.toContainEqual(expect.stringContaining('packages/shared/alm/receipt-record/'));
     });
 
-    // A page never drains a resource inbox. A static method keeps its whole class in the bundle, and what it calls.
+    // A page never drains a resource inbox. A class in the bundle keeps all its static methods and what they call.
     it('keeps the server queue reader out of the full facade (D1331)', () => {
         const bundled = toBundledModulePaths(bundleForBoundary(budgetedEntries[0]).metafile);
         expect(bundled).toContain('packages/shared/services/queue-box-utilities.ts');
