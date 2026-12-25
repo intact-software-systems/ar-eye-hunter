@@ -8,21 +8,22 @@ const API_START_TIMEOUT_MS = 60_000;
 const HIGH_AUTH_LIMIT = '2000';
 
 export interface EdgeTrialApiServer {
-    readonly baseUrl: string;
     stop(): Promise<void>;
 }
 
 /** A fresh in-memory API for one run, so no room, user or layout of an earlier run is left in it. */
 export async function startEdgeTrialApiServer(input: {
-    readonly port: number;
+    readonly listenPort: number;
+    /** What the API names as its own address: that of the relay in front of it when the run has one. */
+    readonly advertisedBaseUrl: string;
     readonly pageOrigin: string;
     readonly logPath: string;
     /** The room size from which the server plans a mesh and no longer a tree; its own default is 16. */
     readonly meshMinSize: number;
 }): Promise<EdgeTrialApiServer> {
-    const baseUrl = `http://localhost:${input.port}`;
-    if (await doesApiAnswer(baseUrl)) {
-        throw new Error(`Port ${input.port} already has a server; a trial run needs a fresh API`);
+    const listenBaseUrl = `http://localhost:${input.listenPort}`;
+    if (await doesApiAnswer(listenBaseUrl)) {
+        throw new Error(`Port ${input.listenPort} already has a server; a trial run needs a fresh API`);
     }
     const log = openSync(input.logPath, 'a');
     const api = spawn('bun', ['--no-env-file', 'run', 'apps/api-v1/src/main.ts'], {
@@ -34,15 +35,14 @@ export async function startEdgeTrialApiServer(input: {
             RALLAR_LOGIN_IP_RATE_LIMIT: HIGH_AUTH_LIMIT,
             RALLAR_ICE_RATE_LIMIT_REQUESTS: HIGH_AUTH_LIMIT,
             RALLAR_RTC_TOPOLOGY_MESH_MIN_SIZE: String(input.meshMinSize),
-            RALLAR_API_BASE_URL: baseUrl,
-            RALLAR_WS_BASE_URL: baseUrl.replace('http', 'ws'),
+            RALLAR_API_BASE_URL: input.advertisedBaseUrl,
+            RALLAR_WS_BASE_URL: input.advertisedBaseUrl.replace('http', 'ws'),
             CORS_ORIGINS: input.pageOrigin,
-            PORT: String(input.port)
+            PORT: String(input.listenPort)
         }
     });
-    await waitUntilApiAnswers(api, baseUrl);
+    await waitUntilApiAnswers(api, listenBaseUrl);
     return {
-        baseUrl,
         stop: async () => {
             if (api.exitCode === null) {
                 const exited = once(api, 'exit');

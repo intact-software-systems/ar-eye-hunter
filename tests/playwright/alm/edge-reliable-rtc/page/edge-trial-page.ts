@@ -3,48 +3,55 @@ import { rallar } from '@shared-web/browser/rallar.ts';
 import { toError } from '@shared/resilience/to-error.ts';
 
 import {
-    EDGE_TRIAL_ACK_TIMEOUT_MS,
     EDGE_TRIAL_DATA_TYPE_ID,
     EDGE_TRIAL_GLOBAL,
-    EDGE_TRIAL_MAX_RESENDS,
     EDGE_TRIAL_TTL_MS,
+    type EdgeTrialArrivalWay,
     type EdgeTrialCacheCounts,
     type EdgeTrialPage,
     type EdgeTrialPageInput,
     type EdgeTrialPayload,
     type EdgeTrialReceiptRecord,
+    type EdgeTrialResendRecord,
     type EdgeTrialSendRecord
 } from '../edge-trial-contract.ts';
 import { EdgeReliableRoomChannel } from './edge-reliable-room-channel.ts';
 import { observePageCost } from './observe-page-cost.ts';
+import { observePeerConnections } from './observe-peer-connections.ts';
 import { TodaySendEnds } from './today-send-ends.ts';
 
 /** Longer than a message can stay open, so a stream is never forgotten while its sender still resends. */
 const FORGET_STREAM_AFTER_MS = 60_000;
-/** Longer than the spread of arrivals over a few hops, well short of the sender's first resend. */
-const CACHE_GAP_WAIT_MS = 300;
 const CACHE_POLICY = { maxAgeMs: 10_000, maxBytes: 3_000_000, maxFramesPerAnswer: 64 };
 const MAX_OPEN_MESSAGES = 1_000;
 const ROOM_SCOPE = { applicationId: 'edge-trial', workspaceId: 'default' };
 
 type SendTrialMessage = (payload: EdgeTrialPayload, record: EdgeTrialSendRecord) => void;
 
+const peerConnections = observePeerConnections();
 const cost = observePageCost();
 const todaySendEnds = new TodaySendEnds();
 const sends: EdgeTrialSendRecord[] = [];
 const receipts: EdgeTrialReceiptRecord[] = [];
 const refusals: Record<string, number> = {};
 const errors: string[] = [];
-const cacheCounts: EdgeTrialCacheCounts = { requests: 0, misses: 0, lentFrames: 0, doubleRepairs: 0, peakBytes: 0 };
-let resends = 0;
+const cacheCounts: EdgeTrialCacheCounts = {
+    gapRequests: 0,
+    newNeighbourRequests: 0,
+    misses: { 'nothing-missing': 0, 'not-held': 0, 'held-for-others': 0 },
+    lentFrames: 0,
+    doubleRepairs: 0,
+    peakBytes: 0
+};
+const resends: EdgeTrialResendRecord[] = [];
 let longestLedgerDelayMs = 0;
 let sendTrialMessage: SendTrialMessage | undefined;
 let sending: ReturnType<typeof setTimeout> | undefined;
 let sessionId = '';
 let pageName = '';
 
-function deliver(payload: EdgeTrialPayload): void {
-    receipts.push({ key: payload.key, atMs: Date.now() });
+function deliver({ key }: EdgeTrialPayload, way: EdgeTrialArrivalWay): void {
+    receipts.push({ key, atMs: Date.now(), way });
 }
 
 function reportFailure(error: Error): void {
@@ -71,8 +78,8 @@ function createTodaySend(roomId: string, strategy: 'rtc' | 'rtc-with-ws-fallback
         access: 'members',
         roomId
     });
-    channel.onRtc(deliver);
-    channel.onWs(deliver);
+    channel.onRtc((payload) => deliver(payload, 'rtc'));
+    channel.onWs((payload) => deliver(payload, 'ws'));
     return (payload, record) => {
         void channel.send(payload, {
             strategy,
@@ -118,7 +125,7 @@ function createEdgeSend(input: EdgeTrialPageInput): SendTrialMessage {
                     record.missing = missing;
                 }
             },
-            reportResend: () => resends += 1,
+            reportResend: ({ payload: { key }, owed }) => resends.push({ key, atMs: Date.now(), owed: [...owed] }),
             reportWorkDelay: (delayMs) => longestLedgerDelayMs = Math.max(longestLedgerDelayMs, delayMs),
             observeFrame,
             reportFailure,
@@ -133,14 +140,14 @@ function createEdgeSend(input: EdgeTrialPageInput): SendTrialMessage {
         },
         {
             sender: {
-                ackTimeoutMs: EDGE_TRIAL_ACK_TIMEOUT_MS,
-                maxResends: EDGE_TRIAL_MAX_RESENDS,
+                ackTimeoutMs: input.ackTimeoutMs,
+                maxResends: input.maxResends,
                 maxOpenMessages: MAX_OPEN_MESSAGES
             },
             receiver: {
                 ackDelayMs: input.ackDelayMs,
                 forgetAfterMs: FORGET_STREAM_AFTER_MS,
-                gapWaitMs: lends ? CACHE_GAP_WAIT_MS : undefined
+                gapWaitMs: lends ? input.gapWaitMs : undefined
             }
         }
     );
@@ -192,6 +199,7 @@ const page: EdgeTrialPage = {
     enter: async (input) => {
         pageName = input.pageName;
         cost.lossShare = input.lossShare;
+        peerConnections.startSampling(input.apiBaseUrl);
         rallar.configure({ apiBaseUrl: input.apiBaseUrl });
         rallar.setDefaults(ROOM_SCOPE);
         await rallar.auth.registerAndLogin({
@@ -235,6 +243,7 @@ const page: EdgeTrialPage = {
             sends,
             receipts,
             ...cost,
+            ...peerConnections.readRecord(),
             cache: cacheCounts,
             refusals,
             resends,

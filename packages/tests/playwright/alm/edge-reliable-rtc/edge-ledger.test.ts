@@ -190,4 +190,20 @@ describe('the relay cache', () => {
         cache.keep({ ...toFrame(4), expiresAtMs: 12_500 }, 400, 12_000);
         expect(readPayloads(cache, 'b', [], 12_500)).toEqual(['m3']);
     });
+
+    it.each(
+        [
+            { reason: 'nothing-missing', held: [toFrame(1)], ranges: [[1, 3]] },
+            { reason: 'nothing-missing', held: [], ranges: [[1, 1]] },
+            { reason: 'not-held', held: [toFrame(1)], ranges: [[1, 1], [3, 3]] },
+            { reason: 'held-for-others', held: [toFrame(2, ['c'])], ranges: [[1, 1], [3, 3]] }
+        ] as const
+    )('names $reason as the reason it lends nothing', ({ reason, held, ranges }) => {
+        const cache = new EdgeRelayCache<string>(POLICY);
+        held.forEach((frame) => cache.keep(frame, 100, 0));
+        const statements = [{ senderId: 'a', stream: 's', ranges, lowestOpenPosition: 1 }];
+
+        expect(cache.readFramesFor('b', statements, 0)).toEqual([]);
+        expect(cache.resolveMissReason(statements)).toBe(reason);
+    });
 });

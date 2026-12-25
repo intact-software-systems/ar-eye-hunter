@@ -82,7 +82,6 @@ export class EdgeCacheExchange<TPayload extends object> {
     }
 
     ask(neighbourId: string): void {
-        this.dependencies.counts.requests += 1;
         this.sendTo(neighbourId, this.requests, { statements: this.dependencies.readStatements() });
     }
 
@@ -95,7 +94,7 @@ export class EdgeCacheExchange<TPayload extends object> {
     private answer(requester: string, statements: readonly EdgeStreamStatement[]): void {
         const frames = this.cache.readFramesFor(requester, statements, this.dependencies.nowMs());
         if (frames.length === 0) {
-            this.dependencies.counts.misses += 1;
+            this.dependencies.counts.misses[this.cache.resolveMissReason(statements)] += 1;
             return;
         }
         this.lend(requester, frames);

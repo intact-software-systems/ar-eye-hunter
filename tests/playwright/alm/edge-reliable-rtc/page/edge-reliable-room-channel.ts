@@ -11,6 +11,7 @@ import type { InboxOutboxEngine } from '@shared/services/inbox-outbox-engine.ts'
 import {
     EDGE_TRIAL_CONFIRMATION_TYPE_ID,
     EDGE_TRIAL_DATA_TYPE_ID,
+    type EdgeTrialArrivalWay,
     type EdgeTrialCacheCounts
 } from '../edge-trial-contract.ts';
 import {
@@ -37,6 +38,7 @@ interface EdgeDataFrame<TPayload> {
     readonly stream: string;
     readonly position: number;
     readonly lowestOpenPosition: number;
+    readonly isResend: boolean;
     readonly payload: TPayload;
 }
 
@@ -64,9 +66,9 @@ export namespace EdgeReliableRoomChannel {
         readonly nowMs: () => number;
         readonly selfSessionId: string;
         readonly roomId: string;
-        readonly deliver: (payload: TPayload) => void;
+        readonly deliver: (payload: TPayload, way: EdgeTrialArrivalWay) => void;
         readonly reportEnd: (end: EdgeSendEnd) => void;
-        readonly reportResend: () => void;
+        readonly reportResend: (message: EdgeOpenMessage<TPayload>) => void;
         /** How long after its due time the shared engine ran the ledger's work. */
         readonly reportWorkDelay: (delayMs: number) => void;
         /** Each frame's handle, so the page can count what the carrier refused. */
@@ -133,7 +135,10 @@ export class EdgeReliableRoomChannel<TPayload extends object> {
 
     /** Asks a neighbour whose link just opened: the frames of the time before it are what a page tends to lack. */
     askNewNeighbour(neighbourId: string): void {
-        this.exchange?.ask(neighbourId);
+        if (this.dependencies.cache !== undefined) {
+            this.dependencies.cache.counts.newNeighbourRequests += 1;
+            this.exchange?.ask(neighbourId);
+        }
     }
 
     private createExchange(cache: EdgeReliableRoomChannel.CacheInput): EdgeCacheExchange<TPayload> {
@@ -142,7 +147,7 @@ export class EdgeReliableRoomChannel<TPayload extends object> {
             ...cache,
             readStatements: () => this.receiver.readStatements(),
             acceptFrame: (frame, fromPeerId) => {
-                const outcome = this.acceptFrame(frame.stamp, frame.payload, fromPeerId);
+                const outcome = this.acceptFrame(frame, fromPeerId, 'cache');
                 this.exchange?.keep(frame);
                 return outcome;
             }
@@ -150,9 +155,10 @@ export class EdgeReliableRoomChannel<TPayload extends object> {
     }
 
     private acceptData(frame: EdgeDataFrame<TPayload>, message: RallarMessage<EdgeDataFrame<TPayload>>): void {
-        const { payload, ...position } = frame;
+        const { payload, isResend, ...position } = frame;
         const stamp = { senderId: message.senderId, ...position };
-        this.acceptFrame(stamp, payload, this.exchange?.readUpstreamPeerId(message.raw));
+        const upstreamPeerId = this.exchange?.readUpstreamPeerId(message.raw);
+        this.acceptFrame({ stamp, payload }, upstreamPeerId, isResend ? 'resend' : 'first-copy');
         this.exchange?.keep({
             stamp,
             payload,
@@ -162,13 +168,13 @@ export class EdgeReliableRoomChannel<TPayload extends object> {
     }
 
     private acceptFrame(
-        stamp: EdgeFrameStamp,
-        payload: TPayload,
-        upstreamPeerId: string | undefined
+        { stamp, payload }: { readonly stamp: EdgeFrameStamp; readonly payload: TPayload; },
+        upstreamPeerId: string | undefined,
+        way: EdgeTrialArrivalWay
     ): 'first' | 'duplicate' {
         const outcome = this.receiver.acceptFrame(stamp, upstreamPeerId, this.dependencies.nowMs());
         if (outcome === 'first') {
-            this.dependencies.deliver(payload);
+            this.dependencies.deliver(payload, way);
         }
         this.wakeAtEarliestDue();
         return outcome;
@@ -189,10 +195,10 @@ export class EdgeReliableRoomChannel<TPayload extends object> {
         const { resends, ends } = this.sender.takeDueWork(nowMs);
         ends.forEach(this.dependencies.reportEnd);
         for (const message of resends) {
-            this.dependencies.reportResend();
+            this.dependencies.reportResend(message);
             this.sendData(message);
         }
-        this.receiver.takeDueGapNeighbours(nowMs).forEach((neighbourId) => this.exchange?.ask(neighbourId));
+        this.receiver.takeDueGapNeighbours(nowMs).forEach((neighbourId) => this.askForGap(neighbourId));
         const confirmations = this.receiver.takeDueConfirmations(nowMs);
         if (confirmations.length > 0) {
             this.sendFrame(this.confirmations.sendRtc({ confirmations }, {
@@ -205,6 +211,13 @@ export class EdgeReliableRoomChannel<TPayload extends object> {
         this.wakeAtEarliestDue();
     }
 
+    private askForGap(neighbourId: string): void {
+        if (this.dependencies.cache !== undefined) {
+            this.dependencies.cache.counts.gapRequests += 1;
+            this.exchange?.ask(neighbourId);
+        }
+    }
+
     private sendData(message: EdgeOpenMessage<TPayload>): void {
         if (message.owed.size === 0) {
             return;
@@ -213,6 +226,7 @@ export class EdgeReliableRoomChannel<TPayload extends object> {
             stream: this.stream,
             position: message.position,
             lowestOpenPosition: this.sender.readLowestOpenPosition(),
+            isResend: message.resends > 0,
             payload: message.payload
         }, {
             ack: 'none',

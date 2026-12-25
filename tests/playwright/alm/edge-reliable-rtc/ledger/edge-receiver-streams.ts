@@ -1,4 +1,10 @@
-import { isPositionInRanges, toRangesFrom, toRangesWith, type PositionRange } from './position-ranges.ts';
+import {
+    hasPositionGap,
+    isPositionInRanges,
+    toRangesFrom,
+    toRangesWith,
+    type PositionRange
+} from './position-ranges.ts';
 
 export interface EdgeFrameStamp {
     readonly senderId: string;
@@ -56,7 +62,7 @@ export class EdgeReceiverStreams {
         const seen = stamp.position < lowestOpenPosition || isPositionInRanges(known?.ranges ?? [], stamp.position);
         const ranges = toRangesFrom(toRangesWith(known?.ranges ?? [], stamp.position), lowestOpenPosition);
         const askedThroughPosition = known?.askedThroughPosition ?? 0;
-        const hasNewGap = hasGapAbove({ ranges, lowestOpenPosition }, askedThroughPosition);
+        const hasNewGap = hasPositionGap(ranges, Math.max(lowestOpenPosition, askedThroughPosition + 1));
         this.streams.set(key, {
             senderId: stamp.senderId,
             stream: stamp.stream,
@@ -123,13 +129,4 @@ export class EdgeReceiverStreams {
         }
         return confirmations;
     }
-}
-
-function hasGapAbove(
-    { ranges, lowestOpenPosition }: Pick<EdgeStreamStatement, 'ranges' | 'lowestOpenPosition'>,
-    askedThroughPosition: number
-): boolean {
-    const from = Math.max(lowestOpenPosition, askedThroughPosition + 1);
-    const wanted = toRangesFrom(ranges, from);
-    return wanted.length > 1 || (wanted[0]?.[0] ?? from) > from;
 }

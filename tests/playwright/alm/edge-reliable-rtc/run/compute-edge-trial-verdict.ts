@@ -1,12 +1,15 @@
 import type { EdgeTrialArm } from '../edge-trial-contract.ts';
 import { computeEdgeTrialFigures, type EdgeTrialFigures } from './compute-edge-trial-figures.ts';
 import { computeEdgeTrialMessageOutcomes } from './compute-edge-trial-message-outcomes.ts';
+import { computeEdgeTrialRepairs, type EdgeTrialRepairs } from './compute-edge-trial-repairs.ts';
 import type { EdgeTrialRun } from './run-edge-trial.ts';
 
 /** Above this the run measures the machine. */
 const MOST_HOST_BUSY_SHARE = 0.9;
-/** A refusal's text names its reason: `rate-limited`, `ordered-track-rate` or `congested`. `no-route` voids nothing. */
-const VOIDING_REFUSAL = /rate|congest/;
+/** A refusal's text names its reason: `rate-limited` or `ordered-track-rate`. `no-route` voids nothing. */
+const RATE_REFUSAL = /rate/;
+/** Voids a run on the good network alone: on a bad one a full channel is what the run measures. */
+const CONGESTION_REFUSAL = /congest/;
 
 /** One stored run with what the judgement reads of it. */
 export interface JudgedEdgeTrialRun {
@@ -17,7 +20,9 @@ export interface JudgedEdgeTrialRun {
     readonly seed: number;
     readonly arm: EdgeTrialArm;
     readonly figures: EdgeTrialFigures;
-    readonly lateArrivalsMs: readonly number[];
+    /** Of every counted pair, from the send to the first arrival; infinite for a pair that was missed. */
+    readonly pairDelaysMs: readonly number[];
+    readonly repairs: EdgeTrialRepairs;
     readonly voidReasons: readonly string[];
 }
 
@@ -31,22 +36,29 @@ export interface EdgeTrialRound {
 }
 
 export function toJudgedEdgeTrialRun(directory: string, run: EdgeTrialRun): JudgedEdgeTrialRun {
-    const { arm, pageCount, seed, sendIntervalMs } = run.input;
-    const refusals = run.participants.flatMap((participant) => Object.keys(participant.refusals));
+    const { arm, condition, pageCount, seed, sendIntervalMs } = run.input;
     return {
-        setting: `${directory}: ${pageCount} pages, one message each every ${sendIntervalMs} ms`,
+        setting: `${directory}: ${condition}, ${pageCount} pages, one message each every ${sendIntervalMs} ms`,
         pageCount,
         seed,
         arm,
         figures: computeEdgeTrialFigures(run),
-        lateArrivalsMs: computeEdgeTrialMessageOutcomes(run).flatMap(({ lateArrivalsMs }) => lateArrivalsMs),
-        voidReasons: [
-            ...new Set(refusals.filter((reason) => VOIDING_REFUSAL.test(reason))),
-            ...(run.hostBusyShare > MOST_HOST_BUSY_SHARE
-                ? [`host ${(run.hostBusyShare * 100).toFixed(1)} % busy`]
-                : [])
-        ]
+        pairDelaysMs: computeEdgeTrialMessageOutcomes(run)
+            .flatMap(({ pairOutcomes }) => pairOutcomes.map(({ arrival }) => arrival?.afterMs ?? Infinity)),
+        repairs: computeEdgeTrialRepairs(run),
+        voidReasons: computeVoidReasons(run)
     };
+}
+
+function computeVoidReasons({ participants, hostBusyShare, network }: EdgeTrialRun): readonly string[] {
+    const refusals = new Set(participants.flatMap((participant) => Object.keys(participant.refusals)));
+    return [
+        ...[...refusals].filter((reason) =>
+            RATE_REFUSAL.test(reason) || (network.condition === 'good' && CONGESTION_REFUSAL.test(reason))
+        ),
+        ...(hostBusyShare > MOST_HOST_BUSY_SHARE ? [`host ${(hostBusyShare * 100).toFixed(1)} % busy`] : []),
+        ...network.bypassIssues
+    ];
 }
 
 /** A void run voids every arm of its round, since the arms are compared round by round. */

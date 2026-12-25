@@ -1,5 +1,11 @@
 import type { EdgeFrameStamp, EdgeStreamStatement } from './edge-receiver-streams.ts';
-import { isPositionInRanges } from './position-ranges.ts';
+import { hasPositionGap, isPositionInRanges } from './position-ranges.ts';
+
+/**
+ * Why a request found nothing to lend: the requester has all its neighbour knows of, the neighbour lacks the missing
+ * frames too, or it has some whose sender did not name the requester, as for one that joined after they were sent.
+ */
+export type EdgeCacheMissReason = 'nothing-missing' | 'not-held' | 'held-for-others';
 
 export interface EdgeCachedFrame<TPayload> {
     readonly stamp: EdgeFrameStamp;
@@ -60,9 +66,7 @@ export class EdgeRelayCache<TPayload> {
         nowMs: number
     ): readonly EdgeCachedFrame<TPayload>[] {
         this.forgetOld(nowMs);
-        const statementByStream = new Map(
-            statements.map((statement) => [`${statement.senderId}/${statement.stream}`, statement])
-        );
+        const statementByStream = toStatementByStream(statements);
         return [...this.held.values()]
             .map(({ frame }) => frame)
             .filter(({ audience, stamp }) =>
@@ -70,6 +74,21 @@ export class EdgeRelayCache<TPayload> {
                 !isCovered(statementByStream.get(`${stamp.senderId}/${stamp.stream}`), stamp.position)
             )
             .slice(0, this.policy.maxFramesPerAnswer);
+    }
+
+    /** For a request `readFramesFor` has just answered with nothing. */
+    resolveMissReason(statements: readonly EdgeStreamStatement[]): EdgeCacheMissReason {
+        const statementByStream = toStatementByStream(statements);
+        const holdsUncovered = [...this.held.values()].some(({ frame: { stamp } }) =>
+            !isCovered(statementByStream.get(`${stamp.senderId}/${stamp.stream}`), stamp.position)
+        );
+        if (holdsUncovered) {
+            return 'held-for-others';
+        }
+        const lacksSome = statements.some(({ ranges, lowestOpenPosition }) =>
+            hasPositionGap(ranges, lowestOpenPosition)
+        );
+        return lacksSome ? 'not-held' : 'nothing-missing';
     }
 
     private forgetOld(nowMs: number): void {
@@ -84,6 +103,10 @@ export class EdgeRelayCache<TPayload> {
         this.bytes -= this.held.get(key)?.bytes ?? 0;
         this.held.delete(key);
     }
+}
+
+function toStatementByStream(statements: readonly EdgeStreamStatement[]): ReadonlyMap<string, EdgeStreamStatement> {
+    return new Map(statements.map((statement) => [`${statement.senderId}/${statement.stream}`, statement]));
 }
 
 function isCovered(statement: EdgeStreamStatement | undefined, position: number): boolean {

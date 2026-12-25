@@ -178,5 +178,5 @@ describe('the WebSocket figures of an edge trial run', () => {
 });
 
 function toReceipts(arrivedAfterMs: number | undefined): EdgeTrialParticipant['receipts'] {
-    return arrivedAfterMs === undefined ? [] : [{ key: 'a-1', atMs: TRIAL_SENT_AT_MS + arrivedAfterMs }];
+    return arrivedAfterMs === undefined ? [] : [{ key: 'a-1', atMs: TRIAL_SENT_AT_MS + arrivedAfterMs, way: 'rtc' }];
 }
