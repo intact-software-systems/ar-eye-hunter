@@ -1,3 +1,4 @@
+import { computeUtf8ByteLength } from '@shared/encoding/compute-utf8-byte-length.ts';
 import type { Timers } from '@shared/resilience/timers.ts';
 
 import { GAME_PROTOCOL, type PlayerHitAccepted, type ShotAccepted } from '@ar-eye-hunter/arena-contracts.ts';
@@ -8,8 +9,8 @@ import type { ArenaCombatTickMessage } from '../../arena-contracts.ts';
  * stays below the 20 a second the carrier hands on; one past them goes over WS and can arrive too late (D1358).
  */
 export const ARENA_COMBAT_TICK_MS = 125;
-/** An accepted hit takes about 2 KB, so a full tick stays below the 64 KiB a message may hold. */
-export const ARENA_COMBAT_TICK_MAX_ENTRIES = 24;
+/** Of the entries' own JSON: with what the message adds around them, a tick stays below the 64 KiB one may hold. */
+export const ARENA_COMBAT_TICK_MAX_BYTES = 48 * 1024;
 
 export namespace ArenaCombatTick {
     export interface Input {
@@ -24,12 +25,13 @@ export namespace ArenaCombatTick {
         readonly shots: ShotAccepted[];
         /** In the order they were judged: two hits of one millisecond are told apart by it alone. */
         readonly hits: PlayerHitAccepted[];
+        entryBytes: number;
     }
 }
 
 /**
- * The shots and judged hits of a room's director, collected for one message a tick. Nothing collected is dropped: a full
- * tick is sent at once, and one whose timer is late, as in a hidden page, is sent with the next entry.
+ * The shots and judged hits of a room's director, collected for one message a tick. Nothing collected is dropped: a tick
+ * that would be too large is divided, and one whose timer is late, as in a hidden page, is sent with the next entry.
  */
 export class ArenaCombatTick {
     private readonly input: ArenaCombatTick.Input;
@@ -41,12 +43,12 @@ export class ArenaCombatTick {
     }
 
     addShot(accepted: ShotAccepted): void {
-        this.readOpen().shots.push(accepted);
+        this.openFor(accepted).shots.push(accepted);
         this.publishIfDue();
     }
 
     addHit(accepted: PlayerHitAccepted): void {
-        this.readOpen().hits.push(accepted);
+        this.openFor(accepted).hits.push(accepted);
         this.publishIfDue();
     }
 
@@ -75,22 +77,25 @@ export class ArenaCombatTick {
         return resume;
     }
 
-    private readOpen(): ArenaCombatTick.Open {
+    private openFor(entry: ShotAccepted | PlayerHitAccepted): ArenaCombatTick.Open {
+        const bytes = computeUtf8ByteLength(JSON.stringify(entry));
+        if (this.open && this.open.entryBytes + bytes > ARENA_COMBAT_TICK_MAX_BYTES) {
+            this.publishOpen();
+        }
         this.open ??= {
             dueAtMs: this.input.timers.nowMs() + ARENA_COMBAT_TICK_MS,
             cancelTimer: this.input.timers.schedule(() => this.publishOpen(), ARENA_COMBAT_TICK_MS),
             shots: [],
-            hits: []
+            hits: [],
+            entryBytes: 0
         };
+        this.open.entryBytes += bytes;
         return this.open;
     }
 
     private publishIfDue(): void {
         const open = this.open;
-        if (
-            open && (this.suspensions.size > 0 || this.input.timers.nowMs() >= open.dueAtMs ||
-                open.shots.length + open.hits.length >= ARENA_COMBAT_TICK_MAX_ENTRIES)
-        ) {
+        if (open && (this.suspensions.size > 0 || this.input.timers.nowMs() >= open.dueAtMs)) {
             this.publishOpen();
         }
     }

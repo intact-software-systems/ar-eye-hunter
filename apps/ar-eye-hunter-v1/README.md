@@ -63,7 +63,7 @@ its RTC connection hands on. Every other director event, and the end of the matc
 sends the open tick first (`match/create-arena-match-handle.ts`). While the page
 hands its room over, leaves it or goes to another, nothing waits for a tick. In a hidden page a
 browser may run timers late: the next shot or hit then sends the overdue tick.
-The arena snapshot after a hit does not wait for the tick.
+A tick too large for one message is divided. The arena snapshot after a hit does not wait for the tick.
 
 The raw accepted-shot fallback carries its full `roomRef` on the payload. Its
 combat-lane listener belongs to `match/use-arena-match-runtime.ts`, validates the

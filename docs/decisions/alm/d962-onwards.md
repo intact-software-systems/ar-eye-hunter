@@ -15596,13 +15596,13 @@ Card G, a dead tab's message, asked on its own after the six:
 - Why 125 ms: #1078 measured 10.4 of the director's own sends a second on RTC, its pose frames above all. With eight
   ticks that is about 18.4, which leaves room for pickups and match events, each of which also sends the open tick early.
   At 110 ms it would be about 19.5. This is calculated.
-- The bound: a tick of 24 entries is sent at once. When every shot hits, about twelve players who all hold the fastest
-  trigger fill ticks early, and from about fourteen the director passes 20 a second again. Calculated from the weapon's
-  120 ms.
-- What happens to an open tick: a full one is sent at once (a full tick of hits is below three quarters of the 64 KiB a
-  message may hold). Every other director event, and signing out, sends it first. While the page hands its room over,
-  leaves it or goes to another room, each shot and hit goes at once. In a hidden page, whose timers the browser may run
-  late, the next shot or hit sends the overdue tick; without one it waits for the late timer.
+- The bound: a tick that would hold more than 48 KiB of shots and hits is divided, as a message may hold 64 KiB. The
+  largest tick of sixteen players, the most an arena holds, is two hitting shots of each, since the fastest weapon fires
+  every 95 ms. It measured 58,648 bytes undivided, and is sent as 49,603 and 9,805. On average those players fill about
+  38 KB a tick, so they stay near eight messages a second; that is calculated.
+- What happens to an open tick: every other director event, and signing out, sends it first. While the page hands its
+  room over, leaves it or goes to another room, each shot and hit goes at once. In a hidden page, whose timers the
+  browser may run late, the next shot or hit sends the overdue tick; without one it waits for the late timer.
 - What it costs: a shot or a hit is up to 125 ms later on another page. The arena snapshot after a hit does not wait, so
   the new state is not held back by the tick.
 - A hit no longer moves the player it hit back to where the director last saw them: with the tick, that place would be up

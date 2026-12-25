@@ -53,11 +53,12 @@ import {
 } from '@ar-eye-hunter/simulation.ts';
 import {
     GAME_DIRECTOR_TOPIC_ID,
+    type ArenaCombatTickMessage,
     type ArenaDirectorPoseFrame,
     type GameRealtimeMessage,
     type PlayerPose
 } from '../../../apps/ar-eye-hunter-v1/src/game/arena-contracts.ts';
-import { ARENA_COMBAT_TICK_MAX_ENTRIES } from '../../../apps/ar-eye-hunter-v1/src/game/arena-runtime/match/arena-combat-tick.ts';
+import { ArenaCombatTick } from '../../../apps/ar-eye-hunter-v1/src/game/arena-runtime/match/arena-combat-tick.ts';
 import {
     toArenaDirectorPoseFrame,
     type ArenaAcceptedPose
@@ -379,7 +380,7 @@ function toAcceptedHit(): Extract<ReturnType<typeof resolvePlayerHitIntent>, { a
     return resolution;
 }
 
-function toCombatTick(shotCount: number, hitCount: number): GameRealtimeMessage {
+function toCombatTick(shotCount: number, hitCount: number): ArenaCombatTickMessage {
     return {
         protocol: GAME_PROTOCOL,
         kind: 'director-combat-tick',
@@ -479,11 +480,24 @@ describe('AR Eye Hunter live frame bytes', () => {
         expect(computeRoomEnvelopeSize(pickup)).toEqual(FIGURES.pickupEvent);
     });
 
-    it('keeps a full tick of hits below three quarters of the 64 KiB a message may hold', async () => {
+    it('divides the largest tick of sixteen players, two hitting shots each, into messages a room may carry', async () => {
         const director = new DirectorRelayFixture(DIRECTOR, 8);
-        const full = computeRoomEnvelopeSize(await director.sendEvent(toCombatTick(0, ARENA_COMBAT_TICK_MAX_ENTRIES)));
+        const { shots, hits } = toCombatTick(32, 32);
+        const ticks: ArenaCombatTickMessage[] = [];
+        const tick = new ArenaCombatTick({ timers: { nowMs: () => 0, schedule: () => () => {} }, publish: (message) => ticks.push(message) });
+        shots.forEach((shot, index) => {
+            tick.addShot(shot);
+            tick.addHit(hits[index]!);
+        });
+        tick.publishOpen();
 
-        expect(full.payloadBytes).toBeLessThan(RALLAR_DEFAULT_MAX_MESSAGE_PAYLOAD_BYTES * 0.75);
+        const sizes: number[] = [];
+        for (const message of ticks) {
+            sizes.push(computeRoomEnvelopeSize(await director.sendEvent(message)).payloadBytes);
+        }
+        expect(ticks.flatMap((message) => message.hits)).toEqual(hits);
+        expect(sizes).toEqual([49_603, 9_805]);
+        expect(Math.max(...sizes)).toBeLessThan(RALLAR_DEFAULT_MAX_MESSAGE_PAYLOAD_BYTES);
     });
 
     it('publishes six players\' poses as one director pose frame a tick on the live channel, larger on each RTC copy', async () => {

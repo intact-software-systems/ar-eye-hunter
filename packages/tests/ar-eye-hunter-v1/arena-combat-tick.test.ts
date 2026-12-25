@@ -4,7 +4,7 @@ import type { PlayerHitAccepted, ShotAccepted } from '@ar-eye-hunter/arena-contr
 import type { Timers } from '@shared/resilience/timers.ts';
 import type { ArenaCombatTickMessage } from '../../../apps/ar-eye-hunter-v1/src/game/arena-contracts.ts';
 import {
-    ARENA_COMBAT_TICK_MAX_ENTRIES,
+    ARENA_COMBAT_TICK_MAX_BYTES,
     ARENA_COMBAT_TICK_MS,
     ArenaCombatTick
 } from '../../../apps/ar-eye-hunter-v1/src/game/arena-runtime/match/arena-combat-tick.ts';
@@ -44,14 +44,28 @@ describe('the tick that collects a director\'s shots and judged hits', () => {
         expect(sent).toHaveLength(8);
     });
 
-    it('sends a full tick at once and collects the rest in the next one', () => {
+    it('divides a tick that would be too large, and keeps the order', () => {
         const { tick, clock, sent } = createTick();
-        const seqs = Array.from({ length: ARENA_COMBAT_TICK_MAX_ENTRIES + 1 }, (_, index) => index + 1);
-        seqs.forEach((seq) => tick.addShot(createShot(seq)));
-
-        expect(sent.map((message) => message.shots.length)).toEqual([ARENA_COMBAT_TICK_MAX_ENTRIES]);
+        const seqs = Array.from({ length: 200 }, (_, index) => index + 1);
+        seqs.forEach((seq) => tick.addShot(createShot(seq, 'é'.repeat(500))));
+        expect(sent.length).toBeGreaterThan(1);
         clock.advance(ARENA_COMBAT_TICK_MS);
+
+        sent.forEach(({ shots }) => {
+            const bytes = shots.reduce((sum, shot) => sum + new TextEncoder().encode(JSON.stringify(shot)).length, 0);
+            expect(bytes).toBeLessThanOrEqual(ARENA_COMBAT_TICK_MAX_BYTES);
+        });
         expect(sent.flatMap((message) => toSeqs(message).shots)).toEqual(seqs);
+    });
+
+    it('sends an entry that is too large by itself in a tick of its own', () => {
+        const { tick, clock, sent } = createTick();
+        tick.addHit(createHit(1));
+        tick.addShot(createShot(2, 'x'.repeat(ARENA_COMBAT_TICK_MAX_BYTES)));
+        tick.addHit(createHit(3));
+        clock.advance(ARENA_COMBAT_TICK_MS);
+
+        expect(sent.map(toSeqs)).toEqual([{ shots: [], hits: [1] }, { shots: [2], hits: [] }, { shots: [], hits: [3] }]);
     });
 
     it('sends an open tick with the next entry when a hidden page\'s timer is late', () => {
@@ -134,8 +148,8 @@ function toSeqs({ shots, hits }: ArenaCombatTickMessage) {
     return { shots: shots.map(({ shot }) => shot.seq), hits: hits.map(({ intent }) => intent.shot.seq) };
 }
 
-function createShot(seq: number): ShotAccepted {
-    return { shot: { seq } } as ShotAccepted;
+function createShot(seq: number, username = 'player'): ShotAccepted {
+    return { shot: { seq, username } } as ShotAccepted;
 }
 
 function createHit(seq: number): PlayerHitAccepted {
