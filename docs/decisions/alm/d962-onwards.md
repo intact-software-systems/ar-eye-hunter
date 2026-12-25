@@ -15124,10 +15124,13 @@ Card G, a dead tab's message, asked on its own after the six:
 - Known and left: several copies in a row whose send keeps failing hold up their own stream 100 ms each, and a stream can
   lose its order when its first send fails and the link closes once more. An ordered stream without receipts then loses
   the late message, because its receiver drops one that a newer one overtook.
-- Not covered: a page's own sends over a link that is still opening. In the same runs the newest update reached the child at
-  none of 15 links whose new parent was the sender itself, and without receipts none of 24 updates did. D1359,
-  ruled by the maintainer on 2026-12-25, repairs it for 1.0. Also not covered: a sender's or relay's receipted copies that outlast their receipt (D1346). The limits page
-  states both.
+- The 15-player recipe with one of three API processes stopped, on one machine, the final code against `main` with D1352:
+  8 of 8 runs passed (four each of manifests 32 and 33) against 3 of 4. In the failed one a message sent while the
+  sender held no accepted layout, and so handed to the server, reached nobody; this change does not touch that way.
+- Not covered: a page's own sends over a link that is still opening. In the forced runs the newest update reached the
+  child at none of 15 links whose new parent was the sender itself, and without receipts none of 24 updates did. D1359,
+  ruled by the maintainer on 2026-12-25, repairs it for 1.0. Also not covered: a sender's or relay's receipted copies
+  that outlast their receipt (D1346). The limits page states both.
 - Also not covered: a child of the replaced layout alone (D1352) whose link is still closed. With both repairs, 150 random
   orders of two layout changes within 0.8 s, six sends each, gave three such misses and no duplicate.
 - Database writes outside AppInbox: none.
