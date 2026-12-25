@@ -9111,6 +9111,9 @@ Record, the question as it was put and the answer, word for word:
   | AR Eye Hunter | 0 of 3 returned; gave up after 175 to 184 s          | 3 of 3 returned to the arena, 3.3 to 4.1 s after its end |
   | Relic Hunters | 0 of 2 returned; gave up 143 to 151 s after the loss | 3 of 3 returned to the round, 1.8 to 5.5 s after its end |
 
+- A tunnel that takes each connection and closes it at once without a byte, for 220 s, is like no server: AR Eye Hunter
+  was in its arena again 0.8 and 6.2 s after it forwarded again, in 2 of 2 runs, and Relic Hunters in its round after 2.3 s,
+  in 1 of 1.
 - A server that answers with an error, such as 503, is asked less often than one that gives no answer. For the first 250 s
   the platform's own reconnecting waits up to 20 s between two requests. After that this way back waits up to 8 s, and the
   socket ticket's circuit breaker holds a request up to 10 s after a refused one. So a page can be back 20 s after such a
