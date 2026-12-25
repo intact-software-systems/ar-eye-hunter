@@ -15952,9 +15952,10 @@ Card G, a dead tab's message, asked on its own after the six:
   - "C: only the message and button. The bug that gets everyone stuck could still happen."
   - "D: leave it as it is."
 - Decision: the maintainer, 2026-12-25, relayed by the coordinating session: "yes, do the full fix for Grumpy Town".
-- Order, set by the coordinating session: three pull requests. First the player who returns during a new round (#1397),
-  recorded below under "As built". Then the page that keeps trying and says so, which needs #1379 and may not come before
-  the first. Last the saved town that a registered player's tab forgets during an outage.
+- Order, set by the coordinating session: four pull requests. First the player who returns during a new round (#1397),
+  recorded below under "As built"; then the returning player who is made host, see "Open defect"; then the page that keeps
+  trying and says so, which may not come before those two; last the saved town that a registered player's tab forgets
+  during an outage.
 - Found: every player must confirm each state. A returning page still held its old round and refused every state of
   another one, so nobody could go on. In a browser with three players it happened in 9 of 9 runs, on `main` too, and the
   others were still stuck when the watch ended, up to 120 s after the return.
@@ -15971,9 +15972,15 @@ Card G, a dead tab's message, asked on its own after the six:
 - Why D1210 measured 2 of 2 joining a round that was already played: most likely those were rounds started again after a
   lost start. Such a round keeps its id, and the old rule follows it (shown in a simulated town, back in 1.8 s). On the
   build that merged D1210 a different round got stuck too, 2 of 2. The scripts of those two runs were not kept.
-- Known limit, older than this entry: a host that returns to the same round while the new host has not yet reached the
-  last moment the returning one confirmed can leave everyone paused. D1201 refuses that moment on purpose. Seen in a
-  simulated town only; it is in `plans/backlog.md`.
+- Open defect, not repaired by #1397: a player who was away can be made host before it has caught up with the others. Its
+  page then offers the old round, those who stayed refuse it, and nobody can go on. In a simulated town all stayed stuck
+  for the 120 s watched in 12 of 12 cases, on `main` too; not seen in a browser yet. The coordinating session,
+  2026-12-25: it is inside the ruling, gets a pull request of its own, and that one comes before the page that keeps
+  trying.
+- Known limits within one round, older than this entry: a host that returns to the same round while the new host has not
+  yet reached the last moment the returning one confirmed can leave everyone paused (D1201 refuses that moment on
+  purpose), and so can a short dropout between two confirmations. Seen in a simulated town only; both are in
+  `plans/backlog.md`.
 - Database writes outside AppInbox: none.
 - Code and tests: `apps/grumpy-town/src/match/agreement/checkpoint-policy.ts`,
   `apps/grumpy-town/src/match/realtime/resolve-town-frame-match-id.ts`,

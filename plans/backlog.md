@@ -1741,9 +1741,12 @@ and it has no status list.
   those of the connection they join (`session-connection-lifecycle.ts`): custom
   `dataChannelLanes` are lost when another operation connected first (D1213).
 - In Grumpy Town one page that cannot agree stops everybody: every present player must confirm each state, a watching
-  player too. D1366 removed the case of a player who returns during another match. Two are left within one round, both
-  seen only in a simulated town (2026-12-25), on `main` too, and not run in a browser. One way out is that a watching or
-  silent page has no veto; that needs a decision.
+  player too. D1366 removed the case of a player who returns during another match. Three are left, all seen only in a
+  simulated town (2026-12-25), on `main` too, and not run in a browser. One way out is that a watching or silent page
+  has no veto; that needs a decision.
+  - A player who was away becomes host before it has caught up, because the host drops out just then. It knows only the
+    old round, which those who stayed refuse: stuck for the 120 s watched in 12 of 12 cases. This one is ruled to be
+    repaired before a page keeps trying to return (D1366).
   - A host returns to the same round just after another player took over. It has confirmed a moment that the new host
     has not reached yet and refuses the earlier one. D1201 accepts an earlier moment only of an ended round. A page that
     keeps trying to return makes this easier to reach.
