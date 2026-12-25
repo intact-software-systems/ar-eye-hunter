@@ -14551,7 +14551,8 @@ Card G, a dead tab's message, asked on its own after the six:
 ### D1321
 
 - Date: 2026-12-24
-- Status: In force. Amends RTC1 and D1317, both on the single renewal of the establishment watch.
+- Status: In force. Amends RTC1 and D1317, both on the single renewal of the establishment watch. Its rule
+  that the offering page keeps no refused offer holds for every refusal since [D1334](#d1334).
 - Question: Two players' direct link is cut for minutes and then the network is healthy again. Why does the link come back
   late, or not at all, and what is changed?
 - Cause. Both pages give an unfinished connection 30 s, and after a cut their windows run in step.
@@ -14627,6 +14628,56 @@ Card G, a dead tab's message, asked on its own after the six:
   `packages/tests/shared/services/rtc-answering-window.test.ts`,
   `packages/tests/shared/services/rtc-retry-establishment.test.ts`,
   `packages/tests/shared/webrtc/rtc-staggered-answer.test.ts`
+
+### D1334
+
+- Date: 2026-12-25
+- Status: In force. Widens D1321's rule for refused offers from the attempt budget to every refusal, the room layout's
+  included. Decided by the orchestrating session under delegation.
+- Question: A player reopens the page. Why can one direct link take about 18 s, and why can the room stay "degraded" after
+  the link is open?
+- Cause, two faults:
+  - In a pair of pages the higher session id sends the offers. The page that stayed sends an offer on its old connection
+    while the other one reopens. The reopened page has no room layout yet and held that offer. When the layout came it
+    applied the offer to its new connection and answered, so it sent no offer of its own. The other page had replaced its
+    connection too and dropped the answer. Both waited until the reopened page tried again.
+  - On that retry the data lane opened before the native connection reported connected. The listeners are told when a
+    lane opens, and nothing told them about the later change, so the last word they had was "failed". A wait for the room
+    did not end, and the room's status stayed "degraded" until something else happened.
+- Found by the release gate of [PR #1268](https://github.com/intact-software-systems/ar-eye-hunter/pull/1268#issuecomment-8055025385).
+  The recordings of this gate step show the same steps on 2026-12-22 on another branch. 256 of the last 300 recordings
+  could be read; two ended this way.
+- Options for the first fault: drop outdated offers by their connection generation; keep refused signals only on the
+  answering side. The offering page has no generation of the other page to compare with after a reload.
+- Decision:
+  - Only the answering side keeps a signal it refuses for now, whatever the reason. The offering side drops it and makes its
+    own offer when it connects. Which side a page is on is computed in one place, `RtcPeerAdmission.isAnsweringSide`.
+  - When the native connection of an established peer reports connected, the listeners of the RTC status are told. The
+    lifecycle event `peer-established` still comes once per peer.
+- Evidence. Three pages in Chromium with the in-memory API, one of them reopened, on one machine with 4 cores. The reopened
+  page has the highest session id, connects 4 s after it loaded, and the pages that stayed send an offer on their old
+  connection as soon as its socket is open. Times from the reopened page's first new connection.
+
+  | Build                              | Reopenings | Both links open | Room ready                             |
+  | ---------------------------------- | ---------- | --------------- | -------------------------------------- |
+  | `main` c77c95496                   | 20         | 17.2 to 17.8 s  | 11 after 17.2 to 17.8 s, 9 not in 60 s |
+  | As decided                         | 20         | 0.3 to 0.8 s    | 0.3 to 0.8 s                           |
+  | `main` with the status part alone  | 10         | 17.2 to 17.4 s  | 17.2 to 17.4 s, at once with the link  |
+  | `main`, no such offer provoked     | 10         | 0.4 to 0.5 s    | 0.3 to 0.5 s                           |
+  | As decided, no such offer provoked | 10         | 0.3 to 0.5 s    | 0.3 to 0.5 s                           |
+- Limits:
+  - The rule covers signals the page refuses. An outdated offer that arrives when the layout already names the player, and
+    before the page has started its own connection because it waits its turn, is still taken. Read in the code; how often it
+    happens is not known.
+  - When a call adds media on the answering side before the offering side has the layout, that offer is dropped as well, and
+    the media has to be negotiated after the offering side's own offer. Read, not run.
+- Database writes outside AppInbox: none.
+- Code and tests: `packages/shared/services/rtc-connection/rtc-peer-admission.ts`,
+  `packages/shared/services/web-rtc-connection-service.ts`,
+  `packages/shared-web/browser/rtc/browser-rtc-lifecycle-runtime.ts`,
+  `packages/tests/shared/services/web-rtc-connection-service-held-signals.test.ts`,
+  `packages/tests/shared-web/connection/browser-rtc-peer-admission.test.ts`,
+  `packages/tests/shared-web/rtc/browser-rtc-lifecycle-runtime.test.ts`
 
 ### D1300
 
