@@ -28,8 +28,9 @@ export interface AcceptedLayoutTaker {
 
 /**
  * The history after the accepted slot changes, or `null` when it clears. A live layout of the room that dominates the
- * held one records its replacement, unless it is the held one stated again. When a group snapshot removed the held layout before its replacer arrived, the slot is
- * empty and the newest entry names that replacer: the replacer, or a newer layout of the room, takes that entry over.
+ * held one records its replacement, unless it is the held one stated again. When a group snapshot removed the held
+ * layout before its replacer arrived, the slot is empty and the newest entry names that replacer: the replacer, or a
+ * newer layout of the room, takes that entry over.
  */
 export function computeAcceptedLayoutTransitions(
     change: AcceptedLayoutChange

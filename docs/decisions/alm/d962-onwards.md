@@ -15437,8 +15437,12 @@ Card G, a dead tab's message, asked on its own after the six:
   with a stopped process none. The neighbours were the same in all 990 cases. At most 0.7 % of the missed updates fall
   into such a window with the needed connection still closed.
 - Not repaired: the server also raises the number when only the room's name, the topology kind or the degree limit
-  changes. Within 7.5 s of a real change such a layout still ends the use of the one before, with the same loss; how often
-  is not counted. While the room state names a stamp whose layout has not arrived, the slot is empty as in D1352.
+  changes. Within 7.5 s of a real change such a layout still ends the use of the one before, with the same loss (shown in
+  the simulated room); how often is not counted. It takes a new name or a changed setting. The kind also changes by
+  itself with the room's size, sometimes later than the join, but in 15,600 plans of 400 random rooms the neighbours then
+  stayed the same only in rooms of two, where one direct link is all there is. Rooms with reported dead links and rooms
+  with their own size settings were not among them. While the room state names a stamp whose layout has not arrived, the
+  slot is empty as in D1352.
 - Code and tests: `compute-accepted-layout-transitions.ts` and `overlays-repository.ts` in `packages/shared/repository/`;
   `overlays-repository-layout-transitions.test.ts` and `rtc-layout-late-link-delivery.test.ts`.
 - Database writes outside AppInbox: none.
