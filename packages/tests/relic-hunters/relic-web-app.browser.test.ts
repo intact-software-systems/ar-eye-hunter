@@ -486,7 +486,7 @@ it('brings the text of a refused sign-in into view below its form, and announces
     expect(changes.takeRecords()).toEqual([]);
 });
 
-it('says once why the expedition state could not be checked before a room change', async () => {
+it('announces once why the expedition state could not be checked before a room change', async () => {
     writeSession(session());
     vi.stubGlobal('fetch', vi.fn(async () => new Response('{}', { status: 503 })));
 
@@ -504,7 +504,10 @@ it('says once why the expedition state could not be checked before a room change
 
     const alerts = Array.from(container.querySelectorAll('[role="alert"]'), (alert) => alert.textContent);
     expect(alerts.filter((text) => text?.includes('Failed to load expedition'))).toEqual(['Failed to load expedition: 503']);
-    expect(Array.from(container.querySelectorAll('button'), (button) => button.textContent)).toContain('Retry expedition state');
+    // The reason also stands beside the button, as the panel can be out of sight below it.
+    expect(container.querySelector('[aria-label="Shared room entry"]')?.textContent).toContain(
+        'Expedition state could not be checked. Failed to load expedition: 503Retry expedition state'
+    );
 });
 
 it('shows the rule text of a refused command where the command error shows', async () => {

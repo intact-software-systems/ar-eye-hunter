@@ -358,7 +358,21 @@ describe('useRelicHunters auth lifecycle', () => {
         mockRallar.auth.restore.mockReturnValue(undefined);
         mockRallar.session.mockReturnValue(undefined);
         await renderHook();
-        const refusal = new ApiHttpError('POST', `/api/auth/${mode}`, status, '{"error":"Refused"}');
+        const refusal = new ApiHttpError(
+            'POST',
+            `/api/auth/${mode}`,
+            status,
+            JSON.stringify({
+                type: 'api-mutation-failure',
+                version: 'canonical.v2',
+                code: 'refused',
+                status,
+                message: 'Refused',
+                issues: null,
+                denial: null,
+                retry: null
+            })
+        );
         mockRallar.auth[mode === 'login' ? 'login' : 'registerAndLogin'].mockRejectedValueOnce(refusal);
         await act(async () => current?.[mode]('relic', 'wrong'));
         expect(current).toMatchObject({ error: told, connectionState: 'signed-out' });

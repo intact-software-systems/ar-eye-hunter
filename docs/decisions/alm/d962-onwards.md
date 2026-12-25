@@ -11576,12 +11576,15 @@ Record, the question as it was put and the answer, word for word:
   - A wrong password and an unknown name read the same, as the server answers them the same.
   - The games ask for it at the login and registration calls only. A 401 to a later request of the same sign-in, such as
     the connect, is no word about the password.
-  - A refused sign-in is no fault of the connection: Relic Hunters and AR Eye Hunter stay signed out, where they said
-    "Connection error" and "Arena link shaky".
+  - A refused sign-in is no fault of the connection: Relic Hunters and AR Eye Hunter read signed out after it, where
+    they said "Connection error" and "Arena link shaky".
   - The error texts in the side panels of Relic Hunters and AR Eye Hunter break anywhere, so none widens its panel, as
     in Grumpy Town before. Relic Hunters scrolls to the text while nobody is signed in, as AR Eye Hunter does.
-  - The error panels of the two games are alerts, so a screen reader is told of a new error, once. Relic Hunters' room entry therefore
-    no longer repeats the reason when the expedition state cannot be checked: the error panel says it.
+  - The error panels of the two games are alerts, so a screen reader is told of a new error. A refused sign-in is told
+    once, and so is an expedition state that cannot be checked: Relic Hunters' room entry shows that reason too, beside
+    its button, but is no alert for it.
+  - Known: an error that a second place of the page already showed as an alert is now told twice: in AR Eye Hunter a
+    refused rematch while Ops is open, in Relic Hunters a failed room refresh and a room that could not be created.
 - Reason: the page knew the reason and showed it in a form that a player cannot read. The 401 is told apart from D1320's
   by the request that got it, so the two are not one mapping.
 - Code and tests: `packages/shared-web/browser/auth/to-sign-in-failure.ts`,

@@ -137,12 +137,14 @@ async function authenticateArena(
     if (pendingLogout) {
         await pendingLogout;
     }
+    input.setConnectionState('connecting');
     input.setError(undefined);
     try {
         input.setSession(await signIn(authentication));
     }
     catch (error) {
         // The connection has not begun, so a refusal is no fault of it.
+        input.setConnectionState('signed-out');
         input.setError(toError(error).message);
         return;
     }

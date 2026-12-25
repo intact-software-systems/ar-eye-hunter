@@ -173,9 +173,32 @@ describe('useRallarArena auth lifecycle', () => {
         mockRallar.session.mockReturnValue(undefined);
         mockRallar.start.mockResolvedValueOnce({ session: undefined, connected: false });
         await arena.render();
-        const refusal = new ApiHttpError('POST', `/api/auth/${mode}`, status, '{"error":"Refused"}');
-        mockRallar.auth[mode === 'login' ? 'login' : 'registerAndLogin'].mockRejectedValueOnce(refusal);
-        await act(async () => arena.current?.[mode]('hunter', 'wrong'));
+        const refusal = new ApiHttpError(
+            'POST',
+            `/api/auth/${mode}`,
+            status,
+            JSON.stringify({
+                type: 'api-mutation-failure',
+                version: 'canonical.v2',
+                code: 'refused',
+                status,
+                message: 'Refused',
+                issues: null,
+                denial: null,
+                retry: null
+            })
+        );
+        const answer = Promise.withResolvers<never>();
+        mockRallar.auth[mode === 'login' ? 'login' : 'registerAndLogin'].mockReturnValueOnce(answer.promise);
+        let signIn: Promise<void> | undefined;
+        await act(async () => {
+            signIn = arena.current?.[mode]('hunter', 'wrong');
+        });
+        expect(arena.current?.connectionState).toBe('connecting');
+        await act(async () => {
+            answer.reject(refusal);
+            await signIn;
+        });
         expect(arena.current).toMatchObject({ error: told, connectionState: 'signed-out' });
     });
 

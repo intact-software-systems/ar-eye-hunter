@@ -36,6 +36,7 @@ describe('A sign-in that failed', () => {
         { told: 'Username is required', error: refuse('register', 400, 'Username is required') },
         { told: UNREACHABLE, error: refuse('login', 503, 'State API is temporarily unavailable') },
         { told: UNREACHABLE, error: new ApiHttpError('POST', '/api/auth/login', 403, '<html>proxy</html>') },
+        { told: UNREACHABLE, error: new ApiHttpError('POST', '/api/auth/register', 403, '<html>proxy</html>') },
         { told: UNREACHABLE, error: new TypeError('Failed to fetch') },
         { told: UNREACHABLE, error: new SyntaxError('Unexpected token <') },
         { told: UNREACHABLE, error: new CommandTimedOutError(10_000) },

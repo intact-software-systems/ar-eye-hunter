@@ -20,14 +20,16 @@ function toSignInFailureMessage(error: Error): string {
     if (error.status === 429) {
         return `Too many attempts. Wait ${toWait(error)} and try again.`;
     }
+    // An answer without the server's own message came from something before the server.
+    if (error.status >= 500 || !error.mutationFailure) {
+        return UNREACHABLE;
+    }
     const refusal = error.path.startsWith('/api/auth/register')
         ? toRegistrationRefusal(error.status)
         : error.status === 401
         ? 'Wrong username or password.'
         : undefined;
-    // An answer without the server's own message came from something before the server.
-    return refusal ??
-        (error.status < 500 && error.mutationFailure ? toApiFailureMessage(error) : UNREACHABLE);
+    return refusal ?? toApiFailureMessage(error);
 }
 
 function toRegistrationRefusal(status: number): string | undefined {

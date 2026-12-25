@@ -87,7 +87,7 @@ function RelicRoomEntryStatus({ game, entry }: RelicRoomEntryStatusProps) {
                 game.error
                     ? (
                         <div>
-                            <p>Expedition state could not be checked.</p>
+                            <p>Expedition state could not be checked. {game.error}</p>
                             <button type="button" onClick={() => void game.refreshRooms()}>
                                 Retry expedition state
                             </button>

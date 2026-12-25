@@ -544,7 +544,9 @@ roomBrowserTest(
         finally {
             releaseHydration.resolve();
         }
-        await expect(guest.getByText('Expedition state could not be checked.', { exact: true })).toBeVisible();
+        await expect(
+            guest.getByText('Expedition state could not be checked. Failed to load expedition: 503', { exact: true })
+        ).toBeVisible();
         await expect(guest.getByRole('alert')).toHaveText('Failed to load expedition: 503');
         await expect(guest.getByText(`Room destination: ${firstRef}`, { exact: true })).toBeVisible();
         await guest.unroute(snapshotPath);
