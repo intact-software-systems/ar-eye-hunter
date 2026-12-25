@@ -6,7 +6,7 @@ import { connect, type Socket } from 'node:net';
 import { constants, deflateRawSync } from 'node:zlib';
 
 import { AL_MESSAGE_RESOURCE_LIMITS } from '@shared/al-contracts/al-message-resource-limits.ts';
-import { JsonWebSocketServer } from '@shared/websocket/json-web-socket-server.ts';
+import { JsonWebSocketServer, type TopicWebSocketMessage } from '@shared/websocket/json-web-socket-server.ts';
 
 import defaultsSource from '../../resources/configuration/defaults-config.json' with { type: 'json' };
 
@@ -20,8 +20,8 @@ import { validDecodeApiV1ConfigurationInput } from '../configuration/api-v1-conf
 const FINAL_TEXT_FRAME = 0x81;
 const FINAL_COMPRESSED_TEXT_FRAME = 0xc1;
 
-const ROOM_MESSAGE = { topicId: 'room.position', text: 'a player moved to the next tile, '.repeat(20) };
-const SMALL_MESSAGE = { topicId: 'room.ready' };
+const ROOM_MESSAGE = { route: { topicId: 'room.position' }, text: 'a player moved to the next tile, '.repeat(20) };
+const SMALL_MESSAGE = { route: { topicId: 'room.ready' } };
 
 const MAX_MESSAGE_BYTES = 1_048_576;
 
@@ -37,7 +37,7 @@ function decodeWithEnvironment(values: Record<string, string>) {
 interface ServedSocketServer {
     readonly port: number;
     readonly connected: Promise<void>;
-    send(message: object): void;
+    send(message: TopicWebSocketMessage): void;
     readonly received: readonly string[];
     stop(): Promise<void>;
 }
@@ -71,7 +71,7 @@ function serveSocketServer(environment: Record<string, string>, maxMessageBytes?
     return {
         port: Number(server.port),
         connected: opened.promise,
-        send: (message) => assert.equal(socketServer.broadcast(message), 1),
+        send: (message) => socketServer.sendEncoded('session-1', socketServer.encode(message)),
         received,
         stop: () => server.stop(true)
     };
@@ -234,7 +234,7 @@ test.each(['dedicated', 'shared', 'off'])('with %s both sides read every message
     const server = serveSocketServer({ RALLAR_WS_COMPRESSION: compression });
     const messages = Array.from(
         { length: 50 },
-        (_, index) => index % 5 === 0 ? { index } : { ...ROOM_MESSAGE, index, name: 'Ærlig 🐻 '.repeat(index) }
+        (_, index) => index % 5 === 0 ? { ...SMALL_MESSAGE, index } : { ...ROOM_MESSAGE, index, name: 'Ærlig 🐻 '.repeat(index) }
     );
     const clientReceived: string[] = [];
     const client = new WebSocket(`ws://127.0.0.1:${server.port}`);

@@ -1213,7 +1213,7 @@ export class WsQueueBoxServerService implements WsQueueBoxServerClusterPublicati
             return { status: 'no-targets', submissionAttempted: false };
         }
         this.socket.sendEncoded(prepared.connectionId, encoded, transport);
-        this.recordPreparedRecipientSent(message, encoded.text.length);
+        this.recordPreparedRecipientSent(message);
         return { status: 'sent', submissionAttempted: true };
     }
 
@@ -1239,12 +1239,11 @@ export class WsQueueBoxServerService implements WsQueueBoxServerClusterPublicati
         return this.socket.connections.get(prepared.connectionId)?.socket.acceptsOutbound?.(encoded.text) !== false;
     }
 
-    private recordPreparedRecipientSent(message: ALMessage, payloadBytes: number): void {
+    private recordPreparedRecipientSent(message: ALMessage): void {
         this.deliveryReporting.recordOutcome({ status: 'sent', messageId: message.id.msgId });
         this.deliveryReporting.recordDiagnostics({
             kind: 'outbox-send',
-            topicId: message.route.topicId,
-            payloadBytes
+            topicId: message.route.topicId
         });
     }
 

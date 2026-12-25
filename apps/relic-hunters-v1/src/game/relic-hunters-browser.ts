@@ -72,6 +72,7 @@ export function browserRelicRuntimeDeps(): RelicHuntersRuntime.Dependencies {
                 .catch(rejectSignIn),
         logout: () => rallar.auth.logout(),
         activity: new BrowserActivity(),
+        isSocketOpen: () => rallar.ws.status().isOpen,
         onSocketLifecycle: (listener) => rallar.ws.onLifecycle(listener, { emitCurrent: false }),
         startRejoining: (input) => startRejoinAfterSuspension({ ...input, ws: rallar.ws }),
         roomScope: RELIC_ROOM_SCOPE,
