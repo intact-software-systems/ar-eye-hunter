@@ -1831,3 +1831,9 @@ and it has no status list.
   with 16 processes at once, none of 24 on a quiet one (2026-12-24). Such a case passes without testing
   its point. The arrival is timed by the real clock. A server clock the test holds, as it now holds the
   origin's, may make it certain: the server's stores and service take a clock. Not tried.
+- A layout stored without a push silences the automatic work that follows with the same content: that work ends as
+  `skipped-fingerprint` and announces nothing. An explicit pushing reconfigure is not skipped. This was half the cause
+  of job 160013770082 (2026-12-25): the layout was stored with `publish: false` at 09:12:41.163Z, the later work was
+  skipped at 09:12:42.186Z and 09:12:42.193Z, and a member whose socket had opened just before the store got no layout
+  in the 15 s the recipe waited. Only recipes and the replay proof store without a push today; no app does, though the
+  API accepts it from any caller. Not shown on a real page, which also reads the layout after connecting.
