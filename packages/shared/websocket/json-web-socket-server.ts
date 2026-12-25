@@ -45,7 +45,10 @@ export namespace ConnectionContext {
         readonly readyState: number;
         /** An audience restriction applied before a native send or a retry is recorded. */
         acceptsOutbound?(text: string): boolean;
-        /** A sender restriction asked of each decoded message before anything else decides it. */
+        /**
+         * A sender restriction on decoded messages. `JsonWebSocketServer` does not ask it: `WsQueueBoxServerSocketIngress`
+         * asks it before any authority decides the message, and any other `onMessageDo` callback must ask it itself.
+         */
         acceptsInbound?(message: ALMessage): Promise<boolean>;
         send(text: string): number;
         close(code?: number, reason?: string): void;

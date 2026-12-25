@@ -336,11 +336,13 @@ and is counted again if it is refused again. The gates judge in this order:
 - **The read allowance** decides whether a frame that gate refused is parsed at
   all, which its NACK needs. Besides what the gate admits, a connection has as
   much again as `connection.frameBytes` for refused frames: 1 MiB a second,
-  burst 2 MiB, in a bucket of its own that an admitted frame never spends. A
-  refused frame past it is dropped unparsed, with no NACK, and counted as
-  `withheld`; the connection stays open. An attached receipt observer records
-  nothing for it. The allowance bounds what a flood costs, since the parse and
-  the decode are most of a refused frame's cost.
+  burst 2 MiB, in a bucket of its own that an admitted frame never spends. Both
+  buckets count a text frame in UTF-16 code units, so text outside ASCII can be
+  up to three times that in UTF-8 bytes. A refused frame past the allowance is dropped
+  unparsed, with no NACK, and counted as `withheld`; the connection stays open.
+  An attached receipt observer records nothing for it. The allowance bounds what
+  a flood costs, since the parse and the decode are most of a refused frame's
+  cost.
 - **A guest socket's restriction** (`acceptsInbound` on the connection's socket,
   API-v1's `RoomGuestSocket`) then judges the message, on a guest's connection
   only. A message outside the guest's room goes on as one that did not decode: it

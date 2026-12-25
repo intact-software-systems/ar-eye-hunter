@@ -99,6 +99,35 @@ describe('JSON websocket subscription wire limits', () => {
         await vi.waitFor(() => expect(delivered).toEqual(['é']));
     });
 
+    it('parses a message once, however many callbacks decode it and however often', async () => {
+        const server = new JsonWebSocketServer();
+        const connection = new ConnectionContext({ id: 'self', socket: new TestWebSocket('server') });
+        attachTestWebSocket(server, connection);
+        const decoded: unknown[] = [];
+        const parseErrors: string[] = [];
+        server.onWebsocketCallbacksDo('errors', { onParseError: (_context, rawText) => parseErrors.push(rawText) });
+        server.onMessageDo('twice', {
+            onMessage: async (_context, decode) => {
+                decoded.push(decode(), decode());
+            }
+        });
+        server.onMessageDo('once', {
+            onMessage: async (_context, decode) => {
+                decoded.push(decode());
+            }
+        });
+        const parse = vi.spyOn(JSON, 'parse');
+
+        await server.dispatchConnectionMessage(connection, '{"ok":1}');
+        expect(parse.mock.calls.filter(([text]) => text === '{"ok":1}')).toHaveLength(1);
+        expect(decoded).toEqual([{ ok: 1 }, { ok: 1 }, { ok: 1 }]);
+        expect(parseErrors).toEqual([]);
+
+        await server.dispatchConnectionMessage(connection, 'not-json');
+        expect(parseErrors).toEqual(['not-json']);
+        expect(decoded.slice(3)).toEqual(['not-json', 'not-json', 'not-json']);
+    });
+
     it('checks native binary sizes without Blob conversion or JSON coercion', async () => {
         vi.stubGlobal('WebSocket', TestWebSocket);
         const server = new JsonWebSocketServer();

@@ -362,9 +362,11 @@ What to watch:
 - `refused.idLength`: after a deploy, open tabs loaded before #1008 are refused on every
   live-channel send over WS until they reload.
 - `refusalNacks.withheld` rising: one connection is refused more than 10 times a second, or sends
-  more than 1 MiB a second of refused frames on top of what is admitted. With `refused.frameBytes`
-  or `refused.frameRate` rising far faster than `refusalNacks.sent`, it is most likely a flood: the
-  server drops those frames unread, so the counts do not say what they held.
+  more than 1 MiB a second of refused frames on top of what is admitted. When
+  `refused.frameBytes` or `refused.frameRate` rises far faster than `refusalNacks.sent`, a client
+  floods the server or sends far more ACKs than the frame rate. Only frames past the read allowance
+  are dropped unread. The counts are per process and name no connection, so find it by its traffic at
+  the proxy; the server does not close it for this. Raise the limits only for legitimate traffic.
 - `refusalNacks.unaddressed` with `refused.frameRate` or `refused.frameBytes`: refused frames the
   server read and could not answer. A guest's frames meet the same gate as an account's, so frames
   outside its room or that do not decode count here too once refused.
