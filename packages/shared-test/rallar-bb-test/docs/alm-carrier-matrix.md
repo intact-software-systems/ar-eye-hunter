@@ -89,6 +89,10 @@ delivered once after the move, on whichever carrier; the sender asserts no handl
 strategy, as over `rtc`, since a receipt whose frozen recipient left would run out and hand over as
 `receipt-exhausted`, an end no cell observes.
 
+Over `ws`, `ordering-gap-repair` and `server-ordered-gap-repair` prove the two directions of
+`ordered-gap-repair`: in the first the server asks the page that sent, in the second a page asks the
+server for an event the server sent.
+
 ## How the catalogue reads the matrix
 
 - **Carriers.** A scenario that a cell names as a lane proof states no carriers of its own. Its

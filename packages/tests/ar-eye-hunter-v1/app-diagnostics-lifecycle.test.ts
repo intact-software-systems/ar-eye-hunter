@@ -83,6 +83,7 @@ describe('AR Eye Hunter diagnostics lifecycle', () => {
         container.remove();
         vi.useRealTimers();
         vi.unstubAllGlobals();
+        vi.restoreAllMocks();
     });
 
     it('keeps the spectator role in the status strip with Stats closed', async () => {
@@ -200,6 +201,32 @@ describe('AR Eye Hunter diagnostics lifecycle', () => {
         await act(async () => findButton('Ops').click());
         expect(readTexts('')).toEqual([refusal]);
         expect(readTexts('.match-panel ')).toEqual([refusal]);
+    });
+
+    it('opens Ops once at the text beside the sign-in form that says why the player is signed out', async () => {
+        vi.stubGlobal('matchMedia', () => ({ matches: false }));
+        const brought: [text: string | null, operations: string | undefined][] = [];
+        vi.spyOn(Element.prototype, 'scrollIntoView').mockImplementation(function (this: Element) {
+            brought.push([this.textContent, container.querySelector('main')?.dataset.operations]);
+        });
+        const page = createElement(App, { pageReload: startQuietPageReloadAtSafePoint(), clock: TRUE_DEVICE_CLOCK });
+        root = createRoot(container);
+        await act(async () => root?.render(page));
+        const isOpen = () => container.querySelector('main')?.dataset.operations === 'open';
+        const signOut = async (error: string | undefined) => {
+            mockArena.current = createArenaConnection({ connectionState: 'signed-out', session: undefined, error });
+            await act(async () => root?.render(createElement(App, { ...page.props })));
+        };
+        await signOut(undefined);
+        expect(isOpen()).toBe(false);
+
+        await signOut('Your session has ended. Sign in to continue.');
+        expect(isOpen()).toBe(true);
+        expect(brought).toEqual([['Your session has ended. Sign in to continue.', 'open']]);
+
+        await act(async () => findButton('Close Ops').click());
+        await signOut('Your session has ended. Sign in to continue.');
+        expect(isOpen()).toBe(false);
     });
 
     it('lets the host dismiss a refused start outside Ops', async () => {
