@@ -32,12 +32,14 @@ export namespace RtcOwnLateChildren {
 
     export interface Dependencies {
         readonly timers: Pick<Timers, 'nowMs'>;
-        /** The rows of the sends a page writes to storage, which the page a reload opens reads. */
-        readonly storedSends: Pick<
-            ALOutboundAdmissionStore<ALOutboundTransportMessage>,
-            'namespace' | 'readRepairMessage' | 'readWork'
-        >;
+        /** The rows of a message's sends, from the store that holds the message. */
+        readonly readStoredSends: (msgId: string) => Promise<StoredSends>;
     }
+
+    export type StoredSends = Pick<
+        ALOutboundAdmissionStore<ALOutboundTransportMessage>,
+        'namespace' | 'readRepairMessage' | 'readWork'
+    >;
 }
 
 /** What this page knows of the late children of one message. */
@@ -91,36 +93,18 @@ export class RtcOwnLateChildren {
      * there is none. With the row of a send gone, nobody can read whom it went to, and none proves nothing.
      */
     async #readUnsentPeerIds(msg: ALMessage): Promise<readonly string[]> {
-        const { storedMessage, pendingAck } = await this.#dependencies.storedSends.readRepairMessage(
-            msg.id.msgId,
-            () => undefined
-        );
+        const storedSends = await this.#dependencies.readStoredSends(msg.id.msgId);
+        const { storedMessage, pendingAck } = await storedSends.readRepairMessage(msg.id.msgId, () => undefined);
         if (storedMessage === undefined || pendingAck === undefined) {
             return [];
         }
-        const sends = await Promise.all(storedMessage.sendEffectIds.map((effectId) => this.#readSend(msg, effectId)));
+        const sends = await Promise.all(
+            storedMessage.sendEffectIds.map((effectId) => readStoredSend(storedSends, msg, effectId))
+        );
         return pendingAck.expectedPeerIds.filter((peerId) => {
             const sendsToPeer = sends.filter((send) => send?.childPeerId === peerId);
             return sendsToPeer.length === 0 ? !sends.includes(undefined) : sendsToPeer.every((send) => send?.isQueued);
         });
-    }
-
-    async #readSend(msg: ALMessage, effectId: string): Promise<RtcStoredSend | undefined> {
-        const { storedSends } = this.#dependencies;
-        const row = await storedSends.readWork(toALOutboundWorkKey(storedSends.namespace, effectId));
-        if (row === undefined) {
-            return undefined;
-        }
-        const { payload } = decodeALOutboundWorkEntry(row, storedSends.namespace, {
-            decodePrepared: decodeALOutboundTransportMessage,
-            message: msg
-        });
-        return {
-            childPeerId: payload.kind === 'send-prepared'
-                ? payload.prepared.forwarding?.nextHopPeerIds?.[0]
-                : undefined,
-            isQueued: isPendingALOutboundWork(row)
-        };
     }
 
     #getKnown(msgId: string): RtcKnownLateChildren {
@@ -131,4 +115,25 @@ export class RtcOwnLateChildren {
     #accept(msgId: string, value: RtcKnownLateChildren): void {
         this.#knownByMsgId.acceptAt({ key: msgId, value, nowEpochMs: this.#dependencies.timers.nowMs() });
     }
+}
+
+async function readStoredSend(
+    storedSends: RtcOwnLateChildren.StoredSends,
+    msg: ALMessage,
+    effectId: string
+): Promise<RtcStoredSend | undefined> {
+    const row = await storedSends.readWork(toALOutboundWorkKey(storedSends.namespace, effectId));
+    if (row === undefined) {
+        return undefined;
+    }
+    const { payload } = decodeALOutboundWorkEntry(row, storedSends.namespace, {
+        decodePrepared: decodeALOutboundTransportMessage,
+        message: msg
+    });
+    return {
+        childPeerId: payload.kind === 'send-prepared'
+            ? payload.prepared.forwarding?.nextHopPeerIds?.[0]
+            : undefined,
+        isQueued: isPendingALOutboundWork(row)
+    };
 }

@@ -36,6 +36,7 @@ import {
 } from '../../work/al-work-queue-port.ts';
 import { AL_WORK_UNDESCRIBED_COMMIT, type ALWorkCommittedRows } from '../../work/al-work-readiness-memory.ts';
 import type {
+    ALOutboundAdmissionStore,
     ALOutboundDurableEffect,
     ALOutboundEffectSnapshot
 } from '../admission/al-outbound-admission-store.ts';
@@ -265,6 +266,10 @@ export class ALOutboundStoreLane<TPrepared> {
     /** Whether this lane holds the message an end must reach: stored, or retained by this page as an admission. */
     async holdsMessageForEnd(msgId: string): Promise<boolean> {
         return await this.messageEnd.holdsMessage(msgId);
+    }
+
+    get admissionStore(): ALOutboundAdmissionStore<TPrepared> {
+        return this.input.stores.admissionStore;
     }
 
     /** A memory read on the volatile lane: whether this lane admitted the message. */

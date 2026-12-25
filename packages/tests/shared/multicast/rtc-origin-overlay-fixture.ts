@@ -16,6 +16,7 @@ import { toALOrderingTrackKey } from '@shared/al-contracts/al-runtime.ts';
 import type { ALDeliverySettlement } from '@shared/alm/delivery/al-delivery-lifecycle.ts';
 import type { ALOrderedTrackRate } from '@shared/alm/outbound/admission/sequencing/al-ordered-track-rate.ts';
 import type {
+    ALCheckpointOutboundRuntimeStores,
     ALOutboundEnqueueResult,
     ALOutboundMessageRuntime,
     ALOutboundRuntimeDiagnosticsEvent,
@@ -30,6 +31,7 @@ import {
     createDefaultALOutboundDequeueResilience,
     createDefaultALOutboundRuntimeResources
 } from '@shared/alm/outbound/create-default-al-outbound-runtime-resources.ts';
+import type { ALDurableWorkOwnership } from '@shared/alm/work/al-durable-work-ownership.ts';
 import type { OverlayInfo } from '@shared/api/api-config.ts';
 import { createRallarGroupDirectorAppointment, mergeRallarGroupDirectorMetadata } from '@shared/api/group-director.ts';
 import type { GroupMember, GroupRef, GroupSnapshot } from '@shared/api/group-types.ts';
@@ -118,6 +120,10 @@ export interface RtcOriginOverlayFixtureInput {
     readonly stores?: ALOutboundRuntimeStores<ALOutboundTransportMessage>;
     /** The memory pair the browser composition gives the origin; absent, every admission uses one backend. */
     readonly volatileStores?: ALVolatileOutboundRuntimeStores<ALOutboundTransportMessage>;
+    /** The memory pair of the origin's `local-checkpoint` sends and its checkpoint; absent, they stay in the volatile pair. */
+    readonly checkpointStores?: ALCheckpointOutboundRuntimeStores<ALOutboundTransportMessage>;
+    /** Which page of the session runs its stored work; absent, this one alone. */
+    readonly durableWorkOwnership?: ALDurableWorkOwnership;
     /** The session's provider the composition hands the manager; absent, the carrier's capabilities alone. */
     readonly qosProvider?: ALQosInputProvider;
     /** The session's transport faults; absent, a pass-through port. */
@@ -170,6 +176,8 @@ export function createRtcOriginOverlayFixture(input: RtcOriginOverlayFixtureInpu
         decodePrepared: decodeALOutboundTransportMessage,
         stores: input.stores,
         volatileStores: input.volatileStores,
+        checkpointStores: input.checkpointStores,
+        durableWorkOwnership: input.durableWorkOwnership,
         orderedTrackRate: input.orderedTrackRate
     });
     const settlements: ALDeliverySettlement[] = [];

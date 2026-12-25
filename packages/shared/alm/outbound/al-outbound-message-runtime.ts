@@ -1121,6 +1121,11 @@ export class ALOutboundMessageRuntime<TPrepared> {
         return decoded === undefined ? this.durable : await this.readLaneForMessage(controlTargetMsgId(decoded));
     }
 
+    /** The store that holds the message: the one its controls reach and its repairs run from. */
+    async readAdmissionStoreForMessage(msgId: string): Promise<ALOutboundAdmissionStore<TPrepared>> {
+        return (await this.readLaneForMessage(msgId)).admissionStore;
+    }
+
     private toEnqueueDispatch(
         msg: ALMessage,
         planner: ALOutboundPlanner<TPrepared>,

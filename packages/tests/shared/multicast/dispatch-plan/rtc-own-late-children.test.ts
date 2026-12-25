@@ -50,13 +50,9 @@ function createOwnLateChildren(storedSends: StoredSends = createStores().admissi
     let storedReadCount = 0;
     const children = new RtcOwnLateChildren({
         timers: { nowMs: Date.now },
-        storedSends: {
-            namespace: storedSends.namespace,
-            readRepairMessage: async (msgId, planner) => {
-                storedReadCount += 1;
-                return await storedSends.readRepairMessage(msgId, planner);
-            },
-            readWork: async (key) => await storedSends.readWork(key)
+        readStoredSends: async () => {
+            storedReadCount += 1;
+            return storedSends;
         }
     });
     return { children, readStoredCount: () => storedReadCount };

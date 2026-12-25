@@ -1,0 +1,241 @@
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
+
+import '../../setup-browser-indexeddb.ts';
+
+import { newALMulticastMessage, type ALMessage } from '@shared/al-contracts/al-contract.ts';
+import { newALNackControlMessage } from '@shared/al-contracts/al-control.ts';
+import type { ALAckAlgo } from '@shared/al-contracts/al-policy.ts';
+import {
+    createCheckpointALOutboundRuntimeStores,
+    createDefaultInMemoryALOutboundRuntimeStores,
+    createVolatileALOutboundMemory
+} from '@shared/alm/al-runtime-stores.ts';
+import { decodeALOutboundTransportMessage } from '@shared/alm/outbound/al-outbound-transport-message.ts';
+import type { ALDurableWorkOwnership } from '@shared/alm/work/al-durable-work-ownership.ts';
+
+import { toTestALNackPayload } from '../../al-control-test-payloads.ts';
+import { GLOBAL_CHECKPOINT_TIMERS, TEST_CHECKPOINT_SETTINGS } from '../alm/checkpoint/al-checkpoint-test-support.ts';
+import { createTestDurableWorkOwnership } from '../alm/session-outbound-test-runtime.ts';
+import { ROOM_PUBLICATION_CRYPTO } from '../signature/publication-crypto-fixtures.ts';
+import {
+    acknowledgeAtOrigin,
+    createOriginSnapshot,
+    createRtcOriginOverlayFixture,
+    ORIGIN_ROOM,
+    signRoomNackPayload,
+    type RtcOriginOverlayFixture
+} from './rtc-origin-overlay-fixture.ts';
+
+/**
+ * A `hop` or `subtree` message of a session whose next page goes on with it. The channel to the neighbour `b` is open
+ * and the one to the neighbour `d` stays closed, so no receipt of the message is ever complete.
+ */
+
+const TREE = { a: ['b', 'd'], b: ['a'], d: ['a'] };
+const STEP_MS = 100;
+/** Past the lease of the claims the first page held when it was gone, and every retry of the receipt. */
+const RECEIPT_ENDED_MS = 20_000;
+const CHECKPOINT_SAVED_MS = TEST_CHECKPOINT_SETTINGS.intervalMs + STEP_MS;
+
+type HopReceipt = Extract<ALAckAlgo, 'hop' | 'subtree'>;
+type StoredDurability = 'local-checkpoint' | 'local-outbox';
+
+const ANSWER_STATUS = { hop: 'accepted', subtree: 'subtree-complete' } as const;
+
+/** The rows a session keeps in the browser, which its pages open one after the other or at the same time. */
+interface SessionStorage {
+    readonly dbName: string;
+    readonly backend: ReturnType<typeof createVolatileALOutboundMemory>['backend'];
+}
+
+interface SessionPage extends RtcOriginOverlayFixture {
+    /** The page crashed: nothing it still starts reaches the storage. */
+    crash(): void;
+}
+
+function createSessionStorage(): SessionStorage {
+    const { backend } = createVolatileALOutboundMemory({ nowMs: Date.now, workNowMs: Date.now }, undefined);
+    return { dbName: `late-neighbour-${crypto.randomUUID()}`, backend };
+}
+
+function openPage({ dbName, backend }: SessionStorage, ownership: ALDurableWorkOwnership): SessionPage {
+    let isGone = false;
+    const closeWithPage = <T extends object>(store: T): T =>
+        new Proxy(store, {
+            get: (target, property) => {
+                if (isGone) {
+                    throw new Error('The page is gone.');
+                }
+                return Reflect.get(target, property);
+            }
+        });
+    const stores = createDefaultInMemoryALOutboundRuntimeStores({
+        nowMs: Date.now,
+        canonicalScope: 'browser-session:a',
+        decodePrepared: decodeALOutboundTransportMessage,
+        outboundBackend: backend
+    });
+    const page = createRtcOriginOverlayFixture({
+        snapshot: createOriginSnapshot(Object.keys(TREE), 4),
+        nextHopPeerIds: TREE.a,
+        nextHopsBySessionId: TREE,
+        stores: { ...stores, admissionStore: closeWithPage(stores.admissionStore), workQueue: closeWithPage(stores.workQueue) },
+        checkpointStores: createCheckpointALOutboundRuntimeStores({
+            dbName,
+            namespace: 'late-neighbour-checkpoint',
+            decodePrepared: decodeALOutboundTransportMessage,
+            ownership,
+            ...TEST_CHECKPOINT_SETTINGS,
+            timers: GLOBAL_CHECKPOINT_TIMERS,
+            observer: {
+                observe: (operation) => isGone && operation.kind === 'write' ? Promise.reject(new Error('The page is gone.')) : undefined
+            }
+        }),
+        durableWorkOwnership: ownership
+    });
+    page.ready.peerIds = ['b'];
+    // Runs before the fixture disposes of the page, whose last checkpoint is then a plain write.
+    onTestFinished(() => {
+        isGone = false;
+    });
+    return {
+        ...page,
+        crash: () => {
+            isGone = true;
+        }
+    };
+}
+
+function createFrame(name: string, input: { readonly ack: HopReceipt; readonly durability: StoredDurability; }): ALMessage {
+    return newALMulticastMessage({
+        createdAtEpochMs: Date.now(),
+        senderId: 'a',
+        route: { topicId: 'position', resourceId: name, contextId: 'room' },
+        groupRef: ORIGIN_ROOM,
+        typeId: 'position.frame.v1',
+        resource: { name },
+        options: {
+            reliability: 'at-least-once',
+            ack: 'none',
+            ttlMs: 60_000,
+            qos: { durability: { algo: input.durability }, ack: { algo: input.ack } }
+        }
+    });
+}
+
+/** Lets the timers of `durationMs` run, and between them the work of the storage, which no fake timer drives. */
+async function advance(durationMs: number): Promise<void> {
+    for (let elapsedMs = 0; elapsedMs < durationMs; elapsedMs += STEP_MS) {
+        await vi.advanceTimersByTimeAsync(STEP_MS);
+        await runStorage();
+    }
+}
+
+async function runStorage(): Promise<void> {
+    for (let turn = 0; turn < 4; turn += 1) {
+        await new Promise<void>((resolve) => setImmediate(resolve));
+        await vi.advanceTimersByTimeAsync(0);
+    }
+}
+
+/** Joins work of a page that its storage answers. */
+async function join<T>(work: Promise<T>): Promise<T> {
+    let isSettled = false;
+    const settled = work.finally(() => {
+        isSettled = true;
+    });
+    while (!isSettled) {
+        await runStorage();
+    }
+    return await settled;
+}
+
+async function answerAsNeighbour(page: RtcOriginOverlayFixture, message: ALMessage, ack: HopReceipt): Promise<void> {
+    await join(acknowledgeAtOrigin(page.manager, {
+        msgId: message.id.msgId,
+        fromPeerId: 'b',
+        logicalRecipientPeerId: 'b',
+        status: ANSWER_STATUS[ack],
+        key: ROOM_PUBLICATION_CRYPTO
+    }));
+}
+
+/** The open neighbour is not in sync with the room yet, and gets the message again later. */
+async function reportNotInSync(page: RtcOriginOverlayFixture, message: ALMessage): Promise<void> {
+    const ts = Date.now();
+    const payload = await signRoomNackPayload(toTestALNackPayload({
+        msgId: message.id.msgId,
+        fromPeerId: 'b',
+        toPeerId: 'a',
+        originPeerId: 'a',
+        reason: 'not-yet-in-sync',
+        observedAtEpochMs: ts
+    }));
+    await join(page.manager.acceptControlMessage(
+        newALNackControlMessage({ v: 4, msgId: 'not-in-sync', senderId: 'b', ts, traceId: 'not-in-sync' }, payload)
+    ));
+}
+
+function readSentCount(page: RtcOriginOverlayFixture, peerId: string): number {
+    return page.channels[peerId]!.sent.length;
+}
+
+function readReceiptEnds(page: RtcOriginOverlayFixture): readonly string[] {
+    return page.settlements.flatMap((settled) =>
+        settled.kind === 'receipt-exhausted' || settled.kind === 'acknowledgement' && settled.complete ? [settled.kind] : []
+    );
+}
+
+describe.each(['hop', 'subtree'] as const)('a stored %s message the next page of its session goes on with', (ack) => {
+    beforeEach(() => {
+        vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'] });
+        vi.setSystemTime(new Date('2026-01-01T00:00:00Z'));
+    });
+
+    afterEach(() => {
+        vi.useRealTimers();
+    });
+
+    it.each(['local-checkpoint', 'local-outbox'] as const)(
+        'is not confirmed without the late neighbour, nor sent to the open one again, after a crash (%s)',
+        async (durability) => {
+            const storage = createSessionStorage();
+            const before = openPage(storage, createTestDurableWorkOwnership(true));
+            const message = createFrame('message', { ack, durability });
+            await join(before.manager.enqueueLegIfAbsent(message, 'hold'));
+            await advance(STEP_MS);
+            await answerAsNeighbour(before, message, ack);
+            await advance(CHECKPOINT_SAVED_MS);
+            before.crash();
+            const after = openPage(storage, createTestDurableWorkOwnership(true));
+            await join(after.manager.watchResumedFallbacks(() => {}));
+            await advance(RECEIPT_ENDED_MS);
+
+            expect(readSentCount(before, 'b')).toBe(1);
+            expect(readSentCount(after, 'b')).toBe(0);
+            expect(readReceiptEnds(after)).toEqual(['receipt-exhausted']);
+        }
+    );
+
+    it.each(['local-checkpoint', 'local-outbox'] as const)(
+        'is not confirmed by the copy the open neighbour got again as it was not in sync before the crash (%s)',
+        async (durability) => {
+            const storage = createSessionStorage();
+            const before = openPage(storage, createTestDurableWorkOwnership(true));
+            const message = createFrame('message', { ack, durability });
+            await join(before.manager.enqueueLegIfAbsent(message, 'hold'));
+            await advance(CHECKPOINT_SAVED_MS);
+            before.crash();
+            const after = openPage(storage, createTestDurableWorkOwnership(true));
+            await join(after.manager.watchResumedFallbacks(() => {}));
+            await reportNotInSync(after, message);
+            await advance(1_000);
+            expect(readSentCount(after, 'b')).toBe(1);
+            await answerAsNeighbour(after, message, ack);
+            await advance(RECEIPT_ENDED_MS);
+
+            expect(readSentCount(after, 'b')).toBe(1);
+            expect(readReceiptEnds(after)).toEqual(['receipt-exhausted']);
+        }
+    );
+});

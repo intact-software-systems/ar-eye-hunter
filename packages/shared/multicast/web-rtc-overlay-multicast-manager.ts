@@ -317,7 +317,7 @@ export class WebRtcOverlayMulticastManager {
         });
         this.#ownLateChildren = new RtcOwnLateChildren({
             timers: dependencies.timers,
-            storedSends: dependencies.outboundRuntime.admissionStore
+            readStoredSends: async (msgId) => await this.outboundRuntime.readAdmissionStoreForMessage(msgId)
         });
         this.lateChildCopies = new RtcLateChildCopies({
             ownLateChildren: this.#ownLateChildren,
