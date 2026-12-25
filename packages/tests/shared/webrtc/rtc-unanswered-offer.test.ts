@@ -262,6 +262,23 @@ describe('an offer that gets no answer', () => {
         expect(vi.getTimerCount()).toBe(0);
     });
 
+    it('is sent again with the candidates gathered since', async () => {
+        const pair = await createPair();
+        await offerFrom(pair.impolite);
+        nativeOf(pair.impolite).pendingLocalDescription = {
+            type: 'offer',
+            sdp: 'offer-sdp with a candidate',
+            toJSON: () => null
+        };
+
+        await vi.advanceTimersByTimeAsync(2_000);
+
+        expect(descriptionsSent(pair.impolite).map(({ payload }) => payload.description?.sdp)).toEqual([
+            'offer-sdp',
+            'offer-sdp with a candidate'
+        ]);
+    });
+
     it('is not sent again once its answer arrived', async () => {
         const pair = await createPair();
         await openPair(pair);
@@ -407,7 +424,7 @@ describe('an offer that gets no answer', () => {
         await vi.advanceTimersByTimeAsync(2_000);
         const [, copy] = pair.polite.fixture.sentSignals.filter(({ signalType }) => signalType === 'Offer');
 
-        await reopened.fixture.receive(copy);
+        expect(await reopened.fixture.receive(copy)).toBeUndefined();
         expect(reopened.fixture.service.readPeer(POLITE)).toBeUndefined();
 
         await offerFrom(reopened);
