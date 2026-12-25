@@ -92,12 +92,16 @@ function fromPeer(signal: QRtcSignal): QRtcSignalingMessage {
     };
 }
 
-const offer = fromPeer({
-    signalType: 'Offer',
-    offerId: 'offer-1',
-    connectionGeneration: REMOTE_GENERATION,
-    payload: { description: { type: 'offer', sdp: 'peer-offer-sdp' }, candidate: null }
-});
+const offer = createPeerOffer('offer-1');
+
+function createPeerOffer(offerId: string): QRtcSignalingMessage {
+    return fromPeer({
+        signalType: 'Offer',
+        offerId,
+        connectionGeneration: REMOTE_GENERATION,
+        payload: { description: { type: 'offer', sdp: 'peer-offer-sdp' }, candidate: null }
+    });
+}
 
 function candidate(name: string): QRtcSignalingMessage {
     return fromPeer({
@@ -252,7 +256,7 @@ describe('an answer the browser refuses', () => {
         native.setConnected();
         vi.spyOn(native, 'setLocalDescription').mockRejectedValueOnce(new DOMException(REFUSAL, 'OperationError'));
 
-        await expect(fixture.receive({ ...offer, offerId: 'offer-2' })).rejects.toThrow(REFUSAL);
+        await expect(fixture.receive(createPeerOffer('offer-2'))).rejects.toThrow(REFUSAL);
 
         expect(runtime.createdConnections).toEqual([native]);
         expect(native.connectionState).toBe('connected');

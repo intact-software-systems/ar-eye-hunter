@@ -65,7 +65,7 @@ function createFixture(
     return fixture;
 }
 
-function offer(peerId = 'z-peer'): QRtcSignalingMessage {
+function offer(peerId = 'z-peer', offerId = 'offer-1'): QRtcSignalingMessage {
     return {
         channel: QRtcSignalingChannel.RtcSignal,
         type: QRtcSignalingMsgType.Signal,
@@ -74,7 +74,7 @@ function offer(peerId = 'z-peer'): QRtcSignalingMessage {
         sessionId: peerId,
         token: 'private-peer-token',
         signalType: QRtcSignalingType.Offer,
-        offerId: 'offer-1',
+        offerId,
         connectionGeneration: 1,
         payload: { description: { type: 'offer', sdp: 'private-offer-sdp' }, candidate: null }
     };
@@ -434,7 +434,7 @@ describe('WebRtcConnectionService signaling and creation', () => {
         await fixture.service.connectSignaler();
         await fixture.receive(offer());
         await fixture.receive(offer('another-peer'));
-        await fixture.receive({ ...offer(), signalType: QRtcSignalingType.Offer, offerId: 'offer-2' });
+        await fixture.receive(offer('z-peer', 'offer-2'));
         expect(runtime.createdConnections).toHaveLength(1);
         expect(fixture.nativePeer('z-peer').receivedDescriptions).toHaveLength(2);
     });
