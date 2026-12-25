@@ -1,8 +1,15 @@
 import { expect, type Page } from '@playwright/test';
 
+import {
+    TOWN_MATCH_MAX_COMMIT_SILENCE_MS,
+    TOWN_ROOM_REFRESH_TIMEOUT_MS
+} from '../../../apps/grumpy-town/src/match/agreement/town-match-recovery-window.ts';
 import { decodeTownMatchFrame, type TownMatchFrame } from '../../../apps/grumpy-town/src/match/match-protocol.ts';
 import type { ALMessage } from '../../../packages/shared/al-contracts/al-contract.ts';
 import { decodeALMessage } from '../../../packages/shared/al-contracts/al-message-persistence-validation.ts';
+
+/** The longest silence the match allows, then a room refresh its loop may be waiting for. */
+export const INTERRUPTION_SHOWN_WITHIN_MS = TOWN_MATCH_MAX_COMMIT_SILENCE_MS + TOWN_ROOM_REFRESH_TIMEOUT_MS;
 
 export async function registerPlayer(page: Page, username: string): Promise<void> {
     await page.goto('/');

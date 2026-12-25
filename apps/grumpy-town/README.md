@@ -163,8 +163,11 @@ If confirmation stops for 4.5 seconds, the game pauses while retrying checkpoint
 Movement and dash pressed during that pause are discarded. With three players, closing
 the host can appoint an eligible survivor and continue the same confirmed round with
 a backup. Losing either member of a two-player match pauses play. It interrupts after
-14.5 seconds without a confirmed checkpoint, or a little later when the page or its
-connection is slow. Confirmed points remain visible and every player can
+30 seconds without a confirmed checkpoint, or a little later when the page or its
+connection is slow. A round so outlives a server restart: outages of 10 and 20 seconds
+were measured, and after 20 seconds play resumed with little time left, so a longer one
+can end the round. A player whose only partner has really left waits the same 30 seconds,
+and **Back to solo** works meanwhile. Confirmed points remain visible and every player can
 leave. After agreement returns, the director can open a fresh ready cycle.
 A newcomer during play interrupts the round. In a continuing three-player round,
 an original player can close and reopen their browser and rejoin within a ten-second

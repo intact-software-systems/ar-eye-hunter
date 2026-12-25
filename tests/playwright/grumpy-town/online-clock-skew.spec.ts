@@ -4,7 +4,7 @@ import {
     type Browser
 } from '@playwright/test';
 
-import { startTownMatch } from './match-browser.ts';
+import { INTERRUPTION_SHOWN_WITHIN_MS, startTownMatch } from './match-browser.ts';
 
 for (const hostOffsetMs of [-2_000, 2_000]) {
     test(`browser clocks four seconds apart preserve play and bounded interruption (host ${hostOffsetMs} ms)`, async ({ playwright, browserName, launchOptions, headless, baseURL, ignoreHTTPSErrors }) => {
@@ -49,9 +49,9 @@ for (const hostOffsetMs of [-2_000, 2_000]) {
             const clock = await bob.locator('#round-clock').textContent();
             const score = await bob.locator('#round-score').textContent();
             await expect(bob.getByRole('heading', { name: 'Round interrupted', exact: true })).toBeVisible({
-                timeout: 15000
+                timeout: INTERRUPTION_SHOWN_WITHIN_MS
             });
-            expect(Date.now() - disconnectedAt).toBeGreaterThan(13_000);
+            expect(Date.now() - disconnectedAt).toBeGreaterThan(28_500);
             await expect(bob.locator('#round-clock')).toHaveText(clock!);
             await expect(bob.locator('#round-score')).toHaveText(score!);
             await bob.getByRole('button', { name: 'Back to solo', exact: true }).click();
