@@ -87,11 +87,16 @@ export namespace WebRtcRxStreamerService {
     export interface RoomAuthorityRefresh {
         readRoomAuthority(message: ALMessage): RoomAuthority;
         /**
+         * The turn of a copy that arrives while earlier copies of its room are being admitted again: true admits it, false
+         * gives it up. `undefined` when it need not wait for any.
+         */
+        beforeInboundAdmission(message: ALMessage, fromPeerId: PeerId): Promise<boolean> | undefined;
+        /**
          * Resolves true once the copy's room has changed since `authorityBefore` or was read for it, which admits the
          * copy again through the full check; false when the answer is final or the copy is given up.
          */
         afterInboundAdmission(copy: JudgedRoomCopy): Promise<boolean>;
-        /** Gives up every copy of the peer that still waits. */
+        /** Gives up every copy of the peer that still waits for its room; those whose turn is to come are admitted in it. */
         removePeer(peerId: PeerId): void;
         dispose(): void;
     }
@@ -267,8 +272,13 @@ export class WebRtcRxStreamerService {
         const observation = ALInboundRtcAckObservation.tryCreate(this.dependencies, message, peer.peerId);
         observation?.callbackEntered();
         const refresh = this.dependencies.roomAuthorityRefresh;
+        const turn = refresh?.beforeInboundAdmission(message, peer.peerId);
+        if (turn && !await turn) {
+            return;
+        }
         let pass: ObservedRtcAdmission['pass'] = 'initial';
-        while (this.isCurrentPeer(peer)) {
+        // A copy that waited is judged also when its connection has ended since, and then waits no more.
+        while (!this.disposed) {
             const authorityBefore = refresh?.readRoomAuthority(message);
             const { right: acceptance } = await this.admitObservedRtcMessage({ message, source, observation, pass });
             if (

@@ -138,3 +138,41 @@ test('the tenth message over 128 KiB closes a guest too, whose socket refuses ev
 
     assert.deepEqual(await observeConnection(messages, guestSocket), CLOSED_ONCE);
 });
+
+test.each([
+    { sendStatus: 143, expectedCount: 1 },
+    { sendStatus: 0, expectedCount: 0 }
+])('a clock reply counts as a sent frame unless the socket dropped it: %p', async ({ sendStatus, expectedCount }) => {
+    const sent: string[] = [];
+    const socket: ConnectionContext.Socket = {
+        readyState: 1,
+        send: (text) => {
+            sent.push(text);
+            return sendStatus;
+        },
+        close: () => undefined
+    };
+    const ws = { raw: socket } as WSContext<ConnectionContext.Socket>;
+    const reported: JsonWebSocketServer.SentFrame[] = [];
+    const events = createJsonWebSocketEvents(
+        new JsonWebSocketServer().onWebsocketCallbacksDo('sent-frames', {
+            onFrameSent: (frame) => reported.push(frame)
+        }),
+        { id: 'session-1', generationId: 'generation-1', generationStartedAtEpochMs: 1, generationVersion: 1 },
+        { serverPeerId: 'node-å', nowEpochMs: () => 2_000, build: null }
+    );
+
+    events.onOpen?.(new Event('open'), ws);
+    await events.onMessage?.(
+        new MessageEvent('message', { data: socketClockRequest(crypto.randomUUID()) }),
+        ws
+    );
+
+    assert.deepEqual(
+        reported,
+        Array.from({ length: expectedCount }, () => ({
+            topicId: 'rallar.clock.reply.v1',
+            byteLength: Buffer.byteLength(sent[0])
+        }))
+    );
+});
