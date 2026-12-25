@@ -102,7 +102,7 @@ it('keeps room renewals eligible when a clock sample spans the observed 3.2-seco
     expect(canIssueGroupPresenceLease(townGroupPresence, townGroupPresence.leaseMs)).toBe(false);
 });
 
-it('lets a survivor claim a silent host inside the 14.5-second recovery budget, with time left to resume', () => {
+it('lets a survivor claim a silent host inside the 30-second recovery budget, with time left to resume', () => {
     const fixture = createGroupSnapshotFixture({ applicationId: 'grumpy-town', workspaceId: 'test', groupId: 'market', sessionIds: ['owner', 'friend'] });
     const empty = {
         ...fixture,
