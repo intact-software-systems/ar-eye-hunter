@@ -34,6 +34,11 @@ export interface RtcTopologyDeliveryLogEntry extends RtcTopologyDeliveryAppendIn
 export interface RtcTopologyDeliveryStreamRegistrationInput {
     readonly streamId: string;
     readonly leaseDurationMs: number;
+    /**
+     * The address other API processes dial for this process's replica link, from the process's own configuration.
+     * The registration is the only write of it (D1267): no later statement changes it.
+     */
+    readonly linkAddress?: string;
 }
 
 export type RtcTopologyDeliveryStreamRegistrationResult =
