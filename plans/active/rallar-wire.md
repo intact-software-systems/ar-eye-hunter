@@ -291,8 +291,13 @@ The medium-scale gate passed in all four runs, its constants unchanged (2,842 op
   received compressed frames with the context kept.
 - **A small hostile frame costs more than before.** At Bun's default limit a 16 KiB frame unpacked to 16 MiB and took
   about 8 ms of CPU. API-v1 now closes a connection whose message is over 1 MiB (RW15), which bounds the memory. The
-  CPU is bounded per connection: the tenth message over 128 KiB within 10 seconds closes it (RW17). A client that
-  reconnects each time, or opens many connections, is not stopped.
+  tenth message over 128 KiB within 10 seconds closes the connection (RW17). A client that reconnects each time, or
+  opens many connections, is not stopped.
+- **CPU per connection is not bounded yet.** 5,000 messages that unpack to exactly 128 KiB took 0.83 MB of upload and
+  2.5 to 3.4 s of server CPU, and the connection stayed open (Measured, with this repository's socket code and capacity
+  gate on Bun, no database). The gate refuses nearly all of them, but only after they are parsed and decoded. Without
+  compression the CPU is the same (3.2 s) and the upload 655 MB. Whether a refused frame can be dropped before it is
+  parsed is being tested.
 
 ### Not measured
 
@@ -389,8 +394,9 @@ gone.
      agree within 5% before compression; the run reproduces the Measured tables above or replaces
      them; the proxy reports a figure for the uncompressed run that matches the frame bytes plus
      framing.
-2. **Compression and the duplicate page.**
-   - API-v1 negotiates `permessage-deflate`. A session receives one copy of a client-state page.
+2. **Compression.** The duplicate snapshot page that shared this slice is dropped: the second evidence round found no
+   second copy left to remove.
+   - API-v1 negotiates `permessage-deflate`.
    - One context per connection, Bun's `dedicated` mode (RW10). The 6 KiB/s below rests on it; a
      deployment that falls back to a reset per message would land near 15 KiB/s (estimated from the
      synthetic frames).

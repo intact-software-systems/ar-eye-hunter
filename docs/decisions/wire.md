@@ -19,6 +19,9 @@ meter and the two budgets.
 | [RW12](#rw12) | A recipient copy keeps `targets.groupRef`                           | In force |
 | [RW13](#rw13) | The game-free workload is a new two-member room recipe              | In force |
 | [RW14](#rw14) | API-v1 also keeps a context for what clients send                   | In force |
+| [RW15](#rw15) | A WebSocket message over 1 MiB closes its connection                | In force |
+| [RW16](#rw16) | What compressed frame sizes can reveal is accepted                  | In force |
+| [RW17](#rw17) | Ten messages over 128 KiB in 10 seconds close the connection        | In force |
 
 ### RW1
 
@@ -267,8 +270,10 @@ meter and the two budgets.
   1009 and one warning in the log, and the client may reconnect at once.
 - Reason, as the recommendation gives it: Rallar Web never sends such a message, one mistake of another client does not
   disconnect it, and blocking a login needs state shared between server processes. Measured with 5,000 small messages
-  that each unpack to 1 MiB: 20 to 22 ms of server CPU with the close, 3,724 and 3,795 ms without. It does not stop a client that reconnects
-  each time or opens many connections; the log shows whether that needs more.
+  that each unpack to 1 MiB: 20 to 22 ms of server CPU with the close, 3,724 and 3,795 ms without. It does not stop a
+  client that reconnects each time or opens many connections.
+- Found after the ruling: the options did not include the cost of messages of 128 KiB or less, which the close does not
+  count. 5,000 of exactly 128 KiB take 2.5 to 3.4 s of server CPU for 0.83 MB of upload, and the connection stays open.
 - Code and tests: `apps/api-v1/src/runtime/oversized-socket-messages.ts`,
   `apps/api-v1/test/runtime/create-json-web-socket-events.test.ts`
 - Source: the maintainer's answer in the session that ran the compression trial
