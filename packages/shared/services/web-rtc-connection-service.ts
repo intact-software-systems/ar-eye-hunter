@@ -37,7 +37,10 @@ import {
 import { RtcFailedOfferRelease } from './rtc-connection/rtc-failed-offer-release.ts';
 import { RtcPeerAdmission, type PeerCreationAdmission } from './rtc-connection/rtc-peer-admission.ts';
 import { RtcServiceObservations, type PeerEntry } from './rtc-connection/rtc-service-observations.ts';
-import { RtcPeerConnectionAttemptBudget } from './rtc-peer-connection-attempt-budget.ts';
+import {
+    RTC_CONNECT_ATTEMPT_BUDGET_EXHAUSTED_REASON,
+    RtcPeerConnectionAttemptBudget
+} from './rtc-peer-connection-attempt-budget.ts';
 
 export const DEFAULT_WEB_RTC_PEER_ESTABLISHMENT_TIMEOUT_POLICY: WebRtcConnectionService.PeerEstablishmentTimeoutPolicy =
     {
@@ -56,7 +59,6 @@ export const DEFAULT_WEB_RTC_PEER_CONNECTION_ATTEMPT_BUDGET_POLICY:
 /** A refused offer's setup is released at once, a further one for the same peer after 1, 2, then 4 s. */
 const FAILED_OFFER_RELEASE_BACKOFF = { baseMs: 1_000, maxMs: 4_000 } as const;
 export const DEFAULT_WEB_RTC_MAX_PEER_CONNECTIONS = 10;
-export const RTC_CONNECT_ATTEMPT_BUDGET_EXHAUSTED_REASON = 'rtc-connect-attempt-budget-exhausted';
 
 export interface RtcDataChannelLaneConfig {
     readonly id: string;
@@ -660,6 +662,11 @@ export class WebRtcConnectionService {
             accepted.left?.kind ?? accepted.right?.outcome
         );
         if (accepted.left) {
+            if (this.isHeldUntilCooldownEnd(accepted.left, peerId)) {
+                const reason = RTC_CONNECT_ATTEMPT_BUDGET_EXHAUSTED_REASON;
+                this.heldInboundSignals.hold({ envelope, signal: message, reason });
+                return 'retry';
+            }
             this.logPeerConnectionLeft(peerId, accepted.left);
         }
     }
@@ -673,6 +680,12 @@ export class WebRtcConnectionService {
             this.heldInboundSignals.hold({ envelope, signal, reason: admission.reason });
         }
         return admission.retryInboundSignal ? 'retry' : undefined;
+    }
+
+    // The offering page waits a full window for an answer, so its offer is kept for the peer that starts when the
+    // cooldown ends (D1321). Only the answering side keeps it: there a later offer replaces an outdated one.
+    private isHeldUntilCooldownEnd(left: WebRtcConnectionService.PeerConnectionLeft, peerId: string): boolean {
+        return left.kind === 'connect-exhausted' && this.isPolite(peerId);
     }
 
     /** Brings the signals held for `reason` that a delivery would now admit due at once. */
@@ -790,18 +803,17 @@ export class WebRtcConnectionService {
 
     private startPeerConnection(peer: WebRtcConnectionService.Peer): void {
         this.watchPeerEstablishmentIfEnabled(peer);
-        // An accepted replacement offer can arrive just before the original timeout.
-        // Give its answer one full window without opening an unbounded renewal path.
-        let renewed = false;
         peer.connection.connect({
-            onReplacementOfferAnswered: () => {
+            // The two pages' windows run in step, so an offer often arrives just before this one ends. It gets a full
+            // window until the total duration of this page's own attempt budget has passed (D1321).
+            onRemoteConnectionOffered: () => {
                 if (
-                    renewed || this.readPeer(peer.peerId) !== peer || !this.peerEstablishmentWatchdog.has(peer.peerId)
+                    this.readPeer(peer.peerId) === peer &&
+                    this.peerEstablishmentWatchdog.has(peer.peerId) &&
+                    this.attemptBudget.hasTimeLeft(peer.peerId)
                 ) {
-                    return;
+                    this.watchPeerEstablishmentIfEnabled(peer);
                 }
-                renewed = true;
-                this.watchPeerEstablishmentIfEnabled(peer);
             },
             onConnected: async () => {
                 this.markPeerEstablished(peer);
@@ -999,6 +1011,10 @@ export class WebRtcConnectionService {
         if (started) {
             this.observations.enqueue(started);
         }
+        void this.heldInboundSignals.writeDueNow(
+            RTC_CONNECT_ATTEMPT_BUDGET_EXHAUSTED_REASON,
+            (signal) => signal.fromId === peerId
+        );
 
         return peer;
     }

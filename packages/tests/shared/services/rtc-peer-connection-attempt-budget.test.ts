@@ -49,4 +49,20 @@ describe('RtcPeerConnectionAttemptBudget', () => {
         expect(wouldRefuse).toBe(state.refused);
         expect(refusal !== undefined).toBe(state.refused);
     });
+
+    it('lets the last attempt be prolonged until the total duration has passed', () => {
+        let nowEpochMs = 1_000;
+        const budget = new RtcPeerConnectionAttemptBudget({
+            nowEpochMs: () => nowEpochMs,
+            readPolicy: () => POLICY,
+            onExhausted: () => {}
+        });
+        for (let attempt = 0; attempt < POLICY.maxAttempts; attempt++) {
+            budget.consume('peer-a');
+        }
+        nowEpochMs += POLICY.maxTotalDurationMs - 1;
+        expect(budget.hasTimeLeft('peer-a')).toBe(true);
+        nowEpochMs += 1;
+        expect(budget.hasTimeLeft('peer-a')).toBe(false);
+    });
 });
