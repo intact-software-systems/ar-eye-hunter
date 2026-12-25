@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { parseControlRetentionPreview } from '../../../apps/rallar-black-box/src/recipe-console/control/control-retention-validation.ts';
+import type { ControlDistributedRunSnapshot } from '../../../packages/shared-test/rallar-bb-test/control-snapshots.ts';
 import { validateDistributedRunManifest } from '../../../packages/shared-test/rallar-bb-test/distributed-run-validation.ts';
 import {
     createRecipeConsoleControlScaleFixture,
@@ -31,9 +32,17 @@ describe('Recipe Console control scale fixture', () => {
         }
     });
 
-    it('creates 5,000 deterministic ordered pairs with unique scale needles', () => {
+    it('builds equal but separate fixtures from equal options', () => {
+        const fixture = createRecipeConsoleControlScaleFixture({ pairCount: 12 });
+        const second = createRecipeConsoleControlScaleFixture({ pairCount: 12 });
+
+        expect(second).toEqual(fixture);
+        expect(second).not.toBe(fixture);
+        expect(second.snapshot).not.toBe(fixture.snapshot);
+    });
+
+    it('creates 5,000 ordered pairs with unique scale needles', () => {
         const fixture = createRecipeConsoleControlScaleFixture();
-        const second = createRecipeConsoleControlScaleFixture();
 
         expect(RECIPE_CONSOLE_CONTROL_SCALE_DEFAULT_PAIR_COUNT).toBe(5_000);
         expect(fixture.counts).toEqual({
@@ -45,14 +54,10 @@ describe('Recipe Console control scale fixture', () => {
         });
         expect(fixture.snapshot.runs).toHaveLength(5_000);
         expect(fixture.snapshot.distributedRuns).toHaveLength(5_000);
-        expect(second).toEqual(fixture);
-        expect(second).not.toBe(fixture);
-        expect(second.snapshot).not.toBe(fixture.snapshot);
 
         const controlIds = fixture.snapshot.runs.map((run) => run.runId);
-        const distributedIds = fixture.snapshot.distributedRuns?.map(
-            (run) => run.distributedRunId
-        ) ?? [];
+        const distributedRuns = fixture.snapshot.distributedRuns ?? [];
+        const distributedIds = distributedRuns.map((run) => run.distributedRunId);
         const agentIds = fixture.snapshot.runs.map((run) => run.agents[0]?.agentId);
         for (const position of ['first', 'middle', 'last', 'longBidi'] as const) {
             const index = fixture.positions[position];
@@ -67,16 +72,16 @@ describe('Recipe Console control scale fixture', () => {
         expect(fixture.needles.controlRunIds.longBidi).toMatch(/[界\u202e\u2066]/u);
         expect(fixture.needles.controlRunIds.longBidi.length).toBeGreaterThan(120);
 
-        for (let index = 0; index < fixture.counts.pairs; index += 1) {
-            const control = fixture.snapshot.runs[index]!;
-            const distributed = fixture.snapshot.distributedRuns?.[index]!;
-            expect(distributed.controlRunId).toBe(control.runId);
-            expect(distributed.manifest.controlRunId).toBe(control.runId);
-            expect(distributed.manifest.distributedRunId).toBe(
-                distributed.distributedRunId
-            );
-            expect(control.updatedAtEpochMs).toBe(distributed.updatedAtEpochMs);
-            expect(validateDistributedRunManifest(distributed.manifest)).toEqual([]);
+        expect(distributedRuns.map((run) => run.controlRunId)).toEqual(controlIds);
+        expect(distributedRuns.map((run) => run.manifest.controlRunId)).toEqual(controlIds);
+        expect(distributedRuns.map((run) => run.manifest.distributedRunId)).toEqual(distributedIds);
+        expect(distributedRuns.map((run) => run.updatedAtEpochMs))
+            .toEqual(fixture.snapshot.runs.map((run) => run.updatedAtEpochMs));
+
+        // The manifests differ in their ids alone, so the validator needs to read one of each form of id.
+        expect(new Set(distributedRuns.map(toManifestTextWithoutIds)).size).toBe(1);
+        for (const index of Object.values(fixture.positions)) {
+            expect(validateDistributedRunManifest(distributedRuns[index]!.manifest)).toEqual([]);
         }
     });
 
@@ -164,6 +169,13 @@ describe('Recipe Console control scale fixture', () => {
         }
     );
 });
+
+function toManifestTextWithoutIds(run: ControlDistributedRunSnapshot): string {
+    return [run.distributedRunId, run.controlRunId, ...run.targetAgentIds].reduce(
+        (text, id) => text.replaceAll(id, '<id>'),
+        JSON.stringify(run.manifest)
+    );
+}
 
 function previewValue(
     fixture: RecipeConsoleControlScaleFixture
