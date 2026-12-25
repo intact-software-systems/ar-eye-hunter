@@ -6,7 +6,7 @@ and it has no status list.
 
 Each entry that describes a fault ends with its evidence. `[run: ...]` names where a run that shows it is recorded,
 `[run not recorded]` a run whose record was not found, and `[read in code, not run]` a fault with no run
-behind it. On 2026-12-24 the 173 marked points were 81 with a recorded run, 8 with a run not recorded and 84 read only. A point
+behind it. On 2026-12-24 the 175 marked points were 81 with a recorded run, 7 with a run not recorded and 87 read only. A point
 inside a longer entry counts by itself. An entry with no mark is an idea or housekeeping and claims no fault. Test a
 fault that was only read before building its repair.
 
@@ -1413,11 +1413,18 @@ fault that was only read before building its repair.
   Grumpy Town 18.3 s and AR Eye Hunter 5.1 s, one run each. Which lengths of
   failure each game survives, and why they differ, is not measured. A hosted
   restart lasts 9 to 13 s, so 10 s has to work in all four. [run not recorded]
-- A guest cannot play Relic Hunters. A guest with a booked seat enters the lobby,
-  where "Join as…" and "Leave room" fail with 401: the Relic server looks access
-  tokens up among account sessions only (`relic-game-routes.ts`), and has done so
-  since guest booking came (#918). The maintainer decided on 2026-12-24 that
-  guests play (D1305), in a pull request of its own. [run not recorded]
+- A guest in Relic Hunters gets no planning companion (D1305). The page asks the
+  server for a suggestion over the socket, which carries no game message of a
+  guest. Offering it needs a REST way to ask for one, or the page's local
+  companion alone, which a production build does not have. [read in code, not run]
+- A guest's page lacks the RTC manager's periodic reconcile wake (read in code, no fault seen). An account's
+  page gets it from its own client heartbeat (`trackClientChange` in `browser-state-cache-lifecycle.ts`), which a
+  guest does not send. After #1289, measure it: a booked guest whose direct link dies silently, does it come back as
+  an account's does? [read in code, not run]
+- Grumpy Town rebuilds an account host's lobby on every room change: the roster (`render-room.ts`), "Find players" and
+  the friends results (`online-panels.ts`). Its page renews every second, so a focused button there loses its focus each
+  second. Read in code, on `main` too. The repair is the one the temporary town's roster got: replace a list only when
+  it changed (`temporary-town-management.ts`). [read in code, not run]
 - Relic Hunters reads its expedition's snapshot before it re-enters the same
   room, and decides nothing from it there (`changeFromCheckedRoom` in
   `change-relic-room.ts`). It is part of the about one second longer that D1200
