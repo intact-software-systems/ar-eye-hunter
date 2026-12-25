@@ -14769,7 +14769,8 @@ Card G, a dead tab's message, asked on its own after the six:
 ### D1310
 
 - Date: 2026-12-24
-- Status: In force
+- Status: In force; amended by [RTC3](../rtc.md#rtc3): the offering page sends its offer again after 2 s, and the answering page takes
+  it, whichever side of the pair it is, so it tries again before the establishment timeout.
 - Question: What does a page do when the browser refuses the answer it is about to give? RTC2 covers a refused offer only.
 - Evidence. Chromium 159 can refuse the answering page's `setLocalDescription` as it can the offering page's ("Fingerprint
   provided but no identity available"): 10 times in 19,045 connections of plain pages and 15 times in 29,255. The page

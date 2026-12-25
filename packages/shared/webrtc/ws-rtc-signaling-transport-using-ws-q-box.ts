@@ -101,10 +101,9 @@ export class WsRtcSignalingTransportUsingWsQBox implements QRtcSignalingTranspor
     }
 
     /**
-     * A rejected signal is re-admitted once, as the same message rather than a new negotiation: the
-     * peer that produced it is already in `have-local-offer`, where `onnegotiationneeded` cannot fire
-     * again, so a dropped offer strands that peer for the rest of its life. Re-admitting the same
-     * message id is idempotent, and a status that will never clear is thrown immediately instead.
+     * A rejected signal is re-admitted once, as the same message. Re-admitting the same message id is
+     * idempotent, and a status that will never clear is thrown immediately instead. Each call is a new
+     * message, so a signal that its owner sends again passes the receiver's duplicate check.
      */
     async send(payload: QRtcSignalingMessage): Promise<void> {
         const message = newALUnicastMessage(
