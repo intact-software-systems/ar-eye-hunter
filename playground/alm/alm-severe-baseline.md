@@ -94,8 +94,74 @@ cap for all that the director's page sends, to both players and to the server. T
   `live` at 1.25 Mbit/s looks worse for events there, since both share the uplink. None came near the clean runs.
 - **The measured rules did no better than the fixed one.** They need a measured rate, so they are the "doomed send" of the plan's
   section 5.3 and count as adaptive. These runs give no ground for one.
-- **Judgement: send less first.** A queue rule for `live` alone cannot make room for twice what the uplink carries. The game's shots
-  and hits to the director are not affected: they all arrived within 1 s in all but one run, where it was 97%.
+- The game's shots and hits to the director were not harmed: 97 to 100% arrived within 1 s. They travel the other way.
+
+**Sending less brings it all back, so the amount sent is the cause.** The same game on afc142671a, which contains #1395, with
+switches in a throwaway copy. Lowest and highest over both players and two runs, within 1 s:
+
+| What the director's page sends                           | Offered without a cap | `live`, 1.0 Mbit/s | Events, 1.0    | `live`, 1.25 Mbit/s | Events, 1.25 |
+| -------------------------------------------------------- | --------------------- | ------------------ | -------------- | ------------------- | ------------ |
+| Today                                                    | 222 to 242 kB/s       | 46 to 51%          | 47 to 53%      | 21 to 24%           | 17 to 40%    |
+| (a) the room by its three ids, not its whole record      | 161 kB/s              | 20 to 45%          | 27 to 43%      | 30 to 50%           | 28 to 37%    |
+| (b) its own position once, position frames half as often | 120 kB/s              | 31 to 46%          | 31 to 40%      | **99 to 100%**      | **100%**     |
+| (a) and (b)                                              | 105 kB/s              | **98 to 100%**     | **99 to 100%** | **100%**            | **100%**     |
+
+- **It is all or nothing.** Once the traffic fits, positions, events and snapshots are on time together; until then a saving
+  shows little. This difference is far larger than that between identical runs.
+- **(a) is waste, and costs the player nothing.** The game match runtime (`createEnvelope` in
+  `packages/shared-web/game/match/rallar-game-match-routing-runtime.ts`) puts the whole room object into every message where its
+  type asks for a room reference: name, metadata, who created and changed it. A position message is 2.9 kB with it and 1.4 kB
+  without. The object comes in where the room state uses a group as a reference (`room-group-state-translation.ts`). The game's own
+  size test expects 1,524 bytes, because it passes a plain reference. The wire plan does not list it.
+- **(b) changes the game.** Positions come 4 instead of 7 to 8 times a second here, and the newest one shown is about 0.1 s
+  older on a clean link. The director's position no longer goes on the realtime lane, only in the frame.
+- **#1395 alone does not show a change here:** 46 to 51% and 21 to 24% with it, 22 to 66% and 30 to 40% before it. Events took 28 kB/s
+  before it and 13 to 14 after; the runs before it also had more shots, so not all of that is its doing.
+
+**What an app can learn today about a full link, from reading:**
+
+- It can ask: `rallar.rtc.status()` gives each channel's unsent bytes, and `rallar.messages.readUsage()` the time spent congested and
+  what became of staged `live` messages. A send's handle ends `superseded`, `expired` or `rejected` with `congested`.
+- It is not told: no event says that a link became full or free, and no figure says how late messages arrive. A `live`
+  message that arrives too late reads as sent at its sender, since it asks no receipt.
+- Nothing knows that all links share one uplink, and nothing reduces what is offered: `cadenceMs` is fixed by the app.
+
+**Judgement: remove the waste first,** (a), a plain correction in shared code that serves every game on it. (b) is the game's choice.
+A signal that tells an app to send less while its link is full is what remains for slice 3 to weigh; these runs show that
+sending less works, and not that a signal would.
+
+## A slow device
+
+The step the maintainer asked for (D1357): does ALM fail completely when a device is slow for a while, and how does it come
+back? On a good network the browser slowed one page's processor, for 30 s not at all, then as below, then 60 s not at all.
+Lowest and highest of three runs each:
+
+| The slowed page and its share of what was due while slow | Slow: a quarter of the speed, 60 s | Overloaded: a twentieth, 150 s                 |
+| -------------------------------------------------------- | ---------------------------------- | ---------------------------------------------- |
+| It receives: `live` / `command` over `ws`                | 100% / 100%                        | 0 to 16% / 63 to 100%                          |
+| `live` / `command` over `rtc`                            | 100% / 100%                        | 0 to 11% / 8 to 96%                            |
+| `live` / `command` with fallback                         | 100% / 100%                        | 0 to 1% / 29 to 57%                            |
+| It sends: `live` / `command` it could send at all        | 53 to 78% / 82 to 92%              | 4 to 14% / 14 to 43%                           |
+| Its connection                                           | never lost                         | lost in 17 of 18 runs, first after 62 to 131 s |
+| **The two other players, with each other**               | **100% / 100%**                    | **100% / 100%**                                |
+
+- **A slow device is only later.** The median command took 64 to 276 ms where it took 13 to 44 ms unslowed.
+- **An overloaded device fails, alone.** It gets almost no `live` in time and loses commands. The two others lost nothing between
+  them and never lost their connection.
+- **It comes back by itself, without anyone pressing reconnect.** No page gave up. It was connected again within 0.3 to 43 s,
+  mostly while still overloaded, and everything was back to normal 1 to 44 s after the device was fast again.
+- **Why it leaves:** the platform ends a connection whose server clock it could not check in time.
+- **The cause of the loss was the frozen page.** Its timer ran 0.7 to 2.7 s late at the median and up to 35 s at worst, against
+  under 0.1 s unslowed. A `live` message lives 1 s and a command 30 s, so no rule for sending could have helped it much.
+  This is judgement; no rule was tried.
+- **How it was run.** On this one development machine, not on hosted runners as D1357 first had it, with a throwaway
+  instrument and without the lane's cells: commit f9eb799ef7 with the changes of ef2aeaa120, which the next commit takes
+  back. The machine was replaced during the series: 26 runs had an Intel Xeon at 2.8 GHz and 10 one at 2.6 GHz. Runs
+  without a slowed page stood early in the series on the first machine, and at the start and the end on the second: nothing was
+  lost in any of the six.
+- **One overloaded run left no record** and was repeated: its page froze for so long that it could not register with the relay.
+- **Limits.** The browser slows a page's main thread; its network and WebRTC threads stay fast. The page's load was 5 ms of fixed
+  work a frame, which was chosen and not taken from a game. Three runs show a range and no clear difference.
 
 ## In short
 
@@ -126,13 +192,13 @@ one of the existing browser tests of ALM.
 The order and the costs are judgement. "Small" is one place and its tests, "medium" is several places. Every correction
 changes what the product does, so each needs the maintainer's ruling and a comparison against a new run of this profile.
 
-| What the player notices                                                         | Who meets it today                                                                                                                         | Smallest correction                                                                                                                          | Cost                                              | Weakness |
-| ------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------- | -------- |
-| The network is back, but the room does not come back by itself                  | A page that only receives; the games as listed in 7                                                                                        | #1379 for AR Eye Hunter and Relic Hunters. For every app: a visible page goes on trying, slowly                                              | #1379 is written; for every app small to medium   | 7        |
-| Others freeze or jump most of the time on a poor or a full network              | AR Eye Hunter, whose director sends everyone's positions as `live` with fallback; every app with `live` channels                           | Not known yet: four trial rules for the queue were not shown to help. First send less: AR Eye Hunter's director sends its own position twice | The game: small. A platform rule: open            | 4        |
-| An action takes seconds, is lost, or is reported as failed although it happened | Lost or falsely failed: apps that send `command` over `rtc` alone. Slow, inferred: AR Eye Hunter's hits and match start too, with fallback | Do not charge a try for a copy that never left. Until then: send with fallback, which lost none here                                         | Small, but it reopens D1346. #1373 may replace it | 1, 2, 5  |
-| Others stand still for some seconds after a stall                               | AR Eye Hunter; apps that use `live` over `rtc`, with fallback as well                                                                      | None can be named: the cause is not known. First one run with the browser's transport log                                                    | Small, and it only measures                       | 3        |
-| Actions of others come later and later on a narrow connection                   | Nobody known, since #1374. Before it: apps that send large messages over `ws`                                                              | None now. The server would send no second copy while the first still waits                                                                   | Medium: the server does not know what waits       | 6        |
+| What the player notices                                                         | Who meets it today                                                                                                                         | Smallest correction                                                                                                                                                                                | Cost                                              | Weakness |
+| ------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------- | -------- |
+| The network is back, but the room does not come back by itself                  | A page that only receives; the games as listed in 7                                                                                        | #1379 for AR Eye Hunter and Relic Hunters. For every app: a visible page goes on trying, slowly                                                                                                    | #1379 is written; for every app small to medium   | 7        |
+| Others freeze or jump most of the time on a poor or a full network              | AR Eye Hunter, whose director sends everyone's positions as `live` with fallback; every app with `live` channels                           | Not known yet: four trial rules for the queue were not shown to help. First send less: every game message carries the whole room record, and AR Eye Hunter's director sends its own position twice | The game: small. A platform rule: open            | 4        |
+| An action takes seconds, is lost, or is reported as failed although it happened | Lost or falsely failed: apps that send `command` over `rtc` alone. Slow, inferred: AR Eye Hunter's hits and match start too, with fallback | Do not charge a try for a copy that never left. Until then: send with fallback, which lost none here                                                                                               | Small, but it reopens D1346. #1373 may replace it | 1, 2, 5  |
+| Others stand still for some seconds after a stall                               | AR Eye Hunter; apps that use `live` over `rtc`, with fallback as well                                                                      | None can be named: the cause is not known. First one run with the browser's transport log                                                                                                          | Small, and it only measures                       | 3        |
+| Actions of others come later and later on a narrow connection                   | Nobody known, since #1374. Before it: apps that send large messages over `ws`                                                              | None now. The server would send no second copy while the first still waits                                                                                                                         | Medium: the server does not know what waits       | 6        |
 
 **What the games use, from reading:**
 
@@ -357,7 +423,7 @@ Share of the copies that did not arrive, by when they were sent; all runs of a c
 
 ## What this does not say
 
-- Nothing about real phones, slow devices, larger rooms, or joining a room on a bad network. A slow device is measured next (D1357).
+- Nothing about real phones, slow devices, larger rooms, or joining a room on a bad network. A slow device was measured afterwards; see above.
 - Nothing about what adaptive behaviour would gain. No mechanism was tried.
 - Carriers are not ranked by small differences, since each ran on other machines. The gaps on "poor" are far larger than
   any difference between two identical runs of "mobile-like", the only condition that ran twice.
