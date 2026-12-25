@@ -292,8 +292,7 @@ export class OnlineSession {
             await this.finishSearch();
         }
         finally {
-            this.friends.stop();
-            this.matchmaking.stop();
+            this.stopAccountViews();
             await this.browser.disconnect();
         }
     }
@@ -334,6 +333,11 @@ export class OnlineSession {
         await this.resumeDestination();
     }
 
+    private stopAccountViews(): void {
+        this.friends.stop();
+        this.matchmaking.stop();
+    }
+
     private async resumeDestination(): Promise<void> {
         if (this.lifetime.signal.aborted) {
             return;
@@ -349,7 +353,8 @@ export class OnlineSession {
 
     private async endAccountVisit(): Promise<void> {
         try {
-            await this.finishSearch();
+            // Stopped before the first request that can end the session, they do not tell the player of an end asked for.
+            await this.finishSearch().finally(() => this.stopAccountViews());
             await leaveCurrentTown(this.browser, this.lifetime.signal);
         }
         finally {

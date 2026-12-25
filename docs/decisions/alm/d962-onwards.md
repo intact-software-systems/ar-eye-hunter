@@ -10651,12 +10651,18 @@ Record, the question as it was put and the answer, word for word:
     look for the token among the accounts' sessions only and so answer every guest with 401, and the management of a
     room that needs an account does the same. A seat that has ended is answered with 403.
   - Relic Hunters, AR Eye Hunter and Grumpy Town take their panels off the screen with the session, so they say it once
-    beside their sign-in form. The first two leave a guest to their own dialog. Grumpy Town's own operations, its page
+    beside their sign-in form. AR Eye Hunter opens Ops for it, once, because its form and the text stand in that panel.
+    The first two leave a guest to their own dialog. Grumpy Town's own operations, its page
     load and the return of a sleeping device to its town tell a 401 with the same text, except a sign-in, whose 401 is
     about the password, and a sign-out, which has what it wanted. The end of the session takes the text of an earlier
     failure away.
+  - The purge that comes before the page is told asks for its key ranges together. Its order stays: purge, then tell.
 - Reason: a page must not leave a player without a view and without a reason, and the API's answer is no text for a
   player.
+- Measured in the browser, five runs a cell, median from the owner's removal of a guest to the text of the ended seat:
+  with slow software drawing 6.2 s before and 4.0 s after in Relic Hunters, 9.0 and 5.5 s in AR Eye Hunter. At 60
+  frames a second there is no measurable gain (0.44 and 0.47 s; 0.80 and 0.75 s, within the spread of the runs): the
+  joined purge helps a device that draws slowly, and only that.
 - Not covered:
   - Two tabs on one login: the first to find the end clears the stored session, and the other tab hears `replaced`, as
     after a logout in the first. It cannot tell the two apart and stays silent.

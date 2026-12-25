@@ -40,6 +40,12 @@ export default function App({ pageReload, clock }: AppProps) {
     const [operationsOpen, setOperationsOpen] = useState(() =>
         window.matchMedia('(pointer: fine) and (min-width: 961px)').matches
     );
+    const signedOutReason = arena.session ? undefined : arena.error;
+    useEffect(() => {
+        if (signedOutReason) {
+            setOperationsOpen(true);
+        }
+    }, [signedOutReason]);
     const showScene = useArenaSceneEnabled(operationsOpen && !arena.session && !arena.roomId);
     const [diagnosticsOpen, setDiagnosticsOpen] = useState(false);
     const diagnosticsAttributes = toArenaDiagnosticsAttributes(arena, diagnosticsOpen);

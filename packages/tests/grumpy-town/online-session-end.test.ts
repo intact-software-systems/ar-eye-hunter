@@ -67,6 +67,30 @@ describe('a server that no longer accepts the session of an online page', () => 
         expect(online.getState()).toMatchObject({ username: undefined, busy: false, error: '' });
     });
 
+    it('is not told of it when the player signs out in a town', async () => {
+        const online = openOnlinePage();
+        const idle = {
+            scope: GRUMPY_TOWN_SCOPE,
+            principalId: ACCOUNT.clientId,
+            observedAtEpochMs: 100,
+            state: { status: 'idle' }
+        };
+        vi.stubGlobal('fetch', async (url: string) =>
+            url.includes('/matchmaking/')
+                ? Response.json(idle)
+                : Response.json({ error: 'Unauthorized' }, { status: 401 }));
+        vi.spyOn(rallar, 'setup').mockResolvedValue({ connected: true, session: rallar.session() });
+        await online.start();
+        await vi.waitFor(() => expect(online.getState().matchmaking.view).toEqual(idle));
+        vi.spyOn(rallar.rooms, 'selected').mockReturnValue({ ...GRUMPY_TOWN_SCOPE, groupId: 'market' });
+        const told: (string | null)[] = [];
+        online.onChange(() => told.push(online.getState().error || online.getState().matchmaking.error));
+
+        await online.logout();
+        expect(online.getState()).toMatchObject({ username: undefined, busy: false });
+        expect(told.filter(Boolean)).toEqual([]);
+    });
+
     it('takes the text of an earlier failure away with the session', async () => {
         const online = openOnlinePage();
         vi.spyOn(rallar, 'setup').mockResolvedValue({ connected: true, session: undefined });

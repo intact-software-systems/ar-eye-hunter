@@ -172,6 +172,27 @@ describe('AR Eye Hunter diagnostics lifecycle', () => {
         expect(readTexts('.match-panel ')).toEqual([refusal]);
     });
 
+    it('opens Ops once to say beside the sign-in form why the player is signed out', async () => {
+        vi.stubGlobal('matchMedia', () => ({ matches: false }));
+        const page = createElement(App, { pageReload: startQuietPageReloadAtSafePoint(), clock: TRUE_DEVICE_CLOCK });
+        root = createRoot(container);
+        await act(async () => root?.render(page));
+        const isOpen = () => container.querySelector('main')?.dataset.operations === 'open';
+        const signOut = async (error: string | undefined) => {
+            mockArena.current = createArenaConnection({ connectionState: 'signed-out', session: undefined, error });
+            await act(async () => root?.render(createElement(App, { ...page.props })));
+        };
+        await signOut(undefined);
+        expect(isOpen()).toBe(false);
+
+        await signOut('Your session has ended. Sign in to continue.');
+        expect(isOpen()).toBe(true);
+
+        await act(async () => findButton('Close Ops').click());
+        await signOut('Your session has ended. Sign in to continue.');
+        expect(isOpen()).toBe(false);
+    });
+
     it('lets the host dismiss a refused start outside Ops', async () => {
         vi.stubGlobal('matchMedia', () => ({ matches: false }));
         let dismissed = false;
