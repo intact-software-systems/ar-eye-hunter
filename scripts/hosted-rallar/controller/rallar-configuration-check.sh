@@ -35,9 +35,9 @@ check_rallar_unit_configuration() {
 		return 0
 	fi
 	echo "Checking the configuration of ${service}"
-	systemd-run --quiet --pipe --wait --collect --property=RuntimeMaxSec=60 "${properties[@]}" \
-		"${command[@]/%src\/main.ts/src/check-configuration.ts}" || {
+	if ! systemd-run --quiet --pipe --wait --collect --property=RuntimeMaxSec=60 "${properties[@]}" \
+		"${command[@]/%src\/main.ts/src/check-configuration.ts}"; then
 		echo "::error::${service}: the new build refuses its configuration (see the lines above)." >&2
 		return 1
-	}
+	fi
 }
