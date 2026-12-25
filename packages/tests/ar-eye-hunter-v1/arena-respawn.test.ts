@@ -74,12 +74,12 @@ describe('an eliminated player', () => {
         expectRespawnOnce(playUntilRespawned([guest], guest, 50), GUEST);
     });
 
-    it.each([10, 50, 200])('stays out when an older pose arrives late, %d ms from the director', (delayMs) => {
+    it.each([10, 50, 200, 900])('stays out, and returns once, when an older pose arrives late, %d ms from the director', (delayMs) => {
         const { host, guest } = createRoom(undefined);
         playFrames([host, guest], 20, delayMs);
         host.publish(toArenaSnapshot(eliminate(hydrateArenaSnapshot(host.arena), GUEST), 'arena', clock.nowEpochMs));
         const seen = { onHost: new Set<number | undefined>(), returns: 0 };
-        while (clock.nowEpochMs + FRAME_MS < RESPAWN_AT_EPOCH_MS + 1_000) {
+        while (clock.nowEpochMs + FRAME_MS < RESPAWN_AT_EPOCH_MS + 2_500) {
             const { health } = guest.runtime.localPlayer.vitals;
             playFrames([host, guest], 1, delayMs);
             seen.returns += health === 0 && guest.runtime.localPlayer.vitals.health > 0 ? 1 : 0;

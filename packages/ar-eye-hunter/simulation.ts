@@ -276,15 +276,21 @@ export function upsertPlayerPose(
     };
 }
 
-/** `toRespawnedPlayer` dates a return with the end of the wait, which a pose from the wait still names as ahead. */
-function isPoseBeforeReturn(held: PlayerArenaState, posed: PlayerVitalsState | undefined): boolean {
-    return posed?.deadUntilEpochMs !== undefined && posed.deadUntilEpochMs === held.vitals.respawnedAtEpochMs;
+/**
+ * Whether an older pose arrives after the player's return, so that its place and state are from before it. While a
+ * player's page is open it only counts eliminations up, and `toRespawnedPlayer` dates a return with the end of the
+ * wait, which a pose from the wait still names: both tell the order without comparing two pages' clocks.
+ */
+function isPoseBeforeReturn({ vitals: held }: PlayerArenaState, posed: PlayerVitalsState | undefined): boolean {
+    if (!posed) {
+        return false;
+    }
+    const isBeforeElimination = held.health > 0 && posed.deaths < held.deaths;
+    const isFromWait = posed.deadUntilEpochMs !== undefined && posed.deadUntilEpochMs === held.respawnedAtEpochMs;
+    return isBeforeElimination || isFromWait;
 }
 
-/**
- * An older pose that arrives late does not take an elimination back. While a player's page is open it only counts
- * eliminations up, so the counts tell the order without comparing two pages' clocks.
- */
+/** An older pose that arrives while the player is still out does not take the elimination back. */
 function resolvePosedVitals(
     held: PlayerVitalsState | undefined,
     posed: PlayerVitalsState | undefined

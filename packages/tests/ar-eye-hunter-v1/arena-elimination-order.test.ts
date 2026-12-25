@@ -47,10 +47,22 @@ describe('the order of an elimination and a pose', () => {
         expect(receivePose(createEliminatedArena(), back, RETURNS_AT_EPOCH_MS).players[0].vitals).toEqual(back);
     });
 
-    it('keeps the return and its place when a pose from the wait arrives after it', () => {
+    it.each([
+        ['during the wait', ELIMINATED],
+        ['before the elimination', ALIVE]
+    ])('keeps the return and its place when a pose sent %s arrives after it', (_, vitals) => {
         const returned = respawnArenaPlayers(createEliminatedArena(), RETURNS_AT_EPOCH_MS);
         expect(returned.players[0].vitals).toMatchObject({ health: 100, deaths: 3 });
-        expect(receivePose(returned, ELIMINATED, RETURNS_AT_EPOCH_MS + 40).players).toEqual(returned.players);
+        expect(receivePose(returned, vitals, RETURNS_AT_EPOCH_MS + 40).players).toEqual(returned.players);
+    });
+
+    it('takes a second elimination right after the return, and drops what was sent before the return', () => {
+        const returned = respawnArenaPlayers(createEliminatedArena(), RETURNS_AT_EPOCH_MS);
+        const again = { ...returned.players[0].vitals, health: 0, deaths: 4, deadUntilEpochMs: RETURNS_AT_EPOCH_MS + 2_000 };
+        const twice = { ...returned, players: [{ ...returned.players[0], vitals: again }] };
+        for (const vitals of [ALIVE, ELIMINATED, again]) {
+            expect(receivePose(twice, vitals, RETURNS_AT_EPOCH_MS + 40).players[0].vitals).toEqual(again);
+        }
     });
 
     it('still brings the player back when their page was reloaded and numbers its poses from 1', () => {
