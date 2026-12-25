@@ -15229,6 +15229,9 @@ Card G, a dead tab's message, asked on its own after the six:
   only later than 1.5 s after their return.
 - The pickup: a snapshot that goes out later can carry what an older pose has just put back. So the held weapon stays
   when it was picked up later than the weapon of the pose and later than the player's last return.
+- The kill: the director's own pose, made just before its kill, put the old count back. A second kill judged before the
+  next frame then started from the old count, and one was missing for good. Kills only count up, so the higher count
+  stays.
 - Unchanged: the return after 1.65 s, a rematch, and an arena that another page takes over from a snapshot, each with a
   test. A page that was reloaded numbers its poses from 1, so the director refuses them while it still holds the player,
   as before; the player still returns. The server-run tournament steps its own arena and was never affected.
@@ -15252,7 +15255,8 @@ Card G, a dead tab's message, asked on its own after the six:
 - Code and tests: `packages/ar-eye-hunter/simulation.ts`; under `apps/ar-eye-hunter-v1/src/game/arena-runtime/`,
   `transport/use-arena-network-transport-support.ts` and `match/acceptance/accept-arena-match-input.ts`; under
   `packages/tests/ar-eye-hunter-v1/`, `arena-elimination-order.test.ts`, `arena-respawn.test.ts`,
-  `arena-scheduled-snapshot.test.ts`, `arena-missed-elimination-answer.test.ts` and `arena-pickup-order.test.ts`.
+  `arena-scheduled-snapshot.test.ts`, `arena-missed-elimination-answer.test.ts`, `arena-pickup-order.test.ts` and
+  `arena-frame-publication.test.ts`.
 - Database writes outside AppInbox: none.
 - Source: the orchestrating session's order of 2026-12-25. The scripts that ran the figures are not in the repository.
 
