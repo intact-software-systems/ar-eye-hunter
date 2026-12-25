@@ -10,19 +10,19 @@ code or the plan) or **estimate**.
 
 ## 1. The parts of a run
 
-| Part                                                          | State          | Evidence                                                                                                                           |
-| ------------------------------------------------------------- | -------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
-| Manifests 27 to 30 at the full payload                        | proven locally | ran: section 2. Manifests 26 and 31 ran earlier (section 11.2 of the plan)                                                         |
-| Fallback, steady, on three API processes with PostgreSQL      | proven locally | ran: 15 of 15 agents, 8,400 of 8,400 frames                                                                                        |
-| Judge: pass and fail                                          | proven locally | ran: passed five full runs, failed the run with the stopped replica                                                                |
-| Stopping and starting one replica on systemd                  | proven locally | ran: section 3                                                                                                                     |
-| Memory of each API replica, store rows                        | proven hosted  | hosted: manifests 01 to 05a. The first count was cut off once in ten; its limit is now 15 s                                        |
-| Deliveries survive a clean stop of a replica                  | open           | ran with #1289: 7 of 8 full runs lost none, one lost 2; without it 4 of 4 lost 17 to 54 of 8,400. D1326 repairs the cause of the 2 |
-| Fault 1 on `rtc` and on fallback                              | open           | ran: manifests 32 and 33, four times each, through the hosted run's own scripts and judge; to be repeated with D1326               |
-| `ws` at full length on three processes                        | open           | ran on one process only                                                                                                            |
-| Fault 1 inside a hosted run                                   | open           | built (section 4); only a hosted run proves the parts named there                                                                  |
-| Connect times, direct or relayed pairs, periodic ALM counters | proven locally | ran: three whole runs with them, all passed; cost in section 2.1                                                                   |
-| 15 browsers on five runners against the hosted API            | open           | only a hosted run proves it: no hosted 15-agent delivery pass is on record                                                         |
+| Part                                                          | State          | Evidence                                                                                                                                                                      |
+| ------------------------------------------------------------- | -------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Manifests 27 to 30 at the full payload                        | proven locally | ran: section 2. Manifests 26 and 31 ran earlier (section 11.2 of the plan)                                                                                                    |
+| Fallback, steady, on three API processes with PostgreSQL      | proven locally | ran: 15 of 15 agents, 8,400 of 8,400 frames                                                                                                                                   |
+| Judge: pass and fail                                          | proven locally | ran: passed five full runs, failed the run with the stopped replica                                                                                                           |
+| Stopping and starting one replica on systemd                  | proven locally | ran: section 3                                                                                                                                                                |
+| Memory of each API replica, store rows                        | proven hosted  | hosted: manifests 01 to 05a. The first count was cut off once in ten; its limit is now 15 s                                                                                   |
+| Deliveries survive a clean stop of a replica                  | open           | ran with #1289: 7 of 8 full runs lost none, one lost 2; with D1326 too: 7 of 8 lost none, one lost 5 through the limit of D1230; without either 4 of 4 lost 17 to 54 of 8,400 |
+| Fault 1 on `rtc` and on fallback                              | open           | ran: manifests 32 and 33, four times each, through the hosted run's own scripts and judge, and the same again with D1326: 33 passed all four, 32 three of four                |
+| `ws` at full length on three processes                        | open           | ran on one process only                                                                                                                                                       |
+| Fault 1 inside a hosted run                                   | open           | built (section 4); only a hosted run proves the parts named there                                                                                                             |
+| Connect times, direct or relayed pairs, periodic ALM counters | proven locally | ran: three whole runs with them, all passed; cost in section 2.1                                                                                                              |
+| 15 browsers on five runners against the hosted API            | open           | only a hosted run proves it: no hosted 15-agent delivery pass is on record                                                                                                    |
 
 ## 2. Local runs
 
@@ -106,7 +106,31 @@ Built. Manifests 32 (`rtc`) and 33 (fallback) are manifests 26 and 28 with the f
 
 In the failed run a page without its server connection refused a frame sent under a newer layout, and the layout came 0.22 s later.
 The page read the room's state and tried once more, but that read brings no layout. The page behind it missed the frame too. `main`
-without #1289 has the same gap. D1326 lets such a frame wait for the layout; the four fault runs wait for it, the other 12 do not.
+without #1289 has the same gap. D1326 lets such a frame wait for the layout.
+
+| Run on `main` with D1326 (ed2292e6e)   | Lost of 8,400 | Slowest | Pages dropped | Longest away | Judge  |
+| -------------------------------------- | ------------- | ------- | ------------- | ------------ | ------ |
+| 33 fallback                            | 0             | 0.5 s   | 4             | 0.6 s        | passed |
+| 33 fallback, the publisher cut off too | 0             | 0.7 s   | 6             | 1.0 s        | passed |
+| 33 fallback                            | 0             | 0.8 s   | 4             | 0.8 s        | passed |
+| 33 fallback                            | 0             | 0.5 s   | 4             | 1.6 s        | passed |
+| 32 `rtc`, the publisher cut off too    | 0             | 0.8 s   | 6             | 1.2 s        | passed |
+| 32 `rtc`                               | 0             | 0.5 s   | 7             | 1.4 s        | passed |
+| 32 `rtc`                               | 0             | 1.1 s   | 5             | 0.7 s        | passed |
+| 32 `rtc`                               | 5             | 0.9 s   | 5             | 1.1 s        | failed |
+
+D1326 kept two frames in these eight runs: one was let in, the other is among the 5 lost. All 5 come from the limit of D1230. The
+layout changed twice within a second, and the page that fed two others got a newer layout than the one its room state had named, so
+it no longer took frames from its old neighbour nor passed them to its old child. The new link opened 10 ms too late. The four
+fault runs wait for D1326 and for what the maintainer decides about D1230; the other 12 do not.
+
+On the final head with newer `main` (1fdaa96ab) manifest 33 passed and **manifest 32 failed**: 1 lost, 4 overtaken. Frame 439
+was sent 160 s after the stop, while the layout changed. The lost page's new relay had the frame 0.3 s before the link between
+them opened, and on the old way the next frame overtook it. No frame waited for its layout in that run, which is not proof that
+D1326 has no part in the slowness. A run without any fault can fail this way too.
+
+A made case shows what D1326 does: every third page got the server's messages 1 s late for the first 5 s after the stop. `main`
+lost 34 deliveries in 2 of 4 runs; with D1326 4 of 4 runs lost none, and five frames that `main` would have given up were let in.
 
 A further run failed while its pages connected, because the test machine lacked a network interface: nothing was
 stopped, and the judge said void.
@@ -125,7 +149,7 @@ relayed pairs over the internet, and real players on the stopped replica.
 | Wall time                                  | about 11 min a run, about 3 h in all (estimate, from the plan)                                                                                                                        |
 | Runner time                                | about 50 job-minutes a run, 700 to 800 in all; not billed, the repository is public (estimate)                                                                                        |
 | Players during the 12 runs without fault 1 | 15 more sessions in a room of their own (read)                                                                                                                                        |
-| Players during the 4 fault runs            | each stops one of three API processes for 30 s; every player connected to it reconnects, and until D1326 is live can in rare cases miss an update (ran, with the run's own pages)     |
+| Players during the 4 fault runs            | each stops one of three API processes for 30 s; every player connected to it reconnects, and players can in rare cases miss an update, with D1326 too (ran, with the run's own pages) |
 | API restart                                | none asked for with `rollout_control_plane` `false`, but a different `server_timing` can still cause one (read)                                                                       |
 | Left behind for good, a run                | 15 users with about 7 state rows each, and one room with about 7 (ran)                                                                                                                |
 | Left behind for a day, a run               | about 3,000 inbox and outbox rows (ran)                                                                                                                                               |
@@ -140,9 +164,10 @@ or count the current month only.
 In this order:
 
 1. Fault 1's hosted parts (#1360) on `main`. #1289 is merged (dfc9c2184).
-2. D1326 on `main` and live, and the local fault runs of section 4 repeated with it. Only the four runs that stop a replica
-   wait for it; the other 12 do not.
-3. The maintainer's go-ahead for the runs.
+2. D1326 on `main` and live. Its local fault runs are done (section 4).
+3. The maintainer's word on D1230: repair it, or keep it as a limit and accept that a fault run can fail through it. If it is
+   repaired, the local fault runs are repeated with the repair. Only the four runs that stop a replica wait for 2 and 3.
+4. The maintainer's go-ahead for the runs.
 
 `GET /api/time` states the build that runs; read it before the first fault run. Each run's `api-host-figures.json` states it
 for each replica.
