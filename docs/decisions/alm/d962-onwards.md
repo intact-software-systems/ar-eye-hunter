@@ -14213,6 +14213,39 @@ Card G, a dead tab's message, asked on its own after the six:
 - Database writes outside AppInbox: none.
 - Source: the orchestrating session's task of 2026-12-24.
 
+### D1344
+
+- Date: 2026-12-25
+- Status: In force
+- Other entries: gives the figures of a case that D1225 left out, a dead connection between two guests
+- Question: "if the direct connection between two guests dies silently in a room of 5 to 15 players, the guest behind it
+  misses updates for as long as the silence lasts (measured: 40 s of silence, 39.7 s missed; with a signed-in player in
+  the pair only 12–14 s). Should that A) stay a stated limit for ALM 1.0 (my recommendation), B) be repaired by letting
+  guests report their own dead connection (about 13 s, but it opens a new reporting path to the server for guests), or
+  C) be eased by having signed-in players pass messages on before guests do?"
+- Options: A, B and C, as the question gives them.
+- Decision: the maintainer, 2026-12-25: "A".
+- As built: nothing changes in the code. The limit and its figures are in `docs/rallar-alm-limits.md`, Carriers.
+- Measured on main 4504efb80 in Chromium: a room of 8 pages, 4 of them guests, on one API server in memory. Every packet
+  between the two pages of one connection was dropped, and neither page got a close event; their connections to the
+  server went on. Seconds from the cut until the last missed update was sent, three runs each:
+
+  | Passes updates on – behind it | 40 s of silence  | 180 s of silence    |
+  | ----------------------------- | ---------------- | ------------------- |
+  | signed-in player – signed-in  | 8.2, 11.7, 13.2  | 8.7, 11.6, 13.7     |
+  | signed-in player – guest      | 11.2, 11.7, 11.8 | 11.7, 13.2, 13.3    |
+  | guest – signed-in player      | 12.2, 13.2, 13.7 | 11.7, 13.7, 13.7    |
+  | guest – guest                 | 39.7, 39.7, 39.8 | 179.8, 185.2, 197.6 |
+
+  - In the first three rows a signed-in player's page reported the connection and the room got a new layout. In the last
+    row no page reported it and the layout stayed. Only updates to and from the guest behind the connection were missed.
+  - 240 s without a cut: no update was missed.
+  - Two players in Relic Hunters, one of them a booked guest: after 40 and 180 s of silence movement came back by itself,
+    as with two signed-in players, and rounds went on meanwhile.
+- Database writes outside AppInbox: none.
+- Source: the maintainer's answer of 2026-12-25 to the orchestrator's question, relayed by it word for word. The scripts
+  that ran the figures are not in the repository.
+
 ### D1322
 
 - Date: 2026-12-24
