@@ -275,11 +275,9 @@ and it has no status list.
   fail on a macOS run of `npm run test:rallar:recipe-console` by 1–4 % of
   pixels against a 1 % limit. Refresh them on the controlled platform, or give
   the comparison a platform a gate runs.
-- `npm run format:check` (`dprint check`) reports 25 unformatted files on
-  `main`, among them `CLAUDE.md`, `apps/api-v1/src/middleware-resilience.ts`
-  and `scripts/hosted-rallar/controller/rallar-controller-lock.sh`, and no
-  workflow under `.github/workflows` runs it. Format them in a commit listed in
-  `.git-blame-ignore-revs` and give the check a lane.
+- `npm run format:check` (`dprint check`) reports 494 unformatted files on
+  `main` (2026-12-24). `npm run check:changed-format` stops new ones and only
+  lists these (TOOL4). Format them in a commit listed in `.git-blame-ignore-revs`.
 - A logically receipted RTC unicast that names no room (S8-i, D585) is refused
   `unsupported`, since no presence row can key its addressee; before Slice 8
   it was admitted. No product caller sends one; one that did degrades to WS
@@ -360,13 +358,13 @@ and it has no status list.
   match result gives them, because scores reach it in poses. Start with that
   case as the red test.
 - A player with no direct connection (RTC) at all cannot really take part in an AR Eye Hunter match.
-  A relay service is configured for the live API; its effect is not measured. Measured with two pages
-  in Chromium and RTC cut off (D1299, 2026-12-24):
+  The maintainer keeps that as a limit (D1325, 2026-12-24). A relay service is configured for the live
+  API: measure how many such players it connects. Measured with two pages in Chromium and RTC cut off
+  (D1299, 2026-12-24):
   - A player's position reaches the director over RTC alone, and the director adds a player only from
     a position. With RTC off from the start, the director's page did not show the guest within 60 s.
     After a guest's socket had been away for 3 s, 26 of its 33 judged hits were refused as
-    `player-missing`. A repair sends positions over WebSocket while no lane is open: count the
-    messages first, against the limit of 20 a second.
+    `player-missing`. D1325 has the server load of sending positions over the WebSocket.
   - With both pages 500 ms from the server, the director's position frames, which live 1 s
     (`AL_LIVE_CHANNEL_TTL_MS`), arrived with about 0.17 s left, and the page dropped them. One hit was
     fired in 40 s; with 2 s, as a trial, 15 of 15 counted. Every live channel shares that value.
@@ -1775,6 +1773,29 @@ and it has no status list.
   part (3 of 3 runs, 2026-12-23). The controller serves it and answers a missing file with 404. Keep the
   older builds' files there too, or load the parts with the page. `scripts/keep-older-page-files` reads
   the older files from a live site and is not tied to Cloudflare.
+- A mesh could follow dead-link reports when the room would otherwise fall apart,
+  and only then. Today only a tree follows reports, because in browser runs they
+  brought a mesh nothing and cost up to seven more layouts. Those runs took away
+  at most two neighbours. Calculated, 11 % of the rooms of 16 are cut in parts
+  when three players vanish at once and 31 % when a third does, and following the
+  reports repaired them (`docs/rallar-alm-limits.md`). It needs its own proof in
+  the browser: such a loss, no new layout from any other report, a lying player.
+- A page could hold back a dead-link report while its layout is a star or a mesh,
+  where no plan follows it. It would save about 7 rows a report and two planning
+  works. The first tree after it may then use the dead connection for a moment.
+- A page that comes back with a new stay of its own, as after its server stopped,
+  counts every neighbour as new. A lane that had already closed then gets the 10 s
+  of one that never opened, not 1.5 s. Seen 9 times in 24 browser runs of a clean
+  server stop (#1289); another page reported in time each time, so no player missed
+  updates for it, but a second layout can follow. A shorter time must not report a
+  neighbour that this page has only just begun to dial again.
+- The plan record's cause `dead-link-end`, the fields that feed it and the ten
+  minutes an ended report's row stays serve only to name that cause. Removing
+  them changes the stored record and the published list of causes.
+- The transport's room routing keeps no trace when a message that arrives just
+  before its layout is in use is held and never given out. Seen once in 171
+  browser runs of #1289: a copy came 50 ms early, was refused as pending, and
+  its player never got the update. Start with a trace of the pending copies.
 - Six cases of `packages/tests/shared/services/ws-queue-box-server-ws-leg-carrier-prior-passed.test.ts`
   ("delivers the copies released after one that expires before its dispatch") let chat-2 reach the server
   4 to 20 ms before chat-4 expires. On a loaded machine it arrives after the expiry: 439 of 1,152 cases

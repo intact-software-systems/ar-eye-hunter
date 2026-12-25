@@ -494,6 +494,7 @@ function topologyManagement(
     const runtimeOwners = createGroupTopologyRuntimeOwners({
         findGroupSnapshotByRef: (ref) => harness.groupStateService.readSnapshot(ref),
         readCurrentGroupSnapshot: async (ref) => await harness.repository.readSnapshot(ref),
+        readDeadLinkReports: async () => [],
         readRttMeasurements: () => [],
         configRepository: repository,
         topologyService: new RallarRtcTopologyService({ rttReplanMinimumLayoutAgeMs: 15_000 })

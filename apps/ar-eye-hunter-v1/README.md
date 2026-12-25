@@ -77,6 +77,13 @@ shows nothing, since the director's local pickup claims nothing and the
 director refuses the remote intent `pickup-unavailable` with no headline; and
 pickup intents go over WS only, one server hop where they were RTC-first, with
 no RTC path while WS reconnects.
+A player's position goes to the director over their direct link. When that link
+does not take it, `match/arena-pose-relay.ts` sends the newest position through the
+other players' links, at most ten a second, and never over the WebSocket (D1325).
+Limits: a player with no open direct connection at all is not visible, their hits
+are refused, and in a room of three or more they see nobody move. A healthy player
+whose only way to the director runs through such a player receives or sends little
+or nothing (2 of 4 trial runs with 6 players).
 The generic game envelope still identifies rooms by `roomId`; this app fallback
 repair does not claim full scope isolation for that separate shared protocol.
 

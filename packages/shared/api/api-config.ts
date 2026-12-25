@@ -161,7 +161,8 @@ export const AppTopics = {
     viewResync: 'view.resync',
     groupDirectorySnapshot: 'group-directory.snapshot',
     overlayTopology: 'overlay.topology',
-    rtt: 'rtt'
+    rtt: 'rtt',
+    rtcDeadLink: 'rtc-dead-link'
 } as const;
 
 export type AppTopics = (typeof AppTopics)[keyof typeof AppTopics];

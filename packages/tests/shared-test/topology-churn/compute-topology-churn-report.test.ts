@@ -300,7 +300,7 @@ describe('computeTopologyChurnReport', () => {
         ]);
 
         // join: versions 1 and 2; leave: version 2; rtt: version 3; version 4 names no cause.
-        expect(phase.plansByCause).toEqual({ join: 2, leave: 1, 'leader-change': 0, config: 0, rtt: 1 });
+        expect(phase.plansByCause).toEqual({ join: 2, leave: 1, 'leader-change': 0, config: 0, rtt: 1, 'dead-link': 0, 'dead-link-end': 0 });
         expect(phase.uncausedPlanCount).toBe(1);
     });
 
