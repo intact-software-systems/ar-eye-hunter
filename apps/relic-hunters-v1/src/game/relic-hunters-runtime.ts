@@ -40,7 +40,6 @@ import type { Timers } from '@shared/resilience/timers.ts';
 import { startRepeating } from '@shared/resilience/timing/start-repeating.ts';
 import { toError } from '@shared/resilience/to-error.ts';
 
-import type { RelicHuntersRuntimePhase } from './relic-hunters-runtime-phase.ts';
 import {
     createInitialRelicRuntimeDiagnostics,
     toAcceptedRelicSnapshotDiagnostics,
@@ -56,7 +55,7 @@ import {
 } from './relic-snapshot-ordering.ts';
 import { createRelicRoomName } from './runtime/create-relic-room-name.ts';
 import { deliverRelicCommand } from './runtime/deliver-relic-command.ts';
-import { isRelicDisconnected } from './runtime/is-relic-disconnected.ts';
+import { isRelicDisconnected, type RelicHuntersRuntimePhase } from './runtime/is-relic-disconnected.ts';
 import type { RelicServerClock } from './runtime/read-relic-round-clock.ts';
 import {
     createRelicRematchDraft,

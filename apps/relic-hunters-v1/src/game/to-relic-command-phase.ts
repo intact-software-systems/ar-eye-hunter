@@ -1,8 +1,8 @@
-import type { RelicHuntersRuntimePhase } from './relic-hunters-runtime-phase.ts';
 import type { RelicRuntimeDiagnostics } from './relic-runtime-diagnostics.ts';
 
 import type { RelicPublicSnapshot } from '@relic-hunters/mod.ts';
 import { RelicCommandRefusedError } from './api.ts';
+import type { RelicHuntersRuntimePhase } from './runtime/is-relic-disconnected.ts';
 import type { RelicCommandDraft } from './runtime/relic-command-draft.ts';
 import type { RelicWsCommandDelivery } from './send-relic-ws-command.ts';
 
