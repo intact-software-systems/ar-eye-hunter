@@ -11,20 +11,21 @@ interface AlmConformanceResultComparisonInput {
     readonly resultName: string;
     readonly field: string;
     readonly operator: Exclude<RallarBlackBoxTestAssertComparisonOperator, 'sameUniqueStringSet'>;
-    /** A second field of the same result. */
+    /** The result `comparedField` is read from; absent, the same result. */
+    readonly comparedResultName?: string;
     readonly comparedField: string;
 }
 
 export function toResultComparisonAssertion(
-    { step, name, resultName, field, operator, comparedField }: AlmConformanceResultComparisonInput
+    { step, name, resultName, field, operator, comparedResultName, comparedField }: AlmConformanceResultComparisonInput
 ): RallarBlackBoxTestCommand {
-    const resultPath = `resultCache.${toCommandId(step, resultName)}.value`;
+    const toResultPath = (cachedName: string) => `resultCache.${toCommandId(step, cachedName)}.value`;
     return {
         kind: 'assert',
         commandId: toCommandId(step, name),
-        source: `${resultPath}.${field}`,
+        source: `${toResultPath(resultName)}.${field}`,
         operator,
-        comparisonSource: `${resultPath}.${comparedField}`,
+        comparisonSource: `${toResultPath(comparedResultName ?? resultName)}.${comparedField}`,
         timeoutMs: toBudgetMs(ASSERT_TIMEOUT_MS, step.input.deadlineMs)
     };
 }

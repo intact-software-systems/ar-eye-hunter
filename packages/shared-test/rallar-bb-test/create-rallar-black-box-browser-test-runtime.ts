@@ -36,6 +36,7 @@ import { BrowserRtcStream } from './browser/browser-rtc-stream.ts';
 import { BrowserWebSocketCommands } from './browser/browser-web-socket-commands.ts';
 import { isRoutineBrowserDiagnostic } from './browser/diagnostic-recording/is-routine-browser-diagnostic.ts';
 import { toRallarBrowserEventInput } from './browser/to-rallar-browser-event-input.ts';
+import { measureBrowserClockOffset, type BrowserClockEnvironment } from './clock/measure-browser-clock-offset.ts';
 import { computeRallarBlackBoxDiagnosticSeverity } from './diagnostics.ts';
 import { decodeRtcCaptureSupport } from './distributed/rtc-capture-support.ts';
 import type {
@@ -48,13 +49,14 @@ import type {
     RallarBlackBoxTestRuntimeEventInput
 } from './rallar-black-box-test-contracts.ts';
 import { createRallarBlackBoxTestRuntime } from './runtime/create-rallar-black-box-test-runtime.ts';
+import { decodeRallarBlackBoxRtcPaths } from './runtime/decode-rallar-black-box-rtc-paths.ts';
 import type { RallarBlackBoxEventHistoryPolicy } from './runtime/event-history.ts';
+import type { RallarBlackBoxRtcPaths } from './runtime/runtime-stats-contracts.ts';
 import { sleepWithAbort } from './runtime/sleep-with-abort.ts';
 
-export interface CreateRallarBlackBoxBrowserTestRuntimeInput extends BrowserCommandEnvironment {
+export interface CreateRallarBlackBoxBrowserTestRuntimeInput extends BrowserClockEnvironment {
     readonly eventHistory: RallarBlackBoxEventHistoryPolicy;
     readonly routineBrowserDiagnostics: RallarBlackBoxRoutineBrowserDiagnostics;
-    readonly sleep: (ms: number, signal?: AbortSignal) => Promise<void>;
     readonly idFactory: (prefix: string) => string;
 }
 
@@ -147,6 +149,8 @@ class BrowserCommandAdapter {
                 return this.sockets.closeWebSocket(command);
             case 'http.request':
                 return await this.http.httpRequest(command, context);
+            case 'clock.offset':
+                return await measureBrowserClockOffset(command, context, this.environment);
             case 'messages.send':
             case 'messages.observe':
             case 'messages.cancel':
@@ -283,6 +287,7 @@ export function createDefaultRallarBlackBoxBrowserTestRuntime(
         defaultWsOpenTimeoutMs: options.defaultWsOpenTimeoutMs ?? DEFAULT_WS_OPEN_TIMEOUT_MS,
         defaultHttpBodyLimit: options.defaultHttpBodyLimit ?? DEFAULT_HTTP_BODY_LIMIT,
         now: options.now ?? Date.now,
+        nowMonotonicMs: options.nowMonotonicMs ?? (() => performance.now()),
         readSession: options.readSession ?? readOptionalBrowserSession,
         requestId: options.requestId ?? (() => crypto.randomUUID()),
         sleep: options.sleep ?? sleepWithAbort,
@@ -309,7 +314,10 @@ export function createRallarBlackBoxBrowserTestRuntime(
             : async () => decodeAlmUsageResultValue(await rallarRuntime.readAlmUsage()),
         readCongestionCounters: rallarRuntime === undefined
             ? undefined
-            : async () => decodeCongestionCountersResultValue(await rallarRuntime.readCongestionCounters())
+            : async () => decodeCongestionCountersResultValue(await rallarRuntime.readCongestionCounters()),
+        readRtcPaths: rallarRuntime === undefined
+            ? undefined
+            : async () => decodeRtcPathsResultValue(await rallarRuntime.readRtcPaths())
     });
 
     Object.defineProperty(runtime, 'rtcCaptureSupport', {
@@ -349,6 +357,19 @@ function decodeCongestionCountersResultValue(value: unknown): ALCongestionCounte
             throw new TypeError(`The page's congestion counters are not valid: ${issues.join('; ')}`);
         },
         (counters) => counters
+    );
+}
+
+/** `undefined` is the page before its connect; anything else the page returns must name each peer. */
+function decodeRtcPathsResultValue(value: unknown): RallarBlackBoxRtcPaths | undefined {
+    if (value === undefined) {
+        return undefined;
+    }
+    return decodeRallarBlackBoxRtcPaths(value).fold(
+        (issues) => {
+            throw new TypeError(`The page's RTC paths are not valid: ${issues.join('; ')}`);
+        },
+        (paths) => paths
     );
 }
 

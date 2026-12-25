@@ -6,22 +6,17 @@ through one action, `.github/actions/alm-conformance-lane/action.yml`:
 
 - the `smoke` scope on the in-memory API, as the required `alm-smoke` lane of
   `.github/workflows/release-gate.yml`;
-- the `full` scope on the PostgreSQL API, required over `ws` and observed over the other carriers.
-  Over `ws`, the required carrier since G1 (ruled by the maintainer on 2026-12-08), it is the
-  `alm-full` lane of `.github/workflows/release-gate.yml`, which runs only when its caller passes
+- the `full` scope on the PostgreSQL API, required over every carrier (D794, D1236), as the
+  `alm-full` lane of `.github/workflows/release-gate.yml`. That lane runs only when its caller passes
   `alm_full_scope`: the Branch Release Gate does when its own `alm-changes` job finds a path changed
   since the merge base that can change the lane (or that job fails), so `Branch Release Gate
   result` waits for it; the main-push deploy never does. It checks out the pull request's head.
-  Everywhere else the full scope is an observation in
-  `.github/workflows/alm-conformance-observation.yml`, which nothing waits for and no other
-  workflow calls. Its `alm-conformance-observation` job runs `rtc` and `rtc-with-ws-fallback`, and
-  its `alm-required-carrier-observation` job runs `ws`. The workflow starts itself on every `main`
-  push except one that changes only `performance-observations/**`, and on dispatch on any branch,
-  where both jobs run; and on a pull request that is not a draft, when its own `alm-changes` job
-  finds a path that can change the lane (or that job fails), where only the first runs, since the
-  Release Gate runs `ws`. It checks out the event's own commit: on a pull request, the merge commit.
+  The same legs run as an observation in `.github/workflows/alm-conformance-observation.yml`, which
+  nothing waits for and no other workflow calls. The workflow starts itself on every `main` push
+  except one that changes only `performance-observations/**`, and on dispatch on any branch, never on
+  a pull request. It checks out the event's own commit.
 
-The same workflow has one more job, `alm-replan-exposure`, named
+The observation workflow has one more job, `alm-replan-exposure`, named
 `ALM re-plan exposure (rtc, three-agent)`, which runs the `three-agent` family over `rtc` once more
 with the API at the server's default RTT re-plan age of 15 s, where a layout can change under the
 relayed gap cells' holds. It runs on `main` pushes and on dispatch, never on a pull request, nothing
@@ -38,26 +33,22 @@ action's two scripts, `test:rallar:full-stack:memory:alm` and `test:rallar:full-
 start the API with an RTT re-plan age of 120 s
 (`RALLAR_RTC_TOPOLOGY_RTT_REPLAN_MINIMUM_LAYOUT_AGE_MS=120000`) unless the caller sets it, far longer
 than any hold the lane's cells were measured to make, so an RTT re-plan is not expected to replace a
-cell's layout while it holds a send. In the
-`full` scope, `ws` and `rtc` each run as two legs split by family,
-`two-agent,addressed,same-context` and `three-agent,same-principal,four-role`, because a carrier
-whose job takes more than 30 minutes is split: `rtc` took 36.5 minutes as one job (run 45009025510)
-and `ws` 31.6 minutes (run 45055329614). The Release Gate's `alm-full` lane runs the same two `ws`
-legs. `rtc-with-ws-fallback` runs as one leg. A leg passes its family list to both actions as the
-`families` input, which sets `RALLAR_BLACK_BOX_ALM_FAMILIES`; a leg with an empty list runs every
-family. An observation lane job, in either of the observation's two lane jobs, is named
-`ALM conformance observation (<carrier>)`, or
-`ALM conformance observation (<carrier>, <families>)` for a split leg; a Release Gate leg is named
-`ALM conformance full scope (<carrier>, <families>)`, which the ledger does not read. The job
-uploads the results through a second action,
-`.github/actions/alm-conformance-lane-results/action.yml`, as its next step with `always()`: a
-cancelled composite step skips its own remaining steps, so the uploads are a step of the job and
-also run for a cancelled job. Each leg uploads two artifacts, pass, fail or
-cancelled, each when it has files: the whole Playwright output root,
+cell's layout while it holds a send. In the `full` scope every carrier runs as two legs split by
+family, `two-agent` and `addressed,three-agent,same-context,same-principal,four-role`, because a
+carrier whose job takes more than 30 minutes is split: as one job `rtc` took 36.5 minutes (run
+45009025510), `ws` 31.6 (run 45055329614) and `rtc-with-ws-fallback` about 34 (runs 51319012272 and
+51320319546). A leg passes its family list to both actions as the `families` input, which sets
+`RALLAR_BLACK_BOX_ALM_FAMILIES`; a leg with an empty list runs every family. An observation leg is
+named `ALM conformance observation (<carrier>, <families>)`; a Release Gate leg is named
+`ALM conformance full scope (<carrier>, <families>)`, which the ledger does not read. The job uploads the
+results through a second action, `.github/actions/alm-conformance-lane-results/action.yml`, as its
+next step with `always()`: a cancelled composite step skips its own remaining steps, so the uploads
+are a step of the job and also run for a cancelled job. Each leg uploads two artifacts, pass, fail
+or cancelled, each when it has files: the whole Playwright output root,
 `apps/rallar-black-box/test-results`, as `alm-conformance-lane-<carrier>-<scope>-<sha>` (kept seven
 days), and its `alm-lane-result/` directory alone as `alm-lane-result-<carrier>-<scope>-<sha>` (see
 "The lane result files" below). A split leg appends `-<families>` to both names, for example
-`alm-lane-result-rtc-full-<sha>-two-agent,addressed,same-context`, so the two legs of one carrier
+`alm-lane-result-rtc-full-<sha>-two-agent`, so the two legs of one carrier
 never upload under one name; the `smoke` lane passes no families and its names carry no suffix.
 `<sha>` is the workflow run's commit. On a Release Gate run of a pull request that is the merge
 commit, while the `alm-smoke` and `alm-full` lanes checked out the pull request's head.
@@ -69,6 +60,7 @@ Every cell — one carrier per cell, pass or fail — writes these files into th
 | `test-results/alm-observation/<carrier>-<scope>.json`                  | The `ALMObservationRegime` described below.                  |
 | `test-results/alm-observation/<carrier>-<scope>-snapshot.json`         | The cell's complete control run snapshot.                    |
 | `test-results/alm-observation/<carrier>-<scope>-page-diagnostics.json` | The lane's raw `pageerror`/console capture (Task 7b, below). |
+| `test-results/alm-observation/<carrier>-<scope>-network-relays.json`   | What the lane's relays carried; only behind relays (below).  |
 
 A three-agent cell (the `three-agent family over <carrier>` test, which runs only the scenarios that
 declare `recipient-b`, D45) writes the same three files as `<carrier>-<scope>-three-agent*.json`, and
@@ -110,6 +102,99 @@ ALM observation ws-smoke: regime=normal (page) perOperation=unmeasured (1 commit
 
 The second shape is a cell with too few durable send commits to measure: `(page)` says the page regime
 decided `regime`.
+
+The lane prints two more lines that say how fast the runner is. No verdict reads them (D1192):
+
+```text
+ALM lane runner rtc-full family=three-agent: processor="AMD EPYC 7763 64-Core Processor" count=4
+ALM lane runner rtc-full family=three-agent: receipted-relay-path reached after 612.4 s
+```
+
+The first follows each family's plan line. The second counts from that line to the start of `receipted-relay-path`, in a
+family that runs it, so it is there before the relayed gap cells run and a failure of theirs cannot have made it late.
+In 92 `rtc` runs of 2026-12-20 to 2026-12-23 `relayed-gap-renewal` failed in none of 50 that reached it within about
+540 s and in 30 of 42 that took longer. Those times were read to that cell's first server line, a little after its start.
+
+## The relay traffic file
+
+A lane run that sets `RALLAR_BLACK_BOX_ALM_RELAYED_API_PORT` puts two relays below its pages (D1322,
+`docs/environment-variables.md`): a TCP relay between the pages and the API, and a UDP relay between
+the pages' peer connections. Each family test opens its own pair before its first page, and a fixture
+closes it when the test is over, timed out or not. The family writes `<carrier>-<scope>[-<family>][-retry<n>]-network-relays.json` beside its
+regime file, while its pages are still open. A lane without the variable writes no such file. The
+ledger reads only `alm-lane-result/`, so it never reads this file, and no other file's name ends in
+`-network-relays.json`.
+
+| Field                  | Meaning                                                                                                                                                                            |
+| ---------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `carrier`, `scope`     | The cell's carrier and the lane scope.                                                                                                                                             |
+| `family`               | The lane family.                                                                                                                                                                   |
+| `parameters`           | `relayListenPort` (the advertised API port), `apiListenPort`, and the `stream` and `datagram` impairments the family opened its relays with.                                       |
+| `stream`               | The TCP relay: `applied`, `total` over every connection since `applied` was set, and `byLinkName` for the connections still open, `<n>:client>upstream` and `<n>:upstream>client`. |
+| `datagram`             | The UDP relay: `applied`, `total`, `byLinkName` for each direction of each connection between two pages, `<source role>><destination role>#<n>`, and `stallDropped`.               |
+| `standInOwnerLabels`   | The owner of each UDP port a page's candidate named and a stand-in was opened for, in opening order: the role of the page that gathered it.                                        |
+| `firstSeenOwnerLabels` | Every `first-seen-<n>` the UDP relay gave a port no page registered, since the relays opened.                                                                                      |
+| `standInFailures`      | One text per port that got no stand-in.                                                                                                                                            |
+| `issues`               | Why the traffic does not show the carrier's path going through the relays; empty when it does.                                                                                     |
+
+Each count is `offered`, `released`, `lost` and `queueDropped`, each as `units` and `bytes`: a unit is one
+TCP segment of at most 1,460 bytes on the stream relay and one packet on the datagram relay. `applied` is
+what the relay did to its traffic when the file was written: an impairment, or `"stalled"`. A relay's
+counts start again each time its impairment is set, so they cover the time since then. No lane cell changes
+a relay while it runs, so today `applied` is the member of `parameters` and the counts cover the family.
+
+A datagram link is one direction of one connection between two pages. Its name is the role of the page
+that owns the sending port, the role of the page that owns the receiving port, and `#<n>`, where n counts
+the connections of those two roles in the order each first carried a packet in either direction:
+`sender>receiver#1` and `receiver>sender#1` are the two directions of the first connection of the sender
+and the receiver, and a connection that replaces it after a hand-over or a reload is `#2`. A link's seeded
+sequence is derived from its name, so the same family under the same impairment gives each link the same
+decisions for its n-th packet in every run. What does not repeat: two connections of one pair of roles that
+start together are numbered by whichever carries a packet first; a same-context successor page shares its
+sender's context and so its `sender` role, and between two ports of one role the direction of the first
+packet is `sender>sender#<n>` and the other `sender>sender#<n>:back`. A stream link's `<n>` is the place of
+its connection among those the relay accepted, which the browser decides and which differs from run to
+run; it has no part in the link's schedule, since every connection follows the one sequence of
+`client>upstream` and the one of `upstream>client` from its beginning.
+
+A Chromium sends a peer connection's first packet before its page can have registered the port it leaves
+from. The relay holds the packets of such a port, offered to no link, until the registration names it, so
+its links carry the role like any other. A port no page registers within five seconds is named by whichever
+waited for it: `first-seen-<n>` by the relay, when the port sent a packet, or `unregistered-<n>` by the
+candidate rewrite, when another page was told of it. Either name fails the family. `firstSeenOwnerLabels` keeps the relay's, which the
+link counts would forget when an impairment is set.
+
+`stallDropped` counts the packets the datagram relay dropped while stalled, which no link lost. While
+stalled, the datagram relay drops every packet, and the stream relay writes nothing more: it holds bytes up
+to its bound and stops reading both senders, until its impairment is set again. A stall does not start the
+counts again. Setting a relay's impairment does, and offers what it holds and has not written yet to the new
+impairment's links as if it arrived then, so no unit keeps a time the replaced impairment gave it. Bytes the
+stream relay already wrote to a socket whose reader is slow still reach that reader during a stall and under
+a new impairment: what the machine's socket buffers hold, which can be megabytes, and at most the relay's
+bound and one read more.
+
+What the relays impair besides the carrier's messages, by standing where they stand: the stream relay
+carries every HTTP request of a page together with its WebSocket, so a `stream` impairment delays logins and
+`/api/config` as it delays frames; the datagram relay carries a peer connection's ICE checks and DTLS
+handshake together with its data, so a `datagram` impairment slows or fails connecting as it slows
+messages. Under a latency L the stream relay's bound on held bytes (262,144) also caps each direction at
+that many bytes per L, 2.6 MB a second at 100 ms. Only IPv4 UDP host candidates are relayed; every other
+candidate is removed before a page's browser sees it.
+
+A family fails on a non-empty `issues`, unless its body had already failed, in which case the file is
+still written. For every carrier the stream relay must have released at least one byte. For `rtc` and
+`rtc-with-ws-fallback` the datagram relay must also have released at least one packet, no port may be
+without a stand-in, and no port may have been named `unregistered-<n>` or `first-seen-<n>`:
+those name a port no page registered, which is a page that ran without the relay's script and sends to its
+peer directly. The lane prints one line per family:
+
+```text
+ALM lane relays ws-smoke family=two-agent: stream released 4334725 bytes, datagram released 609 packets (lost 0, queue-dropped 0) over 6 stand-ins
+```
+
+What the file does not show: which candidate pair a peer connection selected. Each page is told only
+stand-in addresses for its peers, so a released packet count in both directions of a connection between
+two roles is what says that connection ran through the relay.
 
 ## The lane result files
 
@@ -162,13 +247,14 @@ The commit, the event and the attempt are not in the files; the workflow run tha
 
 `npm run alm:lane:ledger` reads, through `gh`, the newest `main` push runs of
 `alm-conformance-observation.yml`, and beside them its newest pull-request runs and its newest
-dispatched runs, each kind read on its own so that pull-request traffic cannot crowd the push runs
-out of the window. It downloads every `alm-lane-result-<carrier>-full-<sha>` artifact of a run
-(with `-<families>` for a job of a split carrier) and prints the ledger. It only reads GitHub. Options: `--limit <n>`
-(the `main` push runs to read, 1 to 100, default 30; at most as many pull-request and as many
-dispatched runs are read beside them) and `--repository <owner/name>` (default: the repository
-`gh repo view` resolves for the working directory), for example
-`npm run alm:lane:ledger -- --limit 50`. An option given twice is refused.
+dispatched runs, each kind read on its own so that no other kind can crowd the push runs out of the
+window. The workflow starts on no pull request, so the pull-request runs it finds are older ones. It
+downloads every `alm-lane-result-<carrier>-full-<sha>` artifact of a run (with `-<families>` for a
+job of a split carrier) and prints the ledger. It only reads GitHub. Options: `--limit <n>` (the
+`main` push runs to read, 1 to 100, default 30; at most as many pull-request and as many dispatched
+runs are read beside them) and `--repository <owner/name>` (default: the repository `gh repo view`
+resolves for the working directory), for example `npm run alm:lane:ledger -- --limit 50`. An option
+given twice is refused.
 
 It exits 0 whenever it could read GitHub, red or green; it is a report, not a gate. A causes file
 that cannot be read, is not JSON, or does not decode is printed as an issue, and the ledger is then
@@ -183,13 +269,12 @@ on, the lane job's name and the result artifact's prefix, are pinned against the
 ### How a run is read
 
 - A lane job is `ALM conformance observation (<carrier>)`, or
-  `ALM conformance observation (<carrier>, <families>)` for one job of a carrier split by family
-  (`ws` and `rtc` each run as two); other jobs, such as `Detect ALM lane changes`, are not read.
-  A pull-request run has no `ws` job, since the Release Gate's `alm-full` lane runs `ws` there and
-  the ledger does not read the Release Gate; `ws` is read from `main` push and dispatched runs.
-  The carrier comes from the job's name. A completed `main` push or dispatched run in which no job
-  of a carrier could be read is red for that carrier (reason `no-job-read`) and named as an issue. A
-  run that was skipped as a whole is not asked for its jobs or artifacts.
+  `ALM conformance observation (<carrier>, <families>)` for one job of a carrier split by family, as
+  every carrier is; other jobs, such as `ALM re-plan exposure (rtc, three-agent)`, are not read, nor
+  is the Release Gate, where a pull request's full scope runs. The carrier comes from the job's
+  name. A completed `main` push or dispatched run in which no job of a carrier could be read is red
+  for that carrier (reason `no-job-read`) and named as an issue. A run that was skipped as a whole
+  is not asked for its jobs or artifacts.
 - **A carrier's jobs are read as one run.** Every job of a carrier in a workflow run makes one run
   of that carrier, read from every artifact whose name starts with
   `alm-lane-result-<carrier>-full-`, each name once (see the rerun rule below): the plan the jobs
@@ -225,9 +310,8 @@ on, the lane job's name and the result artifact's prefix, are pinned against the
   not green. Pull-request and dispatched runs are shown beside it: a red pull-request run may be
   that pull request's own regression, caught as intended. A job still running or skipped is left
   out and does not break the streak; so is a cancelled job of a pull-request run, since a newer push
-  to the pull request cancels it by design. A cancelled job of a `main` push or of a dispatched run
-  is red: those runs have a concurrency group of their own, so only a person or a dying runner
-  cancels them.
+  to the pull request cancelled it by design. A cancelled job of a `main` push or of a dispatched run
+  is red: no run cancels another, so only a person or a dying runner cancels them.
 - **A rerun reddens every carrier of its run.** After "re-run failed jobs" every job of the run,
   including the ones carried over unchanged, reports the new `run_attempt` (seen on run
   44941158105 of this repository), and a run read at attempt 2 or later is never green. A job that
@@ -272,10 +356,11 @@ failures that need a cause are:
 A scenario that did not run is never counted by itself: when a scenario fails or throws, the ones
 after it do not run, and the failed one answers for them. Each counts as a **failure without a
 cause** while the causes file has no entry for its key. The count is of distinct keys per carrier:
-a key that failed in several runs counts once, and one cause entry clears it in every run. A carrier may become required when its
-streak reaches ten with no rerun and that count is 0, counting only `main` runs on the page's production build (D1196; the
-ledger does not know the build, so leave out the runs before that change); making it required stays the maintainer's
-decision.
+a key that failed in several runs counts once, and one cause entry clears it in every run. Every
+carrier is required (D794, D1236). The rule for making a carrier required: its streak reaches ten
+with no rerun and that count is 0, counting only `main` runs on the page's production build (D1196;
+the ledger does not know the build, so leave out the runs before that change); the decision is the
+maintainer's.
 
 ### The output
 
@@ -318,6 +403,9 @@ ws: streak 7/10 of 30 runs read
 Each section that is empty prints one line saying so.
 
 ### Recording a cause
+
+A failed `alm-full` job of the Release Gate is re-run only once its cause is written down; the
+`publishing-plan-progress` skill states that rule, and by when the entry here follows.
 
 When a failure's root cause is known, add an entry to
 `packages/shared-test/rallar-bb-test/conformance/alm/ledger/alm-lane-flake-causes.json`. The file is
@@ -551,11 +639,12 @@ records what the runner was doing while the cell ran:
   `dropped` is how many more the lane's 200-per-page cap discarded; `first` is the earliest 20 records
   across the agent pages, each `{ agentId, role, atMs, kind, message, stack? }` with `atMs` relative
   to the cell's first control event when the snapshot decoded, else the earlier page's own creation.
-- `ledger` — the session ledgers' fullest reading (D180), from the `rallar.alm` block of each `stats`
-  command's result: every ALM recipe ends with one, so each page reads its ledger once per cell. The
+- `ledger` — the session ledgers' fullest reading (D180), from the `rallar.alm` block of each `stats` event: of a
+  `stats` command, with which every ALM recipe ends, and of the control client's periodic stats while a recipe runs
+  on a connected page. The
   decoded snapshot keeps each reading as `ledgerReadings`, `{ atEpochMs, agentId, usage, own, inbound,
-  overloaded, orderingTracks }` per agent; the control client's periodic stats read no page, carry no
-  `alm`, and are skipped, as is a reading whose block does not decode (one without its pools, its
+  overloaded, orderingTracks }` per agent; a stats without the block is skipped, as is a reading whose block does not
+  decode (one without its pools, its
   `orderingTracks` or its `publication` stage report included; the ledger keeps no publication
   field). `{ outcome: 'measured', readingCount, maxAdmissions, maxBytes,
   maxOldestAgeMs, maxTracks, maxInboundAdmissions, maxInboundBytes, maxOrderingTracks,
@@ -566,7 +655,7 @@ records what the runner was doing while the cell ran:
   ledger: an artifact from before the block existed, or a cell whose recipes stopped before their
   `stats` step. No threshold reads it, so it fails no cell.
 - `congestion` — the congestion decisions the cell's pages counted (D186), from the `rallar.congestion` block of
-  each `stats` command's result; the decoded snapshot keeps each reading as `congestionReadings`,
+  the same `stats` events; the decoded snapshot keeps each reading as `congestionReadings`,
   `{ atEpochMs, agentId, counters }`. A page's counters only grow until its next `close`, so each page contributes its
   largest reading of each count and the cell sums its pages: `{ outcome: 'measured', readingCount, dropped, deferred,
   handedOver }`. The sum is a lower bound for a page that reconnects inside the cell: the counts of its earlier
@@ -590,6 +679,9 @@ reused because it was already running, keeps the defaults. The scripts also set 
 the lane builds the black-box page and serves that build (D1196).
 
 ## Reading a red
+
+Where the steps below say to re-run, a job of the Release Gate's `alm-full` lane also waits for its
+cause to be written down, as the `publishing-plan-progress` skill states.
 
 > **Classify before judging.** A run is `normal` only when its `regime` and its
 > `pageRegime.regime` are both `normal`, and `slow` when either is `slow` — `slow` takes precedence
@@ -658,3 +750,20 @@ corpus, read as the median `age-bound` probe `durationMs` from `ALM_OBSERVATION_
 
 The thresholds — outbound and page alike — are constants, not tuning knobs. Widening them to
 absorb a red erases the one signal that separates a slow runner from a regression.
+
+### Causes to recognise at once
+
+Two reds can appear in the full scope for a reason that is known and not repaired. Each still needs its own events read
+before it is called one of these; a cell with neither shape is a new cause.
+
+- **The wait after a reload starts too late** (`hand-over-reload`, `hand-over-reload-checkpoint`; not seen). Their waits
+  `resumed-acknowledged` and `no-resumed-*` read from the cell's first event on the reloaded page, so an event the page
+  records before that is not seen. In eight runs the acknowledgement came 5 to 7.6 s after that first event. It would
+  look like this: `resumed-acknowledged` times out although the page's events hold the acknowledgement, earlier than
+  the first event whose command id starts with the cell's prefix. `edge-order-reload` failed this way once, in run
+  51336451332, and its wait now reads the reloaded page's whole history.
+- **An RTC connection comes back slowly after a page returns** (`checkpoint-recovery` over `rtc`; seen). In 1 of 210
+  returns in the lane on `main` (run 51270685834) the connection formed 18.6 s after the page had connected. The
+  maintainer ruled it a stated limit for 1.0 (D1240, #1295). It looks like this: the returned page's readiness comes 10 s or more after its connect completed, and
+  the message sent into that time ends before the link forms. The ledger's entry `rtc/two-agent/checkpoint-recovery`
+  holds a run read this way.

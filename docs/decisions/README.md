@@ -12,6 +12,7 @@ says why, and where it is carried out.
 | Tournaments                                | [tournaments.md](tournaments.md) | [`tournaments/`](tournaments/) | `TN1` onwards             |
 | Black-box testing                          | [black-box.md](black-box.md)     | [black-box.md](black-box.md)   | `BB1` onwards             |
 | WebRTC                                     | [rtc.md](rtc.md)                 | [rtc.md](rtc.md)               | `RTC1` onwards            |
+| Repository tooling                         | [tooling.md](tooling.md)         | [tooling.md](tooling.md)       | `TOOL1` onwards           |
 
 ## Looking a decision up
 
@@ -98,7 +99,8 @@ appear in some files as `D1` to `D16`. The ALM index maps them under "Other numb
 - An AppInbox ruling, a question that approves or declines a database write outside AppInbox,
   keeps its question, options and answer word for word in
   [the AppInbox direct-write registry](../app-inbox-direct-write-registry.md). Its entry here links
-  the registry entry instead of copying them.
+  the registry entry instead of copying them. A ruling on a write the registry has no such place for,
+  a surface of its class `downstream-work` for one, keeps them in its entry here (D1267).
 
 ## How the ALM record was made
 

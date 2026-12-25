@@ -1,0 +1,199 @@
+name: Deploy Hetzner Games
+
+on:
+  workflow_dispatch:
+    inputs:
+      commit:
+        description: Full 40-character commit on main to run on the games server
+        required: true
+        type: string
+  # Deploy Web + API, right after the pages are live.
+  workflow_call:
+    inputs:
+      commit:
+        required: true
+        type: string
+      only_when_server_changed:
+        required: true
+        type: boolean
+
+permissions:
+  contents: read
+
+# A group of its own: the games server is another machine than the API's, so neither rollout waits for the other. Every
+# waiting run keeps its place, so an automatic update cannot push out a run started by hand to go back.
+concurrency:
+  group: hetzner-games-deploy
+  cancel-in-progress: false
+  queue: max
+
+env:
+  GAMES_COMMIT: ${{ inputs.commit }}
+  GAMES_PUBLIC_HOSTS: relic.rallar.intactss.com ar-eye.rallar.intactss.com
+  # What the game servers run or are rolled out with. A test checks it against the files the two servers load.
+  GAMES_SERVER_PATHS: |
+    apps/api-v1
+    apps/ar-eye-hunter-server-v1
+    apps/relic-hunter-server-v1
+    package-lock.json
+    packages/ar-eye-hunter
+    packages/relic-hunters
+    packages/shared
+    packages/shared-graph
+    packages/shared-server
+    scripts/hosted-rallar/controller
+    :(exclude)*.md
+    :(exclude)*.test.ts
+    :(exclude,glob)apps/*/test/**
+
+jobs:
+  # An automatic update stops the games only when their code changed, and never takes the servers back.
+  changes:
+    name: Detect games server changes
+    if: ${{ inputs.only_when_server_changed }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      run_rollout: ${{ steps.detect.outputs.run_rollout }}
+    steps:
+      - name: Checkout repo
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      # Compared with what the servers run, not with the last merge: that one's own deployment may have been replaced.
+      - name: Compare with the running build
+        id: detect
+        shell: bash
+        run: |
+          set -euo pipefail
+          # The checkout leaves origin/main at this run's commit, so a newer running build would not count as on main.
+          git fetch --quiet origin '+refs/heads/main:refs/remotes/origin/main'
+          mapfile -t server_paths <<< "${GAMES_SERVER_PATHS%$'\n'}"
+          run_rollout=false
+          reason='No code the game servers run changed.'
+          for host in ${GAMES_PUBLIC_HOSTS}; do
+            running="$(curl -fsS --max-time 10 --retry 3 "https://${host}/api/time" | jq -r '.build.id // "not stated"')" || running='no answer'
+            printf -- '- Running on %s: `%s`\n' "${host}" "${running}" >> "${GITHUB_STEP_SUMMARY}"
+            if ! git merge-base --is-ancestor "${running}" origin/main 2>/dev/null; then
+              run_rollout=true
+              reason="${host} does not state a commit on main."
+            elif [[ "${running}" != "${GAMES_COMMIT}" ]] && git merge-base --is-ancestor "${GAMES_COMMIT}" "${running}"; then
+              run_rollout=false
+              reason="${host} runs a newer commit."
+              break
+            elif ! git diff --quiet "${running}" "${GAMES_COMMIT}" -- "${server_paths[@]}"; then
+              run_rollout=true
+              reason='Code the game servers run changed.'
+            fi
+          done
+          printf 'run_rollout=%s\n' "${run_rollout}" >> "${GITHUB_OUTPUT}"
+          printf '\nUpdate to `%s`: %s. %s\n\n' "${GAMES_COMMIT}" "${run_rollout}" "${reason}" | tee -a "${GITHUB_STEP_SUMMARY}"
+
+  deploy:
+    name: Roll out the games server
+    needs: changes
+    if: ${{ !cancelled() && (!inputs.only_when_server_changed || needs.changes.outputs.run_rollout == 'true') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    environment: production
+    env:
+      GAMES_SSH: root@relic.rallar.intactss.com
+
+    steps:
+      - name: Checkout repo
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Accept only a full commit on main
+        shell: bash
+        env:
+          PRIVATE_KEY: ${{ secrets.HETZNER_GAMES_SSH_PRIVATE_KEY }}
+          KNOWN_HOSTS: ${{ secrets.HETZNER_GAMES_KNOWN_HOSTS }}
+        run: |
+          set -euo pipefail
+          [[ -n "${PRIVATE_KEY}" && -n "${KNOWN_HOSTS}" ]] || {
+            echo '::error::Add the secrets HETZNER_GAMES_SSH_PRIVATE_KEY and HETZNER_GAMES_KNOWN_HOSTS first.' >&2
+            exit 1
+          }
+          [[ "${GAMES_COMMIT}" =~ ^[0-9a-f]{40}$ ]] || {
+            echo '::error::Give the full 40-character commit, not a branch name or a short id.' >&2
+            exit 1
+          }
+          git merge-base --is-ancestor "${GAMES_COMMIT}" origin/main || {
+            echo '::error::This commit is not on main.' >&2
+            exit 1
+          }
+          mkdir "${RUNNER_TEMP}/games-source"
+          git archive "${GAMES_COMMIT}" scripts/hosted-rallar/controller | tar -x -C "${RUNNER_TEMP}/games-source"
+
+      - name: Configure SSH
+        uses: ./.github/actions/hetzner-ssh
+        with:
+          private-key: ${{ secrets.HETZNER_GAMES_SSH_PRIVATE_KEY }}
+          known-hosts: ${{ secrets.HETZNER_GAMES_KNOWN_HOSTS }}
+
+      # A failed rollout can leave the checkout on a commit the servers do not run, so the summary states both.
+      - name: Record what runs now
+        shell: bash
+        run: |
+          set -euo pipefail
+          checkout_commit="$(ssh -i ~/.ssh/hetzner "${GAMES_SSH}" \
+            'git -C "${RALLAR_CHECKOUT_DIR:-/opt/rallar/ar-eye-hunter}" rev-parse HEAD')"
+          {
+            printf '### Games server rollout\n\n'
+            printf -- '- Requested commit: `%s`\n' "${GAMES_COMMIT}"
+            printf -- '- Checked out on the server before this run: `%s`\n' "${checkout_commit}"
+            for host in ${GAMES_PUBLIC_HOSTS}; do
+              running="$(curl -fsS --max-time 10 "https://${host}/api/time" | jq -r '.build.id // "not stated"')" || running='no answer'
+              printf -- '- Running on %s before this run: `%s`\n' "${host}" "${running}"
+            done
+            printf '\nTo go back, run this workflow with the commit from a "Running on" line above, not the checked-out one.\n\n'
+          } | tee -a "${GITHUB_STEP_SUMMARY}"
+
+      - name: Copy controller scripts
+        uses: ./.github/actions/copy-hetzner-controller-scripts
+        with:
+          host: relic.rallar.intactss.com
+          user: root
+          source-directory: ${{ runner.temp }}/games-source/scripts/hosted-rallar/controller
+
+      - name: Write the rollout settings
+        shell: bash
+        run: |
+          set -euo pipefail
+          printf 'RALLAR_CONTROLLER_ROLE=games\nRALLAR_REPO_REF=%s\n' "${GAMES_COMMIT}" > "${RUNNER_TEMP}/rallar-controller-rollout.env"
+
+      - name: Run controlled rollout
+        uses: ./.github/actions/run-hetzner-controller-rollout
+        with:
+          host: relic.rallar.intactss.com
+          user: root
+          settings-file: ${{ runner.temp }}/rallar-controller-rollout.env
+
+      - name: Check the public addresses
+        shell: bash
+        run: |
+          set -euo pipefail
+          ssh -i ~/.ssh/hetzner "${GAMES_SSH}" \
+            'cd "${HOME}/rallar-controller" && RALLAR_CONTROLLER_ROLE=games ./03-smoke-controller.sh'
+
+      - name: Confirm both servers run the commit
+        shell: bash
+        run: |
+          set -euo pipefail
+          confirmed=true
+          for host in ${GAMES_PUBLIC_HOSTS}; do
+            for attempt in 1 2 3 4 5; do
+              running="$(curl -fsS --max-time 10 "https://${host}/api/time" | jq -r '.build.id // "not stated"')" || running='no answer'
+              [[ "${running}" != "${GAMES_COMMIT}" && "${attempt}" -lt 5 ]] || break
+              sleep 3
+            done
+            printf -- '- Running on %s after this run: `%s`\n' "${host}" "${running}" | tee -a "${GITHUB_STEP_SUMMARY}"
+            if [[ "${running}" != "${GAMES_COMMIT}" ]]; then
+              echo "::error::${host} does not run the requested commit; it answers: ${running}." >&2
+              confirmed=false
+            fi
+          done
+          [[ "${confirmed}" == true ]]

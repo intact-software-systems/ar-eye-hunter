@@ -9,6 +9,8 @@ import type { RallarOverlayTopologySnapshot } from '@shared/api/overlay-topology
 import { EMPTY_TOPOLOGY_LAYOUT_DELTA } from '../../../../../shared/api/topology-plan/empty-topology-layout-delta.ts';
 import { createGroupRef, createTopologySnapshot } from '../../rtc-topology-repository-test-fixtures.ts';
 
+import { createDeadLinkFixtureReport } from '../dead-link/dead-link-planning-fixtures.ts';
+
 const NOW_EPOCH_MS = 10_000;
 
 /** A path over the given members, listed from both ends as the planner publishes next hops. */
@@ -44,7 +46,7 @@ function createInput(
         changeGated: true,
         derivation: { method: 'incremental' },
         heldReshapeReasons: [],
-        nowEpochMs: NOW_EPOCH_MS,
+        authority: { deadLinkReports: [], deadLinkEndSessionIds: [], nowEpochMs: NOW_EPOCH_MS },
         ...overrides
     };
 }
@@ -123,6 +125,30 @@ describe('computeRtcTopologyPlanRecord', () => {
         expect(computeRtcTopologyPlanRecord(createInput(stored, planned, { changeGated: false })).causes).toEqual([
             'config'
         ]);
+    });
+
+    it('a report\'s start repairs the layout and is caused by dead-link, also when it changes only links', () => {
+        const stored = createLayout(3, ['a', 'b', 'c']);
+        const planned = createLayout(4, ['a', 'c', 'b']);
+
+        const record = computeRtcTopologyPlanRecord(createInput(stored, planned, {
+            authority: { deadLinkReports: [createDeadLinkFixtureReport('a', 'b')], deadLinkEndSessionIds: [], nowEpochMs: NOW_EPOCH_MS }
+        }));
+
+        expect(record.causes).toEqual(['dead-link']);
+        expect(record.change).toEqual({ kind: 'repair' });
+    });
+
+    it('a report\'s end attaches the player again and is caused by dead-link-end', () => {
+        const stored = createLayout(3, ['a', 'c', 'b']);
+        const planned = createLayout(4, ['a', 'b', 'c']);
+
+        const record = computeRtcTopologyPlanRecord(createInput(stored, planned, {
+            authority: { deadLinkReports: [], deadLinkEndSessionIds: ['b'], nowEpochMs: NOW_EPOCH_MS }
+        }));
+
+        expect(record.causes).toEqual(['dead-link-end']);
+        expect(record.change).toEqual({ kind: 'attach' });
     });
 
     it('a changed degree limit or room name is caused by config', () => {

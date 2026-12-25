@@ -22,7 +22,8 @@
     "applicationPool": {
       "maxConnections": 5,
       "idleTimeoutSeconds": 20,
-      "statementTimeoutMs": 20000
+      "statementTimeoutMs": 20000,
+      "idleInTransactionTimeoutMs": 10000
     },
     "listenerPool": {
       "maxConnections": 1,
@@ -180,6 +181,7 @@
     "heapSampleIntervalMs": 30000,
     "startupSummary": true
   },
+  "replicaLink": {},
   "friends": {
     "maxContacts": 200,
     "maxInvitations": 100,

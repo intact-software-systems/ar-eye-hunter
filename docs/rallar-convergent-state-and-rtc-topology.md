@@ -338,14 +338,24 @@ asked (D290), so it plans from the current durable snapshot, which is at or past
 that revision; a later revision folded into that plan leaves its own queued
 row nothing new to publish. `reshape-due` work, the wake-up of a held reshape,
 carries the `groupRef` and the gate period it was queued under, and plans from
-the current durable snapshot as `group-revision` work does. `rtt-refresh` work
+the current durable snapshot as `group-revision` work does. `dead-link-report`
+work, one row for the start of an accepted dead-link report and one delayed row
+for its end, carries the `groupRef` and plans as `group-revision` work does too.
+A plan whose layout is a tree follows the reports. One whose layout is a mesh follows
+them only when its players could no longer all reach each other, and adds the missing
+links alone; what remains is a stated limit (`docs/rallar-alm-limits.md`). Every two
+players of a star are linked, so no layout can add a way there. The report counts for
+the next tree.
+`rtt-refresh` work
 embeds the snapshot it measured and adopts a dominating current snapshot. A dominated current snapshot never
 replaces the embedded one, and an incomparable tuple fails. Graph planning occurs outside the runtime-state transaction. `readTopologyMutation`, `computeTopologyMutation`,
 `validateTopologyMutation`, and `writeTopologyMutation` implement the current
 commit path. The write transaction CAS-guards the snapshot first, then inserts
 the compact work claim and immutable publication, then writes the reshape gate
 record conditionally on the revision the work read, then inserts the rows the
-commit wakes, a held reshape's `reshape-due` row among them. A conflict persists nothing
+commit wakes, a held reshape's `reshape-due` row among them, and writes the row
+of the layout's planning inputs conditionally on the revision the work read,
+unless that row already says the same. A conflict persists nothing
 and returns to its ResourceInbox/QueueBox attempt boundary. AppInbox owns
 incoming HTTP/WS mutation retries. Downstream `APP_OUTBOX` work such as
 the RTC topology work handler repeats the full read/compute/validate/write sequence on
@@ -622,12 +632,16 @@ out of order. Every Offer, Answer and IceCandidate signal therefore carries a
 required `connectionGeneration`, a non-negative integer that identifies the
 sending peer connection instance; the shared decoder used by the browser and
 the server route refuses a signal without it. Each runtime gives each new peer
-connection instance it opens the generation `max(now, last + 1)` from its epoch
-clock, so a redial outranks the connection it replaced even when the clock
-repeats or steps back, and calls `connect()` once per instance; every signal
-the instance sends, an ICE restart's included, carries its generation.
-Generations from the two sides' clocks are never compared with each other: a
-receiver compares only generations the same remote runtime assigned.
+connection instance it opens a generation one above its last one, so a redial
+outranks the connection it replaced, and calls `connect()` once per instance;
+every signal the instance sends, an ICE restart's included, carries its
+generation. A page that reconnects or reloads keeps its session id and starts a
+new runtime, whose generations must be above the former one's. In a browser a
+runtime therefore starts at the earliest the server's time can be when the page
+connects, not at the device's clock, which can go back between two connects
+([D1298](decisions/alm/d962-onwards.md#d1298)). The two sides' generations are
+never compared with each other: a receiver compares only generations that
+runtimes of the same remote session assigned.
 
 A connection keeps one mark, the highest remote generation whose Offer or
 Answer it has applied, for the lifetime of the instance, and refuses every
@@ -638,7 +652,12 @@ handling: no remote description and no answer. Each refusal is a
 the `appliedRemoteGeneration`. An equal generation is the same remote
 connection renegotiating and is applied as before; a higher one is applied and
 raises the mark, so a remote connection that answered this side's offer
-outranks an older one whose offer arrives later.
+outranks an older one whose offer arrives later. An offer of a higher
+generation is answered on a fresh native connection when the current one has
+taken an earlier description and carries no data channel of this side
+([D1317](decisions/alm/d962-onwards.md#d1317)); the instance and its mark stay.
+When the fresh one cannot answer, the connection reports itself closed with the
+termination issuer `replacement-unanswered`.
 
 The answer rule applies only to an answer to the offer this side has
 outstanding: a stale answer is `answer-ineligible` first, whatever its
@@ -647,9 +666,10 @@ below the mark is refused unapplied and the connection reports itself closed
 with the termination issuer `superseded-answer`, so the connection service
 removes the peer as it does a natively closed one. Only a new instance
 recovers: the remote runtime that answered is older than one this instance
-applied, which happens when that runtime's clock stepped back or a second
-runtime shares its session id, so every later signal it sends would stay below
-the mark this instance keeps for its lifetime, and a rollback would only
+applied, which happens when a second runtime shares its session id, or in the
+cases D1298 states: server clocks that differ or go back, and a page that
+changed version between two connects. Every later signal it sends would stay
+below the mark this instance keeps for its lifetime, and a rollback would only
 re-offer into the same refusal. A new instance starts without a mark and
 accepts that runtime's generation. The rule is the same for an established
 connection and one still establishing; waiting for the establishment timeout
@@ -662,7 +682,7 @@ cooldown, so the replacements are bounded.
 An offer below the mark stays refused rather than replacing the instance:
 replacing would tear down the instance negotiating with the newest remote
 connection and bring back the reordering defect the offer generation exists to
-prevent. After a remote restart with a stepped-back clock the local native
+prevent. After a remote restart with a lower generation the local native
 connection dies with the old association, and the next inbound signal reaches
 a replacement instance, at worst after one establishment timeout. The refusal
 persists only while two live runtimes share one session id.

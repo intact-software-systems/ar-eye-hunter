@@ -75,7 +75,6 @@ export interface BrowserRuntimeFoundation {
 export interface BrowserStateComposition {
     readonly stateStore: RallarStatePort;
     readonly roomStateStore: RallarRoomStateStorePort;
-    readonly selectedForRecovery: () => GroupRef | undefined;
     readonly roomLayoutSlots: RallarRoomLayoutSlotsPort;
     readonly readDefaults: () => RallarDefaults | undefined;
     readonly resolveDefaultRoomRef: () => GroupRef | undefined;
@@ -168,7 +167,7 @@ export function createBrowserStateComposition(
 ): BrowserStateComposition {
     const stateCache = createRallarStateCacheReadPort();
     const roomLayoutSlots = createRoomLayoutSlots();
-    const readSession = (): AuthSession | undefined => input.tabSession.read();
+    const readSession = (): AuthSession | undefined => input.tabSession.readUnlessBlocked();
     const roomStateStore = new RoomStateStore({
         runtime: input.stateRuntime,
         readSession,
@@ -197,7 +196,6 @@ export function createBrowserStateComposition(
     return {
         stateStore,
         roomStateStore,
-        selectedForRecovery: () => roomStateStore.selectedForRecovery(),
         roomLayoutSlots,
         readDefaults,
         resolveDefaultRoomRef,

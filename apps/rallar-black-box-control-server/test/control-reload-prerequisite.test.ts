@@ -407,7 +407,12 @@ for (const restrictedBy of ['allowlist', 'rate'] as const) {
             ).toEqual(true);
             expect(takeAgentDispatchableCommands(service, 'run-1', 'sender')).toEqual([]);
             const root = service.snapshotRun('run-1')?.results.find((result) => result.commandId === 'sender-root');
-            expect(root?.result?.error?.details).toEqual({
+            expect(root?.error?.details).toMatchObject({
+                code: 'RALLAR_BLACK_BOX_RECIPE_FAILED',
+                details: {
+                    code: 'RALLAR_BLACK_BOX_RECIPE_FAILED',
+                    message: 'Recipe failed at command receiver-ready.'
+                },
                 cleanupFailure: restrictedBy === 'allowlist'
                     ? { code: 'command-kind-not-allowed', message: 'Command kind is not allowed: recipe.cancel.' }
                     : { code: 'command-rate-limited', message: 'Command rate limit exceeded.' }
@@ -448,6 +453,12 @@ test('failed actual receiver absence closes the successful sender prefix instead
             result: failure
         }).accepted
     ).toEqual(true);
+    const roots = service.snapshotRun('run-1')?.results.filter(({ commandId }) => commandId.endsWith('-root')) ?? [];
+    expect(roots.map(({ commandId }) => commandId).sort()).toEqual(['receiver-root', 'sender-root']);
+    for (const root of roots) {
+        expect(JSON.stringify(root.error)).toContain('Recipe failed at command receiver-absence.');
+        expect(JSON.stringify(root.error)).toContain('RALLAR_BLACK_BOX_WAIT_ABSENCE_VIOLATED');
+    }
     const [cleanup] = takeAgentDispatchableCommands(service, 'run-1', 'sender');
     assert(cleanup.command.kind === 'close');
     expect(cleanup.command.targetCommandId).toEqual(prefix.commandId);

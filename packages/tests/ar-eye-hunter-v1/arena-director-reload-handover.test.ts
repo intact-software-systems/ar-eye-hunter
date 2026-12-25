@@ -19,7 +19,7 @@ import {
     type RoomDirectorSuccession
 } from '@shared/api/room-directors/room-director-succession-record.ts';
 import { readRallarGameParticipants } from '@shared/rallar-game/read-rallar-game-participants.ts';
-import { createDefaultTimers } from '@shared/resilience/timers.ts';
+import { createDefaultElapsedTimers } from '@shared/resilience/timers.ts';
 
 import { GAME_PROTOCOL, type ArenaSnapshot } from '@ar-eye-hunter/arena-contracts.ts';
 import { finishArenaMatchIfDue, startArenaMatch } from '@ar-eye-hunter/arena-match.ts';
@@ -29,6 +29,7 @@ import { createInitialLoadoutState } from '@ar-eye-hunter/arena-weapons.ts';
 import { createInitialArenaState, hydrateArenaSnapshot, toArenaSnapshot, upsertPlayerPose } from '@ar-eye-hunter/simulation.ts';
 import type { RallarDirectorStatus } from '@shared-web/browser/rallar.ts';
 import type { ArenaDirectorRelease } from '../../../apps/ar-eye-hunter-v1/src/game/arena-runtime/match/hand-over-arena-director.ts';
+import type { ArenaMatchStartRefusal } from '../../../apps/ar-eye-hunter-v1/src/game/arena-runtime/state/use-arena-match-start-state.ts';
 import type { ArenaRallarGameMatchHandle } from '../../../apps/ar-eye-hunter-v1/src/game/rallar-game-match-adapter.ts';
 
 import { createDefaultTestSession } from '../shared-web/api-middleware-test-double.ts';
@@ -60,6 +61,8 @@ const RECONNECT_WINDOW_MS = 5_000;
 const COMPLETED_MATCH_ID = 'completed-match';
 
 interface ArenaRoom {
+    /** The latest server time every page can prove; undefined while the pages hold none. */
+    readLatestServerEpochMs: () => number | undefined;
     /** The room as every page's room cache holds it; the test replaces it when the server's presence changes. */
     roomState: RallarRoomState;
     /** The room snapshots every page's director status reads; the test replaces an entry to change the appointment. */
@@ -78,6 +81,8 @@ interface ArenaPage extends LiveArenaSnapshotFixture {
     readonly network: AbortController;
     /** Every director status the page's appointment set. */
     readonly directorStatuses: RallarDirectorStatus[];
+    /** Why the page refused its host's match starts. */
+    readonly startRefusals: ArenaMatchStartRefusal[];
     /** Whether the page holds its arena back while it asks its players for theirs (`ArenaDirectorStateRecovery`). */
     holdsArena(): boolean;
     /** The page's director hand-over before its reload, as its "Play again" runs it (`ArenaDirectorAppointment`). */
@@ -339,6 +344,27 @@ describe('an AR Eye director that reloads at Play again', () => {
         expect(room.commands).toEqual([]);
     });
 
+    it('keeps the room while its page holds no server time to tell whether another player is in it', async () => {
+        const room = createArenaRoom({ role: 'owner', sessionIds: [DIRECTOR_SESSION_ID, PEER_SESSION_ID] });
+        const director = await startArenaPage(DIRECTOR_SESSION_ID, room);
+        await startArenaPage(PEER_SESSION_ID, room);
+        room.readLatestServerEpochMs = () => undefined;
+
+        expect(await director.handOver()).toBe('kept');
+        expect(room.commands).toEqual([]);
+    });
+
+    it('keeps the room when its peer is present by server time, though the device clock passed the peer\'s lease', async () => {
+        const room = createArenaRoom({ role: 'member', sessionIds: [DIRECTOR_SESSION_ID, PEER_SESSION_ID] });
+        const director = await startArenaPage(DIRECTOR_SESSION_ID, room);
+        const serverEpochMs = Date.now();
+        room.readLatestServerEpochMs = () => serverEpochMs;
+        // The room's leases last 60 s.
+        vi.setSystemTime(serverEpochMs + 60_001);
+
+        expect(await director.handOver()).toBe('kept');
+    });
+
     // A series occurrence refuses succession (`computeGroupDirectorAppointment`), so its director cannot hand over.
     it('keeps the room and its build in a series occurrence while its peer is in the room', async () => {
         const room = createArenaRoom({
@@ -528,6 +554,27 @@ describe('an AR Eye page that becomes its room\'s director', () => {
         expect(late.holdsArena()).toBe(false);
     });
 
+    it('does not take itself to be alone while its page holds no server time, and asks its players once it does', async () => {
+        const room = createArenaRoom({ role: 'owner', sessionIds: [DIRECTOR_SESSION_ID, PEER_SESSION_ID, LATE_SESSION_ID] });
+        const director = await startArenaPage(DIRECTOR_SESSION_ID, room);
+        const peer = await startArenaPage(PEER_SESSION_ID, room);
+        const late = await startArenaPage(LATE_SESSION_ID, room);
+        await settleDirectorRecovery(director, [peer, late]);
+        const newest = await playReadyVoteOnlyPeerHolds(room, director, peer, late);
+        await director.stop();
+        room.readLatestServerEpochMs = () => undefined;
+        appointSession(room, LATE_SESSION_ID);
+        const routes: ArenaRoutes = [[late, peer], [peer, late]];
+        await deliverUntil(() => late.holdsArena(), routes);
+        await deliverFor(1_000, routes);
+        expect(late.holdsArena()).toBe(true);
+
+        room.readLatestServerEpochMs = () => Date.now();
+        await deliverUntil(() => late.arenaSnapshotRef.current?.revision === newest.revision, routes);
+
+        expect(readReadySessionIds(late)).toEqual([PEER_SESSION_ID]);
+    });
+
     it('publishes the arena it holds once one reconnect window passes without a player\'s answer', async () => {
         const room = createArenaRoom({ role: 'owner', sessionIds: [DIRECTOR_SESSION_ID, LATE_SESSION_ID] });
         const director = await startArenaPage(DIRECTOR_SESSION_ID, room);
@@ -541,6 +588,31 @@ describe('an AR Eye page that becomes its room\'s director', () => {
         await deliverFor(2_000, [[director, late]]);
 
         expect(late.arenaSnapshotRef.current?.revision).toBe(own.revision);
+    });
+
+    // The start waits for the director's reconnect window, which a player that stays silent holds open to its end. The
+    // age is what the page's clock shows then: its timers ran 100 ms late, or its machine slept 2 s into the window.
+    it.each([
+        { waitedMs: 0, lateMs: 100, started: true, refusals: [] },
+        { waitedMs: 2_000, lateMs: 180_000, started: false, refusals: [{ reason: 'not-in-time' }] }
+    ])('judges its host\'s start after the window when its clock is $lateMs ms late', async ({ waitedMs, lateMs, started, refusals }) => {
+        const room = createArenaRoom({ role: 'owner', sessionIds: [DIRECTOR_SESSION_ID, LATE_SESSION_ID] });
+        const director = await startArenaPage(DIRECTOR_SESSION_ID, room);
+        const silent = await startArenaPage(LATE_SESSION_ID, room);
+        director.setArenaSnapshot(toArenaSnapshot(createInitialArenaState(undefined, Date.now()), ROOM_REF.groupId, Date.now()));
+        // These pages have no motion lane, so the send of a started match fails at the snapshot that follows the start.
+        void director.match.sendIntent({
+            protocol: GAME_PROTOCOL,
+            kind: 'match-start-intent',
+            intent: { matchId: 'waited-start', directorSessionId: DIRECTOR_SESSION_ID, durationMs: 60_000, sentAtEpochMs: Date.now() }
+        }).catch(() => {});
+        await deliverFor(waitedMs, [[director, silent]]);
+        vi.setSystemTime(Date.now() + lateMs);
+        expect(director.holdsArena()).toBe(true);
+        await deliverUntil(() => !director.holdsArena(), [[director, silent]]);
+
+        expect(director.arenaSnapshotRef.current?.match !== undefined).toBe(started);
+        expect(director.startRefusals).toEqual(refusals);
     });
 });
 
@@ -577,7 +649,12 @@ function createArenaRoom(input: ArenaRoomInput): ArenaRoom {
         ...current,
         group: { ...current.group, metadata: { ...input.metadata, rallarDirector: appointment } }
     };
-    return { roomState: { ...roomState, currentRoom: snapshot }, snapshots: [snapshot], commands: [] };
+    return {
+        readLatestServerEpochMs: () => Date.now(),
+        roomState: { ...roomState, currentRoom: snapshot },
+        snapshots: [snapshot],
+        commands: []
+    };
 }
 
 /** The room every page holds after a change the server made. */
@@ -882,13 +959,16 @@ async function startArenaPage(sessionId: string, room: ArenaRoom): Promise<Arena
     const roomIdRef = { current: ROOM_REF.groupId as string | undefined };
     const network = new AbortController();
     const directorStatuses: RallarDirectorStatus[] = [];
-    const timers = createDefaultTimers();
+    const timers = createDefaultElapsedTimers();
     const offerAnswers = new ArenaDirectorOfferAnswers();
     const stateRecovery = new ArenaDirectorStateRecovery({ timers, answers: offerAnswers });
+    const startRefusals: ArenaMatchStartRefusal[] = [];
     const ignore = () => {};
     const stateInput = {
-        setError: ignore,
+        completeMatchStart: ignore,
+        refuseMatchStart: (_matchId: string, refusal: ArenaMatchStartRefusal) => void startRefusals.push(refusal),
         nowMs: () => Date.now(),
+        nowDeviceEpochMs: () => Date.now(),
         arenaMatchRef,
         ...live,
         roomIdRef,
@@ -906,6 +986,7 @@ async function startArenaPage(sessionId: string, room: ArenaRoom): Promise<Arena
         isCurrentNetworkGeneration: () => !network.signal.aborted,
         currentNetworkSignal: () => network.signal,
         timers,
+        nowDeviceEpochMs: () => Date.now(),
         networkGenerationRef: { current: 1 },
         roomIdRef,
         setDirectorAttempt: ignore,
@@ -920,13 +1001,14 @@ async function startArenaPage(sessionId: string, room: ArenaRoom): Promise<Arena
         acceptance: useArenaStateAcceptance(stateInput),
         appointment: useArenaDirectorAppointment(appointmentInput)
     }));
-    const match = createArenaMatchRuntime(
+    const { match } = createArenaMatchRuntime(
         {
             ...rendered.value.acceptance,
             acceptMotionMessage: ignore,
             acceptPeerShot: ignore,
             acceptDirectorOutput: ignore,
             nowMs: () => Date.now(),
+            nowMonotonicMs: () => performance.now(),
             arenaMatchRef,
             ...live,
             offerAnswers,
@@ -934,6 +1016,8 @@ async function startArenaPage(sessionId: string, room: ArenaRoom): Promise<Arena
             isCurrentNetworkGeneration: () => true,
             roomIdRef,
             setActiveEvent: ignore,
+            runBestEffortNetworkTask: (task) => void task(),
+            countPlayerHitRefusal: ignore,
             setRemoteEvents: ignore
         },
         1,
@@ -949,6 +1033,7 @@ async function startArenaPage(sessionId: string, room: ArenaRoom): Promise<Arena
         roomIdRef,
         network,
         directorStatuses,
+        startRefusals,
         holdsArena: () => stateRecovery.holds(),
         delivered: { ws: relay.page.sent.ws.length, rtc: relay.page.sent.rtc.length },
         handOver: (signal = new AbortController().signal) => rendered.value.appointment.handOverDirector(signal),
@@ -996,6 +1081,10 @@ function createArenaPageFacade(
     const actor = { principalId: page.session.clientId, sessionId: page.session.sessionId };
     return {
         session: () => page.session,
+        deadlineAfter: (durationMs: number) => {
+            const latestEpochMs = room.readLatestServerEpochMs();
+            return latestEpochMs === undefined ? undefined : latestEpochMs + durationMs;
+        },
         compareDeadline: (deadlineEpochMs: number) => Date.now() >= deadlineEpochMs ? 'at-or-after' : 'before',
         subscriptions: base.subscriptions,
         rooms: {

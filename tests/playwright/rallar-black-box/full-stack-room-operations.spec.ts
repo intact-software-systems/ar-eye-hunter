@@ -9,6 +9,7 @@ import {
 } from './full-stack-helpers.ts';
 
 const config = readFullStackConfig();
+const SESSION_ENDED_FAILURE = 'Room operation or inspection failed: Your session has ended. Sign in to continue.';
 
 test.describe('operator room inspection through visible controls', () => {
     test.skip(!config.enabled, config.skipReason);
@@ -62,7 +63,7 @@ test.describe('operator room inspection through visible controls', () => {
             });
             expect(revoked.status()).toBe(200);
             await page.getByRole('button', { name: 'Refresh room evidence', exact: true }).click();
-            await expect(page.getByRole('alert')).toContainText('401');
+            await expect(page.getByRole('alert')).toHaveText(SESSION_ENDED_FAILURE);
             await expect(page.getByText('No rooms on this page.', { exact: true })).toHaveCount(0);
             await expect(page.getByRole('button', { name: /^Inspect / })).toHaveCount(0);
         }
@@ -84,11 +85,12 @@ test.describe('operator room inspection through visible controls', () => {
                 const groupPath = `/api/state/apps/${applicationId}/workspaces/${workspaceId}/groups/private-room`;
                 await connectParticipant({ request, session, groupPath });
                 const headers = { authorization: `Bearer ${session.accessToken}`, 'x-client-id': session.clientId };
-                await expect.poll(async () => {
-                    const response = await request.get(`${config.apiBaseUrl}${groupPath}/topology`, { headers });
-                    expect(response.status()).toBe(200);
-                    return (await response.json()).snapshot?.activeSessionIds;
-                }).toEqual([session.sessionId]);
+                // The room may have been laid out while still empty, which holds its first session too (D1100).
+                await expectActiveSessions({ request, session, groupPath }, [session.sessionId]);
+                await recomputeTopology({ request, session, applicationId, workspaceId });
+                const topology = await request.get(`${config.apiBaseUrl}${groupPath}/topology`, { headers });
+                expect(topology.status()).toBe(200);
+                expect((await topology.json()).snapshot?.activeSessionIds).toEqual([session.sessionId]);
                 const invitation = await request.post(
                     `${config.apiBaseUrl}${groupPath}/invites/${participant.clientId}/requests/${crypto.randomUUID()}`,
                     { headers, data: {} }
@@ -106,6 +108,7 @@ test.describe('operator room inspection through visible controls', () => {
                 );
                 expect(membership.status(), await membership.text()).toBe(200);
                 await connectParticipant({ request, session: participant, groupPath });
+                await expectActiveSessions({ request, session, groupPath }, [session.sessionId, participant.sessionId]);
                 await page.getByLabel('Room application').fill(applicationId);
                 await page.getByLabel('Room workspace').fill(workspaceId);
                 const findStarted = performance.now();
@@ -197,7 +200,7 @@ test.describe('operator room inspection through visible controls', () => {
         });
         expect(revoked.status()).toBe(200);
         await page.getByRole('button', { name: 'Recompute room topology', exact: true }).click();
-        await expect(page.getByRole('alert')).toContainText('401');
+        await expect(page.getByRole('alert')).toHaveText(SESSION_ENDED_FAILURE);
         await expect(page.getByRole('region', { name: 'Room explanation', exact: true })).toHaveCount(0);
         await expect(page.getByRole('button', { name: /^Inspect / })).toHaveCount(0);
         await expect(page.getByRole('button', { name: 'Retry same request', exact: true })).toHaveCount(0);
@@ -284,4 +287,41 @@ async function connectParticipant({ request, session, groupPath }: ConnectPartic
         }
     );
     expect(response.status(), await response.text()).toBe(200);
+}
+
+/** A session's presence answer commits before the room lists it, and a layout covers the listed sessions only. */
+async function expectActiveSessions(
+    { request, session, groupPath }: ConnectParticipantInput,
+    sessionIds: readonly string[]
+): Promise<void> {
+    await expect.poll(async () => {
+        const response = await request.get(`${config.apiBaseUrl}${groupPath}`, {
+            headers: { authorization: `Bearer ${session.accessToken}`, 'x-client-id': session.clientId }
+        });
+        expect(response.status()).toBe(200);
+        const { activeSessions } = await response.json();
+        return activeSessions.map((active: { readonly sessionId: string; }) => active.sessionId).toSorted();
+    }).toEqual(sessionIds.toSorted());
+}
+
+/** Commands a new layout of the room and waits until that work has landed. */
+async function recomputeTopology(
+    { request, session, applicationId, workspaceId }: CreatePrivateRoomInput
+): Promise<void> {
+    const headers = { authorization: `Bearer ${session.accessToken}`, 'x-client-id': session.clientId };
+    const operationsUrl = `${config.apiBaseUrl}/api/admin/operations`;
+    const response = await request.post(`${operationsUrl}/topology/recompute/requests/${crypto.randomUUID()}`, {
+        headers,
+        data: { groupRef: { applicationId, workspaceId, groupId: 'private-room' }, publish: true }
+    });
+    expect(response.status(), await response.text()).toBe(200);
+    const { outboxId } = await response.json();
+    const workUrl =
+        `${operationsUrl}/rooms/apps/${applicationId}/workspaces/${workspaceId}/groups/private-room/topology-work/` +
+        encodeURIComponent(outboxId);
+    await expect.poll(async () => {
+        const work = await request.get(workUrl, { headers });
+        expect(work.status()).toBe(200);
+        return (await work.json()).status;
+    }, { timeout: 30_000 }).toBe('completed');
 }

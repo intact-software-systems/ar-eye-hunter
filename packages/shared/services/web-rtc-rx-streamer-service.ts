@@ -30,9 +30,11 @@ import type { ALOutboundCancelOutcome, ALOutboundEnqueueResult } from '../alm/ou
 import type { ALDurableWorkOwnership } from '../alm/work/al-durable-work-ownership.ts';
 import {
     EnqueuedType,
+    type OverlayInfo,
     type PeerId,
     type RttMeasurementInfo
 } from '../api/api-config.ts';
+import type { GroupSnapshot } from '../api/group-types.ts';
 import type { RtcCarrierGapAdmission } from '../multicast/compute-rtc-outbound-carrier-availability.ts';
 import { RtcReceiptProofSigner } from '../multicast/receipt-proof/rtc-receipt-proof-signer.ts';
 import type { WebRtcOverlayMulticastManager } from '../multicast/web-rtc-overlay-multicast-manager.ts';
@@ -67,12 +69,30 @@ export namespace WebRtcRxStreamerService {
         mediaPolicy: QRtcMediaPolicy | undefined;
     }
 
+    /** What the page holds of a room, each as the very object its cache keeps. */
+    export interface RoomAuthority {
+        readonly snapshot: GroupSnapshot | undefined;
+        readonly acceptedLayout: OverlayInfo | undefined;
+    }
+
+    /** A copy, what one admission answered, and its room's authority read before that admission began. */
+    export interface JudgedRoomCopy {
+        readonly message: ALMessage;
+        /** `undefined`: the admission rejected the copy, as it also does when the room changed while it ran. */
+        readonly acceptance: ALInboundMessageRuntime.Acceptance | undefined;
+        readonly fromPeerId: PeerId;
+        readonly authorityBefore: RoomAuthority;
+    }
+
     export interface RoomAuthorityRefresh {
-        /** True permits one admission re-entry after authority refresh, subject to normal admission checks. */
-        afterInboundAdmission(
-            message: ALMessage,
-            acceptance: ALInboundMessageRuntime.Acceptance
-        ): Promise<boolean>;
+        readRoomAuthority(message: ALMessage): RoomAuthority;
+        /**
+         * Resolves true once the copy's room has changed since `authorityBefore` or was read for it, which admits the
+         * copy again through the full check; false when the answer is final or the copy is given up.
+         */
+        afterInboundAdmission(copy: JudgedRoomCopy): Promise<boolean>;
+        /** Gives up every copy of the peer that still waits. */
+        removePeer(peerId: PeerId): void;
         dispose(): void;
     }
 
@@ -234,7 +254,7 @@ export class WebRtcRxStreamerService {
     }
 
     private async admitPeerMessage(peer: WebRtcConnectionService.Peer, value: unknown): Promise<void> {
-        if (this.disposed || this.peersByPeerId.get(peer.peerId) !== peer || isHeartbeatMessage(value)) {
+        if (!this.isCurrentPeer(peer) || isHeartbeatMessage(value)) {
             return;
         }
         const decoded = decodeALMessageValue(value);
@@ -246,18 +266,28 @@ export class WebRtcRxStreamerService {
         const source = toALRtcPeerSource(peer.peerId, message);
         const observation = ALInboundRtcAckObservation.tryCreate(this.dependencies, message, peer.peerId);
         observation?.callbackEntered();
-        const acceptance = await this.admitObservedRtcMessage({ message, source, observation, pass: 'initial' });
-        if (!acceptance.right) {
-            return;
+        const refresh = this.dependencies.roomAuthorityRefresh;
+        let pass: ObservedRtcAdmission['pass'] = 'initial';
+        while (this.isCurrentPeer(peer)) {
+            const authorityBefore = refresh?.readRoomAuthority(message);
+            const { right: acceptance } = await this.admitObservedRtcMessage({ message, source, observation, pass });
+            if (
+                !refresh || !authorityBefore || !this.isCurrentPeer(peer) ||
+                !await refresh.afterInboundAdmission({
+                    message,
+                    acceptance,
+                    fromPeerId: peer.peerId,
+                    authorityBefore
+                })
+            ) {
+                return;
+            }
+            pass = 'after-authority-refresh';
         }
-        const refreshed = await this.dependencies.roomAuthorityRefresh?.afterInboundAdmission(
-            message,
-            acceptance.right
-        );
-        if (!refreshed || this.disposed || this.peersByPeerId.get(peer.peerId) !== peer) {
-            return;
-        }
-        await this.admitObservedRtcMessage({ message, source, observation, pass: 'after-authority-refresh' });
+    }
+
+    private isCurrentPeer(peer: WebRtcConnectionService.Peer): boolean {
+        return !this.disposed && this.peersByPeerId.get(peer.peerId) === peer;
     }
 
     private async admitObservedRtcMessage(
@@ -321,6 +351,7 @@ export class WebRtcRxStreamerService {
 
     removePeer(peer: WebRtcConnectionService.Peer): void {
         this.peersByPeerId.delete(peer.peerId);
+        this.dependencies.roomAuthorityRefresh?.removePeer(peer.peerId);
 
         peer.media.removeOnRemoteStreamCallbackById(this.toRtcMediaSubscriptionId(peer.peerId));
         peer.channel.removeOnRtcMessageCallbackById(this.toRtcChannelSubscriptionId(peer.peerId));
@@ -386,7 +417,8 @@ export class WebRtcRxStreamerService {
 
         for (const peerId of peerIds) {
             const peer = this.peersByPeerId.get(peerId);
-            if (peer?.channel.isOpen()) {
+            // A lane still connecting may have opened before and tell nobody when it is open again (D1304).
+            if (peer && !peer.channel.isReadyToConnect()) {
                 this.startRtcHeartbeats(peerId).catch((error) =>
                     console.error(`Failed to start RTT heartbeat for ${peerId}`, toError(error))
                 );

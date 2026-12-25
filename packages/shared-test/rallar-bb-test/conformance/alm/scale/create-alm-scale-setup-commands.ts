@@ -52,6 +52,8 @@ function toAlmScaleCohort(input: AlmScaleRecipeInput): AlmCohortSetupInput {
         group: input.group,
         participantCount: input.participantCount,
         readyTimeoutMs: input.readyTimeoutMs,
+        // The director's appointment stands before the group-created barrier and is not covered by its wait.
+        groupCreatedExtraWaitMs: 0,
         almDiagnostics: input.almDiagnostics,
         scope: SCOPE,
         roleNames: { owner: 'director', member: 'player' },

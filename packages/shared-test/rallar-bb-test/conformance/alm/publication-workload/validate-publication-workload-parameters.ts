@@ -9,11 +9,19 @@ import {
     type RallarValidationIssue
 } from '@shared/api/rallar-validation.ts';
 
+import {
+    RALLAR_BLACK_BOX_ALM_DIAGNOSTICS,
+    type RallarBlackBoxAlmDiagnostics
+} from '../../../browser/diagnostic-recording/rallar-black-box-alm-diagnostics.ts';
 import type { RallarBlackBoxDistributedGroupRef } from '../../../distributed-run.ts';
 import { RALLAR_BLACK_BOX_TEST_COMPOSITE_LIMITS } from '../../../rallar-black-box-test-contracts.ts';
 import { decodePositiveInteger } from '../../../runtime/decode-runtime-result-values.ts';
 
 import { ALM_CONFORMANCE_CARRIERS, type AlmConformanceCarrier } from '../alm-conformance-carriers.ts';
+import {
+    validatePublicationWorkloadClock,
+    type PublicationWorkloadClock
+} from './clock/validate-publication-workload-clock.ts';
 import {
     computePublicationWorkloadFrameCount,
     computePublicationWorkloadMinimumCount
@@ -26,6 +34,10 @@ import {
 } from './lateness/validate-publication-workload-lateness.ts';
 import { toPublicationWorkloadIssue } from './to-publication-workload-issue.ts';
 import { computePublicationWorkloadMinimumPayloadBytes } from './to-publication-workload-payload.ts';
+import {
+    validatePublicationWorkloadTopology,
+    type PublicationWorkloadTopology
+} from './topology/validate-publication-workload-topology.ts';
 import {
     validatePublicationWorkloadChurn,
     type PublicationWorkloadChurn
@@ -68,7 +80,14 @@ export interface PublicationWorkloadParameters {
     readonly loss: PublicationWorkloadLoss;
     readonly churn: PublicationWorkloadChurn;
     readonly topic: PublicationWorkloadTopic;
+    /**
+     * What each subscriber's page records of ALM. A missing frame is proven overtaken from the pages' admissions, so with
+     * `false` every overtaken frame fails the run.
+     */
+    readonly subscriberAlmDiagnostics: RallarBlackBoxAlmDiagnostics;
     readonly lateness: PublicationWorkloadLateness;
+    readonly topology: PublicationWorkloadTopology;
+    readonly clock: PublicationWorkloadClock;
 }
 
 const PUBLICATION_WORKLOAD_LIMITS = {
@@ -88,8 +107,9 @@ const PUBLICATION_WORKLOAD_LIMITS = {
 const SMALLEST_FRAME_COUNT = 1;
 
 /**
- * A field contributes the first bound it breaks; each group, `publication`, `loss`, `churn`, `topic` and `lateness`
- * contribute every issue of their own validators. A bound stated against another field is checked only when that other field holds its own bound.
+ * A field contributes the first bound it breaks; each group, `publication`, `loss`, `churn`, `topic`, `lateness`,
+ * `topology` and `clock` contribute every issue of their own validators. A bound stated against another field is checked
+ * only when that other field holds its own bound.
  */
 export function validatePublicationWorkloadParameters(
     parameters: PublicationWorkloadParameters
@@ -132,12 +152,15 @@ export function validatePublicationWorkloadParameters(
             nonPublisherCount,
             churnOf: parameters.churn.kind === 'cycles' ? parameters.churn.of : undefined
         }),
+        validateSubscriberAlmDiagnostics(parameters),
         ...validatePublicationWorkloadLateness(parameters, {
             offer: resolveOffer(parameters, publicationIssues),
             retainNewest: hasNoIssueAt(publicationIssues, '$.publication.retainNewest')
                 ? parameters.publication.retainNewest
                 : undefined
-        })
+        }),
+        ...validatePublicationWorkloadTopology(parameters.topology, { churns: parameters.churn.kind === 'cycles' }),
+        ...validatePublicationWorkloadClock(parameters.clock, { churns: parameters.churn.kind === 'cycles' })
     ].filter((issue) => issue !== undefined);
 }
 
@@ -255,6 +278,18 @@ function validateCarrier(carrier: AlmConformanceCarrier): RallarValidationIssue 
             '$.carrier',
             'invalid-carrier',
             `Expected one of ${ALM_CONFORMANCE_CARRIERS.join(', ')}.`
+        );
+}
+
+function validateSubscriberAlmDiagnostics(
+    { subscriberAlmDiagnostics }: PublicationWorkloadParameters
+): RallarValidationIssue | undefined {
+    return RALLAR_BLACK_BOX_ALM_DIAGNOSTICS.includes(subscriberAlmDiagnostics)
+        ? undefined
+        : toPublicationWorkloadIssue(
+            '$.subscriberAlmDiagnostics',
+            'invalid-subscriber-alm-diagnostics',
+            'Expected true, false or admissions.'
         );
 }
 

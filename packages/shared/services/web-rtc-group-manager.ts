@@ -108,7 +108,7 @@ export class WebRtcGroupManager {
             }
         }
         // A wake already on the microtask queue observes the inactive latch and stands down.
-        this.ledger.setWaitingDialCount(0);
+        this.ledger.setWaitingDialPeerIds(new Set());
     }
 
     private observePeerLanes(peer: WebRtcConnectionService.Peer): void {
@@ -145,6 +145,11 @@ export class WebRtcGroupManager {
 
     has(group: GroupRef): boolean {
         return this.ledger.has(group);
+    }
+
+    /** Whether this room removed or banned the member behind the peer, whose connection another room can keep. */
+    isRevokedPeer(group: GroupRef, peerId: PeerId): boolean {
+        return this.ledger.isRevokedPeer(group, peerId);
     }
 
     async delete(
@@ -253,7 +258,7 @@ export class WebRtcGroupManager {
             this.ledger.isPeerDialAllowedByAnyGroup(changedPeerId);
         if (
             !this.reconcileWakesActive ||
-            (this.ledger.getWaitingDialCount() === 0 && !changedDesiredPeer) ||
+            (this.ledger.getWaitingDialPeerIds().size === 0 && !changedDesiredPeer) ||
             this.reconcilePassRunning ||
             this.scheduledWake
         ) {
@@ -334,6 +339,9 @@ export class WebRtcGroupManager {
         const reconciledKnownPeerIds = new Set(this.rtcQBox.knownPeerIds());
         this.ledger.retainedPeers.removeUnknownRetainedPeers(reconciledKnownPeerIds);
         this.ledger.retainedPeers.retainUndesiredKnownPeers(desiredPeerIds, reconciledKnownPeerIds);
+        this.ledger.retainedPeers.expireRevokedPeers(
+            this.ledger.takeNewlyRevokedPeerIds(reconciledKnownPeerIds)
+        );
         this.ledger.retainedPeers.disconnectExpiredRetainedPeers(reconciledKnownPeerIds, this.rtcQBox);
         this.ledger.evictPeersOverCap(new Set(this.rtcQBox.knownPeerIds()), this.rtcQBox);
         this.startDeadlineWake();
@@ -344,7 +352,7 @@ export class WebRtcGroupManager {
         this.diagnostics.connectFailureCount += started.failureCount;
         this.diagnostics.connectDeferredBudgetCount += started.deferredCount;
         this.diagnostics.connectDeferredPacingCount += started.pacedCount;
-        this.ledger.setWaitingDialCount(started.deferredCount + started.pacedCount);
+        this.ledger.setWaitingDialPeerIds(started.waitingPeerIds);
     }
 
     /**

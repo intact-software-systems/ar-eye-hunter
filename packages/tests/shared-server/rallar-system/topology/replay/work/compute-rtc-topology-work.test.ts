@@ -939,7 +939,8 @@ describe('RTC topology RTT-refresh work', () => {
             formationAutomationEnabled: workInput.formationAutomationEnabled,
             serviceId: workInput.serviceId,
             publisherStreamId: workInput.publisherStreamId,
-            storedReshapeGateRevision: null
+            storedReshapeGateRevision: null,
+            storedInputFingerprint: null
         }));
     });
 
@@ -1166,7 +1167,7 @@ function toWorkInput(input: ToWorkInput): ComputeRtcTopologyWorkInput {
             },
             authority,
             promotion: { group: authority.group.group, policy: { status: 'absent' } },
-            storedInputFingerprint: stored?.inputFingerprint ?? null,
+            storedInputFingerprint: stored === null ? null : { fingerprint: stored.inputFingerprint, revision: 0 },
             reshapeGate: null
         },
         publicationExpireAtTimestamp: null,
@@ -1259,6 +1260,8 @@ function createPlanningAuthority(group: GroupSnapshot, nowEpochMs: number): Grou
         kindHysteresisWidths: { meshExitWidth: 4, treeExitWidth: 0 },
         rttReportingDegreeLimit: 5,
         rttMeasurements: [],
+        deadLinkReports: [],
+        deadLinkEndSessionIds: [],
         rttReplanMinimumLayoutAgeMs: MINIMUM_LAYOUT_AGE_MS,
         replanning: 'auto',
         reshapeBounds: toTopologyReshapeBounds({ status: 'absent' }),

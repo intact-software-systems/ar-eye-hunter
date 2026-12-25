@@ -8,6 +8,7 @@ import { useEffect } from 'react';
 import type { RallarDirectorStatus } from '@shared-web/browser/rallar.ts';
 import { rallar } from '@shared-web/browser/rallar.ts';
 import type { RallarGameDiagnostics } from '@shared-web/game/mod.ts';
+import { readALTargetGroupRef } from '@shared/al-contracts/al-contract.ts';
 import { isSameGroupRef } from '@shared/api/api-type-utils.ts';
 
 import {
@@ -19,7 +20,12 @@ import {
 import { GAME_SNAPSHOT_LANE_ID } from '../../rallar-game-match-adapter.ts';
 import type { ArenaConnectionState, DirectorAttemptSource } from '../arena-connection-contracts.ts';
 import type { ArenaPeerShotMessage } from '../messages/use-arena-peer-message-acceptance.ts';
-import { createArenaMatchRuntime, type ArenaMatchRuntimeInput } from './create-arena-match-runtime.ts';
+import { openArenaPoseChannel } from './arena-pose-relay.ts';
+import {
+    createArenaMatchRuntime,
+    type ArenaMatchRuntime,
+    type ArenaMatchRuntimeInput
+} from './create-arena-match-runtime.ts';
 
 interface ArenaMatchLifecycleInput extends ArenaMatchRuntimeInput {
     readonly activeMatchRoomIdRef: RefObject<string | undefined>;
@@ -28,10 +34,6 @@ interface ArenaMatchLifecycleInput extends ArenaMatchRuntimeInput {
     readonly networkGenerationRef: RefObject<number>;
     readonly roomId: string | undefined;
     readonly spectating: boolean;
-    readonly runBestEffortNetworkTask: <T>(
-        task: () => Promise<T> | undefined,
-        generation?: number
-    ) => void;
     readonly setDirectorStatus: Dispatch<SetStateAction<RallarDirectorStatus>>;
     readonly setError: Dispatch<SetStateAction<string | undefined>>;
     readonly setGameDiagnostics: Dispatch<SetStateAction<RallarGameDiagnostics | undefined>>;
@@ -39,7 +41,8 @@ interface ArenaMatchLifecycleInput extends ArenaMatchRuntimeInput {
 
 interface ArenaMatchSession {
     readonly input: ArenaMatchLifecycleInput;
-    readonly match: ReturnType<typeof createArenaMatchRuntime>;
+    readonly match: ArenaMatchRuntime['match'];
+    readonly acceptRelayedPose: ArenaMatchRuntime['acceptRelayedPose'];
     readonly generation: number;
     readonly roomId: string;
     readonly signal: AbortSignal;
@@ -87,12 +90,13 @@ function startArenaMatchSession(
         input,
         generation,
         roomId: input.roomId,
-        match: createArenaMatchRuntime(input, generation, input.roomId),
+        ...createArenaMatchRuntime(input, generation, input.roomId),
         signal: controller.signal
     };
     input.arenaMatchRef.current = session.match;
     input.activeMatchRoomIdRef.current = session.roomId;
     const unsubscribePeerShots = subscribeArenaPeerShots(session);
+    const unsubscribeRelayedPoses = subscribeArenaRelayedPoses(session);
     const unsubscribe = session.match.onStatus(() => {
         input.setDirectorStatus(rallar.director.status(session.roomId));
         input.setGameDiagnostics(session.match.diagnostics());
@@ -106,6 +110,7 @@ function startArenaMatchSession(
         controller.abort();
         unsubscribe();
         unsubscribePeerShots();
+        unsubscribeRelayedPoses();
         session.match.stop();
         if (input.arenaMatchRef.current === session.match) {
             input.arenaMatchRef.current = undefined;
@@ -171,5 +176,18 @@ function subscribeArenaPeerShots(session: ArenaMatchSession): () => void {
             return Boolean(currentRoomRef && isSameGroupRef(currentRoomRef, roomRef));
         };
         session.input.acceptPeerShot({ peerId: message.peerId, message: message.data, roomRef, isCurrent });
+    });
+}
+
+function subscribeArenaRelayedPoses(session: ArenaMatchSession): () => void {
+    const roomRef = rallar.rooms.state().currentRoomRef;
+    if (!roomRef || roomRef.groupId !== session.roomId) {
+        return () => {};
+    }
+    return openArenaPoseChannel(roomRef).onRtc(async (payload, message) => {
+        const targetRoomRef = readALTargetGroupRef(message.raw);
+        if (targetRoomRef && isCurrentArenaMatchSession(session)) {
+            await session.acceptRelayedPose({ senderId: message.senderId, roomRef: targetRoomRef, payload });
+        }
     });
 }

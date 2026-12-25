@@ -5,6 +5,7 @@ import type { TransformNode } from '@babylonjs/core/Meshes/transformNode.js';
 
 import type {
     ArenaEvent,
+    ArenaRecentTotals,
     ArenaSnapshot,
     PickupIntent,
     PlayerArenaState,
@@ -15,6 +16,8 @@ import type {
     ShotIntent,
     Vec3Tuple
 } from '@ar-eye-hunter/arena-contracts.ts';
+import type { RallarFacade } from '@shared-web/browser/rallar.ts';
+
 import type { ArenaTournamentSnapshot } from '@ar-eye-hunter/arena-tournament-snapshot.ts';
 import type { AdaptiveModel } from '../../../../../packages/game-assets/adaptive-models.ts';
 import type { ModelQuality } from '../../../../../packages/game-assets/model-quality.ts';
@@ -53,7 +56,10 @@ export interface BabylonArenaProps {
     readonly remoteEvents: readonly ArenaEvent[];
     /** The arena accepted now, which can be ahead of the last React render; a frame publishes against it. */
     readonly getArenaSnapshot: () => ArenaSnapshot | undefined;
-    readonly onLocalPose: (pose: Omit<PlayerPose, 'sessionId' | 'username' | 'color'>) => void;
+    readonly onLocalPose: (
+        pose: Omit<PlayerPose, 'sessionId' | 'username' | 'color'>,
+        recentTotals?: readonly ArenaRecentTotals[]
+    ) => void;
     readonly onLocalShot: (
         shot: Omit<ShotIntent, 'sessionId' | 'username' | 'color'>,
         accepted: ShotAccepted
@@ -111,8 +117,12 @@ export interface TransientEffect {
 }
 
 export interface ArenaSceneClock {
+    /** The match's time: cooldowns, deaths, pickups and every date another page reads. It can stand still. */
     readonly nowEpochMs: () => number;
+    /** The frames' time: movement and what is only drawn, which a match clock standing still must not stop. */
     readonly nowMonotonicMs: () => number;
+    /** Judges a server deadline, such as the director's heartbeat. */
+    readonly compareDeadline: RallarFacade['compareDeadline'];
 }
 
 export interface MutableInputState {
@@ -129,7 +139,7 @@ export interface MutableInputState {
 }
 
 export interface LocalPoseHistory {
-    readonly observedAtEpochMs: number;
+    readonly observedAtMonotonicMs: number;
     readonly position: Vec3Tuple;
     readonly rotation: Vec3Tuple;
 }

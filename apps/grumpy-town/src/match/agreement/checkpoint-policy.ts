@@ -2,16 +2,17 @@ import { Either } from '@shared/resilience/Either.ts';
 
 import type { TownMatchIdentity, TownMatchState } from '../town-match.ts';
 import type { TownCheckpoint, TownCheckpointIdentity, TownMatchCheckpoints } from './match-checkpoints.ts';
+import { TOWN_MATCH_CHECKPOINT_LEAD_TICKS } from './town-match-recovery-window.ts';
 
 interface CheckpointProposal {
     readonly checkpoint: TownCheckpoint;
     readonly senderId: string;
     readonly state: TownMatchCheckpoints.State;
-    readonly catchingUp: boolean;
 }
 
 export function validateCheckpointProposal(proposal: CheckpointProposal): Either<string, boolean> {
-    const { checkpoint, senderId, state, catchingUp } = proposal;
+    const { checkpoint, senderId, state } = proposal;
+    const { catchingUp } = state;
     if (senderId !== state.authority.sessionId || checkpoint.epoch !== state.authority.epoch) {
         return Either.ofLeft('Only the current appointed director may propose a checkpoint.');
     }
@@ -36,10 +37,15 @@ export function validateCheckpointProposal(proposal: CheckpointProposal): Either
     ) {
         return Either.ofLeft('Checkpoint sequence must advance within the appointment.');
     }
-    const transition = validateCheckpointTransition(
-        (state.recoveryCheckpoint ?? state.committed)?.state,
-        checkpoint.state
-    );
+    const confirmed = state.recoveryCheckpoint ?? state.committed;
+    if (
+        confirmed && checkpoint.epoch > confirmed.epoch &&
+        ((state.returning && checkpoint.state.phase === 'lobby') ||
+            (catchingUp && isEndingOfConfirmedRound(confirmed.state, checkpoint.state)))
+    ) {
+        return Either.ofRight(true);
+    }
+    const transition = validateCheckpointTransition(confirmed?.state, checkpoint.state);
     if (transition.length > 0) {
         return Either.ofLeft(transition.join(' '));
     }
@@ -54,6 +60,20 @@ export function sameCheckpoint(left: TownCheckpointIdentity | undefined, right: 
 export function sameRoster(left: readonly TownMatchIdentity[], right: readonly TownMatchIdentity[]): boolean {
     return left.length === right.length &&
         left.every((member) => right.some((other) => other.id === member.id && other.sessionId === member.sessionId));
+}
+
+/**
+ * A host can lose its connection before the others hear its last confirmation. The player who takes over then ends the
+ * round at an earlier moment, and that ending counts for the returning host. Players who stayed keep what they confirmed.
+ * A host never runs further ahead than the checkpoint lead.
+ */
+function isEndingOfConfirmedRound(confirmed: TownMatchState, ending: TownMatchState): boolean {
+    return ending.phase === 'interrupted' && ending.matchId === confirmed.matchId &&
+        toRoundTime(confirmed) - toRoundTime(ending) <= TOWN_MATCH_CHECKPOINT_LEAD_TICKS;
+}
+
+function toRoundTime(state: TownMatchState): number {
+    return state.tick - state.countdownTicks;
 }
 
 export function validateCheckpointTransition(

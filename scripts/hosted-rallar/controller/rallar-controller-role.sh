@@ -25,6 +25,10 @@ RALLAR_API_REPLICA_PORTS_DEFAULT=(8080 8081 8082)
 RALLAR_API_REPLICA_HOSTNAME="127.0.0.1"
 RALLAR_API_REPLICA_SERVICES_DEFAULT=(rallar-api-v1.service rallar-api-v1-2.service rallar-api-v1-3.service)
 
+# The longest time a fault may hold one api replica down: 18-fault-api-replica.sh stops it, and
+# 20-fault-api-replica-in-window.sh refuses a manifest that asks for more before its run is created.
+RALLAR_API_REPLICA_FAULT_MAX_HOLD_SECONDS=300
+
 RALLAR_API_STORE_FAILURE_FILE_DEFAULT="/etc/rallar/api-v1.store-failure"
 
 RALLAR_RELIC_HOST_DEFAULT="relic.rallar.intactss.com"
@@ -294,6 +298,24 @@ EOF
 	rm -f "${tmp_file}"
 }
 
+# Whether a name is an api-v1 replica unit: the first replica, or one numbered after it.
+is_rallar_api_replica_unit() {
+	[[ "$1" =~ ^rallar-api-v1(-[0-9]+)?\.service$ ]]
+}
+
+# Prints the loopback port of one of the api role's replica units: the one at the unit's position, as
+# write_rallar_api_replica_units pairs them; nothing when none is configured there. Fails for a unit the role does not list.
+print_rallar_api_replica_port() {
+	local replica_index
+	for replica_index in "${!RALLAR_ROLE_APP_SERVICES[@]}"; do
+		if [[ "${RALLAR_ROLE_APP_SERVICES[${replica_index}]}" == "$1" ]]; then
+			printf '%s' "${RALLAR_API_REPLICA_PORTS[${replica_index}]:-}"
+			return 0
+		fi
+	done
+	return 1
+}
+
 # The app directory each of the role's services runs, once each.
 rallar_role_app_dirs() {
 	local service
@@ -309,6 +331,39 @@ rallar_role_app_dirs() {
 			;;
 		esac
 	done | sort -u
+}
+
+# Not date +%s%3N: the date of Ubuntu 26.04 prints the milliseconds without their leading zeros. EPOCHREALTIME always
+# has six digits after the separator, which is the locale's.
+epoch_ms_now() {
+	local epoch_us="${EPOCHREALTIME//[!0-9]/}"
+	echo "${epoch_us%???}"
+}
+
+# Polls a URL until it answers: the given number of tries, one second apart. Arguments after the URL go to curl.
+wait_for_url_attempts() {
+	local attempts="$1"
+	local label="$2"
+	local url="$3"
+	shift 3
+	local delay_seconds=1
+
+	echo "Waiting for ${label}: ${url}"
+	for _ in $(seq 1 "${attempts}"); do
+		if curl -fsS "$@" "${url}" >/dev/null; then
+			echo "  ok"
+			return 0
+		fi
+		sleep "${delay_seconds}"
+	done
+
+	echo "Timed out waiting for ${label}." >&2
+	return 1
+}
+
+# The start and rollout scripts' wait for a service they have just started: 30 tries.
+wait_for_url() {
+	wait_for_url_attempts 30 "$@"
 }
 
 run_rallar_controller_role_self_test() {

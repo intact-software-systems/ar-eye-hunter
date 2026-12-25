@@ -1,4 +1,6 @@
+import { AL_TRACE_ID_HTTP_HEADER } from '@shared/al-contracts/trace/al-trace-id.ts';
 import { toApiMutationRequestPath } from '@shared/api/mutation/api-mutation-request.ts';
+import type { StateScope } from '@shared/api/state-types.ts';
 
 export type ProofPrincipal = 'alice' | 'bob' | 'admin';
 
@@ -213,6 +215,12 @@ export class ApiV1RtcTopologyProofApi {
         return readCausalRevision(body);
     }
 
+    async readGroupCausalRevision(input: ProofGroupInput, reader: ProofSession): Promise<ProofCausalRevision> {
+        return readCausalRevision(
+            await requestJson(reader.apiBaseUrl, groupPath(input), { method: 'GET', session: reader })
+        );
+    }
+
     /**
      * The group display name is part of the topology-input fingerprint, so a
      * distinct name per phase drives exactly one publication under the damped
@@ -237,6 +245,48 @@ export class ApiV1RtcTopologyProofApi {
             }
         );
         return readCausalRevision(body);
+    }
+
+    /**
+     * Renames the session's principal in a workspace under the request id, which is the trace id too; the caller
+     * judges the response. The snapshot and event are stored for every session of the principal.
+     */
+    async writePrincipalDisplayName(
+        input: Readonly<{
+            session: ProofSession;
+            scope: StateScope;
+            displayName: string;
+            requestId: string;
+            apiBaseUrl?: string;
+            signal?: AbortSignal;
+        }>
+    ): Promise<Response> {
+        const { session, scope } = input;
+        return await fetch(
+            `${
+                input.apiBaseUrl ?? session.apiBaseUrl
+            }/api/state/apps/${scope.applicationId}/workspaces/${scope.workspaceId}` +
+                toApiMutationRequestPath(`/clients/${session.clientId}/principal`, input.requestId),
+            {
+                method: 'PUT',
+                headers: {
+                    Authorization: `Bearer ${session.accessToken}`,
+                    'x-client-id': session.clientId,
+                    'Content-Type': 'application/json',
+                    [AL_TRACE_ID_HTTP_HEADER]: input.requestId
+                },
+                body: JSON.stringify({ username: session.principal, displayName: input.displayName }),
+                signal: input.signal
+            }
+        );
+    }
+
+    /** Logs the session out under the request id; the caller judges the response. */
+    async writeLogout(session: ProofSession, requestId: string, apiBaseUrl = session.apiBaseUrl): Promise<Response> {
+        return await fetch(`${apiBaseUrl}${toApiMutationRequestPath('/api/auth/logout', requestId)}`, {
+            method: 'POST',
+            headers: { Authorization: `Bearer ${session.accessToken}`, 'x-client-id': session.clientId }
+        });
     }
 
     async issueWebSocketTicket(
@@ -314,7 +364,9 @@ export async function requestJson(
         ...(options.signal === undefined ? {} : { signal: options.signal })
     });
     const expectedStatus = options.expectedStatus ?? 200;
-    const accepted = typeof expectedStatus === 'number' ? response.status === expectedStatus : expectedStatus.includes(response.status);
+    const accepted = typeof expectedStatus === 'number'
+        ? response.status === expectedStatus
+        : expectedStatus.includes(response.status);
     if (!accepted) {
         await response.body?.cancel().catch(() => undefined);
         throw new Error(

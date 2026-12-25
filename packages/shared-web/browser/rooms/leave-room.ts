@@ -31,7 +31,13 @@ export interface LeaveRoomInput {
     readonly sessionFence?: RoomSessionFence;
     readonly stateStore: Pick<
         RallarRoomStateStorePort,
-        'findGroupSnapshot' | 'resolveCurrentRoomRef' | 'clearCurrentRoomIfMatches' | 'onCacheChange'
+        | 'findGroupSnapshot'
+        | 'departureRoom'
+        | 'clearCurrentRoomIfMatches'
+        | 'departRoom'
+        | 'withdrawPresence'
+        | 'isPresenceEnded'
+        | 'onCacheChange'
     >;
     readonly roomLayoutSlots: Pick<RallarRoomLayoutSlotsPort, 'readAccepted'>;
     readonly connect: (options?: RallarOperationOptions) => Promise<ApiMiddleware>;
@@ -43,19 +49,27 @@ export interface LeaveRoomInput {
     readonly resolveDefaultRoomRef: () => GroupRef | undefined;
     readonly runAuthAwareOperation: <T>(operation: () => Promise<T>) => Promise<T>;
     readonly acceptSnapshots: (input: RallarStateSnapshotAcceptanceInput) => Promise<void>;
+    /** Forgets a room whose server keeps the membership, and tells the app. */
+    readonly departKeptRoom: (room: GroupRef, clearCurrent: boolean) => void;
+}
+
+/** The page's own leave of a room, which is not a step to another one. */
+export interface LeaveRoomForGoodInput extends LeaveRoomInput {
+    /** Runs the leave; the guest whose own room it left is signed out before it settles. */
+    readonly runRoomLeave: (leave: () => Promise<RoomLeaveEnd>) => Promise<RoomLeaveEnd>;
 }
 
 /**
- * How a leave ended: departed, with the snapshot its membership leave answered; or departed after an abort ended the
- * relay's drain, with the abort's reason.
+ * How a leave of `room`, or of none, ended: departed, with the snapshot its membership leave answered; or departed
+ * after an abort ended the relay's drain, with the abort's reason.
  */
 export type RoomLeaveEnd =
-    | Readonly<{ kind: 'departed'; snapshot: GroupSnapshot | undefined; }>
-    | Readonly<{ kind: 'departed-after-abort'; reason: AbortSignal['reason']; }>;
+    | Readonly<{ kind: 'departed'; room: GroupRef | undefined; snapshot: GroupSnapshot | undefined; }>
+    | Readonly<{ kind: 'departed-after-abort'; room: GroupRef | undefined; reason: AbortSignal['reason']; }>;
 
 /** Leaves the room; a leave whose drain an abort ended rejects with the abort's reason once it has departed. */
-export async function leaveRoom(input: LeaveRoomInput): Promise<GroupSnapshot | undefined> {
-    const end = await leaveRoomToEnd(input);
+export async function leaveRoom(input: LeaveRoomForGoodInput): Promise<GroupSnapshot | undefined> {
+    const end = await input.runRoomLeave(() => leaveRoomToEnd(input));
     if (end.kind === 'departed-after-abort') {
         throw end.reason;
     }
@@ -80,16 +94,16 @@ async function leaveAuthenticatedRoom(input: LeaveRoomInput): Promise<RoomLeaveE
     sessionFence.assertCurrent();
     const target = resolveLeaveTarget(input, leaveOptions);
     if (!target.roomId) {
-        return { kind: 'departed', snapshot: undefined };
+        return { kind: 'departed', room: undefined, snapshot: undefined };
     }
     const departure: RoomDeparture = { input, context, target: { ...target, roomId: target.roomId }, leaveOptions };
     const leave = toLeaveStateGroupInput({ departure, fence: sessionFence, operationOptions });
     const drain = await drainRoomRelayBeforeLeave(departure, leave, operationOptions.signal);
     if (drain === 'aborted') {
         await departAfterAbortedDrain(departure, sessionFence, operationOptions);
-        return { kind: 'departed-after-abort', reason: operationOptions.signal?.reason };
+        return { kind: 'departed-after-abort', room: target.roomRef, reason: operationOptions.signal?.reason };
     }
-    return { kind: 'departed', snapshot: await departRoom(departure, leave, sessionFence) };
+    return { kind: 'departed', room: target.roomRef, snapshot: await departRoom(departure, leave, sessionFence) };
 }
 
 /** The departure an aborted drain still owes: outside the aborted signal, still fenced to the leaving session. */
@@ -158,9 +172,19 @@ async function departRoom(
     fence: RoomSessionFence
 ): Promise<GroupSnapshot | undefined> {
     const { input, context, target, leaveOptions } = departure;
-    const snapshot = await leaveStateGroup(leave);
+    const clearCurrent = leaveOptions.clearCurrent ?? true;
+    // Before the request: its answer can be lost, or the membership kept, although the presence ended.
+    const withdrawn = target.roomRef && input.stateStore.withdrawPresence(target.roomRef);
+    const snapshot = await leaveStateGroup({
+        ...leave,
+        onMembershipKept: (disconnected) => {
+            if (withdrawn && input.stateStore.isPresenceEnded(withdrawn, disconnected)) {
+                input.departKeptRoom(withdrawn.room, clearCurrent);
+            }
+        }
+    });
     fence.assertCurrent();
-    input.stateStore.clearCurrentRoomIfMatches(target.roomRef ?? target.roomId, leaveOptions.clearCurrent ?? true);
+    input.stateStore.clearCurrentRoomIfMatches(target.roomRef ?? target.roomId, clearCurrent);
     await input.acceptSnapshots({
         context,
         clients: [],
@@ -178,7 +202,7 @@ function resolveLeaveTarget(input: LeaveRoomInput, leaveOptions: RallarLeaveRoom
         (leaveOptions.roomId
             ? (toGroupRefFromScope(leaveOptions.roomId, explicitScope) ??
                 input.stateStore.findGroupSnapshot(leaveOptions.roomId)?.group)
-            : (input.resolveDefaultRoomRef() ?? input.stateStore.resolveCurrentRoomRef()));
+            : (input.resolveDefaultRoomRef() ?? input.stateStore.departureRoom()));
     return {
         roomRef,
         roomId: leaveOptions.roomId ?? roomRef?.groupId,

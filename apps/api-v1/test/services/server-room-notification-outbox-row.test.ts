@@ -8,6 +8,7 @@ import { createDefaultRallarServer } from '../../src/composition/create-default-
 import { decodeApiV1Configuration } from '../../src/configuration/decode-api-v1-configuration.ts';
 import { validDecodeApiV1ConfigurationInput } from '../configuration/api-v1-configuration-test-fixture.ts';
 import { createApiV1TestPGliteDatabaseLifecycle } from '../db/api-v1-test-pglite-database.ts';
+import { waitFor } from '../wait-for.ts';
 
 interface OutboxRow {
     readonly ri_type_id: string;
@@ -74,7 +75,7 @@ function toServerNotification(serverPeerId: string): ALMessage {
 type OutboxRowQuery = (strings: TemplateStringsArray) => Promise<readonly OutboxRow[]>;
 
 async function waitForCompletedOutboxRow(database: OutboxRowQuery): Promise<OutboxRow> {
-    for (let attempt = 0; attempt < 50; attempt += 1) {
+    return await waitFor('the dispatched WS outbox row', async () => {
         const rows = await database`
             select ri_type_id, ri_status, ri_resource, created_by
             from resource_inbox
@@ -83,7 +84,6 @@ async function waitForCompletedOutboxRow(database: OutboxRowQuery): Promise<Outb
         if (rows[0]?.ri_status === 'COMPLETED') {
             return rows[0];
         }
-        await new Promise((resolve) => setTimeout(resolve, 100));
-    }
-    throw new Error('The WS outbox row was never dispatched.');
+        return undefined;
+    });
 }

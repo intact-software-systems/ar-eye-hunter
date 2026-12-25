@@ -56,6 +56,8 @@ const RETRY_ATTEMPT_WITH_ONE_SECOND_DUE = 6;
  * Without the adoption the held row stays waiting for 800 ms or more.
  */
 const ONE_ENGINE_ROUND_MS = 150;
+/** Ends before the held row's own 1 s retry. */
+const ATTEMPT_COOLDOWN_MS = 500;
 
 afterEach(() => {
     TestWebSocket.instances.length = 0;
@@ -98,6 +100,24 @@ it('leaves an offer held while the adopted layout still refuses its peer on its 
     expect(readRemoteOfferTypes(runtime)).toEqual([]);
 });
 
+it('answers an offer that met the attempt cooldown as soon as the cooldown ends', async () => {
+    const runtime = await createHeldOfferRuntime('volatile-memory');
+    runtime.manager.startReconcileWakes();
+    onTestFinished(() => runtime.manager.stopReconcileWakes());
+    runtime.acceptedOverlays.set(toScopedOverlayId(runtime.group.group), acceptedOverlay(runtime.group));
+    await runtime.manager.notifyOverlayTopologyChanged();
+    runtime.nativeRuntime.createdConnections[0]!.close();
+    await advanceTime(1);
+
+    runtime.socket.receive(toOfferEnvelope('held-offer'));
+    await advanceUntilRetried(runtime, 'held-offer', RETRY_ATTEMPT_WITH_ONE_SECOND_DUE);
+    expect(runtime.nativeRuntime.createdConnections).toHaveLength(1);
+    await advanceTime(ATTEMPT_COOLDOWN_MS + ONE_ENGINE_ROUND_MS);
+
+    expect(runtime.nativeRuntime.createdConnections[1]!.localDescription?.type).toBe('answer');
+    expect(readRetriedCount(runtime, 'held-offer')).toBe(RETRY_ATTEMPT_WITH_ONE_SECOND_DUE);
+});
+
 async function createHeldOfferRuntime(pair: HeldOfferPair): Promise<HeldOfferRuntime> {
     vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] });
     const nativeRuntime = installNativeRtcRuntime();
@@ -138,7 +158,13 @@ async function createHeldOfferRuntime(pair: HeldOfferPair): Promise<HeldOfferRun
             token: 'test-token',
             dataChannelName: 'room',
             rtcSignalingTopicId: SIGNALING_TYPE,
-            iceCandidates: { iceServers: [], expiresAtEpochMs: Date.now() + 600_000 }
+            iceCandidates: { iceServers: [], expiresAtEpochMs: Date.now() + 600_000 },
+            peerConnectionAttemptBudget: {
+                enabled: true,
+                maxAttempts: 1,
+                maxTotalDurationMs: 180_000,
+                cooldownMs: ATTEMPT_COOLDOWN_MS
+            }
         },
         {
             faultPort: createPassThroughTransportFaultPort(),
@@ -146,6 +172,7 @@ async function createHeldOfferRuntime(pair: HeldOfferPair): Promise<HeldOfferRun
             nowEpochMs: () => Date.now(),
             timers: createDefaultTimers(),
             readServerExpiryEpochMs: () => Date.now(),
+            firstConnectionGeneration: Date.now(),
             writeRetainedSignalsDueNow: (messages) => queueBoxClient.writeRetainedInboxMessagesDueNow(messages),
             peerAdmission: createBrowserRtcPeerAdmission(groupPeerLedger)
         }

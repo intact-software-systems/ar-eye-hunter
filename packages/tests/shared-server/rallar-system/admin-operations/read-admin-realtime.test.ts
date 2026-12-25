@@ -9,6 +9,31 @@ import { WsQueueBoxServerReceiptLosses } from '@shared/services/ws-queue-box-ser
 import { createRtcTopologyAdminMetrics } from './test-support/create-rtc-topology-admin-metrics.ts';
 
 const NOW_EPOCH_MS = 1_700_000_000_000;
+const REPLICA_LINKS = {
+    mode: 'mutual-tls',
+    links: [
+        { peerStreamId: 'b', status: 'up', forMs: 1_200, roundTripMs: 0.4 },
+        { peerStreamId: 'c', status: 'down', forMs: 300, reason: 'connect-failed' }
+    ],
+    refusals: {
+        busy: 0,
+        silent: 1,
+        'hello-refused': 0,
+        'unknown-peer': 2,
+        'proof-refused': 0,
+        'verifier-refused': 0,
+        'out-of-turn': 0,
+        'frame-too-large': 0
+    },
+    proofRefusals: {
+        'not-a-certificate': 0,
+        'wrong-authority': 0,
+        'not-yet-valid': 0,
+        expired: 0,
+        'bad-signature': 0
+    },
+    processLocal: true
+} as const;
 
 describe('ReadAdminRealtime', () => {
     it('reads the current websocket and process-local metric owners', async () => {
@@ -29,6 +54,12 @@ describe('ReadAdminRealtime', () => {
         receiptLosses.recordAbandonedEndedReceipt();
         for (let failedEnd = 0; failedEnd < 4; failedEnd += 1) {
             receiptLosses.recordFailedEnd();
+        }
+        for (let index = 0; index < 5; index += 1) {
+            receiptLosses.recordFailedOpen();
+        }
+        for (let index = 0; index < 6; index += 1) {
+            receiptLosses.recordFailedCount();
         }
         const capacityCounts = createDefaultWsQueueBoxServerCapacityCounts();
         capacityCounts.recordRefusal({ code: 'capacity', limit: 'send-rate', message: 'send-rate' });
@@ -61,6 +92,7 @@ describe('ReadAdminRealtime', () => {
             }),
             readCacheSizes: () => ({ groupAudienceSnapshots: 7, groupAudienceMemberships: 9 }),
             readAppOutboxExhaustedRows: () => ({ GROUP_PRESENCE_SUMMARY: 2 }),
+            readReplicaLinks: () => REPLICA_LINKS,
             readAlmDeliveredMarkers: () => Promise.resolve(259)
         });
 
@@ -75,7 +107,9 @@ describe('ReadAdminRealtime', () => {
                 unstoredTerminalReceipts: 1,
                 absentEndedHeads: 2,
                 abandonedEndedReceipts: 3,
-                failedEnds: 4
+                failedEnds: 4,
+                failedOpens: 5,
+                failedCounts: 6
             },
             processLocal: true
         });
@@ -87,6 +121,7 @@ describe('ReadAdminRealtime', () => {
             processLocal: true
         });
         expect(realtime.appOutbox).toEqual({ exhaustedRowsByType: { GROUP_PRESENCE_SUMMARY: 2 }, processLocal: true });
+        expect(realtime.replicaLinks).toEqual(REPLICA_LINKS);
         expect(realtime).toMatchObject({
             generatedAtEpochMs: NOW_EPOCH_MS,
             serverId: 'test-server',

@@ -21,7 +21,7 @@ import type {
 import { readHttpProbe } from './read-http-probe.ts';
 
 interface ArenaDiagnosticActionsInput {
-    readonly nowMs: () => number;
+    readonly nowDeviceEpochMs: () => number;
     readonly arenaMatchRef: RefObject<ArenaRallarGameMatchHandle | undefined>;
     readonly currentNetworkSignal: () => AbortSignal;
     readonly diagnosticsRefreshRef: RefObject<Promise<void> | undefined>;
@@ -94,7 +94,7 @@ function refreshArenaDiagnostics(
     const context: ArenaDiagnosticsRefreshContext = {
         generation: input.networkGenerationRef.current,
         signal: input.currentNetworkSignal(),
-        refreshedAtEpochMs: input.nowMs()
+        refreshedAtEpochMs: input.nowDeviceEpochMs()
     };
     const run = runArenaDiagnosticsRefresh(input, options, context);
     const tracked = run.finally(() => {
@@ -128,7 +128,7 @@ async function runArenaDiagnosticsRefresh(
 ): Promise<void> {
     await refreshArenaTransportDiagnostics(input, options, context);
     const [apiConfig, ice] = await Promise.all([
-        readHttpProbe((signal) => readApiConfig({ signal }), context.signal, input.nowMs),
+        readHttpProbe((signal) => readApiConfig({ signal }), context.signal, input.nowDeviceEpochMs),
         readHttpProbe(
             (signal) =>
                 readIceCandidates({
@@ -136,7 +136,7 @@ async function runArenaDiagnosticsRefresh(
                     authSession: input.sessionRef.current ?? null
                 }),
             context.signal,
-            input.nowMs
+            input.nowDeviceEpochMs
         )
     ]);
     if (!isCurrentDiagnosticsRefresh(input, context)) {
@@ -217,7 +217,7 @@ async function requestArenaDiagnosticsSync(
     if (!input.isNetworkEnabled()) {
         return;
     }
-    const requestedAtEpochMs = input.nowMs();
+    const requestedAtEpochMs = input.nowDeviceEpochMs();
     const notice: ArenaPresenceNotice = {
         id: `sync:${requestedAtEpochMs}`,
         kind: 'link-forming',

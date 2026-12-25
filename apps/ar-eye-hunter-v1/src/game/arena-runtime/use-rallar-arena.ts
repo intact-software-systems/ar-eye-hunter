@@ -2,7 +2,8 @@ import { useState } from 'react';
 
 import { toArenaSnapshot } from '@ar-eye-hunter/simulation.ts';
 import { readAuthSessionStorageKind } from '@shared/api/auth.ts';
-import { createDefaultTimers } from '@shared/resilience/timers.ts';
+import { createDefaultElapsedTimers } from '@shared/resilience/timers.ts';
+import type { ArenaPageClock } from '../arena-page-clock.ts';
 import { useArenaTournament } from '../tournament/use-arena-tournament.ts';
 
 import { useArenaDiagnosticActions } from './actions/use-arena-diagnostic-actions.ts';
@@ -47,10 +48,10 @@ export type {
     HttpProbeDiagnostics
 } from './arena-connection-contracts.ts';
 
-export function useRallarArena(): ArenaConnection {
+export function useRallarArena(clock: ArenaPageClock): ArenaConnection {
     const state = useArenaRuntimeState();
     const tournament = useArenaTournament(state.roomId, state.session);
-    const presence = useArenaPresence(state);
+    const presence = useArenaPresence(state, clock);
     useArenaAvatarProfile({
         arenaSnapshotRef: state.arenaSnapshotRef,
         isCurrentNetworkGeneration: state.isCurrentNetworkGeneration,
@@ -60,22 +61,26 @@ export function useRallarArena(): ArenaConnection {
         roomId: tournament.mode === 'casual' ? state.roomId : undefined,
         session: state.session
     });
-    const transport = useArenaTransport(state);
+    const transport = useArenaTransport(state, clock);
     const { matchDelivery, publishMatchLifecycleOutput } = useArenaMatchDelivery({
         currentNetworkSignal: state.currentNetworkSignal,
         isCurrentNetworkGeneration: state.isCurrentNetworkGeneration,
         networkGenerationRef: state.networkGenerationRef
     });
-    const messages = useArenaMessageAcceptance(state, publishMatchLifecycleOutput);
+    const messages = useArenaMessageAcceptance(state, clock, publishMatchLifecycleOutput);
     const { attemptDirectorAppointment, isDirectorAway, handOverDirector, stateRecovery } = useArenaMatchLifecycles({
         state,
+        clock,
         messages,
         transport,
         casual: tournament.mode === 'casual'
     });
-    const { connect, reconnect } = useArenaConnectionLifecycle(state, { attemptDirectorAppointment, isDirectorAway });
+    const { connect, reconnect } = useArenaConnectionLifecycle(state, clock, {
+        attemptDirectorAppointment,
+        isDirectorAway
+    });
     useArenaAiDirectorLifecycle({
-        nowMs: Date.now,
+        nowMs: clock.nowMatchEpochMs,
         arenaMatchRef: state.arenaMatchRef,
         arenaSnapshotRef: state.arenaSnapshotRef,
         connectionState: state.connectionState,
@@ -89,12 +94,14 @@ export function useRallarArena(): ArenaConnection {
         setAiStatus: state.setAiStatus,
         setRemoteEvents: state.setRemoteEvents
     });
-    const connectionActions = useArenaConnectionActions(
+    const connectionActions = useArenaConnectionActions(state, clock, { connect, attemptDirectorAppointment });
+    const gameActions = useArenaGameActions({
         state,
-        connect,
-        attemptDirectorAppointment
-    );
-    const gameActions = useArenaGameActions(state, transport, { publishMatchLifecycleOutput, stateRecovery });
+        clock,
+        transport,
+        publishMatchLifecycleOutput,
+        stateRecovery
+    });
 
     return toArenaConnectionView({
         state,
@@ -108,8 +115,9 @@ export function useRallarArena(): ArenaConnection {
     });
 }
 
-function useArenaPresence(state: ReturnType<typeof useArenaRuntimeState>) {
+function useArenaPresence(state: ReturnType<typeof useArenaRuntimeState>, clock: ArenaPageClock) {
     return useArenaPresenceLifecycle({
+        nowDeviceEpochMs: clock.nowDeviceEpochMs,
         spectating: state.spectating,
         connectionState: state.connectionState,
         directorStatus: state.directorStatus,
@@ -128,9 +136,9 @@ function useArenaPresence(state: ReturnType<typeof useArenaRuntimeState>) {
     });
 }
 
-function useArenaTransport(state: ReturnType<typeof useArenaRuntimeState>) {
+function useArenaTransport(state: ReturnType<typeof useArenaRuntimeState>, clock: ArenaPageClock) {
     const transport = useArenaNetworkTransportSupport({
-        nowMs: Date.now,
+        nowMonotonicMs: clock.nowMonotonicMs,
         arenaSnapshotRef: state.arenaSnapshotRef,
         arenaMatchRef: state.arenaMatchRef,
         directorStatusRef: state.directorStatusRef,
@@ -160,11 +168,14 @@ function useArenaTransport(state: ReturnType<typeof useArenaRuntimeState>) {
 
 function useArenaMessageAcceptance(
     state: ReturnType<typeof useArenaRuntimeState>,
+    clock: ArenaPageClock,
     publishMatchLifecycleOutput: ArenaMatchDelivery['publishMatchLifecycleOutput']
 ) {
     const stateAcceptance = useArenaStateAcceptance({
-        setError: state.setError,
-        nowMs: Date.now,
+        completeMatchStart: state.completeMatchStart,
+        refuseMatchStart: state.refuseMatchStart,
+        nowMs: clock.nowMatchEpochMs,
+        nowDeviceEpochMs: clock.nowDeviceEpochMs,
         publishMatchLifecycleOutput,
         arenaMatchRef: state.arenaMatchRef,
         arenaSnapshotRef: state.arenaSnapshotRef,
@@ -176,7 +187,8 @@ function useArenaMessageAcceptance(
         setRemotePlayerHits: state.setRemotePlayerHits
     });
     const acceptDirectorOutput = useArenaDirectorMessageAcceptance({
-        nowMs: Date.now,
+        nowMs: clock.nowMatchEpochMs,
+        nowMonotonicMs: clock.nowMonotonicMs,
         setError: state.setError,
         acceptEyeAttack: stateAcceptance.acceptEyeAttack,
         acceptPickup: stateAcceptance.acceptPickup,
@@ -191,7 +203,8 @@ function useArenaMessageAcceptance(
         setRemoteShots: state.setRemoteShots
     });
     const peerMessages = useArenaPeerMessageAcceptance({
-        nowMs: Date.now,
+        nowMs: clock.nowMatchEpochMs,
+        nowMonotonicMs: clock.nowMonotonicMs,
         sessionRef: state.sessionRef,
         setRemotePlayers: state.setRemotePlayers,
         setRemoteShots: state.setRemoteShots
@@ -202,6 +215,7 @@ function useArenaMessageAcceptance(
 
 function useArenaConnectionLifecycle(
     state: ReturnType<typeof useArenaRuntimeState>,
+    clock: ArenaPageClock,
     director: Pick<ReturnType<typeof useArenaMatchLifecycles>, 'attemptDirectorAppointment' | 'isDirectorAway'>
 ) {
     return useArenaConnectionSessionLifecycle({
@@ -210,7 +224,8 @@ function useArenaConnectionLifecycle(
         directorAttemptRef: state.directorAttemptRef,
         arenaSnapshotRef: state.arenaSnapshotRef,
         setArenaSnapshot: state.setArenaSnapshot,
-        nowMs: Date.now,
+        nowMonotonicMs: clock.nowMonotonicMs,
+        nowDeviceEpochMs: clock.nowDeviceEpochMs,
         clearRoomScopedArenaState: state.clearRoomScopedArenaState,
         bumpNetworkGeneration: state.bumpNetworkGeneration,
         connectionState: state.connectionState,
@@ -230,17 +245,19 @@ function useArenaConnectionLifecycle(
 
 interface ArenaMatchLifecyclesInput {
     readonly state: ReturnType<typeof useArenaRuntimeState>;
+    readonly clock: ArenaPageClock;
     readonly messages: ReturnType<typeof useArenaMessageAcceptance>;
     readonly transport: ReturnType<typeof useArenaTransport>;
     readonly casual: boolean;
 }
 
-function useArenaMatchLifecycles({ state, messages, transport, casual }: ArenaMatchLifecyclesInput) {
-    const [timers] = useState(createDefaultTimers);
+function useArenaMatchLifecycles({ state, clock, messages, transport, casual }: ArenaMatchLifecyclesInput) {
+    const [timers] = useState(createDefaultElapsedTimers);
     const [offerAnswers] = useState(() => new ArenaDirectorOfferAnswers());
     const [stateRecovery] = useState(() => new ArenaDirectorStateRecovery({ timers, answers: offerAnswers }));
     const director = useArenaDirectorAppointment({
         timers,
+        nowDeviceEpochMs: clock.nowDeviceEpochMs,
         offerAnswers,
         stateRecovery,
         arenaSnapshotRef: state.arenaSnapshotRef,
@@ -255,7 +272,8 @@ function useArenaMatchLifecycles({ state, messages, transport, casual }: ArenaMa
     });
     useArenaMatchRuntime(
         {
-            nowMs: Date.now,
+            nowMs: clock.nowMatchEpochMs,
+            nowMonotonicMs: clock.nowMonotonicMs,
             acceptDirectorOutput: messages.acceptDirectorOutput,
             acceptPeerShot: messages.acceptPeerShot,
             acceptMatchStartIntent: messages.acceptMatchStartIntent,
@@ -270,6 +288,7 @@ function useArenaMatchLifecycles({ state, messages, transport, casual }: ArenaMa
             stateRecovery,
             bumpNetworkGeneration: state.bumpNetworkGeneration,
             connectionState: state.connectionState,
+            countPlayerHitRefusal: state.countPlayerHitRefusal,
             isCurrentNetworkGeneration: state.isCurrentNetworkGeneration,
             networkGenerationRef: state.networkGenerationRef,
             roomId: casual ? state.roomId : undefined,
@@ -288,15 +307,20 @@ function useArenaMatchLifecycles({ state, messages, transport, casual }: ArenaMa
     return { ...director, stateRecovery };
 }
 
+interface ArenaConnectionActionsInput {
+    readonly connect: ReturnType<typeof useArenaConnectionLifecycle>['connect'];
+    readonly attemptDirectorAppointment: ReturnType<typeof useArenaMatchLifecycles>['attemptDirectorAppointment'];
+}
+
 function useArenaConnectionActions(
     state: ReturnType<typeof useArenaRuntimeState>,
-    connect: ReturnType<typeof useArenaConnectionLifecycle>['connect'],
-    attemptDirectorAppointment: ReturnType<typeof useArenaMatchLifecycles>['attemptDirectorAppointment']
+    clock: ArenaPageClock,
+    connection: ArenaConnectionActionsInput
 ) {
     const sessionActions = useArenaSessionActions({
-        attemptDirectorAppointment,
+        attemptDirectorAppointment: connection.attemptDirectorAppointment,
         clearRoomScopedArenaState: state.clearRoomScopedArenaState,
-        connect,
+        connect: connection.connect,
         connectionState: state.connectionState,
         isNetworkEnabled: state.isNetworkEnabled,
         resetForSignedOutAuth: state.resetForSignedOutAuth,
@@ -305,6 +329,7 @@ function useArenaConnectionActions(
         sessionRef: state.sessionRef,
         setConnectionState: state.setConnectionState,
         setError: state.setError,
+        setLeaving: state.setLeaving,
         setOpenRooms: state.setOpenRooms,
         setOpenRoomsError: state.setOpenRoomsError,
         setOpenRoomsStatus: state.setOpenRoomsStatus,
@@ -314,7 +339,7 @@ function useArenaConnectionActions(
         setSession: state.setSession
     });
     const diagnosticActions = useArenaDiagnosticActions({
-        nowMs: Date.now,
+        nowDeviceEpochMs: clock.nowDeviceEpochMs,
         arenaMatchRef: state.arenaMatchRef,
         currentNetworkSignal: state.currentNetworkSignal,
         diagnosticsRefreshRef: state.diagnosticsRefreshRef,
@@ -332,18 +357,18 @@ function useArenaConnectionActions(
     return { sessionActions, diagnosticActions };
 }
 
-interface ArenaGameWorldInput {
+interface ArenaGameActionsInput {
+    readonly state: ReturnType<typeof useArenaRuntimeState>;
+    readonly clock: ArenaPageClock;
+    readonly transport: ReturnType<typeof useArenaTransport>;
     readonly publishMatchLifecycleOutput: ArenaMatchDelivery['publishMatchLifecycleOutput'];
     readonly stateRecovery: ArenaDirectorStateRecovery;
 }
 
-function useArenaGameActions(
-    state: ReturnType<typeof useArenaRuntimeState>,
-    transport: ReturnType<typeof useArenaTransport>,
-    world: ArenaGameWorldInput
-) {
+function useArenaGameActions(input: ArenaGameActionsInput) {
+    const { state, clock, transport } = input;
     const presenceActions = useArenaPresenceActions({
-        nowMs: Date.now,
+        nowMonotonicMs: clock.nowMonotonicMs,
         arenaMatchRef: state.arenaMatchRef,
         isNetworkEnabled: state.isNetworkEnabled,
         localAvatarProfileRef: state.localAvatarProfileRef,
@@ -354,7 +379,7 @@ function useArenaGameActions(
         sessionRef: state.sessionRef
     });
     const combatActions = useArenaCombatActions({
-        nowMs: Date.now,
+        nowMs: clock.nowMatchEpochMs,
         arenaMatchRef: state.arenaMatchRef,
         directorStatusRef: state.directorStatusRef,
         isNetworkEnabled: state.isNetworkEnabled,
@@ -364,9 +389,12 @@ function useArenaGameActions(
         sessionRef: state.sessionRef
     });
     const worldActions = useArenaWorldActions({
-        nowMs: Date.now,
-        publishMatchLifecycleOutput: world.publishMatchLifecycleOutput,
-        stateRecovery: world.stateRecovery,
+        nowMs: clock.nowMatchEpochMs,
+        nowDeviceEpochMs: clock.nowDeviceEpochMs,
+        beginMatchStart: state.beginMatchStart,
+        refuseMatchStart: state.refuseMatchStart,
+        publishMatchLifecycleOutput: input.publishMatchLifecycleOutput,
+        stateRecovery: input.stateRecovery,
         isCurrentNetworkGeneration: state.isCurrentNetworkGeneration,
         arenaMatchRef: state.arenaMatchRef,
         arenaSnapshotRef: state.arenaSnapshotRef,
@@ -397,6 +425,7 @@ function toArenaConnectionView(input: ArenaConnectionViewInput): ArenaConnection
         connectionState: state.connectionState,
         error: tournament.error ?? state.error,
         roomId: state.roomId,
+        leaving: state.leaving,
         rooms: state.rooms,
         openRooms: state.openRooms,
         openRoomsError: state.openRoomsError,
@@ -409,6 +438,7 @@ function toArenaConnectionView(input: ArenaConnectionViewInput): ArenaConnection
         gameDiagnostics: state.gameDiagnostics,
         transportDiagnostics: state.transportDiagnostics,
         httpDiagnostics: state.httpDiagnostics,
+        playerHitRefusals: state.playerHitRefusals,
         linkState: presence.linkState,
         presenceNotices: state.presenceNotices,
         authStorageKind: readAuthSessionStorageKind(),
@@ -423,6 +453,7 @@ function toArenaConnectionView(input: ArenaConnectionViewInput): ArenaConnection
         aiError: state.aiError,
         activeEvent: state.activeEvent,
         arenaSnapshot,
+        matchStart: state.matchStart,
         getArenaSnapshot: () => tournament.mode === 'casual' ? state.arenaSnapshotRef.current : arenaSnapshot,
         remoteEvents: state.remoteEvents,
         remotePlayers: state.remotePlayers,
@@ -430,10 +461,12 @@ function toArenaConnectionView(input: ArenaConnectionViewInput): ArenaConnection
         remotePlayerHits: state.remotePlayerHits,
         pickupAcceptances: state.pickupAcceptances,
         ...connectionActions.sessionActions,
+        closeResults: state.clearRoomScopedArenaState,
         ...connectionActions.diagnosticActions,
         handOverDirector,
         reconnect,
         dismissPresenceNotice: presence.dismissPresenceNotice,
+        dismissMatchStartRefusal: state.clearMatchStart,
         ...gameActions.presenceActions,
         ...gameActions.combatActions,
         ...gameActions.worldActions

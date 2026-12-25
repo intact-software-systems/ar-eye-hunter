@@ -1,11 +1,10 @@
 import { ReconfigAlgo } from '@shared-graph/algo-props.ts';
-import type { WeightedGraph } from '@shared-graph/graph-props.ts';
+import type { TreeGraph, WeightedGraph } from '@shared-graph/graph-props.ts';
 import { createGroupMesh, type GlobalMeshArgs } from '@shared-graph/graphs-mesh-service.ts';
 import { createGroupTree } from '@shared-graph/graphs-tree-service.ts';
 import { DynamicMeshAlgo } from '@shared-graph/mesh/group-dynamics-mesh-types.ts';
 import { insertToMesh } from '@shared-graph/mesh/insert-mesh-algs.ts';
 import type { RttMeasurementInfo } from '@shared/api/api-config.ts';
-import type { GroupTopologyKindSetting } from '@shared/api/graph-topology-management-types.ts';
 import { readGroupMemberSessionIds } from '@shared/api/group-client-views.ts';
 import { resolveRallarGroupLeaderSessionId } from '@shared/api/group-director.ts';
 import type { GroupSnapshot } from '@shared/api/group-types.ts';
@@ -54,7 +53,7 @@ import { resolveRttRefinementNextHops } from './resolve-rtt-refinement-next-hops
 import {
     DEFAULT_MESH_EXIT_WIDTH,
     DEFAULT_TREE_EXIT_WIDTH,
-    resolveTopologyKindWithHysteresis
+    resolveConfiguredTopologyKind
 } from './topology-kind-hysteresis.ts';
 
 const DEFAULT_DEGREE_LIMIT = 5;
@@ -72,11 +71,12 @@ interface RtcTopologyPlanInput {
     readonly topologyOptions: RallarRtcTopologyServiceOptions;
     readonly planningIntent: RtcTopologyPlanningIntent;
     readonly reshape: TopologyReshapePermission;
+    readonly keepsRoot: boolean;
 }
 
 interface PlanTopologySelectionInput {
+    /** The whole room, also when the plan is of its relays only. */
     readonly group: GroupSnapshot;
-    readonly activeSessionIds: readonly string[];
     readonly topologyOptions: RallarRtcTopologyServiceOptions;
     readonly previous: RallarOverlayTopologySnapshot | undefined;
     readonly reshape: TopologyReshapePermission;
@@ -93,21 +93,17 @@ interface PlannedRtcTopologyNextHops extends DerivedRtcTopologyNextHops {
     readonly topology: RallarRtcTopologyKind;
 }
 
-interface CreateWeightedTopologyNextHopsInput {
-    readonly topology: RallarRtcTopologyKind;
-    readonly group: GroupSnapshot;
-    readonly leaderSessionId: string | undefined;
-    readonly activeSessionIds: readonly string[];
-    readonly globalGraph: WeightedGraph;
-    readonly options: RallarRtcTopologyServiceOptions;
-}
-
 interface CreateRoomGraphInput {
     readonly group: GroupSnapshot;
     readonly leaderSessionId: string | undefined;
     readonly rttMeasurements: readonly RttMeasurementInfo[];
     readonly topology: RallarRtcTopologyKind;
     readonly options: RallarRtcTopologyServiceOptions;
+}
+
+interface CreateWeightedTopologyNextHopsInput extends CreateRoomGraphInput {
+    readonly activeSessionIds: readonly string[];
+    readonly globalGraph: WeightedGraph;
 }
 
 export namespace RtcTopologyPlanner {
@@ -139,6 +135,8 @@ export namespace RtcTopologyPlanner {
         readonly previous: RallarOverlayTopologySnapshot | undefined;
         readonly updateOptions: RallarRtcTopologyUpdateOptions;
         readonly nowEpochMs: number;
+        /** Set when `group` is only the players that pass messages on: the kind follows the size of the whole room. */
+        readonly wholeRoom?: GroupSnapshot;
     }
 
     export interface ActivePlanningInput {
@@ -151,6 +149,7 @@ export namespace RtcTopologyPlanner {
         readonly previous: RallarOverlayTopologySnapshot | undefined;
         readonly updateOptions: RallarRtcTopologyUpdateOptions;
         readonly nowEpochMs: number;
+        readonly wholeRoom?: GroupSnapshot;
     }
 
     export interface PublicDispatch {
@@ -235,7 +234,7 @@ export class RtcTopologyPlanner {
         return result;
     }
 
-    /** The graph a weighted rebuild of the room plans over, for the kind the planner selects for it. */
+    /** The graph a weighted rebuild of the room plans over first, for the kind the planner selects for it. */
     createRoomGraph(
         group: GroupSnapshot,
         rttMeasurements: readonly RttMeasurementInfo[],
@@ -259,10 +258,9 @@ export class RtcTopologyPlanner {
         options: RallarRtcTopologyServiceOptions,
         previousKind?: RallarRtcTopologyKind
     ): RallarRtcTopologyKind {
-        if (isExplicitTopologyKind(options.topologyKind)) {
-            return options.topologyKind;
-        }
-        return resolveTopologyKindWithHysteresis({
+        return resolveConfiguredTopologyKind({
+            configuredKind: options.topologyKind,
+            degreeLimit: this.readDegreeLimit(options),
             activeSize: new Set(readGroupMemberSessionIds(group)).size,
             treeMinSize: this.readTreeMinSize(options),
             meshMinSize: this.readMeshMinSize(options),
@@ -298,7 +296,13 @@ export class RtcTopologyPlanner {
         const { reshape, heldFallback } = attempt;
         const topologyOptions = this.readTopologyOptions(input.updateOptions);
         const selected = this.selectPlanTopology(
-            { ...input, topologyOptions, reshape, recordsHysteresisHold: heldFallback === undefined },
+            {
+                group: input.wholeRoom ?? input.group,
+                topologyOptions,
+                previous: input.previous,
+                reshape,
+                recordsHysteresisHold: heldFallback === undefined
+            },
             publicDispatch
         );
         const plan: RtcTopologyPlanInput = {
@@ -312,7 +316,8 @@ export class RtcTopologyPlanner {
             planningIntent: heldFallback === undefined
                 ? input.updateOptions.planningIntent ?? 'full-rebuild'
                 : 'membership-delta',
-            reshape
+            reshape,
+            keepsRoot: input.wholeRoom !== undefined
         };
         const evolved = resolveHeldTopologyFallback(heldFallback, selected.topology) ??
             this.computeEvolvedNextHops(plan);
@@ -350,8 +355,8 @@ export class RtcTopologyPlanner {
             reshape: input.reshape,
             previousKind,
             selectedKind: topology,
-            explicitKind: isExplicitTopologyKind(input.topologyOptions.topologyKind),
-            activeSize: input.activeSessionIds.length,
+            explicitKind: topology === input.topologyOptions.topologyKind,
+            activeSize: readGroupMemberSessionIds(input.group).length,
             degreeLimit: this.readDegreeLimit(input.topologyOptions)
         });
     }
@@ -390,13 +395,11 @@ export class RtcTopologyPlanner {
         rebuildDerivation: RtcTopologyPlanDerivation,
         publicDispatch: RtcTopologyPlanner.PublicDispatch
     ): DerivedRtcTopologyNextHops {
+        const roomGraphInput = toRoomGraphInput(plan);
         const rebuiltNextHopsBySessionId = this.createNextHopMap({
-            topology: plan.topology,
-            group: plan.group,
-            leaderSessionId: plan.leaderSessionId,
+            ...roomGraphInput,
             activeSessionIds: plan.activeSessionIds,
-            globalGraph: this.createRebuildRoomGraph(toRoomGraphInput(plan), publicDispatch),
-            options: plan.topologyOptions
+            globalGraph: this.createRebuildRoomGraph(roomGraphInput, publicDispatch)
         });
         if (
             plan.planningIntent !== 'full-rebuild' || plan.topology !== 'tree' || plan.previous?.state !== 'active' ||
@@ -418,7 +421,8 @@ export class RtcTopologyPlanner {
                 kind: plan.topology,
                 degreeLimit: this.readDegreeLimit(plan.topologyOptions),
                 meshParamK: this.readMeshArgs(plan.topologyOptions).meshParamK,
-                reshape: plan.reshape
+                reshape: plan.reshape,
+                keepsRoot: plan.keepsRoot
             },
             rttMeasurements: plan.relevantRttMeasurements,
             rebuiltNextHopsBySessionId
@@ -462,7 +466,8 @@ export class RtcTopologyPlanner {
             kind: plan.topology,
             degreeLimit: this.readDegreeLimit(plan.topologyOptions),
             meshParamK: this.readMeshArgs(plan.topologyOptions).meshParamK,
-            reshape: plan.reshape
+            reshape: plan.reshape,
+            keepsRoot: plan.keepsRoot
         });
         if (evolved.outcome === 'full-rebuild') {
             this.dependencies.metrics.recordIncrementalFallback(evolved.reason);
@@ -565,12 +570,7 @@ export class RtcTopologyPlanner {
         const startedAtMs = this.dependencies.durationNowMs();
         this.dependencies.metrics.recordWeightedPlanAttempt();
         const graph = input.topology === 'tree'
-            ? createGroupTree({
-                group: input.group,
-                globalGraph: input.globalGraph,
-                maxDegree: this.readDegreeLimit(input.options),
-                preferredSource: input.leaderSessionId
-            }).tree
+            ? this.createRebuiltTree(input)
             : createGroupMesh({
                 group: input.group,
                 globalGraph: input.globalGraph,
@@ -588,6 +588,26 @@ export class RtcTopologyPlanner {
             this.dependencies.durationNowMs() - startedAtMs
         );
         return nextHopsBySessionId;
+    }
+
+    /**
+     * The measured graph lacks most pairs, so with a degree limit below the reporting limit its tree can run out of
+     * free links before it reaches every member. Only then does the tree take the complete graph, where a member with a
+     * free link can always take the next one; a tree that reaches everyone keeps the measured graph's shape.
+     */
+    private createRebuiltTree(input: CreateWeightedTopologyNextHopsInput): TreeGraph {
+        const treeInput = {
+            group: input.group,
+            maxDegree: this.readDegreeLimit(input.options),
+            preferredSource: input.leaderSessionId
+        };
+        const measured = createGroupTree({ ...treeInput, globalGraph: input.globalGraph });
+        return measured.success
+            ? measured.tree
+            : createGroupTree({
+                ...treeInput,
+                globalGraph: this.createCompleteRoomGraph(input, input.activeSessionIds)
+            }).tree;
     }
 
     private readTopologyOptions(
@@ -659,12 +679,6 @@ function filterRttMeasurementsForActiveSessions(
     return rttMeasurements.filter(
         (rtt) => activeSessionIdSet.has(rtt.sessionIdFrom) && activeSessionIdSet.has(rtt.sessionIdTo)
     );
-}
-
-function isExplicitTopologyKind(
-    topologyKind: GroupTopologyKindSetting | undefined
-): topologyKind is RallarRtcTopologyKind {
-    return topologyKind === 'star' || topologyKind === 'tree' || topologyKind === 'mesh';
 }
 
 interface RtcTopologyPlanningProjection {

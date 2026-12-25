@@ -4,11 +4,13 @@ import assert from 'node:assert/strict';
 import type { LiveWsNotice } from '@shared-server/rallar-system/queue-pubsub/live-ws-notice.ts';
 import type { QueueBoxPubSubMessage } from '@shared-server/rallar-system/queue-pubsub/queue-box-pub-sub-contracts.ts';
 
+import { deliverToOpenSocket } from '@shared-test/shared-server/deliver-to-open-socket.ts';
 import { createApiV1WsLivePublication } from '../../src/composition/create-api-v1-ws-live-publication.ts';
 import type { ApiV1DatabaseNotificationPort } from '../../src/db/api-v1-database-lifecycle.ts';
 import { API_V1_LIVE_WS_NOTICE_CHANNEL, createApiV1LiveWsNoticeTransport } from '../../src/db/api-v1-live-ws-notice-transport.ts';
 import { API_V1_QUEUE_BOX_KEY_CHANNEL, createApiV1QueuePubSubBridge } from '../../src/db/api-v1-queue-pubsub-bridge.ts';
 import { API_V1_APP_INBOX_COMPLETION_CHANNEL } from '../../src/db/create-postgres-app-inbox-completion-notice-transport.ts';
+import { API_V1_SESSION_ROUTE_CHANNEL } from '../../src/db/create-postgres-session-route-notice-transport.ts';
 import { createLocalQueuePubSubBus } from '../../src/db/local-queue-pubsub-bridge.ts';
 
 /** NOTIFY as PostgreSQL routes it: a payload reaches only the listeners of its own channel. */
@@ -30,7 +32,8 @@ test('each pub/sub notice kind has a channel of its own', () => {
     const channels = [
         API_V1_QUEUE_BOX_KEY_CHANNEL,
         API_V1_LIVE_WS_NOTICE_CHANNEL,
-        API_V1_APP_INBOX_COMPLETION_CHANNEL
+        API_V1_APP_INBOX_COMPLETION_CHANNEL,
+        API_V1_SESSION_ROUTE_CHANNEL
     ];
     assert.equal(new Set(channels).size, channels.length);
 });
@@ -61,6 +64,7 @@ test('a live signalling notice reaches the live subscriber of another server and
         notification,
         nowEpochMs: () => 100,
         deliveryDiagnostics: () => {},
+        decideDelivery: deliverToOpenSocket,
         clientStates: { readCurrentSnapshot: async () => undefined }
     });
     assert.ok(publication);

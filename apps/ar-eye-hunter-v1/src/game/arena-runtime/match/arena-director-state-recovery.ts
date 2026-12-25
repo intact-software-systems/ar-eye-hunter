@@ -11,6 +11,7 @@ import { offerArenaDirectorState, readArenaOtherPlayers } from './offer-arena-di
 
 export namespace ArenaDirectorStateRecovery {
     export interface Input {
+        /** Elapsed time: a device clock set back must not hold the room's intents longer (D1234). */
         readonly timers: Timers;
         readonly answers: ArenaDirectorOfferAnswers;
     }
@@ -123,10 +124,8 @@ export class ArenaDirectorStateRecovery {
         const sessionId = page.match.status().localPeerId;
         // Each read asks the room's presence again, so a player that left is not waited for.
         const readOthers = () =>
-            sessionId === undefined
-                ? []
-                : readArenaOtherPlayers(rallar.rooms.state().currentRoom, sessionId, timers.nowMs());
-        if (readOthers().length === 0) {
+            sessionId === undefined ? [] : readArenaOtherPlayers(rallar.rooms.state().currentRoom, sessionId);
+        if (readOthers()?.length === 0) {
             return undefined;
         }
         const answered = await offerArenaDirectorState({
@@ -134,7 +133,9 @@ export class ArenaDirectorStateRecovery {
             answers,
             timers,
             deadlineAtMs: timers.nowMs() + RECOVERY_BOUND_MS,
-            isSettled: (received) => !this.isDirecting(page) || readOthers().every((other) => received.has(other))
+            isSettled: (received) =>
+                !this.isDirecting(page) ||
+                (readOthers()?.every((other) => received.has(other)) ?? false)
         });
         const roomArenas = new Map<string, ArenaSnapshot>();
         for (const [sessionId, snapshot] of answered) {

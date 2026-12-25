@@ -59,6 +59,18 @@ When code changes are needed, return to draft before pushing the revision batch,
 validation, and mark ready again. A push while ready still validates its new candidate. Only an
 explicit successful required result is verification; skipped checks and older revisions are not.
 
+The ALM lane's required `full` scope has a stricter rule (D1236): a failed `alm-full` job may be
+re-run only once the cause of that failure is written down, and once per red. The
+maintainer ruled that the cause must be written down; the rest of this paragraph is how the
+coordinating session reads it. Written down means the
+pull request's description states the run's number, what was read in that run's events, and the cause,
+or the entry in the lane's flake ledger,
+`packages/shared-test/rallar-bb-test/conformance/alm/ledger/alm-lane-flake-causes.json`, that names
+this failure's cause. A cause that is "not known" does not allow a re-run by itself. The ledger entry
+follows in the same pull request's next push, or in the next plan update at the latest, as "Recording
+a cause" in `packages/shared-test/rallar-bb-test/docs/alm-observation-artifact.md` describes. A pull
+request's own regression is fixed, not re-run.
+
 - With an available reviewer, request native review. After approval, run `ready` once so GitHub can
   own the merge without more human governance.
 - Without an independent reviewer, report `AWAIT_REVIEW_OR_ADMIN_MERGE`. An authorized
@@ -88,6 +100,9 @@ Never push `main`, `master`, or the remote default branch without separate just-
 State the exact remote, destination ref and refspec, resolved full old and new commit IDs, and
 whether the push is forced. Recheck immediately after approval and push only that range. Commit and
 push approvals are independent. These gates do not apply to a non-default destination ref.
+
+The one exception is the merge of a green, settled pull request through GitHub by a session the
+maintainer has given that go-ahead. `AGENTS.md` defines green, settled and the other conditions.
 
 A default-branch commit that changes `docs/app-inbox-direct-write-registry.md`, and a default-branch
 push whose commit range changes it, also quote that file's whole diff in the permission request,

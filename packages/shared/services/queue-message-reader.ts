@@ -1,3 +1,5 @@
+import { Temporal } from '@js-temporal/polyfill';
+
 import type { ALMessage } from '../al-contracts/al-contract.ts';
 import { decodePersistedALMessage } from '../al-contracts/al-message-persistence-validation.ts';
 import { EnqueuedType } from '../api/api-config.ts';
@@ -13,6 +15,10 @@ import {
     ResourceInboxHandlerEntryError,
     type DequeueResourceEntryOptions
 } from '../queuebox/resource-inbox/create-default-resource-inbox-dequeuer.ts';
+import {
+    dequeueResourceInbox,
+    type ResourceInboxDequeueObserver
+} from '../queuebox/resource-inbox/dequeue-resource-inbox.ts';
 import type {
     ResourceInboxAttempt,
     ResourceInboxAttemptTelemetry
@@ -48,7 +54,7 @@ export namespace QueueMessageReader {
      * pass claimed and the handler of every claimed entry, which with a standing flight may run after the pass. One
      * observer at a time; the owner measures what it will at each step.
      */
-    export interface DequeuePassObserver extends QueueBoxUtilities.DequeueHandlerObserver {
+    export interface DequeuePassObserver extends ResourceInboxDequeueObserver {
         onProbeStarted(): void;
         onProbeFinished(advertisedLanes: DequeueController.WorkAdvertisement): void;
         onPassStarted(): void;
@@ -125,9 +131,20 @@ export class QueueMessageReader {
         return (await this.writeIfAbsent(message)).entry;
     }
 
-    async writeIfAbsent(message: ALMessage): Promise<QueueBoxWrittenIfAbsent> {
+    async writeIfAbsent(message: ALMessage, dueAtEpochMs?: number): Promise<QueueBoxWrittenIfAbsent> {
+        const entry = QueueBoxUtilities.toResourceEntryFromMsg(
+            message,
+            this.config.enqueueType,
+            this.config.creationNow()
+        );
         return await this.repository.writeIfAbsent(
-            QueueBoxUtilities.toResourceEntryFromMsg(message, this.config.enqueueType, this.config.creationNow())
+            dueAtEpochMs === undefined ? entry : {
+                ...entry,
+                dequeueAudit: {
+                    ...entry.dequeueAudit,
+                    nextTs: Temporal.Instant.fromEpochMilliseconds(dueAtEpochMs)
+                }
+            }
         );
     }
 
@@ -156,7 +173,7 @@ export class QueueMessageReader {
         const observer = this.dequeuePassObserver;
         observer?.onPassStarted();
         try {
-            return await QueueBoxUtilities.defaultDequeue(
+            return await dequeueResourceInbox(
                 {
                     qbox: this.repository,
                     typesToDequeue: input.typesToDequeue,

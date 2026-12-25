@@ -160,6 +160,37 @@ describe('Relic gameplay render loop', () => {
     });
     afterEach(() => {
         vi.restoreAllMocks();
+        vi.unstubAllGlobals();
+    });
+
+    it('loses only the frame that failed, reports it and draws the next', () => {
+        const reported = new Array<Error>();
+        vi.stubGlobal('reportError', (error: Error) => reported.push(error));
+        const engine = new FakeEngine();
+        const gpu = new FakeGpu(0);
+        const failure = new Error('graphics failure');
+        const frame = countDraws();
+        let failing = false;
+        const loop = startCappedRenderLoop({
+            engine,
+            gpu,
+            frameIntervalMs: DRIVER_FRAME_MS,
+            renderFrame: (frameTimeMs) => {
+                if (failing) {
+                    throw failure;
+                }
+                return frame.renderFrame(frameTimeMs);
+            }
+        });
+        runDriverFrames(engine, 1);
+        failing = true;
+        runDriverFrames(engine, 1);
+        failing = false;
+        runDriverFrames(engine, 3);
+        expect(frame.draws()).toBe(5);
+        expect(reported).toEqual([failure]);
+        loop.dispose();
+        expect(gpu.liveFences.size).toBe(0);
     });
 
     it('draws the next frame only once the GPU has executed the previous one', () => {

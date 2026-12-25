@@ -37,7 +37,10 @@ import type {
     BlackBoxRallarRuntime
 } from '../black-box-rallar-runtime-contract.ts';
 import type { BlackBoxRallarRuntimeInstallationTarget } from '../black-box-rallar-runtime.ts';
-import type { BlackBoxBrowserRallarRuntimeDependency } from '../browser-rallar-runtime-composition.ts';
+import type {
+    BlackBoxBrowserProductSocketDependency,
+    BlackBoxBrowserRallarRuntimeDependency
+} from '../browser-rallar-runtime-composition.ts';
 import { BlackBoxRallarCrdtController } from '../crdt/black-box-rallar-crdt-controller.ts';
 import { decodeBlackBoxCommandNumber, requireBlackBoxRallarInput } from '../decode-black-box-rallar-command-input.ts';
 import { BlackBoxRallarDirectorController } from '../director-controller.ts';
@@ -91,6 +94,7 @@ import type { BlackBoxRallarOrderedTrackRate } from './black-box-rallar-ordered-
 import type { BlackBoxRallarPublicationLimits } from './black-box-rallar-publication-limits.ts';
 import { leaveBlackBoxRallarRoom } from './black-box-rallar-room-leave.ts';
 import type { BlackBoxRallarVolatileLimits } from './black-box-rallar-volatile-limits.ts';
+import { toBlackBoxRallarRtcPaths } from './to-black-box-rallar-rtc-paths.ts';
 
 export namespace BlackBoxRallarConnectionRuntime {
     export interface Input {
@@ -203,6 +207,8 @@ export class BlackBoxRallarConnectionRuntime {
                     : undefined,
             readCongestionCounters: async () =>
                 rallar.isConnected() ? rallar.diagnostics.congestion.getCounters() : undefined,
+            readRtcPaths: async () =>
+                rallar.isConnected() ? toBlackBoxRallarRtcPaths(await rallar.rtc.diagnostics()) : undefined,
             crdt,
             director,
             formation,
@@ -312,11 +318,7 @@ export class BlackBoxRallarConnectionRuntime {
                 diagnostics.storageFaults.inject(fault);
                 return null;
             case 'product-socket':
-                if (fault.action === 'close') {
-                    productSocket.close();
-                    return null;
-                }
-                await productSocket.reopen();
+                await takeProductSocketAction(productSocket, fault.action);
                 return null;
             default:
                 return this.#injectTransportFault(fault);
@@ -585,4 +587,24 @@ function requireConnectionConfig(connectionState: BlackBoxRallarConnectionState)
         throw new Error('Black-box Rallar runtime is not connected.');
     }
     return state.config;
+}
+
+async function takeProductSocketAction(
+    productSocket: BlackBoxBrowserProductSocketDependency,
+    action: BlackBoxRallarProductSocketFault['action']
+): Promise<void> {
+    if (typeof action === 'object') {
+        productSocket.withholdReceived(action.withholdReceived);
+        return;
+    }
+    switch (action) {
+        case 'close':
+            productSocket.close();
+            return;
+        case 'reopen':
+            await productSocket.reopen();
+            return;
+        case 'receive-all':
+            productSocket.receiveAll();
+    }
 }

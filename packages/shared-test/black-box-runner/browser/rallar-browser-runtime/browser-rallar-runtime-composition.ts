@@ -1,4 +1,5 @@
 import { resolveBrowserRtcOverlayALOutboundRuntimeStores } from '@shared-web/browser/al-runtime/browser-al-runtime-stores.ts';
+import { readBrowserPageLifecycle } from '@shared-web/browser/al-runtime/browser-page-lifecycle-flush.ts';
 import {
     type BrowserMessagingComposition,
     type BrowserRealtimeCoreComposition
@@ -82,6 +83,10 @@ import type {
     BlackBoxRallarDirectorOutputRecord
 } from './black-box-rallar-operation-contracts.ts';
 import {
+    createProductSocketReceiveFault,
+    type ProductSocketReceiveFault
+} from './connection/product-socket-receive-fault.ts';
+import {
     replayBlackBoxCapturedMessage,
     type BlackBoxCapturedMessageReplay
 } from './messaging/replay-black-box-captured-message.ts';
@@ -134,10 +139,10 @@ export interface BlackBoxBrowserRallarRuntimeDependency
 }
 
 /**
- * The connected session's own product socket, which a harness fault drops and reopens as a network would. Each action
- * throws while the page holds no connected session.
+ * The connected session's own product socket, which a harness fault drops, reopens or keeps frames from as a network
+ * would. `close` and `reopen` throw while the page holds no connected session; the receive fault can be set without one.
  */
-export interface BlackBoxBrowserProductSocketDependency {
+export interface BlackBoxBrowserProductSocketDependency extends ProductSocketReceiveFault {
     /** Disables reconnect first, so the closed socket stays closed until `reopen`. */
     close(): void;
     /** A new authorised connect under a request id of its own, which the server stamps with a new connection generation. */
@@ -249,25 +254,27 @@ export function createBlackBoxBrowserRallarRuntimeDependency(
         readPublicationStageLimits: input.readPublicationStageLimits,
         readOrderedTrackRateLimits: input.readOrderedTrackRateLimits
     });
-    const rooms = createBrowserRoomsComposition({
-        state,
-        stateEvents,
-        messaging,
-        realtime,
-        session: session.session
-    });
     const director = createBrowserDirectorComposition({
         state,
         messaging,
         session: session.session
+    });
+    const rooms = createBrowserRoomsComposition({
+        lifecycle: foundation.lifecycle,
+        page: readBrowserPageLifecycle(),
+        state,
+        stateEvents,
+        messaging,
+        realtime,
+        session: session.session,
+        directorRelays: director.directorRelays
     });
     registerBlackBoxBrowserRallarLifecycle({
         foundation,
         state,
         stateEvents,
         messaging,
-        realtime,
-        director
+        realtime
     });
     const crdt = createBrowserCrdtComposition({
         session,
@@ -301,7 +308,11 @@ function createBlackBoxBrowserProductSocket(
         }
         return middleware.webSocketQueueBox;
     };
+    const receiveFault = createProductSocketReceiveFault((socket) =>
+        session.session.readMiddleware()?.middleware.webSocketQueueBox.socket.ws === socket
+    );
     return {
+        ...receiveFault,
         close: () => {
             const queueBox = requireQueueBox();
             queueBox.disableReconnect();
@@ -391,7 +402,6 @@ interface RegisterBlackBoxBrowserRallarLifecycleInput {
     readonly stateEvents: BrowserStateEventComposition;
     readonly messaging: BrowserMessagingComposition;
     readonly realtime: BrowserRealtimeCoreComposition;
-    readonly director: BrowserDirectorComposition;
 }
 
 function registerBlackBoxBrowserRallarLifecycle(
@@ -399,7 +409,6 @@ function registerBlackBoxBrowserRallarLifecycle(
 ): void {
     registerBrowserStateLifecycle({
         lifecycle: input.foundation.lifecycle,
-        directorRelays: input.director.directorRelays,
         stateStore: input.state.stateStore
     });
     registerBrowserTransportLifecycle({

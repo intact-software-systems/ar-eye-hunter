@@ -25,12 +25,20 @@ vi.mock('@shared-web/browser/rallar.ts', async () => {
         groupId: 'arena-1',
         sessionIds: ['local', 'peer-a']
     });
-    return { rallar: { rooms: { state: () => ({ currentRoom }) } } };
+    return {
+        rallar: {
+            rooms: { state: () => ({ currentRoom }) },
+            deadlineAfter: (durationMs: number) => NOW_EPOCH_MS + durationMs
+        }
+    };
 });
 
 /** Before the room fixture's sessions expire at 60,000. */
 const NOW_EPOCH_MS = 5_000;
 const HELD_SEEN_EPOCH_MS = 4_000;
+/** The page's elapsed time at those two moments. */
+const NOW_MONOTONIC_MS = 1_500;
+const HELD_SEEN_MONOTONIC_MS = 500;
 const POSE_SENT_AT_EPOCH_MS = NOW_EPOCH_MS - 50;
 
 describe('accepted arena shot projection lifetime', () => {
@@ -39,6 +47,7 @@ describe('accepted arena shot projection lifetime', () => {
         let isCurrent = true;
         const input: ArenaDirectorPeerMessageInput = {
             nowMs: () => NOW_EPOCH_MS,
+            nowMonotonicMs: () => NOW_MONOTONIC_MS,
             ...createLiveArenaSnapshotFixture(undefined),
             roomIdRef: { current: 'arena-1' },
             sessionRef: { current: undefined },
@@ -84,7 +93,7 @@ describe('a director pose frame received', () => {
 
         expect(page.remotePlayers.get('peer-a')).toEqual({
             pose: expect.objectContaining(createPlayerPoseFixture('peer-a', 5, POSE_SENT_AT_EPOCH_MS)),
-            lastSeenEpochMs: NOW_EPOCH_MS
+            lastSeenMonotonicMs: NOW_MONOTONIC_MS
         });
         expect(page.snapshot.players.find((player) => player.sessionId === 'peer-a')).toMatchObject({ seq: 5, position: [5, 1.72, 0] });
     });
@@ -96,7 +105,7 @@ describe('a director pose frame received', () => {
         page.receive([createPlayerPoseFixture('peer-a', seq, POSE_SENT_AT_EPOCH_MS)]);
 
         expect(page.remotePlayers).toBe(remotePlayers);
-        expect(page.remotePlayers.get('peer-a')?.lastSeenEpochMs).toBe(HELD_SEEN_EPOCH_MS);
+        expect(page.remotePlayers.get('peer-a')?.lastSeenMonotonicMs).toBe(HELD_SEEN_MONOTONIC_MS);
         expect(page.snapshot).toBe(snapshot);
     });
 
@@ -118,7 +127,7 @@ class PoseFramePage {
 
     constructor() {
         const held = createPlayerPoseFixture('peer-a', 4, POSE_SENT_AT_EPOCH_MS);
-        this.remotePlayers = new Map([['peer-a', { pose: held, lastSeenEpochMs: HELD_SEEN_EPOCH_MS }]]);
+        this.remotePlayers = new Map([['peer-a', { pose: held, lastSeenMonotonicMs: HELD_SEEN_MONOTONIC_MS }]]);
         const snapshot = toArenaSnapshot(
             upsertPlayerPose(createInitialArenaState(44, HELD_SEEN_EPOCH_MS), held, HELD_SEEN_EPOCH_MS),
             'arena-1',
@@ -126,6 +135,7 @@ class PoseFramePage {
         );
         this.input = {
             nowMs: () => NOW_EPOCH_MS,
+            nowMonotonicMs: () => NOW_MONOTONIC_MS,
             ...createLiveArenaSnapshotFixture(snapshot),
             roomIdRef: { current: 'arena-1' },
             sessionRef: {

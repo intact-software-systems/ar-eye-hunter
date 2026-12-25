@@ -1,9 +1,10 @@
 import { notifyListener } from '@shared-web/browser/messages/rallar-listener-delivery.ts';
-import type { ALCongestionCounters } from '@shared/alm/outbound/al-outbound-message-runtime.ts';
+import { Either } from '@shared/resilience/Either.ts';
 
 import { computeAssertCommandOutcome } from '../assert/compute-assert-command-outcome.ts';
 import { waitForBarrier, type WaitForBarrierInput } from '../barrier/wait-for-barrier.ts';
 import { createLayoutWait } from '../barrier/wait-for-layout.ts';
+import { resolveClockFromReference } from '../clock/resolve-clock-from-reference.ts';
 import type { ControlClientIdentity, ControlCommandEnvelope } from '../control-protocol.ts';
 import {
     recipeChildScope,
@@ -14,7 +15,6 @@ import { toRallarBlackBoxRuntimeDiagnostic } from '../diagnostics.ts';
 import { LoopCommandExecution } from '../loop/loop-command-execution.ts';
 import { ParallelCommandExecution } from '../parallel/parallel-command-execution.ts';
 import type {
-    RallarBlackBoxTestAlmUsage,
     RallarBlackBoxTestCleanupInput,
     RallarBlackBoxTestCommand,
     RallarBlackBoxTestCommandContext,
@@ -59,6 +59,7 @@ import {
     isSameEventHistoryPolicy,
     type RallarBlackBoxEventHistoryPolicy
 } from './event-history.ts';
+import { PageStatsReader } from './page-stats-reader.ts';
 import {
     computeReleasedRuntimeResults,
     readVerifiedRuntimeRelease,
@@ -79,7 +80,9 @@ import {
     type ResultCachePolicy
 } from './runtime-command-outcomes.ts';
 import { computeAppendedResultHistory, createRuntimeResultHistory } from './runtime-result-history.ts';
+import type { RallarBlackBoxRecipeStats } from './runtime-stats-contracts.ts';
 import { sleepWithAbort } from './sleep-with-abort.ts';
+import { STATS_READING_FAILED_TOPIC, STATS_TOPIC } from './stats-topics.ts';
 import { toCommandResultEventPayload } from './to-command-result-event-payload.ts';
 import { toMergedRuntimeConfig } from './to-merged-runtime-config.ts';
 import { computeCommandDeadlineEpochMs } from './to-runtime-command-values.ts';
@@ -89,17 +92,13 @@ import {
     toStatsWithPageReadings
 } from './to-runtime-stats.ts';
 
-export interface CreateRallarBlackBoxTestRuntimeInput {
+export interface CreateRallarBlackBoxTestRuntimeInput extends PageStatsReader.Input {
     readonly eventHistory: RallarBlackBoxEventHistoryPolicy;
     readonly now: () => number;
     readonly sleep: (ms: number, signal?: AbortSignal) => Promise<void>;
     readonly idFactory: (prefix: string) => string;
     readonly commandRunner?: RallarBlackBoxTestCommandRunner;
     readonly cleanup?: RallarBlackBoxTestRuntimeCleanup;
-    /** Reads the page's session ledger and ordering snapshots for `stats`; absent on a runtime that drives no Rallar page. */
-    readonly readAlmUsage?: () => Promise<RallarBlackBoxTestAlmUsage | undefined>;
-    /** Reads the page's congestion counters for `stats`; absent on a runtime that drives no Rallar page. */
-    readonly readCongestionCounters?: () => Promise<ALCongestionCounters | undefined>;
 }
 
 export type CreateRallarBlackBoxTestRuntimeOptions = Partial<CreateRallarBlackBoxTestRuntimeInput>;
@@ -111,16 +110,7 @@ type CommandOfKind<Kind extends RallarBlackBoxTestCommand['kind']> = Extract<Com
 export function createRallarBlackBoxTestRuntime(
     input: CreateRallarBlackBoxTestRuntimeInput
 ): RallarBlackBoxTestRuntime {
-    return new InMemoryRallarBlackBoxTestRuntime({
-        eventHistory: input.eventHistory,
-        now: input.now,
-        sleep: input.sleep,
-        idFactory: input.idFactory,
-        commandRunner: input.commandRunner,
-        cleanup: input.cleanup,
-        readAlmUsage: input.readAlmUsage,
-        readCongestionCounters: input.readCongestionCounters
-    });
+    return new InMemoryRallarBlackBoxTestRuntime({ ...input });
 }
 
 export function createDefaultRallarBlackBoxTestRuntime(
@@ -136,7 +126,8 @@ export function createDefaultRallarBlackBoxTestRuntime(
         commandRunner: options.commandRunner,
         cleanup: options.cleanup,
         readAlmUsage: options.readAlmUsage,
-        readCongestionCounters: options.readCongestionCounters
+        readCongestionCounters: options.readCongestionCounters,
+        readRtcPaths: options.readRtcPaths
     });
 }
 
@@ -238,9 +229,13 @@ class InMemoryRallarBlackBoxTestRuntime implements RallarBlackBoxTestRuntime {
     private targetedCleanup: InMemoryRallarBlackBoxTestRuntime.TargetedCleanup | undefined;
     private cancellationController = new AbortController();
     private recipeExecutionDepth = 0;
+    private readonly pageStats: PageStatsReader;
+    /** Renewed as a recipe starts beside none: what one recipe's page answers is not the next one's. */
+    private recipeRun: object = {};
 
     constructor(dependencies: CreateRallarBlackBoxTestRuntimeInput) {
         this.dependencies = dependencies;
+        this.pageStats = new PageStatsReader(dependencies);
         this.configuredEventHistory = Object.freeze({ ...dependencies.eventHistory });
         this.currentState = createInitialRuntimeState(
             createEventHistory(dependencies.eventHistory, {
@@ -820,6 +815,7 @@ class InMemoryRallarBlackBoxTestRuntime implements RallarBlackBoxTestRuntime {
         if (admission.cacheOwner !== this.cacheOwner) {
             return toAssignmentChangedOutcome();
         }
+        this.recipeRun = this.recipeExecutionDepth === 0 ? {} : this.recipeRun;
         this.recipeExecutionDepth += 1;
         try {
             const outcome = await runRecipeCommands({
@@ -975,10 +971,7 @@ class InMemoryRallarBlackBoxTestRuntime implements RallarBlackBoxTestRuntime {
         }
         switch (command.kind) {
             case 'loop':
-                return await new LoopCommandExecution(
-                    command,
-                    this.toCompositePorts(admission)
-                ).run();
+                return await this.runLoop(command, admission);
             case 'parallel':
                 return await new ParallelCommandExecution(
                     command,
@@ -1133,6 +1126,20 @@ class InMemoryRallarBlackBoxTestRuntime implements RallarBlackBoxTestRuntime {
             : toRuntimeStats(reading.admittedState, this.dependencies.now());
     }
 
+    private async runLoop(
+        command: CommandOfKind<'loop'>,
+        admission: InMemoryRallarBlackBoxTestRuntime.CommandAdmission
+    ): Promise<RallarBlackBoxTestCommandOutcome> {
+        const stampOffsetMs = command.clockFrom === undefined
+            ? Either.ofRight<RallarBlackBoxTestCommandOutcome, number>(0)
+            : resolveClockFromReference(command.clockFrom, this.currentState.resultCache)
+                .mapRight(({ offsetMs }) => offsetMs);
+        return await stampOffsetMs.fold(
+            (unresolved) => Promise.resolve(unresolved),
+            (offsetMs) => new LoopCommandExecution(command, this.toCompositePorts(admission), offsetMs).run()
+        );
+    }
+
     private toCompositePorts(
         admission: InMemoryRallarBlackBoxTestRuntime.CommandAdmission,
         childScope: CommandScope = 'nested'
@@ -1234,32 +1241,38 @@ class InMemoryRallarBlackBoxTestRuntime implements RallarBlackBoxTestRuntime {
         return result;
     }
 
+    async readRecipeStats(): Promise<RallarBlackBoxRecipeStats> {
+        const recipeRun = this.recipeRun;
+        const page = this.recipeExecutionDepth === 0 ? undefined : await this.pageStats.readBesideRecipe();
+        const stats = toRuntimeStats(this.currentState, this.dependencies.now());
+        return page === undefined || this.recipeExecutionDepth === 0 || recipeRun !== this.recipeRun
+            ? { stats, readingFailures: [] }
+            : { stats: toStatsWithPageReadings(stats, page.readings), readingFailures: page.failures };
+    }
+
     private async updateStats(
         commandId: string | undefined,
         ownership: InMemoryRallarBlackBoxTestRuntime.EventOwnership
     ): Promise<RallarBlackBoxTestStatsSnapshot> {
         const admittedState = this.currentState;
-        const alm = await this.dependencies.readAlmUsage?.();
-        const congestion = await this.dependencies.readCongestionCounters?.();
-        const latestStats = toStatsWithPageReadings(
-            toRuntimeStats(
-                ownership.cacheOwner === this.cacheOwner ? this.currentState : admittedState,
-                this.dependencies.now()
-            ),
-            alm,
-            congestion
-        );
+        const { readings, failures } = await this.pageStats.readForCommand();
+        const state = ownership.cacheOwner === this.cacheOwner ? this.currentState : admittedState;
+        const latestStats = toStatsWithPageReadings(toRuntimeStats(state, this.dependencies.now()), readings);
         if (ownership.cacheOwner !== this.cacheOwner) {
             return latestStats;
         }
         this.currentState = { ...this.currentState, latestStats };
         this.appendEvent({
             kind: 'stats',
-            topic: 'rallar.bb.stats',
+            topic: STATS_TOPIC,
             commandId,
             severity: 'info',
             payload: latestStats
         }, ownership);
+        for (const error of failures) {
+            const failed = { topic: STATS_READING_FAILED_TOPIC, commandId, payload: { error } };
+            this.appendEvent({ kind: 'diagnostic', severity: 'info', ...failed }, ownership);
+        }
         return latestStats;
     }
 

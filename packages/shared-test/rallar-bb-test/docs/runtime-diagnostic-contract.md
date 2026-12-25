@@ -99,10 +99,12 @@ turn arbitrary console output into test evidence.
 ## WS Lifecycle Diagnostics
 
 `rallar.browser.ws.lifecycle` carries one public WS lifecycle event per emission. A `disconnected` event's `reason`
-says why the connection ended: `rallar-disconnect` for the session's own disconnect, and
+says why the connection ended: `rallar-disconnect` for the session's own disconnect, `connection-replaced` when another
+page of the session took the connection, `reconnect-exhausted` when the page gave up reconnecting its socket, and
 `server-clock-ended: <cause>` when the connection's server clock ended it outside any command, with the clock's own
-reason (`Browser page suspension invalidated its server clock.`, `Remote clock observation has expired.` and the
-like). A page that leaves its room with no command and no auth end therefore names the clock as the cause.
+reason (`Browser page suspension invalidated its server clock.`, `Remote clock observation has expired.`,
+`No good clock answer over the open socket in time.` and the like). A page that leaves its room with no command and no
+auth end therefore names its cause.
 
 ## Page Reload Diagnostics
 
@@ -129,24 +131,26 @@ nothing for that page life when its runtime was constructed before.
 
 ## Server Clock Renewal Diagnostics
 
-The connection's server clock renews its observation at half its 30 s maximum age and retries a failed renewal on a
-500 ms, 1 s, then 2 s backoff until the observation expires. The browser's
+The connection's server clock renews its observation every 15 s and retries a failed renewal on a 500 ms, 1 s,
+then 2 s backoff until the observation expires: once the round trip, the drift since and any time the device slept leave
+the server's time uncertain by more than 1 s. A renewal less certain than the held observation confirms it. The browser's
 `RallarDiagnosticsPorts.serverClockDiagnostics` port receives one record per failed renewal attempt, after the session
 has decided whether the clock's observation still holds (and, when it has expired, ended the connection), and the
 harness's bridge publishes it as a `warning` on `rallar.browser.server_clock.renewal_failed`. The event's `data` is the
 record:
 
-- `code`: the clock's failure code, such as `timeout`, `network`, `http`, `invalid-observation` (a sample outside the
-  500 ms round-trip bound) or `discontinuity` (the observation expired or no longer overlaps)
+- `code`: the clock's failure code, such as `timeout`, `network`, `http`, `invalid-observation` (a sample whose
+  round trip alone passes the 1 s limit) or `discontinuity` (the observation expired or no longer overlaps)
 - `roundTripMs`: the measured round trip, present only when the sample answered with an observation the clock then
   refused; a timeout, a network or HTTP failure and a closed clock measure none
-- `remainingAgeMs`: the validity the held observation had left when the attempt failed; zero once the clock holds no
+- `remainingAgeMs`: how long drift alone would have left the held observation valid when the attempt failed; zero once the clock holds no
   valid observation (expired, or dropped by a fault); the disconnect's reason names which
 
 The renewals that failed before a `server-clock-ended: Remote clock observation has expired.` disconnect are recorded
-before it; the attempt that found the expiry is recorded right after it. An expiry with no record means no renewal
-attempt completed: the renewal timer never ran, or its last attempt was still in flight when another read found the
-expiry. A throwing sink cannot keep an expired clock from ending the connection.
+before it; the attempt that found the expiry is recorded right after it. The same holds for
+`server-clock-ended: No good clock answer over the open socket in time.`, whose last record still has a `remainingAgeMs`
+above zero. An expiry with no record means no renewal attempt completed: the renewal timer never ran, or its last
+attempt was still in flight when another read found the expiry. A throwing sink cannot keep an expired clock from ending the connection.
 
 ## RTC Lifecycle Diagnostics
 
@@ -380,8 +384,11 @@ the `receiver`, or names an arrival step. In a barriered cell (`toAlmCellResettl
 settle role then meets at `<name>-changed`; after a `replan` the `receiver` runs the formation poll
 (`<name>-formation-poll`, as above) and every role meets at `<name>-settled`; every page reads the
 room's head (`<name>-head-read`) and waits until it applied it (`<name>-head-applied`, the floor
-wait above, but from its own cell's history); every role meets at `<name>-applied` and only then
-runs its next step.
+wait above). A page that kept its document reads its own cell's history there: its prologue opened the
+mark before the change, and its page still holds earlier cells' events. A page the cell reloaded reads
+its whole history (`metadata.historyFrom: 'page'`), which holds nothing older than the reload: it can
+apply the head before its reconnect's first event, which opens the mark. Every role then meets at
+`<name>-applied` and only then runs its next step.
 
 The changing role arrives only once the server's snapshot holds its change, so the formation poll
 judges the room the change left and every head read after it is at or past the change, never the
@@ -409,8 +416,7 @@ re-settle, to the run budget of every role recipe of a barriered cell
 (`computeAlmCellResettlesBudgetMs`), a departed role's included: its recipe can go on after its
 departure, as a sibling whose socket reopens does, and then waits through the re-settle too. A cell whose timing must outlast the re-settle adds it too:
 `edge-order-reload` lengthens its held send's lifetime by it, and with it every role's run budget,
-whether or not the cell re-settles; `edge-order-late-join` its open send's, which it cancels, so
-no run grows for it; and `subscription-revoke-disconnected` its sibling's `rows-revoked` phase by
+whether or not the cell re-settles; and `subscription-revoke-disconnected` its sibling's `rows-revoked` phase by
 the `left` re-settle's budget and the leave's proof.
 
 **The two wait selectors.** Both are fields of a wait's `match`:
@@ -421,7 +427,8 @@ the `left` re-settle's budget and the leave's proof.
   prefix; that event can come before the command's result. If no event of the prefix exists yet, it opens at the next event recorded. A wait that names its own start must name
   a command of its own cell, or recipe creation throws. A wait for a fact of something that outlives
   a cell carries `metadata.historyFrom: 'page'` and keeps the page's whole history: the head wait
-  above, a store's recovery that a fresh document reports during its first connect, and
+  above, the same wait of a re-settle on a page its cell reloaded, a store's recovery that a fresh
+  document reports during its first connect, and
   `server-ordered-entry`'s `entered` with `priorSeq` 0 on the sender principal's track. A page states
   `entered` when a connect opens a new connection, at its first recorded copy on the track, since that
   connection's volatile inbound lane holds no position (`createBrowserALVolatileInboundRuntimeStores`;
@@ -554,7 +561,7 @@ every session the page opens. The event's `data` is the event itself:
   batch-scoped kinds (`effect-drain-started`, `effect-drain`, `readiness-probe`,
   `rtc-handoff-refusal` and `rtc-queued-bytes-high-water`) carry neither, nor does
   `message-end-stored`, which the end states from its msgId alone.
-  Because the pair is appended after every other field (only `control-admission` states its cost after it), a wait
+  Because the pair is appended after every other field (only `control-admission` states its cost, and a gap NACK's missing sequences, after it), a wait
   that matches earlier fields in their emitted order still matches; match the trace itself
   with a `payloadFields` entry on `data.traceId`, not a `contains` across it:
 
@@ -599,10 +606,12 @@ every session the page opens. The event's `data` is the event itself:
   decoded, in the order the runs settled, a run that threw among them. `effectId` is the claimed row's effect. `expedited` is true
   for a row `expedite()` claimed ahead of the batch's remaining claims (a parked
   control's replay), and `run` counts that claim's runs in the batch from 1: a
-  replay the batch runs again appears once per run, up to three times, with
-  `run` 2 and 3 for its re-runs, so `claims` can be longer than `claimedCount`
+  replay the batch runs again appears once per run, up to three times (a bound
+  on expedited rows only), with `run` 2 and 3 for its re-runs, so `claims` can be longer than `claimedCount`
   by exactly the entries whose `run` exceeds 1. A claim the batch took from its
-  page states `expedited: false` and `run: 1`. `payloadKind` is the
+  page states `expedited: false` and `run: 1`, then `run` 2 and on for each time its
+  `not-ready` answer fell due and it ran again inside the batch (D1146), which can
+  be more than three. `payloadKind` is the
   effect the row held (`admit-message`, `dequeue-message`, `admit-control`, `send-prepared`,
   `ack-timeout`, `first-hop-timeout`, `repair-hint` or `nack-retry`) and
   `durationMs` what running it cost the batch, from the moment the batch awaited
@@ -853,7 +862,7 @@ every session the page opens. The event's `data` is the event itself:
   reads `proofRefusal` rather than the reason's start. Its bounded
   dimensions are `outcome`, `phase`, `nackReason` and `admission`;
   `nackOrderingKey`, `nackGapRequestNumber`, `repairGapRequestNumber`, `run`,
-  the peer ids, `targetMsgId` and the free-text `reason` are not. A gap NACK a relay forwarded reads `nackReason: gap` at the
+  `nackMissingFromSeq`, `nackMissingThroughSeq`, the peer ids, `targetMsgId` and the free-text `reason` are not. A gap NACK a relay forwarded reads `nackReason: gap` at the
   origin, like the recipient's own, since it is the recipient's own; it reads the
   relay as `nackFromPeerId`, so a gap request a relay carried is the one whose
   `nackFromPeerId` differs from its `nackLogicalRecipientPeerId`. A lane wait
@@ -885,7 +894,12 @@ every session the page opens. The event's `data` is the event itself:
   it owes in its own admission commit, so `durationMs` includes it. Then, present exactly when `admission` is `direct`,
   `turnWaitMs`, how long the control waited from its arrival at its lane for the
   running batch's turn (`runInTurn`) before the admission started; a replay ran
-  in a claim, which its `effect-drain` entry times:
+  in a claim, which its `effect-drain` entry times. Last, present exactly when a
+  NACK names missing sequences (a gap NACK's), `nackMissingFromSeq` and
+  `nackMissingThroughSeq`, the lowest and the highest sequence it asks for; it may
+  ask for several ranges, and the event does not state the sequences between
+  them that it leaves out. Both are numbers, so a `payloadMinimums` floor reads
+  them. A repair, which names its own ranges, states neither:
   `{"kind":"control-admission","msgId":"repair-1","typeId":"al.control.repair.v3","targetMsgId":"msg-1","outcome":"committed","reason":"none","repairGapRequestNumber":2,"repairFromPeerId":"peer-c","admission":"expedited","run":1,"traceId":"trace-1","corrId":"repair-1","durationMs":40}`. The event describes a received control
   decision and rides the page's batched diagnostics. Its presence does not
   guarantee a matching `admission-outcome`
@@ -1229,7 +1243,8 @@ publication succeed. The event's `data` is the event itself:
   `batchStartedAtMs`. It is not the start `durationMs` and `queueWaitMs` are
   measured from: those run from the batch's own earlier start. `claimedEffectIds`
   is the batch's run order: the effect id of every claim the batch ran, in the
-  order it ran them, recorded by the inbound owner as it starts each claim. An
+  order it ran them, recorded by the inbound owner as it starts each claim; an id
+  whose claim ran again appears once per run. An
   id can be joined to `claim-settled.effectId` when that claim returns a reportable
   outcome and guarded diagnostic projection/publication succeeds. A claim whose
   row could not be decoded has no id and appears in neither. `deferred` lists the
@@ -1294,9 +1309,11 @@ publication succeed. The event's `data` is the event itself:
 - `claim-settled` reports nothing when the claim throws, or its work row could
   not be decoded at all: the generic work loop classifies those, and the
   batch still counts them in any captured `effect-drain`. Disabled or failed
-  diagnostics can also omit a `claim-settled` for a returning claim. Thus
-  `claimedCount` is a ceiling on the `claim-settled` events of one drain, never a
-  guarantee of the count, and silence establishes no claim outcome
+  diagnostics can also omit a `claim-settled` for a returning claim. A claim run
+  again in its batch (D1146) states one for each run, so a drain can have more of
+  them than its `claimedCount`. Their ceiling is the length of its
+  `claimedEffectIds`, one entry per run, never a guarantee of the count, and
+  silence establishes no claim outcome
 - `rotation-alive` carries `workerId`, `rotationCount`, `durationMs` and
   `longestRotationReadMs`, built from completed rotations, each one a walk from
   the head of NEW through RETRY and RESERVED back to it, whichever probes and

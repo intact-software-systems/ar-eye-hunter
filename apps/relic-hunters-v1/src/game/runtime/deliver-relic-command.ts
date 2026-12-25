@@ -26,11 +26,14 @@ export async function deliverRelicCommand(input: RelicCommandDelivery): Promise<
     }
     const room = draft.kind === 'start-expedition' ? dependencies.roomState().currentRoom : undefined;
     if (room && readGroupSessionSchedule(room.group.metadata)?.liveStandby) {
-        await startScheduledGameplay({
+        const refusal = await startScheduledGameplay({
             room: room.group,
             session: attempt.session,
             isCurrent: () => input.isCurrent()
         });
+        if (refusal) {
+            throw new Error(refusal.message);
+        }
         if (!input.isCurrent()) {
             return undefined;
         }
@@ -41,13 +44,14 @@ export async function deliverRelicCommand(input: RelicCommandDelivery): Promise<
         username: attempt.session.username,
         ...draft
     };
-    const delivery = draft.kind === 'join-expedition'
+    // The server takes no game command from a guest's socket, so a guest's commands all go over REST.
+    const delivery = draft.kind === 'join-expedition' || attempt.session.guestRoom
         ? undefined
         : await dependencies.sendWsCommand(attempt.roomId, command);
     if (!input.isCurrent()) {
         return undefined;
     }
-    // Admission requires its durable result. Other commands use REST only when no WS server is known.
+    // Admission requires its durable result. An account's other commands use REST only when no WS server is known.
     if (delivery !== undefined) {
         return { transport: 'ws', delivery };
     }

@@ -1,0 +1,188 @@
+# ALM 1.0: readiness of the first hosted rung
+
+What is proven for the 16 runs of the first hosted rung, by which run, and what is open. The maintainer
+decides on the go-ahead with this table; nothing here starts a hosted run. The plan it serves is
+[`alm-hosted-chain-preparation.md`](alm-hosted-chain-preparation.md) (sections 4, 6 and 11).
+
+Each figure is marked: **ran** (a run on 2026-12-24 for #1333, on one 4-vCPU machine with all 15 pages, one
+run each unless a count is given), **hosted** (read from a hosted run's artifact or log), **read** (from the
+code or the plan) or **estimate**.
+
+## 1. The parts of a run
+
+| Part                                                          | State          | Evidence                                                                                                                                                                      |
+| ------------------------------------------------------------- | -------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Manifests 27 to 30 at the full payload                        | proven locally | ran: section 2. Manifests 26 and 31 ran earlier (section 11.2 of the plan)                                                                                                    |
+| Fallback, steady, on three API processes with PostgreSQL      | proven locally | ran: 15 of 15 agents, 8,400 of 8,400 frames                                                                                                                                   |
+| Judge: pass and fail                                          | proven locally | ran: passed five full runs, failed the run with the stopped replica                                                                                                           |
+| Stopping and starting one replica on systemd                  | proven locally | ran: section 3                                                                                                                                                                |
+| Memory of each API replica, store rows                        | proven hosted  | hosted: manifests 01 to 05a. The first count was cut off once in ten; its limit is now 15 s                                                                                   |
+| Deliveries survive a clean stop of a replica                  | open           | ran with #1289: 7 of 8 full runs lost none, one lost 2; with D1326 too: 7 of 8 lost none, one lost 5 through the limit of D1230; without either 4 of 4 lost 17 to 54 of 8,400 |
+| Fault 1 on `rtc` and on fallback                              | open           | ran: manifests 32 and 33, four times each, through the hosted run's own scripts and judge, and the same again with D1326: 33 passed all four, 32 three of four                |
+| `ws` at full length on three processes                        | open           | ran on one process only                                                                                                                                                       |
+| Fault 1 inside a hosted run                                   | open           | built (section 4); only a hosted run proves the parts named there                                                                                                             |
+| Connect times, direct or relayed pairs, periodic ALM counters | proven locally | ran: three whole runs with them, all passed; cost in section 2.1                                                                                                              |
+| 15 browsers on five runners against the hosted API            | open           | only a hosted run proves it: no hosted 15-agent delivery pass is on record                                                                                                    |
+
+## 2. Local runs
+
+600 frames at 500 ms from one publisher to 14 subscribers.
+
+| Manifest                              | API                                        | Observed | Lost        | Slowest  | Run   | Judge  |
+| ------------------------------------- | ------------------------------------------ | -------- | ----------- | -------- | ----- | ------ |
+| 27 `ws`                               | one process, in memory                     | 8,400    | 0           | 267 ms   | 330 s | passed |
+| 28 fallback                           | one process, in memory                     | 8,400    | 0           | 135 ms   | 327 s | passed |
+| 29 `rtc`, 10 % loss                   | one process, in memory                     | 8,400    | 0           | 226 ms   | 330 s | passed |
+| 30 `ws`, 10 % loss                    | one process, in memory                     | 7,644    | 756, seeded | 446 ms   | 328 s | passed |
+| 28 fallback                           | three processes, PostgreSQL                | 8,400    | 0           | 835 ms   | 326 s | passed |
+| 28 fallback, one replica stopped 30 s | three processes, PostgreSQL, without #1289 | 8,355    | 45          | 2,507 ms | 338 s | failed |
+
+In the last run 42 frames were lost around the stop. Three subscribers also lost frame 317, about a minute
+after the replica was back. No connection failed: one of them, the relay of the other two, was about 0.7 s late with
+a room change that came with a new layout, held the frame back for it, and refused it when the next frame had overtaken
+it. The judge counts these three as skipped since D1313; the run fails either way, for the other 42.
+
+### 2.1 What the recorders cost
+
+Manifest 28, 15 Chromium pages and one in-memory API on one host, with and without the recorders (D1307) in turn (ran):
+
+| Measured                                               | Without            | With               |
+| ------------------------------------------------------ | ------------------ | ------------------ |
+| Observed frames, three whole runs each                 | 8,400, three times | 8,400, three times |
+| Slowest frame                                          | 250 to 291 ms      | 257 to 330 ms      |
+| API, share of a core                                   | 26 to 29 %         | 23 to 30 %         |
+| Control server, share of a core                        | 5.7 to 6.5 %       | 5.6 to 6.5 %       |
+| All browser processes, share of a core, four runs each | 101 to 111 %       | 100 to 117 %       |
+| All browser processes, memory, four runs each          | 1,744 to 1,796 MB  | 1,756 to 1,818 MB  |
+| Stored stats row, median                               | 2.1 kB             | 4.3 to 4.5 kB      |
+| `events.jsonl` of a run                                | about 54 MB        | about 57 MB        |
+
+No cost in processor time or delivery age shows above the spread of the runs. The rows and the artifact grow.
+In the run looked at in detail all 20 pairs were direct. That a relayed pair is read as relayed is proven by unit tests
+only; the first hosted run with one shows it.
+
+## 3. The fault script on real units
+
+`18-fault-api-replica.sh`, unchanged, on systemd 255 with three replicas and PostgreSQL 16, each case once (ran):
+
+| Case                                           | Result                                                                                          |
+| ---------------------------------------------- | ----------------------------------------------------------------------------------------------- |
+| Hold of 30 s                                   | stopped in 76 ms, down 30.0 s, healthy 1.0 s after the start; the other two answered every poll |
+| The controller lock is held                    | refused, nothing stopped                                                                        |
+| Another replica is down                        | refused, nothing stopped                                                                        |
+| The terminal goes away, or TERM                | the replica is started again at once                                                            |
+| KILL                                           | **the replica stays stopped**; the workflow's step starts every unit (section 4)                |
+| The store-failure mark appears during the hold | the replica does not come back and the record says `unhealthy`                                  |
+
+Only a hosted run proves: SSH from the runner as the deploy user, Caddy's own switch to the other replicas (a
+stand-in proxy ran here), and how the real players' pages behave.
+
+## 4. Fault 1 inside a hosted run
+
+Built. Manifests 32 (`rtc`) and 33 (fallback) are manifests 26 and 28 with the fault named in their metadata.
+
+1. **When.** `20-fault-api-replica-in-window.sh` waits until all 14 subscribers count messages in the control server's
+   statistics, waits 60 s more and becomes script 18.
+2. **Hook.** `14-run-distributed-recipe.sh` checks the fault before it creates the run, starts script 20 beside it and ends
+   it with the run. The record, `api-replica-fault.json`, is among the artifacts.
+3. **After the run.** The runner workflow starts every API unit with `always()` (`21-start-api-replicas.sh`), for the KILL
+   case. Ran on real units: all three ran again after 0.1 s; while script 18 still held the lock it waited for it.
+4. **Judge.** The rule of D1144: every admitted frame arrives once, every dropped session is connected again within 45 s of
+   the replica being healthy, and the run is void when no session dropped. It is also void when the stop has no record, was
+   refused, interrupted or failed, or came outside the window. A replica that was started and does not answer within its
+   health wait makes the run **failed**: decided by the orchestrator, 2026-12-24, as the stricter reading, because D1144 does
+   not name the case.
+
+| Run, three processes on PostgreSQL, with #1289 | #1289 at  | Lost of 8,400 | Slowest | Pages dropped | Longest away | Judge  |
+| ---------------------------------------------- | --------- | ------------- | ------- | ------------- | ------------ | ------ |
+| 33 fallback                                    | f5ae2671a | 0             | 0.7 s   | 3             | 0.6 s        | passed |
+| 33 fallback                                    | f5ae2671a | 0             | 2.0 s   | 9             | 1.7 s        | passed |
+| 32 `rtc`, the publisher cut off too            | f5ae2671a | 0             | 1.8 s   | 9             | 1.0 s        | passed |
+| 32 `rtc`, the publisher cut off too            | f5ae2671a | 0             | 1.1 s   | 5             | 0.8 s        | passed |
+| 33 fallback, the publisher cut off too         | 609be5120 | 0             | 0.6 s   | 6             | 0.7 s        | passed |
+| 33 fallback                                    | 609be5120 | 2             | 0.6 s   | 4             | 1.3 s        | failed |
+| 32 `rtc`, the publisher cut off too            | 609be5120 | 0             | 0.5 s   | 5             | 0.6 s        | passed |
+| 32 `rtc`, the publisher cut off too            | 609be5120 | 0             | 0.7 s   | 3             | 1.1 s        | passed |
+
+In the failed run a page without its server connection refused a frame sent under a newer layout, and the layout came 0.22 s later.
+The page read the room's state and tried once more, but that read brings no layout. The page behind it missed the frame too. `main`
+without #1289 has the same gap. D1326 lets such a frame wait for the layout.
+
+| Run on `main` with D1326 (ed2292e6e)   | Lost of 8,400 | Slowest | Pages dropped | Longest away | Judge  |
+| -------------------------------------- | ------------- | ------- | ------------- | ------------ | ------ |
+| 33 fallback                            | 0             | 0.5 s   | 4             | 0.6 s        | passed |
+| 33 fallback, the publisher cut off too | 0             | 0.7 s   | 6             | 1.0 s        | passed |
+| 33 fallback                            | 0             | 0.8 s   | 4             | 0.8 s        | passed |
+| 33 fallback                            | 0             | 0.5 s   | 4             | 1.6 s        | passed |
+| 32 `rtc`, the publisher cut off too    | 0             | 0.8 s   | 6             | 1.2 s        | passed |
+| 32 `rtc`                               | 0             | 0.5 s   | 7             | 1.4 s        | passed |
+| 32 `rtc`                               | 0             | 1.1 s   | 5             | 0.7 s        | passed |
+| 32 `rtc`                               | 5             | 0.9 s   | 5             | 1.1 s        | failed |
+
+D1326 kept two frames in these eight runs: one was let in, the other is among the 5 lost. All 5 come from the limit of D1230. The
+layout changed twice within a second, and the page that fed two others got a newer layout than the one its room state had named, so
+it no longer took frames from its old neighbour nor passed them to its old child. The new link opened 10 ms too late. The four
+fault runs wait for D1326 and for what the maintainer decides about D1230; the other 12 do not.
+
+On the final head with newer `main` (1fdaa96ab) manifest 33 passed and **manifest 32 failed**: 1 lost, 4 overtaken. Frame 439
+was sent 160 s after the stop, while the layout changed. The lost page's new relay had the frame 0.3 s before the link between
+them opened, and on the old way the next frame overtook it. No frame waited for its layout in that run, which is not proof that
+D1326 has no part in the slowness. A run without any fault can fail this way too.
+
+A made case shows what D1326 does: every third page got the server's messages 1 s late for the first 5 s after the stop. `main`
+lost 34 deliveries in 2 of 4 runs; with D1326 4 of 4 runs lost none, and five frames that `main` would have given up were let in.
+
+A further run failed while its pages connected, because the test machine lacked a network interface: nothing was
+stopped, and the judge said void.
+
+The same `main` (60d8d1356) without #1289 failed all four runs, with every dropped page back within 1.4 s: manifest 33 lost 53
+and 17 deliveries, manifest 32 lost 29 and 54, of frames sent in the first 5 s after the stop.
+
+Only a hosted run proves: SSH as the deploy user and a cancelled job, Caddy's switch of live sockets, reconnects and
+relayed pairs over the internet, and real players on the stopped replica.
+
+## 5. What the rung costs and touches
+
+| Question                                   | Answer                                                                                                                                                                                |
+| ------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Runs                                       | 16: three carriers steady twice; fault 1 on `rtc` and fallback twice; seeded loss on three carriers twice (read)                                                                      |
+| Wall time                                  | about 11 min a run, about 3 h in all (estimate, from the plan)                                                                                                                        |
+| Runner time                                | about 50 job-minutes a run, 700 to 800 in all; not billed, the repository is public (estimate)                                                                                        |
+| Players during the 12 runs without fault 1 | 15 more sessions in a room of their own (read)                                                                                                                                        |
+| Players during the 4 fault runs            | each stops one of three API processes for 30 s; every player connected to it reconnects, and players can in rare cases miss an update, with D1326 too (ran, with the run's own pages) |
+| API restart                                | none asked for with `rollout_control_plane` `false`, but a different `server_timing` can still cause one (read)                                                                       |
+| Left behind for good, a run                | 15 users with about 7 state rows each, and one room with about 7 (ran)                                                                                                                |
+| Left behind for a day, a run               | about 3,000 inbox and outbox rows (ran)                                                                                                                                               |
+| Relayed traffic                            | cannot be bounded by a run: the pages use whatever ICE servers the API returns. In `local` mode it returns none, so nothing is relayed; which mode the hosted API uses is open (read) |
+
+The hosted store also holds about 755,000 inbox rows and 577,000 result rows of October 2026 that have no end (hosted, run
+51579299615). They stay, and #698 stopped that kind (ran). So for a run's own rows compare an `inspect` before with one after,
+or count the current month only.
+
+## 6. Before the go-ahead
+
+In this order:
+
+1. Fault 1's hosted parts (#1360) on `main`. #1289 is merged (dfc9c2184).
+2. D1326 on `main` and live. Its local fault runs are done (section 4).
+3. The maintainer's word on D1230: repair it, or keep it as a limit and accept that a fault run can fail through it. If it is
+   repaired, the local fault runs are repeated with the repair. Only the four runs that stop a replica wait for 2 and 3.
+4. The maintainer's go-ahead for the runs.
+
+`GET /api/time` states the build that runs; read it before the first fault run. Each run's `api-host-figures.json` states it
+for each replica.
+
+Also:
+
+- The next `inspect` proves D1309 on the live store: it counts by month of creation, and December 2026 held 18 queue rows
+  with expiry year 9999 on 2026-12-24 (run 51579299615, hosted), before D1309 was live. That number must not grow.
+
+At the start, and for each run (read, from sections 4.1 and 11.2 of the plan):
+
+- The operator's `inspect` shows no `RALLAR_RTC_TOPOLOGY_*` key in the API's environment; run 51579299615 of 2026-12-24
+  showed none (hosted). It needs the full commit as `ref`; `main` is refused. With the
+  `MESH_MIN_SIZE=51` that manifests 07 and 09 set, every run fails at the owner's config assert.
+- `target_agent_count` 15, `agents_per_job` 3, and a `room_id` of the run's own: the default is one fixed room.
+- No merge to `main` between the two runs of a pair. GitHub does not hold a deployment back for a run.
+- Proposal: judge the first steady run whole, with its recorder's file and its artifacts, before the other 15 are
+  started. No hosted delivery pass with 15 agents is on record.

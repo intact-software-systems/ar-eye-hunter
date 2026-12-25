@@ -101,10 +101,12 @@ export interface RallarBlackBoxBrowserRallarRuntime {
     subscribeTopic: RallarBlackBoxBrowserRallarRuntimeMethod;
     unsubscribeTopic: RallarBlackBoxBrowserRallarRuntimeMethod;
     readTopicSubscriptions: RallarBlackBoxBrowserRallarRuntimeMethod;
-    /** The page's session ledger report, read by the `stats` command; `undefined` before the page connects. */
+    /** The page's session ledger report, read for every stats with page readings; `undefined` before the page connects. */
     readAlmUsage(): Promise<unknown>;
-    /** The page's congestion counters, read by the `stats` command; `undefined` before the page connects. */
+    /** The page's congestion counters, read beside its ledger report; `undefined` before the page connects. */
     readCongestionCounters(): Promise<unknown>;
+    /** How the page reaches each RTC peer, read beside its ledger report; `undefined` before the page connects. */
+    readRtcPaths(): Promise<unknown>;
     refreshRoom(options: RallarBlackBoxBrowserRoomRefreshOptions): Promise<unknown>;
     waitForRoom: BlackBoxRallarRuntime['waitForRoom'];
     readonly crdt?: RallarBlackBoxBrowserRallarCrdtRuntime;
@@ -185,7 +187,7 @@ export type RallarBlackBoxBrowserTestRuntime =
 export type CreateRallarBlackBoxBrowserTestRuntimeOptions =
     & Omit<
         CreateRallarBlackBoxTestRuntimeOptions,
-        'commandRunner' | 'cleanup' | 'readAlmUsage' | 'readCongestionCounters'
+        'commandRunner' | 'cleanup' | 'readAlmUsage' | 'readCongestionCounters' | 'readRtcPaths'
     >
     & Readonly<{
         /** Omission records all diagnostics; the resolved selection is fixed for the adapter lifetime. */
@@ -195,6 +197,8 @@ export type CreateRallarBlackBoxBrowserTestRuntimeOptions =
         webSocketFactory?: RallarBlackBoxBrowserWebSocketFactory;
         defaultWsOpenTimeoutMs?: number;
         defaultHttpBodyLimit?: number;
+        /** The page's monotonic clock; omission reads `performance.now()`. */
+        nowMonotonicMs?: () => number;
         readSession?: () => AuthSession | undefined;
         requestId?: () => string;
     }>;

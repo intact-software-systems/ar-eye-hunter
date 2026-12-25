@@ -125,11 +125,11 @@ describe('ALM run on an agent per role', () => {
         }
     });
 
-    it('selects exactly the audience scenarios and, over ws, the server-ordered entry cell for the same-principal family, each with a sibling', () => {
+    it('selects exactly the audience scenarios and, over ws, the server-ordered cells for the same-principal family, each with a sibling', () => {
         for (const carrier of ALM_CONFORMANCE_CARRIERS) {
             const samePrincipal = toScenarios(carrier).filter((scenario) => scenario.laneFamily === 'same-principal');
             expect(samePrincipal.map((scenario) => scenario.scenarioKey), carrier).toEqual([
-                ...(carrier === 'ws' ? ['server-ordered-entry'] : []),
+                ...(carrier === 'ws' ? ['server-ordered-entry', 'server-ordered-gap-repair'] : []),
                 'principal-delivery',
                 'fixed-list-delivery',
                 'edge-order-audiences',

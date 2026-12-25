@@ -18,7 +18,7 @@ import {
     type RallarAiJsonRequest,
     type RallarAiJsonResult
 } from '@shared/rallar-ai/mod.ts';
-import type { ActionDraft, RelicActionOption, RelicGameViewModel } from '../game-view-model.ts';
+import type { RelicActionOption, RelicGameViewModel } from '../game-view-model.ts';
 import type { Lang } from '../lang.ts';
 import type { SceneObjective } from '../scene/objectives.ts';
 
@@ -27,7 +27,6 @@ export const RELIC_PLANNING_AI_PROPOSAL_TTL_MS = 5 * 60_000;
 
 export type RelicPlanningAiProposal = Readonly<{
     result: RallarAiJsonResult<RelicPlanningAiSuggestion>;
-    senderId?: string;
     receivedAtEpochMs: number;
     local: boolean;
 }>;
@@ -59,7 +58,7 @@ export function buildRelicPlanningAiContext({
 }: Readonly<{
     snapshot: RelicPublicSnapshot;
     localPlayerId?: string;
-    draft: ActionDraft;
+    draft: RelicActionInput;
     lang: Lang;
     viewModel: RelicGameViewModel;
     sceneObjective?: SceneObjective;
@@ -195,7 +194,7 @@ export function relicPlanningAiBaseStateRevision({
 }: Readonly<{
     snapshot: RelicPublicSnapshot;
     localPlayerId?: string;
-    draft: ActionDraft;
+    draft: RelicActionInput;
 }>): string {
     const localRoomId = snapshot.players.find((player) => player.playerId === localPlayerId)?.roomId;
     return [
@@ -229,7 +228,7 @@ export function relicPlanningAiDedupeKey({
     ].join(':');
 }
 
-export function relicPlanningAiDraftKey(draft: ActionDraft): string {
+export function relicPlanningAiDraftKey(draft: RelicActionInput): string {
     return [
         draft.kind,
         draft.targetRoomId ?? '',
@@ -262,7 +261,6 @@ export function createRelicPlanningAiMockProvider(): RallarAiJsonProvider {
 export function addRelicPlanningAiProposal({
     proposals,
     result,
-    senderId,
     receivedAtEpochMs,
     local,
     messageRoomId,
@@ -272,7 +270,6 @@ export function addRelicPlanningAiProposal({
 }: Readonly<{
     proposals: readonly RelicPlanningAiProposal[];
     result: RallarAiJsonResult<RelicPlanningAiSuggestion>;
-    senderId?: string;
     receivedAtEpochMs: number;
     local: boolean;
     messageRoomId?: string;
@@ -306,7 +303,6 @@ export function addRelicPlanningAiProposal({
     return [
         {
             result,
-            senderId,
             receivedAtEpochMs,
             local
         },
@@ -358,7 +354,7 @@ function toContextActionOption(option: RelicActionOption): RelicPlanningAiContex
 }
 
 function toPlanningAiAction(
-    action: RelicActionInput | ActionDraft | undefined
+    action: RelicActionInput | undefined
 ): RelicPlanningAiSuggestedAction | undefined {
     if (!action) {
         return undefined;

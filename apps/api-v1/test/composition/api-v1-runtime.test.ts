@@ -1,6 +1,7 @@
 import type { RallarServerAppInbox } from '@shared-server/mod.ts';
 import { ViewWatchRepository } from '@shared-server/rallar-system/view-watch/view-watch-repository.ts';
 import { ViewWatchService } from '@shared-server/rallar-system/view-watch/view-watch-service.ts';
+import type { AdminOperationsReplicaLinks } from '@shared/api/admin-operations-types.ts';
 import { test } from 'bun:test';
 import assert from 'node:assert/strict';
 import { createTestServerAppInbox } from '../../../../packages/tests/shared-server/rallar-server/create-test-server-app-inbox.ts';
@@ -19,16 +20,21 @@ import {
     type RallarAlmReceiptDiagnosticsRecorder
 } from '@shared-server/rallar-system/observability/alm-receipt-diagnostics.ts';
 import type { RallarGroupFormationMetricsRecorder } from '@shared-server/rallar-system/observability/formation-metrics.ts';
+import type { SessionRouteHandover } from '@shared-server/rallar-system/websocket/session-route/session-route-handover.ts';
 import { ALInboundParkLosses } from '@shared/alm/inbound/lane/al-inbound-park-losses.ts';
 import {
     createDefaultWsQueueBoxServerCapacityCounts,
     type WsQueueBoxServerCapacityCounts
 } from '@shared/services/ws-queue-box-server/capacity/ws-queue-box-server-capacity-counts.ts';
 import { WsQueueBoxServerReceiptLosses } from '@shared/services/ws-queue-box-server/ws-queue-box-server-receipt-losses.ts';
+import { JsonWebSocketServer } from '@shared/websocket/json-web-socket-server.ts';
+
+import type { RtcDeadLinkReportInboxService } from '@shared-server/rallar-system/topology/dead-link-report/rtc-dead-link-report-inbox-service.ts';
 
 import type { ApiV1BackgroundTaskLifecycle } from '../../src/composition/api-v1-background-task-lifecycle.ts';
 import { requireApiV1Runtime } from '../../src/composition/api-v1-runtime.ts';
 import type { ApiV1TopologyServices } from '../../src/composition/create-api-v1-topology-services.ts';
+import { createTestSessionRouteHandover } from '../create-test-session-route-handover.ts';
 
 test('requireApiV1Runtime preserves every complete API capability identity', () => {
     const runtime = createRuntimeCandidate();
@@ -51,6 +57,7 @@ test('requireApiV1Runtime preserves every complete API capability identity', () 
     assert.equal(complete.appAuthInboxService, runtime.appAuthInboxService);
     assert.equal(complete.appInbox, additions.appInbox);
     assert.equal(complete.viewWatches, additions.viewWatches);
+    assert.equal(complete.sessionRoutes, additions.sessionRoutes);
     assert.equal(complete.authSessionRepository, additions.authSessionRepository);
     assert.equal(
         complete.clientRestSnapshotReadSelector,
@@ -66,10 +73,12 @@ test('requireApiV1Runtime preserves every complete API capability identity', () 
     assert.equal(complete.almCapacityCounts, additions.almCapacityCounts);
     assert.equal(complete.almParkLosses, additions.almParkLosses);
     assert.equal(complete.readAlmDeliveredMarkers, additions.readAlmDeliveredMarkers);
+    assert.equal(complete.readReplicaLinks, additions.readReplicaLinks);
     assert.equal(complete.groupCurrentSnapshotCache, additions.groupCurrentSnapshotCache);
     assert.equal(complete.groupMembershipCache, additions.groupMembershipCache);
     assert.equal(complete.backgroundTasks, additions.backgroundTasks);
     assert.equal(complete.topologyServices, additions.topologyServices);
+    assert.equal(complete.rtcDeadLinkReports, additions.rtcDeadLinkReports);
 });
 
 test('requireApiV1Runtime rejects every incomplete shared runtime capability', () => {
@@ -133,6 +142,7 @@ interface RuntimeFailureCase {
 interface RuntimeAdditions {
     readonly appInbox: RallarServerAppInbox;
     readonly viewWatches: ViewWatchService;
+    readonly sessionRoutes: SessionRouteHandover;
     readonly authSessionRepository: AuthSessionRepository;
     readonly passwordDerivationAdmission: AuthPasswordDerivationAdmission;
     readonly clientRestSnapshotReadSelector: ClientRestSnapshotReadSelector;
@@ -143,10 +153,12 @@ interface RuntimeAdditions {
     readonly almCapacityCounts: WsQueueBoxServerCapacityCounts;
     readonly almParkLosses: ALInboundParkLosses;
     readonly readAlmDeliveredMarkers: () => Promise<number>;
+    readonly readReplicaLinks: () => AdminOperationsReplicaLinks;
     readonly groupCurrentSnapshotCache: GroupStateCurrentSnapshotCache;
     readonly groupMembershipCache: GroupStateMembershipCache;
     readonly backgroundTasks: ApiV1BackgroundTaskLifecycle;
     readonly topologyServices: ApiV1TopologyServices;
+    readonly rtcDeadLinkReports: RtcDeadLinkReportInboxService;
 }
 
 function createRuntimeCandidate(
@@ -180,6 +192,7 @@ function createRuntimeAdditions(): RuntimeAdditions {
             },
             nowEpochMs: Date.now
         }),
+        sessionRoutes: createTestSessionRouteHandover(new JsonWebSocketServer(), undefined).sessionRoutes,
         authSessionRepository: {} as AuthSessionRepository,
         passwordDerivationAdmission: new AuthPasswordDerivationAdmission({ maxConcurrentDerivations: 1 }),
         clientRestSnapshotReadSelector: {} as ClientRestSnapshotReadSelector,
@@ -193,9 +206,32 @@ function createRuntimeAdditions(): RuntimeAdditions {
         almCapacityCounts: createDefaultWsQueueBoxServerCapacityCounts(),
         almParkLosses: new ALInboundParkLosses(),
         readAlmDeliveredMarkers: () => Promise.resolve(0),
+        readReplicaLinks: () => ({
+            mode: 'disabled' as const,
+            links: [],
+            refusals: {
+                busy: 0,
+                silent: 0,
+                'hello-refused': 0,
+                'unknown-peer': 0,
+                'proof-refused': 0,
+                'verifier-refused': 0,
+                'out-of-turn': 0,
+                'frame-too-large': 0
+            },
+            proofRefusals: {
+                'not-a-certificate': 0,
+                'wrong-authority': 0,
+                'not-yet-valid': 0,
+                expired: 0,
+                'bad-signature': 0
+            },
+            processLocal: true
+        }),
         groupCurrentSnapshotCache: {} as GroupStateCurrentSnapshotCache,
         groupMembershipCache: {} as GroupStateMembershipCache,
         backgroundTasks: {} as ApiV1BackgroundTaskLifecycle,
-        topologyServices: {} as ApiV1TopologyServices
+        topologyServices: {} as ApiV1TopologyServices,
+        rtcDeadLinkReports: {} as RtcDeadLinkReportInboxService
     };
 }

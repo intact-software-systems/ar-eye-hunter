@@ -83,6 +83,9 @@ Install base runtime dependencies (Node.js, Bun, Caddy, and — only for the
 ./01-install-runtime.sh
 ```
 
+To move a server that already runs to another Node.js major, follow
+[Changing the Node.js Major](#changing-the-nodejs-major).
+
 Deploy the repo, configure the role's env files, install the role's systemd
 units, build the SPA on `api`, and configure the role's Caddy:
 
@@ -157,6 +160,90 @@ Restart them:
 ./06-restart-controller.sh
 ```
 
+Hold one API replica down for a fault leg (api role), then start it and wait
+for that replica's own `GET /api/config` on its loopback port:
+
+```sh
+./18-fault-api-replica.sh --unit rallar-api-v1-2.service --hold-seconds 30 \
+  --record /var/lib/rallar-controller/api-replica-fault.json
+```
+
+The record is written as root, so name a path in a directory only root can
+write, such as `/var/lib/rallar-controller`, the controller lock's directory.
+
+The stop is `systemctl stop`, the unit's graceful shutdown, not a crash. The
+hold is 1 to 300 s. `--health-attempts` (1 to 60, default 30) bounds the health
+wait: one attempt is a request given up after 2 s, then a 1 s pause, so the
+wait is at most 3 s per attempt.
+
+Before any `systemctl` call, and without writing a record, the script exits 2
+for a caller that is not root, an invalid argument, an invalid
+`RALLAR_CONTROLLER_ROLE`, a unit the role does not list, a role or an
+environment that lists anything but API replica units
+(`rallar-api-v1.service`, `rallar-api-v1-<n>.service`), a replica with no port,
+a missing `systemctl`, `curl`, `jq` or `flock`, a `--record` path that is a
+symbolic link or an existing file that is not a regular file (it is left
+untouched; the directories above it are not checked), or a record file it
+cannot write. These refusals exit 2 with their output closed as well. A record
+path that passes is emptied at that point, so a run that is killed leaves an
+empty record, not an earlier run's.
+
+It then takes the controller lock that `02-deploy-controller.sh` and
+`08-rollout-controller.sh` take, without waiting, and holds it until it exits;
+and it asks `systemctl is-active` of every API replica unit. From here every
+exit writes the record: `unit`, `port`, `holdSeconds`, `stopMode`
+(`"graceful"`), the epoch milliseconds `stopRequestedAtEpochMs`,
+`stoppedAtEpochMs`, `startedAtEpochMs` and `healthyAtEpochMs` (`null` for a
+step it did not reach), and `outcome`:
+
+| `outcome`     | Exit          | Meaning                                                                                                                             |
+| ------------- | ------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
+| `refused`     | 3             | The controller lock was held, or an API replica unit was not active. Nothing was stopped.                                           |
+| `recovered`   | 0             | The replica was stopped, held, started, and answered.                                                                               |
+| `unhealthy`   | 1             | The replica was started and did not answer within the health wait.                                                                  |
+| `interrupted` | 129, 130, 143 | A `HUP`, `INT` or `TERM` signal ended the run; later ones are ignored while the replicas start.                                     |
+| `failed`      | non-zero      | A stop or a start failed, the record could not be written, or another signal that ends the script (`USR1`, `USR2`, `ALRM`) arrived. |
+
+Once the script has asked for the stop, every one of these exits starts every
+API replica unit first, with or without its output still open. Before that it
+starts nothing. A `KILL` signal, an out-of-memory kill or a host reboot runs
+none of this: the record stays empty, and after a kill the replica stays down
+until something starts it, for example `05-start-controller.sh`. A killed
+script holds neither the controller lock nor its caller's output: the hold's
+`sleep`, which outlives it, has no copy of either.
+
+A manifest can ask for this fault inside its run's publishing window:
+
+```json
+"metadata": { "apiReplicaFault": { "unit": "rallar-api-v1-2.service", "holdSeconds": 30, "secondsAfterWindowOpens": 60 } }
+```
+
+`14-run-distributed-recipe.sh` checks these fields before it creates the run, and refuses a unit the host's role
+does not list, a hold outside 1 to 300 s, a wait outside 0 to 3600 s, or a manifest without a subscriber role.
+Once the run has started it starts `20-fault-api-replica-in-window.sh` beside it. That script asks the control server
+once a second whether every agent of a role named `...-subscriber` has counted a message, waits the stated time, and
+becomes `18-fault-api-replica.sh`. The record is `api-replica-fault.json` among the run's artifacts; no file means that
+no stop was tried. Before the stop the script touches no unit, and it ends when the run ends, when the script that
+started it (`--runner-process-id`) is gone, or when nobody reads its output any more. A fault that is still going on when
+the run ends is ended, with every replica started, before the end is written to the log and the artifacts are read, so
+also when nobody reads the log any more. A fault that does not complete never changes the run's result.
+
+`21-start-api-replicas.sh` starts every API replica unit, for the case that the fault was killed. The runner workflow
+runs it right after the run, also after a failed or cancelled one, for a manifest with a fault. It waits up to 600 s for
+the controller lock, because a rollout holds the units down on purpose and a fault may still hold the lock. It fails when
+the lock does not become free, and when a replica does not run after its start. It can be run by hand:
+
+```sh
+./21-start-api-replicas.sh
+```
+
+`14-run-distributed-recipe.sh` runs `19-record-api-host-figures.sh` beside every run. It records the build
+each API replica states as the run starts, each replica's resident memory every 5 s, and the row counts of the
+tables a run grows, before and after it, in
+`api-host-figures.json` among the run's artifacts, and ends with the run. It only reads, and its failure
+leaves the run's result alone. The fields are in
+[the recipe runbook](../../../docs/rallar-hetzner-distributed-recipes.md#artifacts).
+
 Show the role's service status, memory, and recent logs:
 
 ```sh
@@ -169,6 +256,11 @@ Controller** workflow with `action=inspect` and `ref` set to the reviewed full
 validator, and `07-status-controller.sh --inspect` over SSH stdin. It prints one JSON object
 with only source, migration, timing/topology, reviewed public operator settings,
 readiness, service/activity, health, and aggregate store-continuity evidence.
+`queueRows` counts `resource_inbox` and `resource_inbox_results` by type, state, month of
+creation, year of expiry and whether the expiry has passed. Expiry year 9999 means that a row
+has no expiry yet, as an unfinished command; an expired row waits for the next eviction, which
+runs every 15 s. It reads each table once, within 20 s. When that fails, `queueRows` says why
+under `notRecorded` and the inspect goes on.
 `operatorSettingsSha256` fingerprints the complete validated ten-setting value
 projection as compact JSON with sorted keys and a trailing newline. Compare this
 opaque SHA-256 before and after operations at the same reviewed source, even
@@ -326,11 +418,76 @@ configured. Do not treat it as the hardened `prod-hardened` profile. For
 production, follow the exact selector and platform-secret guardrails in
 [`docs/production-env-hardening-checklist.md`](../../../docs/production-env-hardening-checklist.md).
 
+## Changing the Node.js Major
+
+`01-install-runtime.sh` installs the Node.js major that the repository's `.nvmrc`
+declares. The number is written in the script, because the script is copied to
+the server without the rest of the repository; a test fails when the two differ.
+Merging a new number changes no server. No workflow runs this script, so a server
+keeps its Node.js until an operator runs the script there.
+
+What runs on Node.js: `npm ci` and the Prisma migrations of a deploy or rollout,
+the SPA builds and Playwright on `api`, and Playwright and the headless worker on
+`control`. The headless worker is the only service. The API, control and game
+servers run on Bun.
+
+Before you start, confirm from any machine that NodeSource serves the major. The
+first command must list the server's `dpkg --print-architecture`, the second must
+print a version of that major (shown for Node.js 26 on `amd64`):
+
+```sh
+curl -fsS https://deb.nodesource.com/node_26.x/dists/nodistro/InRelease | grep '^Architectures:'
+curl -fsS https://deb.nodesource.com/node_26.x/dists/nodistro/main/binary-amd64/Packages | grep '^Version: 26'
+```
+
+Then, on one server at a time, while no recipe, deploy or rollout runs:
+
+1. Copy the scripts of the merged commit to this server only: use the block in
+   [Copy Scripts To The VM](#copy-scripts-to-the-vm) with this one host in its
+   list. It replaces the folder that a running rollout reads. Then set
+   `RALLAR_CONTROLLER_ROLE`.
+2. Note `node -v`. On `control`, also note whether
+   `systemctl is-active rallar-black-box-headless-worker.service` says `active`,
+   then stop the worker with `./10-stop-headless-workers.sh`.
+3. Run `./01-install-runtime.sh`. apt upgrades the installed `nodejs` package in
+   place. The script also upgrades the Ubuntu packages and Caddy, so Caddy and, on
+   `api` and `games`, PostgreSQL can restart, and requests can fail for a moment.
+4. The script must end with `Runtime installation complete.` It stops at
+   `apt update` when NodeSource does not serve the major, and with
+   `Node.js 26.x required` when apt kept another one. In both cases the old Node.js
+   is still installed: run the `sed` line and the `apt update` under "To go back".
+5. On `control`, start the worker again with `./11-restart-headless-workers.sh` if
+   it was active.
+6. Run `./03-smoke-controller.sh`. It checks the services and never runs Node.js.
+   On `api` and `games` the next rollout is the first to use the new Node.js, so
+   start one while you are present. The installed packages need no rebuild before
+   that.
+
+The script itself restarts no service for Node.js. A worker that was left running
+keeps the old, deleted Node.js binary until it restarts. Where Ubuntu's
+`needrestart` is installed, its Ubuntu 24.04 default restarts such a service
+during the upgrade, which would interrupt a recipe; step 2 avoids both.
+
+**To go back**, running an older commit's script is not enough: apt keeps the
+newer package. Stop the worker as in step 2, then name the older major (here 24):
+
+```sh
+sed -i 's/node_[0-9]*\.x/node_24.x/' /etc/apt/sources.list.d/nodesource.list
+apt update
+apt install --allow-downgrades 'nodejs=24.*'
+node -v
+```
+
+Start the worker again as in step 5. The next run of the current
+`01-install-runtime.sh` upgrades Node.js again. The upgraded Ubuntu packages and
+Caddy stay as they are.
+
 ## Controlled Rollout
 
 `08-rollout-controller.sh` is intended for routine upgrades after the initial
 deploy has already installed system packages, env files, systemd units, Caddy,
-and the checkout.
+and the checkout. For the games server, start it from GitHub: see
+[Games Server Rollout](#github-action-games-server-rollout).
 
 It performs:
 
@@ -772,6 +929,11 @@ repo checkout, builds the static `rallar-black-box` SPA, publishes it under
 Caddy, restarts API/control, and writes `/etc/rallar/black-box-spa.env` with
 the public values baked into the bundle.
 
+The rollout goes on when the run is cancelled or loses its connection. The
+services' own log lines are not in the public run; read them, redacted, with
+`action=logs`. The full output of the last rollout is on the VM in
+`~/rallar-controller-rollout.log`.
+
 Required GitHub secrets:
 
 ```text
@@ -795,7 +957,8 @@ action
   Inspect without changing the VM, or roll out. Default: rollout.
 
 ref
-  Git ref to roll out, or reviewed full commit to inspect. Default: main.
+  Git ref to roll out. Default: main. `inspect` needs the reviewed full commit
+  and refuses a branch name, so the default does not work for it.
 
 preserve_public_settings
   Read validated persisted public settings on-controller and omit public inputs.
@@ -933,6 +1096,139 @@ The deploy action only configures the SPA defaults. It does not start or resize
 headless browsers. Use the `Manage Hetzner Headless Browsers` action below for
 the actual worker service.
 
+## GitHub Action: Games Server Rollout
+
+The workflow `.github/workflows/deploy-hetzner-games.yml` updates the games
+server (role `games`, both game servers together). **Deploy Web + API** calls it
+right after the pages are live; see "The automatic update" below. Start it by hand
+to go back, or when the automatic update is off or failed.
+
+```text
+Actions
+Deploy Hetzner Games
+Run workflow
+commit: the full 40-character commit, which must be on main
+```
+
+To copy that commit, open the repository's **Code** page, click the number of
+commits above the file list, and click the copy button beside the commit. Use
+the one whose page just went live, normally the newest that **Deploy Web + API**
+has deployed.
+
+It does the following, and stops at the first step that fails:
+
+```text
+1. Refuse anything but a full commit on main.
+2. Write into the run's summary which commit is checked out on the server and
+   which one each game server states, before anything changes.
+3. Copy that commit's controller scripts to the server.
+4. Run 08-rollout-controller.sh, then 03-smoke-controller.sh, as role games.
+5. Read /api/time on both game hosts, and fail unless `build.id` is the commit.
+```
+
+Both game servers stop near the end of the rollout, for 10 and 12 seconds in the
+first two on the real server. Rooms and matches are stored, so in local runs a
+Relic match went on after its players reconnected, but the round's clock keeps
+running meanwhile. Rollouts of the games server wait for each other, not for
+those of the API.
+
+The rollout goes on when the run is cancelled or loses its connection. If
+`/api/time` still shows the old commit, wait some minutes and start the workflow
+again. While the earlier rollout still runs, the new one is refused and changes
+nothing on the server.
+
+Logs of this public repository's workflow runs are public. The game servers' own
+log lines, which the rollout prints last, are therefore left out; the full
+output of the last rollout is on the server in `~/rallar-controller-rollout.log`.
+
+**To go back**, run the workflow with the commit on the summary's "Running on"
+lines before the run. If they name none, use the "after this run" commit of the
+last green run; the checked-out commit can be one whose rollout failed. Database
+migrations are not undone, and going back does not repair a failed one: that
+game stays stopped until someone fixes it on the server. A commit from before the servers
+stated their build answers `not stated`, so a run to such a commit ends red in
+step 5 even when the rollout itself succeeded.
+
+A commit that needs a newer Bun than the server has is refused with nothing
+changed; run that commit's `01-install-runtime.sh` on the server first.
+
+### The automatic update
+
+The `games-server` job of **Deploy Web + API** updates the games server to the
+commit whose pages it has just put live (D1319). It does nothing when:
+
+- a page deployment failed, also when it is another game's page and the Relic page
+  is live. Run the failed jobs again, or fix it with a new merge.
+- no code the game servers run changed since the commit they state in
+  `/api/time`. `GAMES_SERVER_PATHS` in the workflow lists that code.
+- a game server states a newer commit. The update never takes it back. When neither
+  server answers, it cannot tell and rolls its own commit out.
+- it is switched off.
+
+The summary of the run says which commit the servers ran and what was decided. A
+failed update makes the run red. Run its failed jobs again; the next deployment
+only tries again when a server does not answer or states an older build.
+
+**After going back by hand**, the next deployment updates the servers forward
+again. To stay on the older commit, switch the automatic update off first: in
+GitHub, open **Settings**, **Secrets and variables**, **Actions**, **Variables**,
+click **New repository variable**, and give the name
+`GAMES_SERVER_AUTOMATIC_UPDATE` and the value `off`. Delete the variable to switch
+it on again.
+
+### Setting it up once
+
+The workflow needs two secrets. The key is one made for this workflow, not the
+API server's: it opens the games server only, and can be withdrawn alone.
+
+1. Open the terminal and sign in to the games server as usual:
+
+   ```sh
+   ssh root@relic.rallar.intactss.com
+   ```
+
+2. Make the key and allow it on this server:
+
+   ```sh
+   ssh-keygen -t ed25519 -N '' -C github-games-rollout -f ~/github-games-rollout
+   ```
+
+   ```sh
+   { echo; printf 'restrict '; cat ~/github-games-rollout.pub; } >> ~/.ssh/authorized_keys
+   ```
+
+   `restrict` gives the key no terminal and no tunnels through the server. It
+   can still run commands as root, which a rollout needs, so treat it as a root
+   key.
+
+3. In GitHub, open the repository, then **Settings**, **Environments**,
+   **production**, and under **Environment secrets** click
+   **Add environment secret**. Add these two. For each, run the command on the
+   server and paste all it prints:
+
+   `HETZNER_GAMES_SSH_PRIVATE_KEY`, including the BEGIN and END lines:
+
+   ```sh
+   cat ~/github-games-rollout
+   ```
+
+   `HETZNER_GAMES_KNOWN_HOSTS`, one line. It is how GitHub recognizes the
+   server. Reading it on the server itself is what makes it trustworthy;
+   `ssh-keyscan` would accept whichever machine answers.
+
+   ```sh
+   printf 'relic.rallar.intactss.com %s\n' "$(cut -d' ' -f1,2 /etc/ssh/ssh_host_ed25519_key.pub)"
+   ```
+
+4. Delete the key files from the server; GitHub now holds the only copy:
+
+   ```sh
+   rm ~/github-games-rollout ~/github-games-rollout.pub
+   ```
+
+To withdraw the key, delete the line that ends in `github-games-rollout` from
+`~/.ssh/authorized_keys` on the server.
+
 ## GitHub Action: Headless Browsers
 
 The workflow `.github/workflows/hetzner-headless-browsers.yml` exposes a manual
@@ -1065,7 +1361,11 @@ It copies a checked-in distributed manifest to the VM, optionally runs
 `09-start-headless-workers.sh`, runs `14-run-distributed-recipe.sh`, copies
 artifacts back to GitHub, runs
 `apps/rallar-black-box/scripts/write-distributed-run-artifact-analysis.ts`, and
-uploads both raw artifacts and analysis.
+uploads both raw artifacts and analysis. For a manifest of the publication workload
+family it also runs
+`apps/rallar-black-box/scripts/publication-workload-verdict/write-publication-workload-verdict.ts` on those
+artifacts, uploads the verdict with the analysis, and fails the job unless every
+admitted frame reached every subscriber exactly once or is proven overtaken.
 
 Use `manifest_path` for the repo-relative distributed manifest file. Leave
 `run_id` blank to derive a unique control run id from the GitHub run. The

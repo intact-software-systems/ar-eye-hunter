@@ -15,10 +15,9 @@ import type { AuthSession } from '@shared/api/api-config.ts';
 import { toError } from '@shared/resilience/to-error.ts';
 import { CONNECTION_REPLACED_CLOSE } from '@shared/websocket/is-connection-replaced-close.ts';
 
-import { ARENA_RALLAR_GAME_DATA_CHANNEL_LANES } from '../../rallar-game-match-adapter.ts';
 import type { ArenaPresenceNotice } from '../../squad-link.ts';
 import type { ArenaConnectionState } from '../arena-connection-contracts.ts';
-import { ARENA_ROOM_SCOPE, arenaRecentRooms, arenaRoomEntry } from '../arena-room-entry.ts';
+import { ARENA_ROOM_SCOPE, arenaRecentRooms, arenaRoomEntry, waitForArenaLeave } from '../arena-room-entry.ts';
 import {
     startArenaSessionSubscriptions,
     type ArenaSessionSubscriptionsInput
@@ -27,6 +26,8 @@ import {
 interface ArenaConnectionSessionLifecycleInput extends ArenaSessionSubscriptionsInput {
     readonly connectionState: ArenaConnectionState;
     readonly currentNetworkSignal: () => AbortSignal;
+    /** Dates this page's notices (`useArenaPresenceLifecycle`). */
+    readonly nowDeviceEpochMs: () => number;
     readonly isCurrentNetworkGeneration: (generation: number) => boolean;
     readonly setConnectionState: Dispatch<SetStateAction<ArenaConnectionState>>;
     readonly setError: Dispatch<SetStateAction<string | undefined>>;
@@ -121,6 +122,9 @@ function startArenaRejoining(input: ArenaConnectionSessionLifecycleInput): Rejoi
         },
         rejoin: async (signal) => {
             signal.addEventListener('abort', () => endArenaConnection(input), { once: true });
+            // Room entry reads the saved arena then, and a leave still running decides whether it is the player's.
+            await waitForArenaLeave();
+            signal.throwIfAborted();
             await enterArenaAgain(input);
         },
         failed: (error) => showRejoinFailed(input, error)
@@ -147,7 +151,10 @@ function endArenaConnection(input: ArenaConnectionSessionLifecycleInput): void {
     const principalId = rallar.session()?.clientId;
     input.bumpNetworkGeneration();
     arenaRoomEntry.stop();
-    input.setError(undefined);
+    // Signed out, the page may be saying why (D1320); an attempt to rejoin ends after that.
+    if (principalId) {
+        input.setError(undefined);
+    }
     if (refused && input.roomIdRef.current && principalId) {
         arenaRoomEntry.returnTo({ ...ARENA_ROOM_SCOPE, groupId: input.roomIdRef.current }, principalId);
     }
@@ -192,7 +199,7 @@ async function enterArenaAgain(input: ArenaConnectionSessionLifecycleInput): Pro
         if (entered) {
             arenaRoomEntry.cancel();
         }
-        const createdAtEpochMs = input.nowMs();
+        const createdAtEpochMs = input.nowDeviceEpochMs();
         input.setPresenceNotices([{
             id: `rejoin:${createdAtEpochMs}`,
             kind: 'left',
@@ -246,7 +253,6 @@ async function startArenaSession(input: ArenaConnectionSessionLifecycleInput): P
     try {
         const startup = await rallar.start({
             refreshRooms: destination.status === 'idle',
-            dataChannelLanes: ARENA_RALLAR_GAME_DATA_CHANNEL_LANES,
             signal
         });
         if (isSuperseded()) {

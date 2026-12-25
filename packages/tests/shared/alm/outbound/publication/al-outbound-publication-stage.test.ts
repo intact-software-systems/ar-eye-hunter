@@ -135,6 +135,29 @@ async function runEnginePass(engine: InboxOutboxEngine): Promise<void> {
     await engine.stop();
 }
 
+/** Starts an engine pass that another task's readiness answer holds open, as a slow storage read does. */
+function holdEngineRound(engine: InboxOutboxEngine): () => Promise<void> {
+    const readiness = Promise.withResolvers<boolean>();
+    engine.includeTask('slow-storage-lane', {
+        name: 'slow-storage-lane',
+        maxConcurrency: () => 1,
+        isWork: () => readiness.promise,
+        runnable: () => undefined,
+        ongoingTasks: []
+    });
+    const round = engine.runOnce();
+    return async () => {
+        readiness.resolve(false);
+        await round;
+        await engine.stop();
+    };
+}
+
+/** Lets every pass the stage opened itself run as far as it can. */
+async function settleStagedPasses(): Promise<void> {
+    await new Promise<void>((resolve) => setTimeout(resolve, 0));
+}
+
 function stagingDiagnosticsOf(diagnostics: readonly ALOutboundRuntimeDiagnosticsEvent[]): readonly StagingDiagnostic[] {
     return diagnostics.filter((event): event is StagingDiagnostic => event.kind === 'publication-staging');
 }
@@ -213,6 +236,60 @@ describe('ALOutboundPublicationStage', () => {
         finally {
             vi.useRealTimers();
         }
+    });
+
+    it('submits a value staged past its lane\'s boundary while an engine round is held open, and never ahead of the cadence', async () => {
+        const fixture = createStageFixture();
+        const releaseRound = holdEngineRound(fixture.engine);
+        stageValue(fixture, 'v1');
+        await vi.waitFor(() => expect(fixture.submitted).toEqual([['v1']]));
+
+        fixture.clock.atMs = START_MS + LATEST_POLICY.cadenceMs - 1;
+        stageValue(fixture, 'early');
+        await settleStagedPasses();
+        expect(fixture.submitted).toEqual([['v1']]);
+
+        fixture.clock.atMs = START_MS + LATEST_POLICY.cadenceMs + 30;
+        stageValue(fixture, 'overdue');
+        await settleStagedPasses();
+        expect(fixture.submitted).toEqual([['v1'], ['overdue']]);
+
+        fixture.clock.atMs += LATEST_POLICY.cadenceMs - 1;
+        stageValue(fixture, 'early again');
+        await settleStagedPasses();
+        expect(fixture.submitted).toEqual([['v1'], ['overdue']]);
+
+        fixture.clock.atMs += 1;
+        stageValue(fixture, 'due again');
+        await settleStagedPasses();
+        expect(fixture.submitted).toEqual([['v1'], ['overdue'], ['due again']]);
+        await releaseRound();
+    });
+
+    it('submits one value at a time when values are staged past the boundary of a lane whose submit is held', async () => {
+        const firstSubmit = Promise.withResolvers<void>();
+        const submitted: string[][] = [];
+        const fixture = createStageFixture({
+            submit: async (selected) => {
+                submitted.push(selected.map((publication) => publication.context));
+                if (submitted.length === 1) {
+                    await firstSubmit.promise;
+                }
+            }
+        });
+        const releaseRound = holdEngineRound(fixture.engine);
+        stageValue(fixture, 'v1');
+        await vi.waitFor(() => expect(submitted).toEqual([['v1']]));
+
+        fixture.clock.atMs = START_MS + LATEST_POLICY.cadenceMs + 1;
+        ['v2', 'v3', 'v4'].forEach((context) => stageValue(fixture, context));
+        await settleStagedPasses();
+        expect(submitted).toEqual([['v1']]);
+
+        firstSubmit.resolve();
+        await settleStagedPasses();
+        expect(submitted).toEqual([['v1'], ['v4']]);
+        await releaseRound();
     });
 
     it('holds a value staged while an opportunity awaits submit until the lane\'s next boundary', async () => {

@@ -3,6 +3,9 @@
   "private": true,
   "version": "0.1.0",
   "type": "module",
+  "engines": {
+    "node": ">=26"
+  },
   "workspaces": [
     "apps/*",
     "packages/*"
@@ -44,6 +47,7 @@
     "perf:alm:receipt-end": "RALLAR_RECEIPT_END_MEASUREMENT=1 bunx vitest run --no-file-parallelism --config packages/tests/shared-server/vitest.bun.config.mjs packages/tests/shared-server/integration/postgres/receipt-end-measurement",
     "perf:alm:ordering-report-cost": "RALLAR_ORDERING_REPORT_COST_MEASUREMENT=1 vitest run --project unit packages/tests/shared/alm/outbound/al-outbound-ordering-report-cost.test.ts",
     "perf:alm:room-send": "bun run apps/api-v1/scripts/perf/alm-room-send/alm-room-send-cell.ts",
+    "perf:alm:work-due-retry": "RALLAR_WORK_DUE_RETRY_MEASUREMENT=1 vitest run --project unit packages/tests/shared/alm/work/al-work-due-retry-cost.test.ts",
     "perf:api-v1:state-write": "bun run apps/api-v1/scripts/perf/api-v1-state-write-concurrency-bench.ts",
     "perf:api-v1:crdt-append-history:compare": "node apps/api-v1/scripts/perf/compare-api-v1-crdt-append-history-results.mjs",
     "perf:api-v1:topology-churn": "npm --workspace @ar-eye-hunter/shared-test run bb:api-v1:postgres:topology-churn --",
@@ -129,6 +133,7 @@
     "check:adaptive-agent-evaluation": "node .agents/evaluations/adaptive-agent-execution/v1/validate-result.mjs",
     "check:repo-structure": "node scripts/repo-structure-check.mjs",
     "check:transaction-writes": "node scripts/transaction-write-check/check-transaction-writes.mjs",
+    "check:changed-format": "node scripts/check-changed-format.mjs",
     "check:direct-writes": "node scripts/direct-write-check/check-direct-writes.mjs",
     "test:transaction-writes": "vitest run packages/tests/repo/transaction-write-check.test.ts",
     "test:repo-structure": "vitest run packages/tests/repo/repo-structure-check",
@@ -213,6 +218,9 @@
     "test:integration:rallar:real:live": "npm run test:integration:rallar:live",
     "test:api-v1:black-box:postgres:view-push": "npm --workspace @ar-eye-hunter/shared-test run bb:api-v1:postgres:view-push --",
     "test:api-v1:black-box:postgres:ordering": "npm --workspace @ar-eye-hunter/shared-test run bb:api-v1:postgres:ordering --",
+    "test:api-v1:black-box:postgres:replica-link": "npm --workspace @ar-eye-hunter/shared-test run bb:api-v1:postgres:replica-link --",
+    "test:api-v1:black-box:postgres:session-ownership": "npm --workspace @ar-eye-hunter/shared-test run bb:api-v1:postgres:session-ownership --",
+    "test:api-v1:black-box:postgres:session-ownership:short": "SESSION_OWNERSHIP_SCENARIOS=short npm run test:api-v1:black-box:postgres:session-ownership --",
     "test:api-v1:black-box:postgres:room-deadlines": "npm --workspace @ar-eye-hunter/shared-test run bb:api-v1:postgres:room-deadlines --",
     "test:api-v1:black-box:postgres:seat-deadline": "npm --workspace @ar-eye-hunter/shared-test run bb:api-v1:postgres:seat-deadline --",
     "test:arena:postgres:guest-vacancy": "API_BASE_URL=/ bun run tests/playwright/ar-eye-hunter/guest-seat-vacancy-cluster.mts --backend=postgres --port=19480 --secondary-port=19481 --tertiary-port=19482 --artifact-dir=tmp/api-v1-black-box/guest-vacancy",

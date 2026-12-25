@@ -6,6 +6,16 @@ import {
 import { readApiBaseUrl } from '@shared-web/browser/api-client-config.ts';
 import { newApiRequestHeaders, readApiErrorBody } from '@shared-web/browser/api/send-api-http-request.ts';
 import { rallar } from '@shared-web/browser/rallar.ts';
+import type { AuthSession } from '@shared/api/api-config.ts';
+import { isApiJsonObject, type ApiJsonValue } from '@shared/api/api-json-value.ts';
+import { Try } from '@shared/resilience/Either.ts';
+
+/** The server could not read a command of this page: the two are of different versions while a release goes out. */
+function toVersionsDifferText(session: AuthSession): string {
+    // A reload signs a guest out; the booking link brings the guest back to the seat.
+    const next = session.guestRoom ? 'open your booking link again' : 'reload the page';
+    return `The game is being updated. Wait a minute, then ${next}.`;
+}
 
 export async function fetchRelicSnapshot(
     gameId: string,
@@ -88,16 +98,7 @@ export async function sendRelicCommand(
         }
     );
     if (!response.ok) {
-        const body = await readApiErrorBody(response);
-        const message = `Failed to send expedition command: ${response.status} ${body}`;
-        let refused = false;
-        try {
-            refused = decodeRelicCommandRefusal(JSON.parse(body));
-        }
-        catch {
-            // An unreadable error body cannot establish a durable result.
-        }
-        throw refused ? new RelicCommandRefusedError(message) : new Error(message);
+        throw toRelicCommandError(session, response.status, await readApiErrorBody(response));
     }
 
     return await decodeRelicResponse(response, 'Failed to send expedition command');
@@ -105,9 +106,12 @@ export async function sendRelicCommand(
 
 /** A durable AppInbox refusal; transport/auth failures do not establish a command outcome. */
 export class RelicCommandRefusedError extends Error {
-    constructor(message: string) {
+    readonly code: string;
+
+    constructor(code: string, message: string) {
         super(message);
         this.name = 'RelicCommandRefusedError';
+        this.code = code;
     }
 }
 
@@ -119,7 +123,16 @@ async function decodeRelicResponse(response: Response, failure: string): Promise
     return decoded.right;
 }
 
-function decodeRelicCommandRefusal(value: unknown): boolean {
-    return typeof value === 'object' && value !== null && 'status' in value && value.status === 'refused' &&
-        'code' in value && typeof value.code === 'string' && 'error' in value && typeof value.error === 'string';
+function toRelicCommandError(session: AuthSession, status: number, body: string): Error {
+    // An unreadable error body cannot establish a durable result.
+    const value = Try.compute<ApiJsonValue>(() => JSON.parse(body)).fold(() => null, (parsed) => parsed);
+    const error = isApiJsonObject(value) && typeof value.error === 'string' ? value.error : undefined;
+    if (isApiJsonObject(value) && value.status === 'refused' && typeof value.code === 'string' && error !== undefined) {
+        return new RelicCommandRefusedError(value.code, error);
+    }
+    return new Error(
+        status === 400 && error === 'Invalid relic command'
+            ? toVersionsDifferText(session)
+            : `Failed to send expedition command: ${status} ${body}`
+    );
 }

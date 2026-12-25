@@ -3,14 +3,15 @@ import type {
     RelicPlanningAiSuggestion,
     RelicPublicSnapshot
 } from '@relic-hunters/mod.ts';
-import { roomName, shortId } from '../lang.ts';
+import { roomName } from '../lang.ts';
 import type { RelicPlanningAiProposal } from './relic-planning-ai.ts';
 import { type UseRelicPlanningAiResult } from './useRelicPlanningAi.ts';
 
 interface RelicAiCompanionPanelProps {
     readonly state: UseRelicPlanningAiResult;
     readonly snapshot: RelicPublicSnapshot;
-    readonly localPlayerId?: string;
+    /** Every suggestion shown is this hunter's: "You" for this session's, their name for another session's. */
+    readonly hunterName: string;
     onAsk(): Promise<void>;
     onPrime(action: RelicActionInput): void;
 }
@@ -18,7 +19,7 @@ interface RelicAiCompanionPanelProps {
 export function RelicAiCompanionPanel({
     state,
     snapshot,
-    localPlayerId,
+    hunterName,
     onAsk,
     onPrime
 }: RelicAiCompanionPanelProps) {
@@ -51,7 +52,7 @@ export function RelicAiCompanionPanel({
                         proposal={proposal}
                         suggestion={suggestion}
                         snapshot={snapshot}
-                        localPlayerId={localPlayerId}
+                        hunterName={hunterName}
                         showPrime={canPrime}
                         onPrime={onPrime}
                     />
@@ -65,7 +66,7 @@ interface RelicAiSuggestionCardProps {
     readonly proposal?: RelicPlanningAiProposal;
     readonly suggestion: RelicPlanningAiSuggestion;
     readonly snapshot: RelicPublicSnapshot;
-    readonly localPlayerId?: string;
+    readonly hunterName: string;
     readonly showPrime: boolean;
     onPrime(action: RelicActionInput): void;
 }
@@ -74,7 +75,7 @@ export function RelicAiSuggestionCard({
     proposal,
     suggestion,
     snapshot,
-    localPlayerId,
+    hunterName,
     showPrime,
     onPrime
 }: RelicAiSuggestionCardProps) {
@@ -82,7 +83,7 @@ export function RelicAiSuggestionCard({
     return (
         <div className={`relic-ai-card${proposal?.local ? ' local' : ''}`}>
             <div className="relic-ai-card-head">
-                <span>{proposalSenderLabel(proposal, snapshot, localPlayerId)}</span>
+                <span>{proposal?.local ? 'You' : hunterName}</span>
                 <em>{suggestion.confidence}</em>
             </div>
             <strong>{suggestion.headline}</strong>
@@ -147,18 +148,6 @@ export function relicAiStatusDetail(status: UseRelicPlanningAiResult['status']):
         default:
             return 'Ask for a legal suggestion for this turn.';
     }
-}
-
-export function proposalSenderLabel(
-    proposal: RelicPlanningAiProposal | undefined,
-    snapshot: RelicPublicSnapshot,
-    localPlayerId: string | undefined
-): string {
-    if (!proposal || proposal.local || proposal.senderId === localPlayerId) {
-        return 'You';
-    }
-    const player = snapshot.players.find((candidate) => candidate.playerId === proposal.senderId);
-    return player?.username ?? (proposal.senderId ? shortId(proposal.senderId) : 'Hunter');
 }
 
 export function relicAiActionLabel(

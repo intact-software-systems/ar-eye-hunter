@@ -38,7 +38,10 @@ import {
     RtcTopologyDeliveryCorruptionError
 } from '../delivery/rtc-topology-delivery-validation.ts';
 import { computePublicationConnectTriggerRequests } from './group-connect-trigger-requests.ts';
-import { computeRtcTopologyInputFingerprintWrite } from './rtc-topology-input-fingerprint.ts';
+import {
+    computeRtcTopologyInputFingerprintWrite,
+    type StoredRtcTopologyInputFingerprintRow
+} from './rtc-topology-input-fingerprint.ts';
 import type { PersistedRtcTopologyWork } from './rtc-topology-work-codec.ts';
 import { computeTopologyPromotionRequest } from './topology-promotion-request.ts';
 import type { TopologyPromotionRead } from './topology-promotion-request.ts';
@@ -162,6 +165,8 @@ export interface ComputeRtcTopologyWorkWriteInput {
     readonly traceId: string;
     /** The revision of the reshape gate row the work read; null when the room holds none. */
     readonly storedReshapeGateRevision: number | null;
+    /** What the stored layout was planned from, as the work read it; null when the room holds no row. */
+    readonly storedInputFingerprint: StoredRtcTopologyInputFingerprintRow | null;
 }
 
 type TransactedRtcTopologyWork = Exclude<
@@ -211,7 +216,7 @@ function computeTopologyWorkTransaction(
             expireAtEpochMs: input.derivedExpireAtEpochMs,
             traceId: input.traceId
         }).map(computeAppOutboxInsert),
-        fingerprint: computeFingerprintWrite(accepted),
+        fingerprint: computeFingerprintWrite(accepted, input.storedInputFingerprint),
         reshapeGate: computeReshapeGateWrite(accepted, input.storedReshapeGateRevision),
         reshapeDueWrite: computeReshapeDueWrite(accepted, input),
         delivery: accepted.decision === 'accepted' && accepted.publication
@@ -362,17 +367,27 @@ function toReplayMutationInput(read: RtcTopologyMutationInput['read']): RtcTopol
     };
 }
 
-function computeFingerprintWrite(accepted: TransactedRtcTopologyWork) {
+/**
+ * A layout and the row of its inputs are written together, also when the row already says them: a work that read the
+ * room before then conflicts, instead of leaving the row to describe a layout that is no longer stored. Works that keep
+ * the layout and find the row right write nothing, so they do not conflict with each other.
+ */
+function computeFingerprintWrite(
+    accepted: TransactedRtcTopologyWork,
+    stored: StoredRtcTopologyInputFingerprintRow | null
+): RuntimeStateConditionalWrite | null {
     if (
         accepted.decision === 'skipped-frozen' ||
         accepted.decision === 'held-young-layout' ||
-        (accepted.decision === 'accepted' && accepted.computed.outcome !== 'write')
+        (accepted.decision === 'accepted' && accepted.computed.outcome !== 'write') ||
+        (accepted.decision === 'skipped-unchanged' && accepted.inputFingerprint === stored?.fingerprint)
     ) {
         return null;
     }
     return computeRtcTopologyInputFingerprintWrite(
         accepted.group.group,
-        accepted.inputFingerprint
+        accepted.inputFingerprint,
+        stored?.revision ?? null
     );
 }
 

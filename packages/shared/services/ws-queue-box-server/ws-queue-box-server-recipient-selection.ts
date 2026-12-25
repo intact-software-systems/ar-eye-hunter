@@ -73,6 +73,23 @@ export class WsQueueBoxServerRecipientSelection {
             );
     }
 
+    /**
+     * The named sessions whose open socket is older than the connection the row names (D1136 part a). The number alone
+     * is no proof of an older socket: an HTTP repair stores the open socket's own generation under a larger number.
+     */
+    resolveSupersededPeerIds(input: Pick<WsServerLiveSendInputDto, 'admittedConnections'>): readonly string[] {
+        return Object.entries(input.admittedConnections ?? {})
+            .filter(([sessionId, named]) => {
+                const connection = this.#socket.connections.get(sessionId);
+                if (!connection?.isOpen || connection.generationId === named.generationId) {
+                    return false;
+                }
+                const generationVersion = this.#readAuthenticatedConnectionScope(connection)?.generationVersion;
+                return generationVersion !== undefined && generationVersion < named.generationVersion;
+            })
+            .map(([sessionId]) => sessionId);
+    }
+
     /** A subscriber cannot reject the publisher's completed NOTIFY. Reopening repairs from canonical state. */
     closeFailedRoomSnapshotConnections(
         failures: readonly WsServerLiveSendFailure[],

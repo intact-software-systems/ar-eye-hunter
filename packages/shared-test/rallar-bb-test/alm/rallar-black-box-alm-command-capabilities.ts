@@ -114,7 +114,9 @@ export const RALLAR_BLACK_BOX_ALM_COMMAND_CAPABILITIES: readonly Omit<
             'milliseconds at which each copy was sent; the result then carries sampleAge { from, ageMs, ' +
             'unrecordedSamples }, a histogram of each matched copy\'s age when this agent recorded it, with a copy ' +
             'that holds no number there or was stamped after it arrived counted as unrecorded; it fails no count, ' +
-            'and an absence claim takes none.',
+            'and an absence claim takes none. clockFrom, beside ageFrom, names an earlier clock.offset of this agent for ' +
+            'stamps on the API\'s clock: each arrival is put on that clock first, and sampleAge.clock states ' +
+            'the ages read as 0 within the offsets\' uncertainty, and the lowest age.',
         supportedProviderModes: ['browser-rallar', 'rallar-browser', 'rallar-remote-browser'],
         runtimeSurfaces: ['spa-local', 'control-agent'],
         liveServiceRequirements: ['api-v1'],
@@ -272,7 +274,8 @@ export const RALLAR_BLACK_BOX_ALM_COMMAND_CAPABILITIES: readonly Omit<
             'rewritten or held so far, so a release reads the totals. ' +
             'carrier product-socket names neither match nor remaining: action close closes the page\'s product socket ' +
             'with reconnect disabled, and reopen enables reconnect and opens a new authorised socket, whose connection ' +
-            'generation is new.',
+            'generation is new. action { withholdReceived: text } on it keeps every frame the socket receives ' +
+            'that contains the text from the page, and receive-all ends that.',
         supportedProviderModes: ['browser-rallar', 'rallar-browser', 'rallar-remote-browser'],
         runtimeSurfaces: ['spa-local', 'control-agent'],
         liveServiceRequirements: [],

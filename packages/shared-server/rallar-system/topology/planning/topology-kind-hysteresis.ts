@@ -1,3 +1,4 @@
+import type { GroupTopologyKindSetting } from '@shared/api/graph-topology-management-types.ts';
 import type { RallarRtcTopologyKind } from '@shared/api/overlay-topology.ts';
 
 export const DEFAULT_MESH_EXIT_WIDTH = 4;
@@ -10,6 +11,31 @@ export interface ResolveTopologyKindInput {
     readonly meshExitWidth: number;
     readonly treeExitWidth: number;
     readonly previousKind: RallarRtcTopologyKind | undefined;
+}
+
+export interface ResolveConfiguredTopologyKindInput extends ResolveTopologyKindInput {
+    /** The kind the room's configuration names; `auto` or none leaves the choice to the room's size. */
+    readonly configuredKind: GroupTopologyKindSetting | undefined;
+    readonly degreeLimit: number;
+}
+
+/** A star links every member to every other, so it fits while those links stay within the limit. */
+export function isStarWithinDegreeLimit(activeSize: number, degreeLimit: number): boolean {
+    return activeSize - 1 <= degreeLimit;
+}
+
+/**
+ * The configured kind, or the kind for the room's size. A star that does not fit the degree limit is a layout no
+ * validation accepts and would leave the room without one, so such a room is planned by its size, as a tree at least.
+ */
+export function resolveConfiguredTopologyKind(input: ResolveConfiguredTopologyKindInput): RallarRtcTopologyKind {
+    const { configuredKind } = input;
+    const starFits = isStarWithinDegreeLimit(input.activeSize, input.degreeLimit);
+    if (configuredKind === 'tree' || configuredKind === 'mesh' || (configuredKind === 'star' && starFits)) {
+        return configuredKind;
+    }
+    const kindForSize = resolveTopologyKindWithHysteresis(input);
+    return kindForSize === 'star' && !starFits ? 'tree' : kindForSize;
 }
 
 /**

@@ -20,10 +20,10 @@ import {
     createPGliteTracedRallarServer,
     issueTracedTestSession,
     preparePGliteTracedRallarServer,
-    waitFor,
     writeTracedRequest,
     type PGliteTracedRallarServer
 } from '../db/pglite-traced-rallar-test-runtime.ts';
+import { waitFor } from '../wait-for.ts';
 
 const DELTA_GROUP_REF: GroupRef = { applicationId: 'rallar-server', workspaceId: 'default', groupId: 'delta-sender-room' };
 const DELTA_GROUP_PATH = `/api/state/apps/${DELTA_GROUP_REF.applicationId}/workspaces/${DELTA_GROUP_REF.workspaceId}/groups`;
@@ -139,10 +139,12 @@ test('the admin realtime read reports an outbox row of the composed reader that 
     }
 });
 
-test('the admin realtime read reports the room publications the WS server admitted to no recipient', async () => {
+test('the admin realtime read reports the room publications admitted to no recipient and the unicasts refused on a lapsed lease', async () => {
     const server = await createPGliteTracedRallarServer();
     try {
         server.rallar.runtime.groupFormationMetrics.wsDelivery({ kind: 'room-publication-no-recipient' });
+        server.rallar.runtime.groupFormationMetrics.wsDelivery({ kind: 'unicast-refused-lease-lapsed' });
+        server.rallar.runtime.groupFormationMetrics.wsDelivery({ kind: 'unicast-refused-lease-lapsed' });
         const admin = await issueTracedTestSession(server.rallar.runtime, 'admin');
 
         const response = await server.app.request('/api/admin/operations/realtime', {
@@ -150,7 +152,9 @@ test('the admin realtime read reports the room publications the WS server admitt
         });
 
         assert.equal(response.status, 200);
-        assert.equal((await response.json()).groupFormation.metrics.wsRoomPublicationNoRecipientCount, 1);
+        const { metrics } = (await response.json()).groupFormation;
+        assert.equal(metrics.wsRoomPublicationNoRecipientCount, 1);
+        assert.equal(metrics.wsUnicastRefusedLeaseLapsedCount, 2);
     }
     finally {
         await server.stop();

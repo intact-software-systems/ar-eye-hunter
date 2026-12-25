@@ -41,7 +41,9 @@ export function RelicRoundPlan({ game, turn, lang }: RelicRoundPlanProps) {
             <RelicActionBrief turn={turn} />
             <RelicPlanTargets game={game} turn={turn} lang={lang} />
             <RelicRoundWarnings turn={turn} />
-            {turn.timeRemainingMs !== null && <RoundTimer timeRemainingMs={turn.timeRemainingMs} lang={lang} />}
+            {turn.timeRemainingMs !== null && (
+                <RoundTimer timeRemainingMs={turn.timeRemainingMs} isSending={turn.isSendingAtRoundEnd} lang={lang} />
+            )}
             <RelicPlanSubmission game={game} turn={turn} lang={lang} />
         </section>
     );
@@ -63,11 +65,11 @@ function RelicActionPicker({ turn }: RelicTurnPanelProps) {
                         type="button"
                         key={kind}
                         className={[
-                            turn.selection.draft.kind === kind ? 'active' : '',
+                            turn.viewModel.selectedAction.kind === kind ? 'active' : '',
                             urgent ? 'action-escape-urgent' : '',
                             !option.legal ? 'action-option-blocked' : ''
                         ].filter(Boolean).join(' ')}
-                        aria-pressed={turn.selection.draft.kind === kind}
+                        aria-pressed={turn.viewModel.selectedAction.kind === kind}
                         onClick={() => turn.actions.selectKind(kind)}
                     >
                         <span>
@@ -88,14 +90,13 @@ function RelicActionPicker({ turn }: RelicTurnPanelProps) {
 function RelicActionBrief({ turn }: RelicTurnPanelProps) {
     const view = turn.viewModel;
     const coordination = view.snapshot
-        ? computePartyCoordination(view.snapshot, view.localPlayerId, turn.selection.draft.kind)
+        ? computePartyCoordination(view.snapshot, view.localPlayerId, view.selectedAction.kind)
         : undefined;
     return (
         <div className="action-brief">
             <strong>{view.actionInfo.label}</strong>
             <span>{view.actionInfo.description}</span>
             {view.turnStatus.isLocked && <small>Your submitted plan stays locked for this round.</small>}
-            {view.submitBlocker && !view.turnStatus.isLocked && <small>{view.submitBlocker}</small>}
             {coordination && <small>{coordination.actionHint}</small>}
             {view.actionBriefDanger && <small className="action-brief-danger">! {view.actionBriefDanger}</small>}
         </div>
@@ -103,24 +104,23 @@ function RelicActionBrief({ turn }: RelicTurnPanelProps) {
 }
 
 function RelicPlanTargets({ game, turn }: RelicRoundPlanProps) {
-    const { draft, roomId } = turn.selection;
-    const { moveTargets, stealTargets } = turn.viewModel;
-    if (draft.kind === 'move' && game.snapshot) {
+    const { moveTargets, selectedAction, stealTargets } = turn.viewModel;
+    if (selectedAction.kind === 'move' && game.snapshot) {
         return (
             <MoveTargetChoices
                 snapshot={game.snapshot}
                 moveTargets={moveTargets}
-                selectedRoomId={draft.targetRoomId ?? roomId ?? moveTargets[0]}
+                selectedRoomId={selectedAction.targetRoomId}
                 exitDistances={castleMapExitDistances(game.snapshot.map)}
                 onSelect={turn.actions.selectMove}
             />
         );
     }
-    if (draft.kind === 'steal') {
+    if (selectedAction.kind === 'steal') {
         return (
             <StealTargetChoices
                 stealTargets={stealTargets}
-                selectedPlayerId={draft.targetPlayerId ?? stealTargets[0]?.playerId}
+                selectedPlayerId={selectedAction.targetPlayerId}
                 onSelect={turn.actions.selectSteal}
             />
         );
@@ -156,7 +156,7 @@ function RelicRoundWarnings({ turn }: RelicTurnPanelProps) {
 
 function RelicPlanSubmission({ game, turn, lang }: RelicRoundPlanProps) {
     const status = turn.viewModel.turnStatus;
-    const timedOut = status.waitingPlayerCount > 0 && turn.timeRemainingMs !== null && turn.timeRemainingMs <= 0;
+    const timedOut = status.waitingPlayerCount > 0 && turn.isRoundClosed;
     const resolve = async () => {
         playUiSound('start');
         await game.forceResolveRound();
@@ -177,7 +177,10 @@ function RelicPlanSubmission({ game, turn, lang }: RelicRoundPlanProps) {
             </button>
             {timedOut && (
                 <div className="force-resolve-panel">
-                    <small>{status.waitingPlayerCount} timed-out {plural('hunter', status.waitingPlayerCount)}.</small>
+                    <small>
+                        {status.waitingPlayerCount} timed-out {plural('hunter', status.waitingPlayerCount)}.{' '}
+                        If you resolve now, missing plans do not count this round.
+                    </small>
                     <button
                         type="button"
                         className="secondary action-force-resolve-button"
@@ -224,13 +227,22 @@ export function RelicReviewPanel({ game, turn }: RelicRoundPlanProps) {
 
 interface RoundTimerProps {
     readonly timeRemainingMs: number;
+    readonly isSending: boolean;
     readonly lang: Lang;
 }
 
 function RoundTimer({
     timeRemainingMs,
+    isSending,
     lang
 }: RoundTimerProps) {
+    if (isSending) {
+        return (
+            <div className="round-timer round-timer-urgent">
+                <span>{UI[lang].timerAutoSubmit}</span>
+            </div>
+        );
+    }
     const totalSecs = Math.max(0, Math.ceil(timeRemainingMs / 1000));
     const mins = Math.floor(totalSecs / 60);
     const secs = totalSecs % 60;
@@ -303,42 +315,38 @@ function MoveTargetChoices({
     return (
         <div className="target-choice-section">
             <span className="panel-label">Move Target</span>
-            {moveTargets.length === 0
-                ? <div className="target-empty">No open adjacent paths.</div>
-                : (
-                    <div className="target-choice-grid">
-                        {moveTargets.map((roomId) => {
-                            const room = snapshot.map.find((candidate) => candidate.id === roomId);
-                            const dist = exitDistances.get(roomId);
-                            const hasRelic = snapshot.relics.some((relic) =>
-                                relic.roomId === roomId &&
-                                !relic.foundBy &&
-                                !relic.carriedBy &&
-                                !relic.escapedBy
-                            );
-                            const selected = selectedRoomId === roomId;
-                            return (
-                                <button
-                                    type="button"
-                                    key={roomId}
-                                    className={`target-option${selected ? ' active' : ''}`}
-                                    data-target-room-id={roomId}
-                                    aria-pressed={selected}
-                                    onClick={() => onSelect(roomId)}
-                                >
-                                    <span className="target-option-title">
-                                        {room?.name ?? roomId}
-                                    </span>
-                                    <span className="target-option-meta">
-                                        {room?.kind ?? 'room'}
-                                        {dist !== undefined ? ` / ${dist} to exit` : ''}
-                                        {hasRelic ? ' / relic signal' : ''}
-                                    </span>
-                                </button>
-                            );
-                        })}
-                    </div>
-                )}
+            <div className="target-choice-grid">
+                {moveTargets.map((roomId) => {
+                    const room = snapshot.map.find((candidate) => candidate.id === roomId);
+                    const dist = exitDistances.get(roomId);
+                    const hasRelic = snapshot.relics.some((relic) =>
+                        relic.roomId === roomId &&
+                        !relic.foundBy &&
+                        !relic.carriedBy &&
+                        !relic.escapedBy
+                    );
+                    const selected = selectedRoomId === roomId;
+                    return (
+                        <button
+                            type="button"
+                            key={roomId}
+                            className={`target-option${selected ? ' active' : ''}`}
+                            data-target-room-id={roomId}
+                            aria-pressed={selected}
+                            onClick={() => onSelect(roomId)}
+                        >
+                            <span className="target-option-title">
+                                {room?.name ?? roomId}
+                            </span>
+                            <span className="target-option-meta">
+                                {room?.kind ?? 'room'}
+                                {dist !== undefined ? ` / ${dist} to exit` : ''}
+                                {hasRelic ? ' / relic signal' : ''}
+                            </span>
+                        </button>
+                    );
+                })}
+            </div>
         </div>
     );
 }
@@ -357,32 +365,29 @@ function StealTargetChoices({
     return (
         <div className="target-choice-section">
             <span className="panel-label">Steal Target</span>
-            {stealTargets.length === 0
-                ? <div className="target-empty">No active hunter in this room carries a target.</div>
-                : (
-                    <div className="target-choice-grid">
-                        {stealTargets.map((player) => {
-                            const character = findRelicCharacter(player.characterId);
-                            const selected = selectedPlayerId === player.playerId;
-                            return (
-                                <button
-                                    type="button"
-                                    key={player.playerId}
-                                    className={`target-option${selected ? ' active' : ''}`}
-                                    data-target-player-id={player.playerId}
-                                    aria-pressed={selected}
-                                    onClick={() => onSelect(player.playerId)}
-                                >
-                                    <span className="target-option-title">{player.username}</span>
-                                    <span className="target-option-meta">
-                                        {character.role} / {player.relicIds.length}{' '}
-                                        {plural('relic', player.relicIds.length)} / {player.score} score
-                                    </span>
-                                </button>
-                            );
-                        })}
-                    </div>
-                )}
+            <div className="target-choice-grid">
+                {stealTargets.map((player) => {
+                    const character = findRelicCharacter(player.characterId);
+                    const selected = selectedPlayerId === player.playerId;
+                    return (
+                        <button
+                            type="button"
+                            key={player.playerId}
+                            className={`target-option${selected ? ' active' : ''}`}
+                            data-target-player-id={player.playerId}
+                            aria-pressed={selected}
+                            onClick={() => onSelect(player.playerId)}
+                        >
+                            <span className="target-option-title">{player.username}</span>
+                            <span className="target-option-meta">
+                                {character.role} / {player.relicIds.length} {plural('relic', player.relicIds.length)} /
+                                {' '}
+                                {player.score} score
+                            </span>
+                        </button>
+                    );
+                })}
+            </div>
         </div>
     );
 }

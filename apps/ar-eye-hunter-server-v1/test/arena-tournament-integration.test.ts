@@ -1,7 +1,8 @@
 import { test } from 'bun:test';
 
 import { requireApiAuthSession } from '@api-v1/src/services/request-auth-service.ts';
-import { issueTracedTestSession, preparePGliteTracedRallarServer, waitFor } from '@api-v1/test/db/pglite-traced-rallar-test-runtime.ts';
+import { issueTracedTestSession, preparePGliteTracedRallarServer } from '@api-v1/test/db/pglite-traced-rallar-test-runtime.ts';
+import { waitFor } from '@api-v1/test/wait-for.ts';
 import { decodeArenaTournamentSnapshot, type ArenaTournamentSnapshot } from '@ar-eye-hunter/arena-tournament-snapshot.ts';
 import { ARENA_TOURNAMENT_SNAPSHOT_SENDER, decodeArenaTournamentFrame } from '@ar-eye-hunter/arena-tournament-stream.ts';
 import { AR_EYE_TOURNAMENT_DATA_BINDING } from '@ar-eye-hunter/server/arena-tournament-room.ts';

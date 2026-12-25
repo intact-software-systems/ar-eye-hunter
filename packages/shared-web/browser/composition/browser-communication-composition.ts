@@ -18,6 +18,7 @@ import type { RallarRtcFacade } from '@shared-web/browser/rallar-rtc-facade.ts';
 import { BrowserRealtimeHealthRuntime } from '@shared-web/browser/realtime/browser-realtime-health-runtime.ts';
 import { BrowserRealtimeReceiveRuntime } from '@shared-web/browser/realtime/browser-realtime-receive-runtime.ts';
 import { BrowserRealtimeSendRuntime } from '@shared-web/browser/realtime/browser-realtime-send-runtime.ts';
+import { BrowserRealtimeWaitingSends } from '@shared-web/browser/realtime/browser-realtime-waiting-sends.ts';
 import { BrowserRoomRealtimeRuntime } from '@shared-web/browser/realtime/browser-room-realtime-runtime.ts';
 import { BrowserTargetedRealtimeRuntime } from '@shared-web/browser/realtime/browser-targeted-realtime-runtime.ts';
 import { BrowserRallarRtcController } from '@shared-web/browser/rtc/browser-rallar-rtc-controller.ts';
@@ -273,6 +274,7 @@ function createBrowserRtcComposition(
         readWsStatus: () => wsController.facade.status(),
         resolveRoomTransportTarget: input.state.resolveRoomTransportTarget,
         subscribeRoomTransportTarget: input.state.subscribeRoomTransportTarget,
+        isInRoom: (room) => input.state.roomStateStore.isInRoom(room),
         resolveRoomRef: (room) => input.state.roomStateStore.resolveRoomRef(room),
         toRoomId: (room) => input.state.roomStateStore.toRoomId(room),
         resolveRtcWaitTimeoutMs: (timeoutMs) => timeoutMs ?? input.state.readDefaults()?.rtc?.waitTimeoutMs,
@@ -310,7 +312,8 @@ function createBrowserRealtimeChannelComposition(
             openTimeoutMs ??
                 input.state.readDefaults()?.realtime?.openTimeoutMs ??
                 DEFAULT_RALLAR_REALTIME_OPEN_TIMEOUT_MS,
-        rtc: input.rtc
+        rtc: input.rtc,
+        waitingSends: new BrowserRealtimeWaitingSends()
     };
     const realtimeReceive = new BrowserRealtimeReceiveRuntime(ownerInput);
     const realtimeHealth = new BrowserRealtimeHealthRuntime({
@@ -322,7 +325,9 @@ function createBrowserRealtimeChannelComposition(
     });
     const realtimeRoom = new BrowserRoomRealtimeRuntime({
         ...ownerInput,
-        sendJson: async (sendInput) => await realtimeSend.sendJson(sendInput),
+        isRevokedRoomPeer: (roomRef, peerId) =>
+            input.session.readMiddleware()?.middleware.webRtcGroupManager.isRevokedPeer(roomRef, peerId) ?? false,
+        sendRequestedJson: async (request, sendInput) => await realtimeSend.sendRequestedJson(request, sendInput),
         onJson: (laneId, listener) => realtimeReceive.onJson(laneId, listener)
     });
     const realtimeTargeted = new BrowserTargetedRealtimeRuntime({

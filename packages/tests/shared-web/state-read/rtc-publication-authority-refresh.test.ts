@@ -12,7 +12,10 @@ import { newALMulticastMessage, type ALMessage } from '@shared/al-contracts/al-c
 import { toGroupPresencePublicationKey } from '@shared/api/group-presence/to-group-presence-publication-key.ts';
 import type { GroupPublicationTopicPermissions } from '@shared/api/group-publication/group-publication-grants.ts';
 import type { GroupPresencePublicationKey, GroupSnapshot } from '@shared/api/group-types.ts';
+import { createDefaultTimers } from '@shared/resilience/timers.ts';
 
+import { configureTestCacheRepositories } from '../../configure-test-cache-repositories.ts';
+import { advanceUntil } from '../../shared/advance-until.ts';
 import {
     createRtcGrantedTopicsFixture,
     NO_RTC_GRANTED_TOPICS
@@ -48,6 +51,7 @@ const NO_GRANTS: RoomGrants = {};
 
 describe('a granted RTC publication whose key the receiver has not yet observed', () => {
     beforeEach(() => {
+        configureTestCacheRepositories();
         vi.useFakeTimers();
         vi.setSystemTime(new Date('2026-01-01T00:00:00Z'));
     });
@@ -69,7 +73,11 @@ describe('a granted RTC publication whose key the receiver has not yet observed'
         const { receiver, refreshedRooms } = createRefreshedReceiver(keys, namesKey);
         const signed = await publishFromOrigin(keys, 3);
 
-        await receiver.receive(signed, 'a');
+        const receiving = receiver.receive(signed, 'a');
+        await advanceUntil(() => readAdmissionReasons(receiver).length === outcomes.length);
+        // A frame refused again waits for the room to change, which it does not before the frame expires.
+        await vi.advanceTimersByTimeAsync(30_000);
+        await receiving;
 
         expect(refreshedRooms).toEqual([ORIGIN_ROOM.groupId]);
         expect(readAdmissionReasons(receiver)).toEqual(outcomes);
@@ -79,6 +87,7 @@ describe('a granted RTC publication whose key the receiver has not yet observed'
 
 describe('a granted RTC frame its origin marked, on a topic the receiver\'s advertised policy does not declare granted (A7, Q5)', () => {
     beforeEach(() => {
+        configureTestCacheRepositories();
         vi.useFakeTimers();
         vi.setSystemTime(new Date('2026-01-01T00:00:00Z'));
     });
@@ -131,6 +140,8 @@ function createRefreshedReceiver(keys: PublicationKeys, refreshNamesKey: boolean
         publicationCrypto: keys.c,
         topicSubscriptions: createRtcTopicSubscriptionsFixture([PUBLICATION_TOPIC_ID]),
         roomAuthorityRefresh: new RtcGroupSnapshotRefresh({
+            timers: createDefaultTimers(),
+            selfPrincipalId: 'c',
             refreshGroupSnapshot: async (roomRef) => {
                 refreshedRooms.push(roomRef.groupId);
                 receiver.acceptSnapshot(toRoomSnapshot(
@@ -159,6 +170,8 @@ function createUngrantedReceiver(keys: PublicationKeys, snapshotVersion: number)
         publicationCrypto: keys.c,
         topicSubscriptions: createRtcTopicSubscriptionsFixture([PUBLICATION_TOPIC_ID]),
         roomAuthorityRefresh: new RtcGroupSnapshotRefresh({
+            timers: createDefaultTimers(),
+            selfPrincipalId: 'c',
             refreshGroupSnapshot: async (roomRef) => {
                 refreshedRooms.push(roomRef.groupId);
                 receiver.acceptSnapshot(toRoomSnapshot(4, toRegisteredKeys(keys), GRANTS));

@@ -1,5 +1,5 @@
 import { availableGuestSnapshot } from '@shared-server/http/available-guest-snapshot.ts';
-import { readRoomGuestSession } from '@shared-server/http/room-guest-request.ts';
+import { requireGuestOrAccountSession } from '@shared-server/http/room-guest-request.ts';
 import type { ReadAdminRoomTopologyPlans } from '@shared-server/rallar-system/admin-operations/rooms/read-admin-room-topology-plans.ts';
 import type { ReadAdminRoomTopologyWork } from '@shared-server/rallar-system/admin-operations/rooms/read-admin-room-topology-work.ts';
 import type { Hono } from 'hono';
@@ -75,6 +75,7 @@ export interface ApiV1RouteInstallerRuntime extends ApiV1StateSnapshotRouteRunti
     readonly viewWatches: { readonly mutate: ViewWatchRouteDependencies['mutation']; };
     readonly wsQBoxServerService: Pick<ApiV1Runtime['wsQBoxServerService'], 'socket' | 'sessionViewObservers'>;
     readonly rtcTopologyDelivery: Pick<ApiV1Runtime['rtcTopologyDelivery'], 'publisherStreamId'>;
+    readonly sessionRoutes: wsRoutes.RegisterWsRoutesInput['sessionRoutes'];
     /** Resolves once the process holds the liveness lease its connects name. */
     readonly readiness: ApiV1Runtime['readiness'];
     readonly appAuthInboxService: configRoutes.ConfigRouteDependencies['appAuthInbox'];
@@ -354,6 +355,7 @@ function createApiV1WsRouteInstaller<
             holderId: input.runtime.rtcTopologyDelivery.publisherStreamId,
             readiness: input.runtime.readiness,
             socketServer: input.runtime.wsQBoxServerService.socket,
+            sessionRoutes: input.runtime.sessionRoutes,
             readGuestRoom: construction.readGuestRoom,
             appClientInboxService: input.runtime.appClientInboxService,
             readWsConnectTicket: (ticketDigest) =>
@@ -415,11 +417,11 @@ function createRequireTransportSession<
 ): (request: ApiV1RouteAuthRequest) => Promise<IssuedAuthSession> {
     const { input, requireSession } = construction;
     return async (request: ApiV1RouteAuthRequest) =>
-        await readRoomGuestSession({
+        await requireGuestOrAccountSession({
             request,
             readSnapshot: construction.readGuestRoom,
             nowEpochMs: input.nowEpochMs
-        }) ?? await requireSession(request);
+        }, () => requireSession(request));
 }
 
 function registerApiV1GraphTopologyRoutes<

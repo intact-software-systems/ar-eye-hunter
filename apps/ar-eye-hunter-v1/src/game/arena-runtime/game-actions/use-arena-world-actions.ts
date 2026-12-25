@@ -6,8 +6,8 @@ import type {
 import { useCallback } from 'react';
 
 import { rallar, type RallarDirectorStatus } from '@shared-web/browser/rallar.ts';
+import { readRallarGameRoomParticipants } from '@shared-web/game/match/rallar-game-participation.ts';
 import type { AuthSession } from '@shared/api/api-config.ts';
-import { readRallarGameParticipants } from '@shared/rallar-game/read-rallar-game-participants.ts';
 
 import {
     GAME_PROTOCOL,
@@ -27,9 +27,15 @@ import type { ArenaConnection } from '../arena-connection-contracts.ts';
 import { isCurrentArenaSpectator } from '../arena-participation.ts';
 import type { ArenaDirectorStateRecovery } from '../match/arena-director-state-recovery.ts';
 import type { ArenaMatchDelivery } from '../match/use-arena-match-delivery.ts';
+import type { ArenaMatchStartState } from '../state/use-arena-match-start-state.ts';
 
-interface ArenaWorldActionsInput extends Pick<ArenaMatchDelivery, 'publishMatchLifecycleOutput'> {
+interface ArenaWorldActionsInput
+    extends
+        Pick<ArenaMatchDelivery, 'publishMatchLifecycleOutput'>,
+        Pick<ArenaMatchStartState, 'beginMatchStart' | 'refuseMatchStart'> {
     readonly nowMs: () => number;
+    /** Dates a start, whose age must show that the page slept (`readArenaMatchStartRefusal`). */
+    readonly nowDeviceEpochMs: () => number;
     readonly arenaMatchRef: RefObject<ArenaRallarGameMatchHandle | undefined>;
     readonly arenaSnapshotRef: Readonly<RefObject<ArenaSnapshot | undefined>>;
     readonly directorStatusRef: RefObject<RallarDirectorStatus>;
@@ -65,8 +71,9 @@ export function useArenaWorldActions(
     const startArenaMatch = useCallback(
         (durationMs: ArenaMatchDurationMs) => startArenaMatchFromIntent(input, durationMs),
         [
-            input.isNetworkEnabled,
-            input.nowMs
+            input.beginMatchStart,
+            input.refuseMatchStart,
+            input.nowDeviceEpochMs
         ]
     );
     const publishArenaSnapshot = useCallback(
@@ -128,20 +135,26 @@ async function startArenaMatchFromIntent(
     const session = input.sessionRef.current;
     const roomId = input.roomIdRef.current;
     const match = input.arenaMatchRef.current;
-    if (
-        !session || !roomId || !input.isNetworkEnabled() || isCurrentArenaSpectator() ||
-        !match?.status().directorIsFresh
-    ) {
+    if (!session || !roomId || !match || isCurrentArenaSpectator()) {
         return;
     }
-    const nowEpochMs = input.nowMs();
+    const sentAtEpochMs = input.nowDeviceEpochMs();
     const intent: MatchStartIntent = {
-        matchId: `match:${roomId}:${nowEpochMs}:${durationMs}`,
+        matchId: `match:${roomId}:${sentAtEpochMs}:${durationMs}`,
         directorSessionId: session.sessionId,
         durationMs,
-        sentAtEpochMs: nowEpochMs
+        sentAtEpochMs
     };
-    await match.sendIntent({ protocol: GAME_PROTOCOL, kind: 'match-start-intent', intent });
+    if (!input.beginMatchStart(intent.matchId)) {
+        return;
+    }
+    try {
+        await match.sendIntent({ protocol: GAME_PROTOCOL, kind: 'match-start-intent', intent });
+    }
+    finally {
+        // The director's page settles its own start before the send ends; one it did not judge lost its director.
+        input.refuseMatchStart(intent.matchId, { reason: 'interrupted' });
+    }
 }
 
 export type ArenaRematchDraft =
@@ -169,9 +182,11 @@ async function sendArenaRematchCommand(input: ArenaWorldActionsInput, draft: Are
     if (!rematch) {
         throw new Error('The completed match cannot prepare another game. Return to the arena and try again.');
     }
-    const participant = readRallarGameParticipants(rallar.rooms.state().currentRoom, input.nowMs()).find((entry) =>
-        entry.sessionId === session.sessionId
-    );
+    const participants = readRallarGameRoomParticipants(rallar.rooms.state().currentRoom, rallar);
+    if (!participants) {
+        throw new Error('Reconnect to the arena, then try Play again.');
+    }
+    const participant = participants.find((entry) => entry.sessionId === session.sessionId);
     if (!participant) {
         throw new Error('Your room presence is not current. Refresh the arena, then try Play again.');
     }

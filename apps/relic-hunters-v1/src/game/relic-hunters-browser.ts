@@ -17,10 +17,10 @@ import { RallarRoomDirectory } from '@shared-web/browser/rooms/directory/rallar-
 import { RallarRoomEntry } from '@shared-web/browser/rooms/entry/rallar-room-entry.ts';
 import { RallarRoomMove } from '@shared-web/browser/rooms/move/rallar-room-move.ts';
 import { RallarRecentRooms } from '@shared-web/browser/rooms/recent-rooms/rallar-recent-rooms.ts';
+import { readRallarGameSessionParticipation } from '@shared-web/game/match/rallar-game-participation.ts';
 import { readALTargetGroupRef } from '@shared/al-contracts/al-contract.ts';
 import { isSameGroupRef } from '@shared/api/api-type-utils.ts';
 import type { GroupDirectoryListing } from '@shared/api/group-directory/group-directory-listing.ts';
-import { readActiveGroupSessionRole } from '@shared/api/group-spectating.ts';
 import type {
     GroupJoinMode,
     GroupRef,
@@ -63,6 +63,7 @@ export function browserRelicRuntimeDeps(): RelicHuntersRuntime.Dependencies {
         data: rallar.data,
         ...createRelicRoomCapabilities(roomChange),
         timers: createDefaultTimers(),
+        serverClock: rallar,
         restoreSession: () => rallar.auth.restore(),
         login: (username, password) => rallar.auth.login({ username, password }),
         register: (username, password, displayName) =>
@@ -82,7 +83,7 @@ export function browserRelicRuntimeDeps(): RelicHuntersRuntime.Dependencies {
         onRoomsChange: (handler) => rallar.rooms.onChange(handler),
         onSnapshotMessage: subscribeToServerSnapshots,
         onAuthoritySnapshotMessage: (handler) => authority.start(handler),
-        onSnapshotRecovery: (changed) => subscribeViewRecovery({ browser: rallar, changed }),
+        onSnapshotRecovery: (changed) => subscribeViewRecovery({ browser: rallar, rooms: rallar.rooms, changed }),
         onRoundTransitionMessage: (roomId, subscription) =>
             subscribeRelicRoundTransitions(rallar, roomId, subscription),
         onHunterEventMessage: (roomId, subscription) => subscribeRelicHunterEvents(rallar, roomId, subscription),
@@ -102,9 +103,7 @@ export function browserRelicRuntimeDeps(): RelicHuntersRuntime.Dependencies {
                 roomId
             );
         },
-        leaveRoom: async (roomId) => {
-            await rallar.rooms.leave({ roomRef: { ...RELIC_ROOM_SCOPE, groupId: roomId } });
-        },
+        leaveRoom: leaveRelicRoom,
         initializeGame: (roomId) => initializeRelicGame(roomId),
         fetchSnapshot: (roomId) => fetchRelicSnapshot(roomId),
         sendWsCommand: (roomId, command) => sendRelicWsCommand(rallar, roomId, command),
@@ -113,7 +112,11 @@ export function browserRelicRuntimeDeps(): RelicHuntersRuntime.Dependencies {
     };
 }
 
-/** Only the configured authority may publish the current room's public snapshot. */
+/**
+ * Only the configured authority may publish the current room's public snapshot. A lost server time ends the connection,
+ * so a snapshot refused while this page's lease cannot be judged is read again once the socket reopens
+ * (`onSnapshotRecovery`).
+ */
 function subscribeToServerSnapshots(handler: (event: RelicServerEvent) => void): RallarUnsubscribe {
     return rallar.messages.ws.onMessage<RelicServerEvent>(SNAPSHOT_CHANNEL, (message) => {
         const state = rallar.rooms.state();
@@ -123,7 +126,7 @@ function subscribeToServerSnapshots(handler: (event: RelicServerEvent) => void):
         if (
             serverPeerId && message.senderId === serverPeerId && target && state.currentRoomRef &&
             isSameGroupRef(target, state.currentRoomRef) && session &&
-            readActiveGroupSessionRole(state.currentRoom, session.sessionId, Date.now()) !== undefined
+            readRallarGameSessionParticipation(state.currentRoom, session.sessionId, rallar).status === 'present'
         ) {
             handler(message.payload);
         }
@@ -164,8 +167,8 @@ async function joinRelicRoom(roomRef: GroupRef, options: RallarJoinRoomOptions):
             const playerIds = new Set([
                 session.sessionId,
                 ...room.activeSessions.filter((presence) =>
-                    presence.principalId === session.clientId && presence.status === 'active' &&
-                    presence.expiresAtEpochMs > Date.now()
+                    presence.principalId === session.clientId &&
+                    readRallarGameSessionParticipation(room, presence.sessionId, rallar).status !== 'absent'
                 ).map((presence) => presence.sessionId)
             ]);
             const signal = options.signal
@@ -201,6 +204,16 @@ function createDefaultRelicRoomChangeDependencies(
         participation,
         fetchSnapshot: (roomId) => fetchRelicSnapshot(roomId)
     };
+}
+
+/** Its error is a sentence for the player; the runtime shows none once the page is out of the room. */
+async function leaveRelicRoom(roomId: string): Promise<void> {
+    try {
+        await rallar.rooms.leave({ roomRef: { ...RELIC_ROOM_SCOPE, groupId: roomId } });
+    }
+    catch (error) {
+        throw new Error('The server did not confirm that you left the room. Try again.', { cause: error });
+    }
 }
 
 function createRelicRoomCapabilities(

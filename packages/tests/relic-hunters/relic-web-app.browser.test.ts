@@ -9,6 +9,7 @@ import {
     beforeEach,
     expect,
     it,
+    onTestFinished,
     vi
 } from 'vitest';
 
@@ -37,6 +38,7 @@ import {
     type PageReloadAtSafePoint
 } from '@shared-web/browser/page-reload/page-reload-at-safe-point.ts';
 import { createRallarDataFacade, type RallarDataFacade } from '@shared-web/browser/rallar-data.ts';
+import type { RallarWsFacade } from '@shared-web/browser/rallar-realtime-facade.ts';
 import type { RallarRoomState } from '@shared-web/browser/rallar.ts';
 import type { RallarAuthFacade } from '@shared-web/browser/session/rallar-auth-facade.ts';
 import {
@@ -62,6 +64,7 @@ import '../setup-browser-indexeddb.ts';
 import App from '../../../apps/relic-hunters-v1/src/app.tsx';
 import { computePartyCoordination } from '../../../apps/relic-hunters-v1/src/game/hud/relic-party.tsx';
 import type { RelicSceneProps } from '../../../apps/relic-hunters-v1/src/game/relic-scene.tsx';
+import { SwitchableWsStatus, WS_STATUS } from '../shared-react/disconnection/switchable-ws-status.ts';
 import { createBrowserTestStorage } from '../shared-test/browser-test-storage.ts';
 import { createGroupSnapshotFixture } from '../shared-web/authoritative-group-fixtures.ts';
 import {
@@ -116,6 +119,7 @@ type PlanningRequestAnswer = (
 
 const rallarMock = vi.hoisted(() => ({
     dataOpen: vi.fn<RallarDataFacade['open']>(),
+    onWsStatus: vi.fn<RallarWsFacade['onStatus']>(() => () => undefined),
     session: undefined as AuthSession | undefined,
     roomState: undefined as RallarRoomState | undefined,
     wsMessageHandler: undefined as ((message: MockWsMessage) => void) | undefined,
@@ -147,6 +151,8 @@ const soundMock = vi.hoisted(() => ({
 
 vi.mock('@shared-web/browser/rallar.ts', () => ({
     rallar: {
+        deadlineAfter: (durationMs: number) => Date.now() + durationMs,
+        compareDeadline: (deadlineEpochMs: number) => Date.now() >= deadlineEpochMs ? 'at-or-after' as const : 'before' as const,
         auth: {
             restore: () => rallarMock.session,
             onChange: vi.fn<RallarAuthFacade['onChange']>((listener, options) => {
@@ -165,7 +171,7 @@ vi.mock('@shared-web/browser/rallar.ts', () => ({
         },
         session: () => rallarMock.session,
         people: { onChange: () => () => undefined },
-        ws: { onLifecycle: () => () => undefined },
+        ws: { onLifecycle: () => () => undefined, onStatus: rallarMock.onWsStatus },
         // Absent unless a test sets it: commands then take the REST fallback these tests read.
         serverPeerId: () => rallarMock.serverPeerId,
         start: async () => {
@@ -182,6 +188,7 @@ vi.mock('@shared-web/browser/rallar.ts', () => ({
                 return rallarMock.roomState;
             },
             onChange: () => () => undefined,
+            onPresenceRestore: () => () => undefined,
             create: vi.fn(),
             join: vi.fn()
         },
@@ -319,6 +326,39 @@ afterEach(() => {
     container.remove();
     clearSession();
     vi.unstubAllGlobals();
+});
+
+it.each([
+    { where: 'in an expedition returns to it', inRoom: true },
+    { where: 'in no room stays as it was', inRoom: false }
+])('shows once its socket was closed for 7 s that a page $where', async ({ inRoom }) => {
+    const ws = new SwitchableWsStatus(WS_STATUS.open);
+    rallarMock.onWsStatus.mockImplementation(ws.onStatus);
+    writeSession(session());
+    if (!inRoom) {
+        rallarMock.roomState = { ...roomState(1), currentRoom: undefined, currentRoomId: undefined, currentRoomRef: undefined };
+    }
+    stubSnapshotFetchSequence(snapshotWithPlayers(1, 'planning'));
+    await renderApp();
+    await waitFor(() => (sceneMoveButton() !== undefined) === inRoom);
+    await flushBrowserEffects();
+    const connected = readPhaseText();
+    const controls = readControls();
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    onTestFinished(() => {
+        vi.useRealTimers();
+    });
+
+    act(() => ws.publish(WS_STATUS.dropped));
+    act(() => void vi.advanceTimersByTime(6_999));
+    expect(readPhaseText()).toBe(connected);
+    act(() => void vi.advanceTimersByTime(1));
+    expect(readPhaseText()).toBe(inRoom ? 'Returning to your expedition' : connected);
+    expect(readControls()).toEqual(controls);
+    expect(sceneMoveButton() !== undefined).toBe(inRoom);
+
+    act(() => ws.publish(WS_STATUS.open));
+    expect(readPhaseText()).toBe(connected);
 });
 
 it('asks players whether to restart when online room members no longer match the expedition roster', async () => {
@@ -529,7 +569,7 @@ it('lets scene clue prompts prime the normal turn-based search action', async ()
     expect(container.textContent).toContain('Look for relics in this room');
 });
 
-it('asks the browser AI companion for a legal planning suggestion and sends it to the hunter\'s own sessions in the room', async () => {
+it('asks the browser AI companion for a legal planning suggestion and sends it to no one', async () => {
     const snapshot = snapshotWithPlayers(1, 'planning');
     writeSession(session());
     rallarMock.roomState = roomState(1);
@@ -543,15 +583,7 @@ it('asks the browser AI companion for a legal planning suggestion and sends it t
 
     await waitFor(() => container.textContent?.includes('Suggestion ready') === true);
     expect(container.textContent).toContain('Move toward Hallway');
-    expect(rallarMock.wsSend).toHaveBeenCalledWith(
-        expect.objectContaining({
-            topicId: 'room.relic.ai.planning',
-            typeId: 'relic.ai.planning-proposal.v1',
-            roomId: 'room-1',
-            scope: 'principal',
-            principalId: 'client-1'
-        })
-    );
+    expect(sentPlanningProposals()).toEqual([]);
 });
 
 it('asks the server\'s planning companion first and treats its suggestion as the local one', async () => {
@@ -573,9 +605,8 @@ it('asks the server\'s planning companion first and treats its suggestion as the
     expect(container.textContent).not.toContain('Move toward Hallway');
     expect(rallarMock.planningRequests).toHaveLength(1);
     expect(rallarMock.planningRequests[0]).not.toHaveProperty('signal');
-    expect(sentPlanningProposals()).toEqual([expect.objectContaining({
-        payload: expect.objectContaining({ value: expect.objectContaining({ headline: SERVER_SUGGESTION.headline }) })
-    })]);
+    // interaction: the server shows the suggestion to the hunter's other sessions; the page sends none.
+    expect(sentPlanningProposals()).toEqual([]);
     await waitFor(() => aiPrimeButton() !== undefined);
     await act(async () => {
         aiPrimeButton()?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
@@ -600,7 +631,7 @@ it('answers with the local companion when the server\'s planning reply times out
     await waitFor(() => container.textContent?.includes('Suggestion ready') === true);
     expect(rallarMock.planningRequests).toHaveLength(1);
     expect(container.textContent).toContain('Move toward Hallway');
-    expect(sentPlanningProposals()).toHaveLength(1);
+    expect(sentPlanningProposals()).toEqual([]);
 });
 
 it('publishes nothing and runs no local companion for an ask cancelled while it awaits the server', async () => {
@@ -624,7 +655,7 @@ it('publishes nothing and runs no local companion for an ask cancelled while it 
     await flushBrowserEffects();
 
     expect(sentPlanningProposals()).toEqual([]);
-    // interaction: cancellation must suppress the local provider and its fallback publication.
+    // interaction: cancellation must suppress the local provider.
     expect(rallarMock.localGenerateJson).not.toHaveBeenCalled();
 });
 
@@ -657,7 +688,7 @@ it.each([
     await flushBrowserEffects();
 
     expect(sentPlanningProposals()).toEqual([]);
-    // interaction: cancellation must suppress the local provider and its fallback publication.
+    // interaction: cancellation must suppress the local provider.
     expect(rallarMock.localGenerateJson).not.toHaveBeenCalled();
 });
 
@@ -676,7 +707,7 @@ it('without a local companion: asks the server, which alone answers', async () =
 
     await waitFor(() => container.textContent?.includes('Suggestion ready') === true);
     expect(container.textContent).toContain(SERVER_SUGGESTION.headline);
-    expect(sentPlanningProposals()).toHaveLength(1);
+    expect(sentPlanningProposals()).toEqual([]);
 });
 
 it('without a local companion: reads unavailable and publishes nothing when the server\'s reply times out', async () => {
@@ -756,10 +787,46 @@ it('keeps Submit Plan on the REST fallback command path after AI priming', async
     )).toBe(true);
 });
 
+it('submits a guest\'s plan over REST although the WS server is known', async () => {
+    const snapshot = snapshotWithPlayers(1, 'planning');
+    rallarMock.session = guestSession();
+    writeSession(guestSession());
+    rallarMock.serverPeerId = 'default-qbox-server';
+    const fetchMock = stubSnapshotFetchSequence(snapshot);
+
+    await renderApp();
+    await waitFor(() => submitPlanButton()?.disabled === false);
+    await act(async () => {
+        submitPlanButton()?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    });
+
+    expect(fetchMock.mock.calls.some(([url, init]) => String(url).includes('/commands') && String(init?.body).includes('"kind":"submit-action"'))).toBe(true);
+});
+
+it('offers a guest neither the planning companion nor a reset', async () => {
+    const snapshot = snapshotWithPlayers(2, 'planning');
+    rallarMock.session = guestSession();
+    writeSession(guestSession());
+    rallarMock.serverPeerId = 'default-qbox-server';
+    stubSnapshotFetchSequence(snapshot);
+
+    await renderApp();
+    await waitFor(() => submitPlanButton() !== undefined && container.textContent?.includes('Party Changed') === true);
+
+    expect(container.querySelector('#hud-ai')).toBeNull();
+    const buttons = Array.from(container.querySelectorAll('button')).map((button) => button.textContent);
+    expect(buttons).toContain('Keep Going');
+    expect(buttons).not.toContain('Start Over');
+    expect(buttons).not.toContain('Reset');
+    expect(buttons).not.toContain('AI');
+});
+
 it('renders a proposal from another of the hunter\'s own sessions where the local suggestion renders, read-only', async () => {
     const snapshot = snapshotWithPlayers(1, 'planning');
     writeSession(session());
     rallarMock.roomState = roomState(1);
+    rallarMock.serverPeerId = 'default-qbox-server';
+    rallarMock.answerPlanningRequest = (request) => repliedWith(request, SERVER_SUGGESTION);
     stubSnapshotFetchSequence(snapshot);
 
     await renderApp();
@@ -768,11 +835,16 @@ it('renders a proposal from another of the hunter\'s own sessions where the loca
         aiAskButton()?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
     });
     await waitFor(() => container.querySelectorAll('.relic-ai-card.local').length === 1);
-    const sent = rallarMock.wsSend.mock.calls[0]?.[0];
+    const proposal = createRallarAiJsonResult({
+        request: rallarMock.planningRequests[0]!,
+        provider: createRallarAiMockProvider({ providerId: 'relic-planning-deterministic' }),
+        value: SERVER_SUGGESTION,
+        generationId: 'sibling-generation-1'
+    });
     await act(async () => {
         rallarMock.wsAiMessageHandler?.({
-            payload: { ...sent.payload, generationId: 'sibling-generation-1', dedupeKey: 'sibling-dedupe-1' },
-            senderId: 'alice-tablet-session',
+            payload: { ...proposal, dedupeKey: 'sibling-dedupe-1' },
+            senderId: 'default-qbox-server',
             roomId: 'room-1',
             raw: toOwnPrincipalProposal(),
             receivedAtEpochMs: Date.now() + 1_000
@@ -781,7 +853,7 @@ it('renders a proposal from another of the hunter\'s own sessions where the loca
 
     await waitFor(() => container.querySelectorAll('.relic-ai-card.local').length === 0);
     expect(container.querySelectorAll('.relic-ai-card')).toHaveLength(1);
-    expect(container.querySelector('.relic-ai-card-head')?.textContent).toContain('alice-ta');
+    expect(container.querySelector('.relic-ai-card-head')?.textContent).toContain('Alice');
     expect(container.querySelectorAll('.relic-ai-prime')).toHaveLength(0);
     expect(container.textContent).not.toContain('Party Notes');
 });
@@ -919,6 +991,14 @@ async function renderApp(
     });
 }
 
+function readPhaseText(): string | null | undefined {
+    return container.querySelector('.brand p')?.textContent;
+}
+
+function readControls(): readonly { readonly label: string | null; readonly disabled: boolean; }[] {
+    return [...container.querySelectorAll('button')].map(({ textContent, disabled }) => ({ label: textContent, disabled }));
+}
+
 function atmosphereButtons(): HTMLButtonElement[] {
     return Array.from(container.querySelectorAll('button'))
         .filter((button) => button.textContent === 'Atmosphere');
@@ -966,6 +1046,18 @@ function session(): AuthSession {
         username: 'Alice',
         sessionId: 'alice-session',
         expiresAtEpochMs: Date.now() + 60_000
+    };
+}
+
+function guestSession(): AuthSession {
+    return {
+        ...session(),
+        username: 'Guest',
+        guestRoom: {
+            applicationId: DEFAULT_STATE_APPLICATION_ID,
+            workspaceId: DEFAULT_STATE_WORKSPACE_ID,
+            groupId: roomState(1).currentRoomId!
+        }
     };
 }
 
@@ -1240,7 +1332,7 @@ function toOwnPrincipalProposal() {
     return newALPrincipalBroadcastMessage(
         {
             createdAtEpochMs: Date.now(),
-            senderId: 'alice-tablet-session',
+            senderId: 'default-qbox-server',
             route: newALRoute('room.relic.ai.planning', 'room-1', 'sibling-generation-1'),
             target: { groupRef: { ...scope, groupId: 'room-1' }, principalRef: { ...scope, principalId: 'client-1' } },
             typeId: 'relic.ai.planning-proposal.v1',

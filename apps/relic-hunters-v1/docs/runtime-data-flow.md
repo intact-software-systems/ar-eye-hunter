@@ -60,10 +60,11 @@ transport receipt, accepted source, and ignored-result reasons.
 
 ## Command Path
 
-The browser sends gameplay commands to the server itself on the Rallar WS `command` channel (`room.relic.command`, a
+An account's page sends gameplay commands to the server itself on the Rallar WS `command` channel (`room.relic.command`, a
 unicast to the WS server's peer id from `/api/config`, D57 as applied). The server's own ACK is the command's receipt:
 the server admitted it. The server applies it under the sender's session username and publishes the new snapshot
-through the outbox with receipts.
+through the outbox with receipts. Joining and leaving go over REST, and so does every command of a guest: the server
+takes no game message from a guest's socket (D1305).
 
 The command channel is `local-checkpoint` with `onStorageUnavailable: 'refuse'`: the command is admitted and sent from
 memory, with no storage work on the send, and the session's checkpoint saves it within one interval (1 s by default); a
@@ -76,13 +77,19 @@ re-acknowledges a resumed command without applying it again; transport delivery 
 deadline. Changed command content under an existing request identity is refused. The reload-mid-command browser scenario exercises this boundary separately from ordinary
 room restoration; its current result belongs in the PR validation evidence.
 
+A command sent over REST is not resumed after a reload, except a Join: the page stores its request ID first and sends it
+again under that ID. Any other REST command either reached the server, which completes it without the page, or is lost
+with the page. The reloaded page reads the expedition, whose `submittedPlayerIds` tells whether the plan is in, and the
+hunter can plan again while the round is open.
+
 ```text
-command -> WS unicast -> AppInbox admission / server ACK -> fresh read / compute / validate -> group + save CAS / durable result / outbox commit -> WS snapshot
+account command -> WS unicast -> AppInbox admission / server ACK -> fresh read / compute / validate -> group + save CAS / durable result / outbox commit -> WS snapshot
+join, leave, guest command -> request-scoped REST -> AppInbox -> the same mutation -> REST snapshot + WS snapshot
 reset -> request-scoped REST -> AppInbox -> group + new save CAS / result / outbox commit -> fresh authorized REST snapshot
 ```
 
-REST (`POST /api/relic/games/:gameId/commands/requests/:requestId`) is used only before the browser knows the WS
-server's peer id, never after a WS attempt. The UI shows the command's receipt state and the applied snapshot's
+REST (`POST /api/relic/games/:gameId/commands/requests/:requestId`) carries Join, leaving and a guest's commands. An
+account's other commands use it only before the browser knows the WS server's peer id, never after a WS attempt. The UI shows the command's receipt state and the applied snapshot's
 arrival. Reset uses `POST /api/relic/games/:gameId/reset/requests/:requestId`. Each browser operation
 captures one request ID and retains it through retries. A snapshot GET gives its initialization attempt a fresh
 identity, then reads current authorized state; an older denied read cannot poison later admission.
@@ -100,18 +107,34 @@ Relic keys its players by session, so the event names the session that sent the 
 session uses it; the hunter's other sessions are other players and drop it. After a submitted plan it carries the
 recorded action for the round (`action-recorded`), which the page does not render because the locked-plan card
 already shows the plan it submitted; after a command a rule refused it carries the rule's text (`command-refused`),
-which the page shows as the command error. Accepted phase, round or expedition changes expire that refusal;
+which the page shows as the command error. Accepted phase, round or expedition changes expire that refusal. The one exception is
+the refusal of a plan on a page still planning an ended round: it outlives the snapshot of the next round or expedition;
 a later action receipt also clears the displayed refusal while preserving unrelated transport failures.
 Late refusal events cannot restore a stale gameplay error over the finale. The committed provenance captures
 the private recipient audience; a session joining later does not receive historical feedback.
+
+A guest's socket does not receive these events. The snapshot in the REST answer confirms a guest's plan, and a rule's
+refusal comes in that answer (`409`, `rule-refused`). The page takes that refusal as the same `command-refused`
+feedback, for an account's REST command too, so it expires in the same way. The text of a refusal with another code, or
+of a failed request, does not expire with the game's progress.
+
 A storage or session failure on the WS path is still only logged: the server
 sends no reply to a command. Rallar's reply channel (`handle.awaitReply`,
 `message.reply`) exists, and the planning companion below is its one Relic user.
 
 ```text
-submit-action -> applyCommand -> outbox snapshot (room) -> outbox hunter event (the hunter's principal in the room)
+submit-action (plannedGameId, round) -> applyCommand -> outbox snapshot (room) -> outbox hunter event (the hunter's principal in the room)
 refused command -> outbox hunter event with the rule's text (the hunter's principal in the room)
+refused REST command -> 409 with the rule's text -> the same feedback, made by the page
 ```
+
+A plan carries the game (`plannedGameId`) and the `round` of the snapshot it was made on, taken together at the press or
+at the page's own submit (`toRelicPlannedRound`). A wait, a resend or the REST fallback never changes them. The game is
+the room's `gameId` with the time that game was created, because a reset or a rematch starts another game in the same
+room. The rules refuse a plan for any other game or round, so a plan that arrives late cannot land in the next one. A
+server refuses a plan without either field before AppInbox: `400` over REST; over WS the router answers `no-route`, which
+the page takes as "try again", so the hunter is told only when the retries run out. It ends one that was already queued
+when the server was updated.
 
 ## Expedition Setup Path
 
@@ -136,14 +159,18 @@ advisory planning aid and does not drive authoritative setup.
 Stale or disconnected expedition players remain in the game state after start.
 They are still counted as active until they escape, are defeated, or the room is
 reset. To avoid permanent turn blocking, the shared rules accept a
-`force-resolve-round` command after `roundStartedAtEpochMs + roundTimeLimitMs`.
+`force-resolve-round` command from the time `computeRelicRoundClose` returns: the
+round's shown end plus `RELIC_LATE_PLAN_MS`. A page sends the plan a hunter chose but
+did not submit only once the shown end is certainly past, and the round still takes
+it during that wait. In a tournament the server ends the round itself at that same
+time. A round ends earlier only when every active hunter's plan is in (D1308).
 Any active hunter can send it. The server resolves the round with the plans that
 were already submitted and skips missing plans for active hunters who did not
 lock one. The resolved snapshot enters `phase: review`; it does not advance to
 the next planning round until a `continue-review` command is accepted.
 
-The SPA exposes this command only during planning, only after the timer reaches
-zero, and only when at least one active hunter is still waiting. This does not
+The SPA exposes this command only during planning, only once that wait is
+certainly over, and only when at least one active hunter is still waiting. This does not
 remove stale players from the expedition; it lets the current round advance.
 Reset remains the roster-rebuild path.
 
@@ -291,9 +318,9 @@ topic with a deterministic provider: it decodes the context, answers
 replying. It admits a request only in a Relic room (the request's room ref is the
 Relic scope's `GroupRef` for its room id), only for the planning schema id and
 version, and sends one reply, `relic.ai.planning-reply.v1`, to the asking session
-alone (not to the hunter's other sessions), through the outbox. The reply carries
-the request's trace. A request that is refused, or whose context cannot be decoded,
-gets no reply.
+alone, through the outbox. The reply carries the request's trace. The server then
+shows the same suggestion to the hunter's other sessions in the room (below). A
+request that is refused, or whose context cannot be decoded, gets no reply.
 
 The browser accepts a reply only when its result decodes, its `requestId`, schema
 id and version are the request's, its `baseStateRevision` is still the current
@@ -301,8 +328,9 @@ revision (exactly), and the suggestion passes `decodeRelicPlanningAiSuggestion`
 against the context that was asked. Any other outcome is a fallback reason: no
 server peer, `timeout`, `undelivered` (a rejected send included) or an invalid reply. On a fallback, a build
 with a local provider runs the local path below, and a build without one reads
-Unavailable. A cancelled ask (the panel unmounts or Ask is pressed again) neither
-falls back nor publishes. The local path uses the existing RallarAI browser facade
+Unavailable. A cancelled ask (the panel unmounts or Ask is pressed again) does not
+fall back; the server may still show its suggestion to the other sessions.
+The local path uses the existing RallarAI browser facade
 with a browser-only policy and rejects a stale result. Its provider is the
 deterministic mock (`computeRelicPlanningAiSuggestion`) in development and tests,
 chosen by `createDefaultRelicPlanningAiProvider`; a production build has no local
@@ -310,13 +338,17 @@ provider, so its suggestions come from the server, and Ask is enabled whenever a
 server peer id is known. An Ollama-backed planner and a typed refusal reply are
 not built.
 
-Accepted suggestions, from the server or the local provider, become RallarAI
-`proposed` envelopes and are sent over Rallar WS on `room.relic.ai.planning` / `relic.ai.planning-proposal.v1` as
-a principal broadcast in the room: only the asking hunter's own sessions in the
-room receive it, and other hunters never do. The panel's one suggestion card
-shows the hunter's newest proposal, whichever of the hunter's sessions asked for
-it. Only the local browser can prime its own suggestion into the existing draft
-controls, and the normal Submit Plan command remains the authoritative submission path.
+The server sends each suggestion it answered as a RallarAI `proposed` envelope on
+`room.relic.ai.planning` / `relic.ai.planning-proposal.v1`, a live-only principal
+broadcast in the room (D162, D1198): the asking hunter's other sessions in the room
+receive it, the asking session and other hunters do not. It is not stored, so a
+session that is away then does not get it later, and a failure to send it does not
+change the answer. A page sends no proposal itself, so a suggestion made by a
+development build's local provider stays in the page that asked. The panel's one
+suggestion card shows the hunter's newest proposal, whichever of the hunter's
+sessions asked for it: "You" for this session's, the hunter's name for another's.
+Only the local browser can prime its own suggestion into the existing draft controls,
+and the normal Submit Plan command remains the authoritative submission path.
 
 ## Known Data-Flow Gaps
 

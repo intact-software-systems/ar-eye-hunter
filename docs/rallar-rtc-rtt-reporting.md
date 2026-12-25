@@ -172,6 +172,12 @@ For small rooms, the service selects `star` topology. For rooms at or above
 and a `tree` group stays `tree` until it falls below
 `max(2, treeMinSize - treeExitWidth)` (`treeExitWidth` default `0`).
 
+A star links every session to every other, so it is planned only while the room has
+at most `degreeLimit + 1` sessions, whether the configuration names `star` or the
+size selects it. A larger room gets the kind its size selects, a `tree` at least.
+A room set to `star` gets its star back as soon as it fits; under `auto` the way
+back follows the hysteresis above (decision D1300).
+
 The topology service has two broad planning modes:
 
 - No RTT measurements: it uses deterministic fallback weights and optimized
@@ -180,7 +186,10 @@ The topology service has two broad planning modes:
   graph from accepted RTT edges plus deterministic fallback edges, capped by the
   reporting degree. If the sparse candidate graph cannot remain connected under
   the configured limit, the service falls back to the no-RTT topology plan and
-  increments `weightedRoomGraphSparseFallbackCount`.
+  increments `weightedRoomGraphSparseFallbackCount`. If the tree built from the
+  sparse graph does not reach every member, it is built again from the complete
+  room graph. That can happen only when the reporting limit is above the degree
+  limit: often at a degree limit of 2, rarely above it.
 
 A mesh rebuild, and evolving an accepted layout in place (a membership change,
 or the kept tree an RTT refinement weighs against its rebuild), plan over the
@@ -271,9 +280,10 @@ through the reporting-edge policy.
 
 Star topology remains constrained by the topology selection thresholds in the
 default configuration: star is used for fewer than five sessions, so each
-client has at most three next hops. If an operator raises `treeMinSize` or
-lowers topology `degreeLimit`, validate the resulting overlay with topology
-diagnostics before treating it as a production shape.
+client has at most three next hops. If an operator raises `treeMinSize`,
+lowers topology `degreeLimit` or sets a room to `star`, the room's topology read
+(`GET .../groups/:groupId/topology`) shows the layout that was planned, and
+`kindFallback` says when it is not a star because a star exceeds the limit.
 
 ## Source Map
 

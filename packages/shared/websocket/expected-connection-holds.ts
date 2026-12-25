@@ -17,6 +17,8 @@ export namespace ExpectedConnectionHolds {
 
     export interface HeldSend {
         readonly expiresAtEpochMs: number;
+        /** Whether the id's open socket is older than the one this send names, so it waits on for a further one. */
+        readonly isRefused: () => boolean;
         readonly send: () => void;
     }
 
@@ -24,6 +26,10 @@ export namespace ExpectedConnectionHolds {
 
     export interface AudienceSend {
         readonly expiresAtEpochMs: number;
+        /** The ids whose open socket the send refused as older than the one it names. */
+        readonly refusedIds: readonly string[];
+        /** The same judgement of the socket an id has open now. */
+        readonly isRefused: (id: string) => boolean;
         /** Sends to the one awaited id, once its socket opens or its upgrade settles. */
         readonly send: (id: string) => void;
     }
@@ -75,8 +81,13 @@ export class ExpectedConnectionHolds {
         }
         if (hold.generations.size === 0) {
             this.#holds.delete(expected.id);
+            this.runSends(hold.sends);
+            return;
         }
-        this.runSends(hold.sends.splice(0));
+        // A send this socket is too old for keeps its place, so the sends reach the named one in hold order.
+        const sends = hold.sends.splice(0);
+        hold.sends.push(...sends.filter((held) => held.isRefused()));
+        this.runSends(sends.filter((held) => !hold.sends.includes(held)));
     }
 
     hasExpectations(): boolean {
@@ -89,8 +100,20 @@ export class ExpectedConnectionHolds {
     }
 
     hold(id: string, held: ExpectedConnectionHolds.HeldSend): ExpectedConnectionHolds.HoldOutcome {
+        return this.isAwaiting(id) ? this.addSend(id, held) : 'not-awaiting';
+    }
+
+    private holdPastOpenSocket(
+        id: string,
+        held: ExpectedConnectionHolds.HeldSend
+    ): ExpectedConnectionHolds.HoldOutcome {
+        this.releaseExpiredGenerations(id);
+        return this.addSend(id, held);
+    }
+
+    private addSend(id: string, held: ExpectedConnectionHolds.HeldSend): ExpectedConnectionHolds.HoldOutcome {
         const hold = this.#holds.get(id);
-        if (hold === undefined || !this.isAwaiting(id)) {
+        if (hold === undefined) {
             return 'not-awaiting';
         }
         const nowEpochMs = this.#dependencies.nowEpochMs();
@@ -107,14 +130,22 @@ export class ExpectedConnectionHolds {
     ): ExpectedConnectionHolds.AudienceHold {
         let heldCount = 0;
         let evictedCount = 0;
-        if (this.#holds.size === 0) {
+        if (this.#holds.size === 0 && audienceSend.refusedIds.length === 0) {
             return { heldCount, evictedCount };
         }
         for (const id of audience) {
-            const outcome = this.hold(id, {
+            const held = {
                 expiresAtEpochMs: audienceSend.expiresAtEpochMs,
+                isRefused: () => audienceSend.isRefused(id),
                 send: () => audienceSend.send(id)
-            });
+            };
+            const refused = audienceSend.refusedIds.includes(id);
+            // The named socket opened after the send refused the older one, and its opening found nothing held yet.
+            if (refused && this.#dependencies.isOpen(id) && !held.isRefused()) {
+                this.runSends([held]);
+                continue;
+            }
+            const outcome = refused ? this.holdPastOpenSocket(id, held) : this.hold(id, held);
             heldCount += outcome === 'not-awaiting' ? 0 : 1;
             evictedCount += outcome === 'held-evicting-oldest' ? 1 : 0;
         }

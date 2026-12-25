@@ -1,11 +1,12 @@
 import type { RallarGameParticipant } from '@shared/rallar-game/rematch.ts';
 import { Either } from '@shared/resilience/Either.ts';
+import { computeRelicRoundClose } from './compute-relic-round-close.ts';
 import {
     admitRelicHunter,
     startRelicExpedition,
     type RelicPlayerAdmissionResult
 } from './expedition-preparation.ts';
-import { RELIC_EXPEDITION_CAPACITY } from './model.ts';
+import { RELIC_EXPEDITION_CAPACITY, toRelicRoundTrackKey } from './model.ts';
 import { applyRelicRematchCommand, withdrawRelicRematch } from './relic-rematch.ts';
 
 import {
@@ -294,6 +295,9 @@ function validateRelicCommand(
 
 function validateRoundCommand({ state, player, command, now }: RelicRoundCommandInput): readonly RelicRuleRefusal[] {
     const issues: RelicRuleRefusal[] = [];
+    if (command.kind === 'submit-action' && command.plannedGameId !== toRelicRoundTrackKey(state)) {
+        issues.push({ code: 'game-changed', message: 'That plan was for an earlier expedition.' });
+    }
     if (state.phase === 'lobby') {
         issues.push({ code: 'expedition-not-started', message: 'The expedition has not started.' });
     }
@@ -309,6 +313,12 @@ function validateRoundCommand({ state, player, command, now }: RelicRoundCommand
         }
         return issues;
     }
+    if (command.kind === 'submit-action' && command.round !== state.round) {
+        issues.push({
+            code: 'round-changed',
+            message: `That plan was for round ${command.round}. The expedition is in round ${state.round} now.`
+        });
+    }
     if (state.phase === 'review') {
         issues.push({ code: 'review-required', message: 'Review the revealed actions before planning the next turn.' });
     }
@@ -317,7 +327,7 @@ function validateRoundCommand({ state, player, command, now }: RelicRoundCommand
     }
     switch (command.kind) {
         case 'force-resolve-round':
-            if (!roundTimerExpired(state, now)) {
+            if (!isRelicRoundClosed(state, now)) {
                 issues.push({ code: 'round-timer-active', message: 'Round timer has not expired.' });
             }
             break;
@@ -375,12 +385,21 @@ function submitAction({ state, player, command, now }: RelicActionSubmission): R
     return { state: resolvedRound ? resolveRound(submittedState, now) : submittedState, resolvedRound };
 }
 
+/** Whether a hunter may end the round without the plans it still lacks. */
+function isRelicRoundClosed(state: RelicGameState, now: number): boolean {
+    const closesAtEpochMs = computeRelicRoundClose(state);
+    return closesAtEpochMs !== undefined && now >= closesAtEpochMs;
+}
+
 function roundTimerExpired(state: RelicGameState, now: number): boolean {
     return state.roundStartedAtEpochMs !== undefined &&
         now >= state.roundStartedAtEpochMs + state.roundTimeLimitMs;
 }
 
-/** The authoritative clock and player timeout command share the native missing-plan rule. */
+/**
+ * The authoritative clock and player timeout command share the native missing-plan rule. It asks only that the round's
+ * time is over: a clock command saved before rounds waited for late plans is due then, and has no successor.
+ */
 export function resolveExpiredRelicRound(state: RelicGameState, now: number): RelicGameState {
     if (state.phase !== 'planning' || !roundTimerExpired(state, now)) {
         return state;

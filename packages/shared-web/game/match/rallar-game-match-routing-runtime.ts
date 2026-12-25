@@ -17,7 +17,7 @@ import type {
 } from './rallar-game-match-contracts.ts';
 import type { RallarGameMatchEgressRuntime } from './rallar-game-match-egress-runtime.ts';
 import type { RallarGameMatchStatusRuntime } from './rallar-game-match-status-runtime.ts';
-import { readRallarGameSessionGeneration, readRallarGameSessionRole } from './rallar-game-participation.ts';
+import { isRallarGamePlayer, readRallarGameTargetParticipation } from './rallar-game-participation.ts';
 
 export namespace RallarGameMatchRoutingRuntime {
     export interface Input<TInput, TIntent, TSnapshot, TEvent, TPresence> {
@@ -62,12 +62,8 @@ export class RallarGameMatchRoutingRuntime<TInput, TIntent, TSnapshot, TEvent, T
             throw new Error('Cannot create Rallar Game envelope without a local session.');
         }
 
-        const senderGenerationId = readRallarGameSessionGeneration(
-            this.input.config.rallar.rooms.state(),
-            senderId,
-            room
-        );
-        if (!senderGenerationId) {
+        const participation = readRallarGameTargetParticipation(this.input.config.rallar, senderId, room);
+        if (participation.status !== 'present') {
             throw new Error('Cannot create Rallar Game envelope without admitted room presence.');
         }
         const seq = (RallarGameMatchRoutingRuntime.senderSequences.get(this.input.config.rallar) ?? 0) + 1;
@@ -78,7 +74,7 @@ export class RallarGameMatchRoutingRuntime<TInput, TIntent, TSnapshot, TEvent, T
             roomRef,
             matchId: this.input.config.matchId,
             senderId,
-            senderGenerationId,
+            senderGenerationId: participation.generationId,
             seq,
             directorEpoch: options.directorEpoch,
             sentAtEpochMs: options.sentAtEpochMs,
@@ -95,20 +91,17 @@ export class RallarGameMatchRoutingRuntime<TInput, TIntent, TSnapshot, TEvent, T
             requireFreshDirectorSender?: boolean;
         }> = {}
     ): boolean {
-        const role = readRallarGameSessionRole(
-            this.input.config.rallar.rooms.state(),
+        const participation = readRallarGameTargetParticipation(
+            this.input.config.rallar,
             envelope.senderId,
             this.input.readRoomTarget()
         );
-        if (role === undefined || (role === 'spectator' && kind !== 'sync-request')) {
-            return false;
-        }
-        const generation = readRallarGameSessionGeneration(
-            this.input.config.rallar.rooms.state(),
-            envelope.senderId,
-            this.input.readRoomTarget()
-        );
-        if (!generation || envelope.senderGenerationId !== generation) {
+        // A lost server time ends the connection, so what is refused while it is unknown is repaired by the sync that
+        // follows the reconnect.
+        if (
+            participation.status !== 'present' || envelope.senderGenerationId !== participation.generationId ||
+            (!isRallarGamePlayer(participation) && kind !== 'sync-request')
+        ) {
             return false;
         }
         const status = this.input.status.current;

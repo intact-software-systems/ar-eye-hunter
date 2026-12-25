@@ -13,6 +13,7 @@ import {
     it,
     vi
 } from 'vitest';
+import { compareTestDeadline } from '../shared-web/compare-test-deadline.ts';
 
 import { FALLBACK_ARENA_LAYOUT } from '@ar-eye-hunter/arena-layout.ts';
 import { createInitialArenaState, toArenaSnapshot } from '@ar-eye-hunter/simulation.ts';
@@ -62,7 +63,8 @@ class PreviewFixture {
             props: this.props,
             mobileSettings: createDefaultMobileControlSettings(),
             audioSettings: createDefaultArenaAudioSettings(),
-            clock: { nowEpochMs: () => this.now, nowMonotonicMs: () => this.now }
+            clock: { nowEpochMs: () => this.now, nowMonotonicMs: () => this.now, compareDeadline: compareTestDeadline(() => this.now) },
+            tabStorage: sessionStorage
         });
         // NullEngine has no shader compiler; browser coverage checks actual material readiness.
         vi.spyOn(this.runtime.scene, 'isReady').mockReturnValue(true);
@@ -222,7 +224,7 @@ describe('untouched arena preview', () => {
             fixture.runtime.input.fire = true;
             fixture.frames(2);
             expect(fixture.runtime.shotSeqRef.current).toBeGreaterThan(0);
-            expect(fixture.runtime.simulation.canPublish(fixture.now)).toBe(false);
+            expect(fixture.runtime.simulation.canPublish()).toBe(false);
         }
         finally {
             fixture.dispose();
@@ -532,6 +534,29 @@ it.each([
     }
     finally {
         engine.dispose();
+    }
+});
+
+it('loses only the frame that failed, reports it and draws the next', () => {
+    const reported = new Array<Error>();
+    vi.stubGlobal('reportError', (error: Error) => reported.push(error));
+    const fixture = new PreviewFixture();
+    try {
+        fixture.props.current = { ...fixture.props.current, roomId: 'room', roomReady: true };
+        fixture.runtime.refreshPresentation();
+        fixture.frames(3);
+        const drawn = fixture.runtime.scene.getFrameId();
+        const failure = new Error('graphics failure');
+        vi.spyOn(fixture.runtime.scene, 'render').mockImplementationOnce(() => {
+            throw failure;
+        });
+        fixture.frames(4);
+        expect(fixture.runtime.scene.getFrameId()).toBe(drawn + 3);
+        expect(reported).toEqual([failure]);
+    }
+    finally {
+        fixture.dispose();
+        vi.unstubAllGlobals();
     }
 });
 

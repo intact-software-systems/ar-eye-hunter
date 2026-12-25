@@ -143,7 +143,7 @@ sanitize_api_environment_file() {
 	local tmp_file key line
 	local allowed_names="|CORS_ORIGINS|RALLAR_API_BASE_URL|RALLAR_WS_BASE_URL|DATABASE_URL|"
 	allowed_names+="RALLAR_LOGIN_USER_RATE_LIMIT|RALLAR_TIMING_LOGS|RALLAR_APP_INBOX_PHASE_TIMING|"
-	allowed_names+="RALLAR_REGISTRATION_IP_RATE_LIMIT|RALLAR_LOGIN_IP_RATE_LIMIT|"
+	allowed_names+="RALLAR_REGISTRATION_IP_RATE_LIMIT|RALLAR_LOGIN_IP_RATE_LIMIT|RALLAR_GRANTED_WS_TOPICS_JSON|"
 	allowed_names+="RALLAR_AUTH_CREDENTIAL_SECRET|RALLAR_BLACK_BOX_OPERATOR_TOKEN_SECRET|"
 	allowed_names+="RALLAR_BLACK_BOX_OPERATOR_TOKEN_TTL_MS|RALLAR_BLACK_BOX_OPERATOR_CLIENT_IDS|"
 	allowed_names+="RALLAR_RTC_TOPOLOGY_DEGREE_LIMIT|RALLAR_RTC_TOPOLOGY_TREE_MIN_SIZE|"
@@ -221,6 +221,7 @@ write_api_prod_profile_environment() {
 	operator_client_ids="$(resolve_rallar_api_operator_client_ids "${RALLAR_API_ENV_FILE}" "${RALLAR_BLACK_BOX_OPERATOR_CLIENT_IDS}")" || return 1
 	update_env_value "${RALLAR_API_ENV_FILE}" "DATABASE_URL" "${database_url}"
 	update_env_value "${RALLAR_API_ENV_FILE}" "RALLAR_BLACK_BOX_OPERATOR_CLIENT_IDS" "${operator_client_ids}"
+	update_env_value "${RALLAR_API_ENV_FILE}" "RALLAR_GRANTED_WS_TOPICS_JSON" "${RALLAR_API_GRANTED_WS_TOPICS_JSON}"
 }
 
 # The role's Bun server units, written by every rollout so a unit never starts a checkout it was not written for.
@@ -442,26 +443,6 @@ run_with_heartbeat() {
 	status=$?
 	set -e
 	return "${status}"
-}
-
-wait_for_url() {
-	local label="$1"
-	local url="$2"
-	shift 2
-	local attempts=30
-	local delay_seconds=1
-
-	echo "Waiting for ${label}: ${url}"
-	for _ in $(seq 1 "${attempts}"); do
-		if curl -fsS "$@" "${url}" >/dev/null; then
-			echo "  ok"
-			return 0
-		fi
-		sleep "${delay_seconds}"
-	done
-
-	echo "Timed out waiting for ${label}." >&2
-	return 1
 }
 
 normalize_api_environment_allowlist() {

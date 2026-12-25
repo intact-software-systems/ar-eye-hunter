@@ -4,6 +4,7 @@ import { createDefaultBrowserServerClockFixture } from './connection/browser-ser
 import { BrowserALStorageAvailability } from '@shared-web/browser/al-runtime/browser-al-storage-availability.ts';
 import { BrowserInboundOrderingCountersSink } from '@shared-web/browser/connection/browser-inbound-ordering-counters-sink.ts';
 import { BrowserOutboundCongestionEpisodesSink } from '@shared-web/browser/connection/browser-outbound-congestion-episodes-sink.ts';
+import { BrowserOutboundLinkEstimatesSink } from '@shared-web/browser/connection/link-estimate/browser-outbound-link-estimates-sink.ts';
 import {
     createPassThroughALInboundRuntimeDiagnosticsSink,
     createPassThroughALOutboundRuntimeDiagnosticsSink
@@ -32,7 +33,13 @@ export type MiddlewareTestOverrides =
         readonly [
             K in Exclude<
                 keyof RallarBrowserMiddleware,
-                'orderedTrackRate' | 'volatileBudget' | 'orderingCounters' | 'congestionEpisodes' | 'outboundDiagnostics' | 'groupStateDiagnostics'
+                | 'orderedTrackRate'
+                | 'volatileBudget'
+                | 'orderingCounters'
+                | 'congestionEpisodes'
+                | 'linkEstimates'
+                | 'outboundDiagnostics'
+                | 'groupStateDiagnostics'
             >
         ]?: Partial<RallarBrowserMiddleware[K]>;
     }
@@ -41,6 +48,7 @@ export type MiddlewareTestOverrides =
         readonly volatileBudget?: RallarBrowserMiddleware['volatileBudget'];
         readonly orderingCounters?: RallarBrowserMiddleware['orderingCounters'];
         readonly congestionEpisodes?: RallarBrowserMiddleware['congestionEpisodes'];
+        readonly linkEstimates?: RallarBrowserMiddleware['linkEstimates'];
         readonly outboundDiagnostics?: RallarBrowserMiddleware['outboundDiagnostics'];
         readonly groupStateDiagnostics?: RallarBrowserMiddleware['groupStateDiagnostics'];
     };
@@ -73,6 +81,7 @@ export function createDefaultApiMiddlewareTestDouble(
             webRtcGroupManager: toServiceTestDouble<RallarBrowserMiddleware['webRtcGroupManager']>({
                 startReconcileWakes: vi.fn(),
                 stopReconcileWakes: vi.fn(),
+                isRevokedPeer: vi.fn(() => false),
                 ...middlewareOverrides.webRtcGroupManager
             }),
             webRtcOverlayMulticastManager: toServiceTestDouble<RallarBrowserMiddleware['webRtcOverlayMulticastManager']>({
@@ -96,6 +105,12 @@ export function createDefaultApiMiddlewareTestDouble(
                 new BrowserOutboundCongestionEpisodesSink({
                     diagnostics: createPassThroughALOutboundRuntimeDiagnosticsSink(),
                     settlements: { ws: () => {}, rtc: () => {} }
+                }),
+            linkEstimates: middlewareOverrides.linkEstimates ??
+                new BrowserOutboundLinkEstimatesSink({
+                    diagnostics: createPassThroughALOutboundRuntimeDiagnosticsSink(),
+                    settlements: { ws: () => {}, rtc: () => {} },
+                    nowMonotonicMs: () => 0
                 }),
             publicationStageLimits: { ...AL_PUBLICATION_STAGE_LIMITS, ...middlewareOverrides.publicationStageLimits },
             orderedTrackRate: middlewareOverrides.orderedTrackRate ?? new ALOrderedTrackRate(AL_ORDERED_TRACK_RATE_LIMITS),

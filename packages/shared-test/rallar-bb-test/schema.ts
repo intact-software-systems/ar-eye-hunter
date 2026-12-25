@@ -59,9 +59,10 @@ const eventHistorySchema: JsonSchema = {
         }
     ]
 };
+const almDiagnosticsSchema: JsonSchema = { oneOf: [booleanSchema, { type: 'string', enum: ['admissions'] }] };
 const rallarConnectionSchema: JsonSchema = {
     type: 'object',
-    properties: { rtcCaptureMode: rtcCaptureModeSchema, almDiagnostics: booleanSchema },
+    properties: { rtcCaptureMode: rtcCaptureModeSchema, almDiagnostics: almDiagnosticsSchema },
     additionalProperties: true
 };
 const stringRecordSchema: JsonSchema = { type: 'object', additionalProperties: stringSchema };
@@ -582,7 +583,14 @@ const productSocketFaultSchema: JsonSchema = {
         ...commandBaseProperties('fault.inject'),
         faultId: stringSchema,
         carrier: { const: 'product-socket' },
-        action: { type: 'string', enum: RALLAR_BLACK_BOX_COMMAND_FIELD_VALUES.productSocketFaultAction }
+        action: {
+            oneOf: [
+                { type: 'string', enum: RALLAR_BLACK_BOX_COMMAND_FIELD_VALUES.productSocketFaultAction },
+                strictObjectSchema(RALLAR_BLACK_BOX_COMMAND_OBJECT_FIELDS.productSocketWithholdAction, {
+                    withholdReceived: nonEmptyStringSchema
+                })
+            ]
+        }
     },
     additionalProperties: false
 };
@@ -649,7 +657,8 @@ const COMMAND_SCHEMAS: Readonly<Record<RallarBlackBoxTestCommandKind, JsonSchema
             minimum: 1,
             maximum: RALLAR_BLACK_BOX_TEST_COMPOSITE_LIMITS.maxExpandedCommands
         },
-        thresholds: loopThresholdsSchema
+        thresholds: loopThresholdsSchema,
+        clockFrom: nonEmptyStringSchema
     }),
     parallel: strictCommandSchema('parallel', {
         groups: {
@@ -833,6 +842,7 @@ const COMMAND_SCHEMAS: Readonly<Record<RallarBlackBoxTestCommandKind, JsonSchema
         ascendingBy: nonEmptyStringSchema,
         stallMs: { type: 'integer', minimum: 1 },
         ageFrom: nonEmptyStringSchema,
+        clockFrom: nonEmptyStringSchema,
         windowMs: { type: 'integer', minimum: 0 }
     }),
     'messages.receipts': strictCommandSchema('messages.receipts', {
@@ -1027,6 +1037,7 @@ const COMMAND_SCHEMAS: Readonly<Record<RallarBlackBoxTestCommandKind, JsonSchema
     'formation.readiness': strictCommandSchema('formation.readiness', {
         ...commandRoomProperties
     }),
+    'clock.offset': strictCommandSchema('clock.offset', {}),
     'rooms.leave': strictCommandSchema('rooms.leave', {}),
     health: strictCommandSchema('health', {
         includeRtcDiagnostics: booleanSchema

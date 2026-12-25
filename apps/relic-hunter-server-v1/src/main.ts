@@ -82,7 +82,9 @@ installRelicPlanningAiTopic({
     websocket: rallar.ws,
     serverSenderId: rallar.ws.serverPeerId,
     canRequestPlanning: (sessionId, gameId) =>
-        relicServices.relicGameMutations.canRequestPlanning(sessionId, gameId, rallar.ws.serverPeerId)
+        relicServices.relicGameMutations.canRequestPlanning(sessionId, gameId, rallar.ws.serverPeerId),
+    readPrincipalId: async (sessionId) =>
+        (await rallar.runtime.authSessionRepository.findBySessionId(sessionId))?.clientId
 });
 
 installApiHttpMiddleware(app, {
@@ -106,7 +108,12 @@ app.get(
 initRelicDocsLandingRoute(app);
 initRelicSwaggerRoutes(app);
 
-initRelicGameRoutes(app, { relicGame, sessions: rallar.runtime.authSessionRepository });
+initRelicGameRoutes(app, {
+    relicGame,
+    sessions: rallar.runtime.authSessionRepository,
+    groups: rallar.runtime.groupsRepository,
+    nowEpochMs: Date.now
+});
 
 await serveApiApplication({ app, rallar, configuration: configuration.apiV1 });
 console.log(`Relic Hunter server started on port ${configuration.http.port}.`);

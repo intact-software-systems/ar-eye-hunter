@@ -24,14 +24,16 @@ export interface ArenaMatchInputOwner {
     readonly acceptedPoses: Map<string, ArenaAcceptedPose>;
 }
 
+export type ArenaMatchInputEnvelope = Pick<RallarGameEnvelope<GameRealtimeMessage>, 'senderId' | 'roomRef' | 'payload'>;
+
 export async function acceptArenaMatchInput(
     owner: ArenaMatchInputOwner,
-    envelope: RallarGameEnvelope<GameRealtimeMessage>
+    envelope: ArenaMatchInputEnvelope
 ): Promise<void> {
     const { input, acceptedPoses } = owner;
     if (
         !input.isCurrentNetworkGeneration(owner.generation) ||
-        !isCurrentArenaPlayerSession(envelope.senderId, input.nowMs())
+        !isCurrentArenaPlayerSession(envelope.senderId)
     ) {
         return;
     }
@@ -44,19 +46,37 @@ export async function acceptArenaMatchInput(
         return;
     }
     const nowEpochMs = input.nowMs();
+    const nowMonotonicMs = input.nowMonotonicMs();
+    if (!isReplacingAcceptedPose(acceptedPoses.get(envelope.senderId), message.pose, nowMonotonicMs)) {
+        return;
+    }
     const pose = toValidatedPlayerPose(message.pose);
     const previous = input.arenaSnapshotRef.current;
     if (previous) {
         const next = toArenaSnapshot(
-            upsertPlayerPose(hydrateArenaSnapshot(previous), pose, nowEpochMs),
+            upsertPlayerPose(
+                hydrateArenaSnapshot(previous),
+                { ...pose, recentTotals: message.recentTotals },
+                nowEpochMs
+            ),
             previous.roomId ?? input.roomIdRef.current,
             nowEpochMs
         );
         input.setArenaSnapshot(next);
     }
 
-    if (isReplacingAcceptedPose(acceptedPoses.get(pose.sessionId), pose, nowEpochMs)) {
-        acceptedPoses.set(pose.sessionId, { pose, acceptedAtEpochMs: nowEpochMs });
+    acceptedPoses.set(pose.sessionId, { pose, acceptedAtMonotonicMs: nowMonotonicMs });
+    await input.arenaMatchRef.current?.publishLive(toArenaDirectorPoseFrame(acceptedPoses, nowMonotonicMs));
+}
+
+/** A position that came through other players' links: only the page that directs the room takes it. */
+export async function acceptArenaRelayedPose(
+    owner: ArenaMatchInputOwner,
+    envelope: ArenaMatchInputEnvelope
+): Promise<void> {
+    const status = owner.input.arenaMatchRef.current?.status();
+    if (!status?.directorIsFresh || status.directorPeerId !== rallar.session()?.sessionId) {
+        return;
     }
-    await input.arenaMatchRef.current?.publishLive(toArenaDirectorPoseFrame(acceptedPoses, nowEpochMs));
+    await acceptArenaMatchInput(owner, envelope);
 }

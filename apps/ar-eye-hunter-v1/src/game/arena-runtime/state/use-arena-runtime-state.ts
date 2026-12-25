@@ -8,12 +8,14 @@ import {
     type SetStateAction
 } from 'react';
 
+import { toSessionEndNotice } from '@shared-web/browser/auth/to-session-end-message.ts';
 import { readWebSocketTicketBackoffState } from '@shared-web/browser/auth/websocket-ticket-http-api.ts';
 import {
     rallar,
     type RallarDirectorStatus,
     type RallarRoomSummary
 } from '@shared-web/browser/rallar.ts';
+import { isGuestSeatEnd } from '@shared-web/browser/session/is-guest-seat-end.ts';
 import type { RallarGameDiagnostics } from '@shared-web/game/mod.ts';
 import type { AuthSession } from '@shared/api/api-config.ts';
 import type { GroupDirectoryEntry, GroupDirectoryOrder } from '@shared/api/group-directory/group-directory-types.ts';
@@ -22,6 +24,7 @@ import { createDefaultTimers } from '@shared/resilience/timers.ts';
 import { LatestValueTimer } from '@shared/resilience/timing/latest-value-timer.ts';
 
 import { isArenaSpectator } from '../arena-participation.ts';
+import { useArenaMatchStartState } from './use-arena-match-start-state.ts';
 
 import type {
     ArenaEvent,
@@ -29,6 +32,7 @@ import type {
     PickupAccepted,
     PlayerHitAccepted
 } from '@ar-eye-hunter/arena-contracts.ts';
+import type { PlayerHitRefusalReason } from '@ar-eye-hunter/simulation.ts';
 import type {
     RemotePlayer,
     RemoteShot,
@@ -47,22 +51,25 @@ import type {
     ArenaConnectionState,
     ArenaHttpDiagnostics,
     ArenaTransportDiagnostics,
-    DirectorAttemptState
+    DirectorAttemptState,
+    PlayerHitRefusals
 } from '../arena-connection-contracts.ts';
 
 export function useArenaRuntimeState() {
     const state = useArenaStateOwners();
-    const { scheduler, simulation, presence, diagnostics } = state;
+    const { scheduler, simulation, matchStart, presence, diagnostics } = state;
     const currentRoom = state.rooms.rooms.find((room) => room.roomId === state.rooms.roomId);
     const spectating = isArenaSpectator(currentRoom?.snapshot, state.auth.session?.clientId);
     const clearRoomScopedArenaState = useCallback(() => {
         scheduler.resetReliableArenaSnapshotScheduler();
         simulation.clearSimulation();
+        matchStart.clearMatchStart();
         presence.clearPresence();
         diagnostics.clearRoomDiagnostics();
     }, [
         scheduler.resetReliableArenaSnapshotScheduler,
         simulation.clearSimulation,
+        matchStart.clearMatchStart,
         presence.clearPresence,
         diagnostics.clearRoomDiagnostics
     ]);
@@ -74,6 +81,7 @@ export function useArenaRuntimeState() {
         ...state.director,
         ...state.diagnostics,
         ...state.simulation,
+        ...state.matchStart,
         ...state.presence,
         ...state.scheduler,
         ...state.network,
@@ -91,6 +99,7 @@ function useArenaStateOwners() {
     const director = useArenaDirectorState();
     const diagnostics = useArenaDiagnosticsState();
     const simulation = useArenaSimulationState();
+    const matchStart = useArenaMatchStartState();
     const presence = useArenaPresenceState();
     const scheduler = useArenaSnapshotSchedulerState();
     const network = useArenaNetworkState(
@@ -99,14 +108,14 @@ function useArenaStateOwners() {
         scheduler.resetReliableArenaSnapshotScheduler
     );
     const ai = useArenaAiState();
-    return { auth, rooms, directory, director, diagnostics, simulation, presence, scheduler, network, ai };
+    return { auth, rooms, directory, director, diagnostics, simulation, matchStart, presence, scheduler, network, ai };
 }
 
 function useArenaAuthenticationLifecycle(
     state: ReturnType<typeof useArenaStateOwners>,
     clearRoomScopedArenaState: () => void
 ) {
-    const { auth, rooms, directory, network, director, diagnostics, ai } = state;
+    const { auth, rooms, directory, network, director, diagnostics, ai, simulation } = state;
     const resetForSignedOutAuth = useCallback(() => {
         network.bumpNetworkGeneration();
         network.arenaMatchRef.current?.stop();
@@ -134,13 +143,31 @@ function useArenaAuthenticationLifecycle(
     ]);
     useEffect(() =>
         rallar.auth.onChange((state) => {
+            const previous = auth.sessionRef.current;
             if (state.authenticated) {
+                if (!previous) {
+                    clearRoomScopedArenaState();
+                    auth.setError(undefined);
+                }
                 auth.setSession(state.session);
+                return;
             }
-            else {
-                resetForSignedOutAuth();
+            const arena = simulation.arenaSnapshotRef.current;
+            resetForSignedOutAuth();
+            // A guest whose seat has ended still reads the results, until the guest closes them or a player signs in.
+            if (arena?.match?.status === 'complete' && isGuestSeatEnd(previous, state)) {
+                simulation.setArenaSnapshot(arena);
             }
-        }, { emitCurrent: true }), [auth.setSession, resetForSignedOutAuth]);
+            // Beside the sign-in form; the page has a dialog of its own for a guest.
+            if (!previous?.guestRoom) {
+                auth.setError(toSessionEndNotice(previous, state) ?? undefined);
+            }
+        }, { emitCurrent: true }), [
+        auth.setSession,
+        resetForSignedOutAuth,
+        clearRoomScopedArenaState,
+        simulation.setArenaSnapshot
+    ]);
     return resetForSignedOutAuth;
 }
 
@@ -190,10 +217,11 @@ function useArenaAuthState(resetOpenRooms: () => void) {
 
 function useArenaRoomState() {
     const [roomId, setRoomId] = useState<string | undefined>();
+    const [leaving, setLeaving] = useState(false);
     const [rooms, setRooms] = useState<readonly RallarRoomSummary[]>([]);
     const roomIdRef = useRef<string | undefined>(undefined);
     useEffect(() => void (roomIdRef.current = roomId), [roomId]);
-    return { roomId, setRoomId, rooms, setRooms, roomIdRef };
+    return { roomId, setRoomId, leaving, setLeaving, rooms, setRooms, roomIdRef };
 }
 
 function useArenaDirectorState() {
@@ -228,12 +256,19 @@ function useArenaDiagnosticsState() {
         ice: { status: 'idle' }
     });
     const [rtcLanes, setRtcLanes] = useState<readonly RtcLaneStatus[]>([]);
+    const [playerHitRefusals, setPlayerHitRefusals] = useState<PlayerHitRefusals>({});
     const transportDiagnosticsRef = useRef(transportDiagnostics);
     const diagnosticsRefreshRef = useRef<Promise<void> | undefined>(undefined);
     const clearRoomDiagnostics = useCallback(() => {
         setGameDiagnostics(undefined);
         setRtcLanes([]);
+        setPlayerHitRefusals({});
     }, []);
+    const countPlayerHitRefusal = useCallback(
+        (reason: PlayerHitRefusalReason) =>
+            setPlayerHitRefusals((previous) => ({ ...previous, [reason]: (previous[reason] ?? 0) + 1 })),
+        []
+    );
     const resetDiagnostics = useCallback(() => {
         transportDiagnosticsRef.current = { realtimeHealth: [], wsTicketBackoff: readWebSocketTicketBackoffState() };
         setTransportDiagnostics(transportDiagnosticsRef.current);
@@ -249,6 +284,8 @@ function useArenaDiagnosticsState() {
         setHttpDiagnostics,
         rtcLanes,
         setRtcLanes,
+        playerHitRefusals,
+        countPlayerHitRefusal,
         transportDiagnosticsRef,
         diagnosticsRefreshRef,
         clearRoomDiagnostics,

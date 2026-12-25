@@ -6817,6 +6817,84 @@ components:
                     retried.
                 processLocal:
                   type: boolean
+        - type: object
+          required: [replicaLinks]
+          properties:
+            replicaLinks:
+              type: object
+              description: >-
+                This API process's links to the other API processes. The links carry no traffic yet. Process-local:
+                each process answers for its own links only.
+              required: [mode, links, refusals, proofRefusals, processLocal]
+              properties:
+                mode:
+                  type: string
+                  enum: [disabled, mutual-tls]
+                  description: >-
+                    `disabled` when the deployment gave none of the `RALLAR_REPLICA_LINK_*` settings: the process
+                    then listens for no links, dials none, and `links` is empty.
+                links:
+                  type: array
+                  description: >-
+                    One entry per other API process that holds a valid delivery stream lease with a link address.
+                    A process that stopped without retiring its lease stays listed, `down`, until the lease expires.
+                  items:
+                    type: object
+                    required: [peerStreamId, status, forMs]
+                    properties:
+                      peerStreamId:
+                        type: string
+                        description: The other process's topology delivery stream id; new at every start of it.
+                      status:
+                        type: string
+                        enum: [up, down]
+                      forMs:
+                        type: integer
+                        minimum: 0
+                        description: How long the link has been in this status, or down for this reason.
+                      reason:
+                        type: string
+                        description: Only while down; why the last attempt or the last link ended.
+                      roundTripMs:
+                        type: number
+                        minimum: 0
+                        description: Only while up, once a heartbeat has returned; its round trip.
+                refusals:
+                  type: object
+                  description: >-
+                    The inbound connections this process closed without making them a link, by cause, since it
+                    started. A connection the TLS layer refused (no certificate, or one of another authority) is
+                    not seen by the process and not counted.
+                  required:
+                    - busy
+                    - silent
+                    - hello-refused
+                    - unknown-peer
+                    - proof-refused
+                    - verifier-refused
+                    - out-of-turn
+                    - frame-too-large
+                  additionalProperties:
+                    type: integer
+                    minimum: 0
+                proofRefusals:
+                  type: object
+                  description: >-
+                    The `proof-refused` count of `refusals`, by what was wrong: the frame held no certificate, the
+                    certificate is of no configured authority, it is not valid yet or expired by this process's
+                    clock, or its key did not sign this handshake. The process also logs one line per refused
+                    proof (`api-v1.replica-link-proof-refused`) with the stream id claimed and the cause.
+                  required:
+                    - not-a-certificate
+                    - wrong-authority
+                    - not-yet-valid
+                    - expired
+                    - bad-signature
+                  additionalProperties:
+                    type: integer
+                    minimum: 0
+                processLocal:
+                  type: boolean
 
     RtcTopologyAdminMetrics:
       type: object
@@ -7102,8 +7180,9 @@ components:
       type: object
       description: >-
         The receipts the WS server's receipt aggregation lost in this process since it started, counted in its memory
-        whether or not a receipt observer is wired. None is retried by the path that counted it; only a `failedEnds`
-        receipt can still end, by a later `end`.
+        whether or not a receipt observer is wired. The aggregation retries none of them. A failed `end`, `open` or
+        count can still be made good later: by a later `end`, by a copy its sender sends again, or by the retry of the
+        row that asked for the count.
       required:
         - droppedCounts
         - expiredOpenReceipts
@@ -7111,6 +7190,8 @@ components:
         - absentEndedHeads
         - abandonedEndedReceipts
         - failedEnds
+        - failedOpens
+        - failedCounts
       properties:
         droppedCounts:
           type: integer
@@ -7161,6 +7242,23 @@ components:
             receipt: a re-sent copy or ACK that reads the set complete, the repair planning at a retry window, or the
             deadline work. It includes an `end` a work row started, which that row's retry may repeat, so one receipt
             can be counted more than once.
+        failedOpens:
+          type: integer
+          minimum: 0
+          description: >-
+            `open` calls of the receipt record that the receipt aggregation made and that failed, one per call, from
+            every caller in this process; the failure still reaches the caller. An `open` that answers `conflict`, and
+            an opening the record refuses, are not counted. A copy the sender sends again opens the receipt when it
+            can; until then no terminal receipt can be made for that message. It can over-count: an `open` that fails
+            after its commit is counted.
+        failedCounts:
+          type: integer
+          minimum: 0
+          description: >-
+            Confirmation counts that failed, one per attempt, from every caller in this process; the failure still
+            reaches the caller. An attempt the record answered `conflict` is in `droppedCounts` instead. Unless a later
+            attempt writes that recipient, the receipt can end `timed-out` without it. It can over-count: a count that
+            fails after its commit is counted, and one recipient can be counted more than once.
 
     AdminOperationsAlmCapacityCounts:
       type: object
@@ -7676,7 +7774,7 @@ components:
             - type: 'null'
         causes:
           type: array
-          items: { type: string, enum: [join, leave, leader-change, config, rtt] }
+          items: { type: string, enum: [join, leave, leader-change, config, rtt, dead-link, dead-link-end] }
         delta:
           $ref: '#/components/schemas/TopologyLayoutDelta'
         longestPathHops: { type: integer, minimum: 0 }
@@ -7906,6 +8004,7 @@ components:
         - wsEgressBytesByTopicId
         - wsOutboxNoLocalRecipientCount
         - wsRoomPublicationNoRecipientCount
+        - wsUnicastRefusedLeaseLapsedCount
         - wsOutboundRejectedWorkCount
         - rttAcceptedWriteCount
         - rttTopologyEffectCount
@@ -8069,6 +8168,15 @@ components:
             not an alarm. Counted only where the API publishes live notices (`database.pubSub` `postgres`); a room
             publication sent on the outbox is never counted. The admin metrics reset's `group-formation` category
             resets it.
+        wsUnicastRefusedLeaseLapsedCount:
+          type: integer
+          minimum: 0
+          description: >-
+            Unicasts (RTC signals, a server reply, a client's unicast) for a session whose connection this API process
+            held and did not write to it, because the process's own lease was not valid when one was to be written
+            (D1254). Where this process was to publish the unicast too, it published none; a process that received
+            another's publication counts the missing write alone. Zero in normal use: a process past its lease closes
+            its sockets before it reads another frame. The admin metrics reset's `group-formation` category resets it.
         wsOutboundRejectedWorkCount:
           type: integer
           minimum: 0
@@ -12132,6 +12240,9 @@ components:
               type: boolean
 
     GroupTopologyKindSetting:
+      description: >-
+        A star links every member to every other, so it is planned only while the room has at most degreeLimit + 1
+        active sessions; a larger room gets the kind auto selects for its size, a tree at least.
       type: string
       enum: [auto, star, tree, mesh]
 
@@ -12222,7 +12333,7 @@ components:
 
     GroupTopologyManagementView:
       type: object
-      required: [groupRef, overlayId, snapshot, acceptedSnapshot, config, pending]
+      required: [groupRef, overlayId, snapshot, acceptedSnapshot, config, kindFallback, pending]
       properties:
         groupRef:
           $ref: '#/components/schemas/GroupRef'
@@ -12238,10 +12349,27 @@ components:
             - { type: 'null' }
         config:
           $ref: '#/components/schemas/GroupTopologyConfigView'
+        kindFallback:
+          anyOf:
+            - { $ref: '#/components/schemas/GroupTopologyKindFallback' }
+            - { type: 'null' }
         pending:
           anyOf:
             - { $ref: '#/components/schemas/PendingTopologyReplan' }
             - { type: 'null' }
+
+    GroupTopologyKindFallback:
+      type: object
+      additionalProperties: false
+      description: >-
+        Why the planned snapshot is not the star its configuration asks for, by name or by the room's size: a star
+        gives every member a link to every other, which here is more than the degreeLimit. Null in every other case,
+        also when the snapshot is another kind for another reason. The options of a single reconfigure are not
+        stored, so they are not explained here.
+      required: [reason, plannedKind]
+      properties:
+        reason: { type: string, enum: [star-exceeds-degree-limit] }
+        plannedKind: { type: string, enum: [tree, mesh] }
 
     PendingTopologyReplan:
       type: object

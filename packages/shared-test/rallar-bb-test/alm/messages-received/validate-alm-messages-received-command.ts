@@ -1,3 +1,4 @@
+import { validateClockFromField } from '../../clock/validate-clock-from-field.ts';
 import { toControlCommandIssue, type ControlCommandIssue } from '../../control/control-command-issue.ts';
 import {
     validateBooleanField,
@@ -30,6 +31,7 @@ export function validateAlmMessagesReceivedCommand(command: RallarBlackBoxTestRe
             'ageFrom',
             'reads the age of the copies a count asks for, which an absence claim (absent: true) asks for none of.'
         ),
+        ...validateReceivedClockFromField(command),
         ...validateIntegerField({ record: command, key: 'windowMs', path: PATH, minimum: 0 })
     ];
 }
@@ -48,6 +50,14 @@ function validatePayloadFieldName(
         return [toControlCommandIssue(`${PATH}.${key} must name a payload field.`)];
     }
     return command.absent === true ? [toControlCommandIssue(`${PATH}.${key} ${absenceRefusal}`)] : [];
+}
+
+/** The clock is what an age is taken on, so a count that reads no age has nothing to put on it. */
+function validateReceivedClockFromField(command: RallarBlackBoxTestRecord): readonly ControlCommandIssue[] {
+    const issues = validateClockFromField(command, PATH);
+    return issues.length > 0 || command.clockFrom === undefined || command.ageFrom !== undefined
+        ? issues
+        : [toControlCommandIssue(`${PATH}.clockFrom puts the ages of ageFrom on the API's clock and requires it.`)];
 }
 
 function validateStallField(command: RallarBlackBoxTestRecord): readonly ControlCommandIssue[] {

@@ -11,6 +11,8 @@ import { RepositoryManager } from '@shared/cache/RepositoryManager.ts';
 import {
     InMemoryRallarCrdtMetricsSink,
     isRallarCrdtEncryptedOperationBatch,
+    RALLAR_CRDT_ROOM_TOPIC_ID,
+    RALLAR_CRDT_UPDATE_TYPE_ID,
     rallarCrdtBatch,
     toRallarCrdtDocumentKey,
     type RallarCrdtDocumentTypePolicy
@@ -19,6 +21,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 
 import {
     createHttpCatchUpResponse,
+    createOneEditCatchUpPage,
     createOversizedRefusingCrdtTransport,
     createTransportDocument,
     FakeBroadcastChannel,
@@ -880,6 +883,113 @@ describe('Rallar CRDT browser facade', () => {
         ]);
     });
 
+    it.each(
+        [
+            { refusal: 'unauthorized', reason: 'Not allowed now.' },
+            { refusal: 'rate-limited', reason: 'Not possible now.' },
+            { refusal: 'storage-failed', reason: 'Not possible now.' }
+        ] as const
+    )('lists an edit refused as $refusal as failed, keeps it pending, and sends it again on sync', async ({ refusal, reason }) => {
+        const network = new FakeCrdtTransportNetwork({ appendResponses: refusal });
+        const document = await createTransportDocument({ replicaId: 'tab-a', network, transport: 'ws' });
+
+        const update = requireRallarCrdtUpdate(
+            await document.applyLocal(rallarCrdtBatch([{ kind: 'map.set', path: [], key: 'title', value: 'Early title' }]))
+        );
+
+        await waitFor(() => document.failedPendingUpdates().length === 1);
+        expect(document.pendingUpdates()).toEqual([update]);
+        expect(document.failedPendingUpdates()).toEqual([
+            { update, failedAtEpochMs: expect.any(Number), retryable: true, reason }
+        ]);
+
+        network.appendResponses = 'accepted';
+        await document.sync();
+
+        await waitFor(() => document.pendingUpdates().length === 0);
+        expect(document.failedPendingUpdates()).toEqual([]);
+    });
+
+    it('ignores a refusal that arrives after the edit was accepted', async () => {
+        const network = new FakeCrdtTransportNetwork({ appendResponses: 'accepted' });
+        const document = await createTransportDocument({ replicaId: 'tab-a', network, transport: 'ws' });
+        const update = requireRallarCrdtUpdate(
+            await document.applyLocal(rallarCrdtBatch([{ kind: 'map.set', path: [], key: 'title', value: 'Title' }]))
+        );
+        await waitFor(() => document.pendingUpdates().length === 0);
+
+        network.appendResponses = 'unauthorized';
+        await network.send('tab-a', 'ws', {
+            topicId: RALLAR_CRDT_ROOM_TOPIC_ID,
+            typeId: RALLAR_CRDT_UPDATE_TYPE_ID,
+            contextId: roomRef.groupId,
+            payload: update,
+            scope: 'room'
+        });
+        await new Promise((resolve) => setTimeout(resolve, 10));
+
+        expect(document.failedPendingUpdates()).toEqual([]);
+    });
+
+    it('forgets a stored refusal once the edit is accepted', async () => {
+        const dbName = `rallar-crdt-${crypto.randomUUID()}`;
+        const network = new FakeCrdtTransportNetwork({ appendResponses: 'unauthorized' });
+        const endpoint = network.createEndpoint('tab-a');
+        const openDocument = async () =>
+            await createRallarCrdtFacade({
+                ...UNCONNECTED_PAGE_LIMITS,
+                data: createRallarDataFacade({ manager: new RepositoryManager(), resolveScopeKey: resolveTestDataScopeKey }),
+                readTransport: () => endpoint
+            }).open<CrdtTestDocument>('room-checklist', {
+                ...roomRef,
+                documentType: 'checklist',
+                documentId: roomRef.groupId,
+                scope: { kind: 'room', roomRef },
+                dbName,
+                tabSync: false,
+                transport: 'ws'
+            });
+        const first = await openDocument();
+        await first.applyLocal(rallarCrdtBatch([{ kind: 'map.set', path: [], key: 'title', value: 'Early title' }]));
+        await waitFor(() => first.failedPendingUpdates().length === 1);
+        network.appendResponses = 'accepted';
+        await first.sync();
+        await waitFor(() => first.pendingUpdates().length === 0);
+        await first.close();
+
+        const second = await openDocument();
+
+        expect(second.pendingUpdates()).toEqual([]);
+        expect(second.failedPendingUpdates()).toEqual([]);
+        await second.destroy();
+    });
+
+    it.each([
+        { clientId: 'client-a', named: 'client-a' },
+        { clientId: undefined, named: 'replica-a' }
+    ])('names $named in an undo and a redo when client $clientId is signed in', async ({ clientId, named }) => {
+        const document = await createRallarCrdtFacade({
+            ...UNCONNECTED_PAGE_LIMITS,
+            data: createRallarDataFacade({ manager: new RepositoryManager(), resolveScopeKey: resolveTestDataScopeKey }),
+            readClientId: () => clientId
+        }).open<CrdtTestDocument>('room-checklist', {
+            ...roomRef,
+            scope: { kind: 'room', roomRef },
+            persist: false,
+            tabSync: false,
+            replicaId: 'replica-a'
+        });
+        const operations = [{ kind: 'map.set', path: [], key: 'title', value: 'Title' }] as const;
+        await document.applyLocal(rallarCrdtBatch(operations, { operationGroupId: 'group' }));
+
+        const undo = requireRallarCrdtUpdate(await document.undoOperationGroup({ targetOperationGroupId: 'group', operations }));
+        const redo = requireRallarCrdtUpdate(
+            await document.redoOperationGroup({ targetOperationGroupId: 'undo:group', operations })
+        );
+
+        expect([undo.payload.undo?.actorId, redo.payload.redo?.actorId]).toEqual([named, named]);
+    });
+
     it('uses HTTP durable catch-up when no live transport is configured', async () => {
         const document = await createRallarCrdtFacade({
             ...UNCONNECTED_PAGE_LIMITS,
@@ -912,5 +1022,80 @@ describe('Rallar CRDT browser facade', () => {
         expect(document.health()).toMatchObject({
             lastServerAppendSequence: 1
         });
+    });
+
+    it('asks after its own first edit once that is the next stored one', async () => {
+        const network = new FakeCrdtTransportNetwork({ appendResponses: 'accepted' });
+        const document = await createTransportDocument({ replicaId: 'tab-a', network, transport: 'ws' });
+        await document.applyLocal(rallarCrdtBatch([{ kind: 'map.set', path: [], key: 'title', value: 'Mine' }]));
+        await waitFor(() => document.pendingUpdates().length === 0);
+
+        await document.sync();
+
+        expect(network.sentCatchUpPositions().at(-1)).toBe(1);
+    });
+
+    it('reads an edit stored before its own acknowledged edit', async () => {
+        let answers = false;
+        const network = new FakeCrdtTransportNetwork({
+            appendResponses: 'accepted',
+            storedBefore: 1,
+            answerCatchUp: (request) => createOneEditCatchUpPage(request, answers ? 1 : 0)
+        });
+        const document = await createTransportDocument({ replicaId: 'tab-a', network, transport: 'ws' });
+        await document.applyLocal(rallarCrdtBatch([{ kind: 'map.set', path: [], key: 'title', value: 'Mine' }]));
+        await waitFor(() => document.pendingUpdates().length === 0);
+        expect(document.health()).toMatchObject({ lastServerAppendSequence: 2 });
+
+        answers = true;
+        await document.sync();
+
+        await waitFor(() => 'edit-1' in document.read());
+        expect(document.read()).toEqual({ title: 'Mine', 'edit-1': 'stored' });
+    });
+
+    it('reads every page of stored edits over WS', async () => {
+        const network = new FakeCrdtTransportNetwork({ answerCatchUp: (request) => createOneEditCatchUpPage(request, 3) });
+
+        const document = await createTransportDocument({ replicaId: 'tab-a', network, transport: 'ws' });
+
+        await waitFor(() => 'edit-3' in document.read());
+        expect(document.read()).toEqual({ 'edit-1': 'stored', 'edit-2': 'stored', 'edit-3': 'stored' });
+        expect(network.sentCatchUpPositions()).toEqual([undefined, 1, 2]);
+    });
+
+    it('stops at a page that claims more but moves no further', async () => {
+        const network = new FakeCrdtTransportNetwork({
+            answerCatchUp: (request) => {
+                const response = createOneEditCatchUpPage(request, 0);
+                return { ...response, page: { ...response.page, hasMore: true } };
+            }
+        });
+
+        const document = await createTransportDocument({ replicaId: 'tab-a', network, transport: 'ws' });
+        await document.sync();
+
+        expect(network.sentCatchUpPositions()).toEqual([undefined, undefined]);
+    });
+
+    it('reads every page of stored edits over HTTP', async () => {
+        const document = await createRallarCrdtFacade({
+            data: createRallarDataFacade({ manager: new RepositoryManager(), resolveScopeKey: resolveTestDataScopeKey }),
+            ...UNCONNECTED_PAGE_LIMITS
+        }).open<CrdtTestDocument>('room-checklist', {
+            applicationId: 'rallar-test',
+            workspaceId: 'main',
+            documentType: 'checklist',
+            documentId: roomRef.groupId,
+            scope: { kind: 'room', roomRef },
+            persist: false,
+            tabSync: false,
+            transport: 'ws',
+            durableCatchUp: async (request) => createOneEditCatchUpPage(request, 3)
+        });
+
+        await document.sync();
+
+        expect(document.read()).toEqual({ 'edit-1': 'stored', 'edit-2': 'stored', 'edit-3': 'stored' });
     });
 });

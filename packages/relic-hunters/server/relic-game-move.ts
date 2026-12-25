@@ -9,6 +9,7 @@ import {
     type RelicActionKind,
     type RelicCharacterId,
     type RelicCommand,
+    type RelicPlannedRound,
     type RelicRematchCommand
 } from '../mod.ts';
 
@@ -33,12 +34,14 @@ export type RelicGameMove =
             }>
             | Readonly<{ kind: 'pickup-relic'; relicId: string; }>
             | Readonly<{ kind: 'set-round-limit'; timeLimitMs: number; }>
-            | Readonly<{
-                kind: 'submit-action';
-                action: Readonly<
-                    { kind: RelicActionKind; targetRoomId: string | null; targetPlayerId: string | null; }
-                >;
-            }>
+            | Readonly<
+                {
+                    kind: 'submit-action';
+                    action: Readonly<
+                        { kind: RelicActionKind; targetRoomId: string | null; targetPlayerId: string | null; }
+                    >;
+                } & RelicPlannedRound
+            >
         )
     );
 
@@ -101,7 +104,7 @@ export function decodeRelicGameMove(value: unknown): RelicGameMove {
             requireNullableString(move.characterId, 'Relic character ID');
             break;
         case 'submit-action': {
-            requireExactKeys(move, [...keys, 'action'], 'Relic action move');
+            requireExactKeys(move, [...keys, 'plannedGameId', 'round', 'action'], 'Relic action move');
             const action = requireRecord(move.action, 'Relic action');
             requireExactKeys(action, ['kind', 'targetRoomId', 'targetPlayerId'], 'Relic action');
             requireNullableString(action.targetRoomId, 'Relic target room ID');

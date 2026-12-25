@@ -553,9 +553,9 @@ after the new one still waits for that timeout.
 under `packages/shared-test/rallar-bb-test/conformance/alm/scenarios/` over `ws`, `rtc` and
 `rtc-with-ws-fallback` and asserts the same logical outcome on every carrier a scenario names. It
 runs its `smoke` scope as the required `alm-smoke` lane of the Release Gate, and its `full` scope on
-the PostgreSQL API in `.github/workflows/alm-conformance-observation.yml`, an observation nothing
-waits for, which starts itself on `main` pushes, on ready pull requests that can change the lane,
-and on dispatch.
+the PostgreSQL API as the required `alm-full` lane, on every pull request that can change the lane.
+`.github/workflows/alm-conformance-observation.yml` runs the `full` scope again on `main` pushes and on
+dispatch, an observation nothing waits for.
 
 ## QoS negotiation
 
@@ -1602,11 +1602,11 @@ a typed room channel whose recovery owner re-reads the game over REST, and the
 UI's live round cues follow that stream in order while the snapshot stays the
 game's state (D152). A browser that joins during a round sees that round's state
 from the snapshot and its cues from the next round (D155). **CURRENT — A1, AI
-suggestions on a principal audience:** a hunter's planning suggestion, generated
-in the browser, shows in the asking browser at once and is sent as a principal
-broadcast in the room over WS (`ai.broadcastJson` with `scope: 'principal'` and
-the hunter's principal id), so the hunter's other sessions in the room receive
-it and no other hunter does; the receiver keeps its room and revision checks
+suggestions on a principal audience:** a hunter's planning suggestion comes
+from the server, which answers the asking session and shows the same suggestion
+to the hunter's other sessions in the room with a live-only principal broadcast
+over WS, so no other hunter receives it (D1198);
+the receiver keeps its room and revision checks
 (D162). **CURRENT — A2a, the hunter's private event:** the server publishes
 `relic.hunter.v1` on `room.relic.hunter` as a principal broadcast to the acting
 hunter's sessions in the room (`newALPrincipalBroadcastMessage` with the room's
@@ -1632,10 +1632,9 @@ The conformance lane (roadmap F1) is the acceptance authority for carrier
 conformance: one scenario catalog run over `ws`, `rtc` and
 `rtc-with-ws-fallback`. Its `smoke` scope is the required `alm-smoke` lane of
 the Release Gate, on the in-memory API. Its `full` scope runs on the PostgreSQL
-API: over `ws` as the Release Gate's `alm-full` lane, which every pull request
-the lane selects waits for (D794), and over `rtc` and `rtc-with-ws-fallback` as
-an observation nothing waits for (D702). Hosted runs are guidance, not
-acceptance (D434); the
+API over all three carriers as the Release Gate's `alm-full` lane, which every
+pull request the lane selects waits for (D794, D1236). Hosted runs are guidance,
+not acceptance (D434); the
 [first hosted campaign targets](./alm-first-hosted-campaign-targets.md) state
 what the first hosted campaign must show (D643).
 
@@ -1657,10 +1656,9 @@ by release.
    **Partial.** Evidenced: one scenario catalog runs over `ws`, `rtc` and
    `rtc-with-ws-fallback` and asserts the same logical outcome on every carrier a scenario names
    (`tests/playwright/rallar-black-box/full-stack-alm-conformance.spec.ts`), and its `smoke`
-   scope is required (D702). Not evidenced: 3 proofs of the carrier matrix are `unproven`, each for a sender that left before it sent
-   (`packages/shared-test/rallar-bb-test/conformance/alm/carrier-matrix/alm-carrier-matrix.ts`),
-   and the `full` scope gates only `ws` (D794); over `rtc` and
-   `rtc-with-ws-fallback` it is an observation (D702).
+   and `full` scopes are required over every carrier (D702, D794, D1236). Not evidenced: 3 proofs of
+   the carrier matrix are `unproven`, each for a sender that left before it sent
+   (`packages/shared-test/rallar-bb-test/conformance/alm/carrier-matrix/alm-carrier-matrix.ts`).
 2. Every live/persisted envelope and control message is bounded, decoded, and
    identity-bound before admitted-state mutation. Pure compute/validate and
    immutable write/send candidates preserve the same decisions across carriers.

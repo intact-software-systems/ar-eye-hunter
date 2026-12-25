@@ -9,17 +9,22 @@ import type {
 import { rallar } from '@shared-web/browser/rallar.ts';
 
 import { GAME_PROTOCOL, type ArenaEvent, type ArenaSnapshot } from '@ar-eye-hunter/arena-contracts.ts';
+import type { PlayerHitRefusalReason } from '@ar-eye-hunter/simulation.ts';
 import type { GameRealtimeMessage } from '../../arena-contracts.ts';
 import { createArenaRallarGameMatch, type ArenaRallarGameMatchHandle } from '../../rallar-game-match-adapter.ts';
-import { isCurrentArenaPlayerSession, isCurrentArenaSpectator } from '../arena-participation.ts';
+import { isCurrentArenaSpectator, keepsArenaPlayerSession } from '../arena-participation.ts';
 import type { ArenaPeerMessageAcceptance } from '../messages/use-arena-peer-message-acceptance.ts';
 import { resolveArenaActiveEvent } from '../state/resolve-arena-active-event.ts';
 import type { ArenaStateAcceptance } from '../state/use-arena-state-acceptance.ts';
-import { acceptArenaMatchInput } from './acceptance/accept-arena-match-input.ts';
+import {
+    acceptArenaMatchInput,
+    acceptArenaRelayedPose,
+    type ArenaMatchInputEnvelope,
+    type ArenaMatchInputOwner
+} from './acceptance/accept-arena-match-input.ts';
 import { acceptArenaMatchIntent } from './acceptance/accept-arena-match-intent.ts';
 import type { ArenaDirectorOfferAnswers } from './arena-director-offer-answers.ts';
 import type { ArenaDirectorStateRecovery } from './arena-director-state-recovery.ts';
-import type { ArenaAcceptedPose } from './to-arena-director-pose-frame.ts';
 
 export interface ArenaMatchRuntimeInput
     extends
@@ -29,6 +34,7 @@ export interface ArenaMatchRuntimeInput
         >,
         ArenaPeerMessageAcceptance {
     readonly nowMs: () => number;
+    readonly nowMonotonicMs: () => number;
     readonly acceptDirectorOutput: (message: GameRealtimeMessage, isCurrent: () => boolean) => void;
     readonly arenaMatchRef: RefObject<ArenaRallarGameMatchHandle | undefined>;
     readonly arenaSnapshotRef: Readonly<RefObject<ArenaSnapshot | undefined>>;
@@ -37,20 +43,32 @@ export interface ArenaMatchRuntimeInput
     readonly stateRecovery: Pick<ArenaDirectorStateRecovery, 'attach' | 'observe' | 'holds' | 'waitForRelease'>;
     readonly isCurrentNetworkGeneration: (generation: number) => boolean;
     readonly roomIdRef: RefObject<string | undefined>;
+    readonly runBestEffortNetworkTask: <T>(
+        task: () => Promise<T> | undefined,
+        generation?: number
+    ) => void;
+    readonly countPlayerHitRefusal: (reason: PlayerHitRefusalReason) => void;
     readonly setActiveEvent: Dispatch<SetStateAction<ArenaEvent | undefined>>;
     readonly setArenaSnapshot: (snapshot: ArenaSnapshot | undefined) => void;
     readonly setRemoteEvents: Dispatch<SetStateAction<readonly ArenaEvent[]>>;
+}
+
+export interface ArenaMatchRuntime {
+    readonly match: ArenaRallarGameMatchHandle;
+    /** Takes a position that reached this page through other players' links. */
+    readonly acceptRelayedPose: (envelope: ArenaMatchInputEnvelope) => Promise<void>;
 }
 
 export function createArenaMatchRuntime(
     input: ArenaMatchRuntimeInput,
     generation: number,
     roomId: string
-): ArenaRallarGameMatchHandle {
+): ArenaMatchRuntime {
     const isCurrent = () => input.isCurrentNetworkGeneration(generation);
-    const acceptedPoses = new Map<string, ArenaAcceptedPose>();
+    const poseOwner: ArenaMatchInputOwner = { input, generation, acceptedPoses: new Map() };
     const match = createArenaRallarGameMatch({
         rallar,
+        nowEpochMs: input.nowMs,
         roomId,
         // A director that is recovering its players' arena answers no sync with its own.
         readSnapshot: () => input.stateRecovery.holds() ? undefined : input.arenaSnapshotRef.current,
@@ -59,7 +77,7 @@ export function createArenaMatchRuntime(
                 input.acceptMotionMessage(envelope.senderId, envelope.payload, isCurrent);
             }
         },
-        onInput: (envelope) => acceptArenaMatchInput({ input, generation, acceptedPoses }, envelope),
+        onInput: (envelope) => acceptArenaMatchInput(poseOwner, envelope),
         onIntent: (envelope) => acceptArenaMatchIntent(input, generation, envelope),
         onEvent: (envelope) => {
             if (isCurrent() && envelope.payload.kind === 'director-hand-over-offer') {
@@ -93,7 +111,7 @@ export function createArenaMatchRuntime(
         adoptSnapshot: (snapshot) => acceptArenaSnapshot(input, isCurrent, snapshot)
     });
     match.onStatus(() => input.stateRecovery.observe(match));
-    return match;
+    return { match, acceptRelayedPose: (envelope) => acceptArenaRelayedPose(poseOwner, envelope) };
 }
 
 /**
@@ -108,9 +126,10 @@ function acceptArenaSnapshot(input: ArenaMatchRuntimeInput, isCurrent: () => boo
     ) {
         return false;
     }
+    const { currentRoom } = rallar.rooms.state();
     const snapshot = {
         ...payload,
-        players: payload.players.filter((player) => isCurrentArenaPlayerSession(player.sessionId, input.nowMs()))
+        players: payload.players.filter((player) => keepsArenaPlayerSession(currentRoom, player.sessionId))
     };
     input.setArenaSnapshot(snapshot);
     const nowEpochMs = input.nowMs();

@@ -165,6 +165,8 @@ export interface ALOutboundRepairRequest {
     readonly admittedAudience?: readonly string[];
     /** The captured generation of each admitted session, carried beside the audience on a granted topic's row. */
     readonly admittedConnectionGenerationIds?: Readonly<Record<string, string>>;
+    /** The connection the producer admitted each named session on: an older socket of that session is sent nothing. */
+    readonly admittedConnections?: ALOutboundCapturedPolicy['admittedConnections'];
     readonly recipientScope?: StateScope;
     readonly principalTargetId?: string;
     readonly sessionInvalidation?: ALSessionInvalidationAuthority;
@@ -478,6 +480,13 @@ export type ALOutboundRuntimeDiagnosticsEvent =
              * present exactly when the admission is direct. A replay ran in a claim, not a turn.
              */
             turnWaitMs?: number;
+            /**
+             * The lowest sequence a NACK asks for; this and the next are present exactly when the NACK names missing
+             * sequences (a gap's). It may ask for several ranges, and every sequence it asks for lies between the two.
+             */
+            nackMissingFromSeq?: number;
+            /** The highest sequence the NACK asks for. */
+            nackMissingThroughSeq?: number;
         }>
         /** The control's own trace and correlation; a receipt and an ACK carry the trace of the message they answer. */
         & ALMessageTrace

@@ -1460,3 +1460,110 @@ names observe call-refused.
 Verification:
 npx vitest run packages/tests/shared-test/alm-send-call-refusal-command.test.ts packages/tests/shared-test/rallar-browser-runtime/call-refusal-witness.test.ts packages/tests/shared-test/rallar-bb-test-alm-commands.test.ts
 ```
+
+```text
+Title: clock.offset measures an agent's clock, and clockFrom puts stamps and ages on the API's
+Date: 2026-12-22
+Owner: ALM publication workload family
+
+Change type:
+- Compatible optional addition (a new command kind and an optional field on two commands)
+
+Affected schemas:
+- RALLAR_BLACK_BOX_TEST_COMMAND_SCHEMA and RALLAR_BLACK_BOX_TEST_RECIPE_SCHEMA (clock.offset, loop and
+  messages.received branches)
+- validateRallarBlackBoxTestCommand clock.offset, loop and messages.received
+- RallarBlackBoxTestMessagesReceivedResultValue (sampleAge.clock)
+
+Old shape:
+{loop.atEpochMs} was the sending agent's clock and messages.received read an age as the receiving agent's clock less
+that stamp, so between two machines every age held their offset, and an agent behind the sender recorded none.
+
+New shape:
+clock.offset, with no field of its own, returns { reference, offsetMs, uncertaintyMs, measuredAtEpochMs } from
+several GET /api/time, or fails with no value. A loop and a
+messages.received with ageFrom may name its commandId as clockFrom: the loop's {loop.atEpochMs} and the count's
+arrivals are then on the API's clock, and sampleAge holds clock: { toleranceMs, zeroedSamples, lowestAgeMs }. A blank clockFrom is refused by the schema and by command validation; clockFrom without ageFrom on a
+messages.received by command validation. A clockFrom that names no measured offset fails the command that names it.
+
+Migration:
+None: a recipe that names neither validates, runs and reports as before, with no sampleAge.clock. A recipe that uses
+them dispatched to an agent built before this change is refused at command validation.
+
+Golden corpus updates:
+The corpus holds one clock.offset, as it holds every command kind.
+
+Prompt/documentation updates:
+schema-and-capabilities.md describes the command, the field and the ages recorded as 0; the capability descriptions
+name them.
+
+Verification:
+npx vitest run packages/tests/shared-test/rallar-bb-clock packages/tests/shared-test/alm-publication-workload/publication-workload-clock.test.ts packages/tests/shared-test/rallar-bb-test-schema.test.ts
+```
+
+```text
+Title: fault.inject may withhold what the product socket receives
+Date: 2026-12-23
+Owner: ALM conformance lane
+
+Change type:
+- Compatible optional addition
+
+Affected schemas:
+- RALLAR_BLACK_BOX_TEST_RECIPE_SCHEMA (fault.inject, product-socket branch)
+- validateRallarBlackBoxTestCommand fault.inject
+
+Old shape:
+A fault.inject on the product-socket carrier took action close or reopen. No fault could lose a frame a page receives.
+
+New shape:
+The product-socket carrier also takes action { withholdReceived: <text> }, which keeps every frame the product socket
+receives that contains the text from the page, and action receive-all, which ends it. A withheld frame is never
+handed over. The text must be non-empty; any other field in the object is refused.
+
+Migration:
+None: close and reopen validate and run as before. A recipe that names a new action dispatched to an agent built
+before this change is refused at command validation.
+
+Golden corpus updates:
+golden-compatibility-corpus.json holds a product-socket withhold beside the product-socket close.
+
+Prompt/documentation updates:
+schema-and-capabilities.md describes both actions; the fault.inject capability description names them.
+
+Verification:
+npx vitest run packages/tests/shared-test/rallar-bb-test-alm-commands.test.ts packages/tests/shared-test/rallar-browser-runtime/product-socket-receive-fault.test.ts packages/tests/shared-test/rallar-browser-runtime/messaging.test.ts
+```
+
+```text
+Title: messages.received states an ordered copy's sequence
+Date: 2026-12-22
+Owner: ALM conformance lane
+
+Change type:
+- Compatible optional addition (an optional field on each entry of a result value)
+
+Affected schemas:
+- RallarBlackBoxTestMessagesReceivedResultValue (received[].seq)
+
+Old shape:
+received[] held { msgId, traceId, corrId, transport }, so a recipe could claim an order only by a field its own payload
+carried.
+
+New shape:
+received[] also holds seq, the copy's sequence on its sender's track, for a message its sender ordered; it is absent for
+any other. A received message event's data states it after payload. A seq that is no number fails the command as an
+invalid runtime result.
+
+Migration:
+None: a recipe that does not read received[].seq runs and reports as before.
+
+Golden corpus updates:
+None.
+
+Prompt/documentation updates:
+schema-and-capabilities.md describes the field and the event's key order.
+
+Verification:
+npx vitest run packages/tests/shared-test/rallar-bb-test-alm-commands.test.ts packages/tests/shared-test/rallar-browser-runtime/messaging.test.ts packages/tests/shared-test/alm-conformance-ordered-track-rate-gap-request.test.ts
+```

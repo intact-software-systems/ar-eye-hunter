@@ -251,6 +251,7 @@ function createAlmBrowserRuntimeFake(
         },
         readAlmUsage: async () => undefined,
         readCongestionCounters: async () => undefined,
+        readRtcPaths: async () => undefined,
         waitForRoom: async () => {
             throw new Error('This ALM command test does not exercise room readiness.');
         },
@@ -896,18 +897,20 @@ describe('ALM recipe commands', () => {
         }
     });
 
-    it('fault.inject product-socket accepts close and reopen only', () => {
-        for (const action of ['close', 'reopen']) {
+    it('fault.inject product-socket accepts close, reopen, receive-all and a text to withhold only', () => {
+        for (const action of ['close', 'reopen', 'receive-all', { withholdReceived: 'lost-1' }]) {
             const command = { kind: 'fault.inject', faultId: 'drop-socket', carrier: 'product-socket', action };
             const schema = validateJsonSchema(RALLAR_BLACK_BOX_TEST_RECIPE_SCHEMA, toReplyRecipe(command));
-            expect(schema.ok, schema.ok ? action : formatJsonSchemaValidationErrors(schema.errors)).toBe(true);
-            expect(validateRallarBlackBoxTestCommand({ commandId: 'socket-fault', ...command }), action)
+            expect(schema.ok, schema.ok ? JSON.stringify(action) : formatJsonSchemaValidationErrors(schema.errors)).toBe(true);
+            expect(validateRallarBlackBoxTestCommand({ commandId: 'socket-fault', ...command }), JSON.stringify(action))
                 .toEqual({ ok: true });
         }
 
         const base = { kind: 'fault.inject', faultId: 'drop-socket', carrier: 'product-socket' };
         const refused = [
             { command: { ...base, action: 'drop' }, field: 'action' },
+            { command: { ...base, action: { withholdReceived: '' } }, field: 'action' },
+            { command: { ...base, action: { withholdReceived: 'lost-1', count: 1 } }, field: 'action' },
             { command: base, field: 'action' },
             { command: { ...base, action: 'close', match: {} }, field: 'match' },
             { command: { ...base, action: 'close', remaining: 1 }, field: 'remaining' }
@@ -1634,6 +1637,30 @@ describe('ALM browser adapter execution', () => {
         expect(elapsedMs).toBeLessThan(2_900);
     });
 
+    it.each([
+        ['states', 2, { ok: true, received: [{ msgId: 'msg-1', traceId: 'trace-inbound-1', corrId: 'msg-1', transport: 'ws', seq: 2 }] }],
+        ['refuses, where it is no number,', '2', { ok: false, received: undefined }]
+    ])('%s the sequence an ordered copy carries', async (_, seq, expected) => {
+        const runtime = createDefaultRallarBlackBoxBrowserTestRuntime({
+            readSession: () => undefined,
+            rallarRuntime: createAlmBrowserRuntimeFake(createAlmRuntimeCaptures())
+        });
+        const event = inboundMessageEvent('msg-1');
+        runtime.receiveRallarBrowserEvent({ ...event, data: { ...event.data, seq } });
+
+        const counted = await runtime.run({
+            kind: 'messages.received',
+            commandId: 'alm-received-sequenced',
+            connection: 'aliceRtc',
+            typeId: 'alm.conformance',
+            count: 1,
+            windowMs: 40
+        });
+
+        expect(counted.ok).toBe(expected.ok);
+        expect(isJsonRecordValue(counted.value) ? counted.value.received : undefined).toEqual(expected.received);
+    });
+
     it('fails a matched copy whose trace is outside the grammar as an invalid runtime result', async () => {
         const runtime = createDefaultRallarBlackBoxBrowserTestRuntime({
             readSession: () => undefined,
@@ -2282,14 +2309,14 @@ describe('ALM commands on the in-process runner adapter', () => {
         expect(step.actual.code).toBe('browser-only-command');
     });
 
-    it('rejects every browser-only ALM kind instead of translating it to an RTC send', async () => {
+    it('rejects every browser-only kind instead of translating it to an RTC send', async () => {
         const client = createRallarBlackBoxRtcClient(
             createDefaultRallarBlackBoxTestRuntime(),
             { connection: 'alice' },
             { commandIdPrefix: 'rallar-bb' }
         );
 
-        for (const kind of ALM_COMMAND_KINDS) {
+        for (const kind of [...ALM_COMMAND_KINDS, 'rooms.leave', 'clock.offset']) {
             const outcome = await client.send({ n: 1 }, {
                 request: { kind, connection: 'alice' }
             });

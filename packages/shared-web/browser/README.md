@@ -141,7 +141,9 @@ directory does not own product workflows.
   [state-snapshot-http-api.ts](./state-read/state-snapshot-http-api.ts), then
   returns the validated `StateSnapshots` result.
 - [refreshStateHeartbeat](./session/refresh-state-heartbeat.ts) owns heartbeat
-  retry. The socket's own connect, not a heartbeat, restores a missing client session. Client-session
+  retry. The socket's own connect, not a heartbeat, restores a missing client session. An answer
+  older than the held room snapshot gives it only its later session leases
+  ([adoptGroupSnapshotsFromHeartbeat](./state-cache/group-heartbeat-snapshot-adoption.ts)). Client-session
   HTTP lives in
   [client-session-http-api.ts](./session/client-session-http-api.ts), while
   room presence HTTP remains with the room group-state owner.
@@ -179,7 +181,8 @@ body with the same `readApiErrorBody`.
    initial state and topology hydration plus reopen resync, and heartbeat in
    that order.
 4. [BrowserSessionAuthLifecycle](./session/session-auth-lifecycle.ts) owns auth
-   expiry, 401 termination, login activation, logout/revoke, browser-local data
+   expiry, 401 termination, the end of a guest's seat (observed by
+   [GuestSeatObserver](./session/guest-seat-observer.ts)), login activation, logout/revoke, browser-local data
    cleanup, and auth notifications. It delegates transport work to the completed
    [BrowserSessionConnectionLifecycle](./session/session-connection-lifecycle.ts).
 5. Connection disconnect detaches lifecycle participants, asks the canonical
@@ -241,7 +244,8 @@ The browser transport storage and WebSocket owners are feature-colocated:
   [BrowserTransportRuntime.init](./connection/browser-transport-runtime.ts)
   with the connect's own signal and released when the connect ends, after its
   runtimes stop, or when the connect fails. A connect ends, besides a
-  disconnect and a lost server clock, when the server closes its socket as
+  disconnect and a lost server clock, when its page gives up reconnecting the
+  socket (`reconnect-exhausted`), and when the server closes its socket as
   `connection-replaced` because a later connect of the session took its place
   ([session-connection-lifecycle.ts](./session/session-connection-lifecycle.ts)),
   so the lock follows the socket to the tab whose connection replaced it. The tab
@@ -610,12 +614,14 @@ Message ownership is concentrated under [`messages/`](./messages/):
     [BrowserDirectorOutputChannels](./director/browser-director-output-channels.ts), one per page, declares each
     relay's output channel with no room and `orderGapWaitMs` 3 000 ms, and fans each gap out to every live relay on
     the page; a relay passes on to its config's `onOutputGap` a gap of its own topic, output type and room whose
-    sender is its appointed director. [`sendOutputEnvelope`](./director/browser-director-relay-transport.ts) sends
+    sender is its appointed director. [`sendRoomEnvelope`](./director/browser-director-relay-transport.ts) sends
     each output as one room message over `rtc-with-ws-fallback`, receipted (`at-least-once`,
     `all-logical-recipients`, 30 s) or
     not (`best-effort`, `ack: 'none'`, 5 s), so both kinds share one stream. Rallar Game's match
     ([`rallar-game-director-relay-runtime.ts`](../game/director/rallar-game-director-relay-runtime.ts)) asks the
-    director for a sync on a gap that is not `ended-at-sender`. Heartbeats and snapshots are not edge-ordered.
+    director for a sync on a gap that is not `ended-at-sender`. Heartbeats and snapshots are not edge-ordered. A snapshot is
+    one unreceipted `rtc-with-ws-fallback` room message through the same method; a heartbeat goes over WS, and over
+    RTC when WS does not take it.
 - [`rallar-message-contracts.ts`](./messages/rallar-message-contracts.ts),
   [`rallar-message-selectors.ts`](./messages/rallar-message-selectors.ts), and
   [`to-rallar-message.ts`](./messages/to-rallar-message.ts) keep the public

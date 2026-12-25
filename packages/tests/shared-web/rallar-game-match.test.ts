@@ -330,13 +330,21 @@ describe('Rallar Game match', () => {
         });
     });
 
-    it('keeps local director authority active while remote realtime lanes warm', async () => {
+    it.each(
+        [
+            { laneStatus: 'timeout', realtime: 'timeout', issue: 'rtc-timeout' },
+            // A peer that went away while the wait ran: its lane ended, the wait's time did not.
+            { laneStatus: 'not-ready', realtime: 'warming', issue: 'rtc-warming' }
+        ] as const
+    )('keeps local director authority active while remote realtime lanes report $laneStatus', async (
+        { laneStatus, realtime, issue }
+    ) => {
         const fake = createFakeRallar({ localRole: 'owner' });
         fake.waitForRoomLane.mockResolvedValue({
             transport: 'rtc',
             roomId: 'room-1',
             laneId: 'game-snapshot',
-            status: 'timeout',
+            status: laneStatus,
             rtcStatus: {
                 sessionId: 'peer-a',
                 laneId: 'game-snapshot',
@@ -373,9 +381,10 @@ describe('Rallar Game match', () => {
             directorAuthority: 'active',
             egress: {
                 reliable: 'ready',
-                realtime: 'timeout'
+                realtime
             }
         });
+        expect(match.diagnostics().issues).toContain(issue);
     });
 
     it('allows the elected active member to appoint when owners are offline by default', async () => {
@@ -495,6 +504,48 @@ describe('Rallar Game match', () => {
         expect(result.status).toBe('not-ready');
         expect(result.reason).toBe('Current room participation is not confirmed.');
         expect(match.diagnostics().issues).toContain('director-eligibility-not-ready');
+    });
+
+    it('decides nothing while the page holds no server time, and keeps the local peer electable for its return', async () => {
+        const fake = createFakeRallar({ localRole: 'owner', directorPeerId: 'peer-a', directorIsFresh: true });
+        fake.failOnAppointment();
+        const match = createMatch(fake, { readCapability: () => ({ canHost: true }) });
+        await match.start();
+        await match.reportCapability();
+        const readServerTime = fake.rallar.deadlineAfter;
+        fake.rallar.deadlineAfter = () => undefined;
+
+        const writes = await Promise.all([
+            match.reportCapability(),
+            match.sendInput({ x: 1 }),
+            match.sendPresence({ x: 2 }),
+            match.sendIntent({ action: 'start' }),
+            match.publishEvent({ kind: 'damage' }),
+            match.publishSnapshot({ tick: 9 })
+        ]);
+        expect(writes.map((result) => result.status)).toEqual(Array(6).fill('not-ready'));
+        expect(match.election().host).toBeUndefined();
+        expect((await match.appointIfElected()).status).toBe('not-ready');
+
+        fake.rallar.deadlineAfter = readServerTime;
+        expect(match.election().host?.peerId).toBe('peer-a');
+        match.stop();
+    });
+
+    it.each([130_000, -130_000])('sends for a player whose device is %i ms from the server', async (skewMs) => {
+        const fake = createFakeRallar({ directorPeerId: 'peer-a', directorIsFresh: true });
+        const serverEpochMs = Date.now();
+        fake.rallar.deadlineAfter = (durationMs) => serverEpochMs + durationMs;
+        const match = createMatch(fake);
+        await match.start();
+        const clock = vi.spyOn(Date, 'now').mockReturnValue(serverEpochMs + skewMs);
+        try {
+            expect((await match.sendPresence({ x: 7 })).status).toBe('sent');
+        }
+        finally {
+            clock.mockRestore();
+            match.stop();
+        }
     });
 
     it('does not appoint a non-elected local peer', async () => {
@@ -1070,6 +1121,7 @@ function createMatch(
 ) {
     return createRallarGameMatch<Input, Intent, Snapshot, Event>({
         rallar: fake.rallar,
+        nowEpochMs: Date.now,
         protocol: 'test.game.v1',
         topicId: 'game.topic',
         ...overrides
@@ -1526,6 +1578,7 @@ function createFakeWsStatus(input: FakeRallarAssembly): RallarWsStatus {
 
 function createFakeRallarFacade(input: FakeRallarAssembly): RallarGameRallarFacade {
     return {
+        deadlineAfter: (durationMs) => Date.now() + durationMs,
         session: () => input.session,
         subscriptions: createSubscriptionScope,
         rooms: createFakeRoomsFacade(input),

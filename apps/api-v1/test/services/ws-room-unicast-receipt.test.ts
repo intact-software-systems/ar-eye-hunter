@@ -12,6 +12,7 @@ import type { GroupRef } from '@shared/api/group-types.ts';
 import { createGroupSnapshot } from '../../../../packages/tests/shared-server/rallar-system/group-state/snapshot/group-state-snapshot-test-fixtures.ts';
 import {
     createLiveRoomRuntime,
+    letRoomSendsRun,
     readOriginReceipts,
     receiverAck,
     waitForRoomSends,
@@ -69,7 +70,7 @@ test('a room unicast to a session outside the room is refused before admission (
             roomUnicast(snapshot.group, 'unicast-2', 'outsider'),
             'session-1'
         );
-        await waitForRoomSends(() => false);
+        await letRoomSendsRun();
 
         assert.equal(refused.left?.code, 'unauthorized');
         assert.deepEqual(roomSends(runtime.sent), []);

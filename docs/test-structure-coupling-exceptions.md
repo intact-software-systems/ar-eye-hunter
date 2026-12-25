@@ -2328,7 +2328,7 @@ moved or changed test.
       "id": "rtc-group-refresh-reads-the-code-not-the-detail",
       "domain": "Browser RTC group authority recovery",
       "owner": "Shared Web maintainers",
-      "summary": "The recovery reads the drop code at the head of an inbound denial's reason, so a denial carrying another code requests nothing however its detail reads. Executable assertion: “does not read authority after a denial the refresh cannot repair”.",
+      "summary": "The recovery reads the drop code of an inbound denial, so a denial carrying another code requests nothing however its detail reads. Executable assertion: “does not read authority after a denial the refresh cannot repair”.",
       "semanticCoverage": "packages/tests/shared-web/state-read/rtc-group-snapshot-refresh.test.ts#does not read authority after a denial the refresh cannot repair",
       "coverageRelation": "The test reports an unauthorized denial through the public recovery callback and observes the injected authoritative group-refresh port remain unused, beside the sibling test that reports a not-yet-in-sync denial whose reason names the branch after the code.",
       "interactionRequirement": {
@@ -2336,16 +2336,16 @@ moved or changed test.
         "ownedPort": "RtcGroupSnapshotRefresh authoritative group-refresh port",
         "observableEffect": "A denial that is not not-yet-in-sync produces no authoritative point read, cache adoption, or QueueBox wake.",
         "requiredConstraint": "Only the not-yet-in-sync code may request current group authority; the detail after it never widens that set.",
-        "failureRationale": "The reason is matched by its head rather than compared whole, so a match that is too loose would send every unauthorized RTC drop to the authority endpoint, and no returned value distinguishes that from the drop itself."
+        "failureRationale": "A match on anything looser than the drop code would send every unauthorized RTC drop to the authority endpoint, and no returned value distinguishes that from the drop itself."
       }
     },
     {
       "id": "rtc-group-refresh-retries-after-failure",
       "domain": "Browser RTC group authority recovery",
       "owner": "Shared Web maintainers",
-      "summary": "A failed authoritative refresh releases its coalescing slot without re-entry so a later independent admission can request authority again.",
+      "summary": "A failed authoritative refresh releases its coalescing slot without re-entry, its message still waiting, so a later independent admission can request authority again.",
       "semanticCoverage": "packages/tests/shared-web/state-read/rtc-group-snapshot-refresh.test.ts#reports failure without re-entry and permits a later independent refresh",
-      "coverageRelation": "The test rejects the first injected group-refresh request and observes false, then independently reports the recovery condition again and observes true with two total refresh calls. It does not exercise or claim QueueBox redelivery.",
+      "coverageRelation": "The test rejects the first injected group-refresh request and observes the message still waiting, then independently reports the recovery condition for another message and observes true for both with two total refresh calls. It does not exercise or claim QueueBox redelivery.",
       "interactionRequirement": {
         "interactionKind": "count",
         "ownedPort": "RtcGroupSnapshotRefresh authoritative group-refresh port",
@@ -2586,21 +2586,6 @@ moved or changed test.
         "observableEffect": "Recovered state replaces divergence and drives one recomputation.",
         "requiredConstraint": "Recovery performs one reread and one recomputation while divergent input never reaches active update.",
         "failureRationale": "Missing recovery preserves divergence; duplicates race; active update bypasses the oracle."
-      }
-    },
-    {
-      "id": "shared-web-lease-renewal-cache-only",
-      "domain": "Shared-web lease-only group snapshot renewal",
-      "owner": "Shared Web maintainers",
-      "summary": "A lease-only renewal updates the stored group snapshot without RTC mutation or state-cache listener notification.",
-      "semanticCoverage": "packages/tests/shared-web/state-cache/browser-state-cache-lifecycle.test.ts#does not amplify a lease-only group authority renewal to RTC or state-cache listeners",
-      "coverageRelation": "The test observes the renewed repository value and raw update event, then checks the three independent downstream side-effect ports that must stay quiet.",
-      "interactionRequirement": {
-        "interactionKind": "count",
-        "ownedPort": "WebRTC group-manager active-update and delete ports, and state-cache lifecycle listeners",
-        "observableEffect": "The repository accepts the lease renewal without changing RTC group tracking or notifying state-cache consumers.",
-        "requiredConstraint": "A heartbeat timestamp-only change must not update or delete the RTC group, or emit a state-cache lifecycle change.",
-        "failureRationale": "The renewed repository value and raw event alone cannot reveal a needless RTC reconciliation, group deletion, or public lifecycle notification."
       }
     },
     {
@@ -4560,6 +4545,21 @@ moved or changed test.
       }
     },
     {
+      "id": "rtc-topology-dead-link-plan-count-bound",
+      "domain": "RTC topology planning cost",
+      "owner": "Rallar server maintainers",
+      "summary": "Planning a room in which every player is reported makes a number of layouts that grows with the logarithm of the reported players, not with their number.",
+      "semanticCoverage": "packages/tests/shared-server/rallar-system/topology/planning/dead-link/compute-topology-plan-with-dead-links.test.ts#is planned a few times only, however many players are reported",
+      "coverageRelation": "The test plans a tree of 200 players with three reports each through the real planning authority, checks that the layout is valid, and counts the layouts that RtcTopologyPlanner.plan made.",
+      "interactionRequirement": {
+        "interactionKind": "count",
+        "ownedPort": "RtcTopologyPlanner.plan, the entry of every full layout calculation",
+        "observableEffect": "Each call calculates a whole layout and blocks the server process for that time; one call for each reported player took minutes for 200 players.",
+        "requiredConstraint": "At most the logarithm to base two of the reported players, rounded up, plus two layouts for one planning request.",
+        "failureRationale": "The resulting layout is valid in either case, and a time limit would depend on the machine; only the count shows that the work is bounded."
+      }
+    },
+    {
       "id": "rtc-topology-incomparable-work-no-transaction-or-commit-observation",
       "domain": "RTC topology queue conflict boundary",
       "owner": "Rallar server maintainers",
@@ -5142,8 +5142,8 @@ moved or changed test.
         "interactionKind": "absence",
         "ownedPort": "the local RallarAI provider generateJson",
         "observableEffect": "A cancelled ask makes no local generation request.",
-        "requiredConstraint": "An aborted ask neither falls back to the local companion nor publishes a proposal.",
-        "failureRationale": "A local fallback that ran would only surface as a proposal sent after the cancel; the absent local call is the direct witness that the abort is not treated as a fallback reason."
+        "requiredConstraint": "An aborted ask does not fall back to the local companion.",
+        "failureRationale": "A local fallback that ran after the unmount would surface nowhere; the absent local call is the direct witness that the abort is not treated as a fallback reason."
       }
     },
     {
@@ -10179,17 +10179,6 @@ moved or changed test.
       "semanticCoverage": "packages/tests/shared-web/state-cache/browser-state-cache-lifecycle.test.ts#reconciles RTC peers when an active directory snapshot excludes the current session"
     },
     {
-      "id": "test-structure-coupling-5dbeb5981a460f8a",
-      "path": "packages/tests/shared-web/state-cache/browser-state-cache-lifecycle.test.ts",
-      "kind": "mock-invocation-count-or-order",
-      "contract": "shared-web-lease-renewal-cache-only",
-      "disposition": "durable-boundary",
-      "boundary": "interaction",
-      "owner": "Shared Web maintainers",
-      "rationale": "The listener's zero-call assertion proves a raw lease renewal does not become a public state-cache lifecycle notification.",
-      "semanticCoverage": "packages/tests/shared-web/state-cache/browser-state-cache-lifecycle.test.ts#does not amplify a lease-only group authority renewal to RTC or state-cache listeners"
-    },
-    {
       "id": "test-structure-coupling-62267828560f3742",
       "path": "packages/tests/shared-web/state-cache/browser-state-cache-lifecycle.test.ts",
       "kind": "mock-invocation-count-or-order",
@@ -10199,28 +10188,6 @@ moved or changed test.
       "owner": "Shared Web maintainers",
       "rationale": "The three-notification count after all envelopes directly proves that notification occurs exactly once per topology envelope.",
       "semanticCoverage": "packages/tests/shared-web/state-cache/browser-state-cache-lifecycle.test.ts#applies overlay topology websocket snapshots to the local overlay cache"
-    },
-    {
-      "id": "test-structure-coupling-69e7ce65f836a3fc",
-      "path": "packages/tests/shared-web/state-cache/browser-state-cache-lifecycle.test.ts",
-      "kind": "mock-invocation-count-or-order",
-      "contract": "shared-web-hydration-incomparable-recovery",
-      "disposition": "durable-boundary",
-      "boundary": "interaction",
-      "owner": "Shared Web maintainers",
-      "rationale": "The active-update zero-call assertion proves the incomparable input was not applied to RTC directly before durable reread recovery.",
-      "semanticCoverage": "packages/tests/shared-web/state-cache/browser-state-cache-lifecycle.test.ts#retains durable incomparable recovery across initialise and hydrate"
-    },
-    {
-      "id": "test-structure-coupling-7b44c7a4d33da48f",
-      "path": "packages/tests/shared-web/state-cache/browser-state-cache-lifecycle.test.ts",
-      "kind": "mock-invocation-count-or-order",
-      "contract": "shared-web-lease-renewal-cache-only",
-      "disposition": "durable-boundary",
-      "boundary": "interaction",
-      "owner": "Shared Web maintainers",
-      "rationale": "The delete zero-call assertion excludes tearing down RTC group tracking on a lease-only renewal.",
-      "semanticCoverage": "packages/tests/shared-web/state-cache/browser-state-cache-lifecycle.test.ts#does not amplify a lease-only group authority renewal to RTC or state-cache listeners"
     },
     {
       "id": "test-structure-coupling-938ac1b9663ee78e",
@@ -10292,12 +10259,12 @@ moved or changed test.
       "id": "test-structure-coupling-f9d11d5598249f3f",
       "path": "packages/tests/shared-web/state-cache/browser-state-cache-lifecycle.test.ts",
       "kind": "mock-invocation-count-or-order",
-      "contract": "shared-web-lease-renewal-cache-only",
+      "contract": "shared-web-hydration-incomparable-recovery",
       "disposition": "durable-boundary",
       "boundary": "interaction",
       "owner": "Shared Web maintainers",
-      "rationale": "The active-update zero-call assertion excludes unnecessary RTC mutation on a lease-only renewal whose repository update is already observable.",
-      "semanticCoverage": "packages/tests/shared-web/state-cache/browser-state-cache-lifecycle.test.ts#does not amplify a lease-only group authority renewal to RTC or state-cache listeners"
+      "rationale": "The active-update zero-call assertion proves the incomparable input was not applied to RTC directly before durable reread recovery.",
+      "semanticCoverage": "packages/tests/shared-web/state-cache/browser-state-cache-lifecycle.test.ts#retains durable incomparable recovery across initialise and hydrate"
     },
     {
       "id": "test-structure-coupling-1b3d4d2848352f1b",
@@ -12322,6 +12289,17 @@ moved or changed test.
       "owner": "Shared Test maintainers",
       "rationale": "An error result or missing session record does not independently prove that the page destruction effect was absent.",
       "semanticCoverage": "packages/tests/shared-test/rallar-bb-test-agent-reload.test.ts#refuses an unowned reload continuation before replacing the page"
+    },
+    {
+      "id": "test-structure-coupling-19ccabf678756fc3",
+      "path": "packages/tests/shared-server/rallar-system/topology/planning/dead-link/compute-topology-plan-with-dead-links.test.ts",
+      "kind": "mock-invocation-count-or-order",
+      "contract": "rtc-topology-dead-link-plan-count-bound",
+      "disposition": "durable-boundary",
+      "boundary": "interaction",
+      "owner": "Rallar server maintainers",
+      "rationale": "The upper bound on RtcTopologyPlanner.plan calls is the requirement itself: the returned layout is valid too when a layout is calculated for every reported player, and a clock would measure the machine.",
+      "semanticCoverage": "packages/tests/shared-server/rallar-system/topology/planning/dead-link/compute-topology-plan-with-dead-links.test.ts#is planned a few times only, however many players are reported"
     },
     {
       "id": "test-structure-coupling-55b5e9afd2e8d707",

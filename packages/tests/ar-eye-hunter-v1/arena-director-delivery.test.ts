@@ -582,6 +582,39 @@ describe('arena match lifecycle delivery', () => {
         });
     });
 
+    it('asks for a reconnection, not a refresh, when a rematch click finds no server time to prove presence by', async () => {
+        await renderDirector(arena, createMatchFixture(Date.now() - 62_000).ended);
+        mockRallar.deadlineAfter.mockReturnValue(undefined);
+        await act(async () => {
+            await expect(arena.current?.setRematchReady(true)).rejects.toThrow('Reconnect to the arena, then try Play again.');
+        });
+    });
+
+    it('neither accepts nor refuses a rematch command while the director holds no server time', async () => {
+        const now = Date.now();
+        const ended = createMatchFixture(now - 62_000).ended;
+        await renderDirector(arena, ended);
+        const config = vi.mocked(createArenaRallarGameMatch).mock.calls.at(-1)?.[0];
+        const shown = arena.current?.arenaSnapshot;
+        mockRallar.deadlineAfter.mockReturnValue(undefined);
+        await act(async () => {
+            await config?.onIntent?.(directorEnvelope({
+                protocol: 'ar-eye-hunter.v1',
+                kind: 'match-rematch-intent',
+                command: {
+                    kind: 'ready',
+                    ready: true,
+                    sessionId: session.sessionId,
+                    completedGameId: ended.match!.matchId,
+                    settingsKey: 'duration:60000:0',
+                    participationKey: 'any'
+                }
+            }, now));
+        });
+        expect(arena.current?.arenaSnapshot).toBe(shown);
+        expect(mockMatch.publishEvent.mock.calls.find(([event]) => event.kind === 'director-rematch-refused')).toBeUndefined();
+    });
+
     it('reports a nonthrowing rematch delivery failure instead of presenting it as sent', async () => {
         const now = Date.now();
         await renderDirector(arena, createMatchFixture(now - 62_000).ended);
@@ -629,7 +662,7 @@ describe('arena match lifecycle delivery', () => {
             isWebSocketDown: () => false
         });
 
-        await relay.sendOutputEnvelope({
+        await relay.sendRoomEnvelope({
             channel: new BrowserDirectorOutputChannels({ messages: facade.messages })
                 .open<typeof started>({ topicId: GAME_DIRECTOR_TOPIC_ID, typeId: `${GAME_DIRECTOR_TOPIC_ID}.event.v1` }),
             current: { ...freshDirectorStatus(), roomRef: arenaRoomRef },
@@ -752,6 +785,7 @@ describe('arena director pose frames', () => {
 
         expect(mockMatch.publishEvent.mock.calls).toEqual([[{ protocol: 'ar-eye-hunter.v1', kind: 'director-shot-event', shot }]]);
         expect(mockMatch.publishLive).not.toHaveBeenCalled();
+        expect(arena.current?.remoteShots.map((remote) => remote.shot)).toEqual([shot]);
     });
 
     it('moves a remote player when its director\'s live frame arrives', async () => {
@@ -810,7 +844,7 @@ describe('arena director pose frames', () => {
         expect(arena.current?.remoteShots).toEqual([]);
     });
 
-    it('keeps lastSeenEpochMs when the motion lane repeats a held seq', async () => {
+    it('keeps lastSeenMonotonicMs when the motion lane repeats a held seq', async () => {
         const nowEpochMs = Date.now();
         await arena.render();
         await waitForState(() => arena.current?.connectionState === 'connected');
@@ -819,12 +853,12 @@ describe('arena director pose frames', () => {
         const receive = () => config?.onPresence?.({ ...directorEnvelope(presence, nowEpochMs), senderId: 'peer-b' });
 
         await act(async () => receive());
-        const firstSeenEpochMs = arena.current?.remotePlayers.get('peer-b')?.lastSeenEpochMs;
+        const firstSeenMonotonicMs = arena.current?.remotePlayers.get('peer-b')?.lastSeenMonotonicMs;
         await new Promise((resolve) => setTimeout(resolve, 5));
         await act(async () => receive());
 
-        expect(firstSeenEpochMs).toBeDefined();
-        expect(arena.current?.remotePlayers.get('peer-b')?.lastSeenEpochMs).toBe(firstSeenEpochMs);
+        expect(firstSeenMonotonicMs).toBeDefined();
+        expect(arena.current?.remotePlayers.get('peer-b')?.lastSeenMonotonicMs).toBe(firstSeenMonotonicMs);
     });
 });
 

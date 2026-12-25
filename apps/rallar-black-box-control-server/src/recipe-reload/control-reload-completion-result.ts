@@ -17,16 +17,15 @@ export function toReloadCleanupFailureResult(
     };
 }
 
-/** A failed reload completion whose cleanup was refused carries the refusal in its error details. */
+/** A failed reload completion whose cleanup was refused carries the refusal in its error details, beside its cause. */
 export function toReloadCompletionResult(
     envelope: ControlResultEnvelope,
     cleanupFailure: ControlServiceFailure | undefined
 ): ControlResultEnvelope {
-    if (cleanupFailure === undefined || !envelope.result) {
+    if (cleanupFailure === undefined || !envelope.result || !envelope.error) {
         return envelope;
     }
-    return {
-        ...envelope,
-        result: { ...envelope.result, error: { ...envelope.result.error!, details: { cleanupFailure } } }
-    };
+    const cause = isJsonRecordValue(envelope.error.details) ? envelope.error.details : {};
+    const error = { ...envelope.error, details: { ...cause, cleanupFailure } };
+    return { ...envelope, error, result: { ...envelope.result, error } };
 }

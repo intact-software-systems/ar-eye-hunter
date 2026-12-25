@@ -1,4 +1,4 @@
-import { createMutationBoundaryLexicalValues, type MutationBoundaryLexicalValues } from '../boundary/lexical/mutation-boundary-lexical-values.ts';
+import { getMutationBoundaryLexicalValues, type MutationBoundaryLexicalValues } from '../boundary/lexical/mutation-boundary-lexical-values.ts';
 import {
     asMutationAstNode,
     asMutationAstNodes,
@@ -42,7 +42,7 @@ export function hasLiveAppInboxRegistration(
     if (typeArgument.type !== 'Identifier') {
         return false;
     }
-    const lexical = createMutationBoundaryLexicalValues(program);
+    const lexical = getMutationBoundaryLexicalValues(program);
     const binding = readMutationAstName(typeArgument);
     const loop = findAstNode(
         program,

@@ -26,9 +26,22 @@ export namespace OnlineMatch {
     }
 }
 
+type CompletedRound = Pick<TownMatchState, 'matchId' | 'results'>;
+
+/** The finished round whose winners the page may still name, until the match moves on or the round counts as interrupted. */
+export function resolveCompletedRound(
+    previous: CompletedRound | undefined,
+    match: TownMatchState | undefined
+): CompletedRound | undefined {
+    if (match?.phase === 'finished') {
+        return { matchId: match.matchId, results: match.results };
+    }
+    return match ? undefined : previous;
+}
+
 export class OnlineMatch {
     private renderKey = '';
-    private completedRound: Pick<TownMatchState, 'matchId' | 'results'> | undefined;
+    private completedRound: CompletedRound | undefined;
 
     get lastConfirmedResults(): TownMatchState['results'] | undefined {
         return this.completedRound?.results;
@@ -103,12 +116,7 @@ export class OnlineMatch {
         }
         const view = session.getView();
         const match = view.match;
-        if (match?.phase === 'finished') {
-            this.completedRound = { matchId: match.matchId, results: match.results };
-        }
-        else if (match && this.completedRound?.matchId !== match.matchId) {
-            this.completedRound = undefined;
-        }
+        this.completedRound = resolveCompletedRound(this.completedRound, match);
         this.renderGame(view);
         this.diagnostics?.display(view);
         const key = JSON.stringify([

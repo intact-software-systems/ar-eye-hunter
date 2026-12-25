@@ -110,10 +110,11 @@ interface OrderingEntryInput {
 }
 
 /**
- * The sender writes again only once its own page received the copy of the write before, so each event leaves the
- * server as its own copy. The last write's copy is the first wait of the entry commands.
+ * Writes of the sender's principal. The sender writes again only once its own page received the copy of the write
+ * before, so each event leaves the server as its own copy. The last write's copy is the first wait of the entry
+ * commands.
  */
-function toPrincipalUpsertCommands(
+export function toPrincipalUpsertCommands(
     sender: AlmConformanceStepInput,
     count: number
 ): readonly RallarBlackBoxTestCommand[] {
@@ -138,7 +139,7 @@ function toPrincipalUpsertCommand(sender: AlmConformanceStepInput, n: number): R
                 `/requests/${toAlmCellRequestId(sender, toPrincipalWriteName(n))}`,
             body: {
                 username: '{auth.username}',
-                displayName: `server-ordered-entry ${n}`,
+                displayName: `${sender.scenarioKey} ${n}`,
                 status: 'active',
                 roles: ['black-box']
             }
@@ -147,7 +148,7 @@ function toPrincipalUpsertCommand(sender: AlmConformanceStepInput, n: number): R
     };
 }
 
-function toPrincipalWriteName(n: number): string {
+export function toPrincipalWriteName(n: number): string {
     return `${PRINCIPAL_WRITE_PREFIX}${n}`;
 }
 
@@ -195,7 +196,7 @@ function toOrderingEntryCommands({ step, aboveFirstSeq }: OrderingEntryInput): r
  * the writer page's runtime identity, so a page names the write by the id's sender part; the wait contract has no
  * anchored text operator, so the part is matched by `contains`.
  */
-function toWriteArrivalWait(step: AlmConformanceStepInput, n: number): RallarBlackBoxTestWaitCommand {
+export function toWriteArrivalWait(step: AlmConformanceStepInput, n: number): RallarBlackBoxTestWaitCommand {
     return {
         kind: 'wait',
         commandId: toCommandId(step, `${toPrincipalWriteName(n)}-arrived`),

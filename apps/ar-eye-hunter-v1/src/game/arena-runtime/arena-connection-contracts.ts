@@ -19,10 +19,12 @@ import type { GroupJoinMode, GroupSnapshot } from '@shared/api/group-types.ts';
 import type { ArenaSceneState } from '../scene/arena-scene-state.ts';
 import type { useArenaTournament } from '../tournament/use-arena-tournament.ts';
 import type { ArenaDirectorRelease } from './match/hand-over-arena-director.ts';
+import type { ArenaMatchStart } from './state/use-arena-match-start-state.ts';
 
 import type {
     ArenaEvent,
     ArenaMatchDurationMs,
+    ArenaRecentTotals,
     ArenaSnapshot,
     PickupAccepted,
     PickupIntent,
@@ -31,6 +33,7 @@ import type {
     ShotAccepted,
     ShotIntent
 } from '@ar-eye-hunter/arena-contracts.ts';
+import type { PlayerHitRefusalReason } from '@ar-eye-hunter/simulation.ts';
 import type {
     ArenaMatchLifecycleMessage,
     PlayerPose,
@@ -102,7 +105,7 @@ interface PendingDirectorAttempt {
 }
 
 export interface FinishedDirectorAttempt {
-    readonly status: 'succeeded' | 'not-elected' | 'not-ready' | 'failed';
+    readonly status: 'succeeded' | 'not-elected' | 'not-ready' | 'refused' | 'failed';
     readonly source: DirectorAttemptSource;
     readonly startedAtEpochMs: number;
     readonly finishedAtEpochMs: number;
@@ -138,6 +141,9 @@ export interface ArenaHttpDiagnostics {
     readonly ice: HttpProbeDiagnostics;
 }
 
+/** How many player hits this page has refused while it directed the room, by reason; a reason without any is absent. */
+export type PlayerHitRefusals = Readonly<Partial<Record<PlayerHitRefusalReason, number>>>;
+
 export interface ArenaDiagnosticsRefreshOptions {
     readonly includeRtcStats?: boolean;
 }
@@ -148,6 +154,8 @@ export interface ArenaConnection {
     readonly connectionState: ArenaConnectionState;
     readonly error?: string;
     readonly roomId?: string;
+    /** A leave is running; the controls that enter or leave an arena at once are disabled meanwhile. */
+    readonly leaving: boolean;
     readonly rooms: readonly RallarRoomSummary[];
     readonly openRooms: readonly GroupDirectoryEntry[];
     readonly openRoomsStatus: 'idle' | 'loading' | 'ready' | 'error';
@@ -161,6 +169,7 @@ export interface ArenaConnection {
     readonly gameDiagnostics?: RallarGameDiagnostics;
     readonly transportDiagnostics: ArenaTransportDiagnostics;
     readonly httpDiagnostics: ArenaHttpDiagnostics;
+    readonly playerHitRefusals: PlayerHitRefusals;
     readonly linkState: ArenaLinkState;
     readonly presenceNotices: readonly ArenaPresenceNotice[];
     readonly authStorageKind: AuthSessionStorageKind;
@@ -172,6 +181,7 @@ export interface ArenaConnection {
     readonly aiError?: string;
     readonly activeEvent?: ArenaEvent;
     readonly arenaSnapshot?: ArenaSnapshot;
+    readonly matchStart: ArenaMatchStart;
     readonly remoteEvents: readonly ArenaEvent[];
     readonly remotePlayers: ReadonlyMap<string, RemotePlayer>;
     readonly remoteShots: readonly RemoteShot[];
@@ -197,6 +207,8 @@ export interface ArenaConnection {
     watchRoom(roomId: string): Promise<void>;
     joinAsPlayer(): Promise<void>;
     leaveRoom(): Promise<void>;
+    /** Takes the results a guest still read after its seat had ended off the screen. */
+    closeResults(): void;
     appointSelfAsDirector(): Promise<void>;
     /**
      * The room's director hands the room over before its page reloads (`hand-over-arena-director.ts`); the signal's
@@ -206,7 +218,11 @@ export interface ArenaConnection {
     refreshDiagnostics(options?: ArenaDiagnosticsRefreshOptions): Promise<void>;
     requestArenaSync(): Promise<void>;
     dismissPresenceNotice(id: string): void;
-    sendPose(pose: Omit<PlayerPose, 'sessionId' | 'username' | 'color'>): void;
+    dismissMatchStartRefusal(): void;
+    sendPose(
+        pose: Omit<PlayerPose, 'sessionId' | 'username' | 'color'>,
+        recentTotals?: readonly ArenaRecentTotals[]
+    ): void;
     sendShot(
         shot: Omit<ShotIntent, 'sessionId' | 'username' | 'color'>,
         accepted: ShotAccepted

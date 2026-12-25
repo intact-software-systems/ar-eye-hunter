@@ -1,3 +1,4 @@
+import { toAuthSessionKey } from '@shared-web/browser/auth/to-auth-session-key.ts';
 import type {
     RallarDirectorOutputOptions,
     RallarDirectorRelayClaim,
@@ -42,6 +43,7 @@ export namespace BrowserDirectorRelaySession {
         readonly outputChannels: BrowserDirectorOutputChannels;
         readonly timers: Timers;
         readSession(): AuthSession | undefined;
+        isConnected(): boolean;
         onStop(stop: () => void): void;
     }
 
@@ -62,15 +64,20 @@ export class BrowserDirectorRelaySession<TIntent, TOutput, TSnapshot>
     private readonly syncRequestTypeId: string;
     private readonly roomTarget: string | GroupRef | undefined;
     private readonly outputChannel: RallarTypedMessageChannel<RallarDirectorRelayEnvelope<TOutput>>;
+    /** Declares no order: a receiver tells a late snapshot by its content or, in a match, by its envelope's sequence. */
+    private readonly snapshotChannel: RallarTypedMessageChannel<RallarDirectorRelayEnvelope<TSnapshot>>;
     private readonly subscriptions = new SubscriptionScope();
     private readonly timers: ReturnType<typeof setInterval>[] = [];
     private readonly syncSnapshotWindow: BrowserDirectorSyncSnapshotWindow;
+    /** The session the relay was created for; another one that logs in on the page does not get it. */
+    private readonly owner: string | undefined;
     private stopped = false;
 
     public constructor(
         input: BrowserDirectorRelaySession.Input<TIntent, TOutput, TSnapshot>
     ) {
         this.input = input;
+        this.owner = this.readSessionKey();
         this.topicId = input.config.topicId ?? RALLAR_DIRECTOR_DEFAULT_TOPIC_ID;
         this.heartbeatTypeId = input.config.heartbeatTypeId ??
             `${this.topicId}.heartbeat`;
@@ -83,12 +90,18 @@ export class BrowserDirectorRelaySession<TIntent, TOutput, TSnapshot>
             topicId: this.topicId,
             typeId: input.config.outputTypeId
         });
+        this.snapshotChannel = input.messages.room<RallarDirectorRelayEnvelope<TSnapshot>>({
+            topicId: this.topicId,
+            typeId: this.snapshotTypeId,
+            purpose: 'notification',
+            access: 'members'
+        });
         this.syncSnapshotWindow = new BrowserDirectorSyncSnapshotWindow({
             timers: input.timers,
             readsSnapshot: input.config.readSnapshot !== undefined,
             readStatus: this.status,
             canSendOnTimer: () => this.canSendOnTimer(),
-            sendSnapshotOnTimer: () => this.sendSnapshotOnTimer()
+            sendSnapshotOnTimer: () => this.sendOnTimer('snapshot', this.sendSnapshot)
         });
     }
 
@@ -120,7 +133,7 @@ export class BrowserDirectorRelaySession<TIntent, TOutput, TSnapshot>
         options?: RallarDirectorOutputOptions
     ): Promise<RallarDirectorRelaySendResult> => {
         const guarded = this.guardSend();
-        return guarded ?? await this.input.transport.sendOutputEnvelope({
+        return guarded ?? await this.input.transport.sendRoomEnvelope({
             channel: this.outputChannel,
             current: this.status(),
             topicId: this.topicId,
@@ -140,11 +153,10 @@ export class BrowserDirectorRelaySession<TIntent, TOutput, TSnapshot>
             this.input.status.recordHeartbeat(current.roomRef, current.appointment);
             this.input.status.emit();
         }
-        return await this.input.transport.sendBestEffortRoomEnvelope({
+        return await this.input.transport.sendHeartbeat({
             current,
             topicId: this.topicId,
             typeId: this.heartbeatTypeId,
-            bestEffortFirst: 'ws',
             payload: {
                 sessionId: current.appointment?.sessionId,
                 epoch: current.appointment?.epoch
@@ -163,11 +175,13 @@ export class BrowserDirectorRelaySession<TIntent, TOutput, TSnapshot>
         if (resolved === undefined) {
             return { status: 'failed', reason: 'No director snapshot is available.' };
         }
-        return await this.input.transport.sendBestEffortRoomEnvelope({
+        return await this.input.transport.sendRoomEnvelope({
+            channel: this.snapshotChannel,
             current: this.status(),
             topicId: this.topicId,
             typeId: this.snapshotTypeId,
-            payload: resolved
+            payload: resolved,
+            ack: undefined
         });
     };
 
@@ -203,14 +217,7 @@ export class BrowserDirectorRelaySession<TIntent, TOutput, TSnapshot>
     };
 
     private guardSend(): RallarDirectorRelaySendResult | undefined {
-        if (this.stopped) {
-            return authEndedResult();
-        }
-        if (!this.input.readSession()) {
-            this.stop();
-            return authEndedResult();
-        }
-        return undefined;
+        return this.hasEnded() ? authEndedResult() : undefined;
     }
 
     private subscribe(): void {
@@ -267,7 +274,8 @@ export class BrowserDirectorRelaySession<TIntent, TOutput, TSnapshot>
         const roomRef = this.status().roomRef;
         const commandTypeIds = [this.input.config.intentTypeId, this.syncRequestTypeId];
         if (
-            this.stopped || !roomRef || !input.roomRef || !isSameGroupRef(roomRef, input.roomRef) ||
+            this.hasEnded() || !roomRef || !input.roomRef ||
+            !isSameGroupRef(roomRef, input.roomRef) ||
             !isDirectorRelayEnvelope(input.envelope, this.topicId) ||
             !isAcceptedDirectorRelayEnvelope(this.status(), input.envelope, commandTypeIds)
         ) {
@@ -357,6 +365,9 @@ export class BrowserDirectorRelaySession<TIntent, TOutput, TSnapshot>
         );
         const outputs = Array.isArray(output) ? output : output ? [output] : [];
         for (const item of outputs) {
+            if (!this.input.isConnected()) {
+                return;
+            }
             await this.sendOutput(item as TOutput);
         }
     }
@@ -380,7 +391,7 @@ export class BrowserDirectorRelaySession<TIntent, TOutput, TSnapshot>
                     DEFAULT_RALLAR_GROUP_DIRECTOR_HEARTBEAT_TTL_MS) / 2
             )
         );
-        this.timers.push(setInterval(() => this.sendPeriodicHeartbeat(), intervalMs));
+        this.timers.push(setInterval(() => this.sendOnTimer('heartbeat', this.sendHeartbeat), intervalMs));
     }
 
     private startSnapshotTimer(): void {
@@ -391,38 +402,35 @@ export class BrowserDirectorRelaySession<TIntent, TOutput, TSnapshot>
             return;
         }
         this.timers.push(setInterval(
-            () => this.sendSnapshotOnTimer(),
+            () => this.sendOnTimer('snapshot', this.sendSnapshot),
             this.input.config.snapshotIntervalMs ?? 2_000
         ));
     }
 
-    private sendPeriodicHeartbeat(): void {
-        if (!this.canSendOnTimer()) {
-            return;
+    private sendOnTimer(kind: 'heartbeat' | 'snapshot', send: () => Promise<RallarDirectorRelaySendResult>): void {
+        if (this.canSendOnTimer()) {
+            void send().catch((error) => {
+                console.error(`Failed to send director relay ${kind}:`, error);
+            });
         }
-        void this.sendHeartbeat().catch((error) => {
-            console.error('Failed to send director relay heartbeat:', error);
-        });
     }
 
-    private sendSnapshotOnTimer(): void {
-        if (!this.canSendOnTimer()) {
-            return;
+    /** A relay ends with its auth session, and stops where that is noticed. */
+    private hasEnded(): boolean {
+        const current = this.readSessionKey();
+        if (!current || current !== (this.owner ?? current)) {
+            this.stop();
         }
-        void this.sendSnapshot().catch((error) => {
-            console.error('Failed to send director relay snapshot:', error);
-        });
+        return this.stopped;
+    }
+
+    private readSessionKey(): string | undefined {
+        const session = this.input.readSession();
+        return session && toAuthSessionKey(session);
     }
 
     private canSendOnTimer(): boolean {
-        if (this.stopped) {
-            return false;
-        }
-        if (!this.input.readSession()) {
-            this.stop();
-            return false;
-        }
-        return this.status().isDirector;
+        return !this.hasEnded() && this.input.isConnected() && this.status().isDirector;
     }
 }
 

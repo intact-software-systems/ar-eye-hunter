@@ -8,6 +8,8 @@ export interface RelicWsCommandDelivery {
     readonly state: ALDeliveryState;
     /** Why the receipt ended unconfirmed; undefined once acknowledged or while it is still open. */
     readonly reason: string | undefined;
+    /** No confirmation and no refusal came: a lost connection, or a server whose version cannot read the command. */
+    readonly unanswered: boolean;
 }
 
 /**
@@ -36,5 +38,11 @@ export async function sendRelicWsCommand(
         })
         .sendWs(command, { peerId: serverPeerId });
     const outcome = await handle.wait({ timeoutMs: RELIC_COMMAND_RECEIPT_WAIT_MS });
-    return { state: outcome.lifecycle.state, reason: outcome.lifecycle.evidence.reason };
+    const { failure, reason } = outcome.lifecycle.evidence;
+    return {
+        state: outcome.lifecycle.state,
+        reason,
+        unanswered: outcome.status === 'timeout' || failure?.kind === 'expired' ||
+            (failure?.kind === 'receipt-exhausted' && failure.cause === 'budget')
+    };
 }

@@ -5,6 +5,7 @@ import {
     type RelicCharacterId,
     type RelicCommand,
     type RelicHunterEvent,
+    type RelicPlannedRound,
     type RelicPublicSnapshot,
     type RelicRoundTransitionEvent,
     type RelicServerEvent
@@ -28,6 +29,7 @@ import type { RallarRoomDirectory } from '@shared-web/browser/rooms/directory/ra
 import type { RallarRoomEntry } from '@shared-web/browser/rooms/entry/rallar-room-entry.ts';
 import type { RallarRoomMove } from '@shared-web/browser/rooms/move/rallar-room-move.ts';
 import type { RallarRecentRooms } from '@shared-web/browser/rooms/recent-rooms/rallar-recent-rooms.ts';
+import { isSameAuthSession } from '@shared-web/browser/session/resolve-tab-session-change.ts';
 import type { AuthSession } from '@shared/api/api-config.ts';
 import type { GroupDirectoryListing } from '@shared/api/group-directory/group-directory-listing.ts';
 import type { GroupJoinMode, GroupSnapshot } from '@shared/api/group-types.ts';
@@ -53,49 +55,30 @@ import {
 } from './relic-snapshot-ordering.ts';
 import { createRelicRoomName } from './runtime/create-relic-room-name.ts';
 import { deliverRelicCommand } from './runtime/deliver-relic-command.ts';
-import { isRelicDisconnected } from './runtime/is-relic-disconnected.ts';
+import { isRelicDisconnected, type RelicHuntersRuntimePhase } from './runtime/is-relic-disconnected.ts';
+import type { RelicServerClock } from './runtime/read-relic-round-clock.ts';
 import {
     createRelicRematchDraft,
     type RelicCommandDraft,
     type RelicRematchDraft
 } from './runtime/relic-command-draft.ts';
 import { acceptsRelicPlayer, RelicExpeditionParticipation } from './runtime/relic-expedition-participation.ts';
-import { acceptRelicHunterFeedback, expireRelicHunterFeedback } from './runtime/relic-hunter-feedback.ts';
+import {
+    acceptRelicHunterFeedback,
+    expireRelicHunterFeedback,
+    toFailedRelicCommandFeedback
+} from './runtime/relic-hunter-feedback.ts';
 import { RelicRoundDeadlineRepair } from './runtime/relic-round-deadline-repair.ts';
-import { RelicTabReturn, UNFINISHED_EXPEDITION, type RelicDisconnectedPhase } from './runtime/relic-tab-return.ts';
+import { RelicTabReturn, UNFINISHED_EXPEDITION } from './runtime/relic-tab-return.ts';
 import { subscribeRelicRoom, type RelicRoomSubscription } from './runtime/subscribe-relic-room.ts';
 import { toCreatedRelicRoomSnapshot } from './runtime/to-created-relic-room-snapshot.ts';
 import { toRelicRoomConnection } from './runtime/to-relic-room-connection.ts';
+import { NO_EXPEDITION, toSignedOutRelicConnection } from './runtime/to-signed-out-relic-connection.ts';
 import type { RelicWsCommandDelivery } from './send-relic-ws-command.ts';
-import {
-    isRelicReviewAlreadyContinued,
-    toRelicCommandPhase,
-    type RelicCommandResult
-} from './to-relic-command-phase.ts';
+import { toFailedRelicCommandPhase, toRelicCommandPhase, type RelicCommandResult } from './to-relic-command-phase.ts';
 
 const SNAPSHOT_REPAIR_INTERVAL_MS = 2_000;
 const LEAVE_IN_FLIGHT = 'leave-expedition';
-const NO_EXPEDITION = {
-    roomId: undefined,
-    rooms: [],
-    participation: undefined,
-    onlinePlayerCount: 0,
-    directory: { status: 'idle', entries: [], error: undefined },
-    snapshot: undefined,
-    roundTransition: undefined,
-    lastHunterEvent: undefined
-} as const satisfies Partial<RelicHuntersRuntime.Connection>;
-
-export type RelicHuntersRuntimePhase =
-    | RelicDisconnectedPhase
-    | 'signed-out'
-    | 'authenticating'
-    | 'connecting'
-    | 'connected'
-    | 'joining-room'
-    | 'ready'
-    | 'degraded'
-    | 'error';
 
 interface RelicAuthentication {
     readonly mode: 'login' | 'register';
@@ -112,6 +95,7 @@ export namespace RelicHuntersRuntime {
             RelicExpeditionParticipation.Dependencies,
             RelicTabReturn.Dependencies,
             RelicRoomSubscription.Dependencies {
+        readonly serverClock: RelicServerClock;
         readonly roomMove: RallarRoomMove;
         readonly recentRooms: RallarRecentRooms;
         readonly directory: RallarRoomDirectory;
@@ -148,6 +132,7 @@ export namespace RelicHuntersRuntime {
         readonly roomMove: RallarRoomMove;
         readonly roomEntry: RallarRoomEntry;
         readonly recentRooms: RallarRecentRooms;
+        readonly serverClock: RelicServerClock;
         readonly participation: 'player' | 'spectator' | undefined;
         readonly onlinePlayerCount: number;
         readonly session: AuthSession | undefined;
@@ -181,13 +166,16 @@ export namespace RelicHuntersRuntime {
         joinAsPlayer(): Promise<void>;
         leaveRoom(): Promise<void>;
         leaveExpedition(): Promise<void>;
+        /** Takes the results a guest still read after its seat had ended off the screen. */
+        closeResults(): void;
         takeKeeper(): Promise<RelicCommandResult>;
         joinExpedition(characterId?: RelicCharacterId): Promise<RelicCommandResult>;
         startExpedition(): Promise<RelicCommandResult>;
         setRematchReady(ready: boolean, characterId: RelicCharacterId): Promise<RelicCommandResult>;
         startRematch(): Promise<RelicCommandResult>;
         setRematchRoundLimit(timeLimitMs: number): Promise<RelicCommandResult>;
-        submitAction(action: RelicActionInput): Promise<RelicCommandResult>;
+        /** `planned` is of the snapshot the plan was made on, which may be older than the runtime's. */
+        submitAction(action: RelicActionInput, planned: RelicPlannedRound): Promise<RelicCommandResult>;
         forceResolveRound(): Promise<RelicCommandResult>;
         pickupRelic(relicId: string): Promise<RelicCommandResult>;
         continueReview(): Promise<RelicCommandResult>;
@@ -234,6 +222,7 @@ export class RelicHuntersRuntime {
         this.tabReturn = new RelicTabReturn(deps, this.returnPage());
         this.roundRepair = new RelicRoundDeadlineRepair({
             timers: deps.timers,
+            serverClock: deps.serverClock,
             refresh: () => this.hydrateRoom('timeout-repair')
         }, { intervalMs: SNAPSHOT_REPAIR_INTERVAL_MS });
         const session = deps.restoreSession();
@@ -241,6 +230,7 @@ export class RelicHuntersRuntime {
             roomMove: deps.roomMove,
             roomEntry: deps.roomEntry,
             recentRooms: deps.recentRooms,
+            serverClock: deps.serverClock,
             session,
             playerId: session?.sessionId,
             connectionState: session ? 'connecting' : 'signed-out',
@@ -319,6 +309,7 @@ export class RelicHuntersRuntime {
             joinAsPlayer: () => this.joinAsPlayer(),
             leaveRoom: () => this.depart(true),
             leaveExpedition: () => this.depart(false),
+            closeResults: () => this.publish(NO_EXPEDITION),
             takeKeeper: () => this.sendCommand({ kind: 'take-keeper' }),
             joinExpedition: (characterId) => this.sendCommand({ kind: 'join-expedition', characterId }),
             startExpedition: () => this.sendCommand({ kind: 'start-expedition' }),
@@ -327,7 +318,7 @@ export class RelicHuntersRuntime {
             startRematch: () => this.sendRematchCommand({ kind: 'start-rematch' }),
             setRematchRoundLimit: (timeLimitMs) =>
                 this.sendRematchCommand({ kind: 'set-rematch-round-limit', timeLimitMs }),
-            submitAction: (action) => this.sendCommand({ kind: 'submit-action', action }),
+            submitAction: (action, planned) => this.sendCommand({ kind: 'submit-action', ...planned, action }),
             forceResolveRound: () => this.sendCommand({ kind: 'force-resolve-round' }),
             pickupRelic: (relicId) => this.sendCommand({ kind: 'pickup-relic', relicId }),
             continueReview: () => this.sendCommand({ kind: 'continue-review' }),
@@ -367,10 +358,10 @@ export class RelicHuntersRuntime {
             return;
         }
         if (!state.authenticated || !state.session) {
-            this.signedOut();
+            this.signedOut(state);
             return;
         }
-        if (sameSession(this.connection.session, state.session)) {
+        if (isSameAuthSession(this.connection.session, state.session)) {
             return;
         }
         this.invalidateConnection();
@@ -425,15 +416,9 @@ export class RelicHuntersRuntime {
                 roomId !== this.connection.roomId);
     }
 
-    private signedOut(): void {
+    private signedOut(ended?: RallarAuthState): void {
         this.invalidateConnection();
-        this.publish({
-            session: undefined,
-            connectionState: 'signed-out',
-            diagnostics: createInitialRelicRuntimeDiagnostics(undefined),
-            ...NO_EXPEDITION,
-            error: undefined
-        });
+        this.publish(toSignedOutRelicConnection(this.connection, ended));
         // An ended connection stopped it; it captures the invitations opened while signed out.
         this.deps.roomEntry.start();
     }
@@ -476,7 +461,7 @@ export class RelicHuntersRuntime {
 
     private current(attempt: RelicHuntersRuntime.Attempt, requireRoom = false): boolean {
         return this.active && this.generation === attempt.generation &&
-            sameSession(this.deps.restoreSession(), attempt.session) &&
+            isSameAuthSession(this.deps.restoreSession(), attempt.session) &&
             (!requireRoom ||
                 (this.connection.roomId === attempt.roomId && this.roomGeneration === attempt.roomGeneration &&
                     this.connection.participation === attempt.participation));
@@ -491,7 +476,7 @@ export class RelicHuntersRuntime {
             this.signedOut();
             return Promise.resolve();
         }
-        if (this.connection.diagnostics.middlewareConnected && sameSession(this.connection.session, session)) {
+        if (this.connection.diagnostics.middlewareConnected && isSameAuthSession(this.connection.session, session)) {
             return Promise.resolve();
         }
         const key = JSON.stringify([this.generation, session.clientId, session.sessionId]);
@@ -888,7 +873,7 @@ export class RelicHuntersRuntime {
             const session = input.mode === 'login'
                 ? await this.deps.login(input.username, input.password)
                 : await this.deps.register(input.username, input.password, input.displayName);
-            if (!this.active || !sameSession(this.deps.restoreSession(), session)) {
+            if (!this.active || !isSameAuthSession(this.deps.restoreSession(), session)) {
                 return;
             }
             const authenticated = this.connectionAttempt(session);
@@ -1173,17 +1158,18 @@ export class RelicHuntersRuntime {
             snapshot: this.connection.snapshot,
             room: this.deps.roomState().currentRoom,
             sessionId: this.connection.session?.sessionId,
-            now: this.deps.timers.nowMs(),
+            serverClock: this.deps.serverClock,
             request: input
         });
         return draft ? this.sendCommand(draft) : Promise.resolve('interrupted');
     }
 
     private async sendCommand(input: RelicCommandDraft): Promise<RelicCommandResult> {
-        const attempt = this.connectedAttempt();
-        if (!attempt?.roomId || !this.admission.accepts(input.kind, this.connection)) {
+        const connected = this.connectedAttempt();
+        if (!connected?.roomId || !this.admission.accepts(input.kind, this.connection)) {
             return 'interrupted';
         }
+        const attempt = { ...connected, roomId: connected.roomId };
         this.publish({
             error: undefined,
             diagnostics: { ...this.connection.diagnostics, commandInFlight: input.kind, lastError: undefined }
@@ -1196,7 +1182,7 @@ export class RelicHuntersRuntime {
                 dependencies: this.deps,
                 participation: this.admission,
                 draft: input,
-                attempt: { ...attempt, roomId: attempt.roomId },
+                attempt,
                 isCurrent: () => this.current(attempt, true)
             });
             if (outcome === undefined || !this.current(attempt, true)) {
@@ -1228,19 +1214,17 @@ export class RelicHuntersRuntime {
     }
 
     private commandFailed(
-        attempt: RelicHuntersRuntime.Attempt,
+        attempt: RelicHuntersRuntime.Attempt & { readonly roomId: string; },
         input: RelicCommandDraft,
         error: Error
     ): RelicCommandResult {
         if (!this.current(attempt, true)) {
             return 'interrupted';
         }
-        if (isRelicReviewAlreadyContinued(input.kind, error, this.connection.snapshot)) {
-            this.phase('ready', { snapshotReady: !!this.connection.snapshot, lastError: undefined });
-            return 'accepted';
-        }
-        this.phase('degraded', { lastError: error.message }, { error: error.message });
-        return 'failed';
+        const failed = toFailedRelicCommandPhase(input.kind, error, this.connection.snapshot);
+        const feedback = toFailedRelicCommandFeedback(this.connection, { attempt, command: input, failed });
+        this.phase(failed.phase, failed.patch, feedback);
+        return failed.result;
     }
 
     private finishHydration(refreshesConnection: boolean): void {
@@ -1256,8 +1240,4 @@ export class RelicHuntersRuntime {
             this.diagnose({ lastError: undefined });
         }
     }
-}
-
-function sameSession(left: AuthSession | undefined, right: AuthSession): boolean {
-    return left?.sessionId === right.sessionId && left?.clientId === right.clientId;
 }

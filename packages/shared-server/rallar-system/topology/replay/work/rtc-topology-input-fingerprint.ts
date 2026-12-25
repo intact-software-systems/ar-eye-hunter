@@ -5,12 +5,17 @@ import type { GroupRef, GroupSnapshot } from '@shared/api/group-types.ts';
 import { NEVER_EXPIRE_AT_TIMESTAMP } from '@shared/persistence/PersistenceProvider.ts';
 
 import { groupStateGroupStorageKey } from '@shared-server/rallar-system/group-state/persistence/aggregate/group-aggregate-storage-keys.ts';
+import {
+    computeRuntimeStateConditionalWrite,
+    type RuntimeStateConditionalWrite
+} from '../../../../runtime-state/compute-runtime-state-conditional-write.ts';
 import type { RuntimeStateRepositoryLike } from '../../../../runtime-state/runtime-state-repository.ts';
 import { computeSha256CanonicalJson } from '../../../protocol/compute-sha256-canonical-json.ts';
 import { decodeJsonWireValue, type JsonWireObject, type JsonWireValue } from '../../../protocol/json-wire-identity.ts';
 import { RtcTopologyRepositoryInvariantCorruptionError } from '../../persistence/rtc-topology-errors.ts';
 import { compareRtcTopologyIdentifiers } from '../../persistence/rtc-topology-identifiers.ts';
 import { toTopologyPlanningGroup } from '../../planning/canonical-topology-planning-input.ts';
+import type { RtcDeadLinkReportInForce } from '../../planning/dead-link/rtc-dead-link-report.ts';
 import type { GroupTopologyPlanningAuthority } from '../../planning/group-topology-planning-authority.ts';
 import type { RtcTopologyKindHysteresisWidths } from '../../runtime/rallar-rtc-topology-service.ts';
 
@@ -21,6 +26,12 @@ export interface RtcTopologyInputFingerprintFacts {
     readonly effectiveConfig: EffectiveGroupTopologyConfig;
     readonly kindHysteresisWidths: RtcTopologyKindHysteresisWidths;
     readonly rttReportingDegreeLimit: number;
+    readonly deadLinkReports: readonly RtcDeadLinkReportInForce[];
+}
+
+export interface StoredRtcTopologyInputFingerprintRow {
+    readonly fingerprint: string;
+    readonly revision: number;
 }
 
 export function computeAuthorityTopologyInputFingerprint(
@@ -30,7 +41,8 @@ export function computeAuthorityTopologyInputFingerprint(
         group: authority.group,
         effectiveConfig: authority.config.effective,
         kindHysteresisWidths: authority.kindHysteresisWidths,
-        rttReportingDegreeLimit: authority.rttReportingDegreeLimit
+        rttReportingDegreeLimit: authority.rttReportingDegreeLimit,
+        deadLinkReports: authority.deadLinkReports
     });
 }
 
@@ -39,16 +51,12 @@ interface StoredRtcTopologyInputFingerprint {
     readonly fingerprint: string;
 }
 
-export interface RtcTopologyInputFingerprintWrite {
-    readonly key: string;
-    readonly value: string;
-    readonly expireAtIsoTimestamp: string;
-}
-
+/** A null revision inserts where the room holds no row; otherwise the row is replaced only at that revision. */
 export function computeRtcTopologyInputFingerprintWrite(
     ref: GroupRef,
-    fingerprint: string
-): RtcTopologyInputFingerprintWrite {
+    fingerprint: string,
+    expectedRevision: number | null
+): RuntimeStateConditionalWrite {
     if (!/^sha256:[0-9a-f]{64}$/u.test(fingerprint)) {
         throw new TypeError('RTC topology input fingerprint is invalid');
     }
@@ -60,22 +68,30 @@ export function computeRtcTopologyInputFingerprintWrite(
         },
         fingerprint
     };
-    return {
+    const row = {
+        namespace: RTC_TOPOLOGY_INPUT_FINGERPRINTS_NAMESPACE,
         key: groupStateGroupStorageKey(ref),
         value: JSON.stringify(stored),
-        expireAtIsoTimestamp: new Date(NEVER_EXPIRE_AT_TIMESTAMP).toISOString()
+        expireAtTimestamp: NEVER_EXPIRE_AT_TIMESTAMP
     };
+    return computeRuntimeStateConditionalWrite(
+        expectedRevision === null
+            ? { ...row, operation: 'insert' }
+            : { ...row, operation: 'update', expectedRevision }
+    );
 }
 
 /**
- * A leaderless group omits the leader key, so its digest equals the one stored before directors entered it. It hashes
- * the planning group, so a session that starts draining changes the digest as the plan changes.
+ * A leaderless group omits the leader key and a room without dead-link reports omits theirs, so each digest equals the
+ * one stored before directors and reports entered it. It hashes the planning group, so a session that starts draining
+ * changes the digest as the plan changes.
  */
 export function computeRtcTopologyInputFingerprint(
     facts: RtcTopologyInputFingerprintFacts
 ): string {
     const group = toTopologyPlanningGroup(facts.group);
     const leaderSessionId = resolveRallarGroupLeaderSessionId(group);
+    const countingReports = facts.deadLinkReports.filter((report) => !report.ended);
     const digest = computeSha256CanonicalJson({
         activeSessionIds: [...readGroupMemberSessionIds(group)].sort(
             compareRtcTopologyIdentifiers
@@ -93,9 +109,30 @@ export function computeRtcTopologyInputFingerprint(
             meshExitWidth: facts.kindHysteresisWidths.meshExitWidth,
             treeExitWidth: facts.kindHysteresisWidths.treeExitWidth
         },
-        rttReportingDegreeLimit: facts.rttReportingDegreeLimit
+        rttReportingDegreeLimit: facts.rttReportingDegreeLimit,
+        ...(countingReports.length === 0 ? {} : { deadLinkReports: toCanonicalDeadLinkReports(countingReports) })
     });
     return `sha256:${digest}`;
+}
+
+/**
+ * One order and one key order, whatever the reports were read from. An unanswered report omits `answered`, so its digest
+ * equals the one stored before answers entered it.
+ */
+function toCanonicalDeadLinkReports(reports: readonly RtcDeadLinkReportInForce[]): readonly JsonWireObject[] {
+    return reports
+        .toSorted((left, right) =>
+            compareRtcTopologyIdentifiers(left.reportedSessionId, right.reportedSessionId) ||
+            compareRtcTopologyIdentifiers(left.reporterSessionId, right.reporterSessionId) ||
+            left.acceptedAtEpochMs - right.acceptedAtEpochMs
+        )
+        .map(({ reporterSessionId, reporterPrincipalId, reportedSessionId, acceptedAtEpochMs, answered }) => ({
+            reporterSessionId,
+            reporterPrincipalId,
+            reportedSessionId,
+            acceptedAtEpochMs,
+            ...(answered ? { answered } : {})
+        }));
 }
 
 export class RtcTopologyInputFingerprintRepository {
@@ -106,6 +143,10 @@ export class RtcTopologyInputFingerprintRepository {
     }
 
     async findFingerprint(ref: GroupRef): Promise<string | null> {
+        return (await this.findRow(ref))?.fingerprint ?? null;
+    }
+
+    async findRow(ref: GroupRef): Promise<StoredRtcTopologyInputFingerprintRow | null> {
         const storageKey = groupStateGroupStorageKey(ref);
         const entry = await this.runtimeRepository.findEntry(
             RTC_TOPOLOGY_INPUT_FINGERPRINTS_NAMESPACE,
@@ -119,7 +160,8 @@ export class RtcTopologyInputFingerprintRepository {
                 JSON.parse(entry.value),
                 'Stored RTC topology input fingerprint'
             );
-            return decodeStoredRtcTopologyInputFingerprint(stored, ref).fingerprint;
+            const { fingerprint } = decodeStoredRtcTopologyInputFingerprint(stored, ref);
+            return { fingerprint, revision: entry.revision };
         }
         catch (error) {
             throw new RtcTopologyRepositoryInvariantCorruptionError(

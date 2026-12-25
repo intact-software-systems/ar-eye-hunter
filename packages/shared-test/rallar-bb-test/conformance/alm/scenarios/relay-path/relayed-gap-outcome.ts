@@ -2,12 +2,10 @@ import type { ALInboundOrderingSkipReason } from '@shared/alm/inbound/session-co
 
 import type {
     RallarBlackBoxTestCommand,
-    RallarBlackBoxTestLoopCommand,
     RallarBlackBoxTestWaitCommand,
     RallarBlackBoxTestWaitMatch
 } from '../../../../rallar-black-box-test-contracts.ts';
 
-import { RESPONSE_MARGIN_MS } from '../../alm-conformance-budgets.ts';
 import { ALM_TOLD_SKIP_TOPIC, toDiagnosticWait } from '../../alm-conformance-diagnostic-waits.ts';
 import { toObserveCommand, toResultAssertion } from '../../alm-conformance-message-commands.ts';
 import type { AlmConformanceRole } from '../../alm-conformance-roles.ts';
@@ -16,7 +14,11 @@ import type {
     AlmConformanceStepInput
 } from '../../alm-conformance-scenario-definition.ts';
 import { toCommandId } from '../../alm-conformance-step-identities.ts';
-import { computeCommandsTimeoutMs } from '../../cell/compute-commands-timeout-ms.ts';
+import {
+    toOneOutcomeCommands,
+    toOutcomeBranchLoop,
+    type AlmConformanceOutcomeBranch
+} from '../../poll/to-one-outcome-commands.ts';
 
 /** The held sequence of every origin's track: the one a receiver either is handed in order or gives up. */
 export const HELD_SEQ = 2;
@@ -45,12 +47,6 @@ export interface RelayedGapOutcomeInput {
      * up; none where every copy the page holds is named by its own wait.
      */
     readonly toCountCommands: (name: string, toldCount: number) => readonly RallarBlackBoxTestCommand[];
-}
-
-/** One of several exclusive outcomes: its name and the claims that hold when it is the one that happened. */
-interface RelayedGapOutcomeBranchInput {
-    readonly name: string;
-    readonly commands: readonly RallarBlackBoxTestCommand[];
 }
 
 /**
@@ -135,7 +131,7 @@ export function toHeldSendGaveUpCueCommands(
     step: AlmConformanceStepInput,
     input: HeldSendGaveUpCueInput
 ): RallarBlackBoxTestCommand {
-    const branch = toLoopBranch(step, {
+    const branch = toOutcomeBranchLoop(step, {
         name: `${input.name}-told`,
         commands: [toGaveUpWait(step, `${input.name}-gave-up`, input.orderingKey), ...input.cueCommands]
     });
@@ -148,35 +144,6 @@ export function toHeldSendGaveUpCueCommands(
     };
 }
 
-/**
- * Exclusive branches run side by side, each a loop of one iteration that stops at its first false claim, and the
- * assertion after them holds only when exactly one passed.
- */
-function toOneOutcomeCommands(
-    step: AlmConformanceStepInput,
-    name: string,
-    inputs: readonly RelayedGapOutcomeBranchInput[]
-): readonly RallarBlackBoxTestCommand[] {
-    const branches = inputs.map((branch) => toLoopBranch(step, branch));
-    return [
-        {
-            kind: 'parallel',
-            commandId: toCommandId(step, `${name}s`),
-            continueOnFailure: true,
-            timeoutMs: Math.max(...branches.map((branch) => branch.timeoutMs)),
-            groups: branches.map((branch) => ({ groupId: branch.commandId, commands: [branch] }))
-        },
-        toResultAssertion({
-            step,
-            name: `assert-one-${name}`,
-            resultName: `${name}s`,
-            field: 'failed',
-            operator: 'equals',
-            expected: branches.length - 1
-        })
-    ];
-}
-
 /** Every subset of the origins, in the origins' order: the tracks one branch claims a skip of. */
 function toToldSets(origins: readonly AlmConformanceRole[]): readonly (readonly AlmConformanceRole[])[] {
     return origins.reduce<readonly (readonly AlmConformanceRole[])[]>(
@@ -185,35 +152,12 @@ function toToldSets(origins: readonly AlmConformanceRole[]): readonly (readonly 
     );
 }
 
-/**
- * One branch: a loop of one iteration whose id names it and whose timeout covers its claims, and at least the response
- * margin, so a branch whose every claim reads at once still has the time to run them.
- */
-type RelayedGapOutcomeBranch = RallarBlackBoxTestLoopCommand & {
-    readonly commandId: string;
-    readonly timeoutMs: number;
-};
-
-function toLoopBranch(
-    step: AlmConformanceStepInput,
-    { name, commands }: RelayedGapOutcomeBranchInput
-): RelayedGapOutcomeBranch {
-    return {
-        kind: 'loop',
-        commandId: toCommandId(step, name),
-        until: 'first-success',
-        count: 1,
-        timeoutMs: Math.max(computeCommandsTimeoutMs(commands, `${step.role}'s ${name}`), RESPONSE_MARGIN_MS),
-        commands
-    };
-}
-
 /** The claims of the branch in which the page was told a skip of the held send on the `told` tracks alone. */
 function toBranch(
     step: AlmConformanceStepInput,
     input: RelayedGapOutcomeInput,
     told: readonly AlmConformanceRole[]
-): RelayedGapOutcomeBranchInput {
+): AlmConformanceOutcomeBranch {
     const name = `gap-outcome-told-${told.length === 0 ? 'none' : told.join('-')}`;
     return {
         name,

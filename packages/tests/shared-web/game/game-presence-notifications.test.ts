@@ -40,7 +40,8 @@ it('awaits the configured presence handler before sequential subscribers and pro
         config: {
             protocol: 'presence-test',
             topicId: 'presence-test',
-            rallar: { ...facade, rooms: { ...facade.rooms, state: () => room } },
+            nowEpochMs: Date.now,
+            rallar: { ...facade, deadlineAfter: (durationMs) => Date.now() + durationMs, rooms: { ...facade.rooms, state: () => room } },
             onPresence: async () => {
                 received.push('configured');
                 await configured.promise;

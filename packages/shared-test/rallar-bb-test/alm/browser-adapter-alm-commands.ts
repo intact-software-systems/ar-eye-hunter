@@ -4,6 +4,8 @@ import { toError } from '@shared/resilience/to-error.ts';
 import { decodeTransportFaultActedCounts } from '@shared/transport-faults/to-transport-fault-acted-counts.ts';
 import type { BrowserCommandAbortScope } from '../browser/browser-command-cancellation.ts';
 import type { RallarBlackBoxBrowserRallarRuntime } from '../browser/browser-command-contracts.ts';
+import type { RallarBlackBoxClockReading } from '../clock/compute-rallar-black-box-clock-offset.ts';
+import { resolveClockFromReference } from '../clock/resolve-clock-from-reference.ts';
 import { toRallarBlackBoxRuntimeDiagnostic, type RallarBlackBoxRuntimeDiagnosticEvidence } from '../diagnostics.ts';
 import type {
     RallarBlackBoxTestCommand,
@@ -24,7 +26,6 @@ import {
     decodeAlmMessagesReplayResultValue,
     decodeAlmMessagesReplyResultValue,
     decodeAlmMessagesSendResultValue,
-    decodeAlmReceivedMessageIdentity,
     decodeAlmStorageCountersResultValue,
     requireAlmStringField,
     toAlmInvalidRuntimeResultError
@@ -34,6 +35,7 @@ import {
     decodeAlmTopicSubscriptionResultValue
 } from './decode-alm-topic-subscription-result.ts';
 import { computeAlmReceivedSampleAge } from './messages-received/compute-alm-received-sample-age.ts';
+import { decodeAlmReceivedMessageIdentity } from './messages-received/decode-alm-received-message-identity.ts';
 import { observeAlmMatchingMessages } from './messages-received/observe-alm-matching-messages.ts';
 import {
     computeAlmPayloadFieldAscends,
@@ -518,10 +520,20 @@ async function countAlmReceivedMessages(
     input: AlmBrowserCommandInput<'messages.received'>
 ): Promise<RallarBlackBoxTestCommandOutcome> {
     const command = input.command;
+    const clock = command.clockFrom === undefined
+        ? undefined
+        : resolveClockFromReference(command.clockFrom, input.context.state().resultCache);
+    if (clock?.left !== undefined) {
+        return clock.left;
+    }
     const connection = input.port.resolveConnection(command, input.context);
     const abort = input.port.commandAbortScope(command, input.context);
     try {
-        const { outcome, summary } = await readAlmReceivedJudgement(input, connection, abort.signal);
+        const { outcome, summary } = await readAlmReceivedJudgement(
+            input,
+            { connection, clock: clock?.right },
+            abort.signal
+        );
         // The copy list is unbounded, so only the result carries it; the diagnostic stays a fixed-size summary.
         recordAlmDiagnostic({
             context: input.context,
@@ -548,10 +560,17 @@ async function countAlmReceivedMessages(
     }
 }
 
+/** What the agent reads a count's copies by, resolved before the count waits. */
+interface AlmReceivedReadingContext {
+    readonly connection: string;
+    /** `undefined` when the command names no `clockFrom`. */
+    readonly clock: RallarBlackBoxClockReading | undefined;
+}
+
 /** Watches the event log for the command's window, then judges the copies it retains and reads what else it names. */
 async function readAlmReceivedJudgement(
     { port, command, context }: AlmBrowserCommandInput<'messages.received'>,
-    connection: string,
+    { connection, clock }: AlmReceivedReadingContext,
     signal: AbortSignal | undefined
 ): Promise<AlmReceivedJudgement> {
     const { arrivals, stalled } = await observeAlmMatchingMessages({
@@ -581,7 +600,9 @@ async function readAlmReceivedJudgement(
         ascending: command.ascendingBy === undefined
             ? undefined
             : computeAlmPayloadFieldAscends(copies, command.ascendingBy),
-        sampleAge: command.ageFrom === undefined ? undefined : computeAlmReceivedSampleAge(arrivals, command.ageFrom),
+        sampleAge: command.ageFrom === undefined
+            ? undefined
+            : computeAlmReceivedSampleAge(arrivals, command.ageFrom, clock),
         stalled,
         currentStatus: context.state().status
     });

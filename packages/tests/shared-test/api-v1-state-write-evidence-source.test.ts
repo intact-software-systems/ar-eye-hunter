@@ -27,6 +27,11 @@ import {
     toAdminPruneJobId
 } from '@shared-server/rallar-system/admin-operations/inbox/admin-prune-inbox-identity.ts';
 import { toAdminPruneOutbox } from '@shared-server/rallar-system/admin-operations/prune/admin-prune-page-codec.ts';
+import {
+    advanceAdminPruneAggregate,
+    createAdminPruneAggregate,
+    toAdminPruneAggregateEntry
+} from '@shared-server/rallar-system/admin-operations/prune/admin-prune-progress.ts';
 import { toStrictAppInboxQueueKey } from '@shared/queuebox/AppQueueIdentity.ts';
 import { toError } from '@shared/resilience/to-error.ts';
 
@@ -255,6 +260,19 @@ describe('API-v1 PGlite state-write evidence source', () => {
             'server-1',
             'trace-api-v1-state-write-evidence-source'
         );
+        const progress = toAdminPruneAggregateEntry(advanceAdminPruneAggregate(
+            createAdminPruneAggregate({
+                jobId,
+                generatedAtEpochMs: command.capturedAtEpochMs,
+                expireAtEpochMs: command.expireAtEpochMs,
+                serverId: 'server-1',
+                requestedBy: command.requestedBy,
+                requestedSessionId: command.requestedSessionId,
+                categories: command.categories,
+                expiredRows: { 'app-data': 7 }
+            }),
+            { jobId, category: 'app-data', deletedRows: 7, next: null }
+        ));
         const sql = createEvidenceSql(async (parts, ...values) => {
             const query = parts.join('?').replace(/\s+/gu, ' ').trim().toLowerCase();
             if (query.includes('from resource_inbox i')) {
@@ -272,6 +290,10 @@ describe('API-v1 PGlite state-write evidence source', () => {
                     }]
                     : [];
             }
+            if (query.startsWith('select ris_resource from resource_inbox_results')) {
+                expect(values).toEqual([progress.key.topicId, progress.key.resourceId, progress.key.contextId]);
+                return [{ ris_resource: progress.resource }];
+            }
             return [];
         });
 
@@ -285,7 +307,9 @@ describe('API-v1 PGlite state-write evidence source', () => {
             matchedAppInboxCount: 1,
             atomicCompletionFailures: 0,
             resourceOutboxCount: 1,
-            resourceOutbox: [{ commandId: jobId, effectKind: 'admin-prune-page' }]
+            resourceOutbox: [{ commandId: jobId, effectKind: 'admin-prune-page' }],
+            adminPrunePages: [{ category: 'app-data', deletedRows: 7, pageCount: 1 }],
+            adminPrunePageFailureCount: 0
         });
 
         for (
