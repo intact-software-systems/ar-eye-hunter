@@ -148,7 +148,7 @@ Asked on 2026-12-24 by the plan's orchestrator, as slice 2 started. Recorded as 
 
 Asked on 2026-12-24 by the plan's orchestrator, as the severe-environment profile was designed. The questions
 are quoted as the slice's session wrote them; the orchestrator put the options in this order in condensed wording and relayed the answer word for word.
-Recorded as D1331, D1328, D1332, D1330. Later rulings of the maintainer are D1333 and D1335; D1334 is the orchestrator's.
+Recorded as D1331, D1328, D1332, D1330. Later rulings of the maintainer are D1333, D1334 and D1335.
 
 8. **When the bad network begins.** "Adaptive ALM slice 2: when should the severe-environment
    profile's bad network begin: before the players connect, or after? It matters because a browser

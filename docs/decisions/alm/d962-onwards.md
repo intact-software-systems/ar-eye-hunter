@@ -14331,7 +14331,7 @@ Card G, a dead tab's message, asked on its own after the six:
 ### D1334
 
 - Date: 2026-12-25
-- Status: In force; taken by the orchestrating session, to be confirmed by the maintainer
+- Status: In force
 - Other entries: D1330 (online), D1331 (the run)
 - Question, first: may the rule for "back to normal" change to "settled 95th percentile plus 50 ms"? After that rule
   failed its test: "may I change the reference to the settled median plus 50 ms, tested by the same three conditions on
@@ -14355,10 +14355,19 @@ Card G, a dead tab's message, asked on its own after the six:
   and `rtc-with-ws-fallback` and fails over `ws`, where 4.3% of the healthy windows of `live` (limit 1%) and 11.7% of
   `command` (limit 10%) failed and 8 of 48 added delays were read wrongly. So over `ws` the figure is reported only.
   #1358 holds the tables, the conditions, and a correction of the judging script made after the first run of all.
+- Ruling of the maintainer, 2026-12-25, with the rule and the table of the twelve runs before them. Question: "do you
+  accept this rule for deciding when a room is back to normal, and using it only where it passed?" Options:
+  - "A (recommended): accept it. Recovery time is used to judge later changes over the two connection types that use
+    direct connections. Over the server alone, it's reported but not used for judging. The cost is that slice 3 can't
+    claim faster recovery there, and a lasting delay under about 50 ms counts as normal."
+  - "B: look for a rule that works for all three. This needs another measure and new test runs, and #1358 would wait for
+    it."
+- Answer, word for word: "accept the rule and use it only where it passed".
 - Code and tests: `measures/compute-alm-severe-time-until-normal.ts` in
   `packages/shared-test/rallar-bb-test/conformance/alm/severe-environment/`.
 - Database writes outside AppInbox: none.
-- Source: the orchestrator's answers of 2026-12-25 to this slice's session, under the same instruction as D1333. #1358.
+- Source: the orchestrator's answers of 2026-12-25 to this slice's session, under the same instruction as D1333, and the maintainer's ruling that it
+  relayed the same day. #1358.
 
 ### D1335
 
