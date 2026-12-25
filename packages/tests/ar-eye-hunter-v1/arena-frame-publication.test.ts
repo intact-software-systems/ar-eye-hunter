@@ -29,6 +29,7 @@ import { FALLBACK_ARENA_LAYOUT } from '@ar-eye-hunter/arena-layout.ts';
 import { finishArenaMatchIfDue } from '@ar-eye-hunter/arena-match.ts';
 import { createInitialVitalsState } from '@ar-eye-hunter/arena-player-state.ts';
 import {
+    applyPlayerHitAccepted,
     createInitialArenaState,
     hydrateArenaSnapshot,
     toArenaSnapshot,
@@ -38,7 +39,7 @@ import { NullEngine } from '@babylonjs/core/Engines/nullEngine.js';
 import { createDefaultTabSessionStorage } from '@shared-web/browser/page-reload/create-default-tab-session-storage.ts';
 import { createRallarGameEnvelope, type RallarGameEnvelope } from '@shared-web/game/mod.ts';
 import type { GroupSnapshot } from '@shared/api/group-types.ts';
-import { createDefaultArenaAudioSettings } from '../../../apps/ar-eye-hunter-v1/src/game/arena-audio.ts';
+import { createDefaultArenaAudioSettings, type ArenaAudioEvent } from '../../../apps/ar-eye-hunter-v1/src/game/arena-audio.ts';
 import type { GameRealtimeMessage, PlayerPose } from '../../../apps/ar-eye-hunter-v1/src/game/arena-contracts.ts';
 import { createDefaultMobileControlSettings } from '../../../apps/ar-eye-hunter-v1/src/game/mobile-input.ts';
 import { createArenaRallarGameMatch } from '../../../apps/ar-eye-hunter-v1/src/game/rallar-game-match-adapter.ts';
@@ -223,25 +224,104 @@ it('starts a player who comes back from the count its page kept, and holds that 
     }
 });
 
-it('shows a hit guest the vitals, weapon and position its director accepted', async () => {
+it('shows a hit guest the vitals and weapon its director accepted, and leaves the guest where it is', async () => {
     const initial = createArenaWithPlayers([ATTACKER, session.sessionId]);
     const { config, runtime } = await mountGuestScene(initial);
     await act(async () => runFrame({ ...frameProps(), runtime }));
+    const { position } = runtime.localPlayer;
+    const damageSounds = recordDamageSounds(runtime);
 
     now += 16;
-    await act(async () =>
-        config.onEvent?.(toArenaEnvelope('event', 'director-session', {
-            protocol: 'ar-eye-hunter.v1',
-            kind: 'director-player-hit-accepted',
-            accepted: createAcceptedHit(initial)
-        }))
-    );
+    await receiveHits(config, [createAcceptedHit(initial)]);
     await act(async () => runFrame({ ...frameProps(), runtime }));
 
     expect(runtime.localPlayer.vitals).toMatchObject({ health: 60, lastDamagedAtEpochMs: now });
     expect(runtime.localPlayer.loadout.weaponKind).toBe('rail-lance');
-    expect(runtime.localPlayer.position).toEqual([3, 1.72, 0]);
+    expect(damageSounds).toHaveLength(1);
+    expect(position).not.toEqual([3, 1.72, 0]);
+    expect(runtime.localPlayer.position).toEqual(position);
     expect(runtime.acceptedHitCount).toBe(1);
+});
+
+it('still shows a guest its hit when the director\'s snapshot came before the hit\'s own message', async () => {
+    const initial = createArenaWithPlayers([ATTACKER, session.sessionId]);
+    const { config, runtime } = await mountGuestScene(initial);
+    await act(async () => runFrame({ ...frameProps(), runtime }));
+    const damageSounds = recordDamageSounds(runtime);
+
+    now += 16;
+    const accepted = createAcceptedHit(initial);
+    const damagedSnapshot = toArenaSnapshot(applyPlayerHitAccepted(initial, accepted), 'arena-1', now);
+    await act(async () => config.onSnapshot?.(toArenaEnvelope('snapshot', 'director-session', damagedSnapshot)));
+    await act(async () => runFrame({ ...frameProps(), runtime }));
+    expect(getLiveHealth(session.sessionId)).toBe(60);
+    expect(runtime.acceptedHitCount).toBe(0);
+
+    now += 125;
+    await receiveHits(config, [accepted]);
+    await act(async () => runFrame({ ...frameProps(), runtime }));
+    expect(runtime.acceptedHitCount).toBe(1);
+    expect(damageSounds).toHaveLength(1);
+    expect(arena.current!.remoteEvents.map((event) => event.kind)).toContain('player-hit');
+    expect(getLiveHealth(session.sessionId)).toBe(60);
+});
+
+it('shows a guest a hit once when the director\'s snapshot before it still had the vitals from before the hit', async () => {
+    const initial = createArenaWithPlayers([ATTACKER, session.sessionId]);
+    const { config, runtime } = await mountGuestScene(initial);
+    await act(async () => runFrame({ ...frameProps(), runtime }));
+    const damageSounds = recordDamageSounds(runtime);
+
+    now += 16;
+    const accepted = createAcceptedHit(initial);
+    const olderVitals = toArenaSnapshot({ ...initial, revision: accepted.revision }, 'arena-1', now);
+    await act(async () => config.onSnapshot?.(toArenaEnvelope('snapshot', 'director-session', olderVitals)));
+    await act(async () => runFrame({ ...frameProps(), runtime }));
+    expect(runtime.localPlayer.vitals.health).toBe(100);
+
+    now += 125;
+    await receiveHits(config, [accepted]);
+    await act(async () => runFrame({ ...frameProps(), runtime }));
+    expect(runtime.localPlayer.vitals.health).toBe(60);
+    expect(damageSounds).toHaveLength(1);
+});
+
+it('shows a guest every hit of the largest tick when both its messages come before one frame', async () => {
+    const initial = createArenaWithPlayers([ATTACKER, session.sessionId]);
+    const { config, runtime } = await mountGuestScene(initial);
+    await act(async () => runFrame({ ...frameProps(), runtime }));
+    const first = createAcceptedHit(initial);
+    const hits = Array.from({ length: 32 }, (_, index) => ({ ...first, revision: first.revision + index }));
+
+    now += 16;
+    await receiveHits(config, hits.slice(0, 27));
+    await receiveHits(config, hits.slice(27));
+    await act(async () => runFrame({ ...frameProps(), runtime }));
+    expect(runtime.acceptedHitCount).toBe(32);
+});
+
+it('leaves a guest that has returned as the return set it when a hit judged before arrives', async () => {
+    const initial = createArenaWithPlayers([ATTACKER, session.sessionId]);
+    const { config, runtime } = await mountGuestScene(initial);
+    now += 16;
+    const late = createAcceptedHit(initial);
+    const returnedVitals = { ...late.target.vitals, health: 100, deaths: 1, lastDamagedAtEpochMs: now + 1, respawnedAtEpochMs: now + 2 };
+    const returned = {
+        ...initial,
+        revision: late.revision + 1,
+        players: initial.players.map((player) => player.sessionId === session.sessionId ? { ...player, vitals: returnedVitals } : player)
+    };
+    await act(async () => config.onSnapshot?.(toArenaEnvelope('snapshot', 'director-session', toArenaSnapshot(returned, 'arena-1', now))));
+    now += 16;
+    await act(async () => runFrame({ ...frameProps(), runtime }));
+    const { position, loadout } = runtime.localPlayer;
+    const damageSounds = recordDamageSounds(runtime);
+
+    await receiveHits(config, [late]);
+    await act(async () => runFrame({ ...frameProps(), runtime }));
+    expect(runtime.acceptedHitCount).toBe(1);
+    expect(runtime.localPlayer).toMatchObject({ position, loadout, vitals: { health: 100, deaths: 1 } });
+    expect(damageSounds).toEqual([]);
 });
 
 it('keeps and sends a hit guest\'s damage when the director\'s next snapshot still has the vitals from before the hit', async () => {
@@ -251,13 +331,7 @@ it('keeps and sends a hit guest\'s damage when the director\'s next snapshot sti
 
     now += 16;
     const accepted = createAcceptedHit(initial);
-    await act(async () =>
-        config.onEvent?.(toArenaEnvelope('event', 'director-session', {
-            protocol: 'ar-eye-hunter.v1',
-            kind: 'director-player-hit-accepted',
-            accepted
-        }))
-    );
+    await receiveHits(config, [accepted]);
     const preHitSnapshot = toArenaSnapshot({ ...initial, revision: accepted.revision }, 'arena-1', now);
     await act(async () => config.onSnapshot?.(toArenaEnvelope('snapshot', 'director-session', preHitSnapshot)));
     await act(async () => runFrame({ ...frameProps(), runtime }));
@@ -844,6 +918,28 @@ function toArenaEnvelope<TPayload>(kind: RallarGameEnvelope<TPayload>['kind'], s
         sentAtEpochMs: now,
         payload
     });
+}
+
+/** The damage sounds the page plays from here on. */
+function recordDamageSounds(runtime: ArenaSceneRuntime): readonly ArenaAudioEvent[] {
+    const sounds: ArenaAudioEvent[] = [];
+    vi.spyOn(runtime.audio, 'play').mockImplementation((cue) => {
+        if (cue.kind === 'damage') {
+            sounds.push(cue);
+        }
+    });
+    return sounds;
+}
+
+async function receiveHits(config: ArenaMatchConfig, hits: readonly PlayerHitAccepted[]): Promise<void> {
+    await act(async () =>
+        config.onEvent?.(toArenaEnvelope('event', 'director-session', {
+            protocol: 'ar-eye-hunter.v1',
+            kind: 'director-combat-tick',
+            shots: [],
+            hits
+        }))
+    );
 }
 
 function receiveGuestPose(config: ArenaMatchConfig, seq: number): void {

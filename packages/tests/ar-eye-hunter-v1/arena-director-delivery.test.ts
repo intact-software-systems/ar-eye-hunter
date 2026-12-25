@@ -48,7 +48,7 @@ import {
 import type { ALDeliveryAdmissionVerdict } from '@shared/alm/delivery/al-delivery-lifecycle.ts';
 import type { GroupSnapshot } from '@shared/api/group-types.ts';
 
-import { type ArenaSnapshot, type MatchEndedAccepted, type ShotIntent } from '@ar-eye-hunter/arena-contracts.ts';
+import { type ArenaSnapshot, type MatchEndedAccepted, type ShotAccepted, type ShotIntent } from '@ar-eye-hunter/arena-contracts.ts';
 import {
     createInitialArenaState,
     toArenaSnapshot
@@ -765,7 +765,7 @@ describe('arena director pose frames', () => {
         expect(mockMatch.publishLive.mock.calls.at(-1)?.[0].poses).toEqual([expect.objectContaining({ sessionId: 'peer-b', seq: 1 })]);
     });
 
-    it('still publishes an accepted shot as a director event, not on the live channel', async () => {
+    it('publishes an accepted shot as a director event, not on the live channel', async () => {
         const nowEpochMs = Date.now();
         await renderDirector(arena, toArenaSnapshot(createInitialArenaState(44, nowEpochMs), 'arena-1', nowEpochMs));
         const config = vi.mocked(createArenaRallarGameMatch).mock.calls.at(-1)?.[0];
@@ -779,13 +779,15 @@ describe('arena director pose frames', () => {
             sentAtEpochMs: nowEpochMs,
             weaponKind: 'pulse-rifle'
         };
-        const intent: GameRealtimeMessage = { protocol: 'ar-eye-hunter.v1', kind: 'player-shot-intent', shot };
+        const accepted = createAcceptedShot(shot);
+        const intent: GameRealtimeMessage = { protocol: 'ar-eye-hunter.v1', kind: 'director-shot-accepted', accepted };
 
         await act(async () => config?.onIntent?.({ ...directorEnvelope(intent, nowEpochMs), senderId: 'peer-b' }));
 
-        expect(mockMatch.publishEvent.mock.calls).toEqual([[{ protocol: 'ar-eye-hunter.v1', kind: 'director-shot-event', shot }]]);
+        await waitForState(() => mockMatch.publishEvent.mock.calls.length > 0);
+        expect(mockMatch.publishEvent.mock.calls).toEqual([[{ protocol: 'ar-eye-hunter.v1', kind: 'director-combat-tick', shots: [accepted], hits: [] }]]);
         expect(mockMatch.publishLive).not.toHaveBeenCalled();
-        expect(arena.current?.remoteShots.map((remote) => remote.shot)).toEqual([shot]);
+        expect(arena.current?.remoteShots.map((remote) => remote.accepted)).toEqual([accepted]);
     });
 
     it('moves a remote player when its director\'s live frame arrives', async () => {
@@ -824,8 +826,8 @@ describe('arena director pose frames', () => {
         const config = vi.mocked(createArenaRallarGameMatch).mock.calls.at(-1)?.[0];
         const shotEvent: GameRealtimeMessage = {
             protocol: 'ar-eye-hunter.v1',
-            kind: 'director-shot-event',
-            shot: {
+            kind: 'director-combat-tick',
+            shots: [createAcceptedShot({
                 sessionId: 'peer-b',
                 username: 'peer-b',
                 color: '#00ffaa',
@@ -834,7 +836,8 @@ describe('arena director pose frames', () => {
                 seq: 1,
                 sentAtEpochMs: nowEpochMs,
                 weaponKind: 'pulse-rifle'
-            }
+            })],
+            hits: []
         };
         // The live listener's payload type names the pose frame; the wire can carry any director output.
         const receiveLive = config?.onLive as RallarGameEnvelopeListener<GameRealtimeMessage> | undefined;
@@ -861,6 +864,10 @@ describe('arena director pose frames', () => {
         expect(arena.current?.remotePlayers.get('peer-b')?.lastSeenMonotonicMs).toBe(firstSeenMonotonicMs);
     });
 });
+
+function createAcceptedShot(shot: ShotIntent): ShotAccepted {
+    return { shot, hit: false, impact: [0, 2, 4], scoreDelta: 0, combo: 0, multiplier: 1, overdrive: 0, revision: 1, acceptedAtEpochMs: shot.sentAtEpochMs };
+}
 
 interface MatchFixture {
     readonly active: ArenaSnapshot;
@@ -904,8 +911,8 @@ async function renderDirector(arena: ArenaRuntimeTestHarness, initial: ArenaSnap
     await act(async () => void arena.current?.publishArenaSnapshot(initial, arena.current?.arenaSnapshot));
     await answerDirectorOfferWithoutArena();
     await waitForState(() => arena.current?.publishArenaSnapshot(initial, arena.current?.arenaSnapshot) === true);
-    // The arena the published snapshot set renders before the case reads it.
-    await act(async () => {});
+    // The page takes a case's publish only after it rendered this arena, which one `act` does not promise on a busy machine.
+    await waitForState(() => arena.current?.arenaSnapshot === initial);
     mockMatch.publishEvent.mockClear();
     return delivery;
 }
