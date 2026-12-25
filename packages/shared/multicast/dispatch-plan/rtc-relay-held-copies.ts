@@ -226,14 +226,18 @@ export class RtcRelayHeldCopies {
         this.areCopiesLeaving = true;
         const { timers } = this.dependencies;
         let taskSinceMs = timers.nowMs();
-        for (let next = this.findNextHeld(); next !== undefined; next = this.findNextHeld()) {
-            await next.wake();
-            if (timers.nowMs() - taskSinceMs >= RTC_RELAY_LEAVING_TASK_MS) {
-                await new Promise<void>((resolve) => timers.schedule(resolve, 0));
-                taskSinceMs = timers.nowMs();
+        try {
+            for (let next = this.findNextHeld(); next !== undefined; next = this.findNextHeld()) {
+                await next.wake();
+                if (timers.nowMs() - taskSinceMs >= RTC_RELAY_LEAVING_TASK_MS) {
+                    await new Promise<void>((resolve) => timers.schedule(resolve, 0));
+                    taskSinceMs = timers.nowMs();
+                }
             }
         }
-        this.areCopiesLeaving = false;
+        finally {
+            this.areCopiesLeaving = false;
+        }
     }
 
     /** The first held copy to a child with an open channel that is next in its stream or has no place in one. */

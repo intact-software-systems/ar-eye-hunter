@@ -14921,7 +14921,8 @@ Card G, a dead tab's message, asked on its own after the six:
 - A `subtree` receipt now waits for a child whose link opens late. If the link opens after the receipt's budget, or
   never, it ends `receipt-exhausted` after about 8 s; before, it confirmed at once although the child had nothing.
 - Known and left: several copies in a row whose send keeps failing hold up their own stream 100 ms each, and a stream can
-  lose its order, but no message, when its first send fails and the link closes once more.
+  lose its order when its first send fails and the link closes once more. An ordered stream without receipts then loses
+  the late message, because its receiver drops one that a newer one overtook.
 - Not covered: a page's own sends over a link that is still opening, and a sender's or relay's receipted copies that
   outlast their receipt (D1346). The limits page states them.
 - Database writes outside AppInbox: none.

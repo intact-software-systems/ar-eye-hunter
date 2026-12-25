@@ -1596,7 +1596,8 @@ the other, in portions of about 8 ms with a new task between them, so the page c
 - A newest-value (`latest-wins`) stream keeps no order: its row's own check lets only the newest leave.
 - At most 128 copies are kept per child over all streams. A frame past that is forwarded without the child, which
   the `relay-child-left-out` diagnostic states; newest-value copies do not count.
-- The order is in memory. A relay page that reloads or is frozen for more than 30 s can send a newer frame first.
+- The order is in memory. A relay page that reloads or is frozen for more than 30 s can send a newer frame first; the receiver of an ordered
+  stream without receipts then drops the older ones.
 
 An origin's own sends, unicasts, repairs and a frame whose fan-out is limited are not kept for a closed channel.
 
