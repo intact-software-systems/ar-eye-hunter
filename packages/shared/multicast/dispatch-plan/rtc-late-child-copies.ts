@@ -4,9 +4,11 @@ import type { ALDeliveryAdmissionVerdict, ALDeliverySettlement } from '../../alm
 import type {
     ALOutboundDispatchPlan,
     ALOutboundEnqueueResult,
-    ALOutboundPreparedSendResult
+    ALOutboundPreparedSendResult,
+    ALOutboundRuntimeDiagnosticsSink
 } from '../../alm/outbound/al-outbound-message-runtime.ts';
 import type { ALOutboundTransportMessage } from '../../alm/outbound/al-outbound-transport-message.ts';
+import { writeALOutboundLateChildLeftOutDiagnostics } from '../../alm/outbound/write-al-outbound-late-child-left-out-diagnostics.ts';
 import { LatestRepository } from '../../cache/LatestRepository.ts';
 import {
     RtcChildCopyOrder,
@@ -36,6 +38,8 @@ export interface RtcLateChildrenInput {
     readonly neighborPeerIds: readonly string[];
     readonly readyPeerIds: readonly string[];
     readonly qos: ALQosNormalizationInput;
+    /** The plan that asks: a dispatch leaves its closed children out, a receipt only stops expecting them. */
+    readonly plan: 'dispatch' | 'receipt';
     readonly nowMs: number;
 }
 
@@ -62,6 +66,8 @@ export const NO_RTC_LATE_CHILDREN: RtcLateChildren = { awaitedPeerIds: [], leftO
 export namespace RtcLateChildCopies {
     export interface Dependencies extends Omit<RtcHeldChildCopies.Dependencies, 'order'> {
         readonly ownLateChildren: RtcOwnLateChildren;
+        /** The overlay's outbound diagnostics, where a dispatch states the children it leaves out. */
+        readonly diagnostics: ALOutboundRuntimeDiagnosticsSink | undefined;
     }
 }
 
@@ -106,6 +112,12 @@ export class RtcLateChildCopies {
         }
         const isLeftOut = (peerId: string): boolean => supersedence.algo === 'none' && fullPeerIds.includes(peerId);
         const leftOutPeerIds = closedPeerIds.filter(isLeftOut);
+        if (frame.plan === 'dispatch') {
+            writeALOutboundLateChildLeftOutDiagnostics(this.dependencies.diagnostics, msg, {
+                childPeerIds: leftOutPeerIds,
+                limit: RTC_LATE_CHILD_MAX_COPIES
+            });
+        }
         if (fromPeerId === undefined && leftOutPeerIds.length > 0) {
             this.dependencies.ownLateChildren.record(msg.id.msgId, leftOutPeerIds);
         }

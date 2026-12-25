@@ -8,11 +8,9 @@ import {
 } from '../../al-contracts/al-policy.ts';
 import type { ALDeliveryHopAcceptance } from '../../alm/delivery/al-delivery-lifecycle.ts';
 import type {
-    ALOutboundDispatchPlan,
-    ALOutboundRuntimeDiagnosticsSink
+    ALOutboundDispatchPlan
 } from '../../alm/outbound/al-outbound-message-runtime.ts';
 import type { ALOutboundTransportMessage } from '../../alm/outbound/al-outbound-transport-message.ts';
-import { writeALOutboundLateChildLeftOutDiagnostics } from '../../alm/outbound/late-child/write-al-outbound-late-child-left-out-diagnostics.ts';
 import type { OverlayId, PeerId } from '../../api/api-config.ts';
 import { readGroupMemberSessionIds } from '../../api/group-client-views.ts';
 import { NotReadyException } from '../../queuebox/resource-inbox/not-ready-exception.ts';
@@ -35,7 +33,6 @@ import type { RtcFreezingOrigin } from '../web-rtc-overlay-frozen-audience.ts';
 import { resolveRtcUnplacedAudienceHold } from './resolve-rtc-unplaced-audience-hold.ts';
 import {
     NO_RTC_LATE_CHILDREN,
-    RTC_LATE_CHILD_MAX_COPIES,
     type RtcLateChildCopies,
     type RtcLateChildren
 } from './rtc-late-child-copies.ts';
@@ -60,7 +57,6 @@ export namespace RtcOriginDispatchPlanner {
         readonly connectionService: Connection;
         readonly qosProvider: ALQosInputProvider;
         readonly faultPort: TransportFaultPort;
-        readonly diagnostics: ALOutboundRuntimeDiagnosticsSink | undefined;
         readonly lateChildCopies: Pick<RtcLateChildCopies, 'readLateChildren'>;
         readonly nowMs: () => number;
         readonly readMulticaster: (overlayId: OverlayId) => WebRtcOverlayMulticaster;
@@ -161,11 +157,11 @@ export class RtcOriginDispatchPlanner {
      */
     private readLateChildren(input: ReadRtcOriginLateChildrenInput): RtcLateChildren {
         const { msg, context, qos, acceptance } = input;
-        const { connectionService, diagnostics, lateChildCopies, nowMs } = this.#dependencies;
+        const { connectionService, lateChildCopies, nowMs } = this.#dependencies;
         if (acceptance === undefined || acceptance.acceptedPeerIds.length === 0) {
             return NO_RTC_LATE_CHILDREN;
         }
-        const lateChildren = lateChildCopies.readLateChildren({
+        return lateChildCopies.readLateChildren({
             msg,
             fromPeerId: undefined,
             neighborPeerIds: context.overlay.nextHopSessionIds.filter((peerId) =>
@@ -173,13 +169,9 @@ export class RtcOriginDispatchPlanner {
             ),
             readyPeerIds: connectionService.readyPeerIdsForLane(),
             qos,
+            plan: 'dispatch',
             nowMs: nowMs()
         });
-        writeALOutboundLateChildLeftOutDiagnostics(diagnostics, msg, {
-            childPeerIds: lateChildren.leftOutPeerIds,
-            limit: RTC_LATE_CHILD_MAX_COPIES
-        });
-        return lateChildren;
     }
 
     /**

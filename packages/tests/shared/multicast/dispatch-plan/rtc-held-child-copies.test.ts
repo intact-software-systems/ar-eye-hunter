@@ -47,7 +47,8 @@ function createLateChildCopies(timers: Timers = createDefaultTimers(), onSubmit 
     const copies = new RtcLateChildCopies({
         timers,
         isChannelOpen: () => open,
-        ownLateChildren: new RtcOwnLateChildren({ timers, storedSends: admissionStore })
+        ownLateChildren: new RtcOwnLateChildren({ timers, storedSends: admissionStore }),
+        diagnostics: undefined
     });
     return {
         copies,

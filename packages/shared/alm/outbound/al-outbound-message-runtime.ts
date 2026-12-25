@@ -70,8 +70,8 @@ import type { ALOutboundStoreLane } from './lane/al-outbound-store-lane.ts';
 import type { ALOrderingBatchSequences } from './lane/compute-al-outbound-group-sent-positions.ts';
 import { createALOutboundStoreLanes } from './lane/create-al-outbound-store-lanes.ts';
 import type { ALOutboundEffectDrainDiagnostic } from './lane/to-al-outbound-work-diagnostic.ts';
-import type { ALOutboundLateChildLeftOutDiagnostic } from './late-child/write-al-outbound-late-child-left-out-diagnostics.ts';
 import { ALOutboundPageMessageEnds } from './message-end/al-outbound-page-message-ends.ts';
+import type { ALOutboundLateChildLeftOutDiagnostic } from './write-al-outbound-late-child-left-out-diagnostics.ts';
 
 export type { ALOutboundControlAdmission } from './control/al-outbound-control-admission.ts';
 export type { ALOutboundControlAdmissionResult } from './control/read-al-outbound-recipient-proof.ts';

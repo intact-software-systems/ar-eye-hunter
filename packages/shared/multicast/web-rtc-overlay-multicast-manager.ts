@@ -28,7 +28,6 @@ import {
     type ALOutboundCancelOutcome,
     type ALOutboundEnqueueResult,
     type ALOutboundPreparedSendResult,
-    type ALOutboundRepairRequest,
     type ALOutboundRtcHandoffRefusal,
     type ALOutboundRuntimeDiagnosticsSink,
     type ALOutboundSettledSendResult
@@ -40,7 +39,6 @@ import {
 } from '../alm/outbound/al-outbound-transport-message.ts';
 import type { ALOutboundControlAdmissionResult } from '../alm/outbound/control/read-al-outbound-recipient-proof.ts';
 import { writeALOutboundRelayForwardDiagnostic } from '../alm/outbound/lane/write-al-outbound-relay-forward-diagnostic.ts';
-import { writeALOutboundLateChildLeftOutDiagnostics } from '../alm/outbound/late-child/write-al-outbound-late-child-left-out-diagnostics.ts';
 import { ALOutboundOrderingReportWait } from '../alm/outbound/server-control/al-outbound-ordering-report-wait.ts';
 import { toProofPreservingALOutboundMessage } from '../alm/outbound/to-al-outbound-message.ts';
 import {
@@ -86,7 +84,6 @@ import { toRtcChildCopy } from './dispatch-plan/rtc-child-copy-order.ts';
 import {
     isRtcAwaitedOwnCopy,
     NO_RTC_LATE_CHILDREN,
-    RTC_LATE_CHILD_MAX_COPIES,
     RtcLateChildCopies,
     type RtcLateChildren,
     type RtcLateChildrenInput
@@ -324,6 +321,7 @@ export class WebRtcOverlayMulticastManager {
         });
         this.lateChildCopies = new RtcLateChildCopies({
             ownLateChildren: this.#ownLateChildren,
+            diagnostics: dependencies.outboundDiagnostics,
             timers: dependencies.timers,
             isChannelOpen: (peerId) =>
                 this.connectionService.readPeer(peerId)?.channel?.readHealth().readyState === 'open'
@@ -333,7 +331,6 @@ export class WebRtcOverlayMulticastManager {
             connectionService: dependencies.connectionService,
             qosProvider: dependencies.qosProvider,
             faultPort: dependencies.faultPort,
-            diagnostics: dependencies.outboundDiagnostics,
             lateChildCopies: this.lateChildCopies,
             nowMs: () => this.clock.nowMs(),
             readMulticaster: (overlayId) => this.getOrCreateMulticaster(overlayId),
@@ -740,18 +737,14 @@ export class WebRtcOverlayMulticastManager {
         }
 
         const qos = this.readForwardingQosInput(msg, context, fromPeerId);
-        const lateChildren = this.readRelayedLateChildren({ msg, fromPeerId, qos }, context.overlay);
+        const { awaitedPeerIds } = closedChildren === 'awaited'
+            ? this.readRelayedLateChildren({ msg, fromPeerId, qos, plan: 'dispatch' }, context.overlay)
+            : NO_RTC_LATE_CHILDREN;
         const dispatchPlan = this.getOrCreateMulticaster(context.overlayId).createForwardingPlan(msg, context, {
             fromPeerId,
-            awaitedChildPeerIds: closedChildren === 'awaited' ? lateChildren.awaitedPeerIds : [],
+            awaitedChildPeerIds: awaitedPeerIds,
             qos
         });
-        if (closedChildren === 'awaited') {
-            writeALOutboundLateChildLeftOutDiagnostics(this.outboundDiagnostics, msg, {
-                childPeerIds: lateChildren.leftOutPeerIds,
-                limit: RTC_LATE_CHILD_MAX_COPIES
-            });
-        }
         const planned = toRtcOutboundDispatch(
             toProofPreservingALOutboundMessage(msg, dispatchPlan.handlingPlan.effective),
             dispatchPlan
@@ -767,7 +760,7 @@ export class WebRtcOverlayMulticastManager {
 
     /** The accepted layout's late children of a relayed frame; one that arrived over no hop is none. */
     private readRelayedLateChildren(
-        frame: Pick<RtcLateChildrenInput, 'msg' | 'fromPeerId' | 'qos'>,
+        frame: Pick<RtcLateChildrenInput, 'msg' | 'fromPeerId' | 'qos' | 'plan'>,
         overlay: OverlayInfo | undefined
     ): RtcLateChildren {
         return frame.fromPeerId === undefined ? NO_RTC_LATE_CHILDREN : this.lateChildCopies.readLateChildren({
@@ -840,8 +833,8 @@ export class WebRtcOverlayMulticastManager {
             ...toALLayoutPlanningContext(admission, input.overlay)
         };
         const qos = resolveALQosNormalizationInput(msg, { ...messageContext, direction: 'inbound' }, this.qosProvider);
-        const awaitedChildPeerIds = this.readRelayedLateChildren({ msg, fromPeerId, qos }, input.overlay)
-            .awaitedPeerIds;
+        const awaitedChildPeerIds =
+            this.readRelayedLateChildren({ msg, fromPeerId, qos, plan: 'receipt' }, input.overlay).awaitedPeerIds;
         const policyMessage = fromPeerId !== undefined && msg.targets?.mode !== 'unicast'
             ? { ...msg, forwarding: { ...msg.forwarding, nextHopPeerIds: undefined } }
             : msg;
