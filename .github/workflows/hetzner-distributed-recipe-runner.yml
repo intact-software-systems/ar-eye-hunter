@@ -379,6 +379,8 @@ jobs:
           # Assigned first: a jq that fails inside another command's arguments does not stop the step.
           manifest_family="$(jq -r '.metadata.family // empty' "${manifest_path}")"
           printf 'manifest_family=%s\n' "${manifest_family}" >> "${GITHUB_OUTPUT}"
+          has_api_replica_fault="$(jq -r '(.metadata // {}) | has("apiReplicaFault")' "${manifest_path}")"
+          printf 'has_api_replica_fault=%s\n' "${has_api_replica_fault}" >> "${GITHUB_OUTPUT}"
           printf 'application_id=%s\n' \
             "$(jq -r '.effectiveGroupRef.applicationId' "${record_path}")" >> "${GITHUB_OUTPUT}"
           printf 'workspace_id=%s\n' \
@@ -793,6 +795,19 @@ jobs:
           printf 'started_at=%s\n' "${operation_started_at}" >> "${GITHUB_OUTPUT}"
           printf 'finished_at=%s\n' "${operation_finished_at}" >> "${GITHUB_OUTPUT}"
 
+      # A fault stops one API replica for a while and starts it again itself, unless it was killed. The first step after the
+      # run, because a cancelled job has only minutes left and the players miss the replica until then.
+      - name: Start every API replica
+        if: always() && inputs.operator_phase != 'prepare' && steps.run_recipe.outcome != 'skipped' && steps.manifest_materialization.outputs.has_api_replica_fault == 'true'
+        shell: bash
+        env:
+          HETZNER_HOST: ${{ secrets.HETZNER_HOST }}
+          HETZNER_USER: ${{ secrets.HETZNER_USER }}
+        run: |
+          set -euo pipefail
+          ssh -i ~/.ssh/hetzner "${HETZNER_USER}@${HETZNER_HOST}" \
+            'cd "${HOME}/rallar-controller" && ./21-start-api-replicas.sh'
+
       - name: Copy run journals
         if: always() && inputs.operator_phase != 'prepare' && steps.manifest_materialization.outcome == 'success'
         shell: bash
@@ -932,14 +947,14 @@ jobs:
             cat "${summary}" >> "${GITHUB_STEP_SUMMARY}"
             detail="see publication-workload-verdict.json"
           else
-            # No verdict was reached, whatever the command exited with: neither a pass nor a lost frame.
+            # No verdict was reached, whatever the command exited with: neither a pass nor a failure.
             verdict_exit_code=2
             detail="no verdict was written, see this step's log"
           fi
           case "${verdict_exit_code}" in
             0) ;;
-            1) echo "::error title=Publication workload failed::A frame was lost or doubled, or the run did not pass; ${detail}." ;;
-            *) echo "::error title=Publication workload evidence unusable::The run's artifacts cannot show an exact run; ${detail}." ;;
+            1) echo "::error title=Publication workload failed::The run does not meet every condition of a pass; ${detail}." ;;
+            *) echo "::error title=Publication workload neither passed nor failed::The run has to be judged again or run again; ${detail}." ;;
           esac
           exit "${verdict_exit_code}"
 

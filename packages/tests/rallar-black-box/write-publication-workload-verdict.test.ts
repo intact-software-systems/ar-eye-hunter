@@ -12,7 +12,13 @@ import { PUBLICATION_WORKLOAD_HOSTED_POINTS } from '../../../apps/rallar-black-b
 import { resolvePublicationWorkloadManifestPoint } from '../../../apps/rallar-black-box/src/hetzner/resolve-publication-workload-manifest-point.ts';
 import type { RallarBlackBoxDistributedRunManifest } from '../../shared-test/rallar-bb-test/distributed-run.ts';
 import type { ApiJsonValue } from '../../shared/api/api-json-value.ts';
-import { toExactRun, toVerdictInput, type RunEvidenceInput } from '../shared-test/alm-publication-workload/publication-workload-run-evidence.ts';
+import {
+    toDiagnosticRow,
+    toExactRun,
+    toSentAtApiEpochMs,
+    toVerdictInput,
+    type RunEvidenceInput
+} from '../shared-test/alm-publication-workload/publication-workload-run-evidence.ts';
 
 /** The first rung's steady state on `rtc`, whose gates pass a subscriber that got 570 of the 600 frames. */
 const MANIFEST_NAME = '26-publication-workload-rtc-15-agent-5m-2hz.json';
@@ -85,6 +91,21 @@ async function writeArtifacts(
 
 function toJournal(rows: readonly ApiJsonValue[]): string {
     return rows.map((row) => `${JSON.stringify(row)}\n`).join('');
+}
+
+/** As `18-fault-api-replica.sh` writes it. */
+function toFaultRecordText(stopRequestedAtEpochMs: number, outcome: string): string {
+    return JSON.stringify({
+        unit: 'rallar-api-v1-2.service',
+        port: 8081,
+        holdSeconds: 30,
+        stopMode: 'graceful',
+        stopRequestedAtEpochMs,
+        stoppedAtEpochMs: stopRequestedAtEpochMs + 100,
+        startedAtEpochMs: stopRequestedAtEpochMs + 30_100,
+        healthyAtEpochMs: outcome === 'recovered' ? stopRequestedAtEpochMs + 32_000 : null,
+        outcome
+    });
 }
 
 async function readRecord(outDir: string, fileName: string): Promise<ApiJsonValue> {
@@ -163,6 +184,78 @@ describe('publication workload verdict command', () => {
         expect(markdown).not.toContain('results are whole');
         await writeFile(stopped.manifestPath, JSON.stringify(toMaterialized(manifest)));
         expect(await writePublicationWorkloadVerdict(stopped)).toMatchObject({ outcome: 'unusable' });
+    });
+
+    it('judges a manifest that stops a replica by the fault\'s record, and calls a run without a usable one void', async () => {
+        const manifest = findManifest('32-publication-workload-rtc-replica-fault-15-agent-5m-2hz.json');
+        const stopRequestedAtEpochMs = toSentAtApiEpochMs(120);
+        const toSocketRow = (atEpochMs: number, isOpen: boolean) =>
+            toDiagnosticRow('agent-9', atEpochMs, 'ws.lifecycle', { kind: isOpen ? 'open' : 'close', status: { sessionId: 'session-9', isOpen } });
+        const input = await writeArtifacts(manifest, (run) => ({
+            ...run,
+            extraRows: {
+                'agent-9': [
+                    toSocketRow(stopRequestedAtEpochMs - 60_000, true),
+                    toSocketRow(stopRequestedAtEpochMs + 20, false),
+                    toSocketRow(stopRequestedAtEpochMs + 620, true)
+                ]
+            }
+        }));
+        const recordPath = path.join(input.artifactDir, 'api-replica-fault.json');
+        const record = toFaultRecordText(stopRequestedAtEpochMs, 'recovered');
+
+        expect(await writePublicationWorkloadVerdict(input)).toMatchObject({
+            outcome: 'unusable',
+            issues: [expect.stringContaining('void, to be run again: api-replica-fault.json cannot be read')]
+        });
+        await writeFile(recordPath, record.slice(0, 90));
+        expect((await writePublicationWorkloadVerdict(input)).outcome).toBe('unusable');
+        await writeFile(recordPath, toFaultRecordText(stopRequestedAtEpochMs, 'interrupted'));
+        expect(await writePublicationWorkloadVerdict(input)).toMatchObject({
+            outcome: 'unusable',
+            issues: ['void, to be run again: the fault\'s record says interrupted']
+        });
+
+        await writeFile(recordPath, record);
+        await writePublicationWorkloadVerdict(input);
+        expect(await readRecord(input.outDir, 'publication-workload-verdict.json')).toMatchObject({
+            outcome: 'passed',
+            replicaFault: { stopRequestedAtEpochMs, droppedSessions: [{ agentId: 'agent-9', awayMs: 600 }] }
+        });
+
+        await writeFile(recordPath, toFaultRecordText(stopRequestedAtEpochMs, 'unhealthy'));
+        expect(await writePublicationWorkloadVerdict(input)).toMatchObject({
+            outcome: 'failed',
+            failures: [expect.stringContaining('rallar-api-v1-2.service did not come back')]
+        });
+    });
+
+    it('calls a run of such a manifest unusable where its artifacts cannot be read, and says where to fetch them again', async () => {
+        const manifest = findManifest('33-publication-workload-rtc-with-ws-fallback-replica-fault-15-agent-5m-2hz.json');
+        const input = await writeArtifacts(manifest, (run) => ({ ...run, state: 'failed' }));
+        const recordPath = path.join(input.artifactDir, 'api-replica-fault.json');
+        const fetchAgain = 'the artifacts cannot be read, so fetch them again and judge again: they may still be in ' +
+            `/tmp/rallar-distributed-runs/${manifest.distributedRunId} on the API host`;
+        const eventsIssue = expect.stringContaining('events.jsonl cannot be read');
+
+        await writeFile(recordPath, toFaultRecordText(1, 'recovered'));
+        await rm(path.join(input.artifactDir, 'events.jsonl'));
+        expect(await writePublicationWorkloadVerdict(input))
+            .toEqual({ outcome: 'unusable', runState: 'failed', issues: [fetchAgain, eventsIssue] });
+        await writeFile(recordPath, toFaultRecordText(1, 'unhealthy'));
+        expect(await writePublicationWorkloadVerdict(input))
+            .toEqual({ outcome: 'unusable', runState: 'failed', issues: [fetchAgain, eventsIssue] });
+        // A stop that was refused stays refused, whatever a second download brings.
+        await writeFile(recordPath, toFaultRecordText(1, 'refused'));
+        expect(await writePublicationWorkloadVerdict(input)).toMatchObject({
+            outcome: 'unusable',
+            issues: ['void, to be run again: the fault\'s record says refused']
+        });
+
+        await rm(input.artifactDir, { recursive: true });
+        const verdict = await writePublicationWorkloadVerdict(input);
+        expect(verdict).toMatchObject({ outcome: 'unusable', runState: null, issues: expect.arrayContaining([fetchAgain]) });
+        expect(JSON.stringify(verdict)).not.toContain('void');
     });
 
     it('exits 0 for a pass alone, and tells a failed run from unusable evidence', () => {

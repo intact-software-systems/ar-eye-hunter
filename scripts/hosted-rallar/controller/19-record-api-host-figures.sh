@@ -15,6 +15,8 @@ SAMPLES_PER_PROGRESS_LINE=12
 # The run waits for this script at its end, so no command it runs may hang: at worst for one memory sample and one count,
 # each with a second more when its command ignores TERM.
 UNIT_READ_TIMEOUT_SECONDS=2
+# The replicas are asked for their builds together, so this is the whole delay of the first row count and memory sample.
+BUILD_READ_TIMEOUT_SECONDS=2
 # A database server goes on with a query whose client is gone, so it gets limits of its own, a second below the client's.
 # The hosted store of 1.7 million rows took 1 to 3 s from memory, and once more than 4 s just after a rollout. The first
 # count runs beside the run and may take long; the run waits for the last one.
@@ -30,8 +32,8 @@ usage() {
 	cat <<EOF_USAGE
 Usage: 19-record-api-host-figures.sh --record <file> [--interval-seconds <1 to 60>]
 
-Records the resident memory of each api replica every ${DEFAULT_INTERVAL_SECONDS} s, and the store's row counts at its start and
-its end, in one JSON file that is whole after every sample. 14-run-distributed-recipe.sh starts it
+Records the build each api replica runs at its start, the resident memory of each every ${DEFAULT_INTERVAL_SECONDS} s, and the
+store's row counts at its start and its end, in one JSON file that is whole after every sample. 14-run-distributed-recipe.sh starts it
 beside the run and ends it with TERM. It also ends by itself when the script that started it is gone,
 when nobody reads its output any more, and after ${MAX_SAMPLES} samples. It reads only: it changes no unit
 and no row. A figure it cannot read is recorded as {"notRecorded": "<reason>"} and exits 0; exit 1
@@ -71,6 +73,40 @@ apply_rallar_controller_role || exit 2
 
 to_not_recorded() {
 	jq -cn --arg reason "$1" '{notRecorded: $reason}'
+}
+
+# The commit one replica states as its build, or null when it states none.
+read_replica_build() {
+	local port answer exit_code=0 build=""
+	port="$(print_rallar_api_replica_port "$1")" || true
+	if [[ -z "${port}" ]]; then
+		to_not_recorded "no loopback port is configured for the unit"
+		return
+	fi
+	answer="$(timeout --kill-after=1 "${BUILD_READ_TIMEOUT_SECONDS}" curl -fsS "http://${RALLAR_API_REPLICA_HOSTNAME}:${port}/api/time" 2>/dev/null)" || exit_code=$?
+	case "${exit_code}" in
+	0)
+		build="$(jq -c 'objects | select(has("build")) | .build | if . == null then . else (.id | strings) end' <<<"${answer}" 2>/dev/null)" || true
+		printf '%s' "${build:-$(to_not_recorded "GET /api/time answered without a build")}"
+		;;
+	124 | 137) to_not_recorded "GET /api/time gave no answer within ${BUILD_READ_TIMEOUT_SECONDS} s" ;;
+	*) to_not_recorded "GET /api/time failed with curl exit code ${exit_code}" ;;
+	esac
+}
+
+# Every process substitution starts its own read at once, and the answers are then collected in the units' order.
+read_replica_builds() {
+	local index answer_fd build builds=""
+	local -a answer_fds=()
+	for index in "${!RALLAR_ROLE_APP_SERVICES[@]}"; do
+		exec {answer_fd}< <(read_replica_build "${RALLAR_ROLE_APP_SERVICES[index]}")
+		answer_fds+=("${answer_fd}")
+	done
+	for index in "${!RALLAR_ROLE_APP_SERVICES[@]}"; do
+		build="$(cat <&"${answer_fds[index]}")"
+		builds+="${builds:+,}\"${RALLAR_ROLE_APP_SERVICES[index]}\":${build:-$(to_not_recorded "the read of GET /api/time was cut off")}"
+	done
+	printf '{%s}' "${builds}"
 }
 
 # One replica's resident memory now. Both figures are null for a unit with no process; memory alone is null when the
@@ -165,6 +201,7 @@ write_record() {
 		--argjson endedAtEpochMs "${ended_at}" \
 		--arg endedBy "${ended_by}" \
 		--argjson sampleIntervalSeconds "${interval_seconds}" \
+		--argjson replicaBuilds "${replica_builds}" \
 		--argjson memoryNotRecorded "${replica_memory_not_recorded}" \
 		--argjson before "${rows_before}" \
 		--argjson after "${rows_after}" \
@@ -174,6 +211,7 @@ write_record() {
       endedAtEpochMs: $endedAtEpochMs,
       endedBy: (if $endedAtEpochMs == null then null else $endedBy end),
       sampleIntervalSeconds: $sampleIntervalSeconds,
+      replicaBuilds: $replicaBuilds,
       replicaMemory: ($memoryNotRecorded // {samples: .}),
       storeRows: {before: $before, after: $after}
     }' 2>/dev/null >"${record_file}.partial" &&
@@ -186,6 +224,7 @@ write_record() {
 
 if [[ "${RALLAR_CONTROLLER_ROLE}" != "api" ]]; then
 	replica_memory_not_recorded="$(to_not_recorded "this host has the ${RALLAR_CONTROLLER_ROLE} role; the api replicas and their store are on the api host")"
+	replica_builds="${replica_memory_not_recorded}"
 	rows_before="${replica_memory_not_recorded}"
 	rows_after="${replica_memory_not_recorded}"
 	ended_by="not-an-api-host"
@@ -195,6 +234,7 @@ if [[ "${RALLAR_CONTROLLER_ROLE}" != "api" ]]; then
 fi
 
 parent_process_id="$(read_parent_process_id)"
+replica_builds="$(read_replica_builds)"
 rows_after="$(to_not_recorded "the recorder had not ended when this was written")"
 rows_before="$(read_store_rows "${STORE_FIRST_COUNT_TIMEOUT_SECONDS}")"
 
