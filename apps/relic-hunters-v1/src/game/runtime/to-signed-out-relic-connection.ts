@@ -1,3 +1,4 @@
+import { toSessionEndNotice } from '@shared-web/browser/auth/to-session-end-message.ts';
 import type { RallarAuthState } from '@shared-web/browser/rallar.ts';
 import { isGuestSeatEnd } from '@shared-web/browser/session/is-guest-seat-end.ts';
 
@@ -17,7 +18,8 @@ export const NO_EXPEDITION = {
 
 /**
  * What the page shows once its session is over. A guest whose seat has ended still reads the results of a finished
- * expedition, until the guest closes them or a player signs in.
+ * expedition, until the guest closes them or a player signs in. A registered player reads why beside the sign-in form;
+ * the page has a dialog of its own for a guest.
  */
 export function toSignedOutRelicConnection(
     { session, snapshot }: RelicHuntersRuntime.Connection,
@@ -30,6 +32,8 @@ export function toSignedOutRelicConnection(
         connectionState: 'signed-out',
         diagnostics: createInitialRelicRuntimeDiagnostics(undefined),
         snapshot: keepsResults ? snapshot : undefined,
-        error: undefined
+        error: session !== undefined && session.guestRoom === undefined && ended !== undefined
+            ? toSessionEndNotice(session, ended) ?? undefined
+            : undefined
     };
 }

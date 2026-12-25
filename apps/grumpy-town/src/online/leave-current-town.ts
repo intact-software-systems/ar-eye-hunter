@@ -1,3 +1,4 @@
+import type { RallarMatchmaking } from '@shared-web/browser/matchmaking/rallar-matchmaking.ts';
 import type { RallarFacade } from '@shared-web/browser/rallar.ts';
 import { isSameGroupRef } from '@shared/api/api-type-utils.ts';
 import { GRUMPY_TOWN_SCOPE } from './town-server.ts';
@@ -18,7 +19,9 @@ export async function leaveCurrentTown(browser: RallarFacade, signal: AbortSigna
     if (snapshot.group.ownerPrincipalId === principalId) {
         const successor = snapshot.members.filter((member) =>
             member.status === 'active' && !member.guestLease && member.principalId !== principalId
-        ).sort((left, right) => left.principalId.localeCompare(right.principalId))[0];
+        ).sort((left, right) =>
+            left.principalId.localeCompare(right.principalId)
+        )[0];
         if (!successor) {
             await browser.rooms.archive(roomRef, options);
             return;
@@ -26,4 +29,24 @@ export async function leaveCurrentTown(browser: RallarFacade, signal: AbortSigna
         await browser.rooms.transferOwnership(roomRef, successor.principalId, options);
     }
     await browser.rooms.leave({ roomRef, ...options });
+}
+
+/** Ends the player's search, or rejects when the server has not confirmed that none is left. */
+export async function finishTownSearch(matchmaking: RallarMatchmaking, isSignedIn: () => boolean): Promise<void> {
+    if (matchmaking.getState().retryPending) {
+        await matchmaking.retry();
+    }
+    if (isSignedIn() && !matchmaking.getState().view) {
+        await matchmaking.refresh();
+    }
+    if (!matchmaking.getState().retryPending) {
+        await matchmaking.cancel();
+    }
+    const state = matchmaking.getState();
+    if (
+        (isSignedIn() && !state.view) || state.retryPending ||
+        state.view?.state.status === 'searching' || state.view?.state.status === 'confirming'
+    ) {
+        throw new Error('Search cancellation could not be confirmed. Reopen online play to retry.');
+    }
 }

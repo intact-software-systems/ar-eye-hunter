@@ -42,7 +42,6 @@ export function syncRemoteAvatars(
         const pose = estimate?.metadata ?? remote.pose;
         const position = estimate?.position ?? pose.position;
         const rotation = estimate?.rotation ?? pose.rotation;
-        const now = runtime.clock.nowEpochMs();
         const avatar = runtime.avatars.get(sessionId) ?? createPeer(runtime, sessionId, pose);
         const frameMonotonicMs = runtime.clock.nowMonotonicMs();
         const elapsedSeconds = Math.max(0, (frameMonotonicMs - avatar.observedAtMs) / 1000);
@@ -56,7 +55,7 @@ export function syncRemoteAvatars(
         const wasAirborne = previous.y > 0.06;
         const height = Math.max(0, position[1] - 1.72);
         const airborne = height > 0.06;
-        const alive = (pose.vitals?.deadUntilEpochMs ?? 0) <= now;
+        const alive = pose.vitals === undefined || pose.vitals.health > 0;
         let action: Action | undefined;
         if (elapsedSeconds && airborne !== wasAirborne) {
             action = airborne ? 'Jump' : 'Land';

@@ -88,6 +88,7 @@ const mockRallar = vi.hoisted(() => ({
     subscriptions: vi.fn(),
     rooms: {
         join: vi.fn(),
+        leave: vi.fn(),
         state: vi.fn(),
         refresh: vi.fn(),
         directory: vi.fn(),
@@ -376,6 +377,18 @@ describe('useRelicHunters auth lifecycle', () => {
         expect(current?.roomId).toBe('relic-room-1');
         expect(current?.snapshot).toEqual(before);
         expect(mockRallar.rooms.join).not.toHaveBeenCalled();
+    });
+
+    it('says in its own words that a leave failed while its player is still in the room', async () => {
+        vi.mocked(fetchRelicSnapshot).mockResolvedValue(relicSnapshot(20));
+        await renderHook();
+        await waitForState(() => current?.diagnostics.middlewareConnected === true && current.snapshot !== undefined);
+        mockRallar.rooms.leave.mockRejectedValue(new Error('API PUT /groups/relic-room-1/members/relic-1 failed with 503'));
+
+        await act(async () => await current?.leaveRoom());
+
+        expect(current?.roomId).toBe('relic-room-1');
+        expect(current?.error).toBe('The server did not confirm that you left the room. Try again.');
     });
 
     it('discards bootstrap hydration that finishes after sign-out', async () => {
@@ -843,6 +856,33 @@ describe('useRelicHunters auth lifecycle', () => {
             await emitAuthState({ authenticated: false, reason });
             expect(current?.snapshot).toBeUndefined();
         });
+    });
+
+    it.each(
+        [
+            ['expired', 'Your session has ended. Sign in to continue.'],
+            ['unauthorized', 'Your session has ended. Sign in to continue.'],
+            ['logout', undefined]
+        ] as const
+    )('says beside the sign-in form why the player is signed out (%s)', async (reason, error) => {
+        await renderHook();
+        await waitForState(() => current?.connectionState === 'connected');
+        await emitAuthState({ authenticated: false, reason });
+        expect(current?.connectionState).toBe('signed-out');
+        expect(current?.error).toBe(error);
+        mockRallar.start.mockReturnValue(new Promise(() => {}));
+        await emitAuthState({ authenticated: true, reason: 'login', session: { ...session, sessionId: 'next-session' } });
+        expect(current?.error).toBeUndefined();
+    });
+
+    it('leaves the end of a guest seat to its own notice', async () => {
+        const guest = { ...session, guestRoom: { applicationId: 'rallar-server', workspaceId: 'default', groupId: 'relic-room-1' } };
+        mockRallar.session.mockReturnValue(guest);
+        mockRallar.auth.restore.mockReturnValue(guest);
+        await renderHook();
+        await emitAuthState({ authenticated: false, reason: 'expired' });
+        expect(current?.connectionState).toBe('signed-out');
+        expect(current?.error).toBeUndefined();
     });
 
     it('forgets the hunter event when the page signs out', async () => {

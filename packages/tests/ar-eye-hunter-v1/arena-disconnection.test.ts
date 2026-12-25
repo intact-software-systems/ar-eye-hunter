@@ -121,6 +121,23 @@ describe('an arena tab the platform disconnected', () => {
         expect(arena.current?.roomId).toBe('arena-1');
     });
 
+    it('says that the session has ended when it expired while the page was hidden', async () => {
+        await renderInArena();
+        await hidePage();
+        const connect = Promise.withResolvers<never>();
+        mockRallar.start.mockReturnValueOnce(connect.promise);
+        await setVisibility('visible');
+        await waitForState(() => mockRallar.start.mock.calls.length > 1);
+
+        // The connect finds the session refused, ends it, and rejects once that is told.
+        mockRallar.session.mockReturnValue(undefined);
+        await emitAuthState({ authenticated: false, reason: 'unauthorized' });
+        await act(async () => connect.reject(new ApiHttpError('POST', '/api/state/clients', 401, 'Unauthorized')));
+
+        expect(arena.current?.connectionState).toBe('signed-out');
+        expect(arena.current?.error).toBe('Your session has ended. Sign in to continue.');
+    });
+
     it('leaves an arena that ended while the page was hidden and says so', async () => {
         await renderInArena();
         await hidePage();
@@ -357,9 +374,18 @@ describe('an arena tab the platform disconnected', () => {
     });
 
     it.each([
-        { outcome: 'finished', entries: ['arena-1'] },
-        { outcome: 'refused', entries: ['arena-1', 'arena-1'] }
-    ])('waits on its return for a leave that is still running, which is then $outcome', async ({ outcome, entries }) => {
+        { outcome: 'finished', failure: undefined, entries: ['arena-1'] },
+        {
+            outcome: 'refused to its last owner, who is out all the same',
+            failure: new ApiHttpError('PUT', '/members/last-owner', 403, 'Cannot remove or demote the last active owner.'),
+            entries: ['arena-1']
+        },
+        {
+            outcome: 'not confirmed',
+            failure: new ApiHttpError('PUT', '/members/last-owner', 503, 'Unavailable'),
+            entries: ['arena-1', 'arena-1']
+        }
+    ])('waits on its return for a leave that is still running, which is then $outcome', async ({ failure, entries }) => {
         const entered = await renderInArena();
         const leaving = Promise.withResolvers<void>();
         mockRallar.rooms.leave.mockReturnValueOnce(leaving.promise);
@@ -370,8 +396,8 @@ describe('an arena tab the platform disconnected', () => {
         await hidePage();
         await setVisibility('visible');
         await act(async () => {
-            if (outcome === 'refused') {
-                leaving.reject(new Error('Cannot remove the last owner'));
+            if (failure) {
+                leaving.reject(failure);
             }
             else {
                 leaving.resolve();

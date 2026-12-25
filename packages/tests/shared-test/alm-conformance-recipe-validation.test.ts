@@ -80,6 +80,7 @@ const CARRIER_SCENARIO_IDS = {
         'server-command',
         'server-originated',
         'server-ordered-entry',
+        'server-ordered-gap-repair',
         'capacity',
         'capacity-age',
         'capacity-tracks',
@@ -326,7 +327,13 @@ function toUnreleasedFaults(recipe: RallarBlackBoxTestRecipe): readonly string[]
             return [];
         }
         if (command.carrier === 'product-socket') {
-            const reopened = command.action === 'reopen' ||
+            if (typeof command.action === 'object') {
+                const received = recipe.commands.slice(index + 1).some((later) =>
+                    later.kind === 'fault.inject' && later.carrier === 'product-socket' && later.action === 'receive-all'
+                );
+                return received ? [] : [`${recipe.recipeId} ${command.faultId} never receives all again`];
+            }
+            const reopened = command.action !== 'close' ||
                 recipe.commands.slice(index + 1).some((later) =>
                     later.kind === 'fault.inject' && later.carrier === 'product-socket' && later.action === 'reopen'
                 );
