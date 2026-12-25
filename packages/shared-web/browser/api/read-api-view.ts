@@ -59,10 +59,15 @@ export function isTemporaryApiFailure(error: Error): boolean {
     return isRetryableApiViewFailure(error) || (error.cause instanceof Error && isTemporaryApiFailure(error.cause));
 }
 
-/** Whether the error, or a cause of it, says that no server answered at all. */
-export function isUnansweredApiRequest(error: Error): boolean {
-    return error instanceof TypeError || error instanceof CommandTimedOutError ||
-        (error.cause instanceof Error && isUnansweredApiRequest(error.cause));
+/** Whether the error, or a cause of it, says that the request failed on the network. A timeout does not say so. */
+export function isApiUnreachable(error: Error): boolean {
+    return error instanceof TypeError || (error.cause instanceof Error && isApiUnreachable(error.cause));
+}
+
+/** Whether the error, or a cause of it, is the server's answer with one of these statuses. */
+export function isApiAnswer(error: Error, statuses: readonly number[]): boolean {
+    return (error instanceof ApiHttpError && statuses.includes(error.status)) ||
+        (error.cause instanceof Error && isApiAnswer(error.cause, statuses));
 }
 
 export function isRetryableApiViewStatus(status: number): boolean {

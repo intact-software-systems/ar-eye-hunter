@@ -76,6 +76,9 @@ export function useArenaConnectionSessionLifecycle(
     const signedOut = input.connectionState === 'signed-out';
     // Declared before the effect that connects, so an end of the first connection is heard. A sign-out ends a rejoin.
     useEffect(() => {
+        if (signedOut) {
+            forgetUntoldArenaLeave();
+        }
         const rejoining = startArenaRejoining(input);
         const stopTakeovers = observeArenaTakeovers(input);
         rejoiningRef.current = rejoining;

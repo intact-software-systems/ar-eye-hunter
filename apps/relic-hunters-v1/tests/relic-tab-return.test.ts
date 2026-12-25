@@ -246,6 +246,60 @@ describe('a Relic Hunters tab the platform disconnected', () => {
             expect(runtime.getState()).toMatchObject({ roomId: undefined, error: undefined });
         });
 
+        it.each(['before', 'while'])(
+            'is forgotten when its player chooses the room again %s the server is asked, and the expedition goes on',
+            async (moment) => {
+                const left = observeLeaves();
+                const runtime = await startInExpedition();
+                backend.deliverSnapshot(joinedExpedition('room-1', 'alice-session'));
+                const fetchSnapshot = backend.fetchSnapshot;
+                setVisibility('hidden');
+                backend.disconnect(SUSPENDED);
+                await runtime.getState().leaveRoom();
+                if (moment === 'before') {
+                    chooseRoom('room-1');
+                }
+                else {
+                    backend.fetchSnapshot = async (roomId) => {
+                        backend.fetchSnapshot = fetchSnapshot;
+                        chooseRoom('room-1');
+                        return await fetchSnapshot(roomId);
+                    };
+                }
+                setVisibility('visible');
+                await waitUntilBack(runtime);
+                expect(left).toEqual([]);
+                expect(backend.commands).toEqual([]);
+            }
+        );
+
+        it.each([
+            {
+                answer: 'took it before and reads no expedition to a player who is out',
+                refuse: () => {
+                    backend.fetchSnapshot = async () => {
+                        throw new Error('Failed to load expedition: 403', {
+                            cause: new ApiHttpError('GET', '/games/room-1/snapshot', 403, '')
+                        });
+                    };
+                }
+            },
+            {
+                answer: 'has no such room any more',
+                refuse: () => {
+                    backend.leaveRoom = async () => {
+                        backend.setRooms({ rooms: [], members: [] });
+                        throw new ApiHttpError('PUT', '/members/hunter', 404, 'Group not found: room-1');
+                    };
+                }
+            }
+        ])('is done, without a message, when the server $answer', async ({ refuse }) => {
+            const runtime = await leaveWhileAway();
+            refuse();
+            await vi.waitFor(() => expect(runtime.getState().connectionState).toBe('connected'));
+            expect(runtime.getState()).toMatchObject({ roomId: undefined, error: undefined });
+        });
+
         it('is forgotten when its player signs out', async () => {
             const left = observeLeaves();
             const runtime = await leaveWhileAway();

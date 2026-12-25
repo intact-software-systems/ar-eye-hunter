@@ -8,7 +8,7 @@ import {
     useRef
 } from 'react';
 
-import { isUnansweredApiRequest } from '@shared-web/browser/api/read-api-view.ts';
+import { isApiUnreachable } from '@shared-web/browser/api/read-api-view.ts';
 import type {
     RallarCreateRoomInput,
     RallarRoomSummary,
@@ -28,7 +28,14 @@ import type {
     ArenaConnectionState,
     DirectorAttemptSource
 } from '../arena-connection-contracts.ts';
-import { ARENA_ROOM_SCOPE, arenaRoomEntry, keepArena, leaveArena, leaveArenaUntold } from '../arena-room-entry.ts';
+import {
+    ARENA_ROOM_SCOPE,
+    arenaRoomEntry,
+    keepArena,
+    leaveArena,
+    leaveArenaUntold,
+    waitForArenaLeave
+} from '../arena-room-entry.ts';
 import { ARENA_ROOM_NAME_THEME } from './arena-room-name-theme.ts';
 import {
     OPEN_ARENA_DIRECTORY_QUERY,
@@ -224,6 +231,7 @@ async function quickJoinArena(
     input.setError(undefined);
     let result: QuickJoinGroupResult;
     try {
+        await waitForArenaLeave();
         result = await rallar.rooms.quickJoin({ kind: 'room', q: OPEN_ARENA_DIRECTORY_QUERY });
     }
     catch (error) {
@@ -264,6 +272,7 @@ function toJoinedRoomSnapshot(error: Error, operation: RallarRoomSwitchOperation
 }
 
 function adoptArenaRoom(input: ArenaSessionActionsInput, roomId: string): void {
+    keepArena(roomId);
     // The room subscription normally adopts first, while previous-room cleanup is still pending.
     if (input.roomIdRef.current !== roomId) {
         input.clearRoomScopedArenaState();
@@ -333,6 +342,7 @@ async function enterArenaRoom(
     let roomId: string;
     let notice: string | undefined;
     try {
+        await waitForArenaLeave();
         roomId = (await rallar.rooms.enter(nextRoomId)).roomId;
     }
     catch (error) {
@@ -392,7 +402,7 @@ async function leaveArenaRoom(
     try {
         // A socket can count as open for a while after the network was lost.
         const standsAfter = (failure: Error) =>
-            input.roomIdRef.current === roomId && (!rallar.ws.status().isOpen || isUnansweredApiRequest(failure));
+            input.roomIdRef.current === roomId && (!rallar.ws.status().isOpen || isApiUnreachable(failure));
         const end = await leaveArena(leave, standsAfter).finally(() => input.setLeaving(false));
         if (end === 'untold') {
             showLeftWhileAway(input);

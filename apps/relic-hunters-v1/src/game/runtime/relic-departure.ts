@@ -1,5 +1,5 @@
 import { hasUnfinishedRelicParticipation, type RelicPublicSnapshot } from '@relic-hunters/mod.ts';
-import { isTemporaryApiFailure, isUnansweredApiRequest } from '@shared-web/browser/api/read-api-view.ts';
+import { isApiAnswer, isApiUnreachable, isTemporaryApiFailure } from '@shared-web/browser/api/read-api-view.ts';
 import type { RallarRoomEntry } from '@shared-web/browser/rooms/entry/rallar-room-entry.ts';
 import { SingleFlight } from '@shared/resilience/single-flight.ts';
 import { toError } from '@shared/resilience/to-error.ts';
@@ -101,23 +101,36 @@ export class RelicDeparture {
         if (!leave) {
             return { told: false, refusal: undefined };
         }
-        let refusal: string | undefined;
-        if (leave.clientId === attempt.session.clientId) {
-            try {
-                await this.withdrawAndLeave(attempt, leave.roomId);
-            }
-            catch (error) {
-                const failure = toError(error);
-                if (!this.page.isCurrent(attempt) || isTemporaryApiFailure(failure)) {
-                    throw failure;
-                }
-                refusal = failure.message;
-            }
-        }
+        const isWanted = leave.clientId === attempt.session.clientId && !this.triesRoom(leave.roomId);
+        const refusal = isWanted ? await this.leaveAfterReturn(attempt, leave.roomId) : undefined;
         if (this.page.isCurrent(attempt)) {
             this.untoldLeave = undefined;
         }
         return { told: true, refusal };
+    }
+
+    /** Its player chose the room again. */
+    private triesRoom(roomId: string): boolean {
+        const { status, destination } = this.deps.roomEntry.getState();
+        return ['pending', 'joining', 'failed'].includes(status) && destination?.roomRef.groupId === roomId;
+    }
+
+    /** Answers why the server refused; a room that no longer exists is left. */
+    private async leaveAfterReturn(
+        attempt: RelicHuntersRuntime.Attempt,
+        roomId: string
+    ): Promise<string | undefined> {
+        try {
+            await this.withdrawAndLeave(attempt, roomId);
+            return undefined;
+        }
+        catch (error) {
+            const failure = toError(error);
+            if (!this.page.isCurrent(attempt) || isTemporaryApiFailure(failure)) {
+                throw failure;
+            }
+            return isApiAnswer(failure, [404]) ? undefined : failure.message;
+        }
     }
 
     /** Leaves the room on this page at once, and on the server once connected; does nothing on an open connection. */
@@ -212,7 +225,7 @@ export class RelicDeparture {
         const { connectionState, roomId: currentRoomId } = this.page.connection();
         // A socket can count as open for a while after the network was lost.
         const isLost = failure !== undefined && isTemporaryApiFailure(failure) &&
-            (!this.deps.isSocketOpen() || isUnansweredApiRequest(failure));
+            (!this.deps.isSocketOpen() || isApiUnreachable(failure));
         if (connectionState === 'rejoining' || (isLost && currentRoomId === roomId)) {
             this.page.startReturn();
             this.untoldLeave = { roomId, clientId: session.clientId };
@@ -221,9 +234,19 @@ export class RelicDeparture {
 
     private async withdrawAndLeave(attempt: RelicHuntersRuntime.Attempt, roomId: string): Promise<void> {
         const { session } = attempt;
+        // Its player can choose the room again while the requests run.
+        const isWanted = () => this.page.isCurrent(attempt) && !this.triesRoom(roomId);
         await this.deps.withParticipationLock(roomId, session.sessionId, async () => {
-            await this.participation.withdraw({ roomId, session }, () => this.page.isCurrent(attempt));
-            if (this.page.isCurrent(attempt)) {
+            try {
+                await this.participation.withdraw({ roomId, session }, isWanted);
+            }
+            catch (error) {
+                // The server took an earlier request and shows the expedition only to members.
+                if (!isApiAnswer(toError(error), [403])) {
+                    throw error;
+                }
+            }
+            if (isWanted()) {
                 await this.deps.leaveRoom(roomId);
             }
         });

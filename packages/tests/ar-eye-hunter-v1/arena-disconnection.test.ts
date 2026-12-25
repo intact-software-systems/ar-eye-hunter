@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import {
+    arenaMembershipSnapshot,
     arenaRoomRef,
     ArenaRuntimeTestHarness,
     emitAuthState,
@@ -522,6 +523,77 @@ describe('an arena tab the platform disconnected', () => {
         await leaveWhileNoServerAnswers();
         mockRallar.rooms.enter.mockResolvedValueOnce({ roomId: 'arena-1' });
         await act(async () => arena.current?.joinRoom('arena-1'));
+        await waitForState(() => arena.current?.connectionState === 'connected');
+
+        expect(leaves).toEqual([]);
+    });
+
+    it('enters the arena its player chose to watch before the server took such a leave', async () => {
+        const enteredSince = await leaveWhileNoServerAnswers();
+        const enters = mockRallar.rooms.join.getMockImplementation()!;
+        mockRallar.rooms.join.mockRejectedValue(new TypeError('Failed to fetch'));
+        await act(async () => arena.current?.watchRoom('arena-2'));
+        mockRallar.rooms.join.mockImplementation(enters);
+        await waitForState(() => arena.current?.connectionState === 'connected');
+
+        expect(leaves).toEqual(['arena-1']);
+        expect(enteredSince()).toEqual(['arena-2']);
+    });
+
+    it('keeps the arena that Quick Join brought its player back into after such a leave', async () => {
+        await leaveWhileNoServerAnswers();
+        mockRallar.rooms.quickJoin.mockResolvedValue({ status: 'joined', snapshot: arenaMembershipSnapshot() });
+        await act(async () => arena.current?.quickJoinArenaRoom());
+        await waitForState(() => arena.current?.connectionState === 'connected');
+
+        expect(leaves).toEqual([]);
+    });
+
+    it.each([
+        { control: 'the list', choose: () => arena.current?.joinRoom('arena-1') },
+        { control: 'Quick Join', choose: () => arena.current?.quickJoinArenaRoom() }
+    ])('enters the arena chosen by $control only after such a leave has ended', async ({ choose }) => {
+        await leaveWhileNoServerAnswers();
+        const leaving = Promise.withResolvers<void>();
+        answerLeaves(() => leaving.promise);
+        await waitForState(() => leaves.length === 1);
+        let isLeft = false;
+        const enteredAfterLeave: boolean[] = [];
+        mockRallar.rooms.enter.mockImplementationOnce(async () => {
+            enteredAfterLeave.push(isLeft);
+            return { roomId: 'arena-1' };
+        });
+        mockRallar.rooms.quickJoin.mockImplementation(async () => {
+            enteredAfterLeave.push(isLeft);
+            return { status: 'joined', snapshot: arenaMembershipSnapshot() };
+        });
+        await act(async () => {
+            const chosen = choose();
+            await new Promise((resolve) => setTimeout(resolve, 0));
+            isLeft = true;
+            leaving.resolve();
+            await chosen;
+        });
+        expect(enteredAfterLeave).toEqual([true]);
+    });
+
+    it('says nothing when the arena of such a leave no longer exists', async () => {
+        await leaveWhileNoServerAnswers();
+        answerLeaves(async () => {
+            throw new ApiHttpError('PUT', '/members/hunter', 404, 'Group not found: arena-1');
+        });
+        await waitForState(() => arena.current?.connectionState === 'connected');
+
+        expect(leaves).toEqual(['arena-1']);
+        expect(arena.current?.error).toBeUndefined();
+    });
+
+    it('forgets such a leave when its player signs out', async () => {
+        await leaveWhileNoServerAnswers();
+        await emitAuthState({ authenticated: false, reason: 'logout' });
+        await waitForState(() => arena.current?.connectionState === 'signed-out');
+        await emitAuthState({ authenticated: true, reason: 'login', session });
+        await act(async () => arena.current?.login('hunter', 'password'));
         await waitForState(() => arena.current?.connectionState === 'connected');
 
         expect(leaves).toEqual([]);

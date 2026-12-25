@@ -1,5 +1,4 @@
-import { ApiHttpError } from '@shared-web/browser/api/http-error.ts';
-import { isTemporaryApiFailure } from '@shared-web/browser/api/read-api-view.ts';
+import { isApiAnswer, isTemporaryApiFailure } from '@shared-web/browser/api/read-api-view.ts';
 import { rallar } from '@shared-web/browser/rallar.ts';
 import { RallarRoomEntry } from '@shared-web/browser/rooms/entry/rallar-room-entry.ts';
 import { RallarRecentRooms } from '@shared-web/browser/rooms/recent-rooms/rallar-recent-rooms.ts';
@@ -52,6 +51,14 @@ export function leaveArena(
     leave: ArenaLeave,
     standsAfter: (failure: Error) => boolean
 ): Promise<'told' | 'untold'> {
+    // Another arena that room entry still tries is the player's next one and stays.
+    if (arenaRoomEntry.getState().status === 'failed' || triesArena(leave.roomId)) {
+        arenaRoomEntry.cancel();
+    }
+    return startArenaLeave(leave, standsAfter);
+}
+
+function startArenaLeave(leave: ArenaLeave, standsAfter: (failure: Error) => boolean): Promise<'told' | 'untold'> {
     const running = leaveAndForgetArena(leave, standsAfter);
     latestArenaLeave = running.then(() => undefined, () => undefined);
     return running;
@@ -63,7 +70,7 @@ export function leaveArenaUntold(leave: ArenaLeave): void {
     untoldArenaLeave = leave;
 }
 
-/** For a page whose connection another tab took: that tab shows the arena, and its player decides there. */
+/** For a sign-out, and for a page whose connection another tab took: that tab shows the arena to its player. */
 export function forgetUntoldArenaLeave(): void {
     untoldArenaLeave = undefined;
 }
@@ -103,13 +110,15 @@ export async function tellUntoldArenaLeave(clientId: string, isConnected: () => 
     let refusal: Error | undefined;
     if (leave.clientId === clientId && !triesArena(leave.roomId)) {
         try {
-            await leaveArena(leave, () => false);
+            // An arena chosen since could not be reached either, and is entered afterwards.
+            await startArenaLeave(leave, () => false);
         }
         catch (error) {
-            refusal = toError(error);
-            if (!isConnected() || isTemporaryApiFailure(refusal)) {
-                throw refusal;
+            const failure = toError(error);
+            if (!isConnected() || isTemporaryApiFailure(failure)) {
+                throw failure;
             }
+            refusal = isApiAnswer(failure, [404]) ? undefined : failure;
         }
     }
     if (untoldArenaLeave === leave) {
@@ -123,10 +132,6 @@ async function leaveAndForgetArena(
     standsAfter: (failure: Error) => boolean
 ): Promise<'told' | 'untold'> {
     const { roomId } = leave;
-    // Another arena that room entry still tries is the player's next one and stays.
-    if (arenaRoomEntry.getState().status === 'failed' || triesArena(roomId)) {
-        arenaRoomEntry.cancel();
-    }
     try {
         await leaveWithinLimit(roomId);
     }
@@ -138,7 +143,7 @@ async function leaveAndForgetArena(
             return 'untold';
         }
         // A last owner stays a member, but is out of the arena as after a leave that succeeds (D1327).
-        if (error instanceof Error && error.cause instanceof ApiHttpError && error.cause.status === 403) {
+        if (isApiAnswer(failure, [403])) {
             forgetEnteredArena(roomId);
         }
         throw error;
