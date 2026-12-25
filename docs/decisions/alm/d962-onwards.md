@@ -15545,10 +15545,12 @@ Card G, a dead tab's message, asked on its own after the six:
     0.27 %, higher in 4 of 5 pairs; by the criterion written before them that is not shown (p = 0.067, needed 0.05). All ten
     pairs together, which contain the runs that raised the question: 0.41 and 0.23 %, p = 0.025. Updates missed: 3.6 and
     3.4 %. The five added pairs had 9 cases after and lost none.
-  - Against this decision as the cause: the silences come bunched, in 37 moments after and 28 before. In 852 of the 1,093
-    after, no page of the room handled an update without its layout meanwhile (a relayed one is seen only if it is passed
-    on later); before there were 612 in all. In the code and in a run of the page's receive path, a kept update holds no
-    later one back while it waits. Ten more pairs are running.
+  - The logs do not decide whether this decision is the cause. Over the ten pairs there were 1,093 such silences after and
+    612 before, in 37 and 28 moments. During 852 after and 602 before, no page of the room handled an author's update
+    without its layout (a relayed one is seen only if it is passed on later); during 241 after and 10 before, some page
+    did. So about half of the increase falls together with the situation this decision handles; 171 of the 241 come from
+    two moments of one run. In the code and in a run of the page's receive path, a kept update holds no later one back
+    while it waits. Ten more pairs are running.
 - Known and left:
   - A frame past the bounds, one that expires first and one that states no expiry is not passed on; under `hop` or
     `subtree` it is not shown either.
