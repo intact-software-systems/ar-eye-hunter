@@ -145,6 +145,43 @@ describe('what a director judges and sends while a snapshot of its arena waits f
         expect(egress.hits).toHaveLength(2);
     });
 
+    it.each(
+        [
+            { way: 'joins another room', mock: mockRallar.rooms.enter, go: () => arena.current?.joinRoom('arena-2') },
+            { way: 'joins any open room', mock: mockRallar.rooms.quickJoin, go: () => arena.current?.quickJoinArenaRoom() }
+        ] as const
+    )('$way only once its leave has ended, and holds no hit back until it is there', async ({ mock, go }) => {
+        const { config, egress } = await mountDirector(arena);
+        const left = Promise.withResolvers<never>();
+        const gone = Promise.withResolvers<never>();
+        mockRallar.rooms.leave.mockReturnValueOnce(left.promise);
+        (mock as Mock).mockClear().mockReturnValueOnce(gone.promise);
+        await act(async () => void arena.current?.leaveRoom());
+        await act(async () => void go()?.catch(() => {}));
+        await act(async () => config.onIntent?.(createHit(1)));
+        expect(egress.hits).toHaveLength(1);
+        expect(mock).not.toHaveBeenCalled();
+
+        await act(async () => left.reject(new Error('The server refused the leave.')));
+        expect(mock).toHaveBeenCalled();
+        await act(async () => config.onIntent?.(createHit(2)));
+        expect(egress.hits).toHaveLength(2);
+
+        await act(async () => gone.reject(new Error('The page stayed in its room.')));
+        await act(async () => config.onIntent?.(createHit(3)));
+        expect(egress.hits).toHaveLength(2);
+    });
+
+    it('sends the open tick before its page leaves while no server can be told', async () => {
+        const { config, egress } = await mountDirector(arena);
+        await act(async () => config.onIntent?.(createHit(1)));
+        expect(egress.hits).toEqual([]);
+        mockRallar.ws.status.mockReturnValue({ ...mockRallar.ws.status(), isOpen: false, reconnecting: true });
+        await act(async () => arena.current?.leaveRoom());
+
+        expect(egress.hits).toHaveLength(1);
+    });
+
     it('sends the open tick before its page signs out, while its match still runs', async () => {
         const { config, egress } = await mountDirector(arena);
         const sentBeforeStop: number[] = [];

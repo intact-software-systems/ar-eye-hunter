@@ -335,6 +335,9 @@ export async function emitAuthState(state: RallarAuthState): Promise<void> {
 
 /** What the page's socket reports to the app, as `rallar.ws.onLifecycle` passes it on. */
 export async function emitSocketLifecycle(event: Pick<RallarWsLifecycleEvent, 'kind' | 'reason'>): Promise<void> {
+    if (event.kind === 'disconnected') {
+        mockRallar.ws.status.mockReturnValue({ ...mockRallar.ws.status(), isOpen: false });
+    }
     await act(async () => {
         await socketListeners.publishSequential({ ...event, status: mockRallar.ws.status(), atEpochMs: Date.now() });
     });
@@ -448,6 +451,7 @@ function resetArenaRoomsFixture(): void {
         currentRoomId: undefined
     });
     mockRallar.rooms.directory.mockResolvedValue({ entries: [], nextCursor: null });
+    mockRallar.rooms.enter.mockReset();
     mockRallar.rooms.quickJoin.mockReset().mockResolvedValue({ status: 'unavailable' });
     mockRallar.rooms.create.mockReset();
     mockRallar.rooms.createAndSwitch.mockReset();

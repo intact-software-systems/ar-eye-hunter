@@ -9,6 +9,9 @@ import type { RelicHuntersRuntimePhase } from './runtime/is-relic-disconnected.t
 
 export const RELIC_SNAPSHOT_TRANSPORT = 'rallar-ws+rtc';
 
+/** The command in flight while the player leaves the expedition or the room. */
+export const LEAVE_IN_FLIGHT = 'leave-expedition';
+
 export type RelicCommandTransport = 'ws' | 'rest';
 
 export interface RelicRuntimeDiagnostics {

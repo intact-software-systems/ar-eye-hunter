@@ -911,8 +911,8 @@ async function renderDirector(arena: ArenaRuntimeTestHarness, initial: ArenaSnap
     await act(async () => void arena.current?.publishArenaSnapshot(initial, arena.current?.arenaSnapshot));
     await answerDirectorOfferWithoutArena();
     await waitForState(() => arena.current?.publishArenaSnapshot(initial, arena.current?.arenaSnapshot) === true);
-    // The arena the published snapshot set renders before the case reads it.
-    await act(async () => {});
+    // The page takes a case's publish only after it rendered this arena, which one `act` does not promise on a busy machine.
+    await waitForState(() => arena.current?.arenaSnapshot === initial);
     mockMatch.publishEvent.mockClear();
     return delivery;
 }
