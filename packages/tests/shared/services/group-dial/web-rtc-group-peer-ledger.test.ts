@@ -30,7 +30,7 @@ describe('WebRtcGroupPeerLedger', () => {
     it.each([
         { differs: 'workspace', foreign: { applicationId: 'app-1', workspaceId: 'workspace-2', groupId: 'foreign' } },
         { differs: 'application', foreign: { applicationId: 'app-2', workspaceId: 'workspace-1', groupId: 'foreign' } }
-    ])('names no room of another $differs, though such a room allows dialing the peer', async ({ foreign }) => {
+    ])('neither names a room of another $differs nor dials a peer for it', async ({ foreign }) => {
         const own = { ...CONNECTION_SCOPE, groupId: 'own' };
         const ledger = await createLedgerOfRoomsWithPeer([foreign, own]);
 
@@ -39,7 +39,8 @@ describe('WebRtcGroupPeerLedger', () => {
         ledger.deleteGroup(own, {}, NO_CONNECTED_PEERS);
 
         expect(ledger.resolveSignalRoomOfPeer('peer')).toBeUndefined();
-        expect(ledger.isPeerDialAllowedByAnyGroup('peer')).toBe(true);
+        expect(ledger.isPeerDialAllowedByAnyGroup('peer')).toBe(false);
+        expect(ledger.ownerGroupsOfPeer('peer')).toEqual(['foreign']);
     });
 });
 

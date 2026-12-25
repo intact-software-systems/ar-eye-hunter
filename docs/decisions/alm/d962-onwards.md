@@ -5545,10 +5545,10 @@ The question and its options, word for word as put to the maintainer:
     together.
   - A signal the relay does not deliver is neither written nor published. Its sender is told nothing, as for a signal
     the session route refuses, and the relay's timing row reads `undelivered`. No counter and no result name is added.
-  - A browser names the first room of its connection's application and workspace that allows dialing the peer, and
-    sends no signal for a peer no such room allows dialing. An offer from a peer it already has waits until such a room
-    exists, as an offer from a new peer does, because the answer names a room too: it is held under
-    `stage-layout-mismatch`, and the adoption of a layout releases it.
+  - A browser names the first room of its connection's application and workspace that allows dialing the peer. It
+    neither dials nor signals a peer no such room allows dialing: the same rooms give the permission and the name. An
+    offer from a peer it already has waits until such a room exists, as an offer from a new peer does, because the
+    answer names a room too: it is held under `stage-layout-mismatch`, and the adoption of a layout releases it.
   - A guest's frames are held to the guest's room by the guest frame policy as well
     (`apps/api-v1/src/runtime/room-guest-frame-policy.ts`), which also holds the frames written to a guest. Both
     rules hold for a guest's signal.
@@ -5580,6 +5580,11 @@ The question and its options, word for word as put to the maintainer:
     again.
   - A signal handed again can arrive after a later one of the same pair, as one can after a failed read or a failed
     notice. A browser holds an ICE candidate that comes before its description, the newest 64 for each connection.
+- Decided by the orchestrating session under delegation, 2026-12-25: a page does not dial a peer it shares only rooms of
+  another application or workspace with. A signal for that peer can name no room its connection may name, so a dial
+  only uses up the peer's attempt budget: in a local run 11 signals of such a dial failed, and then the budget was
+  exhausted. The peer stays a wanted peer of its room, and the page does not report its link to that peer as dead
+  (D1225). Peer-addressed `realtime` sends and media do not reach across applications or workspaces.
 - Not answered here: a rule that asks for membership without live presence. The room read holds presence rows of live
   sessions only, so the relay would need another source for the member a session belongs to.
 - Stated by the session, not said by the maintainer:
@@ -5595,6 +5600,7 @@ The question and its options, word for word as put to the maintainer:
   `rtc-signaling-room-read-deadline.test.ts`, `decode-rtc-signaling-route.test.ts`;
   `packages/tests/shared/webrtc/ws-rtc-signaling-transport.test.ts`;
   `packages/tests/shared/webrtc-group-manager.test.ts`;
+  `packages/tests/shared-web/rtc/dead-link/rtc-dead-link-reporter.test.ts`;
   `packages/tests/shared-web/connection/browser-rtc-held-offer-adoption.test.ts`.
 - Source: the live delivery orchestrating session, 2026-12-24; `plans/active/live-delivery.md`, slice 1.
 

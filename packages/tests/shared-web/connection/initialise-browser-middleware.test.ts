@@ -296,9 +296,9 @@ describe('the server time bounds a connect hands its RTC channels and its layout
     it('judges a send deadline by the latest bound, and refuses it as closed without throwing once the clock ended', async () => {
         const nativeRuntime = installNativeRtcRuntime();
         onTestFinished(() => nativeRuntime.dispose());
-        const { connected } = await connectWithCarrierDoubles(OPTIONS, NO_DECLARATIONS);
-        const { webRtcConnectionService, webRtcGroupManager } = connected.middleware;
         const room = createAcceptedGroupSnapshotFixture([SESSION.sessionId, 'peer']);
+        const { connected } = await connectWithCarrierDoubles({ ...OPTIONS, scope: room.group }, NO_DECLARATIONS);
+        const { webRtcConnectionService, webRtcGroupManager } = connected.middleware;
         groupStateSnapshotsRepository.setGroupStateSnapshot(room);
         await webRtcGroupManager.acceptGroupUpdate(room);
         overlaysRepository.setAcceptedOverlayById(toScopedOverlayId(room.group), createAcceptedOverlayFixture(room, 1, ['peer']));
@@ -1325,7 +1325,8 @@ async function connectWithNeighbours(peerIds: readonly string[]): Promise<Connec
     });
     const nativeRuntime = installNativeRtcRuntime();
     onTestFinished(() => nativeRuntime.dispose());
-    const { connected } = await connectWithCarrierDoubles(OPTIONS, NO_DECLARATIONS);
+    const room = createAcceptedGroupSnapshotFixture([SESSION.sessionId, ...peerIds]);
+    const { connected } = await connectWithCarrierDoubles({ ...OPTIONS, scope: room.group }, NO_DECLARATIONS);
     const { webRtcConnectionService, webRtcGroupManager, webSocketQueueBox } = connected.middleware;
     const reportedPeerIds: string[] = [];
     webSocketQueueBox.socket.ws = new AnsweringServerDouble().openSocket();
@@ -1335,7 +1336,6 @@ async function connectWithNeighbours(peerIds: readonly string[]): Promise<Connec
         }
         return 'sent';
     });
-    const room = createAcceptedGroupSnapshotFixture([SESSION.sessionId, ...peerIds]);
     groupStateSnapshotsRepository.setGroupStateSnapshot(room);
     overlaysRepository.setAcceptedOverlayById(toScopedOverlayId(room.group), createAcceptedOverlayFixture(room, 1, peerIds));
     await webRtcGroupManager.acceptGroupUpdate(room);

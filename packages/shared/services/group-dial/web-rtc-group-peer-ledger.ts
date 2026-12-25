@@ -228,7 +228,6 @@ export class WebRtcGroupPeerLedger {
     private computePeerOwnership(): WebRtcPeerOwnership {
         const owners = new Map<PeerId, GroupId[]>();
         const groupKeysByPeerId = new Map<PeerId, string[]>();
-        const dialAllowedPeerIds = new Set<PeerId>();
         const signalRoomByPeerId = new Map<PeerId, GroupRef>();
         const selections: SelectGroupDialPeerIdsInput[] = [];
         const maxConcurrentEdgeSetupsByGroupKey = new Map<string, number>();
@@ -246,18 +245,14 @@ export class WebRtcGroupPeerLedger {
             for (const peerId of selectGroupDialPeerIds(selection)) {
                 owners.set(peerId, [...(owners.get(peerId) ?? []), group.groupRef.groupId]);
                 groupKeysByPeerId.set(peerId, [...(groupKeysByPeerId.get(peerId) ?? []), group.groupKey]);
-                if (groupPresentPeerIds.has(peerId)) {
-                    dialAllowedPeerIds.add(peerId);
-                    if (canNameRoom && !signalRoomByPeerId.has(peerId)) {
-                        signalRoomByPeerId.set(peerId, group.groupRef);
-                    }
+                if (canNameRoom && groupPresentPeerIds.has(peerId) && !signalRoomByPeerId.has(peerId)) {
+                    signalRoomByPeerId.set(peerId, group.groupRef);
                 }
             }
         }
 
         return {
             groupsByPeerId: owners,
-            dialAllowedPeerIds,
             signalRoomByPeerId,
             earlyDialPeerIds: selectEarlyOnlyDialPeerIds(selections),
             groupKeysByPeerId,
@@ -282,8 +277,9 @@ export class WebRtcGroupPeerLedger {
         return groupIds ? [...groupIds] : [];
     }
 
+    /** Whether a room of the connection's application and workspace has the peer, whom a signal can then reach (D1256). */
     isPeerDialAllowedByAnyGroup(peerId: PeerId): boolean {
-        return this.readPeerOwnership().dialAllowedPeerIds.has(peerId);
+        return this.readPeerOwnership().signalRoomByPeerId.has(peerId);
     }
 
     /**
@@ -401,7 +397,7 @@ export class WebRtcGroupPeerLedger {
     ): readonly PeerId[] {
         const peerIdsWithNoReconnectableLanes = new Set(peers.peerIdsWithNoReconnectableLanes());
         return Array.from(ownership.groupsByPeerId.keys()).filter(
-            (peerId) => ownership.dialAllowedPeerIds.has(peerId) && !peerIdsWithNoReconnectableLanes.has(peerId)
+            (peerId) => ownership.signalRoomByPeerId.has(peerId) && !peerIdsWithNoReconnectableLanes.has(peerId)
         );
     }
 
