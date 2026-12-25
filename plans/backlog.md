@@ -6,7 +6,7 @@ and it has no status list.
 
 Each entry that describes a fault ends with its evidence. `[run: ...]` names where a run that shows it is recorded,
 `[run not recorded]` a run whose record was not found, and `[read in code, not run]` a fault with no run
-behind it. On 2026-12-25 the 197 marked points were 94 with a recorded run, 11 with a run not recorded and 92 read only. A point
+behind it. On 2026-12-25 the 197 marked points were 95 with a recorded run, 11 with a run not recorded and 91 read only. A point
 inside a longer entry counts by itself. An entry with no mark is an idea or housekeeping and claims no fault. Test a
 fault that was only read before building its repair.
 
@@ -1460,7 +1460,6 @@ fault that was only read before building its repair.
   runs. Read from the code, not run; on `main` before the C2-a reclaim, which
   handles only its own `schema-mismatch` reset this way. It needs a red test
   before any change. [read in code, not run]
-- A page keeps room frames that it cannot judge yet within bounds (D1326: 64 copies and 1 MiB for one neighbour, 128 and 2 MiB for a room, 256 and 4 MiB for the page). Two ideas left out of D1355: higher bounds, and a log line when a bound drops a frame, so that a run can show whether it ever happens. Not for 1.0 unless the maintainer rules otherwise on the bounds. [read in code, not run]
 - After more than a minute without the server a page shows for a moment that it has no room, and the player loses more than the label says.
   Ruled on 2026-12-25 that it is repaired: decided, being built as D1363, in its own pull request. The page's snapshot of the room expires after 60 s. Measured on `main`, 2026-12-25, by the session that repairs it. HTTP and WebSocket were cut; the direct connection between the players went on for about 17 s:
   - Relic Hunters, a plan chosen but not sent, 65 to 72 s without the server: "No Expedition" showed in 6 of 13 steps, and in all 6 the server carried out "search" in place of the chosen "move".
@@ -1732,6 +1731,14 @@ fault that was only read before building its repair.
   server stop (#1289); another page reported in time each time, so no player missed
   updates for it, but a second layout can follow. A shorter time must not report a
   neighbour that this page has only just begun to dial again. [run: #1289]
+- The bounds of the room messages that wait for a late room state (D1326: 64 copies for a neighbour, 128 for a room, 256
+  for the page) are too low for the page that hosts a full AR Eye Hunter match. Counted on 2026-12-25 with the server's
+  own planner and the page's own classes, a tree of 16 players, all firing, the state 1.7 s late: one neighbour brings
+  190 shots, or 330 messages with the relayed positions. An ordinary page reaches 34 at most, because a page sends 20 of
+  its own a second. What is refused is mostly sent again, so shots come late rather than never. Bounds of 256, 512 and
+  1,024 hold the shots. To settle first: a room of 16 is a mesh by default, where several copies of one message wait side
+  by side (counted: at most 2, in a mesh of 7), and what more waiting messages cost a slow page (D1355). A log line that
+  names the bound that was reached belongs with it. Not for 1.0 unless the maintainer rules otherwise on the bounds. [run: #1385]
 - The plan record's cause `dead-link-end`, the fields that feed it and the ten
   minutes an ended report's row stays serve only to name that cause. Removing
   them changes the stored record and the published list of causes. [read in code, not run]

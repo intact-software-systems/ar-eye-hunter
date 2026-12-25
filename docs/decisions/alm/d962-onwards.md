@@ -15625,6 +15625,39 @@ Card G, a dead tab's message, asked on its own after the six:
 - Database writes outside AppInbox: none.
 - Source: decided by the orchestrating session under the maintainer's delegation; #1362.
 
+### D1355
+
+- Date: 2026-12-25
+- Status: In force
+- Other entries: D1326 (the messages that wait for their room), whose bounds stay as they are
+- Question: when a room's state or layout reaches a page late, how are the messages that waited for it judged? D1326 let
+  them all in at once, and the page neither drew nor took input until the last of them was judged.
+- Decision: one message in each browser task, in the order they came. A message of the same room that arrives meanwhile
+  takes its turn behind them; without that, the newer one ends the earlier ones of its stream. Such messages count
+  towards no bound. A message whose room is there is judged even if its connection has ended since; one that still waits
+  for its room is given up with its connection, as before.
+- Measured in Chromium with the page's own code and simulated channels, `main` against this change, 8 runs each, median
+  of the longest standstill at full and at a quarter of the processor's speed:
+  - 34 waiting: 99 and 525 ms against 13 and 75 ms;
+  - 64 waiting: 207 and 1,148 ms against 12 and 60 ms;
+  - 128 waiting: 380 and 2,214 ms against 20 and 96 ms.
+- Price: the last of 64 waiting messages reaches the application after 0.38 instead of 0.25 s, at a quarter of the speed
+  after 2.3 instead of 1.4 s.
+- Under steady traffic with 40 already waiting, 3 runs each: five senders at 20 messages a second each and a quarter of
+  the speed lost 18, 19 and 20 of 600 on `main` and none here; fourteen senders at full speed lost 1, 0 and 2 of 1,680
+  against none. With a neighbour's connection replaced while 60 messages were there, all 60 arrived in both, 3 runs each.
+- Tried and rejected:
+  - judging for 8 ms in each task: the same time to the last message, with twice the standstill at full speed;
+  - queueing only the messages of a stream that has one waiting: no gain, as nearly every stream has;
+  - a bound on the messages that arrive meanwhile: a message let past the queue ended the queued ones of its stream, and
+    513 of 600 were lost.
+- Left for later: higher bounds, which `plans/backlog.md` describes with their figures.
+- Code and tests: `rtc-room-frame-waits.ts` and `rtc-group-snapshot-refresh.ts` in
+  `packages/shared-web/browser/state-read/`, `web-rtc-rx-streamer-service.ts`; `rtc-room-frame-waits.test.ts`,
+  `rtc-frame-between-layouts.test.ts`, `web-rtc-rx-streamer-admission.test.ts`.
+- Database writes outside AppInbox: none.
+- Source: decided by the orchestrating session under the maintainer's delegation; #1385.
+
 ### D1316
 
 - Date: 2026-12-24
