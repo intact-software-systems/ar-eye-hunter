@@ -1,0 +1,294 @@
+import {
+    beforeEach,
+    describe,
+    expect,
+    it,
+    onTestFinished,
+    vi
+} from 'vitest';
+
+import { createPassThroughTransportFaultPort } from '@shared/transport-faults/transport-fault-port.ts';
+import type { QRtcSignalingMessage } from '@shared/webrtc/qrtc-signaling-contracts.ts';
+
+import {
+    createNativeRtcConnectionFixture,
+    installNativeRtcRuntime,
+    type NativeRtcConnectionFixture,
+    type NativeRtcRuntime,
+    type SimulatedNativeRtcPeerConnection
+} from '../native-rtc-connection-fixture.ts';
+import { UNGATED_TEST_PEER_ADMISSION } from '../ungated-test-peer-admission.ts';
+
+/** The lesser session id is the polite side of a pair. */
+const POLITE = 'a';
+const IMPOLITE = 'z';
+const ESTABLISHMENT_TIMEOUT_MS = 30_000;
+
+interface Page {
+    readonly fixture: NativeRtcConnectionFixture;
+    readonly peerId: string;
+    deliveredCount: number;
+}
+
+interface RtcPair {
+    readonly runtime: NativeRtcRuntime;
+    readonly polite: Page;
+    readonly impolite: Page;
+}
+
+beforeEach(() => {
+    vi.useFakeTimers({ now: 1_000 });
+    onTestFinished(() => {
+        vi.useRealTimers();
+    });
+});
+
+async function createPair(): Promise<RtcPair> {
+    const runtime = installNativeRtcRuntime();
+    const createPage = (sessionId: string, peerId: string): Page => ({
+        fixture: createNativeRtcConnectionFixture(
+            {
+                sessionId,
+                token: 'token',
+                dataChannelName: 'room',
+                rtcSignalingTopicId: 'rtc',
+                iceCandidates: { iceServers: [], expiresAtEpochMs: 1_000_000 },
+                peerEstablishmentTimeout: { enabled: true, timeoutMs: ESTABLISHMENT_TIMEOUT_MS }
+            },
+            runtime,
+            { faultPort: createPassThroughTransportFaultPort(), peerAdmission: UNGATED_TEST_PEER_ADMISSION }
+        ),
+        peerId,
+        deliveredCount: 0
+    });
+    const pair = { runtime, polite: createPage(POLITE, IMPOLITE), impolite: createPage(IMPOLITE, POLITE) };
+    onTestFinished(() => {
+        pair.polite.fixture.dispose();
+        pair.impolite.fixture.dispose();
+        runtime.dispose();
+    });
+    await pair.polite.fixture.service.connectSignaler();
+    await pair.impolite.fixture.service.connectSignaler();
+    return pair;
+}
+
+/** Hands every signal sent since the last call to the other page, except those `isLost` names. */
+async function deliverSignals(
+    pair: RtcPair,
+    isLost: (signal: QRtcSignalingMessage) => boolean = () => false
+): Promise<void> {
+    let isSettled = false;
+    while (!isSettled) {
+        isSettled = true;
+        for (const [sender, receiver] of [[pair.polite, pair.impolite], [pair.impolite, pair.polite]]) {
+            while (sender.deliveredCount < sender.fixture.sentSignals.length) {
+                const signal = sender.fixture.sentSignals[sender.deliveredCount];
+                sender.deliveredCount++;
+                isSettled = false;
+                if (!isLost(signal)) {
+                    await receiver.fixture.receive(signal);
+                }
+            }
+        }
+    }
+}
+
+async function offerFrom({ fixture, peerId }: Page): Promise<void> {
+    fixture.service.ensurePeerConnectionStarted(peerId, true);
+    const native = fixture.nativePeer(peerId);
+    await native.onnegotiationneeded?.call(native, new Event('negotiationneeded'));
+}
+
+function nativeOf({ fixture, peerId }: Page): SimulatedNativeRtcPeerConnection {
+    return fixture.nativePeer(peerId);
+}
+
+async function openPair(pair: RtcPair): Promise<void> {
+    await offerFrom(pair.impolite);
+    await deliverSignals(pair);
+    nativeOf(pair.impolite).setConnected();
+    nativeOf(pair.polite).setConnected();
+}
+
+function descriptionsSent({ fixture }: Page): readonly QRtcSignalingMessage[] {
+    return fixture.sentSignals.filter(({ signalType }) => signalType !== 'IceCandidate');
+}
+
+function offerIdsSent({ fixture }: Page): readonly string[] {
+    return fixture.sentSignals.flatMap((signal) => signal.signalType === 'Offer' ? [signal.offerId] : []);
+}
+
+function offerIdsAnswered({ fixture }: Page): readonly string[] {
+    return fixture.sentSignals.flatMap((signal) => signal.signalType === 'Answer' ? [signal.offerId] : []);
+}
+
+describe('an offer that gets no answer', () => {
+    it.each(['Offer', 'Answer'])('completes the setup within 3 s when its first %s is lost', async (lostType) => {
+        const pair = await createPair();
+        await offerFrom(pair.impolite);
+        await deliverSignals(pair, ({ signalType }) => signalType === lostType);
+        expect(nativeOf(pair.impolite).signalingState).toBe('have-local-offer');
+
+        await vi.advanceTimersByTimeAsync(3_000);
+        await deliverSignals(pair);
+
+        expect(nativeOf(pair.impolite).signalingState).toBe('stable');
+        expect(nativeOf(pair.polite).signalingState).toBe('stable');
+        expect(pair.runtime.createdConnections).toHaveLength(2);
+    });
+
+    it.each(['Offer', 'Answer'])('completes a renegotiation within 3 s when its %s is lost', async (lostType) => {
+        const pair = await createPair();
+        await openPair(pair);
+        await offerFrom(pair.impolite);
+        await deliverSignals(pair, ({ signalType }) => signalType === lostType);
+        expect(nativeOf(pair.impolite).signalingState).toBe('have-local-offer');
+
+        await vi.advanceTimersByTimeAsync(3_000);
+        await deliverSignals(pair);
+
+        expect(nativeOf(pair.impolite).signalingState).toBe('stable');
+        expect(nativeOf(pair.polite).receivedDescriptions).toHaveLength(2);
+        expect(nativeOf(pair.impolite).receivedDescriptions).toHaveLength(2);
+    });
+
+    it('is answered again with the first answer, and a later offer of the answering page stays open', async () => {
+        const pair = await createPair();
+        await openPair(pair);
+        await offerFrom(pair.impolite);
+        await deliverSignals(pair, ({ signalType }) => signalType === 'Answer');
+        await offerFrom(pair.polite);
+        await deliverSignals(pair);
+
+        await vi.advanceTimersByTimeAsync(3_000);
+        await deliverSignals(pair);
+
+        expect(nativeOf(pair.impolite).signalingState).toBe('stable');
+        expect(nativeOf(pair.polite).signalingState).toBe('have-local-offer');
+        expect(nativeOf(pair.polite).receivedDescriptions).toHaveLength(2);
+
+        await vi.advanceTimersByTimeAsync(4_000);
+        await deliverSignals(pair);
+
+        expect(nativeOf(pair.polite).signalingState).toBe('stable');
+        expect(offerIdsSent(pair.polite)).toEqual(['offer-1', 'offer-1', 'offer-1']);
+    });
+
+    it('is sent again after 2, 4 and 8 s, then every 32 s at most, for as long as the connection lives', async () => {
+        const pair = await createPair();
+        await openPair(pair);
+        await offerFrom(pair.impolite);
+        const sentAtSeconds: number[] = [];
+        for (let second = 1; second <= 130; second++) {
+            const sentCount = descriptionsSent(pair.impolite).length;
+            await vi.advanceTimersByTimeAsync(1_000);
+            if (descriptionsSent(pair.impolite).length > sentCount) {
+                sentAtSeconds.push(second);
+            }
+        }
+
+        expect(sentAtSeconds).toEqual([2, 6, 14, 30, 62, 94, 126]);
+        expect(new Set(offerIdsSent(pair.impolite).slice(1))).toEqual(new Set(['offer-2']));
+        pair.impolite.fixture.service.disconnectPeer(POLITE);
+        const sentCount = pair.impolite.fixture.sentSignals.length;
+        await vi.advanceTimersByTimeAsync(130_000);
+        expect(pair.impolite.fixture.sentSignals).toHaveLength(sentCount);
+    });
+
+    it('is not sent again once its answer arrived', async () => {
+        const pair = await createPair();
+        await openPair(pair);
+
+        await vi.advanceTimersByTimeAsync(130_000);
+
+        expect(offerIdsSent(pair.impolite)).toEqual(['offer-1']);
+    });
+
+    it('is not sent again once the polite page took it back for the offer of the other page', async () => {
+        const pair = await createPair();
+        await openPair(pair);
+        await offerFrom(pair.polite);
+        await offerFrom(pair.impolite);
+        await deliverSignals(pair);
+
+        await vi.advanceTimersByTimeAsync(130_000);
+
+        expect(offerIdsSent(pair.polite)).toEqual(['offer-1']);
+        expect(nativeOf(pair.impolite).signalingState).toBe('stable');
+    });
+
+    it('waits for a send that has not settled before it is sent again', async () => {
+        const pair = await createPair();
+        await openPair(pair);
+        const stalled = Promise.withResolvers<void>();
+        const send = vi.spyOn(pair.impolite.fixture.signaler, 'send').mockReturnValue(stalled.promise);
+        const negotiation = offerFrom(pair.impolite);
+
+        await vi.advanceTimersByTimeAsync(130_000);
+        expect(send).toHaveBeenCalledTimes(1);
+
+        stalled.resolve();
+        await negotiation;
+        await vi.advanceTimersByTimeAsync(2_000);
+        expect(send).toHaveBeenCalledTimes(2);
+    });
+
+    it('is sent again when the transport refused it, and the failure is reported once', async () => {
+        const pair = await createPair();
+        await openPair(pair);
+        const failedTypes: string[] = [];
+        pair.impolite.fixture.service.onRtcPeerLifecycleDo('unanswered-offer', {
+            onCreated: () => {},
+            onDeleted: () => {},
+            onSignalingFailed: (_peer, { signalType }) => failedTypes.push(signalType)
+        });
+        const refuse = async () => {
+            throw new Error('Signaling storage is full');
+        };
+        vi.spyOn(console, 'warn').mockImplementation(() => {});
+        vi.spyOn(pair.impolite.fixture.signaler, 'send').mockImplementationOnce(refuse).mockImplementationOnce(refuse);
+        await offerFrom(pair.impolite);
+
+        await vi.advanceTimersByTimeAsync(7_000);
+        await deliverSignals(pair);
+
+        expect(nativeOf(pair.impolite).signalingState).toBe('stable');
+        expect(failedTypes).toEqual(['Offer']);
+    });
+
+    it('changes nothing when a copy of it arrives after later offers were answered', async () => {
+        const pair = await createPair();
+        await openPair(pair);
+        await offerFrom(pair.impolite);
+        await deliverSignals(pair);
+        const [firstOffer] = descriptionsSent(pair.impolite);
+
+        await pair.polite.fixture.receive(firstOffer);
+        expect(nativeOf(pair.polite).receivedDescriptions).toHaveLength(2);
+
+        await offerFrom(pair.polite);
+        await deliverSignals(pair);
+        const sentCount = pair.polite.fixture.sentSignals.length;
+        await pair.polite.fixture.receive(firstOffer);
+
+        expect(nativeOf(pair.polite).signalingState).toBe('stable');
+        expect(nativeOf(pair.polite).receivedDescriptions).toHaveLength(3);
+        expect(pair.polite.fixture.sentSignals).toHaveLength(sentCount);
+    });
+
+    it('is taken anew by a native connection that did not answer it', async () => {
+        const pair = await createPair();
+        await openPair(pair);
+        const [offer] = descriptionsSent(pair.impolite);
+        const answering = pair.polite.fixture.service.readPeer(IMPOLITE)?.connection;
+        answering?.reset();
+        answering?.connect();
+        const fresh = nativeOf(pair.polite);
+
+        await answering?.receiveSignal(offer);
+
+        expect(fresh.receivedDescriptions).toHaveLength(1);
+        expect(fresh.signalingState).toBe('stable');
+        expect(offerIdsAnswered(pair.polite)).toEqual(['offer-1', 'offer-1']);
+    });
+});

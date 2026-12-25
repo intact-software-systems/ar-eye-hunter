@@ -98,6 +98,30 @@ describe('WsRtcSignalingTransportUsingWsQBox', () => {
         expect(observations.messages).toEqual([message]);
     });
 
+    it('hands a signal that was sent twice to its receiver twice, and one frame that arrives twice once', async () => {
+        const sender = new WsRtcSignalingTransportUsingWsQBox(createSignalingQueueBox('peer-1'), 'rtc', Date.now);
+        const sending = await openSignalingConnection(sender, createSignalingObservations().callbacks, {
+            sessionId: 'peer-1'
+        });
+        const observations = createSignalingObservations();
+        const receiver = new WsRtcSignalingTransportUsingWsQBox(createSignalingQueueBox('peer-2'), 'rtc', Date.now);
+        const receiving = await openSignalingConnection(receiver, observations.callbacks, { sessionId: 'peer-2' });
+
+        await sender.send(createSignalingPayload());
+        await sender.send(createSignalingPayload());
+        await expect.poll(() => sending.sent).toHaveLength(2);
+        const [first, second] = sending.sent;
+        for (const frame of [first, first, second, second]) {
+            receiving.receive(frame);
+        }
+
+        await expect.poll(() => observations.messages).toHaveLength(2);
+        expect(observations.messages.map(({ payload }) => payload.resource)).toEqual([
+            JSON.stringify(createSignalingPayload()),
+            JSON.stringify(createSignalingPayload())
+        ]);
+    });
+
     it('sends through an open socket without waking the outbox', async () => {
         const service = createSignalingQueueBox();
         let wakes = 0;

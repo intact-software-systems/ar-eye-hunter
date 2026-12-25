@@ -241,7 +241,7 @@ describe('an answer the browser refuses', () => {
         native.setConnected();
         vi.spyOn(native, 'setLocalDescription').mockRejectedValueOnce(new DOMException(REFUSAL, 'OperationError'));
 
-        await expect(fixture.receive(offer)).rejects.toThrow(REFUSAL);
+        await expect(fixture.receive({ ...offer, offerId: 'offer-2' })).rejects.toThrow(REFUSAL);
 
         expect(runtime.createdConnections).toEqual([native]);
         expect(native.connectionState).toBe('connected');

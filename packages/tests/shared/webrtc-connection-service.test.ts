@@ -434,7 +434,7 @@ describe('WebRtcConnectionService signaling and creation', () => {
         await fixture.service.connectSignaler();
         await fixture.receive(offer());
         await fixture.receive(offer('another-peer'));
-        await fixture.receive(offer());
+        await fixture.receive({ ...offer(), signalType: QRtcSignalingType.Offer, offerId: 'offer-2' });
         expect(runtime.createdConnections).toHaveLength(1);
         expect(fixture.nativePeer('z-peer').receivedDescriptions).toHaveLength(2);
     });
