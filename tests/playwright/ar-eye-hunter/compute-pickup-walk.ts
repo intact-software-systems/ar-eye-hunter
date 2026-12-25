@@ -121,6 +121,7 @@ export function computePickupWalkPlace(input: PickupWalkInput): Vec3Tuple | unde
 /**
  * The drops after the newest one, which the game's own rule places and times by their number. The number is read from
  * the newest pickup, because the count starts again when the director's page takes over an arena or renews its hold.
+ * A drop of the AI director also uses up a number, at a time nobody can foresee: CI builds without that director.
  */
 function computeComingPickups(arena: ObservedArena): readonly ArenaPickupState[] {
     const newest = arena.pickups
