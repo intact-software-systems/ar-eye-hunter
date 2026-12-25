@@ -13,6 +13,7 @@ import {
 import { ApiHttpError } from '@shared-web/browser/api/http-error.ts';
 import type { RallarRoomState } from '@shared-web/browser/rooms/rallar-room-contracts.ts';
 import type { GroupDirectoryEntry } from '@shared/api/group-directory/group-directory-types.ts';
+import type { GroupSnapshot } from '@shared/api/group-types.ts';
 import { SynchronousNotifications } from '@shared/cache/synchronous-notifications.ts';
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
@@ -107,19 +108,7 @@ describe('what an arena says when it does not let the player in', () => {
         { before: 'came by the reference form', reference: 'arena-1', admitted: true, remembered: 'entered' },
         { before: 'was refused by the reference form', reference: 'private-arena', admitted: false, remembered: 'idle' }
     ])('says only that to a spectator who $before and is refused as player', async ({ reference, admitted, remembered }) => {
-        const joined = arenaMembershipSnapshot();
-        const snapshot = {
-            ...joined,
-            members: joined.members.map((member) => member.principalId === session.clientId ? { ...member, role: 'spectator' as const } : member)
-        };
-        const state = {
-            ...mockRallar.rooms.state(),
-            currentRoom: snapshot,
-            rooms: [{ roomId: 'arena-1', name: 'AR Eye Hunter Arena', snapshot }]
-        };
-        mockRallar.rooms.state.mockReturnValue(state);
-        mockRallar.rooms.refresh.mockResolvedValue(state);
-        mockRallar.start.mockResolvedValue({ session, connected: true, roomState: state });
+        const snapshot = seatAsSpectator();
         await openOperations([]);
         if (admitted) {
             mockRallar.rooms.join.mockResolvedValueOnce(snapshot);
@@ -137,6 +126,39 @@ describe('what an arena says when it does not let the player in', () => {
         expect(arena.current?.spectating).toBe(true);
         // Room entry returns its player to an arena it entered, so a refused promotion leaves that alone.
         expect(arenaRoomEntry.getState().status).toBe(remembered);
+    });
+
+    it('says nothing of a refused Join as player to a player who left the arena meanwhile', async () => {
+        seatAsSpectator();
+        await openOperations([]);
+        const promotion = Promise.withResolvers<never>();
+        mockRallar.rooms.join.mockReturnValue(promotion.promise);
+        await press('Join as player');
+        await press('Leave arena');
+        const none = { rooms: [], members: [], currentRoomId: undefined, currentRoomRef: undefined, currentRoom: undefined };
+        mockRallar.rooms.state.mockReturnValue(none);
+        mockRallar.rooms.refresh.mockResolvedValue(none);
+        await act(async () => roomStates.publishLatest(none));
+
+        await act(async () => promotion.reject(apiRefusal(403, 'group-full')));
+        await renderArenaOperations(arena, root);
+
+        expect(arena.current?.roomId).toBeUndefined();
+        expect(readTimesShown(ARENA_FULL)).toBe(0);
+    });
+
+    it('keeps the room a spectator is looking at when they are refused as player', async () => {
+        seatAsSpectator();
+        await openOperations([]);
+        const roomRef = { ...OPEN_ARENA, groupId: 'scheduled-arena' };
+        arenaRoomEntry.enter({ intent: 'preview-session', roomRef, joinCode: null, participation: 'player' });
+        await act(async () => arenaRoomEntry.resume());
+        mockRallar.rooms.join.mockRejectedValueOnce(apiRefusal(403, 'group-full'));
+
+        await press('Join as player');
+
+        expect(readTimesShown(ARENA_FULL)).toBe(1);
+        expect(arenaRoomEntry.getState()).toMatchObject({ status: 'preview', destination: { roomRef } });
     });
 
     it.each([
@@ -252,6 +274,24 @@ describe('what an arena says when it does not let the player in', () => {
         expect(readTimesShown(latest)).toBe(1);
         expect(readTimesShown(sentence)).toBe(0);
     });
+
+    /** Has the server seat the player in their arena as a spectator. */
+    function seatAsSpectator(): GroupSnapshot {
+        const joined = arenaMembershipSnapshot();
+        const snapshot = {
+            ...joined,
+            members: joined.members.map((member) => member.principalId === session.clientId ? { ...member, role: 'spectator' as const } : member)
+        };
+        const state = {
+            ...mockRallar.rooms.state(),
+            currentRoom: snapshot,
+            rooms: [{ roomId: 'arena-1', name: 'AR Eye Hunter Arena', snapshot }]
+        };
+        mockRallar.rooms.state.mockReturnValue(state);
+        mockRallar.rooms.refresh.mockResolvedValue(state);
+        mockRallar.start.mockResolvedValue({ session, connected: true, roomState: state });
+        return snapshot;
+    }
 
     async function press(label: string): Promise<void> {
         await act(async () => requireButton(container, label).click());

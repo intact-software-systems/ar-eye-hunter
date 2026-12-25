@@ -384,8 +384,8 @@ async function promoteArenaSpectator(
     if (!roomId || !session) {
         return;
     }
-    // An entered arena is where room entry returns its player after a reload, and a refusal here leaves them in it.
-    if (arenaRoomEntry.getState().status !== 'entered') {
+    // Takes back its message only: an entered arena is returned to after a reload, and a preview stays open.
+    if (arenaRoomEntry.getState().status === 'failed') {
         arenaRoomEntry.cancel();
     }
     const say = input.startEntryAttempt();
@@ -402,7 +402,7 @@ async function promoteArenaSpectator(
 }
 
 async function leaveArenaRoom(
-    input: ArenaSessionActionsInput,
+    input: ArenaEntryActionInput,
     refreshRooms: ArenaConnection['refreshRooms']
 ): Promise<void> {
     const roomId = input.roomIdRef.current;
@@ -410,7 +410,8 @@ async function leaveArenaRoom(
     if (!roomId || !session) {
         return;
     }
-    input.setError(undefined);
+    // Leaving takes back the last message, and silences an attempt whose answer is still to come.
+    input.startEntryAttempt();
     input.setLeaving(true);
     try {
         await leaveArena(roomId).finally(() => input.setLeaving(false));

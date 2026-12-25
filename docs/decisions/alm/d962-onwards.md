@@ -4435,8 +4435,8 @@ The question and its options, word for word as put to the maintainer on 2026-12-
 - The list, "Join as player", Quick Join and the "New … arena" buttons say in the page's one error panel why the player
   was not let in, or that leaving the previous arena failed. The room link, the reference form and Watch show their own
   message in the room entry section.
-- Only the player's latest attempt speaks. What it said goes once the player tries again, or is in another arena than
-  when it was said, by whatever way. An attempt that is refused after the player got into another arena still says so: the
+- Only the player's latest attempt speaks. What it said goes once the player tries again, leaves, or is in another arena
+  than when it was said, by whatever way. After a press on "Leave arena", an earlier attempt says nothing more. An attempt that is refused after the player got into another arena still says so: the
   latest press is never silent.
 - When an arena is created but its first join code fails, the page says that of the code. It said "Could not create the
   arena".
