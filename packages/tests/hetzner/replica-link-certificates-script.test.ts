@@ -1,6 +1,6 @@
 import { execFileSync } from 'node:child_process';
 import { X509Certificate } from 'node:crypto';
-import { mkdir, mkdtemp, readdir, readFile, rm, stat } from 'node:fs/promises';
+import { chmod, mkdir, mkdtemp, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -17,6 +17,8 @@ interface CertificateHost {
     readonly linkDir: string;
     readonly ensure: (environment?: Readonly<Record<string, string>>) => Promise<OwnedTestProcessOutcome>;
     readonly status: () => Promise<string>;
+    /** The status as a user outside the service group reads it. */
+    readonly statusOfOtherUser: () => Promise<string>;
     readonly readFiles: () => Promise<Readonly<Record<string, string>>>;
     readonly readCertificate: () => Promise<X509Certificate>;
 }
@@ -30,10 +32,10 @@ async function createCertificateHost(context: TestContext): Promise<CertificateH
     const linkDir = path.join(directory, 'link');
     await mkdir(bin);
     await writeInstallWithoutOwners(bin, path.join(directory, 'owners.log'));
-    const run = async (command: string, environment: Readonly<Record<string, string>> = {}) =>
+    const run = async (command: string, environment: Readonly<Record<string, string>> = {}, prefix: readonly string[] = []) =>
         await runOwnedTestProcess(context, {
-            executable: 'bash',
-            args: ['-c', `set -Eeuo pipefail; source "$1"; export PATH="${bin}:$PATH"; ${command}`, 'replica-link', script],
+            executable: '/usr/bin/env',
+            args: [...prefix, 'bash', '-c', `set -Eeuo pipefail; source "$1"; export PATH="${bin}:$PATH"; ${command}`, 'replica-link', script],
             options: {
                 env: {
                     PATH: process.env.PATH,
@@ -56,6 +58,16 @@ async function createCertificateHost(context: TestContext): Promise<CertificateH
         linkDir,
         ensure: async (environment) => await run('ensure_rallar_replica_link_certificates', environment),
         status: async () => (await run('print_rallar_replica_link_certificate_status')).stdout,
+        statusOfOtherUser: async () => {
+            const isRoot = process.getuid?.() === 0;
+            if (!isRoot) {
+                await chmod(linkDir, 0o000);
+            }
+            const prefix = isRoot ? ['setpriv', '--reuid=65534', '--regid=65534', '--clear-groups'] : [];
+            const { stdout } = await run('print_rallar_replica_link_certificate_status', {}, prefix);
+            await chmod(linkDir, 0o750);
+            return stdout;
+        },
         readFiles,
         readCertificate: async () => new X509Certificate(await readFile(path.join(linkDir, 'link.crt')))
     };
@@ -76,6 +88,17 @@ function replaceCertificate(host: CertificateHost, days: number, subjectName: st
     ], { stdio: 'ignore' });
 }
 
+/** What a certificate may be used for, as openssl prints it, on one line. */
+function readExtensions(certificatePath: string): string {
+    return execFileSync('openssl', ['x509', '-in', certificatePath, '-noout', '-ext', 'basicConstraints,keyUsage'], { encoding: 'utf8' })
+        .replace(/\s+/g, ' ').trim();
+}
+
+/** Puts another private key in place of the one in `keyPath`. */
+function replaceKey(keyPath: string): void {
+    execFileSync('openssl', ['genpkey', '-algorithm', 'EC', '-pkeyopt', 'ec_paramgen_curve:prime256v1', '-out', keyPath], { stdio: 'ignore' });
+}
+
 function daysUntil(date: string): number {
     return Math.round((Date.parse(date) - Date.now()) / DAY_MS);
 }
@@ -93,6 +116,12 @@ describe('the replica link certificates of a host', () => {
         expect(certificate.keyUsage).toEqual(['1.3.6.1.5.5.7.3.1', '1.3.6.1.5.5.7.3.2']);
         expect([daysUntil(certificate.validTo), daysUntil(authority.validTo)]).toEqual([730, 3650]);
         expect(outcome.stdout + outcome.stderr).not.toContain('PRIVATE KEY');
+        expect(readExtensions(path.join(host.linkDir, 'ca.crt'))).toBe(
+            'X509v3 Basic Constraints: critical CA:TRUE, pathlen:0 X509v3 Key Usage: critical Certificate Sign'
+        );
+        expect(readExtensions(path.join(host.linkDir, 'link.crt'))).toBe(
+            'X509v3 Basic Constraints: critical CA:FALSE X509v3 Key Usage: critical Digital Signature'
+        );
     });
 
     it('keeps the authority key to root and lets only the service group read the link key', async (context) => {
@@ -107,8 +136,10 @@ describe('the replica link certificates of a host', () => {
         const owners = await readFile(path.join(path.dirname(host.linkDir), 'owners.log'), 'utf8');
         expect(owners).toContain(`-o root -g root ${host.authorityDir}\n`);
         expect(owners).toContain(`-o root -g rallar ${host.linkDir}\n`);
-        expect(owners).toContain(`-o root -g rallar ${host.linkDir}/link.key\n`);
+        expect(owners).toMatch(/-o root -g rallar \S+\/new\.\w+\n/);
+        expect(owners).toMatch(/-o root -g rallar \S+\/new\.\w+\/link\/link\.key\n/);
         expect(await readdir(host.authorityDir)).toEqual(['ca.crt', 'ca.key']);
+        expect(await readdir(host.linkDir)).toEqual(['ca.crt', 'link.crt', 'link.key']);
     });
 
     it('changes no file on a second run', async (context) => {
@@ -180,12 +211,59 @@ describe('the replica link certificates of a host', () => {
     it('repairs what an interrupted run left behind: a key without its certificate', async (context) => {
         const host = await createCertificateHost(context);
         await host.ensure();
-        execFileSync('openssl', ['genpkey', '-algorithm', 'EC', '-pkeyopt', 'ec_paramgen_curve:prime256v1', '-out', path.join(host.linkDir, 'link.key')], {
-            stdio: 'ignore'
-        });
+        replaceKey(path.join(host.linkDir, 'link.key'));
 
         expect((await host.ensure()).stdout).toContain('Replica link certificate issued');
         expect((await host.ensure()).stdout).toContain('Replica link certificate kept');
+    });
+
+    it('replaces an authority whose key does not match its certificate, and the leaf with it', async (context) => {
+        const host = await createCertificateHost(context);
+        await host.ensure();
+        const first = await host.readFiles();
+        replaceKey(path.join(host.authorityDir, 'ca.key'));
+
+        await host.ensure();
+
+        const renewed = await host.readFiles();
+        expect(renewed['authority/ca.crt']).not.toBe(first['authority/ca.crt']);
+        expect(renewed['link/ca.crt']).toBe(renewed['authority/ca.crt']);
+        const authority = new X509Certificate(renewed['link/ca.crt']!);
+        expect((await host.readCertificate()).verify(authority.publicKey)).toBe(true);
+    });
+
+    it('puts a lost authority certificate back beside the leaf', async (context) => {
+        const host = await createCertificateHost(context);
+        await host.ensure();
+        await rm(path.join(host.linkDir, 'ca.crt'));
+
+        await host.ensure();
+
+        const repaired = await host.readFiles();
+        expect(repaired['link/ca.crt']).toBe(repaired['authority/ca.crt']);
+    });
+
+    it('keeps the present pair when a renewal cannot write its last file', async (context) => {
+        const host = await createCertificateHost(context);
+        await host.ensure();
+        replaceCertificate(host, 100, 'IP:127.0.0.1');
+        const present = await host.readFiles();
+        const install = path.join(path.dirname(host.linkDir), 'bin/install');
+        await writeFile(
+            install,
+            (await readFile(install, 'utf8')).replace(
+                'exec ',
+                `case "\${arguments[-1]}" in
+*/link.crt) : >"\${arguments[-1]}"; echo 'No space left on device' >&2; exit 1 ;;
+esac
+exec `
+            )
+        );
+
+        await expect(host.ensure()).rejects.toThrow('No space left on device');
+
+        expect(await host.readFiles()).toEqual(present);
+        expect(await readdir(host.linkDir)).toEqual(['ca.crt', 'link.crt', 'link.key']);
     });
 
     it('warns in the status output when the certificate is missing or no rollout renewed it', async (context) => {
@@ -195,5 +273,24 @@ describe('the replica link certificates of a host', () => {
         expect(await host.status()).toMatch(/^Replica link certificate: valid until /);
         replaceCertificate(host, 179, 'IP:127.0.0.1');
         expect(await host.status()).toContain('WARNING: the replica link certificate is valid until');
+    });
+
+    it('says in the status output that a certificate is damaged', async (context) => {
+        const host = await createCertificateHost(context);
+        await host.ensure();
+        const certificate = path.join(host.linkDir, 'link.crt');
+        await writeFile(certificate, '');
+
+        expect(await host.status()).toBe(
+            `WARNING: the replica link certificate at ${certificate} is damaged; run 08-rollout-controller.sh, which replaces it.\n`
+        );
+    });
+
+    it('asks another user to run the status as root, and does not say that there is no certificate', async (context) => {
+        const host = await createCertificateHost(context);
+        await host.ensure();
+        await chmod(path.dirname(host.linkDir), 0o711);
+
+        expect(await host.statusOfOtherUser()).toBe(`Replica link certificate: run this as root to read ${host.linkDir}/link.crt.\n`);
     });
 });

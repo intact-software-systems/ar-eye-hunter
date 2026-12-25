@@ -513,7 +513,7 @@ check_new_build_configuration() {
 		local RALLAR_API_ENV_FILE="${staging_dir}/api-v1.env"
 		update_api_environment
 	fi
-	local RALLAR_SYSTEMD_UNIT_DIR="${staging_dir}/units"
+	local RALLAR_SYSTEMD_UNIT_DIR="${staging_dir}/units" RALLAR_REPLICA_LINK_DIR="${staging_dir}/link"
 	write_rollout_role_units
 	check_rallar_role_configuration "${staging_dir}/units"
 }
@@ -602,13 +602,16 @@ if [[ "${RALLAR_ROLE_HAS_POSTGRES}" == "1" ]]; then
 fi
 
 if [[ "${RALLAR_CONTROLLER_ROLE}" != control ]]; then
-	echo "==> Ensuring the replica link certificates"
-	ensure_rallar_replica_link_certificates
+	echo "==> Preparing the replica link certificates"
+	staging_dir="$(create_rallar_replica_link_staging_dir)"
+	trap 'rm -rf -- "${staging_dir}"' EXIT
+	prepare_rallar_replica_link_certificates "${staging_dir}"
 
 	echo "==> Checking the new build's configuration"
-	staging_dir="$(mktemp -d)"
-	trap 'rm -rf -- "${staging_dir}"' EXIT
 	check_new_build_configuration
+
+	echo "==> Installing the replica link certificates"
+	install_rallar_replica_link_certificates "${staging_dir}"
 fi
 
 echo "==> Writing systemd units"

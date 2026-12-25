@@ -180,7 +180,7 @@ EOF
 	write_rallar_api_replica_units
 
 	echo "==> Checking the configuration"
-	check_rallar_role_configuration /etc/systemd/system
+	check_rallar_role_configuration "${RALLAR_SYSTEMD_UNIT_DIR:-/etc/systemd/system}"
 
 	echo "==> Writing Caddyfile"
 	write_rallar_role_caddyfile
@@ -303,7 +303,7 @@ games)
 	ensure_rallar_replica_link_certificates
 
 	echo "==> Checking the configuration"
-	check_rallar_role_configuration /etc/systemd/system
+	check_rallar_role_configuration "${RALLAR_SYSTEMD_UNIT_DIR:-/etc/systemd/system}"
 
 	echo "==> Writing Caddyfile"
 	write_rallar_role_caddyfile

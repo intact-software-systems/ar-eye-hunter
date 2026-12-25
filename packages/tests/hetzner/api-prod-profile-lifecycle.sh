@@ -294,7 +294,7 @@ esac
 
 commands="$(cat /fixture/commands.log 2>/dev/null || true)"
 line_of() {
-	printf '%s\n' "${commands}" | grep -n -F "$1" | head -n 1 | cut -d: -f1
+	grep -n -F -m 1 -- "$1" <<<"${commands}" | cut -d: -f1
 }
 assert_before() {
 	local first second

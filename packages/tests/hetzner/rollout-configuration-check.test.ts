@@ -20,11 +20,13 @@ const COMMIT = 'abcdef0123456789abcdef0123456789abcdef01';
 
 interface ControllerHost {
     readonly unitDir: string;
+    readonly authorityDir: string;
+    readonly linkDir: string;
     readonly apiEnvironmentFile: string;
     /** A copy of the environment file the last check was given. */
     readonly checkedEnvironmentFile: string;
     readonly temporaryDir: string;
-    readonly rollOut: (check: 'accepts' | 'refuses') => Promise<OwnedTestProcessOutcome>;
+    readonly rollOut: (check: 'accepts' | 'refuses' | 'refuses-the-first') => Promise<OwnedTestProcessOutcome>;
     /** The commands of the last rollout that reach outside the script, in order. */
     readonly readCommands: () => Promise<readonly string[]>;
 }
@@ -65,8 +67,12 @@ case "\${name}:$*" in
 id:-u) echo 0 ;;
 systemd-run:*)
 	for argument in "$@"; do
-		case "\${argument}" in --property=EnvironmentFile=/*) cp "\${argument#--property=EnvironmentFile=}" "${at('checked.env')}" ;; esac
+		case "\${argument}" in
+		--property=EnvironmentFile=/*) cp "\${argument#--property=EnvironmentFile=}" "${at('checked.env')}" ;;
+		--property=Environment=RALLAR_REPLICA_LINK_*_PATH=*) [[ -s "\${argument##*_PATH=}" ]] || { echo "\${argument##*=} is missing" >&2; exit 1; } ;;
+		esac
 	done
+	[[ "\${CHECK}" != refuses-the-first || "$*" == *:8190* ]] || exit 0
 	[[ "\${CHECK}" == accepts ]] || { echo 'RALLAR_REPLICA_LINK_CA_PATH is missing.' >&2; exit 1; }
 	;;
 git:*'rev-parse --short HEAD') echo abcdef0 ;;
@@ -122,6 +128,8 @@ esac
     };
     return {
         unitDir: at('units'),
+        authorityDir: at('authority'),
+        linkDir: at('link'),
         apiEnvironmentFile: at('env/api.env'),
         checkedEnvironmentFile: at('checked.env'),
         temporaryDir: at('tmp'),
@@ -145,6 +153,32 @@ describe('the configuration check of a rollout', () => {
         expect(await readFile(path.join(host.unitDir, relicService), 'utf8')).toBe('the old unit\n');
     });
 
+    it('stops nothing when only the first of two builds refuses', async (context) => {
+        const host = await createControllerHost(context, { role: 'games', hasCheck: true });
+
+        await expect(host.rollOut('refuses-the-first')).rejects.toThrow('the new build refuses its configuration');
+
+        expect((await host.readCommands()).filter((command) => command.startsWith('systemctl stop'))).toEqual([]);
+    });
+
+    it('asks with new certificates, and puts them in place only when the build accepts', async (context) => {
+        const host = await createControllerHost(context, { role: 'games', hasCheck: true });
+        await host.rollOut('accepts');
+        const present = await readDirectory(host.linkDir);
+        expect(Object.keys(present)).toEqual(['ca.crt', 'link.crt', 'link.key']);
+        await rm(host.authorityDir, { recursive: true });
+
+        await expect(host.rollOut('refuses')).rejects.toThrow();
+        expect(await readDirectory(host.linkDir)).toEqual(present);
+        expect(await readdir(host.authorityDir)).toEqual([]);
+
+        await host.rollOut('accepts');
+        const replaced = await readDirectory(host.linkDir);
+        expect(Object.keys(replaced)).toEqual(['ca.crt', 'link.crt', 'link.key']);
+        expect(replaced['ca.crt']).not.toBe(present['ca.crt']);
+        expect(replaced['ca.crt']).toBe((await readDirectory(host.authorityDir))['ca.crt']);
+    });
+
     it('asks an API build with the environment this rollout would install, and leaves the live one alone', async (context) => {
         const host = await createControllerHost(context, { role: 'api', hasCheck: true });
 
@@ -160,6 +194,7 @@ describe('the configuration check of a rollout', () => {
         expect(checked).not.toContain('RALLAR_UNKNOWN');
         // The staged copy holds the secrets, so nothing of it may stay behind.
         expect(await readdir(host.temporaryDir)).toEqual([]);
+        expect(await readdir(host.linkDir)).toEqual([]);
     });
 
     it('asks each game server\'s build with the unit it will start with, then stops and starts both', async (context) => {
@@ -171,26 +206,36 @@ describe('the configuration check of a rollout', () => {
         const checks = commands.filter((command) => command.startsWith('systemd-run '));
         expect(checks).toHaveLength(2);
         const unit = await readFile(path.join(host.unitDir, relicService), 'utf8');
+        // The checked certificates are the ones that go to the live folder, still in the folder they were prepared in.
+        const stagedLinkDir = /CA_PATH=(\S+)\/ca\.crt/.exec(checks[0]!)![1]!;
+        expect(path.dirname(path.dirname(stagedLinkDir))).toBe(host.linkDir);
         const kept = unit.split('[Service]\n')[1]!.split('\n\n')[0]!.split('\n').filter((line) =>
             !/^(Type|Restart|RestartSec|TimeoutStopSec|ExecStart)=/.test(line)
         );
         expect(kept).toContain('Environment=RALLAR_REPLICA_LINK_ADVERTISED_ADDRESS=wss://127.0.0.1:8190');
         expect(kept).toContain('User=rallar');
         expect(checks[0]).toBe(
-            `systemd-run --quiet --pipe --wait --collect --property=RuntimeMaxSec=60 ${kept.map((line) => `--property=${line}`).join(' ')} ` +
+            `systemd-run --quiet --pipe --wait --collect --property=RuntimeMaxSec=60 ${
+                kept.map((line) => `--property=${line}`).join(' ').replaceAll(`=${host.linkDir}/`, `=${stagedLinkDir}/`)
+            } ` +
                 '/usr/local/bin/bun run src/check-configuration.ts'
         );
+        expect(checks[1]).toContain('--property=Environment=RALLAR_REPLICA_LINK_ADVERTISED_ADDRESS=wss://127.0.0.1:8191 ');
         const lastCheck = commands.lastIndexOf(checks[1]!);
         expect(commands.indexOf(`systemctl stop ${relicService}`)).toBeGreaterThan(lastCheck);
         expect(commands.indexOf(`systemctl enable --now ${relicService}`)).toBeGreaterThan(lastCheck);
     });
 
-    it('rolls back to a build from before the check, and says that nothing was asked', async (context) => {
+    it('stops nothing for a build that cannot be asked', async (context) => {
         const host = await createControllerHost(context, { role: 'games', hasCheck: false });
 
-        const { stderr } = await host.rollOut('refuses');
+        await expect(host.rollOut('accepts')).rejects.toThrow(`::error::${relicService}: this build has no configuration check`);
 
-        expect(stderr).toContain(`::warning::${relicService}: this build has no configuration check`);
-        expect(await host.readCommands()).toContain(`systemctl enable --now ${relicService}`);
+        expect((await host.readCommands()).filter((command) => command.startsWith('systemctl stop'))).toEqual([]);
     });
 });
+
+async function readDirectory(directory: string): Promise<Readonly<Record<string, string>>> {
+    const names = await readdir(directory);
+    return Object.fromEntries(await Promise.all(names.map(async (name) => [name, await readFile(path.join(directory, name), 'utf8')] as const)));
+}

@@ -31,8 +31,8 @@ check_rallar_unit_configuration() {
 	done <"${unit_path}"
 
 	if [[ ! -f "${working_dir}/src/check-configuration.ts" ]]; then
-		echo "::warning::${service}: this build has no configuration check; a setting it refuses shows only when it starts." >&2
-		return 0
+		echo "::error::${service}: this build has no configuration check. Roll it out with the scripts of its own commit." >&2
+		return 1
 	fi
 	echo "Checking the configuration of ${service}"
 	if ! systemd-run --quiet --pipe --wait --collect --property=RuntimeMaxSec=60 "${properties[@]}" \
