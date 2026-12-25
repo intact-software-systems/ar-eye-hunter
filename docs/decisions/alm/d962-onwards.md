@@ -15421,12 +15421,15 @@ Card G, a dead tab's message, asked on its own after the six:
   - Frames kept only to be passed on count towards the bounds, so 64 of them from one neighbour in one such moment keep out a
     relayed frame that the page has not shown yet.
   - A frame taken in just before the page drops its layout, and not sent yet, is not passed on.
+  - A frame whose author has left the room before the layout arrives is not passed on, as a relayed one is not.
+  - A frame whose author's connection ended is judged once more only: when the room names another layout just before its
+    turn, it is not passed on.
   - A frame that arrives while the layout does can be passed on twice; the next page drops the second copy.
 - Not explained: why a page that reconnects takes its layout away and accepts the same version again. 138 of the 162
   deliveries were lost then. The code has three places that remove it; the runs did not record which one did.
 - Code: `rtc-group-snapshot-refresh.ts`; `rtc-room-snapshot-admission.ts` (`hop` and `subtree`);
   `web-rtc-overlay-multicast-manager.ts` (`forwardRetriedCopy`).
-- Tests: `rtc-author-frame-between-layouts.test.ts`.
+- Tests: `rtc-author-frame-between-layouts.test.ts`, `al-outbound-admitted-message-lane.test.ts`.
 - Database writes outside AppInbox: none.
 - Source: the orchestrating session's answers of 2026-12-25, and #1393.
 

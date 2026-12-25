@@ -224,7 +224,7 @@ describe('a frame that comes straight from its author while the page lacks the l
             .toEqual({ delivered: 1, passedOn: 1 });
     });
 
-    it('is passed on when its author has gone before the layout arrives', async () => {
+    it('is passed on when the connection to its author ends before the layout arrives', async () => {
         const [frame] = await createOriginFrames([createFrame('frame-1')]);
         const page = await openPageBetweenLayouts();
 
