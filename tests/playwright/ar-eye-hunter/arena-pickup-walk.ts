@@ -34,7 +34,7 @@ const SHORTEST_LOOK_MS = 40;
 const LONGEST_LOOK_MS = 500;
 
 function isObservedPose(value: JsonValue | undefined): value is JsonObject & ObservedPose {
-    return isJsonObject(value) && 'position' in value && 'rotation' in value;
+    return isJsonObject(value) && 'position' in value && 'rotation' in value && 'loadout' in value;
 }
 
 function readPose(candidate: JsonObject): ObservedPose | undefined {

@@ -58,7 +58,7 @@ function readLateWalks(toRenewedAtMs: (startsAtMs: number) => number): readonly 
         .filter((walk) => !meetsPickup(walk));
 }
 
-/** Whether the guest stands on a pickup within the limit, by the game's own drops, steps and reach. */
+/** Whether the guest stands on a pickup with another weapon within the limit, by the game's own drops, steps and reach. */
 function meetsPickup({ startsAtMs, startPlace, renewedAtMs }: SlowWalk): boolean {
     let arena = createInitialArenaState(undefined, 0);
     let player = { ...createInitialPlayerState(0), position: startPlace };
@@ -68,7 +68,8 @@ function meetsPickup({ startsAtMs, startPlace, renewedAtMs }: SlowWalk): boolean
         const pose = {
             ...createPlayerPoseFixture('guest', now / SLOW_FRAME_MS, now),
             position: player.position,
-            rotation: [player.pitch, player.yaw, 0]
+            rotation: [player.pitch, player.yaw, 0],
+            loadout: player.loadout
         } as const;
         arena = upsertPlayerPose(stepArenaWorld(arena, now), pose, now);
         if (now === renewedAtMs) {
@@ -77,7 +78,8 @@ function meetsPickup({ startsAtMs, startPlace, renewedAtMs }: SlowWalk): boolean
         if (now < startsAtMs) {
             continue;
         }
-        if (findPickupNearPlayer(arena, 'guest', now)) {
+        const pickup = findPickupNearPlayer(arena, 'guest', now);
+        if (pickup !== undefined && pickup.weaponKind !== pose.loadout.weaponKind) {
             return true;
         }
         if ((now - startsAtMs) % LOOK_INTERVAL_MS === 0) {

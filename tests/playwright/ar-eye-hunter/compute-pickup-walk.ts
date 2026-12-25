@@ -1,4 +1,9 @@
-import type { ArenaPickupState, ArenaSnapshot, Vec3Tuple } from '../../../packages/ar-eye-hunter/arena-contracts.ts';
+import type {
+    ArenaPickupState,
+    ArenaSnapshot,
+    PlayerLoadoutState,
+    Vec3Tuple
+} from '../../../packages/ar-eye-hunter/arena-contracts.ts';
 import {
     createInitialPlayerState,
     EMPTY_INPUT,
@@ -17,6 +22,7 @@ export interface ObservedPose {
     readonly position: Vec3Tuple;
     /** Pitch, yaw, roll. */
     readonly rotation: Vec3Tuple;
+    readonly loadout: Pick<PlayerLoadoutState, 'weaponKind'>;
     /** Counts the frames the page has drawn. */
     readonly seq: number;
     readonly sentAtEpochMs: number;
@@ -97,10 +103,14 @@ function computeWalkFrameDistance(frameMs: number): number {
     return stepLocalPlayer({ player, input: { ...EMPTY_INPUT, moveZ: 1 }, dtMs: frameMs, nowEpochMs: 0 }).position[2];
 }
 
-/** Where the player can stand on a pickup soonest, before it expires, among those that lie there and those to come. */
+/**
+ * Where the player can stand soonest on a pickup that lies there or is still to come, before it expires. A pickup with
+ * the weapon the player holds already does not count, because taking it shows nothing.
+ */
 export function computePickupWalkPlace(input: PickupWalkInput): Vec3Tuple | undefined {
     const walkMsByPlace = new Map<string, number>();
     const arrivals = [...input.arena.pickups.filter(isFree), ...computeComingPickups(input.arena)]
+        .filter(({ weaponKind }) => weaponKind !== input.pose.loadout.weaponKind)
         .flatMap((pickup): readonly PickupArrival[] => {
             const place = pickup.position;
             const walkMs = walkMsByPlace.get(place.join()) ?? computeWalkMs(input, place);
