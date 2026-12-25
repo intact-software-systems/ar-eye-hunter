@@ -15576,6 +15576,26 @@ Card G, a dead tab's message, asked on its own after the six:
 - Database writes outside AppInbox: none.
 - Source: the maintainer in person, 2026-12-25, in the session that ran the trial's pilot.
 
+### D1371
+
+- Date: 2026-12-25
+- Status: In force
+- Other entries: D1340 (the ledger is in memory only, unchanged), D1370 (mark 2, whose reading this settles)
+- Question: "Shall I plan on both: keep `local-checkpoint` over RTC, and report leavers separately?"
+- Options: "Plan on both"; "Discuss first". Claude had first advised refusing stored messages over RTC. The maintainer asked
+  why they had to go through the server, and that advice was withdrawn: the message can be saved without the ledger.
+- Decision: "Plan on both", for edge-owned RTC delivery (`plans/active/alm-edge-reliable-rtc.md`).
+  1. A `local-checkpoint` send keeps its place over RTC. The message is saved, the ledger is not. After a reload the page
+     sends the saved message again through the server to its whole audience, and a receiver that has it drops the repeat.
+  2. A message that a recipient got before leaving unconfirmed is reported apart from a failure, and does not count
+     against the trial's mark on truthful reports.
+- Reason, as put to the maintainer: Rallar's default carrier already hands such a send to the server after a reload; and no protocol
+  can tell a sender whether someone who left without confirming had the message, so it can only be made rarer and said more plainly.
+- Not a decision to go ahead with the plan's slice 2. That is asked after the follow-up runs.
+- Code and tests: none yet. That a receiver drops the repeat across the two carriers is not proven for the new design.
+- Database writes outside AppInbox: none.
+- Source: the maintainer in person, 2026-12-25, in the session that ran the trial.
+
 ### D1350
 
 - Date: 2026-12-24

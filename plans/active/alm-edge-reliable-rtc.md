@@ -164,7 +164,9 @@ profiles a real page before anything in the carrier path is changed.
 
 ### What an application gives up
 
-- **The sender reloads.** Its unconfirmed messages are lost, and the page starts a new stream.
+- **The sender reloads.** The page starts a new stream, and its unconfirmed messages are lost unless they were sent with
+  `local-checkpoint`. Such a message is saved, the ledger is not: after the reload the page sends it again through the server to its
+  whole audience, and a receiver that has it drops the repeat ([D1371](../../docs/decisions/alm/d962-onwards.md#d1371)).
   Receivers drop the old stream's record after a time bound.
 - **The receiver reloads.** Its record is gone, so a resend can reach the application again.
 - **The sender leaves during a repair.** Nobody else completes the delivery.
@@ -444,15 +446,14 @@ rounds are void because the machine was busier than 90 % under A: one at 15 page
   went out, and the sender reads `failed` 9 s later. In 127 of the 128 such messages, void rounds included, the recipient
   left within the 250 ms that B waits to combine confirmations. The statement is that this
   recipient did not confirm, which is true, but the message was delivered. The narrower reading of the mark was written
-  after the stopped rounds had shown this, so the maintainer should judge it, not this document. Slice 2 can shorten
+  after the stopped rounds had shown this, so the maintainer was asked. Slice 2 can shorten
   the wait or end a message by naming who left; neither was tried.
 - The runs predate the merge of `main` that brought D1352 (a page's own sends over a replaced layout), which could lower
   A's losses. Neither arm was measured with it.
 - One machine, no real network between the pages, and four counted rounds at 30 pages: the 30-page figures are the
   weakest.
-- **What the two readings mean.** By the table below, a failed correctness mark stops the plan or changes the design. As
-  the mark is worded that is the outcome. It passes only if the maintainer accepts that a recipient who left is
-  counted apart.
+- **Which reading holds.** The maintainer ruled that a recipient who left is counted apart, so the mark passes ([D1371](../../docs/decisions/alm/d962-onwards.md#d1371)).
+  Slice 2 has to report such a message as what it is, not as a plain failure.
 - **A here is RTC alone, not Rallar's default.** An application that names no carrier gets the WebSocket as a fallback, and
   #1267 missed no pair that way, at the price of repairs 8 to 9.6 s late. So these losses are not what most
   senders see today. The follow-up runs below compare with the default.
@@ -499,9 +500,10 @@ ruled.
 
 Only after a go. Settle, with the trial's figures and in this order, as the first can still end the plan:
 
-1. **What cannot move.** Whether stored sends, `group-leader`, hop order and the `hop` and `subtree` receipts leave the relay's
+1. **What cannot move.** Whether `group-leader`, hop order and the `hop` and `subtree` receipts leave the relay's
    receipt code (questions 1 to 3 below). If they keep it, the plan does not delete what it set out to delete.
-2. **What a player who leaves does to a message:** a shorter wait before confirming, or an end that names who left.
+2. **A player who leaves, and a page that reloads** ([D1371](../../docs/decisions/alm/d962-onwards.md#d1371)): a shorter wait before confirming and an end that names who left;
+   and a saved send resumed through the server, with proof that nobody's application gets it twice.
 3. **The WebSocket fallback**, for the missing recipients only, with
    [per-recipient fallback](alm-per-recipient-fallback.md).
 4. **Another way for a resend and for a confirmation** than the copy it replaces, in a mesh. Proved by a run in which a
@@ -533,15 +535,12 @@ then.
 
 Each when its slice has the evidence:
 
-1. **Stored sends.** A `local-checkpoint` send keeps its message across a reload, and this ledger does
-   not. Refuse the pair over RTC, or keep today's path for it? Keeping it means the relay's receipt
-   code cannot be deleted.
+1. **Durable sends.** `local-checkpoint` is ruled ([D1371](../../docs/decisions/alm/d962-onwards.md#d1371)). Do the preview tiers `local-outbox` and `local-inbox` follow it?
 2. **`group-leader` and hop order.** Does a `group-leader` receipt move to the ledger as an audience
    of one? Does hop order over RTC keep its own gap repair?
 3. **`hop` and `subtree` receipts over RTC.** They are preview capabilities that report on hops. Are
    they removed with the relay rows?
-4. **Go, go with the cache, or stop**, after slice 1's follow-up runs, together with question 1 and the reading of the
-   truthful-report mark.
+4. **Go, go with the cache, or stop**, after slice 1's follow-up runs, with questions 2 and 3 in view.
 
 ## Validation
 
