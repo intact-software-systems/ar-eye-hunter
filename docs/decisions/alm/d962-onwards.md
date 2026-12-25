@@ -4408,6 +4408,10 @@ The question and its options, word for word as put to the maintainer on 2026-12-
 - Limits:
   - What is shown is old until the server answers, however long that takes. Other players in AR Eye Hunter stop
     moving, and those the page has not heard from for 10 s leave the scene.
+  - A match that ended while the player was away is shown as running until its result arrives. In two runs with the
+    guest of AR Eye Hunter away for 70 s, that was 7.7 s after the return in both. Before the change, also two runs, the
+    match left the screen 1.0 and 3.5 s after the return, and the result came at 6.5 and 6.8 s. Two runs are too few to
+    say whether the result comes later now.
   - Controls that act by `currentRoom` do nothing or are missing meanwhile, such as inviting a friend or removing a
     guest in Grumpy Town.
   - Relic Hunters asks for "Leave expedition" before another room while the shown expedition is unfinished.

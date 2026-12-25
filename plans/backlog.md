@@ -1883,6 +1883,11 @@ and it has no status list.
 - In AR Eye Hunter two pages act as the director while the director is away without any connection: the absent page keeps
   the role, and another takes it over. Main 54dd1416f, 2026-12-25: 41 to 51 s with two players (8 runs), 32 to 58 s with
   three (4 runs), in all 12 runs; never after the return. What a player sees of it was not measured.
+- Relic Hunters shows its player a raw technical text during an outage: "$.roomRef: Room-scoped WS messages require a
+  scoped roomRef." It appears 52 to 54 s after the connection is lost and goes 1 to 4 s after it is back: in all 14 runs
+  of 70 and 100 s in which a page logged its notices (2026-12-25, two players in Chromium; 2 runs on main 3c7b9913e, 12
+  with D1363). The player should read that the connection is lost and that the game is trying to return. What sends the
+  message was not looked for.
 - Three errors are read out twice by a screen reader, because two alerts on the page show the same text (D1335): in AR Eye
   Hunter a refused rematch while Ops is open, in Relic Hunters a failed room refresh and a room that could not be created.
 - Grumpy Town's lobby shows the other player by an id instead of the name after "New round" (seen on main eba7e396e,
