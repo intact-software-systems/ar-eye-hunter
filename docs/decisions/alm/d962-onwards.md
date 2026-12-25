@@ -14913,6 +14913,14 @@ Card G, a dead tab's message, asked on its own after the six:
   speed. 64 copies took 4 and 13 % of the page's time, 128 took 8 and 25 %, 256 took 16 and 42 %. In the stored runs of the
   15-player recipe such a link opened after 2.2 s at the latest, with at most 5 copies waiting for one child; 128 are
   4.3 s of a room of 15 at two messages a second each.
+- Evidence, 15 pages on one machine, layouts changed on purpose and the new links held shut for 2 to 3 s, `main`
+  (3dcaec6df) against this change, links with a relay as the new parent:
+  - newest-value stream: the newest update reached the child at 0 of 5 links (1 run) against 43 of 43 (4 runs);
+  - without receipts: every kept update arrived at 2 of 9 links against 15 of 15, 1 run each;
+  - with receipts: the newest arrived at 4 of 9 links against 13 of 13, 1 run each.
+
+  No message came twice. Without receipts none came after a later one of its stream; with receipts 103 did on `main` and 1
+  with this change, over two neighbours.
 - What waiting costs: nothing for the first 4 s. Every 4 s each copy lets go of its claim and is checked once more, about
   2 ms in memory and 6 ms in IndexedDB. The first version tried every copy again every 100 to 250 ms: 256 copies took
   half of the page's time, and with IndexedDB most had not left 15 s after the opening.
@@ -14923,8 +14931,10 @@ Card G, a dead tab's message, asked on its own after the six:
 - Known and left: several copies in a row whose send keeps failing hold up their own stream 100 ms each, and a stream can
   lose its order when its first send fails and the link closes once more. An ordered stream without receipts then loses
   the late message, because its receiver drops one that a newer one overtook.
-- Not covered: a page's own sends over a link that is still opening, and a sender's or relay's receipted copies that
-  outlast their receipt (D1346). The limits page states them.
+- Not covered: a page's own sends over a link that is still opening. In the same runs the newest update reached the child at
+  none of 15 links whose new parent was the sender itself, and without receipts none of 24 updates did. D1359 is reserved
+  for it. Also not covered: a sender's or relay's receipted copies that outlast their receipt (D1346). The limits page
+  states both.
 - Database writes outside AppInbox: none.
 - Code: `rtc-relay-late-child-copies.ts`, `rtc-relay-held-copies.ts`, `rtc-relay-copy-order.ts`.
 - Tests: `rtc-relay-late-child-delivery.test.ts`, `rtc-relay-late-child-receipt.test.ts`, `rtc-relay-held-copies.test.ts`,
