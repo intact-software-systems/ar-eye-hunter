@@ -14227,3 +14227,20 @@ Card G, a dead tab's message, asked on its own after the six:
 - Database writes outside AppInbox: none.
 - Source: the orchestrating session's order of 2026-12-25, after the failed check on
   [PR #1350](https://github.com/intact-software-systems/ar-eye-hunter/pull/1350#issuecomment-8051266911).
+
+### D1340
+
+- Date: 2026-12-25
+- Status: In force
+- Question: "Should the ledger live only in the page's memory, or survive a reload?" The ledger is the sender's and the
+  receiver's record of what was sent, received and confirmed, for reliable RTC delivery that the two ends own instead of
+  the relays.
+- Options: "Memory only"; "Survive a reload".
+- Decision: "Memory only". The ledger writes nothing to browser storage and nothing to the server. A sender's reload
+  loses its unconfirmed messages and starts a new stream; after a receiver's reload a resend can reach the application
+  again.
+- Reason not recorded. The question was put with this consequence: a ledger that survives a reload needs browser
+  storage, and one on the server is a database write under the AppInbox rule.
+- Code and tests: none; the design is `plans/active/alm-edge-reliable-rtc.md`.
+- Database writes outside AppInbox: none.
+- Source: the maintainer in person, 2026-12-25, in the session that wrote the plan.
