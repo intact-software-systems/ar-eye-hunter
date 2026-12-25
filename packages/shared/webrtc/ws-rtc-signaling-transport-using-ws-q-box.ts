@@ -4,6 +4,7 @@ import {
     type ALDeliveryAdmissionVerdict
 } from '../alm/delivery/al-delivery-lifecycle.ts';
 import type { ALOutboundEnqueueResult } from '../alm/outbound/al-outbound-message-runtime.ts';
+import type { GroupRef } from '../api/group-types.ts';
 import { toError } from '../resilience/to-error.ts';
 import { WsQueueBoxClientService } from '../services/ws-queue-box-client-service.ts';
 import { QRtcSignalingAdmissionError } from './qrtc-signaling-admission.ts';
@@ -24,25 +25,35 @@ type SignalAdmissionOutcome = 'accepted' | 'retryable' | 'terminal';
  */
 const SIGNAL_ADMISSION_RETRY_DELAY_MS = 250;
 
+export namespace WsRtcSignalingTransportUsingWsQBox {
+    export interface Dependencies {
+        readonly creationEpochMs: () => number;
+        /**
+         * The room a signal to the peer names: the first in the connection's application and workspace that allows
+         * dialing the peer. Undefined when none does, and the signal then names no room.
+         */
+        readonly resolveSignalRoom: (peerId: string) => GroupRef | undefined;
+        /** Absent when nothing drains the outbox on a wake. */
+        readonly wakeOutbox?: () => void;
+    }
+}
+
 export class WsRtcSignalingTransportUsingWsQBox implements QRtcSignalingTransport {
     private readonly id: string = 'signaling-ws-' + crypto.randomUUID();
 
     public readonly qbox: WsQueueBoxClientService;
     public readonly typeId: string;
-    private readonly creationEpochMs: () => number;
-    private readonly wakeOutbox?: () => void;
+    private readonly dependencies: WsRtcSignalingTransportUsingWsQBox.Dependencies;
     private signalingDiagnostics: RtcSignalingDiagnostics | undefined;
 
     constructor(
         qbox: WsQueueBoxClientService,
         typeId: string,
-        creationEpochMs: () => number,
-        wakeOutbox?: () => void
+        dependencies: WsRtcSignalingTransportUsingWsQBox.Dependencies
     ) {
         this.qbox = qbox;
         this.typeId = typeId;
-        this.creationEpochMs = creationEpochMs;
-        this.wakeOutbox = wakeOutbox;
+        this.dependencies = dependencies;
     }
 
     connect(input: QRtcSignalingTransportInput): Promise<void> {
@@ -106,14 +117,16 @@ export class WsRtcSignalingTransportUsingWsQBox implements QRtcSignalingTranspor
      * message, so a signal that its owner sends again passes the receiver's duplicate check.
      */
     async send(payload: QRtcSignalingMessage): Promise<void> {
+        const room = this.dependencies.resolveSignalRoom(payload.toId);
         const message = newALUnicastMessage(
             {
-                createdAtEpochMs: this.creationEpochMs(),
+                createdAtEpochMs: this.dependencies.creationEpochMs(),
                 senderId: payload.fromId,
                 route: newALEventRoute(this.typeId, payload.toId),
                 toPeerId: payload.toId,
                 typeId: this.typeId,
-                resource: payload
+                resource: payload,
+                options: { groupRef: room }
             }
         );
         const admitted = await this.admitSignal(message, payload);
@@ -153,7 +166,7 @@ export class WsRtcSignalingTransportUsingWsQBox implements QRtcSignalingTranspor
             });
         }
         if (hasALDeliveryDurableWork(result.verdict)) {
-            this.wakeOutbox?.();
+            this.dependencies.wakeOutbox?.();
         }
         return result;
     }
