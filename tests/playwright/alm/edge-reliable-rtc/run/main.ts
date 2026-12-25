@@ -2,6 +2,7 @@ import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { parseArgs } from 'node:util';
 
+import type { ClosedLinkPlan } from '../closed-link/run-closed-link.ts';
 import type { EdgeTrialArm } from '../edge-trial-contract.ts';
 import { computeEdgeTrialFigures } from './compute-edge-trial-figures.ts';
 import { bundleEdgeTrialPage, runEdgeTrial } from './run-edge-trial.ts';
@@ -20,6 +21,12 @@ const { values } = parseArgs({
         forget: { type: 'string', default: '0' },
         mesh: { type: 'string', default: '16' },
         interval: { type: 'string', default: '1000' },
+        /** `closed` or `silent`: the fault that one link of the layout gets; left out, no link is closed. */
+        fault: { type: 'string' },
+        'close-choice': { type: 'string', default: 'dead-end' },
+        'close-after': { type: 'string', default: '15' },
+        'close-for': { type: 'string', default: '60' },
+        probe: { type: 'string', default: '100' },
         out: { type: 'string', default: 'tmp/edge-reliable-rtc' },
         profile: { type: 'boolean', default: false },
         chromium: { type: 'string' },
@@ -27,6 +34,13 @@ const { values } = parseArgs({
     }
 });
 
+const closedLink = values.fault === undefined ? undefined : {
+    fault: values.fault as ClosedLinkPlan['fault'],
+    choice: values['close-choice'] as ClosedLinkPlan['choice'],
+    closeAfterMs: Number(values['close-after']) * 1_000,
+    holdMs: Number(values['close-for']) * 1_000,
+    probeIntervalMs: Number(values.probe)
+};
 const script = await bundleEdgeTrialPage();
 await mkdir(values.out, { recursive: true });
 if (values.profile) {
@@ -53,6 +67,7 @@ for (let round = firstRound; round < firstRound + Number(values.rounds); round +
             lossShare: Number(values.loss),
             cacheForgetShare: Number(values.forget),
             meshMinSize: Number(values.mesh),
+            closedLink,
             port: Number(values.port),
             apiLogPath: join(values.out, `${name}.api.log`),
             profilePathPrefix: values.profile ? join(values.out, name) : undefined,

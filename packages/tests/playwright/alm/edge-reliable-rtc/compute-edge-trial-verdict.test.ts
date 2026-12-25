@@ -40,6 +40,29 @@ describe('the rounds of an edge trial', () => {
         ]);
     });
 
+    it('blames a congestion refusal on the closed link at its ends, and on the run elsewhere', () => {
+        const congested = { [CONGESTION_REFUSAL]: 1 };
+        const toVoidReasons = (refusedSessionId: string, refusals: Readonly<Record<string, number>>) =>
+            toJudgedEdgeTrialRun(
+                'silent',
+                createTrialRun(
+                    ['s', 'x', 'r'].map((sessionId) => createTrialParticipant(sessionId, sessionId === refusedSessionId ? { refusals } : {})),
+                    {
+                        closedLink: {
+                            effect: { link: ['x', 'r'], pathPairs: [], deadEndPairs: [] },
+                            probePair: { from: 's', to: 'r' },
+                            closedAtMs: 0,
+                            releasedAtMs: 1
+                        }
+                    }
+                )
+            ).voidReasons;
+
+        expect(toVoidReasons('x', congested)).toEqual([]);
+        expect(toVoidReasons('s', congested)).toEqual([CONGESTION_REFUSAL]);
+        expect(toVoidReasons('x', { [RATE_REFUSAL]: 1 })).toEqual([RATE_REFUSAL]);
+    });
+
     it('does not count a round that lacks an arm', () => {
         const run = toJudgedEdgeTrialRun('7-slow', createRun('today', 1_020));
 

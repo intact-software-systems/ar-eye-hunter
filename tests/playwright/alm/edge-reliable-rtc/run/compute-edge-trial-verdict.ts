@@ -7,6 +7,8 @@ import type { EdgeTrialRun } from './run-edge-trial.ts';
 const MOST_HOST_BUSY_SHARE = 0.9;
 /** A refusal's text names its reason: `rate-limited`, `ordered-track-rate` or `congested`. `no-route` voids nothing. */
 const VOIDING_REFUSAL = /rate|congest/;
+/** A link that dies in silence fills the queue of the page that still sends into it, which is the fault and not the load. */
+const CONGESTION_REFUSAL = /congested/;
 
 /** One stored run with what the judgement reads of it. */
 export interface JudgedEdgeTrialRun {
@@ -32,7 +34,11 @@ export interface EdgeTrialRound {
 
 export function toJudgedEdgeTrialRun(directory: string, run: EdgeTrialRun): JudgedEdgeTrialRun {
     const { arm, pageCount, seed, sendIntervalMs } = run.input;
-    const refusals = run.participants.flatMap((participant) => Object.keys(participant.refusals));
+    const refusals = run.participants.flatMap(({ sessionId, refusals: counts }) =>
+        Object.keys(counts).filter((reason) =>
+            !(CONGESTION_REFUSAL.test(reason) && run.closedLink?.effect.link.includes(sessionId))
+        )
+    );
     return {
         setting: `${directory}: ${pageCount} pages, one message each every ${sendIntervalMs} ms`,
         pageCount,
