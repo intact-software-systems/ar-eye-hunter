@@ -56,7 +56,7 @@ describe('Recipe Console control scale fixture', () => {
         expect(fixture.snapshot.distributedRuns).toHaveLength(5_000);
 
         const controlIds = fixture.snapshot.runs.map((run) => run.runId);
-        const distributedRuns = fixture.snapshot.distributedRuns ?? [];
+        const { distributedRuns } = fixture.snapshot;
         const distributedIds = distributedRuns.map((run) => run.distributedRunId);
         const agentIds = fixture.snapshot.runs.map((run) => run.agents[0]?.agentId);
         for (const position of ['first', 'middle', 'last', 'longBidi'] as const) {

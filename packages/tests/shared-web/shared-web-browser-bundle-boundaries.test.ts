@@ -35,8 +35,8 @@ interface BrowserBundle {
     readonly metafile: EsbuildMetafile;
 }
 
-// The budget test bundles and compresses every budgeted entry with esbuild; on a loaded CI runner that takes longer than
-// Vitest's 5 s default.
+// The budget test compresses the bundle of every budgeted entry; on a loaded CI runner that takes longer than Vitest's
+// 5 s default.
 const BUNDLE_BUDGET_TEST_TIMEOUT_MS = 60_000;
 
 const repoRoot = process.cwd();
