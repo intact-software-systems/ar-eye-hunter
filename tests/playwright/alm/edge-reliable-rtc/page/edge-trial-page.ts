@@ -94,11 +94,12 @@ function createEdgeSend(input: EdgeTrialPageInput): SendTrialMessage {
             selfSessionId: sessionId,
             roomId: input.roomId,
             deliver,
-            reportEnd: ({ position, state }) => {
+            reportEnd: ({ position, state, missing }) => {
                 const record = recordByPosition.get(position);
                 if (record !== undefined) {
                     record.state = state;
                     record.endedAtMs = Date.now();
+                    record.missing = missing;
                 }
             },
             reportResend: () => resends += 1,
@@ -162,7 +163,8 @@ function sendOne(filler: string): void {
         atMs: Date.now(),
         audience: readOtherSessionIds(),
         state: 'open',
-        endedAtMs: undefined
+        endedAtMs: undefined,
+        missing: []
     };
     sends.push(record);
     if (record.audience.length > 0) {

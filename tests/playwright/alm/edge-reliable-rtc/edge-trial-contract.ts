@@ -37,6 +37,8 @@ export interface EdgeTrialSendRecord {
     /** The handle's or the ledger's last state; `open` when the page was read before the message ended. */
     state: string;
     endedAtMs: number | undefined;
+    /** Who had not confirmed when the ledger ended the message; empty for today's receipt. */
+    missing: readonly string[];
 }
 
 export interface EdgeTrialReceiptRecord {

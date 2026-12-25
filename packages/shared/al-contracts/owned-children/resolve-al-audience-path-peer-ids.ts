@@ -6,7 +6,7 @@ import type { ALLayoutChildCandidates, ALOverlayAdjacency } from './resolve-al-o
 export interface ResolveALAudiencePathPeerIdsInput {
     readonly msg: ALMessage;
     readonly recipientPeerIds: readonly string[];
-    /** Every layout in force: the accepted one, and while its overlap lasts the replaced one. */
+    /** The accepted layout first, then while its overlap lasts the replaced one. */
     readonly layouts: readonly ALLayoutChildCandidates[];
     /** Undefined at the origin. */
     readonly fromPeerId: string | undefined;
@@ -16,23 +16,24 @@ export interface ResolveALAudiencePathPeerIdsInput {
 
 /**
  * The next hops of an unreceipted multicast that names fewer than half of the sessions its layout places: one shortest
- * path to each recipient instead of every way there is, which in a mesh is the whole room (D1341). It takes a path over
- * every layout in force, as the peers of an overlap may hold either one. Undefined for any other message, and when no
- * open neighbour leads to a recipient this peer owes, which leaves the choice to the caller.
+ * path to each recipient instead of every way there is, which in a mesh is the whole room (D1341). The accepted layout
+ * decides. A replaced one still in force only adds its path, as its way to a recipient may lead through a session that
+ * left. Undefined for any other message, and when no open neighbour leads to a recipient this peer owes, which leaves
+ * the choice to the caller.
  */
 export function resolveALAudiencePathPeerIds(input: ResolveALAudiencePathPeerIdsInput): readonly string[] | undefined {
     const { connectedPeerIds = [], layouts, msg } = input;
     if ((resolveALRequestedAckAlgo(msg) ?? 'none') !== 'none') {
         return undefined;
     }
-    const pathPeerIds = layouts.map(({ ownablePeerIds, adjacency }) =>
+    const [acceptedPathPeerIds, replacedPathPeerIds] = layouts.map(({ ownablePeerIds, adjacency }) =>
         adjacency && resolveLayoutPathPeerIds(
             input,
             adjacency,
             ownablePeerIds.filter((peerId) => connectedPeerIds.length === 0 || connectedPeerIds.includes(peerId))
         )
-    ).filter((peerIds) => peerIds !== undefined);
-    return pathPeerIds.length === 0 ? undefined : [...new Set(pathPeerIds.flat())];
+    );
+    return acceptedPathPeerIds && [...new Set([...acceptedPathPeerIds, ...replacedPathPeerIds ?? []])];
 }
 
 /**

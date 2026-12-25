@@ -787,7 +787,8 @@ is. The rules below keep each neighbour with any route to a recipient, which in 
 page derives the same tree of shortest paths from the origin's place in the layout, and sends only to its children in
 that tree that lead to a recipient ([`resolveALAudiencePathPeerIds`](../../al-contracts/owned-children/resolve-al-audience-path-peer-ids.ts)).
 A copy goes around a closed link where its carrier knows of an open way, and a relay it reaches off the tree carries it
-on. While a replaced layout is still sent over, the copy takes one path over each layout. Where no open neighbour
+on. The accepted layout decides this. A replaced
+layout that is still sent over only adds its own path, which may lead through a session that left. Where no open neighbour
 leads to a recipient, the rules below apply. In a tree the paths are the ones those rules give. A receipted send, and
 one to half of the room or more, keep every way.
 

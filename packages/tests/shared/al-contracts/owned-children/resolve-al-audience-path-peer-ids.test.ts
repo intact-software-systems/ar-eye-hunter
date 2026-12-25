@@ -50,7 +50,39 @@ describe('the children a peer owns for an unreceipted multicast to a small part 
         expect(resolveChildren({ self: 'o', recipients: ['x', 'y', 'z', 'd'] })).toEqual(['a', 'b', 'c']);
     });
 
-    it('routes over the replaced layout when the accepted one does not place the recipient', () => {
+    // Traced in a room of seven whose relay `gone` had left: three recipients are half of the six that stay, but fewer
+    // than half of the seven of the replaced layout, whose path to `far` led through `gone`.
+    it('keeps the way of the accepted layout to a recipient that only the replaced one reaches through a session that left', () => {
+        const accepted: NextHops = {
+            hub: ['origin', 'far', 'near', 'sub'],
+            origin: ['hub'],
+            far: ['hub'],
+            near: ['hub'],
+            sub: ['leaf', 'hub'],
+            leaf: ['sub']
+        };
+        const replaced: NextHops = {
+            ...accepted,
+            hub: ['gone', 'origin', 'near', 'sub'],
+            gone: ['far', 'hub'],
+            far: ['gone']
+        };
+        const message = createMulticast(['sub', 'far', 'near'], 'none', 'origin');
+
+        expect(
+            resolveALOwnedChildPeerIds({ ...message, diagnostics: { visitedPeerIds: ['origin', 'hub'] } }, {
+                nowMs: 0,
+                selfPeerId: 'hub',
+                fromPeerId: 'origin',
+                connectedPeerIds: ['near', 'sub', 'origin', 'far'],
+                overlayNeighborPeerIds: accepted.hub,
+                overlayNextHopsBySessionId: accepted,
+                previousOverlayLayout: { neighborPeerIds: ['near', 'sub'], nextHopsBySessionId: replaced }
+            }).toSorted()
+        ).toEqual(['far', 'near', 'sub']);
+    });
+
+    it('leaves the choice to the wider rule when the accepted layout does not place the recipient', () => {
         const accepted: NextHops = { o: ['a', 'b'], a: ['o', 'b'], b: ['o', 'a'] };
 
         expect(resolveALOwnedChildPeerIds(createMulticast(['x'], 'none'), {
@@ -59,7 +91,7 @@ describe('the children a peer owns for an unreceipted multicast to a small part 
             overlayNeighborPeerIds: accepted.o,
             overlayNextHopsBySessionId: accepted,
             previousOverlayLayout: { neighborPeerIds: MESH.o!, nextHopsBySessionId: MESH }
-        })).toEqual(['a']);
+        })).toEqual(['a', 'b', 'c']);
     });
 });
 

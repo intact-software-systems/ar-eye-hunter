@@ -15235,8 +15235,11 @@ Card G, a dead tab's message, asked on its own after the six:
 - Reason, as the plan gives it: in a mesh a relay keeps each neighbour with any route to a recipient, so one confirmation
   crosses the whole room.
 - As built, chosen while building and not asked: the rule holds only for a send that asks for no receipt and names fewer
-  than half of the sessions its layout places. Receipted sends and whole-room sends keep every way. While a replaced layout is still sent
-  over, the copy takes one path over each layout.
+  than half of the sessions its layout places. Receipted sends and whole-room sends keep every way. The accepted
+  layout decides; a replaced layout still sent over only adds its own path. A first version let the replaced layout decide
+  alone when the accepted one kept every way: just after a member left, confirmations then went only toward that member,
+  and 12 messages in four 90 s runs of 7 pages were told `failed` though everyone had them (none with the rule off, none
+  after the correction, same seeds).
 - Known cost: the spare paths are gone for these sends, and a resend can meet the same dead end; `docs/rallar-alm-limits.md`
   states it with figures. AR Eye Hunter's position relay to the director is such a send.
 - Code and tests: `packages/shared/al-contracts/owned-children/resolve-al-audience-path-peer-ids.ts`,

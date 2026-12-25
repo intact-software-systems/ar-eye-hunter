@@ -376,6 +376,13 @@ of a 30 % faster median repair at 15 pages.
 
 - A round is void, both arms, when either had a rate or congestion refusal or a host busier than 90 %. Void rounds are
   listed, and replaced with new seeds if a 7-page arm would fall below 20,000 pairs.
+- The counted runs were started once on 2026-12-25 and stopped after two rounds at 7 pages, because the path rule had a
+  fault: right after a member left, a relay followed only the replaced layout, and messages everyone had were told
+  `failed`. The rule was corrected and the same seeds then showed none. The two rounds had 33 pairs sent and lost of 5,013
+  under A and none of 5,009 under B. They do not count, and all counted rounds use seeds not seen before.
+- A wrong bad report is a message told `failed` though every recipient had it and stayed until then, as in the pilot's
+  figure of 13. A message whose recipient had it but closed the tab before it confirmed is reported apart: B waits up to
+  250 ms to combine confirmations, so it has more of these than A.
 - The one-sided test takes the round as its unit, since pairs of one message, and messages of one run, are not
   independent: an exact sign-flip test on A's rate minus B's, over all 7-page rounds.
 - Repair time is the 95th percentile of the pairs later than 500 ms, pooled over a setting's runs.

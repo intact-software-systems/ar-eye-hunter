@@ -46,8 +46,10 @@ export interface EdgeTrialFigures {
     readonly states: Readonly<Record<string, number>>;
     /** Messages stated acknowledged although a counted pair of them was missed. */
     readonly falselyAcknowledged: number;
-    /** Messages stated failed although every session in the audience had them. */
+    /** Messages stated failed although every recipient had them and stayed until then. */
     readonly falselyFailed: number;
+    /** The same, but a recipient left before the message ended, so it may never have confirmed. */
+    readonly failedByLeaver: number;
     readonly refusals: Readonly<Record<string, number>>;
     readonly longestLedgerDelayMs: number;
     readonly errors: readonly string[];
@@ -66,6 +68,7 @@ export function computeEdgeTrialFigures(run: EdgeTrialRun): EdgeTrialFigures {
     let missedByJoiner = 0;
     let falselyAcknowledged = 0;
     let falselyFailed = 0;
+    let failedByLeaver = 0;
     const messages = participants.flatMap((sender) =>
         sender.sends.filter(({ audience }) => audience.length > 0).map((send) => ({ sender, send }))
     );
@@ -91,9 +94,11 @@ export function computeEdgeTrialFigures(run: EdgeTrialRun): EdgeTrialFigures {
             ).length;
         }
         falselyAcknowledged += lost > 0 && send.state === 'acknowledged' ? 1 : 0;
-        falselyFailed += send.state === 'failed' && send.audience.every((id) => arrivals.get(id)?.has(send.key))
-            ? 1
-            : 0;
+        if (send.state === 'failed' && send.audience.every((id) => arrivals.get(id)?.has(send.key))) {
+            const someoneLeft = send.audience.some((id) => (bySession.get(id)!.leftAtMs ?? Infinity) < send.endedAtMs!);
+            falselyFailed += someoneLeft ? 0 : 1;
+            failedByLeaver += someoneLeft ? 1 : 0;
+        }
         latencies.push(...arrivedAtMs.flatMap((atMs) => atMs === undefined ? [] : [atMs - send.atMs]));
     }
     const late = latencies.filter((ms) => ms > LATE_ARRIVAL_MS).sort((left, right) => left - right);
@@ -136,6 +141,7 @@ export function computeEdgeTrialFigures(run: EdgeTrialRun): EdgeTrialFigures {
         states,
         falselyAcknowledged,
         falselyFailed,
+        failedByLeaver,
         refusals: sumCounts(participants.map(({ refusals }) => refusals)),
         longestLedgerDelayMs: Math.max(...participants.map((participant) => participant.longestLedgerDelayMs)),
         errors: [...new Set(participants.flatMap(({ errors, consoleErrors }) => [...errors, ...consoleErrors]))],
