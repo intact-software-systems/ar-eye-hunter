@@ -1582,7 +1582,8 @@ A copy that comes straight from its author needs no layout to be admitted, so a 
 delivers it at once. It knows no neighbour to pass it on to, so it keeps that copy as well, and once the layout is accepted
 judges it again: the app gets it once, and the duplicate that was never forwarded gets its first forward, which also waits
 for a neighbour whose channel opens late. The copy waits again while the room names yet another layout, and it stays when
-its author's connection ends, to be judged once more. When its author has left the room it is not passed on. A page whose own presence drains still routes over the layout it holds and keeps nothing.
+its author's connection ends, to be judged once more. When its author has left the room it is not passed on. A page whose
+own presence drains still routes over the layout it holds and keeps nothing.
 Under a `hop` or `subtree` receipt a copy waits undelivered instead, as a relayed one does: once admitted under one it is
 only acknowledged again and never passed on.
 

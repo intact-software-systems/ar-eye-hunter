@@ -15495,6 +15495,12 @@ Card G, a dead tab's message, asked on its own after the six:
   - A frame whose author's connection ended is judged once more only: when the room names another layout just before its
     turn, it is not passed on.
   - A frame that arrives while the layout does can be passed on twice; the next page drops the second copy.
+  - Frames kept to be passed on are judged again before a frame that arrives with or after the layout, so the page shows
+    that one only behind them (D1355). It keeps the order of a stream. The delay was not measured for this case.
+  - A frame whose first store write fails three times while the layout is missing is shown later from its stored row, and
+    is not passed on if the layout is still missing then. Found by reading.
+  - When a stored frame comes again after it was passed on, and no neighbour's link is open, the page takes it for never
+    passed on. The store answers that it was, so nothing is sent twice; only the diagnostic is wrong.
 - Why a page that reconnects takes its layout away and accepts the same version again: the server plans again, finds the
   same neighbours and keeps the version, but writes the new room revision into the layout. The page compares both, so it
   drops the layout it holds until the new copy arrives. Seen in a separate run with 6 pages and a log line at each place
