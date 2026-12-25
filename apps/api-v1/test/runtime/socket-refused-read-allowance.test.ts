@@ -58,9 +58,12 @@ async function openSocket(kind: SocketKind, readRoom: () => Promise<GroupSnapsho
     });
     const sent: string[] = [];
     const connect = (generationVersion: number) => {
-        const ws = {
-            raw: { readyState: 1, send: (text: string) => sent.push(text), close: () => undefined }
-        } as unknown as WSContext<ConnectionContext.Socket>;
+        const serverSocket: ConnectionContext.Socket = {
+            readyState: 1,
+            send: (text) => sent.push(text),
+            close: () => undefined
+        };
+        const ws = { raw: serverSocket } as WSContext<ConnectionContext.Socket>;
         const events = createJsonWebSocketEvents(
             socketServer,
             { id: GUEST.sessionId, generationId: `generation-${generationVersion}`, generationStartedAtEpochMs: 1, generationVersion },

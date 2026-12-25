@@ -294,7 +294,7 @@ export class JsonWebSocketServer {
             return undefined;
         }
         let decoded: { readonly value: unknown; } | undefined;
-        const decode = (): unknown => {
+        const decode = () => {
             decoded ??= { value: this.decodeMessage(ctx, event) };
             return decoded.value;
         };
