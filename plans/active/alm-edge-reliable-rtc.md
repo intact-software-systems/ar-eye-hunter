@@ -360,7 +360,28 @@ One thing is not open: B has to be correct without the cache.
 
 The maintainer accepted these marks on 2026-12-25, after the pilot
 ([D1341](../../docs/decisions/alm/d962-onwards.md#d1341)). C is left out of the counted runs: it would fail its own mark
-of a 30 % faster median repair at 15 pages. For B against A:
+of a 30 % faster median repair at 15 pages.
+
+**How the counted runs are judged**, written before the first of them:
+
+- Each run lasts 90 s, with a join or a leave about every 6.5 s. A and B of one round share a seed, and their order
+  turns from round to round. The seeds are new, not the pilot's.
+
+  | Pages | One message a page every | Rounds | Layout            |
+  | ----: | -----------------------: | -----: | ----------------- |
+  |     7 |                      1 s |      8 | Tree              |
+  |     7 |                    0.4 s |      4 | Tree              |
+  |    15 |                    2.5 s |      4 | Tree              |
+  |    30 |                     45 s |      8 | Mesh, the default |
+
+- A round is void, both arms, when either had a rate or congestion refusal or a host busier than 90 %. Void rounds are
+  listed, and replaced with new seeds if a 7-page arm would fall below 20,000 pairs.
+- The one-sided test takes the round as its unit, since pairs of one message, and messages of one run, are not
+  independent: an exact sign-flip test on A's rate minus B's, over all 7-page rounds.
+- Repair time is the 95th percentile of the pairs later than 500 ms, pooled over a setting's runs.
+- Load at 30 is the busiest page's upload and the busiest page's CPU share, each the mean over the runs.
+
+For B against A:
 
 | Question                             | B passes when                                                                                     |
 | ------------------------------------ | ------------------------------------------------------------------------------------------------- |

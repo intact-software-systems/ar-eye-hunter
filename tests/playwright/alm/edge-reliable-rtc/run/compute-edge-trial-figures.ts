@@ -46,6 +46,8 @@ export interface EdgeTrialFigures {
     readonly states: Readonly<Record<string, number>>;
     /** Messages stated acknowledged although a counted pair of them was missed. */
     readonly falselyAcknowledged: number;
+    /** Messages stated failed although every session in the audience had them. */
+    readonly falselyFailed: number;
     readonly refusals: Readonly<Record<string, number>>;
     readonly longestLedgerDelayMs: number;
     readonly errors: readonly string[];
@@ -63,6 +65,7 @@ export function computeEdgeTrialFigures(run: EdgeTrialRun): EdgeTrialFigures {
     let missedNeverSent = 0;
     let missedByJoiner = 0;
     let falselyAcknowledged = 0;
+    let falselyFailed = 0;
     const messages = participants.flatMap((sender) =>
         sender.sends.filter(({ audience }) => audience.length > 0).map((send) => ({ sender, send }))
     );
@@ -88,6 +91,9 @@ export function computeEdgeTrialFigures(run: EdgeTrialRun): EdgeTrialFigures {
             ).length;
         }
         falselyAcknowledged += lost > 0 && send.state === 'acknowledged' ? 1 : 0;
+        falselyFailed += send.state === 'failed' && send.audience.every((id) => arrivals.get(id)?.has(send.key))
+            ? 1
+            : 0;
         latencies.push(...arrivedAtMs.flatMap((atMs) => atMs === undefined ? [] : [atMs - send.atMs]));
     }
     const late = latencies.filter((ms) => ms > LATE_ARRIVAL_MS).sort((left, right) => left - right);
@@ -129,6 +135,7 @@ export function computeEdgeTrialFigures(run: EdgeTrialRun): EdgeTrialFigures {
         resends: participants.reduce((sum, { resends }) => sum + resends, 0),
         states,
         falselyAcknowledged,
+        falselyFailed,
         refusals: sumCounts(participants.map(({ refusals }) => refusals)),
         longestLedgerDelayMs: Math.max(...participants.map((participant) => participant.longestLedgerDelayMs)),
         errors: [...new Set(participants.flatMap(({ errors, consoleErrors }) => [...errors, ...consoleErrors]))],

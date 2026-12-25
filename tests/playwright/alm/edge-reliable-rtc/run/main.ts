@@ -10,6 +10,7 @@ const { values } = parseArgs({
     options: {
         arms: { type: 'string', default: 'today,ends-only,ends-and-cache' },
         rounds: { type: 'string', default: '1' },
+        'first-round': { type: 'string', default: '0' },
         pages: { type: 'string', default: '7' },
         seconds: { type: 'string', default: '60' },
         churn: { type: 'string', default: '6500' },
@@ -31,7 +32,8 @@ if (values.profile) {
     await writeFile(join(values.out, 'page.js'), script);
 }
 const arms = values.arms.split(',') as EdgeTrialArm[];
-for (let round = 0; round < Number(values.rounds); round += 1) {
+const firstRound = Number(values['first-round']);
+for (let round = firstRound; round < firstRound + Number(values.rounds); round += 1) {
     // The order turns from round to round, so no arm always runs first.
     const order = arms.map((_, index) => arms[(index + round) % arms.length]!);
     for (const arm of order) {
