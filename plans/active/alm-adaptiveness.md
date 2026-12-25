@@ -592,6 +592,7 @@ twice, delivered age, time to recover after the impairment ends.
   two identical runs also test the method of section 7: where they differ clearly on any measure, that
   is reported before any comparison is run. The whole set, lane cells included, is about 10.5
   runner-hours by calculation (D1349); its report states how many sends of each cell began during a stall.
+  Outcome: 4 of 203 measures came out clear, where chance allows about 10, so the method stands.
 - **PostgreSQL in its own process, for all three carriers** (D1343, ruled by the maintainer on 2026-12-25). The in-memory API runs its database in the one thread that also passes
   messages on. On a healthy network that blocks the thread for 50 to 53 ms at the worst of a median
   second, against 2 ms with PostgreSQL 16, and the settled 95th percentile of `live` over `ws` is 72 to
@@ -601,7 +602,8 @@ twice, delivered age, time to recover after the impairment ends.
 - **A hypothesis for slice 3, from trial runs before #1268.** After a mobile-like network over `rtc`
   returns, `live` is back to normal at once, so there is little recovery time to win. What is missing is
   sent in a stall or in the 3.5 s after one, reaches the receiver and is refused there as expired. The
-  baseline decides.
+  baseline shows the same over `rtc`: 100% of what is sent in a stall and 40% of what follows it is lost. Over `ws`
+  what follows a stall arrives.
 - **Three players form a star.** The server builds a tree from 5 players on, and only a tree follows a
   page's report of a dead RTC link (#1289). So the baseline does not exercise that repair, and every
   record states this limit.
@@ -632,9 +634,9 @@ twice, delivered age, time to recover after the impairment ends.
 - **Two steps.** #1358 is the instrument: the profile, its conditions, measures, summary and workflow. It
   holds no baseline, and a condition the build cannot connect within is refused with its reason. A record says it is
   a trial when its phases, build, checkout or database are not the profile's own; a clean run since #1268 may be
-  part of a baseline, and is one only when the baseline's pull request takes it. That follows after a
-  first hosted trial of the workflow, which GitHub can start only once its file is on `main`, with the runs that
-  D1347 and D1348 set.
+  part of a baseline, and is one only when the baseline's pull request takes it.
+- **The baseline is taken**, on 2026-12-25 on 9da1c8327, with the runs that D1347 to D1349 set: 90 of 90 recorded, 9.5
+  runner-hours. Its report is [`alm-severe-baseline.md`](../../playground/alm/alm-severe-baseline.md).
 - Acceptance: each operating point's impairment schedule is reproducible from a seed, within the
   limits above; the record, with its spread, is
   the baseline every later mechanism is compared against; it claims nothing about hosted scale.
@@ -674,8 +676,9 @@ not show. The weaknesses it looks for:
   work.
 - **QoS levels, the shed order and the floor.** The level of section 5.1 is derived and stated;
   shedding follows the order of ruling 2; a send shed at the call is refused with a typed value.
-- **Three candidates from the trials of slice 2.** Hypotheses from few runs of one seed, the first two of "poor"
-  over `rtc`; the baseline decides.
+- **Three candidates from the trials of slice 2.** The figures here are of few runs of one seed, the first two of
+  "poor" over `rtc`. All three weaknesses show in the baseline, whose
+  [report](../../playground/alm/alm-severe-baseline.md) has their size and what is known of their cause.
   - **`live` that will be too old does not fill the shared queue** (one run). Messages, resends and
     receipts share one ordered channel. It held 64 KiB after 5 to 6 s, and 96 of 1,108 `live` copies
     arrived: 548 were dropped at the full channel and 287 arrived expired. Stalls and the 3.5 s after them
