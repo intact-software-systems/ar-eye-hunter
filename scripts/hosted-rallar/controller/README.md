@@ -499,8 +499,8 @@ It performs:
 2. Fetch origin and check out RALLAR_REPO_REF, default main; a full commit SHA is
    checked out detached, while a branch follows its current remote head. The ref
    is refused, with the checkout and services untouched, unless it carries
-   `package-lock.json`, each role app's `src/main.ts` and no `deno.json`, and
-   pins a Bun no newer than the installed one. `02-deploy-controller.sh` uses
+   `package-lock.json`, each role app's `src/main.ts` and no `deno.json`, on
+   api/games each app's `src/check-configuration.ts`, and pins a Bun no newer than the installed one. `02-deploy-controller.sh` uses
    the same checkout step.
 3. Run npm ci.
 4. On api: build the rallar-black-box SPA with public `VITE_RALLAR_*` defaults.
@@ -574,11 +574,12 @@ The check reads the unit that the scripts write. Drop-in files of a unit
 (`/etc/systemd/system/<unit>.d/*.conf`) are not checked: a setting that one of them
 changes shows only at the start.
 
-A build without `src/check-configuration.ts` is refused. The workflows copy the
-scripts of the commit they roll out, so going back to a build from before the check
-works: its own scripts do not ask. By hand, copy that commit's scripts to the server
-first. `02-deploy-controller.sh` makes the same check before it stops a service, but writes
-the live units and environment files first.
+A build without `src/check-configuration.ts` is refused in step 2, before the
+checkout changes. The workflows copy the scripts of the commit they roll out, so
+going back to a build from before the check works: its own scripts do not ask. By
+hand, copy that commit's scripts to the server first. `02-deploy-controller.sh`
+makes the same check before it stops a service, but writes the live units,
+environment files and certificates first.
 
 #### Replica link certificates
 
@@ -1404,7 +1405,8 @@ and connected agents.
 By default `action=start` and `action=restart` first stop the existing headless
 worker service, run `08-rollout-controller.sh` for the selected `ref`, refresh
 API/control CORS policy from the public SPA URL, and then start the headless
-worker service. Set `rollout_before_start=false` when you only want to reuse the
+worker service. The scripts then come from `ref` too, so an older commit is rolled
+out and started by its own scripts. Set `rollout_before_start=false` when you only want to reuse the
 already-deployed checkout and restart browsers from the existing VM files.
 
 Use the optional `control_cors_origins` input only when you need additional

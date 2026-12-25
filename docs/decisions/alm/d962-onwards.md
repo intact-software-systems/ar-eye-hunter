@@ -9792,8 +9792,9 @@ Record, the question as it was put and the answer, word for word:
     `/etc/rallar-replica-link`, readable by the group `rallar`.
   - The processes of a host share the leaf. It names `127.0.0.1`, and each process listens at its
     HTTP port plus 100.
-  - New files are prepared beside the live ones and put in place by renames, after the new build has
-    accepted them (D1276).
+  - New files are prepared beside the live ones and put in place by renames. In a rollout
+    (`08-rollout-controller.sh`) that is after the new build has accepted them (D1276);
+    `02-deploy-controller.sh`, which writes a host's live files anyway, does it before it asks.
 - What the lifetimes guarantee: a little over one year after the last rollout, because a rollout keeps
   a leaf that has 366 to 729 days left. The status script warns below 180 days, and only someone who
   runs it sees that.
@@ -9851,11 +9852,12 @@ Record, the question as it was put and the answer, word for word:
 - Decision: option 1, chosen by the orchestrating session on the standing instruction, not ruled on a card.
   - A refusal ends the rollout. The services, the units, the environment files and the certificates
     stay as they were. The checkout does not: it already holds the new build.
-  - A build without the check is refused. The alternative was to roll it out with a warning. Evidence:
-    each supported way back runs the scripts of the commit it goes back to (`deploy-hetzner-controller.yml`
-    checks out `inputs.ref` and copies its scripts, `deploy-hetzner-games.yml` takes them from
-    `git archive` of the commit, and the recipe runner checks out `inputs.ref`), and the scripts from
-    before this entry hold no check. So only a rollout by hand with other scripts than the commit's, or
+  - A build without the check is refused before the checkout changes. The alternative was to roll it
+    out with a warning. Evidence: each of the four workflows that roll out runs the scripts of the
+    commit it rolls out (`deploy-hetzner-controller.yml` and the recipe runner check out `inputs.ref`,
+    `deploy-hetzner-games.yml` takes them from `git archive` of the commit, and
+    `hetzner-headless-browsers.yml`, which took them from its own branch, checks out `inputs.ref` since
+    this entry when it is to roll out), and the scripts from before this entry hold no check. So only a rollout by hand with other scripts than the commit's, or
     a check file that was renamed, could meet the warning, and then it would switch the check off.
   - systemd drop-in files of a unit are not in the check, which reads the unit the scripts write.
 - Reason: before this, a run of the whole rollout script stopped both game servers and started the

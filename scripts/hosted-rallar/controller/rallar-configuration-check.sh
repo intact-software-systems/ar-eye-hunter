@@ -14,7 +14,7 @@ check_rallar_role_configuration() {
 }
 
 check_rallar_unit_configuration() {
-	local unit_path="$1" line section="" working_dir="" service="${1##*/}"
+	local unit_path="$1" line section="" service="${1##*/}"
 	local properties=() command=()
 	while IFS= read -r line; do
 		case "${line}" in
@@ -25,15 +25,10 @@ check_rallar_unit_configuration() {
 		*)
 			[[ "${section}" == '[Service]' ]] || continue
 			properties+=("--property=${line}")
-			[[ "${line}" != WorkingDirectory=* ]] || working_dir="${line#WorkingDirectory=}"
 			;;
 		esac
 	done <"${unit_path}"
 
-	if [[ ! -f "${working_dir}/src/check-configuration.ts" ]]; then
-		echo "::error::${service}: this build has no configuration check. Roll it out with the scripts of its own commit." >&2
-		return 1
-	fi
 	echo "Checking the configuration of ${service}"
 	if ! systemd-run --quiet --pipe --wait --collect --property=RuntimeMaxSec=60 "${properties[@]}" \
 		"${command[@]/%src\/main.ts/src/check-configuration.ts}"; then

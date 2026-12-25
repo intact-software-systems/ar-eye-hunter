@@ -10,6 +10,7 @@ import {
 } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
+import { runInNewContext } from 'node:vm';
 import playwrightPackage from 'playwright/package.json';
 import {
     describe,
@@ -71,6 +72,20 @@ describe('Hetzner controller contracts and effects', () => {
             'RALLAR_BLACK_BOX_CONTROL_READ_TOKEN: ${{ secrets.RALLAR_BLACK_BOX_CONTROL_READ_TOKEN || secrets.RALLAR_BLACK_BOX_CONTROL_TOKEN }}'
         );
         expect(workflow).not.toContain('RALLAR_WRITE_HEADLESS_ENV=0 ./11-restart-headless-workers.sh');
+    });
+
+    it.each([
+        { action: 'start', rollout_before_start: true, scripts: 'older-commit' },
+        { action: 'restart', rollout_before_start: true, scripts: 'older-commit' },
+        { action: 'start', rollout_before_start: false, scripts: '' },
+        { action: 'stop', rollout_before_start: true, scripts: '' },
+        { action: 'status', rollout_before_start: true, scripts: '' }
+    ])('takes the scripts of the commit it rolls out ($action, rollout $rollout_before_start), and its own otherwise', async ({ scripts, ...inputs }) => {
+        const workflow = await readFile(path.join(repoRoot, '.github/workflows/hetzner-headless-browsers.yml'), 'utf8');
+        const ref = /uses: actions\/checkout@v7\n\s+with:\n\s+ref: \$\{\{ (.*) \}\}\n/.exec(workflow)?.[1];
+
+        // An empty ref is the commit the workflow was started from.
+        expect(ref === undefined ? '' : runInNewContext(ref, { inputs: { ...inputs, ref: 'older-commit' } })).toBe(scripts);
     });
 
     it('mints per-agent run tokens for regular headless browser starts', async () => {

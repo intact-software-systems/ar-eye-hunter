@@ -81,8 +81,8 @@ read_rallar_bun_version_at_commit() {
 }
 
 # Refuses a commit that the installed Bun and the units this file writes cannot run: it must carry the lockfile
-# npm ci installs from, each app's Bun entry point without the Deno configuration of pre-Bun source, and pin a Bun
-# no newer than this host's.
+# npm ci installs from, each app's Bun entry point without the Deno configuration of pre-Bun source, the
+# configuration check a rollout asks an API or game server's build with, and pin a Bun no newer than this host's.
 require_rallar_bun_runnable_commit() {
 	local checkout_dir="$1"
 	local commit="$2"
@@ -100,6 +100,11 @@ require_rallar_bun_runnable_commit() {
 		fi
 		if ! git -C "${checkout_dir}" cat-file -e "${commit}:${app_dir}/src/main.ts" 2>/dev/null; then
 			echo "Refusing ${commit}: ${app_dir} has no src/main.ts for its Bun unit to run." >&2
+			return 1
+		fi
+		if [[ "${app_dir}" != apps/rallar-black-box-control-server ]] &&
+			! git -C "${checkout_dir}" cat-file -e "${commit}:${app_dir}/src/check-configuration.ts" 2>/dev/null; then
+			echo "Refusing ${commit}: ${app_dir} has no configuration check. Roll it out with the scripts of its own commit." >&2
 			return 1
 		fi
 	done

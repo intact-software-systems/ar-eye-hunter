@@ -1,6 +1,6 @@
 import { execFileSync } from 'node:child_process';
 import { X509Certificate } from 'node:crypto';
-import { chmod, mkdir, mkdtemp, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
+import { chmod, mkdir, mkdtemp, readdir, readFile, rm, stat, utimes, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -137,6 +137,7 @@ describe('the replica link certificates of a host', () => {
         expect(owners).toContain(`-o root -g root ${host.authorityDir}\n`);
         expect(owners).toContain(`-o root -g rallar ${host.linkDir}\n`);
         expect(owners).toMatch(/-o root -g rallar \S+\/new\.\w+\n/);
+        expect(owners).toMatch(/-o root -g rallar \S+\/new\.\w+\/link\n/);
         expect(owners).toMatch(/-o root -g rallar \S+\/new\.\w+\/link\/link\.key\n/);
         expect(await readdir(host.authorityDir)).toEqual(['ca.crt', 'ca.key']);
         expect(await readdir(host.linkDir)).toEqual(['ca.crt', 'link.crt', 'link.key']);
@@ -146,10 +147,17 @@ describe('the replica link certificates of a host', () => {
         const host = await createCertificateHost(context);
         await host.ensure();
         const first = await host.readFiles();
+        const longAgo = new Date('2026-01-02T03:04:05Z');
+        const paths = Object.keys(first).map((name) => path.join(path.dirname(host.linkDir), name));
+        for (const file of paths) {
+            await utimes(file, longAgo, longAgo);
+        }
 
         const outcome = await host.ensure();
 
         expect(await host.readFiles()).toEqual(first);
+        // A copy that keeps the time keeps the owner and the group too, without which the servers cannot read the key.
+        expect(await Promise.all(paths.map(async (file) => (await stat(file)).mtime))).toEqual(paths.map(() => longAgo));
         expect(outcome.stdout).toMatch(/authority kept: valid until .*\n.*certificate kept: valid until /);
     });
 
@@ -230,6 +238,19 @@ describe('the replica link certificates of a host', () => {
         expect(renewed['link/ca.crt']).toBe(renewed['authority/ca.crt']);
         const authority = new X509Certificate(renewed['link/ca.crt']!);
         expect((await host.readCertificate()).verify(authority.publicKey)).toBe(true);
+    });
+
+    it('removes only the folders that killed runs left, which hold copies of the keys', async (context) => {
+        const host = await createCertificateHost(context);
+        await host.ensure();
+        for (const name of ['new.killed', 'new.aB3xYz', 'new.other-file', 'renew.killed']) {
+            await mkdir(path.join(host.linkDir, name, 'authority'), { recursive: true });
+            await writeFile(path.join(host.linkDir, name, 'authority/ca.key'), 'a copy of the key');
+        }
+
+        await host.ensure();
+
+        expect(await readdir(host.linkDir)).toEqual(['ca.crt', 'link.crt', 'link.key', 'new.other-file', 'renew.killed']);
     });
 
     it('puts a lost authority certificate back beside the leaf', async (context) => {

@@ -47,10 +47,7 @@ async function createControllerHost(
         await mkdir(at(name), { recursive: true });
     }
     for (const app of ['api-v1', 'relic-hunter-server-v1', 'ar-eye-hunter-server-v1']) {
-        await mkdir(at(`checkout/apps/${app}/src`), { recursive: true });
-        if (input.hasCheck) {
-            await writeFile(at(`checkout/apps/${app}/src/check-configuration.ts`), '');
-        }
+        await mkdir(at(`checkout/apps/${app}`), { recursive: true });
     }
     for (const [name, role] of [['relic', 'relic_hunter_v1'], ['ar-eye', 'ar_eye_hunter_v1']]) {
         await writeFile(at(`env/${name}.env`), `DATABASE_URL=postgres://${role}:${'a'.repeat(64)}@127.0.0.1:5432/${role}\n`);
@@ -79,6 +76,7 @@ git:*'rev-parse --short HEAD') echo abcdef0 ;;
 git:*rev-parse*) echo ${COMMIT} ;;
 git:*'show -s --format=%ct HEAD') echo 1799999000 ;;
 git:*/deno.json) exit 1 ;;
+git:*/src/check-configuration.ts) exit ${input.hasCheck ? 0 : 1} ;;
 git:*rallar-bun-runtime.sh) echo 'RALLAR_MIN_BUN_VERSION="\${RALLAR_MIN_BUN_VERSION:-1.4.4}"' ;;
 dpkg-query:*) printf installed ;;
 esac
@@ -226,12 +224,13 @@ describe('the configuration check of a rollout', () => {
         expect(commands.indexOf(`systemctl enable --now ${relicService}`)).toBeGreaterThan(lastCheck);
     });
 
-    it('stops nothing for a build that cannot be asked', async (context) => {
+    it('leaves the servers and their folder alone for a build that cannot be asked', async (context) => {
         const host = await createControllerHost(context, { role: 'games', hasCheck: false });
 
-        await expect(host.rollOut('accepts')).rejects.toThrow(`::error::${relicService}: this build has no configuration check`);
+        await expect(host.rollOut('accepts')).rejects.toThrow('apps/ar-eye-hunter-server-v1 has no configuration check');
 
-        expect((await host.readCommands()).filter((command) => command.startsWith('systemctl stop'))).toEqual([]);
+        const commands = await host.readCommands();
+        expect(commands.filter((command) => /^systemctl stop|^git .* checkout |^(npm|runuser) /.test(command))).toEqual([]);
     });
 });
 

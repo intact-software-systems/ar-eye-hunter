@@ -39,10 +39,9 @@ if [[ "${1:-}" != --inside ]]; then
 	exit 0
 fi
 
-mkdir -p /fixture/bin /fixture/checkout/.git /fixture/checkout/apps/{api-v1,relic-hunter-server-v1,ar-eye-hunter-server-v1}/src /fixture/playwright/active /etc/rallar /etc/systemd/system /var/www/rallar-black-box
+mkdir -p /fixture/bin /fixture/checkout/.git /fixture/checkout/apps/api-v1 /fixture/playwright/active /etc/rallar /etc/systemd/system /var/www/rallar-black-box
 useradd -M rallar
 useradd -M caddy
-touch /fixture/checkout/apps/{api-v1,relic-hunter-server-v1,ar-eye-hunter-server-v1}/src/check-configuration.ts
 printf '{"packages":{"node_modules/playwright":{"version":"1.0.0"}}}\n' >/fixture/checkout/package-lock.json
 database_url="postgres://rallar:$(printf 'a%.0s' {1..64})@127.0.0.1:5432/rallar_api_v1"
 cat >/etc/rallar/api-v1.env <<EOF

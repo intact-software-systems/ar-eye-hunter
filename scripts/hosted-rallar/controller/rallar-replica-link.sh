@@ -45,6 +45,9 @@ create_rallar_replica_link_staging_dir() {
 	local staging_dir
 	install -d -m 0700 -o root -g root "${RALLAR_REPLICA_LINK_AUTHORITY_DIR}" || return 1
 	install -d -m 0750 -o root -g rallar "${RALLAR_REPLICA_LINK_DIR}" || return 1
+	# A killed run leaves its folder, which holds copies of the keys. No other run uses one: the callers hold the
+	# controller lock.
+	rm -rf -- "${RALLAR_REPLICA_LINK_DIR:?}"/new.?????? || return 1
 	staging_dir="$(mktemp -d "${RALLAR_REPLICA_LINK_DIR}/new.XXXXXX")" || return 1
 	install -d -m 0750 -o root -g rallar "${staging_dir}" || return 1
 	printf '%s' "${staging_dir}"

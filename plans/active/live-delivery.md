@@ -995,8 +995,9 @@ link's own certificate checks and opens no database and no port. The rollout wri
 API's environment file beside the live ones, and `systemd-run` runs the check with the properties of
 each written unit, so user, sandbox, file rights and the order of environment files are the unit's.
 A refusal ends the rollout with the build's own reason; the services, units, environment file and
-certificates are as they were. A build that has no check is refused too: going back runs the scripts of
-the commit it goes back to, so an older build never meets this script on a supported way (D1276).
+certificates are as they were. A build that has no check is refused before the checkout changes.
+Going back runs the scripts of the commit it goes back to, so an older build never meets this script
+on a supported way (D1276).
 
 Shown locally with three API processes on the files and units the scripts wrote, on Bun 1.4.4 and
 1.4.5: every process has its 2 links up; a second run leaves all five files byte for byte the same; a
