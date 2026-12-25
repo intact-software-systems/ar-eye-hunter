@@ -14962,7 +14962,7 @@ Card G, a dead tab's message, asked on its own after the six:
   `packages/shared-web/browser/state-read/`, `web-rtc-rx-streamer-service.ts`; `rtc-room-frame-waits.test.ts`,
   `rtc-frame-between-layouts.test.ts`, `web-rtc-rx-streamer-admission.test.ts`.
 - Database writes outside AppInbox: none.
-- Source: decided by the orchestrating session under the maintainer's delegation; #PR.
+- Source: decided by the orchestrating session under the maintainer's delegation; #1385.
 
 ### D1316
 
