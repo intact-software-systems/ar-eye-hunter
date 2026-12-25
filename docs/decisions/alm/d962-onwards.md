@@ -15244,8 +15244,9 @@ Card G, a dead tab's message, asked on its own after the six:
   counted 18 of 18, and 5 of 5 in a run with 200 ms added. These runs are from before the parts
   on the waiting snapshot, the answer and the pickup.
 - Measured with both messages withheld from the guest's page, 28 times, 40 ms added: the director's page took the
-  guest's poses again after a median of 0.7 s and at most 1.21 s after the return; without the waiting snapshot
-  and the answer it was over 3 s in 9 of 28. With nothing withheld, the guest's page showed the elimination in 8 of 8 rounds; before, in 5 of 8.
+  guest's poses again after a median of 0.7 s and at most 1.21 s after the return; without the waiting snapshot and the
+  answer it was over 3 s in 9 of 28. With nothing withheld, the guest's page showed the elimination in 8 of 8 rounds;
+  before, in 5 of 8.
 - Measured with four pages without a direct connection, 2 minutes, two runs each: 0.43 and 0.52 snapshots a second
   before, 0.54 and 0.55 after. The server refused no message in either.
 - Code and tests: `packages/ar-eye-hunter/simulation.ts`; under `apps/ar-eye-hunter-v1/src/game/arena-runtime/`,
