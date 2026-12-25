@@ -177,7 +177,9 @@
     stays its repair for such a refusal.
   - Two pages that both offer at set-up, the polite one because it sends camera or microphone, can complete every
     negotiation and still not connect before the establishment timeout: 18 of 20 pairs with this decision and 18 of 20
-    without it, nothing lost and nothing refused. The cause is not known, and this decision does not repair it.
+    without it, nothing lost and nothing refused. The cause:
+    Chromium 159 may never start to gather on a connection whose first offer was rolled back within its first
+    milliseconds (plain Chromium, 0 of 40 connected; on a fresh connection 40 of 40). This decision does not repair it.
 - Code and tests: `packages/shared/webrtc/qrtc-peer-connection.ts`,
   `packages/shared/services/rtc-connection/rtc-peer-admission.ts`;
   `packages/tests/shared/webrtc/rtc-unanswered-offer.test.ts`,
@@ -185,4 +187,5 @@
   `packages/tests/shared/webrtc/decode-rtc-signaling-message.test.ts`,
   `packages/tests/shared/webrtc/ws-rtc-signaling-transport.test.ts`
 - Database writes outside AppInbox: none.
-- Source: the orchestrating session's task of 2026-12-24.
+- Source: [#1382](https://github.com/intact-software-systems/ar-eye-hunter/pull/1382), chosen by the live delivery
+  orchestrating session, 2026-12-24.
