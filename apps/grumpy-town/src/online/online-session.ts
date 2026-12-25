@@ -1,11 +1,11 @@
 import type { AuthenticatedResource } from '@shared-web/browser/api/authenticated-resource.ts';
 import { hasApiErrorStatus } from '@shared-web/browser/api/http-error.ts';
+import { toRequestFailureMessage } from '@shared-web/browser/auth/to-session-end-message.ts';
 import { toSignInFailure } from '@shared-web/browser/auth/to-sign-in-failure.ts';
 import { RallarFriends } from '@shared-web/browser/friends/rallar-friends.ts';
 import { RallarMatchmaking } from '@shared-web/browser/matchmaking/rallar-matchmaking.ts';
 import type { RallarFacade, RallarRoomState } from '@shared-web/browser/rallar.ts';
 import { RallarRoomEntry } from '@shared-web/browser/rooms/entry/rallar-room-entry.ts';
-import { toRequestFailureMessage } from '@shared-web/browser/session/to-session-end-message.ts';
 import type { AuthSession, LoginRequest } from '@shared/api/api-config.ts';
 import { isSameGroupRef } from '@shared/api/api-type-utils.ts';
 import type { FriendsView } from '@shared/api/friends/friends-view.ts';

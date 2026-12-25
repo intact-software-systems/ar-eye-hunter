@@ -89,6 +89,7 @@ const mockRallar = vi.hoisted(() => ({
     subscriptions: vi.fn(),
     rooms: {
         join: vi.fn(),
+        leave: vi.fn(),
         state: vi.fn(),
         refresh: vi.fn(),
         directory: vi.fn(),
@@ -392,6 +393,18 @@ describe('useRelicHunters auth lifecycle', () => {
         expect(current?.roomId).toBe('relic-room-1');
         expect(current?.snapshot).toEqual(before);
         expect(mockRallar.rooms.join).not.toHaveBeenCalled();
+    });
+
+    it('says in its own words that a leave failed while its player is still in the room', async () => {
+        vi.mocked(fetchRelicSnapshot).mockResolvedValue(relicSnapshot(20));
+        await renderHook();
+        await waitForState(() => current?.diagnostics.middlewareConnected === true && current.snapshot !== undefined);
+        mockRallar.rooms.leave.mockRejectedValue(new Error('API PUT /groups/relic-room-1/members/relic-1 failed with 503'));
+
+        await act(async () => await current?.leaveRoom());
+
+        expect(current?.roomId).toBe('relic-room-1');
+        expect(current?.error).toBe('The server did not confirm that you left the room. Try again.');
     });
 
     it('discards bootstrap hydration that finishes after sign-out', async () => {

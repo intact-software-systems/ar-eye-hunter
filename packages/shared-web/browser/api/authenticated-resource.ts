@@ -8,10 +8,10 @@ import { ThrottledFlush } from '@shared/resilience/timing/throttled-flush.ts';
 import { toError } from '@shared/resilience/to-error.ts';
 
 import { toAuthSessionKey } from '../auth/to-auth-session-key.ts';
+import { toRequestFailureMessage, toSessionEndMessage, toSessionEndNotice } from '../auth/to-session-end-message.ts';
 import type { BrowserActivity } from '../browser-activity.ts';
 import type { RallarRoomEntry } from '../rooms/entry/rallar-room-entry.ts';
 import type { RallarAuthState } from '../session/rallar-auth-facade.ts';
-import { toRequestFailureMessage, toSessionEndMessage, toSessionEndNotice } from '../session/to-session-end-message.ts';
 import { ApiHttpError } from './http-error.ts';
 import { isDefinitiveApiMutationFailure } from './is-definitive-api-mutation-failure.ts';
 import { isRetryableApiViewFailure } from './read-api-view.ts';

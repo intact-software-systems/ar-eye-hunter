@@ -8,6 +8,7 @@ import {
     type SetStateAction
 } from 'react';
 
+import { toSessionEndNotice } from '@shared-web/browser/auth/to-session-end-message.ts';
 import { readWebSocketTicketBackoffState } from '@shared-web/browser/auth/websocket-ticket-http-api.ts';
 import {
     rallar,
@@ -15,7 +16,6 @@ import {
     type RallarRoomSummary
 } from '@shared-web/browser/rallar.ts';
 import { isGuestSeatEnd } from '@shared-web/browser/session/is-guest-seat-end.ts';
-import { toSessionEndNotice } from '@shared-web/browser/session/to-session-end-message.ts';
 import type { RallarGameDiagnostics } from '@shared-web/game/mod.ts';
 import type { AuthSession } from '@shared/api/api-config.ts';
 import type { GroupDirectoryEntry, GroupDirectoryOrder } from '@shared/api/group-directory/group-directory-types.ts';

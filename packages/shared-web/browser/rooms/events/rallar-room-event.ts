@@ -20,10 +20,10 @@ import { sendApiHttpRequest } from '../../api/send-api-http-request.ts';
 import { toStateGroupHttpPath } from '../../api/state-http-path.ts';
 import type { SubscribeViewRecovery } from '../../api/subscribe-view-recovery.ts';
 import { browserCredentialStore } from '../../auth/browser-credential-store.ts';
+import { toRequestFailureMessage } from '../../auth/to-session-end-message.ts';
 import { BrowserActivity } from '../../browser-activity.ts';
 import type { RallarFacade } from '../../rallar.ts';
 import type { RallarAuthFacade } from '../../session/rallar-auth-facade.ts';
-import { toRequestFailureMessage } from '../../session/to-session-end-message.ts';
 import { EventGuestGrants } from './event-guest-grants.ts';
 import { subscribeEventView } from './subscribe-event-view.ts';
 
