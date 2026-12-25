@@ -5,13 +5,18 @@ import type {
 import type { AlmConformanceCarrier } from '../../alm-conformance-carriers.ts';
 import {
     validateAlmLaneNetworkRelayTraffic,
+    type AlmLaneNetworkRelayCounts,
     type AlmLaneNetworkRelayTraffic
 } from '../../lane-network-relays/validate-alm-lane-network-relay-traffic.ts';
 
-/** What each relay carried in one phase, its links together. */
+/** What each relay carried in one phase, its links together, and what each link was offered. */
 export interface AlmSeverePhaseTraffic extends SummedTraffic {
     readonly phase: 'set-up' | 'settled' | 'bad' | 'recovery' | 'tail';
+    /** By the relay's name of the link. A link that ended within the phase is in the sum alone. */
+    readonly offeredByLinkName: Readonly<Record<'stream' | 'datagram', OfferedByLinkName>>;
 }
+
+type OfferedByLinkName = Readonly<Record<string, NetworkImpairmentUnitCount>>;
 
 export interface ValidateAlmSevereRunTrafficInput {
     /** Every phase of the run, from the set-up to the tail. */
@@ -36,7 +41,11 @@ export function toAlmSeverePhaseTraffic(
         ...computeSummedTraffic(stretches.map(({ stream, datagram }) => ({
             stream: stream.total,
             datagram: { ...datagram.total, stallDropped: datagram.stallDropped }
-        })))
+        }))),
+        offeredByLinkName: {
+            stream: computeOfferedByLinkName(stretches.map(({ stream }) => stream)),
+            datagram: computeOfferedByLinkName(stretches.map(({ datagram }) => datagram))
+        }
     };
 }
 
@@ -50,6 +59,16 @@ export function validateAlmSevereRunTraffic(
         stream: { ...atEnd.stream, total: stream },
         datagram: { ...atEnd.datagram, total: datagram, stallDropped: datagram.stallDropped }
     }, carrier);
+}
+
+function computeOfferedByLinkName(stretches: readonly AlmLaneNetworkRelayCounts[]): OfferedByLinkName {
+    const links = stretches.flatMap(({ byLinkName }) => Object.entries(byLinkName));
+    return Object.fromEntries(
+        [...Map.groupBy(links, ([linkName]) => linkName)].map(([linkName, counts]) => [
+            linkName,
+            computeSummedUnits(counts.map(([, { offered }]) => offered))
+        ])
+    );
 }
 
 function computeSummedTraffic(parts: readonly SummedTraffic[]): SummedTraffic {

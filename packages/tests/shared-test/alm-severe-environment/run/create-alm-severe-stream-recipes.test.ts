@@ -12,7 +12,7 @@ describe('the recipes of the severe-environment stream', () => {
     it.each(['ws', 'rtc', 'rtc-with-ws-fallback'] as const)(
         'have on %s two publishers and one page that only receives, each with a way back, all admitted by the runtime',
         (carrier) => {
-            const roles = createAlmSevereStreamRecipes({ group: GROUP, carrier, phaseLengths: PHASE_LENGTHS }).right
+            const roles = createAlmSevereStreamRecipes({ group: GROUP, carrier, phaseLengths: PHASE_LENGTHS, payloadBytes: 256 }).right
                 ?.roles ?? [];
             expect(roles.map(({ role, agentCount }) => [role, agentCount])).toEqual([
                 ['publisher', 1],

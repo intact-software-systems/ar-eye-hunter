@@ -497,9 +497,9 @@ recovers. It runs on the conformance lane's three pages behind the lane's two re
 RALLAR_BLACK_BOX_ALM_SEVERE_CONDITION=mobile-like RALLAR_BLACK_BOX_ALM_SEVERE_CARRIER=ws npm run test:rallar:full-stack:memory:alm-severe
 ```
 
-The condition is `good`, `mobile-like`, `poor` or `past-the-limit`. One whose longest round trip a page
-of the build cannot connect within is refused before a page opens, and so is `narrow`, whose load is not
-sized. `RALLAR_BLACK_BOX_ALM_SEVERE_SEED` is 1 where unset. `RALLAR_BLACK_BOX_ALM_SEVERE_SETTLED_MS`,
+The condition is `good`, `mobile-like`, `poor`, `narrow` or `past-the-limit`. One whose longest round trip
+a page of the build cannot connect within is refused before a page opens. Each states its message size, and
+`narrow` has larger messages, so that a publisher's connection is offered slightly more than its cap. `RALLAR_BLACK_BOX_ALM_SEVERE_SEED` is 1 where unset. `RALLAR_BLACK_BOX_ALM_SEVERE_SETTLED_MS`,
 `_BAD_MS` and `_RECOVERY_MS` shorten a phase for a trial of the profile itself. A run starts servers of its
 own and takes none it finds running, since its record names their commit. A run that cannot read its own
 commits (`git merge-base HEAD origin/main`) is refused before a page opens: figures compare only between

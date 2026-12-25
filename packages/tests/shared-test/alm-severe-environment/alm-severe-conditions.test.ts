@@ -11,18 +11,19 @@ import { toAlmSevereRelayImpairments } from '@shared-test/rallar-bb-test/conform
 import { computeRemoteClockWindow } from '@shared/resilience/remote-clock.ts';
 
 const CONDITIONS = createAlmSevereConditions({ maxRoundTripMs: 868 });
-const FIGURE_NAMES = ['badPhaseMs', 'delayMs', 'stalls', 'lossRatio', 'bytesPerSecond', 'queueLimitMs'] as const;
+const FIGURE_NAMES = ['badPhaseMs', 'delayMs', 'stalls', 'lossRatio', 'bytesPerSecond', 'queueLimitMs', 'payloadBytes'] as const;
 
 /** The design's table of conditions, for an entry limit of 868 ms. */
 const DESIGN_FIGURES = {
-    good: [60_000, { shortest: 0, longest: 0 }, 'none', 0, 'uncapped', 'unbounded'],
+    good: [60_000, { shortest: 0, longest: 0 }, 'none', 0, 'uncapped', 'unbounded', 256],
     'mobile-like': [
         150_000,
         { shortest: 40, longest: 150 },
         { shortestMs: 500, longestMs: 2000, shortestSpacingMs: 15_000, longestSpacingMs: 45_000 },
         0.02,
         'uncapped',
-        'unbounded'
+        'unbounded',
+        256
     ],
     poor: [
         60_000,
@@ -30,10 +31,11 @@ const DESIGN_FIGURES = {
         { shortestMs: 1000, longestMs: 5000, shortestSpacingMs: 7500, longestSpacingMs: 22_500 },
         0.05,
         'uncapped',
-        'unbounded'
+        'unbounded',
+        256
     ],
-    narrow: [60_000, { shortest: 50, longest: 50 }, 'none', 0, 30_000, 1000],
-    'past-the-limit': [120_000, { shortest: 651, longest: 651 }, 'none', 0, 'uncapped', 'unbounded']
+    narrow: [60_000, { shortest: 50, longest: 50 }, 'none', 0, 30_000, 1000, 3900],
+    'past-the-limit': [120_000, { shortest: 651, longest: 651 }, 'none', 0, 'uncapped', 'unbounded', 256]
 };
 
 function toFigureValues(

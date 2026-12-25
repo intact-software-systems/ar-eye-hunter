@@ -3,7 +3,7 @@ import type { AlmLaneNetworkRelayTraffic } from '@shared-test/rallar-bb-test/con
 
 const NO_UNITS = { units: 0, bytes: 0 };
 
-/** What the relays state when each carried so many units of one byte since they last started counting. */
+/** What the relays state when the one link of each carried so many units of one byte since they last started counting. */
 export function toRelayTraffic(carried: Readonly<{ stream: number; datagram: number; }>): AlmLaneNetworkRelayTraffic {
     return {
         parameters: {
@@ -22,9 +22,10 @@ export function toRelayTraffic(carried: Readonly<{ stream: number; datagram: num
 
 function toCounts(units: number) {
     const all = { units, bytes: units };
+    const counts = { offered: all, released: all, lost: NO_UNITS, queueDropped: NO_UNITS };
     return {
         applied: UNIMPAIRED_NETWORK,
-        total: { offered: all, released: all, lost: NO_UNITS, queueDropped: NO_UNITS },
-        byLinkName: {}
+        total: counts,
+        byLinkName: { 'one-link': counts }
     };
 }

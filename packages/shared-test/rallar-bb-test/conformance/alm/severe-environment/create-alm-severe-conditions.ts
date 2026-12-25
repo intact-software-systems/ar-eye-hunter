@@ -46,6 +46,8 @@ export interface AlmSevereCondition {
     readonly bytesPerSecond: AlmSevereFigure<number | 'uncapped'>;
     /** The backlog the datagram relay holds before it drops a packet; the stream relay holds back its sender. */
     readonly queueLimitMs: AlmSevereFigure<number | 'unbounded'>;
+    /** Of each message, without its envelope. */
+    readonly payloadBytes: AlmSevereFigure<number>;
 }
 
 /** How far past the entry limit each round trip of the condition past it is. */
@@ -55,6 +57,7 @@ const DEFAULT_BAD_PHASE_MS = toChosen(60_000, 'the profile\'s design');
 const NO_STALLS = toChosen<'none'>('none', NOT_VARIED);
 const NO_LOSS = toChosen(0, NOT_VARIED);
 const UNCAPPED = toChosen<'uncapped'>('uncapped', NOT_VARIED);
+const DEFAULT_PAYLOAD_BYTES = toChosen(256, 'the profile\'s design: a small state of a game');
 const UNBOUNDED_QUEUE = toChosen<'unbounded'>('unbounded', 'without a bandwidth cap no backlog forms');
 
 const GOOD: AlmSevereCondition = {
@@ -64,7 +67,8 @@ const GOOD: AlmSevereCondition = {
     stalls: toChosen('none', 'the plan\'s nominal profile'),
     lossRatio: toChosen(0, 'the plan\'s nominal profile'),
     bytesPerSecond: toChosen('uncapped', 'the plan\'s nominal profile'),
-    queueLimitMs: UNBOUNDED_QUEUE
+    queueLimitMs: UNBOUNDED_QUEUE,
+    payloadBytes: DEFAULT_PAYLOAD_BYTES
 };
 
 const MOBILE_LIKE: AlmSevereCondition = {
@@ -77,7 +81,8 @@ const MOBILE_LIKE: AlmSevereCondition = {
     ),
     lossRatio: toChosen(0.02, '#1268'),
     bytesPerSecond: UNCAPPED,
-    queueLimitMs: UNBOUNDED_QUEUE
+    queueLimitMs: UNBOUNDED_QUEUE,
+    payloadBytes: DEFAULT_PAYLOAD_BYTES
 };
 
 const POOR: AlmSevereCondition = {
@@ -90,7 +95,8 @@ const POOR: AlmSevereCondition = {
     ),
     lossRatio: toChosen(0.05, '#1268'),
     bytesPerSecond: UNCAPPED,
-    queueLimitMs: UNBOUNDED_QUEUE
+    queueLimitMs: UNBOUNDED_QUEUE,
+    payloadBytes: DEFAULT_PAYLOAD_BYTES
 };
 
 const NARROW: AlmSevereCondition = {
@@ -108,7 +114,11 @@ const NARROW: AlmSevereCondition = {
         origin: 'third-party-copy',
         source: '240 kbit/s, a third-party copy of Apple\'s EDGE preset'
     },
-    queueLimitMs: toChosen(1000, 'the 1 s lifetime of a `live` message: one that waited longer arrives expired')
+    queueLimitMs: toChosen(1000, 'the 1 s lifetime of a `live` message: one that waited longer arrives expired'),
+    payloadBytes: toChosen(
+        3900,
+        'provisional: about what fills the cap by calculation, until it is measured on the wire'
+    )
 };
 
 /** The five conditions of the profile, in the order it runs them; only the last depends on the entry limit. */
@@ -126,7 +136,8 @@ export function createAlmSevereConditions(entryLimit: AlmSevereEntryLimit): read
         stalls: NO_STALLS,
         lossRatio: NO_LOSS,
         bytesPerSecond: UNCAPPED,
-        queueLimitMs: UNBOUNDED_QUEUE
+        queueLimitMs: UNBOUNDED_QUEUE,
+        payloadBytes: DEFAULT_PAYLOAD_BYTES
     }];
 }
 

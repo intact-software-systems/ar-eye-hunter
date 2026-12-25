@@ -49,8 +49,12 @@ describe('the parameters of a severe-environment run', () => {
         expect(refused.left?.[0]).toContain('496 ms');
     });
 
-    it('refuse the narrow condition, whose load is not sized', () => {
-        expect(toIssues({ condition: 'narrow' })).toEqual([expect.stringContaining('CONDITION=narrow')]);
+    it('accept the narrow condition, whose messages are larger than the others\'', () => {
+        const { condition } = decodeAlmSevereRunParameters(
+            { ...VALUES, condition: 'narrow' },
+            getAlmSevereEntryLimitOfBuild()
+        ).right ?? {};
+        expect(condition?.payloadBytes.value).toBe(3900);
     });
 
     it('name every refused value at once', () => {

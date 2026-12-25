@@ -77,7 +77,12 @@ test('records the stream of one severe-environment run', async ({ browser, reque
         relayedPeerEndpoints: relays.getPeerEndpoints()
     });
     try {
-        const room = createAlmSevereStreamRecipes({ group: run.group, carrier, phaseLengths }).fold((issues) => {
+        const room = createAlmSevereStreamRecipes({
+            group: run.group,
+            carrier,
+            phaseLengths,
+            payloadBytes: condition.payloadBytes.value
+        }).fold((issues) => {
             throw new Error(`The profile's stream is no window of the workload: ${JSON.stringify(issues)}`);
         }, (created) => created);
         const manifest = toAlmSevereStreamManifest(run, room);

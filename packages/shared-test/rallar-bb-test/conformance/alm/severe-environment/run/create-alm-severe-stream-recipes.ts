@@ -17,6 +17,7 @@ export interface CreateAlmSevereStreamRecipesInput {
     readonly group: RallarBlackBoxDistributedGroupRef;
     readonly carrier: AlmConformanceCarrier;
     readonly phaseLengths: AlmSeverePhaseLengths;
+    readonly payloadBytes: number;
 }
 
 /** The three players of the profile, each named by the recipe its page runs. */
@@ -39,8 +40,6 @@ export const ALM_SEVERE_STREAM_LIFETIMES_MS: Readonly<Record<AlmSevereMessageKin
     live: 1000,
     command: 30_000
 };
-
-export const ALM_SEVERE_PAYLOAD_BYTES = 256;
 
 /**
  * The streams go on this long after the phases, so that a second publisher that started a moment later, or a restore
@@ -71,7 +70,7 @@ export function createAlmSevereStreamRecipes(
 }
 
 function toStreamPoint(
-    { group, carrier, phaseLengths }: CreateAlmSevereStreamRecipesInput
+    { group, carrier, phaseLengths, payloadBytes }: CreateAlmSevereStreamRecipesInput
 ): PublicationWorkloadParameters {
     return {
         groups: [group],
@@ -81,7 +80,7 @@ function toStreamPoint(
         publishIntervalMs: ALM_SEVERE_STREAM_INTERVALS_MS.live,
         windowMs: computeAlmSevereStreamWindowMs(phaseLengths),
         publication: { cadenceMs: 100, retainNewest: 1, drain: { messages: 8, bytes: 65_536 } },
-        payloadBytes: ALM_SEVERE_PAYLOAD_BYTES,
+        payloadBytes,
         ttlMs: ALM_SEVERE_STREAM_LIFETIMES_MS.live,
         // The gates these two feed are not in an observed window.
         minReceiveRatio: 1,

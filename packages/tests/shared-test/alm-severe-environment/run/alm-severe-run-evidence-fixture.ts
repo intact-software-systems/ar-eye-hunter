@@ -39,7 +39,8 @@ export function decodeEvidence(evidence: AlmSevereRunEvidence): Either<readonly 
     const room = createAlmSevereStreamRecipes({
         group: { applicationId: 'app', workspaceId: 'workspace', groupId: 'room' },
         carrier: 'ws',
-        phaseLengths: PHASE_LENGTHS
+        phaseLengths: PHASE_LENGTHS,
+        payloadBytes: 256
     }).fold((issues) => {
         throw new Error(JSON.stringify(issues));
     }, (created) => created);

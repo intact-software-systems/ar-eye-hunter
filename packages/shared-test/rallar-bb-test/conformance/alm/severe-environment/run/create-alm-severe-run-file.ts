@@ -16,7 +16,6 @@ import {
 } from './compute-alm-severe-server-resends.ts';
 import { computeAlmSevereStanding, type AlmSevereStanding } from './compute-alm-severe-standing.ts';
 import {
-    ALM_SEVERE_PAYLOAD_BYTES,
     ALM_SEVERE_PLAYER_ROLES,
     ALM_SEVERE_STREAM_INTERVALS_MS,
     ALM_SEVERE_STREAM_LIFETIMES_MS,
@@ -71,7 +70,6 @@ interface AlmSevereRunSetup {
     readonly stream: Readonly<{
         intervalsMs: typeof ALM_SEVERE_STREAM_INTERVALS_MS;
         lifetimesMs: typeof ALM_SEVERE_STREAM_LIFETIMES_MS;
-        payloadBytes: number;
     }>;
     readonly applied: readonly Omit<AlmSevereImpairmentRun.AppliedChange, 'trafficBefore'>[];
     readonly relayTraffic: readonly AlmSeverePhaseTraffic[];
@@ -208,8 +206,7 @@ function toSetup(
         serverSettings,
         stream: {
             intervalsMs: ALM_SEVERE_STREAM_INTERVALS_MS,
-            lifetimesMs: ALM_SEVERE_STREAM_LIFETIMES_MS,
-            payloadBytes: ALM_SEVERE_PAYLOAD_BYTES
+            lifetimesMs: ALM_SEVERE_STREAM_LIFETIMES_MS
         },
         applied: applied.map(({ change, changedAtEpochMs }) => ({ change, changedAtEpochMs })),
         relayTraffic: traffic

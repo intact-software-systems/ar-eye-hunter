@@ -142,12 +142,6 @@ function decodeCondition(
             `${conditions.map((candidate) => candidate.name).join(', ')}.`
         ]);
     }
-    if (condition.bytesPerSecond.value !== 'uncapped') {
-        return Either.ofLeft([
-            `${VARIABLE_PREFIX}CONDITION=${name} is not accepted yet: the payload that fills its bandwidth cap is not ` +
-            'sized, so a run would offer less than the cap and measure no narrow network.'
-        ]);
-    }
     return resolveAlmSevereConditionUnderEntryLimit(condition, entryLimit)
         .mapLeft(({ reason }) => [`${VARIABLE_PREFIX}CONDITION=${name} is refused: ${reason}.`]);
 }

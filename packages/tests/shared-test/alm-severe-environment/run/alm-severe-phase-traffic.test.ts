@@ -34,3 +34,20 @@ describe('the check that a severe-environment run went through the relays', () =
         expect(validateAlmSevereRunTraffic({ phases, atEnd, carrier: 'ws' })).toEqual([]);
     });
 });
+
+describe('what one phase of a severe-environment run carried', () => {
+    it('is stated for each link over its stretches, one that opened in a later stretch among them', () => {
+        const first = toRelayTraffic({ stream: 5, datagram: 0 });
+        const second = toRelayTraffic({ stream: 7, datagram: 3 });
+        const later = { ...second.stream.byLinkName, 'later-link': second.stream.total };
+        const { offeredByLinkName } = toAlmSeverePhaseTraffic('bad', [
+            first,
+            { ...second, stream: { ...second.stream, byLinkName: later } }
+        ]);
+
+        expect(offeredByLinkName).toEqual({
+            stream: { 'one-link': { units: 12, bytes: 12 }, 'later-link': { units: 7, bytes: 7 } },
+            datagram: { 'one-link': { units: 3, bytes: 3 } }
+        });
+    });
+});
