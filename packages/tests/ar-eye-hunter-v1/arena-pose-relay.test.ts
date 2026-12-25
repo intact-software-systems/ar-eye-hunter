@@ -12,11 +12,9 @@ import {
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import type { RallarMessage } from '@shared-web/browser/messages/rallar-message-contracts.ts';
-import { newALEventRoute, newALMulticastMessage } from '@shared/al-contracts/al-contract.ts';
-
-import { GAME_DIRECTOR_TOPIC_ID, type GameRealtimeMessage } from '../../../apps/ar-eye-hunter-v1/src/game/arena-contracts.ts';
+import type { GameRealtimeMessage } from '../../../apps/ar-eye-hunter-v1/src/game/arena-contracts.ts';
 import { createArenaRallarGameMatch } from '../../../apps/ar-eye-hunter-v1/src/game/rallar-game-match-adapter.ts';
+import { createRelayedPoseMessage } from './relayed-pose-fixture.ts';
 
 const DIRECTOR = 'director-session';
 const GUEST = 'peer-1';
@@ -132,7 +130,7 @@ describe('an arena position without a direct link to the director', () => {
 
     async function receiveRelayedPose(seq: number, x: number): Promise<void> {
         await act(async () => {
-            const message = toRelayedPoseMessage(toGuestPoseIntent(seq, x));
+            const message = createRelayedPoseMessage(GUEST, toGuestPoseIntent(seq, x));
             await Promise.all([...poseChannel.listeners].map((listener) => listener(message.payload, message)));
         });
     }
@@ -147,29 +145,6 @@ function toGuestPoseIntent(seq: number, x: number): GameRealtimeMessage {
         protocol: 'ar-eye-hunter.v1',
         kind: 'player-pose-intent',
         pose: { sessionId: GUEST, username: 'guest', color: '#ffffff', position: [x, 0, 0], rotation: [0, 0, 0], score: 0, seq, sentAtEpochMs: Date.now() }
-    };
-}
-
-function toRelayedPoseMessage(payload: GameRealtimeMessage): RallarMessage<GameRealtimeMessage> {
-    const typeId = `${GAME_DIRECTOR_TOPIC_ID}.pose.v1`;
-    const raw = newALMulticastMessage({
-        senderId: GUEST,
-        createdAtEpochMs: Date.now(),
-        route: newALEventRoute(GAME_DIRECTOR_TOPIC_ID, arenaRoomRef.groupId),
-        typeId,
-        resource: payload,
-        groupRef: arenaRoomRef
-    });
-    return {
-        ...raw.route,
-        transport: 'rtc',
-        typeId,
-        senderId: GUEST,
-        traceId: raw.id.traceId,
-        payload,
-        raw,
-        receivedAtEpochMs: Date.now(),
-        reply: () => Promise.reject(new Error('A relayed position is not replied to.'))
     };
 }
 

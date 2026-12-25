@@ -14,16 +14,20 @@ import {
     freshDirectorStatus,
     mockMatch,
     mockRallar,
+    poseChannel,
     session,
+    settleDirectorStateRecovery,
     waitForState
 } from './arena-runtime-test-harness.ts';
 
 import type { ArenaSnapshot } from '@ar-eye-hunter/arena-contracts.ts';
 import { createInitialArenaState, PLAYER_RESPAWN_MS, toArenaSnapshot, upsertPlayerPose } from '@ar-eye-hunter/simulation.ts';
 import { createRallarGameEnvelope } from '@shared-web/game/mod.ts';
+import type { GameRealtimeMessage } from '../../../apps/ar-eye-hunter-v1/src/game/arena-contracts.ts';
 import { createArenaRallarGameMatch } from '../../../apps/ar-eye-hunter-v1/src/game/rallar-game-match-adapter.ts';
 import { createGroupSnapshotFixture } from '../shared-web/authoritative-group-fixtures.ts';
 import { createPlayerPoseFixture } from './player-pose-fixture.ts';
+import { createRelayedPoseMessage } from './relayed-pose-fixture.ts';
 
 const GUESTS = Array.from({ length: 15 }, (_, index) => `guest-${index + 1}`);
 const [GUEST] = GUESTS;
@@ -53,6 +57,26 @@ describe('the director answers a pose that states fewer eliminations than its ar
         await directArenaWithEliminated([GUEST]);
         await receivePoses([GUEST], 1, deaths);
         expect(answers()).toHaveLength(0);
+    });
+
+    it('also to a player whose pose arrived through other players\' links', async () => {
+        await directArenaWithEliminated([GUEST]);
+        await receiveRelayedPose(GUEST, 1, 0);
+        expect(answers()).toHaveLength(1);
+    });
+
+    it('not while the page, directing anew, asks its players for the room\'s arena, and at once when that ends', async () => {
+        await directArenaWithEliminated([GUEST]);
+        const { readSnapshot } = readMatchConfig();
+        for (const directorIsFresh of [false, true]) {
+            mockMatch.status.mockReturnValue({ ...mockMatch.status(), localPeerId: session.sessionId, directorIsFresh });
+            readSnapshot!();
+        }
+        await receivePoses([GUEST], 1, 0);
+        expect(answers()).toHaveLength(0);
+        await settleDirectorStateRecovery();
+        await receivePoses([GUEST], 2, 0);
+        expect(answers()).toHaveLength(1);
     });
 
     it('again only when a whole second has passed', async () => {
@@ -125,11 +149,27 @@ async function playPoses(sessionIds: readonly string[], { fromSeq, durationMs, d
     }
 }
 
+function readMatchConfig() {
+    return vi.mocked(createArenaRallarGameMatch).mock.calls.at(-1)![0];
+}
+
+function toPoseIntent(sessionId: string, seq: number, deaths: number): GameRealtimeMessage {
+    const pose = createPlayerPoseFixture(sessionId, seq, Date.now());
+    return { protocol: 'ar-eye-hunter.v1', kind: 'player-pose-intent', pose: { ...pose, vitals: { ...pose.vitals!, deaths } } };
+}
+
+async function receiveRelayedPose(sessionId: string, seq: number, deaths: number): Promise<void> {
+    const payload = toPoseIntent(sessionId, seq, deaths);
+    const message = createRelayedPoseMessage(sessionId, payload);
+    await act(async () => {
+        await Promise.all([...poseChannel.listeners].map((listener) => listener(payload, message)));
+    });
+}
+
 async function receivePoses(sessionIds: readonly string[], seq: number, deaths: number): Promise<void> {
-    const { onInput } = vi.mocked(createArenaRallarGameMatch).mock.calls.at(-1)![0];
+    const { onInput } = readMatchConfig();
     await act(async () => {
         for (const sessionId of sessionIds) {
-            const pose = createPlayerPoseFixture(sessionId, seq, Date.now());
             await onInput!(createRallarGameEnvelope({
                 protocol: 'ar-eye-hunter.v1',
                 kind: 'input',
@@ -138,11 +178,7 @@ async function receivePoses(sessionIds: readonly string[], seq: number, deaths: 
                 senderGenerationId: `${sessionId}-generation`,
                 seq,
                 directorEpoch: 1,
-                payload: {
-                    protocol: 'ar-eye-hunter.v1',
-                    kind: 'player-pose-intent',
-                    pose: { ...pose, vitals: { ...pose.vitals!, deaths } }
-                }
+                payload: toPoseIntent(sessionId, seq, deaths)
             }));
         }
     });
