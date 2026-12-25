@@ -231,16 +231,6 @@ export class RtcLateChildCopies {
     }
 }
 
-/**
- * Whether an own prepared copy was planned while its child's channel was closed. The stored copy says so itself: such a
- * child is no visited peer of any copy of its dispatch, and an open one is of every copy, a retry's and a repair's too.
- * Only a copy planned over a layout says it.
- */
-export function isRtcAwaitedOwnCopy({ targets, diagnostics }: ALMessage, childPeerId: string): boolean {
-    return targets !== undefined && targets.mode !== 'unicast' && diagnostics?.visitedPeerIds !== undefined &&
-        !diagnostics.visitedPeerIds.includes(childPeerId);
-}
-
 /** Whether the settlement ends its message here; an attempt whose claim was lost does not, as its row runs again. */
 function isMessageEnd(settlement: ALDeliverySettlement): boolean {
     switch (settlement.kind) {

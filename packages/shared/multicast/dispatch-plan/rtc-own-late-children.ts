@@ -21,9 +21,11 @@ import type { Timers } from '../../resilience/timers.ts';
  */
 const RTC_OWN_LATE_CHILDREN_KNOWN_MS = 2 * DEFAULT_AL_QOS_CAPABILITIES.maxAckTimeoutMs;
 
-/** What the stored row of one send tells: the child it goes to, and whether it still waits. */
+/** What the stored row of one send tells. */
 interface RtcStoredSend {
     readonly childPeerId: string | undefined;
+    /** Whether the send was planned while the channel to its child was closed. */
+    readonly isAwaited: boolean;
     readonly isQueued: boolean;
 }
 
@@ -91,14 +93,15 @@ export class RtcOwnLateChildren {
         }
         return known.isRunHere
             ? [...known.peerIds]
-            : [...new Set([...known.peerIds, ...await this.#readUnsentPeerIds(msg)])];
+            : [...new Set([...known.peerIds, ...await this.#readStoredPeerIds(msg)])];
     }
 
     /**
-     * The hops the stored receipt expects and no carrier was handed a copy for: every send to them is queued still, or
-     * there is none. With the row of a send gone, nobody can read whom it went to, and none proves nothing.
+     * The hops the stored receipt expects whose copy waited for their channel, left since or not, or which no carrier
+     * was handed a copy for: every send to them is queued still, or there is none. With the row of a send gone, nobody
+     * can read whom it went to, and none proves nothing.
      */
-    async #readUnsentPeerIds(msg: ALMessage): Promise<readonly string[]> {
+    async #readStoredPeerIds(msg: ALMessage): Promise<readonly string[]> {
         const storedSends = await this.#dependencies.readStoredSends(msg.id.msgId);
         const { storedMessage, pendingAck } = await storedSends.readRepairMessage(msg.id.msgId, () => undefined);
         if (storedMessage === undefined || pendingAck === undefined) {
@@ -109,7 +112,9 @@ export class RtcOwnLateChildren {
         );
         return pendingAck.expectedPeerIds.filter((peerId) => {
             const sendsToPeer = sends.filter((send) => send?.childPeerId === peerId);
-            return sendsToPeer.length === 0 ? !sends.includes(undefined) : sendsToPeer.every((send) => send?.isQueued);
+            return sendsToPeer.length === 0
+                ? !sends.includes(undefined)
+                : sendsToPeer.some((send) => send?.isAwaited) || sendsToPeer.every((send) => send?.isQueued);
         });
     }
 
@@ -136,10 +141,26 @@ async function readStoredSend(
         decodePrepared: decodeALOutboundTransportMessage,
         message: msg
     });
+    const prepared = payload.kind === 'send-prepared' ? payload.prepared : undefined;
+    const childPeerId = prepared?.forwarding?.nextHopPeerIds?.[0];
+    const diagnostics = prepared?.diagnostics ?? undefined;
     return {
-        childPeerId: payload.kind === 'send-prepared'
-            ? payload.prepared.forwarding?.nextHopPeerIds?.[0]
-            : undefined,
+        childPeerId,
+        isAwaited: childPeerId !== undefined &&
+            isRtcAwaitedOwnCopy({ targets: msg.targets, diagnostics }, childPeerId),
         isQueued: isPendingALOutboundWork(row)
     };
+}
+
+/**
+ * Whether an own prepared copy was planned while its child's channel was closed. The stored copy says so itself: such a
+ * child is no visited peer of any copy of its dispatch, and an open one is of every copy, a retry's and a repair's too.
+ * Only a copy planned over a layout says it.
+ */
+export function isRtcAwaitedOwnCopy(
+    { targets, diagnostics }: Pick<ALMessage, 'targets' | 'diagnostics'>,
+    childPeerId: string
+): boolean {
+    return targets !== undefined && targets.mode !== 'unicast' && diagnostics?.visitedPeerIds !== undefined &&
+        !diagnostics.visitedPeerIds.includes(childPeerId);
 }

@@ -7,12 +7,11 @@ import { decodeALOutboundTransportMessage, toALOutboundTransportMessage } from '
 import { ALWorkClaimLeases } from '@shared/alm/work/al-work-claim-leases.ts';
 import { toRtcChildCopy } from '@shared/multicast/dispatch-plan/rtc-child-copy-order.ts';
 import {
-    isRtcAwaitedOwnCopy,
     RTC_LATE_CHILD_MAX_COPIES,
     RtcLateChildCopies,
     type RtcLateChildrenInput
 } from '@shared/multicast/dispatch-plan/rtc-late-child-copies.ts';
-import { RtcOwnLateChildren } from '@shared/multicast/dispatch-plan/rtc-own-late-children.ts';
+import { isRtcAwaitedOwnCopy, RtcOwnLateChildren } from '@shared/multicast/dispatch-plan/rtc-own-late-children.ts';
 import { createDefaultTimers, type Timers } from '@shared/resilience/timers.ts';
 
 const CHILD = 'child';

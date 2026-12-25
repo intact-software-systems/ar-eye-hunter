@@ -82,7 +82,6 @@ import {
 } from './compute-rtc-outbound-carrier-availability.ts';
 import { toRtcChildCopy } from './dispatch-plan/rtc-child-copy-order.ts';
 import {
-    isRtcAwaitedOwnCopy,
     NO_RTC_LATE_CHILDREN,
     RtcLateChildCopies,
     type RtcLateChildren,
@@ -90,7 +89,7 @@ import {
 } from './dispatch-plan/rtc-late-child-copies.ts';
 import { RtcOriginDispatchPlanner } from './dispatch-plan/rtc-origin-dispatch-planner.ts';
 import { RTC_STORED_SEND_STAGES, type RtcOutgoingPlanStage } from './dispatch-plan/rtc-outgoing-plan-stage.ts';
-import { RtcOwnLateChildren } from './dispatch-plan/rtc-own-late-children.ts';
+import { isRtcAwaitedOwnCopy, RtcOwnLateChildren } from './dispatch-plan/rtc-own-late-children.ts';
 import { toRtcNoRouteDispatchPlan } from './dispatch-plan/to-rtc-no-route-dispatch-plan.ts';
 import {
     toRtcCarrierGapHeldDispatchPlan,

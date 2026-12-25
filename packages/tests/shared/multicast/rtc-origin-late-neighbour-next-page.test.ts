@@ -239,6 +239,30 @@ describe.each(['hop', 'subtree'] as const)('a stored %s message the next page of
         }
     );
 
+    it.each(['local-checkpoint', 'local-outbox'] as const)(
+        'is not confirmed without the answer of a neighbour whose waiting copy left just before the crash (%s)',
+        async (durability) => {
+            const storage = createSessionStorage();
+            const before = openPage(storage, createTestDurableWorkOwnership(true));
+            const message = createFrame('message', { ack, durability });
+            await join(before.manager.enqueueLegIfAbsent(message, 'hold'));
+            await advance(STEP_MS);
+            before.ready.peerIds = ['b', 'd'];
+            await advance(CHECKPOINT_SAVED_MS);
+            expect(readSentCount(before, 'd')).toBe(1);
+            before.crash();
+            const after = openPage(storage, createTestDurableWorkOwnership(true));
+            after.ready.peerIds = ['b', 'd'];
+            await join(after.manager.watchResumedFallbacks(() => {}));
+            await reportNotInSync(after, message);
+            await advance(1_000);
+            await answerAsNeighbour(after, message, ack);
+            await advance(RECEIPT_ENDED_MS);
+
+            expect(readReceiptEnds(after)).toEqual(['receipt-exhausted']);
+        }
+    );
+
     it('is not confirmed without the late neighbour by the page that admitted it and took its copies over from another', async () => {
         const storage = createSessionStorage();
         const runnerOwnership = createTestDurableWorkOwnership(true);

@@ -9,11 +9,11 @@ import {
     decodeALOutboundTransportMessage,
     type ALOutboundTransportMessage
 } from '@shared/alm/outbound/al-outbound-transport-message.ts';
-import { decodeALOutboundWorkEntry } from '@shared/alm/outbound/al-outbound-work-entry.ts';
+import { decodeALOutboundWorkEntry, toALOutboundWorkKey } from '@shared/alm/outbound/al-outbound-work-entry.ts';
 import { RtcOwnLateChildren } from '@shared/multicast/dispatch-plan/rtc-own-late-children.ts';
-import type { ResourceEntry } from '@shared/queuebox/ResourceEntry.ts';
+import { EntityStatus, type ResourceEntry } from '@shared/queuebox/ResourceEntry.ts';
 
-import { createOriginSnapshot, createRtcOriginOverlayFixture, ORIGIN_ROOM, useFakeClock } from '../rtc-origin-overlay-fixture.ts';
+import { createOriginSnapshot, createRtcOriginOverlayFixture, ORIGIN_ROOM, useFakeClock, type RtcOriginOverlayFixture } from '../rtc-origin-overlay-fixture.ts';
 
 const LONGEST_WINDOW_MS = DEFAULT_AL_QOS_CAPABILITIES.maxAckTimeoutMs;
 const ADMITTED = { kind: 'admitted', durable: true, queuedAttempts: 1 } as const;
@@ -65,7 +65,11 @@ function readChildPeerId(row: ResourceEntry, namespace: string, message: ALMessa
 }
 
 /** The stored rows of one `hop` message whose copy to `b` left while `d` was closed, `d`'s being queued. */
-async function createStoredSends(message: ALMessage): Promise<{ readonly stored: StoredSends; withoutRowOf(peerId: string): StoredSends; }> {
+async function createStoredSends(message: ALMessage): Promise<{
+    readonly page: RtcOriginOverlayFixture;
+    readonly stored: StoredSends;
+    withoutRowOf(peerId: string): StoredSends;
+}> {
     const stores = createStores();
     const page = createRtcOriginOverlayFixture({
         snapshot: createOriginSnapshot(['a', 'b', 'd'], 4),
@@ -78,6 +82,7 @@ async function createStoredSends(message: ALMessage): Promise<{ readonly stored:
     await vi.advanceTimersByTimeAsync(100);
     const stored = stores.admissionStore;
     return {
+        page,
         stored,
         withoutRowOf: (peerId) => ({
             namespace: stored.namespace,
@@ -169,6 +174,38 @@ describe('the late children of a page\'s own message', () => {
 
         expect(await createOwnLateChildren(withoutRowOf('b')).children.readPeerIds(message)).toEqual(['d']);
         expect(await createOwnLateChildren(withoutRowOf('d')).children.readPeerIds(message)).toEqual([]);
+    });
+
+    it('include one whose waiting copy left once its channel opened', async () => {
+        const message = createMessage();
+        const { stored, page } = await createStoredSends(message);
+        page.ready.peerIds = ['b', 'd'];
+        await vi.advanceTimersByTimeAsync(1_000);
+        expect(page.channels.d!.sent).toHaveLength(1);
+
+        expect(await createOwnLateChildren(stored).children.readPeerIds(message)).toEqual(['d']);
+    });
+
+    it('do not include an open neighbour that was handed one copy and has a second one queued', async () => {
+        const message = createMessage();
+        const { stored } = await createStoredSends(message);
+        const [toOpen] = (await stored.readRepairMessage(message.id.msgId, () => undefined)).storedMessage!.sendEffectIds;
+        const { children } = createOwnLateChildren({
+            namespace: stored.namespace,
+            readWork: async (key) => {
+                if (key.contextId !== 'second') {
+                    return await stored.readWork(key);
+                }
+                return { ...(await stored.readWork(toALOutboundWorkKey(stored.namespace, toOpen!)))!, status: EntityStatus.RETRY };
+            },
+            readRepairMessage: async (msgId, planner) => {
+                const read = await stored.readRepairMessage(msgId, planner);
+                const sendEffectIds = [...read.storedMessage!.sendEffectIds, 'second'];
+                return { ...read, storedMessage: { ...read.storedMessage!, sendEffectIds } };
+            }
+        });
+
+        expect(await children.readPeerIds(message)).toEqual(['d']);
     });
 
     it('include an expected neighbour that no stored send goes to, as one past the bound', async () => {
