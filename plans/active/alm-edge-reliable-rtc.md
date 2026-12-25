@@ -1,11 +1,12 @@
 # Reliable RTC delivery owned by the two ends
 
 A room message over RTC should be repaired and accounted for by the page that sent it and the pages
-that receive it. Relays in between should only forward. Today a relay also keeps receipt state for
+that receive it. Relays in between should only forward, and at most lend a cached copy. Today a relay also keeps receipt state for
 each message, and several stated limits exist because that state goes stale when players move.
 
 This is a design with a trial in front of it. Nothing here is built or measured. The first slice
-finds out whether the sender can carry the repair load. If it cannot, the plan stops there.
+finds out whether the two ends can do the job alone, and whether a cache at the relays is worth
+having on top.
 
 **Scope.** RTC room sends with a `receiver` receipt, `volatile` durability. It is a track after ALM
 1.0 and changes none of the exit criteria in [the readiness plan](alm-v1-production-readiness.md).
@@ -49,6 +50,11 @@ in-memory API, nothing injected.
 Those runs say nothing about rooms above 7, about sender CPU or upload, or about hosted networks.
 The scripts were not kept.
 
+The same trial had an arm B, in which a relay kept the last 10 s of messages and replayed them to a
+member newly placed below it. It missed 3 of 5,974 pairs two steps below a relay, against 10 of
+5,879 today, with about 6 % more ACK frames. The planned test did not show that drop to be real (one-sided
+0.11). It is a hint in favour of the cache below, not evidence for it.
+
 ## The design
 
 ### What each part keeps
@@ -58,16 +64,18 @@ The scripts were not kept.
 - **Receiver, for each stream.** The position ranges it has received, above the lowest position the
   sender still has open, and the at-most-once record that already exists (`AtMostOnceRuns`). No
   second duplicate record.
-- **Relay.** No receipt state. It keeps the short duplicate check it needs to forward a frame once.
+- **Relay.** No receipt state. It keeps the short duplicate check it needs to forward a frame once,
+  and may keep the optional cache described below.
 
 A stream is one sender page and one room. The ledger is in memory only
 ([D1340](../../docs/decisions/alm/d962-onwards.md#d1340)).
 
 ### The rules
 
-1. **An ACK states ranges, not one highest position.** Audiences differ from message to message and
-   players join late, so a receiver cannot know whether a position it lacks was meant for it. It
-   states what it has; the sender compares that with what the recipient owes.
+1. **A receiver states what it has, as ranges.** Audiences differ from message to message and
+   players join late, so a receiver cannot know whether a position it lacks was meant for it. The
+   sender compares the ranges with what the recipient owes. The same statement, sent to a neighbour,
+   is a request to the cache.
 2. **ACKs are combined.** A receiver answers for all it received since its last ACK, after a short
    delay, and one frame can answer several senders. Each ACK stays signed by its author.
 3. **The sender states its lowest open position** on each frame, as an edge-order stamp does, so a
@@ -83,6 +91,46 @@ A stream is one sender page and one room. The ledger is in memory only
 7. **The ledger is bounded** in messages and bytes for each session. A send past the bound is refused
    with an existing typed reason. Nothing is dropped silently.
 
+### The optional cache
+
+Any page may keep the room frames it recently received and lend them to a direct neighbour. This is
+an optimisation. The rules above deliver without it, only later and at more cost to the sender.
+
+**When a receiver asks.** It sends its ranges to its upstream neighbour in two cases:
+
+- A gap appears in a stream and outlasts a short wait for reordering.
+- It gets a new upstream neighbour. This is the case behind most of today's stated limits.
+
+The neighbour sends the cached frames that the ranges do not cover and whose signed audience names
+the requester. It sends each frame as it first came, so the sender's signature still proves it. A
+receiver that relays forwards such a frame as it does any first copy, so a subtree refills itself.
+
+| The cache may                                                         | The cache must never                                 |
+| --------------------------------------------------------------------- | ---------------------------------------------------- |
+| Keep recent frames, bounded in bytes, age and each frame's deadline   | Record who has confirmed a message                   |
+| Answer a direct neighbour, at a bounded rate                          | Retry, or run a timer for a recipient                |
+| Check that the requester may still receive the frame (room and grant) | Pass a miss upstream, or acknowledge for anyone else |
+| Forget any frame at any time                                          | Be needed for a delivery to be correct               |
+
+A miss is silent, and the sender's resend covers it. The sender's resend also covers a lost last
+message, which shows the receiver no gap.
+
+**The test that keeps it honest.** With the cache off, and with it evicting at random, every delivery
+guarantee holds. Only repair time and load may differ.
+
+**What it costs.**
+
+- The cache and the sender can both repair one message. The receiver drops the repeat, and the
+  sender's timeout has to leave the cache time to answer first.
+- Memory on every page. As an example, 30 senders at 5 messages a second and 2 KB each are about
+  3 MB for 10 s. It counts within the session's volatile bounds.
+
+Today's in-memory store does not serve as the cache unchanged. It holds received messages, but a
+sweep every 60 s releases the finished ones, so how long a message stays is a matter of chance.
+
+**Not planned.** The sender does not order a relay to resend from its cache. That saves some upload,
+and costs logic at the relay and a further delay on every miss.
+
 ### What an application gives up
 
 - **The sender reloads.** Its unconfirmed messages are lost, and the page starts a new stream.
@@ -97,7 +145,7 @@ A stream is one sender page and one room. The ledger is in memory only
   within one ACK delay. At one message a second it saves nothing.
 - **A hostile relay.** It can still withhold frames and ACKs, as today. It cannot forge an ACK.
 - **Repair load.** It moves to the sender. A relay lost near the sender costs its whole subtree a
-  first copy at once, and the sender resends for all of it.
+  first copy at once, and without the cache the sender resends for all of it.
 
 ## Relation to other work
 
@@ -111,7 +159,7 @@ A stream is one sender page and one room. The ledger is in memory only
 
 ## First two slices
 
-### 1. Trial: can the sender carry the repair?
+### 1. Trial: do the two ends suffice, and does the cache pay?
 
 Build the smallest form of the design as a trial on a branch. It is not merged as a mode.
 
@@ -121,13 +169,20 @@ It rides on RTC room sends with `ack: 'none'`, for which a relay already keeps n
 - A data frame is such a send, with stream and position wrapped around the payload.
 - A resend is a new send to a fixed list, the missing recipients, with the original deadline.
 - An ACK is a send to a fixed list, the senders it answers. The publisher proof on every RTC room send
-  signs it. This needs no new relay code. RTC unicast would not work, since it is never relayed.
+  signs it. This needs no new relay code, so arm B needs none. RTC unicast would not work, since it is never relayed.
 
-Compare two arms: today's `receiver` receipt and the trial.
+Compare three arms:
+
+- **A, today:** the `receiver` receipt.
+- **B, ends only:** the design without the cache.
+- **C, ends and cache:** the same with the cache. It needs a little new code at the relay: the bounded
+  store and the answer to a neighbour. The request itself goes over the direct link.
+
+B is built and correct before C is started, so the cache cannot hide a fault in it.
 
 - **Workload.** The #1267 shape first: 7 pages, a join or leave about every 6.5 s. Then rooms of 15
   and 30, each at a low rate and at a rate where combining ACKs should pay.
-- **Order.** Alternate the arms from round to round on the same machine.
+- **Order.** Rotate the arms from round to round on the same machine.
 - **Sample.** At least 20,000 pairs an arm for the 7-page room, about 27 runs at #1267's yield.
   Telling 0.17 % from 0.05 % needs about 9,400 independent pairs an arm (one-sided 5 %, power 80 %),
   and pairs of one message are not independent. #1267's 5,900 were too few.
@@ -138,24 +193,39 @@ Compare two arms: today's `receiver` receipt and the trial.
 
 Record for each arm: missed pairs by cause, duplicates given to the application, time from send to
 last receipt for repaired pairs, data and ACK frames and bytes for each message, and at the sender
-its upload, CPU time, signatures made and signatures verified.
+its upload, CPU time, signatures made and signatures verified. For C also record requests, hits,
+misses, cache bytes, and messages repaired by both the cache and the sender.
 
-Write the pass marks into the pull request before the first counted run. Proposed:
+Write the pass marks into the pull request before the first counted run. Proposed for B against A:
 
-| Question                             | Pass                                                                        |
+| Question                             | B passes when                                                               |
 | ------------------------------------ | --------------------------------------------------------------------------- |
 | Does it miss fewer pairs at 7 pages? | Two-step misses drop, by the planned one-sided test at 5 %.                 |
-| Does it lose anything new?           | Misses of every cause are no higher than today in every room size.          |
-| Does it repair as fast?              | The 95th percentile of repair time is no higher than today.                 |
-| Can the sender carry it at 30?       | Its peak upload and CPU time are at most 1.5 times today's.                 |
+| Does it lose anything new?           | Misses of every cause are no higher than A's in every room size.            |
+| Does it repair as fast?              | The 95th percentile of repair time is no higher than A's.                   |
+| Can the sender carry it at 30?       | Its peak upload and CPU time are at most 1.5 times A's.                     |
 | Does combining ACKs pay?             | Fewer ACK frames for each message at the higher rate, no more at the lower. |
 
-Done when the results are in the pull request, with the scripts kept there, and the maintainer has
-ruled go, hybrid or stop.
+The first two are correctness marks, and B must meet them without the cache. Proposed for C against B:
 
-**Hybrid**, if only the sender's load fails: the ends keep the accounting, and a relay keeps a small
-cache of recent frames that it may use to answer a repair. Losing the cache costs speed, never
-correctness.
+| Question              | C passes when                                                                                      |
+| --------------------- | -------------------------------------------------------------------------------------------------- |
+| Is it still correct?  | It misses no more than B, also in a run where the cache evicts at random.                          |
+| Does the cache pay?   | At 15 or 30 pages, median repair time or the sender's peak upload is at least 30 % lower than B's. |
+| Is the overlap small? | RTC data frames for each message are at most 5 % above B's.                                        |
+
+What follows from the results:
+
+| B's correctness marks | B's speed and load marks | C      | Outcome                                                    |
+| --------------------- | ------------------------ | ------ | ---------------------------------------------------------- |
+| Fail                  | Any                      | Any    | Stop, or change the design. The cache is no remedy.        |
+| Pass                  | Pass                     | Fails  | Go without the cache.                                      |
+| Pass                  | Pass                     | Passes | Go with the cache.                                         |
+| Pass                  | Fail                     | Passes | Go with the cache only if C meets the marks that B failed. |
+| Pass                  | Fail                     | Fails  | Stop.                                                      |
+
+Done when the results are in the pull request, with the scripts kept there, and the maintainer has
+ruled.
 
 ### 2. Contract and cutover design
 
@@ -167,6 +237,7 @@ Only after a go. Settle, with the trial's figures:
   that way.
 - Whether resends and ACKs are exempt from the own-send limit, as retransmissions and control
   hand-offs are today.
+- With the cache: its bounds, the wait before a request, and the sender's timeout beside it.
 - One owner for positions, so that an edge-ordered channel does not carry two numberings.
 - The questions below.
 
@@ -194,12 +265,12 @@ Each when its slice has the evidence:
    of one? Does hop order over RTC keep its own gap repair?
 3. **`hop` and `subtree` receipts over RTC.** They are preview capabilities that report on hops. Are
    they removed with the relay rows?
-4. **Go, hybrid or stop**, after slice 1.
+4. **Go, go with the cache, or stop**, after slice 1.
 
 ## Validation
 
 Slice 1 needs unit tests for the ledger's pure decisions (what a recipient owes, what an ACK closes,
-when a message ends) before the browser runs, and the trial counts beside them. Later slices follow
+when a message ends, which cached frames answer a request) before the browser runs, and the trial counts beside them. Later slices follow
 red/green tests, the affected package type checks, and the ALM lane's full scope over all three
 carriers. The pull request that completes or stops this plan deletes this file and keeps the
 decisions in the record.
