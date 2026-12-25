@@ -8,7 +8,7 @@ import { BrowserActivity } from '../../browser-activity.ts';
 import type { RallarWsFacade } from '../../rallar-realtime-facade.ts';
 import { isLostConnectionEnd } from '../../session/is-lost-connection-end.ts';
 
-/** The waits after failed attempts, longer where a rate limit states it; a page just shown can be ahead of its network. */
+/** The longest waits after failed attempts, at random down to half of it, and longer where a rate limit states it; a page just shown can be ahead of its network. */
 const RETRY_BACKOFF: FailureBackoff.Config = { baseMs: 500, maxMs: 8_000 };
 /**
  * How long a visible, online page keeps trying. The browser says online also when no server can be reached, so a count of
@@ -135,7 +135,9 @@ async function attemptRejoins({ input, activity, wait }: RejoinRun, signal: Abor
             if (nowMs >= givesUpAtMs) {
                 return failure;
             }
-            retryAtMs = backoff.recordFailure(nowMs);
+            const longestWaitMs = backoff.recordFailure(nowMs) - nowMs;
+            // A server outage cuts every page off at once, and without a random part they would all ask at once again.
+            retryAtMs = nowMs + longestWaitMs * (1 - Math.random() / 2);
         }
     }
 }

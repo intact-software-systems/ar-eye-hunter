@@ -8971,6 +8971,7 @@ Record, the question as it was put and the answer, word for word:
 
 - Date: 2026-12-25
 - Status: In force; decided by the orchestrating session under the maintainer's delegation, not by the maintainer
+- Other entries: corrects D1158, whose way back gave up after six attempts
 - Question: After a network outage of five minutes AR Eye Hunter shows "Reconnect this tab" and waits for a click. When may a
   page that lost its connection give up?
 - Finding: The way back of D1158 gave up after six attempts. The browser says online also when no server can be reached,
@@ -8981,6 +8982,9 @@ Record, the question as it was put and the answer, word for word:
 - Why 15 minutes: the server keeps an empty temporary room that long by default and an absent player's seat in a full lobby
   for 2 minutes. An entry after that is refused by the server, which the player is told. Other rooms can last longer; there
   the player uses the button.
+- Each wait is shortened at random by up to half. A server outage cuts every page off in the same moment. Counted with 100
+  waiting pages and simulated time, for outages of 10, 60 and 300 s: without the random part all asked in the same second,
+  with it 22 to 29 in the busiest second on average and 35 at most in 120 runs.
 - Unchanged: a page whose connection another tab took never returns by itself.
 - Evidence, AR Eye Hunter with two Chromium pages and the in-memory API, the guest alone without a server, one run each:
 
@@ -11649,7 +11653,7 @@ Record, the question as it was put and the answer, word for word:
 ### D1158
 
 - Date: 2026-12-22
-- Status: In force
+- Status: In force. How long the page keeps trying was changed by D1205
 - Question: as the coordinating session put it on a question card: "If a player duplicates their AR
   Eye Hunter tab, the new tab takes over the connection. The old tab keeps showing its arena, score
   and Quick Join as if nothing happened, with no notice at the top. In a browser run, New Arena in

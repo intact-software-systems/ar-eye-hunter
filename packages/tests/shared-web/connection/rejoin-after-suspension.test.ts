@@ -121,6 +121,28 @@ describe('the way back of a page the platform disconnected', () => {
         expect(told).toEqual(['suspended']);
     });
 
+    it.each([10, 60, 300])('spreads 100 pages that one server outage of %i s cut off together', async (seconds) => {
+        const startedAtMs: number[] = [];
+        const pages = Array.from({ length: 100 }, () =>
+            startRejoinAfterSuspension({
+                ws: { onLifecycle: () => () => undefined },
+                suspended: () => undefined,
+                rejoin: async () => {
+                    startedAtMs.push(performance.now());
+                    throw new TypeError('Failed to fetch');
+                },
+                failed: () => undefined
+            }));
+        pages.forEach((page) => page.resume());
+        await vi.advanceTimersByTimeAsync(seconds * 1_000);
+        const backAtMs = performance.now();
+        await vi.advanceTimersByTimeAsync(8_000);
+        pages.forEach((page) => page.stop());
+
+        const perSecond = Array.from({ length: 8 }, (_, second) => startedAtMs.filter((atMs) => Math.floor((atMs - backAtMs) / 1_000) === second).length);
+        expect(Math.max(...perSecond), JSON.stringify(perSecond)).toBeLessThanOrEqual(45);
+    });
+
     it('states the last failure after 15 minutes of trying, and stays away', async () => {
         results = Array.from({ length: 1_000 }, () => () => Promise.reject(new Error('unreachable')));
         await disconnect(SUSPENDED);
@@ -136,18 +158,20 @@ describe('the way back of a page the platform disconnected', () => {
         expect(attempts).toHaveLength(spent);
     });
 
-    it('does not count the time the page is away towards the 15 minutes', async () => {
+    it.each(['hidden', 'offline'])('starts the 15 minutes afresh after 20 minutes %s', async (away) => {
         results = Array.from({ length: 1_000 }, () => () => Promise.reject(new Error('unreachable')));
         await disconnect(SUSPENDED);
         await vi.advanceTimersByTimeAsync(14 * 60_000);
-        online = false;
-        await vi.advanceTimersByTimeAsync(60 * 60_000);
+        online = away !== 'offline';
+        await showPage(away === 'hidden' ? 'hidden' : 'visible');
+        await vi.advanceTimersByTimeAsync(20 * 60_000);
         const spent = attempts.length;
         online = true;
         window.dispatchEvent(new Event('online'));
+        await showPage('visible');
+        expect(attempts).toHaveLength(spent + 1);
         await vi.advanceTimersByTimeAsync(14 * 60_000);
 
-        expect(attempts.length).toBeGreaterThan(spent);
         expect(told).toEqual(['suspended']);
     });
 
@@ -281,6 +305,7 @@ describe('the way back of a page the platform disconnected', () => {
     });
 
     it('gives up an attempt that never ends, and tries again', async () => {
+        vi.spyOn(Math, 'random').mockReturnValue(0);
         results = [() => new Promise<never>(() => undefined)];
         await disconnect(SUSPENDED);
         await vi.advanceTimersByTimeAsync(30_499);
