@@ -14175,4 +14175,8 @@ Card G, a dead tab's message, asked on its own after the six:
   - List the stored row itself. One revision then has two contents, which a holder of that revision refuses as a conflict.
   - Let the page keep its layout. It cannot tell this from a real loss of presence, and the server's own readers would still miss the player.
   - Hold back every read of a page until the summary has followed. Four different reads bring such a list.
-- Limit: a player who reconnects, leaves and joins again without presence, all before the summary follows, is listed until it does. That is so without the reconnect too.
+- Reviewed: every reader of a listed session's generation. None gives anyone a right that they did not have just before the reconnect. The old connection of the same user can be used for up to about 0.3 s longer: to send, to sign with its old key and to receive.
+- Limits, until the summary follows:
+  - A message signed with a new key is refused, as before.
+  - A player who reconnects, leaves and joins again without presence is listed. That is so without the reconnect too.
+  - A report of a dead connection to the player (D1225) is accepted, but stops counting when the summary follows. It keeps one of the reporter's three places for 150 s. That happened before too, when the player reconnected just after the report.

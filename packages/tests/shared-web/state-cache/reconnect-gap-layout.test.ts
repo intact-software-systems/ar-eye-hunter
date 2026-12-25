@@ -103,7 +103,7 @@ async function startPageWithLayout(sessionId: string = PAGE_SESSION_ID): Promise
         activeSessionIds: ['session-alice', 'session-bob'],
         nextHopsBySessionId: { 'session-alice': ['session-bob'], 'session-bob': ['session-alice'] }
     };
-    await room.nameAcceptedLayout(toGroupLayoutIdentity(layout));
+    await room.overwriteGroup({ acceptedLayoutIdentity: toGroupLayoutIdentity(layout) });
 
     const webRtcGroupManager = createWebRtcGroupManager();
     const principalId = sessionId.replace('session-', '');

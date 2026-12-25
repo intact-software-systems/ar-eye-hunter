@@ -5,8 +5,7 @@ import { groupStatePresenceSessionStorageKey } from '@shared-server/rallar-syste
 import { GroupPresenceSummaryWork } from '@shared-server/rallar-system/group-state/presence/group-presence-summary-worker.ts';
 import { createGroupRestSnapshotReadSelector } from '@shared-server/rallar-system/group-state/snapshot/group-rest-snapshot-read-selector.ts';
 import { createTestGroupStateRepository } from '@shared-test/shared-server/create-test-state-repositories.ts';
-import type { GroupLayoutIdentity } from '@shared/api/group-lifecycle/group-layout-identity.ts';
-import type { GroupPresenceSession, GroupSnapshot } from '@shared/api/group-types.ts';
+import type { Group, GroupPresenceSession, GroupSnapshot } from '@shared/api/group-types.ts';
 import { InMemoryQueueBox } from '@shared/queuebox/in-memory-queue-box.ts';
 import { OutboxQueueReader } from '@shared/services/outbox-queue-reader.ts';
 
@@ -109,8 +108,8 @@ export class ReconnectGapRoom {
         await this.runtime.upsert({ namespace, key, value, expireAtTimestamp: stored.expireAtTimestamp });
     }
 
-    /** Names a layout accepted in the stored room row, which the promotion of a planned layout otherwise writes. */
-    async nameAcceptedLayout(acceptedLayoutIdentity: GroupLayoutIdentity): Promise<void> {
+    /** Stores facts of the room row that other work writes: the accepted layout, or an end that has come. */
+    async overwriteGroup(facts: Partial<Pick<Group, 'acceptedLayoutIdentity' | 'expiresAtEpochMs'>>): Promise<void> {
         const stored = await this.groups.findGroupEntry(RECONNECT_GAP_ROOM_REF);
         if (stored === undefined) {
             throw new Error('The room is not stored');
@@ -118,7 +117,7 @@ export class ReconnectGapRoom {
         await this.overwrite(
             GROUPS_NAMESPACE,
             groupStateGroupStorageKey(RECONNECT_GAP_ROOM_REF),
-            JSON.stringify({ ...stored.value, acceptedLayoutIdentity })
+            JSON.stringify({ ...stored.value, ...facts })
         );
     }
 }

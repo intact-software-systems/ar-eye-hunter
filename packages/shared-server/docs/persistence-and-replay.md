@@ -117,7 +117,8 @@ authorised socket generation. Its owner is
   reconnects through another process and declares its presence on its new socket.
   The commands name the old generation, so they end nothing of it. A room read between that declaration and the
   room's queued summary lists the page as the summary does, with its old
-  generation and the lease of its new one (D1337). A
+  generation and the lease of its new one (D1337). Only a first presence can still
+  be missing until the summary. A
   player who does not come back is removed by them when they are due, as
   `socket-closed` dated at the stop, by whichever process is alive then; so is one
   who logs out or closes the page between the stop and the reconnect. When no

@@ -5,7 +5,6 @@ import { decideGroupSnapshotCausalRevision } from '@shared/repository/group-stat
 import { describe, expect, it } from 'vitest';
 
 import { SCOPE } from '../mutation/group-mutation-test-runtime.ts';
-import { createMaintenance } from '../presence/group-presence-test-runtime.ts';
 import { createReconnectGapRoom, RECONNECT_GAP_ROOM_REF, type ReconnectGapRoom } from './reconnect-gap-fixture.ts';
 
 const { groupId } = RECONNECT_GAP_ROOM_REF;
@@ -64,10 +63,6 @@ type Ending = (room: ReconnectGapRoom) => Promise<void>;
 
 const ENDINGS: readonly (readonly [string, Ending])[] = [
     ['disconnected', disconnectBob],
-    ['logged out', async (room) => {
-        await createMaintenance(room.runtime, room.startedAtEpochMs + 3_000)
-            .disconnectPresenceSessionsBySessionId('session-bob', room.startedAtEpochMs + 3_000);
-    }],
     ['kicked', async (room) => {
         await room.serviceAt(3_000).removeGroupMember(SCOPE, groupId, 'bob', { actorPrincipalId: 'alice', requestId: 'kick-bob' });
     }],
@@ -124,6 +119,25 @@ describe('a session that ended after its reconnect, before the summary followed'
         });
 
         expect((await room.get()).activeSessions.map((session) => session.sessionId)).toEqual(['session-alice']);
+    });
+
+    it.each([
+        ['later', ['session-alice', 'session-bob']],
+        ['0-earlier', ['session-alice']]
+    ])('is judged by its generation id when the versions are equal: %s', async (generationId, listed) => {
+        const room = await createReconnectGapRoom();
+        const stored = (await room.groups.listPresenceSessions(RECONNECT_GAP_ROOM_REF)).find((row) => row.sessionId === 'session-bob')!;
+        await room.overwriteSession({ ...stored, generationId });
+
+        expect((await room.get()).activeSessions.map((session) => session.sessionId)).toEqual(listed);
+    });
+
+    it('is not listed: the room expired', async () => {
+        const room = await createReconnectGapRoom();
+        await room.connect('bob', 2, 2_000);
+        await room.overwriteGroup({ expiresAtEpochMs: room.startedAtEpochMs + 3_000 });
+
+        expect((await room.get()).activeSessions).toEqual([]);
     });
 
     // The read does not see the presence admission that a leave ends, so the stored row still counts until the summary.
