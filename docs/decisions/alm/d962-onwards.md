@@ -14140,7 +14140,8 @@ Card G, a dead tab's message, asked on its own after the six:
   made for.
 - As built: three counts per close, of the statements the closes' commands send to the runtime state store. A version
   probe returns a row for each member and no value, so a count of rows alone does not see the membership cache go; the
-  count of rows with a stored value does. The normal runs differed by 0.6 % in rows and 2.8 % in stored values.
+  count of rows with a stored value does. The normal and the slowed runs differed by 0.6 % in rows
+  and about 3 % in stored values, more than the 0.5 % the option states; the margins allow for it.
 
   | Run, 1,000 connections                                         | Time to the last close | Statements | Rows  | Stored values |
   | -------------------------------------------------------------- | ---------------------- | ---------- | ----- | ------------- |
@@ -14154,14 +14155,18 @@ Card G, a dead tab's message, asked on its own after the six:
   | Bound                                                          | 90 s (existing wait)   | 25         | 2,850 | 650           |
 
   The runs shared one machine, so the times are longer than alone. The 90 s wait was raised in a scratch copy to let the
-  slow ones finish: in the repository a machine that needs more than 90 s still fails the test.
+  slow ones finish.
+- The 90 s wait is still a time limit, counted from just before the lapse to the last close. The slowest CI run known took
+  67.0 s, so a runner about a third slower than that one fails the test. On the machine used here, 58.9 s alone (the
+  median of 12 runs), it takes a slowdown of about a half. The 254 s are the closes alone, about four times that.
 - The margins: 9 %, 10 % and 16 % above the highest normal count. Every part undone goes over the bound of stored values;
   the bound of rows does not see the cache go, and the bound of statements sees none of them.
 - The connects before the loss: they wait 90 s for their result, not the product's 10 s. On `main` (67a98dab7,
   2026-12-25) 16 of a batch of 25 gave up with a 503 before any server was lost. A 12 s stall of the database gives the
   same failure, and the test passes under it with the longer wait.
 - Code and tests: `packages/tests/shared-server/integration/postgres/lost-ws-connection-holder-closes.test.ts`,
-  `packages/tests/shared-server/integration/postgres/test-support/record-postgres-statements.ts`. No product code changes.
+  and in its `test-support/` folder `record-postgres-statements.ts` (the counts), `lost-ws-connection-holder-cluster.ts`,
+  `postgres-app-inbox-worker-runtime.ts` and `postgres-app-inbox-worker-services.ts` (the wait). No product code changes.
 - Database writes outside AppInbox: none.
 - Source: the maintainer's answer of 2026-12-25 to the orchestrator's question, relayed by it word for word.
 

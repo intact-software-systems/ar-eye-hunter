@@ -30,13 +30,13 @@ import { tallyPostgresStateWork, type PostgresStateWork } from './record-postgre
 /** Each instance's poll runs every 200 ms, as the API's runs every 5 s. */
 export const POLL_INTERVAL_MS = 200;
 
-/** One API process: its holder id is its stream, and its connects read holder leases as the API reads them. */
 /**
  * The run's connects have to happen, not to be fast: a machine that stalls past the product's 10 s wait would
- * otherwise end the run with a 503 before any instance is lost.
+ * otherwise end the run with a 503 instead of what it tests.
  */
 export const CONNECT_COMPLETION_WAIT_MS = 90_000;
 
+/** One API process: its holder id is its stream, and its connects read holder leases as the API reads them. */
 export interface LostHolderInstance {
     readonly holderId: string;
     readonly sql: PostgresSql;

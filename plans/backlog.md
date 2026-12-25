@@ -1842,7 +1842,7 @@ and it has no status list.
   #1010's trials: about 40 % less without the session read, and 13 s with the whole audience read taken out.
   Connecting reads the same audience: with 1,000 members in the same two rooms, 25 connects at once took
   1.1 / 1.3 s when nobody was connected and 1.8 / 2.2 s when 975 were. In rooms of 100 they took about 0.5 s
-  throughout. The change alters who is told when a player drops, so notices could go missing, and it helps
+  throughout. Option C alters who is told when a player drops, so notices could go missing, and it helps
   only with many hundreds of players in the same rooms. A room holds 256 by default.
 - Give the "Reconnecting..." panel of AR Eye Hunter a text for each of its two states, or let a player shoot
   in both. While the arena is rejoined, clicks are refused: 34 in 10 forced rejoins, for 1.1 to 3.2 s after the
