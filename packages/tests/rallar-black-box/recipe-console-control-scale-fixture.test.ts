@@ -1,6 +1,9 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { parseControlRetentionPreview } from '../../../apps/rallar-black-box/src/recipe-console/control/control-retention-validation.ts';
+import {
+    parseControlRetentionPreview,
+    type ControlRetentionPreview
+} from '../../../apps/rallar-black-box/src/recipe-console/control/control-retention-validation.ts';
 import type { ControlDistributedRunSnapshot } from '../../../packages/shared-test/rallar-bb-test/control-snapshots.ts';
 import { validateDistributedRunManifest } from '../../../packages/shared-test/rallar-bb-test/distributed-run-validation.ts';
 import {
@@ -157,7 +160,7 @@ describe('Recipe Console control scale fixture', () => {
                     fleetReportsPerCandidate: fleetCount
                 }
             });
-            const preview = parseControlRetentionPreview(previewValue(fixture));
+            const preview = toParsedRetentionPreview(fixture);
 
             expect(preview.wouldDeleteRuns).toHaveLength(candidateCount);
             expect(preview.wouldDeleteDistributedRunIds)
@@ -177,11 +180,11 @@ function toManifestTextWithoutIds(run: ControlDistributedRunSnapshot): string {
     );
 }
 
-function previewValue(
+function toParsedRetentionPreview(
     fixture: RecipeConsoleControlScaleFixture
-): Record<string, unknown> {
+): ControlRetentionPreview {
     const candidateCount = fixture.retention.candidates.length;
-    return {
+    return parseControlRetentionPreview({
         deletedRunIds: [],
         retainedRuns: candidateCount + 1,
         maxRuns: 1,
@@ -196,5 +199,5 @@ function previewValue(
             storedArtifactFiles: true
         },
         planToken: 'scale-fixture-plan-token'
-    };
+    });
 }
