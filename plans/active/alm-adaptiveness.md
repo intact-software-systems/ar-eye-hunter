@@ -717,6 +717,9 @@ not show. The weaknesses it looks for:
       is close.
     - The spread is that of the five differences themselves, from the runners the comparison ran on. No
       spread is carried over from another condition, carrier or machine.
+    - Both builds of a pair run in one job on one runner, one after the other. Hosted runners have processors of
+      several models, so on two of them the machine would be part of the difference. Each run's file names its
+      `processor`; the baseline's own files do not, and its report names them from the jobs' logs.
     - A second run of each seed, on both builds, follows where the named measure is close or a watched
       measure is clearly worse: with many watched measures, one is expected to look worse by chance.
       The first runs are A then B and the second B then A, so together they are the A-B-B-A.
