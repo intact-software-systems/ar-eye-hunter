@@ -154,7 +154,7 @@ describe('an arena whose cached room expired while the page waits for the server
     it('leaves the question to the new match when the room is back with another role', async () => {
         const state = await renderPlaying('owner');
         await publishRoom(toExpiredRoomState(state));
-        const questions: unknown[] = [];
+        const questions: Parameters<typeof mockMatch.requestSync>[0][] = [];
         mockMatch.requestSync.mockImplementation(async (payload) => {
             questions.push(payload);
             return { status: 'sent' };

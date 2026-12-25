@@ -149,7 +149,7 @@ export class RoomStateStore implements RallarRoomStateStorePort {
             sessionId,
             currentRoomRef,
             currentRoom,
-            keptRoom: currentRoom ? undefined : this.keptRoom.find(this.returningRoom())
+            keptRoom: this.keptRoom.find(this.returningRoom())
         });
     }
 
