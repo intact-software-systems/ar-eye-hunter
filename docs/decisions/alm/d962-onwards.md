@@ -13575,11 +13575,23 @@ Card G, a dead tab's message, asked on its own after the six:
   | 3                | 115.0, 115.5, 121.0 | 18.0, 17.5, 15.0 |
   | 4                | 73.9, 111.4, 106.9  | 15.9, 30.4, 12.4 |
 
-  Three players whose loss cut nobody off, a silent connection and a lying page, three runs each, caused no repair. In the
-  runs with the repair one of the four vanished was not needed for the cut; before it, all four were.
+  Three players whose loss cut nobody off, a silent connection and a lying page, three runs each, caused no repair. In the runs with the repair one of the four vanished was not needed for the cut; before it, all four were.
+- So a harder row followed: all four neighbours of one player vanish, four runs a build. Last missed update before 124.0,
+  123.0, 110.5, 109.0 s; with the repair 116.0, 30.0, 31.5, 16.0 s. **The criterion of 40 s failed in one run.** There the
+  repair came at 21.9 s and nothing was missed for 94 s; then one update was lost at the next layout, because the page
+  refused a relayed frame before it had switched to the layout that names the relay (D1326). The same loss came once in
+  a run without the repair. The row is run again once D1326's repair is in.
 - After a repair more layouts came from delay measurements: 10 in six runs, 3 in six before it, 2 in three runs that
   needed no repair. The first came 18 to 60 s after the repair, and in three of five runs before any measurement of the
-  new connection. None cost an update, so D1230 is not touched. The cause of their number is not proven.
+  new connection. None of these cost an update. Calculated: a settled room gets about one more such layout per repair (1.33 against 0.15
+  in the first 126 s with 16 players, 600 rooms), at most 3. A mesh is rebuilt from the cheapest connections with no
+  minimum gain, so once the added connection is measured the dearest one goes. It comes at least 15 s after the repair and
+  no room fell apart by it. Why three real runs changed before that measurement is not explained.
+- Two repairs can be planned less than a second apart, which can lose updates (D1230): calculated 3 % of rooms of 16 in
+  which three vanish and cut one off, 17 % of rooms of 30 in which ten vanish. No rule holds the second one back, as that
+  would leave a player cut off for longer.
+- The added connection can lead to a player who vanished too and whom nobody can report. The healthy end reports it
+  after 10 s. Calculated, everyone was reached again within one more round, 28.3 s after the event at the latest.
 - A lying player can now move a mesh, which it could not before. Calculated for 16 players: one liar forces at most
   three layouts in 150 s and makes no way longer; two together force at most five. Nobody is cut off by them.
 - Found by review: the stored digest of a plan's inputs did not hold whether a reported player had answered, so the
