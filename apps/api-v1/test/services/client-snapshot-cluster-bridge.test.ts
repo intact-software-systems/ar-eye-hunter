@@ -37,6 +37,7 @@ import {
 } from '../../src/runtime/rtc-topology/authorised-ws-connection-registry.ts';
 import { filterEligibleDurableWsSessionIds } from '../../src/services/filter-eligible-live-ws-session-ids.ts';
 import { withPGliteSql } from '../db/pglite-auth-test-harness.ts';
+import { waitUntil } from '../wait-for.ts';
 
 interface SnapshotRecipient {
     readonly sessionId: string;
@@ -130,19 +131,17 @@ for (
                 }
                 await stores.workQueue.enqueue(entry);
                 await publisherEngine.runOnce();
-                for (let attempt = 0; attempt < 100 && (await stores.workQueue.getItem(entry.key))?.status !== EntityStatus.COMPLETED; attempt++) {
-                    await new Promise((resolve) => setTimeout(resolve, 10));
-                }
-                assert.equal((await stores.workQueue.getItem(entry.key))?.status, EntityStatus.COMPLETED);
+                await waitUntil(
+                    'the completed snapshot row',
+                    async () => (await stores.workQueue.getItem(entry.key))?.status === EntityStatus.COMPLETED
+                );
                 assert.equal(bridge.published.length, placement === 'unbridged' ? 0 : 1);
                 if (registration === 'after-commit') {
                     assert.equal(native.sent.length, 0);
                     registerRecipientConnection(recipientSocket, recipient, native);
                     native.open();
                     // The held send re-checks its session through the asynchronous eligibility port first (D498).
-                    for (let attempt = 0; attempt < 100 && native.sent.length === 0; attempt++) {
-                        await new Promise((resolve) => setTimeout(resolve, 5));
-                    }
+                    await waitUntil('the held send', () => native.sent.length > 0);
                 }
                 assert.equal(native.sent.length, 1);
             }
