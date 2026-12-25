@@ -431,6 +431,286 @@ its own. A subscriber whose count fails stops there: its `received` value is rec
 is not. A publisher that fails in its window fails every other agent of the run, in every room, at
 the `complete` barrier.
 
+### An observed window
+
+`createPublicationWorkloadRecipes(parameters)` builds a point's own run: its live frames, held to its
+gates. `createPublicationWorkloadWindowRecipes(parameters, window)` builds the same rooms and roles with
+the window stated beside the point. `{ kind: 'gated' }` is the point's own run, and
+`publication-workload-pinned-recipes.test.ts` holds the recipes of the points of that time to the
+hashes they had before a window could be stated, except the two whose size is a game's own frame. `{ kind: 'observed', commandIntervalMs, commandTtlMs }`
+is for a run on a bad network, which must record its figures and not end on them. The window is no field
+of a point: a point says what is sent and what is owed, and its manifest, its record and its verdict
+are of a gated run only.
+
+An observed window changes four things:
+
+- **Each publisher sends two streams at once.** `publication-workload-publisher-streams` is a `parallel`
+  of two groups, `live` with the loop `publication-workload-publisher-frames` and `command` with the loop
+  `publication-workload-publisher-commands`. A command is `purpose: 'command'` of the type
+  `room.publication-workload.command.v1`, every `commandIntervalMs`, with `ttlMs: commandTtlMs`. It states
+  no reliability and no receipt, so it has the product's own for a command: at least once, receipted by its
+  receivers. Its payload is built as a frame's is, `{ seq, sentAtEpochMs, pad }` of `payloadBytes`, with
+  a sequence of its own. A child of a `parallel` runs under an id its parent extends, so the loops'
+  results stand under `publication-workload-publisher-streams:g1:live:c1:publication-workload-publisher-frames`
+  and `...:g2:command:c1:publication-workload-publisher-commands`.
+- **Both loops end by the clock.** Each has `durationMs: windowMs` beside the count of its stream, and
+  ends at whichever comes first. A loop pauses one interval after each send returns, so a send that waits
+  makes it offer fewer messages: the loop's child results say how many it offered, and the count how
+  many were scheduled. It reads the clock between iterations only, so a window ends up to one send later,
+  10 s at most by the send's budget. Its timeout holds that send and a pause, so it cuts neither short.
+  Only a page that stalls longer times a loop out; that fails the loop, not the `parallel`, whose own
+  timeout is one `windowMs` later. A page that stalls past that one too does fail its run.
+- **No figure of the window fails the run.** The publisher's gate and the subscriber's three guards are
+  not there. The subscriber's `messages.received` asks for 0 frames, so it settles at once on what the
+  log holds. What still ends a run is what is no figure: the whole setup, with its clock measurement and
+  the asserts of a stated topology; the `complete` barrier; and the `stats` command.
+- **Every page hears both types and keeps its whole event history**, publishers too, since each receives
+  the others' messages. Each connect selects the family's topic and names the command's type beside the
+  frame's. The publisher's drain is the cadence and the longer of the two lifetimes, so the last command
+  has been receipted or has expired by its end.
+
+`validatePublicationWorkloadWindow` states its issues; they come only for a point that has none of its own:
+
+| Code                                           | Path                         | When                                                                                                                      |
+| ---------------------------------------------- | ---------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
+| `invalid-window`                               | `$.window`                   | The window is of neither kind.                                                                                            |
+| `invalid-command-interval-ms`                  | `$.window.commandIntervalMs` | Not a positive whole number of milliseconds.                                                                              |
+| `window-not-multiple-of-command-interval`      | `$.window.commandIntervalMs` | `windowMs` is no multiple of it.                                                                                          |
+| `send-count-above-limit`                       | `$.window.commandIntervalMs` | A publisher's frames and commands together are more than 2,000. The runtime holds each loop alone to that.                |
+| `invalid-command-ttl-ms`                       | `$.window.commandTtlMs`      | Not a positive whole number of milliseconds.                                                                              |
+| `payload-bytes-below-command-template-minimum` | `$.payloadBytes`             | Smaller than a command's payload with no filler at its widest sequence number, which can have more digits than a frame's. |
+| `observed-window-above-loop-duration-limit`    | `$.windowMs`                 | More than 3,600,000 ms, the longest a loop may run by the clock.                                                          |
+| `observed-window-with-loss`                    | `$.loss`                     | The point has a loss of its own: the network its agents meet is what the window observes.                                 |
+| `observed-window-with-churn`                   | `$.churn`                    | The point churns: a rejoin that fails would end the run.                                                                  |
+| `observed-window-with-granted-topic`           | `$.topic`                    | The point is on the granted topic: the members it excludes are there to be gated.                                         |
+
+The record's and the verdict's decoders take a frame by its type, so they leave every command's arrival
+out: a frame lost under a command's own number and sender stays lost. They do not judge an observed run:
+the publisher's loop has another id there, so its figures cannot be read. The severe-environment run below reads its commands with decoders of its own.
+
+### The severe-environment run
+
+One run of the severe-environment profile is an observed window on a network that settles, turns bad and
+recovers. It runs on the conformance lane's three pages behind the lane's two relays, with the API on
+PostgreSQL. After it the run takes a few of the lane's own cells through the same condition ("The cells of a
+run" below). `npm run db:up` starts the repository's own server:
+
+```sh
+npm run db:up
+DATABASE_URL=postgresql://app:app@localhost:5432/appdb RALLAR_BLACK_BOX_ALM_SEVERE_CONDITION=mobile-like \
+    RALLAR_BLACK_BOX_ALM_SEVERE_CARRIER=ws npm run test:rallar:full-stack:postgres:alm-severe
+```
+
+`DATABASE_URL` names any PostgreSQL 16 server whose user may create databases. The run only connects to the
+database it names: it creates one of its own there, migrates it, and drops it after Playwright has stopped
+the API, also when the run failed or was stopped. All of that is outside the run's phases. So no run
+reads what an earlier one left. Without the variable, or without an answer from the server, the command ends
+before Playwright starts. A run that was killed outright leaves its database, `rallar_bb_alm_severe_<id>`; no
+later run meets it, and nothing drops it but you.
+
+There is no in-memory variant. That API runs its database in the one thread that also passes messages on, which
+blocks it for about 50 ms after each receipted `command` and gave `ws` a long tail. With PostgreSQL in a process
+of its own the block is 2 ms. The run file's `apiMode` is what the run's own API answers to an administrator's
+`GET /api/admin/operations/system`, and not what the run was asked for. Even so, the 95th percentile of a `live`
+message sent just after a `command` was 42 to 61 ms over `ws` on a healthy network (two runs), against 16 to 20
+over `rtc` (one run). The cause is not known.
+
+The condition is `good`, `mobile-like`, `poor`, `narrow` or `past-the-limit`. One whose longest round trip
+a page of the build cannot connect within is refused before a page opens. Each states its message size, and
+`narrow` has larger messages, so that a publisher's connection is offered slightly more than its cap:
+measured without the cap, 1.02 to 1.05 times on `ws`, and 1.15 to 1.22 times for each link on `rtc`. On `ws` the page
+that only receives has both publishers on one connection, so twice its cap. `RALLAR_BLACK_BOX_ALM_SEVERE_SEED` is 1 where unset. `RALLAR_BLACK_BOX_ALM_SEVERE_SETTLED_MS`,
+`_BAD_MS` and `_RECOVERY_MS` shorten a phase for a trial of the profile itself. A run starts servers of its
+own and takes none it finds running, since its record names their commit. A run that cannot read its own
+commits (`git merge-base HEAD origin/main`) is refused before a page opens: figures compare only between
+runs with one main commit.
+
+Each run writes one JSON file to `RALLAR_BLACK_BOX_ALM_SEVERE_OUTPUT_DIR`, `tmp/alm-severe/runs` where
+unset:
+
+- **`<runId>.json`, `kind: 'run'`**, holds what was applied, what the relays carried in each phase, every
+  measure with its limits, the branch commit and the main commit it holds, and the decoded record the
+  measures were computed from. `standing` is `may-be-baseline`, or `trial` with every reason: the build
+  cannot run a condition that is meant to be under its connection limit, a phase had another length, the
+  checkout held uncommitted changes, or the API did not run on PostgreSQL.
+  `cells` holds what became of each cell. The file is written after the stream, every cell in it still
+  `not-run`, and again after each cell, so nothing that becomes of a cell can take the stream's record away.
+- **`<runId>.refused.json`, `kind: 'refused-run'`**, is what a run leaves whose pages' logs do not settle a
+  fact, or whose relays, counted over the whole run, do not show that it went through them. It holds every
+  issue, the evidence without its event rows, and the path of the journal that has them. It holds no
+  record and no measure, and its test fails with the first twenty issues.
+
+A run whose page's recipe ends before both publishers have sent stops at once with that recipe's error,
+and leaves no file.
+
+What the figures say:
+
+- **A message belongs to the time it was offered.** Its age, phase and slot count from when the loop began
+  the send. A send whose command gave up after 10 s, or whose wait ended still `submitted`, is admitted
+  when its page says it took the message in, however late; `admittedAtEpochMs` keeps that time.
+- **`missing` accounts for every message that did not arrive**, row by row: `neverAdmitted` by the sender's
+  page; `refused` by the receiver's page, per reason, with how many before the message's own deadline and
+  the longest such lead; `keptBack`, which the receiver's page took in and did not hand over; and
+  `noTrace` at the receiver. Each part says how many were sent during a stall, how many before any, and of
+  the others the longest time since a stall had ended. The parts sum to the count. None names a cause: the
+  channel sends a lost datagram again by itself, and no page logs that.
+- **`untilNormal` is the time to the first ten seconds in a row that are normal**: the median age is at
+  most 50 ms above the settled phase's median, every message offered arrived and no publisher that had one
+  due was silent. A second in which nothing was due neither counts nor breaks the row. The settled 95th
+  percentile is no reference: over `ws` a healthy network has a tail, which on the in-memory API hid 100 ms more
+  on each message. The 50 ms hide a lasting delay smaller than about that. Over `rtc` and
+  `rtc-with-ws-fallback` the figure may judge a mechanism. Over `ws` it is reported only, for both kinds, since
+  its rule failed too often there on a healthy network (D1351); the summary marks it so.
+- **The way back.** The player presses reconnect on a page that has given up when the network returns, and
+  on one that gives up during the recovery phase as soon as it does. `triggeredReturns` says what brought
+  the page back: only `trigger` credits the press, and `send` is a send that connected first. `beforeNetworkReturnedMs` says
+  how long before the network returned each page gave up. One that gave up only later was still trying as
+  the network returned, so its press is counted and never timed.
+- **`retriesCharged`** counts the retries the sender's page charged when a receipt wait ended. It is no count of
+  copies: a page whose channel is full holds the copy back and is charged all the same.
+- **`spentReceipts`** counts the messages whose last receipt wait ran out, by the phase it ran out in and by
+  carrier, from the pages' own counters. Over `rtc` or `ws` the sender then reports the message `failed`; over
+  `rtc-with-ws-fallback` one that ran out on `rtc` goes on over `ws`. The pages do not name these messages, so
+  `reachedEveryReceiverAtLeast` is a lowest number: each page's higher count of the two carriers, less every `command` that
+  some receiver did not get. It takes no publisher to have relayed for the other. A phase whose count cannot be told,
+  with a failed read in it or a new connect of a page that had a connection as it began, is `not-measured`.
+- **`linkEstimates`** holds what each page answered of `rallar.messages.readLinkEstimateDiagnostics()` as each
+  phase ended, in the product's own figures, with what each means and its unit in `meaning`. The harness asks
+  the page itself, once the relays have changed, and no change of the network waits for the answer. A page
+  without a connection is `not-connected` and a figure without a sample `no-sample`, never 0. An estimate runs
+  on through the phases: it still holds older samples, and its counts are those of the page's whole connect.
+- **`serverResends`** is what the server published again by itself in each phase and in the tail: the
+  difference of its live resend's `republished` and `recipientsResent`, read as an administrator from
+  `GET /api/admin/operations/realtime` at each end. They cover the API process, which holds this one room, and
+  `command` sends over `ws` alone. A resend counts in the phase the server made it in, whichever phase the
+  message is of, and is a second copy only for a recipient the first one reached. A phase with a failed read at
+  one end is `not-measured`.
+
+The spec is `full-stack-alm-severe-environment.spec.ts`; the recipes and the phases are in
+`conformance/alm/severe-environment/run/`, the decoders of the pages' logs beside it in `record/`, the measures in `measures/`, the cells in `cells/`, and the summary in `summary/`.
+
+#### The cells of a run
+
+After its stream a run takes one existing cell of the conformance lane for each of four features through its
+condition. They answer which feature stops working, which the stream does not. The lane's own runner runs them
+(`tests/playwright/rallar-black-box/alm-lane-cell/`), with their own assertions, faults and time limits.
+
+| Feature               | Cell                      | Carriers               | Pages | Why this one                                                                                      |
+| --------------------- | ------------------------- | ---------------------- | ----- | ------------------------------------------------------------------------------------------------- |
+| Receipts              | `missing-recipient-retry` | all                    | 3     | Its receipt needs a second copy, sent 2 s after the first. Needs the PostgreSQL API over `ws`.    |
+| Ordering              | `edge-order-stream`       | all                    | 2     | Eight sends, the third arriving before the second, handed over in order.                          |
+| Carrier hand-over     | `hand-over-mid-stream`    | `rtc-with-ws-fallback` | 3     | Ten ordered sends, of which four leave RTC for WS. Only this carrier has a second one.            |
+| Rejoin after a reload | `delivery-reload`         | all                    | 2     | A stored send that the reloaded page restores, reconnects with and delivers. The shortest reload. |
+
+Considered and left out: `delivery-baseline`, `aggregated-receipt` and `fallback-within-deadline`, whose one send
+leaves its page before the network can change; `delivery-lifecycle`, which also tests cancel and supersedence;
+`edge-order-loss-stream` and `ordering-gap-repair`, which lose or hold messages of their own to test repair; and
+`edge-order-reload`, which waits out a held send of two minutes.
+
+- **Isolation.** Each cell has pages of its own, a room of its own and a control run of its own,
+  `<runId>-<cell>`, on the run's servers, relays and database. No cell can fail for what an earlier one left.
+- **When the network changes.** The pages connect and the room settles on a good network. The condition starts
+  as the last page reports that its role passed the cell's `armed` barrier, which the harness reads from the
+  page's own browser: in the runs so far 3 ms before to 72 ms after the cell's first send, and
+  `changedAfterFirstSendMs` states it for each cell. So a cell's first few sends may still leave on a good network.
+  `sends` counts the sends that began while the network was bad, and those that began during a stall. It counts
+  neither a copy sent again nor a send that a stall met on its way. So the receipts cell, whose one send leaves
+  just before the change, has 0 there: what meets its bad network is its second copy.
+- **How bad, and for how long.** The changes are those of the stream's bad phase from its start, made by the
+  same code from the same condition and seed. They last until the cell ends, and at the longest 240 s, which is
+  the lane's own longest cell: 180 s for its recipes and twice 30 s to end them. A cell that outlived that would
+  go on with a good network and say `restoredBy: 'longest-bad-period'`.
+- **Stalls come at the stream's times**, counted from the change, and so seldom meet a cell's sends. The
+  sends of a cell were answered 0.5 to 7.5 s after the change in the runs so far, and most of the rest is a wait of
+  17 s that proves an absence. The first stall comes after 7.5 s at the earliest in `poor` and after 15 s in
+  `mobile-like`; with seed 1 at 16.9 and 33.8 s. So a cell that passed says nothing of stalls. `stalls` states those a cell met.
+- **The reload cell** has a good network again before the reloaded page gets its document, since joining on a
+  bad network is not measured (ruling 8). It holds its send on the page until then. So it shows that a page that
+  spent 17 s on the bad network keeps its work and rejoins, and not that anything was delivered over it.
+- **Outcomes.** `passed`; `failed`, with the lane's own words for each check that did not hold; and `not-run`, with
+  the reason: its pages did not open, it ended before every role was armed, the harness failed, the run ended
+  before it, or the cells before it took more than 4 minutes, after which no other cell starts. A run whose stream
+  left no record starts none.
+- **A failed cell does not fail the run.** It says that the feature did not work on that network within the lane's
+  limits, which are set for a good network. That is no product bug by itself. A cell that fails on `good` is a fault
+  of the harness or a real failure, and has to be explained before any other result of that run is used.
+
+#### The summary over repeats
+
+```sh
+npm run test:rallar:full-stack:postgres:alm-severe:summary -- --output-dir tmp/alm-severe/summary \
+    --asked mobile-like/ws=5 --asked mobile-like/rtc=5 tmp/alm-severe/runs/*.json
+```
+
+It writes `summary.json`, with every value of every figure and its seed, and `summary.md`, with one table per
+condition and a column per carrier. `--asked` states how many runs of a cell were asked for, since a run that
+stopped early leaves no file: the summary counts per cell the runs asked for, those that gave a record, those
+refused, which it names and uses in no figure, and those without a file. For each of the lane's cells it counts
+how many of those runs it passed, failed or was not run in, and how many left no file, with every reason.
+
+It writes nothing, and names each difference, when two files differ in the main commit, the branch commit or
+its uncommitted changes, the entry limit, the server settings, the stream, the API mode, the version of the
+record or, within one condition, the phase lengths or the condition's own figures.
+
+The rules by which pairs of players and pages become one figure of the room stand in both files. A result that is
+no number, such as `not-recovered`, is counted by its word beside the median and is never in it. The spread within
+a seed, given where one has several runs, is apart from the spread between seeds, and both are of the seeds run
+and not of all schedules. The summary is a trial when any of its runs is, with the reasons,
+and when no run gave a record.
+
+#### The severe-environment run on GitHub
+
+[`alm-severe-environment-observation.yml`](../../../../.github/workflows/alm-severe-environment-observation.yml)
+runs the profile on hosted runners and joins its runs into the summary. It is an observation: it is started by
+hand only, and no pull request, gate or deployment starts it or waits for it.
+
+```sh
+gh workflow run alm-severe-environment-observation.yml --ref <branch> -f conditions=good,narrow -f carriers=ws
+```
+
+GitHub starts it only once its file is on `main`; `--ref` then runs a branch's own version of it.
+
+- **Inputs.** `conditions`, `carriers` and `seeds` are comma-separated lists, by default all five conditions, all
+  three carriers and the seeds 1 to 5; `repeats` is the number of runs of each seed, by default 1. The first job
+  refuses a value it does not accept, with the reason in its summary, before any run starts. `keep_journals` keeps
+  the event journals of good runs too, about 100 MB each.
+- **Jobs.** One job for each carrier, seed and repeat runs every condition once, one after another. So the runs of
+  a cell are on as many runners as it has runs, and its spread between seeds holds the difference between runners
+  too, which the summary cannot tell apart. `good` draws nothing from its seed, so its spread is of runners and
+  runs alone.
+- **PostgreSQL.** Each job has a server of its own beside it, and each run a fresh database on it, as in a local run.
+- **Order.** A job of the first seed runs the conditions in the order asked for; each next seed, and each next
+  repeat, starts one condition later in that list and goes round. Over the five seeds each of five conditions has
+  each place in a job once, so a trend along a job falls on all of them alike.
+- **A condition the build refuses**, `poor` while the entry limit is under its 800 ms, is run by no job. The summary
+  counts its runs as asked for and without a file, and states the reason above its tables.
+- **Cost, by calculation** from runs on a development machine: the stream (`good`, `narrow` and `poor` 3.5 minutes
+  each, `past-the-limit` 5.2, `mobile-like` 5.2, servers and page build included), the cells after it (1.4 minutes
+  over `ws` and `rtc`, 2.1 over the fallback carrier, on every condition), 2 minutes of set-up for a job, and an
+  estimated minute more for a job's PostgreSQL server and databases. The default inputs make 15 jobs of 30 minutes, or
+  34 over the fallback carrier, with 75 runs: about 8.0 runner-hours; without `poor` 60 runs in jobs of 26 and 29
+  minutes, about 6.7. Eight jobs run at a time, so that the gates keep runners: about 64 minutes in all. A slower
+  runner lengthens the start of each run and of each cell, and not the phases. Each repeat adds as much again.
+- **At the worst.** A cell that fails ends at the first of its own limits: in a trial at a delay of 8.7 s each way
+  three of four cells failed, each in 15 to 21 s, and the four took less time than when they pass. By calculation the
+  cells of one run take at most 4 minutes in which one may start, and 4 for the last. A run that hangs is ended after 15
+  minutes, and its migrations after 2, so five of them still end within the job's limit of 100. A run ended so in its
+  cells keeps its stream's record, and the cells still to run are `not-run`.
+- **Results.** The summary of the workflow run holds `summary.md`, or the reasons why the runs could not be joined,
+  and for each job its runner's CPUs and image and the result of each run. A run that fails or is refused stops no
+  other; its job is red. The artifacts: `alm-severe-summary-<commit>` with both files of the summary and
+  `alm-severe-runs-<job>-<commit>` with the run files, refused ones too, for 30 days;
+  `alm-severe-diagnostics-<job>-<commit>` with every run's log, and the journals of the runs that failed or had a cell that
+  did not pass, for 7.
+
+**The baseline** is two starts on one commit: one with the default inputs, and one with
+`-f conditions=mobile-like` for that condition's second run of each seed (D1348). Each start summarizes its own
+runs. To join them, download the `alm-severe-runs-*` artifacts of both, each start's into a
+directory of its own since both use the same names, and run the summary command above over all
+the files, with `--asked mobile-like/<carrier>=10` and `=5` for every other cell.
+
+Figures of a hosted runner and of another machine are not to be compared: the summary does not know the machine.
+
 ## The local points
 
 ```sh
@@ -451,8 +731,9 @@ RALLAR_BLACK_BOX_PUBLICATION_WORKLOAD_POINT=one-room-motion-frames npm run test:
 RALLAR_BLACK_BOX_PUBLICATION_WORKLOAD_POINT=one-room-snapshot-frames npm run test:rallar:full-stack:memory:publication-workload
 ```
 
-`tests/playwright/rallar-black-box/full-stack-publication-workload.spec.ts` holds fifteen points, one
-test each, and a sixteenth test that fails the run when `RALLAR_BLACK_BOX_PUBLICATION_WORKLOAD_POINT`
+`tests/playwright/rallar-black-box/publication-workload-local-points.ts` holds fifteen points.
+`full-stack-publication-workload.spec.ts` beside it runs them, one
+test each, and has a sixteenth test that fails the run when `RALLAR_BLACK_BOX_PUBLICATION_WORKLOAD_POINT`
 names none of them. No generated local point can prove a frame overtaken: each states `subscriberAlmDiagnostics: false`, so any missing frame fails the test ("The verdict"). A run of the script runs the point the variable names, `one-room` where it is
 unset, and skips the other points' tests. A point is a distributed run on headless agents against
 the in-memory API. Every point's frames have a 5 s lifetime, and but for two lateness points and the three game-frame points every point sends 256-byte payloads 500 ms apart. The two
@@ -1364,7 +1645,7 @@ annotation points to the step's log.
 
 ## Reading a figure under loss
 
-The family runs one purpose and one receipt mode: every frame is `purpose: 'live'`, so its send is
+The family's points run one purpose and one receipt mode: every frame is `purpose: 'live'`, so its send is
 `best-effort`, unreceipted and unordered, latest-wins on its stream. Nothing in it asks for a
 receipt, a gap request or a retransmission. What the product does with a frame the loss drops
 depends on the carrier:

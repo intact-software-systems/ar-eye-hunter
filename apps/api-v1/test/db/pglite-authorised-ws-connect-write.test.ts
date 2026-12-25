@@ -45,6 +45,7 @@ import { TEST_DISCONNECTED_SESSION_RETENTION_MS } from '../../../../packages/tes
 import type { PGliteSql } from '../../src/db/pglite-sql-adapter.ts';
 import { createApiV1TestQueueResilience } from '../api-v1-test-queue-resilience.ts';
 import { API_V1_TEST_WS_OUTBOUND_ADMISSION_NAMESPACE } from '../api-v1-test-ws-outbound-admission-namespace.ts';
+import { waitFor } from '../wait-for.ts';
 import { FUTURE_MS, withPGliteSql } from './pglite-auth-test-harness.ts';
 
 const SESSION: IssuedAuthSession = {
@@ -139,7 +140,7 @@ async function createConnectWriteFixture(sql: PGliteSql): Promise<ConnectWriteFi
 }
 
 async function waitForQueuedConnect(sql: PGliteSql, generationId: string): Promise<Key> {
-    for (let attempt = 0; attempt < 200; attempt += 1) {
+    return await waitFor(`the queued ${generationId} connect`, async () => {
         const [row] = await sql<{ topic: string; resource: string; context: string; }[]>`
             select ri_topic_id as topic, ri_resource_id as resource, fk_ext_bank_id as context from resource_inbox
             where ri_type_id = 'APP_INBOX' and ri_resource like ${`%${generationId}%`}
@@ -147,9 +148,8 @@ async function waitForQueuedConnect(sql: PGliteSql, generationId: string): Promi
         if (row !== undefined) {
             return { topicId: row.topic, resourceId: row.resource, contextId: row.context };
         }
-        await new Promise((resolve) => setTimeout(resolve, 2));
-    }
-    throw new Error(`The ${generationId} connect was not queued`);
+        return undefined;
+    });
 }
 
 async function dequeueOnce(fixture: ConnectWriteFixture): Promise<void> {
