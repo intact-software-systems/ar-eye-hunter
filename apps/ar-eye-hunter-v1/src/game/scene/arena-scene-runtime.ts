@@ -92,7 +92,12 @@ export class ArenaSceneRuntime {
     readonly avatars = new Map<string, RemoteAvatar>();
     readonly targets = new Map<string, TargetAvatar>();
     readonly pickups = new Map<string, PickupAvatar>();
-    readonly motionBuffer = createRallarMotionBuffer<PlayerPose>({ interpolationDelayMs: 75, maxExtrapolationMs: 130 });
+    readonly motionBuffer = createRallarMotionBuffer<PlayerPose>({
+        interpolationDelayMs: 75,
+        maxExtrapolationMs: 130,
+        // More than a second of sprinting: a return to a spawn point, not a way that the player ran.
+        discontinuity: { maxPositionDelta: 15 }
+    });
     readonly motionSampleKeys = new Map<string, string>();
     readonly remoteShotIds = new Set<string>();
     readonly remoteHitIds = new Set<string>();
