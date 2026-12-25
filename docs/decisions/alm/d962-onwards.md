@@ -14786,6 +14786,48 @@ Card G, a dead tab's message, asked on its own after the six:
 - Database writes outside AppInbox: none.
 - Source: the maintainer's answer of 2026-12-24 to the orchestrator's question, relayed by it word for word; #1289.
 
+### D1326
+
+- Date: 2026-12-25
+- Status: In force
+- Other entries: none amended. D1144 (the fault runs that found it); D1230 (losses when the layout changes twice within a
+  second: not covered, and seen in one of these runs); D1328 (below)
+- Question: What happens to a room frame that reaches a page over RTC before the page holds the room state or layout to
+  judge it by? The page read the room once, tried once more and then gave the frame up. In 1 of 8 local runs with one
+  stopped API process 2 of 8,400 deliveries were lost that way: the read took away the old layout, and the new one came
+  0.22 s after the second refusal.
+- Options:
+  - Read the layout as well, then try once more. Tried and rejected: a failed read still loses the frame, and only the
+    first of three ordered frames was delivered.
+  - Keep the frame and judge it again when the room is there.
+- Decision: The page keeps the frame and judges it again in full: at each accepted layout, at each changed room state that
+  names no layout or the one the page holds, and when a read of the room made for it succeeds. A room is read once at a
+  time. The frame is given up with its expiry, a bound, its neighbour's connection or the session.
+- Bounds: 64 copies and 1 MiB for one neighbour, twice that for a room, four times for the page. A frame without an expiry
+  is not kept. Memory with every bound full, measured: 1.2 MiB for a neighbour, 2.4 MiB for a room, 4.5 MiB for the page.
+- Reason: The layout reaches the page by itself, so waiting needs no poll and also covers a read that fails, which is
+  likely while an API process is stopped. The bounds hold 2.3 s of a room of 15 whose players each send two frames of
+  12 KiB a second; the longest absence of a page's WebSocket in the runs was 1.7 s.
+- Evidence, all local:
+  - Made case, server messages 1 s late for 5 s from the stop on, for every third page: `main` lost 34 of 33,600 deliveries
+    in 2 of 4 runs, each after a second refusal for the missing layout. With this change 4 of 4 runs lost none; five frames
+    were refused twice and let in 0.3 to 0.6 s after they came.
+  - The plain fault, eight runs: 7 lost none, one lost 5 of 8,400 through the limit of D1230.
+  - The plain fault again on the final head with newer `main` (1fdaa96ab), one run of each manifest: 33 passed, 32 failed
+    with 1 lost and 4 overtaken. Frame 439 was sent 160 s after the stop, while the layout changed. The lost page's new
+    relay had the frame 0.3 s before the link between them opened, and on the old way the next frame overtook it. No frame
+    waited for its layout in that run. That is not proof that this change has no part in the slowness; frames that slow
+    were in earlier runs too.
+  - 560 random orders with 3,100 frames: 1,108 frames delivered that `main` loses, 15 the other way. Of those 15, 8 were
+    still waiting when their neighbour was removed and 7 waited for a layout after their room was removed. No duplicate, no
+    broken order.
+- Not covered: D1328. A page without a layout shows a frame that comes straight from its author and does not pass it on.
+- Code and tests: `rtc-group-snapshot-refresh.ts` and `rtc-room-frame-waits.ts` in
+  `packages/shared-web/browser/state-read/`; `rtc-frame-between-layouts.test.ts` and `rtc-frame-during-room-read.test.ts`;
+  `packages/shared/alm/inbound/README.md`, "A frame waits for its room's authority".
+- Database writes outside AppInbox: none.
+- Source: decided by the orchestrating session under the maintainer's delegation; #1362.
+
 ### D1316
 
 - Date: 2026-12-24
