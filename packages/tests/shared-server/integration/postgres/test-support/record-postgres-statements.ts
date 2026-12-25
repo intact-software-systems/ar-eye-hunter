@@ -91,7 +91,7 @@ export function tallyPostgresStateWork(source: PSqlSql, work: PostgresStateWork)
     }, null);
 }
 
-function countRows(result: unknown): Pick<RecordedPostgresStatement, 'rowCount' | 'storedValueCount'> {
+function countRows<Result>(result: Result): Pick<RecordedPostgresStatement, 'rowCount' | 'storedValueCount'> {
     const rows: readonly { store_value?: string | null; }[] = Array.isArray(result) ? result : [];
     return { rowCount: rows.length, storedValueCount: rows.filter((row) => typeof row.store_value === 'string').length };
 }
