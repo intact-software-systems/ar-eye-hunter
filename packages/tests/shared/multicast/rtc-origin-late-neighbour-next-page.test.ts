@@ -238,4 +238,26 @@ describe.each(['hop', 'subtree'] as const)('a stored %s message the next page of
             expect(readReceiptEnds(after)).toEqual(['receipt-exhausted']);
         }
     );
+
+    it('is not confirmed without the late neighbour by the page that admitted it and took its copies over from another', async () => {
+        const storage = createSessionStorage();
+        const runnerOwnership = createTestDurableWorkOwnership(true);
+        const takeableOwnership = createTestDurableWorkOwnership(false);
+        const runner = openPage(storage, runnerOwnership);
+        await join(runner.manager.watchResumedFallbacks(() => {}));
+        const admitter = openPage(storage, { ...takeableOwnership, announceCommit: (commit) => runnerOwnership.deliver(commit) });
+        void admitter.manager.watchResumedFallbacks(() => {});
+        await runStorage();
+        const message = createFrame('message', { ack, durability: 'local-outbox' });
+        await join(admitter.manager.enqueueLegIfAbsent(message, 'hold'));
+        await advance(STEP_MS);
+        await answerAsNeighbour(runner, message, ack);
+        runner.crash();
+        takeableOwnership.take();
+        await advance(RECEIPT_ENDED_MS);
+
+        expect(readSentCount(runner, 'b')).toBe(1);
+        expect(readSentCount(admitter, 'b')).toBe(0);
+        expect(readReceiptEnds(admitter)).toEqual(['receipt-exhausted']);
+    });
 });

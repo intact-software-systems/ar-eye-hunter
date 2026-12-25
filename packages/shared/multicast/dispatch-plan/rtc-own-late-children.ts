@@ -32,6 +32,8 @@ export namespace RtcOwnLateChildren {
 
     export interface Dependencies {
         readonly timers: Pick<Timers, 'nowMs'>;
+        /** Whether no other page of the session runs its stored work: another page's copies are unknown to this one. */
+        readonly ownsStoredWorkAlone: () => boolean;
         /** The rows of a message's sends, from the store that holds the message. */
         readonly readStoredSends: (msgId: string) => Promise<StoredSends>;
     }
@@ -44,8 +46,8 @@ export namespace RtcOwnLateChildren {
 
 /** What this page knows of the late children of one message. */
 interface RtcKnownLateChildren {
-    /** Whether this page admitted the message, so that no copy of it was made unknown to this page. */
-    readonly isAdmittedHere: boolean;
+    /** Whether this page admitted the message and runs every copy of it, so that none is made unknown to this page. */
+    readonly isRunHere: boolean;
     /** The children whose copy waited for their channel, left since or not, and those left out. */
     readonly peerIds: ReadonlySet<string>;
 }
@@ -53,7 +55,8 @@ interface RtcKnownLateChildren {
 /**
  * The late children of this session's own messages that a `hop` or `subtree` receipt goes on expecting: one whose copy
  * waits still, or left so late that its answer may be on its way, and one left out, which has no copy. The page that
- * admitted the message knows them in memory; the page a reload opens reads them from the message's stored sends.
+ * admitted the message and runs its copies knows them in memory; any other reads them from the message's stored sends:
+ * the page a reload opens, one that takes the copies over, and one that may share them for want of the Locks API.
  */
 export class RtcOwnLateChildren {
     readonly #dependencies: RtcOwnLateChildren.Dependencies;
@@ -65,10 +68,13 @@ export class RtcOwnLateChildren {
         this.#dependencies = dependencies;
     }
 
-    /** From its admission here on, this page knows every late child of a message whose receipt counts hops. */
+    /** This page knows every late child of a message whose receipt counts hops, if no other page runs its copies. */
     acceptAdmission(msgId: string, { verdict, trackedReceiptAlgo }: RtcOwnLateChildren.Admission): void {
-        if (verdict.kind === 'admitted' && isALHopReceiptMode(trackedReceiptAlgo)) {
-            this.#accept(msgId, { ...this.#getKnown(msgId), isAdmittedHere: true });
+        if (
+            verdict.kind === 'admitted' && isALHopReceiptMode(trackedReceiptAlgo) &&
+            (!verdict.durable || this.#dependencies.ownsStoredWorkAlone())
+        ) {
+            this.#accept(msgId, { ...this.#getKnown(msgId), isRunHere: true });
         }
     }
 
@@ -80,10 +86,10 @@ export class RtcOwnLateChildren {
     /** The late children of a message with a `hop` or `subtree` receipt; the reading keeps them known. */
     async readPeerIds(msg: ALMessage): Promise<readonly string[]> {
         const known = this.#getKnown(msg.id.msgId);
-        if (known.isAdmittedHere || known.peerIds.size > 0) {
+        if (known.isRunHere || known.peerIds.size > 0) {
             this.#accept(msg.id.msgId, known);
         }
-        return known.isAdmittedHere
+        return known.isRunHere
             ? [...known.peerIds]
             : [...new Set([...known.peerIds, ...await this.#readUnsentPeerIds(msg)])];
     }
@@ -109,7 +115,7 @@ export class RtcOwnLateChildren {
 
     #getKnown(msgId: string): RtcKnownLateChildren {
         return this.#knownByMsgId.readAt(msgId, this.#dependencies.timers.nowMs()) ??
-            { isAdmittedHere: false, peerIds: new Set() };
+            { isRunHere: false, peerIds: new Set() };
     }
 
     #accept(msgId: string, value: RtcKnownLateChildren): void {

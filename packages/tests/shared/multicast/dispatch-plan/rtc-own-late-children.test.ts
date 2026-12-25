@@ -45,11 +45,12 @@ function createStores(): ALOutboundRuntimeStores<ALOutboundTransportMessage> {
     });
 }
 
-/** A page whose only knowledge is its memory and `storedSends`, whose reads of a message it counts. */
-function createOwnLateChildren(storedSends: StoredSends = createStores().admissionStore) {
+/** A page that runs the session's stored work alone, unless `runsAlone` is false, and counts its reads of `storedSends`. */
+function createOwnLateChildren(storedSends: StoredSends = createStores().admissionStore, runsAlone = true) {
     let storedReadCount = 0;
     const children = new RtcOwnLateChildren({
         timers: { nowMs: Date.now },
+        ownsStoredWorkAlone: () => runsAlone,
         readStoredSends: async () => {
             storedReadCount += 1;
             return storedSends;
@@ -114,6 +115,44 @@ describe('the late children of a page\'s own message', () => {
             expect(readStoredCount()).toBe(1);
         }
     );
+
+    it('are asked of the stored sends of a message admitted to storage while another page runs the stored work, or may', async () => {
+        const message = createMessage();
+        const { stored } = await createStoredSends(message);
+        const { children } = createOwnLateChildren(stored, false);
+        children.acceptAdmission(message.id.msgId, { verdict: ADMITTED, trackedReceiptAlgo: 'hop' });
+
+        expect(await children.readPeerIds(message)).toEqual(['d']);
+    });
+
+    it('are known without a read to the page that keeps the message in memory, whoever runs the stored work', async () => {
+        const message = createMessage();
+        const { children, readStoredCount } = createOwnLateChildren(createStores().admissionStore, false);
+        children.acceptAdmission(message.id.msgId, { verdict: { ...ADMITTED, durable: false }, trackedReceiptAlgo: 'hop' });
+        children.record(message.id.msgId, ['d']);
+
+        expect(await children.readPeerIds(message)).toEqual(['d']);
+        expect(readStoredCount()).toBe(0);
+    });
+
+    it('are asked of the stored sends by a page that enqueued a message its session has stored already', async () => {
+        const message = createMessage();
+        const { stored } = await createStoredSends(message);
+        const { children } = createOwnLateChildren(stored);
+        children.acceptAdmission(message.id.msgId, { verdict: { kind: 'duplicate' }, trackedReceiptAlgo: 'hop' });
+
+        expect(await children.readPeerIds(message)).toEqual(['d']);
+    });
+
+    it('are all known when the copies to two of them were held one after the other', async () => {
+        const message = createMessage();
+        const { children } = createOwnLateChildren();
+        children.acceptAdmission(message.id.msgId, { verdict: ADMITTED, trackedReceiptAlgo: 'hop' });
+        children.record(message.id.msgId, ['d']);
+        children.record(message.id.msgId, ['f']);
+
+        expect(await children.readPeerIds(message)).toEqual(['d', 'f']);
+    });
 
     it('are asked of the stored sends by a page that did not admit the message, also once one of its copies ran', async () => {
         const message = createMessage();
