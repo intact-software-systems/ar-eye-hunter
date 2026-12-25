@@ -333,6 +333,8 @@ and it has no status list.
   back (D1205).
 - Of two visible windows of one session, the older one can take the connection from the newer one after an
   outage, once (D1205). To prevent it, a page would need to know that a newer page of its session connected.
+- A page that lost its connection without being in a room says "Returning to your expedition" in Relic Hunters and
+  "Rejoining arena..." in AR Eye Hunter, also to a player who has just left (D1205).
 - A Relic Hunters plan pressed while the page has no connection lapses after 30 s, and the page does not say
   that it was not sent.
 - A guest sees a match that starts while they enter an arena 2 to 9 s late, on `main` too. Measured on two
