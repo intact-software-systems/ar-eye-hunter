@@ -1448,10 +1448,12 @@ fault that was only read before building its repair.
   runs. Read from the code, not run; on `main` before the C2-a reclaim, which
   handles only its own `schema-mismatch` reset this way. It needs a red test
   before any change. [read in code, not run]
-- Relic Hunters: after a short connection loss (2 s measured, 12 of 12 runs, before and after #1265) the page
-  shows "No Expedition" for 0.2 to 0.4 s before the game is back. It should keep showing the last game while it
-  returns. Cause not looked for. #1255 has probably repaired it, by reading; repeat the run before this entry
-  goes. [run not recorded]
+- After more than a minute without network a page shows for a moment that it has no room, and the player loses more than the label says.
+  Ruled on 2026-12-25 that it is repaired: decided, being built as D1346, in its own pull request after #1378. The page's snapshot of the room expires after 60 s. Measured on `main`, 2026-12-25, by the session that repairs it:
+  - Relic Hunters, a plan chosen but not sent, 65 to 72 s away: "No Expedition" showed in 6 of 13 steps, and in all 6 the server carried out "search" in place of the chosen "move".
+  - AR Eye Hunter, 65 to 75 s away in a running match: 6 of 10 runs named no room for 0.36 to 0.55 s. In those 6 the player was back at a spawn point with health 100, and the match was off the screen for 2.3 to 5.0 s. Match, score and seat survived in 10 of 10.
+  - Shorter losses do not show it since #1255: 0 of 36 in Relic Hunters (0.5 to 45 s), 0 of 4 in AR Eye Hunter (10 s).
+  - Delete this entry when that pull request is on `main`. [run not recorded]
 - The browser's capture fence after missing storage holds on an incidental
   pause, not on anything awaited. In
   `packages/tests/shared-web/connection/browser-rtc-capture-acquisition.test.ts`
