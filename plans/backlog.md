@@ -314,6 +314,11 @@ and it has no status list.
   contract changes: a hop per prepared copy in `ALOutboundDispatchPlan`, the
   ended record's hops passed to the relay's planner, or one retransmission per
   hop with its own attempt identity.
+- After a layout change, the retry of a `hop` or `subtree` room send over RTC does not wait for a neighbour that only
+  the new layout has while its link is still closed (D1359). In one simulated history (seed 113) that neighbour never
+  got the message; `main` before D1359 reached it only because another loss forced a later retry, and with every other
+  link open from the start in 0 of 8 repeats. A trial of one line reached it in 8 of 8. It stays out for 1.0: it changes
+  what every such retry waits for, and it was tried on this one history only.
 - An ordered late joiner stalls about 8 s over RTC (found in #1207, not fixed
   there; shown on `main`'s code too): it NACKs a sequence it was never in the
   audience for beside the one it missed; the missed one is repaired at once
