@@ -1,5 +1,4 @@
 // @vitest-environment happy-dom
-import { ApiHttpError } from '@shared-web/browser/api/http-error.ts';
 import { createRallarDataFacade, type RallarDataFacade } from '@shared-web/browser/rallar-data.ts';
 import type { RallarRoomPresenceRestoreEvent } from '@shared-web/browser/rooms/rallar-room-contracts.ts';
 import { RepositoryManager } from '@shared/cache/RepositoryManager.ts';
@@ -58,6 +57,7 @@ import { useRelicPlayback } from '../../../apps/relic-hunters-v1/src/game/use-re
 import type { RelicPreferences } from '../../../apps/relic-hunters-v1/src/game/use-relic-preferences.ts';
 import { useRelicTurn } from '../../../apps/relic-hunters-v1/src/game/use-relic-turn.ts';
 import { ViewPushBrowser } from '../shared-web/api/view-push-browser.ts';
+import { createRefusedSignIn } from '../shared-web/auth/create-refused-sign-in.ts';
 import { createActiveGroupPresenceSessionFixture, createGroupSnapshotFixture } from '../shared-web/authoritative-group-fixtures.ts';
 import { requireRelicCommandApplied } from './require-relic-command-applied.ts';
 
@@ -358,21 +358,7 @@ describe('useRelicHunters auth lifecycle', () => {
         mockRallar.auth.restore.mockReturnValue(undefined);
         mockRallar.session.mockReturnValue(undefined);
         await renderHook();
-        const refusal = new ApiHttpError(
-            'POST',
-            `/api/auth/${mode}`,
-            status,
-            JSON.stringify({
-                type: 'api-mutation-failure',
-                version: 'canonical.v2',
-                code: 'refused',
-                status,
-                message: 'Refused',
-                issues: null,
-                denial: null,
-                retry: null
-            })
-        );
+        const refusal = createRefusedSignIn({ request: mode, status, message: 'Refused', retryAfterMs: null });
         mockRallar.auth[mode === 'login' ? 'login' : 'registerAndLogin'].mockRejectedValueOnce(refusal);
         await act(async () => current?.[mode]('relic', 'wrong'));
         expect(current).toMatchObject({ error: told, connectionState: 'signed-out' });

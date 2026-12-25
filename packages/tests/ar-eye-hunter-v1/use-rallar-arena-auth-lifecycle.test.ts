@@ -12,7 +12,6 @@ import {
 
 import { act } from 'react';
 
-import { ApiHttpError } from '@shared-web/browser/api/http-error.ts';
 import { readApiConfig, readIceCandidates } from '@shared-web/browser/connection/connection-http-api.ts';
 import {
     afterEach,
@@ -32,6 +31,7 @@ import type {
 
 import { createInitialVitalsState } from '@ar-eye-hunter/arena-player-state.ts';
 import { createArenaRallarGameMatch } from '../../../apps/ar-eye-hunter-v1/src/game/rallar-game-match-adapter.ts';
+import { createRefusedSignIn } from '../shared-web/auth/create-refused-sign-in.ts';
 
 describe('useRallarArena auth lifecycle', () => {
     const arena = new ArenaRuntimeTestHarness();
@@ -173,21 +173,7 @@ describe('useRallarArena auth lifecycle', () => {
         mockRallar.session.mockReturnValue(undefined);
         mockRallar.start.mockResolvedValueOnce({ session: undefined, connected: false });
         await arena.render();
-        const refusal = new ApiHttpError(
-            'POST',
-            `/api/auth/${mode}`,
-            status,
-            JSON.stringify({
-                type: 'api-mutation-failure',
-                version: 'canonical.v2',
-                code: 'refused',
-                status,
-                message: 'Refused',
-                issues: null,
-                denial: null,
-                retry: null
-            })
-        );
+        const refusal = createRefusedSignIn({ request: mode, status, message: 'Refused', retryAfterMs: null });
         const answer = Promise.withResolvers<never>();
         mockRallar.auth[mode === 'login' ? 'login' : 'registerAndLogin'].mockReturnValueOnce(answer.promise);
         let signIn: Promise<void> | undefined;

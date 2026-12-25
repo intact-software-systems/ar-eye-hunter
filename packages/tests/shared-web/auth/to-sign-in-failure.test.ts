@@ -4,20 +4,13 @@ import { ApiHttpError } from '@shared-web/browser/api/http-error.ts';
 import { toSignInFailure } from '@shared-web/browser/auth/to-sign-in-failure.ts';
 import { CommandTimedOutError } from '@shared/cache/Command.ts';
 
+import { createRefusedSignIn } from './create-refused-sign-in.ts';
+
 const UNREACHABLE = 'Could not reach the server. Try again in a moment.';
 const CLOSED = 'New accounts cannot be registered here. Log in with an account you have.';
 
 function refuse(request: 'login' | 'register', status: number, message: string, retryAfterMs: number | null = null): ApiHttpError {
-    const retry = status === 429
-        ? { kind: 'rate-limited', retryAfterMs, attempts: null, lane: null, queueAgeMs: null, dueAgeMs: null }
-        : null;
-    const failure = { type: 'api-mutation-failure', version: 'canonical.v2', code: 'refused', status, message };
-    return new ApiHttpError(
-        'POST',
-        `/api/auth/${request}/requests/request-1`,
-        status,
-        JSON.stringify({ ...failure, issues: null, denial: null, retry })
-    );
+    return createRefusedSignIn({ request, status, message, retryAfterMs });
 }
 
 describe('A sign-in that failed', () => {
