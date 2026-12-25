@@ -810,16 +810,27 @@ cached overlay that is the exact accepted server layout (a missing, `bootstrap` 
 decides what a gap means at admission. A leg with a fallback carrier (`rtc-with-ws-fallback`) admits through
 `WebRtcOverlayMulticastManager.enqueueLegIfAbsent(msg, 'hand-over')` and reads a gap `unroutable`/`no-route` at
 once, so WS takes the send (D56). A leg without one (`rtc`, or the RTC leg of `ws-then-rtc`) passes `'hold'`: a
-volatile send still reads `no-route`, and a durable one is admitted with no prepared copy and waits as
-`dequeue-message` work. Its claim states one `not-ready` attempt when the gap begins and stays reserved while it
-re-checks the authority in memory every 50 ms, so the gap writes nothing to storage; it releases the row once, when
+volatile send reads `no-route` unless it goes out over the replaced layout (below), and a durable one is admitted
+with no prepared copy and waits as `dequeue-message` work. Its claim states one `not-ready`
+attempt when the gap begins and stays reserved while it re-checks the authority in memory every 50 ms, so the gap writes nothing to storage; it releases the row once, when
 the authority returns, at its 10 s lease end (the next claim states the attempt again, on the same attempt row), or
 at the deadline. When the exact accepted overlay returns inside the deadline the dequeue plans the copies to the
 audience frozen at admission, and the receipt starts with them; otherwise the row's deadline ends the message
-`expired` (D10). A unicast keeps its own admission. A copy already prepared when a gap opens settles `not-ready` on every attempt, so
-`rtc-with-ws-fallback` hands it to WS after three and `rtc` alone retries it to the deadline. A re-plan that
+`expired` (D10). A unicast keeps its own admission. A copy already prepared when a gap opens settles `not-ready` on
+every attempt (a volatile one only while it cannot go out over the replaced layout), so `rtc-with-ws-fallback`
+hands it to WS after three and `rtc` alone retries it to the deadline. A re-plan that
 states no `ackTracking` keeps the captured `receiver` set, so a durable RTC send whose provider defaults
 change during a gap keeps its receipt (D96).
+
+**A volatile send over the replaced layout.** One gap has a layout to use: the room names a newer accepted layout
+that has not arrived, and the session holds the record of the layout that one replaced. On a `'hold'` leg this
+session's own volatile room fanout then goes out over the replaced layout
+([`resolve-rtc-replaced-layout-context.ts`](../../multicast/room-authority/resolve-rtc-replaced-layout-context.ts)),
+for the first half of the overlap (7.5 s of the default 15 s) from the instant it was replaced, once an authorized
+neighbour there is connected. Its audience is the newest room state's, so a member that left gets nothing; one that
+joined has no place in the replaced layout and misses an unreceipted send. A durable send waits for the layout that
+arrives, which places the joiner. Another session's copy and a unicast never use it, and a `'hand-over'`
+leg does not at admission, where WS takes the send.
 
 ### The frozen audience
 

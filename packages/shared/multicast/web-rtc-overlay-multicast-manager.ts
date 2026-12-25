@@ -24,7 +24,6 @@ import { computeALOutboundAckRefusal } from '../alm/outbound/admission/compute-a
 import { computeALOutboundOrderingRefusal } from '../alm/outbound/admission/sequencing/compute-al-outbound-ordering-refusal.ts';
 import { toALOutboundMintingPlan } from '../alm/outbound/admission/sequencing/to-al-outbound-minting-plan.ts';
 import {
-    AL_SUBMISSION_NOT_READY_RETRY_MS,
     ALOutboundDispatchPlan,
     ALOutboundMessageRuntime,
     writeALOutboundRuntimeDiagnostic,
@@ -85,7 +84,6 @@ import {
     planRtcCarrierGapHandling,
     toRoutedOverlayContext,
     toRtcCarrierGapFrozenMessage,
-    toRtcHeldMessageAuthority,
     type RtcCarrierGapAdmission,
     type RtcOutboundCarrierAvailability
 } from './compute-rtc-outbound-carrier-availability.ts';
@@ -121,6 +119,7 @@ import { createRtcRecipientAuthentication } from './receipt-proof/create-rtc-rec
 import { toRtcReceiptProofDispatchPlan } from './receipt-proof/to-rtc-receipt-proof-dispatch-plan.ts';
 import { createRtcInboundRoutes } from './resolve-rtc-upstream-peer-id.ts';
 import type { RtcInboundRoutes } from './resolve-rtc-upstream-peer-id.ts';
+import { RtcDispatchAuthority } from './room-authority/rtc-dispatch-authority.ts';
 import {
     computeRtcRoomSnapshotAdmission,
     toRtcRoomSnapshotHandlingPlan,
@@ -270,6 +269,7 @@ export class WebRtcOverlayMulticastManager {
     private readonly clock: ALOutboundMessageRuntime.Clock;
     private readonly submission: RtcOutboundSubmission;
     readonly #repairs: RtcRepairPlanner;
+    readonly #dispatchAuthority: RtcDispatchAuthority;
     /** A `receiver` or `leader` leg is carried only by a page that can verify its recipients' signatures. */
     private readonly canVerify: boolean;
     private readonly selfPrincipalId: string;
@@ -313,6 +313,12 @@ export class WebRtcOverlayMulticastManager {
             faultPort: dependencies.faultPort,
             qosProvider: dependencies.qosProvider,
             diagnostics: dependencies.outboundDiagnostics
+        });
+        this.#dispatchAuthority = new RtcDispatchAuthority({
+            selfPeerId: dependencies.connectionService.input.sessionId,
+            selfPrincipalId: dependencies.selfPrincipalId,
+            qosProvider: dependencies.qosProvider,
+            readOutboundObservation: (msg) => this.readOutboundObservation(msg)
         });
         this.#repairs = new RtcRepairPlanner({
             selfPeerId: dependencies.connectionService.input.sessionId,
@@ -374,8 +380,9 @@ export class WebRtcOverlayMulticastManager {
             signAdmittedMessage: async (msg) => await this.#publications.signAdmitted(msg),
             afterDequeueAdmission: undefined,
             readPendingAdmissionAuthority: async (message, prepared) =>
-                this.readPendingAdmissionAuthority(message, prepared),
-            readDequeuedAdmissionAuthority: async (message) => this.readPendingAdmissionAuthority(message, []),
+                this.#dispatchAuthority.readPendingAdmission(message, prepared),
+            readDequeuedAdmissionAuthority: async (message) =>
+                this.#dispatchAuthority.readPendingAdmission(message, []),
             relayForward: createRtcRelayForward(this, (msg, fromPeerId) => this.planForwarding(msg, fromPeerId)),
             sendPreparedMessage: async (prepared, _phase, lifecycle) =>
                 await this.sendPreparedMessage(
@@ -483,7 +490,7 @@ export class WebRtcOverlayMulticastManager {
         carrierGap: RtcCarrierGapAdmission
     ): Promise<ALOutboundEnqueueResult> {
         const availability = !this.disposed && isRtcCarrierGapHandedOver(msg, carrierGap)
-            ? this.readCarrierAvailability(msg)
+            ? this.readCarrierAvailability(msg, carrierGap)
             : undefined;
         const acceptance = availability && this.readOriginHopAcceptance(msg, availability);
         if (isRtcOriginRouteUnavailable(acceptance)) {
@@ -787,12 +794,17 @@ export class WebRtcOverlayMulticastManager {
         return toRoutedOverlayContext(this.readOutboundObservation(msg), this.connectionService.input.sessionId);
     }
 
-    private readCarrierAvailability(msg: ALMessage): RtcOutboundCarrierAvailability {
+    private readCarrierAvailability(
+        msg: ALMessage,
+        carrierGap: RtcCarrierGapAdmission
+    ): RtcOutboundCarrierAvailability {
         return computeRtcOutboundCarrierAvailability({
             message: msg,
             observation: this.readOutboundObservation(msg),
             selfPeerId: this.connectionService.input.sessionId,
-            selfPrincipalId: this.selfPrincipalId
+            selfPrincipalId: this.selfPrincipalId,
+            carrierGap,
+            qosProvider: this.qosProvider
         });
     }
 
@@ -856,7 +868,7 @@ export class WebRtcOverlayMulticastManager {
      */
     private toRtcOriginAdmittedMessage(original: ALMessage): RtcOriginAdmittedMessage {
         const origin = this.#publications.toFreezingOrigin(original);
-        const availability = this.readCarrierAvailability(original);
+        const availability = this.readCarrierAvailability(original, 'hold');
         const context = availability.kind === 'available' ? availability.context : undefined;
         const frozen = toRtcCarrierGapFrozenMessage(original, availability, origin) ??
             toRtcOriginFrozenMessage(original, context, origin);
@@ -978,7 +990,7 @@ export class WebRtcOverlayMulticastManager {
         const plan = multicaster.createOriginatingPlan(msg, context, qos);
         const acceptance = RTC_STORED_SEND_STAGES.has(stage)
             ? undefined
-            : this.readOriginHopAcceptance(msg, this.readCarrierAvailability(msg));
+            : this.readOriginHopAcceptance(msg, this.readCarrierAvailability(msg, 'hold'));
         if (stage === 'hand-over' && !plan.handlingPlan.dropReason && isRtcOriginRouteUnavailable(acceptance)) {
             return { ...toRtcNoRouteDispatchPlan(msg, 'without a ready accepted RTC edge'), hopAcceptance: acceptance };
         }
@@ -1127,91 +1139,11 @@ export class WebRtcOverlayMulticastManager {
                 reason: 'RTC message deadline elapsed before native submission.'
             };
         }
-        const admission = this.readRtcDispatchAuthority(
-            lifecycle.canonicalMessage,
+        const refusal = this.#dispatchAuthority.readSendRefusal({
+            message: lifecycle.canonicalMessage,
             ingressPeerId,
-            msg.forwarding?.nextHopPeerIds?.[0]
-        );
-        return this.toAdmissionSendRefusal(admission, ingressPeerId, lifecycle) ?? this.submission.send(msg, lifecycle);
-    }
-
-    private toAdmissionSendRefusal(
-        admission: RtcRoomSnapshotAdmission,
-        ingressPeerId: string | null,
-        lifecycle: ALOutboundMessageRuntime.SendLifecycle
-    ): ALOutboundPreparedSendResult | undefined {
-        // An admitted origin keeps its captured edge until its own deadline. Current topology
-        // still denies native submission; a later attempt must pass this same authority check.
-        if (
-            admission.kind === 'pending' ||
-            (admission.kind === 'unauthorized' && admission.cause === 'edge-unavailable' &&
-                ingressPeerId === null &&
-                lifecycle.canonicalMessage.id.senderId === this.connectionService.input.sessionId)
-        ) {
-            return {
-                status: 'not-ready',
-                submissionAttempted: false,
-                reason: admission.reason,
-                retryAfterMs: AL_SUBMISSION_NOT_READY_RETRY_MS
-            };
-        }
-        if (admission.kind === 'unauthorized') {
-            return { status: 'no-targets', submissionAttempted: false, reason: admission.reason };
-        }
-        return undefined;
-    }
-
-    private readPendingAdmissionAuthority(
-        message: ALMessage,
-        preparedMessages: readonly ALOutboundTransportMessage[]
-    ): ALOutboundMessageRuntime.PendingAdmissionAuthority {
-        const heldWithoutCopies = preparedMessages.length === 0;
-        const admissions = heldWithoutCopies
-            ? [this.readRtcDispatchAuthority(message, null, undefined)]
-            : preparedMessages.map((prepared) =>
-                this.readRtcDispatchAuthority(message, prepared.ingressPeerId, prepared.forwarding?.nextHopPeerIds?.[0])
-            );
-        return toRtcHeldMessageAuthority({ message, heldWithoutCopies, admissions });
-    }
-
-    private readRtcDispatchAuthority(
-        message: ALMessage,
-        ingressPeerId: string | null,
-        recipientPeerId: string | undefined
-    ): RtcRoomSnapshotAdmission {
-        const observed = this.readOutboundObservation(message);
-        const selfPeerId = this.connectionService.input.sessionId;
-        const availability = computeRtcOutboundCarrierAvailability({
-            message,
-            observation: observed,
-            selfPeerId,
-            selfPrincipalId: this.selfPrincipalId
+            recipientPeerId: msg.forwarding?.nextHopPeerIds?.[0]
         });
-        if (availability.kind === 'unavailable') {
-            return { kind: 'pending', reason: availability.reason };
-        }
-        if (availability.kind !== 'available') {
-            return availability;
-        }
-        const observation = {
-            message,
-            snapshot: readALTargetGroupRef(message) ? observed.room : undefined,
-            overlay: observed.overlay,
-            layoutChanges: observed.layoutChanges,
-            selfPeerId,
-            ingressHopVerdict: 'judged' as const,
-            nowMs: observed.nowMs
-        };
-        if (ingressPeerId !== null) {
-            const ingress = computeRtcRoomSnapshotAdmission({
-                ...observation,
-                fromPeerId: ingressPeerId,
-                recipientPeerId: undefined
-            });
-            if (ingress.kind === 'pending' || ingress.kind === 'unauthorized') {
-                return ingress;
-            }
-        }
-        return computeRtcRoomSnapshotAdmission({ ...observation, fromPeerId: undefined, recipientPeerId });
+        return refusal ?? this.submission.send(msg, lifecycle);
     }
 }
