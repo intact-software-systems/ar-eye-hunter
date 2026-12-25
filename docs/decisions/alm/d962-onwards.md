@@ -13979,15 +13979,13 @@ Card G, a dead tab's message, asked on its own after the six:
 - Unchanged: the 1.65 s, the full health and the first weapon after a return, the score, and the server-run tournament,
   whose steps already fell on the end of the wait. There was no protection after a return and there is none now.
 - Pages of two versions in one room, until each has loaded the new one: a player on an old page comes back as before. A
-  player on a new page comes back at the spawn point; an old director's page either accepts that or picks the same
-  spawn point itself.
+  player on a new page comes back at the spawn point, which is the same one that an old director's page picks.
 - Also changed: the sound and the vibration of a return now play whenever the page's own player comes back. The page
   that directs never played them before.
-- What other pages draw: they hide an eliminated player until a pose says that the player is back, and then draw them at
-  the spawn point. They no longer draw the way there: a move of more than 15 units between two poses is a jump.
-- Known limit, older than this decision: a player's pose carries its own health. A pose sent just before the player's
-  page hears of the elimination can overwrite it on the director's page. If the director publishes a snapshot in that
-  moment, the player goes on in place without waiting.
+- What other pages draw: they hide an eliminated player until they hear of the return, and then draw them at the spawn
+  point. They no longer draw the way there: a move of more than 15 units between two poses is a jump.
+- Known limit, older than this decision: an older pose that arrives late can take the elimination back. D1336 is about
+  that.
 - Measured with two Chromium pages at 29 to 42 frames a second and enemy damage raised for the runs: on main the player
   who directs came back in place 14 of 14 times and the guest 18 of 19. With the change they came back at a spawn point
   3 of 3 and 5 of 5 times.
