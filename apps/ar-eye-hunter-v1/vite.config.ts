@@ -3,6 +3,7 @@ import path from 'node:path';
 import { defineConfig } from 'vite';
 
 import { toPageBuildDefine } from '../../packages/shared-web/browser/page-reload/page-build.ts';
+import { pageBundleAlias } from '../../packages/shared-web/page-bundle/page-bundle-alias.ts';
 import { createGameAssetPlugin } from '../../scripts/prepare-game-assets/create-game-asset-plugin.ts';
 
 const directory = import.meta.dirname;
@@ -13,6 +14,7 @@ export default defineConfig({
     envPrefix: ['VITE_', 'API_'],
     resolve: {
         alias: {
+            ...pageBundleAlias,
             '@ar-eye-hunter': path.resolve(directory, '../../packages/ar-eye-hunter'),
             '@shared-react': path.resolve(directory, '../../packages/shared-react'),
             '@shared-web': path.resolve(directory, '../../packages/shared-web'),

@@ -28,6 +28,9 @@ concurrency:
   queue: max
 
 env:
+  # A checkout that crawls below 1 MB/s for a minute fails, so that actions/checkout tries it again.
+  GIT_HTTP_LOW_SPEED_LIMIT: '1000000'
+  GIT_HTTP_LOW_SPEED_TIME: '60'
   GAMES_COMMIT: ${{ inputs.commit }}
   GAMES_PUBLIC_HOSTS: relic.rallar.intactss.com ar-eye.rallar.intactss.com
   # What the game servers run or are rolled out with. A test checks it against the files the two servers load.

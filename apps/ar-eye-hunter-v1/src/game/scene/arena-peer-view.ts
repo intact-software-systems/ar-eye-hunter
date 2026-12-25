@@ -124,15 +124,15 @@ export function syncRemoteShots(runtime: ArenaSceneRuntime, remoteShots: readonl
         }
 
         runtime.remoteShotIds.add(remoteShot.id);
-        const shot = remoteShot.accepted?.shot ?? remoteShot.shot;
+        const shot = remoteShot.accepted.shot;
         createTracer({
             runtime,
             origin: vector3(shot.origin),
             direction: vector3(shot.direction),
             color: shot.color,
-            hit: !!remoteShot.accepted?.hit
+            hit: remoteShot.accepted.hit
         });
-        if (remoteShot.accepted?.hit) {
+        if (remoteShot.accepted.hit) {
             createImpact({
                 runtime,
                 point: vector3(remoteShot.accepted.impact),
