@@ -2,7 +2,12 @@ import type { PlatformBuild } from '@shared/api/api-config.ts';
 import { ConnectionContext, type JsonWebSocketServer } from '@shared/websocket/json-web-socket-server.ts';
 import { replyToSocketClockRequest } from '@shared/websocket/socket-clock.ts';
 import type { WSContext, WSEvents } from 'hono/ws';
+import { OversizedSocketMessages } from './oversized-socket-messages.ts';
 import type { RoomGuestSocket } from './room-guest-socket.ts';
+import { toCompressingServerSocket } from './to-compressing-server-socket.ts';
+
+/** RFC 6455's "message too big", the code Bun itself closes with past 1 MiB. */
+const OVERSIZED_MESSAGES_CLOSE = { code: 1009, reason: 'Too many oversized messages' };
 
 export interface JsonWebSocketConnectionIdentity {
     readonly id: string;
@@ -28,9 +33,12 @@ export function createJsonWebSocketEvents(
     }
 ): WSEvents<ConnectionContext.Socket> {
     const guest = clock.guestSocket;
+    const oversizedMessages = new OversizedSocketMessages();
     let connection: ConnectionContext | undefined;
-    const toConnection = (ws: WSContext<ConnectionContext.Socket>): ConnectionContext =>
-        new ConnectionContext({ ...identity, socket: guest?.wrap(toServerSocket(ws)) ?? toServerSocket(ws) });
+    const toConnection = (ws: WSContext<ConnectionContext.Socket>): ConnectionContext => {
+        const socket = toCompressingServerSocket(toServerSocket(ws));
+        return new ConnectionContext({ ...identity, socket: guest?.wrap(socket) ?? socket });
+    };
     return {
         onOpen: (_event, ws) => {
             connection = toConnection(ws);
@@ -40,6 +48,11 @@ export function createJsonWebSocketEvents(
         },
         onMessage: async (event, ws) => {
             if (!connection || socketServer.connections.get(connection.id) !== connection) {
+                return;
+            }
+            if (oversizedMessages.recordAt(event.data, clock.nowEpochMs())) {
+                console.warn(`WebSocket ${connection.id} closed: too many oversized messages`);
+                connection.socket.close(OVERSIZED_MESSAGES_CLOSE.code, OVERSIZED_MESSAGES_CLOSE.reason);
                 return;
             }
             const reply = typeof event.data === 'string'
