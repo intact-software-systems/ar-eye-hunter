@@ -11910,7 +11910,7 @@ Record, the question as it was put and the answer, word for word:
   | Three players, a silent host: the others play on   | 12.0 to 13.0 s | 12.6 to 13.4 s | 12.5 to 13.0 s   |
 
   - With A play resumed, counted from the start of a 20 s outage: 22.5 to 23.5 s when the server was restarted, 25.5 to
-    27.9 s when both connections went silent, and 24.8 to 29.7 s when one did. The latest is later than the earliest
+    27.9 s when both connections went silent, and 25.0 to 29.7 s when one did. The latest is later than the earliest
     "Round interrupted" of the third row, so 20 s is the edge and no promise.
   - B's two lost rounds were 10 s outages, and other work may have disturbed them. B has no end of its own: after a 300 s
     outage the page stayed on "Connection paused" in 2 of 2 runs.
