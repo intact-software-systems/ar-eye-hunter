@@ -49,8 +49,10 @@ import type { ALOutboundDispatchAdmission } from './al-outbound-dispatch-admissi
 import { controlTargetMsgId, type ALOutboundControlSource } from './compute-al-outbound-control-admission.ts';
 import type { ALOutboundComputedDto } from './compute-al-outbound-dispatch.ts';
 import type { ALOutboundCongestionDrop } from './congestion/to-al-outbound-congestion-drop.ts';
-import type { ALOutboundControlAdmissionResult } from './control/read-al-outbound-recipient-proof.ts';
-import type { ALOutboundRecipientAuthentication } from './control/read-al-outbound-recipient-proof.ts';
+import type {
+    ALOutboundControlAdmissionResult,
+    ALOutboundRecipientAuthentication
+} from './control/read-al-outbound-recipient-proof.ts';
 import type { ALOutboundReceiptConfirmationDiagnostic } from './control/to-al-outbound-receipt-confirmation-diagnostic.ts';
 import { ALOutboundResumedFallbackWatch } from './fallback-carrier/al-outbound-resumed-fallback-watch.ts';
 import type { ALOutboundResumedSendDiagnostic } from './fallback-carrier/al-outbound-resumed-send-diagnostics.ts';
@@ -69,6 +71,7 @@ import type { ALOrderingBatchSequences } from './lane/compute-al-outbound-group-
 import { createALOutboundStoreLanes } from './lane/create-al-outbound-store-lanes.ts';
 import type { ALOutboundEffectDrainDiagnostic } from './lane/to-al-outbound-work-diagnostic.ts';
 import { ALOutboundPageMessageEnds } from './message-end/al-outbound-page-message-ends.ts';
+import type { ALOutboundRelayChildLeftOutDiagnostic } from './relay-forward/write-al-outbound-relay-child-left-out-diagnostics.ts';
 
 export type { ALOutboundControlAdmission } from './control/al-outbound-control-admission.ts';
 export type { ALOutboundControlAdmissionResult } from './control/read-al-outbound-recipient-proof.ts';
@@ -492,6 +495,7 @@ export type ALOutboundRuntimeDiagnosticsEvent =
         & ALMessageTrace
     )
     | ALOutboundRelayForwardDiagnostic
+    | ALOutboundRelayChildLeftOutDiagnostic
     | ALOutboundHeldSendExpiredDiagnostic
     | ALOutboundResumedSendDiagnostic
     | ALOutboundEffectDrainDiagnostic
