@@ -4444,7 +4444,7 @@ The question and its options, word for word as put to the maintainer on 2026-12-
 - The 220 s: D1205 has a part in the two runs in which the server refused every connection.
 - A removal while away: the room ends 0.6 to 3.3 s after the return.
 - Dropworks and Grumpy Town lost nothing in two runs each, before and after.
-- Code: `rooms/room-state-store.ts` (`findKeptRoom`), `rooms/room-group-state-translation.ts` (`toShownRooms`),
+- Code: `rooms/entry/kept-room.ts`, `rooms/room-state-store.ts`, `rooms/room-group-state-translation.ts` (`toShownRooms`),
   `rooms/browser-rallar-rooms.ts`, `rooms/leave-room.ts`, `rooms/entry/rallar-room-entry.ts` and
   `state-cache/rallar-state-store.ts` in `packages/shared-web/browser`;
   `packages/shared/repository/group-state-snapshots-repository.ts`; `transport/start-arena-session-subscriptions.ts`,

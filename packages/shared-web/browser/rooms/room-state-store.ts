@@ -14,6 +14,7 @@ import { toAuthSessionKey } from '../auth/to-auth-session-key.ts';
 import type { StateCacheChangeListener } from '../state-cache/browser-state-cache-lifecycle.ts';
 import type { RallarStateCacheReadPort } from '../state-cache/rallar-state-store.ts';
 import { EnteredRooms } from './entry/entered-rooms.ts';
+import { KeptRoom } from './entry/kept-room.ts';
 import { RoomAbsences } from './entry/room-absences.ts';
 import type { RallarRoomState } from './rallar-room-contracts.ts';
 import {
@@ -118,9 +119,9 @@ export class RoomStateStore implements RallarRoomStateStorePort {
     private readonly input: RoomStateStore.Input;
     private readonly entered: EnteredRooms;
     private readonly absences: RoomAbsences;
+    private readonly keptRoom: KeptRoom;
     private selection: { session: string; room: GroupRef; } | undefined;
     private clearedSelectionSession: string | undefined;
-    private lastShownRoom: GroupSnapshot | undefined;
 
     constructor(input: RoomStateStore.Input) {
         this.input = input;
@@ -128,6 +129,13 @@ export class RoomStateStore implements RallarRoomStateStorePort {
         this.absences = new RoomAbsences({
             readSession: input.readSession,
             findSnapshot: (room) => this.findGroupSnapshot(room)
+        });
+        this.keptRoom = new KeptRoom({
+            readSession: input.readSession,
+            absences: this.absences,
+            stateCache: input.stateCache,
+            findSnapshot: (room) => this.findGroupSnapshot(room),
+            wasSnapshotObserved: (room) => this.wasGroupSnapshotObserved(room)
         });
     }
 
@@ -141,12 +149,12 @@ export class RoomStateStore implements RallarRoomStateStorePort {
             sessionId,
             currentRoomRef,
             currentRoom,
-            keptRoom: currentRoom ? undefined : this.findKeptRoom()
+            keptRoom: currentRoom ? undefined : this.keptRoom.find(this.returningRoom())
         });
     }
 
     emit(state: RallarRoomState): boolean {
-        this.lastShownRoom = state.shownRoom;
+        this.keptRoom.recordShown(state.shownRoom);
         return this.notifications.publishLatest(state);
     }
 
@@ -222,36 +230,6 @@ export class RoomStateStore implements RallarRoomStateStorePort {
         // Reading before a first connect is ordinary; the snapshot cache does
         // not exist yet, and an absent snapshot is the honest answer.
         return readConfiguredValue(() => this.findCachedGroupSnapshot(room));
-    }
-
-    /**
-     * The last snapshot the page knew of the selected room, once the cache holds none and while the page is still to be
-     * in that room (D1363). An expired snapshot lists an ended presence for good, so a room the page was refused or
-     * asked to leave is not kept.
-     */
-    private findKeptRoom(): GroupSnapshot | undefined {
-        const returningRoom = this.returningRoom();
-        const session = this.input.readSession();
-        if (
-            !returningRoom || this.findGroupSnapshot(returningRoom) ||
-            !this.absences.isInRoom(undefined, session, returningRoom)
-        ) {
-            return undefined;
-        }
-        const lastKnown = this.findLastKnownSnapshot(returningRoom);
-        return this.absences.isInRoom(lastKnown, session, returningRoom) ? lastKnown : undefined;
-    }
-
-    /**
-     * The cache keeps an expired snapshot until it is removed. A new connection starts with an empty cache, which never
-     * held the room: until it does, the room is as the page last reported it.
-     */
-    private findLastKnownSnapshot(room: GroupRef): GroupSnapshot | undefined {
-        if (this.wasGroupSnapshotObserved(room)) {
-            return this.input.stateCache.findLastGroupSnapshotByRef(room);
-        }
-        const shown = this.lastShownRoom;
-        return shown && isSameGroupRef(shown.group, room) ? shown : undefined;
     }
 
     private findCachedGroupSnapshot(room: string | GroupRef): GroupSnapshot | undefined {
