@@ -1538,9 +1538,10 @@ frame that names no room, reaches a hop without a current snapshot of it,
 carries no proof or an invalid signature, or comes from a publisher the snapshot
 grants no `publish` is dropped there, `unauthorized` and with no NACK; one
 signed with a key the snapshot does not name yet, or stamped with a newer
-authority than it, is dropped `not-yet-in-sync` and the hop refreshes its
-snapshot once. A frame is delivered only to a session holding `subscribe` and an
-`active` subscription; a relay needs only membership to forward it. The proof
+authority than it, is refused `not-yet-in-sync`, and the hop refreshes its
+snapshot once and judges the frame again when its room is there (see
+[Membership Fencing](#membership-fencing)). A frame is delivered only to a
+session holding `subscribe` and an `active` subscription; a relay needs only membership to forward it. The proof
 authenticates the publisher, never the payload's confidentiality: relays read the
 payload bytes. A granted frame carries a signed `granted` mark, so a hop whose
 snapshot does not yet grant its topic still holds it `not-yet-in-sync` and
@@ -3494,9 +3495,13 @@ A receiver judges a room send against the room snapshot it holds:
 
 - **Behind either stamp** it refuses the send `not-yet-in-sync` and the send
   catches up on the existing bounded path: an RTC receiver NACKs its hop,
-  refreshes the room once and re-admits the message once, and the sender
-  retries; the WS server retains the send as a pending admission, answers an
-  advisory NACK once that pending admission is saved (a send it fails to save
+  refreshes the room once and judges the copy again when that read ends, and
+  whenever the room's snapshot or accepted layout changes and the page then
+  holds both, until the message expires, and the sender retries. A message that
+  states no expiry does not wait, and neither does a copy past the bounds: 64
+  copies and 1 MiB from one neighbour, 128 and 2 MiB in one room, 256 and 4 MiB
+  in a page. The WS server retains the send as a
+  pending admission, answers an advisory NACK once that pending admission is saved (a send it fails to save
   is answered nothing, so the sender of a receipted send retries), and
   re-authorizes it every 50 ms
   until its room meets the floor or the message's deadline passes. Over WS
@@ -4540,6 +4545,17 @@ Read routes:
   warning because these metrics are process-local in multi-server deployments. Each `almReceipts.diagnostics.messages`
   entry carries a required `traceId`, the trace of the message's latest receipt fact. `alm.deliveredMarkers` counts
   the unexpired delivered markers in the shared Postgres store; when that read fails, the whole response fails.
+  `replicaLinks` is this process's links to the other API processes (they carry no traffic yet): `mode` is
+  `disabled` when the deployment gave none of the `RALLAR_REPLICA_LINK_*` settings, otherwise `mutual-tls`;
+  `links` has one entry per other process with a valid delivery stream lease and a link address
+  (`peerStreamId`, `status` `up` or `down`, `forMs`, and `reason` while down or `roundTripMs` while up);
+  `refusals` counts the inbound connections the process closed without making them a link, by cause (`busy`,
+  `silent`, `hello-refused`, `unknown-peer`, `proof-refused`, `verifier-refused`, `out-of-turn`,
+  `frame-too-large`), since it started; `proofRefusals` splits the `proof-refused` count by what was wrong
+  (`not-a-certificate`, `wrong-authority`, `not-yet-valid`, `expired`, `bad-signature`), and the process logs
+  one line per refused proof (`api-v1.replica-link-proof-refused`, with the stream id claimed and the cause).
+  A connection that TLS itself refused is not counted. A process that
+  stopped without retiring its lease stays listed, `down`, until the lease expires.
 - `GET /api/admin/operations/state` and
   `GET /api/admin/operations/state/apps/:applicationId/workspaces/:workspaceId`
   return client, group, and state-event aggregates.

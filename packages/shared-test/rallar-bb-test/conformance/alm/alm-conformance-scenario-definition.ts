@@ -202,6 +202,7 @@ export type AlmConformanceScenarioId =
     | 'server-command'
     | 'server-command-refused-at-call'
     | 'server-ordered-entry'
+    | 'server-ordered-gap-repair'
     | 'server-originated'
     | 'storage-unavailable'
     | 'subscription-delivery'

@@ -125,9 +125,8 @@ software-renderer delay as production latency.
 
 ## Chromium room timing diagnostics
 
-Set `RALLAR_BROWSER_TIMING=1` to capture both players in cases using
-`roomBrowserTest` (the two-player AR Eye private entry and Quick Join cases, and
-Relic full-stack private entry cases). Each test attempt writes `browser-timing-host.jsonl`
+Set `RALLAR_BROWSER_TIMING=1` to capture every player of each case declared with
+`roomBrowserTest` from `room-browser-fixture.ts`. Each test attempt writes `browser-timing-host.jsonl`
 and, when a guest is used, `browser-timing-guest.jsonl` in its output directory.
 The flag is off by default; the hosted AR Eye room lane enables it. In that
 full-stack config it also retains native traces for successful cases, preserving

@@ -373,7 +373,7 @@ export class RelicRuntimeBackend implements RelicHuntersRuntime.Dependencies {
 
     public signOut(): void {
         this.session = undefined;
-        this.authListeners.publishLatest({ authenticated: false, reason: 'unauthorized', session: undefined });
+        this.authListeners.publishLatest({ authenticated: false, reason: 'logout', session: undefined });
     }
 
     public signIn(session: AuthSession): void {

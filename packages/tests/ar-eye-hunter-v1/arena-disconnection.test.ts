@@ -138,6 +138,23 @@ describe('an arena tab the platform disconnected', () => {
         expect(arena.current?.roomId).toBe('arena-1');
     });
 
+    it('says that the session has ended when it expired while the page was hidden', async () => {
+        await renderInArena();
+        await hidePage();
+        const connect = Promise.withResolvers<never>();
+        mockRallar.start.mockReturnValueOnce(connect.promise);
+        await setVisibility('visible');
+        await waitForState(() => mockRallar.start.mock.calls.length > 1);
+
+        // The connect finds the session refused, ends it, and rejects once that is told.
+        mockRallar.session.mockReturnValue(undefined);
+        await emitAuthState({ authenticated: false, reason: 'unauthorized' });
+        await act(async () => connect.reject(new ApiHttpError('POST', '/api/state/clients', 401, 'Unauthorized')));
+
+        expect(arena.current?.connectionState).toBe('signed-out');
+        expect(arena.current?.error).toBe('Your session has ended. Sign in to continue.');
+    });
+
     it('leaves an arena that ended while the page was hidden and says so', async () => {
         await renderInArena();
         await hidePage();
