@@ -42,8 +42,8 @@ describe('the parameters of a severe-environment run', () => {
         expect(decoded).toMatchObject({ phaseLengths: { badMs: 10_000 }, hasTrialPhases: true });
     });
 
-    it('refuse the poor condition on this build, whose pages cannot connect within it', () => {
-        const refused = decodeAlmSevereRunParameters({ ...VALUES, condition: 'poor' }, getAlmSevereEntryLimitOfBuild());
+    it('refuse the poor condition on a build whose pages cannot connect within it', () => {
+        const refused = decodeAlmSevereRunParameters({ ...VALUES, condition: 'poor' }, ENTRY_LIMIT);
         expect(refused.left).toHaveLength(1);
         expect(refused.left?.[0]).toContain('800 ms');
         expect(refused.left?.[0]).toContain('496 ms');

@@ -234,6 +234,17 @@ describe('a page whose connect states rejoin after-suspension', () => {
         ]);
     });
 
+    it('rejoins after the page gave up reconnecting its socket, and says so', async () => {
+        await connectPage('after-suspension');
+        await disconnect('reconnect-exhausted');
+        await vi.advanceTimersByTimeAsync(0);
+
+        expect(rejoinEvents().slice(0, 2)).toEqual([
+            { topic: 'disconnected', afterMs: 0, reason: 'reconnect-exhausted', rejoins: true },
+            { topic: 'attempt_started', afterMs: 0, attempt: 1, connectState: 'idle' }
+        ]);
+    });
+
     it('states a disconnect it does not rejoin after', async () => {
         await connectPage('after-suspension');
         await disconnect('connection-replaced');

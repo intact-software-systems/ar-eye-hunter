@@ -8,7 +8,6 @@ import {
 import { getAlmSevereEntryLimitOfBuild } from '@shared-test/rallar-bb-test/conformance/alm/severe-environment/get-alm-severe-entry-limit-of-build.ts';
 import { resolveAlmSevereConditionUnderEntryLimit } from '@shared-test/rallar-bb-test/conformance/alm/severe-environment/resolve-alm-severe-condition-under-entry-limit.ts';
 import { toAlmSevereRelayImpairments } from '@shared-test/rallar-bb-test/conformance/alm/severe-environment/to-alm-severe-relay-impairments.ts';
-import { computeRemoteClockWindow } from '@shared/resilience/remote-clock.ts';
 
 const CONDITIONS = createAlmSevereConditions({ maxRoundTripMs: 868 });
 const FIGURE_NAMES = ['badPhaseMs', 'delayMs', 'stalls', 'lossRatio', 'bytesPerSecond', 'queueLimitMs', 'payloadBytes'] as const;
@@ -127,22 +126,21 @@ describe('the entry limit check', () => {
 });
 
 describe('the entry limit of this build', () => {
-    /** The build takes a clock reading within 500 ms and allows 2 ms of error at each end of it. */
-    it('is the longest round trip of a clock reading the build still takes', () => {
-        expect(getAlmSevereEntryLimitOfBuild()).toEqual({ maxRoundTripMs: 496 });
-        expect([496, 497].map(isClockReadingTaken)).toEqual([true, false]);
+    /**
+     * The first reading of a connection may be 875 ms wide. A round trip of R ms gives one of R x 1.001 for the drift, and
+     * 7 ms more: 4 x 1.001 for the error of its two readings, 1 at each end, and the rest rounded up. For 868 ms that is
+     * 868.868 + 4.004 + 2 = 874.872, so 875; for 869 ms it is 875.873, so 876.
+     */
+    it('is the longest round trip with which a page of the build still connects', () => {
+        expect(getAlmSevereEntryLimitOfBuild()).toEqual({ maxRoundTripMs: 868 });
+    });
+
+    it('is above the poor condition, so the build can run the whole profile', () => {
+        const entryLimit = getAlmSevereEntryLimitOfBuild();
+
+        expect(
+            createAlmSevereConditions(entryLimit)
+                .flatMap((condition) => resolveAlmSevereConditionUnderEntryLimit(condition, entryLimit).left ?? [])
+        ).toEqual([]);
     });
 });
-
-/** Whether the product's clock check takes a reading that took this long, under the bounds stated above. */
-function isClockReadingTaken(roundTripMs: number): boolean {
-    return computeRemoteClockWindow({
-        observation: {
-            remoteEpochMs: 1_800_000_000_000,
-            requestStartedAtMonotonicMs: 1000,
-            responseReceivedAtMonotonicMs: 1000 + roundTripMs
-        },
-        policy: { maxRoundTripMs: 500, maxAgeMs: 30_000, maxRelativeDriftPpm: 1000, maxMonotonicErrorMs: 2 },
-        nowMonotonicMs: 1000 + roundTripMs
-    }).right !== undefined;
-}

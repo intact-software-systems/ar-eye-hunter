@@ -3,7 +3,7 @@ import {
     type RejoinAfterSuspension
 } from '@shared-web/browser/connection/server-clock/rejoin-after-suspension.ts';
 import type { RallarWsLifecycleEvent } from '@shared-web/browser/rallar-realtime-facade.ts';
-import { SERVER_CLOCK_ENDED_REASON_PREFIX } from '@shared-web/browser/session/rallar-lifecycle-coordinator.ts';
+import { isLostConnectionEnd } from '@shared-web/browser/session/is-lost-connection-end.ts';
 import { toError } from '@shared/resilience/to-error.ts';
 
 import type { BlackBoxRallarRuntimeDiagnostics } from '../black-box-rallar-diagnostics.ts';
@@ -69,7 +69,7 @@ class BlackBoxRallarRejoin {
             this.#disconnected = true;
             this.#emit('disconnected', {
                 reason: event.reason,
-                rejoins: event.reason?.startsWith(SERVER_CLOCK_ENDED_REASON_PREFIX) === true
+                rejoins: isLostConnectionEnd(event)
             });
         }
         if (event.kind === 'connected' && this.#disconnected) {

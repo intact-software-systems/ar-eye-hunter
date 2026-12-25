@@ -167,7 +167,7 @@ export interface BlackBoxRallarConfig extends Pick<RallarOperationOptions, 'rtcC
      */
     readonly channelOrder?: 'edge';
     /**
-     * Harness-only: `after-suspension` rejoins as the games do once the page's server clock ended its connection.
+     * Harness-only: `after-suspension` rejoins as the games do once the page lost its connection for good.
      * Absent or `none`, a page that sends nothing stays away.
      */
     readonly rejoin?: 'none' | 'after-suspension';
