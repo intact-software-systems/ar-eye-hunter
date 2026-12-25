@@ -5992,6 +5992,9 @@ option texts were the drafted options with their costs. The shortened wording sh
   fast device the read released admissions that were still held). A replaced layout is dated no
   earlier than the one recorded before it, since the earliest server time can step back with a less
   precise sample; the older layout so keeps its open overlap.
+- Since D1199 a device clock that jumps ahead by the server clock's limit (1 s) or more ends the connection, because it
+  cannot be told from a device that slept. An app that returns by itself (`startRejoinAfterSuspension`) rejoins its rooms; one
+  that does not stays disconnected until it connects again. The browser test below therefore has its pages return.
 - Not corrected here: a player whose device is ahead by more than what is left of the presence lease
   (120 s by default) can still go silent in a game match, because the match judges the lease by the
   device's clock. That is corrected by D1206. The other comparisons the search found, in the
@@ -6850,7 +6853,7 @@ option texts were the drafted options with their costs. The shortened wording sh
   longer than before. "a 429 or 503 there must still slow the pages down." While its ticket requests get
   no answer, a page now tries again after 0.5, 1 and 2 s and then every 2.5 s, each wait changed at random by up to half.
   After a try that the server answered, or that hung, the waits double up to 20 s as before. The page stops after 55
-  tries or 250 s. A page whose tries fail at once therefore goes on for up to 250 s, where it stopped after 132 s. Its
+  tries or 250 s; since D1199 its connection then ends as `reconnect-exhausted`. A page whose tries fail at once therefore goes on for up to 250 s, where it stopped after 132 s. Its
   ticket circuit breaker no longer counts a request that found no server, except the one that probes after a pause.
 - Reason, as the measurements give it: the breaker opened on the third request that got no answer and refused the next two
   tries inside the page. With 100 pages and the API process away for 5 s, in one run each, the
@@ -8098,7 +8101,7 @@ Record, the question as it was put and the answer, word for word:
 - Known limits, each by the server clock's policy of 2026-12-23 and `rallar-game-match-clock.test.ts`:
   - After an outage or a closer reading the match clock steps forward at once, or stands still until the
     time has caught up. Either is at most about one round trip, 500 ms by that policy, and 0.1 % of the
-    outage, so 60 ms more for each minute. That assumes a server clock and a monotonic clock that run at
+    outage, so 60 ms more for each minute. Since D1199 the policy allows both together up to 1 s. That assumes a server clock and a monotonic clock that run at
     nearly the same rate.
   - A longer stand comes only from the server's side: its clock is set back, or a page reconnects to a
     process whose clock is behind. The match clock then stands still for the whole difference.
@@ -8168,7 +8171,8 @@ Record, the question as it was put and the answer, word for word:
   way in the worst case. A policy that takes round trips of 1000 ms would leave about 0.5 s. In a
   simulation with that policy, 0.03% of the hits between two pages 500 ms from the server, with 100 ms of
   jitter and 2% loss, came over 1.5 s. A higher limit would come within the 1.65 s, and a lower one would
-  refuse more hits on a poor connection.
+  refuse more hits on a poor connection. D1199 has since set such a policy: a page's match clock can be
+  ahead by up to 1 s, drift included, which leaves a hit about 0.5 s.
 - The last row is neither the clock nor the network. RTC was cut off there, and the director's page waited up
   to 1 s after each counted hit before it judged the next. D1299 ends that.
 - Known limit: with RTC cut off, all of a guest's hits were refused as `player-missing` in two cases: after
@@ -8375,6 +8379,7 @@ Record, the question as it was put and the answer, word for word:
 - As built, the countdown, the automatic plan, the round's repair and the button share one reading,
   `readRelicRoundClock` (`apps/relic-hunters-v1/src/game/runtime/read-relic-round-clock.ts`).
 - A round that the server ends by itself would also cover a hidden or closed tab. It is in the backlog.
+- Since D1199 a page keeps the server's time during an outage of a few minutes, so its countdown goes on; see there.
 - Source: the coordinating session, 2026-12-23, under the maintainer's delegation; #1264.
 
 ### D1212
@@ -12783,6 +12788,144 @@ Card G, a dead tab's message, asked on its own after the six:
 - Publication: the maintainer allowed the push and the draft pull request in the implementing session on
   2026-12-23. That was a permission to publish, not a ruling on this question.
 
+### D1199
+
+- Date: 2026-12-23
+- Status: In force
+- Other entries: reopens the choice taken under the overnight instruction of 2026-12-02 for G2 (#1028), "bounds
+  unchanged", which `plans/active/alm-v1-production-readiness.md` lists as to be confirmed. Adds to D1186 and D1166.
+  Leaves D1168 unchanged.
+- Question: a page refused a server time reading whose round trip was over 500 ms, let the last good one expire after
+  30 s, and then ended its own connection. A server that answered slowly, a page busy drawing and a network cut each cut a
+  player off after about 17 s in a browser. What should decide that the server's time is no longer known?
+- Options measured in trial builds: accept readings of up to 2 s, still for 30 s; keep a good reading for 5 minutes, still
+  under 500 ms; both; one limit on the total uncertainty.
+- Decision: the coordinating session on the maintainer's behalf: one limit on the total uncertainty, with the lifetime of a
+  message counted from the latest possible server time. It also ruled that the fix "may not make an outage look better to
+  the code and worse to the player".
+- Question to the maintainer, 2026-12-24: "Should #1268 go in with the 0.88-second limit, if those repeated runs confirm
+  it?"
+- Options, word for word, in the order shown:
+  - "Yes, with the limit (recommended): players whose answers take longer than about 0.88 seconds are refused at the start
+    with an error text. Anyone who gets that slow mid-game can't get back in after losing the connection."
+  - "Yes, without the limit: players at 0.9 seconds get in too, but then AR Eye lost the connection in 5 of 6 runs, and
+    Grumpy Town paused for the healthy player in 3 of 6."
+  - "No, leave it as it is: slow players keep being thrown out, and #1252, which builds on this, needs a new plan."
+- Ruling, the maintainer, 2026-12-24: "Yes, with the limit, if the new runs confirm it".
+- What counts as confirmed, set by the coordinating session before the runs: #1268's final head against `main`, in turn,
+  three runs each. Every row goes in the same direction as before with no overlap between the two builds, and a player at
+  0.85 s gets in and stays connected where one at 0.9 s is refused. A row that does not hold goes back to the maintainer.
+  The table stands in #1268.
+- Outcome, 2026-12-24: six of the seven rows held. Entry at 0.85 s did not: AR Eye refused a slow guest in 1 of 3
+  runs, 17 of 18 in over all games. The same case alone was refused in 3 of 60 entries. So it went back.
+- Second question to the maintainer, 2026-12-24, with all rows and `main` beside them: "Should #1268 go in with the
+  0.88-second limit, although AR Eye refuses some players at 0.85 seconds?"
+- Options, word for word, in the order shown:
+  - "Yes, with the limit (my recommendation). Right at the limit, a player is refused now and then. On `main`, nobody
+    gets in at that delay."
+  - "Yes, without the limit. Players at 0.9 seconds get in too, but AR Eye then lost the connection in 5 of 6 runs,
+    and Grumpy Town paused the game for the healthy player in 3 of 6."
+  - "Wait for a repair. The attempt refused 1 of 60 instead of 3, which can be chance. It would need more runs."
+- Ruling, the maintainer, 2026-12-24: "Yes, with the limit".
+- It replaces the 500 ms connect limit that `docs/rallar-alm-limits.md` stated since #1352, on the maintainer's ruling of
+  2026-12-24: "yes, add the 500 ms limit to the limits page". The page now states one limit, this one.
+- As built:
+  - A reading's uncertainty is its round trip, the drift since (2 ms a second) and any time the device slept unmeasured.
+    The page uses what its two tightest readings both allow. Its clock ends when that is wider than 1 s. After a 40 ms
+    reading that takes about 8 minutes of answers that are all too slow.
+  - The first reading of a new connection may be at most 875 ms wide; see "Entry limit" below. The page of a
+    player refused by it gets the error "Your connection is too slow to play. Try again." The coordinating session decided
+    on 2026-12-24, under delegation, that this text belongs here. Stated limits: Grumpy Town's guest page shows its own
+    "Reconnect to play" text instead; answers that take over 2 s still give the request's own time-out text; a page too
+    busy to read its answers in time gets the same text on a good network.
+  - A message is dated at the earliest possible server time and its lifetime starts at the latest possible one. No check
+    of a deadline changed. A deadline can lie later than before, by the sender's uncertainty.
+  - An open socket whose clock requests keep failing ends the connection 50 s after the first failure since its last good
+    answer. That is the smallest value of at least 1.5 times the longest run of failures measured on pages in ordinary
+    play, which was 32.1 s; by the coordinating session's rule it had to lie from 45 to 90 s. A steadily slow page
+    therefore ends up to about 71 s after its last good answer. Not counted from the good answer, because a page that stood still, behind a dialog
+    for example, would then lose a healthy connection on one late answer. Stated limit: a page that stands still for
+    about 50 s just after one request failed can still lose a healthy connection on one more late answer. A page that
+    stayed visible gets its rooms back on its next connection. Three runs of ordinary play with this limit, about four
+    minutes each with two pages, ended no connection; three clock requests of about 1 s failed and were retried within 1.5 s.
+  - The old 30 s also ended pages whose connection was gone, and three things took that over. A page that gives up
+    reconnecting ends its connection as `reconnect-exhausted`. A socket that is open but dead is closed 11.5 to 26.5 s
+    after its path died, once four clock requests in a row met silence. AR Eye Hunter and Relic Hunters show their
+    reconnecting text once the socket has been closed for 7 s.
+  - A page that ended as `reconnect-exhausted` gets its rooms back on its next connection, as one whose clock ended does
+    (D1177).
+- Why 1 s and not 2 s: a receiver judges a deadline at its latest possible server time, so a page less certain than a
+  message's lifetime drops it. In Dropworks, whose control messages live 1 s (D1168), a player at a round trip of 1000 or
+  1500 ms stayed connected under 2 s, dropped every such message, and the game never started. Under 1 s that player is
+  refused at the start with an error. One run each.
+- How the figures below were gathered: browser runs on this project's own machines, three per case unless stated, `main`
+  `be993c781` against #1268 at `55e586f63`. The outages were run twice more on `main` `9b3a4f02e` against `0b1b662d7`, with
+  the same outcomes. AR Eye Hunter was drawn small, at 13 to 47 frames a second, because these machines draw it at 4 to 15
+  at full size, and that alone makes `main` end healthy connections: 9 to 11 in three minutes on a normal network, none here.
+- Steady delay from the start, 18 runs a figure over Dropworks, Grumpy Town and AR Eye Hunter, slow as guest and as host:
+  `main` refuses 0.6 s 18 of 18. Here, without the entry limit, all got in from 0.7 to 0.9 s. At 0.7 s all stay connected; at
+  0.8 and 0.85 s one AR Eye player each lost the connection. At 0.9 s AR Eye lost it in 5 of 6, Grumpy Town paused for the
+  healthy player in 3 of 6, and Dropworks played in 6 of 6: a reading of 0.9 s leaves about 100 ms for drift and for a
+  busy page.
+- Poor network (100 to 400 ms each way, stalls of 1 to 5 s about every 15 s, 5 % loss; chosen, not measured on a phone),
+  Dropworks and AR Eye, three minutes: `main` kept 0 of 12 connected, here 12 of 12. A milder profile cut nobody off on
+  either.
+- Outage of the player's own network in AR Eye: after 25 s back 0.6 to 4.2 s after the network (`main` 8.0 to 8.6 s); after
+  50 s back by itself in 0.5 to 3.2 s (`main` gives up after 33 s and needs a click); after 5 minutes both need a click. A
+  line that dies without closing shows the reconnecting text about 3 s later than `main`, at 20.7 s.
+- Why an open socket has its own limit: the clock alone would hold for about 8 minutes. A Dropworks host that turns to a
+  2.5 s round trip is cut off after 65 to 66 s and the guest hosts after about 73 s; at 1.5 s after about 61 and 70 s.
+  `main` takes 24 to 27 s and 34 to 37 s. Without this limit, in a trial build, the guest never took over in about 460 s at
+  1.5 s, and at 2.5 s both pages said "You host" for more than six minutes, three of three each. A slow AR Eye guest would
+  have stayed in its match without it, three of three.
+- Relic Hunters and D1209: a page in an outage now keeps the server's time, so its round goes on counting down and its plan
+  is tried again at the end of the round, where D1209 describes a page that loses the time with its connection. After a 45 s
+  outage the hunter returned in 1.7 to 3.0 s and the plan counted in its own round in 10 of 10; on `main` 0 of 10 returned
+  by themselves. The page says "Returning to your expedition" after about 7.5 s. A plan pressed during a long outage lapses
+  after 30 s and goes out at the end of the round; the page does not say that it was not sent.
+- Entry limit: a new connection's first reading may be at most 875 ms wide; a connected page keeps the 1 s limit. At 875 ms, 0.85 s gets in in 17 of 18 and all 17 stay connected, with one pause of
+  about 3 s for a healthy Grumpy Town player; 0.9 s is refused in 18 of 18; the poor network gets in 12 of 12. Not 800 ms,
+  which refuses a steady 0.8 s 18 of 18, where without a limit all got in and 17 stayed connected. Simulated, 3,000 uneven
+  connections each, usual round trip 700 and 800 ms: 800 ms refuses 1.5 and 9 %, 875 ms 0.3 and 3 %, `main` 71 and 90 %.
+- Costs:
+  - A page whose round trip is steadily above about 0.87 s cannot connect. One that turns that slow during a game
+    plays on, but after about 7 minutes it is as easily lost as one that entered at 0.9 s, and at 0.96 s it ends
+    before minute 8 (run on the clock alone). It cannot return after any end, a hidden tab included.
+  - A page that turns slow after a good reading stays connected for 61 to 67 s, by calculation up to about 71 s after its
+    last good answer, where `main` cuts it off after 24 to 28 s, and may lose messages that live 1 s meanwhile. The healthy
+    player in Dropworks therefore waits about 70 s, not 35 s, until hosting moves.
+  - A device clock that jumps forward by 1.5 s or more ends the connection once, in 24 of 24 runs, and a new one opens within
+    0.3 to 1.2 s; `main` keeps it. Such a jump cannot be told from a device that slept. A jump of 0.5 s does nothing.
+    Those runs were of games that return by themselves. An app without its own way back
+    (`startRejoinAfterSuspension`) stays disconnected: a plain Rallar page had not returned after 30 s.
+  - Tried in a trial build and dropped by the coordinating session on 2026-12-24: at the first read after such a jump give
+    no time, ask for a fresh reading over the open connection, and end the connection only if none arrives within 2 s. Messages that arrive before the reading
+    are then dropped, because their readers get no time. When three pages jumped as a new room layout arrived, all three
+    stayed connected without a direct (RTC) link to any other: 2 of 29 runs, and 6 of 6 with the reading held back for
+    300 ms. The build as it is has no count there, because the jump ends its connections; the 6 of 6 is the evidence. In AR Eye a connected player who pressed "Play again" at that moment was told to reconnect, 4 of 4. It would
+    need incoming messages held in order on both carriers, and every direct reader of the time to know this state.
+  - Six browser tests moved a page's date ahead by 3 to 65 s and failed for this reason. The D1166 test now has its pages
+    return as the games do. Relic's directory test needs only its timers moved, so its date now stays. The other four meant
+    a page whose callbacks run late, so the page now stands still for 65 s of real time: here all four pass, on `main`
+    `62fd5f90e` all four fail, because the connection ends (one run each there).
+  - Not caused here, seen while checking: pages that lose their connection almost together, on clocks that also moved back,
+    can stay without a direct (RTC) link to each other for minutes: 1 of 122 rounds on `main` `62fd5f90e`, 0 of 210 on
+    clocks that did not move. A likely reason, not proven: an RTC connection takes its number from the device's clock, so
+    after a step back a returned page's new connection can look older than its last one. No repair is in #1268.
+  - A server away for 2 minutes ends the AR Eye match on both. `main` gives up after 32 to 42 s and does not return; here both
+    pages return 6 to 8 s after the server, without the match. After 4 minutes both need a click.
+- Not shown: real phones and real mobile networks. Relic Hunters was not run at a steady delay.
+- Code and tests: `packages/shared-web/browser/connection/server-clock/`,
+  `packages/shared-web/browser/session/is-lost-connection-end.ts`,
+  `packages/shared-web/browser/session/session-connection-lifecycle.ts`,
+  `packages/shared/websocket/json-web-socket-client.ts`, `packages/shared-react/disconnection/use-long-reconnect.ts`;
+  `packages/tests/shared-web/connection/slow-clock-answers.test.ts`,
+  `packages/tests/shared-web/connection/silent-socket.test.ts`,
+  `packages/tests/shared-web/messages/browser-message-wide-clock-deadline.test.ts`,
+  `packages/tests/shared-react/disconnection/use-long-reconnect.test.ts`.
+- Source: the coordinating session, 2026-12-22 and 2026-12-23; the maintainer, 2026-12-24, by two question cards of
+  the coordinating session, relayed by it; #1268.
+
 ### D1154
 
 - Date: 2026-12-22
@@ -13109,8 +13252,8 @@ Card G, a dead tab's message, asked on its own after the six:
     reload usually closes an established one at once; one that was still being set up, or that a crashed page held, ends
     by its timeout.
 - Limit: a server whose own clock goes back, or two API servers whose clocks differ by more than the time between two
-  connects of a page, can still give a lower number. So can two pages of one session that connect within about 500 ms
-  of each other, the longest a reading of the server's time may take.
+  connects of a page, can still give a lower number. So can two pages of one session that connect within about 0.9 s
+  of each other, the widest first reading of the server's time a connect accepts (D1199; about 500 ms before it).
 - Code and tests: `initialiseRtcConnectionService` in `packages/shared-web/browser/rtc/initialise-browser-rtc-runtime.ts`,
   `firstConnectionGeneration` in `packages/shared/services/web-rtc-connection-service.ts`;
   `packages/tests/shared-web/rtc/rtc-reconnect-after-clock-step.test.ts`,

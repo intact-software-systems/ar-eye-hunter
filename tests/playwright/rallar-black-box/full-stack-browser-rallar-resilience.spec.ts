@@ -5,12 +5,14 @@ import {
     type JSHandle,
     type Page,
     type Request,
-    type Route
+    type Route,
+    type WebSocketRoute
 } from '@playwright/test';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { isJsonRecordValue } from '@shared-test/rallar-bb-test/schema/json-schema-validation.ts';
+import type { RallarWsLifecycleEvent } from '@shared-web/browser/rallar-realtime-facade.ts';
 import type { AuthSession } from '@shared/api/api-config.ts';
 import {
     validateAuthoritativeClientEventList,
@@ -81,6 +83,23 @@ interface RealtimeReceiverProbe {
     cleanup(): Promise<void>;
 }
 
+interface SilentSocketProbe {
+    readonly roomId: string;
+    readonly lifecycle: RallarWsLifecycleEvent[];
+    readonly receivedMarkers: string[];
+}
+
+interface FirstApiSocket {
+    /** Swallows every later frame and close of the page's first API socket, both ways, and tells neither end. */
+    goSilent(): void;
+    readSocketCount(): number;
+}
+
+interface RoomNote {
+    readonly roomId: string;
+    readonly marker: string;
+}
+
 interface RealtimeProbePayload {
     readonly payloadId?: string;
     readonly direction?: string;
@@ -92,6 +111,9 @@ const repoRoot = path.resolve(
     '../../..'
 );
 const rallarModuleUrl = `/@fs${path.join(repoRoot, 'packages/shared-web/browser/rallar.ts')}`;
+const SILENT_SOCKET_NOTES = { topicId: 'app.black-box.silent-socket', typeId: 'app.black-box.silent-socket.note.v1' };
+/** The first socket's opening is reported as `connected`. An ended session would add `disconnected`. */
+const DROPPED_AND_REOPENED = ['snapshot', 'connected', 'close', 'open'];
 const MUTATION_REQUEST_ID_PATH = /\/requests\/([^/]+)$/;
 
 test.describe('full-stack Browser Rallar resilience', () => {
@@ -347,6 +369,53 @@ test.describe('full-stack Browser Rallar resilience', () => {
         finally {
             await wsLifecycle?.dispose();
             await disconnectBrowserRallar(page);
+        }
+    });
+
+    test('drops an open socket whose path went silent, reconnects once and still receives room messages', async ({ browser, page, request }) => {
+        test.setTimeout(120_000);
+        await expectFullStackApiReady(request, config);
+
+        const suffix = uniqueSuffix();
+        const senderContext = await browser.newContext();
+        try {
+            const senderPage = await senderContext.newPage();
+            const firstSocket = await routeFirstApiSocket(page);
+            await loginThroughUi({ page, config, user: config.userA, suffix: `silent-a-${suffix}` });
+            await loginThroughUi({ page: senderPage, config, user: config.userB, suffix: `silent-b-${suffix}` });
+
+            const probe = await acquireSilentSocketProbe(page, `Silent Socket Room ${suffix}`);
+            const roomId = await probe.evaluate((held) => held.roomId);
+            const readLifecycle = () => probe.evaluate((held) => held.lifecycle);
+            const readReceivedMarkers = () => probe.evaluate((held) => held.receivedMarkers);
+
+            await joinRoomAndSendNote(senderPage, { roomId, marker: 'over-first-socket' });
+            await expect.poll(readReceivedMarkers, { timeout: 15_000 }).toContain('over-first-socket');
+
+            const silentSinceEpochMs = Date.now();
+            firstSocket.goSilent();
+            await expect.poll(
+                async () => (await readLifecycle()).map((event) => event.kind),
+                { timeout: 45_000 }
+            ).toEqual(DROPPED_AND_REOPENED);
+            await joinRoomAndSendNote(senderPage, { roomId, marker: 'over-second-socket' });
+            await expect.poll(readReceivedMarkers, { timeout: 15_000 }).toContain('over-second-socket');
+
+            const lifecycle = await readLifecycle();
+            expect(lifecycle.map((event) => event.kind)).toEqual(DROPPED_AND_REOPENED);
+            const [, , close, reopened] = lifecycle;
+            expect(close).toMatchObject({ code: 1006, reason: 'silent-socket' });
+            expect(reopened.status).toMatchObject({ connectState: 'connected', isOpen: true });
+            expect(firstSocket.readSocketCount()).toBe(2);
+            // The first unanswered clock request leaves up to 15 s after the path died, and the fourth ends 11.5 s later.
+            const silentForMs = close.atEpochMs - silentSinceEpochMs;
+            test.info().annotations.push({ type: 'silent-for-ms', description: String(silentForMs) });
+            expect(silentForMs).toBeGreaterThan(10_000);
+            expect(silentForMs).toBeLessThan(35_000);
+        }
+        finally {
+            await disconnectBrowserRallar(page);
+            await senderContext.close();
         }
     });
 
@@ -1139,6 +1208,79 @@ test.describe('full-stack Browser Rallar resilience', () => {
         }
     });
 });
+
+async function routeFirstApiSocket(page: Page): Promise<FirstApiSocket> {
+    const ends: { readonly socket: WebSocketRoute; readonly server: WebSocketRoute; }[] = [];
+    await page.routeWebSocket((url) => url.host === new URL(config.apiBaseUrl).host, (socket) => {
+        ends.push({ socket, server: socket.connectToServer() });
+    });
+    return {
+        goSilent: () => {
+            // Playwright forwards what has no handler, and stops forwarding what has one.
+            for (const end of [ends[0].socket, ends[0].server]) {
+                end.onMessage(() => {});
+                end.onClose(() => {});
+            }
+        },
+        readSocketCount: () => ends.length
+    };
+}
+
+async function acquireSilentSocketProbe(page: Page, roomName: string): Promise<JSHandle<SilentSocketProbe>> {
+    return await page.evaluateHandle(
+        async ({ apiBaseUrl, moduleUrl, displayName, notes }) => {
+            const { rallar }: typeof import('@shared-web/browser/rallar.ts') = await import(moduleUrl);
+            rallar.configure({ apiBaseUrl });
+            rallar.setDefaults({ applicationId: 'ar-eye-hunter', workspaceId: 'default' });
+            const lifecycle: RallarWsLifecycleEvent[] = [];
+            const receivedMarkers: string[] = [];
+            rallar.ws.onLifecycle((event) => {
+                lifecycle.push(event);
+            });
+            await rallar.connect({ timeoutMs: 20_000 });
+            const { group } = await rallar.rooms.create({
+                displayName,
+                joinMode: 'open',
+                timeoutMs: 20_000,
+                maxAttempts: 3
+            });
+            rallar.messages.room<string>({
+                ...notes,
+                roomId: group.groupId,
+                purpose: 'notification',
+                access: 'members'
+            }).onWs((marker) => {
+                receivedMarkers.push(marker);
+            });
+            return { roomId: group.groupId, lifecycle, receivedMarkers };
+        },
+        {
+            apiBaseUrl: config.apiBaseUrl,
+            moduleUrl: rallarModuleUrl,
+            displayName: roomName,
+            notes: SILENT_SOCKET_NOTES
+        }
+    );
+}
+
+async function joinRoomAndSendNote(page: Page, note: RoomNote): Promise<void> {
+    await page.evaluate(
+        async ({ apiBaseUrl, moduleUrl, roomId, marker, notes }) => {
+            const { rallar }: typeof import('@shared-web/browser/rallar.ts') = await import(moduleUrl);
+            rallar.configure({ apiBaseUrl });
+            rallar.setDefaults({ applicationId: 'ar-eye-hunter', workspaceId: 'default' });
+            await rallar.connect({ timeoutMs: 20_000 });
+            await rallar.rooms.join(roomId, { timeoutMs: 20_000, maxAttempts: 3 });
+            await rallar.messages.room<string>({
+                ...notes,
+                roomId,
+                purpose: 'notification',
+                access: 'members'
+            }).sendWs(marker);
+        },
+        { apiBaseUrl: config.apiBaseUrl, moduleUrl: rallarModuleUrl, notes: SILENT_SOCKET_NOTES, ...note }
+    );
+}
 
 /** A mutation names its request ID in the path's last `/requests/<id>` segment; the body carries the group ID. */
 function readCapturedMutationRequest(request: Request): CapturedMutationRequest {
