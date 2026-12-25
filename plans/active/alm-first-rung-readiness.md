@@ -124,6 +124,11 @@ layout changed twice within a second, and the page that fed two others got a new
 it no longer took frames from its old neighbour nor passed them to its old child. The new link opened 10 ms too late. The four
 fault runs wait for D1326 and for what the maintainer decides about D1230; the other 12 do not.
 
+On the final head with newer `main` (1fdaa96ab) manifest 33 passed and **manifest 32 failed**: 1 lost, 4 overtaken. Frame 439
+was sent 160 s after the stop, while the layout changed. The lost page's new relay had the frame 0.3 s before the link between
+them opened, and on the old way the next frame overtook it. No frame waited for its layout in that run, which is not proof that
+D1326 has no part in the slowness. A run without any fault can fail this way too.
+
 A made case shows what D1326 does: every third page got the server's messages 1 s late for the first 5 s after the stop. `main`
 lost 34 deliveries in 2 of 4 runs; with D1326 4 of 4 runs lost none, and five frames that `main` would have given up were let in.
 

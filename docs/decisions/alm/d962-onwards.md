@@ -13985,6 +13985,11 @@ Card G, a dead tab's message, asked on its own after the six:
     in 2 of 4 runs, each after a second refusal for the missing layout. With this change 4 of 4 runs lost none; five frames
     were refused twice and let in 0.3 to 0.6 s after they came.
   - The plain fault, eight runs: 7 lost none, one lost 5 of 8,400 through the limit of D1230.
+  - The plain fault again on the final head with newer `main` (1fdaa96ab), one run of each manifest: 33 passed, 32 failed
+    with 1 lost and 4 overtaken. Frame 439 was sent 160 s after the stop, while the layout changed. The lost page's new
+    relay had the frame 0.3 s before the link between them opened, and on the old way the next frame overtook it. No frame
+    waited for its layout in that run. That is not proof that this change has no part in the slowness; frames that slow
+    were in earlier runs too.
   - 560 random orders with 3,100 frames: 1,108 frames delivered that `main` loses, 15 the other way. Of those 15, 8 were
     still waiting when their neighbour was removed and 7 waited for a layout after their room was removed. No duplicate, no
     broken order.
