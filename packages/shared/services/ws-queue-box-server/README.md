@@ -631,13 +631,16 @@ bound: it is the figures above times the sessions connected.
 
 The maintainer ruled "Keep dropping it silently, as today (Recommended)" for an
 oversized frame, and on 2026-11-30, asked whether that stands at the size `main`
-enforces, "Stands; trace the sizes (Recommended)". A frame a client builds meets
+enforces, "Stands; trace the sizes (Recommended)". On 2026-12-25 the maintainer ruled
+"Lower it to 1 MiB" for limit 1, which had been Bun's default of 16 MiB: a frame
+between the two, dropped silently until then, now closes the connection. A frame a client builds meets
 four size limits on the server. Limits 1 and 2 come before the connection gate,
 limit 3 is acted on after the connection gate judged the frame, and limit 4
 between the connection gate and the sender gate:
 
-1. **Bun's transport, 16 MiB.** The API sets no `maxPayloadLength`, so Bun's
-   default of 16,777,216 wire bytes applies: a larger frame closes the
+1. **Bun's transport, 1 MiB.** The API sets `maxPayloadLength` to 1,048,576
+   bytes, counted after decompression on a compressed connection, so a small
+   compressed frame cannot make the server unpack more: a larger frame closes the
    connection. The client sees close code 1009; the server's own close handler
    sees 1006.
 2. **The socket server, 128 KiB.** The service registers its callback with
