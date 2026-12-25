@@ -290,9 +290,9 @@ The medium-scale gate passed in all four runs, its constants unchanged (2,842 op
 - **Compression passes a TLS Caddy proxy** configured like the hosted one: the client negotiated it and
   received compressed frames with the context kept.
 - **A small hostile frame costs more than before.** At Bun's default limit a 16 KiB frame unpacked to 16 MiB and took
-  about 8 ms of CPU. API-v1 now closes a connection whose message is over 1 MiB (RW15), which bounds the memory. The CPU
-  stays unbounded: about 1.5 to 2 MB/s of small bombs keeps one process busy. Closing a connection that keeps sending
-  refused frames is a possible follow-up.
+  about 8 ms of CPU. API-v1 now closes a connection whose message is over 1 MiB (RW15), which bounds the memory. The
+  CPU is bounded per connection: the tenth message over 128 KiB within 10 seconds closes it (RW17). A client that
+  reconnects each time, or opens many connections, is not stopped.
 
 ### Not measured
 
@@ -447,7 +447,7 @@ slice's evidence select it.
   invitation secrets travel over HTTP only (read from the wire contracts, not captured). Reading either
   needs an observer of the encrypted frame sizes who also sends into the room. `shared` keeps nothing
   between messages, for a deployment that must rule it out. The maintainer accepted this (RW16).
-- **Rulings are recorded.** The rulings so far are RW1 to RW16 in `docs/decisions/wire.md`. Each
+- **Rulings are recorded.** The rulings so far are RW1 to RW17 in `docs/decisions/wire.md`. Each
   further ruling becomes the next `RW` entry, in the pull request that first
   acts on it.
 

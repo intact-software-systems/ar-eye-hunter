@@ -254,3 +254,21 @@ meter and the two budgets.
   needs another look if an access token or other long-lived secret is ever sent over the WebSocket.
 - Code and tests: `apps/api-v1/src/runtime/to-api-bun-serve-options.ts`
 - Source: the maintainer's answer in the session that ran the compression trial
+
+### RW17
+
+- Date: 2026-12-25
+- Status: In force
+- Question: "Should I build it with my three picks?", on a client that keeps sending messages the server drops.
+- Options: which messages count (only those over 128 KiB, or every refused one); when to close (the tenth within 10
+  seconds, or the first); whether the client may reconnect at once (yes with a log line, or no for a minute). The
+  session recommended the first of each.
+- Decision: "Build with all three". The tenth message over 128 KiB within 10 seconds closes the connection with code
+  1009 and one warning in the log, and the client may reconnect at once.
+- Reason, as the recommendation gives it: Rallar Web never sends such a message, one mistake of another client does not
+  disconnect it, and blocking a login needs state shared between server processes. Measured with 5,000 small messages
+  that each unpack to 1 MiB: 20 to 22 ms of server CPU with the close, 3,724 and 3,795 ms without. It does not stop a client that reconnects
+  each time or opens many connections; the log shows whether that needs more.
+- Code and tests: `apps/api-v1/src/runtime/oversized-socket-messages.ts`,
+  `apps/api-v1/test/runtime/create-json-web-socket-events.test.ts`
+- Source: the maintainer's answer in the session that ran the compression trial
