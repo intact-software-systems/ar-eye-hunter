@@ -209,6 +209,7 @@ label {
 }
 
 .hud--side :is(input:not([type="checkbox"]),select) {
+    width: 100%;
     border: 1px solid #385467;
     border-radius: 5px;
     background: #081021;

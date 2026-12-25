@@ -57,6 +57,9 @@ export function ArenaRoomHosting({ arena }: ArenaRoomHostingProps) {
                 />
             )}
             <div className="room-actions">
+                <button type="button" disabled={creationDisabled} onClick={() => void create('open')}>
+                    New Arena
+                </button>
                 <button type="button" disabled={creationDisabled} onClick={() => void create('open', 'unlisted')}>
                     New unlisted arena
                 </button>

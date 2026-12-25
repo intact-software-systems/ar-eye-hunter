@@ -8,18 +8,21 @@ import {
     useRef
 } from 'react';
 
+import { ApiHttpError } from '@shared-web/browser/api/http-error.ts';
 import type {
     RallarCreateRoomInput,
     RallarRoomSummary,
     RallarRoomSwitchOperation
 } from '@shared-web/browser/rallar.ts';
 import { rallar } from '@shared-web/browser/rallar.ts';
+import { toRoomEntryFailure } from '@shared-web/browser/rooms/entry/to-room-entry-failure.ts';
 import type { AuthSession } from '@shared/api/api-config.ts';
 import { validateAuthoritativeGroupSnapshot } from '@shared/api/authoritative-state-validation.ts';
 import type { GroupDirectoryListing } from '@shared/api/group-directory/group-directory-listing.ts';
-import type { GroupJoinMode, GroupSnapshot } from '@shared/api/group-types.ts';
+import type { GroupJoinMode, GroupRef, GroupSnapshot } from '@shared/api/group-types.ts';
 import type { QuickJoinGroupResult } from '@shared/api/mutation/group-quick-join.ts';
 import { createRallarAiFunnyRoomName, createRallarAiRoomNameSeed } from '@shared/rallar-ai/mod.ts';
+import { toError } from '@shared/resilience/to-error.ts';
 
 import { GAME_ROOM_NAME } from '../../arena-contracts.ts';
 import type {
@@ -37,6 +40,7 @@ import {
 
 const PREVIOUS_ARENA_KEPT =
     'You are in the arena, but leaving the previous arena failed. Your membership there may remain.';
+const ARENA_FULL = 'This arena is full. Choose another one or start your own.';
 
 interface ArenaSessionActionsInput extends ArenaDirectoryActionsInput {
     readonly attemptDirectorAppointment: (source: DirectorAttemptSource) => Promise<void>;
@@ -188,6 +192,7 @@ function useArenaRoomActions(
         refreshRooms
     ]);
     const watchRoom = useCallback(async (roomId: string) => {
+        input.setError(undefined);
         arenaRoomEntry.enter({
             intent: 'join',
             roomRef: { ...ARENA_ROOM_SCOPE, groupId: roomId },
@@ -196,7 +201,7 @@ function useArenaRoomActions(
         });
         await arenaRoomEntry.resume();
         await refreshRooms();
-    }, [refreshRooms]);
+    }, [input.setError, refreshRooms]);
     const joinAsPlayer = useCallback(() => promoteArenaSpectator(input, refreshRooms), [input.roomIdRef, refreshRooms]);
     const leaveRoom = useCallback(() => leaveArenaRoom(input, refreshRooms), [input.roomIdRef, refreshRooms]);
     return { createArenaRoom, quickJoinArenaRoom, joinRoom, watchRoom, joinAsPlayer, leaveRoom };
@@ -223,9 +228,10 @@ async function quickJoinArena(
         if (!isCurrent()) {
             return undefined;
         }
-        const joinedRoom = error instanceof Error ? toJoinedRoomSnapshot(error, 'quick-join') : undefined;
+        const failure = toError(error);
+        const joinedRoom = toJoinedRoomSnapshot(failure, 'quick-join');
         if (!joinedRoom) {
-            throw error;
+            throw new Error(toArenaEntryRefusal(failure, null), { cause: failure });
         }
         result = { status: 'joined', snapshot: joinedRoom };
         input.setError(PREVIOUS_ARENA_KEPT);
@@ -254,6 +260,13 @@ function toJoinedRoomSnapshot(error: Error, operation: RallarRoomSwitchOperation
     catch {
         return undefined;
     }
+}
+
+/** The sentences of the room link, except that a full arena is named; `roomRef` is null when the server chose the arena. */
+function toArenaEntryRefusal(error: Error, roomRef: GroupRef | null): string {
+    return error instanceof ApiHttpError && error.mutationFailure?.code === 'group-full'
+        ? ARENA_FULL
+        : toRoomEntryFailure(error, roomRef).message;
 }
 
 function adoptArenaRoom(input: ArenaSessionActionsInput, roomId: string): void {
@@ -322,24 +335,26 @@ async function enterArenaRoom(
         return;
     }
     arenaRoomEntry.cancel();
-    let roomId: string;
+    input.setError(undefined);
+    let roomId: string | undefined;
     let notice: string | undefined;
     try {
         roomId = (await rallar.rooms.enter(nextRoomId)).roomId;
     }
     catch (error) {
-        const joinedRoom = error instanceof Error ? toJoinedRoomSnapshot(error, 'join') : undefined;
-        if (!joinedRoom) {
-            throw error;
-        }
-        roomId = joinedRoom.group.groupId;
-        notice = PREVIOUS_ARENA_KEPT;
+        const failure = toError(error);
+        roomId = toJoinedRoomSnapshot(failure, 'join')?.group.groupId;
+        notice = roomId === undefined
+            ? toArenaEntryRefusal(failure, { ...ARENA_ROOM_SCOPE, groupId: nextRoomId })
+            : PREVIOUS_ARENA_KEPT;
     }
     if (sessionRef.current?.sessionId !== session.sessionId || sessionRef.current?.clientId !== session.clientId) {
         return;
     }
     input.setError(notice);
-    adoptArenaRoom(input, roomId);
+    if (roomId !== undefined) {
+        adoptArenaRoom(input, roomId);
+    }
     await refreshRooms();
 }
 
@@ -359,7 +374,7 @@ async function promoteArenaSpectator(
     }
     catch (error) {
         if (input.roomIdRef.current === roomId && input.sessionRef.current === session) {
-            input.setError(error instanceof Error ? error.message : String(error));
+            input.setError(toArenaEntryRefusal(toError(error), { ...ARENA_ROOM_SCOPE, groupId: roomId }));
         }
     }
 }

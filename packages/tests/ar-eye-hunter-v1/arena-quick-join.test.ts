@@ -84,7 +84,7 @@ describe('AR Eye Quick Join action and controls', () => {
 
         await act(async () => button('Quick Join').click());
 
-        expect(container.textContent).toContain('Admission service unavailable');
+        expect(container.textContent).toContain('Could not enter the room. Check your connection and retry.');
         expect(container.textContent).not.toContain('No available arena.');
         expect(button('Quick Join').disabled).toBe(false);
         expect(arena.current?.roomId).toBe('arena-1');

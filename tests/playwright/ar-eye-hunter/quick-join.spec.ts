@@ -36,7 +36,11 @@ roomBrowserTest(
             (route) => route.fulfill({ status: 404, contentType: 'text/plain', body: '404 Not Found' })
         );
         await bobOperations.getByRole('button', { name: 'Quick Join', exact: true }).click();
-        await expect(bobOperations.getByRole('status').filter({ hasText: '404 Not Found' })).toBeVisible();
+        await expect(
+            bobOperations.getByRole('status').filter({
+                hasText: /^Room entry was denied\. Check that the room and invitation or code are still valid\.$/
+            })
+        ).toBeVisible();
         await expect(bobOperations.getByRole('button', { name: 'Quick Join', exact: true })).toBeEnabled();
         await expect(bobOperations.locator('.room-row.active')).toHaveCount(0);
         await bob.unroute('**/groups/quick-join/requests/*');
