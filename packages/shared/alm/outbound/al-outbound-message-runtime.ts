@@ -182,6 +182,8 @@ export interface ALOutboundRepairRequest {
     readonly failedPeerIds: readonly string[];
     /** Peers a terminal NACK refused for good: a retry or repair sends them nothing and routes nothing through them. */
     readonly refusedPeerIds: readonly string[];
+    /** The peers the receipt counts confirmed; empty for a retry no receipt timed out. */
+    readonly confirmedPeerIds: readonly string[];
     /** The next hops whose subtree the receipt saw complete; empty for a retry no receipt timed out. */
     readonly completedHopPeerIds: readonly string[];
     readonly orderingTrackKey?: string;

@@ -94,12 +94,21 @@ export class RtcRepairPlanner {
     }
 
     /**
-     * A `hop` or `subtree` receipt that only late children still owe is repaired by none: no hop failed that a copy to
-     * another one could route around, and the hops that confirmed get nothing again.
+     * A `hop` or `subtree` receipt that only late children still owe is repaired by none once every other hop of the
+     * accepted layout confirmed: they get nothing again. A hop that a newer layout added still gets its copy.
      */
     private isOwedByLateChildrenAlone({ msg, request, lateChildPeerIds }: RtcRepairPlanner.Repair): boolean {
-        return request.failedPeerIds.every((peerId) => lateChildPeerIds.includes(peerId)) &&
-            !isALLogicalReceiptMode(this.#dependencies.readOutgoingEffectivePolicy(msg).ack.algo);
+        if (
+            !request.failedPeerIds.every((peerId) => lateChildPeerIds.includes(peerId)) ||
+            isALLogicalReceiptMode(this.#dependencies.readOutgoingEffectivePolicy(msg).ack.algo)
+        ) {
+            return false;
+        }
+        const hopPeerIds = this.readRepairRouting(msg).adjacency?.nextHopsBySessionId[this.#dependencies.selfPeerId] ??
+            [];
+        return hopPeerIds.every((peerId) =>
+            request.confirmedPeerIds.includes(peerId) || lateChildPeerIds.includes(peerId)
+        );
     }
 
     private planTargetedRepairDispatch(

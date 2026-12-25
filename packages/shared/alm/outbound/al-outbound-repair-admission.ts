@@ -207,6 +207,7 @@ export class ALOutboundRepairAdmission<TPrepared> {
             sessionInvalidation: read.plan?.sessionInvalidation,
             accountView: read.plan?.accountView,
             refusedPeerIds: toALOutboundStandingRefusedPeerIds(read.pendingAck, read.nacks),
+            confirmedPeerIds: [],
             completedHopPeerIds: [],
             repair: read.plan?.repairTracking ?? { enabled: false, algo: 'none', maxAttempts: 0 }
         });

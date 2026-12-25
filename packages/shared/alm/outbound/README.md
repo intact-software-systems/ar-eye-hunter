@@ -1629,7 +1629,8 @@ For an own send ([`RtcOriginDispatchPlanner`](../../multicast/dispatch-plan/rtc-
   a receipted message is handed over after the first hold of 4 s. A hand-over frees the message's places.
 - A `hop` or `subtree` receipt goes on expecting a late child over every retry, so it never confirms the message without
   it. One past the 128 is expected too but gets no copy, so the receipt ends `receipt-exhausted`. A retry that late
-  children alone still owe sends nothing, so the hops that confirmed get no second copy.
+  children alone still owe sends nothing, so the hops that confirmed get no second copy;
+  only a hop that a newer layout added, and that has not confirmed, still gets one, and the others with it.
   [`RtcOwnLateChildren`](../../multicast/dispatch-plan/rtc-own-late-children.ts) knows the late children in memory; a page
   that a reload opened reads them from the message's stored receipt and send rows.
 

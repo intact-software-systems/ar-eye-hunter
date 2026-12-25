@@ -44,6 +44,9 @@ import {
 const TREE: SessionNextHops = { a: ['b', 'd'], b: ['a', 'c'], c: ['b'], d: ['a', 'e'], e: ['d'] };
 /** The layout before `d` moved below this page: `b` served it. */
 const D_BELOW_B: SessionNextHops = { a: ['b'], b: ['a', 'c', 'd'], c: ['b'], d: ['b', 'e'], e: ['d'] };
+/** Only `d` serves `c`, and in the next layout `c` serves `d`. */
+const C_AND_E_BELOW_D: SessionNextHops = { a: ['b', 'd'], b: ['a'], c: ['d'], d: ['a', 'c', 'e'], e: ['d'] };
+const D_AND_E_BELOW_C: SessionNextHops = { a: ['b', 'c'], b: ['a'], c: ['a', 'd'], d: ['c', 'e'], e: ['d'] };
 const SESSION_IDS = Object.keys(TREE);
 const COPY_BUDGET = 400;
 /** The open neighbour's copy leaves within this time. */
@@ -434,6 +437,30 @@ describe.each(CARRIER_GAPS)('a page\'s own send while the channel to one neighbo
     });
 
     // The neighbour's places are all taken by streams without a receipt; the open neighbour confirms the last message.
+    it.each(['hop', 'subtree'] as const)(
+        'gives a page the next layout puts below this one a %s message that a late neighbour was to pass on',
+        async (ack) => {
+            const room = createLayoutMesh({
+                snapshot: createOriginSnapshot(SESSION_IDS, 4),
+                initialTree: C_AND_E_BELOW_D,
+                sessionIds: SESSION_IDS,
+                openEdgePeerIds: (sessionId) => sessionId === 'a' ? ['b', 'c'] : D_AND_E_BELOW_C[sessionId]!,
+                openingEdgePeerIds: (sessionId) => sessionId === 'd' ? ['a'] : [],
+                copyBudget: COPY_BUDGET
+            });
+            const message = createFrame({ ...PLAIN_FRAME, ack, name: 'message' });
+            await room.origin.manager.enqueueLegIfAbsent(message, carrierGap);
+            await exchangeInto(room, { totalMs: PROMPT_MS, stepMs: PROMPT_MS, carried: [] });
+            for (const sessionId of SESSION_IDS) {
+                acceptMeshLayout(room, sessionId, toPromotedLayout(D_AND_E_BELOW_C));
+            }
+            await exchangeOver(room, RECEIPT_ENDED_MS);
+
+            expect(readSentNames(room.origin, 'c')).toEqual(['message']);
+            expect(readDeliveredNames(room, 'c')).toEqual(['message']);
+        }
+    );
+
     it.each(['hop', 'subtree'] as const)('never confirms a %s receipt without the neighbour a message past the bound left out', async (ack) => {
         const room = createRoom(TREE);
         for (let index = 0; index < RTC_LATE_CHILD_MAX_COPIES; index += 1) {

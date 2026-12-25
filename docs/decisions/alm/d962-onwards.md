@@ -15174,7 +15174,8 @@ Card G, a dead tab's message, asked on its own after the six:
     `rtc-with-ws-fallback` then hands it to the server. After a reload the page reads whom it still waits for from the
     message's stored receipt and sends;
   - a neighbour whose link never opens costs only its own share: the others get each message once, and a `hop` or
-    `subtree` retry sends them nothing again. A copy the server took over holds up no later one;
+    `subtree` retry sends them nothing again. If a new layout adds a neighbour, one retry goes to it and may repeat a copy.
+    A copy the server took over holds up no later one;
   - at most 128 copies wait for one neighbour. A later one leaves it out: `hop` and `subtree` end `receipt-exhausted`,
     `receiver` sends it again and can still reach it.
 - The app gets each message once; a second copy can cross the link and is dropped there.
