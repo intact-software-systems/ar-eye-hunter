@@ -55,7 +55,9 @@ export function leaveArenaUntold(leave: UntoldArenaLeave): void {
 }
 
 /**
- * Tells the server of such a leave, which an arena entered since then has ended, and answers whether there was one.
+ * Tells the server of such a leave, unless its player chose the same arena again, and answers whether there was one.
+ * Called before room entry resumes: a leave that lands after a join undoes it (D1318), and room entry takes over the
+ * arena the platform returned to as if its player had entered it.
  * Rejects as `leaveArena` does: the page is then in the arena again, where its player can leave it. A connection that
  * ended meanwhile leaves it to the next.
  */
@@ -65,7 +67,7 @@ export async function tellUntoldArenaLeave(clientId: string, isConnected: () => 
         return false;
     }
     try {
-        if (leave.clientId === clientId && arenaRoomEntry.getState().status !== 'entered') {
+        if (leave.clientId === clientId && !triesArena(leave.roomId)) {
             await leaveArena(leave.roomId);
         }
         return true;
@@ -79,9 +81,7 @@ export async function tellUntoldArenaLeave(clientId: string, isConnected: () => 
 
 async function leaveAndForgetArena(roomId: string): Promise<void> {
     // Another arena that room entry still tries is the player's next one and stays.
-    const before = arenaRoomEntry.getState();
-    const triesArena = ['pending', 'joining'].includes(before.status) && before.destination?.roomRef.groupId === roomId;
-    if (before.status === 'failed' || triesArena) {
+    if (arenaRoomEntry.getState().status === 'failed' || triesArena(roomId)) {
         arenaRoomEntry.cancel();
     }
     try {
@@ -95,6 +95,11 @@ async function leaveAndForgetArena(roomId: string): Promise<void> {
         throw error;
     }
     forgetEnteredArena(roomId);
+}
+
+function triesArena(roomId: string): boolean {
+    const { status, destination } = arenaRoomEntry.getState();
+    return ['pending', 'joining'].includes(status) && destination?.roomRef.groupId === roomId;
 }
 
 /** Room entry hears of no leave once the page was hidden, and would return its player to the arena. */

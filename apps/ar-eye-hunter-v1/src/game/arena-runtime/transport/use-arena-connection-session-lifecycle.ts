@@ -264,15 +264,15 @@ async function startArenaSession(input: ArenaConnectionSessionLifecycleInput): P
         if (!startup.session || !startup.connected) {
             return { kind: 'signed-out' };
         }
-        const entry = await arenaRoomEntry.resume();
-        if (isSuperseded()) {
-            return { kind: 'superseded' };
-        }
         const told = await tellUntoldArenaLeave(startup.session.clientId, () => !isSuperseded())
             .catch((error) => {
                 input.setError(toError(error).message);
                 return true;
             });
+        if (isSuperseded()) {
+            return { kind: 'superseded' };
+        }
+        const entry = await arenaRoomEntry.resume();
         if (isSuperseded()) {
             return { kind: 'superseded' };
         }
