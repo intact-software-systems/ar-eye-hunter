@@ -87,6 +87,13 @@ or nothing (2 of 4 trial runs with 6 players).
 The generic game envelope still identifies rooms by `roomId`; this app fallback
 repair does not claim full scope isolation for that separate shared protocol.
 
+An eliminated player comes back after 1.65 s at a spawn point. The player's own page and the director's page
+apply the same rule, `toRespawnedPlayer` in `packages/ar-eye-hunter/simulation.ts`, and its result depends only on the
+elimination, so they agree without waiting for each other and a player also comes back while no page directs (D1332).
+Limit: a page that draws fewer than 20 frames a second moves its player more slowly, while attacks, damage and the
+wait for a respawn keep their pace, because one frame moves a player by at most 50 ms of time. Sprinting covers 11.4
+units a second at 20 frames a second and more, 5.7 at 10 and 1.1 at 2.
+
 ## API deployment origins
 
 Before rolling out the generic API profiles, explicitly include
