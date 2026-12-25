@@ -15392,9 +15392,13 @@ Card G, a dead tab's message, asked on its own after the six:
   later one. A stored message without a receipt that a reload resumed goes to the server too, after about 12 s.
 - What is left:
   - if the link never opens, a message without a receipt is lost and nothing reports it;
-  - a stored `hop` message can still be confirmed without a neighbour whose link closed just after the message was
-    planned and which got its copy later but never answered it, once a reload or another tab took the message over: the
-    stored send does not tell that the copy had waited;
+  - a `hop` message can still be confirmed without the answer of a neighbour if all of this happens: the message is stored
+    and goes over `rtc`; the neighbour's link was open when the message was planned and closed before its copy left; the
+    copy left when the link came back; the neighbour's answer never came; then the page was reloaded, crashed, or another
+    tab took the message over. The stored send does not tell that the copy had waited. Simulated: 59 of 1,836
+    combinations. `main` confirmed 1,578 of them, 69 of this same kind. An app that must know that every member has the
+    message asks `receiver`: the same 1,836 combinations never confirmed it without the neighbour's answer. Accepted for
+    1.0 by the orchestrator, not yet put to the maintainer;
   - with no link open a plain `rtc` message that is neither stored nor receipted is still not kept but answered as
     unroutable;
   - what `main` delivered by accident: a `hop` or `subtree` message could reach a page behind one that had left or moved,
