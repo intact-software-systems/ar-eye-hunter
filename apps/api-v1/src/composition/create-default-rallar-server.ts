@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+
 import type { Hono } from 'hono';
 
 import { PSqlAppDataRepository } from '@shared-server/app-data/postgres/p-sql-app-data-repository.ts';
@@ -278,6 +280,7 @@ type ConfiguredApiV1RuntimePolicies = Pick<
     | 'groupFormationRecomputeDebounceMs'
     | 'groupFormationRecomputeMaxWaitMs'
     | 'topologyReplay'
+    | 'replicaLink'
     | 'topologyDelivery'
     | 'adminClientIds'
     | 'rtcTopologyOptions'
@@ -304,6 +307,7 @@ function toConfiguredApiV1RuntimePolicies(configuration: ApiV1Configuration): Co
         groupFormationRecomputeMaxWaitMs: configuration.topology.recompute.formationMaxWaitMs,
         topologyReplay: configuration.topology.replay,
         topologyDelivery: configuration.topology.delivery,
+        replicaLink: readApiReplicaLinkRuntimeSettings(configuration.replicaLink),
         adminClientIds: configuration.authentication.adminClientIds,
         rtcTopologyOptions: configuration.topology.planning,
         rttRefinementGateConfig: configuration.topology.rttRefinement,
@@ -378,6 +382,7 @@ type ApiV1AdminProcessReaders = Pick<
     | 'readCacheSizes'
     | 'readAlmDeliveredMarkers'
     | 'readAppOutboxExhaustedRows'
+    | 'readReplicaLinks'
 >;
 
 /** The admin read's counters this runtime holds in its own process memory. */
@@ -400,7 +405,8 @@ function toApiV1AdminProcessReaders(runtime: ApiV1Runtime): ApiV1AdminProcessRea
             groupAudienceMemberships: runtime.groupMembershipCache.size()
         }),
         readAlmDeliveredMarkers: runtime.readAlmDeliveredMarkers,
-        readAppOutboxExhaustedRows: () => runtime.outboxQueueReader.getExhaustedRowCounts()
+        readAppOutboxExhaustedRows: () => runtime.outboxQueueReader.getExhaustedRowCounts(),
+        readReplicaLinks: runtime.readReplicaLinks
     };
 }
 
@@ -650,5 +656,24 @@ function toApiV1RouteConfiguration(configuration: ApiV1Configuration, runtime: A
         groupAdmission: configuration.group.admission,
         groupDefaultMaxMembers: configuration.group.defaultMaxMembers,
         strictReadAuthorization: configuration.stateApi.strictReadAuthorization
+    };
+}
+
+/** Reads the link's certificate, key and authority once, at composition: a missing file stops the start. */
+function readApiReplicaLinkRuntimeSettings(
+    configuration: ApiV1Configuration['replicaLink']
+): CreateApiV1RuntimeInput['replicaLink'] {
+    if (configuration.mode === 'disabled') {
+        return undefined;
+    }
+    return {
+        listenHostname: configuration.listenHostname,
+        listenPort: configuration.listenPort,
+        advertisedAddress: configuration.advertisedAddress,
+        tls: {
+            certificate: readFileSync(configuration.certificatePath, 'utf8'),
+            privateKey: readFileSync(configuration.privateKeyPath, 'utf8'),
+            certificateAuthority: readFileSync(configuration.certificateAuthorityPath, 'utf8')
+        }
     };
 }
