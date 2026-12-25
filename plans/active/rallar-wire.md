@@ -134,10 +134,10 @@ Guest frames in one 10 s window:
    metadata and every member receives the event. In the capture only the director's heartbeat
    published it: a renewal that changes nothing else is already silent
    (`compute-heartbeat-group-presence.ts`, `isPureLeaseRenewalHeartbeat`).
-7. **Egress accounting is partial (Not measured).** `wsEgressBytesByTopicId` counts live sends as
-   one serialized length in UTF-16 code units times the recipient count
-   (`ws-queue-box-server-contracts.ts`, `formation-metrics.ts`). Source reading suggests receipts,
-   NACKs, reconnect hydration and guest sockets are not counted.
+7. **Egress accounting was partial (Measured; repaired by the meter, PR 1391).** Against the bytes two browsers received,
+   `wsEgressBytesByTopicId` held 73% in a room of small messages and 60% with NACKs, 100% in a Grumpy Town round. It
+   missed receipts, NACKs and clock replies, and counted UTF-16 units. Guest sockets were counted; the direct send
+   of reconnect hydration was not observed.
 
 ### What the fixes are worth (Derived)
 
@@ -189,11 +189,12 @@ Twenty-seven recordings, three of each scenario, on an in-memory API with a repe
 median. Where it differs from the sections above, this round is the newer one: the server changed
 between the two.
 
-What a member carries now, in KiB/s (Measured; the deflate columns are Derived with zlib):
+What a member carries now, in KiB/s (Measured; the deflate columns are Derived, recomputed on 2026-12-25 with the zlib
+that Bun uses, because the first figures came from Node's and were too low for server traffic):
 
 | Member                     | WS received | reset deflate | shared context | HTTP received |
 | -------------------------- | ----------- | ------------- | -------------- | ------------- |
-| Grumpy Town guest, moving  | 58.2        | 11.5          | 4.0            | 4.5           |
+| Grumpy Town guest, moving  | 58.2        | 11.4          | 4.8            | 4.5           |
 | Grumpy Town host, moving   | 9.1         | 3.5           | 0.8            | 4.7           |
 | Idle room of 2, 1 s        | 5.9         | 1.8           | 0.3            | 7.7           |
 | Idle room of 8, 1 s        | 5.0         | 1.5           | 0.3            | 13.4          |
@@ -204,16 +205,16 @@ What a member carries now, in KiB/s (Measured; the deflate columns are Derived w
 What each fix saves of the received WebSocket bytes on its own (Derived). The proposed bar is 20% of
 the uncompressed bytes or 10% of the bytes left by a shared context:
 
-| Fix                                     | Best case for it  | Uncompressed | Compressed | Clears the bar                     |
-| --------------------------------------- | ----------------- | ------------ | ---------- | ---------------------------------- |
-| Compression, shared context             | guest, moving     | 93%          | -          | yes                                |
-| Silent liveness                         | guest, moving     | 10%          | 48%        | yes, at a 1 s heartbeat only       |
-| Silent liveness                         | host, moving      | 69%          | 56%        | yes, at a 1 s heartbeat only       |
-| One receipt per message                 | sender of notes   | 47%          | 29%        | yes; not in the slices yet         |
-| Platform payload as a value             | guest, moving     | 25%          | 21%        | yes; 13% compressed after liveness |
-| Lean envelope                           | receiver of notes | 20%          | 8%         | borderline; 3% and 6% for a guest  |
-| Room event without unchanged room facts | guest, moving     | 2%           | 12%        | nothing left after silent liveness |
-| One copy of a snapshot page             | any steady room   | 0%           | 0%         | no: the second copy is gone        |
+| Fix                                     | Best case for it  | Uncompressed | Compressed | Clears the bar                    |
+| --------------------------------------- | ----------------- | ------------ | ---------- | --------------------------------- |
+| Compression, shared context             | guest, moving     | 92%          | -          | yes                               |
+| Silent liveness                         | guest, moving     | 10%          | 39%        | yes, at a 1 s heartbeat only      |
+| Silent liveness                         | host, moving      | 69%          | 60%        | yes, at a 1 s heartbeat only      |
+| One receipt per message                 | sender of notes   | 47%          | 30%        | yes; not in the slices yet        |
+| Platform payload as a value             | guest, moving     | 25%          | 15%        | yes; 8% compressed after liveness |
+| Lean envelope                           | receiver of notes | 20%          | 8%         | borderline; 3% and 3% for a guest |
+| Room event without unchanged room facts | guest, moving     | 2%           | 9.5%       | no; nothing left after liveness   |
+| One copy of a snapshot page             | any steady room   | 0%           | 0%         | no: the second copy is gone       |
 
 - **The idle cost is the heartbeat interval.** At the default 20 s an idle member receives 0.3 KiB/s,
   below the 1 KiB/s at which silent liveness was to be reconsidered. Grumpy Town renews about every
@@ -227,7 +228,7 @@ the uncompressed bytes or 10% of the bytes left by a shared context:
 - **Little of a repeated payload changes** (Measured, by JSON field): 19% of a client snapshot, 11% of
   a host heartbeat's room event, 52% of a client event, whose payload is mostly new ids and times.
 - The app's own two string levels would take another 27% off the guest's uncompressed bytes after
-  every platform fix (18% compressed). RW5 leaves them to the app.
+  every platform fix (26% compressed). RW5 leaves them to the app.
 
 ### Compression trial, 2026-12-24
 
@@ -251,8 +252,8 @@ What it costs the server, from one recorded round played to and from 300 sockets
 | context for what the server sends | 1.40 ms                       | 0.13 ms                         | ~311 KiB              |
 | context in both directions        | 1.33 ms                       | 0.09 ms                         | ~353 KiB              |
 
-- **The computed figures hold on a real connection.** They put the guest at 4.0 KiB/s and the reset
-  mode at 11.5.
+- **The computed figures hold on a real connection.** With Bun's zlib they put the guest at 4.8 KiB/s and
+  the reset mode at 11.4.
 - **RW10 decides only what the server sends.** Bun's `decompress` option decides what browsers send.
   Its `dedicated` setting takes a host's upload from 9.5 to 2.1 KiB/s for about 42 KiB more per
   connection. API-v1 uses it (RW14).
@@ -298,6 +299,27 @@ The medium-scale gate passed in all four runs, its constants unchanged (2,842 op
   gate on Bun, no database). The gate refuses nearly all of them, but only after they are parsed and decoded. Without
   compression the CPU is the same (3.2 s) and the upload 655 MB. Whether a refused frame can be dropped before it is
   parsed is being tested.
+
+### The wire meter, 2026-12-25
+
+`npm run perf:wire` (PR 1391) runs both workloads and writes the tables. KiB/s for one member; the room is the mean of
+four runs per mode, Town of six runs off and four on. `dedicated` is counted by the proxy (Measured):
+
+| Member                      | Off                 | `dedicated`      |
+| --------------------------- | ------------------- | ---------------- |
+| Idle room, 20 s, received   | 0.33                | 0.03             |
+| Note sender, received       | 9.02                | 0.90             |
+| Note receiver, sent         | 4.90                | 0.62             |
+| Town guest moving, received | 80.6 (68.9 to 88.1) | 7.0 (6.8 to 7.2) |
+| Town host moving, sent      | 70.6 (60.1 to 77.4) | 3.3 (3.2 to 3.3) |
+
+- **A Town rate does not repeat; bytes per match frame do.** The guest's KiB/s differ by up to 36% between runs, because
+  the game sends 7 to 10 match frames a second. Divided by the match frames it received, everything a moving guest
+  receives is 9.5 to 9.9 KB before compression (at most 4.6% apart) and 761 to 777 B on the wire.
+- **The 6 KiB/s target is missed by the number of frames.** Compression leaves about 8%, as in the trial. At 772 B a
+  frame, 6 KiB/s holds 8 frames a second; these runs had 9.2 to 9.4.
+- **Heartbeat responses cost more than the socket in an idle room:** 0.44 KiB/s, about 4.5 KB each.
+- **Platform levels as values** (Derived) would save 24% before compression and 11% on the wire for a Town guest.
 
 ### Not measured
 
@@ -374,48 +396,30 @@ gone.
 
 ## Next two slices
 
-1. **The wire meter.** Make the measurement repeatable and owned by the black box.
-   - Browser agents count WebSocket bytes by topic, type and direction; RTC counts and the
-     rest of HTTP follow in the same shape once the first is trusted.
-   - Server egress counts every frame in real bytes, including the paths finding 7 lists.
-   - A recipe or manual suite runs the Grumpy Town two-player round and one platform example with
-     no game in it, on the default session heartbeat, and writes the tables of this plan under
-     `tmp/perf/`. The platform example is a new two-member room recipe with no director: idle, then
-     sending small room messages (RW13).
-   - Heartbeat HTTP responses are counted for both workloads, since silent liveness rests on them.
-   - The meter names how it measures compressed bytes. A browser's WebSocket API and Playwright's
-     frame events report a payload after decompression, and the server's counter measures the text
-     before it, so neither sees the wire. A byte-counting pass-through proxy between agent and API
-     gives the Measured figure per connection; deflating the recorded frames stays beside it,
-     labelled Derived, as a cross-check and as the per-topic figure (ruled 2026-12-23).
-   - The Derived table is produced again by the meter, with the nesting row in both forms and the
-     deflate rows for both context choices.
-   - Acceptance: two runs agree within 10%; server egress and browser ingress for the same run
-     agree within 5% before compression; the run reproduces the Measured tables above or replaces
-     them; the proxy reports a figure for the uncompressed run that matches the frame bytes plus
-     framing.
-2. **Compression.** The duplicate snapshot page that shared this slice is dropped: the second evidence round found no
-   second copy left to remove.
-   - API-v1 negotiates `permessage-deflate`.
-   - One context per connection, Bun's `dedicated` mode (RW10). The 6 KiB/s below rests on it; a
-     deployment that falls back to a reset per message would land near 15 KiB/s (estimated from the
-     synthetic frames).
-   - Every outbound `send` passes the compress argument above the size threshold.
-   - Acceptance: the meter shows the guest at or below 6 KiB/s on the wire with the app unchanged;
-     server CPU and resident memory per connection are reported from a medium-scale run with
-     compression on and off; `npm run test:api-v1:black-box:postgres:medium-scale` passes with its
-     constants unchanged.
+1. **The wire meter (built, PR 1391).** Server egress and browser ingress agree within 2.1%, the proxy matches the frames
+   within 1.4%, two runs of the room agree within 5%, and a Town guest's bytes per match frame within 4.6%. Missed: a
+   Town rate within 10%. Not met: RW3. Playwright page hooks count the bytes, not the browser agent, and the run's
+   artifact does not hold them. That increment waits until a budget needs it (RW9).
+2. **Silent liveness.** Compression, the former slice 2, is in `main` (PR 1374), and the duplicate page is gone.
+   - Evidence first: prove which producers publish state for a renewal that changes nothing, and what a receiver uses it
+     for, before any change. The saving stated above replays all state sync; what a renewal alone causes is to be shown.
+   - A renewal publishes no client snapshot or event, and the director's lease leaves group metadata (RW11).
+   - A member then learns renewed leases only from its own heartbeat's HTTP response, so those bytes may not grow, and the
+     time until a room notices a lost host may not grow. The meter cannot show the second; it needs its own test.
+   - Acceptance: in the idle room the `client-state` topics disappear from the socket and heartbeat responses do not grow.
+     In Town the guest's state sync falls to what real changes cause, judged per topic and per match frame on the wire
+     (about 770 B now; about 440 B if all of it went, Derived). Medium-scale passes with its constants unchanged.
 
 ## Later outcomes
 
 Ordered by measured value, not yet sliced. Each becomes concrete when the meter and the previous
 slice's evidence select it.
 
-- **Silent liveness.** Heartbeat renewal publishes no client snapshot or event; the director lease
-  leaves group metadata. Target: the idle-member budget. A member then learns renewed leases only
-  from its own heartbeat's HTTP response, so the HTTP bytes are measured before and after.
-- **Room deltas.** `group-state.event` carries the change; keys and the group record travel when
-  they change.
+- **One receipt per message.** A sender receives `admitted` and `complete` for each message: 30% of its compressed bytes.
+  Whether a caller relies on `admitted` is read from the code first.
+- **Smaller heartbeat responses.** They grow with the room and are the largest cost of an idle member.
+- **Room deltas are dropped for now.** A room event without its unchanged facts saves 9.5% compressed at best, under the
+  10% bar, and nothing after silent liveness. The meter decides if they return.
 - **The envelope version.** One change across `packages/shared`, `packages/shared-web`,
   `packages/shared-server`, every app, every test and recipe, the public API snapshots, the ALM
   guide, the limits page and the OpenAPI document where it names the envelope. No decoder for the
@@ -459,4 +463,7 @@ slice's evidence select it.
 
 ## Decisions still open
 
-1. The traffic budget numbers, once slice 1 has run the workloads (RW9).
+1. The traffic budget numbers (RW9). The meter's evidence suggests stating the Grumpy Town rows per match frame the guest
+   received instead of per second. Not yet put to the maintainer.
+2. Whether the server may drop refused messages unread past a limit per connection, which bounds the CPU cost of messages
+   of 128 KiB or less. Put to the maintainer on 2026-12-25; not answered yet.
