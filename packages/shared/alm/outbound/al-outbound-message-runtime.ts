@@ -954,7 +954,9 @@ export class ALOutboundMessageRuntime<TPrepared> {
         if (this.disposed) {
             return ALOutboundMessageRuntime.toDisposedEnqueueResult(retransmission.msg);
         }
-        const lane = await this.readLaneForMessage(retransmission.msg.id.msgId);
+        const owner = await this.readLaneForMessage(retransmission.msg.id.msgId);
+        // A message no memory lane holds may never have been forwarded: its plan names the lane.
+        const lane = owner === this.durable ? this.resolveLaneForPlan(retransmission.plan) : owner;
         const computed = await lane.commit({
             msg: retransmission.msg,
             batchPredecessorSeqs: [],

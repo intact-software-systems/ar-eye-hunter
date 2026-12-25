@@ -5,6 +5,7 @@ import {
 } from '../../al-contracts/al-contract.ts';
 import { resolveALAdmittedRoomAudience } from '../../al-contracts/al-frozen-multicast-audience.ts';
 import type { ALMessageDropReasonCode, ALMessageHandlingPlan } from '../../al-contracts/al-policy.ts';
+import { resolveALRequestedAckAlgo } from '../../al-contracts/normalize-al-qos-policy.ts';
 import type { ALOverlayLayout } from '../../al-contracts/resolve-al-owned-child-peer-ids.ts';
 import { isALLogicalReceiptMode } from '../../al-contracts/validate-al-ack-support.ts';
 import type { OverlayInfo } from '../../api/api-config.ts';
@@ -288,6 +289,14 @@ function resolveRoomFloorDenial(
     }
     if (senderRoster === 'behind') {
         return { kind: 'pending', reason: 'Awaiting the required room roster version' };
+    }
+    // Such a receipt speaks for the peers behind this one, whom only the layout the room names tells.
+    const receipt = resolveALRequestedAckAlgo(input.message);
+    if (
+        input.ingressHopVerdict === 'judged' && !input.overlay && snapshot.group.acceptedLayoutIdentity &&
+        (receipt === 'hop' || receipt === 'subtree')
+    ) {
+        return { kind: 'pending', reason: 'Awaiting server room relay authority' };
     }
     return undefined;
 }

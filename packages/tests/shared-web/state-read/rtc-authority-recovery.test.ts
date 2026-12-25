@@ -61,7 +61,7 @@ import {
     readableGroupStateSnapshotCache,
     setGroupStateSnapshot
 } from '@shared/repository/group-state-snapshots-repository.ts';
-import { configureOverlayRepositories } from '@shared/repository/overlays-repository.ts';
+import { configureOverlayRepositories, setAcceptedOverlayById } from '@shared/repository/overlays-repository.ts';
 import { toOverlayLayoutIdentity } from '@shared/repository/to-overlay-layout-identity.ts';
 import { toCircuitBreaker } from '@shared/resilience/circuit-breaker.ts';
 import { toRateLimiter } from '@shared/resilience/rate-limiter.ts';
@@ -140,6 +140,7 @@ describe('RTC room authority recovery', () => {
         const receiverRepository = configureGroupStateSnapshotRepository({ ttlMs: 60_000 });
         onTestFinished(() => receiverRepository.dispose());
         configureOverlayRepositories({ plannedOverlays: { ttlMs: 60_000 }, acceptedOverlays: { ttlMs: 60_000 }, nowEpochMs: Date.now });
+        setAcceptedOverlayById(toScopedOverlayId(room), createOverlay('sender'));
         const senderGroups = new LatestRepository<string, GroupSnapshot>();
         onTestFinished(() => senderGroups.dispose());
         const snapshot = createAcceptedRoomSnapshot();

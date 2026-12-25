@@ -1,0 +1,217 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { newALMulticastMessage, type ALMessage } from '@shared/al-contracts/al-contract.ts';
+import { decodeALControlMessage } from '@shared/al-contracts/al-control.ts';
+
+import { ORIGIN_ROOM, readCopies } from '../../shared/multicast/rtc-origin-overlay-fixture.ts';
+import type { ConnectedRtcPage } from '../connection/connected-rtc-page-fixture.ts';
+import {
+    changeRoomPresence,
+    createFrame,
+    createLayout,
+    createOrderedFrame,
+    createOriginFrames,
+    createReceiptedFrame,
+    createRoom,
+    CURRENT,
+    FRAME_TYPE_ID,
+    HELD,
+    isFrame,
+    LATER,
+    LAYOUT_DELAY_MS,
+    openPage,
+    ORIGIN_AT_PAGE,
+    readAcceptedLayoutRevision,
+    receiveRoom,
+    REPLACING,
+    settle
+} from './rtc-frame-between-layouts-fixture.ts';
+
+/** The page `y` is the neighbour of the author `a`, and `d` hangs below it; its room names a layout it has not received. */
+async function openPageBetweenLayouts(): Promise<ConnectedRtcPage> {
+    const page = await openPage({ revision: HELD, tree: ORIGIN_AT_PAGE, openPeerIds: ['a', 'd'] });
+    const layout = createLayout(REPLACING, ORIGIN_AT_PAGE);
+    page.server.state = {
+        snapshot: createRoom(CURRENT, REPLACING),
+        planned: layout,
+        accepted: layout,
+        isLayoutReadable: false,
+        roomReadAnswered: Promise.resolve()
+    };
+    await receiveRoom(page);
+    expect(readAcceptedLayoutRevision()).toBeUndefined();
+    return page;
+}
+
+async function receiveNamedLayout(page: ConnectedRtcPage): Promise<void> {
+    await vi.advanceTimersByTimeAsync(LAYOUT_DELAY_MS);
+    await page.receiveLayout(createLayout(REPLACING, ORIGIN_AT_PAGE));
+    await settle();
+    expect(readAcceptedLayoutRevision()).toEqual(REPLACING);
+}
+
+function createHopCountedFrame(algo: 'hop' | 'subtree'): ALMessage {
+    return newALMulticastMessage({
+        createdAtEpochMs: Date.now(),
+        senderId: 'a',
+        route: { topicId: 'chat', resourceId: algo, contextId: 'room' },
+        groupRef: ORIGIN_ROOM,
+        typeId: FRAME_TYPE_ID,
+        resource: {},
+        options: { reliability: 'at-least-once', ttlMs: 30_000, minSnapshotVersion: CURRENT.groupRevision, qos: { ack: { algo } } }
+    });
+}
+
+/** A position of the author's latest-wins track, which no page stores. */
+function createPositionFrame(seq: number): ALMessage {
+    return newALMulticastMessage({
+        createdAtEpochMs: Date.now(),
+        senderId: 'a',
+        route: { topicId: 'position', resourceId: 'player', contextId: 'room' },
+        groupRef: ORIGIN_ROOM,
+        typeId: FRAME_TYPE_ID,
+        resource: { seq },
+        options: {
+            reliability: 'at-least-once',
+            ack: 'none',
+            ttlMs: 30_000,
+            seq,
+            orderingKey: 'player',
+            minSnapshotVersion: CURRENT.groupRevision,
+            qos: { durability: { algo: 'volatile' }, supersedence: { algo: 'latest-wins' } }
+        }
+    });
+}
+
+function readAckStatuses(page: ConnectedRtcPage): readonly string[] {
+    return page.readSent('a').flatMap((message) => {
+        const control = decodeALControlMessage(message).right;
+        return control?.type === 'ack' ? [control.payload.status] : [];
+    });
+}
+
+const toSeqs = (messages: readonly ALMessage[]): readonly (number | undefined)[] => messages.filter(isFrame).map((message) => message.ordering?.seq);
+
+describe('a frame that comes straight from its author while the page lacks the layout its room names', () => {
+    beforeEach(() => {
+        // The server clock runs on `performance`; fake-indexeddb completes its requests on `setImmediate`, which stays real.
+        vi.useFakeTimers({ toFake: ['Date', 'performance', 'setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'] });
+        vi.setSystemTime(new Date('2026-01-01T00:00:00Z'));
+    });
+
+    afterEach(() => {
+        vi.restoreAllMocks();
+        vi.unstubAllGlobals();
+        vi.useRealTimers();
+    });
+
+    it('is handed to the app at once and passed on once when the layout arrives', async () => {
+        const [frame] = await createOriginFrames([createFrame('frame-1')]);
+        const page = await openPageBetweenLayouts();
+
+        page.startReceive(frame!, 'a');
+        await settle();
+        const beforeLayout = { delivered: readCopies(page.delivered, frame!), passedOn: readCopies(page.readSent('d'), frame!) };
+        await receiveNamedLayout(page);
+
+        expect(beforeLayout).toEqual({ delivered: 1, passedOn: 0 });
+        expect({ delivered: readCopies(page.delivered, frame!), passedOn: readCopies(page.readSent('d'), frame!) })
+            .toEqual({ delivered: 1, passedOn: 1 });
+    });
+
+    it('passes on the frames of an ordered lane in their order, before those that arrive after the layout', async () => {
+        const frames = await createOriginFrames([1, 2, 3, 4].map(createOrderedFrame));
+        const page = await openPageBetweenLayouts();
+
+        frames.slice(0, 3).forEach((frame) => page.startReceive(frame, 'a'));
+        await settle();
+        await receiveNamedLayout(page);
+        page.startReceive(frames[3]!, 'a');
+        await settle();
+
+        expect(toSeqs(page.delivered)).toEqual([1, 2, 3, 4]);
+        expect(toSeqs(page.readSent('d'))).toEqual([1, 2, 3, 4]);
+    });
+
+    it('never passes on an older frame of a latest-wins track after a newer one', async () => {
+        const frames = await createOriginFrames([1, 2, 3].map(createPositionFrame));
+        const page = await openPageBetweenLayouts();
+
+        frames.forEach((frame) => page.startReceive(frame, 'a'));
+        await settle();
+        await receiveNamedLayout(page);
+
+        const passedOn = toSeqs(page.readSent('d'));
+        expect(passedOn).toEqual([3]);
+    });
+
+    it('is passed on without its author sending it again when each recipient confirms it', async () => {
+        const [frame] = await createOriginFrames([createReceiptedFrame()]);
+        const page = await openPageBetweenLayouts();
+
+        page.startReceive(frame!, 'a');
+        await settle();
+        expect(readCopies(page.delivered, frame!)).toBe(1);
+        await receiveNamedLayout(page);
+
+        expect(readCopies(page.readSent('d'), frame!)).toBe(1);
+    });
+
+    it.each(['hop', 'subtree'] as const)('is acknowledged for its %s only once the page has passed it on', async (algo) => {
+        const [frame] = await createOriginFrames([createHopCountedFrame(algo)]);
+        const page = await openPageBetweenLayouts();
+
+        page.startReceive(frame!, 'a');
+        await settle();
+        const acknowledgedBeforeLayout = readAckStatuses(page);
+        await receiveNamedLayout(page);
+
+        expect(acknowledgedBeforeLayout).toEqual([]);
+        expect({ delivered: readCopies(page.delivered, frame!), passedOn: readCopies(page.readSent('d'), frame!) })
+            .toEqual({ delivered: 1, passedOn: 1 });
+    });
+
+    it('is passed on when the room changed again before the layout arrived', async () => {
+        const [frame] = await createOriginFrames([createFrame('frame-1')]);
+        const page = await openPageBetweenLayouts();
+
+        page.startReceive(frame!, 'a');
+        await settle();
+        changeRoomPresence();
+        await settle();
+        await receiveNamedLayout(page);
+
+        expect({ delivered: readCopies(page.delivered, frame!), passedOn: readCopies(page.readSent('d'), frame!) })
+            .toEqual({ delivered: 1, passedOn: 1 });
+    });
+
+    it('is passed on when a newer layout arrives before the room that names it', async () => {
+        const [frame] = await createOriginFrames([createFrame('frame-1')]);
+        const page = await openPageBetweenLayouts();
+
+        page.startReceive(frame!, 'a');
+        await settle();
+        const newer = createLayout(LATER, ORIGIN_AT_PAGE);
+        await page.receiveLayout(newer);
+        await settle();
+        page.server.state = { ...page.server.state, snapshot: createRoom({ groupRevision: 23, presenceRevision: 16 }, LATER), planned: newer, accepted: newer };
+        await receiveRoom(page);
+        await settle();
+
+        expect(readAcceptedLayoutRevision()).toEqual(LATER);
+        expect({ delivered: readCopies(page.delivered, frame!), passedOn: readCopies(page.readSent('d'), frame!) })
+            .toEqual({ delivered: 1, passedOn: 1 });
+    });
+
+    it('is not passed on once it expired', async () => {
+        const [frame] = await createOriginFrames([createFrame('frame-1', { ttlMs: LAYOUT_DELAY_MS })]);
+        const page = await openPageBetweenLayouts();
+
+        page.startReceive(frame!, 'a');
+        await settle();
+        await receiveNamedLayout(page);
+
+        expect({ delivered: readCopies(page.delivered, frame!), passedOn: readCopies(page.readSent('d'), frame!) })
+            .toEqual({ delivered: 1, passedOn: 0 });
+    });
+});

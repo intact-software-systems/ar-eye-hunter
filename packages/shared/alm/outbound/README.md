@@ -300,7 +300,8 @@ every server message keeps its one backend.
 - **Grouped sends.** A group whose members differ in durability commits as one group per lane: there
   is no cross-store atomicity. No caller mixes today; an ACK batch is all volatile.
 - **Controls, receipts and retransmission** go to the memory lane, volatile or checkpoint, that owns
-  the target message (a memory read each), else to the durable lane.
+  the target message (a memory read each), else to the durable lane. A retransmission whose message no memory lane
+  holds goes to the lane its own plan names: a relay may pass on a copy it could not forward when it arrived.
 - **One cancel.** `cancel(msgId, traceId)` is runtime-wide: one set of send controls serves both lanes, and the
   lane that holds the message stores its end
   ([A cancel and a hand-over end the message](#a-cancel-and-a-hand-over-end-the-message)).

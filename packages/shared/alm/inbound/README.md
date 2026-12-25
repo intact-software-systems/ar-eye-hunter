@@ -1578,6 +1578,12 @@ sessions come and go before the layout is there. A sender that re-sends on its r
 copies that wait too; the first is admitted and the others are duplicates of it, each acknowledged. An ordered lane
 delivers its messages in the order of their sequence, those that waited before those that came after the layout.
 
+A copy that comes straight from its author needs no layout to be admitted, so a page that lacks the layout its room names
+delivers it at once. It knows no neighbour to pass it on to, so it keeps that copy as well, and once the layout is accepted
+judges it again: the app gets it once, and as a duplicate that was never forwarded it is passed on. Under a `hop` or
+`subtree` receipt such a copy waits undelivered instead, as a relayed one does, because the acknowledgement at its admission
+would speak for neighbours the page does not know yet.
+
 The copies are let in in the order they were first refused, one in each browser task, so the page draws and takes input
 between them, and each is judged by the room as it is at its turn. A copy of the room that arrives before the last of
 them is let in takes its turn behind them, whichever neighbour it comes from, and takes no share of the bounds below;

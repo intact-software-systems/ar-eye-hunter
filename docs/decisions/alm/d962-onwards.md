@@ -15374,6 +15374,51 @@ Card G, a dead tab's message, asked on its own after the six:
 - Database writes outside AppInbox: none.
 - Source: the orchestrating session's task of 2026-12-24.
 
+### D1354
+
+- Date: 2026-12-25
+- Status: In force
+- Other entries: D1326 (a frame waits for its room; it named this case as not covered), D1355 (the turns in which waiting
+  frames are judged), D1353 (a relay's copy for a child whose link is still opening)
+- Question: A page holds no accepted layout for a moment, because its room names one that has not arrived or that the page
+  has just taken away. A frame that comes straight from its author is shown, and passed on to nobody, since the page knows
+  no neighbour. What should happen to that frame?
+- Decision: The page shows it at once, keeps it, and judges it again when the layout is there. It is then a duplicate that was
+  never forwarded, which the rules for duplicates already pass on. The frame waits where D1326 lets a relayed one wait, with
+  the same bounds, order and expiry. Decided by the orchestrating session under the maintainer's delegation.
+- A frame that asks for a `hop` or `subtree` receipt waits before it is shown, as a relayed one does: its acknowledgement
+  speaks for the pages behind this one. Before, it was confirmed although they had nothing. No product caller asks for
+  either.
+- Options:
+  - Keep the frame and pass it on when the layout is there. Chosen: the author needs to know nothing and no receipt is
+    needed.
+  - Show no frame until the layout is there. Rejected: the page's own player would see each such update late.
+  - State it as a limit. Rejected on the count below.
+- How often, 15 pages in a tree, each sending one unreceipted update a second, on `main` (7e5a68bd2) with D1353
+  (fe33e462d). It happened in 4 of 9 runs, 162 deliveries in all:
+
+  |                                                  | API processes stopped, 4 runs | Players join and leave, 5 runs |
+  | ------------------------------------------------ | ----------------------------- | ------------------------------ |
+  | Stops, or joins                                  | 12                            | 174                            |
+  | Moments without the named layout, after an older | 297, longest 264 ms           | 3,854, longest 138 ms          |
+  | Updates straight from their author in them       | 12                            | 12                             |
+  | Deliveries lost by it                            | 138 (87, 0, 0, 51)            | 24 (1, 0, 0, 0, 23)            |
+  | All deliveries missed                            | 138 of 119,252                | 5,354 of 126,976               |
+
+  - With stopped processes these were all the deliveries missed. Each time one page had just reconnected, taken its layout
+    away and accepted the same version again 65 to 122 ms later.
+  - The other deliveries missed while players joined and left have other causes.
+  - The rule written before the first run was a loss in two different runs.
+  - On an overloaded machine (two updates a second, not counted) such moments lasted up to 1 s. A slow device is probably hit
+    more often; that was not measured.
+- Known and left: a frame past the bounds, one that expires first and one that states no expiry is shown and not passed on.
+- Code: `rtc-group-snapshot-refresh.ts`; `rtc-room-snapshot-admission.ts` (`hop` and `subtree`);
+  `al-outbound-message-runtime.ts`, where a copy passed on again that no lane holds goes to the lane its plan names. Before,
+  it always went to the durable lane, so a memory-only frame would have been stored.
+- Tests: `rtc-author-frame-between-layouts.test.ts`, `al-outbound-retransmission-lane.test.ts`.
+- Database writes outside AppInbox: none.
+- Source: the orchestrating session's answers of 2026-12-25; PULL_REQUEST.
+
 ### D1344
 
 - Date: 2026-12-25

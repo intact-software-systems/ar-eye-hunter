@@ -91,14 +91,20 @@ export class RtcGroupSnapshotRefresh implements WebRtcRxStreamerService.RoomAuth
     ): Promise<boolean> {
         const roomRef = readALTargetGroupRef(message);
         const awaitsRoom = acceptance?.kind === 'not-admitted' && acceptance.dropReasonCode === 'not-yet-in-sync';
+        // The page showed the copy and knew no neighbour behind it; admitted again, it is a duplicate and passed on.
+        const awaitsLayout = acceptance?.kind === 'admitted' && isLayoutAwaited(authorityBefore);
         if (
-            this.#controller.signal.aborted || (acceptance && !awaitsRoom) || roomRef === undefined ||
+            this.#controller.signal.aborted || (acceptance && !awaitsRoom && !awaitsLayout) || roomRef === undefined ||
             message.targets?.mode === 'unicast'
         ) {
             return false;
         }
         // Read from the caches: the change itself is told to this class only after every earlier one was heard.
         const authority = this.readRoomAuthority(message);
+        const overlayId = toScopedOverlayId(roomRef);
+        if (awaitsLayout && isLayoutAwaited(authority)) {
+            return await this.#waits.hold({ message, overlayId, fromPeerId, awaitsRead: false }) ?? false;
+        }
         if (
             authority.snapshot !== authorityBefore.snapshot ||
             authority.acceptedLayout !== authorityBefore.acceptedLayout
@@ -108,7 +114,6 @@ export class RtcGroupSnapshotRefresh implements WebRtcRxStreamerService.RoomAuth
         if (!awaitsRoom) {
             return false;
         }
-        const overlayId = toScopedOverlayId(roomRef);
         const awaitsRead = isRtcRoomSnapshotRefreshReason(acceptance.reason);
         const settled = this.#waits.hold({ message, overlayId, fromPeerId, awaitsRead });
         void this.#readRoom(roomRef, overlayId);
@@ -162,4 +167,9 @@ export class RtcGroupSnapshotRefresh implements WebRtcRxStreamerService.RoomAuth
 
 function toSnapshotFloor({ targets }: ALMessage): number {
     return targets && targets.mode !== 'unicast' ? targets.minSnapshotVersion ?? 0 : 0;
+}
+
+/** The room names a layout the page does not hold. */
+function isLayoutAwaited({ snapshot, acceptedLayout }: WebRtcRxStreamerService.RoomAuthority): boolean {
+    return !!snapshot?.group.acceptedLayoutIdentity && !isAcceptedRoomLayoutOverlay(acceptedLayout, snapshot.group);
 }
