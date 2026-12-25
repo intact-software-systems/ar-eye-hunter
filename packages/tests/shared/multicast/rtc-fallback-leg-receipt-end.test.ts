@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { newALBroadcastMessage, type ALMessage } from '@shared/al-contracts/al-contract.ts';
+import type { ALQosPolicyRequest } from '@shared/al-contracts/al-policy.ts';
 import type { RtcCarrierGapAdmission } from '@shared/multicast/compute-rtc-outbound-carrier-availability.ts';
 
 import {
@@ -30,15 +31,27 @@ const STEP_MS = 50;
 describe('when the RTC leg of a send ends for a page placed two steps below a relay that has finished', () => {
     useFakeClock();
 
-    it('ends after three resends that reach nobody new, whether or not a fallback waits for it', async () => {
-        for (const carrierGap of ['hand-over', 'hold'] as const) {
-            const { sentAtMs, endedAtMs, copiesToRelay, edges } = await sendPastFinishedRelay(carrierGap);
+    it.each([
+        { carrierGap: 'hand-over' as const, copiesToRelay: 2, endsAfterMs: 4_000 },
+        { carrierGap: 'hold' as const, copiesToRelay: 4, endsAfterMs: 8_000 }
+    ])(
+        'ends a leg admitted to $carrierGap after $copiesToRelay copies that reach nobody new',
+        async ({ carrierGap, copiesToRelay, endsAfterMs }) => {
+            const leg = await sendPastFinishedRelay(carrierGap);
 
-            expect(copiesToRelay, carrierGap).toBe(4);
-            expect(edges, carrierGap).toEqual(['a>b', 'a>d', 'b>c']);
-            expect(endedAtMs - sentAtMs, carrierGap).toBeGreaterThanOrEqual(8_000);
-            expect(endedAtMs - sentAtMs, carrierGap).toBeLessThanOrEqual(8_000 + 4 * STEP_MS);
-        }
+            expect(leg.copiesToRelay).toBe(copiesToRelay);
+            expect(leg.edges).toEqual(['a>b', 'a>d', 'b>c']);
+            expect(leg.endedAtMs - leg.sentAtMs).toBeGreaterThanOrEqual(endsAfterMs);
+            expect(leg.endedAtMs - leg.sentAtMs).toBeLessThanOrEqual(endsAfterMs + copiesToRelay * STEP_MS);
+        },
+        60_000
+    );
+
+    it('keeps a budget of no resends that the application asks for', async () => {
+        const leg = await sendPastFinishedRelay('hand-over', { retry: { algo: 'exp-backoff', opts: { maxAttempts: 0 } } });
+
+        expect(leg.copiesToRelay).toBe(1);
+        expect(leg.endedAtMs - leg.sentAtMs).toBeLessThanOrEqual(2_000 + 2 * STEP_MS);
     }, 60_000);
 });
 
@@ -52,7 +65,7 @@ interface EndedLeg {
 }
 
 /** The origin sends, `u` is placed below `c` a moment later, and the RTC leg runs to its end with `u` unconfirmed. */
-async function sendPastFinishedRelay(carrierGap: RtcCarrierGapAdmission): Promise<EndedLeg> {
+async function sendPastFinishedRelay(carrierGap: RtcCarrierGapAdmission, qos: ALQosPolicyRequest = {}): Promise<EndedLeg> {
     const mesh = createLayoutMesh({
         snapshot: createOriginSnapshot(LATE_PLACED_U_SESSION_IDS, 4),
         initialTree: C_BELOW_B,
@@ -62,7 +75,7 @@ async function sendPastFinishedRelay(carrierGap: RtcCarrierGapAdmission): Promis
     });
     const carried: TransportCopy[] = [];
     const sentAtMs = Date.now();
-    const { message, verdict, reason } = await mesh.origin.manager.enqueueLegIfAbsent(createRoomSend(), carrierGap);
+    const { message, verdict, reason } = await mesh.origin.manager.enqueueLegIfAbsent(createRoomSend(qos), carrierGap);
     expect(verdict.kind, reason).toBe('admitted');
     await exchangeInto(mesh, { totalMs: 200, stepMs: STEP_MS, carried });
     for (const sessionId of LATE_PLACED_U_SESSION_IDS) {
@@ -80,7 +93,7 @@ async function sendPastFinishedRelay(carrierGap: RtcCarrierGapAdmission): Promis
     };
 }
 
-function createRoomSend(): ALMessage {
+function createRoomSend(qos: ALQosPolicyRequest): ALMessage {
     return newALBroadcastMessage({
         createdAtEpochMs: Date.now(),
         senderId: 'a',
@@ -92,6 +105,7 @@ function createRoomSend(): ALMessage {
             ack: 'all-logical-recipients',
             reliability: 'at-least-once',
             ttlMs: 30_000,
+            qos,
             groupRef: ORIGIN_ROOM,
             recipientPeerIds: ['b', 'c', 'd', 'u']
         }

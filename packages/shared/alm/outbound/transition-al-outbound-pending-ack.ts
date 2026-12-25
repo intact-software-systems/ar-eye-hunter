@@ -125,7 +125,8 @@ export function toALOutboundTrackedReceipt(
         ...peers,
         refusedPeers: toALOutboundStandingRefusals(peers),
         timeoutMs: input.tracking.timeoutMs,
-        maxAttempts: input.tracking.maxAttempts,
+        // The re-plan of a resend reads the message alone, which does not tell the budget its leg was given.
+        maxAttempts: input.current?.maxAttempts ?? input.tracking.maxAttempts,
         attempts: input.current?.attempts ?? 0,
         deadlineAtMs: input.nowMs + input.tracking.timeoutMs
     };

@@ -406,6 +406,7 @@ describe('cross-carrier receipts', () => {
             expect(c.delivered).toEqual(['{"beforeStart":1}']);
 
             await exhaustRtcAndAdmitWsFallback(loop);
+            await loop.clock.advanceBy(GAP_GIVEN_UP_AFTER_HAND_OVER_MS);
             expect(c.skips).toEqual(['ws told gave-up 2-2']);
             await deliverWsDuplicates(loop);
             const releaseAck = readSubmittedAck(c, 'c');
@@ -513,6 +514,9 @@ describe('cross-carrier receipts', () => {
  * is given up 10.5 s after it opened, past every check a loop makes; with a low one it is given up after 7 s.
  */
 const LATE_GIVE_UP_DRAW = 0.999;
+
+/** From the end of the RTC leg, 4 s after the send, past a gap given up 7 s after it opened. */
+const GAP_GIVEN_UP_AFTER_HAND_OVER_MS = 3_500;
 
 /** The room key every fixture session registers, so the origin verifies what a recipient signs. */
 const RECEIVER_RECEIPT_PROOFS: ALInboundReceiptProofs = {
@@ -878,7 +882,8 @@ async function deliverOriginalRtcMessage(loop: ReceiptLoop): Promise<void> {
         expectedPeerIds: loop.expectation.expectedRecipientPeerIds,
         ackedPeerIds: loop.expectation.initialConfirmedPeerIds,
         timeoutMs: 2_000,
-        maxAttempts: 3
+        // The RTC leg's own budget; the WS leg's row still reads the message's three.
+        maxAttempts: 1
     });
 }
 
