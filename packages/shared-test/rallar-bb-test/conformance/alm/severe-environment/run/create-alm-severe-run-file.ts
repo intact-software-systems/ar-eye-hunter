@@ -15,6 +15,7 @@ import {
     computeAlmSevereServerResends,
     type AlmSevereServerResendMeasure
 } from './compute-alm-severe-server-resends.ts';
+import { computeAlmSevereSpentReceipts, type AlmSevereSpentReceipts } from './compute-alm-severe-spent-receipts.ts';
 import { computeAlmSevereStanding, type AlmSevereStanding } from './compute-alm-severe-standing.ts';
 import {
     ALM_SEVERE_PLAYER_ROLES,
@@ -59,7 +60,7 @@ export interface AlmSevereRunBuild {
 
 /** What the file of every run states, whatever became of it. */
 interface AlmSevereRunSetup {
-    readonly schemaVersion: 3;
+    readonly schemaVersion: 1;
     readonly runId: string;
     readonly build: AlmSevereRunBuild;
     readonly entryLimit: AlmSevereEntryLimit;
@@ -91,6 +92,7 @@ export interface AlmSevereRunFile extends AlmSevereRunSetup {
     readonly wayBackSteps: readonly AlmSevereWayBackStep[];
     readonly failedRoomReadings: readonly Readonly<{ atEpochMs: number; reason: string; }>[];
     readonly linkEstimates: AlmSevereLinkEstimates;
+    readonly spentReceipts: AlmSevereSpentReceipts;
     /** By phase; the tail's holds what the server published again of the last commands of the recovery. */
     readonly serverResends: readonly AlmSevereServerResendMeasure[];
     /** The counts those are the differences of. */
@@ -132,8 +134,10 @@ const LIMITS: readonly string[] = [
     'on a healthy network in two runs, against 16 to 20 ms over rtc in one run. The cause is not known.',
     'A session that fell silent stays listed until its 120 s lease lapses, so listed lags a real drop.',
     'The publishers\' pages recorded every ALM diagnostic, which costs them time a page of an application does not spend.',
-    'A resend after a receipt timeout is counted when its attempt ran; one that found its message ended or expired sent ' +
-    'no copy and is counted too.',
+    'A retry is counted as the page charged it, when a receipt wait ended. A page whose channel is full holds the copy ' +
+    'back, and one whose message had ended or expired sends none, so a retry charged is no copy sent.',
+    'Messages whose receipt waits ran out are the pages\' own counts since they last connected: what a page had counted ' +
+    'before it lost its connection within a phase is not in them.',
     'The server\'s copies published again are counted when it published them, for its whole process, which holds this one ' +
     'room, and are `command` sends over ws alone: it publishes no `live` send again, and an rtc send does not pass it.',
     'A link estimate runs on through the phases: what a page answers at the end of one still holds older samples, and its ' +
@@ -146,8 +150,8 @@ const LIMITS: readonly string[] = [
     'that began in the last 10 s of the recovery phase.',
     `A second is normal with a median age up to ${ALM_SEVERE_NORMAL_TOLERANCE_MS} ms above the settled median, ` +
     'so a lasting delay smaller than about that reads as back to normal.',
-    '"Back to normal" for `command` is coarse, with at most two messages a second to a receiver: it is reported, and is ' +
-    'not fit for a benefit gate unless the confirming runs show otherwise.',
+    'The time until back to normal is reported only over ws, for both kinds of message, and judges no mechanism there: on ' +
+    'a healthy network its rule failed too often. Over rtc and rtc-with-ws-fallback it may (D1334).',
     'The relays start to count the settled phase when the harness has seen the first send of both publishers, so what ' +
     'they carried in up to about its first 0.3 s is counted as the set-up\'s.',
     'A missing message is told by how far the pages\' logs show it got, and not by why. A channel sends a lost datagram ' +
@@ -193,6 +197,7 @@ export function createAlmSevereRunFile(
             answer.left === undefined ? [] : [{ atEpochMs, reason: answer.left }]
         ),
         linkEstimates: toAlmSevereLinkEstimates(evidence.linkEstimates),
+        spentReceipts: computeAlmSevereSpentReceipts(evidence.linkEstimates, record.right),
         serverResends: computeAlmSevereServerResends(evidence.serverResends),
         serverResendReadings: evidence.serverResends,
         limits: LIMITS,
@@ -209,7 +214,7 @@ function toSetup(
     { runId, build, parameters, apiMode, serverSettings, applied, traffic, cells }: CreateAlmSevereRunFileInput
 ): AlmSevereRunSetup {
     return {
-        schemaVersion: 3,
+        schemaVersion: 1,
         runId,
         build,
         entryLimit: parameters.entryLimit,

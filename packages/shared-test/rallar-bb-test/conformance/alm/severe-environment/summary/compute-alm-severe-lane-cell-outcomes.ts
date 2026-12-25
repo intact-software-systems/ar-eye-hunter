@@ -19,13 +19,10 @@ export interface AlmSevereLaneCellOutcomes extends Pick<AlmSevereCell, 'scenario
     readonly withoutFile: number;
 }
 
-/** Every cell a run over the carrier has, of runs without a file too; files from before the cells record none. */
+/** Every cell a run over the carrier has, of runs without a file too. */
 export function computeAlmSevereLaneCellOutcomes(
     { carrier, askedRuns, files }: ComputeAlmSevereLaneCellOutcomesInput
-): readonly AlmSevereLaneCellOutcomes[] | 'not-recorded' {
-    if (files.some(({ cells }) => cells === 'not-recorded')) {
-        return 'not-recorded';
-    }
+): readonly AlmSevereLaneCellOutcomes[] {
     return resolveAlmSevereCells(carrier).map(({ scenarioKey, feature }) => {
         const outcomes = files.map(({ runId, seed, cells }) => ({
             runId,
@@ -50,8 +47,6 @@ export function computeAlmSevereLaneCellOutcomes(
 
 /** A cell its own run's file does not name is counted, and never left out. */
 function toOutcome(cells: AlmSevereSummaryFile['cells'], scenarioKey: string): AlmSevereCellOutcome {
-    const recorded = cells === 'not-recorded'
-        ? undefined
-        : cells.find((candidate) => candidate.scenarioKey === scenarioKey);
-    return recorded?.outcome ?? { kind: 'not-run', reason: 'the file of the run does not name it' };
+    return cells.find((candidate) => candidate.scenarioKey === scenarioKey)?.outcome ??
+        { kind: 'not-run', reason: 'the file of the run does not name it' };
 }

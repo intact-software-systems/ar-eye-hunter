@@ -26,6 +26,16 @@ type FigureValue = Pick<AlmSevereRunFigure, 'measure' | 'unit' | 'value'>;
 type WayBack = AlmSevereSummaryRun['measures']['wayBack'][number];
 type TriggeredReturn = WayBack['triggeredReturns'][number];
 
+const UNTIL_NORMAL = { live: 'until back to normal, live', command: 'until back to normal, command' };
+const RECONNECT_UNTIL_NORMAL = {
+    live: 'reconnect until back to normal, live',
+    command: 'reconnect until back to normal, command'
+};
+/** D1334: over ws these are reported only, since their rule failed too often there on a healthy network. */
+export const ALM_SEVERE_UNTIL_NORMAL_MEASURES: readonly string[] = [
+    ...Object.values(UNTIL_NORMAL),
+    ...Object.values(RECONNECT_UNTIL_NORMAL)
+];
 const MESSAGE_KINDS: readonly AlmSevereMessageKind[] = ['live', 'command'];
 const SERVER_RESEND_PHASES: readonly AlmSevereServerResendMeasure['phase'][] = ['settled', 'bad', 'recovery', 'tail'];
 
@@ -38,15 +48,23 @@ export const ALM_SEVERE_FIGURE_RULES: readonly string[] = [
     'counted as such beside them. The highest age is the highest of any pair.',
     'Arrived over offered says nothing of messages a cut-off sender could not offer; arrived over scheduled does. A ' +
     'share over scheduled can pass 1 by a message, since one due just before a phase can be sent in it.',
-    'Copies sent again are the senders\' own resends; copies published again are the server\'s, by when it published ' +
-    'them. The server\'s are not all second copies: a recipient may have missed the first.',
+    'A retry charged by the sender is no copy sent: a page whose channel is full holds the copy back and is charged all ' +
+    'the same. Copies published again are the server\'s, by when it published them, and are not all second copies: a ' +
+    'recipient may have missed the first.',
+    'A message whose last receipt wait ran out counts in the phase in which it ended, by its carrier: over ' +
+    '`rtc-with-ws-fallback` one that ran out on rtc goes on over ws. How many of the run reached every receiver all the ' +
+    'same is a lowest number: those that ran out, less every `command` that some receiver did not get.',
     'Online slots are the room\'s, one a second, and a room is online while every player is.',
     'Of the presses of reconnect, only a return the press itself made is timed, and the time is the slowest page\'s. A ' +
-    'page not back makes it not-back, whatever the others took.'
+    'page not back makes it not-back, whatever the others took. A page that gave up only after the network had returned ' +
+    'was still trying then: its press is counted and not timed.'
 ];
 
 export function computeAlmSevereRunFigures(
-    { measures, serverResends }: Pick<AlmSevereSummaryRun, 'measures' | 'serverResends'>,
+    { measures, spentReceipts, serverResends }: Pick<
+        AlmSevereSummaryRun,
+        'measures' | 'spentReceipts' | 'serverResends'
+    >,
     /** Of every run of the summary, so that a run without one counts 0 of it. */
     refusalReasons: readonly string[]
 ): readonly AlmSevereRunFigure[] {
@@ -57,7 +75,10 @@ export function computeAlmSevereRunFigures(
                 row.phase === phase && row.kind === messages;
             return [
                 ...computeDeliveryFigures(deliveries.filter(isWanted), refusalReasons),
-                toCount('copies sent again', sumOf(resends.filter(isWanted), ({ copiesSentAgain }) => copiesSentAgain))
+                toCount(
+                    'retries charged by the sender',
+                    sumOf(resends.filter(isWanted), ({ retriesCharged }) => retriesCharged)
+                )
             ].map((figure) => ({ phase, messages, ...figure }));
         })
     );
@@ -72,11 +93,21 @@ export function computeAlmSevereRunFigures(
     return [
         ...[
             toMs('until online', toTimeOrKind(recovery.untilOnline)),
-            toMs('until back to normal, live', toTimeOrKind(recovery.untilNormal.live)),
-            toMs('until back to normal, command', toTimeOrKind(recovery.untilNormal.command)),
-            ...computeWayBackFigures(wayBack)
+            toMs(UNTIL_NORMAL.live, toTimeOrKind(recovery.untilNormal.live)),
+            toMs(UNTIL_NORMAL.command, toTimeOrKind(recovery.untilNormal.command)),
+            ...computeWayBackFigures(wayBack),
+            toCount(
+                'messages whose receipt waits ran out, and that reached every receiver, at least',
+                spentReceipts.reachedEveryReceiverAtLeast
+            )
         ].map((figure) => ({ phase: 'whole run' as const, messages: 'none' as const, ...figure })),
         ...onlineFigures,
+        ...spentReceipts.phases.flatMap(({ phase, rtc, ws }) =>
+            [
+                toCount('messages whose receipt waits ran out on rtc', rtc),
+                toCount('messages whose receipt waits ran out on ws', ws)
+            ].map((figure) => ({ phase, messages: 'none' as const, ...figure }))
+        ),
         ...toServerFigures(serverResends),
         ...phaseFigures
     ];
@@ -138,9 +169,7 @@ function computeAgeFigures(ages: readonly AlmSevereAge[]): readonly FigureValue[
 
 function toServerFigures(serverResends: AlmSevereSummaryRun['serverResends']): readonly AlmSevereRunFigure[] {
     return SERVER_RESEND_PHASES.flatMap((phase) => {
-        const measured = serverResends === 'not-measured'
-            ? undefined
-            : serverResends.find((candidate) => candidate.phase === phase);
+        const measured = serverResends.find((candidate) => candidate.phase === phase);
         return [
             toCount('messages the server published again', measured?.republications ?? 'not-measured'),
             toCount('copies the server published again', measured?.copiesPublishedAgain ?? 'not-measured')
@@ -151,12 +180,17 @@ function toServerFigures(serverResends: AlmSevereSummaryRun['serverResends']): r
 function computeWayBackFigures(wayBack: readonly WayBack[]): readonly FigureValue[] {
     const gaveUp = wayBack.flatMap((page) => page.gaveUp);
     const givenUpAfterMs = computeNumberExtrema(gaveUp.map(({ afterMs }) => afterMs));
+    const latestBeforeReturnMs = computeNumberExtrema(
+        gaveUp.map(({ beforeNetworkReturnedMs }) => beforeNetworkReturnedMs)
+    );
     const returns = wayBack.flatMap((page) => page.triggeredReturns);
+    const timed = returns.filter(({ gaveUpBeforeNetworkReturned }) => gaveUpBeforeNetworkReturned);
     return [
         toCount('connections lost', sumOf(wayBack, ({ disconnections }) => disconnections)),
         toCount('give-ups', gaveUp.length),
         toMs('first give-up after its connection was lost', givenUpAfterMs?.min ?? 'none-gave-up'),
         toMs('last give-up after its connection was lost', givenUpAfterMs?.max ?? 'none-gave-up'),
+        toMs('last give-up before the network returned', latestBeforeReturnMs?.min ?? 'none-gave-up'),
         ...(['itself', 'send', 'trigger', 'not-back'] as const).map((by) =>
             toCount(
                 by === 'not-back' ? 'gave up, not back' : `gave up, back by ${by}`,
@@ -164,14 +198,15 @@ function computeWayBackFigures(wayBack: readonly WayBack[]): readonly FigureValu
             )
         ),
         toCount('presses of reconnect', returns.length),
-        toMs('reconnect until online', computeSlowestReturn(returns, ({ untilOnline }) => untilOnline)),
+        toCount('presses on a page that gave up only after the network returned', returns.length - timed.length),
+        toMs('reconnect until online', computeSlowestReturn(timed, ({ untilOnline }) => untilOnline)),
         toMs(
-            'reconnect until back to normal, live',
-            computeSlowestReturn(returns, ({ untilNormal }) => untilNormal.live)
+            RECONNECT_UNTIL_NORMAL.live,
+            computeSlowestReturn(timed, ({ untilNormal }) => untilNormal.live)
         ),
         toMs(
-            'reconnect until back to normal, command',
-            computeSlowestReturn(returns, ({ untilNormal }) => untilNormal.command)
+            RECONNECT_UNTIL_NORMAL.command,
+            computeSlowestReturn(timed, ({ untilNormal }) => untilNormal.command)
         )
     ];
 }

@@ -558,13 +558,20 @@ What the figures say:
   most 50 ms above the settled phase's median, every message offered arrived and no publisher that had one
   due was silent. A second in which nothing was due neither counts nor breaks the row. The settled 95th
   percentile is no reference: over `ws` a healthy network has a tail, which on the in-memory API hid 100 ms more
-  on each message. The 50 ms hide a lasting delay smaller than about that. For `command`, at two
-  messages a second, the figure is coarse: it is reported, and not fit for a benefit gate unless the
-  confirming runs show otherwise.
+  on each message. The 50 ms hide a lasting delay smaller than about that. Over `rtc` and
+  `rtc-with-ws-fallback` the figure may judge a mechanism. Over `ws` it is reported only, for both kinds, since
+  its rule failed too often there on a healthy network (D1334); the summary marks it so.
 - **The way back.** The player presses reconnect on a page that has given up when the network returns, and
   on one that gives up during the recovery phase as soon as it does. `triggeredReturns` says what brought
-  the page back: only `trigger` credits the press, and `send` is a send that connected first.
-
+  the page back: only `trigger` credits the press, and `send` is a send that connected first. `beforeNetworkReturnedMs` says
+  how long before the network returned each page gave up. One that gave up only later was still trying as
+  the network returned, so its press is counted and never timed.
+- **`retriesCharged`** counts the retries the sender's page charged when a receipt wait ended. It is no count of
+  copies: a page whose channel is full holds the copy back and is charged all the same.
+- **`spentReceipts`** counts the messages whose last receipt wait ran out, by the phase it ran out in and by
+  carrier, from the pages' own counters. Over `rtc` or `ws` the sender then reports the message `failed`; over
+  `rtc-with-ws-fallback` one that ran out on `rtc` goes on over `ws`. The pages do not name these messages, so
+  `reachedEveryReceiverAtLeast` is a lowest number: the count less every `command` that some receiver did not get.
 - **`linkEstimates`** holds what each page answered of `rallar.messages.readLinkEstimateDiagnostics()` as each
   phase ended, in the product's own figures, with what each means and its unit in `meaning`. The harness asks
   the page itself, once the relays have changed, and no change of the network waits for the answer. A page
@@ -576,8 +583,6 @@ What the figures say:
   `command` sends over `ws` alone. A resend counts in the phase the server made it in, whichever phase the
   message is of, and is a second copy only for a recipient the first one reached. A phase with a failed read at
   one end is `not-measured`.
-
-A file has `schemaVersion` 3. One of version 2 has no `cells`, and one of version 1 has neither them nor the last two.
 
 The spec is `full-stack-alm-severe-environment.spec.ts`; the recipes, the phases and the decoder are in
 `conformance/alm/severe-environment/run/`, the measures beside it in `measures/`, the cells in `cells/`, and the summary in `summary/`.
@@ -680,11 +685,11 @@ GitHub starts it only once its file is on `main`; `--ref` then runs a branch's o
 - **A condition the build refuses**, `poor` while the entry limit is under its 800 ms, is run by no job. The summary
   counts its runs as asked for and without a file, and states the reason above its tables.
 - **Cost, by calculation** from runs on a development machine: the stream (`good`, `narrow` and `poor` 3.5 minutes
-  each, `past-the-limit` 4.7, `mobile-like` 5.2, servers and page build included), the cells after it (1.4 minutes
+  each, `past-the-limit` 5.2, `mobile-like` 5.2, servers and page build included), the cells after it (1.4 minutes
   over `ws` and `rtc`, 2.1 over the fallback carrier, on every condition), 2 minutes of set-up for a job, and an
   estimated minute more for a job's PostgreSQL server and databases. The default inputs make 15 jobs of 30 minutes, or
-  34 over the fallback carrier, with 75 runs: about 7.9 runner-hours; without `poor` 60 runs in jobs of 25 and 28
-  minutes, about 6.6. Eight jobs run at a time, so that the gates keep runners: about 64 minutes in all. A slower
+  34 over the fallback carrier, with 75 runs: about 8.0 runner-hours; without `poor` 60 runs in jobs of 26 and 29
+  minutes, about 6.7. Eight jobs run at a time, so that the gates keep runners: about 64 minutes in all. A slower
   runner lengthens the start of each run and of each cell, and not the phases. Each repeat adds as much again.
 - **At the worst.** A cell that fails ends at the first of its own limits: in a trial at a delay of 8.7 s each way
   three of four cells failed, each in 15 to 21 s, and the four took less time than when they pass. By calculation the
@@ -696,6 +701,11 @@ GitHub starts it only once its file is on `main`; `--ref` then runs a branch's o
   other; its job is red. The artifacts: `alm-severe-summary-<commit>` with both files of the summary and
   `alm-severe-runs-<job>-<commit>` with the run files, refused ones too, for 30 days;
   `alm-severe-diagnostics-<job>-<commit>` with every run's log, and the journals of the runs that failed, for 7.
+
+**The baseline** is two starts on one commit: one with the default inputs, and one with
+`-f conditions=mobile-like` for that condition's second run of each seed (D1338). Each start summarizes its own
+runs. To join them, download the `alm-severe-runs-*` artifacts of both and run the summary command above over all
+the files, with `--asked mobile-like/<carrier>=10` and `=5` for every other cell.
 
 Figures of a hosted runner and of another machine are not to be compared: the summary does not know the machine.
 

@@ -34,7 +34,7 @@ const DESIGN_FIGURES = {
         256
     ],
     narrow: [60_000, { shortest: 50, longest: 50 }, 'none', 0, 30_000, 1000, 3900],
-    'past-the-limit': [120_000, { shortest: 651, longest: 651 }, 'none', 0, 'uncapped', 'unbounded', 256]
+    'past-the-limit': [150_000, { shortest: 651, longest: 651 }, 'none', 0, 'uncapped', 'unbounded', 256]
 };
 
 function toFigureValues(

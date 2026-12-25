@@ -72,14 +72,11 @@ function toRefusedRuns(columns: readonly Column[]): readonly string[] {
     )];
 }
 
-/** Of files that record cells; every run that was asked for is in one of the counts. */
+/** Every run that was asked for is in one of the counts. */
 function toLaneCells(columns: readonly Column[]): readonly string[] {
     const recorded = columns.flatMap(({ heading, cell: { condition, laneCells } }) =>
-        laneCells === 'not-recorded' ? [] : laneCells.map((laneCell) => ({ condition, heading, laneCell }))
+        laneCells.map((laneCell) => ({ condition, heading, laneCell }))
     );
-    if (recorded.length === 0) {
-        return [];
-    }
     const reasons = recorded.flatMap(({ laneCell: { scenarioKey, failed, notRun } }) => [
         ...failed.map(({ runId, reasons }) => `${scenarioKey} failed in ${runId}: ${reasons.at(0) ?? 'no reason'}`),
         ...notRun.map(({ runId, reason }) => `${scenarioKey} was not run in ${runId}: ${reason}`)
@@ -131,12 +128,13 @@ function isSeen(figure: AlmSevereCellFigure | undefined): boolean {
     return figure !== undefined && figure.spread.values.some(({ value }) => value !== 0);
 }
 
-function toSpreadText({ spread, unit }: AlmSevereCellFigure): string {
+function toSpreadText({ spread, unit, use }: AlmSevereCellFigure): string {
     const toText = (value: number): string => unit === 'share' ? value.toFixed(3) : String(Math.round(value));
     return [
         ...(spread.numbers === 'none' ? [] : [toNumbersText(spread.numbers, toText)]),
         ...spread.others.map(({ kind, count }) => `${count} ${kind}`),
-        ...toWithinSeedText(spread, toText)
+        ...toWithinSeedText(spread, toText),
+        ...(use === 'reported-only' ? ['reported only, not for a gate'] : [])
     ].join('; ');
 }
 

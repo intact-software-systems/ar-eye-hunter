@@ -11,6 +11,7 @@ import {
 } from './compute-alm-severe-lane-cell-outcomes.ts';
 import {
     ALM_SEVERE_FIGURE_RULES,
+    ALM_SEVERE_UNTIL_NORMAL_MEASURES,
     computeAlmSevereRunFigures,
     type AlmSevereRunFigure
 } from './compute-alm-severe-run-figures.ts';
@@ -74,10 +75,12 @@ export interface AlmSevereSummaryCell extends AlmSevereSummaryCellName {
     /** Empty where no run gave a record. */
     readonly figures: readonly AlmSevereCellFigure[];
     /** The lane's own cells, which every run has after its stream. */
-    readonly laneCells: readonly AlmSevereLaneCellOutcomes[] | 'not-recorded';
+    readonly laneCells: readonly AlmSevereLaneCellOutcomes[];
 }
 
 export interface AlmSevereCellFigure extends Omit<AlmSevereRunFigure, 'value'> {
+    /** A comparison may take a `reported-only` figure for no gain and no loss. */
+    readonly use: 'may-judge' | 'reported-only';
     readonly spread: AlmSevereFigureSpread;
 }
 
@@ -191,6 +194,7 @@ function computeCell(
             messages,
             measure,
             unit,
+            use: carrier === 'ws' && ALM_SEVERE_UNTIL_NORMAL_MEASURES.includes(measure) ? 'reported-only' : 'may-judge',
             spread: computeAlmSevereFigureSpread(
                 recorded.map(({ runId, seed }, run) => ({ runId, seed, value: byRun[run][index].value }))
             )

@@ -41,7 +41,7 @@ export interface AlmSevereResendMeasure {
     readonly phase: AlmSevereJudgedPhaseName;
     readonly kind: AlmSevereMessageKind;
     readonly sender: string;
-    readonly copiesSentAgain: number;
+    readonly retriesCharged: number;
 }
 
 export function computeAlmSevereDeliveryMeasures(
@@ -90,14 +90,17 @@ function computeFigures(
     };
 }
 
-/** Of a sender alone: a resend is one decision, whichever players it was for. */
+/**
+ * Of a sender alone: a retry is one decision, whichever players it was for. It is charged when its receipt wait ends, and
+ * a page whose channel is full then holds the copy back, so a retry charged is no copy sent.
+ */
 export function computeAlmSevereResendMeasures(record: AlmSevereRunRecord): readonly AlmSevereResendMeasure[] {
     return ALM_SEVERE_JUDGED_PHASES.flatMap((phase) =>
         record.streams.map((stream) => ({
             phase,
             kind: stream.kind,
             sender: stream.sender,
-            copiesSentAgain: computeResends(stream, phase, record)
+            retriesCharged: computeResends(stream, phase, record)
         }))
     );
 }
@@ -106,7 +109,7 @@ function computeResends(stream: AlmSevereStream, phase: AlmSevereJudgedPhaseName
     return stream.offered
         .filter(({ sentAtEpochMs }) => isInAlmSevereSpan(sentAtEpochMs, record.phases[phase]))
         .reduce(
-            (sum, { outcome }) => sum + (outcome.kind === 'admitted' ? outcome.resendsAfterReceiptTimeout : 0),
+            (sum, { outcome }) => sum + (outcome.kind === 'admitted' ? outcome.retriesCharged : 0),
             0
         );
 }

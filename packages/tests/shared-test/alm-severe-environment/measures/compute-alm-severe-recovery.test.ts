@@ -281,9 +281,10 @@ it('keeps past the limit apart: that a page gave up, and how long its triggered 
         {
             playerId: 'c',
             disconnections: 1,
-            gaveUp: [{ atEpochMs: at(5000), afterMs: 3000, attempts: 6, cameBackBy: 'trigger' }],
+            gaveUp: [{ atEpochMs: at(5000), afterMs: 3000, beforeNetworkReturnedMs: 2050, attempts: 6, cameBackBy: 'trigger' }],
             triggeredReturns: [{
                 triggeredAtEpochMs: at(8000),
+                gaveUpBeforeNetworkReturned: true,
                 cameBackBy: 'trigger',
                 untilOnline: { kind: 'online', afterMs: 2000 },
                 untilNormal: { live: { kind: 'not-judged' }, command: { kind: 'back-to-normal', afterMs: 3000 } }
@@ -293,8 +294,8 @@ it('keeps past the limit apart: that a page gave up, and how long its triggered 
             playerId: 'd',
             disconnections: 2,
             gaveUp: [
-                { atEpochMs: at(6000), afterMs: 3500, attempts: 6, cameBackBy: 'send' },
-                { atEpochMs: at(30_000), afterMs: 9000, attempts: 6, cameBackBy: 'not-back' }
+                { atEpochMs: at(6000), afterMs: 3500, beforeNetworkReturnedMs: 1050, attempts: 6, cameBackBy: 'send' },
+                { atEpochMs: at(30_000), afterMs: 9000, beforeNetworkReturnedMs: -22_950, attempts: 6, cameBackBy: 'not-back' }
             ],
             triggeredReturns: []
         }

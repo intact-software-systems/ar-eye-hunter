@@ -144,12 +144,12 @@ describe('the delivery measures of one run', () => {
 
     it('counts the resends of a sender once, whatever the number of receivers', () => {
         expect(resends).toEqual([
-            { phase: 'settled', kind: 'command', sender: 'a', copiesSentAgain: 1 },
-            { phase: 'settled', kind: 'live', sender: 'a', copiesSentAgain: 0 },
-            { phase: 'bad', kind: 'command', sender: 'a', copiesSentAgain: 2 },
-            { phase: 'bad', kind: 'live', sender: 'a', copiesSentAgain: 0 },
-            { phase: 'recovery', kind: 'command', sender: 'a', copiesSentAgain: 0 },
-            { phase: 'recovery', kind: 'live', sender: 'a', copiesSentAgain: 0 }
+            { phase: 'settled', kind: 'command', sender: 'a', retriesCharged: 1 },
+            { phase: 'settled', kind: 'live', sender: 'a', retriesCharged: 0 },
+            { phase: 'bad', kind: 'command', sender: 'a', retriesCharged: 2 },
+            { phase: 'bad', kind: 'live', sender: 'a', retriesCharged: 0 },
+            { phase: 'recovery', kind: 'command', sender: 'a', retriesCharged: 0 },
+            { phase: 'recovery', kind: 'live', sender: 'a', retriesCharged: 0 }
         ]);
     });
 });

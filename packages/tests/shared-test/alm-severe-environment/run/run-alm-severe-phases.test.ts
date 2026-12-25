@@ -63,21 +63,21 @@ describe('the phases of a severe-environment run', () => {
     });
 
     it('settle from the first send, apply the condition for the bad phase, and wait out a whole recovery', async () => {
-        const { run, relays, networkReturnedAt, recoveryEndsAt } = await runPhases('past-the-limit', 120_000);
+        const { run, relays, networkReturnedAt, recoveryEndsAt } = await runPhases('past-the-limit', 150_000);
 
         expect(run.phases).toEqual({
             settled: { startsAtEpochMs: STREAM_STARTED_AT, endsAtEpochMs: STREAM_STARTED_AT + 30_000 },
-            bad: { startsAtEpochMs: STREAM_STARTED_AT + 30_000, endsAtEpochMs: STREAM_STARTED_AT + 150_000 },
-            recovery: { startsAtEpochMs: STREAM_STARTED_AT + 150_000, endsAtEpochMs: STREAM_STARTED_AT + 210_000 }
+            bad: { startsAtEpochMs: STREAM_STARTED_AT + 30_000, endsAtEpochMs: STREAM_STARTED_AT + 180_000 },
+            recovery: { startsAtEpochMs: STREAM_STARTED_AT + 180_000, endsAtEpochMs: STREAM_STARTED_AT + 240_000 }
         });
         expect(relays.changes).toEqual([
             [400, 'unimpaired'],
             [30_000, 'impaired'],
-            [150_000, 'unimpaired'],
-            [210_000, 'unimpaired']
+            [180_000, 'unimpaired'],
+            [240_000, 'unimpaired']
         ]);
-        expect(networkReturnedAt).toEqual([150_000]);
-        expect(recoveryEndsAt).toEqual([210_000]);
+        expect(networkReturnedAt).toEqual([180_000]);
+        expect(recoveryEndsAt).toEqual([240_000]);
     });
 
     it('take the same time on the good condition, whose network never changes', async () => {
@@ -118,7 +118,7 @@ describe('the phases of a severe-environment run', () => {
             startsAtEpochMs - STREAM_STARTED_AT,
             endsAtEpochMs - STREAM_STARTED_AT
         ])).toEqual(stalled);
-        expect((await runPhases('past-the-limit', 120_000)).run.stalls).toEqual([]);
+        expect((await runPhases('past-the-limit', 150_000)).run.stalls).toEqual([]);
     });
 
     it.each([['good', 60_000], ['past-the-limit', 60_000]] as const)(

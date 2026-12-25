@@ -127,7 +127,11 @@ export function createAlmSevereConditions(entryLimit: AlmSevereEntryLimit): read
     const oneWayMs = entryLimit.maxRoundTripMs * PAST_THE_LIMIT_FACTOR / 2;
     return [GOOD, MOBILE_LIKE, POOR, NARROW, {
         name: 'past-the-limit',
-        badPhaseMs: toChosen(120_000, 'the profile\'s design: meant to outlast the way back\'s attempts'),
+        badPhaseMs: toChosen(
+            150_000,
+            'the way back of a page ends about 122 s after the network turned bad, as measured over ws and rtc; the ' +
+                'rest is margin'
+        ),
         delayMs: {
             value: { shortest: oneWayMs, longest: oneWayMs },
             origin: 'computed',

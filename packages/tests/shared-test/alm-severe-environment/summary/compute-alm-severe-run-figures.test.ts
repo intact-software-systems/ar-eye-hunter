@@ -27,7 +27,7 @@ function toValues(figures: readonly AlmSevereRunFigure[], phase: string, message
 }
 
 function toReturn(cameBackBy: string, untilOnline: ApiJsonObject): ApiJsonObject {
-    return { cameBackBy, untilOnline, untilNormal: { live: { kind: 'not-judged' }, command: { kind: 'not-recovered' } } };
+    return { gaveUpBeforeNetworkReturned: true, cameBackBy, untilOnline, untilNormal: { live: { kind: 'not-judged' }, command: { kind: 'not-recovered' } } };
 }
 
 it('sum the counts of the pairs and take the shares of the sums, over offered and over scheduled apart', () => {
@@ -41,8 +41,8 @@ it('sum the counts of the pairs and take the shares of the sums, over offered an
                 toPair({ phase: 'recovery', counts: [60, 60, 1, 1] })
             ],
             resends: [
-                { phase: 'bad', kind: 'command', sender: 'a', copiesSentAgain: 4 },
-                { phase: 'bad', kind: 'command', sender: 'b', copiesSentAgain: 3 }
+                { phase: 'bad', kind: 'command', sender: 'a', retriesCharged: 4 },
+                { phase: 'bad', kind: 'command', sender: 'b', retriesCharged: 3 }
             ]
         }
     });
@@ -57,7 +57,7 @@ it('sum the counts of the pairs and take the shares of the sums, over offered an
         'in time / offered': 0.9,
         'in time / scheduled': 0.6,
         'copies received twice': 3,
-        'copies sent again': 7
+        'retries charged by the sender': 7
     });
 });
 
@@ -125,15 +125,15 @@ it('keep the word of a recovery that has no time', () => {
 it('count the give-ups by what brought the page back, and time only the returns the press made', () => {
     const wayBack = [{
         disconnections: 2,
-        gaveUp: [{ afterMs: 52_000, cameBackBy: 'trigger' }],
+        gaveUp: [{ afterMs: 52_000, beforeNetworkReturnedMs: 28_000, cameBackBy: 'trigger' }],
         triggeredReturns: [toReturn('trigger', { kind: 'online', afterMs: 3000 })]
     }, {
         disconnections: 1,
-        gaveUp: [{ afterMs: 59_000, cameBackBy: 'send' }],
+        gaveUp: [{ afterMs: 59_000, beforeNetworkReturnedMs: 28_000, cameBackBy: 'send' }],
         triggeredReturns: [toReturn('send', { kind: 'online', afterMs: 9000 })]
     }, {
         disconnections: 1,
-        gaveUp: [{ afterMs: 55_000, cameBackBy: 'trigger' }],
+        gaveUp: [{ afterMs: 55_000, beforeNetworkReturnedMs: 28_000, cameBackBy: 'trigger' }],
         triggeredReturns: [toReturn('trigger', { kind: 'online', afterMs: 4000 })]
     }];
     const values = toValues(computeFigures({ measures: { wayBack } }), 'whole run', 'none');
@@ -157,7 +157,7 @@ it('count the give-ups by what brought the page back, and time only the returns 
 it('call the return not back when one page stayed away', () => {
     const wayBack = [{
         disconnections: 1,
-        gaveUp: [{ afterMs: 1, cameBackBy: 'not-back' }],
+        gaveUp: [{ afterMs: 1, beforeNetworkReturnedMs: 28_000, cameBackBy: 'not-back' }],
         triggeredReturns: [
             toReturn('trigger', { kind: 'online', afterMs: 3000 }),
             toReturn('not-back', { kind: 'not-recovered' })
@@ -170,7 +170,7 @@ it('call the return not back when one page stayed away', () => {
     });
 });
 
-it('state the server\'s copies by phase, the tail\'s too, and none of a file that did not measure them', () => {
+it('state the server\'s copies by phase, the tail\'s too, and a phase that was not measured as such', () => {
     const serverResends = [{ phase: 'bad', republications: 7, copiesPublishedAgain: 11 }, {
         phase: 'tail',
         republications: 'not-measured',
@@ -185,6 +185,38 @@ it('state the server\'s copies by phase, the tail\'s too, and none of a file tha
         'online / judged slots': 0.75
     });
     expect(toValues(figures, 'tail', 'none')['copies the server published again']).toBe('not-measured');
-    expect(toValues(computeFigures({ change: { schemaVersion: 1 } }), 'bad', 'none')['copies the server published again'])
-        .toBe('not-measured');
+});
+
+it('counts and does not time the press on a page that was still trying as the network returned', () => {
+    const wayBack = [{
+        disconnections: 1,
+        gaveUp: [{ afterMs: 90_000, beforeNetworkReturnedMs: 12_000, cameBackBy: 'trigger' }],
+        triggeredReturns: [toReturn('trigger', { kind: 'online', afterMs: 3000 })]
+    }, {
+        disconnections: 1,
+        gaveUp: [{ afterMs: 104_000, beforeNetworkReturnedMs: -2000, cameBackBy: 'not-back' }],
+        triggeredReturns: [{ ...toReturn('not-back', { kind: 'not-recovered' }), gaveUpBeforeNetworkReturned: false }]
+    }];
+
+    expect(toValues(computeFigures({ measures: { wayBack } }), 'whole run', 'none')).toMatchObject({
+        'last give-up before the network returned': -2000,
+        'presses of reconnect': 2,
+        'presses on a page that gave up only after the network returned': 1,
+        'reconnect until online': 3000
+    });
+});
+
+it('state by carrier the messages whose receipt waits ran out, and how many of them arrived everywhere', () => {
+    const spentReceipts = {
+        phases: [{ phase: 'bad', rtc: 57, ws: 'not-measured' }],
+        reachedEveryReceiverAtLeast: 50
+    };
+    const figures = computeFigures({ change: { spentReceipts } });
+
+    expect(toValues(figures, 'bad', 'none')).toMatchObject({
+        'messages whose receipt waits ran out on rtc': 57,
+        'messages whose receipt waits ran out on ws': 'not-measured'
+    });
+    expect(toValues(figures, 'whole run', 'none'))
+        .toMatchObject({ 'messages whose receipt waits ran out, and that reached every receiver, at least': 50 });
 });

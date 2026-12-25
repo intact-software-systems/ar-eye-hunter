@@ -51,7 +51,7 @@ export interface RunFileInput {
 export function toRunFile({ runId = 'run-1', seed = 1, measures = {}, change = {} }: RunFileInput = {}): ApiJsonObject {
     return {
         kind: 'run',
-        schemaVersion: 3,
+        schemaVersion: 1,
         runId,
         build: { commit: 'commit-a', mainCommit: 'main-a', hasUncommittedChanges: false },
         entryLimit: { maxRoundTripMs: 868 },
@@ -75,6 +75,10 @@ export function toRunFile({ runId = 'run-1', seed = 1, measures = {}, change = {
             wayBack: [{ disconnections: 0, gaveUp: [], triggeredReturns: [] }],
             ...measures
         },
+        spentReceipts: {
+            phases: ['settled', 'bad', 'recovery'].map((phase) => ({ phase, rtc: 0, ws: 0 })),
+            reachedEveryReceiverAtLeast: 0
+        },
         serverResends: [],
         cells: ['missing-recipient-retry', 'edge-order-stream', 'delivery-reload'].map((scenarioKey) => ({
             scenarioKey,
@@ -85,6 +89,8 @@ export function toRunFile({ runId = 'run-1', seed = 1, measures = {}, change = {
 }
 
 export function toRefusedFile(runId: string, change: Readonly<Record<string, ApiJsonValue>> = {}): ApiJsonObject {
-    const { standing: _, limits: __, measures: ___, serverResends: ____, ...setup } = toRunFile({ runId });
+    const { standing: _, limits: __, measures: ___, spentReceipts: ____, serverResends: _____, ...setup } = toRunFile({
+        runId
+    });
     return { ...setup, kind: 'refused-run', issues: ['no first send', 'no last send'], ...change };
 }

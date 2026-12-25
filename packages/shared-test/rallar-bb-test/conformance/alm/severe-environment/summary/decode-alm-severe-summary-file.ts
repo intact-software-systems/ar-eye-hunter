@@ -5,6 +5,7 @@ import { validateJsonSchema, type JsonSchema } from '../../../../schema/json-sch
 import type { AlmSevereCellRecord } from '../cells/alm-severe-cell-record.ts';
 import type { AlmSevereRunMeasures } from '../measures/compute-alm-severe-run-measures.ts';
 import type { AlmSevereServerResendMeasure } from '../run/compute-alm-severe-server-resends.ts';
+import type { AlmSevereSpentReceipts } from '../run/compute-alm-severe-spent-receipts.ts';
 import type { AlmSevereRefusedRunFile, AlmSevereRunFile } from '../run/create-alm-severe-run-file.ts';
 
 /** What every file states of its run, which decides whether two may be joined. */
@@ -23,8 +24,7 @@ export interface AlmSevereSummarySetup extends
         | 'stream'
     > {
     readonly schemaVersion: number;
-    /** The files of versions 1 and 2 are of runs without them. */
-    readonly cells: readonly Pick<AlmSevereCellRecord, 'scenarioKey' | 'outcome'>[] | 'not-recorded';
+    readonly cells: readonly Pick<AlmSevereCellRecord, 'scenarioKey' | 'outcome'>[];
 }
 
 export interface AlmSevereSummaryRun
@@ -34,8 +34,8 @@ export interface AlmSevereSummaryRun
         & Readonly<{
             online: Pick<AlmSevereRunMeasures['online'], 'room'>;
         }>;
-    /** Version 1 of the file did not measure it. */
-    readonly serverResends: readonly AlmSevereServerResendMeasure[] | 'not-measured';
+    readonly spentReceipts: AlmSevereSpentReceipts;
+    readonly serverResends: readonly AlmSevereServerResendMeasure[];
 }
 
 export type AlmSevereSummaryRefusedRun = AlmSevereSummarySetup & Pick<AlmSevereRefusedRunFile, 'kind' | 'issues'>;
@@ -57,7 +57,7 @@ const UNTIL_NORMAL = toOutcome('back-to-normal', ['not-recovered', 'not-judged']
 const UNTIL_NORMAL_BY_KIND = toObject({ live: UNTIL_NORMAL, command: UNTIL_NORMAL });
 
 const SETUP: Readonly<Record<string, JsonSchema>> = {
-    schemaVersion: { enum: [1, 2, 3] },
+    schemaVersion: { const: 1 },
     runId: TEXT,
     build: toObject({ commit: TEXT, mainCommit: TEXT, hasUncommittedChanges: FLAG }),
     entryLimit: toObject({ maxRoundTripMs: NUMBER }),
@@ -101,15 +101,16 @@ const DELIVERY = toObject({
 
 const MEASURES = toObject({
     deliveries: toList(DELIVERY),
-    resends: toList(toObject({ phase: PHASE, kind: MESSAGE_KIND, copiesSentAgain: NUMBER })),
+    resends: toList(toObject({ phase: PHASE, kind: MESSAGE_KIND, retriesCharged: NUMBER })),
     online: toObject({
         room: toList(toObject({ phase: PHASE, online: NUMBER, offline: NUMBER, notJudged: NUMBER }))
     }),
     recovery: toObject({ untilOnline: UNTIL_ONLINE, untilNormal: UNTIL_NORMAL_BY_KIND }),
     wayBack: toList(toObject({
         disconnections: NUMBER,
-        gaveUp: toList(toObject({ afterMs: NUMBER, cameBackBy: CAME_BACK_BY })),
+        gaveUp: toList(toObject({ afterMs: NUMBER, beforeNetworkReturnedMs: NUMBER, cameBackBy: CAME_BACK_BY })),
         triggeredReturns: toList(toObject({
+            gaveUpBeforeNetworkReturned: FLAG,
             cameBackBy: CAME_BACK_BY,
             untilOnline: UNTIL_ONLINE,
             untilNormal: UNTIL_NORMAL_BY_KIND
@@ -117,7 +118,6 @@ const MEASURES = toObject({
     }))
 });
 
-/** Of the files from version 3 on. */
 const CELLS = toList(toObject({
     scenarioKey: TEXT,
     outcome: {
@@ -129,9 +129,10 @@ const CELLS = toList(toObject({
     }
 }));
 
-const REFUSED_RUN = { ...SETUP, kind: { const: 'refused-run' }, issues: toList(TEXT) };
-const RUN_V1: Readonly<Record<string, JsonSchema>> = {
+const REFUSED_RUN = toObject({ ...SETUP, cells: CELLS, kind: { const: 'refused-run' }, issues: toList(TEXT) });
+const RUN = toObject({
     ...SETUP,
+    cells: CELLS,
     kind: { const: 'run' },
     standing: {
         oneOf: [
@@ -140,36 +141,28 @@ const RUN_V1: Readonly<Record<string, JsonSchema>> = {
         ]
     },
     limits: toList(TEXT),
-    measures: MEASURES
-};
-const RUN_V2: Readonly<Record<string, JsonSchema>> = {
-    ...RUN_V1,
+    measures: MEASURES,
+    spentReceipts: toObject({
+        phases: toList(toObject({ phase: PHASE, rtc: NUMBER_OR_TEXT, ws: NUMBER_OR_TEXT })),
+        reachedEveryReceiverAtLeast: NUMBER_OR_TEXT
+    }),
     serverResends: toList(toObject({
         phase: { enum: ['settled', 'bad', 'recovery', 'tail'] },
         republications: NUMBER_OR_TEXT,
         copiesPublishedAgain: NUMBER_OR_TEXT
     }))
-};
+});
 
 /** The left names every part of the file that a summary reads and that is not as a run of the profile writes it. */
 export function decodeAlmSevereSummaryFile(content: ApiJsonValue): Either<readonly string[], AlmSevereSummaryFile> {
     if (!isApiJsonObject(content) || (content.kind !== 'run' && content.kind !== 'refused-run')) {
         return Either.ofLeft(['it is no file of a severe-environment run']);
     }
-    const isVersion1 = content.schemaVersion === 1;
-    const hasCells = !isVersion1 && content.schemaVersion !== 2;
-    const kindSchema = content.kind === 'refused-run' ? REFUSED_RUN : isVersion1 ? RUN_V1 : RUN_V2;
-    const issues =
-        validateJsonSchema(toObject(hasCells ? { ...kindSchema, cells: CELLS } : kindSchema), content).errors;
-    if (issues.length > 0) {
-        return Either.ofLeft(issues.map(({ path, message }) => `${path}: ${message}`));
-    }
+    const { errors } = validateJsonSchema(content.kind === 'run' ? RUN : REFUSED_RUN, content);
     // The schema holds every member the types below name and a summary reads.
-    return Either.ofRight({
-        ...content,
-        ...(content.kind === 'run' && isVersion1 ? { serverResends: 'not-measured' } : {}),
-        ...(hasCells ? {} : { cells: 'not-recorded' })
-    } as object as AlmSevereSummaryFile);
+    return errors.length > 0
+        ? Either.ofLeft(errors.map(({ path, message }) => `${path}: ${message}`))
+        : Either.ofRight(content as object as AlmSevereSummaryFile);
 }
 
 function toObject(properties: Readonly<Record<string, JsonSchema>>): JsonSchema {

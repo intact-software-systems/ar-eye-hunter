@@ -61,8 +61,8 @@ export type AlmSevereSendOutcome =
         admittedAtEpochMs: number;
         /** The deadline the message itself carries; absent for a message that never expires. */
         deadlineAtEpochMs: number | undefined;
-        /** Leaves out the copies of one attempt's fan-out to several peers. */
-        resendsAfterReceiptTimeout: number;
+        /** After an ended receipt wait, whether or not a copy left the page; one attempt to several peers counts once. */
+        retriesCharged: number;
     }>
     /** The send never became a message, so no player can receive it. */
     | Readonly<{ kind: 'not-admitted'; reason: string; }>;

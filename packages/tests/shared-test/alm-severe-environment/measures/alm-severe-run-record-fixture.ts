@@ -100,7 +100,7 @@ function toStream(stream: TestStream): AlmSevereStream {
                     messageId: toMessageId(stream, index),
                     admittedAtEpochMs: at(send.at),
                     deadlineAtEpochMs: send.deadline === undefined ? undefined : at(send.deadline),
-                    resendsAfterReceiptTimeout: send.resends ?? 0
+                    retriesCharged: send.resends ?? 0
                 }
         }))
     };

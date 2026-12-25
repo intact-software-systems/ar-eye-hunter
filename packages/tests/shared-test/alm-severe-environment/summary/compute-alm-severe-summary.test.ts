@@ -41,8 +41,7 @@ describe('the runs a summary joins', () => {
         ['stream', { stream: { payloadBytes: 512 } }],
         ['API mode', { apiMode: 'pglite-memory' }],
         ['phase lengths', { phaseLengths: { settledMs: 30_000, badMs: 5000, recoveryMs: 60_000 } }],
-        ['condition', { condition: { name: 'poor', badPhaseMs: { value: 1 } } }],
-        ['record schema version', { schemaVersion: 1 }]
+        ['condition', { condition: { name: 'poor', badPhaseMs: { value: 1 } } }]
     ])('are refused for another %s, by name and with both values', (aspect, change) => {
         const { left } = computeAlmSevereSummary([toSide([toRunFile(), toRunFile({ runId: 'run-2', change })])]);
 
@@ -187,14 +186,12 @@ describe('the lane\'s cells of the runs', () => {
         expect(markdown).toContain('That alone is no product bug.');
     });
 
-    it('are left out for files of the versions before them, which can still be read', () => {
-        const { cells: _, ...version2 } = toRunFile({ change: { schemaVersion: 2 } });
-        const summary = computeRight(toSide([version2]));
+    it('are asked of every file, and a file of another version is refused', () => {
+        const { cells: _, ...withoutCells } = toRunFile();
 
-        expect(summary.sides[0].cells[0].laneCells).toBe('not-recorded');
-        expect(toAlmSevereSummaryMarkdown(summary)).not.toContain('The lane\'s cells');
-        const { cells: __, ...version3 } = toRunFile();
-        expect(computeAlmSevereSummary([toSide([version3])]).left).toEqual([expect.stringContaining('cells')]);
+        expect(computeAlmSevereSummary([toSide([withoutCells])]).left).toEqual([expect.stringContaining('cells')]);
+        expect(computeAlmSevereSummary([toSide([toRunFile({ change: { schemaVersion: 2 } })])]).left)
+            .toEqual([expect.stringContaining('schemaVersion')]);
     });
 });
 
@@ -237,4 +234,21 @@ it('reads as one table per condition with a column per carrier, the odd results 
     // No run missed a message; the shares, which hold what matters of that, stay.
     expect(lines.some((line) => /missing(?!-recipient-retry)/u.test(line))).toBe(false);
     expect(lines.some((line) => line.includes('spread over those schedules'))).toBe(true);
+});
+
+it.each(['ws', 'rtc', 'rtc-with-ws-fallback'] as const)('marks the time until back to normal over ws alone as reported only: %s', (carrier) => {
+    const summary = computeRight(
+        toSide([toRunFile({ change: { carrier } })], { asked: [{ condition: 'poor', carrier, runs: 1 }] })
+    );
+    const uses = Map.groupBy(summary.sides[0].cells[0].figures, ({ use }) => use);
+
+    expect((uses.get('reported-only') ?? []).map(({ measure }) => measure)).toEqual(
+        carrier !== 'ws' ? [] : [
+            'until back to normal, live',
+            'until back to normal, command',
+            'reconnect until back to normal, live',
+            'reconnect until back to normal, command'
+        ]
+    );
+    expect(toAlmSevereSummaryMarkdown(summary).includes('reported only, not for a gate')).toBe(carrier === 'ws');
 });

@@ -139,7 +139,7 @@ function decodeOutcome(
         messageId,
         admittedAtEpochMs,
         deadlineAtEpochMs,
-        resendsAfterReceiptTimeout: resends.get(messageId) ?? 0
+        retriesCharged: resends.get(messageId) ?? 0
     });
 }
 

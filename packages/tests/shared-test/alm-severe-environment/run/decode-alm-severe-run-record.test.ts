@@ -88,7 +88,7 @@ describe('the record of a severe-environment run', () => {
                 messageId: 'frame-1',
                 admittedAtEpochMs: at(-96),
                 deadlineAtEpochMs: at(900),
-                resendsAfterReceiptTimeout: 0
+                retriesCharged: 0
             },
             { kind: 'not-admitted', reason: 'expired' }
         ]);
@@ -122,7 +122,7 @@ describe('the record of a severe-environment run', () => {
                 messageId: 'command-3',
                 admittedAtEpochMs: at(12_492),
                 deadlineAtEpochMs: at(31_900),
-                resendsAfterReceiptTimeout: 0
+                retriesCharged: 0
             }
         });
         expect(record.players[2].arrivals[1]).toMatchObject({ messageId: 'command-3', atEpochMs: at(12_700) });
@@ -152,7 +152,7 @@ describe('the record of a severe-environment run', () => {
                 messageId: 'command-3',
                 admittedAtEpochMs: at(6400),
                 deadlineAtEpochMs: at(31_000),
-                resendsAfterReceiptTimeout: 0
+                retriesCharged: 0
             },
             { kind: 'not-admitted', reason: 'submitted' }
         ]);
@@ -182,7 +182,7 @@ describe('the record of a severe-environment run', () => {
     });
 
     it('counts the resends an ended receipt wait made, not its copies to several peers and not a peer\'s repair', () => {
-        expect(requireRecord().streams[1].offered[0].outcome).toMatchObject({ resendsAfterReceiptTimeout: 2 });
+        expect(requireRecord().streams[1].offered[0].outcome).toMatchObject({ retriesCharged: 2 });
     });
 
     it('names each arrival by its message, and leaves out the server\'s echo of a player\'s own', () => {

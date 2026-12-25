@@ -183,7 +183,7 @@ describe('the file of a severe-environment run', () => {
     it('holds every cell with its outcome, a refused run\'s too', () => {
         const cells = JSON.parse(JSON.stringify(INPUT.cells));
 
-        expect(toWritten(INPUT).content).toMatchObject({ schemaVersion: 3, cells });
+        expect(toWritten(INPUT).content).toMatchObject({ schemaVersion: 1, cells });
         expect(toWritten({ ...INPUT, record: Either.ofLeft(['issue']) }).content.cells).toEqual(cells);
     });
 
@@ -193,7 +193,7 @@ describe('the file of a severe-environment run', () => {
         expect(limits).toContain('2000000 bytes');
         expect(limits).toContain('steps of 1 s');
         expect(limits).toContain('up to 50 ms above');
-        expect(limits).toContain('not fit for a benefit gate');
+        expect(limits).toContain('is reported only over ws');
         expect(limits).toContain('0.3 s');
         expect(limits).toContain('packet loss');
         expect(limits).toContain('PostgreSQL in its own process on that same machine');
