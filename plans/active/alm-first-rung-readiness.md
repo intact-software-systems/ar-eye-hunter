@@ -139,7 +139,7 @@ or count the current month only.
 
 In this order:
 
-1. Fault 1's hosted parts (#1360) on `main`. #1289 is merged (dfc9c2184).
+1. Done: fault 1's hosted parts are on `main` (#1360, f6421b480), and so is #1289 (dfc9c2184).
 2. D1326 on `main` and live, and the local fault runs of section 4 repeated with it. Only the four runs that stop a replica
    wait for it; the other 12 do not.
 3. The maintainer's go-ahead for the runs.
