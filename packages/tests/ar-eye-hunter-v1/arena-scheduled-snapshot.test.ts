@@ -94,7 +94,7 @@ async function directArenaWithWaitingSnapshot(): Promise<void> {
 }
 
 /** The match reads the page's arena, or none while the page asks its players for theirs. */
-function readArenaAsMatch(): unknown {
+function readArenaAsMatch(): ArenaSnapshot | undefined {
     return vi.mocked(createArenaRallarGameMatch).mock.calls.at(-1)![0].readSnapshot!();
 }
 
