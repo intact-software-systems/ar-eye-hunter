@@ -15260,6 +15260,44 @@ Card G, a dead tab's message, asked on its own after the six:
 - Database writes outside AppInbox: none.
 - Source: the orchestrating session's order of 2026-12-25. The scripts that ran the figures are not in the repository.
 
+### D1362
+
+- Date: 2026-12-25
+- Status: In force; decided by the maintainer
+- Other entries: extends [D1336](#d1336) from eliminations, pickups and kills to damage
+- Question: "How should AR Eye handle damage to guests? Which one do you want: A, B, C or D?"
+- Options:
+  - "A: the same damage for all, enemies stay as they are (my recommendation)"
+  - "B: the same damage for all, but enemies half as strong"
+  - "C: #1375 without the damage rule"
+  - "D: no change for now"
+- Decision: "A". Damage that the host has accepted stays, for guests as for the host.
+- Finding: an older pose that arrived after the damage took it back. The host's
+  own player was not affected, as its poses do not travel. So a guest lost less health than the host from the same hits.
+- As built: the director's page recognises a pose sent before the damage and keeps the damage it has accepted.
+- What players notice: a guest is hurt as much as the host. Against enemies alone a guest was never out before and is
+  now out about twice in 7 minutes, as the host is; in duels guests are out more often than before. For the host nothing
+  gets harder.
+- Measured with two Chromium pages and scripted players, 40 ms added to each message, enemies as shipped, 3 runs of 7
+  minutes for each figure. "Out" is the sum of the 3 runs.
+
+  | Case                         | Before | D1336 alone | With this rule |
+  | ---------------------------- | ------ | ----------- | -------------- |
+  | Enemies: damage that stayed  | 26 %   | 7 %         | 98 %           |
+  | Enemies: guest out, host out | 0, 6   | 0, 5        | 6, 7           |
+  | Duels: damage that stayed    | 65 %   | 57 %        | 100 %          |
+  | Duels: guest out, host out   | 48, 46 | 43, 48      | 66, 47         |
+
+- Limits of the figures: few eliminations against enemies, so 6 and 7 mean about equal. Scripted players move and aim
+  unlike people. In duels a guest is out more often than the host because more of the host's shots hit (80 % to
+  39 % before, 77 % to 39 % with this rule); this decision does not change that.
+- Known limit: another page can show too much health for up to about a second after an enemy's hit, until the next
+  snapshot reaches it. D1365 is planned for it.
+- Code and tests: `packages/ar-eye-hunter/simulation.ts`;
+  `packages/tests/ar-eye-hunter-v1/arena-damage-order.test.ts` and `arena-frame-publication.test.ts`.
+- Database writes outside AppInbox: none.
+- Source: the maintainer's answer of 2026-12-25; #1375. The scripts that ran the figures are not in the repository.
+
 ### D1350
 
 - Date: 2026-12-24

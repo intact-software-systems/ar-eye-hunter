@@ -290,7 +290,7 @@ function isPoseBeforeReturn({ vitals: held }: PlayerArenaState, posed: PlayerVit
     return isBeforeElimination || isFromWait;
 }
 
-/** An older pose that arrives while the player is still out does not take the elimination back. */
+/** An older pose that arrives late takes neither an elimination nor damage back (D1362). */
 function resolvePosedVitals(
     held: PlayerVitalsState | undefined,
     posed: PlayerVitalsState | undefined
@@ -298,7 +298,8 @@ function resolvePosedVitals(
     if (!held || !posed) {
         return posed ?? held ?? createInitialVitalsState();
     }
-    return held.health <= 0 && posed.deaths < held.deaths ? held : posed;
+    const cameBackSince = (posed.respawnedAtEpochMs ?? 0) > (held.respawnedAtEpochMs ?? 0);
+    return posed.health > held.health && !cameBackSince ? held : posed;
 }
 
 /** An older pose does not take a pickup back. A player who returned after the pickup has lost it. */

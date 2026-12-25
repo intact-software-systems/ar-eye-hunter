@@ -132,7 +132,7 @@ it.each([
     expect(runtime.acceptedHitCount).toBe(2);
 });
 
-it('restores the damage a guest\'s in-flight pose took back before the frame that shows the hit', async () => {
+it('keeps the damage when a guest\'s in-flight pose arrives before the frame that shows the hit', async () => {
     const { config, runtime } = await mountDirectorScene(createArenaWithPlayers([ATTACKER, GUEST]));
     await act(async () => runFrame({ ...frameProps(), runtime }));
 
@@ -140,7 +140,7 @@ it('restores the damage a guest\'s in-flight pose took back before the frame tha
     await act(async () => receiveHitIntent(config, GUEST, 1));
     expect(getLiveHealth(GUEST)).toBe(96.4);
     await act(async () => receiveGuestPose(config, 1));
-    expect(getLiveHealth(GUEST)).toBe(100);
+    expect(getLiveHealth(GUEST)).toBe(96.4);
 
     now += 8;
     await act(async () => runFrame({ ...frameProps(), runtime }));
