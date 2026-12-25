@@ -647,6 +647,23 @@ benefit gate, and the order follows what slice 2 measures. A mechanism that touc
 also needs a severe point with at least 5 players before its benefit gate, because the baseline's
 three do not exercise the dead-link repair (slice 2).
 
+**Slice 3 does not start without a new decision of the maintainer, taken with the baseline's numbers.** Asked
+on 2026-12-25 whether this work is on the right path, and told that no slice so far improves ALM and that
+adaptive behaviour is not shown to help (D262 found no gain for an adaptive retry), the maintainer answered:
+"finish 1358 and the baseline, then we decide on slice 3".
+
+The baseline's report is what that decision rests on. For each weakness it states the size with its spread, the
+conditions and carriers it appears on, what is known of its cause and what is a hypothesis, and whether a plain
+correction would remove it or it needs something adaptive. It says as plainly when a weakness of the trials does
+not show. The weaknesses it looks for:
+
+- `command` copies lost on "poor" over `rtc`;
+- messages reported failed that had reached every receiver;
+- `live` lost in stalls and in the seconds after them;
+- `live` that will be too old, in the queue it shares;
+- tries charged for copies that never left the page;
+- the server's second copies into a connection that is still full.
+
 - **Timing follows the path.** In the sending browser session, retries grow with jitter and the
   ACK timeout follows observed receipt latency inside its bounds. Its named measure comes from
   slice 2's record. It is not aimed at the server's duplicate copies (section 4), which a browser
