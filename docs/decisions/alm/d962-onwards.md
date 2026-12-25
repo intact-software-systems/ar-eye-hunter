@@ -15434,8 +15434,8 @@ Card G, a dead tab's message, asked on its own after the six:
     0.15 s. The tests in the repository cover the rows "does not open in time", without a receipt.
 - How often, from the logs of another session's local runs: while players join and leave, 7.5 to 7.9 % of real layout
   changes are followed by the same layout under a newer stamp within 7.5 s, after 1.5 to 2.4 s in the median; in runs
-  with a stopped process none. The neighbours were the same in all 990 cases. At most 0.7 % of the missed updates fall
-  into such a window with the needed connection still closed.
+  with a stopped process none. The page's own neighbours were the same in all 990 cases; the others' were not compared.
+  At most 0.7 % of the missed updates fall into such a window with the needed connection still closed.
 - Not repaired: the server also raises the number when only the room's name, the topology kind or the degree limit
   changes. Within 7.5 s of a real change such a layout still ends the use of the one before, with the same loss (shown in
   the simulated room); how often is not counted. It takes a new name or a changed setting. The kind also changes by
