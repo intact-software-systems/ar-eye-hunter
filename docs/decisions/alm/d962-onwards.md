@@ -13991,3 +13991,31 @@ Card G, a dead tab's message, asked on its own after the six:
   `packages/tests/ar-eye-hunter-v1/arena-respawn.test.ts`.
 - Database writes outside AppInbox: none.
 - Source: the orchestrating session's order of 2026-12-25. The scripts that ran the figures are not in the repository.
+
+### D1333
+
+- Date: 2026-12-25
+- Status: In force; decided by the orchestrating session under the maintainer's delegation, not by the maintainer
+- Other entries: none
+- Question: AR Eye Hunter: where do weapons drop?
+- Finding: The layout names nine places with weights, but an arena used one place for many drops in a row: the first ten
+  fell in the east and the next fourteen in the south, in every arena. The place came from a hash of a text that ends in
+  the drop's number, and the hashes of neighbouring numbers are neighbours. Nothing in the history asks for one place:
+  the weights and the choice came in one commit of 2026-06-12.
+- Decision: The drops follow the weights. No random source: the same arena and drop number give the same place on every
+  page and server.
+- As built: The hash is mixed before it is used, and it now includes the arena's seed. An AI drop is placed by its event's
+  revision, which every page holds, instead of by each page's own count of drops.
+- Measured over 200 seeds with 40 drops each: every place took between 8.1% and 14.0% of the drops, within one point of
+  its weight. Before, two places took the first 24 drops.
+- Also changed: the frames with drops that the publication workload copies from the game are 2 to 26 bytes larger,
+  because other places appear in them. The snapshot of eight players is 21,110 bytes instead of 21,084.
+- Known limit: Rooms outside tournaments all start from one seed, so their drops fall in the same order in every new
+  arena. A new host's page counts from the drops lying in the arena when it takes over, as before.
+- Pages of two versions in one room, until each has loaded the new one: the director's page chooses the place and sends
+  it, so all pages show the same drop. An AI drop is the exception: a page of the other version can show it elsewhere
+  until the director's next arena snapshot.
+- Code and tests: `packages/ar-eye-hunter/arena-layout.ts`, `packages/ar-eye-hunter/arena-math.ts`,
+  `packages/ar-eye-hunter/simulation.ts`; `packages/tests/ar-eye-hunter/pickup-places.test.ts`.
+- Database writes outside AppInbox: none.
+- Source: the orchestrating session's order of 2026-12-25.

@@ -280,7 +280,7 @@ export function spawnWeaponPickup(
     nowEpochMs: number,
     weaponKind = chooseWeaponKind(state.seed, state.nextPickupSeq)
 ): ArenaSimulationState {
-    const anchor = pickPickupAnchor(state.layout, state.nextPickupSeq);
+    const anchor = pickPickupAnchor(state.layout, state.seed, state.nextPickupSeq);
     const stats = getWeaponStats(weaponKind);
     const pickup: ArenaPickupState = {
         id: `pickup:${state.revision + 1}:${state.nextPickupSeq}`,
@@ -592,7 +592,8 @@ function materializeEventPickup(
 ): readonly ArenaPickupState[] {
     const weaponKind = chooseWeaponKind(state.seed + event.revision, state.nextPickupSeq);
     const stats = getWeaponStats(weaponKind);
-    const anchor = pickPickupAnchor(state.layout, state.nextPickupSeq);
+    // Each page counts drops for itself, but all of them hold the same event.
+    const anchor = pickPickupAnchor(state.layout, state.seed, event.revision);
     const pickup: ArenaPickupState = {
         id: `ai-${event.id}:pickup`,
         weaponKind,
