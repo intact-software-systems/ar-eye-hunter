@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 
 import { newALMulticastMessage, type ALMessage } from '@shared/al-contracts/al-contract.ts';
-import { DEFAULT_AL_QOS_CAPABILITIES, type ALAckAlgo } from '@shared/al-contracts/al-policy.ts';
+import type { ALAckAlgo } from '@shared/al-contracts/al-policy.ts';
 import { createDefaultInMemoryALOutboundRuntimeStores } from '@shared/alm/al-runtime-stores.ts';
 import type { ALOutboundAdmissionStore } from '@shared/alm/outbound/admission/al-outbound-admission-store.ts';
 import type { ALOutboundRuntimeStores } from '@shared/alm/outbound/al-outbound-message-runtime.ts';
@@ -15,7 +15,7 @@ import { EntityStatus, type ResourceEntry } from '@shared/queuebox/ResourceEntry
 
 import { createOriginSnapshot, createRtcOriginOverlayFixture, ORIGIN_ROOM, useFakeClock, type RtcOriginOverlayFixture } from '../rtc-origin-overlay-fixture.ts';
 
-const LONGEST_WINDOW_MS = DEFAULT_AL_QOS_CAPABILITIES.maxAckTimeoutMs;
+const MESSAGE_LIFETIME_MS = 120_000;
 const ADMITTED = { kind: 'admitted', durable: true, queuedAttempts: 1 } as const;
 
 type StoredSends = Pick<ALOutboundAdmissionStore<ALOutboundTransportMessage>, 'namespace' | 'readRepairMessage' | 'readWork'>;
@@ -31,7 +31,7 @@ function createMessage(): ALMessage {
         options: {
             reliability: 'at-least-once',
             ack: 'none',
-            ttlMs: 60_000,
+            ttlMs: MESSAGE_LIFETIME_MS,
             qos: { durability: { algo: 'local-outbox' }, ack: { algo: 'hop' } }
         }
     });
@@ -101,10 +101,10 @@ describe('the late children of a page\'s own message', () => {
     it('are known to the page that admitted the message without a read of its stored sends', async () => {
         const message = createMessage();
         const { children, readStoredCount } = createOwnLateChildren();
-        children.acceptAdmission(message.id.msgId, { verdict: ADMITTED, trackedReceiptAlgo: 'hop' });
+        children.acceptAdmission({ message, verdict: ADMITTED, trackedReceiptAlgo: 'hop' });
 
         expect(await children.readPeerIds(message)).toEqual([]);
-        children.record(message.id.msgId, ['d']);
+        children.record(message, ['d']);
         expect(await children.readPeerIds(message)).toEqual(['d']);
         expect(readStoredCount()).toBe(0);
     });
@@ -114,7 +114,7 @@ describe('the late children of a page\'s own message', () => {
         async (trackedReceiptAlgo) => {
             const message = createMessage();
             const { children, readStoredCount } = createOwnLateChildren();
-            children.acceptAdmission(message.id.msgId, { verdict: ADMITTED, trackedReceiptAlgo });
+            children.acceptAdmission({ message, verdict: ADMITTED, trackedReceiptAlgo });
 
             await children.readPeerIds(message);
             expect(readStoredCount()).toBe(1);
@@ -125,7 +125,7 @@ describe('the late children of a page\'s own message', () => {
         const message = createMessage();
         const { stored } = await createStoredSends(message);
         const { children } = createOwnLateChildren(stored, false);
-        children.acceptAdmission(message.id.msgId, { verdict: ADMITTED, trackedReceiptAlgo: 'hop' });
+        children.acceptAdmission({ message, verdict: ADMITTED, trackedReceiptAlgo: 'hop' });
 
         expect(await children.readPeerIds(message)).toEqual(['d']);
     });
@@ -133,8 +133,8 @@ describe('the late children of a page\'s own message', () => {
     it('are known without a read to the page that keeps the message in memory, whoever runs the stored work', async () => {
         const message = createMessage();
         const { children, readStoredCount } = createOwnLateChildren(createStores().admissionStore, false);
-        children.acceptAdmission(message.id.msgId, { verdict: { ...ADMITTED, durable: false }, trackedReceiptAlgo: 'hop' });
-        children.record(message.id.msgId, ['d']);
+        children.acceptAdmission({ message, verdict: { ...ADMITTED, durable: false }, trackedReceiptAlgo: 'hop' });
+        children.record(message, ['d']);
 
         expect(await children.readPeerIds(message)).toEqual(['d']);
         expect(readStoredCount()).toBe(0);
@@ -144,7 +144,7 @@ describe('the late children of a page\'s own message', () => {
         const message = createMessage();
         const { stored } = await createStoredSends(message);
         const { children } = createOwnLateChildren(stored);
-        children.acceptAdmission(message.id.msgId, { verdict: { kind: 'duplicate' }, trackedReceiptAlgo: 'hop' });
+        children.acceptAdmission({ message, verdict: { kind: 'duplicate' }, trackedReceiptAlgo: 'hop' });
 
         expect(await children.readPeerIds(message)).toEqual(['d']);
     });
@@ -152,9 +152,9 @@ describe('the late children of a page\'s own message', () => {
     it('are all known when the copies to two of them were held one after the other', async () => {
         const message = createMessage();
         const { children } = createOwnLateChildren();
-        children.acceptAdmission(message.id.msgId, { verdict: ADMITTED, trackedReceiptAlgo: 'hop' });
-        children.record(message.id.msgId, ['d']);
-        children.record(message.id.msgId, ['f']);
+        children.acceptAdmission({ message, verdict: ADMITTED, trackedReceiptAlgo: 'hop' });
+        children.record(message, ['d']);
+        children.record(message, ['f']);
 
         expect(await children.readPeerIds(message)).toEqual(['d', 'f']);
     });
@@ -163,7 +163,7 @@ describe('the late children of a page\'s own message', () => {
         const message = createMessage();
         const { stored } = await createStoredSends(message);
         const { children } = createOwnLateChildren(stored);
-        children.record(message.id.msgId, ['f']);
+        children.record(message, ['f']);
 
         expect(await children.readPeerIds(message)).toEqual(['f', 'd']);
     });
@@ -223,13 +223,17 @@ describe('the late children of a page\'s own message', () => {
         expect(await children.readPeerIds(message)).toEqual(['d', 'f']);
     });
 
-    it('stay known over every window of the longest receipt', async () => {
+    it('stay known without a read until the message expires, also to a page that stood still meanwhile', async () => {
         const message = createMessage();
-        const { children } = createOwnLateChildren();
-        children.record(message.id.msgId, ['d']);
-        for (let windowCount = 0; windowCount < 4; windowCount += 1) {
-            await vi.advanceTimersByTimeAsync(LONGEST_WINDOW_MS);
-            expect(await children.readPeerIds(message)).toEqual(['d']);
-        }
+        const { children, readStoredCount } = createOwnLateChildren();
+        children.acceptAdmission({ message, verdict: ADMITTED, trackedReceiptAlgo: 'hop' });
+        children.record(message, ['d']);
+
+        vi.setSystemTime(Date.now() + MESSAGE_LIFETIME_MS - 1);
+        expect(await children.readPeerIds(message)).toEqual(['d']);
+        expect(readStoredCount()).toBe(0);
+        vi.setSystemTime(Date.now() + 1);
+        expect(await children.readPeerIds(message)).toEqual([]);
+        expect(readStoredCount()).toBe(1);
     });
 });

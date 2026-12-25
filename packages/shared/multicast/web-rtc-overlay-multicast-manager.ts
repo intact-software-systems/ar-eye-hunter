@@ -613,7 +613,7 @@ export class WebRtcOverlayMulticastManager {
             this.circuitBreaker,
             async () => {
                 const results = await this.outboundRuntime.enqueueAllIfAbsent(msgs, fallbackCarrier);
-                results.forEach((result) => this.#ownLateChildren.acceptAdmission(result.message.id.msgId, result));
+                results.forEach((result) => this.#ownLateChildren.acceptAdmission(result));
                 return results;
             },
             (results) => results.every(isRtcEnqueueBreakerSuccess)
@@ -1104,7 +1104,7 @@ export class WebRtcOverlayMulticastManager {
         }
         return await this.lateChildCopies.send({
             copy: toRtcChildCopy(canonicalMessage, childPeerId),
-            isOwn: ingressPeerId === null,
+            ownMessage: ingressPeerId === null ? canonicalMessage : undefined,
             isAwaited: ingressPeerId !== null || isRtcAwaitedOwnCopy(msg, childPeerId),
             lifecycle,
             isOrdered: () =>

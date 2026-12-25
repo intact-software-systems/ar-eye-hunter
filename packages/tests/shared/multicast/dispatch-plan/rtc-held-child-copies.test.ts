@@ -59,7 +59,7 @@ function createLateChildCopies(timers: Timers = createDefaultTimers(), onSubmit 
             const result = await copies.send({
                 copy: toRtcChildCopy(createFrame({ msgId, senderId }), CHILD),
                 isAwaited: true,
-                isOwn: false,
+                ownMessage: undefined,
                 lifecycle: { signal, expiresAtMs: undefined },
                 isOrdered: () => stream === 'plain',
                 readRefusal: () => undefined,

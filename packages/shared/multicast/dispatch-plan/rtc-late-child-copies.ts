@@ -58,7 +58,8 @@ export interface RtcRelayForward {
 }
 
 export interface RtcLateChildCopySend extends RtcChildCopySend {
-    readonly isOwn: boolean;
+    /** The message of an own copy; undefined for a relayed one. */
+    readonly ownMessage: ALMessage | undefined;
 }
 
 export const NO_RTC_LATE_CHILDREN: RtcLateChildren = { awaitedPeerIds: [], leftOutPeerIds: [] };
@@ -119,7 +120,7 @@ export class RtcLateChildCopies {
             });
         }
         if (fromPeerId === undefined && leftOutPeerIds.length > 0) {
-            this.dependencies.ownLateChildren.record(msg.id.msgId, leftOutPeerIds);
+            this.dependencies.ownLateChildren.record(msg, leftOutPeerIds);
         }
         return { awaitedPeerIds: closedPeerIds.filter((peerId) => !isLeftOut(peerId)), leftOutPeerIds };
     }
@@ -157,10 +158,10 @@ export class RtcLateChildCopies {
         if (!isLate && !this.order.hasStream(send.copy, timers.nowMs())) {
             return send.readRefusal() ?? await send.submit();
         }
-        if (send.isOwn && isLate) {
-            ownLateChildren.record(send.copy.msgId, [send.copy.childPeerId]);
+        if (send.ownMessage !== undefined && isLate) {
+            ownLateChildren.record(send.ownMessage, [send.copy.childPeerId]);
         }
-        if (send.isOwn) {
+        if (send.ownMessage !== undefined) {
             this.recordOwnPlace(send);
         }
         return await this.heldCopies.send(send);

@@ -1,5 +1,5 @@
 import type { ALMessage } from '../../al-contracts/al-contract.ts';
-import { DEFAULT_AL_QOS_CAPABILITIES } from '../../al-contracts/al-policy.ts';
+import { resolveALMessageEffectiveExpireAtMs } from '../../al-contracts/expiry/resolve-al-message-expire-at-ms.ts';
 import { isALHopReceiptMode } from '../../al-contracts/validate-al-ack-support.ts';
 import type { ALOutboundAdmissionStore } from '../../alm/outbound/admission/al-outbound-admission-store.ts';
 import type { ALOutboundEnqueueResult } from '../../alm/outbound/al-outbound-message-runtime.ts';
@@ -12,14 +12,9 @@ import {
     isPendingALOutboundWork,
     toALOutboundWorkKey
 } from '../../alm/outbound/al-outbound-work-entry.ts';
+import { computeALOutboundDefaultExpiresAtMs } from '../../alm/outbound/to-al-outbound-message.ts';
 import { LatestRepository } from '../../cache/LatestRepository.ts';
 import type { Timers } from '../../resilience/timers.ts';
-
-/**
- * How long the late children of a message are known after the last run of a copy or the last reading for its receipt,
- * which a whole receipt window can lie between.
- */
-const RTC_OWN_LATE_CHILDREN_KNOWN_MS = 2 * DEFAULT_AL_QOS_CAPABILITIES.maxAckTimeoutMs;
 
 /** What the stored row of one send tells. */
 interface RtcStoredSend {
@@ -30,7 +25,7 @@ interface RtcStoredSend {
 }
 
 export namespace RtcOwnLateChildren {
-    export type Admission = Pick<ALOutboundEnqueueResult, 'verdict' | 'trackedReceiptAlgo'>;
+    export type Admission = Pick<ALOutboundEnqueueResult, 'message' | 'verdict' | 'trackedReceiptAlgo'>;
 
     export interface Dependencies {
         readonly timers: Pick<Timers, 'nowMs'>;
@@ -54,6 +49,8 @@ interface RtcKnownLateChildren {
     readonly peerIds: ReadonlySet<string>;
 }
 
+const NO_KNOWN_LATE_CHILDREN: RtcKnownLateChildren = { isRunHere: false, peerIds: new Set() };
+
 /**
  * The late children of this session's own messages that a `hop` or `subtree` receipt goes on expecting: one whose copy
  * waits still, or left so late that its answer may be on its way, and one left out, which has no copy. The page that
@@ -62,35 +59,30 @@ interface RtcKnownLateChildren {
  */
 export class RtcOwnLateChildren {
     readonly #dependencies: RtcOwnLateChildren.Dependencies;
-    readonly #knownByMsgId = new LatestRepository<string, RtcKnownLateChildren>({
-        ttlMs: RTC_OWN_LATE_CHILDREN_KNOWN_MS
-    });
+    readonly #knownByMsgId = new LatestRepository<string, RtcKnownLateChildren>();
 
     constructor(dependencies: RtcOwnLateChildren.Dependencies) {
         this.#dependencies = dependencies;
     }
 
     /** This page knows every late child of a message whose receipt counts hops, if no other page runs its copies. */
-    acceptAdmission(msgId: string, { verdict, trackedReceiptAlgo }: RtcOwnLateChildren.Admission): void {
+    acceptAdmission({ message, verdict, trackedReceiptAlgo }: RtcOwnLateChildren.Admission): void {
         if (
             verdict.kind === 'admitted' && isALHopReceiptMode(trackedReceiptAlgo) &&
             (!verdict.durable || this.#dependencies.ownsStoredWorkAlone())
         ) {
-            this.#accept(msgId, { ...this.#getKnown(msgId), isRunHere: true });
+            this.#accept(message, { ...this.#getKnown(message), isRunHere: true });
         }
     }
 
-    record(msgId: string, childPeerIds: readonly string[]): void {
-        const known = this.#getKnown(msgId);
-        this.#accept(msgId, { ...known, peerIds: new Set([...known.peerIds, ...childPeerIds]) });
+    record(message: ALMessage, childPeerIds: readonly string[]): void {
+        const known = this.#getKnown(message);
+        this.#accept(message, { ...known, peerIds: new Set([...known.peerIds, ...childPeerIds]) });
     }
 
-    /** The late children of a message with a `hop` or `subtree` receipt; the reading keeps them known. */
+    /** The late children of a message with a `hop` or `subtree` receipt. */
     async readPeerIds(msg: ALMessage): Promise<readonly string[]> {
-        const known = this.#getKnown(msg.id.msgId);
-        if (known.isRunHere || known.peerIds.size > 0) {
-            this.#accept(msg.id.msgId, known);
-        }
+        const known = this.#getKnown(msg);
         return known.isRunHere
             ? [...known.peerIds]
             : [...new Set([...known.peerIds, ...await this.#readStoredPeerIds(msg)])];
@@ -118,13 +110,19 @@ export class RtcOwnLateChildren {
         });
     }
 
-    #getKnown(msgId: string): RtcKnownLateChildren {
-        return this.#knownByMsgId.readAt(msgId, this.#dependencies.timers.nowMs()) ??
-            { isRunHere: false, peerIds: new Set() };
+    #getKnown(message: ALMessage): RtcKnownLateChildren {
+        return this.#knownByMsgId.readAt(message.id.msgId, this.#dependencies.timers.nowMs()) ?? NO_KNOWN_LATE_CHILDREN;
     }
 
-    #accept(msgId: string, value: RtcKnownLateChildren): void {
-        this.#knownByMsgId.acceptAt({ key: msgId, value, nowEpochMs: this.#dependencies.timers.nowMs() });
+    /** Known until the message expires: no repair of it follows. */
+    #accept(message: ALMessage, value: RtcKnownLateChildren): void {
+        this.#knownByMsgId.acceptAt({
+            key: message.id.msgId,
+            value,
+            nowEpochMs: this.#dependencies.timers.nowMs(),
+            expireAtEpochMs: resolveALMessageEffectiveExpireAtMs(message) ??
+                computeALOutboundDefaultExpiresAtMs(message)
+        });
     }
 }
 
