@@ -13592,7 +13592,7 @@ Card G, a dead tab's message, asked on its own after the six:
   the added connection away, six of them with no other in its place, until a second repair; four of the six cost updates, 46 in
   two of the five runs. A report counts for 150 s and the page sends the next one 165 s after the last, so for about 15 s the server
   knew of no dead connection. A mesh now follows a report for 30 s after its end as well, the longest time in which the
-  next one can arrive. A tree does not, and nothing changes for a room that holds together.
+  next one can arrive. A tree does not, and nothing changes for a room that holds together. The price: when the connections are healthy again, the added one can stay up to 30 s longer. The reported ones are used at once as before, since a mesh keeps them in the layout unless a player had no free place.
 - Two repairs can be planned less than a second apart, which can lose updates (D1230): calculated 3 % of rooms of 16 in
   which three vanish and cut one off, 17 % of rooms of 30 in which ten vanish. No rule holds the second one back, as that
   would leave a player cut off for longer.
