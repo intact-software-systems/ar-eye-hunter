@@ -97,7 +97,7 @@
   at the same moment. Without the change it was 11 of 20. Limits has the figures for many changes.
   One page of a pair reopened, the page that sends the offers. The other page had an offer open on its old connection.
   The reopened page learns the room layout after 1 s and connects after 5 s. "Links again" is counted from the reopening.
-  [PR #1370](https://github.com/intact-software-systems/ar-eye-hunter/pull/1370), open when this was written, makes the
+  [PR #1370](https://github.com/intact-software-systems/ar-eye-hunter/pull/1370), merged on 2026-12-25, makes the
   reopened page drop the outdated offer itself.
 
   | Build                              | Links again    |
