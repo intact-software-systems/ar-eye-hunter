@@ -330,8 +330,8 @@ said two carriers and 14.
 | 1, 2   | Steady state                                                                       | `rtc`                  | 2    | Yes: 26         | Nothing more to build                                      |
 | 3, 4   | Steady state                                                                       | `ws`                   | 2    | Yes: 27         | Nothing more to build                                      |
 | 5, 6   | Steady state                                                                       | `rtc-with-ws-fallback` | 2    | Yes: 28         | Nothing more to build                                      |
-| 7, 8   | Fault 1: one API replica stopped for 30 s                                          | `rtc`                  | 2    | Yes: 32         | The repairs D1330 and D1343; the fault step is built (4.3) |
-| 9, 10  | Fault 1                                                                            | `rtc-with-ws-fallback` | 2    | Yes: 33         | The repairs D1330 and D1343                                |
+| 7, 8   | Fault 1: one API replica stopped for 30 s                                          | `rtc`                  | 2    | Yes: 32         | The repairs D1352 and D1353; the fault step is built (4.3) |
+| 9, 10  | Fault 1                                                                            | `rtc-with-ws-fallback` | 2    | Yes: 33         | The repairs D1352 and D1353                                |
 | 11, 12 | Fault 2: 10 % seeded loss                                                          | `rtc`                  | 2    | Yes: 29         | A hosted read of seeded loss                               |
 | 13, 14 | Fault 2                                                                            | `rtc-with-ws-fallback` | 2    | Yes: 31         | A hosted read of seeded loss                               |
 | 15, 16 | Fault 2 (a tenth of the frames lost, nothing repairs them)                         | `ws`                   | 2    | Yes: 30         | A hosted read of seeded loss                               |
@@ -587,7 +587,7 @@ Not ready, in the order the chain needs them:
 1. The rung's manifests in the catalogue, with their tests: built (11.2). Not run hosted.
 2. Manifest 25 (3.1). The principal step and the topic declaration are built; only a hosted run proves them.
 3. The clock offset (3.2). The local work is done (11.6); the hosted reading is not.
-4. The hosted fault step (4.3): built (#1360), not run hosted. The four runs with a stopped server wait for the repairs D1330 and D1343 (D1326 is on `main` since 2026-12-25); the other 12 do not.
+4. The hosted fault step (4.3): built (#1360), not run hosted. The four runs with a stopped server wait for the repairs D1352 and D1353 (D1326 is on `main` since 2026-12-25); the other 12 do not.
 5. The recorders: on `main` with #1342 (section 6), not yet run hosted. Those of the API replicas' memory and the store's row counts are
    built (11.5, item 4) and have run hosted, in manifests 01 to 05a (`alm-first-rung-readiness.md`).
 6. A hosted 15-agent delivery pass: none is on record; the rung's first steady-state run over `rtc` is that pass.

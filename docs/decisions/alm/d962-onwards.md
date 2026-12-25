@@ -15160,7 +15160,7 @@ Card G, a dead tab's message, asked on its own after the six:
 - Date: 2026-12-25
 - Status: In force
 - Other entries: none amended. D1144 (the fault runs that found it); D1230 (losses when the layout changes twice within a
-  second: not covered, and seen in one of these runs); D1328 (below)
+  second: not covered, and seen in one of these runs); D1354 (below)
 - Question: What happens to a room frame that reaches a page over RTC before the page holds the room state or layout to
   judge it by? The page read the room once, tried once more and then gave the frame up. In 1 of 8 local runs with one
   stopped API process 2 of 8,400 deliveries were lost that way: the read took away the old layout, and the new one came
@@ -15190,7 +15190,7 @@ Card G, a dead tab's message, asked on its own after the six:
   - 560 random orders with 3,100 frames: 1,108 frames delivered that `main` loses, 15 the other way. Of those 15, 8 were
     still waiting when their neighbour was removed and 7 waited for a layout after their room was removed. No duplicate, no
     broken order.
-- Not covered: D1328. A page without a layout shows a frame that comes straight from its author and does not pass it on.
+- Not covered: D1354. A page without a layout shows a frame that comes straight from its author and does not pass it on.
 - Code and tests: `rtc-group-snapshot-refresh.ts` and `rtc-room-frame-waits.ts` in
   `packages/shared-web/browser/state-read/`; `rtc-frame-between-layouts.test.ts` and `rtc-frame-during-room-read.test.ts`;
   `packages/shared/alm/inbound/README.md`, "A frame waits for its room's authority".
