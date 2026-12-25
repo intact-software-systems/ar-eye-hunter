@@ -13,7 +13,7 @@ import type { ALDeliverySettlement } from '@shared/alm/delivery/al-delivery-life
 import { AL_FALLBACK_NOT_READY_ATTEMPTS } from '@shared/alm/delivery/resolve-al-delivery-fallback-trigger.ts';
 import type { ALOutboundRuntimeStores, ALVolatileOutboundRuntimeStores } from '@shared/alm/outbound/al-outbound-message-runtime.ts';
 import { decodeALOutboundTransportMessage, type ALOutboundTransportMessage } from '@shared/alm/outbound/al-outbound-transport-message.ts';
-import type { GroupSnapshot } from '@shared/api/group-types.ts';
+import type { GroupRef, GroupSnapshot } from '@shared/api/group-types.ts';
 import type { RtcCarrierGapAdmission } from '@shared/multicast/compute-rtc-outbound-carrier-availability.ts';
 import { RTC_LATE_CHILD_MAX_COPIES } from '@shared/multicast/dispatch-plan/rtc-late-child-copies.ts';
 
@@ -76,6 +76,8 @@ interface FrameInput {
     readonly ack: Extract<ALAckAlgo, 'none' | 'hop' | 'subtree' | 'receiver'>;
     readonly durability: 'volatile' | 'local-outbox';
     readonly ttlMs: number;
+    /** Absent, `ORIGIN_ROOM`. */
+    readonly groupRef?: GroupRef;
     /** Absent, the default window of the receipt. */
     readonly timeoutMs?: number;
 }
@@ -87,7 +89,7 @@ function createFrame(input: FrameInput): ALMessage {
         createdAtEpochMs: Date.now(),
         senderId: 'a',
         route: { topicId: 'position', resourceId: input.name, contextId: 'room' },
-        groupRef: ORIGIN_ROOM,
+        groupRef: input.groupRef ?? ORIGIN_ROOM,
         typeId: 'position.frame.v1',
         resource: { name: input.name },
         options: {
@@ -156,6 +158,21 @@ function createPage(
     });
     page.ready.peerIds = readyPeerIds;
     return page;
+}
+
+/** A second room of the page with the same sessions over the same channels, in the layout of `TREE`. */
+const LOBBY: GroupRef = { ...ORIGIN_ROOM, groupId: 'lobby' };
+
+function openLobby(page: RtcOriginOverlayFixture): void {
+    const room = page.groups.read('room')!;
+    page.groups.accept('lobby', {
+        ...room,
+        group: { ...room.group, ...LOBBY },
+        members: room.members.map((member) => ({ ...member, ...LOBBY })),
+        activeSessions: room.activeSessions.map((session) => ({ ...session, ...LOBBY }))
+    });
+    const layout = page.overlays.read('room')!;
+    page.overlays.accept('lobby', { ...layout, overlayId: 'lobby', groupRef: LOBBY });
 }
 
 interface PageStorage {
@@ -605,6 +622,39 @@ describe.each(CARRIER_GAPS)('a page\'s own send while the channel to one neighbo
         await vi.advanceTimersByTimeAsync(PROMPT_MS);
 
         expect(readSentNames(page, 'd')).toEqual(['message']);
+    });
+
+    it('gives a neighbour the messages of a second room at once while a message of the room it left waits for it', async () => {
+        const page = createPage(['b']);
+        openLobby(page);
+        await page.manager.enqueueLegIfAbsent(createFrame({ ...PLAIN_FRAME, name: 'room' }), carrierGap);
+        await vi.advanceTimersByTimeAsync(PROMPT_MS);
+        acceptLeave(page, createOriginSnapshot(SESSION_IDS, 4));
+        page.ready.peerIds = ['b', 'd'];
+        for (const ack of ['none', 'hop'] as const) {
+            await page.manager.enqueueLegIfAbsent(createFrame({ ...PLAIN_FRAME, ack, name: `lobby-${ack}`, groupRef: LOBBY }), carrierGap);
+            await vi.advanceTimersByTimeAsync(PROMPT_MS);
+        }
+
+        expect(readSentNames(page, 'b')).toEqual(['room', 'lobby-none', 'lobby-hop']);
+        expect(readSentNames(page, 'd')).toEqual(['lobby-none', 'lobby-hop']);
+    });
+
+    it('keeps the late neighbour of a hop message expected in its own room, not in the other', async () => {
+        const page = createPage(['b']);
+        openLobby(page);
+        page.overlays.accept('lobby', { ...page.overlays.read('lobby')!, nextHopSessionIds: ['b'] });
+        const [room, lobby] = [undefined, LOBBY].map((groupRef) => createFrame({ ...PLAIN_FRAME, ack: 'hop', name: groupRef?.groupId ?? 'room', groupRef }));
+        for (const message of [room!, lobby!]) {
+            await page.manager.enqueueLegIfAbsent(message, carrierGap);
+        }
+        for (let elapsedMs = 0, confirmedCount = 0; elapsedMs < RECEIPT_ENDED_MS; elapsedMs += PROMPT_MS) {
+            await vi.advanceTimersByTimeAsync(PROMPT_MS);
+            confirmedCount = await confirmCopies(page, { status: 'accepted', confirmedCount });
+        }
+
+        expect(readEnds(page, room!)).toEqual(['receipt-exhausted']);
+        expect(readEnds(page, lobby!)).toEqual(['confirmed']);
     });
 
     it('answers a receiver receipt\'s retry at once when every channel closed while a copy waits', async () => {
