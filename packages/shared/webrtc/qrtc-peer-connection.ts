@@ -151,10 +151,9 @@ export namespace QRtcPeerConnection {
          */
         onClosed?: (peerId: string, issuer: QRtcPeerConnection.CloseIssuer) => Promise<void>;
         /**
-         * A signal this peer could not hand to the transport. A terminal admission strands the
-         * peer -- an offer that never left leaves it in `have-local-offer`, where
-         * `onnegotiationneeded` cannot fire again -- so the hop that failed is reported rather
-         * than logged and dropped.
+         * A signal this peer could not hand to the transport: the hop that failed is reported rather
+         * than logged and dropped. Of an offer only the first send is reported; it is sent again until
+         * it is answered.
          */
         onSignalingFailed?: (failure: QRtcPeerConnection.SignalingFailure) => void;
     }
@@ -1187,9 +1186,9 @@ export class QRtcPeerConnection extends RtcNativePeerObservation {
     }
 
     /**
-     * The answer is the inbound chain's only outbound hop, and losing it strands the offerer in
-     * `have-local-offer` exactly as a lost offer does -- so it reports like one, and still rejects,
-     * because the inbound chain owns the log and the counter for what it could not complete.
+     * The answer is the inbound chain's only outbound hop. A failed one is reported as a failed offer
+     * is, and still rejects, because the inbound chain owns the log and the counter for what it could
+     * not complete.
      */
     private async sendAnswer(pc: RTCPeerConnection, offerId: string, replacedRemote: boolean): Promise<void> {
         try {

@@ -234,6 +234,17 @@ describe('an answer the browser refuses', () => {
         }]);
     });
 
+    it('answers a copy of the offer whose answers were all refused', async () => {
+        const { fixture, runtime } = await createAnsweringPage(4);
+        await fixture.receive(offer);
+        expect(fixture.sentSignals).toEqual([]);
+
+        await fixture.receive(offer);
+
+        expect(fixture.sentSignals).toMatchObject([{ signalType: 'Answer', offerId: 'offer-1' }]);
+        expect(runtime.createdConnections.at(-1)?.signalingState).toBe('stable');
+    });
+
     it('keeps a connection that has answered before', async () => {
         const { fixture, runtime, failures } = await createAnsweringPage(0);
         await fixture.receive(offer);
