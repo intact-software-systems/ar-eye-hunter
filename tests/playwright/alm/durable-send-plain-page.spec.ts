@@ -201,7 +201,7 @@ test('the profile and percentile arithmetic the report rests on', () => {
     const bundleUrl = 'http://localhost/harness.js';
     const modules = [
         { startLine: 0, source: 'node_modules/@js-temporal/polyfill/lib/index.mjs' },
-        { startLine: 10, source: 'node_modules/jsbi/dist/jsbi.mjs' },
+        { startLine: 10, source: 'packages/shared-web/page-bundle/native-big-int-jsbi.ts' },
         { startLine: 20, source: 'packages/shared/queuebox/indexed-db-queue-box-entry-codec.ts' },
         { startLine: 30, source: 'packages/shared/alm/other.ts' }
     ];
