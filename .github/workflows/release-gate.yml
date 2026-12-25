@@ -252,17 +252,17 @@ jobs:
       matrix:
         include:
           - carrier: ws
-            families: two-agent,addressed,same-context
+            families: two-agent
           - carrier: ws
-            families: three-agent,same-principal,four-role
+            families: addressed,three-agent,same-context,same-principal,four-role
           - carrier: rtc
-            families: two-agent,addressed,same-context
+            families: two-agent
           - carrier: rtc
-            families: three-agent,same-principal,four-role
+            families: addressed,three-agent,same-context,same-principal,four-role
           - carrier: rtc-with-ws-fallback
-            families: two-agent,addressed,same-context
+            families: two-agent
           - carrier: rtc-with-ws-fallback
-            families: three-agent,same-principal,four-role
+            families: addressed,three-agent,same-context,same-principal,four-role
     services:
       postgres:
         image: postgres:16

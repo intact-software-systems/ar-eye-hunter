@@ -17,6 +17,7 @@ import {
 } from './director-pose-frames.ts';
 import { enterDirectedArena } from './enter-directed-arena.ts';
 import { getArenaDiagnosticsValue } from './get-arena-diagnostics-value.ts';
+import { keepPointerFree } from './keep-pointer-free.ts';
 
 /** A page drops a player 10 s after the last new pose, looking every 2 s; the rest is room for a stalled page. */
 const POSE_FORGOTTEN_MS = 14_000;
@@ -121,8 +122,8 @@ roomBrowserTest(
             await expect(shownDirector, 'the guest is shown the director\'s player').toBeVisible({ timeout: 60_000 });
 
             const stoodAt = readNewestPose(poseFrames, 'alice').position;
+            await keepPointerFree(alice);
             await alice.mouse.click(400, 200);
-            await alice.evaluate(() => document.exitPointerLock());
             await alice.keyboard.down('KeyW');
             await bob.waitForTimeout(POSE_FORGOTTEN_MS);
             await expect(
