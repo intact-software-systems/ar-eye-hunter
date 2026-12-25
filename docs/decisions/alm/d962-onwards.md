@@ -9109,6 +9109,73 @@ Record, the question as it was put and the answer, word for word:
   `refresh-state-heartbeat-http.test.ts`.
 - Source: the coordinating session, 2026-12-23, which gave the id; #1263.
 
+### D1205
+
+- Date: 2026-12-25
+- Status: In force; decided by the orchestrating session under the maintainer's delegation, not by the maintainer
+- Other entries: corrects D1158, whose way back gave up after six attempts
+- Question: After a network outage of five minutes AR Eye Hunter shows "Reconnect this tab" and waits for a click. When may a
+  page that lost its connection give up?
+- Finding: The way back of D1158 gave up after six attempts. The browser says online also when no server can be reached,
+  so an outage used them up. D1158 gives no reason for six; its card offers the button for a takeover and for a rejoin that
+  fails.
+- Decision: The number of attempts no longer counts. A visible, online page keeps trying until the server answers 401, 403
+  or 404, or until it has tried for 15 minutes. Its waits double from 0.5 s to 8 s; a rate limit's stated wait applies when
+  it is longer, plus a random part of its own.
+- What counts as trying: attempts and planned waits, not the clock, which runs on while a device sleeps. A page that is
+  shown or comes online starts afresh.
+- Why 15 minutes: it is the longest of the server's default times for a return. An absent player's seat in a full lobby is
+  kept for 2 minutes, an empty temporary room for 10, and one a guest created for 15. Both games ask for 10. A later entry
+  is refused by the server, which the player is told.
+- Each wait is shortened at random by up to half. A server outage cuts every page off in the same moment. Counted with 100
+  waiting pages and simulated time, for outages of 10, 60 and 300 s: without the random part all asked in the same second,
+  with it 22 to 29 in the busiest second on average and 35 at most in 120 runs.
+- Unchanged: a page whose connection another tab took never returns by itself.
+- Leaving: a player who leaves the room while the page has no connection is out of it at once, and stays out. The page
+  connects again without the room and tells the server of the leave before it enters anything. A server that gives no
+  answer, or cannot serve the request just now, is told again with the next attempt. Only a refusal, as for the last owner
+  or a tournament match, shows the room again, with the reason. A leave that was running when the connection was lost is
+  kept in the same way as soon as its request fails; before this entry it was dropped. So is one
+  whose request failed on the network while the socket still counted as open. It also stands when the connection is lost
+  again before the server was told.
+- A leave that was not told yet is forgotten when another tab takes the connection, since that tab shows the room and its
+  player can leave it there, when the player chooses the same room again, and at a sign-out.
+- Limits of leaving: a page closed or loaded again before the server was told forgets the leave. The presence then ends by
+  the server's own time, and a page loaded again within it can show the room. A running leave whose request neither fails
+  nor is answered holds the page: AR Eye Hunter waits for it up to 20 s, and Relic Hunters can come back before it ends
+  and show the room. In Relic Hunters a leave asked for while another command has no answer is not taken: the page says to
+  wait, and its player asks again.
+- Known limit: of two visible windows of one session, a tab that is still trying takes the connection from a newer one
+  that connected first, once. It is so on `main`: in 3 of 3 runs in Relic Hunters where the newer one connected first,
+  after 60 s without a server; with the change 2 of 2 after 300 s. A hidden older tab does not try: 0 of 10 runs, the new
+  tab opened during the outage or right after it.
+- Known limit, on `main` too: a page opened for the first time during an outage shows "Failed to fetch" and does not
+  connect by itself afterwards.
+- Evidence, two Chromium pages and the in-memory API, the guest alone without a server for 300 s:
+
+  | Game          | `main` eba7e396e                                     | As decided                                               |
+  | ------------- | ---------------------------------------------------- | -------------------------------------------------------- |
+  | AR Eye Hunter | 0 of 3 returned; gave up after 175 to 184 s          | 3 of 3 returned to the arena, 3.3 to 4.1 s after its end |
+  | Relic Hunters | 0 of 2 returned; gave up 143 to 151 s after the loss | 3 of 3 returned to the round, 1.8 to 5.5 s after its end |
+
+- A tunnel that takes each connection and closes it at once without a byte, for 220 s, is like no server: AR Eye Hunter
+  was in its arena again 0.8 and 6.2 s after it forwarded again, in 2 of 2 runs, and Relic Hunters in its round after 2.3 s,
+  in 1 of 1.
+- A server that answers with an error, such as 503, is asked less often than one that gives no answer. For the first 250 s
+  the platform's own reconnecting waits up to 20 s between two requests. After that this way back waits up to 8 s, and the
+  socket ticket's circuit breaker holds a request up to 10 s after a refused one. So a page can be back 20 s after such a
+  server serves again, plus the connecting. One browser run of each game with 503 to everything for 220 s: AR Eye Hunter
+  had its socket back after 7.3 s and its arena live after 8.7 s, Relic Hunters its round after 11.9 s. This way back
+  alone, 1000 simulated outages: 6.4 s in the median, 16.6 s at most.
+- Evidence, leaving 20 s into an outage of 60 s, with the server's first answer to the leave a 503, and with 503 for 5 s;
+  one browser run of each for each game: the player was out at once and stayed out in all four, and the server took the
+  leave 5 to 10 s after the outage. On `main` AR Eye Hunter put the player back.
+- Database writes outside AppInbox: none.
+- Code and tests: `packages/shared-web/browser/connection/server-clock/rejoin-after-suspension.ts`,
+  `packages/tests/shared-web/connection/rejoin-after-suspension.test.ts`. Leaving:
+  `apps/ar-eye-hunter-v1/src/game/arena-runtime/arena-room-entry.ts` with `arena-disconnection.test.ts`, and
+  `apps/relic-hunters-v1/src/game/runtime/untold-relic-leave.ts` and `relic-departure.ts` with `relic-tab-return.test.ts`.
+
 ### D1231
 
 - Date: 2026-12-23
@@ -12658,7 +12725,7 @@ Record, the question as it was put and the answer, word for word:
 ### D1158
 
 - Date: 2026-12-22
-- Status: In force
+- Status: In force. How long the page keeps trying was changed by D1205
 - Question: as the coordinating session put it on a question card: "If a player duplicates their AR
   Eye Hunter tab, the new tab takes over the connection. The old tab keeps showing its arena, score
   and Quick Join as if nothing happened, with no notice at the top. In a browser run, New Arena in
@@ -16070,3 +16137,40 @@ Card G, a dead tab's message, asked on its own after the six:
   `packages/shared-test/rallar-bb-test/conformance/alm/severe-environment/cells/`.
 - Database writes outside AppInbox: none.
 - Source: the maintainer's question, options and answer as the orchestrator relayed them. #1358.
+
+### D1356
+
+- Date: 2026-12-25
+- Status: In force
+- Other entries: D1349 (the baseline)
+- Question of the maintainer: what does the severe-environment profile (#1358) do to ALM's behaviour, is it an improvement,
+  and is the work on the right path? The orchestrator answered that it changes no product code, that no slice so far
+  improves ALM, that the trial runs show real weaknesses, and that adaptive behaviour is not shown to help (D262 found no
+  gain for an adaptive retry). It suggested deciding on slice 3 with the baseline's numbers.
+- Ruling, the maintainer, 2026-12-25: "finish 1358 and the baseline, then we decide on slice 3".
+- Reason: not recorded.
+- What follows: slice 3 does not start without a new decision of the maintainer. What the baseline's report states for
+  each weakness is in [the plan](../../../plans/active/alm-adaptiveness.md), "Later outcomes, after 1.0".
+- Code and tests: none.
+- Database writes outside AppInbox: none.
+- Source: the exchange as the orchestrator relayed it, the answer word for word.
+
+### D1357
+
+- Date: 2026-12-25
+- Status: In force
+- Other entries: D1356 (what slice 3 waits for)
+- Question to the maintainer: "Should we also measure a slow, overloaded device before you decide on slice 3?" It followed
+  the maintainer's own question of how the plan addresses "to avoid complete failure when the network conditions or machine
+  resources or other conditions are temporarily bad for the current selected qos". The profile impairs the network alone.
+- Options, word for word:
+  - "A (recommended): yes, as a small separate step after the baseline. It changes no ALM behaviour, but it adds machine
+    time (not yet estimated) and slice 3 waits for it."
+  - "B: no, decide on slice 3 from the network results alone and look at devices later."
+- Ruling, the maintainer, 2026-12-25: "A".
+- Reason: not recorded beyond the option's text.
+- What follows: the order is the baseline with its report, then the device step as a measurement-only pull request of its
+  own, then the decision on slice 3. Above about 3 runner-hours its cost goes to the maintainer before the runs.
+- Code and tests: none yet.
+- Database writes outside AppInbox: none.
+- Source: the maintainer's question, options and answer as the orchestrator relayed them.

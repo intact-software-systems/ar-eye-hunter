@@ -42,6 +42,7 @@ const TRAFFIC = toRelayTraffic({ stream: 7, datagram: 7 });
 const INPUT: CreateAlmSevereRunFileInput = {
     runId: 'run-1',
     build: { commit: 'a', mainCommit: 'b', hasUncommittedChanges: false },
+    processor: { model: 'EPYC', count: 4 },
     parameters: {
         condition: CONDITION,
         entryLimit: { maxRoundTripMs: 868 },
@@ -120,6 +121,7 @@ describe('the file of a severe-environment run', () => {
             kind: 'run',
             runId: 'run-1',
             build: { commit: 'a', mainCommit: 'b' },
+            processor: { model: 'EPYC', count: 4 },
             condition: { name: 'mobile-like' },
             carrier: 'rtc',
             seed: 3,
