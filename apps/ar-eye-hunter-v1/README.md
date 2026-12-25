@@ -59,8 +59,8 @@ checks authenticated diagnostics, and its three mobile projects retain the
 landscape controls and portrait rotation checks. No database migration is
 required for that fixture.
 
-The director sends the shots and judged hits of its room as one message each 125 ms
-(`match/arena-combat-tick.ts`, D1358), so that it stays below the 20 sends a second
+The director sends the shots, judged hits and enemies' hits of its room as one message each 125 ms
+(`match/arena-combat-tick.ts`, D1358, D1365), so that it stays below the 20 sends a second
 its RTC connection hands on. Every other director event, and the end of the match,
 sends the open tick first (`match/create-arena-match-handle.ts`). While the page
 hands its room over, leaves it or goes to another, nothing waits for a tick. In a hidden page a

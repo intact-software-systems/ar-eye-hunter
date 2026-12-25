@@ -633,6 +633,6 @@ function incomingCombatMessages(state: ArenaSimulationState, now: number): Pick<
     return {
         hit: { protocol: 'ar-eye-hunter.v1', kind: 'director-combat-tick', shots: [], hits: [hit.acceptedHit] },
         pickup: { protocol: 'ar-eye-hunter.v1', kind: 'director-pickup-accepted', accepted: picked.acceptedPickup },
-        eye: { protocol: 'ar-eye-hunter.v1', kind: 'director-eye-attack-accepted', accepted: eye.acceptedAttack }
+        eye: { protocol: 'ar-eye-hunter.v1', kind: 'director-combat-tick', shots: [], hits: [], eyeHits: [eye.acceptedAttack] }
     };
 }

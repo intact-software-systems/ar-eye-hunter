@@ -39,7 +39,7 @@ function walkSlowly(startsAtMs: number): number | undefined {
             position: player.position,
             rotation: [player.pitch, player.yaw, 0]
         } as const;
-        arena = upsertPlayerPose(stepArenaWorld(arena, now), pose, now);
+        arena = upsertPlayerPose(stepArenaWorld(arena, now).state, pose, now);
         if (now < startsAtMs) {
             continue;
         }

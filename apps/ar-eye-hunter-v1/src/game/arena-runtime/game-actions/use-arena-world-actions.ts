@@ -15,6 +15,7 @@ import {
     type ArenaMatchDurationMs,
     type ArenaPickupState,
     type ArenaSnapshot,
+    type EyeAttackAccepted,
     type MatchStartIntent,
     type PickupIntent
 } from '@ar-eye-hunter/arena-contracts.ts';
@@ -22,10 +23,11 @@ import { ARENA_EVENT_HEADLINE_MS } from '@ar-eye-hunter/arena-events.ts';
 import { createArenaRematch, type ArenaRematchCommand } from '@ar-eye-hunter/arena-rematch.ts';
 import { PICKUP_CLAIM_TTL_MS } from '@ar-eye-hunter/simulation.ts';
 import { type ArenaMatchLifecycleMessage } from '../../arena-contracts.ts';
-import type { ArenaRallarGameMatchHandle } from '../../rallar-game-match-adapter.ts';
+import type { ArenaSceneState } from '../../scene/arena-scene-state.ts';
 import type { ArenaConnection } from '../arena-connection-contracts.ts';
 import { isCurrentArenaSpectator } from '../arena-participation.ts';
 import type { ArenaDirectorStateRecovery } from '../match/arena-director-state-recovery.ts';
+import type { ArenaMatchHandle } from '../match/create-arena-match-handle.ts';
 import type { ArenaMatchDelivery } from '../match/use-arena-match-delivery.ts';
 import type { ArenaMatchStartState } from '../state/use-arena-match-start-state.ts';
 
@@ -36,7 +38,7 @@ interface ArenaWorldActionsInput
     readonly nowMs: () => number;
     /** Dates a start, whose age must show that the page slept (`readArenaMatchStartRefusal`). */
     readonly nowDeviceEpochMs: () => number;
-    readonly arenaMatchRef: RefObject<ArenaRallarGameMatchHandle | undefined>;
+    readonly arenaMatchRef: RefObject<ArenaMatchHandle | undefined>;
     readonly arenaSnapshotRef: Readonly<RefObject<ArenaSnapshot | undefined>>;
     readonly directorStatusRef: RefObject<RallarDirectorStatus>;
     readonly isNetworkEnabled: () => boolean;
@@ -76,9 +78,8 @@ export function useArenaWorldActions(
             input.nowDeviceEpochMs
         ]
     );
-    const publishArenaSnapshot = useCallback(
-        (snapshot: ArenaSnapshot, expected: ArenaSnapshot | undefined) =>
-            publishCurrentArenaSnapshot(input, snapshot, expected),
+    const publishArenaSnapshot: ArenaSceneState.PublishSnapshot = useCallback(
+        (snapshot, expected, eyeHits = []) => publishCurrentArenaSnapshot(input, { snapshot, expected, eyeHits }),
         [
             input.isNetworkEnabled,
             input.publishMatchLifecycleOutput,
@@ -206,10 +207,15 @@ async function sendArenaRematchCommand(input: ArenaWorldActionsInput, draft: Are
     }
 }
 
+interface ArenaPublication {
+    readonly snapshot: ArenaSnapshot;
+    readonly expected: ArenaSnapshot | undefined;
+    readonly eyeHits: readonly EyeAttackAccepted[];
+}
+
 function publishCurrentArenaSnapshot(
     input: ArenaWorldActionsInput,
-    snapshot: ArenaSnapshot,
-    expected: ArenaSnapshot | undefined
+    { snapshot, expected, eyeHits }: ArenaPublication
 ): boolean {
     const director = input.directorStatusRef.current;
     if (!input.isNetworkEnabled() || isCurrentArenaSpectator() || !director.isDirector || !director.isFresh) {
@@ -231,6 +237,8 @@ function publishCurrentArenaSnapshot(
     input.setArenaSnapshot(snapshot);
     if (input.roomIdRef.current) {
         input.scheduleReliableArenaSnapshot(snapshot, generation);
+        // A page would otherwise hear of the hit only with the next snapshot, up to a second later.
+        eyeHits.forEach((accepted) => input.arenaMatchRef.current?.combatTick.addEyeHit(accepted));
         publishArenaMatchEnd(input, toArenaMatchEndedMessage(previous, snapshot), generation);
     }
     return true;
