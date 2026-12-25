@@ -14,8 +14,43 @@ nothing. The maintainer decides on slice 3 of the [Adaptive ALM plan](../../plan
 4. **On that narrow network over `ws` the server sends second copies into a connection that is already full.**
 5. **After a network that is too slow for 150 s, every page has given up.** One that only receives stays away until
    something on it asks for the connection.
-6. Three of these look like plain corrections: retries, second copies, coming back. One looks like it needs behaviour that
-   adapts: `live` on a connection that is too full. That is a judgement and was not measured.
+6. **Nothing here shows that ALM needs behaviour that adapts.** Retries, second copies and coming back look like plain
+   corrections. `live` on a connection that is too full is open: a plain correction is to be tried first. These are
+   judgements; no correction was tried except #1379's, twice.
+7. **A gap of the instrument, not a pass:** all 300 lane cells passed, but none began a send during a stall. Receipts,
+   ordering, carrier hand-over and rejoin after a reload have not been tested against stalls.
+8. **No game of this repository sends `live` or `command` messages of ALM over `rtc`** (read in their code). What is
+   worst here is met today by an app built on those channels, and not by the four games.
+
+## What a player would notice, worst first
+
+The order and the costs are judgement. "Small" is one place and its tests, "medium" is several places. Every correction
+changes what the product does, so each needs the maintainer's ruling and a comparison against this baseline.
+
+| What the player notices                                            | Who meets it today                                     | Smallest correction                                                                                        | Cost                                              | Weakness |
+| ------------------------------------------------------------------ | ------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------- | ------------------------------------------------- | -------- |
+| The network is back, but the room does not come back by itself     | A page that only receives; the games as listed in 7    | #1379 for AR Eye Hunter and Relic Hunters. For every app: a visible page goes on trying, slowly            | #1379 is written; for every app small to medium   | 7        |
+| Others freeze or jump most of the time on a poor or a full network | Apps that use `live` channels, with fallback as well   | Hold a `live` message back while more waits than leaves within its lifetime, on the page and on the server | Small on the page, medium with the server         | 4        |
+| An action is lost, or is reported as failed although it happened   | Apps that send `command` over `rtc` alone              | Do not charge a try for a copy that never left. Until then: send with fallback, which lost none            | Small, but it reopens D1346. #1373 may replace it | 1, 2, 5  |
+| An action comes too late on a narrow connection                    | Apps that send large `command` messages over `ws`      | The server sends no second copy while the first still waits                                                | Medium: the server does not look at what waits    | 6        |
+| Others stand still for some seconds after a stall                  | Apps that use `live` over `rtc`, with fallback as well | None can be named: the cause is not known. First one run with the browser's transport log                  | Small, and it only measures                       | 3        |
+
+- **What the games use, from reading:** all four send movement on Rallar's realtime lanes, which are `rtc` channels
+  without order or resends. Relic Hunters sends its `command` messages over `ws`; Dropworks and Grumpy Town send their
+  control messages over `ws` without receipts. This profile measured none of the realtime lanes.
+
+## Other open work this touches
+
+Named, not decided:
+
+- **#1373 (draft)** plans reliable delivery over `rtc` that the two ends own (D1340). It is about the retries and receipts of
+  weaknesses 1, 2 and 5, so a correction there may be replaced by it.
+- **#1374 compresses every WebSocket of API-v1, and was merged into `main` after the commit measured here.** The profile
+  fills its messages with one repeated letter. By a calculation with zlib a message of 3,900 bytes then takes about 0.1 kB.
+  So on today's `main` "narrow" over `ws` would no longer be narrow, and **the `ws` figures of weaknesses 4 and 6 hold only
+  without compression.** Real messages shrink too, by less. Before the profile runs again its filler must be one that does
+  not compress; the plan now says so.
+- **#1379 (draft)** gives AR Eye Hunter and Relic Hunters 15 minutes of tries; see 7.
 
 ## What was run
 
@@ -39,6 +74,10 @@ nothing. The maintainer decides on slice 3 of the [Adaptive ALM plan](../../plan
 
 ## Each weakness
 
+**How to read the causes.** _Counted_ is from the 90 records. _Seen in code_ and _seen in a log_ were read; each log is one
+run on a development machine, not a run of this baseline. _Inferred_ fits the figures and was not shown. Every
+_judgement_ is an opinion that rests on what stands above it.
+
 ### 1. `command` copies lost on a poor network over `rtc`
 
 | Condition         | `ws`                   | `rtc`                                   | `rtc-with-ws-fallback` |
@@ -47,10 +86,11 @@ nothing. The maintainer decides on slice 3 of the [Adaptive ALM plan](../../plan
 | Poor              | 0                      | **10, 16, 17, 15 and 23 of 236 to 240** | 0                      |
 | Narrow            | 22 to 23 of 240, see 6 | 0                                       | 0                      |
 
-- **Known, from one earlier run whose log was read:** the channel to the recipient was full (64 KiB unsent), each copy
+- **Seen in one log:** the channel to the recipient was full (64 KiB unsent), each copy
   held back was charged as a try, and the message ended after 8 to 10 s of its 30 s. No copy had left the page for that
-  recipient. In this baseline every lost copy left no trace at its receiver, which agrees with that and does not prove it.
-- **Judgement: a plain correction.** Do not charge a try for a copy that never left. D1346 kept the limit for ALM 1.0.
+  recipient. **Counted here:** every lost copy left no trace at its receiver.
+- **Inferred:** that the lost copies of this baseline have that cause.
+- **Judgement: a plain correction,** since the log shows tries spent on nothing. Do not charge a try for a copy that never left. D1346 kept the limit for ALM 1.0.
 
 ### 2. Messages reported failed that had arrived
 
@@ -58,9 +98,9 @@ nothing. The maintainer decides on slice 3 of the [Adaptive ALM plan](../../plan
   players.** With fallback it was 0 or 1 message a run.
 - Everywhere else 0, except 2 messages in one narrow run over `rtc`. The trial before the baseline had 25 there, so that
   condition can vary more than these five runs show.
-- **Known:** the sender ends a message when its receipt waits run out, and over `rtc` alone it then reports `failed`.
-  **Hypothesis:** the receipts wait in the same full channel as the messages.
-- **Judgement:** the correction of 1 would remove part of it. How much is not measured.
+- **Seen in code:** the sender ends a message when its receipt waits run out, and over `rtc` alone it then reports `failed`.
+- **Inferred:** the receipts wait in the same full channel as the messages.
+- **Judgement: a plain correction in part.** That of 1 would remove some of it. How much is not measured.
 
 ### 3. `live` lost in stalls and just after them
 
@@ -75,9 +115,10 @@ Share of the copies that did not arrive, by when they were sent; all runs of a c
 |                          | within 3.5 s after one | 4%     | 100%    | 52%                    |
 |                          | at another time        | 7%     | 82%     | 53%                    |
 
-- **Known:** a `live` message lives 1 s, so most of what is sent in a longer stall cannot arrive in time whatever ALM does.
-- **What stands out is the time after a stall.** Over `ws` the backlog arrives at once; over `rtc` the losses go on.
-  **Hypothesis:** the browser's own retransmission timer has grown during the stall, and its one ordered channel holds
+- **Seen in code:** a `live` message lives 1 s, so most of what is sent in a longer stall cannot arrive in time whatever ALM does.
+- **Counted:** what stands out is the time after a stall. Over `ws` nothing more is lost on "mobile-like"; over `rtc` the
+  losses go on.
+- **Inferred:** the browser's own retransmission timer has grown during the stall, and its one ordered channel holds
   everything behind the first missing piece. No log of the browser's transport was read.
 - **Judgement: open.** The cause decides, and it may lie in the browser and not in ALM.
 
@@ -94,18 +135,29 @@ Share of the copies that did not arrive, by when they were sent; all runs of a c
 - On "narrow" the page that only receives is offered about twice what its `ws` connection carries, and the publishers' own
   just over what theirs do. Capacity alone would therefore cost about a quarter of the `live` copies, by rough
   calculation. About 92% did not arrive in time.
-- **Known, from one earlier run whose log was read:** `live`, `command`, resends and receipts share one ordered channel over
-  `rtc`; it filled in 5 to 6 s and stayed full. **Hypothesis:** a queue about as long as the 1 s lifetime makes nearly every
-  message behind it arrive expired, so sending less would let more arrive.
-- **Judgement: this is where something adaptive could help,** because the right rate depends on the connection. A plain step
-  comes first and is smaller: do not send a `live` message that is already too old, and do not let `live` fill the channel.
+- **Seen in one log:** `live`, `command`, resends and receipts share one ordered channel over `rtc`; on "poor" it filled in
+  5 to 6 s and stayed full.
+- **Seen in code: the fixed tools that exist were on, and act too late to help.**
+  - The profile's `live` channel keeps only its newest value (`retainNewest: 1`) and hands over at most every 100 ms. It
+    publishes every 200 ms, so each value is handed over before a newer one could replace it.
+  - A value is held back only when 64 KiB wait unsent in an `rtc` channel, or 256 KiB on a page's `ws` connection. At
+    240 kbit/s that is 2.2 s and 8.7 s of waiting, for a message that lives 1 s.
+  - The age is checked just before a value is handed to the browser or the server's socket. After that nothing takes it
+    back. The server does not look at how much waits on a connection at all.
+- **Inferred:** a queue longer than the 1 s lifetime makes nearly every message behind it arrive expired.
+- **Would a plain rule remove most of it?** The rule: a `live` value that can no longer arrive in time, or that a newer one
+  replaces, takes no queue space. It fits what the code shows, and on "narrow" only about a quarter has to be lost.
+  Not known: how much `command`, resends and receipts fill the queue by themselves, and how much on "poor" is the
+  browser slowing down after losses.
+- **Judgement: open: a plain correction is to be tried first.** One form is a fixed, much lower limit for `live` alone.
 
 ### 5. Retries charged for copies that never left the page
 
 - Retries charged by the senders for about 120 commands: poor over `rtc` 261 to 307, with fallback 70 to 84, over `ws` 5 to
   28. Narrow over `rtc` 179 to 222.
-- **Not shown by the baseline:** how many of them had no copy behind them. The record cannot tell. The one run whose log was
-  read shows that it happens. It is the cause named under 1.
+- **Seen in one log:** it happens. **Not known:** how many of the tries counted here had no copy behind them. The record cannot
+  tell.
+- **Judgement: a plain correction,** the one of 1.
 
 ### 6. The server's second copies into a full connection
 
@@ -114,9 +166,9 @@ Share of the copies that did not arrive, by when they were sent; all runs of a c
 - The page that only receives got 187 to 198 second copies. At 3,900 bytes that is 0.7 to 0.8 MB, against 1.8 MB its
   connection carries in the minute: **about 40%, by calculation, if all came within the minute.**
 - That page also lost 22 to 23 of its 120 commands, all because they arrived after 30 s. The other two players lost none.
-- **Known:** the copies and the expired commands are counted. **Hypothesis:** without those copies the commands would arrive
-  in time. That is not measured.
-- **Judgement: a plain correction,** such as waiting for the first copy to leave before sending a second.
+- **Counted:** the copies and the expired commands. **Inferred:** without those copies the commands would arrive in time.
+- **Judgement: a plain correction,** such as waiting for the first copy to leave before sending a second. It rests on the
+  count alone.
 
 ### 7. Pages that give up
 
@@ -131,15 +183,21 @@ Share of the copies that did not arrive, by when they were sent; all runs of a c
   Rallar does not reconnect a page its user had hidden. No text was found that says a visible page which stopped trying stays away.
 - **#1379, not merged when this was written, changes this point** for AR Eye Hunter and Relic Hunters: 15 minutes of tries in
   place of six. In the same two runs with its code the page that only receives was back after 1.6 and 2.1 s.
-- **Judgement: a plain correction.**
+- **Judgement: a plain correction.** It rests on the two runs without the press and the two with #1379's code.
 
 ### What did not fail
 
 - No page lost its connection on "mobile-like", "poor" or "narrow". On "poor" over `rtc` the room still counted as online
   in only 68 to 87% of the seconds, since no `command` got through in time in the others; on "narrow" over `ws`, 80 to 82%.
-- **Every lane cell passed:** 300 of 300, for receipts, ordering, carrier hand-over and rejoin after a reload. **No send of any
-  cell began during a stall,** so this says nothing of stalls. The figure counts no copy sent again and no send that a stall
-  met on its way.
+
+### What was not tested: the lane's cells against a stall
+
+- 300 of 300 cells passed, for receipts, ordering, carrier hand-over and rejoin after a reload. **No send of any cell began
+  during a stall.** Whether a copy sent again, or a send already on its way, met one is not counted.
+- **Why:** a cell sends within seconds of the change to the bad network, and the first stall comes later.
+- **What would close it:** give the cells a schedule of their own whose first stall falls on their sends, and call a cell
+  tested only when its record shows a send begun in a stall. That is a small change of the instrument alone, with one new
+  run of the cells on "mobile-like" and "poor".
 
 ## Is the method sound?
 
