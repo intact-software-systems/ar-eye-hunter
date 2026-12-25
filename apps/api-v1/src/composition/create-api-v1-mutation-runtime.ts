@@ -234,7 +234,9 @@ export function createApiV1MutationRuntime(
         queueBox: resources.queueBox,
         resourceInboxRepository: resources.resourceInboxRepository,
         resourceInboxResultsRepository: resources.resourceInboxResultsRepository,
-        webSocketServer: new JsonWebSocketServer(),
+        webSocketServer: new JsonWebSocketServer().onWebsocketCallbacksDo('formation-metrics', {
+            onFrameSent: resources.groupFormationMetrics.wsFrameSent
+        }),
         runtimeStateRepository: resources.runtimeStateRepository,
         authSessionRepository: resources.authSessionRepository,
         clientsRepository: resources.clientsRepository,
