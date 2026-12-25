@@ -15540,6 +15540,15 @@ Card G, a dead tab's message, asked on its own after the six:
   - Standstill, the time in which a receiver sees nothing new from a player, is the measure that counts for a live value.
     Where updates were lost before, it was 2.3 s (forced) and 1.7 s (stopped) in the median, where 1 s is normal. Over all
     receivers it shows no gain; it moves with the load of the runs.
+  - Open: while players join and leave, silences over 2.5 s were more common after than before. The first five runs a side
+    gave 0.41 and 0.20 %. Five more pairs, on `main` at 9a6713c05 with and without this decision (aa231d4f3), gave 0.42 and
+    0.27 %, higher in 4 of 5 pairs; by the criterion written before them that is not shown (p = 0.067, needed 0.05). All ten
+    pairs together, which contain the runs that raised the question: 0.41 and 0.23 %, p = 0.025. Updates missed: 3.6 and
+    3.4 %. The five added pairs had 9 cases after and lost none.
+  - Against this decision as the cause: the silences come bunched, in 37 moments after and 28 before. In 852 of the 1,093
+    after, no page of the room handled an update without its layout meanwhile (a relayed one is seen only if it is passed
+    on later); before there were 612 in all. In the code and in a run of the page's receive path, a kept update holds no
+    later one back while it waits. Ten more pairs are running.
 - Known and left:
   - A frame past the bounds, one that expires first and one that states no expiry is not passed on; under `hop` or
     `subtree` it is not shown either.

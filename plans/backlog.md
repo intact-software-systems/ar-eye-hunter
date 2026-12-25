@@ -1906,5 +1906,6 @@ and it has no status list.
   - Three of six players are dropped at once: 10 of 343 deliveries took over 5 s, up to 9.0 s. The cause is not known, and
     the prototype does not help (13 of 378).
 - A page that reconnects takes its room layout away and accepts the same one again, because the server writes the new room
-  revision into it (D1354). Keeping the held layout while the room names the same version would close that gap. With D1354
+  revision into it (D1354). Keeping the held layout while the room names the same version would close that gap. The version alone is not enough to go by: with no
+  earlier layout stored the server starts again at 1 (read in the code). With D1354
   the runs lost no update to it.
