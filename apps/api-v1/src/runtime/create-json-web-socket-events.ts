@@ -50,8 +50,8 @@ export function createJsonWebSocketEvents(
             if (!connection || socketServer.connections.get(connection.id) !== connection) {
                 return;
             }
-            if (connection.isOpen && oversizedMessages.recordAt(event.data, clock.nowEpochMs())) {
-                console.warn('WebSocket closed: too many oversized messages', { connectionId: connection.id });
+            if (oversizedMessages.recordAt(event.data, clock.nowEpochMs())) {
+                console.warn(`WebSocket ${connection.id} closed: too many oversized messages`);
                 connection.socket.close(OVERSIZED_MESSAGES_CLOSE.code, OVERSIZED_MESSAGES_CLOSE.reason);
                 return;
             }

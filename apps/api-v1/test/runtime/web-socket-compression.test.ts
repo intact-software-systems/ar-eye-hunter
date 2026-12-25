@@ -1,4 +1,4 @@
-import { test } from 'bun:test';
+import { spyOn, test } from 'bun:test';
 import { Hono } from 'hono';
 import { upgradeWebSocket, websocket } from 'hono/bun';
 import assert from 'node:assert/strict';
@@ -313,7 +313,8 @@ test.each(['dedicated', 'shared', 'off'])('with %s a client that sends over 1 Mi
     }
 });
 
-test('a client that keeps sending small frames that unpack past 128 KiB is closed after ten', async () => {
+test('a client that keeps sending small frames that unpack past 128 KiB is closed once, after ten', async () => {
+    const warn = spyOn(console, 'warn').mockImplementation(() => {});
     const server = serveSocketServer({});
     const client = await connectRawClient(server.port, 'permessage-deflate');
     try {
@@ -323,10 +324,12 @@ test('a client that keeps sending small frames that unpack past 128 KiB is close
         await client.closed;
 
         assert.equal(server.received.length, 9);
+        assert.equal(warn.mock.calls.length, 1);
     }
     finally {
         client.close();
         await server.stop();
+        warn.mockRestore();
     }
 });
 

@@ -1,5 +1,6 @@
 import { AL_MESSAGE_RESOURCE_LIMITS } from '@shared/al-contracts/al-message-resource-limits.ts';
 import { validateJsonMessageSize } from '@shared/api/json-message-validation.ts';
+import type { WSMessageReceive } from 'hono/ws';
 
 const MESSAGES_TO_CLOSE = 10;
 const WINDOW_MS = 10_000;
@@ -13,7 +14,7 @@ export class OversizedSocketMessages {
     private arrivedAtEpochMs: readonly number[] = [];
 
     /** Whether this message is the one that closes the connection. */
-    recordAt(message: unknown, nowEpochMs: number): boolean {
+    recordAt(message: WSMessageReceive, nowEpochMs: number): boolean {
         if (validateJsonMessageSize(message, AL_MESSAGE_RESOURCE_LIMITS.envelopeBytes).left?.code !== 'oversized') {
             return false;
         }

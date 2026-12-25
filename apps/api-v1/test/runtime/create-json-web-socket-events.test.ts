@@ -1,12 +1,15 @@
-import { test } from 'bun:test';
+import { spyOn, test } from 'bun:test';
 import type { WSContext } from 'hono/ws';
 import assert from 'node:assert/strict';
 
 import type { PlatformBuild } from '@shared/api/api-config.ts';
+import { configureGroupStateSnapshotRepository } from '@shared/repository/group-state-snapshots-repository.ts';
 import { ConnectionContext, JsonWebSocketServer } from '@shared/websocket/json-web-socket-server.ts';
 import { SOCKET_CLOCK_REPLY_PREFIX, socketClockRequest } from '@shared/websocket/socket-clock.ts';
 
 import { createJsonWebSocketEvents } from '../../src/runtime/create-json-web-socket-events.ts';
+import { RoomGuestSocket } from '../../src/runtime/room-guest-socket.ts';
+import { TEST_GROUP_SCOPE } from '../group-state/group-state-route-test-runtime.ts';
 
 test.each([
     { id: 'b1d5e0c4a7f2963e8d0b1c2a3f4e5d6c7b8a9f01', committedAtEpochMs: 1_799_999_000_000 },
@@ -69,38 +72,67 @@ test('a frame arriving after the server closed its socket gets no clock reply an
 const LARGEST_MESSAGE = 'a'.repeat(128 * 1_024);
 const OVERSIZED_MESSAGE = LARGEST_MESSAGE + 'a';
 
-/** The codes the server closes one connection with when each message arrives at its own instant. */
-async function readCloseCodes(
-    messages: readonly { readonly data: string; readonly atEpochMs: number; }[]
-): Promise<readonly (number | undefined)[]> {
+/** What the server does to one connection whose messages arrive each at its own instant. */
+async function observeConnection(
+    messages: readonly { readonly data: string; readonly atEpochMs: number; }[],
+    guestSocket?: RoomGuestSocket
+): Promise<{ readonly closeCodes: readonly (number | undefined)[]; readonly warnings: readonly unknown[][]; }> {
     const closeCodes: (number | undefined)[] = [];
     let nowEpochMs = 0;
     const socket: ConnectionContext.Socket = {
         readyState: 1,
         send: (text) => text.length,
-        close: (code) => closeCodes.push(code)
+        // Bun runs the close event inside the close call.
+        close: (code, reason) => {
+            closeCodes.push(code);
+            events.onClose?.(new CloseEvent('close', { code, reason }), ws);
+        }
     };
     const ws = { raw: socket } as WSContext<ConnectionContext.Socket>;
     const events = createJsonWebSocketEvents(
         new JsonWebSocketServer(),
         { id: 'session-1', generationId: 'generation-1', generationStartedAtEpochMs: 1, generationVersion: 1 },
-        { serverPeerId: 'node-a', nowEpochMs: () => nowEpochMs, build: null }
+        { serverPeerId: 'node-a', nowEpochMs: () => nowEpochMs, build: null, guestSocket }
     );
-    events.onOpen?.(new Event('open'), ws);
-    for (const { data, atEpochMs } of messages) {
-        nowEpochMs = atEpochMs;
-        await events.onMessage?.(new MessageEvent('message', { data }), ws);
+    const warn = spyOn(console, 'warn').mockImplementation(() => {});
+    try {
+        events.onOpen?.(new Event('open'), ws);
+        for (const { data, atEpochMs } of messages) {
+            nowEpochMs = atEpochMs;
+            await events.onMessage?.(new MessageEvent('message', { data }), ws);
+        }
+        return { closeCodes, warnings: warn.mock.calls.map((values) => [...values]) };
     }
-    return closeCodes;
+    finally {
+        warn.mockRestore();
+    }
 }
 
+const LEFT_OPEN = { closeCodes: [], warnings: [] };
+/** One string, because Bun prints an object over several lines and a search for the text then loses the connection. */
+const CLOSED_ONCE = { closeCodes: [1009], warnings: [['WebSocket session-1 closed: too many oversized messages']] };
+
 test.each([
-    { name: 'the tenth within 10 s closes', data: OVERSIZED_MESSAGE, count: 10, everyMs: 1_111, codes: [1009] },
-    { name: 'nine at once do not', data: OVERSIZED_MESSAGE, count: 9, everyMs: 0, codes: [] },
-    { name: 'a steady nine in 10 s do not', data: OVERSIZED_MESSAGE, count: 40, everyMs: 1_112, codes: [] },
-    { name: 'messages of exactly 128 KiB do not', data: LARGEST_MESSAGE, count: 40, everyMs: 0, codes: [] }
-])('messages over 128 KiB on one connection: $name', async ({ data, count, everyMs, codes }) => {
+    { name: 'the tenth within 10 s closes, once', data: OVERSIZED_MESSAGE, count: 11, everyMs: 1_111, observed: CLOSED_ONCE },
+    { name: 'nine at once do not', data: OVERSIZED_MESSAGE, count: 9, everyMs: 0, observed: LEFT_OPEN },
+    { name: 'a steady nine in 10 s do not', data: OVERSIZED_MESSAGE, count: 40, everyMs: 1_112, observed: LEFT_OPEN },
+    { name: 'messages of exactly 128 KiB do not', data: LARGEST_MESSAGE, count: 40, everyMs: 0, observed: LEFT_OPEN }
+])('messages over 128 KiB on one connection: $name', async ({ data, count, everyMs, observed }) => {
     const messages = Array.from({ length: count }, (_, index) => ({ data, atEpochMs: index * everyMs }));
 
-    assert.deepEqual(await readCloseCodes(messages), codes);
+    assert.deepEqual(await observeConnection(messages), observed);
+});
+
+test('the tenth message over 128 KiB closes a guest too, whose socket refuses every message', async () => {
+    configureGroupStateSnapshotRepository({ ttlMs: 10_000 });
+    const guestSocket = new RoomGuestSocket({
+        guest: { roomRef: { ...TEST_GROUP_SCOPE, groupId: 'market' }, clientId: 'guest', sessionId: 'session-1' },
+        readSnapshot: () => Promise.resolve(undefined),
+        now: () => 0,
+        serverPeerId: 'node-a'
+    });
+
+    const messages = Array.from({ length: 11 }, () => ({ data: OVERSIZED_MESSAGE, atEpochMs: 0 }));
+
+    assert.deepEqual(await observeConnection(messages, guestSocket), CLOSED_ONCE);
 });
