@@ -99,6 +99,7 @@ export async function createDefaultRoomSendInstance(
             applicationPool: {
                 maxConnections: input.applicationPoolMaxConnections,
                 statementTimeoutMs: ROOM_SEND_API_V1_DEFAULTS.statementTimeoutMs,
+                idleInTransactionTimeoutMs: ROOM_SEND_API_V1_DEFAULTS.idleInTransactionTimeoutMs,
                 idleTimeoutSeconds: poolIdleTimeoutSeconds
             },
             listenerPool: { maxConnections: listenerPoolMaxConnections, idleTimeoutSeconds: poolIdleTimeoutSeconds }
