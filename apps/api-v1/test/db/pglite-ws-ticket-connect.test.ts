@@ -291,7 +291,8 @@ test('a WebSocket connect consumes its ticket in its own transaction: one lane i
         // Until the client completes the handshake, the connect's own outbox rows wait for this socket.
         assert.equal(fixture.socketServer.expectedConnections.isAwaiting(SESSION.sessionId), true);
         openUpgradedSocket(fixture);
-        assert.equal(fixture.socketServer.connections.get(SESSION.sessionId)?.socket, fixture.upgradedSockets[0]);
+        assert.equal(fixture.socketServer.broadcast({ reaches: 'player' }), 1);
+        assert.deepEqual(fixture.upgradedSockets[0]?.sent, ['{"reaches":"player"}']);
         assert.equal(fixture.socketServer.expectedConnections.isAwaiting(SESSION.sessionId), false);
         assert.deepEqual(await readActiveSessionIds(fixture), [SESSION.sessionId]);
         // The separate ticket-consume lane item cost 46 statements together with the connect (D269 baseline).
@@ -356,11 +357,13 @@ test('of two connects that commit in ticket order, the older one whose socket op
         assert.equal((await requestUpgrade(fixture, newerTicket)).status, 101);
         openUpgradedSocket(fixture, 1);
         const newer = fixture.socketServer.connections.get(SESSION.sessionId);
+        assert.ok(newer);
 
         openUpgradedSocket(fixture, 0);
 
         assert.equal(fixture.socketServer.connections.get(SESSION.sessionId), newer);
-        assert.equal(newer?.socket, fixture.upgradedSockets[1]);
+        assert.equal(fixture.socketServer.broadcast({ reaches: 'newer' }), 1);
+        assert.deepEqual(fixture.upgradedSockets.map((socket) => socket.sent), [[], ['{"reaches":"newer"}']]);
         assert.equal(fixture.upgradedSockets[1]?.closedWith, undefined);
         assert.deepEqual(fixture.upgradedSockets[0]?.closedWith, { code: 1000, reason: 'connection-replaced' });
         assert.equal((await readHeldGenerationIds(sql)).length, 2);

@@ -1527,6 +1527,15 @@ The same scripts independently generate or preserve
 across rollouts: API-v1 uses it to reconstruct credentials after durable
 AppInbox replay without storing plaintext credentials.
 
+To lower the memory each WebSocket connection takes, add
+`RALLAR_WS_COMPRESSION=shared` (or `off`) to that server's environment file and
+restart its service, which disconnects its clients once. The files are
+`/etc/rallar/api-v1.env` for every API-v1 replica,
+`/etc/rallar/relic-hunter-server-v1.env` and
+`/etc/rallar/ar-eye-hunter-server-v1.env`. Deploys and rollouts keep the line;
+remove it and restart to return to the default `dedicated`. The figures are in
+[`docs/environment-variables.md`](../../../docs/environment-variables.md).
+
 ## Installed Paths
 
 If the default deploy settings are used, the checked-out repository is installed
