@@ -101,6 +101,9 @@ State the exact remote, destination ref and refspec, resolved full old and new c
 whether the push is forced. Recheck immediately after approval and push only that range. Commit and
 push approvals are independent. These gates do not apply to a non-default destination ref.
 
+The one exception is the merge of a green, settled pull request through GitHub by a session the
+maintainer has given that go-ahead. `AGENTS.md` defines green, settled and the other conditions.
+
 A default-branch commit that changes `docs/app-inbox-direct-write-registry.md`, and a default-branch
 push whose commit range changes it, also quote that file's whole diff in the permission request,
 under its own heading, and say in words which entries were added, removed or given another class,

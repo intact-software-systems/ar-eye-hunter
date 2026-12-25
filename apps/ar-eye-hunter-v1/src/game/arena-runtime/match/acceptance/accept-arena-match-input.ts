@@ -24,9 +24,11 @@ export interface ArenaMatchInputOwner {
     readonly acceptedPoses: Map<string, ArenaAcceptedPose>;
 }
 
+export type ArenaMatchInputEnvelope = Pick<RallarGameEnvelope<GameRealtimeMessage>, 'senderId' | 'roomRef' | 'payload'>;
+
 export async function acceptArenaMatchInput(
     owner: ArenaMatchInputOwner,
-    envelope: RallarGameEnvelope<GameRealtimeMessage>
+    envelope: ArenaMatchInputEnvelope
 ): Promise<void> {
     const { input, acceptedPoses } = owner;
     if (
@@ -44,6 +46,10 @@ export async function acceptArenaMatchInput(
         return;
     }
     const nowEpochMs = input.nowMs();
+    const nowMonotonicMs = input.nowMonotonicMs();
+    if (!isReplacingAcceptedPose(acceptedPoses.get(envelope.senderId), message.pose, nowMonotonicMs)) {
+        return;
+    }
     const pose = toValidatedPlayerPose(message.pose);
     const previous = input.arenaSnapshotRef.current;
     if (previous) {
@@ -59,9 +65,18 @@ export async function acceptArenaMatchInput(
         input.setArenaSnapshot(next);
     }
 
-    const nowMonotonicMs = input.nowMonotonicMs();
-    if (isReplacingAcceptedPose(acceptedPoses.get(pose.sessionId), pose, nowMonotonicMs)) {
-        acceptedPoses.set(pose.sessionId, { pose, acceptedAtMonotonicMs: nowMonotonicMs });
-    }
+    acceptedPoses.set(pose.sessionId, { pose, acceptedAtMonotonicMs: nowMonotonicMs });
     await input.arenaMatchRef.current?.publishLive(toArenaDirectorPoseFrame(acceptedPoses, nowMonotonicMs));
+}
+
+/** A position that came through other players' links: only the page that directs the room takes it. */
+export async function acceptArenaRelayedPose(
+    owner: ArenaMatchInputOwner,
+    envelope: ArenaMatchInputEnvelope
+): Promise<void> {
+    const status = owner.input.arenaMatchRef.current?.status();
+    if (!status?.directorIsFresh || status.directorPeerId !== rallar.session()?.sessionId) {
+        return;
+    }
+    await acceptArenaMatchInput(owner, envelope);
 }
