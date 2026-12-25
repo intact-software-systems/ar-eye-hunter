@@ -11,6 +11,7 @@ import {
     type RelicServerEvent
 } from '@relic-hunters/mod.ts';
 import { relicPlayerId } from '@relic-hunters/src/relic-tournament-participation.ts';
+import { isTemporaryApiFailure } from '@shared-web/browser/api/read-api-view.ts';
 import type { BrowserActivity } from '@shared-web/browser/browser-activity.ts';
 import { watchPageInterruption } from '@shared-web/browser/connection/server-clock/watch-page-interruption.ts';
 import type {
@@ -42,6 +43,7 @@ import { toError } from '@shared/resilience/to-error.ts';
 
 import {
     createInitialRelicRuntimeDiagnostics,
+    LEAVE_IN_FLIGHT,
     toAcceptedRelicSnapshotDiagnostics,
     toDisconnectedRelicDiagnostics,
     toIgnoredRelicSnapshotDiagnostics,
@@ -78,7 +80,6 @@ import type { RelicWsCommandDelivery } from './send-relic-ws-command.ts';
 import { toFailedRelicCommandPhase, toRelicCommandPhase, type RelicCommandResult } from './to-relic-command-phase.ts';
 
 const SNAPSHOT_REPAIR_INTERVAL_MS = 2_000;
-const LEAVE_IN_FLIGHT = 'leave-expedition';
 
 interface RelicAuthentication {
     readonly mode: 'login' | 'register';
@@ -1068,8 +1069,12 @@ export class RelicHuntersRuntime {
             });
         }
         catch (error) {
+            const failure = toError(error);
+            if (leaveRoom && attempt.roomId && isTemporaryApiFailure(failure)) {
+                this.tabReturn.leaveUnanswered({ roomId: attempt.roomId, clientId: attempt.session.clientId });
+            }
             if (this.current(attempt, true)) {
-                this.operationFailed(toError(error));
+                this.operationFailed(failure);
             }
         }
         finally {
@@ -1083,7 +1088,6 @@ export class RelicHuntersRuntime {
         }
     }
 
-    /** Membership may be removed only after the game authority confirms withdrawal, not after WS admission. */
     private async leaveRoomAfterReturn(
         { generation, session }: RelicHuntersRuntime.Attempt,
         roomId: string
@@ -1097,6 +1101,7 @@ export class RelicHuntersRuntime {
         });
     }
 
+    /** Membership may be removed only after the game authority confirms withdrawal, not after WS admission. */
     private async withdrawExpedition(attempt: RelicHuntersRuntime.Attempt): Promise<void> {
         if (!attempt.roomId || this.connection.participation !== 'player') {
             return;

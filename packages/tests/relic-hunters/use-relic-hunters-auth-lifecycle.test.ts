@@ -108,7 +108,7 @@ const mockRallar = vi.hoisted(() => ({
     channels: {
         room: vi.fn()
     },
-    ws: { onLifecycle: vi.fn<ViewPushBrowser['ws']['onLifecycle']>() },
+    ws: { onLifecycle: vi.fn<ViewPushBrowser['ws']['onLifecycle']>(), status: () => ({ isOpen: true }) },
     rtc: {
         onStatus: vi.fn(),
         waitForRoomLane: vi.fn()

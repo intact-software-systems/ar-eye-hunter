@@ -14,6 +14,7 @@ import { readGroupSpectatorCapacity } from '@shared/api/group-spectating.ts';
 import { colorForId } from '../color.ts';
 import { shortId } from '../lang.ts';
 import type { RelicHuntersRuntime } from '../relic-hunters-runtime.ts';
+import { LEAVE_IN_FLIGHT } from '../relic-runtime-diagnostics.ts';
 import { isRelicDisconnected } from '../runtime/is-relic-disconnected.ts';
 import type { RelicPreferences } from '../use-relic-preferences.ts';
 import { RelicRoomHosting } from './relic-room-hosting.tsx';
@@ -196,6 +197,7 @@ export function RelicPreferencesControls({ preferences }: RelicPreferencesContro
 }
 
 function RelicCurrentRoomActions({ game }: RelicSessionProps) {
+    const leaving = game.diagnostics.commandInFlight === LEAVE_IN_FLIGHT;
     const mutationPending = game.diagnostics.commandInFlight !== undefined ||
         isRelicDisconnected(game.connectionState);
     const currentRoom = game.rooms.find((room) => room.roomId === game.roomId)?.snapshot;
@@ -242,7 +244,8 @@ function RelicCurrentRoomActions({ game }: RelicSessionProps) {
             )}
             <button
                 type="button"
-                disabled={mutationPending && game.connectionState !== 'rejoining'}
+                disabled={leaving ||
+                    (isRelicDisconnected(game.connectionState) && game.connectionState !== 'rejoining')}
                 onClick={() => void game.leaveRoom()}
             >
                 Leave room

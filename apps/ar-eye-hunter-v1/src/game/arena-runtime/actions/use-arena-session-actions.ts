@@ -379,21 +379,20 @@ async function leaveArenaRoom(
         return;
     }
     input.setError(undefined);
-    const isRejoining = input.connectionState === 'rejoining';
-    if (isRejoining || !rallar.ws.status().isOpen) {
-        if (!isRejoining) {
-            // The platform reconnects its socket for minutes before it says so, and would return its player to the arena.
-            input.reconnect();
-        }
-        leaveArenaUntold({ roomId, clientId: session.clientId });
-        input.roomIdRef.current = undefined;
-        input.setRoomId(undefined);
-        input.clearRoomScopedArenaState();
+    const leave = { roomId, clientId: session.clientId };
+    if (input.connectionState === 'rejoining' || !rallar.ws.status().isOpen) {
+        showLeftWhileAway(input);
+        leaveArenaUntold(leave);
         return;
     }
     input.setLeaving(true);
     try {
-        await leaveArena(roomId).finally(() => input.setLeaving(false));
+        const isAway = () => input.roomIdRef.current === roomId && !rallar.ws.status().isOpen;
+        const end = await leaveArena(leave, isAway).finally(() => input.setLeaving(false));
+        if (end === 'untold') {
+            showLeftWhileAway(input);
+            return;
+        }
     }
     catch (error) {
         if (input.sessionRef.current !== session) {
@@ -406,4 +405,15 @@ async function leaveArenaRoom(
         }
     }
     await refreshRooms();
+}
+
+/**
+ * Starts the way back anew. The platform reconnects its socket for minutes before it says that the connection was lost,
+ * and returns its player to the arena; so does an attempt that is already entering it.
+ */
+function showLeftWhileAway(input: ArenaSessionActionsInput): void {
+    input.roomIdRef.current = undefined;
+    input.setRoomId(undefined);
+    input.clearRoomScopedArenaState();
+    input.reconnect();
 }

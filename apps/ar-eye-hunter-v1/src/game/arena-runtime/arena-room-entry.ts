@@ -1,7 +1,10 @@
 import { ApiHttpError } from '@shared-web/browser/api/http-error.ts';
+import { isTemporaryApiFailure } from '@shared-web/browser/api/read-api-view.ts';
 import { rallar } from '@shared-web/browser/rallar.ts';
 import { RallarRoomEntry } from '@shared-web/browser/rooms/entry/rallar-room-entry.ts';
 import { RallarRecentRooms } from '@shared-web/browser/rooms/recent-rooms/rallar-recent-rooms.ts';
+import { CommandTimedOutError } from '@shared/cache/Command.ts';
+import { toError } from '@shared/resilience/to-error.ts';
 
 export const ARENA_ROOM_SCOPE = { applicationId: 'ar-eye-hunter', workspaceId: 'default' };
 /**
@@ -13,13 +16,13 @@ const ARENA_LEAVE_LIMIT_MS = 20_000;
 /** Settles with the latest leave, and never rejects. */
 let latestArenaLeave: Promise<void> = Promise.resolve();
 
-interface UntoldArenaLeave {
+interface ArenaLeave {
     readonly roomId: string;
     readonly clientId: string;
 }
 
 /** The arena its player left while no server could be told. */
-let untoldArenaLeave: UntoldArenaLeave | undefined;
+let untoldArenaLeave: ArenaLeave | undefined;
 
 export const arenaRoomEntry = RallarRoomEntry.createBrowser({
     auth: rallar.auth,
@@ -41,45 +44,64 @@ export function waitForArenaLeave(): Promise<void> {
     return latestArenaLeave;
 }
 
-/** Leaves the arena; its controls allow one leave at a time. An arena chosen meanwhile is entered afterwards. */
-export function leaveArena(roomId: string): Promise<void> {
-    const leave = leaveAndForgetArena(roomId);
-    latestArenaLeave = leave.catch(() => undefined);
-    return leave;
+/**
+ * Leaves the arena; its controls allow one leave at a time. An arena chosen meanwhile is entered afterwards. A leave
+ * that got no answer while `isAway` stands on this page as after `leaveArenaUntold`.
+ */
+export function leaveArena(leave: ArenaLeave, isAway: () => boolean): Promise<'told' | 'untold'> {
+    const running = leaveAndForgetArena(leave, isAway);
+    latestArenaLeave = running.then(() => undefined, () => undefined);
+    return running;
 }
 
 /** Leaves the arena on this page alone; `tellUntoldArenaLeave` tells the server once the page is connected again. */
-export function leaveArenaUntold(leave: UntoldArenaLeave): void {
+export function leaveArenaUntold(leave: ArenaLeave): void {
     arenaRoomEntry.cancel();
     untoldArenaLeave = leave;
 }
 
-/**
- * Tells the server of such a leave, unless its player chose the same arena again, and answers whether there was one.
- * Called before room entry resumes: a leave that lands after a join undoes it (D1318), and room entry takes over the
- * arena the platform returned to as if its player had entered it.
- * Rejects as `leaveArena` does: the page is then in the arena again, where its player can leave it. A connection that
- * ended meanwhile leaves it to the next.
- */
-export async function tellUntoldArenaLeave(clientId: string, isConnected: () => boolean): Promise<boolean> {
-    const leave = untoldArenaLeave;
-    if (!leave) {
-        return false;
-    }
-    try {
-        if (leave.clientId === clientId && !triesArena(leave.roomId)) {
-            await leaveArena(leave.roomId);
-        }
-        return true;
-    }
-    finally {
-        if (isConnected()) {
-            untoldArenaLeave = undefined;
-        }
-    }
+/** For a page whose connection another tab took: that tab shows the arena, and its player decides there. */
+export function forgetUntoldArenaLeave(): void {
+    untoldArenaLeave = undefined;
 }
 
-async function leaveAndForgetArena(roomId: string): Promise<void> {
+interface ToldArenaLeave {
+    readonly told: boolean;
+    /** Why the server refused: the page is then in the arena again, where its player can leave it. */
+    readonly refusal: Error | undefined;
+}
+
+/**
+ * Tells the server of such a leave, unless its player chose the same arena again.
+ * Called before room entry resumes: a leave that lands after a join undoes it (D1318), and room entry takes over the
+ * arena the platform returned to as if its player had entered it.
+ * Rejects when the server gave no answer, or the connection ended; the next connection tells it again.
+ */
+export async function tellUntoldArenaLeave(clientId: string, isConnected: () => boolean): Promise<ToldArenaLeave> {
+    const leave = untoldArenaLeave;
+    if (!leave) {
+        return { told: false, refusal: undefined };
+    }
+    let refusal: Error | undefined;
+    if (leave.clientId === clientId && !triesArena(leave.roomId)) {
+        try {
+            await leaveArena(leave, () => false);
+        }
+        catch (error) {
+            refusal = toError(error);
+            if (!isConnected() || isTemporaryApiFailure(refusal)) {
+                throw refusal;
+            }
+        }
+    }
+    if (untoldArenaLeave === leave) {
+        untoldArenaLeave = undefined;
+    }
+    return { told: true, refusal };
+}
+
+async function leaveAndForgetArena(leave: ArenaLeave, isAway: () => boolean): Promise<'told' | 'untold'> {
+    const { roomId } = leave;
     // Another arena that room entry still tries is the player's next one and stays.
     if (arenaRoomEntry.getState().status === 'failed' || triesArena(roomId)) {
         arenaRoomEntry.cancel();
@@ -88,6 +110,11 @@ async function leaveAndForgetArena(roomId: string): Promise<void> {
         await leaveWithinLimit(roomId);
     }
     catch (error) {
+        if (isTemporaryApiFailure(toError(error)) && isAway()) {
+            forgetEnteredArena(roomId);
+            untoldArenaLeave = leave;
+            return 'untold';
+        }
         // A last owner stays a member, but is out of the arena as after a leave that succeeds (D1327).
         if (error instanceof Error && error.cause instanceof ApiHttpError && error.cause.status === 403) {
             forgetEnteredArena(roomId);
@@ -95,6 +122,7 @@ async function leaveAndForgetArena(roomId: string): Promise<void> {
         throw error;
     }
     forgetEnteredArena(roomId);
+    return 'told';
 }
 
 function triesArena(roomId: string): boolean {
@@ -118,7 +146,9 @@ async function leaveWithinLimit(roomId: string): Promise<void> {
     const limit = new AbortController();
     const expired = Promise.withResolvers<never>();
     const timeout = setTimeout(() => {
-        const error = new Error('The server did not confirm in time that you left the arena. Try again.');
+        const error = new Error('The server did not confirm in time that you left the arena. Try again.', {
+            cause: new CommandTimedOutError(ARENA_LEAVE_LIMIT_MS)
+        });
         expired.reject(error);
         limit.abort(error);
     }, ARENA_LEAVE_LIMIT_MS);

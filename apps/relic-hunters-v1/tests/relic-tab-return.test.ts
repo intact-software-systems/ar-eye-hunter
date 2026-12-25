@@ -147,6 +147,68 @@ describe('a Relic Hunters tab the platform disconnected', () => {
             expect(enterRoom).toEqual([]);
         });
 
+        it('tells the server again when it was too busy, and stays out of the room', async () => {
+            const leaveRoom = backend.leaveRoom.bind(backend);
+            let calls = 0;
+            backend.leaveRoom = async (roomId) => {
+                calls += 1;
+                if (calls === 1) {
+                    throw new Error('The server did not confirm that you left the room. Try again.', {
+                        cause: new ApiHttpError('PUT', '/members/hunter', 503, 'Unavailable')
+                    });
+                }
+                await leaveRoom(roomId);
+            };
+            const runtime = await leaveWhileAway();
+            await vi.waitFor(() => expect(runtime.getState().connectionState).toBe('connected'), { timeout: 3_000 });
+            expect(calls).toBe(2);
+            expect(runtime.getState()).toMatchObject({ roomId: undefined, error: undefined });
+        });
+
+        it.each([
+            { moment: 'the connection then ends', end: () => hidePage() },
+            { moment: 'the platform still reconnects the socket', end: () => void (backend.isSocketOpen = () => false) }
+        ])('is told again when the network is lost during the leave and $moment', async ({ end }) => {
+            const runtime = await startInExpedition();
+            const rooms = backend.roomState();
+            const leaveRoom = backend.leaveRoom.bind(backend);
+            const lost = Promise.withResolvers<void>();
+            let calls = 0;
+            backend.leaveRoom = async (roomId) => {
+                calls += 1;
+                await (calls === 1 ? lost.promise : leaveRoom(roomId));
+            };
+            void runtime.getState().leaveRoom();
+            await vi.waitFor(() => expect(calls).toBe(1));
+            // Nothing answers until the page is shown again.
+            setVisibility('hidden');
+            end();
+            lost.reject(new TypeError('Failed to fetch'));
+            await vi.waitFor(() => expect(runtime.getState()).toMatchObject({ connectionState: 'rejoining', roomId: undefined }));
+            await new Promise((resolve) => setTimeout(resolve, 0));
+            backend.setRooms(rooms);
+            setVisibility('visible');
+
+            await vi.waitFor(() => expect(calls).toBe(2), { timeout: 3_000 });
+            await vi.waitFor(() => expect(runtime.getState().connectionState).toBe('connected'));
+            expect(runtime.getState()).toMatchObject({ roomId: undefined, error: undefined });
+        });
+
+        it('is forgotten when another tab takes the connection, which shows the room there', async () => {
+            const left: string[] = [];
+            const leaveRoom = backend.leaveRoom.bind(backend);
+            backend.leaveRoom = async (roomId) => {
+                left.push(roomId);
+                await leaveRoom(roomId);
+            };
+            const runtime = await leaveWhileAway();
+            backend.disconnect('connection-replaced');
+            expect(runtime.getState().connectionState).toBe('replaced');
+            runtime.getState().reconnect();
+            await vi.waitFor(() => expect(runtime.getState().diagnostics.middlewareConnected).toBe(true));
+            expect(left).toEqual([]);
+        });
+
         it('is back in its room, with the reason, when the server does not confirm it', async () => {
             backend.leaveRoom = async () => {
                 throw new Error('The server did not confirm that you left the room. Try again.');

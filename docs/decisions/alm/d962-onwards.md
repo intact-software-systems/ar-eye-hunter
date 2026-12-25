@@ -8989,23 +8989,33 @@ Record, the question as it was put and the answer, word for word:
   waiting pages and simulated time, for outages of 10, 60 and 300 s: without the random part all asked in the same second,
   with it 22 to 29 in the busiest second on average and 35 at most in 120 runs.
 - Unchanged: a page whose connection another tab took never returns by itself.
-- Leaving: a player who leaves the room while the page has no connection is out of it at once. The page connects again
-  without it, tells the server of the leave, and shows the room again with the reason only if the server does not confirm.
-  A page closed before that tells no one; the presence then ends by the server's own time.
+- Leaving: a player who leaves the room while the page has no connection is out of it at once, and stays out. The page
+  connects again without the room and tells the server of the leave before it enters anything. A server that gives no
+  answer, or cannot serve the request just now, is told again with the next attempt. Only a refusal, as for the last owner
+  or a tournament match, shows the room again, with the reason. A leave that was running when the connection was lost is
+  kept in the same way as soon as its request fails; before this entry it was dropped.
+- A leave that was not told yet is forgotten when another tab takes the connection. That tab shows the room, and its player
+  can leave it there.
+- Limits of leaving: a page closed or loaded again before the server was told forgets the leave. The presence then ends by
+  the server's own time, and a page loaded again within it can show the room. A running leave whose request neither fails
+  nor is answered holds the page: AR Eye Hunter waits for it up to 20 s, and Relic Hunters can come back before it ends
+  and show the room.
 - Known limit: of two visible windows of one session, a tab that is still trying takes the connection from a newer one
   that connected first, once. It was so before, for a shorter time.
-- Evidence, AR Eye Hunter with two Chromium pages and the in-memory API, the guest alone without a server, one run each:
+- Evidence, two Chromium pages and the in-memory API, the guest alone without a server for 300 s:
 
-  | Outage | `main` eba7e396e                                   | As decided                             |
-  | ------ | -------------------------------------------------- | -------------------------------------- |
-  | 50 s   | connected again 1.0 s after its end                | 4.6 s after its end                    |
-  | 120 s  | 5.0 s after its end                                | 2.7 s after its end                    |
-  | 300 s  | gave up after 192 s, and stayed away until a click | 5.7 s after its end, back in its arena |
+  | Game          | `main` eba7e396e                                     | As decided                                               |
+  | ------------- | ---------------------------------------------------- | -------------------------------------------------------- |
+  | AR Eye Hunter | 0 of 3 returned; gave up after 175 to 184 s          | 3 of 3 returned to the arena, 3.3 to 4.1 s after its end |
+  | Relic Hunters | 0 of 2 returned; gave up 143 to 151 s after the loss | 3 of 3 returned to the round, 1.8 to 5.5 s after its end |
 
-- Relic Hunters uses the same way back. Not run there yet.
+- Evidence, leaving 20 s into an outage of 60 s, one browser run for each game, made before the server was told again after
+  a failure: the player stayed out in both. On `main` AR Eye Hunter put the player back.
 - Database writes outside AppInbox: none.
 - Code and tests: `packages/shared-web/browser/connection/server-clock/rejoin-after-suspension.ts`,
-  `packages/tests/shared-web/connection/rejoin-after-suspension.test.ts`.
+  `packages/tests/shared-web/connection/rejoin-after-suspension.test.ts`. Leaving:
+  `apps/ar-eye-hunter-v1/src/game/arena-runtime/arena-room-entry.ts` with `arena-disconnection.test.ts`, and
+  `apps/relic-hunters-v1/src/game/runtime/relic-tab-return.ts` with `relic-tab-return.test.ts`.
 
 ### D1231
 

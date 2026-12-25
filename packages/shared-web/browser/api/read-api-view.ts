@@ -54,6 +54,11 @@ export function isRetryableApiViewFailure(error: Error): boolean {
         : error instanceof TypeError || error instanceof CommandTimedOutError;
 }
 
+/** Whether the error, or a cause of it, says that the server did not answer or could not serve the request just now. */
+export function isTemporaryApiFailure(error: Error): boolean {
+    return isRetryableApiViewFailure(error) || (error.cause instanceof Error && isTemporaryApiFailure(error.cause));
+}
+
 export function isRetryableApiViewStatus(status: number): boolean {
     return status === 408 || status === 429 || status >= 500;
 }

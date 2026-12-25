@@ -33,9 +33,9 @@ export interface RejoinAfterSuspensionInput {
     suspended(): void;
     /**
      * Connects and enters the page's room again, and rejects when it could not. A server's answer counts as the
-     * error or as a cause of it: after a rate limit the next attempt waits as long as the server states. The signal aborts once the attempt no
-     * longer counts: another tab took the connection, the page was suspended again, 30 s passed, or stop. An attempt that
-     * goes on after it must change nothing.
+     * error or as a cause of it: after a rate limit the next attempt waits as long as the server states. The signal
+     * aborts once the attempt no longer counts: another tab took the connection, the page was suspended again, 30 s
+     * passed, or stop. An attempt that goes on after it must change nothing.
      */
     rejoin(signal: AbortSignal): Promise<void>;
     /** Nothing more is attempted; the app offers its player a way to ask for the connection. */

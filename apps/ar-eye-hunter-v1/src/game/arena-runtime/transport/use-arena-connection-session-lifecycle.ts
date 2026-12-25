@@ -21,6 +21,7 @@ import {
     ARENA_ROOM_SCOPE,
     arenaRecentRooms,
     arenaRoomEntry,
+    forgetUntoldArenaLeave,
     tellUntoldArenaLeave,
     waitForArenaLeave
 } from '../arena-room-entry.ts';
@@ -141,6 +142,7 @@ function observeArenaTakeovers(input: ArenaConnectionSessionLifecycleInput): () 
     return rallar.ws.onLifecycle((event) => {
         if (event.kind === 'disconnected' && event.reason === CONNECTION_REPLACED_CLOSE.reason) {
             endArenaConnection(input);
+            forgetUntoldArenaLeave();
             showArenaLeft(input);
             input.setConnectionState('replaced');
         }
@@ -264,13 +266,12 @@ async function startArenaSession(input: ArenaConnectionSessionLifecycleInput): P
         if (!startup.session || !startup.connected) {
             return { kind: 'signed-out' };
         }
-        const told = await tellUntoldArenaLeave(startup.session.clientId, () => !isSuperseded())
-            .catch((error) => {
-                input.setError(toError(error).message);
-                return true;
-            });
+        const { told, refusal } = await tellUntoldArenaLeave(startup.session.clientId, () => !isSuperseded());
         if (isSuperseded()) {
             return { kind: 'superseded' };
+        }
+        if (refusal) {
+            input.setError(refusal.message);
         }
         const entry = await arenaRoomEntry.resume();
         if (isSuperseded()) {

@@ -1,3 +1,4 @@
+import { isTemporaryApiFailure } from '@shared-web/browser/api/read-api-view.ts';
 import type {
     RejoinAfterSuspension,
     RejoinAfterSuspensionInput
@@ -37,6 +38,11 @@ export namespace RelicTabReturn {
         readonly leftRoom: boolean;
     }
 
+    export interface Leave {
+        readonly roomId: string;
+        readonly clientId: string;
+    }
+
     /** The page's connection, which its runtime owns. */
     export interface Page {
         connection(): RelicHuntersRuntime.Connection;
@@ -67,7 +73,7 @@ export class RelicTabReturn {
     /** What the player asked for and did not get because of the disconnection; shown once the page is back. */
     private refusal: string | undefined;
     /** The room its player left while no server could be told. */
-    private untoldLeave: { readonly roomId: string; readonly clientId: string; } | undefined;
+    private untoldLeave: RelicTabReturn.Leave | undefined;
 
     public constructor(deps: RelicTabReturn.Dependencies, page: RelicTabReturn.Page) {
         this.deps = deps;
@@ -94,6 +100,8 @@ export class RelicTabReturn {
         lifecycle.add(this.deps.onSocketLifecycle((event) => {
             if (event.kind === 'disconnected' && event.reason === CONNECTION_REPLACED_CLOSE.reason) {
                 this.disconnected('replaced', undefined);
+                // The other tab shows the room, and its player decides there.
+                this.untoldLeave = undefined;
             }
         }));
     }
@@ -118,6 +126,17 @@ export class RelicTabReturn {
         this.untoldLeave = { roomId, clientId: session.clientId };
         this.page.showDisconnected({ phase: 'rejoining', error: undefined, leftRoom: true });
         this.deps.roomEntry.cancel();
+    }
+
+    /** A leave that was running when the connection was lost got no answer, so the next connection tells it again. */
+    public leaveUnanswered(leave: RelicTabReturn.Leave): void {
+        if (this.isRejoining()) {
+            this.resume();
+            this.untoldLeave = leave;
+        }
+        else if (this.page.connection().roomId === leave.roomId) {
+            this.leaveRoomUntold();
+        }
     }
 
     private isRejoining(): boolean {
@@ -192,7 +211,7 @@ export class RelicTabReturn {
         }
     }
 
-    /** Its player is back in the room, and told why, when the server did not confirm the leave. */
+    /** Its player is back in the room, and told why, when the server refused; rejects when it gave no answer. */
     private async tellUntoldLeave(attempt: RelicHuntersRuntime.Attempt): Promise<boolean> {
         const leave = this.untoldLeave;
         if (!leave) {
@@ -203,7 +222,11 @@ export class RelicTabReturn {
                 await this.page.leaveRoom(attempt, leave.roomId);
             }
             catch (error) {
-                this.refusal = toError(error).message;
+                const failure = toError(error);
+                if (isTemporaryApiFailure(failure)) {
+                    throw failure;
+                }
+                this.refusal = failure.message;
             }
         }
         if (this.page.isCurrent(attempt)) {
