@@ -85,6 +85,15 @@ const INPUT: CreateAlmSevereRunFileInput = {
     traffic: [toAlmSeverePhaseTraffic('bad', [TRAFFIC])],
     relaysAtEnd: toRelayTraffic({ stream: 0, datagram: 0 }),
     journalPath: '/recorder/runs/run-1/events.jsonl',
+    cells: [{
+        scenarioKey: 'edge-order-stream',
+        feature: 'ordering',
+        laneFamily: 'two-agent',
+        carrier: 'rtc',
+        outcome: { kind: 'failed', reasons: ['receiver: 7 of 8 arrived'] },
+        durationMs: 21_000,
+        network: { kind: 'not-changed' }
+    }],
     record: Either.ofRight(RECORD)
 };
 
@@ -171,6 +180,13 @@ describe('the file of a severe-environment run', () => {
         expect(toWritten({ ...other, record: Either.ofLeft(['issue']) }).content.apiMode).toBe('pglite-memory');
     });
 
+    it('holds every cell with its outcome, a refused run\'s too', () => {
+        const cells = JSON.parse(JSON.stringify(INPUT.cells));
+
+        expect(toWritten(INPUT).content).toMatchObject({ schemaVersion: 3, cells });
+        expect(toWritten({ ...INPUT, record: Either.ofLeft(['issue']) }).content.cells).toEqual(cells);
+    });
+
     it('names the limits its figures have', () => {
         const limits: string = toWritten(INPUT).content.limits.join('\n');
 
@@ -182,6 +198,7 @@ describe('the file of a severe-environment run', () => {
         expect(limits).toContain('packet loss');
         expect(limits).toContain('PostgreSQL in its own process on that same machine');
         expect(limits).toContain('42 to 61 ms');
+        expect(limits).toContain('that alone is no product bug');
         expect(limits).not.toContain('in memory');
     });
 

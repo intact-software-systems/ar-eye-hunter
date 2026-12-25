@@ -492,7 +492,8 @@ the publisher's loop has another id there, so its figures cannot be read. No dec
 
 One run of the severe-environment profile is an observed window on a network that settles, turns bad and
 recovers. It runs on the conformance lane's three pages behind the lane's two relays, with the API on
-PostgreSQL. `npm run db:up` starts the repository's own server:
+PostgreSQL. After it the run takes a few of the lane's own cells through the same condition ("The cells of a
+run" below). `npm run db:up` starts the repository's own server:
 
 ```sh
 npm run db:up
@@ -532,6 +533,8 @@ unset:
   measures were computed from. `standing` is `may-be-baseline`, or `trial` with every reason: the build
   cannot run a condition that is meant to be under its connection limit, a phase had another length, or
   the checkout held uncommitted changes.
+  `cells` holds what became of each cell. The file is written after the stream, every cell in it still
+  `not-run`, and again after each cell, so nothing that becomes of a cell can take the stream's record away.
 - **`<runId>.refused.json`, `kind: 'refused-run'`**, is what a run leaves whose pages' logs do not settle a
   fact, or whose relays, counted over the whole run, do not show that it went through them. It holds every
   issue, the evidence without its event rows, and the path of the journal that has them. It holds no
@@ -574,10 +577,53 @@ What the figures say:
   message is of, and is a second copy only for a recipient the first one reached. A phase with a failed read at
   one end is `not-measured`.
 
-A file has `schemaVersion` 2. One of version 1 has neither of the last two.
+A file has `schemaVersion` 3. One of version 2 has no `cells`, and one of version 1 has neither them nor the last two.
 
 The spec is `full-stack-alm-severe-environment.spec.ts`; the recipes, the phases and the decoder are in
-`conformance/alm/severe-environment/run/`, the measures beside it in `measures/`, and the summary in `summary/`.
+`conformance/alm/severe-environment/run/`, the measures beside it in `measures/`, the cells in `cells/`, and the summary in `summary/`.
+
+#### The cells of a run
+
+After its stream a run takes one existing cell of the conformance lane for each of four features through its
+condition. They answer which feature stops working, which the stream does not. The lane's own runner runs them
+(`tests/playwright/rallar-black-box/alm-lane-cell/`), with their own assertions, faults and time limits.
+
+| Feature               | Cell                      | Carriers               | Pages | Why this one                                                                                      |
+| --------------------- | ------------------------- | ---------------------- | ----- | ------------------------------------------------------------------------------------------------- |
+| Receipts              | `missing-recipient-retry` | all                    | 3     | Its receipt needs a second copy, sent 2 s after the first. Needs the PostgreSQL API over `ws`.    |
+| Ordering              | `edge-order-stream`       | all                    | 2     | Eight sends, the third arriving before the second, handed over in order.                          |
+| Carrier hand-over     | `hand-over-mid-stream`    | `rtc-with-ws-fallback` | 3     | Ten ordered sends, of which four leave RTC for WS. Only this carrier has a second one.            |
+| Rejoin after a reload | `delivery-reload`         | all                    | 2     | A stored send that the reloaded page restores, reconnects with and delivers. The shortest reload. |
+
+Considered and left out: `delivery-baseline`, `aggregated-receipt` and `fallback-within-deadline`, whose one send
+leaves its page before the network can change; `delivery-lifecycle`, which also tests cancel and supersedence;
+`edge-order-loss-stream` and `ordering-gap-repair`, which lose or hold messages of their own to test repair; and
+`edge-order-reload`, which waits out a held send of two minutes.
+
+- **Isolation.** Each cell has pages of its own, a room of its own and a control run of its own,
+  `<runId>-<cell>`, on the run's servers, relays and database. No cell can fail for what an earlier one left.
+- **When the network changes.** The pages connect and the room settles on a good network. The condition starts
+  as the last page reports that its role passed the cell's `armed` barrier, which the harness reads from the
+  page's own browser: in the runs so far 3 ms before to 72 ms after the cell's first send, and
+  `changedAfterFirstSendMs` states it for each cell. So a cell's first few sends may still leave on a good network.
+- **How bad, and for how long.** The changes are those of the stream's bad phase from its start, made by the
+  same code from the same condition and seed. They last until the cell ends, and at the longest 240 s, which is
+  the lane's own longest cell: 180 s for its recipes and twice 30 s to end them. A cell that outlived that would
+  go on with a good network and say `restoredBy: 'longest-bad-period'`.
+- **Stalls come at the stream's times**, counted from the change, and so seldom meet a cell's sends. The
+  sends of a cell were answered 0.5 to 7.5 s after the change in the runs so far, and most of the rest is a wait of
+  17 s that proves an absence. The first stall comes after 7.5 s at the earliest in `poor` and after 15 s in
+  `mobile-like`; with seed 1 at 16.9 and 33.8 s. So a cell that passed says nothing of stalls. `stalls` states those a cell met.
+- **The reload cell** has a good network again before the reloaded page gets its document, since joining on a
+  bad network is not measured (ruling 8). It holds its send on the page until then. So it shows that a page that
+  spent 17 s on the bad network keeps its work and rejoins, and not that anything was delivered over it.
+- **Outcomes.** `passed`; `failed`, with the lane's own words for each check that did not hold; and `not-run`, with
+  the reason: its pages did not open, it ended before every role was armed, the harness failed, the run ended
+  before it, or the cells before it took more than 4 minutes, after which no other cell starts. A run whose stream
+  left no record starts none.
+- **A failed cell does not fail the run.** It says that the feature did not work on that network within the lane's
+  limits, which are set for a good network. That is no product bug by itself. A cell that fails on `good` is a fault
+  of the harness or a real failure, and has to be explained before any other result of that run is used.
 
 #### The summary over repeats
 
@@ -589,7 +635,8 @@ npm run test:rallar:full-stack:postgres:alm-severe:summary -- --output-dir tmp/a
 It writes `summary.json`, with every value of every figure and its seed, and `summary.md`, with one table per
 condition and a column per carrier. `--asked` states how many runs of a cell were asked for, since a run that
 stopped early leaves no file: the summary counts per cell the runs asked for, those that gave a record, those
-refused, which it names and uses in no figure, and those without a file.
+refused, which it names and uses in no figure, and those without a file. For each of the lane's cells it counts
+how many of those runs it passed, failed or was not run in, and how many left no file, with every reason.
 
 It writes nothing, and names each difference, when two files differ in the main commit, the branch commit or
 its uncommitted changes, the entry limit, the server settings, the stream, the API mode, the version of the
@@ -632,14 +679,18 @@ GitHub starts it only once its file is on `main`; `--ref` then runs a branch's o
   each place in a job once, so a trend along a job falls on all of them alike.
 - **A condition the build refuses**, `poor` while the entry limit is under its 800 ms, is run by no job. The summary
   counts its runs as asked for and without a file, and states the reason above its tables.
-- **Cost, by calculation** from runs on a development machine (`good`, `narrow` and `poor` 3.5 minutes each,
-  `past-the-limit` 4.7, `mobile-like` 5.2, servers and page build included), 2 minutes of set-up for a job, and an
-  estimated minute more for a job's PostgreSQL server and databases: the default inputs make 15 jobs of 23.4 minutes
-  with 75 runs, about 5.9 runner-hours; without `poor` 15 jobs of 19.9 minutes with 60 runs, about 5.0. Eight jobs
-  run at a time, so that the gates keep runners: about 47 minutes in all. A slower runner lengthens the start of
-  each run and not its phases. Each repeat adds as much again. A run
-  that hangs is ended after 10 minutes, and its migrations after 2, so five of them still end within the job's limit
-  of 70.
+- **Cost, by calculation** from runs on a development machine: the stream (`good`, `narrow` and `poor` 3.5 minutes
+  each, `past-the-limit` 4.7, `mobile-like` 5.2, servers and page build included), the cells after it (1.4 minutes
+  over `ws` and `rtc`, 2.1 over the fallback carrier, on every condition), 2 minutes of set-up for a job, and an
+  estimated minute more for a job's PostgreSQL server and databases. The default inputs make 15 jobs of 30 minutes, or
+  34 over the fallback carrier, with 75 runs: about 7.9 runner-hours; without `poor` 60 runs in jobs of 25 and 28
+  minutes, about 6.6. Eight jobs run at a time, so that the gates keep runners: about 64 minutes in all. A slower
+  runner lengthens the start of each run and of each cell, and not the phases. Each repeat adds as much again.
+- **At the worst.** A cell that fails ends at the first of its own limits: in a trial at a delay of 8.7 s each way
+  three of four cells failed, each in 15 to 21 s, and the four took less time than when they pass. By calculation the
+  cells of one run take at most 4 minutes in which one may start, and 4 for the last. A run that hangs is ended after 15
+  minutes, and its migrations after 2, so five of them still end within the job's limit of 100. A run ended so in its
+  cells keeps its stream's record, and the cells still to run are `not-run`.
 - **Results.** The summary of the workflow run holds `summary.md`, or the reasons why the runs could not be joined,
   and for each job its runner's CPUs and image and the result of each run. A run that fails or is refused stops no
   other; its job is red. The artifacts: `alm-severe-summary-<commit>` with both files of the summary and

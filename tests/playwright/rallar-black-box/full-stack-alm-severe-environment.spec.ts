@@ -1,5 +1,5 @@
 import { test as base } from '@playwright/test';
-import { mkdir, writeFile } from 'node:fs/promises';
+import { mkdir, rename, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 
 import { toFullStackApiListenBaseUrl } from '../../../apps/rallar-black-box/playwright-full-stack-api-listen-address.ts';
@@ -23,7 +23,14 @@ import {
 } from '../../../packages/shared-test/rallar-bb-test/conformance/alm/severe-environment/run/decode-alm-severe-run-parameters.ts';
 import { decodeAlmSevereRunRecord } from '../../../packages/shared-test/rallar-bb-test/conformance/alm/severe-environment/run/decode-alm-severe-run-record.ts';
 
+import { ALM_SEVERE_CELL_LONGEST_BAD_MS } from '../../../packages/shared-test/rallar-bb-test/conformance/alm/severe-environment/cells/alm-severe-cell-impairment.ts';
 import { readDefaultRunBuild } from './alm-severe-environment/read-run-build.ts';
+import {
+    ALM_SEVERE_CELLS_START_LIMIT_MS,
+    createNotRunAlmSevereCells,
+    runAlmSevereCells,
+    type RunAlmSevereCellsInput
+} from './alm-severe-environment/run-alm-severe-cells.ts';
 import { runAlmSevereStream, toAlmSevereStreamManifest } from './alm-severe-environment/run-alm-severe-stream.ts';
 import { computeDistributedRunPassedWaitMs } from './distributed-recipes/distributed-control.ts';
 import { createAgentRun } from './full-stack-agent-run.ts';
@@ -34,8 +41,21 @@ interface ProfileFixtures {
     readonly openNetworkRelays: () => Promise<AlmLaneNetworkRelays>;
 }
 
+/** What the stream and every cell of one run share. */
+interface ProfileRun
+    extends
+        Pick<
+            RunAlmSevereCellsInput,
+            'browser' | 'request' | 'testInfo' | 'relays' | 'runId' | 'apiBaseUrl' | 'apiListenBaseUrl'
+        > {
+    readonly build: AlmSevereRunBuild;
+}
+
 /** The pages open one after another, each through a sign-in, and close again. */
 const PAGES_TIMEOUT_MS = 5 * 60_000;
+
+/** The last cell to start, at its worst, with its pages. */
+const CELLS_TIMEOUT_MS = ALM_SEVERE_CELLS_START_LIMIT_MS + ALM_SEVERE_CELL_LONGEST_BAD_MS + PAGES_TIMEOUT_MS;
 
 /** Only a run that names a condition is one of the profile; no other run decodes anything or starts anything. */
 const parameters = process.env.RALLAR_BLACK_BOX_ALM_SEVERE_CONDITION === undefined ? undefined : readParameters();
@@ -60,19 +80,44 @@ const test = base.extend<ProfileFixtures>({
     }
 });
 
-test('records the stream of one severe-environment run', async ({ browser, request, openNetworkRelays }, testInfo) => {
-    test.skip(parameters === undefined, 'RALLAR_BLACK_BOX_ALM_SEVERE_CONDITION names no condition');
-    test.setTimeout(PAGES_TIMEOUT_MS);
-    const { condition, carrier, seed, networkRelays, phaseLengths } = requireParameters();
-    // Before a page opens: a run that cannot name its build is refused.
-    const build = readBuild();
-    const relays = await openNetworkRelays();
-    const runId = `alm-severe-${condition.name}-${carrier}-seed-${seed}-${uniqueSuffix()}`;
+test(
+    'records the stream and the cells of one severe-environment run',
+    async ({ browser, request, openNetworkRelays }, testInfo) => {
+        test.skip(parameters === undefined, 'RALLAR_BLACK_BOX_ALM_SEVERE_CONDITION names no condition');
+        test.setTimeout(PAGES_TIMEOUT_MS);
+        const { condition, carrier, seed, networkRelays } = requireParameters();
+        // Before a page opens: a run that cannot name its build is refused.
+        const build = readBuild();
+        const { apiBaseUrl } = readFullStackConfig();
+        const profileRun: ProfileRun = {
+            browser,
+            request,
+            testInfo,
+            build,
+            relays: await openNetworkRelays(),
+            runId: `alm-severe-${condition.name}-${carrier}-seed-${seed}-${uniqueSuffix()}`,
+            apiBaseUrl,
+            apiListenBaseUrl: toFullStackApiListenBaseUrl(apiBaseUrl, networkRelays.apiListenPort)
+        };
+        const file = await recordStream(profileRun);
+        // The stream's record is written: nothing that becomes of a cell can take it away.
+        test.setTimeout(testInfo.timeout + CELLS_TIMEOUT_MS);
+        await runAlmSevereCells({
+            ...profileRun,
+            parameters: requireParameters(),
+            recordCells: async (cells) => {
+                await writeRunFile({ ...file, cells });
+            }
+        });
+    }
+);
+
+/** Runs the stream on pages of its own and writes the run's file; a run that left no record ends here. */
+async function recordStream(profileRun: ProfileRun): Promise<AlmSevereRunFile> {
+    const { request, relays, runId, build, apiListenBaseUrl } = profileRun;
+    const { condition, carrier, phaseLengths } = requireParameters();
     const run = await createAgentRun({
-        browser,
-        request,
-        testInfo,
-        runId,
+        ...profileRun,
         roles: ALM_CONFORMANCE_THREE_AGENT_ROLES,
         relayedPeerEndpoints: relays.getPeerEndpoints()
     });
@@ -93,14 +138,15 @@ test('records the stream of one severe-environment run', async ({ browser, reque
             run,
             manifest,
             relays,
-            apiListenBaseUrl: toFullStackApiListenBaseUrl(readFullStackConfig().apiBaseUrl, networkRelays.apiListenPort)
+            apiListenBaseUrl
         });
-        await writeRunFile(createAlmSevereRunFile({
+        return await writeStreamFile(createAlmSevereRunFile({
             ...streamRun,
             runId,
             build,
             parameters: requireParameters(),
             serverSettings: readServerSettings(),
+            cells: createNotRunAlmSevereCells(requireParameters(), 'the run ended before it'),
             record: decodeAlmSevereRunRecord({
                 evidence: streamRun.evidence,
                 room,
@@ -111,7 +157,7 @@ test('records the stream of one severe-environment run', async ({ browser, reque
     finally {
         await run.close();
     }
-});
+}
 
 function readParameters(): AlmSevereRunParameters {
     return decodeAlmSevereRunParameters({
@@ -145,17 +191,25 @@ async function openRelays({ networkRelays }: AlmSevereRunParameters): Promise<Al
     }, (opened) => opened);
 }
 
-/** Writes what the run left either way, and then fails the test of a refused run with its issues. */
-async function writeRunFile(result: ReturnType<typeof createAlmSevereRunFile>): Promise<void> {
-    const { outputDirectory } = requireParameters();
+/** Writes what the stream left either way, and then fails the test of a refused run with its issues. */
+async function writeStreamFile(result: ReturnType<typeof createAlmSevereRunFile>): Promise<AlmSevereRunFile> {
     const file = result.fold<AlmSevereRunFile | AlmSevereRefusedRunFile>((refused) => refused, (recorded) => recorded);
-    const filePath = path.join(outputDirectory, toAlmSevereRunFileName(file));
-    await mkdir(outputDirectory, { recursive: true });
-    await writeFile(filePath, `${JSON.stringify(file, undefined, 2)}\n`);
+    const filePath = await writeRunFile(file);
     if (file.kind === 'refused-run') {
         throw new Error(`The run left no record, and ${filePath} holds what it left: ${toIssueText(file.issues)}`);
     }
     console.info(`Severe-environment run recorded in ${filePath}`);
+    return file;
+}
+
+/** Writes the whole file beside its place and renames it, so a run killed meanwhile leaves the one before. */
+async function writeRunFile(file: AlmSevereRunFile | AlmSevereRefusedRunFile): Promise<string> {
+    const { outputDirectory } = requireParameters();
+    const filePath = path.join(outputDirectory, toAlmSevereRunFileName(file));
+    await mkdir(outputDirectory, { recursive: true });
+    await writeFile(`${filePath}.partial`, `${JSON.stringify(file, undefined, 2)}\n`);
+    await rename(`${filePath}.partial`, filePath);
+    return filePath;
 }
 
 function readBuild(): AlmSevereRunBuild {

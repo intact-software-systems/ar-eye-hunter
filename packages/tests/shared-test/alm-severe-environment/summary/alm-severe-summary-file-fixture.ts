@@ -51,7 +51,7 @@ export interface RunFileInput {
 export function toRunFile({ runId = 'run-1', seed = 1, measures = {}, change = {} }: RunFileInput = {}): ApiJsonObject {
     return {
         kind: 'run',
-        schemaVersion: 2,
+        schemaVersion: 3,
         runId,
         build: { commit: 'commit-a', mainCommit: 'main-a', hasUncommittedChanges: false },
         entryLimit: { maxRoundTripMs: 868 },
@@ -76,6 +76,10 @@ export function toRunFile({ runId = 'run-1', seed = 1, measures = {}, change = {
             ...measures
         },
         serverResends: [],
+        cells: ['missing-recipient-retry', 'edge-order-stream', 'delivery-reload'].map((scenarioKey) => ({
+            scenarioKey,
+            outcome: { kind: 'passed' }
+        })),
         ...change
     };
 }

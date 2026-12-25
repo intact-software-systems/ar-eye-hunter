@@ -130,6 +130,74 @@ describe('the runs asked for', () => {
     });
 });
 
+describe('the lane\'s cells of the runs', () => {
+    const toCells = (receipts: ApiJsonObject, ordering: ApiJsonObject) => ({
+        cells: [
+            { scenarioKey: 'missing-recipient-retry', outcome: receipts },
+            { scenarioKey: 'edge-order-stream', outcome: ordering }
+        ]
+    });
+    const FAILED = { kind: 'failed', reasons: ['receiver: 7 of 8 arrived', 'sender: cancelled'] };
+    const NOT_RUN = { kind: 'not-run', reason: 'the run ended before it' };
+    const FILES = [
+        toRunFile({ runId: 'run-1', change: toCells({ kind: 'passed' }, FAILED) }),
+        toRunFile({ runId: 'run-2', seed: 2, change: toCells({ kind: 'passed' }, NOT_RUN) }),
+        toRefusedFile('run-3', toCells(NOT_RUN, NOT_RUN))
+    ];
+
+    it('are counted by outcome, so that every run asked for is in one count: one refused, without a file or without the cell too', () => {
+        const [{ laneCells }] = computeRight(toSide(FILES)).sides[0].cells;
+
+        expect(laneCells).toEqual([
+            {
+                scenarioKey: 'missing-recipient-retry',
+                feature: 'receipts',
+                askedRuns: 5,
+                passed: 2,
+                failed: [],
+                notRun: [{ runId: 'run-3', seed: 1, reason: 'the run ended before it' }],
+                withoutFile: 2
+            },
+            {
+                scenarioKey: 'edge-order-stream',
+                feature: 'ordering',
+                askedRuns: 5,
+                passed: 0,
+                failed: [{ runId: 'run-1', seed: 1, reasons: ['receiver: 7 of 8 arrived', 'sender: cancelled'] }],
+                notRun: [
+                    { runId: 'run-3', seed: 1, reason: 'the run ended before it' },
+                    { runId: 'run-2', seed: 2, reason: 'the run ended before it' }
+                ],
+                withoutFile: 2
+            },
+            expect.objectContaining({
+                scenarioKey: 'delivery-reload',
+                passed: 0,
+                notRun: ['run-1', 'run-3', 'run-2'].map((runId) => expect.objectContaining({ runId, reason: 'the file of the run does not name it' }))
+            })
+        ]);
+    });
+
+    it('are listed with each reason, and with what a failed one means', () => {
+        const markdown = toAlmSevereSummaryMarkdown(computeRight(toSide(FILES)));
+
+        expect(markdown).toContain('| poor | ws | ordering | edge-order-stream | 5 | 0 | 1 | 2 | 2 |');
+        expect(markdown).toContain('- edge-order-stream failed in run-1: receiver: 7 of 8 arrived\n');
+        expect(markdown).toContain('- missing-recipient-retry was not run in run-3: the run ended before it\n');
+        expect(markdown).toContain('That alone is no product bug.');
+    });
+
+    it('are left out for files of the versions before them, which can still be read', () => {
+        const { cells: _, ...version2 } = toRunFile({ change: { schemaVersion: 2 } });
+        const summary = computeRight(toSide([version2]));
+
+        expect(summary.sides[0].cells[0].laneCells).toBe('not-recorded');
+        expect(toAlmSevereSummaryMarkdown(summary)).not.toContain('The lane\'s cells');
+        const { cells: __, ...version3 } = toRunFile();
+        expect(computeAlmSevereSummary([toSide([version3])]).left).toEqual([expect.stringContaining('cells')]);
+    });
+});
+
 it('is a trial when any run is, with each reason once', () => {
     const trial = { standing: { kind: 'trial', reasons: ['a short phase'] } };
 
@@ -167,6 +235,6 @@ it('reads as one table per condition with a column per carrier, the odd results 
     expect(lines).toContain('| poor | ws | 5 | 4 | 1 | 0 | 1, 1, 2, 3 |');
     expect(lines).toContain('- run-5: 2 issues, the first: no first send');
     // No run missed a message; the shares, which hold what matters of that, stay.
-    expect(lines.some((line) => line.includes('missing'))).toBe(false);
+    expect(lines.some((line) => /missing(?!-recipient-retry)/u.test(line))).toBe(false);
     expect(lines.some((line) => line.includes('spread over those schedules'))).toBe(true);
 });

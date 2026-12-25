@@ -32,6 +32,7 @@ export function toAlmSevereSummaryMarkdown(summary: AlmSevereSummary): string {
         '## Runs',
         toRunsTable(columns),
         ...toRefusedRuns(columns),
+        ...toLaneCells(columns),
         '## How to read the figures',
         toList([
             'A cell holds the median and, in brackets, the lowest and highest of its runs, where they differ. Where ' +
@@ -69,6 +70,42 @@ function toRefusedRuns(columns: readonly Column[]): readonly string[] {
         'Refused, and in no figure:',
         refused.map(({ runId, issues }) => `${runId}: ${issues.length} issues, the first: ${issues.at(0) ?? 'none'}`)
     )];
+}
+
+/** Of files that record cells; every run that was asked for is in one of the counts. */
+function toLaneCells(columns: readonly Column[]): readonly string[] {
+    const recorded = columns.flatMap(({ heading, cell: { condition, laneCells } }) =>
+        laneCells === 'not-recorded' ? [] : laneCells.map((laneCell) => ({ condition, heading, laneCell }))
+    );
+    if (recorded.length === 0) {
+        return [];
+    }
+    const reasons = recorded.flatMap(({ laneCell: { scenarioKey, failed, notRun } }) => [
+        ...failed.map(({ runId, reasons }) => `${scenarioKey} failed in ${runId}: ${reasons.at(0) ?? 'no reason'}`),
+        ...notRun.map(({ runId, reason }) => `${scenarioKey} was not run in ${runId}: ${reason}`)
+    ]);
+    return [
+        '## The lane\'s cells',
+        'A failed cell did not meet the limits the conformance lane gives it, which are set for a good network. That ' +
+        'alone is no product bug.',
+        toTable(
+            ['Condition', 'Carrier', 'Feature', 'Cell', 'Asked for', 'Passed', 'Failed', 'Not run', 'Left no file'],
+            recorded.map(({ condition, heading, laneCell }) => [
+                condition,
+                heading,
+                laneCell.feature,
+                laneCell.scenarioKey,
+                ...[
+                    laneCell.askedRuns,
+                    laneCell.passed,
+                    laneCell.failed.length,
+                    laneCell.notRun.length,
+                    laneCell.withoutFile
+                ].map(String)
+            ])
+        ),
+        ...(reasons.length === 0 ? [] : [toList(reasons)])
+    ];
 }
 
 function toConditionTable(columns: readonly Column[]): string {

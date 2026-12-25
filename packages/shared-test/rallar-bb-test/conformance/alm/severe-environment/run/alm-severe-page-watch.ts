@@ -3,13 +3,13 @@ import { ALM_SEVERE_PLAYER_ROLES, type AlmSeverePlayerRole } from './create-alm-
 import { isAlmSevereRecipeEnd } from './decode-alm-severe-agent-runs.ts';
 import { ALM_SEVERE_REJOIN_TOPIC_PREFIX, type AlmSeverePageEvent } from './decode-alm-severe-page-events.ts';
 
-const SEND_STARTED_TOPIC = 'rallar.browser.messages.send_started';
+export const ALM_SEVERE_SEND_STARTED_TOPIC = 'rallar.browser.messages.send_started';
 const GAVE_UP_TOPIC = `${ALM_SEVERE_REJOIN_TOPIC_PREFIX}gave_up`;
 const CONNECTED_TOPIC = `${ALM_SEVERE_REJOIN_TOPIC_PREFIX}connected`;
 
 /** Each event a watch reads has one of these texts in its line of the journal, so no other line need be parsed. */
 export const ALM_SEVERE_WATCHED_TEXTS: readonly string[] = [
-    SEND_STARTED_TOPIC,
+    ALM_SEVERE_SEND_STARTED_TOPIC,
     ALM_SEVERE_REJOIN_TOPIC_PREFIX,
     'recipe.run'
 ];
@@ -51,7 +51,7 @@ export class AlmSeverePageWatch {
     }
 
     #recordEvent(playerId: AlmSeverePlayerRole, event: AlmSeverePageEvent): void {
-        if (event.topic === SEND_STARTED_TOPIC && !this.#firstSends.has(playerId)) {
+        if (event.topic === ALM_SEVERE_SEND_STARTED_TOPIC && !this.#firstSends.has(playerId)) {
             this.#firstSends.set(playerId, event.atEpochMs);
         }
         if (event.topic === GAVE_UP_TOPIC || event.topic === CONNECTED_TOPIC) {

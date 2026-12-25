@@ -71,9 +71,10 @@ jobs:
     needs: plan
     if: ${{ needs.plan.outputs.jobs != '[]' }}
     runs-on: ubuntu-latest
-    # Five runs that all hang end before this limit: each at Playwright's global timeout below, 10 minutes, after the
-    # migrations of its database, which are given up on after 2.
-    timeout-minutes: 70
+    # Five runs that all hang end before this limit: each at Playwright's global timeout below, 15 minutes, after the
+    # migrations of its database, which are given up on after 2. The 15 minutes hold the longest stream, 4 minutes in
+    # which the lane's cells may start, and the last of them at its worst, another 4.
+    timeout-minutes: 100
     continue-on-error: true
     strategy:
       fail-fast: false
@@ -139,7 +140,7 @@ jobs:
             export RALLAR_BLACK_BOX_STORAGE_DIR="$diagnostics/recorder"
             started=$SECONDS
             exit_code=0
-            npm run test:rallar:full-stack:postgres:alm-severe -- --global-timeout=600000 2>&1 | tee "$diagnostics/run.log" || exit_code=$?
+            npm run test:rallar:full-stack:postgres:alm-severe -- --global-timeout=900000 2>&1 | tee "$diagnostics/run.log" || exit_code=$?
             result=recorded
             if [ "$exit_code" -ne 0 ]; then
               failed=1

@@ -5,7 +5,12 @@ import type { AlmLaneNetworkRelays } from '../../lane-network-relays/alm-lane-ne
 import type { AlmLaneNetworkRelayTraffic } from '../../lane-network-relays/validate-alm-lane-network-relay-traffic.ts';
 import { AlmSevereImpairmentRun } from '../alm-severe-impairment-run.ts';
 import { computeAlmSevereImpairmentTimeline } from '../compute-alm-severe-impairment-timeline.ts';
-import type { AlmSevereJudgedPhaseName, AlmSevereTimeSpan } from '../measures/alm-severe-run-record.ts';
+import type { AlmSevereJudgedPhaseName } from '../measures/alm-severe-run-record.ts';
+import {
+    toAlmSevereImpairedSpan,
+    toAlmSevereImpairedTraffic,
+    toAlmSevereStalls
+} from './alm-severe-applied-changes.ts';
 import { toAlmSeverePhaseTraffic, type AlmSeverePhaseTraffic } from './alm-severe-phase-traffic.ts';
 import type { AlmSevereRunEvidence } from './alm-severe-run-evidence.ts';
 import type { AlmSevereRunParameters } from './decode-alm-severe-run-parameters.ts';
@@ -72,7 +77,7 @@ export async function runAlmSeverePhases(input: RunAlmSeverePhasesInput): Promis
         },
         networkReturnedAtEpochMs: bad.endsAtEpochMs,
         applied: bad.applied,
-        stalls: toStalls(bad.applied),
+        stalls: toAlmSevereStalls(bad.applied),
         traffic: [
             toAlmSeverePhaseTraffic('set-up', [setUp.trafficBefore]),
             toAlmSeverePhaseTraffic('settled', [bad.settledTraffic]),
@@ -80,18 +85,6 @@ export async function runAlmSeverePhases(input: RunAlmSeverePhasesInput): Promis
             toAlmSeverePhaseTraffic('recovery', [recovery.trafficBefore])
         ]
     };
-}
-
-/** From the first relay's stall to the last relay's change after it, which no stall is without. */
-function toStalls(applied: readonly AlmSevereImpairmentRun.AppliedChange[]): readonly AlmSevereTimeSpan[] {
-    return applied.flatMap(({ change, changedAtEpochMs }, index) =>
-        change.kind === 'stall'
-            ? [{
-                startsAtEpochMs: Math.min(changedAtEpochMs.stream, changedAtEpochMs.datagram),
-                endsAtEpochMs: Math.max(...Object.values(applied[index + 1].changedAtEpochMs))
-            }]
-            : []
-    );
 }
 
 async function runUnimpairedPhase(input: RunAlmSeverePhasesInput): Promise<BadPhase> {
@@ -124,16 +117,11 @@ async function runImpairedPhase(
         throw new Error(`The bad phase ended ${outcome.kind}${issues}.`);
     }
     const { applied } = outcome;
-    const [first] = applied;
     return {
-        startsAtEpochMs: Math.min(first.changedAtEpochMs.stream, first.changedAtEpochMs.datagram),
-        endsAtEpochMs: Math.max(...Object.values(applied[applied.length - 1].changedAtEpochMs)),
+        ...toAlmSevereImpairedSpan(applied),
         applied,
-        settledTraffic: first.trafficBefore,
-        // A stall does not start the counts again, so the change after it holds its stretch too.
-        badTraffic: applied.slice(1)
-            .filter(({ change }) => change.kind !== 'stall')
-            .map(({ trafficBefore }) => trafficBefore)
+        settledTraffic: applied[0].trafficBefore,
+        badTraffic: toAlmSevereImpairedTraffic(applied)
     };
 }
 

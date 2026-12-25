@@ -6,6 +6,10 @@ import type { AlmSevereConditionName } from '../create-alm-severe-conditions.ts'
 import type { AlmSevereStanding } from '../run/compute-alm-severe-standing.ts';
 import { computeAlmSevereFigureSpread, type AlmSevereFigureSpread } from './compute-alm-severe-figure-spread.ts';
 import {
+    computeAlmSevereLaneCellOutcomes,
+    type AlmSevereLaneCellOutcomes
+} from './compute-alm-severe-lane-cell-outcomes.ts';
+import {
     ALM_SEVERE_FIGURE_RULES,
     computeAlmSevereRunFigures,
     type AlmSevereRunFigure
@@ -69,6 +73,8 @@ export interface AlmSevereSummaryCell extends AlmSevereSummaryCellName {
     }>;
     /** Empty where no run gave a record. */
     readonly figures: readonly AlmSevereCellFigure[];
+    /** The lane's own cells, which every run has after its stream. */
+    readonly laneCells: readonly AlmSevereLaneCellOutcomes[] | 'not-recorded';
 }
 
 export interface AlmSevereCellFigure extends Omit<AlmSevereRunFigure, 'value'> {
@@ -188,7 +194,8 @@ function computeCell(
             spread: computeAlmSevereFigureSpread(
                 recorded.map(({ runId, seed }, run) => ({ runId, seed, value: byRun[run][index].value }))
             )
-        }))
+        })),
+        laneCells: computeAlmSevereLaneCellOutcomes({ carrier, askedRuns: asked, files: ofCell })
     };
 }
 

@@ -2,6 +2,7 @@ import { isApiJsonObject, type ApiJsonValue } from '@shared/api/api-json-value.t
 import { Either } from '@shared/resilience/Either.ts';
 
 import { validateJsonSchema, type JsonSchema } from '../../../../schema/json-schema-validation.ts';
+import type { AlmSevereCellRecord } from '../cells/alm-severe-cell-record.ts';
 import type { AlmSevereRunMeasures } from '../measures/compute-alm-severe-run-measures.ts';
 import type { AlmSevereServerResendMeasure } from '../run/compute-alm-severe-server-resends.ts';
 import type { AlmSevereRefusedRunFile, AlmSevereRunFile } from '../run/create-alm-severe-run-file.ts';
@@ -22,6 +23,8 @@ export interface AlmSevereSummarySetup extends
         | 'stream'
     > {
     readonly schemaVersion: number;
+    /** The files of versions 1 and 2 are of runs without them. */
+    readonly cells: readonly Pick<AlmSevereCellRecord, 'scenarioKey' | 'outcome'>[] | 'not-recorded';
 }
 
 export interface AlmSevereSummaryRun
@@ -54,7 +57,7 @@ const UNTIL_NORMAL = toOutcome('back-to-normal', ['not-recovered', 'not-judged']
 const UNTIL_NORMAL_BY_KIND = toObject({ live: UNTIL_NORMAL, command: UNTIL_NORMAL });
 
 const SETUP: Readonly<Record<string, JsonSchema>> = {
-    schemaVersion: { enum: [1, 2] },
+    schemaVersion: { enum: [1, 2, 3] },
     runId: TEXT,
     build: toObject({ commit: TEXT, mainCommit: TEXT, hasUncommittedChanges: FLAG }),
     entryLimit: toObject({ maxRoundTripMs: NUMBER }),
@@ -114,7 +117,19 @@ const MEASURES = toObject({
     }))
 });
 
-const REFUSED_RUN = toObject({ ...SETUP, kind: { const: 'refused-run' }, issues: toList(TEXT) });
+/** Of the files from version 3 on. */
+const CELLS = toList(toObject({
+    scenarioKey: TEXT,
+    outcome: {
+        oneOf: [
+            toObject({ kind: { const: 'passed' } }),
+            toObject({ kind: { const: 'failed' }, reasons: toList(TEXT) }),
+            toObject({ kind: { const: 'not-run' }, reason: TEXT })
+        ]
+    }
+}));
+
+const REFUSED_RUN = { ...SETUP, kind: { const: 'refused-run' }, issues: toList(TEXT) };
 const RUN_V1: Readonly<Record<string, JsonSchema>> = {
     ...SETUP,
     kind: { const: 'run' },
@@ -142,17 +157,19 @@ export function decodeAlmSevereSummaryFile(content: ApiJsonValue): Either<readon
         return Either.ofLeft(['it is no file of a severe-environment run']);
     }
     const isVersion1 = content.schemaVersion === 1;
-    const runSchema = toObject(isVersion1 ? RUN_V1 : RUN_V2);
-    const issues = validateJsonSchema(content.kind === 'run' ? runSchema : REFUSED_RUN, content).errors;
+    const hasCells = !isVersion1 && content.schemaVersion !== 2;
+    const kindSchema = content.kind === 'refused-run' ? REFUSED_RUN : isVersion1 ? RUN_V1 : RUN_V2;
+    const issues =
+        validateJsonSchema(toObject(hasCells ? { ...kindSchema, cells: CELLS } : kindSchema), content).errors;
     if (issues.length > 0) {
         return Either.ofLeft(issues.map(({ path, message }) => `${path}: ${message}`));
     }
     // The schema holds every member the types below name and a summary reads.
-    return Either.ofRight(
-        (content.kind === 'run' && isVersion1
-            ? { ...content, serverResends: 'not-measured' }
-            : content) as object as AlmSevereSummaryFile
-    );
+    return Either.ofRight({
+        ...content,
+        ...(content.kind === 'run' && isVersion1 ? { serverResends: 'not-measured' } : {}),
+        ...(hasCells ? {} : { cells: 'not-recorded' })
+    } as object as AlmSevereSummaryFile);
 }
 
 function toObject(properties: Readonly<Record<string, JsonSchema>>): JsonSchema {

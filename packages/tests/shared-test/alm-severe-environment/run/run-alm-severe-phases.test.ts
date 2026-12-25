@@ -1,56 +1,16 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { UNIMPAIRED_NETWORK, type NetworkImpairment } from '@shared-test/network-impairment/network-impairment.ts';
+import type { NetworkImpairment } from '@shared-test/network-impairment/network-impairment.ts';
 import type { AlmLaneNetworkRelays } from '@shared-test/rallar-bb-test/conformance/alm/lane-network-relays/alm-lane-network-relays.ts';
-import type { AlmLaneNetworkRelayTraffic } from '@shared-test/rallar-bb-test/conformance/alm/lane-network-relays/validate-alm-lane-network-relay-traffic.ts';
 import type { AlmSevereConditionName } from '@shared-test/rallar-bb-test/conformance/alm/severe-environment/create-alm-severe-conditions.ts';
 import { runAlmSeverePhases } from '@shared-test/rallar-bb-test/conformance/alm/severe-environment/run/run-alm-severe-phases.ts';
 import { Either } from '@shared/resilience/Either.ts';
 import { createDefaultTimers } from '@shared/resilience/timers.ts';
 
 import { toAlmSevereTestCondition } from '../alm-severe-test-conditions.ts';
-import { toRelayTraffic } from './alm-severe-relay-traffic-fixture.ts';
+import { CountingRelays } from './counting-relays-fixture.ts';
 
 const STREAM_STARTED_AT = 1_800_000_000_000;
-
-/** Relays that carry one unit of one byte each millisecond, and count from the last impairment set. */
-class CountingRelays implements Pick<AlmLaneNetworkRelays, 'setImpairment' | 'stall'> {
-    readonly #countedSince = { stream: Date.now(), datagram: Date.now() };
-    /** What the pages' network did, by time since the stream started. */
-    readonly changes: (readonly [number, 'unimpaired' | 'impaired' | 'stalled'])[] = [];
-
-    setImpairment(
-        relay: 'stream' | 'datagram',
-        impairment: NetworkImpairment
-    ): Either<readonly string[], AlmLaneNetworkRelays.Change> {
-        const change = this.#readChange();
-        this.#countedSince[relay] = Date.now();
-        this.#record(relay, JSON.stringify(impairment) === JSON.stringify(UNIMPAIRED_NETWORK) ? 'unimpaired' : 'impaired');
-        return Either.ofRight(change);
-    }
-
-    stall(relay: 'stream' | 'datagram'): AlmLaneNetworkRelays.Change {
-        this.#record(relay, 'stalled');
-        return this.#readChange();
-    }
-
-    #record(relay: 'stream' | 'datagram', state: 'unimpaired' | 'impaired' | 'stalled'): void {
-        if (relay === 'stream') {
-            this.changes.push([Date.now() - STREAM_STARTED_AT, state]);
-        }
-    }
-
-    #readChange(): AlmLaneNetworkRelays.Change {
-        return { changedAtEpochMs: Date.now(), trafficBefore: this.#toTraffic() };
-    }
-
-    #toTraffic(): AlmLaneNetworkRelayTraffic {
-        return toRelayTraffic({
-            stream: Date.now() - this.#countedSince.stream,
-            datagram: Date.now() - this.#countedSince.datagram
-        });
-    }
-}
 
 /** Relays that refuse to end a stall as the condition asks. */
 class RefusingRelays extends CountingRelays {
@@ -64,7 +24,7 @@ class RefusingRelays extends CountingRelays {
     }
 }
 
-async function runPhases(name: AlmSevereConditionName, badMs: number, relays = new CountingRelays()) {
+async function runPhases(name: AlmSevereConditionName, badMs: number, relays = new CountingRelays(STREAM_STARTED_AT)) {
     const networkReturnedAt: number[] = [];
     const recoveryEndsAt: number[] = [];
     const phaseEnds: (readonly [string, number, number])[] = [];
@@ -176,7 +136,7 @@ describe('the phases of a severe-environment run', () => {
     );
 
     it('fail with what a relay refused in the bad phase, and leave the relays unimpaired', async () => {
-        const relays = new RefusingRelays();
+        const relays = new RefusingRelays(STREAM_STARTED_AT);
 
         await expect(runPhases('mobile-like', 150_000, relays)).rejects.toThrow(
             /The bad phase ended refused: stream: latencyMs 40 is refused; datagram: latencyMs 40 is refused/

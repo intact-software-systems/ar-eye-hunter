@@ -4,6 +4,7 @@ import { RALLAR_BLACK_BOX_CONTROL_MAX_FRAME_BYTES } from '../../../../control-pr
 import type { AlmConformanceCarrier } from '../../alm-conformance-carriers.ts';
 import type { AlmLaneNetworkRelayTraffic } from '../../lane-network-relays/validate-alm-lane-network-relay-traffic.ts';
 import type { AlmSevereImpairmentRun } from '../alm-severe-impairment-run.ts';
+import type { AlmSevereCellRecord } from '../cells/alm-severe-cell-record.ts';
 import type { AlmSevereCondition, AlmSevereEntryLimit } from '../create-alm-severe-conditions.ts';
 import type { AlmSevereRunRecord } from '../measures/alm-severe-run-record.ts';
 import { computeAlmSevereRunMeasures, type AlmSevereRunMeasures } from '../measures/compute-alm-severe-run-measures.ts';
@@ -41,6 +42,7 @@ export interface CreateAlmSevereRunFileInput {
     readonly relaysAtEnd: AlmLaneNetworkRelayTraffic;
     /** Where the control server keeps every event the pages forwarded. */
     readonly journalPath: string;
+    readonly cells: readonly AlmSevereCellRecord[];
     /** The run as decoded; the left holds every issue of the decoder that refused it. */
     readonly record: Either<readonly string[], AlmSevereRunRecord>;
 }
@@ -57,7 +59,7 @@ export interface AlmSevereRunBuild {
 
 /** What the file of every run states, whatever became of it. */
 interface AlmSevereRunSetup {
-    readonly schemaVersion: 2;
+    readonly schemaVersion: 3;
     readonly runId: string;
     readonly build: AlmSevereRunBuild;
     readonly entryLimit: AlmSevereEntryLimit;
@@ -76,6 +78,8 @@ interface AlmSevereRunSetup {
     }>;
     readonly applied: readonly Omit<AlmSevereImpairmentRun.AppliedChange, 'trafficBefore'>[];
     readonly relayTraffic: readonly AlmSeverePhaseTraffic[];
+    /** Every cell the run was to run after its stream, in that order. */
+    readonly cells: readonly AlmSevereCellRecord[];
 }
 
 /** One run of the profile, as its JSON file holds it. */
@@ -150,7 +154,13 @@ const LIMITS: readonly string[] = [
     'again by itself, and no page logs that, so no message is said to be lost, late or refused because of packet loss.',
     'A message without a trace at its receiver may have ended at its sender, at the server or on the way.',
     'A page refuses a message as expired by its own estimate of the server\'s clock, so it can refuse one before the ' +
-    'deadline the message carries.'
+    'deadline the message carries.',
+    'A failed cell did not meet the limits the conformance lane gives it, which are set for a good network: the feature ' +
+    'did not work within them on this one, and that alone is no product bug.',
+    'A cell\'s network turns bad once the harness has read that every role is armed, which can be after its first sends; ' +
+    'each cell states by how much. One that ends before the first stall of its condition meets none.',
+    'The cell that reloads a page has a good network again before the new document loads, so it says nothing of joining ' +
+    'a room on a bad one.'
 ];
 
 /**
@@ -196,10 +206,10 @@ export function toAlmSevereRunFileName({ kind, runId }: AlmSevereRunFile | AlmSe
 }
 
 function toSetup(
-    { runId, build, parameters, apiMode, serverSettings, applied, traffic }: CreateAlmSevereRunFileInput
+    { runId, build, parameters, apiMode, serverSettings, applied, traffic, cells }: CreateAlmSevereRunFileInput
 ): AlmSevereRunSetup {
     return {
-        schemaVersion: 2,
+        schemaVersion: 3,
         runId,
         build,
         entryLimit: parameters.entryLimit,
@@ -215,7 +225,8 @@ function toSetup(
             lifetimesMs: ALM_SEVERE_STREAM_LIFETIMES_MS
         },
         applied: applied.map(({ change, changedAtEpochMs }) => ({ change, changedAtEpochMs })),
-        relayTraffic: traffic
+        relayTraffic: traffic,
+        cells
     };
 }
 

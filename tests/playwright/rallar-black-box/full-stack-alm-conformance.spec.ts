@@ -1,8 +1,6 @@
 import {
     expect,
     test as base,
-    type APIRequestContext,
-    type Frame,
     type TestInfo
 } from '@playwright/test';
 import { randomInt } from 'node:crypto';
@@ -11,7 +9,6 @@ import { cpus } from 'node:os';
 import path from 'node:path';
 
 import type { ControlRunSnapshot } from '@shared-test/rallar-bb-test/control-snapshots.ts';
-import { decodeApiConfigResponse } from '@shared-web/browser/connection/decode-api-config-response.ts';
 
 import { toFullStackApiListenBaseUrl } from '../../../apps/rallar-black-box/playwright-full-stack-api-listen-address.ts';
 import { readFullStackApiServerMode } from '../../../apps/rallar-black-box/playwright-full-stack-api-server.ts';
@@ -28,27 +25,13 @@ import {
 } from '../../../packages/shared-test/rallar-bb-test/conformance/alm/alm-conformance-roles.ts';
 import {
     ALM_CONFORMANCE_LANE_FAMILIES,
-    type AlmConformanceLaneFamily,
-    type CreateAlmConformanceRecipesInput
+    type AlmConformanceLaneFamily
 } from '../../../packages/shared-test/rallar-bb-test/conformance/alm/alm-conformance-scenario-definition.ts';
-import { toAlmReloadCheckpoints } from '../../../packages/shared-test/rallar-bb-test/conformance/alm/alm-reload-pair.ts';
 import { ALM_CARRIER_MATRIX } from '../../../packages/shared-test/rallar-bb-test/conformance/alm/carrier-matrix/alm-carrier-matrix.ts';
 import { validateAlmCarrierMatrixPlan } from '../../../packages/shared-test/rallar-bb-test/conformance/alm/carrier-matrix/validate-alm-carrier-matrix-plan.ts';
 import {
-    createAlmConformanceRecipes,
-    toAlmConformanceRoleRecipe,
     type AlmConformanceScenario
 } from '../../../packages/shared-test/rallar-bb-test/conformance/alm/create-alm-conformance-recipes.ts';
-import {
-    assessAlmConformanceIdentity,
-    hasAlmIdentityEvidence,
-    type AlmConformanceIdentityParticipant
-} from '../../../packages/shared-test/rallar-bb-test/conformance/alm/identity/assess-alm-conformance-identity.ts';
-import { assessAlmLayoutHeld } from '../../../packages/shared-test/rallar-bb-test/conformance/alm/identity/assess-alm-layout-held.ts';
-import {
-    assessAlmUnconfirmedReceiptRole,
-    toAlmUnconfirmedReceiptRole
-} from '../../../packages/shared-test/rallar-bb-test/conformance/alm/identity/assess-alm-unconfirmed-receipt-role.ts';
 import { AlmLaneNetworkRelays } from '../../../packages/shared-test/rallar-bb-test/conformance/alm/lane-network-relays/alm-lane-network-relays.ts';
 import { validateAlmLaneNetworkRelayTraffic } from '../../../packages/shared-test/rallar-bb-test/conformance/alm/lane-network-relays/validate-alm-lane-network-relay-traffic.ts';
 import {
@@ -88,14 +71,22 @@ import {
     type ALMObservationCellOutcome,
     type ALMObservationRegime
 } from '../../../packages/shared-test/rallar-bb-test/conformance/alm/observation/compute-alm-observation-regime.ts';
-import { parseControlClientMessage } from '../../../packages/shared-test/rallar-bb-test/control-protocol.ts';
-import type { RallarBlackBoxTestRecipe } from '../../../packages/shared-test/rallar-bb-test/rallar-black-box-test-contracts.ts';
+import type { AlmLaneCellClaim } from './alm-lane-cell/check-alm-lane-cell-evidence.ts';
+import {
+    createAlmLaneScenarios,
+    toAlmLaneRunSelection,
+    type AlmLaneScenarioSelection
+} from './alm-lane-cell/create-alm-lane-scenarios.ts';
+import { readStatedReplacedLayoutOverlapMs } from './alm-lane-cell/read-stated-replaced-layout-overlap-ms.ts';
+import {
+    checkRecipeRunsPassed,
+    runAlmLaneAgentCell,
+    runAlmLanePairCell
+} from './alm-lane-cell/run-alm-lane-cell.ts';
 import { announceAlmLaneProcessor, announceAlmLaneTimeToCell } from './announce-alm-lane-runner-speed.ts';
 import {
     closeAgentConnections,
     createAgentRun,
-    runRecipesOnAgents,
-    toAgentRunPrincipalIds,
     type AgentRecipeRun,
     type AgentRun
 } from './full-stack-agent-run.ts';
@@ -103,16 +94,12 @@ import { startCellGateRun } from './full-stack-cell-gate-run.ts';
 import {
     createTwoAgentRun,
     readFullStackConfig,
-    runRecipePairOnTwoAgents,
     uniqueSuffix,
-    type RecipePairOutcome,
     type RecipeRun,
-    type RecipeRunOutcome,
     type TwoAgentRun,
     type TwoAgentRunParticipant
 } from './full-stack-helpers.ts';
 import { openSuccessorPage, runRecipeTrioOnSameContext } from './full-stack-same-context-run.ts';
-import { readDisposedResponse } from './read-disposed-response.ts';
 import { runObservedFamily } from './run-observed-family.ts';
 import {
     startLaneFamilyRecorder,
@@ -149,25 +136,6 @@ interface PlannedScenario {
     readonly cell: AlmLanePlannedCell;
     readonly scenario: AlmConformanceScenario;
 }
-
-/** A recipe's outcome under the name a scenario's failure message gives it: its role, or its role's continuation. */
-interface LabelledRecipeRunOutcome {
-    readonly label: string;
-    readonly outcome: RecipeRunOutcome;
-}
-
-interface ScenarioRoleEvidence {
-    readonly role: AlmConformanceRole;
-    readonly agent: TwoAgentRunParticipant;
-    readonly outcome: RecipeRunOutcome;
-}
-
-interface ScenarioSelectionInput
-    extends
-        Pick<
-            CreateAlmConformanceRecipesInput,
-            'group' | 'senderConnection' | 'receiverConnection' | 'principalIdsByRole' | 'cellSettle'
-        > {}
 
 interface ObservationRegimeInput {
     readonly snapshot: ControlRunSnapshot;
@@ -224,8 +192,6 @@ const AGENT_FAMILY_ROLES: Readonly<Record<AgentScenarioFamily, readonly AlmConfo
 
 const config = readFullStackConfig();
 
-const CONFORMANCE_TYPE_ID = 'alm.conformance';
-const CONFORMANCE_DEADLINE_MS = 18_000;
 const laneParameters = config.enabled ? readLaneParameters() : undefined;
 /** A disabled lane decodes nothing: every test skips, so its titles name the lane's default selection. */
 const { scope, carriers } = laneParameters ?? ALM_LANE_DEFAULT_SELECTION;
@@ -446,22 +412,6 @@ test.describe('ALM conformance lane', () => {
     }
 });
 
-function createFamilyScenarios(
-    selection: ScenarioSelectionInput,
-    carrier: AlmConformanceCarrier,
-    family: AlmConformanceLaneFamily
-): readonly AlmConformanceScenario[] {
-    return createAlmConformanceRecipes({
-        ...selection,
-        carrier,
-        typeId: CONFORMANCE_TYPE_ID,
-        deadlineMs: CONFORMANCE_DEADLINE_MS,
-        laneFamilies: [family],
-        recoveryOwner: 'record',
-        trackBreakListener: 'record'
-    });
-}
-
 /**
  * An unknown value of any lane parameter, or a named cell this selection cannot run, is refused when the spec loads,
  * before any browser starts.
@@ -469,7 +419,7 @@ function createFamilyScenarios(
 function readLaneParameters(): AlmLaneParameters {
     const catalog = ALM_CONFORMANCE_CARRIERS.flatMap((carrier) =>
         ALM_CONFORMANCE_LANE_FAMILIES.flatMap((family) =>
-            createFamilyScenarios(toPlanningSelection(), carrier, family)
+            createAlmLaneScenarios(toPlanningSelection(), carrier, family)
                 .map(({ scenarioId, scenarioKey, tags }) => ({ carrier, family, scenarioId, scenarioKey, tags }))
         )
     );
@@ -541,7 +491,7 @@ interface FamilyPlan {
  */
 function planFamily(carrier: AlmConformanceCarrier, family: AlmConformanceLaneFamily): FamilyPlan {
     const parameters = requireLaneParameters();
-    const scenarios = createFamilyScenarios(toPlanningSelection(), carrier, family);
+    const scenarios = createAlmLaneScenarios(toPlanningSelection(), carrier, family);
     return {
         carrier,
         family,
@@ -614,17 +564,21 @@ async function toPlannedScenarios(
     carrier: AlmConformanceCarrier,
     planned: Readonly<{ family: AlmConformanceLaneFamily; plan: AlmLanePlan; }>
 ): Promise<readonly PlannedScenario[]> {
-    const selection: ScenarioSelectionInput = {
-        ...toRunSelection(run),
+    const selection: AlmLaneScenarioSelection = {
+        ...toAlmLaneRunSelection(run),
         cellSettle: {
             kind: 'barriered',
-            rtcReplacedLayoutOverlapMs: await readStatedReplacedLayoutOverlapMs(run.request)
+            rtcReplacedLayoutOverlapMs: await readStatedReplacedLayoutOverlapMs({
+                request: run.request,
+                apiListenBaseUrl: toApiListenBaseUrl(),
+                apiBaseUrl: config.apiBaseUrl
+            })
         }
     };
     const createdByRoom = new Map<AlmLaneRoomKey, readonly AlmConformanceScenario[]>();
     return planned.plan.cells.map((cell) => {
         const created = createdByRoom.get(cell.room) ??
-            createFamilyScenarios(
+            createAlmLaneScenarios(
                 { ...selection, group: toAlmLaneCellGroup(selection.group, cell) },
                 carrier,
                 planned.family
@@ -638,44 +592,19 @@ async function toPlannedScenarios(
     });
 }
 
-/**
- * The overlap the API server states in `/api/config`, decoded as the browser decodes it. The lane's own read goes to
- * the port the API listens on, so a relay's counts hold the pages' traffic alone.
- */
-async function readStatedReplacedLayoutOverlapMs(request: APIRequestContext): Promise<number> {
+/** The port the API itself listens on, so a relay's counts hold the pages' traffic alone. */
+function toApiListenBaseUrl(): string {
     const { networkRelays } = requireLaneParameters();
-    const apiListenBaseUrl = networkRelays === 'unrelayed'
+    return networkRelays === 'unrelayed'
         ? config.apiBaseUrl
         : toFullStackApiListenBaseUrl(config.apiBaseUrl, networkRelays.apiListenPort);
-    const response = await request.get(`${apiListenBaseUrl}/api/config`);
-    const body = await readDisposedResponse(response, async (read) => await read.json());
-    return decodeApiConfigResponse(body, new URL(config.apiBaseUrl)).fold(
-        (issue) => {
-            throw new Error(`The ALM lane cannot read the server's replaced-layout overlap: ${issue}`);
-        },
-        (served) => served.rtcReplacedLayoutOverlapMs
-    );
-}
-
-/** A same-context successor is the sender's own principal on a second page of its context. */
-function toRunSelection(run: TwoAgentRun | AgentRun): ScenarioSelectionInput {
-    return {
-        group: run.group,
-        senderConnection: run.sender.connection,
-        receiverConnection: run.receiver.connection,
-        principalIdsByRole: 'agents' in run ? toAgentRunPrincipalIds(run) : {
-            sender: run.sender.principalId,
-            successor: run.sender.principalId,
-            receiver: run.receiver.principalId
-        }
-    };
 }
 
 /**
  * Only the roles decide the selection, so a placeholder group, connections and principals plan a cell before its agents
  * open, and its cells are created without the settle they run with.
  */
-function toPlanningSelection(): ScenarioSelectionInput {
+function toPlanningSelection(): AlmLaneScenarioSelection {
     return {
         group: { applicationId: config.applicationId, workspaceId: config.workspaceId, groupId: config.roomId },
         senderConnection: 'planning-sender',
@@ -757,7 +686,11 @@ function toJsonText(value: ALMObservationRegime | ControlRunSnapshot | PageDiagn
     return JSON.stringify(value, null, 2);
 }
 
-/** Soft assertions so one run exercises every planned scenario and reports all of them. */
+/** A soft assertion, so one run exercises every planned scenario and reports all of them. */
+function checkSoftly({ claim, actual, expected }: AlmLaneCellClaim): void {
+    expect.soft(actual, claim).toEqual(expected);
+}
+
 async function runAlmConformanceScenarios(
     scenarios: FamilyScenariosRun<TwoAgentRun, TwoAgentScenarioFamily>
 ): Promise<void> {
@@ -765,7 +698,7 @@ async function runAlmConformanceScenarios(
     const planned = await toPlannedScenarios(run, carrier, { family, plan });
     for (const [index, { cell, scenario }] of planned.entries()) {
         const ran = await recorder.runScenario(cell.scenarioKey, async () => {
-            const roleRoots = await runPairCell(run, scenario);
+            const roleRoots = await runAlmLanePairCell(run, scenario, checkSoftly);
             if (isAlmLaneRoomLeftAfter(plan, index)) {
                 await closeAgentConnections(toPairAgentRun(run), cell.scenarioKey);
             }
@@ -792,57 +725,6 @@ async function waitOutFailedCell(
     );
 }
 
-/** The cell's two roots, which a failed cell's wait reads. */
-async function runPairCell(run: TwoAgentRun, scenario: AlmConformanceScenario): Promise<readonly CellRoleRoot[]> {
-    const outcome = await runPairWatchingReloads(run, scenario);
-    expectRecipeRunsPassed(scenario, [
-        { label: 'receiver', outcome: outcome.receiver },
-        { label: 'sender', outcome: outcome.sender }
-    ]);
-    if (hasAlmIdentityEvidence(scenario.sender)) {
-        await assertScenarioIdentity(run, scenario, [
-            { role: 'sender', agent: run.sender, outcome: outcome.sender },
-            { role: 'receiver', agent: run.receiver, outcome: outcome.receiver }
-        ]);
-    }
-    return [
-        { recipe: scenario.sender, commandId: outcome.sender.commandId },
-        { recipe: scenario.receiver, commandId: outcome.receiver.commandId }
-    ];
-}
-
-/** A reload cell replaces the sender's main-frame document once and leaves the receiver's. */
-async function runPairWatchingReloads(run: TwoAgentRun, scenario: AlmConformanceScenario): Promise<RecipePairOutcome> {
-    if (toAlmReloadCheckpoints(scenario.sender.metadata?.almReloadCheckpoints) === undefined) {
-        return await runRecipePairOnTwoAgents(run, scenario);
-    }
-    let senderNavigations = 0;
-    let receiverNavigations = 0;
-    const onSenderNavigation = (frame: Frame): void => {
-        if (frame === run.sender.page.mainFrame()) {
-            senderNavigations += 1;
-        }
-    };
-    const onReceiverNavigation = (frame: Frame): void => {
-        if (frame === run.receiver.page.mainFrame()) {
-            receiverNavigations += 1;
-        }
-    };
-    run.sender.page.on('framenavigated', onSenderNavigation);
-    run.receiver.page.on('framenavigated', onReceiverNavigation);
-    let outcome: RecipePairOutcome;
-    try {
-        outcome = await runRecipePairOnTwoAgents(run, scenario);
-    }
-    finally {
-        run.sender.page.off('framenavigated', onSenderNavigation);
-        run.receiver.page.off('framenavigated', onReceiverNavigation);
-    }
-    expect.soft(senderNavigations, 'reload replaces the actual sender main-frame document once').toBe(1);
-    expect.soft(receiverNavigations, 'receiver retains its document and subscriptions').toBe(0);
-    return outcome;
-}
-
 /** The pair's two agents by role, so a change of room closes their connections as any family's. */
 function toPairAgentRun(run: TwoAgentRun): AgentRecipeRun {
     return { ...run, agents: new Map([['sender', run.sender], ['receiver', run.receiver]]) };
@@ -859,7 +741,7 @@ async function runAgentScenarios(scenarios: AgentScenariosRun): Promise<void> {
             nowEpochMs: Date.now()
         });
         const ran = await recorder.runScenario(cell.scenarioKey, async () => {
-            const roleRoots = await runAgentScenario(run, scenario);
+            const roleRoots = await runAlmLaneAgentCell(run, scenario, checkSoftly);
             if (isAlmLaneRoomLeftAfter(plan, index)) {
                 await closeAgentConnections(run, cell.scenarioKey);
             }
@@ -869,116 +751,6 @@ async function runAgentScenarios(scenarios: AgentScenariosRun): Promise<void> {
             await waitOutFailedCell(run, cell.scenarioKey, ran);
         }
     }
-}
-
-/** Every role's root and the continuation's, which a failed cell's wait reads. */
-async function runAgentScenario(run: AgentRun, scenario: AlmConformanceScenario): Promise<readonly CellRoleRoot[]> {
-    const recipes = new Map(scenario.roles.map((role) => [role, requireRoleRecipe(scenario, role)] as const));
-    const outcomes = await runRecipesOnAgents(run, recipes, scenario.continuation);
-    const evidence = scenario.roles.map((role) => ({
-        role,
-        agent: requireRoleAgent(run, role),
-        outcome: requireRoleOutcome(outcomes.roles, role)
-    }));
-    expectRecipeRunsPassed(scenario, [
-        ...evidence.map(({ role, outcome }) => ({ label: role, outcome })),
-        ...(outcomes.continuation === undefined
-            ? []
-            : [{ label: `${scenario.continuation?.role} continuation`, outcome: outcomes.continuation }])
-    ]);
-    await assertScenarioEvidence(run, scenario, evidence);
-    return [
-        ...evidence.map(({ role, outcome }) => ({
-            recipe: requireRoleRecipe(scenario, role),
-            commandId: outcome.commandId
-        })),
-        ...(scenario.continuation === undefined || outcomes.continuation === undefined
-            ? []
-            : [{ recipe: scenario.continuation.recipe, commandId: outcomes.continuation.commandId }])
-    ];
-}
-
-/**
- * A recipe cancelled after a peer's failure reports after the recipes that ended on their own, so the scenario's first
- * failure is the one that caused the others.
- */
-function expectRecipeRunsPassed(scenario: AlmConformanceScenario, runs: readonly LabelledRecipeRunOutcome[]): void {
-    const cancelledLast = [
-        ...runs.filter(({ outcome }) => outcome.cancelledAfter === undefined),
-        ...runs.filter(({ outcome }) => outcome.cancelledAfter !== undefined)
-    ];
-    for (const { label, outcome } of cancelledLast) {
-        const cause = outcome.cancelledAfter === undefined ? '' : ` (after ${outcome.cancelledAfter} ended not ok)`;
-        expect.soft(outcome.ok, `${scenario.scenarioKey} ${label}: ${outcome.summary}${cause}`).toBe(true);
-    }
-}
-
-/** The identity rules and the unconfirmed-role receipt check, each selected by the sender recipe's metadata. */
-async function assertScenarioEvidence(
-    run: AgentRun,
-    scenario: AlmConformanceScenario,
-    evidence: readonly ScenarioRoleEvidence[]
-): Promise<void> {
-    if (hasAlmIdentityEvidence(scenario.sender)) {
-        await assertScenarioIdentity(run, scenario, evidence);
-    }
-    const unconfirmedRole = toAlmUnconfirmedReceiptRole(scenario.sender);
-    if (unconfirmedRole !== undefined) {
-        await assertUnconfirmedReceiptRole(run, scenario, { evidence, unconfirmedRole });
-    }
-}
-
-/** No receipt of the cell may confirm the role its sender's recipe names. */
-async function assertUnconfirmedReceiptRole(
-    run: AgentRun,
-    scenario: AlmConformanceScenario,
-    unconfirmed: Readonly<{ evidence: readonly ScenarioRoleEvidence[]; unconfirmedRole: AlmConformanceRole; }>
-): Promise<void> {
-    const participants = toIdentityParticipants(await run.readSnapshot(), scenario, unconfirmed.evidence);
-    const issues = assessAlmUnconfirmedReceiptRole({
-        runId: run.runId,
-        sender: requireRoleParticipant(participants, 'sender'),
-        unconfirmed: requireRoleParticipant(participants, unconfirmed.unconfirmedRole)
-    });
-    expect.soft(issues, `${scenario.scenarioKey}: no receipt confirms the ${unconfirmed.unconfirmedRole}`).toEqual([]);
-}
-
-function requireRoleParticipant(
-    participants: readonly AlmConformanceIdentityParticipant[],
-    role: AlmConformanceRole
-): AlmConformanceIdentityParticipant {
-    const participant = participants.find((candidate) => candidate.role === role);
-    if (participant === undefined) {
-        throw new Error(`The run recorded no participant for ${role}.`);
-    }
-    return participant;
-}
-
-function requireRoleRecipe(scenario: AlmConformanceScenario, role: AlmConformanceRole): RallarBlackBoxTestRecipe {
-    const recipe = toAlmConformanceRoleRecipe(scenario, role);
-    if (recipe === undefined) {
-        throw new Error(`${scenario.scenarioKey} declares ${role} without its recipe.`);
-    }
-    return recipe;
-}
-
-function requireRoleAgent(run: AgentRun, role: AlmConformanceRole): TwoAgentRunParticipant {
-    const agent = run.agents.get(role);
-    if (agent === undefined) {
-        throw new Error(`The run opened no agent for ${role}.`);
-    }
-    return agent;
-}
-
-function requireRoleOutcome(
-    outcomes: ReadonlyMap<AlmConformanceRole, RecipeRunOutcome>,
-    role: AlmConformanceRole
-): RecipeRunOutcome {
-    const outcome = outcomes.get(role);
-    if (outcome === undefined) {
-        throw new Error(`The run reported no outcome for ${role}.`);
-    }
-    return outcome;
 }
 
 /**
@@ -1009,7 +781,11 @@ async function runSameContextScenarios(cell: SameContextCell): Promise<void> {
                 successor: scenario.successor
             });
             const roles = ['receiver', 'sender', 'successor'] as const;
-            expectRecipeRunsPassed(scenario, roles.map((role) => ({ label: role, outcome: outcome[role] })));
+            checkRecipeRunsPassed(
+                scenario,
+                roles.map((role) => ({ label: role, outcome: outcome[role] })),
+                checkSoftly
+            );
             owner = successor;
             const recipes = { receiver: scenario.receiver, sender: scenario.sender, successor: scenario.successor };
             return roles.map((role) => ({ recipe: recipes[role], commandId: outcome[role].commandId }));
@@ -1018,39 +794,6 @@ async function runSameContextScenarios(cell: SameContextCell): Promise<void> {
             await waitOutFailedCell(run, scenario.scenarioKey, ran);
         }
     }
-}
-
-async function assertScenarioIdentity(
-    run: TwoAgentRun,
-    scenario: AlmConformanceScenario,
-    evidence: readonly ScenarioRoleEvidence[]
-): Promise<void> {
-    const participants = toIdentityParticipants(await run.readSnapshot(), scenario, evidence);
-    const issues = [
-        ...assessAlmConformanceIdentity({ runId: run.runId, roles: scenario.roles, participants }),
-        ...assessAlmLayoutHeld(participants)
-    ];
-    expect.soft(issues, 'ALM actual identity evidence for every declared role').toEqual([]);
-}
-
-/** Each declared role's recipe joined to the result envelope its run recorded in the control snapshot. */
-function toIdentityParticipants(
-    snapshot: ControlRunSnapshot,
-    scenario: AlmConformanceScenario,
-    evidence: readonly ScenarioRoleEvidence[]
-): readonly AlmConformanceIdentityParticipant[] {
-    return evidence.flatMap(({ role, agent, outcome }) => {
-        const recipe = toAlmConformanceRoleRecipe(scenario, role);
-        const recorded = snapshot.results.find((result) => result.commandId === outcome.commandId);
-        const decoded = parseControlClientMessage(recorded);
-        return recipe === undefined ? [] : [{
-            role,
-            agentId: agent.agentId,
-            recipe,
-            commandId: outcome.commandId,
-            result: decoded.ok && decoded.envelope.kind === 'result' ? decoded.envelope : undefined
-        }];
-    });
 }
 
 /**
