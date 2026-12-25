@@ -22,21 +22,21 @@ export const PUBLICATION_WORKLOAD_GAME_FRAME_BYTES = {
         /** `player-hit-intent`: ALM `room.ar-eye-hunter.director.intent.v1` over RTC then WS, per predicted player hit. */
         hitIntent: { payloadBytes: 1_025, envelopeBytes: 2_127 },
         /** `pickup-intent`, claiming its pickup: ALM `room.ar-eye-hunter.director.intent.v1` over WS, per pickup. */
-        pickupIntent: { payloadBytes: 776, envelopeBytes: 1_742 },
+        pickupIntent: { payloadBytes: 778, envelopeBytes: 1_744 },
         /** An accepted shot republished: ALM `room.ar-eye-hunter.director.event.v1` over RTC then WS, per shot intent. */
         shotEvent: { payloadBytes: 1_211, envelopeBytes: 2_320 },
         /** `director-player-hit-accepted`: ALM `room.ar-eye-hunter.director.event.v1` over RTC then WS, per accepted hit. */
         hitEvent: { payloadBytes: 2_112, envelopeBytes: 3_327 },
         /** `director-pickup-accepted`: ALM `room.ar-eye-hunter.director.event.v1` over RTC then WS, per accepted pickup. */
-        pickupEvent: { payloadBytes: 1_673, envelopeBytes: 2_836 },
+        pickupEvent: { payloadBytes: 1_685, envelopeBytes: 2_848 },
         /** A shot with no fresh director, to every peer: raw lane `combat`, per shot. */
         peerShot: { payloadBytes: 648 },
         /** The director heartbeat: ALM `room.ar-eye-hunter.director.heartbeat.v1` over WS, every 5 s. */
         heartbeat: { payloadBytes: 292, envelopeBytes: 1_177 },
         /** The arena snapshot, 8 players three minutes into a match: raw lane `arena-snapshot`, per accepted hit or pickup. */
-        laneSnapshot: { payloadBytes: 20_855 },
+        laneSnapshot: { payloadBytes: 20_881 },
         /** The same snapshot: ALM `room.ar-eye-hunter.director.snapshot.v1` over RTC then WS, at most once a second. */
-        directorSnapshot: { payloadBytes: 21_084, envelopeBytes: 24_466 }
+        directorSnapshot: { payloadBytes: 21_110, envelopeBytes: 24_492 }
     },
     relicHunters: {
         /** `relic-motion` to every peer: raw lane `realtime`, every 33 ms while moving and every 150 ms idle. */
