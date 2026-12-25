@@ -77,6 +77,21 @@ describe('browser canonical outbound cleanup', () => {
     afterEach(() => {
         vi.clearAllTimers();
         vi.useRealTimers();
+        vi.restoreAllMocks();
+    });
+
+    it('finds nothing to delete for an ended session within three answers of a slow browser', async () => {
+        await retainPendingForSession(`slow-other-${crypto.randomUUID()}`, 60_000);
+        const clock = createSlowIndexedDbClock();
+
+        const result = await deleteBrowserALRuntimeEntriesForSession(`slow-ended-${crypto.randomUUID()}`, {
+            currentScope: SCOPE,
+            storage: diagnosticsPorts.storage
+        });
+
+        expect(result.deleted).toBe(0);
+        // One for the schema, one for the admission rows and one for the work rows.
+        expect(clock.elapsedTicks()).toBeLessThanOrEqual(3);
     });
 
     it('evicts expired and session-owned pending admission from the actual shared work store', async () => {
@@ -323,6 +338,33 @@ describe('browser canonical outbound cleanup', () => {
         expect(remaining.some((row) => row.keyString === otherInbound.keyString)).toBe(true);
     });
 });
+
+/** Every read is answered one tick after it was asked for, however many are asked for in one tick. */
+function createSlowIndexedDbClock(): { elapsedTicks(): number; } {
+    let tick = 0;
+    const answerAtNextTick = <Value>(request: IDBRequest<Value>): IDBRequest<Value> => {
+        const answeredAt = tick + 1;
+        request.addEventListener('success', () => tick = answeredAt, { once: true });
+        return request;
+    };
+    const { get, getAll, getAllKeys, openCursor, openKeyCursor } = IDBObjectStore.prototype;
+    vi.spyOn(IDBObjectStore.prototype, 'get').mockImplementation(function (this: IDBObjectStore, query) {
+        return answerAtNextTick(get.call(this, query));
+    });
+    vi.spyOn(IDBObjectStore.prototype, 'getAll').mockImplementation(function (this: IDBObjectStore, query, count) {
+        return answerAtNextTick(getAll.call(this, query, count));
+    });
+    vi.spyOn(IDBObjectStore.prototype, 'getAllKeys').mockImplementation(function (this: IDBObjectStore, query, count) {
+        return answerAtNextTick(getAllKeys.call(this, query, count));
+    });
+    vi.spyOn(IDBObjectStore.prototype, 'openKeyCursor').mockImplementation(function (this: IDBObjectStore, query) {
+        return answerAtNextTick(openKeyCursor.call(this, query));
+    });
+    vi.spyOn(IDBObjectStore.prototype, 'openCursor').mockImplementation(function (this: IDBObjectStore, query) {
+        return answerAtNextTick(openCursor.call(this, query));
+    });
+    return { elapsedTicks: () => tick };
+}
 
 async function admitForSession(sessionId: string, ttlMs: number) {
     configureBrowserALRuntimeStores(sessionId, { scope: SCOPE, diagnosticsPorts });
