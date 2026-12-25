@@ -6,7 +6,7 @@ and it has no status list.
 
 Each entry that describes a fault ends with its evidence. `[run: ...]` names where a run that shows it is recorded,
 `[run not recorded]` a run whose record was not found, and `[read in code, not run]` a fault with no run
-behind it. On 2026-12-24 the 181 marked points were 85 with a recorded run, 7 with a run not recorded and 89 read only. A point
+behind it. On 2026-12-24 the 183 marked points were 86 with a recorded run, 8 with a run not recorded and 89 read only. A point
 inside a longer entry counts by itself. An entry with no mark is an idea or housekeeping and claims no fault. Test a
 fault that was only read before building its repair.
 
@@ -118,6 +118,11 @@ fault that was only read before building its repair.
   field on control-run event evidence rows instead of free-text `data.reason`;
   and the RTC send results (`black-box-rallar-rtc-send-controller.ts`), which
   still echo `sent` outside the payload-free diagnostics class. [read in code, not run]
+- The api-v1 formation-large and medium-scale gates
+  (`.github/workflows/api-v1-formation-gate.yml`,
+  `api-v1-medium-scale-gate.yml`) wait 30 s for the managed API's startup
+  marker (`packages/shared-test/black-box-runner/managed-api/api-v1-managed-api-readiness.mts`),
+  which a cold Bun cache can outlast (#728). [run: #728]
 - "API v1 formation-large Postgres" failed once (run 51245534943, 23 December) in
   `api-v1-group-formation-managed-burst-medium.json`. Step
   `managerPlansPublication` takes the first layout whose state is `active`. In
@@ -1460,6 +1465,15 @@ fault that was only read before building its repair.
   `await Promise.resolve()` passes all 45. On `main` too. Either the test
   changes authentication at a real await, as its "unavailable" case does, or the
   downgrade reads the fence after an await on what can change it. [read in code, not run]
+- The ALM lane's log hides why a cell with a page reload failed: it prints "no
+  message", because a reload pair carries its error in `result.error`, and
+  `toControlErrorSummary` in
+  `tests/playwright/rallar-black-box/full-stack-helpers.ts` is given only the
+  top-level `error`. The failing step is in the lane's `alm-<carrier>-full.json`.
+  It showed so for `edge-order-late-join` over `rtc`, red in 1 of 26 runs on
+  `main` and 3 of 64 on pull requests from 2026-12-20 to 2026-12-23. That cell's
+  own fault is repaired (#1302), from the events of one other red and local
+  runs; that these four stopped at the same step is not shown. [run not recorded]
 - ALM sending page's main thread, paused with the browser hop-order sender
   work (D1129): on slow hosted runners (38 to 42 ms/op) #1211 measured a
   relayed gap repair leaving 18 to 23 s after the request, with the page's

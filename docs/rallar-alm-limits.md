@@ -689,7 +689,7 @@ test or a documented limit may prove a cell the lane cannot stage.
   - One connection on which two parts depend: none in 300 newly formed meshes, at least one in 75 of 1,200 after joins and leaves, 81 of 44,258 connections (0.2 %). With the setting `meshParamK: 1` they are common.
   - Applies to: `rtc`, the RTC leg of `rtc-with-ws-fallback`; `live` sends in rooms whose layout is a mesh, by default 16 or more players. A full room of AR Eye Hunter has 16; the other games allow 4.
   - Not verified: three or more vanished players in a mesh with real pages, and how often this happens to players.
-  - Removed by: A repair of its own, to be built after #1289 ([D1225](decisions/alm/d962-onwards.md#d1225)); see [the backlog](../plans/backlog.md).
+  - Removed by: A repair of its own, being built in #1361 ([D1225](decisions/alm/d962-onwards.md#d1225)); see [the backlog](../plans/backlog.md).
   - Source: planning step only, default setting, 2026-12-24 (#1289); the browser runs took away at most two neighbours and lost no more updates without reports than with them. `main` had no reports before this and behaves the same.
 - **Stated limit for 1.0.** A relay that only loses its API connection leaves the room's live presence the same way, though its page runs on. The members below it get no live frame until the next layout is accepted and its connections are open. In local runs with 5 of 15 agents losing the connection at once, the frames lost at agents that kept theirs were sent from 0.7 to 1.6 s after the loss until 1.9 to 3.2 s after it. They are not told; the next live frame after the gap carries the newest value.
   - Applies to: `rtc`, the RTC leg of `rtc-with-ws-fallback`; `live` sends through a relay. Rooms of five or more, the default size from which members relay. Of the four games only AR Eye Hunter allows that many. Run on `rtc` only.
@@ -1128,11 +1128,7 @@ who looks for it finds where it went.
 Each line names the open pull request and the entries on this page it changes. None of them is on
 `main`.
 
-- #1229 rewrites the entry under [Carriers](#carriers) on a session with sockets on several
-  processes: the relay, the notice subscriber and the server's own unicast ask the session route
-  and read nothing ([D1254](decisions/alm/d962-onwards.md#d1254)). It also rewords the entry under
-  [Delivery and repeats](#delivery-and-repeats) on what the server publishes itself, and the #1000 and #1236 lines under
-  [Closed](#closed).
+None is listed today.
 
 Merged and changing no entry here: #999, the `message-end-stored` outbound diagnostic (D790),
 which the `durable-takeover` owner waits on after its cancel, #998 (lane recipes wait on

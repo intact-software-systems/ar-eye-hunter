@@ -327,14 +327,14 @@ said two carriers and 14.
 
 | #      | Point (15 agents, one room, one publisher at 2 messages a second, 5-minute window) | Carrier                | Runs | Manifest exists | What else it needs                              |
 | ------ | ---------------------------------------------------------------------------------- | ---------------------- | ---- | --------------- | ----------------------------------------------- |
-| 1, 2   | Steady state                                                                       | `rtc`                  | 2    | No              | The rung manifests (4.2)                        |
-| 3, 4   | Steady state                                                                       | `ws`                   | 2    | No              | The rung manifests                              |
-| 5, 6   | Steady state                                                                       | `rtc-with-ws-fallback` | 2    | No              | The rung manifests                              |
+| 1, 2   | Steady state                                                                       | `rtc`                  | 2    | Yes: 26         | Nothing more to build                           |
+| 3, 4   | Steady state                                                                       | `ws`                   | 2    | Yes: 27         | Nothing more to build                           |
+| 5, 6   | Steady state                                                                       | `rtc-with-ws-fallback` | 2    | Yes: 28         | Nothing more to build                           |
 | 7, 8   | Fault 1: one API replica stopped for 30 s                                          | `rtc`                  | 2    | Yes: 32         | The repair D1326; the fault step is built (4.3) |
 | 9, 10  | Fault 1                                                                            | `rtc-with-ws-fallback` | 2    | Yes: 33         | The repair D1326                                |
-| 11, 12 | Fault 2: 10 % seeded loss                                                          | `rtc`                  | 2    | No              | A hosted read of seeded loss                    |
-| 13, 14 | Fault 2                                                                            | `rtc-with-ws-fallback` | 2    | No              | A hosted read of seeded loss                    |
-| 15, 16 | Fault 2 (a tenth of the frames lost, nothing repairs them)                         | `ws`                   | 2    | No              | A hosted read of seeded loss                    |
+| 11, 12 | Fault 2: 10 % seeded loss                                                          | `rtc`                  | 2    | Yes: 29         | A hosted read of seeded loss                    |
+| 13, 14 | Fault 2                                                                            | `rtc-with-ws-fallback` | 2    | Yes: 31         | A hosted read of seeded loss                    |
+| 15, 16 | Fault 2 (a tenth of the frames lost, nothing repairs them)                         | `ws`                   | 2    | Yes: 30         | A hosted read of seeded loss                    |
 
 Each run: `Run GitHub Free Distributed Recipe`, `hetzner-control` mode, `target_agent_count` 15, five agent jobs and
 the prepare, plan and operator jobs. Expected length: about 11 minutes of wall time and about 50 job-minutes, an

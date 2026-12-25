@@ -206,7 +206,8 @@ it (read, not run here). It leaves one case in which a send ends `expired`: a pa
 
 - **#1289 (D1225, D1227), on `main` since 2026-12-24 (`dfc9c2184`):** when a direct connection between two players dies, those who get their messages passed on over it miss them. A page now reports the dead connection, and a room whose layout is a tree gets a new one. The figures are in the note on #1233's local runs below. Left:
   - D1326: a frame that reaches a page just before the room's new layout is refused. With one of three servers stopped for 30 s, 2 of 8,400 deliveries were lost in 1 of 8 runs (by #1289's text). The maintainer, 2026-12-24: merge #1289, and repair this gap before the four hosted runs with a stopped server. It counts under this criterion, decided by the coordinating session and not ruled. Being built in #1362 (draft, 2026-12-25).
-  - Rooms whose layout is a mesh, by default 16 or more players, do not follow reports. Stated on the limits page; the maintainer, 2026-12-24: "Merge now, repair next". Being built as D1324, no pull request yet.
+  - Open work beside it (2026-12-25), named here by number only: D1328 (a relay without a layout shows a frame and does not pass it on), D1334 (a member that reopens its page), and D1230, which is worked on again.
+  - Rooms whose layout is a mesh, by default 16 or more players, do not follow reports. Stated on the limits page; the maintainer, 2026-12-24: "Merge now, repair next". Being built in #1361 (D1324, draft).
 - **#1296 (D1243), closed on 2026-12-23 (`9b3a4f02e`):** a room message with `outbox` fanout reached nobody once the room had been unchanged for about two minutes, nor a member who had just joined. It needs a topic the operator declares so; that setting is empty by default, and an undeclared topic lost 0 of 360 messages (its session's runs). A send whose room list lacks a connected admitted session now reads the room once: 0 of 360 lost in 180 s on three processes.
 - **D1295, ruled on 2026-12-24, "State it as a limit (Recommended)":** a room send without a receipt under `rtc-with-ws-fallback` misses a member RTC does not reach while another member's connection is open, and the sender is not told. In local runs a member that never had RTC missed 300 of 300 without a receipt and 0 of 280 with one, about 8 s late. The limits page states it.
   - Slice 2 of [`alm-per-recipient-fallback.md`](alm-per-recipient-fallback.md), the narrowed WS leg (D1013 to D1015), is not built for 1.0 because of the figures: in rooms of 8 and 15 pages a trial of it copied nothing. D1014 stands.
@@ -573,15 +574,14 @@ Waits:
 | Row 17, measured capacity, and A1's                            | Row 14.                                                                                                                                                                                                                                                                                                                                                   |
 | Row 15, and criterion 8's game clause                          | Ruled on 2026-12-22 (#1235): a code path and a gated lane; all four games count. What waits: #1252; #1268 before it is on `main`.                                                                                                                                                                                                                         |
 | Row 16, D770 and criterion 8's AppInbox clause                 | The `end` is ruled (D1147). The record's `open` and the count a cluster notice or a socket opening writes were ruled on 2026-12-23 (D1214, #1275, on `main`). The store itself is approved, and the confirmation row's approval no longer ends at feature-complete (D1232, #1290). Nothing of this clause waits, read from the answers and not ruled met. |
-| D1136 part (a)                                                 | The writer, in a release after #1230's readers.                                                                                                                                                                                                                                                                                                           |
+| D1136 part (a)                                                 | Built (#1230, then the writer in #1291, 2026-12-24) but for room rows; a stated limit covers those.                                                                                                                                                                                                                                                       |
 | Whether the findings, #1229's and D1136 part (a) are a 1.0 row | Ruled 2026-12-22 (D1148). Rows 19 and 20 are closed; the two limits entries are printed (#1240).                                                                                                                                                                                                                                                          |
 
-Rows 12 to 14 and 17 are one chain, and it is the longest: the first two parts of its preparation are on `main` (#1233, #1282), and no hosted run of it has
-been made, and criterion 5 and part of criterion 8 stand on it. The deploy for row 10 and the lanes for row 15 each run beside that chain and beside each other.
+Rows 12 to 14 and 17 are one chain, and it is the longest: its preparation is on `main` (#1233, #1282, #1333, #1342, #1360), and no hosted run of it has been made, and criterion 5 and part of criterion 8 stand on it. The lanes for row 15 run beside that chain; row 10 closed on 2026-12-24.
 
 Since that list was written, #1234 has merged (2026-12-23, `2653e3f6a`): the logout close (D1141) is done, and row 19
 is closed like row 20. #1227 has merged too (2026-12-23, `46144e986`), which closes row 3. So has #1224 (2026-12-23, `5bfb57634`,
-D1137): the connection order that D1136 part (a)'s writer compares is on `main`, and the writer is not built. #1270
+D1137): the connection order that D1136 part (a)'s writer compares is on `main`, and so is the writer since #1291 (2026-12-24). #1270
 (2026-12-23, `81fbc9549`, D1191) lets the inbound cleanup release finished messages past 256 ordered streams.
 
 **Criterion 4's proof missed its own margin once, on this pull request's gate.** In run 51100044798 (head `a552db3`, a
@@ -3440,7 +3440,7 @@ Product and receipt behaviour:
 | Two held-send chains (`backlog`)                                                              | read                                      | Dropped: one process never runs both chains                          |
 | The every-branch refusal lives only in the default resolver (`backlog`)                       | read                                      | Closed: #1045                                                        |
 | The archived-room test asserts only that nothing was delivered (`backlog`)                    | read                                      | Closed: #1045                                                        |
-| A conflicted control replays on the generic backoff (`backlog`, D670)                         | read; not proven by a test                | Queued: item 18                                                      |
+| A conflicted control replays on the generic backoff (D670)                                    | read; not proven by a test                | Item 18, merged in #1003 (2026-12-03)                                |
 | The first-hop `early` branch re-arms under the running timer's id (`backlog`)                 | read; the store's answer not checked      | Queued: item 26                                                      |
 | A first-hop attempt charged with no frame written (`backlog`)                                 | read                                      | Queued: item 11; meanwhile as a stated limit (D1222), Receipts       |
 | A superseded `ack-timeout` row fires as a no-op (`backlog`, D692)                             | read                                      | Built in #NNNN (item 26 (e))                                         |
@@ -3687,7 +3687,7 @@ met, and criteria 2, 5 and 8 are open (criterion 3 since D1236, 2026-12-23; crit
    its client present again elsewhere; a PostgreSQL test pins the lone restart. Since #1010 the
    three-instance proof closes 1,000 lost sockets in under 60 s on CI. Since #1225 (D1136 part b) a
    process that fails its topology delivery health stops cluster notices and closes its sockets before
-   it joins queue work; part (a) is ruled and not built.
+   it joins queue work; part (a) is built since #1291 (2026-12-24) but for room rows.
 5. _The first rung is passed._ Open. The workload family has fifteen local points (#923, #933, #953, #995, #1009, #1031)
    and nothing hosted. The campaign's fault leg 2 and its recovery rule for `live` are reworded by
    ruling (P1). No go-ahead now (decision 13).

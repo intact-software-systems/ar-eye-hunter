@@ -12363,6 +12363,16 @@ Card G, a dead tab's message, asked on its own after the six:
 - Code and tests: none changed; the runs were not kept as tests. The [limits page](../../rallar-alm-limits.md) states it.
 - Source: runs of 2026-12-23 for #1309, and the coordinating session's decision of the same day.
 
+### D1290
+
+- Date: 2026-12-23
+- Status: In force; decided by the coordinating session under the maintainer's delegation; the maintainer can change it.
+- Question: A queue task that runs one at a time misses the ask right after its run has finished, and waits one more round.
+  Is that changed now?
+- Decision: no. It is recorded as evidence only. The figures, the one-line change that was tried and the reasons to take it
+  up again are in `plans/backlog.md`; a failing test is in the text of #1309.
+- Source: the session that found it, with its figures; only the code was checked for #1309.
+
 ### D1292
 
 - Date: 2026-12-23
