@@ -3,6 +3,7 @@ import { Hono } from 'hono';
 import { upgradeWebSocket, websocket } from 'hono/bun';
 import assert from 'node:assert/strict';
 import { connect, type Socket } from 'node:net';
+import { constants, deflateRawSync } from 'node:zlib';
 
 import { JsonWebSocketServer } from '@shared/websocket/json-web-socket-server.ts';
 
@@ -20,6 +21,8 @@ const FINAL_COMPRESSED_TEXT_FRAME = 0xc1;
 
 const ROOM_MESSAGE = { topicId: 'room.position', text: 'a player moved to the next tile, '.repeat(20) };
 const SMALL_MESSAGE = { topicId: 'room.ready' };
+
+const MAX_MESSAGE_BYTES = 1_048_576;
 
 function decodeWithEnvironment(values: Record<string, string>) {
     const environment = readApiV1ConfigurationEnvironment(values);
@@ -76,6 +79,8 @@ interface RawSocketClient {
     readonly acceptedExtensions: string;
     /** The first bytes of the frames the server sent, one entry per frame, once `count` arrived. */
     readFrames(count: number): Promise<readonly RawFrame[]>;
+    write(bytes: Buffer): void;
+    readonly closed: Promise<void>;
     close(): void;
 }
 
@@ -89,6 +94,8 @@ async function connectRawClient(port: number, offeredExtensions: string | null):
     const socket: Socket = connect({ host: '127.0.0.1', port });
     let bytes: Buffer = Buffer.alloc(0);
     let arrived = Promise.withResolvers<void>();
+    const closed = Promise.withResolvers<void>();
+    socket.on('close', () => closed.resolve());
     socket.on('data', (chunk: Buffer) => {
         bytes = Buffer.concat([bytes, chunk]);
         arrived.resolve();
@@ -117,6 +124,8 @@ async function connectRawClient(port: number, offeredExtensions: string | null):
             }
             return toRawFrames(bytes.subarray(headerBytes));
         },
+        write: (frame) => socket.write(frame),
+        closed: closed.promise,
         close: () => socket.destroy()
     };
 }
@@ -247,6 +256,56 @@ test.each(['dedicated', 'shared', 'off'])('with %s both sides read every message
         const texts = messages.map((message) => JSON.stringify(message));
         assert.deepEqual(server.received, texts);
         assert.deepEqual(clientReceived, texts);
+    }
+    finally {
+        client.close();
+        await server.stop();
+    }
+});
+
+/** A JSON message of exactly `bytes` bytes. */
+function toMessageText(bytes: number): string {
+    return JSON.stringify({ text: 'a'.repeat(bytes - JSON.stringify({ text: '' }).length) });
+}
+
+/** A masked client frame (the mask is zero) whose compressed payload needs the 16-bit length field. */
+function toCompressedClientFrame(text: string): Buffer {
+    const flushed = deflateRawSync(text, { finishFlush: constants.Z_SYNC_FLUSH });
+    const payload = flushed.subarray(0, flushed.length - 4);
+    const header = Buffer.from([FINAL_COMPRESSED_TEXT_FRAME, 0x80 | 126, 0, 0, 0, 0, 0, 0]);
+    header.writeUInt16BE(payload.length, 2);
+    return Buffer.concat([header, payload]);
+}
+
+test('a small compressed frame that unpacks past 1 MiB closes the connection unread', async () => {
+    const server = serveSocketServer({});
+    const client = await connectRawClient(server.port, 'permessage-deflate');
+    try {
+        await server.connected;
+        const largest = toCompressedClientFrame(toMessageText(MAX_MESSAGE_BYTES));
+        assert.ok(largest.length < 2_048);
+        client.write(largest);
+        client.write(toCompressedClientFrame(toMessageText(MAX_MESSAGE_BYTES + 1)));
+        await client.closed;
+
+        assert.deepEqual(server.received.map((text) => text.length), [MAX_MESSAGE_BYTES]);
+    }
+    finally {
+        client.close();
+        await server.stop();
+    }
+});
+
+test.each(['dedicated', 'shared', 'off'])('with %s a client that sends over 1 MiB reads close code 1009', async (compression) => {
+    const server = serveSocketServer({ RALLAR_WS_COMPRESSION: compression });
+    const client = new WebSocket(`ws://127.0.0.1:${server.port}`);
+    const closeCode = new Promise<number>((resolve) => client.onclose = (event) => resolve(event.code));
+    try {
+        await new Promise<void>((resolve) => client.onopen = () => resolve());
+        client.send(toMessageText(MAX_MESSAGE_BYTES + 1));
+
+        assert.equal(await closeCode, 1009);
+        assert.deepEqual(server.received, []);
     }
     finally {
         client.close();

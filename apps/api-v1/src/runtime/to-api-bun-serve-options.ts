@@ -1,6 +1,12 @@
 import { computeHttpIdleTimeoutSeconds } from '@shared-server/http/compute-http-idle-timeout-seconds.ts';
 import type { ApiV1Configuration, ApiV1WebSocketCompression } from '../configuration/api-v1-configuration.ts';
 
+/**
+ * Counted after decompression, so it bounds what a small compressed frame can make the server unpack. Bun closes the
+ * connection past it; the socket server drops a frame over 128 KiB, far below it, without closing.
+ */
+const MAX_SOCKET_MESSAGE_BYTES = 1_048_576;
+
 export interface ApiBunServeHandlers<TFetch, TWebSocket extends object> {
     readonly fetch: TFetch;
     readonly websocket: TWebSocket;
@@ -19,6 +25,7 @@ export interface ApiBunServeOptions<TFetch, TWebSocket extends object> {
     readonly fetch: TFetch;
     readonly websocket: TWebSocket & {
         readonly closeOnBackpressureLimit: true;
+        readonly maxPayloadLength: number;
         readonly perMessageDeflate: false | ApiBunSocketCompression;
     };
 }
@@ -40,6 +47,7 @@ export function toApiBunServeOptions<TFetch, TWebSocket extends object>(
         websocket: {
             ...handlers.websocket,
             closeOnBackpressureLimit: true,
+            maxPayloadLength: MAX_SOCKET_MESSAGE_BYTES,
             perMessageDeflate: toApiBunSocketCompression(configuration.http.webSocketCompression)
         }
     };
