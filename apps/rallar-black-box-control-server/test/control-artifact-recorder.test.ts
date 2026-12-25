@@ -466,7 +466,8 @@ test('a run over the cap drops only its own rows; a quiet run keeps all of its r
 });
 
 async function waitForFileWrite(writesStarted: () => number): Promise<void> {
-    const deadline = performance.now() + 30_000;
+    // Shorter than the 5 s limit of a test here, so a write that never starts is named in the failure.
+    const deadline = performance.now() + 4_000;
     while (writesStarted() === 0 && performance.now() < deadline) {
         await new Promise((resolve) => setTimeout(resolve, 1));
     }
