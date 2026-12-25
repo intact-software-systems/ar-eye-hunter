@@ -650,7 +650,8 @@ three do not exercise the dead-link repair (slice 2).
 **Slice 3 does not start without a new decision of the maintainer, taken with the baseline's numbers.** Asked
 on 2026-12-25 whether this work is on the right path, and told that no slice so far improves ALM and that
 adaptive behaviour is not shown to help (D262 found no gain for an adaptive retry), the maintainer answered:
-"finish 1358 and the baseline, then we decide on slice 3".
+"finish 1358 and the baseline, then we decide on slice 3" (D1356). Between the baseline and that decision a
+small step of its own measures a slow, overloaded device (D1357), which the profile does not cover.
 
 The baseline's report is what that decision rests on. For each weakness it states the size with its spread, the
 conditions and carriers it appears on, what is known of its cause and what is a hypothesis, and whether a plain

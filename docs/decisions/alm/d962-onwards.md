@@ -15627,3 +15627,40 @@ Card G, a dead tab's message, asked on its own after the six:
   `packages/shared-test/rallar-bb-test/conformance/alm/severe-environment/cells/`.
 - Database writes outside AppInbox: none.
 - Source: the maintainer's question, options and answer as the orchestrator relayed them. #1358.
+
+### D1356
+
+- Date: 2026-12-25
+- Status: In force
+- Other entries: D1349 (the baseline)
+- Question of the maintainer: what does the severe-environment profile (#1358) do to ALM's behaviour, is it an improvement,
+  and is the work on the right path? The orchestrator answered that it changes no product code, that no slice so far
+  improves ALM, that the trial runs show real weaknesses, and that adaptive behaviour is not shown to help (D262 found no
+  gain for an adaptive retry). It suggested deciding on slice 3 with the baseline's numbers.
+- Ruling, the maintainer, 2026-12-25: "finish 1358 and the baseline, then we decide on slice 3".
+- Reason: not recorded.
+- What follows: slice 3 does not start without a new decision of the maintainer. What the baseline's report states for
+  each weakness is in [the plan](../../../plans/active/alm-adaptiveness.md), "Later outcomes, after 1.0".
+- Code and tests: none.
+- Database writes outside AppInbox: none.
+- Source: the exchange as the orchestrator relayed it, the answer word for word.
+
+### D1357
+
+- Date: 2026-12-25
+- Status: In force
+- Other entries: D1356 (what slice 3 waits for)
+- Question to the maintainer: "Should we also measure a slow, overloaded device before you decide on slice 3?" It followed
+  the maintainer's own question of how the plan addresses "to avoid complete failure when the network conditions or machine
+  resources or other conditions are temporarily bad for the current selected qos". The profile impairs the network alone.
+- Options, word for word:
+  - "A (recommended): yes, as a small separate step after the baseline. It changes no ALM behaviour, but it adds machine
+    time (not yet estimated) and slice 3 waits for it."
+  - "B: no, decide on slice 3 from the network results alone and look at devices later."
+- Ruling, the maintainer, 2026-12-25: "A".
+- Reason: not recorded beyond the option's text.
+- What follows: the order is the baseline with its report, then the device step as a measurement-only pull request of its
+  own, then the decision on slice 3. Above about 3 runner-hours its cost goes to the maintainer before the runs.
+- Code and tests: none yet.
+- Database writes outside AppInbox: none.
+- Source: the maintainer's question, options and answer as the orchestrator relayed them.

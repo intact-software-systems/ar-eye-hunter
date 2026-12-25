@@ -1363,3 +1363,5 @@ sentence, or the question); its status.
 - [D1347](alm/d962-onwards.md#d1347): Adaptive ALM slice 2: how many runs does each seed of the severe-environment profile get? One, and a second only where a comparison is close. Status: In force; amended by D1348
 - [D1348](alm/d962-onwards.md#d1348): Adaptive ALM slice 2: does the baseline run "mobile-like" twice? Yes, over all three carriers, 15 more runs. Status: In force
 - [D1349](alm/d962-onwards.md#d1349): Adaptive ALM slice 2: does the whole baseline run, at about 10.5 runner-hours? Yes, as planned. Status: In force
+- [D1356](alm/d962-onwards.md#d1356): Adaptive ALM: when is slice 3 decided? After the baseline, by the maintainer, with its numbers. Status: In force
+- [D1357](alm/d962-onwards.md#d1357): Adaptive ALM: is a slow, overloaded device measured before slice 3 is decided? Yes, as a small step after the baseline. Status: In force
