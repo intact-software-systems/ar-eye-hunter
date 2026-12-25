@@ -8,13 +8,13 @@ import {
     useRef
 } from 'react';
 
+import { toSignInFailure } from '@shared-web/browser/auth/to-sign-in-failure.ts';
 import type {
     RallarCreateRoomInput,
     RallarRoomSummary,
     RallarRoomSwitchOperation
 } from '@shared-web/browser/rallar.ts';
 import { rallar } from '@shared-web/browser/rallar.ts';
-import { toSignInFailure } from '@shared-web/browser/session/to-sign-in-failure.ts';
 import type { AuthSession } from '@shared/api/api-config.ts';
 import { validateAuthoritativeGroupSnapshot } from '@shared/api/authoritative-state-validation.ts';
 import type { GroupDirectoryListing } from '@shared/api/group-directory/group-directory-listing.ts';

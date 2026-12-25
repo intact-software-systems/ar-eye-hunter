@@ -10731,13 +10731,13 @@ Record, the question as it was put and the answer, word for word:
     in Grumpy Town before. Relic Hunters scrolls to the text while nobody is signed in, as AR Eye Hunter does.
 - Reason: the page knew the reason and showed it in a form that a player cannot read. The 401 is told apart from D1320's
   by the request that got it, so the two are not one mapping.
-- Code and tests: `packages/shared-web/browser/session/to-sign-in-failure.ts`,
+- Code and tests: `packages/shared-web/browser/auth/to-sign-in-failure.ts`,
   `apps/relic-hunters-v1/src/game/relic-hunters-browser.ts`,
   `apps/relic-hunters-v1/src/game/relic-hunters-runtime.ts`,
   `apps/relic-hunters-v1/src/game/hud/relic-side-panel.tsx`,
   `apps/ar-eye-hunter-v1/src/game/arena-runtime/actions/use-arena-session-actions.ts`,
   `apps/grumpy-town/src/online/online-session.ts`;
-  `packages/tests/shared-web/session/to-sign-in-failure.test.ts`,
+  `packages/tests/shared-web/auth/to-sign-in-failure.test.ts`,
   `packages/tests/relic-hunters/use-relic-hunters-auth-lifecycle.test.ts`,
   `packages/tests/relic-hunters/relic-web-app.browser.test.ts`,
   `packages/tests/ar-eye-hunter-v1/use-rallar-arena-auth-lifecycle.test.ts`,

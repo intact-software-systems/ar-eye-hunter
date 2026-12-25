@@ -6,6 +6,7 @@ import {
 } from '@relic-hunters/mod.ts';
 import { relicPlayerId } from '@relic-hunters/src/relic-tournament-participation.ts';
 import { subscribeViewRecovery } from '@shared-web/browser/api/subscribe-view-recovery.ts';
+import { toSignInFailure } from '@shared-web/browser/auth/to-sign-in-failure.ts';
 import { BrowserActivity } from '@shared-web/browser/browser-activity.ts';
 import { startRejoinAfterSuspension } from '@shared-web/browser/connection/server-clock/rejoin-after-suspension.ts';
 import {
@@ -17,7 +18,6 @@ import { RallarRoomDirectory } from '@shared-web/browser/rooms/directory/rallar-
 import { RallarRoomEntry } from '@shared-web/browser/rooms/entry/rallar-room-entry.ts';
 import { RallarRoomMove } from '@shared-web/browser/rooms/move/rallar-room-move.ts';
 import { RallarRecentRooms } from '@shared-web/browser/rooms/recent-rooms/rallar-recent-rooms.ts';
-import { toSignInFailure } from '@shared-web/browser/session/to-sign-in-failure.ts';
 import { readRallarGameSessionParticipation } from '@shared-web/game/match/rallar-game-participation.ts';
 import { readALTargetGroupRef } from '@shared/al-contracts/al-contract.ts';
 import { isSameGroupRef } from '@shared/api/api-type-utils.ts';

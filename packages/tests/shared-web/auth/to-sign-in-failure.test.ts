@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { ApiHttpError } from '@shared-web/browser/api/http-error.ts';
-import { toSignInFailure } from '@shared-web/browser/session/to-sign-in-failure.ts';
+import { toSignInFailure } from '@shared-web/browser/auth/to-sign-in-failure.ts';
 import { CommandTimedOutError } from '@shared/cache/Command.ts';
 
 const UNREACHABLE = 'Could not reach the server. Try again in a moment.';
