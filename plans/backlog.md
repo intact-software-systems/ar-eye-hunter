@@ -6,7 +6,7 @@ and it has no status list.
 
 Each entry that describes a fault ends with its evidence. `[run: ...]` names where a run that shows it is recorded,
 `[run not recorded]` a run whose record was not found, and `[read in code, not run]` a fault with no run
-behind it. On 2026-12-25 the 197 marked points were 95 with a recorded run, 11 with a run not recorded and 91 read only. A point
+behind it. On 2026-12-25 the 198 marked points were 96 with a recorded run, 11 with a run not recorded and 91 read only. A point
 inside a longer entry counts by itself. An entry with no mark is an idea or housekeeping and claims no fault. Test a
 fault that was only read before building its repair.
 
@@ -118,6 +118,11 @@ fault that was only read before building its repair.
   field on control-run event evidence rows instead of free-text `data.reason`;
   and the RTC send results (`black-box-rallar-rtc-send-controller.ts`), which
   still echo `sent` outside the payload-free diagnostics class. [read in code, not run]
+- All release-gate and games-gate jobs check out with `fetch-depth: 0`, which fetches every branch and
+  tag: 409 MiB on 25 December 2026, against 36 MiB for the wanted commit alone. A
+  crawling connection costs a job that much more time. Find per lane whether its commands read
+  history or another branch, prove it by running the lane's commands on a one-commit
+  clone, and fetch only the commit where they do not. [run: #1398]
 - The api-v1 formation-large and medium-scale gates
   (`.github/workflows/api-v1-formation-gate.yml`,
   `api-v1-medium-scale-gate.yml`) wait 30 s for the managed API's startup

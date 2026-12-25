@@ -1,3 +1,4 @@
+import { pageBundleAlias } from '@shared-web/page-bundle/page-bundle-alias.ts';
 import { isApiJsonObject, type ApiJsonValue } from '@shared/api/api-json-value.ts';
 import {
     buildSync,
@@ -41,6 +42,7 @@ describe('rallar-black-box-headless bundle boundary', () => {
                 'node_modules/react-dom',
                 'node_modules/sigma',
                 'node_modules/graphology',
+                'node_modules/jsbi/',
                 'apps/rallar-black-box/src/app.tsx',
                 'apps/rallar-black-box/src/control-run-manager/',
                 'apps/rallar-black-box/src/distributed-recipes.ts',
@@ -98,6 +100,7 @@ function bundleHeadlessEntry(repoRoot: string, outputDir: string): HeadlessBundl
         platform: 'browser',
         target: 'es2023',
         tsconfig: 'apps/rallar-black-box-headless/tsconfig.json',
+        alias: pageBundleAlias,
         outfile: outputPath,
         metafile: true
     });
