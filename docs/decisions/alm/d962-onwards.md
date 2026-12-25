@@ -15580,3 +15580,40 @@ Card G, a dead tab's message, asked on its own after the six:
   `packages/shared-test/rallar-bb-test/conformance/alm/severe-environment/cells/`.
 - Database writes outside AppInbox: none.
 - Source: the maintainer's question, options and answer as the orchestrator relayed them. #1358.
+
+### D1358
+
+- Date: 2026-12-25
+- Status: In force
+- Question, put to the maintainer: whether to repair AR Eye Hunter's lost shots in the game or in the platform.
+- Evidence: with real pages at 54dd1416f, up to 10.1 % of the shots were not shown on another page (issue #1311 has the
+  table). Every copy arrived. The director's page sent more than the 20 messages a second its RTC connection hands on, a
+  send past them went over the WebSocket, a later one overtook it, and the receiver dropped it as late.
+- Decision, the maintainer's answer: "B. Only in game yes? State it as an ALM limit or issue as well. Not sure how to
+  solve it in ALM rallar. Ideas?" Option B collects shots and judged hits in the game and sends one message a tick.
+- As built: the director's page sends the shots and judged hits of 125 ms as one `director-combat-tick`. It replaces the
+  message for each shot and the one for each hit.
+- Why 125 ms: #1078 measured 10.4 of the director's own sends a second on RTC, its pose frames above all. With eight
+  ticks that is about 18.4, which leaves room for pickups and match events, each of which also sends the open tick early.
+  At 110 ms it would be about 19.5. This is calculated.
+- The bound: a tick of 24 entries is sent at once. When every shot hits, about twelve players who all hold the fastest
+  trigger fill ticks early, and from about fourteen the director passes 20 a second again. Calculated from the weapon's
+  120 ms.
+- What happens to an open tick: a full one is sent at once (a full tick of hits is below three quarters of the 64 KiB a
+  message may hold). Every other director event, and signing out, sends it first. While the page hands its room over,
+  leaves it or goes to another room, each shot and hit goes at once. In a hidden page, whose timers the browser may run
+  late, the next shot or hit sends the overdue tick; without one it waits for the late timer.
+- What it costs: a shot or a hit is up to 125 ms later on another page. The arena snapshot after a hit does not wait, so
+  the new state is not held back by the tick.
+- A hit no longer moves the player it hit back to where the director last saw them: with the tick, that place would be up
+  to 125 ms older. A hit pushes nobody, and a snapshot already leaves the player where they are.
+- Known limits: a page that is closed, loses its connection, or loses the room to another director without handing it
+  over cannot send its open tick any more; that is at most 125 ms of shots, more in a hidden page. Pages loaded before
+  and after this change do not show each other's shots in one room until the older ones are reloaded.
+- The platform keeps its behaviour, which is stated in `docs/rallar-alm-limits.md`, "Capacity"; ideas for it are in
+  issue #1311.
+- Code and tests: `apps/ar-eye-hunter-v1/src/game/arena-runtime/match/arena-combat-tick.ts` and
+  `create-arena-match-handle.ts` beside it; `packages/tests/ar-eye-hunter-v1/arena-combat-tick.test.ts`,
+  `packages/tests/ar-eye-hunter-v1/arena-hit-delivery.test.ts`.
+- Database writes outside AppInbox: none.
+- Source: the orchestrating session's order of 2026-12-25; issue #1311.

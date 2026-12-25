@@ -28,6 +28,7 @@ import type {
     DirectorAttemptSource
 } from '../arena-connection-contracts.ts';
 import { ARENA_ROOM_SCOPE, arenaRoomEntry, leaveArena } from '../arena-room-entry.ts';
+import type { ArenaMatchHandle } from '../match/create-arena-match-handle.ts';
 import { ARENA_ROOM_NAME_THEME } from './arena-room-name-theme.ts';
 import {
     OPEN_ARENA_DIRECTORY_QUERY,
@@ -39,6 +40,7 @@ const PREVIOUS_ARENA_KEPT =
     'You are in the arena, but leaving the previous arena failed. Your membership there may remain.';
 
 interface ArenaSessionActionsInput extends ArenaDirectoryActionsInput {
+    readonly arenaMatchRef: Readonly<RefObject<ArenaMatchHandle | undefined>>;
     readonly attemptDirectorAppointment: (source: DirectorAttemptSource) => Promise<void>;
     readonly clearRoomScopedArenaState: () => void;
     readonly connect: () => Promise<void>;
@@ -202,6 +204,23 @@ function useArenaRoomActions(
     return { createArenaRoom, quickJoinArenaRoom, joinRoom, watchRoom, joinAsPlayer, leaveRoom };
 }
 
+/**
+ * A director's page sends no more to its room once it has left it, so while `leave` runs no shot or hit waits for a
+ * tick. The match itself does the same for every way in through `arenaRoomEntry`.
+ */
+async function runWithoutCombatTick<T>(
+    input: Pick<ArenaSessionActionsInput, 'arenaMatchRef'>,
+    leave: () => Promise<T>
+): Promise<T> {
+    const collectAgain = input.arenaMatchRef.current?.combatTick.suspend();
+    try {
+        return await leave();
+    }
+    finally {
+        collectAgain?.();
+    }
+}
+
 async function quickJoinArena(
     input: ArenaSessionActionsInput,
     refreshRooms: ArenaConnection['refreshRooms']
@@ -217,7 +236,10 @@ async function quickJoinArena(
     input.setError(undefined);
     let result: QuickJoinGroupResult;
     try {
-        result = await rallar.rooms.quickJoin({ kind: 'room', q: OPEN_ARENA_DIRECTORY_QUERY });
+        result = await runWithoutCombatTick(
+            input,
+            () => rallar.rooms.quickJoin({ kind: 'room', q: OPEN_ARENA_DIRECTORY_QUERY })
+        );
     }
     catch (error) {
         if (!isCurrent()) {
@@ -285,12 +307,13 @@ async function createAndSelectArenaRoom(
     input.setError(undefined);
     let snapshot: GroupSnapshot;
     try {
-        snapshot = await rallar.rooms.createAndSwitch({
-            displayName,
-            maxSpectators: 16,
-            ...options,
-            retention: { mode: 'temporary', reconnectGraceMs: 600_000 }
-        });
+        snapshot = await runWithoutCombatTick(input, () =>
+            rallar.rooms.createAndSwitch({
+                displayName,
+                maxSpectators: 16,
+                ...options,
+                retention: { mode: 'temporary', reconnectGraceMs: 600_000 }
+            }));
     }
     catch (error) {
         if (sessionRef.current?.sessionId !== session.sessionId || sessionRef.current?.clientId !== session.clientId) {
@@ -325,7 +348,7 @@ async function enterArenaRoom(
     let roomId: string;
     let notice: string | undefined;
     try {
-        roomId = (await rallar.rooms.enter(nextRoomId)).roomId;
+        roomId = (await runWithoutCombatTick(input, () => rallar.rooms.enter(nextRoomId))).roomId;
     }
     catch (error) {
         const joinedRoom = error instanceof Error ? toJoinedRoomSnapshot(error, 'join') : undefined;
@@ -376,7 +399,7 @@ async function leaveArenaRoom(
     input.setError(undefined);
     input.setLeaving(true);
     try {
-        await leaveArena(roomId).finally(() => input.setLeaving(false));
+        await runWithoutCombatTick(input, () => leaveArena(roomId)).finally(() => input.setLeaving(false));
     }
     catch (error) {
         if (input.sessionRef.current !== session) {

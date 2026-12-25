@@ -28,6 +28,7 @@ import type {
 import { FALLBACK_ARENA_LAYOUT } from '@ar-eye-hunter/arena-layout.ts';
 import { finishArenaMatchIfDue } from '@ar-eye-hunter/arena-match.ts';
 import {
+    applyPlayerHitAccepted,
     createInitialArenaState,
     toArenaSnapshot,
     upsertPlayerPose
@@ -174,25 +175,60 @@ it('keeps the director\'s kill when its pose from the frame that fired the shot 
     }
 });
 
-it('shows a hit guest the vitals, weapon and position its director accepted', async () => {
+it('shows a hit guest the vitals and weapon its director accepted, and leaves the guest where it is', async () => {
     const initial = createArenaWithPlayers([ATTACKER, session.sessionId]);
     const { config, runtime } = await mountGuestScene(initial);
     await act(async () => runFrame({ ...frameProps(), runtime }));
+    const { position } = runtime.localPlayer;
+    const play = vi.spyOn(runtime.audio, 'play');
 
     now += 16;
     await act(async () =>
         config.onEvent?.(toArenaEnvelope('event', 'director-session', {
             protocol: 'ar-eye-hunter.v1',
-            kind: 'director-player-hit-accepted',
-            accepted: createAcceptedHit(initial)
+            kind: 'director-combat-tick',
+            shots: [],
+            hits: [createAcceptedHit(initial)]
         }))
     );
     await act(async () => runFrame({ ...frameProps(), runtime }));
 
     expect(runtime.localPlayer.vitals).toMatchObject({ health: 60, lastDamagedAtEpochMs: now });
     expect(runtime.localPlayer.loadout.weaponKind).toBe('rail-lance');
-    expect(runtime.localPlayer.position).toEqual([3, 1.72, 0]);
+    expect(play.mock.calls.filter(([cue]) => cue.kind === 'damage')).toHaveLength(1);
+    expect(position).not.toEqual([3, 1.72, 0]);
+    expect(runtime.localPlayer.position).toEqual(position);
     expect(runtime.acceptedHitCount).toBe(1);
+});
+
+it('still shows a guest its hit when the director\'s snapshot came before the hit\'s own message', async () => {
+    const initial = createArenaWithPlayers([ATTACKER, session.sessionId]);
+    const { config, runtime } = await mountGuestScene(initial);
+    await act(async () => runFrame({ ...frameProps(), runtime }));
+    const play = vi.spyOn(runtime.audio, 'play');
+
+    now += 16;
+    const accepted = createAcceptedHit(initial);
+    const damagedSnapshot = toArenaSnapshot(applyPlayerHitAccepted(initial, accepted), 'arena-1', now);
+    await act(async () => config.onSnapshot?.(toArenaEnvelope('snapshot', 'director-session', damagedSnapshot)));
+    await act(async () => runFrame({ ...frameProps(), runtime }));
+    expect(getLiveHealth(session.sessionId)).toBe(60);
+    expect(runtime.acceptedHitCount).toBe(0);
+
+    now += 125;
+    await act(async () =>
+        config.onEvent?.(toArenaEnvelope('event', 'director-session', {
+            protocol: 'ar-eye-hunter.v1',
+            kind: 'director-combat-tick',
+            shots: [],
+            hits: [accepted]
+        }))
+    );
+    await act(async () => runFrame({ ...frameProps(), runtime }));
+    expect(runtime.acceptedHitCount).toBe(1);
+    expect(play.mock.calls.filter(([cue]) => cue.kind === 'damage')).toHaveLength(1);
+    expect(arena.current!.remoteEvents.map((event) => event.kind)).toContain('player-hit');
+    expect(getLiveHealth(session.sessionId)).toBe(60);
 });
 
 it('keeps and sends a hit guest\'s damage when the director\'s next snapshot still has the vitals from before the hit', async () => {
@@ -205,8 +241,9 @@ it('keeps and sends a hit guest\'s damage when the director\'s next snapshot sti
     await act(async () =>
         config.onEvent?.(toArenaEnvelope('event', 'director-session', {
             protocol: 'ar-eye-hunter.v1',
-            kind: 'director-player-hit-accepted',
-            accepted
+            kind: 'director-combat-tick',
+            shots: [],
+            hits: [accepted]
         }))
     );
     const preHitSnapshot = toArenaSnapshot({ ...initial, revision: accepted.revision }, 'arena-1', now);

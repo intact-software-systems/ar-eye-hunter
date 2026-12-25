@@ -289,6 +289,7 @@ function useArenaMatchLifecycles(
         {
             nowMs: clock.nowMatchEpochMs,
             nowMonotonicMs: clock.nowMonotonicMs,
+            timers,
             acceptDirectorOutput: messages.acceptDirectorOutput,
             acceptPeerShot: messages.acceptPeerShot,
             acceptMatchStartIntent: messages.acceptMatchStartIntent,
@@ -333,6 +334,7 @@ function useArenaConnectionActions(
     connection: ArenaConnectionActionsInput
 ) {
     const sessionActions = useArenaSessionActions({
+        arenaMatchRef: state.arenaMatchRef,
         attemptDirectorAppointment: connection.attemptDirectorAppointment,
         clearRoomScopedArenaState: state.clearRoomScopedArenaState,
         connect: connection.connect,
