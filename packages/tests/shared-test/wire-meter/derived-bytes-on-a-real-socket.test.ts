@@ -14,7 +14,7 @@ const SERVER = path.resolve(import.meta.dirname, '../../../../apps/api-v1/test/r
 const CLOSE_FRAME_BYTES = 4;
 
 /** What a match sends: whole states of about 8 KB of which little changes, and a clock reply's size of text between. */
-function toText(_: unknown, index: number): string {
+function toText(index: number): string {
     return index % 6 === 5
         ? `rallar.clock.reply.v1 ${toHash(`nonce ${index}`)} ${'0123456789'.repeat(5)}`
         : JSON.stringify({
@@ -25,8 +25,8 @@ function toText(_: unknown, index: number): string {
 }
 
 /** The window starts on a connection whose context already holds what it carried before. */
-const EARLIER_TEXTS = Array.from({ length: 40 }, toText);
-const WINDOW_TEXTS = Array.from({ length: 80 }, (_, index) => toText(_, index + 40));
+const EARLIER_TEXTS = Array.from({ length: 40 }, (_, index) => toText(index));
+const WINDOW_TEXTS = Array.from({ length: 80 }, (_, index) => toText(index + 40));
 
 function toFrames(texts: readonly string[]): readonly WireFrame[] {
     return texts.map((text) => ({ atMs: 1, direction: 'received', text }));

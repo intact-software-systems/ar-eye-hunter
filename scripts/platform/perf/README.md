@@ -110,7 +110,8 @@ first: to compare before and after a change, copy that folder away before the se
     and 22 KB, so their mean says nothing about either size;
   - messages are gone: messages a second and KiB/s of that topic. Bytes per message do not show it;
   - the whole of Grumpy Town: "Received for each message of the pacing topic", the member's bytes divided by the match
-    frames it received. This is the figure that repeats between runs.
+    frames it received. The guest's stayed within 5% over six runs whose KiB/s were up to 36% apart. The host's did not:
+    most of what it receives is not match traffic.
 - In the idle room one of the two members sends the RTT reports, and not the same one in every run. Compare the
   "all members" rows there.
 - A window fails when a page's WebSocket closed, opened or was replaced inside it.
