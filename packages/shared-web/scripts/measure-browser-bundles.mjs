@@ -15,6 +15,8 @@ import {
     gzipSync
 } from 'node:zlib';
 
+import { pageBundleAlias } from '../page-bundle/page-bundle-alias.ts';
+
 const scriptDir = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.resolve(scriptDir, '../../..');
 const outputDir = path.join(tmpdir(), 'rallar-shared-web-bundles');
@@ -217,6 +219,7 @@ function measureEntry(entry) {
             '--platform=browser',
             '--target=es2022',
             '--tsconfig=packages/shared-web/tsconfig.json',
+            ...Object.entries(pageBundleAlias).map(([name, file]) => `--alias:${name}=${file}`),
             `--outfile=${outputPath}`
         ],
         {

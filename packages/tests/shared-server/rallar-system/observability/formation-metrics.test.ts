@@ -223,21 +223,20 @@ describe('group formation metrics recorder', () => {
         recorder.wsDelivery({
             kind: 'live-send',
             topicId: AppTopics.overlayTopology,
-            recipientCount: 5,
-            sentCount: 4,
-            payloadBytes: 100
+            recipientCount: 5
         });
         recorder.wsDelivery({
             kind: 'outbox-send',
-            topicId: AppTopics.groupStateSnapshot,
-            payloadBytes: 250
+            topicId: AppTopics.groupStateSnapshot
         });
         recorder.wsDelivery({
             kind: 'outbox-send',
-            topicId: AppTopics.groupStateSnapshot,
-            payloadBytes: 250
+            topicId: AppTopics.groupStateSnapshot
         });
         recorder.wsDelivery({ kind: 'no-local-recipient', topicId: AppTopics.groupStateEvent });
+        recorder.wsFrameSent({ topicId: 'al-control', byteLength: 100 });
+        recorder.wsFrameSent({ topicId: 'al-control', byteLength: 250 });
+        recorder.wsFrameSent({ topicId: AppTopics.overlayTopology, byteLength: 400 });
 
         const metrics = recorder.readMetrics();
         expect(metrics.wsOutboxSendCountByTopicId).toEqual({
@@ -249,8 +248,8 @@ describe('group formation metrics recorder', () => {
             [AppTopics.groupStateSnapshot]: 2
         });
         expect(metrics.wsEgressBytesByTopicId).toEqual({
-            [AppTopics.overlayTopology]: 400,
-            [AppTopics.groupStateSnapshot]: 500
+            'al-control': 350,
+            [AppTopics.overlayTopology]: 400
         });
         expect(metrics.wsOutboxNoLocalRecipientCount).toBe(1);
 
@@ -359,15 +358,16 @@ describe('group formation metrics recorder', () => {
         for (let index = 0; index < 60; index += 1) {
             recorder.wsDelivery({
                 kind: 'outbox-send',
-                topicId: `unexpected-topic-${index}`,
-                payloadBytes: 1
+                topicId: `unexpected-topic-${index}`
             });
+            recorder.wsFrameSent({ topicId: `unexpected-topic-${index}`, byteLength: 1 });
         }
 
         const metrics = recorder.readMetrics();
         const keys = Object.keys(metrics.wsOutboxSendCountByTopicId);
         expect(keys.length).toBeLessThanOrEqual(51);
         expect(metrics.wsOutboxSendCountByTopicId['untracked-topic-overflow']).toBe(10);
+        expect(metrics.wsEgressBytesByTopicId['untracked-topic-overflow']).toBe(10);
     });
 
     it('never throws on malformed sink input', () => {
@@ -395,8 +395,7 @@ describe('group formation metrics recorder', () => {
         recorder.topologyOutboxWritten();
         recorder.wsDelivery({
             kind: 'outbox-send',
-            topicId: AppTopics.groupStateEvent,
-            payloadBytes: 42
+            topicId: AppTopics.groupStateEvent
         });
         recorder.wsDelivery({ kind: 'live-resend', outcome: 'republished', recipientCount: 2 });
         recorder.wsDelivery({ kind: 'live-resend', outcome: 'not-scheduled', reason: 'owner-full' });

@@ -50,7 +50,8 @@ root merely to make resolution work. Use
 matching files in `apps/relic-hunters-v1` as the current configuration evidence.
 
 Keep Vite aliases and TypeScript `paths` identical. Choose a port that is unique
-among current apps; this example uses `5180`. The `/api` proxy must support both
+among current apps; this example uses `5180`. `pageBundleAlias` names the packages every page build
+replaces; `packages/tests/shared-web/page-bundle/page-bundle-alias.test.ts` counts the page builds. The `/api` proxy must support both
 HTTP and WebSocket traffic:
 
 ```ts
@@ -59,10 +60,13 @@ import react from '@vitejs/plugin-react';
 import path from 'node:path';
 import { defineConfig } from 'vite';
 
+import { pageBundleAlias } from '../../packages/shared-web/page-bundle/page-bundle-alias.ts';
+
 export default defineConfig({
     plugins: [react()],
     resolve: {
         alias: {
+            ...pageBundleAlias,
             '@shared-web': path.resolve(__dirname, '../../packages/shared-web'),
             '@shared': path.resolve(__dirname, '../../packages/shared')
         }

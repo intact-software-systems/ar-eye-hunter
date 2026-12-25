@@ -1576,13 +1576,23 @@ once when either is another, also when that admission was rejected because the r
 Each refusal NACKs the hop, so a copy that lacks both the snapshot and the layout is NACKed at its arrival and again
 when its own read leaves it without the layout; a copy that waits sends nothing, however often leases are renewed or
 sessions come and go before the layout is there. A sender that re-sends on its receipt schedule meanwhile hands over
-copies that wait too; the first is admitted and the others are duplicates of it, each acknowledged. The copies are let
-in in the order they were refused, and an ordered lane delivers its messages in the order of their sequence, those that
-waited before those that came after the layout.
+copies that wait too; the first is admitted and the others are duplicates of it, each acknowledged. An ordered lane
+delivers its messages in the order of their sequence, those that waited before those that came after the layout.
+
+The copies are let in in the order they were first refused, one in each browser task, so the page draws and takes input
+between them, and each is judged by the room as it is at its turn. A copy of the room that arrives before the last of
+them is let in takes its turn behind them, whichever neighbour it comes from, and takes no share of the bounds below;
+one that states no expiry is judged at once. A copy that queued at its arrival and expires before its turn is judged at
+its expiry and refused as `expired`; one that had waited for its room is given up at its expiry without a judgement.
+
+Under a steady load above the rate the page judges at, the turns do not run out. Judged all at once, such copies wait in
+the browser's own queue instead; in turns they wait here, and the page keeps drawing. No bound applies to them: their
+number grows by the arrival rate less the judging rate, up to the arrival rate times the copies' time to live.
 
 A copy waits ([`rtc-room-frame-waits.ts`](../../../shared-web/browser/state-read/rtc-room-frame-waits.ts)) until its own
-expiry at most, and one that states none does not wait. The copies of a peer whose connection ends or is replaced are
-given up with it, and all of them when the session ends. A room that the page removes, or whose snapshot says that this
+expiry at most, and one that states none does not wait. The copies of a peer that still wait for their room when its
+connection ends or is replaced are given up with it; those whose room is there are still judged, each in its turn. All
+of them are given up when the session ends. A room that the page removes, or whose snapshot says that this
 session's principal left it, neither lets its copies in nor gives them up, because their own read or a later change can
 bring the room back; without either they stay to their expiry. A copy that arrives after this page left the room waits
 until its expiry at most.
@@ -1595,8 +1605,9 @@ longer than that loses the copies past it.
 
 A copy that arrives past a bound is dropped, causes no read, and leaves those already waiting where they are, so an
 ordered lane keeps the unbroken run it already holds. The room's bound leaves a second neighbour its whole share. A copy
-that is judged again gives up its place and takes one anew if it is refused again, so after a change a copy that arrived
-later can hold the place, and the earlier one is then the one dropped.
+that is judged again gives up its share of the bounds, though not its place in the order, and takes a share anew if it
+is refused again, so after a change a copy that arrived later can hold that share, and the earlier one is then the one
+dropped.
 
 **Room-bounded audiences.** A principal or fixed-list send is a room send whose audience is narrowed
 to the principal's sessions or the listed sessions in the room (D156, D159). Over RTC the origin
