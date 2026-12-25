@@ -8,6 +8,7 @@ import { toGroupStateSnapshotRepositoryKey } from '@shared/repository/group-stat
 import { SingleFlight } from '@shared/resilience/single-flight.ts';
 import type { Timers } from '@shared/resilience/timers.ts';
 import { runWithClaimableDeadline } from '@shared/resilience/timing/run-with-claimable-deadline.ts';
+import { waitForNextTask } from '@shared/resilience/timing/wait-for-next-task.ts';
 import { toError } from '@shared/resilience/to-error.ts';
 import type { WebSocketServerMessageContext } from '@shared/services/queue-message-callbacks.ts';
 import type { WsServerLiveSendResult } from '@shared/services/ws-queue-box-server/ws-queue-box-server-contracts.ts';
@@ -184,6 +185,8 @@ async function readRoomWithinDeadline(attempt: RtcSignalingRelayAttempt): Promis
     const { relay } = attempt;
     const roomKey = toGroupStateSnapshotRepositoryKey(relay.room);
     if (relay.overdueRoomReads.isInFlight(roomKey)) {
+        // The signals that wait for the read fail one after another; the read's answer comes in only between two tasks.
+        await waitForNextTask();
         throw new Error('The read of the room an RTC signal names is past its deadline and has not ended.');
     }
     const read = readRoomTimed(attempt);

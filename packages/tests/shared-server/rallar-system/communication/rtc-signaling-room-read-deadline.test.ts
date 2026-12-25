@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, onTestFinished } from 'vitest';
 
 import { installRtcSignalingWsTopic } from '@shared-server/rallar-system/communication/install-rtc-signaling-ws-topic.ts';
 import type { RallarTimingEvent } from '@shared-server/rallar-system/observability/timing.ts';
@@ -66,8 +66,8 @@ async function relayBesideSilentRoom() {
         timers: deadlines,
         timing: (event) => timing.push(event)
     });
-    const send = async (offerId: string, room: GroupRef): Promise<string> => {
-        const message = createRtcSignalingMessage(offerId, { room });
+    const send = async (offerId: string, room: GroupRef, isRepeated = false): Promise<string> => {
+        const message = createRtcSignalingMessage(offerId, { room, isRepeated });
         expect((await fixture.service.acceptIncomingMessage(message, 'sender')).right?.kind).toBe('admitted');
         return JSON.stringify(message);
     };
@@ -131,6 +131,42 @@ describe('the RTC signaling relay and a room read that does not answer', () => {
         expect(receiver.sent).toEqual([]);
         silentReads[1].resolve(createRtcSignalingRoom());
         await expect.poll(() => receiver.sent).toEqual([signal]);
+    });
+
+    it('takes the answer of the overdue read in between two of the signals that wait for it', async () => {
+        const { receiver, deadlines, silentReads, timing, send } = await relayBesideSilentRoom();
+        const waiting = await Promise.all(Array.from({ length: 12 }, (_, signal) => send(`waiting-${signal}`, SILENT_ROOM)));
+        await expect.poll(() => silentReads.length).toBe(1);
+        let failedCount = 0;
+
+        deadlines.expire();
+        // The store's answer reaches the process as a task of its own.
+        setImmediate(() => {
+            failedCount = timing.length;
+            silentReads[0].resolve(createRtcSignalingRoom());
+        });
+
+        await expect.poll(() => silentReads.length, { timeout: HANDED_AGAIN_TIMEOUT_MS }).toBe(2);
+        expect(failedCount).toBeLessThanOrEqual(2);
+        const answering = setInterval(() => silentReads.forEach((read) => read.resolve(createRtcSignalingRoom())), 1);
+        onTestFinished(() => clearInterval(answering));
+        await expect.poll(() => receiver.sent.length, { timeout: HANDED_AGAIN_TIMEOUT_MS }).toBe(waiting.length);
+    });
+
+    it('starts no read for the copy of an offer whose read is overdue, and delivers each once when the store answers', async () => {
+        const { receiver, silentReads, timing, signal, send } = await relayWithOverdueRead();
+        const copy = await send('silent', SILENT_ROOM, true);
+        await expect.poll(() => timing.length, { timeout: HANDED_AGAIN_TIMEOUT_MS }).toBeGreaterThanOrEqual(4);
+        expect(silentReads).toHaveLength(1);
+
+        silentReads[0].resolve(createRtcSignalingRoom());
+        for (const readCount of [2, 3]) {
+            await expect.poll(() => silentReads.length, { timeout: HANDED_AGAIN_TIMEOUT_MS }).toBe(readCount);
+            silentReads[readCount - 1].resolve(createRtcSignalingRoom());
+        }
+
+        await expect.poll(() => [...receiver.sent].sort()).toEqual([signal, copy].sort());
+        expect(silentReads).toHaveLength(3);
     });
 
     it('refuses the signal when its recipient has left the room by the time the store answers', async () => {

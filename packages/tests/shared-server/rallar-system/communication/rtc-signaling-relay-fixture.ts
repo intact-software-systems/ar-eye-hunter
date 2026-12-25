@@ -111,7 +111,7 @@ export async function connectRtcSignalingReceiver(fixture: ServerIngressFixture)
 
 export function createRtcSignalingMessage(
     offerId: string,
-    { sdp = 'sdp', toId = 'receiver', traceId = `trace-${offerId}`, room = RTC_SIGNALING_ROOM } = {}
+    { sdp = 'sdp', toId = 'receiver', traceId = `trace-${offerId}`, room = RTC_SIGNALING_ROOM, isRepeated = false } = {}
 ): ALMessage {
     return newALUnicastMessage(
         {
@@ -129,6 +129,7 @@ export function createRtcSignalingMessage(
                 token: 'fixture-ticket',
                 signalType: 'Offer',
                 offerId,
+                ...(isRepeated ? { repeated: true } : {}),
                 connectionGeneration: 1,
                 payload: { description: { type: 'offer', sdp }, candidate: null }
             },
