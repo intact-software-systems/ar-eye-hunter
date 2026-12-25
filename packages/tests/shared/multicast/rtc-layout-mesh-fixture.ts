@@ -35,6 +35,8 @@ export interface LayoutMeshInput {
     readonly sessionIds: readonly string[];
     /** The neighbours whose edge is open at `sessionId`. */
     openEdgePeerIds(sessionId: string): readonly string[];
+    /** The neighbours of a relay session whose edge is still opening, until `openMeshEdge`; absent, none. */
+    openingEdgePeerIds?(sessionId: string): readonly string[];
     /** Every copy one exchange may carry before the test fails: a loop that does not stop exceeds it. */
     readonly copyBudget: number;
     /** The durable inbound pair of each relay session it names; absent, every relay keeps an in-memory pair. */
@@ -102,13 +104,23 @@ export function createLayoutMesh(input: LayoutMeshInput): LayoutMesh {
     const edges = new Map<string, readonly string[]>([['a', origin.ready.peerIds]]);
     const peers = new Map<string, RtcRelayOverlayFixture>();
     for (const sessionId of input.sessionIds.filter((peerId) => peerId !== 'a')) {
-        const neighbourPeerIds = input.openEdgePeerIds(sessionId);
+        const openingPeerIds = input.openingEdgePeerIds?.(sessionId) ?? [];
+        const neighbourPeerIds = [...new Set([...input.openEdgePeerIds(sessionId), ...openingPeerIds])];
         const initialOverlay = createOriginOverlay(initialTree[sessionId] ?? [], initialTree);
         const inboundStores = input.inboundStoresBySessionId?.[sessionId];
-        peers.set(sessionId, createRtcRelayOverlayFixture({ selfPeerId: sessionId, snapshot, neighbourPeerIds, initialOverlay, inboundStores }));
+        peers.set(
+            sessionId,
+            createRtcRelayOverlayFixture({ selfPeerId: sessionId, snapshot, neighbourPeerIds, openingPeerIds, initialOverlay, inboundStores })
+        );
         edges.set(sessionId, neighbourPeerIds);
     }
     return { snapshot, origin, peers, edges, carriedCounts: new Map(), copyBudget: input.copyBudget };
+}
+
+/** Opens the edge between two relay sessions at both ends. */
+export async function openMeshEdge(mesh: LayoutMesh, leftPeerId: string, rightPeerId: string): Promise<void> {
+    await mesh.peers.get(leftPeerId)!.openEdge(rightPeerId);
+    await mesh.peers.get(rightPeerId)!.openEdge(leftPeerId);
 }
 
 /** `sessionId` takes the snapshot naming `layout` accepted, then `layout` itself. */

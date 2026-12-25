@@ -24,7 +24,6 @@ import { computeALOutboundAckRefusal } from '../alm/outbound/admission/compute-a
 import { computeALOutboundOrderingRefusal } from '../alm/outbound/admission/sequencing/compute-al-outbound-ordering-refusal.ts';
 import { toALOutboundMintingPlan } from '../alm/outbound/admission/sequencing/to-al-outbound-minting-plan.ts';
 import {
-    AL_SUBMISSION_NOT_READY_RETRY_MS,
     ALOutboundDispatchPlan,
     ALOutboundMessageRuntime,
     writeALOutboundRuntimeDiagnostic,
@@ -32,16 +31,17 @@ import {
     type ALOutboundEnqueueResult,
     type ALOutboundPreparedSendResult,
     type ALOutboundRtcHandoffRefusal,
-    type ALOutboundRuntimeDiagnosticsSink
+    type ALOutboundRuntimeDiagnosticsSink,
+    type ALOutboundSettledSendResult
 } from '../alm/outbound/al-outbound-message-runtime.ts';
 import {
     decodeALOutboundTransportMessage,
     reconstructALOutboundTransportMessage,
     type ALOutboundTransportMessage
 } from '../alm/outbound/al-outbound-transport-message.ts';
-import { toALOutboundCongestionDrop } from '../alm/outbound/congestion/to-al-outbound-congestion-drop.ts';
 import type { ALOutboundControlAdmissionResult } from '../alm/outbound/control/read-al-outbound-recipient-proof.ts';
 import { writeALOutboundRelayForwardDiagnostic } from '../alm/outbound/lane/write-al-outbound-relay-forward-diagnostic.ts';
+import { writeALOutboundRelayChildLeftOutDiagnostics } from '../alm/outbound/relay-forward/write-al-outbound-relay-child-left-out-diagnostics.ts';
 import { ALOutboundOrderingReportWait } from '../alm/outbound/server-control/al-outbound-ordering-report-wait.ts';
 import { toProofPreservingALOutboundMessage } from '../alm/outbound/to-al-outbound-message.ts';
 import {
@@ -91,11 +91,17 @@ import {
 } from './compute-rtc-outbound-carrier-availability.ts';
 import { resolveRtcUnplacedAudienceHold } from './dispatch-plan/resolve-rtc-unplaced-audience-hold.ts';
 import { RTC_STORED_SEND_STAGES, type RtcOutgoingPlanStage } from './dispatch-plan/rtc-outgoing-plan-stage.ts';
+import { toRtcRelayedCopy } from './dispatch-plan/rtc-relay-copy-order.ts';
+import {
+    RTC_RELAY_LATE_CHILD_MAX_COPIES,
+    RtcRelayLateChildCopies,
+    type RtcLateChildren,
+    type RtcRelayedFrame
+} from './dispatch-plan/rtc-relay-late-child-copies.ts';
 import { toRtcNoRouteDispatchPlan } from './dispatch-plan/to-rtc-no-route-dispatch-plan.ts';
 import {
     toRtcCarrierGapHeldDispatchPlan,
-    toRtcNoDispatchReason,
-    toRtcPlannedOutboundDispatch,
+    toRtcOutboundDispatch,
     toRtcUnaddressedDispatchPlan
 } from './dispatch-plan/to-rtc-planned-outbound-dispatch.ts';
 import { isRtcEnqueueBreakerSuccess } from './is-rtc-enqueue-breaker-success.ts';
@@ -127,9 +133,9 @@ import {
     type RtcRoomSnapshotAdmission
 } from './room-authority/rtc-room-snapshot-admission.ts';
 import { toALLayoutPlanningContext } from './room-authority/to-al-layout-planning-context.ts';
+import { toRtcDispatchRefusal } from './room-authority/to-rtc-dispatch-refusal.ts';
 import { RtcOutboundSubmission } from './rtc-outbound-submission.ts';
 import { RtcRepairPlanner } from './rtc-repair-planner.ts';
-import { toALOutboundDropReasonCodeFromHandlingPlan } from './to-al-outbound-drop-reason-code-from-handling-plan.ts';
 import { toRtcControlHandoffError } from './to-rtc-control-handoff-error.ts';
 import { toRtcSentPositionRecordingPlan } from './to-rtc-sent-position-recording-plan.ts';
 import {
@@ -181,6 +187,14 @@ interface RtcRoomMessagePlanningInput {
     readonly overlay: OverlayInfo | undefined;
     readonly observations: ALMessagePlanningObservations;
     readonly nowMs: number;
+}
+
+/** One planned copy: the hop it arrived over, null for an origin's own, and the peer it goes to. */
+interface RtcDispatchAuthorityInput {
+    readonly message: ALMessage;
+    readonly ingressPeerId: string | null;
+    readonly ingressHopVerdict: 'judged' | 'already-judged';
+    readonly recipientPeerId: string | undefined;
 }
 
 /** An origin message as its admission carries it: frozen to its room audience and normalized. */
@@ -269,6 +283,7 @@ export class WebRtcOverlayMulticastManager {
     private readonly outboundDiagnostics: ALOutboundRuntimeDiagnosticsSink | undefined;
     private readonly clock: ALOutboundMessageRuntime.Clock;
     private readonly submission: RtcOutboundSubmission;
+    private readonly lateChildCopies: RtcRelayLateChildCopies;
     readonly #repairs: RtcRepairPlanner;
     /** A `receiver` or `leader` leg is carried only by a page that can verify its recipients' signatures. */
     private readonly canVerify: boolean;
@@ -314,6 +329,11 @@ export class WebRtcOverlayMulticastManager {
             qosProvider: dependencies.qosProvider,
             diagnostics: dependencies.outboundDiagnostics
         });
+        this.lateChildCopies = new RtcRelayLateChildCopies({
+            timers: dependencies.timers,
+            isChannelOpen: (peerId) =>
+                this.connectionService.readPeer(peerId)?.channel?.readHealth().readyState === 'open'
+        });
         this.#repairs = new RtcRepairPlanner({
             selfPeerId: dependencies.connectionService.input.sessionId,
             readyPeerIdsForLane: () => this.connectionService.readyPeerIdsForLane(),
@@ -336,7 +356,10 @@ export class WebRtcOverlayMulticastManager {
             ...this.createOutboundCarrierHooks(dependencies),
             ...this.createOutboundMessageHooks(),
             diagnostics: dependencies.outboundDiagnostics,
-            settlements: dependencies.outboundSettlements
+            settlements: (settlement) => {
+                this.lateChildCopies.acceptSettlement(settlement);
+                dependencies.outboundSettlements?.(settlement);
+            }
         });
     }
 
@@ -376,7 +399,10 @@ export class WebRtcOverlayMulticastManager {
             readPendingAdmissionAuthority: async (message, prepared) =>
                 this.readPendingAdmissionAuthority(message, prepared),
             readDequeuedAdmissionAuthority: async (message) => this.readPendingAdmissionAuthority(message, []),
-            relayForward: createRtcRelayForward(this, (msg, fromPeerId) => this.planForwarding(msg, fromPeerId)),
+            relayForward: createRtcRelayForward(
+                this,
+                (msg, fromPeerId) => this.planForwarding(msg, fromPeerId, 'left-out')
+            ),
             sendPreparedMessage: async (prepared, _phase, lifecycle) =>
                 await this.sendPreparedMessage(
                     reconstructALOutboundTransportMessage(prepared, lifecycle.canonicalMessage),
@@ -619,11 +645,14 @@ export class WebRtcOverlayMulticastManager {
         fromPeerId?: PeerId
     ): Promise<readonly ResourceEntry[]> {
         await this.verifyPublicationProof(msg);
-        const forwarding = this.planForwarding(msg, fromPeerId);
+        const forwarding = this.planForwarding(msg, fromPeerId, 'awaited');
         if (forwarding === undefined) {
             return [];
         }
-        const result = await this.outboundRuntime.enqueueIfAbsent(forwarding.msg, forwarding);
+        const result = await this.lateChildCopies.admitForward(
+            { plan: forwarding, readyPeerIds: this.connectionService.readyPeerIdsForLane(), nowMs: this.clock.nowMs() },
+            async () => await this.outboundRuntime.enqueueIfAbsent(forwarding.msg, forwarding)
+        );
         writeALOutboundRelayForwardDiagnostic(this.outboundDiagnostics, forwarding.msg, result.verdict);
         if (result.verdict.kind === 'storage-unavailable') {
             throw new Error(result.reason ?? 'RTC forward admission returned storage-unavailable');
@@ -634,7 +663,7 @@ export class WebRtcOverlayMulticastManager {
     async forwardRetriedCopy(copy: ALInboundMessageRuntime.RetriedCopy): Promise<void> {
         await this.verifyPublicationProof(copy.msg);
         const retried = await this.outboundRuntime.retransmitAdmittedMessage(
-            toRtcRetriedCopyRetransmission(copy, this.planForwarding(copy.msg, copy.fromPeerId))
+            toRtcRetriedCopyRetransmission(copy, this.planForwarding(copy.msg, copy.fromPeerId, 'left-out'))
         );
         writeALOutboundRelayForwardDiagnostic(this.outboundDiagnostics, copy.msg, retried.verdict);
     }
@@ -652,9 +681,11 @@ export class WebRtcOverlayMulticastManager {
         return createRtcInboundRoutes(this, (msg) => this.readOutboundObservation(msg));
     }
 
+    /** A first forward waits for a child whose channel is closed; a retried one leaves it to that waiting copy. */
     private planForwarding(
         msg: ALMessage,
-        fromPeerId: PeerId | undefined
+        fromPeerId: PeerId | undefined,
+        closedChildren: 'awaited' | 'left-out'
     ): ALOutboundDispatchPlan<ALOutboundTransportMessage> | undefined {
         if (!msg.targets) {
             return undefined;
@@ -674,11 +705,20 @@ export class WebRtcOverlayMulticastManager {
             return undefined;
         }
 
+        const qos = this.readForwardingQosInput(msg, context, fromPeerId);
+        const lateChildren = this.readLateChildren({ msg, fromPeerId, qos }, context.overlay);
         const dispatchPlan = this.getOrCreateMulticaster(context.overlayId).createForwardingPlan(msg, context, {
             fromPeerId,
-            qos: this.readForwardingQosInput(msg, context, fromPeerId)
+            awaitedChildPeerIds: closedChildren === 'awaited' ? lateChildren.awaitedPeerIds : [],
+            qos
         });
-        const planned = this.planOutboundDispatch(
+        if (closedChildren === 'awaited') {
+            writeALOutboundRelayChildLeftOutDiagnostics(this.outboundDiagnostics, msg, {
+                childPeerIds: lateChildren.leftOutPeerIds,
+                limit: RTC_RELAY_LATE_CHILD_MAX_COPIES
+            });
+        }
+        const planned = toRtcOutboundDispatch(
             toProofPreservingALOutboundMessage(msg, dispatchPlan.handlingPlan.effective),
             dispatchPlan
         );
@@ -689,6 +729,18 @@ export class WebRtcOverlayMulticastManager {
                 ingressPeerId: fromPeerId ?? null
             }))
         };
+    }
+
+    private readLateChildren(
+        frame: Pick<RtcRelayedFrame, 'msg' | 'fromPeerId' | 'qos'>,
+        overlay: OverlayInfo | undefined
+    ): RtcLateChildren {
+        return this.lateChildCopies.readLateChildren({
+            ...frame,
+            acceptedPeerIds: overlay?.nextHopSessionIds ?? [],
+            readyPeerIds: this.connectionService.readyPeerIdsForLane(),
+            nowMs: this.clock.nowMs()
+        });
     }
 
     private readForwardingQosInput(
@@ -752,13 +804,16 @@ export class WebRtcOverlayMulticastManager {
             connectedPeerIds: this.connectionService.readyPeerIdsForLane(),
             ...toALLayoutPlanningContext(admission, input.overlay)
         };
+        const qos = resolveALQosNormalizationInput(msg, { ...messageContext, direction: 'inbound' }, this.qosProvider);
+        const awaitedChildPeerIds = this.readLateChildren({ msg, fromPeerId, qos }, input.overlay)
+            .awaitedPeerIds;
         const policyMessage = fromPeerId !== undefined && msg.targets?.mode !== 'unicast'
             ? { ...msg, forwarding: { ...msg.forwarding, nextHopPeerIds: undefined } }
             : msg;
         return planALMessageHandling(
             policyMessage,
-            { ...messageContext, ...observations, nowMs },
-            resolveALQosNormalizationInput(msg, { ...messageContext, direction: 'inbound' }, this.qosProvider)
+            { ...messageContext, awaitedChildPeerIds, ...observations, nowMs },
+            qos
         );
     }
 
@@ -935,7 +990,7 @@ export class WebRtcOverlayMulticastManager {
         // A departed sender's own refusal holds for a peer-addressed room send as for any other (D1104).
         const departed = availability.kind === 'unauthorized' && availability.cause === 'sender-departed';
         if (msg.targets.mode === 'unicast' && !departed) {
-            return this.planOutboundDispatch(msg, this.planDirectDispatch(msg));
+            return this.planOriginOutboundDispatch(msg, this.planDirectDispatch(msg));
         }
         if (availability.kind === 'unavailable') {
             return this.planCarrierGap(msg, availability, alreadyOwned);
@@ -990,7 +1045,7 @@ export class WebRtcOverlayMulticastManager {
             throw new NotReadyException(50, hold.reason);
         }
         return {
-            ...(hold.kind === 'held' ? hold.plan : this.planOutboundDispatch(msg, planned)),
+            ...(hold.kind === 'held' ? hold.plan : this.planOriginOutboundDispatch(msg, planned)),
             hopAcceptance: toRtcPlannedHopAcceptance(acceptance, planned.handlingPlan.forwarding.nextHopPeerIds)
         };
     }
@@ -1062,44 +1117,18 @@ export class WebRtcOverlayMulticastManager {
         return toRtcCarrierGapHeldDispatchPlan(msg, handling.effective);
     }
 
-    private planOutboundDispatch(
+    private planOriginOutboundDispatch(
         msg: ALMessage,
         plan: OverlayMulticastDispatchPlan
     ): ALOutboundDispatchPlan<ALOutboundTransportMessage> {
-        if (plan.handlingPlan.dropReason) {
-            return {
-                dropReason: `Skipping planned RTC dispatch: ${plan.handlingPlan.dropReason}`,
-                dropReasonCode: toALOutboundDropReasonCodeFromHandlingPlan(plan.handlingPlan.dropReasonCode),
-                congestionDrop: toALOutboundCongestionDrop(plan.handlingPlan),
-                lane: 'volatile',
-                msg,
-                preparedMessages: []
-            };
-        }
-
-        if (plan.transportMessages.length === 0) {
-            return {
-                dropReason: toRtcNoDispatchReason(plan),
-                // A repair request has a real (if unimplemented) route; only the no-transport default is routeless.
-                dropReasonCode: plan.handlingPlan.repair.enabled ? 'planner-drop' : 'no-route',
-                lane: 'volatile',
-                msg,
-                preparedMessages: []
-            };
-        }
-
         const missingPeerId = this.readMissingImmediatePeer(plan);
-        if (missingPeerId) {
-            return {
-                dropReason: `Skipping immediate RTC dispatch without RTC channel for peer ${missingPeerId}`,
-                dropReasonCode: 'no-route',
-                lane: 'volatile',
-                msg,
-                preparedMessages: []
-            };
-        }
-
-        return toRtcPlannedOutboundDispatch(msg, plan);
+        return missingPeerId === undefined ? toRtcOutboundDispatch(msg, plan) : {
+            dropReason: `Skipping immediate RTC dispatch without RTC channel for peer ${missingPeerId}`,
+            dropReasonCode: 'no-route',
+            lane: 'volatile',
+            msg,
+            preparedMessages: []
+        };
     }
 
     private readMissingImmediatePeer(plan: OverlayMulticastDispatchPlan): string | undefined {
@@ -1127,38 +1156,39 @@ export class WebRtcOverlayMulticastManager {
                 reason: 'RTC message deadline elapsed before native submission.'
             };
         }
-        const admission = this.readRtcDispatchAuthority(
-            lifecycle.canonicalMessage,
-            ingressPeerId,
-            msg.forwarding?.nextHopPeerIds?.[0]
-        );
-        return this.toAdmissionSendRefusal(admission, ingressPeerId, lifecycle) ?? this.submission.send(msg, lifecycle);
+        const childPeerId = msg.forwarding?.nextHopPeerIds?.[0];
+        const canonicalMessage = lifecycle.canonicalMessage;
+        const readRefusal = () => this.readDispatchRefusal(canonicalMessage, ingressPeerId, childPeerId);
+        if (ingressPeerId === null || childPeerId === undefined) {
+            return readRefusal() ?? await this.submission.send(msg, lifecycle);
+        }
+        return await this.lateChildCopies.send({
+            copy: toRtcRelayedCopy(canonicalMessage, childPeerId),
+            lifecycle,
+            isOrdered: () =>
+                this.readOutgoingQosPolicy(canonicalMessage, this.readRoutedOverlayContext(canonicalMessage))
+                    .effective.supersedence.algo === 'none',
+            readRefusal,
+            submit: async () => await this.submission.send(msg, lifecycle)
+        });
     }
 
-    private toAdmissionSendRefusal(
-        admission: RtcRoomSnapshotAdmission,
+    private readDispatchRefusal(
+        message: ALMessage,
         ingressPeerId: string | null,
-        lifecycle: ALOutboundMessageRuntime.SendLifecycle
-    ): ALOutboundPreparedSendResult | undefined {
-        // An admitted origin keeps its captured edge until its own deadline. Current topology
-        // still denies native submission; a later attempt must pass this same authority check.
-        if (
-            admission.kind === 'pending' ||
-            (admission.kind === 'unauthorized' && admission.cause === 'edge-unavailable' &&
-                ingressPeerId === null &&
-                lifecycle.canonicalMessage.id.senderId === this.connectionService.input.sessionId)
-        ) {
-            return {
-                status: 'not-ready',
-                submissionAttempted: false,
-                reason: admission.reason,
-                retryAfterMs: AL_SUBMISSION_NOT_READY_RETRY_MS
-            };
-        }
-        if (admission.kind === 'unauthorized') {
-            return { status: 'no-targets', submissionAttempted: false, reason: admission.reason };
-        }
-        return undefined;
+        recipientPeerId: string | undefined
+    ): ALOutboundSettledSendResult | undefined {
+        // The hop a relayed copy came over was judged at its arrival: a parent that left since ends no copy it gave.
+        const admission = this.readRtcDispatchAuthority({
+            message,
+            ingressPeerId,
+            ingressHopVerdict: 'already-judged',
+            recipientPeerId
+        });
+        return toRtcDispatchRefusal(
+            admission,
+            ingressPeerId === null && message.id.senderId === this.connectionService.input.sessionId
+        );
     }
 
     private readPendingAdmissionAuthority(
@@ -1166,19 +1196,21 @@ export class WebRtcOverlayMulticastManager {
         preparedMessages: readonly ALOutboundTransportMessage[]
     ): ALOutboundMessageRuntime.PendingAdmissionAuthority {
         const heldWithoutCopies = preparedMessages.length === 0;
+        const judged = { message, ingressHopVerdict: 'judged' as const };
         const admissions = heldWithoutCopies
-            ? [this.readRtcDispatchAuthority(message, null, undefined)]
-            : preparedMessages.map((prepared) =>
-                this.readRtcDispatchAuthority(message, prepared.ingressPeerId, prepared.forwarding?.nextHopPeerIds?.[0])
+            ? [this.readRtcDispatchAuthority({ ...judged, ingressPeerId: null, recipientPeerId: undefined })]
+            : preparedMessages.map(({ ingressPeerId, forwarding }) =>
+                this.readRtcDispatchAuthority({
+                    ...judged,
+                    ingressPeerId,
+                    recipientPeerId: forwarding?.nextHopPeerIds?.[0]
+                })
             );
         return toRtcHeldMessageAuthority({ message, heldWithoutCopies, admissions });
     }
 
-    private readRtcDispatchAuthority(
-        message: ALMessage,
-        ingressPeerId: string | null,
-        recipientPeerId: string | undefined
-    ): RtcRoomSnapshotAdmission {
+    private readRtcDispatchAuthority(input: RtcDispatchAuthorityInput): RtcRoomSnapshotAdmission {
+        const { message, ingressPeerId, ingressHopVerdict, recipientPeerId } = input;
         const observed = this.readOutboundObservation(message);
         const selfPeerId = this.connectionService.input.sessionId;
         const availability = computeRtcOutboundCarrierAvailability({
@@ -1199,7 +1231,7 @@ export class WebRtcOverlayMulticastManager {
             overlay: observed.overlay,
             layoutChanges: observed.layoutChanges,
             selfPeerId,
-            ingressHopVerdict: 'judged' as const,
+            ingressHopVerdict,
             nowMs: observed.nowMs
         };
         if (ingressPeerId !== null) {
