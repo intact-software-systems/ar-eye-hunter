@@ -491,11 +491,28 @@ the publisher's loop has another id there, so its figures cannot be read. No dec
 ### The severe-environment run
 
 One run of the severe-environment profile is an observed window on a network that settles, turns bad and
-recovers. It runs on the conformance lane's three pages behind the lane's two relays, in memory:
+recovers. It runs on the conformance lane's three pages behind the lane's two relays, with the API on
+PostgreSQL. `npm run db:up` starts the repository's own server:
 
 ```sh
-RALLAR_BLACK_BOX_ALM_SEVERE_CONDITION=mobile-like RALLAR_BLACK_BOX_ALM_SEVERE_CARRIER=ws npm run test:rallar:full-stack:memory:alm-severe
+npm run db:up
+DATABASE_URL=postgresql://app:app@localhost:5432/appdb RALLAR_BLACK_BOX_ALM_SEVERE_CONDITION=mobile-like \
+    RALLAR_BLACK_BOX_ALM_SEVERE_CARRIER=ws npm run test:rallar:full-stack:postgres:alm-severe
 ```
+
+`DATABASE_URL` names any PostgreSQL 16 server whose user may create databases. The run only connects to the
+database it names: it creates one of its own there, migrates it, and drops it after Playwright has stopped
+the API, also when the run failed or was stopped. All of that is outside the run's phases. So no run
+reads what an earlier one left. Without the variable, or without an answer from the server, the command ends
+before Playwright starts. A run that was killed outright leaves its database, `rallar_bb_alm_severe_<id>`; no
+later run meets it, and nothing drops it but you.
+
+There is no in-memory variant. That API runs its database in the one thread that also passes messages on, which
+blocks it for about 50 ms after each receipted `command` and gave `ws` a long tail. With PostgreSQL in a process
+of its own the block is 2 ms. The run file's `apiMode` is what the run's own API answers to an administrator's
+`GET /api/admin/operations/system`, and not what the run was asked for. Even so, the 95th percentile of a `live`
+message sent just after a `command` was 42 to 61 ms over `ws` on a healthy network (two runs), against 16 to 20
+over `rtc` (one run). The cause is not known.
 
 The condition is `good`, `mobile-like`, `poor`, `narrow` or `past-the-limit`. One whose longest round trip
 a page of the build cannot connect within is refused before a page opens. Each states its message size, and
@@ -537,8 +554,8 @@ What the figures say:
 - **`untilNormal` is the time to the first ten seconds in a row that are normal**: the median age is at
   most 50 ms above the settled phase's median, every message offered arrived and no publisher that had one
   due was silent. A second in which nothing was due neither counts nor breaks the row. The settled 95th
-  percentile is no reference: over `ws` a healthy network has a long tail, which hid 100 ms more on each
-  message. The 50 ms hide a lasting delay smaller than about that. For `command`, at two
+  percentile is no reference: over `ws` a healthy network has a tail, which on the in-memory API hid 100 ms more
+  on each message. The 50 ms hide a lasting delay smaller than about that. For `command`, at two
   messages a second, the figure is coarse: it is reported, and not fit for a benefit gate unless the
   confirming runs show otherwise.
 - **The way back.** The player presses reconnect on a page that has given up when the network returns, and
@@ -565,7 +582,7 @@ The spec is `full-stack-alm-severe-environment.spec.ts`; the recipes, the phases
 #### The summary over repeats
 
 ```sh
-npm run test:rallar:full-stack:memory:alm-severe:summary -- --output-dir tmp/alm-severe/summary \
+npm run test:rallar:full-stack:postgres:alm-severe:summary -- --output-dir tmp/alm-severe/summary \
     --asked mobile-like/ws=5 --asked mobile-like/rtc=5 tmp/alm-severe/runs/*.json
 ```
 
@@ -580,7 +597,7 @@ record or, within one condition, the phase lengths or the condition's own figure
 sides, each before its own runs, and may then have a branch commit for each, on one main commit:
 
 ```sh
-npm run test:rallar:full-stack:memory:alm-severe:summary -- --output-dir tmp/alm-severe/comparison \
+npm run test:rallar:full-stack:postgres:alm-severe:summary -- --output-dir tmp/alm-severe/comparison \
     --side before --asked poor/ws=5 before/*.json --side after --asked poor/ws=5 after/*.json
 ```
 
@@ -609,17 +626,20 @@ GitHub starts it only once its file is on `main`; `--ref` then runs a branch's o
   a cell are on as many runners as it has runs, and its spread between seeds holds the difference between runners
   too, which the summary cannot tell apart. `good` draws nothing from its seed, so its spread is of runners and
   runs alone.
+- **PostgreSQL.** Each job has a server of its own beside it, and each run a fresh database on it, as in a local run.
 - **Order.** A job of the first seed runs the conditions in the order asked for; each next seed, and each next
   repeat, starts one condition later in that list and goes round. Over the five seeds each of five conditions has
   each place in a job once, so a trend along a job falls on all of them alike.
 - **A condition the build refuses**, `poor` while the entry limit is under its 800 ms, is run by no job. The summary
   counts its runs as asked for and without a file, and states the reason above its tables.
 - **Cost, by calculation** from runs on a development machine (`good`, `narrow` and `poor` 3.5 minutes each,
-  `past-the-limit` 4.7, `mobile-like` 5.2, servers and page build included) and 2 minutes of set-up for a job: the
-  default inputs make 15 jobs of 22.4 minutes with 75 runs, about 5.6 runner-hours; without `poor` 15 jobs of 18.9
-  minutes with 60 runs, about 4.7. Eight jobs run at a time, so that the gates keep runners: about 45 minutes in
-  all. A slower runner lengthens the start of each run and not its phases. Each repeat adds as much again. A run
-  that hangs is ended after 10 minutes, so five of them still end within the job's limit of 60.
+  `past-the-limit` 4.7, `mobile-like` 5.2, servers and page build included), 2 minutes of set-up for a job, and an
+  estimated minute more for a job's PostgreSQL server and databases: the default inputs make 15 jobs of 23.4 minutes
+  with 75 runs, about 5.9 runner-hours; without `poor` 15 jobs of 19.9 minutes with 60 runs, about 5.0. Eight jobs
+  run at a time, so that the gates keep runners: about 47 minutes in all. A slower runner lengthens the start of
+  each run and not its phases. Each repeat adds as much again. A run
+  that hangs is ended after 10 minutes, and its migrations after 2, so five of them still end within the job's limit
+  of 70.
 - **Results.** The summary of the workflow run holds `summary.md`, or the reasons why the runs could not be joined,
   and for each job its runner's CPUs and image and the result of each run. A run that fails or is refused stops no
   other; its job is red. The artifacts: `alm-severe-summary-<commit>` with both files of the summary and

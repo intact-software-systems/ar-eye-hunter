@@ -29,6 +29,8 @@ export interface CreateAlmSevereRunFileInput {
     readonly runId: string;
     readonly build: AlmSevereRunBuild;
     readonly parameters: AlmSevereRunParameters;
+    /** The database the run's API itself answered it runs on. */
+    readonly apiMode: string;
     /** The settings the run's API was started with that are not the product's defaults, by variable name. */
     readonly serverSettings: Readonly<Record<string, string>>;
     readonly evidence: AlmSevereRunEvidence;
@@ -65,7 +67,8 @@ interface AlmSevereRunSetup {
     readonly seed: number;
     readonly phaseLengths: AlmSeverePhaseLengths;
     readonly hasTrialPhases: boolean;
-    readonly apiMode: 'memory';
+    /** As the API stated it: `postgres`. A run on any other is no run of the profile and is joined with none. */
+    readonly apiMode: string;
     readonly serverSettings: Readonly<Record<string, string>>;
     readonly stream: Readonly<{
         intervalsMs: typeof ALM_SEVERE_STREAM_INTERVALS_MS;
@@ -119,8 +122,10 @@ const LIMITS: readonly string[] = [
     'The TCP relay keeps bytes in order, so under a jittered delay a busy connection\'s delay sits near the longest of ' +
     'the range and not its middle.',
     'The room was joined on a good network: the run says nothing of joining on a bad one.',
-    'The API ran in memory, with its database in the one thread that also passes messages on, so these are not production ' +
+    'The figures are of one machine, with PostgreSQL in its own process on that same machine, and are not production ' +
     'figures.',
+    'Over ws a `live` message sent just after a `command` is still later than others: the 95th percentile was 42 to 61 ms ' +
+    'on a healthy network in two runs, against 16 to 20 ms over rtc in one run. The cause is not known.',
     'A session that fell silent stays listed until its 120 s lease lapses, so listed lags a real drop.',
     'The publishers\' pages recorded every ALM diagnostic, which costs them time a page of an application does not spend.',
     'A resend after a receipt timeout is counted when its attempt ran; one that found its message ended or expired sent ' +
@@ -191,7 +196,7 @@ export function toAlmSevereRunFileName({ kind, runId }: AlmSevereRunFile | AlmSe
 }
 
 function toSetup(
-    { runId, build, parameters, serverSettings, applied, traffic }: CreateAlmSevereRunFileInput
+    { runId, build, parameters, apiMode, serverSettings, applied, traffic }: CreateAlmSevereRunFileInput
 ): AlmSevereRunSetup {
     return {
         schemaVersion: 2,
@@ -203,7 +208,7 @@ function toSetup(
         seed: parameters.seed,
         phaseLengths: parameters.phaseLengths,
         hasTrialPhases: parameters.hasTrialPhases,
-        apiMode: 'memory',
+        apiMode,
         serverSettings,
         stream: {
             intervalsMs: ALM_SEVERE_STREAM_INTERVALS_MS,

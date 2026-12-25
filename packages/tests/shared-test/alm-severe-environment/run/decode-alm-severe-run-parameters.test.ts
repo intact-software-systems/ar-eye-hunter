@@ -15,7 +15,7 @@ const VALUES: AlmSevereRunValues = {
     settledMs: undefined,
     badMs: '',
     recoveryMs: undefined,
-    apiMode: 'memory',
+    apiMode: 'postgres',
     relayedApiPort: '18081',
     networkImpairment: undefined,
     apiBaseUrl: 'http://localhost:18080'
@@ -66,7 +66,7 @@ describe('the parameters of a severe-environment run', () => {
             recorderDirectory: undefined,
             settledMs: '1500',
             recoveryMs: '0',
-            apiMode: 'postgres',
+            apiMode: 'memory',
             relayedApiPort: undefined
         });
         const names = [
@@ -78,7 +78,7 @@ describe('the parameters of a severe-environment run', () => {
             'SEVERE_SETTLED_MS=1500',
             'SEVERE_RECOVERY_MS=0',
             'RELAYED_API_PORT is required',
-            'API_MODE=postgres'
+            'API_MODE=memory is not accepted; accepted values: postgres, since'
         ];
         expect(issues).toHaveLength(names.length);
         names.forEach((name) => expect(issues.join('\n')).toContain(name));

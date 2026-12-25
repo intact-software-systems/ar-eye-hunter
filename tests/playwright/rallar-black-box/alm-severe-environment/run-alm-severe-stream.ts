@@ -35,6 +35,7 @@ import { createDistributedRun, mutateDistributedRun } from '../distributed-run-r
 import type { AgentRun } from '../full-stack-agent-run.ts';
 import { readBrowserAuthSession, type TwoAgentRunParticipant } from '../full-stack-helpers.ts';
 
+import { readApiMode } from './read-api-mode.ts';
 import { readServerResends } from './read-server-resends.ts';
 import {
     readRunEventRows,
@@ -56,6 +57,8 @@ export interface RunAlmSevereStreamInput {
 }
 
 export interface AlmSevereStreamRun {
+    /** The database the API that ran the stream answered it runs on. */
+    readonly apiMode: string;
     readonly evidence: AlmSevereRunEvidence;
     readonly applied: AlmSeverePhaseRun['applied'];
     /** Of every phase, from the set-up to the tail. */
@@ -74,7 +77,7 @@ export const ALM_SEVERE_PLAYER_LANE_ROLES: Readonly<Record<AlmSeverePlayerRole, 
     subscriber: 'recipient-b'
 };
 
-/** Signs in as bob, whom the in-memory API names an administrator; the server's counts take an administrator's session. */
+/** Signs in as bob, whom the lane's API names an administrator, on either database; the reads of the server take such a session. */
 const ADMIN_PLAYER: AlmSeverePlayerRole = 'joining-publisher';
 
 /** Three pages sign in, join one room and settle on a layout; a loaded machine took under a minute. */
@@ -94,6 +97,8 @@ export async function runAlmSevereStream(input: RunAlmSevereStreamInput): Promis
     const { request, manifest: { group }, apiListenBaseUrl } = input;
     const session = await readBrowserAuthSession(agents.subscriber.page);
     const adminSession = await readBrowserAuthSession(agents[ADMIN_PLAYER].page);
+    // Before the stream starts: the server counts its tables for this answer.
+    const apiMode = await readApiMode({ request, apiListenBaseUrl, session: adminSession });
     const phaseEndReadings = createAlmSeverePhaseEndReadings({
         readLinkEstimates: async (playerId) => await readLinkEstimates(agents[playerId]),
         readServerResends: async () => await readServerResends({ request, apiListenBaseUrl, session: adminSession }),
@@ -107,6 +112,7 @@ export async function runAlmSevereStream(input: RunAlmSevereStreamInput): Promis
         { events, phaseEndReadings }
     ).finally(async () => await Promise.all([events.stop(), roomReadings.stop()]));
     return {
+        apiMode,
         evidence: {
             phases,
             networkReturnedAtEpochMs,

@@ -53,6 +53,7 @@ const INPUT: CreateAlmSevereRunFileInput = {
         hasTrialPhases: true,
         networkRelays: TRAFFIC.parameters
     },
+    apiMode: 'postgres',
     serverSettings: { SETTING: '1' },
     evidence: toEvidence({
         publisher: [],
@@ -162,6 +163,14 @@ describe('the file of a severe-environment run', () => {
         expect(linkEstimates.meaning.meanMs).toContain('Milliseconds');
     });
 
+    it('states the database its API answered, and no other', () => {
+        const other: CreateAlmSevereRunFileInput = { ...INPUT, apiMode: 'pglite-memory' };
+
+        expect(toWritten(INPUT).content.apiMode).toBe('postgres');
+        expect(toWritten(other).content.apiMode).toBe('pglite-memory');
+        expect(toWritten({ ...other, record: Either.ofLeft(['issue']) }).content.apiMode).toBe('pglite-memory');
+    });
+
     it('names the limits its figures have', () => {
         const limits: string = toWritten(INPUT).content.limits.join('\n');
 
@@ -171,6 +180,9 @@ describe('the file of a severe-environment run', () => {
         expect(limits).toContain('not fit for a benefit gate');
         expect(limits).toContain('0.3 s');
         expect(limits).toContain('packet loss');
+        expect(limits).toContain('PostgreSQL in its own process on that same machine');
+        expect(limits).toContain('42 to 61 ms');
+        expect(limits).not.toContain('in memory');
     });
 
     it('of a refused run has a name of its own, every issue and what is left to find out why, and no record', () => {

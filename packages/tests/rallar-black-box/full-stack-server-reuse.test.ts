@@ -25,6 +25,7 @@ it('takes the pages and the control server it finds running on a developer\'s ma
 
 it('starts its own API, pages and control server for a severe-environment run, whose record names their commit', async () => {
     vi.stubEnv('RALLAR_BLACK_BOX_ALM_SEVERE_CONDITION', 'good');
+    vi.stubEnv('RALLAR_BLACK_BOX_API_MODE', 'postgres');
 
     expect(await readServerReuse()).toEqual([false, false, false]);
 });

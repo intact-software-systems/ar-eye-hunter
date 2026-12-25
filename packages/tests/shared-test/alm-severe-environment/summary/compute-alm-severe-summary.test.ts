@@ -39,7 +39,7 @@ describe('the runs a summary joins', () => {
         ['entry limit', { entryLimit: { maxRoundTripMs: 496 } }],
         ['server settings', { serverSettings: { SETTING: '2' } }],
         ['stream', { stream: { payloadBytes: 512 } }],
-        ['API mode', { apiMode: 'postgres' }],
+        ['API mode', { apiMode: 'pglite-memory' }],
         ['phase lengths', { phaseLengths: { settledMs: 30_000, badMs: 5000, recoveryMs: 60_000 } }],
         ['condition', { condition: { name: 'poor', badPhaseMs: { value: 1 } } }],
         ['record schema version', { schemaVersion: 1 }]
@@ -52,8 +52,8 @@ describe('the runs a summary joins', () => {
     it('are refused with every difference at once, a refused run\'s too', () => {
         const { left } = computeAlmSevereSummary([toSide([
             toRunFile(),
-            toRunFile({ runId: 'run-2', change: { apiMode: 'postgres', entryLimit: { maxRoundTripMs: 1 } } }),
-            toRefusedFile('run-3', { apiMode: 'postgres' })
+            toRunFile({ runId: 'run-2', change: { apiMode: 'pglite-memory', entryLimit: { maxRoundTripMs: 1 } } }),
+            toRefusedFile('run-3', { apiMode: 'pglite-memory' })
         ])]);
 
         expect(left?.map((issue) => issue.split(' than ')[0])).toEqual([
@@ -84,7 +84,7 @@ describe('the runs a summary joins', () => {
         expect(
             computeAlmSevereSummary([
                 before,
-                toSide([toRunFile({ runId: 'run-2', change: { ...ofCommitB, apiMode: 'postgres' } })], { side: 'after' })
+                toSide([toRunFile({ runId: 'run-2', change: { ...ofCommitB, apiMode: 'pglite-memory' } })], { side: 'after' })
             ]).left
         ).toEqual([expect.stringContaining('another API mode')]);
     });

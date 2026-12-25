@@ -59,7 +59,7 @@ export function toRunFile({ runId = 'run-1', seed = 1, measures = {}, change = {
         carrier: 'ws',
         seed,
         phaseLengths: { settledMs: 30_000, badMs: 60_000, recoveryMs: 60_000 },
-        apiMode: 'memory',
+        apiMode: 'postgres',
         serverSettings: { SETTING: '1' },
         stream: { payloadBytes: 256 },
         standing: { kind: 'may-be-baseline' },

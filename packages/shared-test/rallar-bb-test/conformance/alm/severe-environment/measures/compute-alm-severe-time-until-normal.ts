@@ -32,9 +32,9 @@ interface JudgedSlot extends AlmSevereTimeSpan {
 
 const NORMAL_SLOTS_IN_A_ROW = 10;
 /**
- * How far above the settled median a slot's median age may be. The settled 95th percentile is no reference: over ws a
- * healthy network has a long tail, and 100 ms more on each message stayed within it. What the tolerance gives up
- * is a lasting delay of less than about 50 ms, which reads as normal.
+ * How far above the settled median a slot's median age may be. The settled 95th percentile is no reference: over ws
+ * a healthy network has a tail, which on the in-memory API was so long that 100 ms more on each message stayed within
+ * it. What the tolerance gives up is a lasting delay of less than about 50 ms, which reads as normal.
  */
 export const ALM_SEVERE_NORMAL_TOLERANCE_MS = 50;
 

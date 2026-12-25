@@ -117,9 +117,9 @@ function decodeDirectories(
 }
 
 function validateApiMode(apiMode: string | undefined): readonly string[] {
-    return toPresent(apiMode) === 'memory' ? [] : [
-        `RALLAR_BLACK_BOX_API_MODE=${apiMode ?? ''} is not accepted; accepted values: memory, since figures ` +
-        'compare only between runs of one API mode.'
+    return toPresent(apiMode) === 'postgres' ? [] : [
+        `RALLAR_BLACK_BOX_API_MODE=${apiMode ?? ''} is not accepted; accepted values: postgres, since the in-memory ` +
+        'API runs its database in the thread that passes messages on, and so delays them.'
     ];
 }
 
