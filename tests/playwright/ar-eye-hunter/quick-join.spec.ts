@@ -37,15 +37,18 @@ roomBrowserTest(
             (route) => route.fulfill({ status: 404, contentType: 'text/plain', body: '404 Not Found' })
         );
         await bobOperations.getByRole('button', { name: 'Quick Join', exact: true }).click();
-        await expect(bobOperations.getByRole('status').filter({ hasText: '404 Not Found' })).toBeVisible();
+        await expect(
+            bobOperations.getByText(
+                'Room entry was denied. Check that the room and invitation or code are still valid.',
+                { exact: true }
+            )
+        ).toBeVisible();
         await expect(bobOperations.getByRole('button', { name: 'Quick Join', exact: true })).toBeEnabled();
         await expect(bobOperations.locator('.room-row.active')).toHaveCount(0);
         await bob.unroute('**/groups/quick-join/requests/*');
         await bobOperations.getByRole('button', { name: 'Quick Join', exact: true }).click();
         await expect(
-            bobOperations.getByRole('status').filter({
-                hasText: /^No available arena\. Try again or create one\.$/
-            })
+            bobOperations.getByText('No available arena. Try again or create one.', { exact: true })
         ).toBeVisible();
         await expect(bobOperations.getByRole('button', { name: 'New Arena', exact: true })).toBeEnabled();
         await bob.screenshot({ path: testInfo.outputPath('quick-join-unavailable.png'), fullPage: true });
