@@ -100,6 +100,10 @@ twice without compression and twice with API-v1's default, on servers of its own
   deflate leaves of them, and what they would hold without JSON text inside JSON text.
 - The proxy cannot tell topics apart, so the only compressed figure per topic is a Derived one. Its deflate context
   starts empty in each window, where a real connection's is warm.
+- Compare Grumpy Town runs by bytes per message, not by KiB/s. Without a GPU the game sent 7 to 10 match frames a
+  second from run to run, which moved its rates by up to 36%, while the size of a frame stayed within 5%.
+- In the idle room one of the two members sends the RTT reports, and not the same one in every run. Compare the room's
+  sum there.
 - RTC frames, the guest booking watch's notices and TLS overhead are not counted.
 - The figures name topics and types only. No recorded frame is written.
 - Set `WIRE_METER_CHROMIUM` to use an installed Chromium instead of Playwright's own.
