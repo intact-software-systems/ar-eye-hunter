@@ -133,7 +133,9 @@ The director leaves a player out of its frames after 1 s without a position. The
 The chance is small for each link: one closed link, any one, gives a room of 16 about 6 % that one player is cut off this way (15 players times 0.38 %). A silent link stops the
 positions of about one player (15 times 7.3 %) for 7 s. The game itself was not run.
 
-## Ways out, none built
+## Ways out
+
+Way 1 has been built since, in a slightly wider form ([D1370](../../docs/decisions/alm/d962-onwards.md#d1370)). The figures of this page are from before it.
 
 | Way                                                                                                                                                          | Heals                                                                                                      | Cost                                                                                                                                                                                                                           |
 | ------------------------------------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |

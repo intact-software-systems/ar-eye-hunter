@@ -15690,6 +15690,11 @@ Card G, a dead tab's message, asked on its own after the six:
 - Mark 2 as applied: a message is a wrong bad report only if every recipient that had it also stayed until the message ended.
   Claude narrowed it on 2026-12-25 without asking, after two stopped rounds had shown the other kind and before the
   counted runs. Read word for word, the ends-only arm fails it: 114 messages against 21 in the counted runs.
+- Corrected after a run with a closed link (D1372): a page that a detour reached could take the copy for one on its normal path and stop it
+  beside an open way. A visited session that is on no recipient's path now shows the detour. That heals 778 of 1,004 calculated dead ends for one recipient.
+  Chosen while building and not asked: a detour first avoids the sessions on the other recipients' paths, as a session passes on only its first copy.
+  With every link open nothing changes. While a page sends over two layouts these sends cost 3 to 8 % more copies. With two links closed, or
+  pages that disagree about the layout, a few pairs that arrived before are missed, and many more arrive that were missed.
 - Known cost: the spare paths are gone for these sends, and a resend can meet the same dead end; `docs/rallar-alm-limits.md`
   states it with figures. AR Eye Hunter's position relay to the director is such a send.
 - Code and tests: `packages/shared/al-contracts/owned-children/resolve-al-audience-path-peer-ids.ts`,

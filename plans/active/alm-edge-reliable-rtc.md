@@ -305,10 +305,10 @@ of 4,436 pairs and B 221 of 4,639, and nothing about the design can be read from
 rate of about one every 45 s, or a hosted run.
 
 It costs a spare. A resend takes the same path unless a page on the way knows of a closed link, so it can meet the same
-dead end, and a resend to one recipient always does. In a simulation of the routing alone, on the server's own layouts with one closed link, 7
-of 2,500 sends to one recipient were missed and all 7 again after a resend; with every way used, none. A confirmation to one
+dead end, and a resend to one recipient always does. In a simulation of the routing alone, on recorded layouts of 16 pages with each link closed
+in turn, 226 of 264,480 sends to one recipient were missed; with every way used, none. A confirmation to one
 sender is such a send, so its message would end `failed`. The [limits page](../../docs/rallar-alm-limits.md) states it.
-No browser run had a link that stayed closed. Slice 2 has to give a resend another way.
+Slice 2 has to give a resend another way.
 
 **The shared engine can hold the ledger back.** A pass of `InboxOutboxEngine` ends only when every task has answered
 whether it has work, and a deadline that falls due meanwhile waits for the next pass. In the 30-page rooms the ALM
@@ -566,7 +566,7 @@ resend in today's path.
   runs. The server does not plan a mesh anew for one dead link (D1324), so nothing ends it. The link was chosen for its effect: one closed link, any one, cuts 0.38 % of the pairs.
 - The new design lost no data to it, but told 46 of 400 messages `failed` that everyone had, because their confirmations died. Today's paths told none.
 - Most of these dead ends, 778 of 1,004 calculated, are a fault in D1370's rule: a page that a detour reached takes the copy for one on its
-  normal path. The correction is being made. The rest needs repeats that go every way, which slice 2 item 4 has to build and prove.
+  normal path. It is corrected (D1370), and 226 remain. The rest needs repeats that go every way, which slice 2 item 4 has to build and prove.
 - A link that dies in silence is noticed after 6.0 to 7.6 s, later than the ledger's last resend at 6 s. That resend has to move to about 8 s.
 
 A third check ([D1373](../../docs/decisions/alm/d962-onwards.md#d1373)) compares Rallar's default, B and C on a good, a mobile-like and
