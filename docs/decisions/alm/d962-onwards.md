@@ -15552,7 +15552,9 @@ Card G, a dead tab's message, asked on its own after the six:
   - Frames kept to be passed on are judged again before a frame that arrives with or after the layout, so the page shows
     that one only behind them (D1355). It keeps the order of a stream. The delay was not measured for this case.
   - A frame whose first store write fails three times while the layout is missing is shown later from its stored row, and
-    is not passed on if the layout is still missing then. Found by reading.
+    is not passed on if the layout is still missing then. Nobody is told: the page's diagnostics say only that the frame
+    was stored for later (`pending-admission`). With a receipt from all recipients the author sends it again to those who
+    did not confirm it; without one it is lost. Found by reading.
   - When a stored frame comes again after it was passed on, and no neighbour's link is open, the page takes it for never
     passed on. The store answers that it was, so nothing is sent twice; only the diagnostic is wrong.
 - Why a page that reconnects takes its layout away and accepts the same version again: the server plans again, finds the
@@ -15602,8 +15604,10 @@ Card G, a dead tab's message, asked on its own after the six:
 
   - No message arrived twice, and no ordered stream lost its order.
   - In the natural runs with several players dropped, 2 of 345 and 2 of 375 deliveries did not arrive, although the sender
-    read `acknowledged`. Not looked into; D1221 names one way. In the runs in which players join and leave, the copies
-    for a player who had left are missing too.
+    read `acknowledged`. Each missing player had been dropped too and was not back in the room when the server took the
+    message, so it was not among the recipients the receipt waited for (D1221). All 16 such deliveries of these runs,
+    with and without the prototype, are of this kind. In the runs in which players join and leave, the copies for a
+    player who had left are missing too.
   - The others see the dropped player stand still, median and longest: 0.70 and 1.14 s when one connection is closed,
     0.36 and 0.69 s when it goes silent, 1.23 and 1.80 s with 3 of 6 closed, 1.03 and 2.14 s with all 6 closed. As another
     player joins or leaves (forced): 0.93 and 2.06 s.

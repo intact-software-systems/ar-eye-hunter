@@ -291,6 +291,20 @@ describe('a frame that comes straight from its author while the page lacks the l
         expect(readCopies(page.delivered, message)).toBe(1);
     });
 
+    it('is passed on while IndexedDB cannot be read, as a message kept in memory alone', async () => {
+        const [frame] = await createOriginFrames([createFrame('frame-1')]);
+        const page = await openPageBetweenLayouts();
+        page.startReceive(frame!, 'a');
+        await settle();
+        vi.spyOn(IDBDatabase.prototype, 'transaction').mockImplementation(() => {
+            throw new DOMException('The database is closed.', 'InvalidStateError');
+        });
+
+        await receiveNamedLayout(page);
+
+        expect(readCopies(page.readSent('d'), frame!)).toBe(1);
+    });
+
     it('is not passed on once it expired', async () => {
         const [frame] = await createOriginFrames([createFrame('frame-1', { ttlMs: LAYOUT_DELAY_MS })]);
         const page = await openPageBetweenLayouts();
