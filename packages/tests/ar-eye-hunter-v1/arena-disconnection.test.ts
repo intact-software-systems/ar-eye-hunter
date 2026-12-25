@@ -374,9 +374,18 @@ describe('an arena tab the platform disconnected', () => {
     });
 
     it.each([
-        { outcome: 'finished', entries: ['arena-1'] },
-        { outcome: 'refused', entries: ['arena-1', 'arena-1'] }
-    ])('waits on its return for a leave that is still running, which is then $outcome', async ({ outcome, entries }) => {
+        { outcome: 'finished', failure: undefined, entries: ['arena-1'] },
+        {
+            outcome: 'refused to its last owner, who is out all the same',
+            failure: new ApiHttpError('PUT', '/members/last-owner', 403, 'Cannot remove or demote the last active owner.'),
+            entries: ['arena-1']
+        },
+        {
+            outcome: 'not confirmed',
+            failure: new ApiHttpError('PUT', '/members/last-owner', 503, 'Unavailable'),
+            entries: ['arena-1', 'arena-1']
+        }
+    ])('waits on its return for a leave that is still running, which is then $outcome', async ({ failure, entries }) => {
         const entered = await renderInArena();
         const leaving = Promise.withResolvers<void>();
         mockRallar.rooms.leave.mockReturnValueOnce(leaving.promise);
@@ -387,8 +396,8 @@ describe('an arena tab the platform disconnected', () => {
         await hidePage();
         await setVisibility('visible');
         await act(async () => {
-            if (outcome === 'refused') {
-                leaving.reject(new Error('Cannot remove the last owner'));
+            if (failure) {
+                leaving.reject(failure);
             }
             else {
                 leaving.resolve();

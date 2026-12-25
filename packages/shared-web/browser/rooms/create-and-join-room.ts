@@ -91,7 +91,8 @@ async function createAuthenticatedRoom(input: CreateAndJoinRoomInput): Promise<G
     }
 }
 
-export interface CreateAndSwitchRoomInput extends CreateAndJoinRoomInput, Pick<LeaveRoomInput, 'roomLayoutSlots'> {
+export interface CreateAndSwitchRoomInput
+    extends CreateAndJoinRoomInput, Pick<LeaveRoomInput, 'roomLayoutSlots' | 'departKeptRoom'> {
     readonly leaveRoomToEnd: (input: LeaveRoomInput) => Promise<RoomLeaveEnd>;
     readonly resolveDefaultRoomRef: () => GroupRef | undefined;
 }
