@@ -10,6 +10,7 @@ import {
     resolveALQosNormalizationInput,
     type ALMessagePlanningObservations
 } from '../al-contracts/al-policy.ts';
+import { isALHopReceiptMode } from '../al-contracts/validate-al-ack-support.ts';
 import type {
     ALDeliveryAdmissionVerdict,
     ALDeliverySettlementSink
@@ -422,7 +423,7 @@ export class WebRtcOverlayMulticastManager {
                     prepared.ingressPeerId
                 ),
             planRepairMessage: async (msg, request) => {
-                const lateChildPeerIds = await this.readOwnLateChildPeerIds(msg, request);
+                const lateChildPeerIds = await this.readOwnLateChildPeerIds(msg);
                 return this.#publications.planRepair(
                     msg,
                     request,
@@ -433,17 +434,14 @@ export class WebRtcOverlayMulticastManager {
         };
     }
 
-    /** Only a receipt's retry asks the stored sends: a page a reload opened may plan it before it runs a waiting copy. */
-    private async readOwnLateChildPeerIds(
-        msg: ALMessage,
-        request: ALOutboundRepairRequest
-    ): Promise<readonly string[]> {
-        if (msg.id.senderId !== this.connectionService.input.sessionId) {
-            return [];
-        }
-        return request.trigger === 'ack-timeout'
+    /** The late children every repair of this session's own message keeps expected, under a receipt that counts hops. */
+    private async readOwnLateChildPeerIds(msg: ALMessage): Promise<readonly string[]> {
+        return msg.id.senderId === this.connectionService.input.sessionId &&
+                isALHopReceiptMode(
+                    this.readOutgoingQosPolicy(msg, this.readRoutedOverlayContext(msg)).effective.ack.algo
+                )
             ? await this.#ownLateChildren.readPeerIds(msg)
-            : this.#ownLateChildren.getKnownPeerIds(msg.id.msgId);
+            : [];
     }
 
     getOrCreateMulticaster(overlayId: OverlayId): WebRtcOverlayMulticaster {
@@ -616,7 +614,11 @@ export class WebRtcOverlayMulticastManager {
     ): Promise<readonly ALOutboundEnqueueResult[]> {
         const either = await CircuitBreaker.tryToRun<readonly ALOutboundEnqueueResult[]>(
             this.circuitBreaker,
-            () => this.outboundRuntime.enqueueAllIfAbsent(msgs, fallbackCarrier),
+            async () => {
+                const results = await this.outboundRuntime.enqueueAllIfAbsent(msgs, fallbackCarrier);
+                results.forEach((result) => this.#ownLateChildren.acceptAdmission(result.message.id.msgId, result));
+                return results;
+            },
             (results) => results.every(isRtcEnqueueBreakerSuccess)
         );
         return either.fold(

@@ -1,6 +1,5 @@
 import { readALTargetGroupRef, type ALMessage } from '../al-contracts/al-contract.ts';
 import type { ALQosEffectivePolicy } from '../al-contracts/al-policy.ts';
-import { isALLogicalReceiptMode } from '../al-contracts/validate-al-ack-support.ts';
 import type { ALOutboundDispatchPlan, ALOutboundRepairRequest } from '../alm/outbound/al-outbound-message-runtime.ts';
 import type { ALOutboundTransportMessage } from '../alm/outbound/al-outbound-transport-message.ts';
 import type { OverlayInfo, PeerId } from '../api/api-config.ts';
@@ -40,7 +39,7 @@ export namespace RtcRepairPlanner {
     export interface Repair {
         readonly msg: ALMessage;
         readonly request: ALOutboundRepairRequest;
-        /** The late children a receipt of this session's own message goes on expecting; none for another's message. */
+        /** The late children a `hop` or `subtree` receipt of this session's own message goes on expecting; else none. */
         readonly lateChildPeerIds: readonly string[];
         readonly isRepairTargetAdmitted: RtcSignedPublicationCarrier.RepairTargetAdmission;
     }
@@ -98,10 +97,7 @@ export class RtcRepairPlanner {
      * accepted layout confirmed: they get nothing again. A hop that a newer layout added still gets its copy.
      */
     private isOwedByLateChildrenAlone({ msg, request, lateChildPeerIds }: RtcRepairPlanner.Repair): boolean {
-        if (
-            !request.failedPeerIds.every((peerId) => lateChildPeerIds.includes(peerId)) ||
-            isALLogicalReceiptMode(this.#dependencies.readOutgoingEffectivePolicy(msg).ack.algo)
-        ) {
+        if (!request.failedPeerIds.every((peerId) => lateChildPeerIds.includes(peerId))) {
             return false;
         }
         const hopPeerIds = this.readRepairRouting(msg).adjacency?.nextHopsBySessionId[this.#dependencies.selfPeerId] ??

@@ -4,8 +4,7 @@ import type { ALDeliveryAdmissionVerdict, ALDeliverySettlement } from '../../alm
 import type {
     ALOutboundDispatchPlan,
     ALOutboundEnqueueResult,
-    ALOutboundPreparedSendResult,
-    ALOutboundSettledSendResult
+    ALOutboundPreparedSendResult
 } from '../../alm/outbound/al-outbound-message-runtime.ts';
 import type { ALOutboundTransportMessage } from '../../alm/outbound/al-outbound-transport-message.ts';
 import { LatestRepository } from '../../cache/LatestRepository.ts';
@@ -152,10 +151,7 @@ export class RtcLateChildCopies {
         if (send.isOwn) {
             this.recordOwnPlace(send);
         }
-        const result = await this.heldCopies.send(send);
-        return result.status === 'queued'
-            ? { ...result, settled: result.settled.then((settled) => this.acceptResult(send.copy, settled)) }
-            : this.acceptResult(send.copy, result);
+        return await this.heldCopies.send(send);
     }
 
     /** Ends every wait without ending a copy: each row is released to run again, by the page a reload opens. */
@@ -170,21 +166,9 @@ export class RtcLateChildCopies {
         }
     }
 
-    /** Takes the places of a message that ended on this carrier, with nothing expected from its late children. */
+    /** Takes the places of a message that ended on this carrier. */
     endMessage(msgId: string): void {
-        this.dependencies.ownLateChildren.removeMessage(msgId);
         this.heldCopies.removeMessage(msgId);
-    }
-
-    /** A child the authority denies gets no copy any more, so nothing is awaited from it. */
-    private acceptResult(
-        { msgId, childPeerId }: RtcChildCopy,
-        result: ALOutboundSettledSendResult
-    ): ALOutboundSettledSendResult {
-        if (result.status === 'no-targets') {
-            this.dependencies.ownLateChildren.removeChild(msgId, childPeerId);
-        }
-        return result;
     }
 
     /** An own copy behind unsent ones of its stream takes the last place, also when its child's channel is open. */

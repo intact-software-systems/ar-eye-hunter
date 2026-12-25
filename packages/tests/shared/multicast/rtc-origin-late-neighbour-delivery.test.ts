@@ -1,7 +1,9 @@
 import { describe, expect, it, vi } from 'vitest';
 
 import { newALMulticastMessage, type ALMessage } from '@shared/al-contracts/al-contract.ts';
-import type { ALAckAlgo } from '@shared/al-contracts/al-policy.ts';
+import { newALNackControlMessage } from '@shared/al-contracts/al-control.ts';
+import { DEFAULT_AL_QOS_CAPABILITIES, type ALAckAlgo } from '@shared/al-contracts/al-policy.ts';
+import { toALOrderingTrackKey } from '@shared/al-contracts/al-runtime.ts';
 import {
     createDefaultInMemoryALOutboundRuntimeStores,
     createVolatileALOutboundMemory,
@@ -9,12 +11,13 @@ import {
 } from '@shared/alm/al-runtime-stores.ts';
 import type { ALDeliverySettlement } from '@shared/alm/delivery/al-delivery-lifecycle.ts';
 import { AL_FALLBACK_NOT_READY_ATTEMPTS } from '@shared/alm/delivery/resolve-al-delivery-fallback-trigger.ts';
-import type { ALOutboundRuntimeStores } from '@shared/alm/outbound/al-outbound-message-runtime.ts';
+import type { ALOutboundRuntimeStores, ALVolatileOutboundRuntimeStores } from '@shared/alm/outbound/al-outbound-message-runtime.ts';
 import { decodeALOutboundTransportMessage, type ALOutboundTransportMessage } from '@shared/alm/outbound/al-outbound-transport-message.ts';
 import type { GroupSnapshot } from '@shared/api/group-types.ts';
 import type { RtcCarrierGapAdmission } from '@shared/multicast/compute-rtc-outbound-carrier-availability.ts';
 import { RTC_LATE_CHILD_MAX_COPIES } from '@shared/multicast/dispatch-plan/rtc-late-child-copies.ts';
 
+import { toTestALNackPayload } from '../../al-control-test-payloads.ts';
 import { ROOM_PUBLICATION_CRYPTO } from '../signature/publication-crypto-fixtures.ts';
 import {
     acceptMeshLayout,
@@ -31,6 +34,7 @@ import {
     createOriginSnapshot,
     createRtcOriginOverlayFixture,
     ORIGIN_ROOM,
+    signRoomNackPayload,
     toOriginSnapshotAfterLeave,
     useFakeClock,
     type RtcOriginOverlayFixture
@@ -62,14 +66,18 @@ const CLAIMS_RELEASED_MS = 20_000;
 const RETRIES_ENDED_MS = 12_000;
 /** Past three holds of a copy to a closed channel. */
 const HANDED_OVER_MS = 12_500;
+/** Past every retry of the longest receipt window. */
+const LONG_TTL_MS = 200_000;
 const CARRIER_GAPS: readonly RtcCarrierGapAdmission[] = ['hold', 'hand-over'];
 
 interface FrameInput {
     readonly name: string;
-    readonly stream: 'live' | 'plain';
+    readonly stream: 'live' | 'plain' | 'ordered';
     readonly ack: Extract<ALAckAlgo, 'none' | 'hop' | 'subtree' | 'receiver'>;
     readonly durability: 'volatile' | 'local-outbox';
     readonly ttlMs: number;
+    /** Absent, the default window of the receipt. */
+    readonly timeoutMs?: number;
 }
 
 const PLAIN_FRAME: Omit<FrameInput, 'name'> = { stream: 'plain', ack: 'none', durability: 'volatile', ttlMs: 30_000 };
@@ -86,9 +94,12 @@ function createFrame(input: FrameInput): ALMessage {
             reliability: input.ack === 'none' ? 'best-effort' : 'at-least-once',
             ack: input.ack === 'receiver' ? 'all-logical-recipients' : 'none',
             ttlMs: input.ttlMs,
+            ...(input.stream === 'ordered' ? { orderingKey: 'feed' } : {}),
             qos: {
                 durability: { algo: input.durability },
-                ...(input.ack === 'hop' || input.ack === 'subtree' ? { ack: { algo: input.ack } } : {}),
+                ...(input.ack === 'hop' || input.ack === 'subtree'
+                    ? { ack: { algo: input.ack, ...(input.timeoutMs === undefined ? {} : { opts: { timeoutMs: input.timeoutMs } }) } }
+                    : {}),
                 ...(input.stream === 'live'
                     ? { supersedence: { algo: 'latest-wins', opts: { supersedenceKey: 'pose' } } }
                     : {})
@@ -120,6 +131,15 @@ async function openLateChannel(room: LayoutMesh): Promise<LayoutMesh> {
     return { ...room, edges: new Map([...room.edges, ['a', room.origin.ready.peerIds]]) };
 }
 
+/** A memory pair of the page's own for its volatile messages, as the browser composition gives it. */
+function createVolatileStores(): ALVolatileOutboundRuntimeStores<ALOutboundTransportMessage> {
+    const clocks = { nowMs: Date.now, workNowMs: Date.now };
+    return createVolatileALOutboundRuntimeStores(
+        { ...clocks, canonicalScope: 'browser-session:a', decodePrepared: decodeALOutboundTransportMessage },
+        createVolatileALOutboundMemory(clocks, undefined)
+    );
+}
+
 /** This page alone, with its neighbours of `TREE` and only the named channels open. */
 function createPage(
     readyPeerIds: readonly string[],
@@ -131,6 +151,7 @@ function createPage(
         nextHopPeerIds: TREE.a!,
         nextHopsBySessionId: TREE,
         stores,
+        volatileStores: createVolatileStores(),
         onSettlement
     });
     page.ready.peerIds = readyPeerIds;
@@ -208,6 +229,25 @@ async function confirmCopies(
         });
     }
     return sent.length;
+}
+
+/** The open neighbour got `revealing` and not the message before it in its stream, and asks for that one. */
+async function reportGapBefore(page: RtcOriginOverlayFixture, revealing: ALMessage): Promise<void> {
+    const missingSeq = revealing.ordering!.seq! - 1;
+    const observedAtEpochMs = Date.now();
+    const payload = await signRoomNackPayload(toTestALNackPayload({
+        msgId: revealing.id.msgId,
+        fromPeerId: 'b',
+        toPeerId: 'a',
+        reason: 'gap',
+        observedAtEpochMs,
+        orderingKey: toALOrderingTrackKey(revealing),
+        expectedSeq: missingSeq,
+        missingRanges: [{ from: missingSeq, to: missingSeq }]
+    }));
+    await page.manager.acceptControlMessage(
+        newALNackControlMessage({ v: 4, msgId: 'gap-report', senderId: 'b', ts: observedAtEpochMs, traceId: 'gap-report' }, payload)
+    );
 }
 
 const MESSAGE_ENDS: ReadonlySet<ALDeliverySettlement['kind']> = new Set(['receipt-exhausted', 'expired', 'superseded', 'cancelled']);
@@ -436,7 +476,52 @@ describe.each(CARRIER_GAPS)('a page\'s own send while the channel to one neighbo
         expect(readEnds(after, message)).toEqual(['receipt-exhausted']);
     });
 
-    // The neighbour's places are all taken by streams without a receipt; the open neighbour confirms the last message.
+    // The gap repair is planned before the receipt's first retry and before the waiting copies run on the next page.
+    it.each(
+        [
+            { ack: 'hop', status: 'accepted' },
+            { ack: 'subtree', status: 'subtree-complete' }
+        ] as const
+    )('never confirms a stored $ack message a gap repair sends again after a reload without the neighbour', async ({ ack, status }) => {
+        const storage = createPageStorage();
+        const before = createPage(['b'], storage.openedByFirstPage);
+        const [missed, revealing] = ['missed', 'revealing'].map((name) =>
+            createFrame({ ...PLAIN_FRAME, stream: 'ordered', ack, durability: 'local-outbox', ttlMs: 60_000, name })
+        );
+        for (const message of [missed!, revealing!]) {
+            await before.manager.enqueueLegIfAbsent(message, carrierGap);
+            await vi.advanceTimersByTimeAsync(PROMPT_MS);
+        }
+        storage.endFirstPage();
+        const after = createPage(['b'], storage.openedByNextPage);
+        await after.manager.watchResumedFallbacks(() => {});
+        await vi.advanceTimersByTimeAsync(PROMPT_MS);
+        await reportGapBefore(after, before.channels.b!.sent[1]!);
+        for (let elapsedMs = 0, confirmedCount = 0; elapsedMs < CLAIMS_RELEASED_MS; elapsedMs += PROMPT_MS) {
+            await vi.advanceTimersByTimeAsync(PROMPT_MS);
+            confirmedCount = await confirmCopies(after, { status, confirmedCount });
+        }
+
+        expect(readSentNames(after, 'b')).toContain('missed');
+        expect(readEnds(after, missed!)).toEqual(['receipt-exhausted']);
+    });
+
+    it.each(['hop', 'subtree'] as const)('repairs a gap in a stored %s stream it sent itself without a read of its waiting sends', async (ack) => {
+        const { openedByFirstPage: stores } = createPageStorage();
+        const readWork = vi.spyOn(stores.admissionStore, 'readWork');
+        const page = createPage(['b', 'd'], stores);
+        for (const name of ['missed', 'revealing']) {
+            await page.manager.enqueueLegIfAbsent(createFrame({ ...PLAIN_FRAME, stream: 'ordered', ack, durability: 'local-outbox', name }), carrierGap);
+            await vi.advanceTimersByTimeAsync(PROMPT_MS);
+        }
+        readWork.mockClear();
+        await reportGapBefore(page, page.channels.b!.sent[1]!);
+        await vi.advanceTimersByTimeAsync(PROMPT_MS);
+
+        expect(readSentNames(page, 'b')).toEqual(['missed', 'revealing', 'missed']);
+        expect(readWork).not.toHaveBeenCalled();
+    });
+
     it.each(['hop', 'subtree'] as const)(
         'gives a page the next layout puts below this one a %s message that a late neighbour was to pass on',
         async (ack) => {
@@ -461,6 +546,7 @@ describe.each(CARRIER_GAPS)('a page\'s own send while the channel to one neighbo
         }
     );
 
+    // The neighbour's places are all taken by streams without a receipt; the open neighbour confirms the last message.
     it.each(['hop', 'subtree'] as const)('never confirms a %s receipt without the neighbour a message past the bound left out', async (ack) => {
         const room = createRoom(TREE);
         for (let index = 0; index < RTC_LATE_CHILD_MAX_COPIES; index += 1) {
@@ -478,6 +564,47 @@ describe.each(CARRIER_GAPS)('a page\'s own send while the channel to one neighbo
         );
         expect(readDeliveredNames(room, 'c')).toContain('left-out');
         expect(readEnds(room.origin, last)).toEqual(['receipt-exhausted']);
+    });
+
+    // The first retry comes a whole window after the last word of the neighbour that was left out.
+    it.each(['volatile', 'local-outbox'] as const)(
+        'never confirms a %s hop message with the longest window without the neighbour it left out past the bound',
+        async (durability) => {
+            const page = createPage(['b']);
+            for (let index = 0; index < RTC_LATE_CHILD_MAX_COPIES; index += 1) {
+                await page.manager.enqueueLegIfAbsent(createFrame({ ...PLAIN_FRAME, ttlMs: LONG_TTL_MS, name: `kept-${index}` }), carrierGap);
+                await vi.advanceTimersByTimeAsync(50);
+            }
+            const message = createFrame({
+                ...PLAIN_FRAME,
+                ack: 'hop',
+                durability,
+                ttlMs: LONG_TTL_MS,
+                timeoutMs: DEFAULT_AL_QOS_CAPABILITIES.maxAckTimeoutMs,
+                name: 'left-out'
+            });
+            await page.manager.enqueueLegIfAbsent(message, carrierGap);
+            await vi.advanceTimersByTimeAsync(PROMPT_MS);
+            let confirmedCount = await confirmCopies(page, { status: 'accepted', confirmedCount: RTC_LATE_CHILD_MAX_COPIES });
+            for (let windowCount = 0; windowCount < 4; windowCount += 1) {
+                await vi.advanceTimersByTimeAsync(DEFAULT_AL_QOS_CAPABILITIES.maxAckTimeoutMs);
+                confirmedCount = await confirmCopies(page, { status: 'accepted', confirmedCount });
+            }
+
+            expect(readSentNames(page, 'b').filter((name) => name === 'left-out')).toHaveLength(1);
+            expect(readEnds(page, message)).toEqual(['receipt-exhausted']);
+        }
+    );
+
+    // The open neighbour answers nothing, so that every retry plans the message again.
+    it.each(['hop', 'subtree', 'receiver'] as const)('gives the neighbour one copy of a %s message, however often it was tried again before', async (ack) => {
+        const page = createPage(['b']);
+        await page.manager.enqueueLegIfAbsent(createFrame({ ...PLAIN_FRAME, ack, name: 'message' }), carrierGap);
+        await vi.advanceTimersByTimeAsync(5_000);
+        page.ready.peerIds = ['b', 'd'];
+        await vi.advanceTimersByTimeAsync(PROMPT_MS);
+
+        expect(readSentNames(page, 'd')).toEqual(['message']);
     });
 
     it('answers a receiver receipt\'s retry at once when every channel closed while a copy waits', async () => {
@@ -515,15 +642,7 @@ describe.each(CARRIER_GAPS)('a page\'s own send while the channel to one neighbo
     it.each(['volatile', 'local-outbox'] as const)(
         'never confirms a %s hop message sent while no channel was open without the neighbour that stays closed',
         async (durability) => {
-            const clocks = { nowMs: Date.now, workNowMs: Date.now };
-            const options = { ...clocks, canonicalScope: 'browser-session:a', decodePrepared: decodeALOutboundTransportMessage };
-            const page = createRtcOriginOverlayFixture({
-                snapshot: createOriginSnapshot(SESSION_IDS, 4),
-                nextHopPeerIds: TREE.a!,
-                nextHopsBySessionId: TREE,
-                volatileStores: createVolatileALOutboundRuntimeStores(options, createVolatileALOutboundMemory(clocks, undefined))
-            });
-            page.ready.peerIds = [];
+            const page = createPage([]);
             const message = createFrame({ ...PLAIN_FRAME, ack: 'hop', durability, name: 'message' });
             await page.manager.enqueueLegIfAbsent(message, 'hold');
             await vi.advanceTimersByTimeAsync(500);
