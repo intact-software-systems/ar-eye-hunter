@@ -10792,6 +10792,13 @@ Record, the question as it was put and the answer, word for word:
   - The purge that comes before the page is told asks for its key ranges together. Its order stays: purge, then tell.
 - Reason: a page must not leave a player without a view and without a reason, and the API's answer is no text for a
   player.
+- The room lobby's bundle, which this text takes to 17 513 bytes, 105 over its limit. The maintainer was asked on
+  2026-12-25: "May the room lobby's size limit go up from 17 to 17.2 KiB?" Options: 1 raise to 17.2 (recommended): 160
+  bytes more to download, and all Rallar apps get the clear text. 2 keep 17: only Relic Hunters, AR Eye Hunter and
+  Grumpy Town show the clear text, on their own pages. The answer: "Approved", taken as option 1. Asked again in the
+  session that makes the change, "May I raise the room lobby's bundle limit from 17 to 17.2 KiB in #1349 and record
+  your approval in D1320?", the maintainer answered "Approved". The rest of this entry stays the orchestrating
+  session's.
 - Measured in the browser, five runs a cell, median from the owner's removal of a guest to the text of the ended seat:
   with slow software drawing 6.2 s before and 4.0 s after in Relic Hunters, 9.0 and 5.5 s in AR Eye Hunter. At 60
   frames a second there is no measurable gain (0.44 and 0.47 s; 0.80 and 0.75 s, within the spread of the runs): the
