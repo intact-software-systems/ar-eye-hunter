@@ -1,5 +1,5 @@
 import { availableGuestSnapshot } from '@shared-server/http/available-guest-snapshot.ts';
-import { readRoomGuestSession } from '@shared-server/http/room-guest-request.ts';
+import { requireGuestOrAccountSession } from '@shared-server/http/room-guest-request.ts';
 import type { ReadAdminRoomTopologyPlans } from '@shared-server/rallar-system/admin-operations/rooms/read-admin-room-topology-plans.ts';
 import type { ReadAdminRoomTopologyWork } from '@shared-server/rallar-system/admin-operations/rooms/read-admin-room-topology-work.ts';
 import type { Hono } from 'hono';
@@ -417,11 +417,11 @@ function createRequireTransportSession<
 ): (request: ApiV1RouteAuthRequest) => Promise<IssuedAuthSession> {
     const { input, requireSession } = construction;
     return async (request: ApiV1RouteAuthRequest) =>
-        await readRoomGuestSession({
+        await requireGuestOrAccountSession({
             request,
             readSnapshot: construction.readGuestRoom,
             nowEpochMs: input.nowEpochMs
-        }) ?? await requireSession(request);
+        }, () => requireSession(request));
 }
 
 function registerApiV1GraphTopologyRoutes<

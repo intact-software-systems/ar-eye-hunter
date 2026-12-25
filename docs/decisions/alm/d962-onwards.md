@@ -13172,6 +13172,81 @@ Card G, a dead tab's message, asked on its own after the six:
 - Database writes outside AppInbox: none.
 - Source: the orchestrating session's task of 2026-12-24.
 
+### D1305
+
+- Date: 2026-12-24
+- Status: In force
+- Question, put to the maintainer: "Should guests be able to play Relic Hunters?"
+- Evidence: a guest could reserve and claim a seat and enter the lobby, where "Join as…" and "Leave room" failed with
+  401. The game's REST routes looked access tokens up among account sessions only, since guest booking came (#918).
+- Options, as they were put:
+  - "Let guests play (recommended)": "Gets its own pull request after the closed-room notice, and needs an update of the
+    games server. A reserved seat then does what a guest expects. I don't know yet how much work it is."
+  - "Remove guest seats": "Relic Hunters no longer offers them. That's a smaller change, but only players with an account
+    can join."
+- Decision, the maintainer's answer: "Let guests play".
+- Decided by the orchestrating session under delegation, not by the maintainer, and open to change:
+  - A guest's commands go over the game's existing REST route. The rule that a guest's socket carries no game command
+    stays, for every app.
+  - What a guest's socket receives stays unchanged too. The REST answer to a plan is the expedition's snapshot, whose
+    `submittedPlayerIds` already confirms the plan. When a rule refuses a command, the REST answer carries the rule's
+    text. The page shows it as the command error and clears it by the same rules as an account's refusal, so a guest
+    needs none of the hunter's own feedback messages. One text differs: a start before the scheduled time keeps its
+    text for a guest until the next command.
+  - A guest may read, initialize, join, start, plan, pick up, end a round whose time is up, join a rematch and leave. A
+    guest can be Keeper, also by taking over from one who is gone, and then continues reviews, sets the round limit and
+    starts the rematch. Being Keeper gives no right over the room.
+  - The server refuses a guest's reset (`guest-reset-refused`) and a guest in a tournament room
+    (`guest-tournament-refused`).
+  - The page offers a guest no planning companion for now, because the page asks for it over the socket.
+  - The hunter's name is "Guest" and the lowest number no hunter of the party has. It comes from no id or token.
+  - A guest's seat lasts 4 h from its claim, as in the other games. An expedition does not extend it.
+- Repaired with it, in shared-web: when the page's own lease in a room is renewed, room listeners are told, once per
+  room and heartbeat. The change they get names no room, and RTC is not touched. Another member's renewal still
+  tells nobody. An account's page was told by its own client heartbeat, which a guest does not send. So a guest's game
+  kept the leases from its entry and counted everybody as gone when they ran out:
+  - Relic offered the guest "Take over as Keeper" about 108 s after its entry, while the Keeper was present; the server
+    refused it. With the repair the button stayed off for 286 s in both runs, and comes on about 2 s after the Keeper's
+    page is closed (4 runs).
+  - Neither Relic nor AR Eye let a guest press "Play again". In AR Eye that is so on `main` 939dd435b without this
+    decision: after a one-minute match the game's copy of the leases was 38 to 45 s past its end while the page's own
+    store had 113 to 119 s left (2 runs). With the repair the guest presses and the next match starts (2 runs).
+  - Cost: in a quiet Relic lobby the room listeners of an account's page are told 6 times a minute instead of 3, and
+    the lobby draws about 37 times instead of 34.
+  - Grumpy Town renews every second, so the roster with which a guest manages a temporary town is now rebuilt only when
+    it changed; else that guest would lose the focused button each second.
+- One function in shared server code answers "the guest's session, else the account's" for the game and for the two
+  places in api-v1 that already did so.
+- Rollout: the page first, then the games server, which the deployment updates by itself (D1319). No message and no
+  stored form changes.
+  - A new page with an old server: a guest gets 401, as before.
+  - An old page, or a tab opened before the update, with a new server: a guest can join, because Join was REST already,
+    but its start and its plans are dropped, and it says so after about 30 s. Nothing renews an open page (D1291).
+    Run in the browser, two runs a case:
+    - As Keeper it blocks the start while it is present, because nobody can take over (`keeper-present`). The host gets
+      out by Reset (11 to 14 s to the next start), or by removing the guest and taking over (5 to 6 s). The guest frees
+      the start by leaving or closing the page (4 to 5 s).
+    - As another hunter it makes each round last until somebody presses "Resolve Timed-Out Round", offered after 65 s.
+      The next round then goes on.
+    - The guest plays by opening the booking link again: in the room after about a second, still Keeper. A reload alone
+      signs the guest out, because the page keeps a guest's session in memory only; that is so for every page.
+- A reload more than 10 minutes after the start needed no change: the page claims again under the request id it kept,
+  and the server answers with the seat the guest has.
+- Code and tests: `packages/shared-server/http/room-guest-request.ts`,
+  `apps/relic-hunter-server-v1/src/relic-game-routes.ts`, `packages/relic-hunters/server/relic-guest-participation.ts`,
+  `apps/relic-hunters-v1/src/game/runtime/deliver-relic-command.ts`,
+  `apps/relic-hunters-v1/src/game/runtime/relic-hunter-feedback.ts`,
+  `packages/shared-web/browser/state-cache/browser-state-cache-lifecycle.ts`,
+  `apps/grumpy-town/src/online/temporary-town-management.ts`;
+  `apps/relic-hunters-v1/tests/relic-hunters-runtime.test.ts`,
+  `packages/tests/shared-web/state-cache/browser-state-cache-lifecycle.test.ts`,
+  `packages/tests/grumpy-town/temporary-town-management.test.ts`,
+  `apps/relic-hunter-server-v1/test/relic-guest-play.test.ts`,
+  `apps/relic-hunter-server-v1/test/recipes/relic-guest-play.json`,
+  `packages/tests/relic-hunters/relic-guest-participation.test.ts`.
+- Database writes outside AppInbox: none.
+- Source: the maintainer's answer and the orchestrating session's rulings of 2026-12-24.
+
 ### D1306
 
 - Date: 2026-12-24
@@ -13806,3 +13881,48 @@ Card G, a dead tab's message, asked on its own after the six:
 - Database writes outside AppInbox: none.
 - Source: the orchestrating session's order of 2026-12-24, and the maintainer's answer of that day, relayed by it word
   for word. The scripts that ran the figures are not in the repository.
+
+### D1329
+
+- Date: 2026-12-25
+- Status: In force; decided by the session under the orchestrating session's order, not by the maintainer
+- Other entries: adds a second limit beside the statement limit of D1114
+- Question: A server that is suspended inside a database transaction keeps its row locks. How does the room go on?
+- Finding: A suspended process (SIGSTOP, a paused virtual machine) sends nothing, and PostgreSQL keeps its connection and
+  its open transaction. Every other server's write to the locked row waits, is refused by its 20 s statement limit, and
+  is tried again to the same end until the process runs again. The CI recipe `api-v1-cluster-suspended-server-fenced`
+  met it by chance: its secondary was suspended inside a `GROUP_TOPOLOGY_PUBLICATION` transaction, and the room's roster
+  still listed the lost player after 126 s.
+- Options: PostgreSQL's `idle_in_transaction_session_timeout` beside `statement_timeout`; its `transaction_timeout`, which
+  needs PostgreSQL 17, where this repository tests with 16; or no limit.
+- Decision: `idle_in_transaction_session_timeout`, by a new setting `database.applicationPool.idleInTransactionTimeoutMs`,
+  10,000 ms by default. It has to be below the statement limit, so that a statement waiting for the row gets it before
+  its own limit, and far above what a healthy transaction needs.
+- As built: The API and the game servers open their application connections through one lifecycle, which passes the
+  setting at connection startup as it does the statement limit. The listener, migrations and PGlite are unchanged.
+- Measured with PostgreSQL 16 on one machine with 4 cores:
+  - Two processes: a row held by a suspended process was refused to the other at 20, 40 and 60 s and came free when the
+    first one ran again at 65 s. With the limit it came free after 10 s.
+  - Three API servers, the secondary made to suspend itself inside a publication's transaction, one run each.
+    On main the publication's next three attempts were refused after 20 s each, and it was stored 126 s after the freeze,
+    when the secondary ran again; the recipe failed. With the limit it was stored at the second attempt, 60 s after the
+    freeze, in 6 ms, and the whole recipe passed, the fence of the resumed server included.
+  - A healthy transaction: 0.53 s at most between two statements, over about 15,400 pauses seen in one run of the
+    medium-scale recipe on main, sampled about every 20 ms.
+  - A process that is gone and not suspended holds nothing: after SIGTERM and after SIGKILL the other process's write
+    took 5 ms. A hosted stop with `systemctl stop` is that case.
+  - Dead-link reports (D1225) did not make these transactions more frequent: 390 publications in one medium-scale CI run
+    before them, 418 on their branch and 372 after.
+- What the suspended process does when it runs again: its transaction fails with SQLSTATE `25P03`, which AppInbox treats
+  as retryable; a statement its handler still sends is refused with `CONNECTION_CLOSED` and not stored, also when the
+  pool has reopened the connection by then. It fences itself as before.
+- Known limit: The publication's queue row stays claimed by the suspended server until its lease lapses, so the next
+  attempt comes after that and not after 10 s. Other writes of the room go on after 10 s.
+- Known limit: The limit counts from a transaction's last statement. A process that keeps sending statements, however
+  slowly, is not ended by it.
+- Code and tests: `apps/api-v1/src/db/api-v1-database-lifecycle.ts`,
+  `apps/api-v1/resources/configuration/defaults-config.json`; `apps/api-v1/test/db/suspended-transaction.test.ts`, which
+  suspends a real process and fails without the limit, and `apps/api-v1/test/db/api-v1-query-planning.test.ts`.
+- Database writes outside AppInbox: none.
+- Source: the orchestrating session's order of 2026-12-25, after the failed check on
+  [PR #1350](https://github.com/intact-software-systems/ar-eye-hunter/pull/1350#issuecomment-8051266911).
