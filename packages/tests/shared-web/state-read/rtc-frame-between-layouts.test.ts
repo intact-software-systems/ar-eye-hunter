@@ -137,6 +137,36 @@ describe('a frame that reaches a page between two room layouts', () => {
         expect(page.readSent('d').map(readResourceId)).toEqual(['frame-131']);
     });
 
+    it('is handed over and forwarded over the replaced layout when a newer layout than the named one arrives', async () => {
+        const [fromReplaced] = await createRelayedFrames('b', [createFrame('frame-140')]);
+        const [fromNew] = await createRelayedFrames('g', [createFrame('frame-141')]);
+        const page = await openPage({ revision: HELD, tree: CHAIN, openPeerIds: ['b', 'd'] });
+        page.server.state = { ...createServerRoom(CURRENT, REPLACING), isLayoutReadable: false };
+        await receiveRoom(page);
+        expect(readAcceptedLayoutRevision()).toBeUndefined();
+
+        page.startReceive(fromReplaced!, 'b');
+        const byGAlone = createLayout(LATER, { a: ['b', 'g'], b: ['a', 'd'], d: ['b'], g: ['a', 'y'], y: ['g'] });
+        await page.receiveLayout(byGAlone);
+        await settle();
+        await page.openPeer('g');
+        page.server.state = {
+            snapshot: createRoom({ groupRevision: 23, presenceRevision: 16 }, LATER),
+            planned: byGAlone,
+            accepted: byGAlone,
+            isLayoutReadable: true,
+            roomReadAnswered: Promise.resolve()
+        };
+        await receiveRoom(page);
+        await settle();
+        page.startReceive(fromNew!, 'g');
+        await settle();
+
+        expect(readAcceptedLayoutRevision()).toEqual(LATER);
+        expect(page.delivered.map(readResourceId)).toEqual(['frame-140', 'frame-141']);
+        expect(page.readSent('d').filter(isFrame).map(readResourceId)).toEqual(['frame-140', 'frame-141']);
+    });
+
     it('is not handed over when its sender left the room before the layout arrived', async () => {
         const [frame] = await createRelayedFrames('b', [createFrame('frame-130')]);
         const page = await openPageThatMissedTheReplacement();
@@ -266,6 +296,42 @@ describe('a frame that reaches a page between two room layouts', () => {
 
         expect(page.delivered.map(readResourceId)).toEqual(['frame-130']);
         expect(page.readSent('d').map(readResourceId)).toEqual(['frame-130']);
+        expect(page.readRoomReadCount()).toBe(0);
+    });
+
+    it('is handed over from a neighbour of the first of two layouts that both arrived before the snapshot naming the first', async () => {
+        const [atFirst, afterSecond] = await createRelayedFrames('g', ['frame-130', 'frame-131'].map((id) => createFrame(id)));
+        const page = await openPage({ revision: HELD, tree: CHAIN, openPeerIds: ['b', 'd'] });
+        const first = createLayout(REPLACING, CHAIN_BY_G);
+        const second = createLayout(LATER, CHAIN);
+        const readAnswered = { isLayoutReadable: true, roomReadAnswered: Promise.resolve() };
+
+        await page.receiveLayout(first);
+        await settle();
+        await page.openPeer('g');
+        await page.receiveLayout(second);
+        await settle();
+        expect(readAcceptedLayoutRevision()).toEqual(HELD);
+        page.server.state = { snapshot: createRoom(CURRENT, REPLACING), planned: second, accepted: first, ...readAnswered };
+        await receiveRoom(page);
+        await settle();
+        page.startReceive(atFirst!, 'g');
+        await settle();
+        const deliveredAtFirst = page.delivered.map(readResourceId);
+        page.server.state = {
+            snapshot: createRoom({ groupRevision: 23, presenceRevision: 16 }, LATER),
+            planned: second,
+            accepted: second,
+            ...readAnswered
+        };
+        await receiveRoom(page);
+        await settle();
+        page.startReceive(afterSecond!, 'g');
+        await settle();
+
+        expect(deliveredAtFirst, page.readAdmissionReasons(atFirst!).join(' / ')).toEqual(['frame-130']);
+        expect(readAcceptedLayoutRevision()).toEqual(LATER);
+        expect(page.delivered.map(readResourceId), page.readAdmissionReasons(afterSecond!).join(' / ')).toEqual(['frame-130', 'frame-131']);
         expect(page.readRoomReadCount()).toBe(0);
     });
 

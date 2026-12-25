@@ -1,4 +1,5 @@
 import { readALTargetGroupRef, type ALMessage } from '../../al-contracts/al-contract.ts';
+import type { ALQosInputProvider } from '../../al-contracts/al-policy.ts';
 import {
     AL_SUBMISSION_NOT_READY_RETRY_MS,
     type ALOutboundMessageRuntime,
@@ -17,6 +18,7 @@ export namespace RtcDispatchAuthority {
         readonly selfPeerId: string;
         /** The page's principal, whose own member row says whether it has left the room it sends to. */
         readonly selfPrincipalId: string;
+        readonly qosProvider: ALQosInputProvider;
         readonly readOutboundObservation: (message: ALMessage) => RtcOutboundObservation;
     }
 
@@ -80,13 +82,15 @@ export class RtcDispatchAuthority {
     private readCopyAdmission(
         { message, ingressPeerId, recipientPeerId }: RtcDispatchAuthority.PreparedCopy
     ): RtcRoomSnapshotAdmission {
-        const { selfPeerId, selfPrincipalId } = this.dependencies;
+        const { selfPeerId, selfPrincipalId, qosProvider } = this.dependencies;
         const observed = this.dependencies.readOutboundObservation(message);
         const availability = computeRtcOutboundCarrierAvailability({
             message,
             observation: observed,
             selfPeerId,
-            selfPrincipalId
+            selfPrincipalId,
+            carrierGap: 'hold',
+            qosProvider
         });
         if (availability.kind === 'unavailable') {
             return { kind: 'pending', reason: availability.reason };
@@ -94,11 +98,12 @@ export class RtcDispatchAuthority {
         if (availability.kind !== 'available') {
             return availability;
         }
+        const { overlay, layoutChanges } = availability.context ?? observed;
         const observation = {
             message,
             snapshot: readALTargetGroupRef(message) ? observed.room : undefined,
-            overlay: observed.overlay,
-            layoutChanges: observed.layoutChanges,
+            overlay,
+            layoutChanges,
             selfPeerId,
             ingressHopVerdict: 'judged' as const,
             nowMs: observed.nowMs

@@ -317,6 +317,7 @@ export class WebRtcOverlayMulticastManager {
         this.#dispatchAuthority = new RtcDispatchAuthority({
             selfPeerId: dependencies.connectionService.input.sessionId,
             selfPrincipalId: dependencies.selfPrincipalId,
+            qosProvider: dependencies.qosProvider,
             readOutboundObservation: (msg) => this.readOutboundObservation(msg)
         });
         this.#repairs = new RtcRepairPlanner({
@@ -489,7 +490,7 @@ export class WebRtcOverlayMulticastManager {
         carrierGap: RtcCarrierGapAdmission
     ): Promise<ALOutboundEnqueueResult> {
         const availability = !this.disposed && isRtcCarrierGapHandedOver(msg, carrierGap)
-            ? this.readCarrierAvailability(msg)
+            ? this.readCarrierAvailability(msg, carrierGap)
             : undefined;
         const acceptance = availability && this.readOriginHopAcceptance(msg, availability);
         if (isRtcOriginRouteUnavailable(acceptance)) {
@@ -793,12 +794,17 @@ export class WebRtcOverlayMulticastManager {
         return toRoutedOverlayContext(this.readOutboundObservation(msg), this.connectionService.input.sessionId);
     }
 
-    private readCarrierAvailability(msg: ALMessage): RtcOutboundCarrierAvailability {
+    private readCarrierAvailability(
+        msg: ALMessage,
+        carrierGap: RtcCarrierGapAdmission
+    ): RtcOutboundCarrierAvailability {
         return computeRtcOutboundCarrierAvailability({
             message: msg,
             observation: this.readOutboundObservation(msg),
             selfPeerId: this.connectionService.input.sessionId,
-            selfPrincipalId: this.selfPrincipalId
+            selfPrincipalId: this.selfPrincipalId,
+            carrierGap,
+            qosProvider: this.qosProvider
         });
     }
 
@@ -862,7 +868,7 @@ export class WebRtcOverlayMulticastManager {
      */
     private toRtcOriginAdmittedMessage(original: ALMessage): RtcOriginAdmittedMessage {
         const origin = this.#publications.toFreezingOrigin(original);
-        const availability = this.readCarrierAvailability(original);
+        const availability = this.readCarrierAvailability(original, 'hold');
         const context = availability.kind === 'available' ? availability.context : undefined;
         const frozen = toRtcCarrierGapFrozenMessage(original, availability, origin) ??
             toRtcOriginFrozenMessage(original, context, origin);
@@ -984,7 +990,7 @@ export class WebRtcOverlayMulticastManager {
         const plan = multicaster.createOriginatingPlan(msg, context, qos);
         const acceptance = RTC_STORED_SEND_STAGES.has(stage)
             ? undefined
-            : this.readOriginHopAcceptance(msg, this.readCarrierAvailability(msg));
+            : this.readOriginHopAcceptance(msg, this.readCarrierAvailability(msg, 'hold'));
         if (stage === 'hand-over' && !plan.handlingPlan.dropReason && isRtcOriginRouteUnavailable(acceptance)) {
             return { ...toRtcNoRouteDispatchPlan(msg, 'without a ready accepted RTC edge'), hopAcceptance: acceptance };
         }
