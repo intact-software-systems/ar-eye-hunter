@@ -583,6 +583,10 @@ twice, delivered age, time to recover after the impairment ends.
   run-to-run spread of each measure. The benefit gate reads that spread (section 7).
 - **In-memory API.** Database time is left out, so the figures are a floor set by the network and not
   production figures.
+- **A hypothesis for slice 3, from trial runs before #1268.** After a mobile-like network over `rtc`
+  returns, `live` is back to normal at once, so there is little recovery time to win. What is missing is
+  sent in a stall or in the 3.5 s after one, reaches the receiver and is refused there as expired. The
+  baseline decides.
 - **Three players form a star.** The server builds a tree from 5 players on, and only a tree follows a
   page's report of a dead RTC link (#1289). So the baseline does not exercise that repair, and every
   record states this limit.

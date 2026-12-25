@@ -499,7 +499,9 @@ RALLAR_BLACK_BOX_ALM_SEVERE_CONDITION=mobile-like RALLAR_BLACK_BOX_ALM_SEVERE_CA
 
 The condition is `good`, `mobile-like`, `poor`, `narrow` or `past-the-limit`. One whose longest round trip
 a page of the build cannot connect within is refused before a page opens. Each states its message size, and
-`narrow` has larger messages, so that a publisher's connection is offered slightly more than its cap. `RALLAR_BLACK_BOX_ALM_SEVERE_SEED` is 1 where unset. `RALLAR_BLACK_BOX_ALM_SEVERE_SETTLED_MS`,
+`narrow` has larger messages, so that a publisher's connection is offered slightly more than its cap:
+measured without the cap, 1.02 to 1.05 times on `ws`, and 1.15 to 1.22 times for each link on `rtc`. On `ws` the page
+that only receives has both publishers on one connection, so twice its cap. `RALLAR_BLACK_BOX_ALM_SEVERE_SEED` is 1 where unset. `RALLAR_BLACK_BOX_ALM_SEVERE_SETTLED_MS`,
 `_BAD_MS` and `_RECOVERY_MS` shorten a phase for a trial of the profile itself. A run starts servers of its
 own and takes none it finds running, since its record names their commit. A run that cannot read its own
 commits (`git merge-base HEAD origin/main`) is refused before a page opens: figures compare only between
@@ -586,6 +588,45 @@ The rules by which pairs of players and pages become one figure of the room stan
 no number, such as `not-recovered`, is counted by its word beside the median and is never in it. The spread within
 a seed, given where one has several runs, is apart from the spread between seeds, and both are of the seeds run
 and not of all schedules. The summary is a trial when any of its runs is, with the reasons.
+
+#### The severe-environment run on GitHub
+
+[`alm-severe-environment-observation.yml`](../../../../.github/workflows/alm-severe-environment-observation.yml)
+runs the profile on hosted runners and joins its runs into the summary. It is an observation: it is started by
+hand only, and no pull request, gate or deployment starts it or waits for it.
+
+```sh
+gh workflow run alm-severe-environment-observation.yml --ref <branch> -f conditions=good,narrow -f carriers=ws
+```
+
+GitHub starts it only once its file is on `main`; `--ref` then runs a branch's own version of it.
+
+- **Inputs.** `conditions`, `carriers` and `seeds` are comma-separated lists, by default all five conditions, all
+  three carriers and the seeds 1 to 5; `repeats` is the number of runs of each seed, by default 1. The first job
+  refuses a value it does not accept, with the reason in its summary, before any run starts. `keep_journals` keeps
+  the event journals of good runs too, about 100 MB each.
+- **Jobs.** One job for each carrier, seed and repeat runs every condition once, one after another. So the runs of
+  a cell are on as many runners as it has runs, and its spread between seeds holds the difference between runners
+  too, which the summary cannot tell apart. `good` draws nothing from its seed, so its spread is of runners and
+  runs alone.
+- **Order.** A job of the first seed runs the conditions in the order asked for; each next seed, and each next
+  repeat, starts one condition later in that list and goes round. Over the five seeds each of five conditions has
+  each place in a job once, so a trend along a job falls on all of them alike.
+- **A condition the build refuses**, `poor` while the entry limit is under its 800 ms, is run by no job. The summary
+  counts its runs as asked for and without a file, and states the reason above its tables.
+- **Cost, by calculation** from runs on a development machine (`good`, `narrow` and `poor` 3.5 minutes each,
+  `past-the-limit` 4.7, `mobile-like` 5.2, servers and page build included) and 2 minutes of set-up for a job: the
+  default inputs make 15 jobs of 22.4 minutes with 75 runs, about 5.6 runner-hours; without `poor` 15 jobs of 18.9
+  minutes with 60 runs, about 4.7. Eight jobs run at a time, so that the gates keep runners: about 45 minutes in
+  all. A slower runner lengthens the start of each run and not its phases. Each repeat adds as much again. A run
+  that hangs is ended after 10 minutes, so five of them still end within the job's limit of 60.
+- **Results.** The summary of the workflow run holds `summary.md`, or the reasons why the runs could not be joined,
+  and for each job its runner's CPUs and image and the result of each run. A run that fails or is refused stops no
+  other; its job is red. The artifacts: `alm-severe-summary-<commit>` with both files of the summary and
+  `alm-severe-runs-<job>-<commit>` with the run files, refused ones too, for 30 days;
+  `alm-severe-diagnostics-<job>-<commit>` with every run's log, and the journals of the runs that failed, for 7.
+
+Figures of a hosted runner and of another machine are not to be compared: the summary does not know the machine.
 
 ## The local points
 

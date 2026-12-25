@@ -117,7 +117,8 @@ const NARROW: AlmSevereCondition = {
     queueLimitMs: toChosen(1000, 'the 1 s lifetime of a `live` message: one that waited longer arrives expired'),
     payloadBytes: toChosen(
         3900,
-        'provisional: about what fills the cap by calculation, until it is measured on the wire'
+        'sized on the wire without the cap: a publisher\'s connection is offered 1.02 to 1.05 times the cap on ws and ' +
+            'each of its links 1.15 to 1.22 times on rtc; the page that only receives gets twice the cap on ws'
     )
 };
 
