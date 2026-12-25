@@ -57,6 +57,12 @@ it('says beside the sign-in form that the session has ended, and shows a panel e
     expect(root.querySelector('#sign-in')).not.toBeNull();
     expect(readAlert()).toBe(SESSION_ENDED);
 
+    // A failed entry belonged to the session that ended.
+    const failure = { kind: 'denied', message: 'Room entry was denied.', admittedRoom: null, cause: null } as const;
+    const entry = { destination: null, status: 'failed', failure, principalId: 'anna' } as const;
+    show({ ...lobbyState(undefined, SESSION_ENDED), entry });
+    expect(readAlert()).toBe(SESSION_ENDED);
+
     show(lobbyState(undefined, null));
     expect(readAlert()).toBe('');
 });

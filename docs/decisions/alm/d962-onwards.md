@@ -10642,8 +10642,9 @@ Record, the question as it was put and the answer, word for word:
   - It is not told after the player's own logout.
   - A registered player's request refused with 401 is told with the same text in place of the API's answer, for reads
     and for actions, and also by `RallarRoomEvent.enterCourt` and `returnToLobby`, which reject to their caller, and
-    by the tournament catalogue, which has a session handling of its own. The refusal does not end the session. A 403
-    and every other failure keep their text.
+    by the tournament catalogue, which has a session handling of its own. A view's own read or action that is refused
+    does not end the session; the room and connection operations behind `enterCourt` and `returnToLobby` do, as before.
+    A 403 and every other failure keep their text.
   - A guest's 401 keeps the API's answer until the auth change tells the end of the seat (D1312). It does not say that
     the seat has ended: the routes for accounts, such as parties, friends, matchmaking, tournaments and room lobbies,
     look for the token among the accounts' sessions only and so answer every guest with 401, and the management of a
@@ -10651,7 +10652,8 @@ Record, the question as it was put and the answer, word for word:
   - Relic Hunters, AR Eye Hunter and Grumpy Town take their panels off the screen with the session, so they say it once
     beside their sign-in form. The first two leave a guest to their own dialog. Grumpy Town's own operations, its page
     load and the return of a sleeping device to its town tell a 401 with the same text, except a sign-in, whose 401 is
-    about the password.
+    about the password, and a sign-out, which has what it wanted. The end of the session takes the text of an earlier
+    failure away.
 - Reason: a page must not leave a player without a view and without a reason, and the API's answer is no text for a
   player.
 - Not covered:

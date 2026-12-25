@@ -55,8 +55,8 @@ export class OnlineLobby {
             : 'Solo needs no account. Sign in here to play together.';
         // The panels are hidden while signed out; their resources say when the session ended by itself.
         const sessionEnd = signedIn ? null : state.matchmaking.error;
-        requirePracticeElement(this.root, '#online-error').textContent = state.error || state.entry.failure?.message ||
-            sessionEnd || '';
+        requirePracticeElement(this.root, '#online-error').textContent = state.error || sessionEnd ||
+            state.entry.failure?.message || '';
         const account = requirePracticeElement(this.root, '#account');
         if (signedIn !== this.signedIn || !account.childElementCount) {
             this.signedIn = signedIn;

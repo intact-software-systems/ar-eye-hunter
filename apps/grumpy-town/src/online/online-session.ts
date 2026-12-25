@@ -1,4 +1,5 @@
 import type { AuthenticatedResource } from '@shared-web/browser/api/authenticated-resource.ts';
+import { hasApiErrorStatus } from '@shared-web/browser/api/http-error.ts';
 import { RallarFriends } from '@shared-web/browser/friends/rallar-friends.ts';
 import { RallarMatchmaking } from '@shared-web/browser/matchmaking/rallar-matchmaking.ts';
 import type { RallarFacade, RallarRoomState } from '@shared-web/browser/rallar.ts';
@@ -97,7 +98,13 @@ export class OnlineSession {
             this.rooms = state;
             this.publish();
         }, { emitCurrent: false }));
-        this.subscriptions.add(this.browser.auth.onChange(() => this.publish()));
+        this.subscriptions.add(this.browser.auth.onChange(({ session }) => {
+            if (session === undefined) {
+                // An earlier failure of the ended session would stand before the reason it ended.
+                this.error = '';
+            }
+            this.publish();
+        }));
         this.subscriptions.add(this.entry.onChange(() => this.publish()));
         this.subscriptions.add(this.friends.onChange(() => this.publish()));
         this.subscriptions.add(this.matchmaking.onChange(() => this.publish()));
@@ -262,12 +269,13 @@ export class OnlineSession {
             this.cancelVisitRecovery?.();
             this.entry.cancel();
             try {
-                await this.finishSearch();
-                await leaveCurrentTown(this.browser, this.lifetime.signal);
+                await this.endAccountVisit();
             }
-            finally {
-                await this.browser.auth.logout({ signal: this.lifetime.signal });
-                this.connected = false;
+            catch (error) {
+                // A session the server had ended already is what the player asked for.
+                if (!(error instanceof Error && hasApiErrorStatus(error, 401))) {
+                    throw error;
+                }
             }
         });
     }
@@ -337,6 +345,17 @@ export class OnlineSession {
             this.entry.enter(destination);
         }
         await this.entry.resume();
+    }
+
+    private async endAccountVisit(): Promise<void> {
+        try {
+            await this.finishSearch();
+            await leaveCurrentTown(this.browser, this.lifetime.signal);
+        }
+        finally {
+            await this.browser.auth.logout({ signal: this.lifetime.signal });
+            this.connected = false;
+        }
     }
 
     private async finishSearch(): Promise<void> {

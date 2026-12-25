@@ -61,6 +61,24 @@ describe('a server that no longer accepts the session of an online page', () => 
         expect(online.getState()).toMatchObject({ username: undefined, busy: false, error: SESSION_ENDED });
     });
 
+    it('is not told of it when the player signs out', async () => {
+        const online = openOnlinePage();
+        await online.logout();
+        expect(online.getState()).toMatchObject({ username: undefined, busy: false, error: '' });
+    });
+
+    it('takes the text of an earlier failure away with the session', async () => {
+        const online = openOnlinePage();
+        vi.spyOn(rallar, 'setup').mockResolvedValue({ connected: true, session: undefined });
+        await online.start();
+        vi.stubGlobal('fetch', async () => Response.json({ error: 'Conflict' }, { status: 409 }));
+        await online.createTown();
+        expect(online.getState().error).toContain('409');
+
+        await rallar.auth.endLocalSession();
+        expect(online.getState()).toMatchObject({ username: undefined, error: '' });
+    });
+
     it('is told as the end of the session when the page loads with it', async () => {
         const online = openOnlinePage();
         await online.start();
