@@ -15967,6 +15967,20 @@ Card G, a dead tab's message, asked on its own after the six:
   "without a difference between host and guest, so the guest case is inside the ruling".
 - "Away" is a fact about the page itself: its connection ended, the room no longer lists it as present, or it was
   replaced as host. It is never read from a gap in messages.
+- Measured with #1397 in Chromium on an idle machine, two runs of each case, watched for 60 to 100 s after the return:
+
+  | Who returns, and to what    | `main`       | As built                                                    |
+  | --------------------------- | ------------ | ----------------------------------------------------------- |
+  | A guest, to a running round | stuck 2 of 2 | watches after 2.9 and 3.0 s; the others pause 1.5 to 2.0 s  |
+  | A host, to a running round  | stuck 2 of 2 | watches after 8.0 and 20.0 s; the others pause 0.4 to 1.4 s |
+  | A guest, to a lobby of two  | stuck 2 of 2 | in the lobby after 2.1 and 2.3 s                            |
+  | A host, to a lobby of two   | in the lobby | in the lobby after 3.1 and 4.1 s (`main`: 4.2 and 4.6 s)    |
+
+- Random outages, returns, page reloads and new rounds in a simulated town, 600 sequences on both, half of them with
+  uneven delays: everybody stuck at the end in 135 on `main` and in 23 with #1397, in none that was not stuck on `main`.
+- A host whose page is loaded again numbers its messages from 1. In a browser it got a new appointment each time, with a
+  guest present and with the guest away (one run each), and the later appointment decides. A page back within the 0.5 s
+  for which the server keeps the role would keep its appointment and be refused; that was not reached.
 - Unchanged: a player who was never away keeps its round; what an earlier host sent, or the same host before the state
   the player confirmed, is refused; a lobby of the same match needs a later appointment.
 - Why D1210 measured 2 of 2 joining a round that was already played: most likely those were rounds started again after a
@@ -15977,9 +15991,9 @@ Card G, a dead tab's message, asked on its own after the six:
   for the 120 s watched in 12 of 12 cases, on `main` too; not seen in a browser yet. The coordinating session,
   2026-12-25: it is inside the ruling, gets a pull request of its own, and that one comes before the page that keeps
   trying.
-- Known limits within one round, older than this entry: a host that returns to the same round while the new host has not
-  yet reached the last moment the returning one confirmed can leave everyone paused (D1201 refuses that moment on
-  purpose), and so can a short dropout between two confirmations. Seen in a simulated town only; both are in
+- Known limits, older than this entry: a host that returns to the same round while the new host has not yet reached the
+  last moment the returning one confirmed can leave everyone paused (D1201 refuses that moment on purpose), and so can a
+  player that missed another one's answer to an earlier state. Seen in a simulated town only; both are in
   `plans/backlog.md`.
 - Database writes outside AppInbox: none.
 - Code and tests: `apps/grumpy-town/src/match/agreement/checkpoint-policy.ts`,

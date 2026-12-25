@@ -1750,8 +1750,8 @@ and it has no status list.
   - A host returns to the same round just after another player took over. It has confirmed a moment that the new host
     has not reached yet and refuses the earlier one. D1201 accepts an earlier moment only of an ended round. A page that
     keeps trying to return makes this easier to reach.
-  - A player's short dropout falls between two confirmations. One of the others still waits for that player's answer to
-    the earlier state and refuses the later one.
+  - A player misses another one's answer to a state, for example while it drops out for a moment. It waits for that
+    answer and refuses every later state, while the other one has moved on and no longer sends it.
 - Grumpy Town does not tell the players who stayed who is missing. While one of two is cut off, the other's screen still
   says "2 friends in town" (browser runs of 2026-12-25, D1366).
 - Grumpy Town pauses for the players who stayed when an absent one returns.
