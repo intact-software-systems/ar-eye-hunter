@@ -14420,7 +14420,7 @@ Card G, a dead tab's message, asked on its own after the six:
 ### D1337
 
 - Date: 2026-12-25
-- Status: In force
+- Status: In force; amended by D1338
 - Other entries: D1332 (the conditions and five seeds), D1334 (where recovery may judge)
 - Question to the maintainer: how many times is each seed of the severe-environment profile run? The orchestrator put it
   before the lane cells were timed, with the totals by calculation, about 5.9 runner-hours for one run of each seed and
@@ -14437,3 +14437,26 @@ Card G, a dead tab's message, asked on its own after the six:
 - Code and tests: the input `repeats` of `.github/workflows/alm-severe-environment-observation.yml`, by default 1.
 - Database writes outside AppInbox: none.
 - Source: the maintainer's answer as the orchestrator relayed it, word for word. #1358.
+
+### D1338
+
+- Date: 2026-12-25
+- Status: In force
+- Other entries: amends D1337 for one condition
+- Question to the maintainer: "should the baseline run one condition, mobile-like, twice?"
+- Options, as the orchestrator put them:
+  - "A (recommended): mobile-like twice, all three connection types" (15 extra runs, about 7.9 runner-hours in all
+    without the lane cells).
+  - "B: mobile-like twice, direct connections only" (5 extra runs, about 6.6).
+  - "C: strictly one run each" (none, about 5.9).
+- Ruling, the maintainer, 2026-12-25: "A".
+- Reason: not recorded beyond the costs put with the options: A also tests the method, since two runs of one version
+  should come out as no clear difference; B leaves that unknown for the two connection types that use the server; with C
+  the baseline cannot say how much is chance.
+- What it gives up: the other four conditions have no run-to-run spread in the baseline. A comparison takes its spread
+  from its own runs (section 7 of the plan).
+- What follows: where the two identical runs differ clearly on any measure, that is reported before any comparison is
+  run, because the method then needs another look. The baseline belongs to a pull request of its own.
+- Code and tests: none of its own; the workflow's inputs `conditions` and `repeats`.
+- Database writes outside AppInbox: none.
+- Source: the maintainer's question, options and answer as the orchestrator relayed them. #1358.

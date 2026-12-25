@@ -148,7 +148,7 @@ Asked on 2026-12-24 by the plan's orchestrator, as slice 2 started. Recorded as 
 
 Asked on 2026-12-24 by the plan's orchestrator, as the severe-environment profile was designed. The questions
 are quoted as the slice's session wrote them; the orchestrator put the options in this order in condensed wording and relayed the answer word for word.
-Recorded as D1331, D1328, D1332, D1330. Later rulings of the maintainer are D1333, D1334, D1335 and D1337.
+Recorded as D1331, D1328, D1332, D1330. Later rulings of the maintainer are D1333, D1334, D1335, D1337 and D1338.
 
 8. **When the bad network begins.** "Adaptive ALM slice 2: when should the severe-environment
    profile's bad network begin: before the players connect, or after? It matters because a browser
@@ -587,8 +587,10 @@ twice, delivered age, time to recover after the impairment ends.
   `rtc-with-ws-fallback`. Over `ws`, whose healthy tail is long, it is reported only. Past the
   limit, whether and when a page gave up is recorded first, and the return after a triggered reconnect
   separately.
-- **The noise of the baseline.** The record repeats the fixed figures enough times to state the
-  run-to-run spread of each measure. The benefit gate reads that spread (section 7).
+- **The noise of the baseline.** The baseline runs each seed once (D1337), and "mobile-like" twice over
+  all three carriers (D1338), which gives the run-to-run spread of each measure for that condition. The
+  two identical runs also test the method of section 7: where they differ clearly on any measure, that
+  is reported before any comparison is run.
 - **PostgreSQL in its own process, for all three carriers** (D1333, ruled by the maintainer on 2026-12-25). The in-memory API runs its database in the one thread that also passes
   messages on. On a healthy network that blocks the thread for 50 to 53 ms at the worst of a median
   second, against 2 ms with PostgreSQL 16, and the settled 95th percentile of `live` over `ws` is 72 to
