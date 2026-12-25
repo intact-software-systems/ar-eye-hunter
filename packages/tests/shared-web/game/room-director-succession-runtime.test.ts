@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
+import { ApiHttpError } from '@shared-web/browser/api/http-error.ts';
 import type { RoomDirectorOperations } from '@shared-web/browser/director/room-director-operations.ts';
 import { RoomDirectorSuccessionRuntime } from '@shared-web/game/director/room-director-succession-runtime.ts';
 import type { ApiJsonObject } from '@shared/api/api-json-value.ts';
@@ -219,7 +220,7 @@ describe('room director succession', () => {
         expect(readRallarGroupDirectorAppointment(room.room.group.metadata)).toMatchObject({ sessionId: 'owner', epoch: 1 });
     });
 
-    it('answers a claim the room refuses with its reason, leaving the lost seat to the room', async () => {
+    it('answers a claim the server refuses in its own words, leaving the lost seat to the room', async () => {
         const room = await createOpenedRoom();
         room.nowMs = reconnectUntilMs;
         const rooms = room.createRooms(guest);
@@ -227,7 +228,21 @@ describe('room director succession', () => {
             rooms: {
                 ...rooms,
                 changeDirector: async () => {
-                    throw new Error('The room refused the claim.');
+                    throw new ApiHttpError(
+                        'POST',
+                        '/api/state/groups/room/director/appoint/requests/request-1',
+                        400,
+                        JSON.stringify({
+                            type: 'api-mutation-failure',
+                            version: 'canonical.v2',
+                            code: 'group-mutation-rejected',
+                            status: 400,
+                            message: 'Forbidden: The room refused the claim.',
+                            issues: null,
+                            denial: null,
+                            retry: null
+                        })
+                    );
                 }
             },
             session: room,

@@ -386,7 +386,8 @@ export class WebRtcRxStreamerService {
 
         for (const peerId of peerIds) {
             const peer = this.peersByPeerId.get(peerId);
-            if (peer?.channel.isOpen()) {
+            // A lane still connecting may have opened before and tell nobody when it is open again (D1304).
+            if (peer && !peer.channel.isReadyToConnect()) {
                 this.startRtcHeartbeats(peerId).catch((error) =>
                     console.error(`Failed to start RTT heartbeat for ${peerId}`, toError(error))
                 );

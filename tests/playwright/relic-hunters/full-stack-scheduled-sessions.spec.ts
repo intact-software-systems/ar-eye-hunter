@@ -30,13 +30,13 @@ roomBrowserTest(
 );
 
 roomBrowserTest(
-    'a guest recovers a booking after a lost response and enters the expedition lobby',
+    'a guest recovers a booking after a lost response, plays a round as Keeper, leaves and is told when the seat has ended',
     async ({ page, guest, browser }) => {
         roomBrowserTest.skip(
             process.env.RELIC_HUNTERS_FULL_STACK !== '1',
             'Requires the actual API, Relic server and SPA.'
         );
-        roomBrowserTest.setTimeout(180_000);
+        roomBrowserTest.setTimeout(240_000);
         await guestSessionBookingJourney({ page, guest, browser, game: 'relic' });
     }
 );

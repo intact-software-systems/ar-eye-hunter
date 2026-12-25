@@ -253,8 +253,9 @@ rooms. It checks the authorized room snapshot on startup, private access notific
 Idle observation makes no periodic access requests. For a room with a storage expiry time, the SDK
 rechecks access when the earliest calibrated server time reaches the cutoff. If storage still reports the same cutoff,
 the SDK rechecks with backoff until storage confirms expiry or supplies a new cutoff. A disconnect marks the observation stale.
-An authoritative refusal distinguishes a ban, removal or unavailable access. Relic's existing Keeper
-takeover and round timeout preserve ongoing play; accepted plans and saved expedition progress remain.
+An authoritative refusal distinguishes a ban, removal or unavailable access. Archiving or deleting a room, or closing its
+event, notifies every active member. An archived room counts as unavailable, although members may still read it. Relic's
+existing Keeper takeover and round timeout preserve ongoing play; accepted plans and saved expedition progress remain.
 
 Both games refresh public room discovery automatically while signed in, visible, and online.
 They refresh on returning to the foreground and then wait 30 seconds after each completed refresh.
@@ -327,8 +328,8 @@ time. Enter match opens the admitted room without removing earlier room membersh
 and accepted results survive reload and account sessions.
 
 The game server decides native scores: AR Eye runs a one-minute arena match; Relic runs ten rounds.
-Relic keeps the 60-second planning timeout and advances each round review after 10 seconds, even
-if the Keeper disconnects. Tournament rooms remain recoverable for 15 minutes after everyone
+Relic keeps the 60-second planning timeout, waits 5 seconds more for plans sent at its end, and
+advances each round review after 10 seconds, even if the Keeper disconnects. Tournament rooms remain recoverable for 15 minutes after everyone
 disconnects, then follow the seven-day archived-room deletion policy. Ordinary rooms keep their
 10-minute reconnect grace. Only the two bound accounts can play. Spectators remain read-only. A tie requires a new attempt in a
 fresh room; secondary statistics never select a tournament winner. Ordinary rematch, reset and

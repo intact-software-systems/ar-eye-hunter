@@ -27,7 +27,7 @@ import type {
     RallarBlackBoxTestConnectionFacts
 } from './runtime/event-history.ts';
 import type { RuntimeResultHistory } from './runtime/runtime-result-history.ts';
-import type { RallarBlackBoxTestStatsSnapshot } from './runtime/runtime-stats-contracts.ts';
+import type { RallarBlackBoxRecipeStats, RallarBlackBoxTestStatsSnapshot } from './runtime/runtime-stats-contracts.ts';
 
 import type {
     BlackBoxRallarCrdtConnectionInput,
@@ -1228,6 +1228,11 @@ export interface RallarBlackBoxTestRuntime {
     releaseResults(request: ResultReleaseRequest): Promise<ResultReleaseOutcome>;
     releaseRecipeExecution(rootCommandId: string, controlIdentity?: ControlClientIdentity): void;
     state(): RallarBlackBoxTestState;
+    /**
+     * The runtime's stats, recorded nowhere, with the page's own readings while a recipe runs. Outside a recipe it reads
+     * no page. A reading that fails or does not settle in time is left out and named.
+     */
+    readRecipeStats(): Promise<RallarBlackBoxRecipeStats>;
     beginEventCapture(identity: ControlClientIdentity): void;
     recordEventCaptureGap(reason: string): void;
     recordEvent(event: RallarBlackBoxTestRuntimeEventInput): void;

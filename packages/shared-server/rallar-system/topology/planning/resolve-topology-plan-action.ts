@@ -83,8 +83,20 @@ export function resolveTopologyPlanAction(input: ResolveTopologyPlanActionInput)
         return 'freeze';
     }
     disposition satisfies 'follow-replanning-policy';
-    const automaticHeld = input.replanning === 'commanded' || input.replanning === 'corrupt';
-    return automaticHeld && input.workOrigin === 'automatic' ? 'freeze' : 'plan';
+    return holdsAutomaticReplanning(input.replanning) && input.workOrigin === 'automatic' ? 'freeze' : 'plan';
+}
+
+/** Whether the room keeps a stored layout whatever automatic work finds: by its stage, or by its replanning mode. */
+export function holdsLayoutAgainstAutomaticWork(
+    lifecycleState: GroupLifecycleState,
+    replanning: GroupTopologyReplanningRead
+): boolean {
+    const disposition = resolveGroupTopologyWorkDisposition(lifecycleState);
+    return disposition === 'follow-replanning-policy' ? holdsAutomaticReplanning(replanning) : disposition !== 'plan';
+}
+
+function holdsAutomaticReplanning(replanning: GroupTopologyReplanningRead): boolean {
+    return replanning === 'commanded' || replanning === 'corrupt';
 }
 
 export type TopologyReplanEnqueue = 'enqueue' | 'held-by-policy';

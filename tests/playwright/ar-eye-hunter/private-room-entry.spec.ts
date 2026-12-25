@@ -5,7 +5,7 @@ import {
     type Response
 } from '@playwright/test';
 
-import { installRoomCacheClock, renewRoomAfterDelayedCallbacks } from '../delayed-room-heartbeat.ts';
+import { renewRoomAfterDelayedCallbacks } from '../delayed-room-heartbeat.ts';
 import { roomBrowserTest } from '../room-browser-fixture.ts';
 import { roomRotationReturnJourney, roomSharingCacheRecoveryJourney } from '../room-sharing-recovery-journey.ts';
 
@@ -62,7 +62,6 @@ test(
     'recovers a private arena after delayed browser callbacks and can still start a match',
     async ({ page }, testInfo) => {
         test.skip(process.env.RALLAR_ARENA_FULL_STACK !== '1', 'Requires the local API-v1 memory fixture.');
-        await installRoomCacheClock(page);
         const operations = await openOperations(page, '/');
         await signIn(page, 'alice');
         await operations.getByRole('button', { name: 'New invite-only arena', exact: true }).click();
@@ -285,7 +284,7 @@ roomBrowserTest(
         const hostOperations = await openOperations(host, '/');
         const ticketRequested = Promise.withResolvers<void>();
         const releaseTicket = Promise.withResolvers<void>();
-        await host.route('**/api/auth/ws-ticket/requests/*', async route => {
+        await host.route('**/api/auth/ws-ticket/requests/*', async (route) => {
             ticketRequested.resolve();
             await releaseTicket.promise;
             await route.continue();
@@ -295,7 +294,8 @@ roomBrowserTest(
             await signIn(host, 'alice');
             await ticketRequested.promise;
             expect(await create.isDisabled()).toBe(true);
-        } finally {
+        }
+        finally {
             releaseTicket.resolve();
         }
         await create.click();

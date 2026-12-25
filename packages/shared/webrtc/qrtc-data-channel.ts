@@ -168,6 +168,9 @@ const createInitialCounters = (): Record<keyof RtcDataChannelCounters, number> =
     receivedBinary: 0
 });
 
+/** How long an accepted channel may still read `connecting`; a browser that settles it does so within milliseconds. */
+const ACCEPTED_CHANNEL_SETTLE_MS = 1_000;
+
 export namespace QRtcDataChannel {
     export interface NativeCapture {
         readonly binding: QRtcPeerConnection.ChannelObservationBinding;
@@ -459,7 +462,7 @@ export class QRtcDataChannel {
         return {
             peerId: this.input.peerId,
             label: this.input.dataChannelName,
-            state: this.status.state,
+            state: this.getLaneState(),
             role: this.status.role,
             readyState: this.getLaneReadyState(),
             binaryType: dc?.binaryType,
@@ -554,7 +557,22 @@ export class QRtcDataChannel {
         this.status.dc = event.channel;
         this.status.state = RtcSessionState.Connecting;
         this.setupDataChannelCallbacks(event.channel, (accepted) => this.openAcceptedDataChannel(accepted));
+        this.timers.schedule(() => this.closeUnsettledDataChannel(event.channel), ACCEPTED_CHANNEL_SETTLE_MS);
         return Promise.resolve();
+    }
+
+    /**
+     * Chromium can report an accepted channel open, let it fall back to `connecting` about a millisecond later without an
+     * event, and leave it there. The peer's messages still arrive, but every send throws. Closing the channel ends it at
+     * the peer too, which then creates another one (D1304).
+     */
+    private closeUnsettledDataChannel(dataChannel: RTCDataChannel): void {
+        if (this.status.dc !== dataChannel || dataChannel.readyState !== 'connecting') {
+            return;
+        }
+        dataChannel.close();
+        // The browser lost this channel's `open`, so its `close` event is not waited for.
+        void this.closeDataChannel(dataChannel);
     }
 
     /**
@@ -564,9 +582,15 @@ export class QRtcDataChannel {
      */
     private async openAcceptedDataChannel(dataChannel: RTCDataChannel): Promise<void> {
         await waitForNextTask();
-        if (dataChannel.readyState === 'open' && !this.isOpen()) {
-            await this.openDataChannel(dataChannel);
+        if (dataChannel.readyState !== 'open' || this.status.dc !== dataChannel) {
+            return;
         }
+        if (this.status.state === RtcSessionState.Open) {
+            // The channel fell back and is open again: the lane opened before, only later waiters are to be told.
+            this.resolveOpenWaiters(true);
+            return;
+        }
+        await this.openDataChannel(dataChannel);
     }
 
     private setupDataChannelCallbacks(
@@ -731,7 +755,7 @@ export class QRtcDataChannel {
         if (this.status.dc !== dataChannel) {
             return;
         }
-        if (!this.isOpen()) {
+        if (this.status.state !== RtcSessionState.Open) {
             // A message is a task of its own, so the lane need not wait for the one its open event posted.
             void this.openDataChannel(dataChannel);
         }
@@ -896,14 +920,24 @@ export class QRtcDataChannel {
         this.publishNativeCapture(capture);
     }
 
-    isOpen() {
-        return this.status.state === RtcSessionState.Open;
+    isOpen(): boolean {
+        return this.getLaneReadyState() === 'open';
     }
 
     /** The native state as senders may use it: an open channel reads `connecting` until this lane has opened. */
     private getLaneReadyState(): RTCDataChannelState | undefined {
         const readyState = this.status.dc?.readyState;
-        return readyState === 'open' && !this.isOpen() ? 'connecting' : readyState;
+        return readyState === 'open' && this.status.state !== RtcSessionState.Open ? 'connecting' : readyState;
+    }
+
+    /** An opened lane whose channel fell back to `connecting` is not open to anyone who reads its health. */
+    private getLaneState(): RtcSessionState {
+        return this.hasFallenBack() ? RtcSessionState.Connecting : this.status.state;
+    }
+
+    /** Whether the lane opened and its channel then fell back to `connecting`, without an event. */
+    hasFallenBack(): boolean {
+        return this.status.state === RtcSessionState.Open && this.status.dc?.readyState === 'connecting';
     }
 
     isReadyToConnect() {

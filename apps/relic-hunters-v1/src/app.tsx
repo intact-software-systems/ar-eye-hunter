@@ -2,9 +2,12 @@
 
 import { useEffect } from 'react';
 
+import { GuestSeatEndedNotice } from '@shared-react/disconnection/guest-seat-ended-notice.tsx';
 import { TabDisconnectionNotice } from '@shared-react/disconnection/tab-disconnection-notice.tsx';
+import { useLongReconnect } from '@shared-react/disconnection/use-long-reconnect.ts';
 import { usePageReloadAtSafePoint } from '@shared-react/page-reload/use-page-reload-at-safe-point.ts';
 import type { PageReloadAtSafePoint } from '@shared-web/browser/page-reload/page-reload-at-safe-point.ts';
+import { rallar } from '@shared-web/browser/rallar.ts';
 
 import { GameHudLayout } from './game/hud/GameHudLayout.tsx';
 import { RelicFloatingHud, RelicOverlays } from './game/hud/relic-overlays.tsx';
@@ -29,6 +32,7 @@ interface AppProps {
 
 export default function App({ pageReload }: AppProps) {
     const game = useRelicHunters();
+    const longReconnect = useLongReconnect(rallar.ws);
     usePageReloadAtSafePoint(pageReload, isRelicReloadSafePoint(game));
     const preferences = useRelicPreferences(!!game.session);
     const playback = useRelicPlayback(game, preferences.lang);
@@ -39,7 +43,7 @@ export default function App({ pageReload }: AppProps) {
             scene={<RelicGameScene game={game} turn={turn} playback={playback} />}
             top={
                 <RelicStatus
-                    phaseText={phaseLabel(toRelicStatusPhase(game), preferences.lang)}
+                    phaseText={phaseLabel(toRelicStatusPhase(game, longReconnect), preferences.lang)}
                     snapshot={game.snapshot}
                     onToggleHelp={() => preferences.setHelpVisible(!preferences.helpVisible)}
                 />
@@ -64,14 +68,20 @@ export default function App({ pageReload }: AppProps) {
                 <>
                     <RelicOverlays game={game} turn={turn} preferences={preferences} playback={playback} />
                     <RelicDisconnectionNotice game={game} />
+                    <GuestSeatEndedNotice auth={rallar.auth} roomNoun="expedition" />
                 </>
             }
         />
     );
 }
 
-function toRelicStatusPhase({ connectionState, snapshot }: RelicHuntersRuntime.Connection): string {
-    return connectionState === 'rejoining' ? connectionState : snapshot?.phase ?? connectionState;
+/** A hunter whose socket reconnects for long plays on, and reads what a returning one does. */
+function toRelicStatusPhase(
+    { connectionState, snapshot }: RelicHuntersRuntime.Connection,
+    longReconnect: boolean
+): string {
+    const returning = connectionState === 'rejoining' || longReconnect && snapshot !== undefined;
+    return returning ? 'rejoining' : snapshot?.phase ?? connectionState;
 }
 
 /** A page that returns by itself shows none. */

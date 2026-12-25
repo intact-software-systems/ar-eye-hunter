@@ -2,6 +2,7 @@ import type { RoomCheckpointOperations } from '@shared-web/browser/director/room
 import type { RoomDirectorOperations } from '@shared-web/browser/director/room-director-operations.ts';
 import type { ApiMiddleware } from '@shared-web/browser/rallar-connection-facade.ts';
 import type { RallarWsLifecycleEvent } from '@shared-web/browser/rallar-realtime-facade.ts';
+import { isLostConnectionEnd } from '@shared-web/browser/session/is-lost-connection-end.ts';
 import {
     PLAYER_HOSTED_ROOM_DIRECTOR_POLICY,
     RoomDirectorSuccessionRuntime
@@ -46,6 +47,8 @@ export namespace WorkshopConnection {
         showMotion(motion: WorldMotion): void;
         /** The seat lost its connection or its host: the board waits for the round again. */
         showWaitingForHost(): void;
+        /** The seat itself has ended, so the board waits for nothing more. */
+        showSeatEnded(): void;
     }
 
     export interface Problem {
@@ -90,8 +93,17 @@ export namespace WorkshopConnection {
         ): () => void;
     }
 
+    export interface Auth {
+        isLoggedIn(): boolean;
+        onChange(
+            listener: (state: { readonly authenticated: boolean; }) => void,
+            options: { readonly emitCurrent: false; }
+        ): () => void;
+    }
+
     export interface Rallar {
         readonly rooms: Rooms;
+        readonly auth: Auth;
         readonly ws: Socket;
         compareDeadline(deadlineEpochMs: number): RemoteClockDeadlineComparison;
         connect(options: { readonly signal: AbortSignal; }): Promise<ApiMiddleware>;
@@ -138,11 +150,10 @@ const WORKSHOP_EDIT_MESSAGES: Readonly<Record<WorkshopEdits.Rejection, string>> 
 };
 
 const HEARTBEAT_MS = 1500;
-const CLOCK_ENDED_REASON = 'server-clock-ended:';
 
 /**
  * A seat's life in one workshop room: it follows the director appointment, restores the drawing after every
- * reconnect, keeps a heartbeat, re-enters the room once the server clock ends the connection, and routes what it
+ * reconnect, keeps a heartbeat, re-enters the room once the connection is lost, and routes what it
  * receives to the seat's host or guest role. It is the one place that tells the player about a rejection.
  */
 export class WorkshopConnection {
@@ -158,6 +169,7 @@ export class WorkshopConnection {
     private readonly edits: WorkshopEdits;
     private readonly receiver: WorkshopReceiver;
     private readonly events: WorkshopConnection.Events;
+    private readonly ended = new AbortController();
     private readonly signal: AbortSignal;
     private director: WorkshopDrawing.Director | undefined = undefined;
     private role: WorkshopHost | WorkshopGuest | undefined = undefined;
@@ -170,7 +182,7 @@ export class WorkshopConnection {
         this.own = own;
         this.principalId = principalId;
         this.events = dependencies.events;
-        this.signal = dependencies.signal;
+        this.signal = AbortSignal.any([dependencies.signal, this.ended.signal]);
         this.initialSeed = dependencies.initialInk.map((ink) => ({
             ...ink,
             owner: principalId,
@@ -225,11 +237,12 @@ export class WorkshopConnection {
             transport.listen((reception) => this.receiver.receive(this.role, reception)),
             rallar.rooms.onChange(() => this.rosterChanged()),
             rallar.ws.onLifecycle((event) => {
-                if (event.kind === 'disconnected' && event.reason?.startsWith(CLOCK_ENDED_REASON)) {
+                if (isLostConnectionEnd(event)) {
                     this.needsRoomConnection = true;
                 }
             }, { emitCurrent: false }),
             rallar.ws.onStatus(({ isOpen }) => this.followSocket(isOpen)),
+            rallar.auth.onChange(({ authenticated }) => this.followSession(authenticated), { emitCurrent: false }),
             startRepeating({ timers, intervalMs: HEARTBEAT_MS, firstRun: 'after-interval', run: () => this.beat() })
         ];
         signal.addEventListener('abort', () => {
@@ -240,7 +253,13 @@ export class WorkshopConnection {
             void drafts.close();
             void rallar.disconnect().catch(() => {});
         }, { once: true });
-        await this.reconnect();
+        this.followSession(rallar.auth.isLoggedIn());
+        await this.reconnect().catch((error) => {
+            // The board already says that the seat has ended; nothing went wrong beside it.
+            if (!this.ended.signal.aborted) {
+                throw error;
+            }
+        });
     }
 
     act(action: WorkshopConnection.Action): Promise<void> {
@@ -345,6 +364,13 @@ export class WorkshopConnection {
         await role.attach({ drawing, join });
     }
 
+    private followSession(authenticated: boolean): void {
+        if (!authenticated) {
+            this.ended.abort();
+            this.events.showSeatEnded();
+        }
+    }
+
     private pause(): void {
         this.role?.detach();
         this.input.reset();
@@ -386,7 +412,7 @@ export class WorkshopConnection {
         }
     }
 
-    /** The server clock retires the whole connection; the seat re-enters with the same guest access. */
+    /** The whole connection is gone; the seat re-enters with the same guest access. */
     private async restoreSeat(): Promise<void> {
         const { rallar, session } = this.dependencies;
         const signal = this.signal;

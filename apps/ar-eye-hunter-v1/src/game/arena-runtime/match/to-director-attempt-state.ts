@@ -59,6 +59,8 @@ function toDirectorAttemptStatus(
             return 'not-elected';
         case 'not-ready':
             return 'not-ready';
+        case 'refused':
+            return 'refused';
         case 'failed':
         case 'no-local-peer':
             return 'failed';

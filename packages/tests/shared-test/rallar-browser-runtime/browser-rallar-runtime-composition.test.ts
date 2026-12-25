@@ -67,6 +67,7 @@ interface TestTopologyView {
     readonly snapshot: RallarOverlayTopologySnapshot | null;
     readonly acceptedSnapshot: RallarOverlayTopologySnapshot | null;
     readonly config: null;
+    readonly kindFallback: null;
     readonly pending: null;
 }
 
@@ -432,6 +433,7 @@ function topologyView(
         snapshot,
         acceptedSnapshot,
         config: null,
+        kindFallback: null,
         pending: null
     };
 }

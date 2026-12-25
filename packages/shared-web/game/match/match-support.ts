@@ -26,7 +26,6 @@ export type RallarBrowserMatchDependencies<TCommand, TSnapshot, TEvent, TPresenc
     createGameMatch?: (
         config: RallarGameMatchConfig<TCommand, TCommand, TSnapshot, TEvent, TPresence>
     ) => RallarGameMatchHandle<TCommand, TCommand, TSnapshot, TEvent, TPresence>;
-    nowEpochMs?: () => number;
     resultId?: () => string;
 }>;
 
@@ -48,7 +47,6 @@ interface FinalizeRallarBrowserMatchResultInput<TCommand, TSnapshot, TEvent, TPr
     readonly config: RallarBrowserMatchConfig<TCommand, TSnapshot, TEvent, TPresence>;
     readonly game: RallarGameMatchHandle<TCommand, TCommand, TSnapshot, TEvent, TPresence>;
     readonly summary: TSummary;
-    readonly nowEpochMs: () => number;
     readonly resultId: () => string;
     readonly standings: ReturnType<typeof deriveRallarMatchStandings>;
 }
@@ -59,8 +57,7 @@ export function createRallarBrowserMatch<TCommand, TSnapshot, TEvent, TPresence 
 ): RallarBrowserMatchHandle<TCommand, TSnapshot, TEvent, TPresence> {
     const createGameMatch = dependencies.createGameMatch ?? createRallarGameMatch;
     const game = createGameMatch(toRallarGameMatchConfig(config));
-    const nowEpochMs = dependencies.nowEpochMs ?? Date.now;
-    const resultId = dependencies.resultId ?? (() => `${config.matchId}:${nowEpochMs()}`);
+    const resultId = dependencies.resultId ?? (() => `${config.matchId}:${config.nowEpochMs()}`);
     const deriveStandings = () =>
         deriveRallarMatchStandings({
             rows: config.readStandingRows?.() ?? [],
@@ -81,7 +78,6 @@ export function createRallarBrowserMatch<TCommand, TSnapshot, TEvent, TPresence 
                 config,
                 game,
                 summary,
-                nowEpochMs,
                 resultId,
                 standings: deriveStandings()
             })
@@ -93,6 +89,7 @@ function toRallarGameMatchConfig<TCommand, TSnapshot, TEvent, TPresence>(
 ): RallarGameMatchConfig<TCommand, TCommand, TSnapshot, TEvent, TPresence> {
     return {
         rallar: config.rallar,
+        nowEpochMs: config.nowEpochMs,
         protocol: config.protocol,
         topicId: config.topicId,
         matchId: config.matchId,
@@ -161,7 +158,7 @@ function finalizeRallarBrowserMatchResult<TCommand, TSnapshot, TEvent, TPresence
         },
         trust: 'room-trusted',
         startedAtEpochMs: config.startedAtEpochMs,
-        finishedAtEpochMs: input.nowEpochMs(),
+        finishedAtEpochMs: config.nowEpochMs(),
         standings: input.standings,
         summary: input.summary
     });

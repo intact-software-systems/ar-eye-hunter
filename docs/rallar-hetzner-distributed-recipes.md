@@ -77,15 +77,17 @@ green order:
 | `apps/rallar-black-box/manifests/hetzner/19-alm-conformance-15-agent-30s.json` through `21-alm-conformance-50-agent-30s.json`                                 | 15/30/50 | ALM storage counters over a principal RTC multicast tree. Need rollout.                        |
 | `apps/rallar-black-box/manifests/hetzner/23-rtc-messages-principal-15-agent-78m-2hz-tree.json`                                                                |       15 | One sender, 2 Hz, 78 minutes over a tree; every agent reads its ALM ledger every 30 s.         |
 | `apps/rallar-black-box/manifests/hetzner/24-view-push-2-agent.json`                                                                                           |        2 | Two accounts observe their own view invalidations, then recover offline changes by reads.      |
-| `apps/rallar-black-box/manifests/hetzner/25-publication-workload-granted-5-agent-30s.json`                                                                    |        5 | Publication workload on its granted topic over `rtc`, 60 frames. Needs a principals file.      |
+| `apps/rallar-black-box/manifests/hetzner/25-publication-workload-granted-5-agent-30s.json`                                                                    |        5 | Publication workload on its granted topic over `rtc`, 60 frames. Runs only from GitHub Free.   |
 | `apps/rallar-black-box/manifests/hetzner/26-publication-workload-rtc-15-agent-5m-2hz.json`                                                                    |       15 | Publication workload: one publisher, 2 Hz, 5 minutes over `rtc`; default topology, checked.    |
 | `apps/rallar-black-box/manifests/hetzner/27-publication-workload-ws-15-agent-5m-2hz.json`                                                                     |       15 | The same point over `ws`.                                                                      |
 | `apps/rallar-black-box/manifests/hetzner/28-publication-workload-rtc-with-ws-fallback-15-agent-5m-2hz.json`                                                   |       15 | The same point over `rtc-with-ws-fallback`.                                                    |
 | `apps/rallar-black-box/manifests/hetzner/29-publication-workload-rtc-loss-15-agent-5m-2hz.json`                                                               |       15 | Manifest 26's point with a tenth of the publisher's frames lost, by seed.                      |
 | `apps/rallar-black-box/manifests/hetzner/30-publication-workload-ws-loss-15-agent-5m-2hz.json`                                                                |       15 | Manifest 27's point under the same seeded loss.                                                |
 | `apps/rallar-black-box/manifests/hetzner/31-publication-workload-rtc-with-ws-fallback-loss-15-agent-5m-2hz.json`                                              |       15 | Manifest 28's point under the same seeded loss.                                                |
+| `apps/rallar-black-box/manifests/hetzner/32-publication-workload-rtc-replica-fault-15-agent-5m-2hz.json`                                                      |       15 | Manifest 26's point while one of three API replicas is stopped for 30 s.                       |
+| `apps/rallar-black-box/manifests/hetzner/33-publication-workload-rtc-with-ws-fallback-replica-fault-15-agent-5m-2hz.json`                                     |       15 | Manifest 28's point under the same stop.                                                       |
 
-Manifests 26 to 31 are the first rung of the first hosted ALM campaign
+Manifests 26 to 33 are the first rung of the first hosted ALM campaign
 (decision D1144). None has run hosted. They carry no topology key, so they need
 no rollout for their topology (a run still rolls the API out when its
 `server_timing` input differs from what the last rollout left, and a topology
@@ -217,6 +219,18 @@ remote browser agents, check `packages/shared-test/rallar-bb-test/schema.ts`,
 `control-protocol.ts`, and the generated manifest JSON together; these must
 agree before dispatching on `main`.
 
+## A Manifest That Names Its Agents' Principals
+
+Manifest 25 grants agents by principal (`{principal:controller-02}`), which exists only once the agent's user does. The
+runner's step `Read agent principals` registers those users, or signs them in when they exist, before it materializes the
+manifest. Start such a manifest with `github-free-distributed-recipe.yml` in `hetzner-control` mode; with
+`agent_source=hetzner` or `mixed` it is refused before anything reaches a host. The API must know the manifest's granted
+topic: `02-deploy-controller.sh` and `08-rollout-controller.sh` declare it, so an API last rolled out before that change
+needs a rollout (`rollout_control_plane=true`). `GET /api/config` then lists `room.publication-workload.granted`.
+
+If the step says that a user exists but its login got HTTP 401, that room's users have another password: use another
+`room_id`.
+
 ## Dispatching Runs
 
 Recommended first run after the manifests are merged to `main`, or whenever the
@@ -338,6 +352,32 @@ defaults `register_before_login=true` and `stop_after_run=true`. Passing only
 `install_playwright=false` is also supplied. Pass `--keep-headless` only when
 you intentionally want to leave browser processes running after artifact capture
 for live debugging or back-to-back warm experiments.
+
+Before it dispatches, the helper prints whether the run restarts the API, from
+the rule the runner itself uses
+(`scripts/hosted-rallar/controller/rallar-api-rollout-cause.sh`, read from your
+checkout; the run uses the one at `--ref`):
+
+- `WILL`: `rollout_before_run` is true. A rollout stops and starts every replica.
+- `MAY`: it is false (`--fast`), and the run still rolls the API out unless the
+  API already runs with the requested server timing. Only the host knows that.
+  `Deploy Hetzner Controller` with `action=inspect` shows its
+  `RALLAR_TIMING_LOGS`, which a run queued before yours can still change.
+- `WILL NOT`: `--operator-phase run`. The run uses the build and server timing
+  the API already has. It fails when the deployed commit is not the ref's as the
+  host last fetched it, so it does not notice a branch that has moved since.
+
+A rollback started on GitHub, from `main` with an older commit as `ref`, runs that
+commit's controller scripts, but the rule is always the workflow's own, so it also
+works for a commit from before the rule. An API rolled back to a commit from before
+`room.publication-workload.granted` was declared no longer declares it.
+
+`--dry-run` prints that and every input it would send, and calls no `gh`: it
+dispatches nothing and does not check the secrets.
+
+The GitHub Free workflow has the same rule in its prepare job:
+`rollout_control_plane` `true` or `preserve-public-settings` restarts the API,
+`false` may, and no input rules it out. The helper cannot dispatch that workflow.
 
 Pass `--server-timing` to attribute where a run's time goes on the server. It
 sends `server_timing=true`, the run rolls the API out with its timing and
@@ -462,6 +502,8 @@ Important files:
 
 ```text
 runner-summary.json
+api-host-figures.json         # api replica builds and memory, and store row counts
+api-replica-fault.json        # manifests with metadata.apiReplicaFault, when the stop was tried
 distributed-run.json
 distributed-artifact-bundle.json
 manifest.json
@@ -486,6 +528,44 @@ analysis/publication-workload-figures.json   # the same family, where its eviden
 `RALLAR_BLACK_BOX_RUNTIME_RETAIN_*` limits trim only what it holds in memory, and so
 `control-run.json` and the artifact bundles.
 
+`api-host-figures.json` is written on the api host by `19-record-api-host-figures.sh`, which
+`14-run-distributed-recipe.sh` starts just before it creates the run and ends once the run's final
+state is known. It states figures only and judges nothing:
+
+| Field                                                        | Meaning                                                                                                                                                                                                                                                                              |
+| ------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `schemaVersion`                                              | `1`                                                                                                                                                                                                                                                                                  |
+| `startedAtEpochMs`, `endedAtEpochMs`                         | When the recorder started and ended, on the api host's clock, as every time in the file. No end: the recorder was killed, or the file was copied while it ran                                                                                                                        |
+| `endedBy`                                                    | `run-ended`; `runner-gone`: the runner's script was gone; `output-gone`: nobody read the output any more, as after a lost connection; `sample-limit`: 1,440 samples, two hours; `not-an-api-host`; `null` with no end                                                                |
+| `sampleIntervalSeconds`                                      | The pause between two samples, 5                                                                                                                                                                                                                                                     |
+| `replicaBuilds`                                              | By unit name, the commit id each API replica states as its build (`GET /api/time` on its own port), read once, as the recorder starts. `null`: the replica states no build. Absent in an older file                                                                                  |
+| `replicaMemory.samples[]`                                    | `atEpochMs`, and in `replicas`, by unit name, one reading for each API replica                                                                                                                                                                                                       |
+| `processId`, `residentKiB`                                   | The unit's main process and its resident memory (`VmRSS`), in KiB. Both `null`: the unit had no process, as while a replica is stopped. Another `processId` than before: the replica was restarted                                                                                   |
+| `storeRows.before`, `storeRows.after`                        | `atEpochMs`, and the rows of one moment: `tableRows`, by table name (below), and `authUserRows` and `groupRows`, the parts of `runtime_state_store` the `inspect` action prints under the same names. `before` is taken as the run is created, when its agents are already connected |
+| `notRecorded`, in place of a build, reading, count or memory | The figure could not be read; the text says why                                                                                                                                                                                                                                      |
+
+`tableRows` counts the tables a run adds rows to and leaves them in, so that two runs can be compared at a
+similar store size: `runtime_state_store`, `resource_inbox` (the inbox and every outbox, the ALM work rows
+included), `resource_inbox_results`, `client_state_events`, `group_state_events` and
+`rtc_topology_delivery_log`. Not counted: the topology streams and replay cursors, whose number follows the API
+processes and not the run, and the app data and CRDT tables, which no checked-in Hetzner manifest writes.
+
+A count that was cut off has a `notRecorded` that begins "the row count was cut off" and names the limit:
+2 s of waiting for a lock (another session holds a table, as a migration does), 15 s in the database server
+for the first count and 8 s for the last (the store is too large or too slow to count), or a second more
+without any answer. The first two limits are the
+database server's own, so no query of the recorder is left there after it. Compare such a run with no other
+by store size. A run that ends during the first count is not counted again, and its `after` says so.
+
+The run waits for the recorder at its end: 1 to 3 s on the hosted store, about 13 s at worst, when neither
+systemd nor the database server answers. A run that ends during the first count waits for it, 17 s at most, and
+2 s more if no replica answers for its build.
+The first memory sample and the file itself come after the first count, so a recorder killed before then leaves none.
+
+A recorder that fails never fails the run. The run's log says "The api host figures were not recorded" when
+there is no file, and "The api host figures end before the run did" when the file could not be written any
+more, as on a full disk; it then holds the figures up to that moment, with no end.
+
 When the control server rejects the create request, the runner never gets a
 distributed run: the folder holds `control-post-create-error.json` (the response
 body, when there was one), `control-post-error-metadata.json` (method, path,
@@ -501,14 +581,17 @@ The recipe step is allowed to fail while the workflow continues long enough to
 copy artifacts and run analysis. The final workflow step fails the job if the
 distributed run did not pass.
 
-A manifest of the publication workload family (25 to 31) is judged once more, by the
+A manifest of the publication workload family (25 to 33) is judged once more, by the
 `Judge publication workload run` step. Its recipes pass a subscriber that got 95 % of the
 frames; the step fails the job unless every admitted frame reached every subscriber
 exactly once or is proven overtaken by a newer one, and also when the artifacts are
 missing or cut. The proof needs subscribers that connect with `almDiagnostics` `true` or
-`"admissions"`: manifests 26 to 31 state `"admissions"`; 25 states `false`, so every missing
+`"admissions"`: manifests 26 to 33 state `"admissions"`; 25 states `false`, so every missing
 frame fails it. A run that itself failed is judged failed, with what its logs lack so far
 and who was not compared. A run that has not ended is unusable evidence.
+A run of manifest 32 or 33 also fails if a session the stop dropped is not back in time or the
+replica did not come back. It is void, to be run again, if the stop was not made as planned, has no record or dropped
+none. Artifacts that cannot be read are no void run: fetch them again and judge again.
 With no verdict written, the step exits 2 and the reason is in its log. Read
 `analysis/publication-workload-verdict.md`, which is in the step summary too. "The verdict" in
 `packages/shared-test/rallar-bb-test/docs/alm-publication-workload.md` states the rule.

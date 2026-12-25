@@ -54,7 +54,7 @@ export function computeGroupRetentionWrite(
     }
     const event = toRetentionEvent(read, group);
     const publication = computeRetentionViewPublication(read, group);
-    const access = group.status === 'deleted'
+    const access = group.status !== 'active' && group.status !== stored.value.status
         ? computeViewInvalidationPublication({
             resource: 'room-access',
             groupId: group.groupId,
@@ -241,7 +241,7 @@ function computeRetentionReceiptEffect(
         ...groupStateInsertIdempotencyDescriptor({
             ref: read.ingress.command.groupRef,
             requestId: read.ingress.commandId,
-            expireAtTimestamp: NEVER_EXPIRE_AT_TIMESTAMP,
+            expireAtTimestamp: read.attemptAtEpochMs + read.publicationRetentionMs,
             record: {
                 aggregateRef: read.ingress.command.groupRef,
                 requestId: read.ingress.commandId,
@@ -287,7 +287,7 @@ function computeRetentionPresenceOutbox(
             aggregateRef: read.ingress.command.groupRef,
             commandId: read.ingress.commandId,
             createdAtEpochMs: event.occurredAtEpochMs,
-            expireAtEpochMs: NEVER_EXPIRE_AT_TIMESTAMP,
+            expireAtEpochMs: read.attemptAtEpochMs + read.publicationRetentionMs,
             acceptedCausalRevision: event.causalRevision,
             event
         },

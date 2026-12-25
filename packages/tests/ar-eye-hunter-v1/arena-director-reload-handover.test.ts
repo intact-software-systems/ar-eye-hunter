@@ -19,7 +19,7 @@ import {
     type RoomDirectorSuccession
 } from '@shared/api/room-directors/room-director-succession-record.ts';
 import { readRallarGameParticipants } from '@shared/rallar-game/read-rallar-game-participants.ts';
-import { createDefaultElapsedTimers, createDefaultTimers } from '@shared/resilience/timers.ts';
+import { createDefaultElapsedTimers } from '@shared/resilience/timers.ts';
 
 import { GAME_PROTOCOL, type ArenaSnapshot } from '@ar-eye-hunter/arena-contracts.ts';
 import { finishArenaMatchIfDue, startArenaMatch } from '@ar-eye-hunter/arena-match.ts';
@@ -959,15 +959,16 @@ async function startArenaPage(sessionId: string, room: ArenaRoom): Promise<Arena
     const roomIdRef = { current: ROOM_REF.groupId as string | undefined };
     const network = new AbortController();
     const directorStatuses: RallarDirectorStatus[] = [];
-    const timers = createDefaultTimers();
+    const timers = createDefaultElapsedTimers();
     const offerAnswers = new ArenaDirectorOfferAnswers();
-    const stateRecovery = new ArenaDirectorStateRecovery({ timers: createDefaultElapsedTimers(), answers: offerAnswers });
+    const stateRecovery = new ArenaDirectorStateRecovery({ timers, answers: offerAnswers });
     const startRefusals: ArenaMatchStartRefusal[] = [];
     const ignore = () => {};
     const stateInput = {
         completeMatchStart: ignore,
         refuseMatchStart: (_matchId: string, refusal: ArenaMatchStartRefusal) => void startRefusals.push(refusal),
         nowMs: () => Date.now(),
+        nowDeviceEpochMs: () => Date.now(),
         arenaMatchRef,
         ...live,
         roomIdRef,
@@ -985,6 +986,7 @@ async function startArenaPage(sessionId: string, room: ArenaRoom): Promise<Arena
         isCurrentNetworkGeneration: () => !network.signal.aborted,
         currentNetworkSignal: () => network.signal,
         timers,
+        nowDeviceEpochMs: () => Date.now(),
         networkGenerationRef: { current: 1 },
         roomIdRef,
         setDirectorAttempt: ignore,
@@ -999,13 +1001,14 @@ async function startArenaPage(sessionId: string, room: ArenaRoom): Promise<Arena
         acceptance: useArenaStateAcceptance(stateInput),
         appointment: useArenaDirectorAppointment(appointmentInput)
     }));
-    const match = createArenaMatchRuntime(
+    const { match } = createArenaMatchRuntime(
         {
             ...rendered.value.acceptance,
             acceptMotionMessage: ignore,
             acceptPeerShot: ignore,
             acceptDirectorOutput: ignore,
             nowMs: () => Date.now(),
+            nowMonotonicMs: () => performance.now(),
             arenaMatchRef,
             ...live,
             offerAnswers,
@@ -1013,6 +1016,8 @@ async function startArenaPage(sessionId: string, room: ArenaRoom): Promise<Arena
             isCurrentNetworkGeneration: () => true,
             roomIdRef,
             setActiveEvent: ignore,
+            runBestEffortNetworkTask: (task) => void task(),
+            countPlayerHitRefusal: ignore,
             setRemoteEvents: ignore
         },
         1,

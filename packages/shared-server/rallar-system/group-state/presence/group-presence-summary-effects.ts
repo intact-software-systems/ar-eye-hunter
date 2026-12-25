@@ -140,7 +140,7 @@ export interface GroupPresenceSummaryExpansionInput {
     readonly work: GroupPresenceSummaryWorkData;
     readonly read: GroupPresenceSummaryWorkRead;
     readonly state: GroupPresenceSummaryState;
-    /** The predecessor every delta of the page names, resolved once for the page. */
+    /** The predecessor the first delta of the page names, resolved once for the page. */
     readonly deltaPredecessorCausalRevision: GroupStateCausalRevision;
     readonly traceId: string;
 }
@@ -369,8 +369,10 @@ function toTopologyReplanTiming(input: ToTopologyReplanTimingInput): TopologyRep
             serverMaxWaitMs: options.recomputeMaxWaitMs
         }),
         // Only a live planned layout ages; a removal tombstone carries the
-        // group's last update, not a layout write.
-        replanNotBeforeEpochMs: plannedLayout?.state === 'active'
+        // group's last update, not a layout write. A layout from further ahead
+        // than the age itself is of a wrong clock, and nobody waits for that.
+        replanNotBeforeEpochMs: plannedLayout?.state === 'active' &&
+                plannedLayout.updatedAtEpochMs - read.nowEpochMs <= options.minimumLayoutAgeMs
             ? plannedLayout.updatedAtEpochMs + options.minimumLayoutAgeMs
             : null,
         expectedMembersArrived,
@@ -485,15 +487,21 @@ function computeGroupStateEventEffect(
     };
 }
 
+/**
+ * The first delta of a coalesced batch carries the whole batch's slice and claims its range. Every later delta carries
+ * its own event's slice and claims none: deltas can overtake each other, and a page that got a later one first would
+ * otherwise label the resulting revision without the other events' rows (D1301).
+ */
 export function computeGroupStateDeltaEnvelope(
     input: ComputeGroupStateDeltaEnvelopeInput
 ): GroupStateDeltaEnvelope {
-    const { event, snapshot } = input;
-    const sliceEvents = resolveGroupStateDeltaSliceEvents(event, input.coalescedEvents);
+    const { event, coalescedEvents, snapshot } = input;
+    const isFirstOfBatch = coalescedEvents[0]?.eventId === event.eventId;
+    const sliceEvents = isFirstOfBatch ? coalescedEvents : [event];
     const activeSessionIds = snapshot.activeSessions.map((session) => session.sessionId);
     return {
         event,
-        predecessorCausalRevision: input.predecessorCausalRevision,
+        predecessorCausalRevision: isFirstOfBatch ? input.predecessorCausalRevision : snapshot.causalRevision,
         resultingCausalRevision: snapshot.causalRevision,
         members: snapshot.members.filter((member) =>
             sliceEvents.some((sliced) => isGroupMemberWrittenByEvent(member, sliced))
@@ -511,7 +519,7 @@ export function computeGroupStateDeltaEnvelope(
 }
 
 /**
- * The rows of the principals the slice's events wrote: a grant change's principal, and every member an event wrote,
+ * The rows of the principals the slice's events wrote: the principal an event names, and every member an event wrote,
  * which covers the creator on `group-created` and a departing holder; a written principal without a row is removed.
  */
 function computeGroupStateDeltaPublicationGrants(
@@ -519,9 +527,7 @@ function computeGroupStateDeltaPublicationGrants(
     snapshot: GroupSnapshot
 ): Pick<GroupStateDeltaEnvelope, 'publicationGrants' | 'removedPublicationGrantPrincipalIds'> {
     const written = new Set(sliceEvents.flatMap((event) => [
-        ...(event.eventType === 'publication-grant-changed' && typeof event.payload.principalId === 'string'
-            ? [event.payload.principalId]
-            : []),
+        ...(typeof event.payload.principalId === 'string' ? [event.payload.principalId] : []),
         ...snapshot.members.filter((member) => isGroupMemberWrittenByEvent(member, event)).map((member) =>
             member.principalId
         )
@@ -534,14 +540,6 @@ function computeGroupStateDeltaPublicationGrants(
             comparePublicationGrantPrincipalIds
         )
     };
-}
-
-/** The first delta of a coalesced batch carries the whole batch's slice; every later delta carries its own event's. */
-function resolveGroupStateDeltaSliceEvents(
-    event: GroupEvent,
-    coalescedEvents: readonly GroupEvent[]
-): readonly GroupEvent[] {
-    return coalescedEvents[0]?.eventId === event.eventId ? coalescedEvents : [event];
 }
 
 function computeGroupStateDeltaRemovedSessionIds(
@@ -563,7 +561,7 @@ function computeGroupStateDeltaRemovedSessionIds(
 }
 
 /**
- * The predecessor every delta of a page names. A delta claims the write from the summary predecessor to the snapshot
+ * The predecessor the first delta of a page names. It claims the write from the summary predecessor to the snapshot
  * only when the page's batch carries it: a summary no-op, or a snapshot the batch does not cover, names the snapshot
  * itself, and a consumer behind it pulls the snapshot rather than label rows the batch does not carry.
  */

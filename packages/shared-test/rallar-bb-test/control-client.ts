@@ -12,6 +12,7 @@ import {
     toUnavailableRecipeHistoryResult
 } from './control-client/control-recipe-event-history.ts';
 import { deleteBrowserStorageEntries } from './control-client/delete-browser-storage-entries.ts';
+import { PeriodicPageStats } from './control-client/periodic-page-stats.ts';
 import { createDefaultBrowserCensusReader } from './control-client/read-browser-census.ts';
 import {
     decodeControlAgentFleetLocation,
@@ -48,7 +49,11 @@ import {
     createEventHistory,
     type RallarBlackBoxEventHistory
 } from './runtime/event-history.ts';
-import type { RallarBlackBoxBrowserCensus } from './runtime/runtime-stats-contracts.ts';
+import type {
+    RallarBlackBoxBrowserCensus,
+    RallarBlackBoxTestStatsSnapshot
+} from './runtime/runtime-stats-contracts.ts';
+import { STATS_READING_FAILED_TOPIC, STATS_TOPIC } from './runtime/stats-topics.ts';
 import { toRuntimeStats } from './runtime/to-runtime-stats.ts';
 
 export type RallarBlackBoxControlConnectionState =
@@ -220,6 +225,7 @@ export class RallarBlackBoxControlClient implements RallarBlackBoxAgentControlCl
     private removeSocketListeners: (() => void) | undefined;
     private heartbeatTimer: ReturnType<typeof globalThis.setInterval> | undefined;
     private statsTimer: ReturnType<typeof globalThis.setInterval> | undefined;
+    private readonly periodicStats: PeriodicPageStats;
     private censusTimer: ReturnType<typeof globalThis.setInterval> | undefined;
     private reconnectTimer: ReturnType<typeof globalThis.setTimeout> | undefined;
     private readonly reconnectBackoff: FailureBackoff;
@@ -235,6 +241,17 @@ export class RallarBlackBoxControlClient implements RallarBlackBoxAgentControlCl
 
     constructor(options: RallarBlackBoxControlClientOptions) {
         this.options = Object.freeze({ ...options });
+        this.periodicStats = new PeriodicPageStats({
+            readStats: () => this.options.runtime.readRecipeStats(),
+            toOwnStats: () => this.toOwnStats(),
+            sendStats: (stats) => this.sendStats(stats),
+            recordFailure: (error) =>
+                this.recordDiagnostic({
+                    topic: STATS_READING_FAILED_TOPIC,
+                    severity: 'info',
+                    payload: { error }
+                })
+        });
         this.reconnectBackoff = new FailureBackoff({ baseMs: options.reconnectBaseMs, maxMs: options.reconnectMaxMs });
         this.rtcCaptureSupport = decodeRtcCaptureSupport(this.options.runtime.rtcCaptureSupport).right?.support;
         this.observedRuntimeGeneration = this.options.runtime.state().eventHistory.generation;
@@ -265,6 +282,7 @@ export class RallarBlackBoxControlClient implements RallarBlackBoxAgentControlCl
         }
         if (connection.runId !== this.connection?.runId || connection.agentId !== this.connection?.agentId) {
             this.assignmentGeneration += 1;
+            this.periodicStats.dropReading();
             this.recipeEventHistory.restore(connection.recipeExecutions ?? {});
             this.completedControlCommandIds.clear();
             this.completedResultHistory = createRuntimeResultHistory();
@@ -370,7 +388,7 @@ export class RallarBlackBoxControlClient implements RallarBlackBoxAgentControlCl
         this.sendCompletedResults();
         this.sendNewEvents(this.options.runtime.state());
         this.sendHeartbeat();
-        this.sendStats(undefined);
+        this.sendStats(this.toOwnStats());
         this.startHeartbeat();
         this.startStats();
     };
@@ -640,17 +658,21 @@ export class RallarBlackBoxControlClient implements RallarBlackBoxAgentControlCl
         this.heartbeatTimer = globalThis.setInterval(() => this.sendHeartbeat(), this.options.heartbeatIntervalMs);
     }
 
-    private sendStats(browser: RallarBlackBoxBrowserCensus | undefined): void {
+    /** The runtime's own stats, which read no page. */
+    private toOwnStats(): RallarBlackBoxTestStatsSnapshot {
+        return toRuntimeStats(this.options.runtime.state(), this.options.now());
+    }
+
+    private sendStats(stats: RallarBlackBoxTestStatsSnapshot): void {
         const connection = this.assertConnection();
         const atEpochMs = this.options.now();
-        const stats = toRuntimeStats(this.options.runtime.state(), atEpochMs);
         const event: RallarBlackBoxTestEvent = {
             eventId: `control-stats-${this.statsEventSequence++}`,
             kind: 'stats',
-            topic: 'rallar.bb.stats',
+            topic: STATS_TOPIC,
             atEpochMs,
             severity: 'info',
-            payload: browser === undefined ? stats : { ...stats, browser }
+            payload: stats
         };
         this.sendEnvelope({
             kind: 'stats',
@@ -667,7 +689,10 @@ export class RallarBlackBoxControlClient implements RallarBlackBoxAgentControlCl
     private startStats(): void {
         this.stopStats();
         if (this.options.statsIntervalMs > 0) {
-            this.statsTimer = globalThis.setInterval(() => this.sendStats(undefined), this.options.statsIntervalMs);
+            this.statsTimer = globalThis.setInterval(
+                () => void this.periodicStats.send(),
+                this.options.statsIntervalMs
+            );
         }
         if (this.options.browserCensusIntervalMs > 0) {
             this.censusTimer = globalThis.setInterval(
@@ -681,7 +706,7 @@ export class RallarBlackBoxControlClient implements RallarBlackBoxAgentControlCl
     private async sendBrowserCensusStats(): Promise<void> {
         const browser = await this.options.readBrowserCensus();
         if (this.censusTimer !== undefined) {
-            this.sendStats(browser);
+            this.sendStats({ ...this.toOwnStats(), browser });
         }
     }
 
@@ -969,6 +994,7 @@ export class RallarBlackBoxControlClient implements RallarBlackBoxAgentControlCl
     private stopStats(): void {
         globalThis.clearInterval(this.statsTimer);
         this.statsTimer = undefined;
+        this.periodicStats.dropReading();
         globalThis.clearInterval(this.censusTimer);
         this.censusTimer = undefined;
     }

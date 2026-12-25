@@ -36,7 +36,7 @@ export const PUBLICATION_WORKLOAD_GAME_FRAME_BYTES = {
         /** The arena snapshot, 8 players three minutes into a match: raw lane `arena-snapshot`, per accepted hit or pickup. */
         laneSnapshot: { payloadBytes: 20_855 },
         /** The same snapshot: ALM `room.ar-eye-hunter.director.snapshot.v1` over RTC then WS, at most once a second. */
-        directorSnapshot: { payloadBytes: 21_084, envelopeBytes: 24_425 }
+        directorSnapshot: { payloadBytes: 21_084, envelopeBytes: 24_466 }
     },
     relicHunters: {
         /** `relic-motion` to every peer: raw lane `realtime`, every 33 ms while moving and every 150 ms idle. */

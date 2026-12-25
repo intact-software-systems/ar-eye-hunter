@@ -544,6 +544,12 @@ On the server:
   `postgres` publishes live notices and counts them, and a room publication sent on the outbox is
   never counted. It is non-zero in normal use, as a member alone in a room sends to nobody else, so
   it explains a missing delivery after the fact and is no alarm.
+  `wsUnicastRefusedLeaseLapsedCount`, in the same metrics, counts the unicasts (RTC signals among
+  them) this process did not write to a connection it held because its own topology delivery lease
+  was not valid when it decided (D1254); where it was the one to publish such a unicast, it published
+  none. The process closes its sockets as it finds its lease lost, so the
+  count is expected to stay 0; a non-zero value means a unicast was read between a lapse and that
+  close and was dropped.
 - Always on, on a server with `database.pubSub` `postgres`: one line each time one of its three
   notification listeners makes its `LISTEN` again after a lost database session, with
   `{ channel, subscriptions }`

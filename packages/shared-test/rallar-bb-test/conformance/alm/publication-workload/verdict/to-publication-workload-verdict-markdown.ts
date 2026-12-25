@@ -16,6 +16,8 @@ import type {
     PublicationWorkloadJudgedVerdict,
     PublicationWorkloadVerdict
 } from './compute-publication-workload-verdict.ts';
+import { toPublicationWorkloadReplicaFaultLines } from './fault/to-publication-workload-replica-fault-lines.ts';
+import { toPublicationWorkloadRecordingLines } from './recordings/to-publication-workload-recording-lines.ts';
 
 /** The record names every missing frame; a summary that listed thousands would not be read. */
 const MAX_LISTED_FRAMES = 50;
@@ -43,6 +45,7 @@ function toIncompleteLines(verdict: PublicationWorkloadIncompleteVerdict): reado
         '',
         ...verdict.failures.map((failure) => `- ${failure}`),
         '',
+        ...toFaultLines(verdict),
         ...toListLines('What the evidence lacks:', verdict.evidenceIssues),
         ...toListLines('Not compared:', verdict.notCompared),
         ...toListLines(
@@ -51,8 +54,15 @@ function toIncompleteLines(verdict: PublicationWorkloadIncompleteVerdict): reado
                 `${subscriberAgentId} logged more than one copy of ${seqs.join(', ')}`
             )
         ),
-        ...toMissingLines(verdict.missingSoFar)
+        ...toMissingLines(verdict.missingSoFar),
+        ...(verdict.recordings === null ? [] : ['', ...toPublicationWorkloadRecordingLines(verdict.recordings)])
     ];
+}
+
+function toFaultLines(
+    { replicaFault }: PublicationWorkloadJudgedVerdict | PublicationWorkloadIncompleteVerdict
+): readonly string[] {
+    return replicaFault === undefined ? [] : toPublicationWorkloadReplicaFaultLines(replicaFault);
 }
 
 function toListLines(title: string, items: readonly string[]): readonly string[] {
@@ -114,9 +124,11 @@ function toJudgedLines(verdict: PublicationWorkloadJudgedVerdict): readonly stri
         `${published.droppedSends ?? 0} sends dropped by the fault, ` +
         `${lost} lost and ${overtaken} overtaken over ${deliveries.length} publisher and subscriber pairs.`,
         '',
+        ...toFaultLines(verdict),
         ...verdict.rooms.flatMap(toRoomLines),
         ...toClockLines(verdict.clocks),
-        ...toAgeLines(verdict.ages)
+        ...toAgeLines(verdict.ages),
+        ...toPublicationWorkloadRecordingLines(verdict.recordings)
     ];
 }
 
@@ -254,7 +266,8 @@ function toAgeLines(ages: readonly PublicationWorkloadAgeUse[]): readonly string
             { subscriberAgentId, zeroedSamples, lowestAgeMs, uncertaintyMs, lowestAgeWithinUncertainty }
         ) => `- ${subscriberAgentId}: ${zeroedSamples} ages read as 0, the lowest ${lowestAgeMs} ms, ` +
             `${lowestAgeWithinUncertainty ? 'within' : 'beyond'} the two agents' ${uncertaintyMs} ms.`
-        )
+        ),
+        ''
     ];
 }
 

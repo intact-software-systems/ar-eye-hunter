@@ -1,5 +1,9 @@
+import { ApiHttpError } from '@shared-web/browser/api/http-error.ts';
+import { isDefinitiveApiMutationFailure } from '@shared-web/browser/api/is-definitive-api-mutation-failure.ts';
+import { toApiFailureMessage } from '@shared-web/browser/api/to-api-failure-message.ts';
 import type { RallarDirectorStatus } from '@shared-web/browser/rallar.ts';
 import type { GroupRef } from '@shared/api/group-types.ts';
+import { toError } from '@shared/resilience/to-error.ts';
 import type { RallarGameMatchConfig } from '../match/rallar-game-match-contracts.ts';
 import { isRallarGamePlayer, readRallarGameTargetParticipation } from '../match/rallar-game-participation.ts';
 import type { RallarGameHostElectionResult } from './election.ts';
@@ -131,10 +135,11 @@ export class RallarGameDirectorAppointmentRuntime<TInput, TIntent, TSnapshot, TE
             });
         }
         catch (error) {
+            const failure = toError(error);
             return this.record({
-                status: 'failed',
+                status: isAppointmentRefusal(failure) ? 'refused' : 'failed',
                 election,
-                reason: error instanceof Error ? error.message : String(error)
+                reason: toApiFailureMessage(failure)
             });
         }
     }
@@ -143,6 +148,12 @@ export class RallarGameDirectorAppointmentRuntime<TInput, TIntent, TSnapshot, TE
         this.appointmentResult = result;
         return result;
     }
+}
+
+/** The server judged the room and said no. One that gave up on conflicts judged nothing, so it is no refusal. */
+function isAppointmentRefusal(error: Error): boolean {
+    return error instanceof ApiHttpError && error.mutationFailure?.retry === null &&
+        isDefinitiveApiMutationFailure(error);
 }
 
 interface RallarGameAppointmentDeniedInput {

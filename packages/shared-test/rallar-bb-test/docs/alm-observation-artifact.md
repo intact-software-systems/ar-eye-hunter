@@ -60,6 +60,7 @@ Every cell — one carrier per cell, pass or fail — writes these files into th
 | `test-results/alm-observation/<carrier>-<scope>.json`                  | The `ALMObservationRegime` described below.                  |
 | `test-results/alm-observation/<carrier>-<scope>-snapshot.json`         | The cell's complete control run snapshot.                    |
 | `test-results/alm-observation/<carrier>-<scope>-page-diagnostics.json` | The lane's raw `pageerror`/console capture (Task 7b, below). |
+| `test-results/alm-observation/<carrier>-<scope>-network-relays.json`   | What the lane's relays carried; only behind relays (below).  |
 
 A three-agent cell (the `three-agent family over <carrier>` test, which runs only the scenarios that
 declare `recipient-b`, D45) writes the same three files as `<carrier>-<scope>-three-agent*.json`, and
@@ -113,6 +114,87 @@ The first follows each family's plan line. The second counts from that line to t
 family that runs it, so it is there before the relayed gap cells run and a failure of theirs cannot have made it late.
 In 92 `rtc` runs of 2026-12-20 to 2026-12-23 `relayed-gap-renewal` failed in none of 50 that reached it within about
 540 s and in 30 of 42 that took longer. Those times were read to that cell's first server line, a little after its start.
+
+## The relay traffic file
+
+A lane run that sets `RALLAR_BLACK_BOX_ALM_RELAYED_API_PORT` puts two relays below its pages (D1322,
+`docs/environment-variables.md`): a TCP relay between the pages and the API, and a UDP relay between
+the pages' peer connections. Each family test opens its own pair before its first page, and a fixture
+closes it when the test is over, timed out or not. The family writes `<carrier>-<scope>[-<family>][-retry<n>]-network-relays.json` beside its
+regime file, while its pages are still open. A lane without the variable writes no such file. The
+ledger reads only `alm-lane-result/`, so it never reads this file, and no other file's name ends in
+`-network-relays.json`.
+
+| Field                  | Meaning                                                                                                                                                                            |
+| ---------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `carrier`, `scope`     | The cell's carrier and the lane scope.                                                                                                                                             |
+| `family`               | The lane family.                                                                                                                                                                   |
+| `parameters`           | `relayListenPort` (the advertised API port), `apiListenPort`, and the `stream` and `datagram` impairments the family opened its relays with.                                       |
+| `stream`               | The TCP relay: `applied`, `total` over every connection since `applied` was set, and `byLinkName` for the connections still open, `<n>:client>upstream` and `<n>:upstream>client`. |
+| `datagram`             | The UDP relay: `applied`, `total`, `byLinkName` for each direction of each connection between two pages, `<source role>><destination role>#<n>`, and `stallDropped`.               |
+| `standInOwnerLabels`   | The owner of each UDP port a page's candidate named and a stand-in was opened for, in opening order: the role of the page that gathered it.                                        |
+| `firstSeenOwnerLabels` | Every `first-seen-<n>` the UDP relay gave a port no page registered, since the relays opened.                                                                                      |
+| `standInFailures`      | One text per port that got no stand-in.                                                                                                                                            |
+| `issues`               | Why the traffic does not show the carrier's path going through the relays; empty when it does.                                                                                     |
+
+Each count is `offered`, `released`, `lost` and `queueDropped`, each as `units` and `bytes`: a unit is one
+TCP segment of at most 1,460 bytes on the stream relay and one packet on the datagram relay. `applied` is
+what the relay did to its traffic when the file was written: an impairment, or `"stalled"`. A relay's
+counts start again each time its impairment is set, so they cover the time since then. No lane cell changes
+a relay while it runs, so today `applied` is the member of `parameters` and the counts cover the family.
+
+A datagram link is one direction of one connection between two pages. Its name is the role of the page
+that owns the sending port, the role of the page that owns the receiving port, and `#<n>`, where n counts
+the connections of those two roles in the order each first carried a packet in either direction:
+`sender>receiver#1` and `receiver>sender#1` are the two directions of the first connection of the sender
+and the receiver, and a connection that replaces it after a hand-over or a reload is `#2`. A link's seeded
+sequence is derived from its name, so the same family under the same impairment gives each link the same
+decisions for its n-th packet in every run. What does not repeat: two connections of one pair of roles that
+start together are numbered by whichever carries a packet first; a same-context successor page shares its
+sender's context and so its `sender` role, and between two ports of one role the direction of the first
+packet is `sender>sender#<n>` and the other `sender>sender#<n>:back`. A stream link's `<n>` is the place of
+its connection among those the relay accepted, which the browser decides and which differs from run to
+run; it has no part in the link's schedule, since every connection follows the one sequence of
+`client>upstream` and the one of `upstream>client` from its beginning.
+
+A Chromium sends a peer connection's first packet before its page can have registered the port it leaves
+from. The relay holds the packets of such a port, offered to no link, until the registration names it, so
+its links carry the role like any other. A port no page registers within five seconds is named by whichever
+waited for it: `first-seen-<n>` by the relay, when the port sent a packet, or `unregistered-<n>` by the
+candidate rewrite, when another page was told of it. Either name fails the family. `firstSeenOwnerLabels` keeps the relay's, which the
+link counts would forget when an impairment is set.
+
+`stallDropped` counts the packets the datagram relay dropped while stalled, which no link lost. While
+stalled, the datagram relay drops every packet, and the stream relay writes nothing more: it holds bytes up
+to its bound and stops reading both senders, until its impairment is set again. A stall does not start the
+counts again. Setting a relay's impairment does, and offers what it holds and has not written yet to the new
+impairment's links as if it arrived then, so no unit keeps a time the replaced impairment gave it. Bytes the
+stream relay already wrote to a socket whose reader is slow still reach that reader during a stall and under
+a new impairment: what the machine's socket buffers hold, which can be megabytes, and at most the relay's
+bound and one read more.
+
+What the relays impair besides the carrier's messages, by standing where they stand: the stream relay
+carries every HTTP request of a page together with its WebSocket, so a `stream` impairment delays logins and
+`/api/config` as it delays frames; the datagram relay carries a peer connection's ICE checks and DTLS
+handshake together with its data, so a `datagram` impairment slows or fails connecting as it slows
+messages. Under a latency L the stream relay's bound on held bytes (262,144) also caps each direction at
+that many bytes per L, 2.6 MB a second at 100 ms. Only IPv4 UDP host candidates are relayed; every other
+candidate is removed before a page's browser sees it.
+
+A family fails on a non-empty `issues`, unless its body had already failed, in which case the file is
+still written. For every carrier the stream relay must have released at least one byte. For `rtc` and
+`rtc-with-ws-fallback` the datagram relay must also have released at least one packet, no port may be
+without a stand-in, and no port may have been named `unregistered-<n>` or `first-seen-<n>`:
+those name a port no page registered, which is a page that ran without the relay's script and sends to its
+peer directly. The lane prints one line per family:
+
+```text
+ALM lane relays ws-smoke family=two-agent: stream released 4334725 bytes, datagram released 609 packets (lost 0, queue-dropped 0) over 6 stand-ins
+```
+
+What the file does not show: which candidate pair a peer connection selected. Each page is told only
+stand-in addresses for its peers, so a released packet count in both directions of a connection between
+two roles is what says that connection ran through the relay.
 
 ## The lane result files
 
@@ -557,11 +639,12 @@ records what the runner was doing while the cell ran:
   `dropped` is how many more the lane's 200-per-page cap discarded; `first` is the earliest 20 records
   across the agent pages, each `{ agentId, role, atMs, kind, message, stack? }` with `atMs` relative
   to the cell's first control event when the snapshot decoded, else the earlier page's own creation.
-- `ledger` — the session ledgers' fullest reading (D180), from the `rallar.alm` block of each `stats`
-  command's result: every ALM recipe ends with one, so each page reads its ledger once per cell. The
+- `ledger` — the session ledgers' fullest reading (D180), from the `rallar.alm` block of each `stats` event: of a
+  `stats` command, with which every ALM recipe ends, and of the control client's periodic stats while a recipe runs
+  on a connected page. The
   decoded snapshot keeps each reading as `ledgerReadings`, `{ atEpochMs, agentId, usage, own, inbound,
-  overloaded, orderingTracks }` per agent; the control client's periodic stats read no page, carry no
-  `alm`, and are skipped, as is a reading whose block does not decode (one without its pools, its
+  overloaded, orderingTracks }` per agent; a stats without the block is skipped, as is a reading whose block does not
+  decode (one without its pools, its
   `orderingTracks` or its `publication` stage report included; the ledger keeps no publication
   field). `{ outcome: 'measured', readingCount, maxAdmissions, maxBytes,
   maxOldestAgeMs, maxTracks, maxInboundAdmissions, maxInboundBytes, maxOrderingTracks,
@@ -572,7 +655,7 @@ records what the runner was doing while the cell ran:
   ledger: an artifact from before the block existed, or a cell whose recipes stopped before their
   `stats` step. No threshold reads it, so it fails no cell.
 - `congestion` — the congestion decisions the cell's pages counted (D186), from the `rallar.congestion` block of
-  each `stats` command's result; the decoded snapshot keeps each reading as `congestionReadings`,
+  the same `stats` events; the decoded snapshot keeps each reading as `congestionReadings`,
   `{ atEpochMs, agentId, counters }`. A page's counters only grow until its next `close`, so each page contributes its
   largest reading of each count and the cell sums its pages: `{ outcome: 'measured', readingCount, dropped, deferred,
   handedOver }`. The sum is a lower bound for a page that reconnects inside the cell: the counts of its earlier

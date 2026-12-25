@@ -5,26 +5,31 @@ import { toError } from '@shared/resilience/to-error.ts';
 import { BrowserServerClockSession } from './browser-server-clock-session.ts';
 import { BrowserServerClock } from './browser-server-clock.ts';
 
+import { TransientClockError } from './read-server-clock-sample.ts';
 import { readSocketClockSample, type ReadSocketClockSampleInput } from './read-socket-clock-sample.ts';
+import { SocketClockWatch } from './socket-clock-watch.ts';
 
 export interface StartDefaultBrowserServerClockSessionInput {
     readonly baseUrl: string;
     readonly serverPeerId: string;
     readonly readSocket: ReadSocketClockSampleInput['readSocket'];
+    readonly dropSilentSocket: SocketClockWatch.Input['dropSilentSocket'];
     readonly signal: AbortSignal | undefined;
     readonly renewalDiagnostics: BrowserServerClockSession.RenewalFailureSink;
     readonly serverBuildSink: BrowserServerClock.ServerBuildSink;
 }
 
 /** A connection is usable only within these explicit clock-rate and monotonic precision assumptions. */
-const BROWSER_SERVER_CLOCK_DEFAULTS = {
+export const BROWSER_SERVER_CLOCK_DEFAULTS = {
     requestTimeoutMs: 2_000,
     policy: {
-        maxRoundTripMs: 500,
-        maxAgeMs: 30_000,
+        // Up to an even round trip of this length, a message that lives 1 s still arrives in time by its receiver's clock.
+        maxUncertaintyMs: 1_000,
         maxRelativeDriftPpm: 1_000,
         maxMonotonicErrorMs: 2
-    }
+    },
+    // At 900 ms connections were lost again and again, which disturbed the other players (D1199).
+    maxEntryUncertaintyMs: 875
 } satisfies Omit<BrowserServerClock.Config, 'baseUrl' | 'expectedServerPeerId'>;
 
 export async function startDefaultBrowserServerClockSession(
@@ -42,6 +47,13 @@ export async function startDefaultBrowserServerClockSession(
     }
     try {
         const acquired = await session.start();
+        // Players read this error. A first observation is refused only for its width: a slow network as a rule, but a
+        // page too busy to read the answer, or a device that slept, widens it too.
+        if (acquired.left?.code === 'invalid-observation') {
+            throw new TransientClockError('Your connection is too slow to play. Try again.', {
+                cause: acquired.left.cause
+            });
+        }
         session.signal.throwIfAborted();
         if (acquired.left !== undefined) {
             throw acquired.left.cause;
@@ -57,36 +69,51 @@ export async function startDefaultBrowserServerClockSession(
 function createDefaultBrowserServerClockSession(
     input: StartDefaultBrowserServerClockSessionInput
 ): BrowserServerClockSession {
+    const nowMonotonicMs = () => globalThis.performance.now();
     const clock = new BrowserServerClock({
         ...BROWSER_SERVER_CLOCK_DEFAULTS,
         baseUrl: input.baseUrl,
         expectedServerPeerId: input.serverPeerId
     }, {
         fetch: globalThis.fetch.bind(globalThis),
-        nowMonotonicMs: () => globalThis.performance.now(),
+        nowMonotonicMs,
+        nowDeviceEpochMs: () => Date.now(),
         serverBuildSink: input.serverBuildSink
+    });
+    const socketClockWatch = new SocketClockWatch({
+        readSocket: input.readSocket,
+        dropSilentSocket: input.dropSilentSocket,
+        nowMonotonicMs
     });
     return new BrowserServerClockSession({
         clock,
         page: readBrowserPageLifecycle(),
         timers: createDefaultBackgroundTimers(),
-        // Renewing at half the maximum age leaves 15 s of validity for a delayed timer and the timed-out or imprecise
-        // renewals this backoff retries before the observation expires; a page starved for longer still loses its clock.
-        refreshIntervalMs: BROWSER_SERVER_CLOCK_DEFAULTS.policy.maxAgeMs / 2,
+        // Often enough to replace a slow answer soon and to notice a server time step. A held reading outlasts many
+        // failed renewals: drift widens it by 2 ms a second, against the 1 s limit. The watch ends the connection sooner
+        // when an open socket gives only failed ones.
+        refreshIntervalMs: 15_000,
         retryBackoff: { baseMs: 500, maxMs: 2_000 },
         acquisitionAttempts: 4,
         renewalDiagnostics: input.renewalDiagnostics,
-        // While the socket is not open, as between a drop and its reconnect, the clock is renewed over HTTP.
-        renewClock: () =>
-            input.readSocket()?.readyState === 1
-                ? clock.refresh((signal, nowMonotonicMs) =>
-                    readSocketClockSample({
-                        readSocket: input.readSocket,
-                        expectedServerPeerId: input.serverPeerId,
-                        signal,
-                        nowMonotonicMs
-                    })
-                )
-                : clock.refresh()
+        renewClock: () => {
+            const socket = input.readSocket();
+            // While the socket is not open, as between a drop and its reconnect, the clock is renewed over HTTP.
+            if (socket?.readyState !== 1) {
+                return clock.refresh();
+            }
+            return socketClockWatch.observe(
+                socket,
+                () =>
+                    clock.refresh((signal, nowMonotonicMs) =>
+                        readSocketClockSample({
+                            readSocket: input.readSocket,
+                            expectedServerPeerId: input.serverPeerId,
+                            signal,
+                            nowMonotonicMs
+                        })
+                    )
+            );
+        }
     });
 }

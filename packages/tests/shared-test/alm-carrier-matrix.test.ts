@@ -154,7 +154,8 @@ function toLanePlan(carrier: AlmConformanceCarrier, scope: AlmConformanceTag): V
         seed: null,
         rooms: 'family',
         only: [],
-        skip: []
+        skip: [],
+        networkRelays: 'unrelayed'
     } as const;
     return {
         carrier,

@@ -98,6 +98,7 @@ describe('activation status series settlement', () => {
         const planning = createGroupTopologyRuntimeOwners({
             findGroupSnapshotByRef: () => current,
             readCurrentGroupSnapshot: async () => current,
+            readDeadLinkReports: async () => [],
             readRttMeasurements: () => [],
             topologyService: new RallarRtcTopologyService({ rttReplanMinimumLayoutAgeMs: 15_000, now: () => 2_000 }),
             topologySnapshotRepository: snapshots
@@ -115,7 +116,11 @@ describe('activation status series settlement', () => {
         current = { ...current, group: { ...current.group, acceptedLayoutIdentity: basis } };
         await snapshots.commitSnapshotGuard(plan.snapshot, null);
         await accepted.commitSnapshotGuard(plan.snapshot, null);
-        const fingerprint = computeRtcTopologyInputFingerprintWrite(current.group, computeAuthorityTopologyInputFingerprint(authority));
+        const fingerprint = computeRtcTopologyInputFingerprintWrite(
+            current.group,
+            computeAuthorityTopologyInputFingerprint(authority),
+            null
+        );
         await runtime.upsert({
             namespace: RTC_TOPOLOGY_INPUT_FINGERPRINTS_NAMESPACE,
             key: fingerprint.key,
@@ -339,6 +344,8 @@ function createFixture(change: 'basis' | 'epoch' | 'same', managed: boolean): Ac
         kindHysteresisWidths: { meshExitWidth: 1, treeExitWidth: 1 },
         rttReportingDegreeLimit: 5,
         rttMeasurements: [],
+        deadLinkReports: [],
+        deadLinkEndSessionIds: [],
         rttReplanMinimumLayoutAgeMs: 15_000,
         replanning: 'auto',
         reshapeBounds: toTopologyReshapeBounds({ status: 'absent' }),

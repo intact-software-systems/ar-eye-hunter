@@ -1,5 +1,5 @@
 import type { RefObject } from 'react';
-import { useCallback } from 'react';
+import { useCallback, useRef } from 'react';
 
 import type { AuthSession } from '@shared/api/api-config.ts';
 import { shouldSendRallarMotionSample } from '@shared/rallar-motion/mod.ts';
@@ -12,9 +12,10 @@ import { colorForId } from '../../color.ts';
 import type { ArenaRallarGameMatchHandle } from '../../rallar-game-match-adapter.ts';
 import type { ArenaConnection } from '../arena-connection-contracts.ts';
 import { isCurrentArenaSpectator } from '../arena-participation.ts';
+import { ArenaDirectorPoseSender, type ArenaPoseIntent } from '../match/arena-pose-relay.ts';
 
 interface ArenaPresenceActionsInput {
-    readonly nowMs: () => number;
+    readonly nowMonotonicMs: () => number;
     readonly arenaMatchRef: RefObject<ArenaRallarGameMatchHandle | undefined>;
     readonly isNetworkEnabled: () => boolean;
     readonly localAvatarProfileRef: RefObject<AvatarProfile | undefined>;
@@ -31,20 +32,29 @@ interface ArenaPresenceActionsInput {
 export function useArenaPresenceActions(
     input: ArenaPresenceActionsInput
 ): Pick<ArenaConnection, 'sendPose'> {
+    const directorPoses = useRef<ArenaDirectorPoseSender>(undefined);
     const sendPose = useCallback(
         (
             pose: Omit<PlayerPose, 'sessionId' | 'username' | 'color'>,
             recentTotals?: readonly ArenaRecentTotals[]
-        ) => sendArenaPose(input, pose, recentTotals),
-        [input.isNetworkEnabled, input.runBestEffortNetworkTask, input.nowMs]
+        ) => {
+            directorPoses.current ??= new ArenaDirectorPoseSender(input.nowMonotonicMs);
+            sendArenaPose(input, directorPoses.current, { pose, recentTotals });
+        },
+        [input.isNetworkEnabled, input.runBestEffortNetworkTask, input.nowMonotonicMs]
     );
     return { sendPose };
 }
 
+interface ArenaPoseSample {
+    readonly pose: Omit<PlayerPose, 'sessionId' | 'username' | 'color'>;
+    readonly recentTotals: readonly ArenaRecentTotals[] | undefined;
+}
+
 function sendArenaPose(
     input: ArenaPresenceActionsInput,
-    pose: Omit<PlayerPose, 'sessionId' | 'username' | 'color'>,
-    recentTotals?: readonly ArenaRecentTotals[]
+    directorPoses: ArenaDirectorPoseSender,
+    { pose, recentTotals }: ArenaPoseSample
 ): void {
     const currentSession = input.sessionRef.current;
     const currentRoomId = input.roomIdRef.current;
@@ -53,11 +63,11 @@ function sendArenaPose(
     }
     const generation = input.networkGenerationRef.current;
 
-    const now = input.nowMs();
-    if (!shouldSendRallarMotionSample(now, input.poseSendBudget.current, 50)) {
+    const nowMonotonicMs = input.nowMonotonicMs();
+    if (!shouldSendRallarMotionSample(nowMonotonicMs, input.poseSendBudget.current, 50)) {
         return;
     }
-    input.poseSendBudget.current = now + 50;
+    input.poseSendBudget.current = nowMonotonicMs + 50;
 
     const fullPose: PlayerPose = {
         ...pose,
@@ -70,7 +80,7 @@ function sendArenaPose(
                 currentSession.username
             )
     };
-    const poseIntent: GameRealtimeMessage = {
+    const poseIntent: ArenaPoseIntent = {
         protocol: GAME_PROTOCOL,
         kind: 'player-pose-intent',
         pose: fullPose,
@@ -83,7 +93,7 @@ function sendArenaPose(
     };
     const match = input.arenaMatchRef.current;
     if (match?.status().directorIsFresh) {
-        input.runBestEffortNetworkTask(() => match.sendInput(poseIntent), generation);
+        input.runBestEffortNetworkTask(() => directorPoses.send(match, poseIntent), generation);
     }
 
     input.runBestEffortNetworkTask(() =>

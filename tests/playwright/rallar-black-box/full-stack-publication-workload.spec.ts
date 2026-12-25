@@ -37,13 +37,10 @@ import {
 } from '../../../packages/shared-test/rallar-bb-test/distributed-run-validation.ts';
 import type { RallarBlackBoxDistributedRunManifest } from '../../../packages/shared-test/rallar-bb-test/distributed-run.ts';
 import {
-    decodeNonBlankText,
-    decodeRecord
-} from '../../../packages/shared-test/rallar-bb-test/runtime/decode-runtime-result-values.ts';
-import {
     resolveHetznerRunManifestPrincipals,
     toHetznerRunManifestPrincipalAgentIds
 } from '../../../scripts/hosted-rallar/actions/resolve-hetzner-run-manifest-principals.mjs';
+import { readAgentPrincipal } from '../../../scripts/hosted-rallar/actions/write-hetzner-run-manifest-principals.ts';
 
 import { computeAllLocalAlmObservationDeadlines } from './compute-all-local-alm-observation-deadlines.ts';
 import { uniqueSuffix } from './full-stack-helpers.ts';
@@ -599,7 +596,10 @@ async function resolveLocalPointPrincipals(
     const agentIds = toHetznerRunManifestPrincipalAgentIds(manifest);
     const principalIdsByAgentId: Record<string, string> = {};
     for (const credential of credentials.filter(({ username }) => agentIds.includes(username))) {
-        principalIdsByAgentId[credential.username] = await registerAgentPrincipal(credential);
+        principalIdsByAgentId[credential.username] = (await readAgentPrincipal(readFullStackApiBaseUrl(), credential))
+            .fold((failure) => {
+                throw new Error(`${credential.username}: ${failure}`);
+            }, (principalId) => principalId);
     }
     const resolved = resolveHetznerRunManifestPrincipals(manifest, principalIdsByAgentId).fold((failure) => {
         throw new Error(`The point's manifest names principals no registered user gives: ${JSON.stringify(failure)}`);
@@ -607,22 +607,6 @@ async function resolveLocalPointPrincipals(
     return decodeDistributedRunManifest(resolved).fold((issues) => {
         throw new Error(toDistributedRunManifestValidationText(issues));
     }, (decoded) => decoded);
-}
-
-/** The principal of the credential's user, whom the API registers here. */
-async function registerAgentPrincipal(credential: OwnedHeadlessWorkerCredential): Promise<string> {
-    const response = await fetch(
-        `${readFullStackApiBaseUrl()}/api/auth/register/requests/publication-workload-register-${uniqueSuffix()}`,
-        {
-            method: 'POST',
-            headers: { 'content-type': 'application/json' },
-            body: JSON.stringify(credential)
-        }
-    );
-    expect(response.status, `The API registers ${credential.username}`).toBe(201);
-    const clientId = decodeNonBlankText(decodeRecord(await response.json()).clientId);
-    expect(clientId, `The API names the principal of ${credential.username}`).toBeDefined();
-    return clientId!;
 }
 
 /** A page the product held over its volatile budget would have refused frames the verdict then blames on delivery. */
@@ -655,6 +639,7 @@ function createLocalPointManifest(
         title: `Publication workload ${point.name} local point`,
         distributedRunId: `${runId}-${point.name}`,
         point,
+        apiReplicaFault: null,
         recipes
     });
     return { ...entry.manifest, controlRunId: runId };

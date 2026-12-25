@@ -20,6 +20,8 @@ export interface PublicationWorkloadUnreadableEvidence {
     readonly issues: readonly string[];
 }
 
+const REPLICA_FAULT_FILE = 'api-replica-fault.json';
+
 /**
  * A run's exported artifacts as the family's judge reads them. The left names each of the three files that is absent or
  * that holds something other than what the control server wrote, a line cut short among them.
@@ -41,6 +43,18 @@ export async function readPublicationWorkloadEvidence(
         resultRows: resultRows.right,
         eventRows: eventRows.right
     });
+}
+
+/** The record the run's operator leaves beside its artifacts; the left says why it cannot be read. */
+export async function readPublicationWorkloadReplicaFaultRecord(
+    artifactDir: string
+): Promise<Either<string, ApiJsonValue>> {
+    try {
+        return Either.ofRight(JSON.parse(await readFile(path.join(artifactDir, REPLICA_FAULT_FILE), 'utf8')));
+    }
+    catch (error) {
+        return Either.ofLeft(`${REPLICA_FAULT_FILE} cannot be read: ${toError(error).message}`);
+    }
 }
 
 async function readDistributedRun(filePath: string): Promise<Either<string, ControlDistributedRunSnapshot>> {

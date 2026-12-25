@@ -1,6 +1,7 @@
 import 'fake-indexeddb/auto';
 import { afterEach, expect, it, vi } from 'vitest';
 import { GuestSessionBooking } from '@shared-web/browser/rooms/sessions/guest-session-booking.ts';
+import { ROOM_GUEST_LIFETIME_MS } from '@shared/api/room-guests/invitation.ts';
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -122,6 +123,25 @@ it('resubmits a lost redemption with the same proof and request identity after r
     await new GuestSessionBooking(room).redeemTransfer('45NW7B5MN4TX', 1);
     expect(requests[1]).toEqual(requests[0]);
     expect(JSON.parse(requests[1].body)).toMatchObject({ transferCode: '45NW7B5MN4TX', action: 'redeem-transfer' });
+});
+
+it('claims an answered seat again under the same proof and request identity after a reload', async () => {
+    const room = { applicationId: 'club', workspaceId: 'north', groupId: 'admitted' };
+    const access = {
+        clientId: 'guest-' + 'a'.repeat(64),
+        sessionId: 'guest-session-' + 'b'.repeat(64),
+        accessToken: 'guest.v1.admitted',
+        issuedAtEpochMs: 1,
+        expiresAtEpochMs: 1 + ROOM_GUEST_LIFETIME_MS
+    };
+    const requests: { url: string; body: string }[] = [];
+    vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
+        requests.push({ url, body: String(init.body) });
+        return Response.json(access);
+    });
+    expect(await new GuestSessionBooking(room).claim(1)).toEqual(access);
+    expect(await new GuestSessionBooking(room).claim(1)).toEqual(access);
+    expect(requests[1]).toEqual(requests[0]);
 });
 
 it('retries acceptance of the same scheduled offer, while a later offer has its own decision identity', async () => {

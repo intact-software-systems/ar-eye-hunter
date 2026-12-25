@@ -7,8 +7,11 @@ match result and diagnostics surfaces in `src/arena-ui/`.
 ## Read-first runtime map
 
 Start at `src/game/arena-runtime/use-rallar-arena.ts`. It constructs the hook
-inputs from React-owned state and supplies production clocks at the composition
-boundary. The runtime families have these entry and exit owners:
+inputs from React-owned state. `src/main.tsx` creates the page's one clock
+(`src/game/arena-page-clock.ts`), and the runtime, the scene and the panels read
+it: the match clock, the server's time, for everything a match dates or judges;
+the device's date for a start's age, notices and diagnostics; elapsed time for
+frames and waits (D1207). The runtime families have these entry and exit owners:
 
 | Flow                                         | Entry and policy                                                                                                                                                                                | Result and cleanup                                                                                                                                   |
 | -------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -35,7 +38,10 @@ platform does not repair (D1158):
   It never reconnects by itself, so two visible tabs do not take the connection
   from each other in turns.
 
-A dropped socket that the platform reconnects changes nothing on screen.
+A dropped socket that the platform reconnects leaves the arena running. Once it has
+been closed for 7 s (shared-react's `disconnection/use-long-reconnect.ts`), the
+link chip reads "Rejoining arena..." and the line over the arena "Reconnecting...",
+until the socket opens again.
 
 Capability delivery reuses the shared message handle. Appointment completion
 does not end delivery observation. Replacement, network-generation end and
@@ -74,6 +80,13 @@ shows nothing, since the director's local pickup claims nothing and the
 director refuses the remote intent `pickup-unavailable` with no headline; and
 pickup intents go over WS only, one server hop where they were RTC-first, with
 no RTC path while WS reconnects.
+A player's position goes to the director over their direct link. When that link
+does not take it, `match/arena-pose-relay.ts` sends the newest position through the
+other players' links, at most ten a second, and never over the WebSocket (D1325).
+Limits: a player with no open direct connection at all is not visible, their hits
+are refused, and in a room of three or more they see nobody move. A healthy player
+whose only way to the director runs through such a player receives or sends little
+or nothing (2 of 4 trial runs with 6 players).
 The generic game envelope still identifies rooms by `roomId`; this app fallback
 repair does not claim full scope isolation for that separate shared protocol.
 

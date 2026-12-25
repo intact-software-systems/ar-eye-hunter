@@ -11,6 +11,8 @@ import { runOwnedTestProcess } from './owned-test-process.ts';
 interface DeployWorkflowStep {
     readonly name?: string;
     readonly run?: string;
+    readonly 'continue-on-error'?: boolean;
+    readonly 'timeout-minutes'?: number;
     readonly env?: Readonly<Record<string, string>>;
 }
 
@@ -66,13 +68,14 @@ describe('Deploy workflow release gate', () => {
         expect(getJobBlock(workflow, 'release-gate')).toContain(releaseGateEnabledCondition);
     });
 
-    it('contains only the release-gate, navigation-report observation, and Cloudflare web jobs', async () => {
+    it('contains only the release-gate, navigation-report observation, Cloudflare web and games server jobs', async () => {
         const workflow = load(
             await readFile(path.join(repoRoot, '.github/workflows/deploy.yml'), 'utf8')
         ) as DeployWorkflow;
 
         expect(Object.keys(workflow.jobs).sort()).toEqual([
             'cloudflare-web',
+            'games-server',
             'navigation-report-observation',
             'release-gate'
         ]);
@@ -90,6 +93,20 @@ describe('Deploy workflow release gate', () => {
         expect(cloudflareWeb.if).toContain('!cancelled()');
         expect(cloudflareWeb.if).toContain('needs.release-gate.result == \'success\'');
         expect(cloudflareWeb.if).toContain('inputs.skip_release_gate == true');
+    });
+
+    it('updates the games server to the deployed commit only after every page is live, and not while switched off', async () => {
+        const workflow = await readDeployWorkflow();
+
+        expect(workflow.jobs['games-server']).toEqual({
+            name: 'Games server',
+            needs: 'cloudflare-web',
+            if: '${{ !cancelled() && needs.cloudflare-web.result == \'success\' && vars.GAMES_SERVER_AUTOMATIC_UPDATE != \'off\' }}',
+            uses: './.github/workflows/deploy-hetzner-games.yml',
+            with: { commit: '${{ github.sha }}', only_when_server_changed: true },
+            // Without it, a called workflow's job does not get the secrets of its environment.
+            secrets: 'inherit'
+        });
     });
 
     it('deploys every app that carries a Cloudflare configuration to its configured Worker', async () => {
@@ -129,6 +146,17 @@ describe('Deploy workflow release gate', () => {
 
             expect(stdout).toBe(`${checkout.commitId} ${checkout.committedAtEpochMs} run build\n`);
         }
+    });
+
+    it('adds the files of older builds before it deploys, and deploys without them when that fails', async () => {
+        const steps = (await readDeployWorkflow()).jobs['cloudflare-web'].steps ?? [];
+        const names = steps.map((step) => step.name);
+        const keep = steps[names.indexOf('Keep the files of older builds')];
+
+        expect(names.slice(-3)).toEqual(['Build for production', 'Keep the files of older builds', 'Deploy']);
+        expect(keep['continue-on-error']).toBe(true);
+        // Well inside the job's 20 minutes, so a hanging read cannot use up the deployment's time.
+        expect(keep['timeout-minutes']).toBeLessThanOrEqual(5);
     });
 
     it('hands Cloudflare credentials only to the deploy step', async () => {

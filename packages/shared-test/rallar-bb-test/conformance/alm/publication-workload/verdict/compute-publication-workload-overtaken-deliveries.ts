@@ -65,7 +65,8 @@ export function computePublicationWorkloadOvertakenDeliveries(
 }
 
 /**
- * Each page's refusal of the first copy it got, where that was for a newer frame. A page that refused an earlier copy for
+ * Each page's refusal of the first copy it got, where that was for a newer frame. A copy it held back until it knew the
+ * room's version is passed over: the page takes that frame again later (D1313). A page that refused an earlier copy for
  * any other reason lost the frame there, and one that has it, by its copy or by its admission, skipped nothing.
  */
 function resolveRefusals(
@@ -73,8 +74,8 @@ function resolveRefusals(
     admissions: readonly PublicationWorkloadAdmission[]
 ): readonly PublicationWorkloadAdmission[] {
     return [...Map.groupBy(admissions, ({ agentId }) => agentId)].flatMap(([agentId, rows]) => {
-        const [first] = rows;
-        const isSkip = first.supersededByMsgId !== undefined && frame.newerMsgIds.has(first.supersededByMsgId) &&
+        const first = rows.find(({ awaitedRoomVersion }) => !awaitedRoomVersion);
+        const isSkip = first?.supersededByMsgId !== undefined && frame.newerMsgIds.has(first.supersededByMsgId) &&
             !frame.arrivals.has(agentId) && resolveCommitted(rows).length === 0;
         return isSkip ? [first] : [];
     });

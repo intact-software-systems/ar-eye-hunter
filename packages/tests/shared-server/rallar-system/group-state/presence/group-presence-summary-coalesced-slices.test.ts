@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import {
     computeGroupPresenceSummaryState,
@@ -8,13 +8,18 @@ import {
 import { GroupPresenceSummaryWork } from '@shared-server/rallar-system/group-state/presence/group-presence-summary-worker.ts';
 import { requireConditionalWrite } from '@shared-server/runtime-state/optimistic-runtime-state-write.ts';
 import { createTestGroupStateRepository } from '@shared-test/shared-server/create-test-state-repositories.ts';
+import { configureApiClient } from '@shared-web/browser/api-client-config.ts';
+import { acceptGroupStateSnapshotsOrRecompute } from '@shared-web/browser/state-cache/state-cache-snapshot-adoption.ts';
+import { reconcileGroupStateDelta } from '@shared-web/browser/state-read/reconcile-group-state-delta.ts';
 import { decodePersistedALMessage } from '@shared/al-contracts/al-message-persistence-validation.ts';
 import { validateGroupStateDeltaEnvelope, type GroupStateDeltaEnvelope } from '@shared/api/group-state-delta.ts';
-import type { GroupEvent, GroupPresencePublicationKey } from '@shared/api/group-types.ts';
+import type { GroupEvent, GroupPresencePublicationKey, GroupSnapshot } from '@shared/api/group-types.ts';
 import type { GroupPresenceSummaryWorkData } from '@shared/queuebox/GroupPresenceSummaryEntryContract.ts';
 import { InMemoryQueueBox } from '@shared/queuebox/in-memory-queue-box.ts';
+import { findGroupStateSnapshotByRef } from '@shared/repository/group-state-snapshots-repository.ts';
 import { OutboxQueueReader } from '@shared/services/outbox-queue-reader.ts';
 
+import { configureTestCacheRepositories } from '../../../../configure-test-cache-repositories.ts';
 import { RFC_7517_PUBLICATION_KEY } from '../../../../shared/api/group-presence/group-presence-publication-key-fixtures.ts';
 import { GroupBarrierRepository } from '../group-barrier-repository.ts';
 import { groupRef, SCOPE } from '../mutation/group-mutation-test-runtime.ts';
@@ -23,6 +28,10 @@ import { createService, readSummaryWork, requireSnapshot, summaryReservationRead
 const BASE_EPOCH_MS = Date.now();
 
 describe('group presence summary coalesced slices', () => {
+    afterEach(() => {
+        vi.unstubAllGlobals();
+    });
+
     it('lists a session disconnected twice in one batch once among the removed ids', async () => {
         const runtime = new GroupBarrierRepository();
         const groupId = 'removed-twice-room';
@@ -47,11 +56,12 @@ describe('group presence summary coalesced slices', () => {
         }
     });
 
-    it('carries the merged slice on the first delta in causal order and each later event\'s own slice', async () => {
+    it('carries and claims the merged slice on the first delta in causal order, each later delta its own event\'s slice and no range', async () => {
         const runtime = new GroupBarrierRepository();
         const groupId = 'merged-slice-room';
         await seedOpenGroupWithMember(runtime, groupId, 'bob');
         const eventsBefore = await listEvents(runtime, groupId);
+        await expandAndCommitAlone(runtime, createSummaryWork(runtime), eventsBefore.at(-1)!);
         await connect(runtime, { groupId, principalId: 'alice', generationId: 'generation-1', nowEpochMs: BASE_EPOCH_MS + 1_000 });
         await connect(runtime, { groupId, principalId: 'bob', generationId: 'generation-1', nowEpochMs: BASE_EPOCH_MS + 2_000 });
         await createService({ runtimeRepository: runtime, nowEpochMs: BASE_EPOCH_MS + 3_000, attemptCount: 1, injectedRandomId: undefined, timing: undefined })
@@ -81,9 +91,9 @@ describe('group presence summary coalesced slices', () => {
             { members: ['carol'], sessions: [] },
             { members: [], sessions: ['carol'] }
         ]);
+        expect(deltas.map(claimsWrite)).toEqual([true, false, false, false]);
         const [first] = deltas;
         for (const delta of deltas) {
-            expect(delta.predecessorCausalRevision).toEqual(first!.predecessorCausalRevision);
             expect(delta.resultingCausalRevision).toEqual(first!.resultingCausalRevision);
             expect(delta.activeSessionIds).toEqual(first!.activeSessionIds);
             expect(() => validateGroupStateDeltaEnvelope(delta)).not.toThrow();
@@ -247,6 +257,35 @@ describe('group presence summary coalesced slices', () => {
         expect(claimsWrite(envelope)).toBe(true);
         expect(envelope.activeSessionIds).toContain(sessionId(groupId, 'carol'));
         expect(envelope.sessions.map((session) => session.sessionId)).not.toContain(sessionId(groupId, 'carol'));
+    });
+
+    it.each(
+        [
+            { joined: 'before', order: 'as sent', expectedPulls: [] },
+            { joined: 'before', order: 'reversed', expectedPulls: ['pull'] },
+            { joined: 'between', order: 'as sent', expectedPulls: ['pull'] },
+            { joined: 'between', order: 'reversed', expectedPulls: ['pull'] }
+        ] as const
+    )('leaves a page that joined $joined the two writes with the server\'s snapshot, deltas $order', async ({ joined, order, expectedPulls }) => {
+        const { runtime, pages } = await seedGrantBatch(`${joined}-${order.replace(' ', '-')}-room`);
+        const deltas = await expandBatch(runtime, pages.before.group.groupId, pages.before.causalRevision.groupRevision);
+        const server = await requireSnapshot(runtime, pages.before.group.groupId);
+        const pulls: string[] = [];
+        configureTestCacheRepositories();
+        configureApiClient({ apiBaseUrl: 'https://api.example.test' });
+        vi.stubGlobal('localStorage', { getItem: () => null });
+        vi.stubGlobal('fetch', async () => {
+            pulls.push('pull');
+            return toSnapshotResponse(server);
+        });
+        await acceptGroupStateSnapshotsOrRecompute([pages[joined]], SCOPE, {});
+
+        for (const envelope of order === 'as sent' ? deltas : [...deltas].reverse()) {
+            await reconcileGroupStateDelta({ envelope, scope: SCOPE, rereadGroupSnapshots: undefined });
+        }
+
+        expect(findGroupStateSnapshotByRef(server.group)).toEqual(server);
+        expect(pulls).toEqual(expectedPulls);
     });
 
     it('claims no write when another session changed between the batch\'s claim and its read', async () => {
@@ -417,6 +456,33 @@ async function seedTwoGrantWrites(groupId: string): Promise<TwoGrantWrites> {
     await grantFeedPublish(runtime, { groupId, principalId: 'carol', nowEpochMs: BASE_EPOCH_MS + 2_000 });
     const [writeA, writeB] = (await listEvents(runtime, groupId)).slice(seedEvents.length);
     return { runtime, work, writeA: writeA!, writeB: writeB! };
+}
+
+interface GrantBatch {
+    readonly runtime: GroupBarrierRepository;
+    /** The room as a page holds it that joined before the two grants, and between them. */
+    readonly pages: Readonly<Record<'before' | 'between', GroupSnapshot>>;
+}
+
+/** bob and carol members with the summary converged, then alice grants bob and carol publish in one pending batch. */
+async function seedGrantBatch(groupId: string): Promise<GrantBatch> {
+    const { runtime } = await seedConvergedGroup(groupId, 'carol');
+    const before = await requireSnapshot(runtime, groupId);
+    await grantFeedPublish(runtime, { groupId, principalId: 'bob', nowEpochMs: BASE_EPOCH_MS + 2_000 });
+    const between = await requireSnapshot(runtime, groupId);
+    await grantFeedPublish(runtime, { groupId, principalId: 'carol', nowEpochMs: BASE_EPOCH_MS + 3_000 });
+    return { runtime, pages: { before, between } };
+}
+
+function toSnapshotResponse(snapshot: GroupSnapshot): Response {
+    return Response.json(snapshot, {
+        headers: {
+            'cache-control': 'no-store',
+            'rallar-state-source': 'durable',
+            'rallar-group-revision': String(snapshot.causalRevision.groupRevision),
+            'rallar-presence-revision': String(snapshot.causalRevision.presenceRevision)
+        }
+    });
 }
 
 interface FeedGrantStep {

@@ -32,8 +32,8 @@ import {
     resolveMinimumRtcDispatches
 } from '../../../apps/rallar-black-box/scripts/postgres-observation/observe-rtc-dispatch.ts';
 import { readLivenessCapture } from '../../../apps/rallar-black-box/scripts/postgres-observation/read-liveness-capture.ts';
+import { readReservationMode } from '../../../apps/rallar-black-box/scripts/postgres-observation/renewal-pool-reservation.ts';
 import { measureClosingStalls } from '../../../apps/rallar-black-box/scripts/postgres-observation/replay-closing-stalls.ts';
-import { readReservationMode } from '../../../apps/rallar-black-box/scripts/postgres-observation/rtc-pool-reservation.ts';
 import { startPostgresWaitSampling } from '../../../apps/rallar-black-box/scripts/postgres-observation/start-postgres-wait-sampling.ts';
 import { successfulEnqueueTime } from '../../../apps/rallar-black-box/scripts/postgres-observation/successful-enqueue-time.ts';
 import { readRestartC } from '../../../apps/rallar-black-box/scripts/postgres-observation/topology-health/renewal-hold.ts';
@@ -104,7 +104,6 @@ test('measures 75-agent signaling across three API replicas sharing PostgreSQL',
     const variant = process.env.RALLAR_BLACK_BOX_SIGNALING_VARIANT ?? 'coordinated';
     const dispatchFloors = apiUrls.map((url) => readRtcDispatchFloors(process.env, url));
     const reservation = readReservationMode(process.env);
-    const reserve = reservation === 'generation';
     const restart = readRestartC(process.env);
     const capture = readLivenessCapture(process.env);
     const formation = readFormationPressure(process.env);
@@ -505,20 +504,12 @@ test('measures 75-agent signaling across three API replicas sharing PostgreSQL',
                     true
                 );
                 const blocked = waiting.filter((row) => row.ahead?.head === 'transaction');
-                if (index === 0 && !reserve) {
+                if (index === 0) {
                     expect(blocked.length, 'No waits behind a transaction on A').toBeGreaterThan(0);
                 }
                 expect(blocked.every((row) => row.transactionPick !== null), 'Missing transaction eligibility').toBe(
                     true
                 );
-                if (delayMode === 'dispatch-control') {
-                    const route = reserve ? 'localReserved' : 'localShared';
-                    expect(
-                        replica.beforeCleanup?.byRoute[route].assignments,
-                        'Missing pre-cleanup generation assignments on replica ' + index
-                    ).toBeGreaterThan(0);
-                    expect(replica.reservedReads).toBe(reserve ? replica.generationReads : 0);
-                }
                 for (const [position, row] of rows.entries()) {
                     const target = floors[position] ?? 0;
                     expect(row.ordinal).toBe(position + 1);
@@ -602,13 +593,11 @@ test('measures 75-agent signaling across three API replicas sharing PostgreSQL',
         );
         expect(nativeAttemptObserved, 'Missing native answering peer evidence').toBe(true);
         const signals = Object.values(trace.summary);
-        expect(signals.some((signal) => signal.localGenerationReads.attempts > 0)).toBe(true);
+        expect(signals.some((signal) => signal.localSends.attempts > 0)).toBe(true);
         for (const signal of signals) {
             expect(signal.socketSendMs.measured).toBe(signal.relayDurationMs.measured);
-            const { attempts, byQueryCount } = signal.localGenerationReads;
-            if (attempts > 0) {
-                expect(byQueryCount).toEqual({ 1: attempts });
-            }
+            // The session route decides a local send from memory: none issues a query (D1254).
+            expect(signal.localSends.withQueries).toBe(0);
         }
         expect(result.right, 'See the distributed run and trace for the recipe outcome').toBe(true);
         if (variant === 'immediate') {

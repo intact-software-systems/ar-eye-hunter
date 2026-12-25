@@ -17,7 +17,7 @@ import { CONNECTION_REPLACED_CLOSE } from '@shared/websocket/is-connection-repla
 
 import type { ArenaPresenceNotice } from '../../squad-link.ts';
 import type { ArenaConnectionState } from '../arena-connection-contracts.ts';
-import { ARENA_ROOM_SCOPE, arenaRecentRooms, arenaRoomEntry } from '../arena-room-entry.ts';
+import { ARENA_ROOM_SCOPE, arenaRecentRooms, arenaRoomEntry, waitForArenaLeave } from '../arena-room-entry.ts';
 import {
     startArenaSessionSubscriptions,
     type ArenaSessionSubscriptionsInput
@@ -26,6 +26,8 @@ import {
 interface ArenaConnectionSessionLifecycleInput extends ArenaSessionSubscriptionsInput {
     readonly connectionState: ArenaConnectionState;
     readonly currentNetworkSignal: () => AbortSignal;
+    /** Dates this page's notices (`useArenaPresenceLifecycle`). */
+    readonly nowDeviceEpochMs: () => number;
     readonly isCurrentNetworkGeneration: (generation: number) => boolean;
     readonly setConnectionState: Dispatch<SetStateAction<ArenaConnectionState>>;
     readonly setError: Dispatch<SetStateAction<string | undefined>>;
@@ -120,6 +122,9 @@ function startArenaRejoining(input: ArenaConnectionSessionLifecycleInput): Rejoi
         },
         rejoin: async (signal) => {
             signal.addEventListener('abort', () => endArenaConnection(input), { once: true });
+            // Room entry reads the saved arena then, and a leave still running decides whether it is the player's.
+            await waitForArenaLeave();
+            signal.throwIfAborted();
             await enterArenaAgain(input);
         },
         failed: (error) => showRejoinFailed(input, error)
@@ -191,7 +196,7 @@ async function enterArenaAgain(input: ArenaConnectionSessionLifecycleInput): Pro
         if (entered) {
             arenaRoomEntry.cancel();
         }
-        const createdAtEpochMs = input.nowMs();
+        const createdAtEpochMs = input.nowDeviceEpochMs();
         input.setPresenceNotices([{
             id: `rejoin:${createdAtEpochMs}`,
             kind: 'left',

@@ -28,6 +28,8 @@ import {
 import { WsQueueBoxServerReceiptLosses } from '@shared/services/ws-queue-box-server/ws-queue-box-server-receipt-losses.ts';
 import { JsonWebSocketServer } from '@shared/websocket/json-web-socket-server.ts';
 
+import type { RtcDeadLinkReportInboxService } from '@shared-server/rallar-system/topology/dead-link-report/rtc-dead-link-report-inbox-service.ts';
+
 import type { ApiV1BackgroundTaskLifecycle } from '../../src/composition/api-v1-background-task-lifecycle.ts';
 import { requireApiV1Runtime } from '../../src/composition/api-v1-runtime.ts';
 import type { ApiV1TopologyServices } from '../../src/composition/create-api-v1-topology-services.ts';
@@ -74,6 +76,7 @@ test('requireApiV1Runtime preserves every complete API capability identity', () 
     assert.equal(complete.groupMembershipCache, additions.groupMembershipCache);
     assert.equal(complete.backgroundTasks, additions.backgroundTasks);
     assert.equal(complete.topologyServices, additions.topologyServices);
+    assert.equal(complete.rtcDeadLinkReports, additions.rtcDeadLinkReports);
 });
 
 test('requireApiV1Runtime rejects every incomplete shared runtime capability', () => {
@@ -152,6 +155,7 @@ interface RuntimeAdditions {
     readonly groupMembershipCache: GroupStateMembershipCache;
     readonly backgroundTasks: ApiV1BackgroundTaskLifecycle;
     readonly topologyServices: ApiV1TopologyServices;
+    readonly rtcDeadLinkReports: RtcDeadLinkReportInboxService;
 }
 
 function createRuntimeCandidate(
@@ -202,6 +206,7 @@ function createRuntimeAdditions(): RuntimeAdditions {
         groupCurrentSnapshotCache: {} as GroupStateCurrentSnapshotCache,
         groupMembershipCache: {} as GroupStateMembershipCache,
         backgroundTasks: {} as ApiV1BackgroundTaskLifecycle,
-        topologyServices: {} as ApiV1TopologyServices
+        topologyServices: {} as ApiV1TopologyServices,
+        rtcDeadLinkReports: {} as RtcDeadLinkReportInboxService
     };
 }

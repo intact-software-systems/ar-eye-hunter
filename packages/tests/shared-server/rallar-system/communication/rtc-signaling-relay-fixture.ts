@@ -1,9 +1,11 @@
 import { installLiveWsNoticeSubscriber } from '@shared-server/rallar-system/queue-pubsub/live-ws-notice-subscriber.ts';
 import type { LiveWsNotice, LiveWsNoticeTransport } from '@shared-server/rallar-system/queue-pubsub/live-ws-notice.ts';
+import type { DecideSessionRouteDelivery } from '@shared-server/rallar-system/websocket/session-route/session-route-delivery.ts';
 import { newALEventRoute, newALUnicastMessage, type ALMessage } from '@shared/al-contracts/al-contract.ts';
 import { AppTopics } from '@shared/api/api-config.ts';
 import { ConnectionContext } from '@shared/websocket/json-web-socket-server.ts';
 
+import { deliverToOpenSocket } from '@shared-test/shared-server/deliver-to-open-socket.ts';
 import { SimulatedWebSocket } from '../../../shared/native-websocket-fixture.ts';
 import type { ServerIngressFixture } from '../../../shared/services/ws-queue-box-server-ingress-fixture.ts';
 import { attachTestWebSocket } from '../../../shared/websocket/attach-test-web-socket.ts';
@@ -32,10 +34,12 @@ export function createLiveWsNoticeBus(): LiveWsNoticeBus {
     };
 }
 
+/** A receiving process writes a signal only to a socket its own decision lets it write, as the API's subscriber does. */
 export async function installLiveWsNoticeBusSubscriber(
     fixture: ServerIngressFixture,
     bus: LiveWsNoticeBus,
-    publisherId: string
+    publisherId: string,
+    decideDelivery: DecideSessionRouteDelivery = deliverToOpenSocket
 ): Promise<void> {
     await installLiveWsNoticeSubscriber({
         transport: bus,
@@ -44,7 +48,7 @@ export async function installLiveWsNoticeBusSubscriber(
         nowMs: Date.now,
         inboundStores: [fixture.admissionStore],
         resolveBroadRecipientSessionIds: () => [],
-        filterEligibleRecipientSessionIds: (ids) => ids,
+        filterEligibleRecipientSessionIds: (ids) => ids.filter((id) => decideDelivery(fixture.server.connections.get(id)) === 'write'),
         sendToTargetsWithResult: ({ message, recipientSessionIds, notice }) => {
             fixture.service.sendToTargetsWithResult({
                 message,

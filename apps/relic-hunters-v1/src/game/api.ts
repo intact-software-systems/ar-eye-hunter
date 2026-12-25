@@ -6,11 +6,16 @@ import {
 import { readApiBaseUrl } from '@shared-web/browser/api-client-config.ts';
 import { newApiRequestHeaders, readApiErrorBody } from '@shared-web/browser/api/send-api-http-request.ts';
 import { rallar } from '@shared-web/browser/rallar.ts';
+import type { AuthSession } from '@shared/api/api-config.ts';
 import { isApiJsonObject, type ApiJsonValue } from '@shared/api/api-json-value.ts';
 import { Try } from '@shared/resilience/Either.ts';
 
 /** The server could not read a command of this page: the two are of different versions while a release goes out. */
-const VERSIONS_DIFFER_TEXT = 'The game is being updated. Wait a minute, then reload the page.';
+function toVersionsDifferText(session: AuthSession): string {
+    // A reload signs a guest out; the booking link brings the guest back to the seat.
+    const next = session.guestRoom ? 'open your booking link again' : 'reload the page';
+    return `The game is being updated. Wait a minute, then ${next}.`;
+}
 
 export async function fetchRelicSnapshot(
     gameId: string,
@@ -93,7 +98,7 @@ export async function sendRelicCommand(
         }
     );
     if (!response.ok) {
-        throw toRelicCommandError(response.status, await readApiErrorBody(response));
+        throw toRelicCommandError(session, response.status, await readApiErrorBody(response));
     }
 
     return await decodeRelicResponse(response, 'Failed to send expedition command');
@@ -118,7 +123,7 @@ async function decodeRelicResponse(response: Response, failure: string): Promise
     return decoded.right;
 }
 
-function toRelicCommandError(status: number, body: string): Error {
+function toRelicCommandError(session: AuthSession, status: number, body: string): Error {
     // An unreadable error body cannot establish a durable result.
     const value = Try.compute<ApiJsonValue>(() => JSON.parse(body)).fold(() => null, (parsed) => parsed);
     const error = isApiJsonObject(value) && typeof value.error === 'string' ? value.error : undefined;
@@ -127,7 +132,7 @@ function toRelicCommandError(status: number, body: string): Error {
     }
     return new Error(
         status === 400 && error === 'Invalid relic command'
-            ? VERSIONS_DIFFER_TEXT
+            ? toVersionsDifferText(session)
             : `Failed to send expedition command: ${status} ${body}`
     );
 }

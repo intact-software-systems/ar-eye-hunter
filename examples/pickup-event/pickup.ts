@@ -93,7 +93,7 @@ async function mountEvent({ lobby, invitationSecret }: PickupInvitation): Promis
             share.hidden = !view?.isOrganizer || !invitationSecret || view.closed;
             if (!share.hidden && invitationSecret) document.querySelector<HTMLInputElement>('#invitation')!.value = pickupInvitationLink(lobby, invitationSecret).href;
             renderHost(view);
-            renderPickupEvent({ state: resource.getState(), opened: clicked.current(), serverTime: rallar.deadlineAfter(0), alerts: !!alerts, inCourt });
+            renderPickupEvent({ state: resource.getState(), opened: clicked.current(), serverTime: rallar.deadlineAfter(0), alerts: !!alerts, inCourt, signedIn: rallar.session() !== undefined });
         }
         bind(retry, () => resource.retry());
         bind(queue, async () => {

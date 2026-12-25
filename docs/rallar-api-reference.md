@@ -187,7 +187,7 @@ The logout API also ends the session's WebSocket on the server (D1141, [`docs/de
 
 `auth.isLoggedIn()` returns whether a stored session exists.
 
-`auth.onChange(listener, options?)` subscribes to `RallarAuthState` changes; the reason is `current`, `login`, `logout`, `expired`, or `unauthorized`.
+`auth.onChange(listener, options?)` subscribes to `RallarAuthState` changes; the reason is `current`, `login`, `logout`, `expired`, `unauthorized`, or `replaced`. A room guest whose seat has ended reads `expired`, whatever ended the seat, or `unauthorized` when another request was refused first; the guest of an event court reads neither while the session's own time lasts. A guest who left the room with `rooms.leave` reads `logout` (D1296).
 
 ```ts
 await rallar.auth.registerAndLogin({
@@ -231,7 +231,7 @@ The platform's own apps use it with one safe-point check each (D1116 Q6); a room
 
 ### Returning After Suspension
 
-The platform disconnects a page as soon as it is hidden, frozen or left, and when it is offline for so long that its server clock can no longer be calibrated. A connected app hears one `disconnected` event whose reason starts with `server-clock-ended:` (see [WebSocket Status And Readiness](#websocket-status-and-readiness)). The platform does not enter the page's room again: the first operation after the return connects the page, but outside its room, and a room send made then is lost.
+The platform disconnects a page as soon as it is hidden, frozen or left, and when it is offline for so long that its server clock can no longer be calibrated or that it gives up reconnecting its socket. It also disconnects a page whose open socket is too slow to use (see [WebSocket Status And Readiness](#websocket-status-and-readiness)). A device clock that jumps forward by about 1.5 s or more looks like a device that slept and ends the connection too. A connected app hears one `disconnected` event whose reason starts with `server-clock-ended:`, or is `reconnect-exhausted` when it gave up. A page that was hidden, frozen or left is out of its rooms: the first operation after the return connects the page, but outside its room, and a room send made then is lost. A page that stayed visible gets its rooms back on its next connection.
 
 `startRejoinAfterSuspension({ ws, suspended, rejoin, failed })`, from `@shared-web/browser/connection/server-clock/rejoin-after-suspension.ts`, is the shared way back, which an app chooses to use. It returns `{ resume, stop }`.
 
@@ -422,6 +422,7 @@ for application traffic stays `rtc.waitForRoom(...)` and `realtime.room().wait()
 the accepted layout only.
 
 `rooms.leave(input?)` leaves a room. It can use explicit `roomId`, `roomRef`, the default room, or the current room.
+A guest's session is good for its one room, so leaving that room signs the guest out; the guest of an event court stays signed in (D1296).
 Both `rooms.leave(...)` and a bound room session's `leave(...)` return the authoritative leave snapshot,
 or `undefined` when no room is selected or the self-leave write is denied with `member-banned` or
 `member-removed` (HTTP 403). Those exact denials complete local departure without altering the server's
@@ -481,10 +482,24 @@ removed, and any other value replaces the key's value, except the reserved listi
 
 `rooms.archive(room, options?)` marks a room archived through the group update
 policy. Archived groups reject joins, presence, room messaging, invites, and
-member governance mutations.
+member governance mutations. Members may still read an archived room.
 
 `rooms.delete(room, options?)` marks a room deleted through the group update
 policy. Deleted groups are treated as non-active by group policy.
+
+Archiving or deleting a room, or closing its event, sends every active member a notice over their connection. On it a page
+reads that room again if it entered it (see `rooms.onPresenceRestore`), and so does each `rooms.watchAccess` of that room.
+When notices may have been lost, a page reads every room it entered again.
+
+`rooms.watchAccess(room, listener, options?)` tells whether the player still has access to one room, entered or not. It
+returns a function that stops it; `options.signal` does too. It reads the room at the start, on a notice, and after the
+page or its connection comes back, and not periodically. The listener gets a `status`:
+
+- `current`: the server let the player read the room, and the room is active.
+- `stale`: not known: before the first answer, from a notice until the next answer, while the page is hidden or offline,
+  and while a failed read is repeated.
+- `denied`: access is lost, with a `reason`. `banned` and `removed` are the server's refusals of this player.
+  `unavailable` is any other loss, such as a room that is archived, deleted or gone.
 
 `rooms.invite(room, principalId, options?)` creates an invited member record for
 another principal. `rooms.acceptInvite(room, options?)` lets the invited
@@ -533,7 +548,9 @@ liveness lease, is treated as lost: its sessions leave presence in the same way,
 and the server closes its own sockets with `1012`
 (`rtc-topology-delivery-lease-lost`) when it runs again; the page reconnects,
 to whichever server its configured address reaches, and restores its
-presence. With one server, its
+presence. A server that stops in order closes its sessions 20 s later: a page that
+reconnects before that stays present throughout, and a player who does not come
+back leaves the room then. With one server, its
 replacement closes the old sessions once the old lease has lapsed. A connect
 the lost server accepted but never upgraded ends after detection plus the time to
 run one close. Presence declared without a socket ends by the lease its client
@@ -552,9 +569,10 @@ failing (`retrying`) the room stays named. It is no longer named as soon as the 
 player left or was removed, that the room is archived or deleted, that the server refused the return
 (a 403 or 404: `ended` for the room itself, `failed` for the presence write), or that the session
 signed out. `rooms.current()` is then empty, or, unless the refused room is still to be returned to,
-another room this page is present in. After `failed` the room is named again once a later return
-succeeds or the player enters it again. A return that `failed` for another reason, such as a reply the
-page could not read, leaves the room named.
+another room this page is present in. A page that stays connected learns of a removal, an archive or a
+deletion from a notice of the server, on which it reads the room again. After `failed` the room is
+named again once a later return succeeds or the player enters it again. A return that `failed` for
+another reason, such as a reply the page could not read, leaves the room named.
 
 After a leave that failed, the room is no longer named once a snapshot shows this page's presence gone,
 whatever ended it, until the page is back in the room.
@@ -573,7 +591,12 @@ write. It is tried again when the socket is next replaced and, with
 a `groupPresence` policy, after the same backoff on this one; join the room to try
 sooner.
 `ended`: the room no longer lists this member, or is gone, and the page does not
-return to it. `error` is set for `retrying` and `failed`. Each room costs about
+return to it. A page that stays connected hears `ended` too: when the server says that the
+player's access to a room changed, the page reads that room again, and reports only this
+outcome. While that read fails, the room stays named: a failure that may pass is tried again
+with the same backoff, an answer the page cannot use at most three times more, and a rejected
+session (401) not at all. The notice of the player's own join costs one such read.
+`error` is set for `retrying` and `failed`. Each room to return to costs about
 four to nine requests, so at the default 300 state requests a minute a page in
 about 50 rooms meets `429` and finishes through the retries.
 
@@ -748,7 +771,9 @@ permissions. The group-state delta carries `publicationGrants`, the rows of the
 principals its events wrote, and `removedPublicationGrantPrincipalIds`, those
 of them left with no row. Leave, remove, ban and any membership write out of
 `active` delete the principal's row in the same write, so a rejoin starts with
-no grant; an archived, expired or deleted group keeps its rows and grants
+no grant. An event court's organizer who leaves its seat stays an active member
+and loses the row too, as a `group-updated` event whose payload is
+`{ principalId }`; an archived, expired or deleted group keeps its rows and grants
 nothing. `CreateGroupRequest.publicationGrants` declares the creator's own
 initial grant, `{ [topicId]: { publish, subscribe } }`; absent, the creator
 holds none. The browser room facade grants and revokes through
@@ -894,9 +919,9 @@ intent/output/snapshot relay around that appointment.
 
 A relay runs until the app stops it, another session logs in on the page, or the
 page leaves all its rooms: by `rallar.disconnect()`, by another page taking the
-session over, or by being hidden, frozen or left. A network outage that outlasts
-the page's server clock stops neither the rooms nor the relay (D1177). Its timers
-send nothing while the page has no connection, and go on over the next one.
+session over, or by being hidden, frozen or left. A lost connection, one the page
+gave up reconnecting included, stops neither the rooms nor the relay (D1177). Its
+timers send nothing while the page has no connection, and go on over the next one.
 
 The relay addresses the director by role (D167): its `sendIntent(...)` and
 `requestSync(...)` send on the room channel with `ack: 'group-leader'` over
@@ -975,9 +1000,15 @@ output waits at most 3 s for a missing one. When the page gives up positions
 of the appointed director's output stream, the relay calls `onOutputGap(gap)`
 of its config with that `RallarMessageOrderGap`. The stream's next output waits
 for that callback to settle, so the callback must not wait on the network.
-Heartbeats and snapshots are not edge-ordered: each is sent best effort over
-one carrier, and over the other when the first fails, a heartbeat WS first and
-a snapshot RTC first.
+Heartbeats and snapshots are not edge-ordered. A snapshot is one best-effort
+message over RTC, or over WS when no lane to a member is open; its result
+carries the message as `receipt`. With some lanes open and one closed, it goes
+over the open lanes alone and the member behind the closed one misses it. A
+snapshot sent over WS can arrive after a newer one sent over RTC.
+`createRallarGameMatch` drops the late one by its sequence; an `onSnapshot` of
+your own compares the envelope's `sentAtEpochMs` or a revision in the payload.
+A heartbeat is sent best effort over WS, and over RTC when WS does not take
+it.
 
 A page on a bundle from before the relay's output type was edge-ordered and a
 page on a later one, in the same room, do not receive each other's outputs: the
@@ -1034,7 +1065,9 @@ does not add a top-level `rallar.match` facade in V1. Import named helpers from
 
 Use `createRallarBrowserMatch` for browser-director matches where a live
 room session holds the director lease and routes commands, snapshots, and
-events. Its `participants(input)` function is the pure
+events. Its required `nowEpochMs` is the time every page of the match shares,
+such as `createRallarGameMatchClock`'s; it dates and judges the reports a host
+is elected by, and dates the result. Its `participants(input)` function is the pure
 `deriveRallarMatchParticipants(...)` helper: applications supply either a group
 snapshot with members and active sessions or already-normalized browser member
 rows. Configure `readStandingRows` to supply app-owned metrics and
@@ -1175,9 +1208,10 @@ send with `qos: { durability: { algo: 'local-checkpoint' } }`.
 
 A message's deadline (`ttlMs`, or the default lifetime) is a time on the server's
 clock, which the page keeps by its own calibration, so a device whose clock is
-wrong neither shortens nor prolongs it. It is judged by the latest time it can be
-on the server, so a send loses the uncertainty of that calibration from its
-lifetime. Without a calibrated server time, an RTC send that has a deadline is
+wrong neither shortens nor prolongs it. The lifetime starts at the latest time it
+can be on the server, and each page judges the deadline by the latest time its own
+calibration allows. So a receiving page loses its uncertainty, at most 1 s, from
+the lifetime, and a sending page does not (D1199). Without a calibrated server time, an RTC send that has a deadline is
 refused, not called expired (D1166).
 
 A room send's `contextId` is its room id, which is also its default. The
@@ -1596,7 +1630,7 @@ is restored on its own, so one that fails holds up no other, and
 `rooms.onPresenceRestore(listener)` tells the app how each ended. The page does not
 return to a room it left, switched away from, was removed from or moved out of, nor
 to one that only another page, or an earlier load of this page, entered. The rooms
-outlast a connection whose server clock ran out during a network outage: the next connection, which the
+outlast a connection that a network outage or a too slow socket ended: the next connection, which the
 application or its next operation opens, restores them and makes the selected room
 current again. They do not outlast `rallar.disconnect()`, another page taking the
 session over, or this page being hidden, frozen or left. While the session holds a live
@@ -1810,6 +1844,66 @@ the attempt that was not deferred again, `openEpisodes`, the deferred messages
 not yet settled, and `unrecordedSamples`, the episodes it could not measure.
 It is cumulative over the connect and counts every message a carrier deferred,
 a relayed copy included.
+
+**Diagnostic, outside the 1.0 surface.**
+`rallar.messages.readLinkEstimateDiagnostics()` reads the connect's link
+estimates (`ALOutboundLinkEstimates.Figures`): what this tab measured from the
+sends it dispatched. It is not part of the ALM 1.0 public surface, and its name
+and shape may change without notice until an adaptive mechanism has passed its
+benefit gate (D1314). No policy reads it: no timeout, attempt count, carrier choice or
+admission depends on it, nothing of it is in `readUsage()`, and the page sends
+none of it to the server. Like `readUsage()` it is synchronous and throws while
+the session is not connected.
+
+- **Key.** A receipt latency estimate is kept per receipt mode (`hop`,
+  `subtree`, `receiver`, `leader`) and path. Over WS the path is the
+  connection, whichever room the message had: `ws.receiptLatency[mode]`. Over
+  RTC the path is the peer that confirmed: one `rtc.receiptLatency` entry per
+  `mode` and `peerId`. `ws.firstAnswerLatency` is one more WS estimate, for the
+  connection in every mode: the time to the server's first answer to a
+  message, whatever that answer confirms. `loss` and `backpressure` are per
+  carrier and name no peer.
+- **Sample.** The time, on the page's monotonic clock, from a message's first
+  send to a receipt that confirms a peer no earlier receipt of it confirmed.
+  Only a receipt of the first send counts; a message that was resent gives no
+  more samples, and over RTC neither does one whose copies did not all leave
+  at its first run. An estimate states `meanMs`, `variationMs`, `sampleCount`
+  and `lastSampleAgeMs`.
+- **Shares.** `loss.retransmittedShare` and `backpressure.deferredShare` are
+  smoothed shares of messages; each states `mean` (0 to 1), `sampleCount` and
+  `lastSampleAgeMs`, and each message gives a share at most one sample. A
+  message gives `retransmittedShare` a 1 when a receipt wait first resends it
+  (`loss.retransmittedMessages`), or a 0 when its receipt completes with no
+  resend before it (`loss.firstAttemptCompletions`); one that got part of its
+  receipt and was then resent gives the 1 alone, and one whose receipt never
+  completes and is never resent, as a WS `receiver` send the server ends
+  `timed-out`, gives none. `loss.receiptExhaustedMessages` counts the
+  messages whose receipt budget was spent. The counts are cumulative over the
+  connect.
+- **No sample.** An absent estimate, never a figure: `undefined` for a WS
+  mode, for `ws.firstAnswerLatency` and for a share, no entry for an RTC mode
+  and peer. A best-effort send asks no receipt and gives none, a new connect
+  starts with none, and a latency estimate or a share with no sample for 60 s
+  reads as none again while the counts stay.
+- **Limits.** A latency above the receipt timeout in force is never sampled,
+  because the resend ends the message's sampling: on a path that slows past it
+  the estimate goes stale and then idle while the retransmitted share rises,
+  so read `lastSampleAgeMs` and the share together. The loss counts state
+  resends, which a late receipt causes as well as a lost frame; over WS a
+  `receiver` or `leader` send is resent only until the server first answers.
+  A session that relays over RTC resends the copies it forwarded for other
+  origins through the same carrier, so its `rtc.loss` includes their forwards
+  and not its own sends alone.
+  A sample ends after the sender's own store committed the receipt, so it
+  includes local store time. The figures are this tab's: a durable send
+  another tab dispatched gives no sample here. `openMessages` counts the
+  dispatched messages no settlement has ended within 60 s; when
+  `evictedOpenMessages` is above 0 the estimator let messages go at its cap of
+  1 024, and the loss counts are a lower bound. `unrecordedSamples` counts
+  latency samples refused as negative or not finite, not acknowledgements:
+  one WS acknowledgement can refuse two (its mode's and the first answer),
+  one RTC acknowledgement one per newly confirmed peer.
+  `packages/shared/alm/outbound/README.md` states each rule.
 
 `durability: 'local-checkpoint'` sits between `volatile` and `local-outbox`. The
 send is admitted and dispatched from memory and spends no storage operation on
@@ -3513,6 +3607,21 @@ status plus the room's RTC state and its desired, known, active, ready and
 failed peer IDs. `rtc.openRoom(room, options?)` and
 `rtc.waitForRoom(room, options?)` resolve to the same status.
 
+A wait that connects goes on within its own `timeoutMs` when a peer's
+connection ends and is replaced; its reason names a timeout only when that time
+is used up. This holds for `waitForRoom`, `waitForRoomLane`, `waitForLane` and
+`waitForOpen` with `connect: true`, and for a realtime send that waits for its
+lane. A `waitForLane`, `waitForOpen` or `waitForRoomLane` ends early when the
+app disconnects the peer, or when the connection ends and no room wants the
+peer any more or its connection attempts are used up. `waitForRoom` with
+`minReadyPeers` goes on for the room's other and later peers, and ends early
+only when this page leaves the room, the room's transport is halted, Rallar
+disconnects or the caller aborts. A page has also left a room that is archived or
+deleted, or that the player was removed from. A page that returns after a dropped
+connection has not left its room, however long that takes: the wait then ends with
+the server's answer, or with its own time. Without `connect`, `waitForLane` and `waitForOpen` watch
+the one connection they found and report `closed` when it goes.
+
 `rtc.diagnostics(options?)` resolves `RallarRtcDiagnostics`.
 `rtc.restartIce(peerId)` and `rtc.reconnectPeer(peerId, options?)` resolve a
 `RallarRtcRecoveryResult`.
@@ -3555,9 +3664,13 @@ shared service exposes `WebRtcConnectionService.PeerLaneOpenStatus: 'exhausted'`
 
 `ws.onStatus(listener, options?)` subscribes to status snapshots.
 
-`ws.onLifecycle(listener, options?)` subscribes to events such as `open`, `close`, `error`, `connected`, and `disconnected`. A `disconnected` event's `reason` names why the connection ended: `rallar-disconnect` for the session's own disconnect, or `server-clock-ended: <cause>` when its server clock's lifetime ended it outside any command (the page was hidden, frozen or left, or the clock could no longer be calibrated). The clock renews at half its 30 s maximum age; each failed renewal attempt reaches the `serverClockDiagnostics` diagnostics port (`RallarDiagnosticsPortsInput.serverClockDiagnostics`) with its failure `code`, the measured `roundTripMs` when a sample answered, and the `remainingAgeMs` the observation had left.
+`ws.onLifecycle(listener, options?)` subscribes to events such as `open`, `close`, `error`, `connected`, and `disconnected`. A `disconnected` event's `reason` names why the connection ended: `rallar-disconnect` for the session's own disconnect, `server-clock-ended: <cause>` when its server clock's lifetime ended it outside any command (the page was hidden, frozen or left, the clock could no longer be calibrated, or the open socket gave no good clock answer for too long), `connection-replaced` when another page of the session took the connection, or `reconnect-exhausted` when the page gave up reconnecting its socket. `isLostConnectionEnd(event)`, from `@shared-web/browser/session/is-lost-connection-end.ts`, answers whether the event ended a connection that the page may take up again by itself: it does for a server-clock end and for `reconnect-exhausted` only. A new connection needs a first reading that knows the server's time to within 875 ms, so `connect()` rejects when every answer takes longer than about 0.87 s. The clock renews every 15 s and ends once it no longer knows the server's time to within 1 s, or sooner when an open socket gives no good answer (below); each failed renewal attempt reaches the `serverClockDiagnostics` diagnostics port (`RallarDiagnosticsPortsInput.serverClockDiagnostics`) with its failure `code`, the measured `roundTripMs` when a sample answered, and the `remainingAgeMs` the observation had left.
 
-After a dropped connection the page reconnects by itself. It tries at once. While its ticket requests get no answer, it tries again after about 0.5, 1 and 2 s and then about every 2.5 s, each wait changed at random by up to half so that pages that lost the same server do not return together (D1186). After a try that the server answered, or that hung until its 10 s timeout, the waits double from 0.5 s up to 20 s. The page stops after 55 tries, which is about two minutes without any answer, or after about four minutes, and `ws.status()` then reads `reconnectExhausted`; its server clock usually ends the connection first. A ticket request the server refuses with 429 holds the next one until its `retry-after`, and three answers of 500 or above within 10 s hold them for 10 s.
+A network path can die without a close, and the socket then still reads open. The page closes such a socket itself once four of its clock requests in a row went unanswered and no frame of any kind arrived since the first of them, which is 11.5 to 26.5 s after the path died. App listeners hear a `close` with code 1006 and reason `silent-socket`, and the page reconnects as after any dropped connection. A late answer or any other frame keeps the socket.
+
+A socket can also live and be too slow to use, or bring frames but take none. The page then holds a good reading of the server's time that drift alone would leave valid for up to about 8 minutes, while its short-lived messages are already lost. So the connection ends once the clock requests over its open socket have gone on failing for 50 s, counted from the first one that failed after a good answer. A request fails when its answer is missing, takes over 2 s, or leaves the server's time uncertain by more than 1 s. The page decides it when a request fails, so 50 to 54 s after the first failure, and up to about 71 s after the last good answer. The reason is `server-clock-ended: No good clock answer over the open socket in time.` One good answer ends the count. A page that stood still for a while does not lose its connection to one late answer. Time without an open socket does not count, and a new socket starts its own count.
+
+After a dropped connection the page reconnects by itself. It tries at once. While its ticket requests get no answer, it tries again after about 0.5, 1 and 2 s and then about every 2.5 s, each wait changed at random by up to half so that pages that lost the same server do not return together (D1186). After a try that the server answered, or that hung until its 10 s timeout, the waits double from 0.5 s up to 20 s. The page stops after 55 tries, which is about two minutes without any answer, or after about four minutes. The connection then ends with the reason `reconnect-exhausted`, so the next operation or `connect()` opens a new one, unless its server clock ended it first. A ticket request the server refuses with 429 holds the next one until its `retry-after`, and three answers of 500 or above within 10 s hold them for 10 s.
 
 `ws.waitForOpen(options?)` waits until the websocket is open or returns a non-open status.
 
@@ -4332,7 +4445,10 @@ state scope used by clients and groups:
   reads the latest diagnostic graph for one scoped group.
 - `GET /api/state/apps/:applicationId/workspaces/:workspaceId/groups/:groupId/topology`
   reads the effective topology view, including the current overlay snapshot
-  when one exists.
+  when one exists. `kindFallback` is `{ "reason": "star-exceeds-degree-limit", "plannedKind" }`
+  when the configuration asks for a star and the room has too many sessions for
+  one, and null otherwise. It explains the stored configuration, not the options
+  of a single reconfigure.
 - `GET /api/state/apps/:applicationId/workspaces/:workspaceId/groups/:groupId/topology/config`
   reads durable group topology config.
   `PUT|DELETE .../topology/config/requests/:requestId` writes or deletes it.

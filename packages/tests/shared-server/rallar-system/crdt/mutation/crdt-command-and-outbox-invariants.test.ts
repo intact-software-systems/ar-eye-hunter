@@ -8,6 +8,7 @@ import {
     type CrdtMutationRead
 } from '@shared-server/rallar-system/crdt/mutation/crdt-mutation-contracts.ts';
 import { createCrdtMutationService } from '@shared-server/rallar-system/crdt/mutation/create-crdt-mutation-service.ts';
+import { decodeWsOutboxProvenance } from '@shared-server/rallar-system/websocket/outbox/ws-outbox-provenance.ts';
 import type { ALMessage } from '@shared/al-contracts/al-contract.ts';
 import {
     RALLAR_CRDT_OPERATION_VERSION,
@@ -75,7 +76,7 @@ describe('CRDT command and outbox invariants', () => {
         });
     });
 
-    it('answers an edit its sender may not make, to the sending session only and without the document', async () => {
+    it('answers an edit its sender may not make, to the sending session only, naming no connection and without the document', async () => {
         const command = await appendCommand(update('update-1'));
         const document = metadata({ updateCount: 7, lastAppendSequence: 7 });
         const refuse = (existing: RallarCrdtDocumentMetadata | null) =>
@@ -86,7 +87,10 @@ describe('CRDT command and outbox invariants', () => {
 
         const refused = refuse(document);
 
-        expect(refused.outboxWrites).toHaveLength(1);
+        expect(refused.outboxWrites.map(({ provenance }) => {
+            const proof = decodeWsOutboxProvenance(JSON.parse(provenance!.value));
+            return [proof.target.kind, proof.admittedConnections];
+        })).toEqual([['scoped-unicast', undefined]]);
         expect(outboxMessage(refused, 'reply').targets).toEqual({ mode: 'unicast', toPeerId: 'session-1' });
         expect(outboxPayload(refused, 'reply').results).toEqual([{
             status: 'rejected',
@@ -184,6 +188,34 @@ describe('CRDT command and outbox invariants', () => {
         const message = outboxMessage(accepted, 'fanout');
         await secondDevice.service.acceptIncomingMessage(message);
         await expect.poll(() => secondDevice.delivered).toEqual([message]);
+    });
+
+    it('names the admitted connections in a personal document\'s reply and fan-out proofs', async () => {
+        const { roomRef: _roomRef, ...common } = DOCUMENT;
+        const document: RallarCrdtDocumentRef = { ...common, scope: 'principal', principalId: 'client-1' };
+        const admittedConnections = {
+            'session-1': { generationId: 'generation-1', generationVersion: 5 },
+            'session-2': { generationId: 'generation-2', generationVersion: 6 }
+        };
+        const command = await appendCommand({ ...update('personal'), document });
+        const accepted = compute(
+            command,
+            read({
+                publicationAuthority: {
+                    recipientScope: { applicationId: 'app-1', workspaceId: 'workspace-1' },
+                    admittedAudience: ['session-1', 'session-2'],
+                    admittedConnections
+                }
+            })
+        );
+
+        expect(accepted.outboxWrites.map(({ provenance }) => {
+            const proof = decodeWsOutboxProvenance(JSON.parse(provenance!.value));
+            return [proof.target.kind, proof.admittedConnections];
+        })).toEqual(expect.arrayContaining([
+            ['scoped-unicast', { 'session-1': admittedConnections['session-1'] }],
+            ['scoped-principal-broadcast', admittedConnections]
+        ]));
     });
 
     it('rejects unknown fields in incoming update and generated WS payloads', async () => {
@@ -333,15 +365,12 @@ async function appendCommand(input: RallarCrdtUpdateEnvelope): Promise<CrdtAppen
         },
         capturedAtEpochMs: 1_000,
         expireAtEpochMs: 61_000,
-        document: DOCUMENT,
-        responseAudience: {
-            kind: 'room',
-            senderSessionId: 'session-1',
-            topicId: 'room.crdt',
-            contextId: 'group-1'
-        },
+        document: input.document,
+        responseAudience: input.document.scope === 'principal'
+            ? { kind: 'principal', senderSessionId: 'session-1', topicId: 'principal.crdt', contextId: 'client-1' }
+            : { kind: 'room', senderSessionId: 'session-1', topicId: 'room.crdt', contextId: 'group-1' },
         update: input,
-        authorizationScope: 'room'
+        authorizationScope: input.document.scope === 'principal' ? 'principal' : 'room'
     });
     if (command.operation !== 'append') {
         throw new TypeError(`Expected an append command, got ${command.operation}`);

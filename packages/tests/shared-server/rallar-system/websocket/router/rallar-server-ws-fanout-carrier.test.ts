@@ -34,6 +34,7 @@ import {
     JsonWebSocketServer
 } from '@shared/websocket/json-web-socket-server.ts';
 
+import { deliverToOpenSocket } from '@shared-test/shared-server/deliver-to-open-socket.ts';
 import { attachTestWebSocket } from '../../../../shared/websocket/attach-test-web-socket.ts';
 import { TestWebSocket } from '../../../../shared/websocket/test-web-socket.ts';
 import { createRecordingLiveWsPublication } from './recording-live-ws-publication.ts';
@@ -203,7 +204,7 @@ describe('Rallar server WS fanout carriers', () => {
                         recipientConnectionGenerationIds: {}
                     }
                 },
-            livePublication: { transport, channel: 'ws-channel', publisherId: 'server-a' }
+            livePublication: { transport, channel: 'ws-channel', publisherId: 'server-a', decideDelivery: deliverToOpenSocket }
         });
         router.defineTopic({ participation: 'members', topicId: 'room.carrier' });
         const message = createRoomBroadcast('sender', 'admitted-remote', QOS_CASES[1]);

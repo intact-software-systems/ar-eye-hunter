@@ -1,4 +1,11 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+    beforeEach,
+    describe,
+    expect,
+    it,
+    onTestFinished,
+    vi
+} from 'vitest';
 
 import { BrowserFacadeRuntimeState } from '@shared-web/browser/composition/browser-facade-runtime-state.ts';
 import { BrowserTransportRuntime } from '@shared-web/browser/connection/browser-transport-runtime.ts';
@@ -118,10 +125,12 @@ describe('room state store current-room projection', () => {
 
         runtime.clearCurrentRoom();
         expect(store.state().currentRoom).toBe(selected);
+        expect(store.isInRoom(selected.group)).toBe(true);
 
         const absent = { ...selected, activeSessions: [], onlineMemberCount: 0 };
         stateMocks.groups[1] = absent;
         expect(store.state().currentRoom).toBe(absent);
+        expect(store.isInRoom(selected.group)).toBe(true);
     });
 
     it.each<Readonly<{ ending: string; end: (returning: ReturningRoom) => void; }>>([
@@ -152,6 +161,36 @@ describe('room state store current-room projection', () => {
         end(returning);
 
         expect(returning.store.state().currentRoomRef).toBeUndefined();
+        expect(returning.store.isInRoom(returning.selected.group)).toBe(false);
+    });
+
+    it('names no room without a snapshot, and is still in it until the page leaves', () => {
+        const { store, runtime, selected } = selectReturningRoom();
+        const left: boolean[] = [];
+        onTestFinished(store.onRoomLeft(() => {
+            left.push(store.isInRoom(selected.group));
+        }));
+        runtime.clearCurrentRoom();
+        stateMocks.groups.length = 0;
+
+        expect(store.state().currentRoomRef).toBeUndefined();
+        expect(store.isInRoom(selected.group)).toBe(true);
+        store.departRoom(selected.group);
+        expect(left).toEqual([false]);
+    });
+
+    it('is not in a room without a snapshot once the server refused the return', () => {
+        const { store, selected } = selectReturningRoom();
+        stateMocks.groups.length = 0;
+        store.refuseReturn(selected.group);
+        expect(store.isInRoom(selected.group)).toBe(false);
+    });
+
+    it('is not in an archived room that still lists its presence', () => {
+        const { store, selected } = selectReturningRoom();
+        const { status: _active, archived: _archived, deleted: _deleted, ...group } = selected.group;
+        stateMocks.groups[1] = { ...selected, group: { ...group, status: 'archived', archived: group.created, deleted: null } };
+        expect(store.isInRoom(selected.group)).toBe(false);
     });
 
     it('projects active members and orders display names before username fallbacks', async () => {

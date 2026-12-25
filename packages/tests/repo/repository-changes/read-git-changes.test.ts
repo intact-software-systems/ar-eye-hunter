@@ -70,6 +70,17 @@ describe('Git change reads', () => {
         ]);
     });
 
+    it('reads more changed paths than fit in the default child-process buffer', () => {
+        const fixture = createRepository();
+        const directory = path.join(fixture.root, 'a'.repeat(200), 'b'.repeat(200));
+        mkdirSync(directory, { recursive: true });
+        for (let index = 0; index < 3_000; index += 1) {
+            writeFileSync(path.join(directory, `${index}.txt`), '');
+        }
+
+        expect(readChangedPaths(fixture.root, fixture.base)).toHaveLength(3_000);
+    });
+
     it('reads the merge base of two validated revisions', () => {
         const fixture = createRepository();
         runGit(fixture.root, ['checkout', '--quiet', '-b', 'topic']);

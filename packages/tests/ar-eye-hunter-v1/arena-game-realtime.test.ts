@@ -921,6 +921,7 @@ describe('arena game realtime acceptance and egress', () => {
         const input: ArenaMatchRuntimeInput = {
             acceptRematchIntent: async () => {},
             nowMs: Date.now,
+            nowMonotonicMs: Date.now,
             ...createSettledArenaOfferState(),
             arenaMatchRef: { current: undefined },
             ...createLiveArenaSnapshotFixture(undefined),
@@ -936,10 +937,12 @@ describe('arena game realtime acceptance and egress', () => {
             acceptMotionMessage: () => {},
             acceptPickup: () => {},
             acceptPlayerHit: () => {},
+            runBestEffortNetworkTask: (task) => void task(),
+            countPlayerHitRefusal: () => {},
             setActiveEvent: () => {},
             setRemoteEvents: () => {}
         };
-        input.arenaMatchRef.current = createArenaMatchRuntime(input, 1, 'arena-1');
+        input.arenaMatchRef.current = createArenaMatchRuntime(input, 1, 'arena-1').match;
         const completion = acceptArenaMatchIntent(
             input,
             1,
@@ -992,6 +995,7 @@ describe('arena game realtime acceptance and egress', () => {
         const input: ArenaMatchRuntimeInput = {
             acceptRematchIntent: async () => {},
             nowMs: () => fixture.nowEpochMs,
+            nowMonotonicMs: () => fixture.nowEpochMs,
             ...createArenaOfferState(),
             arenaMatchRef: { current: undefined },
             ...createLiveArenaSnapshotFixture(fixture.snapshot),
@@ -1003,10 +1007,12 @@ describe('arena game realtime acceptance and egress', () => {
             acceptMotionMessage: () => {},
             acceptPickup: () => {},
             acceptPlayerHit: () => {},
+            runBestEffortNetworkTask: (task) => void task(),
+            countPlayerHitRefusal: () => {},
             setActiveEvent: () => {},
             setRemoteEvents: () => {}
         };
-        input.arenaMatchRef.current = createArenaMatchRuntime(input, 1, 'arena-1');
+        input.arenaMatchRef.current = createArenaMatchRuntime(input, 1, 'arena-1').match;
         const completion = acceptArenaMatchIntent(
             input,
             1,
@@ -1040,6 +1046,7 @@ describe('arena game realtime acceptance and egress', () => {
         const input: ArenaMatchRuntimeInput = {
             acceptRematchIntent: async () => {},
             nowMs: () => fixture.nowEpochMs,
+            nowMonotonicMs: () => fixture.nowEpochMs,
             ...createArenaOfferState(),
             arenaMatchRef: { current: undefined },
             ...live,
@@ -1051,10 +1058,12 @@ describe('arena game realtime acceptance and egress', () => {
             acceptMotionMessage: () => {},
             acceptPickup: () => {},
             acceptPlayerHit: () => {},
+            runBestEffortNetworkTask: (task) => void task(),
+            countPlayerHitRefusal: () => {},
             setActiveEvent: (update) => pendingActiveEvents.push(update),
             setRemoteEvents: (update) => pendingEvents.push(update)
         };
-        input.arenaMatchRef.current = createArenaMatchRuntime(input, 1, 'arena-1');
+        input.arenaMatchRef.current = createArenaMatchRuntime(input, 1, 'arena-1').match;
         const config = vi.mocked(createArenaRallarGameMatch).mock.calls.at(-1)?.[0];
         if (!config?.onSnapshot || !config.onIntent) {
             throw new Error('The arena runtime did not install its incoming callbacks.');

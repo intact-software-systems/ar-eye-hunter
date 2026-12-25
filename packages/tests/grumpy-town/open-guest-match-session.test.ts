@@ -2,6 +2,7 @@
 
 import { afterEach, beforeAll, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 
+import { ApiHttpError } from '@shared-web/browser/api/http-error.ts';
 import { rallar } from '@shared-web/browser/rallar.ts';
 import { toAuthSessionHoldName } from '@shared-web/browser/session/browser-tab-session.ts';
 import { AUTH_SESSION_STORAGE_KEY, type AuthSession } from '@shared/api/api-config.ts';
@@ -10,6 +11,7 @@ import { resetAuthSessionStorage } from '@shared/api/auth.ts';
 import type { AdmittedGuestVisit } from '../../../apps/grumpy-town/src/online/guest-visit.ts';
 import { openGuestMatch } from '../../../apps/grumpy-town/src/online/open-guest-match.ts';
 import { configureTestCacheRepositories } from '../configure-test-cache-repositories.ts';
+import { createDefaultApiMiddlewareTestDouble } from '../shared-web/api-middleware-test-double.ts';
 import { createGroupSnapshotFixture } from '../shared-web/authoritative-group-fixtures.ts';
 
 /** The session ids whose browser AL runtime rows the page purged, at the boundary the platform's own tests watch. */
@@ -81,11 +83,11 @@ async function openGuestPage() {
 describe('a Grumpy Town guest match in a browser that stores an account', () => {
     let opened: Awaited<ReturnType<typeof openGuestPage>> | undefined;
 
-    let respond: () => Response;
+    let respond: (url: string) => Response;
 
     beforeAll(() => {
         configureTestCacheRepositories();
-        vi.stubGlobal('fetch', async () => respond());
+        vi.stubGlobal('fetch', async (url: string) => respond(url));
     });
 
     beforeEach(() => {
@@ -102,6 +104,7 @@ describe('a Grumpy Town guest match in a browser that stores an account', () => 
         await rallar.auth.endLocalSession();
         resetAuthSessionStorage();
         localStorage.clear();
+        document.body.replaceChildren();
     });
 
     it('runs a tab that already read the account as the guest, and leaves the stored account in place', async () => {
@@ -146,7 +149,7 @@ describe('a Grumpy Town guest match in a browser that stores an account', () => 
 
     it('ends the guest session in the tab when guest access ends, and leaves the stored account in place', async () => {
         localStorage.setItem(AUTH_SESSION_STORAGE_KEY, JSON.stringify(ACCOUNT));
-        respond = () => new Response('{}', { status: 404 });
+        respond = () => new Response('{}', { status: 403 });
 
         opened = await openGuestPage();
         const page = opened;
@@ -159,13 +162,13 @@ describe('a Grumpy Town guest match in a browser that stores an account', () => 
             storedAccount: localStorage.getItem(AUTH_SESSION_STORAGE_KEY)
         }).toEqual({
             session: undefined,
-            reasons: ['login', 'logout'],
+            reasons: ['login', 'expired'],
             storedAccount: JSON.stringify(ACCOUNT)
         });
     });
 
     it('reports a guest session it could not end when guest access ends', async () => {
-        respond = () => new Response('{}', { status: 404 });
+        respond = () => new Response('{}', { status: 403 });
         const warnings: string[] = [];
         const warn = vi.spyOn(console, 'warn').mockImplementation((...parts) => {
             warnings.push(parts.join(' '));
@@ -179,6 +182,77 @@ describe('a Grumpy Town guest match in a browser that stores an account', () => 
         opened = await openGuestPage();
 
         await vi.waitFor(() => expect(warnings).toEqual(['Guest session cleanup incomplete: rows are locked']));
+    });
+
+    it('is not asked about by the match itself when its connect fails', async () => {
+        const requests: string[] = [];
+        respond = (url) => {
+            requests.push(url);
+            return new Response('{}', { status: 503 });
+        };
+        opened = await openGuestPage();
+        await vi.waitFor(() => expect(document.body.textContent).toContain('Your seat is saved.'));
+        expect(requests.filter((url) => url.includes(`/groups/${VISIT.room}`))).toEqual([]);
+    });
+
+    it('is told that the seat has ended by the platform, without asking the room itself after a policy close', async () => {
+        const lifecycle = vi.spyOn(rallar.ws, 'onLifecycle');
+        const auth = vi.spyOn(rallar.auth, 'onChange');
+        onTestFinished(() => {
+            lifecycle.mockRestore();
+            auth.mockRestore();
+        });
+        opened = await openGuestPage();
+        await vi.waitFor(() => expect(document.body.textContent).toContain('Your seat is saved.'));
+        const requests: string[] = [];
+        respond = (url) => {
+            requests.push(url);
+            return new Response('{}', { status: 403 });
+        };
+
+        for (const [listener] of lifecycle.mock.calls) {
+            listener({ kind: 'close', status: rallar.ws.status(), code: 1008, atEpochMs: Date.now() });
+        }
+        expect(requests).toEqual([]);
+        expect(document.body.textContent).toContain('Your seat is saved.');
+
+        // The last listener is the match's own; the first belongs to this test.
+        auth.mock.calls.at(-1)?.[0]({ authenticated: false, reason: 'expired' });
+        expect(document.querySelector('[role=alert]')?.textContent)
+            .toBe('Guest access has ended. Ask the owner for a fresh invitation.');
+    });
+
+    it('leaves a refused join after a lost clock to the platform, which alone says that the seat has ended', async () => {
+        const lifecycle = vi.spyOn(rallar.ws, 'onLifecycle');
+        const auth = vi.spyOn(rallar.auth, 'onChange');
+        const connect = vi.spyOn(rallar, 'connect');
+        const join = vi.spyOn(rallar.rooms, 'join').mockRejectedValue(new ApiHttpError('POST', '/presence', 403, 'Refused'));
+        onTestFinished(() => {
+            for (const spy of [lifecycle, auth, connect, join]) {
+                spy.mockRestore();
+            }
+        });
+        opened = await openGuestPage();
+        await vi.waitFor(() => expect(document.body.textContent).toContain('Your seat is saved.'));
+        connect.mockResolvedValue(createDefaultApiMiddlewareTestDouble());
+        const status = document.querySelector('[role=status]')!;
+        status.textContent = '';
+
+        for (const [listener] of lifecycle.mock.calls) {
+            listener({
+                kind: 'disconnected',
+                status: rallar.ws.status(),
+                reason: 'server-clock-ended: Remote clock observation has expired.',
+                atEpochMs: Date.now()
+            });
+        }
+        status.textContent = '';
+        await vi.waitFor(() => expect(status.textContent).toBe('Your seat is saved. Reconnect to play.'));
+        expect(document.querySelector('[role=alert]')?.textContent ?? '').not.toContain('Guest access has ended.');
+
+        auth.mock.calls.at(-1)?.[0]({ authenticated: false, reason: 'expired' });
+        expect(document.querySelector('[role=alert]')?.textContent)
+            .toBe('Guest access has ended. Ask the owner for a fresh invitation.');
     });
 
     // D120, D1135: the guest's entry is a login over the stored account, which no tab then runs as.

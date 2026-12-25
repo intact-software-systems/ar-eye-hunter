@@ -41,7 +41,9 @@ export function RelicRoundPlan({ game, turn, lang }: RelicRoundPlanProps) {
             <RelicActionBrief turn={turn} />
             <RelicPlanTargets game={game} turn={turn} lang={lang} />
             <RelicRoundWarnings turn={turn} />
-            {turn.timeRemainingMs !== null && <RoundTimer timeRemainingMs={turn.timeRemainingMs} lang={lang} />}
+            {turn.timeRemainingMs !== null && (
+                <RoundTimer timeRemainingMs={turn.timeRemainingMs} isSending={turn.isSendingAtRoundEnd} lang={lang} />
+            )}
             <RelicPlanSubmission game={game} turn={turn} lang={lang} />
         </section>
     );
@@ -154,7 +156,7 @@ function RelicRoundWarnings({ turn }: RelicTurnPanelProps) {
 
 function RelicPlanSubmission({ game, turn, lang }: RelicRoundPlanProps) {
     const status = turn.viewModel.turnStatus;
-    const timedOut = status.waitingPlayerCount > 0 && turn.isRoundOver;
+    const timedOut = status.waitingPlayerCount > 0 && turn.isRoundClosed;
     const resolve = async () => {
         playUiSound('start');
         await game.forceResolveRound();
@@ -225,13 +227,22 @@ export function RelicReviewPanel({ game, turn }: RelicRoundPlanProps) {
 
 interface RoundTimerProps {
     readonly timeRemainingMs: number;
+    readonly isSending: boolean;
     readonly lang: Lang;
 }
 
 function RoundTimer({
     timeRemainingMs,
+    isSending,
     lang
 }: RoundTimerProps) {
+    if (isSending) {
+        return (
+            <div className="round-timer round-timer-urgent">
+                <span>{UI[lang].timerAutoSubmit}</span>
+            </div>
+        );
+    }
     const totalSecs = Math.max(0, Math.ceil(timeRemainingMs / 1000));
     const mins = Math.floor(totalSecs / 60);
     const secs = totalSecs % 60;

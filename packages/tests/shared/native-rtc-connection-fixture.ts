@@ -120,6 +120,7 @@ export function createNativeRtcConnectionFixture(
         nowEpochMs: () => Date.now(),
         timers: createDefaultTimers(),
         readServerExpiryEpochMs: ports.readServerExpiryEpochMs ?? (() => Date.now()),
+        firstConnectionGeneration: Date.now(),
         writeRetainedSignalsDueNow: async (envelopes: readonly ALMessage[]) => {
             broughtDueSenderIds.push(...envelopes.map((envelope) => envelope.id.senderId));
             return [];
@@ -196,11 +197,13 @@ export class SimulatedNativeRtcDataChannel extends EventTarget implements RTCDat
         await this.onopen?.call(this, new Event('open'));
     }
 
+    /** As in a browser, the close event comes after `close()` has returned. */
     async close(): Promise<void> {
         if (this.readyState === 'closed') {
             return;
         }
         this.readyState = 'closed';
+        await Promise.resolve();
         await this.onclose?.call(this, new Event('close'));
     }
 
@@ -329,6 +332,12 @@ export class SimulatedNativeRtcPeerConnection extends EventTarget implements RTC
         this.connectionState = 'connected';
         this.sctp = new NativeSctpTransport();
         this.onconnectionstatechange?.call(this, new Event('connectionstatechange'));
+    }
+
+    /** The native connection ends on its own, as when the other end goes away. */
+    async closeRemotely(): Promise<void> {
+        this.connectionState = 'closed';
+        await this.onconnectionstatechange?.call(this, new Event('connectionstatechange'));
     }
 
     /** What the remote side closing its peer leaves behind: a connection that still reports connected. */

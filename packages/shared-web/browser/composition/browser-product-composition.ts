@@ -15,6 +15,7 @@ import type { RallarStatsOperations } from '@shared-web/browser/stats/rallar-sta
 import { readConfiguredValue } from '@shared/cache/RepositoryManager.ts';
 import { createDefaultTimers } from '@shared/resilience/timers.ts';
 
+import { subscribeViewInvalidations } from '../api/subscribe-view-invalidations.ts';
 import { EnteredRoomRecovery } from '../rooms/entry/entered-room-recovery.ts';
 
 import type { RallarTargetedChannelDefinition } from '../rallar-facade-contract.ts';
@@ -125,6 +126,14 @@ export function createBrowserRoomsComposition(
     });
     registerBrowserRoomsLifecycle({ lifecycle: input.lifecycle, page: input.page, enteredRoomRecovery: recovery });
     input.realtime.wsController.facade.onLifecycle((event) => recovery.onSocket(event.kind), { emitCurrent: false });
+    subscribeViewInvalidations({
+        browser: { messages: input.messaging.messages, session: input.session.readSession },
+        resource: 'room-access',
+        changed: (notice) =>
+            recovery.observeAccessNotice(
+                notice?.resource === 'room-access' ? { ...notice.scope, groupId: notice.groupId } : undefined
+            )
+    });
     input.state.stateStore.onAfterEmit(() => {
         input.state.roomStateStore.forgetEndedAbsences();
         const context = input.session.readMiddleware();
@@ -156,6 +165,7 @@ export function createBrowserRoomsComposition(
         resolveDefaultRoom: input.state.resolveDefaultRoom,
         resolveDefaultRoomRef: input.state.resolveDefaultRoomRef,
         runAuthAwareOperation: input.session.runAuthAwareOperation,
+        runRoomLeave: input.session.runRoomLeave,
         acceptSnapshots: async (snapshotInput) => await input.state.stateStore.acceptSnapshots(snapshotInput)
     });
     return { rooms };

@@ -7696,7 +7696,7 @@ components:
             - type: 'null'
         causes:
           type: array
-          items: { type: string, enum: [join, leave, leader-change, config, rtt] }
+          items: { type: string, enum: [join, leave, leader-change, config, rtt, dead-link, dead-link-end] }
         delta:
           $ref: '#/components/schemas/TopologyLayoutDelta'
         longestPathHops: { type: integer, minimum: 0 }
@@ -7926,6 +7926,7 @@ components:
         - wsEgressBytesByTopicId
         - wsOutboxNoLocalRecipientCount
         - wsRoomPublicationNoRecipientCount
+        - wsUnicastRefusedLeaseLapsedCount
         - wsOutboundRejectedWorkCount
         - rttAcceptedWriteCount
         - rttTopologyEffectCount
@@ -8089,6 +8090,15 @@ components:
             not an alarm. Counted only where the API publishes live notices (`database.pubSub` `postgres`); a room
             publication sent on the outbox is never counted. The admin metrics reset's `group-formation` category
             resets it.
+        wsUnicastRefusedLeaseLapsedCount:
+          type: integer
+          minimum: 0
+          description: >-
+            Unicasts (RTC signals, a server reply, a client's unicast) for a session whose connection this API process
+            held and did not write to it, because the process's own lease was not valid when one was to be written
+            (D1254). Where this process was to publish the unicast too, it published none; a process that received
+            another's publication counts the missing write alone. Zero in normal use: a process past its lease closes
+            its sockets before it reads another frame. The admin metrics reset's `group-formation` category resets it.
         wsOutboundRejectedWorkCount:
           type: integer
           minimum: 0
@@ -12152,6 +12162,9 @@ components:
               type: boolean
 
     GroupTopologyKindSetting:
+      description: >-
+        A star links every member to every other, so it is planned only while the room has at most degreeLimit + 1
+        active sessions; a larger room gets the kind auto selects for its size, a tree at least.
       type: string
       enum: [auto, star, tree, mesh]
 
@@ -12242,7 +12255,7 @@ components:
 
     GroupTopologyManagementView:
       type: object
-      required: [groupRef, overlayId, snapshot, acceptedSnapshot, config, pending]
+      required: [groupRef, overlayId, snapshot, acceptedSnapshot, config, kindFallback, pending]
       properties:
         groupRef:
           $ref: '#/components/schemas/GroupRef'
@@ -12258,10 +12271,27 @@ components:
             - { type: 'null' }
         config:
           $ref: '#/components/schemas/GroupTopologyConfigView'
+        kindFallback:
+          anyOf:
+            - { $ref: '#/components/schemas/GroupTopologyKindFallback' }
+            - { type: 'null' }
         pending:
           anyOf:
             - { $ref: '#/components/schemas/PendingTopologyReplan' }
             - { type: 'null' }
+
+    GroupTopologyKindFallback:
+      type: object
+      additionalProperties: false
+      description: >-
+        Why the planned snapshot is not the star its configuration asks for, by name or by the room's size: a star
+        gives every member a link to every other, which here is more than the degreeLimit. Null in every other case,
+        also when the snapshot is another kind for another reason. The options of a single reconfigure are not
+        stored, so they are not explained here.
+      required: [reason, plannedKind]
+      properties:
+        reason: { type: string, enum: [star-exceeds-degree-limit] }
+        plannedKind: { type: string, enum: [tree, mesh] }
 
     PendingTopologyReplan:
       type: object

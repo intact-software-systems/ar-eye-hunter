@@ -76,11 +76,84 @@ and the maintainer's answer.
      behind a benefit gate; the rest follows 1.0.
    - Answer: **"After 1.0, measure now (Recommended)"**.
 
+Asked on 2026-12-23 by the plan's orchestrator, as slice 1 started. Recorded as D1314.
+
+5. **Where the estimate is read.** "Adaptive ALM slice 1 has started in a sub-session. Before ALM
+   1.0, where should the browser's link estimate (receipt latency, loss, backpressure) be
+   reported?"
+   - "Diagnostic read (Recommended)": a separate browser read marked diagnostic and stated as
+     outside the 1.0 public surface. The shape can change freely until a mechanism has passed its
+     benefit gate.
+   - "In readUsage()": add it to rallar.messages.readUsage() now, as the plan first said. Simplest
+     for developers, but the unproven shape becomes part of the 1.0 public surface.
+   - "Admin realtime read only": operators only. The estimate lives in the browser, so the page
+     would have to send it to the server, which departs from principle 3 (the wire never carries a
+     measurement).
+   - "Not reported yet": slice 1 builds and tests the estimate but exposes it nowhere; only tests
+     and slice 2's lane read it. Reporting is decided after 1.0.
+   - Answer: **"Diagnostic read (Recommended)"**.
+6. **Where the diagnostic read sits.** Asked on 2026-12-23, recorded as D1315. "Adaptive ALM slice
+   1: where should the diagnostic link-estimate read sit on the browser object? Today the only
+   diagnostic read is rallar.rtc.diagnostics(); rallar.messages has readUsage() and no diagnostic
+   member."
+   - "Method on messages (Recommended)": rallar.messages.readLinkEstimateDiagnostics(), beside
+     readUsage(), as rallar.rtc.diagnostics() sits on rallar.rtc. Documented as diagnostic and
+     outside ALM 1.0. Cost: the 1.0 messages interface gains one member name, though not a 1.0
+     shape.
+   - "diagnostics sub-object": rallar.messages.diagnostics.readLinkEstimates(): a new namespace
+     that later diagnostic reads (QoS level internals) can join. Cost: a new namespace for one
+     read today.
+   - "Off the rallar object": an exported function that takes the rallar instance. The 1.0
+     messages interface stays untouched. Cost: harder to find, and it needs a new access path into
+     the connect's internals.
+   - Answer: **"Method on messages (Recommended)"**.
+
+Asked on 2026-12-24 by the plan's orchestrator, as slice 2 started. Recorded as D1322.
+
+7. **Where the lane's impairment is applied.** "Adaptive ALM slice 2: where should the lane's
+   network impairment (latency, jitter, loss, a bandwidth cap, backpressure) be applied? The lane
+   today can only fault one page's own sends of one message type; a severe-environment profile
+   needs a whole path impaired, in both directions, including receipts, heartbeats and
+   signalling."
+   - "Relays below the application (Recommended)": the test starts two user-space relays. For ws,
+     a TCP relay in front of the API (the page is given the relay's address as the API address,
+     because the browser refuses a WS host that differs from the API host). For rtc, a UDP relay;
+     an init script in the test page rewrites each ICE host candidate to the relay's port. Each
+     holds, drops (UDP only) or meters bytes from a seeded schedule. Backpressure is real:
+     bufferedAmount and the server's socket fill because bytes are held. No product code changes;
+     no privileges; runs on a GitHub-hosted runner. What it cannot do: lose one frame on ws (TCP
+     delivers or closes, so a ws point states latency, jitter, a cap and stalls, and loss is an rtc
+     figure only); impair one message type (the existing fault port keeps that job); reproduce a
+     run bit for bit (the seed fixes the decision for the n-th packet of each flow and direction,
+     not which bytes that packet carries); model a congested router's queue beyond what the relay
+     itself models. It is the largest to build: two relays, the candidate rewrite, and the API's
+     advertised address split from its listening port in the lane's test wiring.
+   - "In-page shims": an init script wraps the page's WebSocket and RTCDataChannel and delays,
+     drops or meters messages from a seeded schedule. Smallest to build, no relay, no product
+     code. But it acts above TCP and SCTP: a dropped message is a loss that a reliable channel or
+     a WebSocket never shows on an open connection, backpressure has to be faked by overriding
+     bufferedAmount, the server never feels a slow reader, and it replaces page globals the
+     product calls.
+   - "Extend the existing fault port": add rtc delay, composition and a byte cap to
+     TransportFaultPort. Reuses what cells already use. But it changes product code
+     (packages/shared/webrtc/qrtc-data-channel.ts and the port) for a test's sake, and stays
+     sender-side and per message type, so it cannot state an operating point for a path or say
+     anything about non-ALM traffic on a shared connection, which slice 2 must answer for the
+     platform floor.
+   - "OS-level shaping (tc netem)": the kernel shapes loopback. Highest fidelity, including real
+     TCP loss. But it needs sudo and the sch_netem module (not verified on a hosted runner), is
+     not seedable, does not run on a developer's macOS, and shapes the whole loopback, PostgreSQL
+     and the control socket included, unless filtered by port, and RTC ports are ephemeral.
+   - Answer: **"Option 1."**, which is "Relays below the application (Recommended)".
+
 ## 3. Principles
 
 1. **A promise is never adapted** (ruling 3). Receipt mode, durability, ordering, audience and
-   deadline stay what the send asked. Expiry is a promise to the audience about staleness, so
-   adaptation may only shorten a lifetime, never extend it.
+   deadline stay what the send asked. Expiry is a promise to the audience about staleness, so the
+   deadline is never moved, in either direction. One mechanism may end a send before its deadline:
+   a send the estimate says cannot arrive in time ends `expired` at the sender (section 5.3). That
+   ends the attempt early; it does not change the deadline, and its cost is a send ended that would
+   have arrived, which the benefit gate counts (section 7).
 2. **A figure is a target inside bounds** (ruling 1). Each adaptive figure has a target (what the
    developer configured, or the platform default), a floor and a ceiling. The effective value never
    leaves the bounds. A developer can pin a figure, and a pinned figure is exactly today's
@@ -89,11 +162,14 @@ and the maintainer's answer.
    requested policy from the effective one (`ALQosPolicyRequest` and `ALQosEffectivePolicy` in
    [`al-policy.ts`](../../packages/shared/al-contracts/al-policy.ts)). Adaptive values are computed
    by each node from its own observations. This agrees with the ruling of 2026-11-28, "Limits are
-   contract, figures are configuration".
+   contract, figures are configuration". Section 5.5 states which nodes adapt.
 4. **The effective value is fixed at admission and stated.** A message's adapted figures are
    decided once, when it is admitted, recorded with it, and reported as a normalization note. A
    stored message replays with the figures it was admitted with, and a test injects the clock and
-   the observations.
+   the observations. A retry interval that grows per attempt is computed from the recorded figures
+   and the attempt number, so it is fixed at admission too. Two decisions are not: a carrier
+   hand-over and the early end of a doomed send read the estimate at the moment they decide. They
+   are the named exceptions, and each records the estimate it read beside its outcome.
 5. **Shedding has a stated order and a floor** (ruling 2). Under pressure ALM slows before it
    sheds, sheds `live` before `notification` before `command`, and protects the platform floor and
    every channel declared essential last.
@@ -106,7 +182,11 @@ and the maintainer's answer.
    behind an A-B-B-A benefit gate". Each mechanism here is adopted only when it beats the fixed
    figures on the severe profile and does not regress the nominal one (section 7).
 8. **Estimator state is bounded, in memory and process-local**, as every ALM counter is. This plan
-   adds no database write.
+   adds no database write path and no estimate is stored. Principle 4 does change what an existing
+   write stores: a durable message's recorded policy gains the adapted figures, and
+   `assertPersistedALQos` accepts only `timeoutMs` for `ack` and `maxAttempts` for `retry` today.
+   The slice that records them says so in its design and updates that validation in the same
+   change.
 
 ## 4. What exists today
 
@@ -135,9 +215,17 @@ Two findings from reading them:
 - **`exp-backoff` names a behaviour the timer does not have.** Every consumer reads the retry
   algorithm only as `none` or not `none`; the interval is the ACK timeout each time. Section 9 asks
   what to do about the name before 1.0.
-- **The fixed ACK timeout has a measured cost.** The limits page states that when ACK counting on
-  the server runs more than one ACK timeout behind, the resend writes copies again: 987 of 8,400
-  copies written twice at 30 sends a second with +5 ms a round trip.
+- **The fixed ACK timeout has a measured cost, and it is on the server.** The limits page states
+  that when ACK counting on the server runs more than one ACK timeout behind, the resend writes
+  copies again: 987 of 8,400 copies written twice at 30 sends a second with +5 ms a round trip,
+  with counting about 22 s behind. The resend is the WS server's live resend, whose interval is
+  the larger of the message's ACK timeout and 2,000 ms
+  ([`compute-ws-queue-box-server-live-resend-entry.ts`](../../packages/shared/services/ws-queue-box-server/live-resend/compute-ws-queue-box-server-live-resend-entry.ts)).
+  The cause is the server's own counting under database load, not the latency of a path. A
+  browser's estimate of receipt latency does not reach it, and a timeout that followed a 22 s lag
+  would pass any ceiling near the target and most of a 30 s lifetime. The limit is ruled "Keep
+  2 s, state the limit", with nothing planned to remove it. This plan does not claim it; section 9
+  asks whether a server-side figure is wanted at all.
 
 Signals ALM already produces and no policy reads: congestion episodes
 ([`al-outbound-congestion-episodes.ts`](../../packages/shared/alm/outbound/congestion/al-outbound-congestion-episodes.ts)),
@@ -155,8 +243,16 @@ has no skew correction; that reading was of `packages/shared/alm` alone and is w
 ### 5.1 QoS levels
 
 A session holds one QoS level per room and carrier, derived from observation with hysteresis so
-that it does not flap. The level orders what ALM does; the names and thresholds are a proposal
-until the slice that builds them.
+that it does not flap. The level orders what ALM does; the names, the thresholds and the number of
+levels are a proposal until the slice that builds them. Slice 2's record decides how many levels
+the observations can tell apart, and fewer than five is an acceptable answer.
+
+Slice 1's estimate has no room in its key: one WebSocket and one peer connection per remote
+session carry every room (section 6). A room's level is therefore derived, not measured: on WS it
+is the connection's, the same for every room of the connect; on RTC it could be taken from the
+peers that room uses, but slice 1 keeps loss and backpressure per carrier, so one bad peer raises
+them for every room. Whether the level is per room, or per carrier and set of peers, is asked
+before the level model is designed (section 9).
 
 | Level           | Meaning                                             | What ALM does                                                                                               |
 | --------------- | --------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
@@ -174,14 +270,19 @@ By ruling 2 the floor has two parts:
 
 - **The platform floor**, fixed by ALM: room membership, presence, topology and layout control,
   and the receipt and repair controls of messages already admitted. Which frames these are on each
-  carrier is not written down anywhere today; identifying them is part of slice 2.
+  carrier is not written down anywhere today; identifying them is part of slice 2. Part of this
+  set is not ALM traffic: membership and presence have paths of their own. ALM can shed its own
+  sends to leave room for them, but it can protect them only if something orders ALM and non-ALM
+  traffic on a shared connection. Whether anything does is not verified; slice 2 answers it, and
+  until then "protects the platform floor" means "sheds ALM's own traffic first".
 - **Essential application channels**, declared by the developer. A `command` channel is shed last
   by default; a channel of any purpose may declare itself essential.
 
 A channel's place in the shed order is `live`, then `notification`, then `command`, then
 essential. The envelope already carries a congestion priority (`ALCongestionOptions.priority`, 0
-for best-effort and 5 for at-least-once today); whether the shed order reuses it or replaces it is
-a design question of the shedding slice.
+for best-effort and 5 for at-least-once today). That priority orders by reliability and ruling 2
+orders by purpose, so the two can disagree about one send. Whether the shed order reuses the
+priority or replaces it is settled before the level model is designed, not during it (section 9).
 
 ### 5.3 What adapts and what does not
 
@@ -191,7 +292,7 @@ a design question of the shedding slice.
 | Retry interval | The ACK timeout above, the attempt number         | Grows per attempt, with jitter                                 | The message's remaining lifetime                        |
 | `live` cadence | Backpressure, congestion episodes, the QoS level  | Slower; recovers in steps when clean                           | `cadenceMs` as the floor, a declared ceiling            |
 | Carrier choice | Lifetime left against each carrier's estimate     | Hands over while the other carrier can still meet the deadline | The carriers the send allows                            |
-| Doomed send    | Lifetime left against the estimated one-way delay | Ends `expired` at the sender instead of being sent             | The deadline (shortens only)                            |
+| Doomed send    | Lifetime left against the estimated one-way delay | Ends `expired` at the sender instead of being sent             | A stated margin; the deadline itself does not move      |
 | Receiver waits | Inter-arrival jitter per stream                   | Follows the stream                                             | A floor, today's fixed value as the ceiling             |
 | Shed order     | The QoS level                                     | `live`, `notification`, `command`, essential                   | The platform floor                                      |
 
@@ -208,15 +309,39 @@ stays a refusal.
    a peer without it fall back with a `downgraded` note. The [upgrade rule](../../docs/rallar-alm-upgrade-rule.md)
    keeps no compatibility window, so the addition needs no migration; the persisted-policy
    validation is updated in the same change.
-2. **Estimators.** One bounded, in-memory estimate per carrier and room or peer: receipt latency
-   and its variation, loss, jitter, backpressure. Pure update functions over settlement
-   observations; only a first attempt's receipt counts as a latency sample.
+2. **Estimators.** One bounded, in-memory estimate per path: receipt latency and its variation
+   per connection on WS and per peer on RTC, loss and backpressure per carrier (slice 1, section
+   6). Inter-arrival jitter per stream is a receiver's figure and is not built yet. Pure update
+   functions over settlement observations; only a first attempt's receipt counts as a latency
+   sample. A `hop`, a `subtree`, a `receiver` and a `leader` receipt each time a different
+   path, so a latency estimate is kept per receipt mode and never mixed.
 3. **Normalization.** The live stage reads an estimate snapshot and writes the effective figures,
    each with a note that states target and effective value.
 4. **Admission.** The effective figures are recorded with the admitted message, beside the retry
    timing it already records.
 5. **The application and the operator.** The QoS level and effective figures are read through
-   `rallar.messages.readUsage()` and the admin realtime read.
+   `rallar.messages.readUsage()` and the admin realtime read. The estimates themselves are not: by
+   ruling 5 they are read through a diagnostic browser read outside the 1.0 surface.
+
+### 5.5 Which node adapts
+
+A message's policy is normalized in more than one place: in the sending browser session, in the WS
+server's outbound planning and receipt terms
+(`packages/shared/services/ws-queue-box-server/`), and in an RTC relay
+(`packages/shared/multicast/web-rtc-overlay-multicast-manager.ts`). Each has timers of its own
+that read the effective ACK timeout: the browser's receipt wait and the server's live resend are
+two of them. If every node adapted from its own observations, one message would carry a different
+effective figure at each node.
+
+The proposal, until a mechanism's design says otherwise:
+
+- **Only the sending browser session adapts.** The server and a relay keep normalizing to the
+  target, as today. Slice 1 measures in the browser session only.
+- **Each mechanism's design lists, per figure, every node whose timer reads it**, and states for
+  each pair of nodes whether their values must agree and what happens when they do not.
+- **A server-side or relay-side adaptive figure is a separate decision**, put to the maintainer
+  (section 9). Section 10 already rules out an adaptive server capacity figure; an adaptive server
+  timing figure is not ruled either way.
 
 ## 6. Delivery horizon
 
@@ -225,16 +350,65 @@ ruling 4 they may land before 1.0 is called. Each is a pull request of its own w
 
 ### Slice 1: link estimates, observed and reported
 
-A browser session computes, per carrier and room, a bounded estimate of receipt latency and its
-variation, loss and backpressure from the settlements it already observes, and reports it. No
-policy reads it.
+A browser session computes a bounded estimate of receipt latency and its variation, loss and
+backpressure from the settlements it already observes, and reports it. No policy reads it.
+
+Three things the design settles first:
+
+- **The key.** Latency is kept per receipt mode (section 5.4). Over RTC the path is a peer. Over
+  WS the design states whether one connection carries every room of the connect; if it does, a
+  per-room WS estimate splits one path into thinner samples, and the WS key is the connection.
+- **A room with no receipts.** A best-effort `live` send settles no receipt, so a room that sends
+  only `live` gives no latency sample. The estimate then states "no sample", never a figure. The
+  design names which of the signals no policy reads today (section 4: the browser's server clock
+  samples, the topology's RTT) can stand in, and with what meaning.
+- **Where it is read.** By ruling 5 the estimate is read through a separate browser read, marked
+  diagnostic and stated as outside the 1.0 public surface. Nothing is added to
+  `rallar.messages.readUsage()`, and the page sends no estimate to the server. By ruling 6 the
+  read is `rallar.messages.readLinkEstimateDiagnostics()`, and its documentation states that its
+  shape may change.
+
+What the code settled, read on 2026-12-23 (the pull request holds the citations):
+
+- **The key has no room in it.** One WebSocket carries every room of a connect, so the WS key is
+  the connection, per receipt mode. One peer connection per remote session is shared by every
+  room, so the RTC key is the peer, per receipt mode. A settlement names no room.
+- **Leaving a room clears nothing, and cannot.** Nothing in the outbound stack is cleared on leave
+  today, and with no room in the key there is no room state to return. The estimate lives for the
+  connect, as the congestion episodes do; its paths are capped; and a path with no new sample for
+  a stated idle bound states "no sample" again. That is what the peers of a left room become,
+  unless another room still uses them.
+- **A sample is timed on a monotonic clock, not on a settlement's `atMs`.** `atMs` is the server
+  clock's work estimate, which includes each clock sample's own round trip and steps at every
+  renewal. The owner of the estimate stamps each observation from an injected monotonic clock.
+- **A first attempt is recognised by its attempt identity.** A receipt names the message, not the
+  attempt. A message is a sample only while every send of it belongs to its first dispatch: the
+  identity `initial` for an immediate send, the queue row's claim for a dequeued one. Over RTC a
+  message one of whose copies was not submitted at its first run is no sample either, because a
+  settlement does not say which copy went to which peer.
+- **An attempt with no receipt is not loss.** Best-effort sends and control sends pass through
+  the same sinks and are never acknowledged. Loss is counted from receipt-timeout resends (the
+  ACK timeout over RTC and for a WS `hop`, the first-hop wait for a WS `receiver`) and spent
+  receipt budgets, per carrier, because a resend names no mode and no peer.
+- **A relay's forwards are measured with the session's own sends.** A forward is acknowledged by
+  its child and resent on its own ACK timeout through the same runtime, and a settlement names no
+  origin. The path is the same peer, so the latency sample is a true one; the loss counts of a
+  relaying session include other origins' traffic. Section 5.5 lets only the sending session
+  adapt, so a mechanism that reads RTC loss says how it treats a relay (section 9).
+- **The stand-ins, named and not built.** The server clock's round trip is the browser-to-server
+  hop on the same socket, without ALM's work at either end; samples above 500 ms are refused, so
+  it is censored on a slow link. The RTC heartbeat's round trip is the hop to one peer on the same
+  data channel, measured by only one side of each pair and for at most five peers a room. Neither
+  is retained in the browser today. Each could stand in for a `hop` receipt as a lower bound, and
+  for no other mode.
 
 - Acceptance: the estimate is a pure function of injected observations and clock; its state is
-  capped and returns to baseline when a room is left; `readUsage()` states it; no send's effective
-  policy, timing or outcome changes, which the existing ALM unit and lane suites show unchanged.
+  capped, lives for the connect, and a path returns to "no sample" after its idle bound; the
+  diagnostic read states it, with "no sample" where it has none; no send's effective policy, timing
+  or outcome changes, which the existing ALM unit and lane suites show unchanged.
 - Validation: unit tests of the estimate under seeded latency, loss and retransmission (a retried
-  receipt is not a sample); the shared-web public API snapshots and browser bundle-boundary checks
-  for the `readUsage()` addition.
+  receipt is not a sample; receipt modes are not mixed); the shared-web public API snapshots and
+  browser bundle-boundary checks for the diagnostic read.
 
 ### Slice 2: the severe-environment profile and the definition of online
 
@@ -243,10 +417,65 @@ The ALM conformance lane gains a profile that runs existing cells under stated i
 and records how today's fixed figures behave: completion within the deadline, copies written
 twice, delivered age, time to recover after the impairment ends.
 
-- It writes down the platform floor per carrier (section 5.2) and a measured definition of a room
-  being online: which leases, layout and sends must keep completing.
-- Acceptance: the profile is reproducible from a seed; its record is the baseline every later
-  mechanism is compared against; it claims nothing about hosted scale.
+- **The impairment harness comes first, and is most of the slice.** Before it, the repository had no
+  network impairment below the application for the lane, and the "+5 ms" figures of the limits page
+  are database latency. The search of 2026-12-23 that found "none for latency, jitter, loss or a
+  bandwidth cap on WS or on WebRTC" was too broad, and is corrected here from the code read on
+  2026-12-24: the lane already had a scripted fault port in the sending page
+  ([`transport-fault-port.ts`](../../packages/shared/transport-faults/transport-fault-port.ts)),
+  with seeded loss on `ws` and `rtc` and seeded jitter and a fixed delay on `ws` only, and full-scope
+  cells use it. That port acts on one page's own sends of one message type. It does not delay or
+  silently lose an RTC frame, reaches no frame the page receives, no receipt, heartbeat or
+  signalling frame, composes no two impairments on one frame, and counts no bytes, so it cannot
+  state an operating point for a whole path. The harness is one pull request of its own (#1339), and
+  the profile follows it in the next.
+- **Where it is applied, by ruling 7: relays below the application.** A TCP relay stands in front
+  of the API, and a UDP relay carries each peer connection, the page's ICE host candidates rewritten
+  to it by the test (`packages/shared-test/network-impairment/`). A lane run opts in through
+  `RALLAR_BLACK_BOX_ALM_RELAYED_API_PORT` and may state one impairment per relay for the whole run
+  in `RALLAR_BLACK_BOX_ALM_NETWORK_IMPAIRMENT`; without the first the lane is unchanged. In test code
+  a relay's impairment can be replaced or stalled during a run, which answers the time of the change
+  and the traffic since that relay's impairment was last set. No lane cell does so yet: the profile's "time to recover" is built on it.
+- **How a seed reproduces an impairment.** Each link, one direction of one connection, follows a
+  sequence derived from the seed and the link's name. A UDP link is named by its two pages' roles and
+  the order of their connections (`sender>receiver#1`), never by a port. Every TCP connection follows
+  the one sequence of its direction.
+- **Stated limits of the profile.** Every record it writes repeats them:
+  - **No single-frame loss on `ws`.** TCP delivers or closes. A `ws` operating point states
+    latency, jitter, a cap and stalls; a loss figure is an `rtc` figure only.
+  - **No impairment of one message type, and no reading of frames.** A relay acts on a path and
+    counts its bytes and packets. The lane's fault port keeps the per-type cells, and which frames
+    are ALM's (the platform floor below) is answered from the page, the server and the code.
+  - **No bit-for-bit reproduction.** The seed fixes the decision for the n-th unit of each link,
+    not which bytes that unit carries, so two runs share an impairment schedule and not a history.
+    Two runs that send different numbers of packets meet the same losses at different moments. The
+    run-to-run spread states the rest.
+  - **Link names are not fully stable.** Two connections of one pair of pages that start together
+    are numbered by whichever carries a packet first, and two pages of one browser context share a
+    role, so the page that sends first decides their links' names.
+  - **One impairment per relay.** It applies to every link of it. A point for one member or one
+    direction is not built, and is hard on TCP, where every page connects from one address.
+  - **The whole path, set-up included.** The TCP relay impairs a page's HTTP requests and RTC
+    signalling with its WebSocket, on every carrier; the UDP relay impairs the ICE checks and the
+    DTLS handshake with the data.
+  - **A latency is also a cap on TCP.** The relay holds at most 256 KiB a direction, so a direction
+    carries no more than that per latency: 2.6 MB a second at 100 ms.
+  - **A stall on TCP starts at the relay.** A slow reader still gets what was already written to its
+    socket: 4.3 MB in one measurement on loopback, nearly all of it in the kernel's buffers. A reader
+    that keeps up gets nothing more.
+  - **IPv4 UDP host candidates only**, so a relayed page connects only to pages of the same test.
+  - **No router queue model** beyond the relay's own: a serialisation queue behind the cap and a
+    tail drop at a stated backlog on UDP. TCP's congestion control sees only the delay.
+- **More than one severe point.** The profile is a small set of stated operating points, not one,
+  so that a later mechanism is not tuned to a single one.
+- **The noise of the baseline.** The record repeats the fixed figures enough times to state the
+  run-to-run spread of each measure. The benefit gate reads that spread (section 7).
+- It writes down the platform floor per carrier (section 5.2): which frames are ALM's, which are
+  not, and whether anything orders the two on a shared connection. It gives a measured definition
+  of a room being online: which leases, layout and sends must keep completing.
+- Acceptance: each operating point's impairment schedule is reproducible from a seed, within the
+  limits above; the record, with its spread, is
+  the baseline every later mechanism is compared against; it claims nothing about hosted scale.
 - Validation: the lane's own run of the profile, plus the reachability check for any new test file.
 
 ### Later outcomes, after 1.0
@@ -254,8 +483,10 @@ twice, delivered age, time to recover after the impairment ends.
 Outcome-shaped, in the order current evidence suggests. Each needs its own design and its own
 benefit gate, and the order follows what slice 2 measures.
 
-- **Timing follows the path.** Retries grow with jitter, and the ACK timeout follows observed
-  receipt latency inside its bounds. Aimed at the duplicate copies of the stated limit above.
+- **Timing follows the path.** In the sending browser session, retries grow with jitter and the
+  ACK timeout follows observed receipt latency inside its bounds. Its named measure comes from
+  slice 2's record. It is not aimed at the server's duplicate copies (section 4), which a browser
+  figure does not reach.
 - **`live` slows before it fails.** A `live` channel's cadence stretches toward a declared ceiling
   under backpressure and recovers in steps, so "slow down while overloaded" becomes the platform's
   work.
@@ -278,6 +509,13 @@ benefit gate, and the order follows what slice 2 measures.
   the severe profile (completion within the deadline, copies written twice, delivered age, time
   online) and regresses none on the nominal profile, in an A-B-B-A comparison as D262 used. A
   mechanism that fails the gate is not merged as a default, and the finding is recorded.
+  - A difference counts as an improvement or a regression only when it is larger than the
+    baseline's run-to-run spread for that measure, which slice 2 records.
+  - The improvement holds on every severe operating point of the profile, or the points where it
+    does not are stated with the mechanism's bounds.
+  - A mechanism that ends a send early also reports sends ended that would have arrived, counted
+    in the lane by letting the same seeded run deliver them. That count is a measure the gate
+    names, with a stated ceiling.
 - **Determinism.** Every estimator and every adaptive computation is a pure function with an
   injected clock; the lane seeds its impairments.
 - **Hosted runs are guidance** until the first hosted rung of the readiness plan has passed.
@@ -308,9 +546,22 @@ None blocks the two slices above. Each is put to the maintainer when its slice i
    send or both.
 3. How a channel declares itself essential, and whether the count of essential channels is capped
    so that the floor stays small.
-4. Whether the shed order reuses the envelope's congestion priority or replaces it.
+4. Whether the shed order reuses the envelope's congestion priority or replaces it. Asked before
+   the QoS level model is designed (section 5.2).
 5. Whether the QoS level is pushed to the application as an event or only read.
 6. Whether a shed `live` value reports per value or as a counted run, as an edge-order gap does.
+7. Whether a server-side adaptive timing figure is wanted. The duplicate copies of the WS live
+   resend (section 4) are ruled "Keep 2 s, state the limit". A server figure would reopen that
+   ruling, and section 5.5 keeps adaptation in the sending browser session until it is asked.
+8. Whether an RTC relay adapts, or always forwards with the target figures (section 5.5). Slice 1
+   measures a relay's forwards with the session's own sends; a mechanism that reads RTC loss says
+   whether that is wanted, or whether a settlement must name its origin first.
+9. Whether a room's QoS level is per room, or per carrier and set of peers (section 5.1). Asked
+   with question 4, before the level model is designed.
+10. What moves an ACK timeout up. Slice 1's latency is censored at the timeout in force: a resend
+    ends sampling, so a path slower than the timeout gives no sample, and the loss that then
+    rises is per carrier, with no mode and no peer. "Timing follows the path" says in its design
+    which signal raises the timeout, and whether a settlement must name more first.
 
 ## 10. Boundaries
 
@@ -320,4 +571,5 @@ None blocks the two slices above. Each is put to the maintainer when its slice i
   them.
 - No change to `rallar.realtime`, which is not ALM, or to Rallar Motion, whose estimator is
   presentation only.
-- No server-side adaptive capacity figure, no room-wide coordination, and no database write.
+- No server-side adaptive capacity figure, no room-wide coordination, no database write path and
+  no stored estimate (principle 8 states what an existing write gains).

@@ -279,6 +279,7 @@ interface FakeWorkshopSeatInput {
 }
 
 type StatusListener = Parameters<WorkshopConnection.Socket['onStatus']>[0];
+type AuthListener = Parameters<WorkshopConnection.Auth['onChange']>[0];
 type LifecycleListener = Parameters<WorkshopConnection.Socket['onLifecycle']>[0];
 
 /** One seat's socket, clock and session in the room; the test closes the socket or fails a session read. */
@@ -288,7 +289,9 @@ export class FakeWorkshopSeat {
     readonly timers = createManualTimers(0);
     connects = 0;
     failRefresh = false;
+    private readonly authListeners = new Set<AuthListener>();
     private open = true;
+    private authenticated = true;
     private readonly statusListeners = new Set<StatusListener>();
     private readonly lifecycleListeners = new Set<LifecycleListener>();
 
@@ -308,6 +311,13 @@ export class FakeWorkshopSeat {
             rallar: {
                 rooms,
                 ws: this.createSocket(),
+                auth: {
+                    isLoggedIn: () => this.authenticated,
+                    onChange: (listener) => {
+                        this.authListeners.add(listener);
+                        return () => this.authListeners.delete(listener);
+                    }
+                },
                 compareDeadline: (deadlineMs) => room.nowMs >= deadlineMs ? 'at-or-after' : 'before',
                 connect: async () => {
                     this.connects++;
@@ -324,6 +334,20 @@ export class FakeWorkshopSeat {
         };
     }
 
+    /** The server ends the seat: the platform ends the guest session and closes its socket. */
+    endSession(): void {
+        this.authenticated = false;
+        this.closeSocket();
+        for (const listener of this.authListeners) {
+            listener({ authenticated: false });
+        }
+    }
+
+    /** Whether a connection still listens to the seat's session. */
+    get isFollowed(): boolean {
+        return this.authListeners.size > 0;
+    }
+
     closeSocket(): void {
         this.open = false;
         for (const listener of this.statusListeners) {
@@ -338,10 +362,10 @@ export class FakeWorkshopSeat {
         }
     }
 
-    /** The server clock retires the connection, as it does when a session's lease ends. */
-    endByServerClock(): void {
+    /** The platform ends the whole connection, for the reason it states on its `disconnected` event. */
+    endConnection(reason: string): void {
         for (const listener of this.lifecycleListeners) {
-            listener({ kind: 'disconnected', reason: 'server-clock-ended:lease' });
+            listener({ kind: 'disconnected', reason });
         }
     }
 

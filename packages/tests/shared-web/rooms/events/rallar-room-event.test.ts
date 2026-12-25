@@ -1,23 +1,30 @@
-import { afterEach, expect, it, vi } from 'vitest';
-import { AppTopics, type AuthSession } from '@shared/api/api-config.ts';
-import { newALBroadcastMessage, newALRoute } from '@shared/al-contracts/al-contract.ts';
-import type { RoomEvent } from '@shared/api/room-events/room-event.ts';
-import type { RallarAuthChangeListener } from '@shared-web/browser/session/rallar-auth-facade.ts';
 import { RallarRoomEvent } from '@shared-web/browser/rooms/events/rallar-room-event.ts';
+import type { RallarAuthChangeListener } from '@shared-web/browser/session/rallar-auth-facade.ts';
+import { newALBroadcastMessage, newALRoute } from '@shared/al-contracts/al-contract.ts';
+import { AppTopics, type AuthSession } from '@shared/api/api-config.ts';
+import type { RoomEvent } from '@shared/api/room-events/room-event.ts';
 import { decodeExactGroupRef } from '@shared/encoding/decode-exact-group-ref.ts';
-import { createGroupSnapshotFixture } from '../../authoritative-group-fixtures.ts';
+import { afterEach, expect, it, vi } from 'vitest';
 import { ViewPushBrowser } from '../../api/view-push-browser.ts';
+import { createGroupSnapshotFixture } from '../../authoritative-group-fixtures.ts';
 
 const lobby = { applicationId: 'games', workspaceId: 'park', groupId: 'lounge' };
 const court = { ...lobby, groupId: 'court' };
-const grant = { clientId: 'alice', username: 'Alice', sessionId: 'lobby-seat',
-    accessToken: 'lobby-proof', expiresAtEpochMs: 14_400_001, guestRoom: lobby };
-const courtAccess = { clientId: 'alice', sessionId: 'court-seat', issuedAtEpochMs: 1,
-    expiresAtEpochMs: 14_400_001, accessToken: 'court-proof' };
+const grant = { clientId: 'alice', username: 'Alice', sessionId: 'lobby-seat', accessToken: 'lobby-proof', expiresAtEpochMs: 14_400_001, guestRoom: lobby };
+const courtAccess = { clientId: 'alice', sessionId: 'court-seat', issuedAtEpochMs: 1, expiresAtEpochMs: 14_400_001, accessToken: 'court-proof' };
 const view: RoomEvent.View = {
-    principalId: 'alice', isOrganizer: false, handover: null, lastExpiredOffer: null, lobby, closesAt: 14_400_000, revision: 3, closed: false,
+    principalId: 'alice',
+    isOrganizer: false,
+    handover: null,
+    lastExpiredOffer: null,
+    lobby,
+    closesAt: 14_400_000,
+    revision: 3,
+    closed: false,
     courts: [{ groupId: 'court', capacity: 4, occurrence: 1, availableSeats: 3 }],
-    queue: null, proposals: [], offer: { groupId: 'court', occurrence: 1, offerRevision: 3, partyId: 'friends', deadline: 1000 }
+    queue: null,
+    proposals: [],
+    offer: { groupId: 'court', occurrence: 1, offerRevision: 3, partyId: 'friends', deadline: 1000 }
 };
 
 function trial(beforeActivation?: () => Promise<void>) {
@@ -25,32 +32,47 @@ function trial(beforeActivation?: () => Promise<void>) {
     vi.stubGlobal('document', Object.assign(new EventTarget(), { visibilityState: 'visible' }));
     vi.stubGlobal('navigator', { onLine: true });
     const rows = new Map<string, string>();
-    const storage = { read: vi.fn(async (key: string) => rows.get(key) ?? null),
-        write: async (key: string, value: string) => { rows.set(key, value); },
+    const storage = {
+        read: vi.fn(async (key: string) => rows.get(key) ?? null),
+        write: async (key: string, value: string) => {
+            rows.set(key, value);
+        },
         readOrCreate: async (key: string, value: string) => {
             const chosen = rows.get(key) ?? value;
             rows.set(key, chosen);
             return chosen;
-        } };
+        }
+    };
     const listeners = new Set<RallarAuthChangeListener>();
     let active: AuthSession | undefined = grant;
     let selected = lobby;
     const session = () => active;
-    const switchSession = (next: AuthSession | undefined) => {
+    const switchSession = (next: AuthSession | undefined, end: 'logout' | 'expired' = 'logout') => {
         active = next;
-        for (const listener of listeners) listener(active ? { authenticated: true, session: active, reason: 'login' } : { authenticated: false, reason: 'logout' });
+        for (const listener of listeners) {
+            listener(active ? { authenticated: true, session: active, reason: 'login' } : { authenticated: false, reason: end });
+        }
     };
     const push = new ViewPushBrowser(session);
     const browser: RallarRoomEvent.Browser = {
-        session, ws: push.ws, messages: push.messages, auth: {
-            onChange: listener => { listeners.add(listener); return () => { listeners.delete(listener); }; },
-            activateGuest: async ({ room, access, username }) => {
+        session,
+        ws: push.ws,
+        messages: push.messages,
+        auth: {
+            onChange: (listener) => {
+                listeners.add(listener);
+                return () => {
+                    listeners.delete(listener);
+                };
+            },
+            activateGuest: async ({ room, access, username, eventLobby }) => {
                 await beforeActivation?.();
-                switchSession({ ...access, guestRoom: room, username });
+                switchSession({ ...access, guestRoom: room, username, ...(eventLobby && { eventLobby }) });
             }
         },
-        connect: vi.fn<RallarRoomEvent.Browser['connect']>(), rooms: {
-            join: async target => {
+        connect: vi.fn<RallarRoomEvent.Browser['connect']>(),
+        rooms: {
+            join: async (target) => {
                 selected = decodeExactGroupRef(target, 'Event room selection');
                 return createGroupSnapshotFixture({ ...selected, sessionIds: active ? [active.sessionId] : [] });
             }
@@ -59,14 +81,19 @@ function trial(beforeActivation?: () => Promise<void>) {
     return { storage, switchSession, push, selected: () => selected, session, open: () => new RallarRoomEvent(browser, lobby, storage) };
 }
 
-afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); });
+afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+});
 
 it('recovers a court claim after a lost response, enters as the same player and returns using the saved lobby grant', async () => {
     const fixture = trial();
-    let previous: { url: string; body: string } | undefined;
+    let previous: { url: string; body: string; } | undefined;
     vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
         expect(new Headers(init.headers).get('authorization')).toBe('Bearer lobby-proof');
-        if (init.method === 'GET') return Response.json(previous ? { ...view, offer: { ...view.offer, deadline: null } } : view);
+        if (init.method === 'GET') {
+            return Response.json(previous ? { ...view, offer: { ...view.offer, deadline: null } } : view);
+        }
         const claim = { url, body: String(init.body) };
         if (!previous) {
             previous = claim;
@@ -91,14 +118,20 @@ it('recovers a court claim after a lost response, enters as the same player and 
         await restored.returnToLobby();
         expect(fixture.selected()).toEqual(lobby);
         expect(fixture.session()).toMatchObject(grant);
-    } finally { restored.stop(); }
+    }
+    finally {
+        restored.stop();
+    }
 });
 
 it('recovers the new occurrence on WebSocket reconnect and makes zero recurring reads while idle', async () => {
     const fixture = trial();
     let reads = 0;
     let revision = 3;
-    vi.stubGlobal('fetch', async () => { reads++; return Response.json({ ...view, revision }); });
+    vi.stubGlobal('fetch', async () => {
+        reads++;
+        return Response.json({ ...view, revision });
+    });
     const event = fixture.open();
     try {
         vi.useFakeTimers();
@@ -110,7 +143,10 @@ it('recovers the new occurrence on WebSocket reconnect and makes zero recurring 
         revision = 5;
         fixture.push.reopen();
         await expect.poll(() => event.getState().view?.revision).toBe(5);
-    } finally { event.stop(); }
+    }
+    finally {
+        event.stop();
+    }
 });
 
 it('recovers the released guest seat through the saved lobby when the court socket closes before its final notice', async () => {
@@ -118,8 +154,12 @@ it('recovers the released guest seat through the saved lobby when the court sock
     let released = false;
     let authorityFailures = 0;
     vi.stubGlobal('fetch', async (_url: string, init: RequestInit) => {
-        if (init.method !== 'GET') return Response.json({ revision: 4, room: court, access: courtAccess });
-        if (!released) return Response.json({ ...view, offer: { ...view.offer, deadline: null } });
+        if (init.method !== 'GET') {
+            return Response.json({ revision: 4, room: court, access: courtAccess });
+        }
+        if (!released) {
+            return Response.json({ ...view, offer: { ...view.offer, deadline: null } });
+        }
         if (new Headers(init.headers).get('authorization') !== 'Bearer lobby-proof') {
             authorityFailures++;
             return new Response(null, { status: 403 });
@@ -138,7 +178,30 @@ it('recovers the released guest seat through the saved lobby when the court sock
         fixture.push.close(1008);
         await vi.advanceTimersByTimeAsync(300_000);
         expect(authorityFailures).toBe(1);
-    } finally { event.stop(); }
+    }
+    finally {
+        event.stop();
+    }
+});
+
+it('tells a guest in a court that the seat has ended when the court session ends', async () => {
+    const fixture = trial();
+    vi.stubGlobal('fetch', async (_url: string, init: RequestInit) =>
+        init.method === 'GET'
+            ? Response.json({ ...view, offer: { ...view.offer, deadline: null } })
+            : Response.json({ revision: 4, room: court, access: courtAccess }));
+    const event = fixture.open();
+    try {
+        await event.start();
+        await event.enterCourt();
+        expect(fixture.session()?.guestRoom).toEqual(court);
+        expect(event.getState().error).toBeNull();
+        fixture.switchSession(undefined, 'expired');
+        expect(event.getState()).toMatchObject({ view: null, error: expect.stringContaining('Your seat has ended.') });
+    }
+    finally {
+        event.stop();
+    }
 });
 
 it('refuses an admission for a different principal or a different assigned court', async () => {
@@ -152,24 +215,49 @@ it('refuses an admission for a different principal or a different assigned court
         returned = { room: { ...court, groupId: 'other' }, access: courtAccess };
         await expect(event.enterCourt()).rejects.toThrow(/admission/i);
         expect(fixture.selected()).toEqual(lobby);
-    } finally { event.stop(); }
+    }
+    finally {
+        event.stop();
+    }
 });
 
 it('reads an offer on its private WebSocket notice and ignores notices for another lobby', async () => {
     const fixture = trial();
     let revision = 5;
     let reads = 0;
-    vi.stubGlobal('fetch', async () => { reads++; return Response.json({ ...view, revision }); });
+    vi.stubGlobal('fetch', async () => {
+        reads++;
+        return Response.json({ ...view, revision });
+    });
     const event = fixture.open();
     const notify = (groupId: string) => {
         const envelope = newALBroadcastMessage({
-            senderId: 'server', createdAtEpochMs: 100, route: newALRoute(AppTopics.viewInvalidated, 'event-change', 'all'),
-            scope: 'all', typeId: AppTopics.viewInvalidated, resource: { resource: 'room-event', version: 1,
-                changeId: 'change', groupId, scope: { applicationId: lobby.applicationId, workspaceId: lobby.workspaceId }, principalId: 'alice' }
+            senderId: 'server',
+            createdAtEpochMs: 100,
+            route: newALRoute(AppTopics.viewInvalidated, 'event-change', 'all'),
+            scope: 'all',
+            typeId: AppTopics.viewInvalidated,
+            resource: {
+                resource: 'room-event',
+                version: 1,
+                changeId: 'change',
+                groupId,
+                scope: { applicationId: lobby.applicationId, workspaceId: lobby.workspaceId },
+                principalId: 'alice'
+            }
         });
-        fixture.push.deliver({ ...envelope, targets: { mode: 'broadcast', scope: 'principal', principalRef: {
-            applicationId: lobby.applicationId, workspaceId: lobby.workspaceId, principalId: 'alice'
-        } } });
+        fixture.push.deliver({
+            ...envelope,
+            targets: {
+                mode: 'broadcast',
+                scope: 'principal',
+                principalRef: {
+                    applicationId: lobby.applicationId,
+                    workspaceId: lobby.workspaceId,
+                    principalId: 'alice'
+                }
+            }
+        });
     };
     try {
         await event.start();
@@ -181,7 +269,10 @@ it('reads an offer on its private WebSocket notice and ignores notices for anoth
         vi.useRealTimers();
         notify(lobby.groupId);
         await expect.poll(() => event.getState().view?.revision).toBe(6);
-    } finally { event.stop(); }
+    }
+    finally {
+        event.stop();
+    }
 });
 
 it('uses the playing guest’s current court session to observe and accept host succession and release their court', async () => {
@@ -211,8 +302,12 @@ it('uses the playing guest’s current court session to observe and accept host 
         await event.act({ action: 'accept-handover', offerId: 'handover-4' });
         await event.act({ action: 'claim-organizer', lossId: 'loss-4' });
         expect(actions).toEqual(['release', 'accept-handover', 'claim-organizer']);
+        expect(fixture.session()?.eventLobby).toEqual(lobby);
         expect(reads.at(-1)).toBe('Bearer court-proof');
-    } finally { event.stop(); }
+    }
+    finally {
+        event.stop();
+    }
 });
 
 it('discards a delayed claim response when a new offer has replaced the old grant in the same occurrence for the same player', async () => {
@@ -220,7 +315,9 @@ it('discards a delayed claim response when a new offer has replaced the old gran
     let revision = 3;
     vi.stubGlobal('fetch', async (_url: string, init: RequestInit) => {
         if (init.method === 'GET') {
-            if (revision === 3) return Response.json({ ...view, offer: { ...view.offer, deadline: null } });
+            if (revision === 3) {
+                return Response.json({ ...view, offer: { ...view.offer, deadline: null } });
+            }
             return Response.json({ ...view, revision, offer: { ...view.offer, offerRevision: revision, deadline: null } });
         }
         Object.defineProperty(document, 'visibilityState', { value: 'hidden' });
@@ -233,7 +330,10 @@ it('discards a delayed claim response when a new offer has replaced the old gran
         await expect(event.enterCourt()).rejects.toThrow(/assignment/i);
         expect(fixture.selected()).toEqual(lobby);
         expect(fixture.session()).toEqual(grant);
-    } finally { event.stop(); }
+    }
+    finally {
+        event.stop();
+    }
 });
 
 it('opens an authorized lobby without an event and observes subsequent event creation', async () => {
@@ -247,7 +347,10 @@ it('opens an authorized lobby without an event and observes subsequent event cre
         created = true;
         fixture.push.reopen();
         await expect.poll(() => event.getState().view?.lobby).toEqual(lobby);
-    } finally { event.stop(); }
+    }
+    finally {
+        event.stop();
+    }
 });
 
 it('discards a delayed protected lobby read on account change before sending a private request', async () => {
@@ -255,7 +358,10 @@ it('discards a delayed protected lobby read on account change before sending a p
     fixture.switchSession({ ...courtAccess, guestRoom: court, username: 'Alice' });
     const pending = Promise.withResolvers<string | null>();
     const restoring = Promise.withResolvers<void>();
-    fixture.storage.read.mockImplementationOnce(() => { restoring.resolve(); return pending.promise; });
+    fixture.storage.read.mockImplementationOnce(() => {
+        restoring.resolve();
+        return pending.promise;
+    });
     const requests: string[] = [];
     vi.stubGlobal('fetch', async (_url: string, init: RequestInit) => {
         requests.push(new Headers(init.headers).get('authorization') ?? '');
@@ -265,20 +371,31 @@ it('discards a delayed protected lobby read on account change before sending a p
     try {
         const started = event.start();
         await restoring.promise;
-        fixture.switchSession({ clientId: 'bob', username: 'Bob', sessionId: 'bob-session',
-            accessToken: 'bob-proof', expiresAtEpochMs: grant.expiresAtEpochMs });
+        fixture.switchSession({
+            clientId: 'bob',
+            username: 'Bob',
+            sessionId: 'bob-session',
+            accessToken: 'bob-proof',
+            expiresAtEpochMs: grant.expiresAtEpochMs
+        });
         pending.resolve(JSON.stringify(grant));
         await started;
         await expect.poll(() => event.getState().view?.principalId).toBe('bob');
         expect(requests).toEqual(['Bearer bob-proof']);
-    } finally { pending.resolve(null); event.stop(); }
+    }
+    finally {
+        pending.resolve(null);
+        event.stop();
+    }
 });
 
 it('keeps a fresh event signed out until the app explicitly restores the guest visit', async () => {
     const fixture = trial();
     const anonymousRequests: string[] = [];
     vi.stubGlobal('fetch', async (url: string) => {
-        if (!fixture.session()) anonymousRequests.push(url);
+        if (!fixture.session()) {
+            anonymousRequests.push(url);
+        }
         return Response.json(view);
     });
     const original = fixture.open();
@@ -292,33 +409,47 @@ it('keeps a fresh event signed out until the app explicitly restores the guest v
         expect(anonymousRequests).toEqual([]);
         fixture.switchSession(grant);
         await expect.poll(() => fresh.getState().view?.principalId).toBe(grant.clientId);
-    } finally { fresh.stop(); }
+    }
+    finally {
+        fresh.stop();
+    }
 });
 
 it('reuses a single claim identity across concurrent watchers of the same offer', async () => {
     const fixture = trial();
-    const claims: {url: string; body: string}[] = [];
+    const claims: { url: string; body: string; }[] = [];
     vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
-        if (init.method === 'GET') return Response.json(view);
+        if (init.method === 'GET') {
+            return Response.json(view);
+        }
         claims.push({ url, body: String(init.body) });
         throw new TypeError('response lost');
     });
     const watchers = [fixture.open(), fixture.open()];
     try {
-        await Promise.all(watchers.map(watcher => watcher.start()));
-        await Promise.all(watchers.map(watcher => expect(watcher.enterCourt()).rejects.toThrow('response lost')));
+        await Promise.all(watchers.map((watcher) => watcher.start()));
+        await Promise.all(watchers.map((watcher) => expect(watcher.enterCourt()).rejects.toThrow('response lost')));
         expect(claims).toHaveLength(2);
         expect(claims[1]).toEqual(claims[0]);
-    } finally { watchers.forEach(watcher => watcher.stop()); }
+    }
+    finally {
+        watchers.forEach((watcher) => watcher.stop());
+    }
 });
 
 it('finishes court entry when a refresh reads the old session during transport shutdown', async () => {
     const switching = Promise.withResolvers<void>();
     const disconnected = Promise.withResolvers<void>();
-    const fixture = trial(() => { switching.resolve(); return disconnected.promise; });
-    vi.stubGlobal('fetch', async (_url: string, init: RequestInit) => Response.json(init.method === 'GET'
-        ? { ...view, offer: { ...view.offer, deadline: null } }
-        : { revision: 4, room: court, access: courtAccess }));
+    const fixture = trial(() => {
+        switching.resolve();
+        return disconnected.promise;
+    });
+    vi.stubGlobal('fetch', async (_url: string, init: RequestInit) =>
+        Response.json(
+            init.method === 'GET'
+                ? { ...view, offer: { ...view.offer, deadline: null } }
+                : { revision: 4, room: court, access: courtAccess }
+        ));
     const event = fixture.open();
     try {
         await event.start();
@@ -328,7 +459,11 @@ it('finishes court entry when a refresh reads the old session during transport s
         disconnected.resolve();
         await entry;
         expect(fixture.selected()).toEqual(court);
-    } finally { disconnected.resolve(); event.stop(); }
+    }
+    finally {
+        disconnected.resolve();
+        event.stop();
+    }
 });
 
 it('watches the organizer roster across reconnect, clears it on denial and stays idle between notices', async () => {
@@ -339,10 +474,19 @@ it('watches the organizer roster across reconnect, clears it on denial and stays
     let denied = false;
     vi.stubGlobal('fetch', async (url: string) => {
         requests.push(url);
-        if (denied) return new Response(null, { status: 403 });
-        return Response.json({ lobby, organizerId: 'alice', revision: 1, closesAt: 10_000, closed: false,
-            queue: [], courts: [{ groupId: 'court', capacity: 1, occurrence: 1, seats: [] }],
-            players: [{ principalId: 'alice', displayName: 'Alice' }] });
+        if (denied) {
+            return new Response(null, { status: 403 });
+        }
+        return Response.json({
+            lobby,
+            organizerId: 'alice',
+            revision: 1,
+            closesAt: 10_000,
+            closed: false,
+            queue: [],
+            courts: [{ groupId: 'court', capacity: 1, occurrence: 1, seats: [] }],
+            players: [{ principalId: 'alice', displayName: 'Alice' }]
+        });
     });
     const roster = event.organizerView();
     try {
@@ -357,5 +501,8 @@ it('watches the organizer roster across reconnect, clears it on denial and stays
         fixture.push.reopen();
         await expect.poll(() => roster.getState().view).toBeNull();
         expect(roster.getState().error).toContain('403');
-    } finally { roster.stop(); }
+    }
+    finally {
+        roster.stop();
+    }
 });

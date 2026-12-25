@@ -314,8 +314,8 @@ describe('JsonWebSocketServer', () => {
         const holds = server.expectedConnections;
         holds.expect({ id: 'session-1', generationId: generation.generationId, expiresAtEpochMs: FAR_FUTURE_MS });
 
-        expect(holds.hold('session-1', { expiresAtEpochMs: FAR_FUTURE_MS, send: () => sent.push('first') })).toBe('held');
-        expect(holds.hold('session-1', { expiresAtEpochMs: FAR_FUTURE_MS, send: () => sent.push('second') })).toBe('held');
+        expect(holds.hold('session-1', { expiresAtEpochMs: FAR_FUTURE_MS, isRefused: () => false, send: () => sent.push('first') })).toBe('held');
+        expect(holds.hold('session-1', { expiresAtEpochMs: FAR_FUTURE_MS, isRefused: () => false, send: () => sent.push('second') })).toBe('held');
         const socket = new TestWebSocket('session-1');
         attachTestWebSocket(server, new ConnectionContext({ id: 'session-1', socket, ...generation }));
         expect(sent).toEqual([]);
@@ -334,7 +334,7 @@ describe('JsonWebSocketServer', () => {
         const generation = server.mintConnectionGeneration();
         const settled: string[] = [];
         server.expectedConnections.expect({ id: 'session-1', generationId: generation.generationId, expiresAtEpochMs: FAR_FUTURE_MS });
-        server.expectedConnections.hold('session-1', { expiresAtEpochMs: FAR_FUTURE_MS, send: () => settled.push('held') });
+        server.expectedConnections.hold('session-1', { expiresAtEpochMs: FAR_FUTURE_MS, isRefused: () => false, send: () => settled.push('held') });
         const socket = new TestWebSocket('session-1');
         attachTestWebSocket(server, new ConnectionContext({ id: 'session-1', socket, ...generation }));
 

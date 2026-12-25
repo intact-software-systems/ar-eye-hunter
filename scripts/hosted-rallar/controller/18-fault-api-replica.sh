@@ -16,8 +16,6 @@ refuse_preflight() {
 
 [[ "$(id -u)" == "0" ]] || refuse_preflight "Run this script as root."
 
-# The controller lock is held for the whole hold, so no deploy or rollout starts during it.
-MAX_HOLD_SECONDS=300
 # One health attempt is a request curl gives up on after HEALTH_REQUEST_MAX_SECONDS, then wait_for_url_attempts' 1 s pause.
 DEFAULT_HEALTH_ATTEMPTS=30
 MAX_HEALTH_ATTEMPTS=60
@@ -26,6 +24,8 @@ HEALTH_REQUEST_MAX_SECONDS=2
 SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 source "${SCRIPT_DIR}/rallar-controller-role.sh"
 source "${SCRIPT_DIR}/rallar-controller-lock.sh"
+# The controller lock is held for the whole hold, so no deploy or rollout starts during it.
+MAX_HOLD_SECONDS="${RALLAR_API_REPLICA_FAULT_MAX_HOLD_SECONDS}"
 
 unit=""
 hold_seconds=""
@@ -128,16 +128,7 @@ for api_replica_service in "${RALLAR_ROLE_APP_SERVICES[@]}"; do
 	fi
 done
 
-# The replica's port is the one at its unit's position, as write_rallar_api_replica_units pairs them.
-unit_is_listed=0
-unit_port=""
-for replica_index in "${!RALLAR_ROLE_APP_SERVICES[@]}"; do
-	if [[ "${RALLAR_ROLE_APP_SERVICES[${replica_index}]}" == "${unit}" ]]; then
-		unit_is_listed=1
-		unit_port="${RALLAR_API_REPLICA_PORTS[${replica_index}]:-}"
-	fi
-done
-if [[ "${unit_is_listed}" == "0" ]]; then
+if ! unit_port="$(print_rallar_api_replica_port "${unit}")"; then
 	refuse_arguments "Not an api replica unit of this role: ${unit}. Expected one of: ${RALLAR_ROLE_APP_SERVICES[*]}"
 fi
 if ! [[ "${unit_port}" =~ ^[0-9]{1,5}$ ]]; then
@@ -158,13 +149,6 @@ fi
 if ! { mkdir -p "$(dirname -- "${record_file}")" && : >"${record_file}"; } 2>/dev/null; then
 	refuse_arguments "Cannot write the record: ${record_file}"
 fi
-
-# Not date +%s%3N: the date of Ubuntu 26.04 prints the milliseconds without their leading zeros. EPOCHREALTIME always
-# has six digits after the separator, which is the locale's.
-epoch_ms_now() {
-	local epoch_us="${EPOCHREALTIME//[!0-9]/}"
-	echo "${epoch_us%???}"
-}
 
 stop_requested_at=""
 stopped_at=""

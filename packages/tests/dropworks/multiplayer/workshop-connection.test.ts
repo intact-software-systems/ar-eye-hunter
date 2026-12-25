@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest';
 
+import { WorkshopConnection } from '../../../../apps/dropworks/src/multiplayer/workshop-connection.ts';
 import { WORKSHOP_PROTOCOL } from '../../../../apps/dropworks/src/multiplayer/workshop-protocol.ts';
 import type { WorkshopPacket } from '../../../../apps/dropworks/src/multiplayer/workshop-protocol.ts';
 import { FakeWorkshopRoom, settleWorkshop } from './fake-workshop-room.ts';
-import { openSeat, openWorkshop, readSavedDrawing } from './open-workshop-seats.ts';
+import { openSeat, openWorkshop, readSavedDrawing, RecordedEvents } from './open-workshop-seats.ts';
 
 /** A board this build cannot activate: postcard variants end before twelve. */
 const UNKNOWN_BOARD = 'postcard1-orchard-12';
@@ -228,7 +229,7 @@ describe('Dropworks workshop connection', () => {
 
     it('keeps a seat whose re-entry was interrupted eligible to re-enter on the next online heartbeat', async () => {
         const { guests: [guest] } = await openWorkshop(['guest']);
-        guest.seat.endByServerClock();
+        guest.seat.endConnection('server-clock-ended: Remote clock observation has expired.');
         guest.seat.failRefresh = true;
         await guest.seat.timers.advance(1500);
         await settleWorkshop();
@@ -241,6 +242,27 @@ describe('Dropworks workshop connection', () => {
         await guest.seat.timers.advance(1500);
         await settleWorkshop();
         expect(guest.seat.connects).toBe(2);
+    });
+
+    it('re-enters the room when the page gave up reconnecting its socket', async () => {
+        const { guests: [guest] } = await openWorkshop(['guest']);
+        guest.seat.closeSocket();
+        guest.seat.endConnection('reconnect-exhausted');
+        await guest.seat.timers.advance(1500);
+        await settleWorkshop();
+        expect(guest.seat.connects).toBe(1);
+        guest.seat.openSocket();
+        await settleWorkshop();
+        expect(guest.connection.isConnected()).toBe(true);
+    });
+
+    it.each(['connection-replaced', 'rallar-disconnect'])('never re-enters the room by itself after %s', async (reason) => {
+        const { guests: [guest] } = await openWorkshop(['guest']);
+        guest.seat.closeSocket();
+        guest.seat.endConnection(reason);
+        await guest.seat.timers.advance(1500);
+        await settleWorkshop();
+        expect(guest.seat.connects).toBe(0);
     });
 
     it('sends board state only to a guest on this build, and the host can tell a player on another build to reload', async () => {
@@ -293,5 +315,53 @@ describe('Dropworks workshop connection', () => {
         guest.seat.closeSocket();
         expect(await stroke?.granted).toBe(false);
         expect(guest.connection.input.pending).toBeNull();
+    });
+});
+
+describe('a guest is told that the seat has ended', () => {
+    it('instead of waiting for the host, and the seat asks the room for nothing more', async () => {
+        const { room, guests: [guest] } = await openWorkshop(['guest']);
+        guest.seat.endConnection('server-clock-ended: Remote clock observation has expired.');
+        guest.seat.endSession();
+        await settleWorkshop();
+        const sent = room.sent.length;
+
+        guest.seat.openSocket();
+        await guest.seat.timers.advance(60_000);
+        await settleWorkshop();
+
+        expect(guest.events.seatEnds).toEqual([guest.events.waits]);
+        expect(guest.seat.connects).toBe(0);
+        expect(room.sent.slice(sent).filter(({ from }) => from === 'guest')).toEqual([]);
+        expect(guest.events.problems).toEqual([]);
+    });
+
+    it('when the seat ended before the workshop opened', async () => {
+        const room = new FakeWorkshopRoom(['host', 'guest']);
+        await openSeat(room, 'host');
+        const seat = room.connect('guest', 'pottery');
+        seat.endSession();
+        const events = new RecordedEvents();
+        const connection = new WorkshopConnection({
+            ...seat.dependencies,
+            events,
+            signal: new AbortController().signal
+        });
+        await connection.start();
+        expect(events.seatEnds).toHaveLength(1);
+        expect(events.problems).toEqual([]);
+        expect(seat.isFollowed).toBe(false);
+    });
+
+    it('but not while only the connection is lost', async () => {
+        const { guests: [guest] } = await openWorkshop(['guest']);
+        const waits = guest.events.waits;
+        guest.seat.closeSocket();
+        await guest.seat.timers.advance(60_000);
+        expect(guest.events.waits).toBe(waits + 1);
+        expect(guest.events.seatEnds).toEqual([]);
+        guest.seat.openSocket();
+        await settleWorkshop();
+        expect(guest.connection.isConnected()).toBe(true);
     });
 });

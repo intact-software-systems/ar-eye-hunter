@@ -102,6 +102,11 @@ This monorepo runs **two runtimes** and you must know which one owns the file yo
 - **Node + npm workspaces** — `packages/**`, browser apps (`apps/ar-eye-hunter-v1`,
   `apps/relic-hunters-v1`, `apps/rallar-black-box`, `apps/rallar-black-box-headless`). Vite + React;
   tested with Vitest and Playwright.
+  Needs Node 26 or later: `.nvmrc` names the major, the root `package.json` `engines` field and every
+  workflow step that sets up Node repeat it, and `packages/tests/repo/node-version-declaration.test.ts` fails
+  when they disagree. Below 26 there is no native `Temporal` and tests that call `vi.useFakeTimers()`
+  fail with `Cannot redefine property: Now`, so each Vitest configuration that loads the test setup stops
+  there with `This repository needs Node >=26 (.nvmrc), running v<version>` (TOOL1). npm only warns at install.
 - **Bun** — `apps/api-v1`, `apps/rallar-black-box-control-server`, `apps/relic-hunter-server-v1`,
   `apps/ar-eye-hunter-server-v1`, and the `packages/shared-test/black-box-runner` `.mts` entry
   points. Tested with `bun test`; typechecked with `bunx tsc -p tsconfig.json --noEmit`.
@@ -121,10 +126,17 @@ Formatting (dprint owns every tree; see "Runtime split"):
 ```sh
 npm run format          # dprint fmt
 npm run format:check    # dprint check
+npm run format:changed  # dprint fmt, uncommitted files only
+npm run check:changed-format   # files changed since the merge base with origin/main; a Governance Gate phase
+npm run check:changed-format -- --fix   # format exactly the files that check fails on
 ```
 
-`dprint` shells out to `shfmt` for `*.sh` and `*.bash`. Without it on `PATH`, both commands abort
-with `Cannot start formatter process`, so any CI job running them needs a `shfmt` setup step.
+`dprint` shells out to `shfmt` for `*.sh` and `*.bash`. Without it on `PATH`, these commands fail
+on such a file with `Cannot start formatter process`, so any CI job running them needs a `shfmt` setup step.
+`check:changed-format` fails on a file that is new, or was formatted at the merge base, and is not formatted
+now; `-- --fix` formats exactly those files. The merge base's versions are judged by the merge base's own
+`dprint.json`. A file that was already unformatted is only listed (TOOL4). It runs on draft and ready pull
+requests, never on the main-push deploy.
 
 Broad local suite, selected when change risk or investigation requires it; not a per-commit
 requirement. Ordinary iteration uses focused tests, with broad release verification at handoff:
@@ -362,6 +374,8 @@ Highest-frequency rules:
 `AGENTS.md` requires explicit, per-operation human approval before **any** commit to or push of
 `main` — including amend, merge, revert, cherry-pick, rebase, and squash. Commit approval and push
 approval are separate. Read the exact disclosure requirements in `AGENTS.md` before asking.
+The one exception is the merge of a green, settled pull request through GitHub by a session the
+maintainer has given that go-ahead; `AGENTS.md` defines its conditions.
 
 Branch CI (`branch-release-gate.yml` → `release-gate.yml` and `games-release-gate.yml`) runs on pull
 requests (`opened`, `synchronize`, `reopened`, `ready_for_review`, `converted_to_draft`, `labeled`,
@@ -381,7 +395,7 @@ parallel:
 | `e2e-recipe-console`   | `test:rallar:recipe-console`, as two Playwright shards (`--shard=1/2`, `2/2`)                                                                                                                                                                                                                      |
 | `black-box`            | API-v1 black-box recipes on Postgres: the standard profile as two balanced shards, plus the cluster profile, each on its own runner with all three servers                                                                                                                                         |
 | `e2e-live-recipes`     | `test:rallar:full-stack:postgres:distributed` on a Postgres API, one worker and no retries, then a check that every listed live case ran                                                                                                                                                           |
-| `postgres-integration` | migrations, Postgres integration, two native Bun tests on PostgreSQL (tournament fanout, query planning), presence expiry last                                                                                                                                                                     |
+| `postgres-integration` | migrations, Postgres integration, three native Bun tests on PostgreSQL (tournament fanout, query planning, suspended transaction), presence expiry last                                                                                                                                            |
 | `postgres-proofs`      | migrations, ten API-v1 proofs in this order (topology replay, view push, ordering, room deadlines, seat deadline, room lobbies, room events, group delta, auth logout, the short session ownership scenarios) with the first-time guest vacancy proof after room events, Postgres full-stack smoke |
 | `alm-smoke`            | `test:rallar:full-stack:memory:alm`: the ALM conformance lane's `smoke` scope on the in-memory API, one runner per carrier                                                                                                                                                                         |
 | `alm-full`             | `test:rallar:full-stack:postgres:alm`: the ALM lane's `full` scope over every carrier on the PostgreSQL API, two runners each, split by family; only when the Branch Release Gate's `alm-changes` selects the lane, never on the deploy path                                                       |
@@ -430,7 +444,8 @@ The two changed-range checks — `check-changed-repo-style.mjs` and `check-test-
 --changed` — run only when `release-gate.yml` receives a non-empty `changed_repo_style_base`. The
 main-push deploy path already omits it. On a pull request, the `skip-changed-gates` label passes the
 empty base instead. A repository-wide reformat re-keys every changed-scope finding at once and is
-the only thing that earns the label; nothing else in `release-gate.yml` is skipped.
+the only thing that earns the label; nothing else in `release-gate.yml` is skipped. The label does not
+reach `check:changed-format`, and a full reformat does not need it to: its files end up formatted.
 
 Formatting-only commits belong in `.git-blame-ignore-revs`. GitHub honours it automatically; locally
 run `git config blame.ignoreRevsFile .git-blame-ignore-revs` once per clone.
