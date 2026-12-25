@@ -96,8 +96,9 @@ function answerMissedElimination(owner: ArenaMatchInputOwner, nowMonotonicMs: nu
     ) {
         return;
     }
-    missedEliminationAnswer.sentAtMonotonicMs = nowMonotonicMs;
-    sendHeldArenaSnapshot({ input, generation, match });
+    if (sendHeldArenaSnapshot({ input, generation, match })) {
+        missedEliminationAnswer.sentAtMonotonicMs = nowMonotonicMs;
+    }
 }
 
 /** A position that came through other players' links: only the page that directs the room takes it. */

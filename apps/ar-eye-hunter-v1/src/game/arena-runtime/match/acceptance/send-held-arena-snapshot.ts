@@ -10,10 +10,13 @@ export interface HeldArenaSnapshotOwner {
 /**
  * Nothing waits for this send, so the page judges the next message meanwhile (D1299). It carries the arena held as it
  * starts; of those that wait for a lane, the shared realtime send keeps the newest (`BrowserRealtimeWaitingSends`).
+ * Returns whether a send started: a director that still recovers its players' arena sends none.
  */
-export function sendHeldArenaSnapshot({ input, generation, match }: HeldArenaSnapshotOwner): void {
+export function sendHeldArenaSnapshot({ input, generation, match }: HeldArenaSnapshotOwner): boolean {
     const held = input.arenaSnapshotRef.current;
-    if (held && !input.stateRecovery.holds()) {
-        input.runBestEffortNetworkTask(() => match.publishSnapshot(held, { reliable: false }), generation);
+    if (!held || input.stateRecovery.holds()) {
+        return false;
     }
+    input.runBestEffortNetworkTask(() => match.publishSnapshot(held, { reliable: false }), generation);
+    return true;
 }

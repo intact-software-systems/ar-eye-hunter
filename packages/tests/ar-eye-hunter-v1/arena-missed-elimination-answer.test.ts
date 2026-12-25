@@ -49,10 +49,21 @@ describe('the director answers a pose that states fewer eliminations than its ar
         expect(answers()[0].players.find((player) => player.sessionId === GUEST)?.vitals).toMatchObject({ health: 0, deaths: 1 });
     });
 
-    it('not when the pose already counts the elimination', async () => {
+    it.each([1, 2])('not when the pose counts the elimination, or one more: %d', async (deaths) => {
         await directArenaWithEliminated([GUEST]);
-        await receivePoses([GUEST], 1, 1);
+        await receivePoses([GUEST], 1, deaths);
         expect(answers()).toHaveLength(0);
+    });
+
+    it('again only when a whole second has passed', async () => {
+        await directArenaWithEliminated([GUEST]);
+        await receivePoses([GUEST], 1, 0);
+        nowMonotonicMs += 999;
+        await receivePoses([GUEST], 2, 0);
+        expect(answers()).toHaveLength(1);
+        nowMonotonicMs += 1;
+        await receivePoses([GUEST], 3, 0);
+        expect(answers()).toHaveLength(2);
     });
 
     it('once a second for as long as the page has not heard, and no more once it has', async () => {
