@@ -294,10 +294,10 @@ The medium-scale gate passed in all four runs, its constants unchanged (2,842 op
   about 8 ms of CPU. API-v1 now closes a connection whose message is over 1 MiB (RW15), which bounds the memory. The
   tenth message over 128 KiB within 10 seconds closes the connection (RW17). A client that reconnects each time, or
   opens many connections, is not stopped.
-- **CPU per connection is not bounded yet.** 5,000 messages that unpack to exactly 128 KiB took 0.83 MB of upload and
+- **CPU per connection was not bounded.** 5,000 messages that unpack to exactly 128 KiB took 0.83 MB of upload and
   2.5 to 3.4 s of server CPU, and the connection stayed open (Measured, with this repository's socket code and capacity
   gate on Bun, no database). The gate refuses nearly all of them, but only after they are parsed and decoded. Without
-  compression the CPU is the same (3.2 s) and the upload 655 MB. A limit on how many bytes of refused messages are read is being built (RW18).
+  compression the CPU is the same (3.2 s) and the upload 655 MB. The read limit (RW18, PR 1400, not merged yet) brings the same flood to 0.5 to 0.6 s.
 
 ### The wire meter, 2026-12-25
 
@@ -469,3 +469,7 @@ slice's evidence select it.
 
 1. The traffic budget numbers (RW9). The meter's evidence suggests stating the Grumpy Town rows per match frame the guest
    received instead of per second. Not yet put to the maintainer.
+2. Whether to limit what many connections can cost together. With the read limit (RW18) one connection costs 0.6 to 0.8 s of
+   CPU per MB it uploads, but about 20 connections, each within its limits, can still fill one process with some 54 KB/s
+   (Derived). No limit on open connections per account, guest or address was found. Clock requests are answered before the
+   gate, without a limit (cost Not measured). Not yet put to the maintainer.

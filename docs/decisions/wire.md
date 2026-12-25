@@ -283,6 +283,7 @@ meter and the two budgets.
 
 - Date: 2026-12-25
 - Status: In force
+- Other entries: amends D934, D1024
 - Question: "Should I build this read limit, for accounts and guests?", on messages of 128 KiB or less that the capacity
   gate refuses only after they are parsed.
 - Options: limit how many bytes of refused messages a connection may have read; only check the size once, faster, which
@@ -295,5 +296,10 @@ meter and the two budgets.
 - Reason, as the recommendation gives it: 5,000 messages of exactly 128 KiB cost 2.4 s of server CPU as text and 15.8 s
   as small objects; a prototype took 0.4 s and 0.6 s. A client within the limits sees no difference. One that sends 2,500
   acknowledgements a second got 19 `overloaded` replies instead of 50. The guest part had no prototype when this was ruled.
-- Code and tests: to come with the pull request that builds it
+- Past the limit, a refused frame gets no `overloaded` reply even if it would decode, which D934 and D1024 promised.
+- Effect: the limit takes its figures from `connection.frameBytes`, so raising that raises both. The guest part is built
+  and shares the accounts' gate. A client with 2,500 acknowledgements a second of their usual 1,070 bytes gets 24
+  replies in 10 seconds instead of 108.
+- Not covered: many connections at once, each within its limits; clock requests, which are answered before the gate.
+- Code and tests: `WsQueueBoxServerConnectionCapacity`, `WsQueueBoxServerSocketIngress`; pull request 1400
 - Source: the maintainer's answer in the session that ran the compression trial
