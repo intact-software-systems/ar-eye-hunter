@@ -20,6 +20,7 @@ import {
     type BlackBoxBrowserRtcDependency,
     type BlackBoxBrowserWsDependency
 } from '@shared-test/black-box-runner/browser/rallar-browser-runtime/browser-rallar-runtime-composition.ts';
+import type { BlackBoxProductSocketAction } from '@shared-test/rallar-bb-test/rallar-black-box-test-contracts.ts';
 import { BROWSER_DELIVERY_RETENTION } from '@shared-web/browser/composition/browser-delivery-composition.ts';
 import {
     toRallarDiagnosticsPorts,
@@ -126,7 +127,7 @@ export interface BrowserRuntimeFacadeRecords {
     readonly directorAppointments: Array<Parameters<BlackBoxBrowserDirectorDependency['appoint']>>;
     readonly cancelledMessageIds: string[];
     /** Each product-socket action in the order the page took it. */
-    readonly productSocketActions: Array<'close' | 'reopen'>;
+    readonly productSocketActions: BlackBoxProductSocketAction[];
 }
 
 export const facadeRecords: BrowserRuntimeFacadeRecords = {
@@ -458,6 +459,13 @@ const productSocket: BlackBoxBrowserProductSocketDependency = {
     reopen: async () => {
         facadeRecords.productSocketActions.push('reopen');
     },
+    withholdReceived: (withholdReceived) => {
+        facadeRecords.productSocketActions.push({ withholdReceived });
+    },
+    receiveAll: () => {
+        facadeRecords.productSocketActions.push('receive-all');
+    },
+    isWithheld: () => false,
     readConnectionGenerationId: async () => await facadeBehavior.readConnectionGenerationId()
 };
 

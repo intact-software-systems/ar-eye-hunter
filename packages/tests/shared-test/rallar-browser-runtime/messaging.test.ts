@@ -242,15 +242,18 @@ it('resolves a forged sender in the room, rejects missing principals and release
     await runtime.close();
 });
 
-it('closes and reopens the product socket of the connection and refuses any other product-socket action', async () => {
+it('closes and reopens the product socket of the connection, withholds what it receives, and refuses any other product-socket action', async () => {
     const { runtime } = await loadConnectedMessageRuntime('messages.ws');
 
     await runtime.injectFault({ faultId: 'drop-socket', carrier: 'product-socket', action: 'close' });
     await runtime.injectFault({ faultId: 'drop-socket', carrier: 'product-socket', action: 'reopen' });
 
-    expect(facade.records.productSocketActions).toEqual(['close', 'reopen']);
+    await runtime.injectFault({ faultId: 'lose', carrier: 'product-socket', action: { withholdReceived: 'lost-1' } });
+    await runtime.injectFault({ faultId: 'lose', carrier: 'product-socket', action: 'receive-all' });
+
+    expect(facade.records.productSocketActions).toEqual(['close', 'reopen', { withholdReceived: 'lost-1' }, 'receive-all']);
     await expect(runtime.injectFault({ faultId: 'drop-socket', carrier: 'product-socket', action: 'drop' })).rejects
-        .toThrow('fault.inject.action must be close or reopen on the product-socket carrier.');
+        .toThrow('fault.inject.action must be close, reopen, receive-all or an object naming withholdReceived on the product-socket carrier.');
     expect(facade.rallar.diagnostics.faults.getObservations()).toEqual([]);
     await runtime.close();
 });

@@ -11211,8 +11211,9 @@ Record, the question as it was put and the answer, word for word:
 ### D1312
 
 - Date: 2026-12-24
-- Status: In force
-- Other entries: D1296 (a guest is told that the seat has ended; its sign-out opened this gap)
+- Status: In force; amended by D1320
+- Other entries: D1296 (a guest is told that the seat has ended; its sign-out opened this gap), D1320 (the same for a
+  registered player, and for a request refused with 401)
 - Question: What does a view that needs the session, such as a room event, say to a guest whose seat has ended?
 - Evidence. `full-stack-room-event.spec.ts` failed in a gate: a guest was removed, `event.start()` followed, and the
   event kept neither a view nor an error. The guest's own read is refused with 403 and, since D1296, the session ends
@@ -11236,9 +11237,9 @@ Record, the question as it was put and the answer, word for word:
   - A resource that has had no session stays silent and waits for a sign-in, as before.
   - The pickup example shows "Event unavailable." beside it, no longer "Recovering your event…".
 - Reason: a page must not be left with neither a view nor an error once nothing will bring the view back.
-- Not covered: a registered player whose session expires; an object first created after the seat has ended, which has
-  had no session; `RallarRoomMove`, which keeps its own copy of this session handling and which no guest of the games
-  uses.
+- Not covered: a registered player whose session expires, which D1320 covers since; an object first created after the
+  seat has ended, which has had no session; `RallarRoomMove`, which keeps its own copy of this session handling and
+  which no guest of the games uses.
 - Code and tests: `packages/shared-web/browser/api/authenticated-resource.ts`,
   `examples/pickup-event/pickup-event-view.ts`; `packages/tests/shared-web/api/authenticated-resource.test.ts`,
   `tests/playwright/rallar-black-box/full-stack-room-event.spec.ts`.
@@ -11460,6 +11461,94 @@ Record, the question as it was put and the answer, word for word:
 - Code and tests: the `grumpy-town` lane of `.github/workflows/games-release-gate.yml`;
   `packages/tests/repo/games-release-gate-lanes.test.ts`.
 - Source: the Grumpy Town session's messages of 2026-12-23, which name the orchestrator; #1235.
+
+### D1320
+
+- Date: 2026-12-24
+- Status: In force. Not the maintainer's own answer: decided by the orchestrating session under delegation, and open to
+  being overturned by the maintainer.
+- Other entries: amends D1312 (a registered player is told as well); D1141 (when a page notices a session that was
+  ended elsewhere, unchanged)
+- Question: What does a view that needs the session say to a registered player whose session has ended, or whose
+  request is refused because the session is no longer accepted?
+- Evidence, on main at 939dd435b, five runs a case. A registered session that ended as `expired` or `unauthorized` left
+  every view of `AuthenticatedResource` without a view and without an error:
+  - Relic Hunters: the panels go and a sign-in form comes after 5.4 to 6.0 s. Nothing says what happened.
+  - The pickup example: only "Event unavailable.". This cannot happen on the page as shipped, where everybody is a
+    guest; an account login was put into the served copy for the run.
+  - A session that was ended on the server, before the page notices: a click in a panel shows the API's own answer, such
+    as `API GET /api/parties/… failed: 401 {"type":"api-mutation-failure",…}`. The page noticed it after 22 to 30 s in
+    Relic Hunters and after 39 to 45 s on the pickup page.
+- Decision:
+  - `AuthenticatedResource` says "Your session has ended. Sign in to continue." when a registered session ends as
+    `expired` or `unauthorized`, with the rules of D1312: once, again when the resource is started again afterwards, and
+    until the next session. A resource that has had no session stays silent and waits.
+  - It is not told after the player's own logout.
+  - A registered player's request refused with 401 is told with the same text in place of the API's answer, for reads
+    and for actions, and also by `RallarRoomEvent.enterCourt` and `returnToLobby`, which reject to their caller, and
+    by the tournament catalogue, which has a session handling of its own. A view's own read or action that is refused
+    does not end the session; the room and connection operations behind `enterCourt` and `returnToLobby` do, as before.
+    A 403 and every other failure keep their text. The operator's room panel in the black-box console reads the same.
+  - A guest's 401 keeps the API's answer until the auth change tells the end of the seat (D1312). It does not say that
+    the seat has ended: the routes for accounts, such as parties, friends, matchmaking, tournaments and room lobbies,
+    look for the token among the accounts' sessions only and so answer every guest with 401, and the management of a
+    room that needs an account does the same. A seat that has ended is answered with 403.
+  - Relic Hunters, AR Eye Hunter and Grumpy Town take their panels off the screen with the session, so they say it
+    once beside their sign-in form. AR Eye Hunter opens Ops for it, once, because its form and the text stand in that
+    panel, and scrolls the panel to the text; a refused sign-in opens Ops in the same way. The first two leave a guest
+    to their own dialog. Grumpy Town's own operations, its page load and the return of a sleeping device to its town
+    tell a 401 with the same text, except a sign-in, whose 401 is about the password, and a sign-out, which has what
+    it wanted. The end of the session takes the text of an earlier failure away.
+  - The purge that comes before the page is told asks for its key ranges together. Its order stays: purge, then tell.
+- Reason: a page must not leave a player without a view and without a reason, and the API's answer is no text for a
+  player.
+- The room lobby's bundle, which this text takes to 17 513 bytes, 105 over its limit. The maintainer was asked on
+  2026-12-25: "May the room lobby's size limit go up from 17 to 17.2 KiB?" Options: 1 raise to 17.2 (recommended): 160
+  bytes more to download, and all Rallar apps get the clear text. 2 keep 17: only Relic Hunters, AR Eye Hunter and
+  Grumpy Town show the clear text, on their own pages. The answer: "Approved", taken as option 1. Asked again in the
+  session that makes the change, "May I raise the room lobby's bundle limit from 17 to 17.2 KiB in #1349 and record
+  your approval in D1320?", the maintainer answered "Approved". The rest of this entry stays the orchestrating
+  session's.
+- Measured in the browser, five runs a cell, median from the owner's removal of a guest to the text of the ended seat:
+  with slow software drawing 6.2 s before and 4.0 s after in Relic Hunters, 9.0 and 5.5 s in AR Eye Hunter. At 60
+  frames a second there is no measurable gain (0.44 and 0.47 s; 0.80 and 0.75 s, within the spread of the runs): the
+  joined purge helps a device that draws slowly, and only that.
+- Not covered:
+  - Two tabs on one login: the first to find the end clears the stored session, and the other tab hears `replaced`, as
+    after a logout in the first. It cannot tell the two apart and stays silent.
+  - A resource that is stopped after it told the end hears nothing of a player who signs in and out meanwhile. Started
+    again without a session, it tells the earlier end once more.
+  - A registered session that ends while the resource is stopped: the resource cannot tell the end from a logout and
+    stays silent. An object first created after the end stays silent as well.
+  - Owners outside the base that show a failed request's own text: `RallarRoomMove`, the session series, the guest
+    booking, the seat alerts and the room moderation panel.
+- Code and tests: `packages/shared-web/browser/auth/to-session-end-message.ts`,
+  `packages/shared-web/browser/session/is-guest-seat-end.ts`,
+  `packages/shared-web/browser/api/authenticated-resource.ts`,
+  `packages/shared-web/browser/rooms/events/rallar-room-event.ts`,
+  `packages/shared-web/browser/tournaments/rallar-tournament-catalog.ts`,
+  `packages/shared/alm/storage/read-al-work-rows-in-ranges.ts`,
+  `apps/relic-hunters-v1/src/game/runtime/to-signed-out-relic-connection.ts`,
+  `apps/ar-eye-hunter-v1/src/app.tsx`,
+  `apps/ar-eye-hunter-v1/src/game/arena-runtime/state/use-arena-runtime-state.ts`,
+  `apps/ar-eye-hunter-v1/src/game/arena-runtime/transport/use-arena-connection-session-lifecycle.ts`,
+  `apps/grumpy-town/src/online/online-lobby.ts`, `apps/grumpy-town/src/online/online-session.ts`,
+  `apps/grumpy-town/src/online/track-account-town-recovery.ts`; the server's 401 to a guest:
+  `packages/shared-server/http/request-auth-service.ts`, `packages/shared-server/http/room-guest-request.ts`,
+  `apps/api-v1/src/composition/create-api-v1-route-installers.ts`;
+  `packages/tests/shared-web/api/authenticated-resource.test.ts`,
+  `packages/tests/shared-web/rooms/events/rallar-room-event.test.ts`,
+  `packages/tests/shared-web/tournaments/rallar-tournament-catalog.test.ts`,
+  `packages/tests/relic-hunters/use-relic-hunters-auth-lifecycle.test.ts`,
+  `packages/tests/shared-web/al-runtime/browser-outbound-cleanup.test.ts`,
+  `packages/tests/ar-eye-hunter-v1/app-diagnostics-lifecycle.test.ts`,
+  `packages/tests/ar-eye-hunter-v1/arena-guest-seat-ended-results.test.ts`,
+  `packages/tests/ar-eye-hunter-v1/arena-disconnection.test.ts`,
+  `packages/tests/grumpy-town/online-lobby-session-end.test.ts`,
+  `tests/playwright/rallar-black-box/full-stack-room-operations.spec.ts`,
+  `packages/tests/grumpy-town/online-session-end.test.ts`.
+- Database writes outside AppInbox: none.
+- Source: the orchestrating session's task of 2026-12-24.
 
 ### D1301
 
@@ -12410,8 +12499,13 @@ Record, the question as it was put and the answer, word for word:
   | Relic, as Keeper and as hunter                 | 0 of 5 returned    | 4 of 4 returned and played the round      |
 
   Every page that did not return showed the notice of another tab. The existing browser cases with a real second tab pass
-  in both games with the change. How often this happens in play was not measured. The scripts that force it stood in a
-  scratch tree and are not in the repository; the unit tests guard the rule.
+  in both games with the change. The scripts that force it stood in a scratch tree and are not in the repository; the
+  unit tests guard the rule.
+- When it occurs: the server ranks connections by the order in which their tickets were issued, so the old request must
+  reach the server after the newer one. An old answer that only comes back late closes nothing. Without the change, as a
+  Relic Keeper, three runs each: the notice came in 3 of 3 with the old request held past the newer one, and in 0 of 3
+  each with a late answer, an outage that released both requests together, a page hidden for 2 s, and a clock jump as
+  after sleep. How often players meet it was not measured.
 - Code and tests: `packages/shared/websocket/json-web-socket-client.ts`;
   `packages/tests/shared/websocket/json-web-socket-client.test.ts`,
   `packages/tests/shared/services/ws-queue-box-client-reconnect.test.ts`.
@@ -13307,6 +13401,52 @@ Card G, a dead tab's message, asked on its own after the six:
   `packages/shared-test/black-box-runner/cluster-proofs/api-v1-auth-logout-cluster-proof.mts`.
 - Source: the maintainer, 2026-12-22, by four question cards of the coordinating session, relayed
   by it; #1234. The id was given by the coordinating session.
+
+### D1197
+
+- Date: 2026-12-23
+- Status: In force; decided under delegation, so the maintainer can change it
+- Other entries: D1143 (what "runs in a game" means; stands), D1129 and D1130 (the ordered tracks that
+  reach a page).
+- Question: as the implementing session put it to the coordinating session: "The 1.0 mode 'Ordering with
+  gap repair': what must a game prove?"
+- Options, word for word, in the order shown:
+  - "The ordered send in a game, the repair in the ALM lane (recommended)": "row 15 counts this mode as
+    met by #1235; the limits page says that no 1.0 game relies on the repair today. No new code."
+  - "A game must show the repair": "Relic's round events would have to change so that a gap is possible.
+    Cost not measured. It would be a product change made for a test."
+  - "Only the ALM lane counts for this mode": "the same result as A, but stated as an exception to
+    criterion 8."
+- Decision: the coordinating session, 2026-12-23, under the maintainer's delegation as that session
+  relayed it ("Choose recommended if backed by evidence"): the first option. The maintainer did not see
+  this question.
+- Reason, as the coordinating session gave it: the second is "a product change made for a test", the
+  third "an exception that A does not need".
+- Evidence put with the question, local runs in headless Chromium:
+  - Relic Hunters' round transitions: with one copy of the first message withheld, the server's retry
+    sent it again before the second existed; with every copy withheld, the page started at the second and
+    asked for nothing. One run each. By source, each round is a new track sent as a broadcast, and a page
+    asks for a track's missing start only when a frozen multicast names it.
+  - Client state-sync events, the only other ordered track that reaches a game's page: with every copy of
+    one event withheld, the page asked for it and passed it on in order, 5 of 5. Two earlier sets of runs
+    passed 2 of 3 and 0 of 6; in the failed ones that were logged the page had closed its own socket under
+    the test's socket routing. No game shows these events, and after a forced reconnect the page did not
+    ask for the one it missed.
+- Code and tests: the ordered send: the member who enters during a round, in
+  `tests/playwright/relic-hunters/full-stack-propagation.spec.ts` (#1235). The repair: the ALM
+  conformance lane's `ordering-gap-repair` and `server-ordered-gap-repair` cells; the second and its
+  test-only fault are new in #1252.
+- What those cells cover, added in review after the decision: over `ws`, the lane's required carrier,
+  `ordering-gap-repair` shows the server asking the sending page. On the tracks that reach a game's
+  page the page asks the server. `server-ordered-gap-repair`, `ws` only and added after the decision,
+  shows that direction on the client state-sync track: a page that lost every copy of one event asks
+  the server for it, gets it once and hands the events on in order. The page asks in two ways at once,
+  a gap NACK and a `missing-seq` request; either may bring the event, and the cell does not tell them
+  apart. Unit tests cover its halves too: the receiver that asks, in
+  `packages/tests/shared/alm/inbound/gap-renewal/al-inbound-gap-renewal.test.ts`, and the server that
+  answers, in `packages/tests/shared/services/ws-queue-box-server-ordered-repair.test.ts`. The browser
+  runs above are not in the repository.
+- Source: the coordinating session's message of 2026-12-23; #1252. The id was given by it.
 
 ### D1180
 
@@ -14734,6 +14874,48 @@ Card G, a dead tab's message, asked on its own after the six:
   page to 501 in `packages/tests/rallar-black-box-headless/headless-bundle-budget.json`.
 - Database writes outside AppInbox: none.
 - Source: the maintainer's answer of 2026-12-24 to the orchestrator's question, relayed by it word for word; #1289.
+
+### D1326
+
+- Date: 2026-12-25
+- Status: In force
+- Other entries: none amended. D1144 (the fault runs that found it); D1230 (losses when the layout changes twice within a
+  second: not covered, and seen in one of these runs); D1328 (below)
+- Question: What happens to a room frame that reaches a page over RTC before the page holds the room state or layout to
+  judge it by? The page read the room once, tried once more and then gave the frame up. In 1 of 8 local runs with one
+  stopped API process 2 of 8,400 deliveries were lost that way: the read took away the old layout, and the new one came
+  0.22 s after the second refusal.
+- Options:
+  - Read the layout as well, then try once more. Tried and rejected: a failed read still loses the frame, and only the
+    first of three ordered frames was delivered.
+  - Keep the frame and judge it again when the room is there.
+- Decision: The page keeps the frame and judges it again in full: at each accepted layout, at each changed room state that
+  names no layout or the one the page holds, and when a read of the room made for it succeeds. A room is read once at a
+  time. The frame is given up with its expiry, a bound, its neighbour's connection or the session.
+- Bounds: 64 copies and 1 MiB for one neighbour, twice that for a room, four times for the page. A frame without an expiry
+  is not kept. Memory with every bound full, measured: 1.2 MiB for a neighbour, 2.4 MiB for a room, 4.5 MiB for the page.
+- Reason: The layout reaches the page by itself, so waiting needs no poll and also covers a read that fails, which is
+  likely while an API process is stopped. The bounds hold 2.3 s of a room of 15 whose players each send two frames of
+  12 KiB a second; the longest absence of a page's WebSocket in the runs was 1.7 s.
+- Evidence, all local:
+  - Made case, server messages 1 s late for 5 s from the stop on, for every third page: `main` lost 34 of 33,600 deliveries
+    in 2 of 4 runs, each after a second refusal for the missing layout. With this change 4 of 4 runs lost none; five frames
+    were refused twice and let in 0.3 to 0.6 s after they came.
+  - The plain fault, eight runs: 7 lost none, one lost 5 of 8,400 through the limit of D1230.
+  - The plain fault again on the final head with newer `main` (1fdaa96ab), one run of each manifest: 33 passed, 32 failed
+    with 1 lost and 4 overtaken. Frame 439 was sent 160 s after the stop, while the layout changed. The lost page's new
+    relay had the frame 0.3 s before the link between them opened, and on the old way the next frame overtook it. No frame
+    waited for its layout in that run. That is not proof that this change has no part in the slowness; frames that slow
+    were in earlier runs too.
+  - 560 random orders with 3,100 frames: 1,108 frames delivered that `main` loses, 15 the other way. Of those 15, 8 were
+    still waiting when their neighbour was removed and 7 waited for a layout after their room was removed. No duplicate, no
+    broken order.
+- Not covered: D1328. A page without a layout shows a frame that comes straight from its author and does not pass it on.
+- Code and tests: `rtc-group-snapshot-refresh.ts` and `rtc-room-frame-waits.ts` in
+  `packages/shared-web/browser/state-read/`; `rtc-frame-between-layouts.test.ts` and `rtc-frame-during-room-read.test.ts`;
+  `packages/shared/alm/inbound/README.md`, "A frame waits for its room's authority".
+- Database writes outside AppInbox: none.
+- Source: decided by the orchestrating session under the maintainer's delegation; #1362.
 
 ### D1316
 
