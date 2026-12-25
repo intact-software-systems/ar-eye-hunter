@@ -13557,8 +13557,7 @@ Card G, a dead tab's message, asked on its own after the six:
 - Question, options and answer: the third question under D1225, 20:12 UTC. "Should I merge #1289 as it is and have the
   repair for large rooms built next?" The maintainer: "Merge now, repair next".
 - Rule: the server plans the mesh as it would without reports. It leaves out the links reported dead, and the players
-  whom two users reported and who did not answer. If the others can then no longer all reach each other, it adds one
-  link for each part that fell off. Otherwise the mesh stays as it is. A player answers by reporting the same link, or
+  whom two users reported and who did not answer. If the others can then no longer all reach each other, it adds one link for each part that fell off. A player with no free place gives up a dead link for it, or else one to a player taken to have vanished. Otherwise the mesh stays as it is. A player answers by reporting the same link, or
   any link later.
 - Decided by the coordinating session under delegation:
   - One rule for one dead connection and for several vanished players, no new row and no new write path.
@@ -13593,7 +13592,7 @@ Card G, a dead tab's message, asked on its own after the six:
 - The added connection can lead to a player who vanished too and whom nobody can report. The healthy end reports it
   after 10 s. Calculated, everyone was reached again within one more round, 28.3 s after the event at the latest.
 - A lying player can now move a mesh, which it could not before. Calculated for 16 players: one liar forces at most
-  three layouts in 150 s and makes no way longer; two together force at most five. Nobody is cut off by them.
+  three layouts in 150 s and makes no way longer; two together force at most five. One alone cuts nobody off. Two together can, in 1 of 2,400 tries, move the mesh so that one player reaches 13 others only through them, and could then cut it off by passing nothing on.
 - Found by review: the stored digest of a plan's inputs did not hold whether a reported player had answered, so the
   server skipped the plan that would have repaired the room. It holds it now. The digests of rooms without such an
   answer are as before.

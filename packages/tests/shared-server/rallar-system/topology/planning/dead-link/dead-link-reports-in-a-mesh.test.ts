@@ -21,6 +21,25 @@ const RIGHT = IDS.slice(8);
 /** Two rings of eight players, joined by one link. */
 const TWO_RINGS = toMesh([...toRing(LEFT), ...toRing(RIGHT), [LEFT[0], RIGHT[0]]]);
 
+const PLAYERS_WITHOUT_A_FREE_PLACE = IDS.slice(0, 14);
+const [LAST_BUT_ONE, LAST] = IDS.slice(14);
+/** Fourteen players with five links each; the last two players hang on the first two by one link. */
+const FULL_MESH = toMesh([
+    ...[1, 2].flatMap((distance) =>
+        PLAYERS_WITHOUT_A_FREE_PLACE.map((sessionId, index): Link => [
+            sessionId,
+            PLAYERS_WITHOUT_A_FREE_PLACE[(index + distance) % 14]
+        ])
+    ).slice(1),
+    ...PLAYERS_WITHOUT_A_FREE_PLACE.slice(0, 7).map((sessionId, index): Link => [sessionId, PLAYERS_WITHOUT_A_FREE_PLACE[index + 7]]),
+    [IDS[0], LAST_BUT_ONE],
+    [IDS[1], LAST]
+]);
+/** The last player and the one it hangs on report each other: it is there, and needs another link. */
+const LAST_PLAYER_CUT_OFF: RtcDeadLinkReportInForce = { ...createDeadLinkFixtureReport(IDS[1], LAST), answered: true };
+
+const LAST_BUT_ONE_REPORTED = createDeadLinkFixtureReport(IDS[0], LAST_BUT_ONE);
+
 describe('dead-link reports in a mesh', () => {
     it('add one link when the one connection dies on which two parts depend, and take none away', () => {
         const reports = [createDeadLinkFixtureReport(LEFT[0], RIGHT[0])];
@@ -32,6 +51,22 @@ describe('dead-link reports in a mesh', () => {
         expect(isLinkedWithout(planned, [[LEFT[0], RIGHT[0]]], [])).toBe(true);
         expect(readLinks(planned)).toEqual(expect.arrayContaining([...readLinks(TWO_RINGS)]));
         expect(readLinks(planned)).toHaveLength(readLinks(TWO_RINGS).length + 1);
+    });
+
+    it('link the players with the fewest links, and one whom a user reports only when no other is left', () => {
+        const [reporter, reported] = [LEFT[2], LEFT[1]];
+
+        const planned = plan(TWO_RINGS, [createDeadLinkFixtureReport(LEFT[0], RIGHT[0]), createDeadLinkFixtureReport(reporter, reported, 1_001)]);
+
+        expect(readLinks(planned)).toHaveLength(readLinks(TWO_RINGS).length + 1);
+        expect(readNextHops(planned, LEFT[0])).toEqual(readNextHops(TWO_RINGS, LEFT[0]));
+        expect(readNextHops(planned, reported)).toEqual(readNextHops(TWO_RINGS, reported));
+    });
+
+    it('change nothing for a player at the end of a branch, whom its only neighbour reports', () => {
+        const branch = toMesh([...toRing(IDS.slice(0, 15)), [IDS[0], LAST]]);
+
+        expect(plan(branch, [createDeadLinkFixtureReport(IDS[0], LAST)])).toBe(branch);
     });
 
     it('add a link around a player whom two users report, where the others depend on it', () => {
@@ -76,7 +111,7 @@ describe('dead-link reports in a mesh', () => {
         expect(plan(planned, [])).toBe(planned);
     });
 
-    it('take a dead link away where a player has no free place, and never leave a player without a link', () => {
+    it('take a dead link away where a player has no free place', () => {
         const [hub, ...others] = LEFT;
         const full = toMesh([...others.slice(0, 4).map((other): Link => [hub, other]), ...toRing(others), ...toRing(RIGHT), [hub, RIGHT[0]]]);
         expect(readNextHops(full, hub)).toHaveLength(5);
@@ -86,6 +121,22 @@ describe('dead-link reports in a mesh', () => {
         expect(readLayoutFaults(planned, GROUP)).toEqual([]);
         expect(readNextHops(planned, hub)).toHaveLength(5);
         expect(isLinkedWithout(planned, [[hub, RIGHT[0]]], [])).toBe(true);
+    });
+
+    it('take a link to a vanished player away where no player has a free place', () => {
+        const vanished = IDS[5];
+        const reports = [IDS[9], IDS[10]].map((reporter) => createDeadLinkFixtureReport(reporter, vanished));
+        expect(readNextHops(FULL_MESH, vanished)).toHaveLength(5);
+
+        const planned = plan(FULL_MESH, [LAST_PLAYER_CUT_OFF, LAST_BUT_ONE_REPORTED, ...reports]);
+
+        expect(readLayoutFaults(planned, GROUP)).toEqual([]);
+        expect(readNextHops(planned, vanished)).toHaveLength(4);
+        expect(isLinkedWithout(planned, [[IDS[1], LAST]], [vanished, LAST_BUT_ONE])).toBe(true);
+    });
+
+    it('change nothing when the only place to free holds the last link of another player', () => {
+        expect(plan(FULL_MESH, [LAST_PLAYER_CUT_OFF, LAST_BUT_ONE_REPORTED])).toBe(FULL_MESH);
     });
 
     it('take a dead link away before one to a player whom two others report, who may still be there', () => {
