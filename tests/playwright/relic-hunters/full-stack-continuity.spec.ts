@@ -260,13 +260,13 @@ roomBrowserTest(
 );
 
 roomBrowserTest(
-    're-enters the room in the same document after a shared-session withdrawal',
+    're-enters the room in the same document when it learns of its withdrawal only while it checks participation',
     async ({ page: host }) => {
         await registerRelicHunter(host, 'shared-reentry');
         const { link, other } = await joinThenOpenSharedSessionTab(host);
         const roomId = readRoomId(link);
         const isRoomRead = (url: URL) => url.pathname.endsWith(`/groups/${roomId}`);
-        // The committed disconnect reaches this tab's room cache only with a later group read; holding those reads
+        // This tab never hears the answer to its disconnect and learns of it only from a later group read; holding those reads
         // until the participation check reads the game snapshot forces the current room to move inside the check.
         // The holds go in before the leave: the lobby's periodic access check is such a read, and one answered between
         // the disconnect and the holds would let this tab learn of the withdrawal before the participation check.
@@ -292,7 +292,7 @@ roomBrowserTest(
         });
         const disconnect = other.waitForRequest(isSessionDisconnect);
         try {
-            await withdrawFromSharedSessionTab(other);
+            await withdrawWithoutHearingOfIt(other);
             const sessionId = readDisconnectedSessionId(await disconnect);
             other.on('response', async (response) => {
                 if (!releasedRoomReads.has(response.request()) || !response.ok()) {
@@ -455,12 +455,29 @@ async function withdrawFromSharedSessionTab(other: Page): Promise<void> {
         await expect(other.locator('.lobby-party-row')).toHaveCount(0);
         // Leaving disconnects this session; the account remains because it is the room's last owner.
         expect((await membershipRemoval).status()).toBe(403);
-        // Relic drops a room entry that starts while the leave is still finishing.
-        await expect(other.getByRole('button', { name: 'Leave room', exact: true })).toBeEnabled();
+        // Relic drops a room entry that starts while the leave is still finishing; the page is out once it has.
+        await expect(other.getByRole('button', { name: 'Leave room', exact: true })).toHaveCount(0);
     }
     finally {
         response.resolve();
     }
+}
+
+/** The server ends the second tab's presence, but the answer is lost, so that tab still shows the room. */
+async function withdrawWithoutHearingOfIt(other: Page): Promise<void> {
+    await expect(other.locator('.lobby-party-row')).toHaveCount(1);
+    const isDisconnect = (url: URL) => /\/sessions\/[^/]+\/disconnect\/requests\//.test(url.pathname);
+    await other.route(isDisconnect, async (route) => {
+        expect((await route.fetch()).ok()).toBe(true);
+        await route.abort('connectionreset');
+    });
+    const leave = other.getByRole('button', { name: 'Leave room', exact: true });
+    await leave.click();
+    await expect(other.locator('.error-panel')).toContainText('did not confirm that you left the room', {
+        timeout: 30_000
+    });
+    await expect(leave).toBeEnabled();
+    await other.unroute(isDisconnect);
 }
 
 function takenOverNotice(page: Page): Locator {
