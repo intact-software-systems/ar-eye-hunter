@@ -341,9 +341,11 @@ carries the `groupRef` and the gate period it was queued under, and plans from
 the current durable snapshot as `group-revision` work does. `dead-link-report`
 work, one row for the start of an accepted dead-link report and one delayed row
 for its end, carries the `groupRef` and plans as `group-revision` work does too.
-Only a plan whose layout is a tree follows the reports. Every two players of a
-star are linked, so no layout can add a way; what a mesh gives up by this is a stated
-limit (`docs/rallar-alm-limits.md`). The report counts for the next tree.
+A plan whose layout is a tree follows the reports. One whose layout is a mesh follows
+them only when its players could no longer all reach each other, and adds the missing
+links alone; what remains is a stated limit (`docs/rallar-alm-limits.md`). Every two
+players of a star are linked, so no layout can add a way there. The report counts for
+the next tree.
 `rtt-refresh` work
 embeds the snapshot it measured and adopts a dominating current snapshot. A dominated current snapshot never
 replaces the embedded one, and an incomparable tuple fails. Graph planning occurs outside the runtime-state transaction. `readTopologyMutation`, `computeTopologyMutation`,

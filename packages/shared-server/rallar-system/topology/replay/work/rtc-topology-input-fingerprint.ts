@@ -15,7 +15,7 @@ import { decodeJsonWireValue, type JsonWireObject, type JsonWireValue } from '..
 import { RtcTopologyRepositoryInvariantCorruptionError } from '../../persistence/rtc-topology-errors.ts';
 import { compareRtcTopologyIdentifiers } from '../../persistence/rtc-topology-identifiers.ts';
 import { toTopologyPlanningGroup } from '../../planning/canonical-topology-planning-input.ts';
-import type { RtcDeadLinkReport } from '../../planning/dead-link/rtc-dead-link-report.ts';
+import type { RtcDeadLinkReportInForce } from '../../planning/dead-link/rtc-dead-link-report.ts';
 import type { GroupTopologyPlanningAuthority } from '../../planning/group-topology-planning-authority.ts';
 import type { RtcTopologyKindHysteresisWidths } from '../../runtime/rallar-rtc-topology-service.ts';
 
@@ -26,7 +26,7 @@ export interface RtcTopologyInputFingerprintFacts {
     readonly effectiveConfig: EffectiveGroupTopologyConfig;
     readonly kindHysteresisWidths: RtcTopologyKindHysteresisWidths;
     readonly rttReportingDegreeLimit: number;
-    readonly deadLinkReports: readonly RtcDeadLinkReport[];
+    readonly deadLinkReports: readonly RtcDeadLinkReportInForce[];
 }
 
 export interface StoredRtcTopologyInputFingerprintRow {
@@ -91,6 +91,7 @@ export function computeRtcTopologyInputFingerprint(
 ): string {
     const group = toTopologyPlanningGroup(facts.group);
     const leaderSessionId = resolveRallarGroupLeaderSessionId(group);
+    const countingReports = facts.deadLinkReports.filter((report) => !report.ended);
     const digest = computeSha256CanonicalJson({
         activeSessionIds: [...readGroupMemberSessionIds(group)].sort(
             compareRtcTopologyIdentifiers
@@ -109,27 +110,29 @@ export function computeRtcTopologyInputFingerprint(
             treeExitWidth: facts.kindHysteresisWidths.treeExitWidth
         },
         rttReportingDegreeLimit: facts.rttReportingDegreeLimit,
-        ...(facts.deadLinkReports.length === 0
-            ? {}
-            : { deadLinkReports: toCanonicalDeadLinkReports(facts.deadLinkReports) })
+        ...(countingReports.length === 0 ? {} : { deadLinkReports: toCanonicalDeadLinkReports(countingReports) })
     });
     return `sha256:${digest}`;
 }
 
-/** One order and one key order, whatever the reports were read from. */
-function toCanonicalDeadLinkReports(reports: readonly RtcDeadLinkReport[]): readonly RtcDeadLinkReport[] {
+/**
+ * One order and one key order, whatever the reports were read from. An unanswered report omits `answered`, so its digest
+ * equals the one stored before answers entered it.
+ */
+function toCanonicalDeadLinkReports(reports: readonly RtcDeadLinkReportInForce[]): readonly JsonWireObject[] {
     return reports
-        .map(({ reporterSessionId, reporterPrincipalId, reportedSessionId, acceptedAtEpochMs }) => ({
-            reporterSessionId,
-            reporterPrincipalId,
-            reportedSessionId,
-            acceptedAtEpochMs
-        }))
-        .sort((left, right) =>
+        .toSorted((left, right) =>
             compareRtcTopologyIdentifiers(left.reportedSessionId, right.reportedSessionId) ||
             compareRtcTopologyIdentifiers(left.reporterSessionId, right.reporterSessionId) ||
             left.acceptedAtEpochMs - right.acceptedAtEpochMs
-        );
+        )
+        .map(({ reporterSessionId, reporterPrincipalId, reportedSessionId, acceptedAtEpochMs, answered }) => ({
+            reporterSessionId,
+            reporterPrincipalId,
+            reportedSessionId,
+            acceptedAtEpochMs,
+            ...(answered ? { answered } : {})
+        }));
 }
 
 export class RtcTopologyInputFingerprintRepository {
