@@ -1,5 +1,5 @@
 import { hasUnfinishedRelicParticipation, type RelicPublicSnapshot } from '@relic-hunters/mod.ts';
-import { isApiAnswer, isApiUnreachable, isTemporaryApiFailure } from '@shared-web/browser/api/read-api-view.ts';
+import { isApiUnreachable, isTemporaryApiFailure } from '@shared-web/browser/api/read-api-view.ts';
 import type { RallarRoomEntry } from '@shared-web/browser/rooms/entry/rallar-room-entry.ts';
 import { SingleFlight } from '@shared/resilience/single-flight.ts';
 import { toError } from '@shared/resilience/to-error.ts';
@@ -8,6 +8,7 @@ import type { RelicHuntersRuntime } from '../relic-hunters-runtime.ts';
 import { LEAVE_IN_FLIGHT } from '../relic-runtime-diagnostics.ts';
 import { isRelicDisconnected } from './is-relic-disconnected.ts';
 import type { RelicExpeditionParticipation } from './relic-expedition-participation.ts';
+import type { UntoldRelicLeave } from './untold-relic-leave.ts';
 
 export namespace RelicDeparture {
     export interface Dependencies {
@@ -38,19 +39,8 @@ export namespace RelicDeparture {
     export interface Input {
         readonly deps: Dependencies;
         readonly participation: Pick<RelicExpeditionParticipation, 'withdraw'>;
+        readonly untoldLeave: UntoldRelicLeave;
         readonly page: Page;
-    }
-
-    /** A leave of a room that the server has not taken yet. */
-    export interface UntoldLeave {
-        readonly roomId: string;
-        readonly clientId: string;
-    }
-
-    export interface Told {
-        readonly told: boolean;
-        /** Why the server refused; its player is then back in the room. */
-        readonly refusal: string | undefined;
     }
 }
 
@@ -61,9 +51,10 @@ export class RelicDeparture {
     private readonly page: RelicDeparture.Page;
     private readonly departures = new SingleFlight<string, void>();
     private leaving: string | undefined;
-    private untoldLeave: RelicDeparture.UntoldLeave | undefined;
+    private readonly untoldLeave: UntoldRelicLeave;
 
-    public constructor({ deps, participation, page }: RelicDeparture.Input) {
+    public constructor({ deps, participation, untoldLeave, page }: RelicDeparture.Input) {
+        this.untoldLeave = untoldLeave;
         this.deps = deps;
         this.participation = participation;
         this.page = page;
@@ -74,16 +65,8 @@ export class RelicDeparture {
         return this.leaving;
     }
 
-    public untoldRoomId(): string | undefined {
-        return this.untoldLeave?.roomId;
-    }
-
     public connectionEnded(): void {
         this.leaving = undefined;
-    }
-
-    public forgetUntoldLeave(): void {
-        this.untoldLeave = undefined;
     }
 
     public async leaveRoom(): Promise<void> {
@@ -93,45 +76,6 @@ export class RelicDeparture {
 
     public leaveExpedition(): Promise<void> {
         return this.depart(false);
-    }
-
-    /** The next connection tells a leave again that no server answered, or could not serve just now: it then rejects. */
-    public async tellUntoldLeave(attempt: RelicHuntersRuntime.Attempt): Promise<RelicDeparture.Told> {
-        const leave = this.untoldLeave;
-        if (!leave) {
-            return { told: false, refusal: undefined };
-        }
-        const isWanted = leave.clientId === attempt.session.clientId && !this.choosesRoom(leave.roomId);
-        const refusal = isWanted ? await this.leaveAfterReturn(attempt, leave.roomId) : undefined;
-        if (this.page.isCurrent(attempt)) {
-            this.untoldLeave = undefined;
-        }
-        return { told: true, refusal };
-    }
-
-    /** Its player chose the room again; one who opens a session of it only looks. */
-    private choosesRoom(roomId: string): boolean {
-        const { status, destination } = this.deps.roomEntry.getState();
-        return ['pending', 'joining', 'failed'].includes(status) && destination?.intent === 'join' &&
-            destination.roomRef.groupId === roomId;
-    }
-
-    /** Answers why the server refused; a room that no longer exists is left. */
-    private async leaveAfterReturn(
-        attempt: RelicHuntersRuntime.Attempt,
-        roomId: string
-    ): Promise<string | undefined> {
-        try {
-            await this.withdrawAndLeave(attempt, roomId);
-            return undefined;
-        }
-        catch (error) {
-            const failure = toError(error);
-            if (!this.page.isCurrent(attempt) || isTemporaryApiFailure(failure)) {
-                throw failure;
-            }
-            return isApiAnswer(failure, [404]) ? undefined : failure.message;
-        }
     }
 
     /** Leaves the room on this page at once, and on the server once connected; does nothing on an open connection. */
@@ -148,7 +92,7 @@ export class RelicDeparture {
             // The platform reconnects its socket for minutes before it says so, and would return its player to the room.
             this.page.startReturn();
         }
-        this.untoldLeave = { roomId, clientId: session.clientId };
+        this.untoldLeave.keep({ roomId, clientId: session.clientId });
         this.page.showLeft();
         this.deps.roomEntry.cancel();
     }
@@ -229,28 +173,8 @@ export class RelicDeparture {
             (!this.deps.isSocketOpen() || isApiUnreachable(failure));
         if (connectionState === 'rejoining' || (isLost && currentRoomId === roomId)) {
             this.page.startReturn();
-            this.untoldLeave = { roomId, clientId: session.clientId };
+            this.untoldLeave.keep({ roomId, clientId: session.clientId });
         }
-    }
-
-    private async withdrawAndLeave(attempt: RelicHuntersRuntime.Attempt, roomId: string): Promise<void> {
-        const { session } = attempt;
-        // Its player can choose the room again while the requests run.
-        const isWanted = () => this.page.isCurrent(attempt) && !this.choosesRoom(roomId);
-        await this.deps.withParticipationLock(roomId, session.sessionId, async () => {
-            try {
-                await this.participation.withdraw({ roomId, session }, isWanted);
-            }
-            catch (error) {
-                // The server took an earlier request and shows the expedition only to members.
-                if (!isApiAnswer(toError(error), [403])) {
-                    throw error;
-                }
-            }
-            if (isWanted()) {
-                await this.deps.leaveRoom(roomId);
-            }
-        });
     }
 
     /** Membership may be removed only after the game authority confirms withdrawal, not after WS admission. */

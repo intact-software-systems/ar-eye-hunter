@@ -9113,7 +9113,7 @@ Record, the question as it was put and the answer, word for word:
 - Code and tests: `packages/shared-web/browser/connection/server-clock/rejoin-after-suspension.ts`,
   `packages/tests/shared-web/connection/rejoin-after-suspension.test.ts`. Leaving:
   `apps/ar-eye-hunter-v1/src/game/arena-runtime/arena-room-entry.ts` with `arena-disconnection.test.ts`, and
-  `apps/relic-hunters-v1/src/game/runtime/relic-departure.ts` with `relic-tab-return.test.ts`.
+  `apps/relic-hunters-v1/src/game/runtime/untold-relic-leave.ts` and `relic-departure.ts` with `relic-tab-return.test.ts`.
 
 ### D1231
 

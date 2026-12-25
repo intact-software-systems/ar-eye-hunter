@@ -14,6 +14,7 @@ import { CONNECTION_REPLACED_CLOSE } from '@shared/websocket/is-connection-repla
 import type { RelicHuntersRuntime } from '../relic-hunters-runtime.ts';
 import { isRelicDisconnected } from './is-relic-disconnected.ts';
 import type { RelicDeparture } from './relic-departure.ts';
+import type { UntoldRelicLeave } from './untold-relic-leave.ts';
 
 export const UNFINISHED_EXPEDITION = 'Use Leave expedition before entering or watching another expedition.';
 const INTERRUPTED_ROOM_CHANGE = 'Changing rooms was interrupted. Choose the room again if you are not in it.';
@@ -57,28 +58,26 @@ export namespace RelicTabReturn {
 
     export interface Owners {
         readonly page: Page;
-        readonly departure: Departure;
+        readonly departure: Pick<RelicDeparture, 'leavingRoomId'>;
+        readonly untoldLeave: UntoldRelicLeave;
     }
-
-    export type Departure = Pick<
-        RelicDeparture,
-        'leavingRoomId' | 'untoldRoomId' | 'forgetUntoldLeave' | 'tellUntoldLeave'
-    >;
 }
 
 /** Brings a page whose connection the platform ended back to the room its player is in. */
 export class RelicTabReturn {
     private readonly deps: RelicTabReturn.Dependencies;
     private readonly page: RelicTabReturn.Page;
-    private readonly departure: RelicTabReturn.Departure;
+    private readonly departure: RelicTabReturn.Owners['departure'];
+    private readonly untoldLeave: UntoldRelicLeave;
     private rejoining: RejoinAfterSuspension | undefined;
     /** What the player asked for and did not get because of the disconnection; shown once the page is back. */
     private refusal: string | undefined;
 
-    public constructor(deps: RelicTabReturn.Dependencies, { page, departure }: RelicTabReturn.Owners) {
+    public constructor(deps: RelicTabReturn.Dependencies, { page, departure, untoldLeave }: RelicTabReturn.Owners) {
         this.deps = deps;
         this.page = page;
         this.departure = departure;
+        this.untoldLeave = untoldLeave;
     }
 
     public start(lifecycle: RallarSubscriptionScope): void {
@@ -102,7 +101,7 @@ export class RelicTabReturn {
             if (event.kind === 'disconnected' && event.reason === CONNECTION_REPLACED_CLOSE.reason) {
                 this.disconnected('replaced', undefined);
                 // The other tab shows the room, and its player decides there.
-                this.departure.forgetUntoldLeave();
+                this.untoldLeave.forget();
             }
         }));
     }
@@ -129,7 +128,7 @@ export class RelicTabReturn {
         this.page.showDisconnected({ phase, error, leftRoom });
         this.deps.roomEntry.stop();
         // The platform returns its player also to a room whose leave it was not told of.
-        for (const roomId of [leavingRoomId, this.departure.untoldRoomId()]) {
+        for (const roomId of [leavingRoomId, this.untoldLeave.roomId()]) {
             if (roomId !== undefined) {
                 this.forgetLeftRoom(roomId);
             }
@@ -177,7 +176,7 @@ export class RelicTabReturn {
         this.deps.roomEntry.start();
         const started = await this.page.startSession(attempt);
         if (started) {
-            const { told, refusal } = await this.departure.tellUntoldLeave(attempt);
+            const { told, refusal } = await this.untoldLeave.tell(attempt);
             this.refusal = refusal ?? this.refusal;
             // The rooms it started with still name the one left since.
             await this.returnToRoom(attempt, told ? { ...started, roomState: undefined } : started);

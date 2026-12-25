@@ -76,6 +76,7 @@ import { subscribeRelicRoom, type RelicRoomSubscription } from './runtime/subscr
 import { toCreatedRelicRoomSnapshot } from './runtime/to-created-relic-room-snapshot.ts';
 import { toRelicRoomConnection } from './runtime/to-relic-room-connection.ts';
 import { NO_EXPEDITION, toSignedOutRelicConnection } from './runtime/to-signed-out-relic-connection.ts';
+import { UntoldRelicLeave } from './runtime/untold-relic-leave.ts';
 import type { RelicWsCommandDelivery } from './send-relic-ws-command.ts';
 import { toFailedRelicCommandPhase, toRelicCommandPhase, type RelicCommandResult } from './to-relic-command-phase.ts';
 
@@ -207,6 +208,7 @@ export class RelicHuntersRuntime {
     private bootstrap: AbortController | undefined;
     private lifecycle: RallarSubscriptionScope | undefined;
     private readonly tabReturn: RelicTabReturn;
+    private readonly untoldLeave: UntoldRelicLeave;
     private readonly departure: RelicDeparture;
     private transport: RallarSubscriptionScope | undefined;
     private roomListeners: RallarSubscriptionScope | undefined;
@@ -219,8 +221,22 @@ export class RelicHuntersRuntime {
     public constructor(deps: RelicHuntersRuntime.Dependencies) {
         this.deps = deps;
         this.admission = new RelicExpeditionParticipation(deps);
-        this.departure = new RelicDeparture({ deps, participation: this.admission, page: this.departurePage() });
-        this.tabReturn = new RelicTabReturn(deps, { page: this.returnPage(), departure: this.departure });
+        this.untoldLeave = new UntoldRelicLeave({
+            deps,
+            participation: this.admission,
+            isCurrent: (attempt) => this.current(attempt)
+        });
+        this.departure = new RelicDeparture({
+            deps,
+            participation: this.admission,
+            untoldLeave: this.untoldLeave,
+            page: this.departurePage()
+        });
+        this.tabReturn = new RelicTabReturn(deps, {
+            page: this.returnPage(),
+            departure: this.departure,
+            untoldLeave: this.untoldLeave
+        });
         this.roundRepair = new RelicRoundDeadlineRepair({
             timers: deps.timers,
             serverClock: deps.serverClock,
@@ -420,7 +436,7 @@ export class RelicHuntersRuntime {
     private signedOut(ended?: RallarAuthState): void {
         this.invalidateConnection();
         this.publish(toSignedOutRelicConnection(this.connection, ended));
-        this.departure.forgetUntoldLeave();
+        this.untoldLeave.forget();
         // An ended connection stopped it; it captures the invitations opened while signed out.
         this.deps.roomEntry.start();
     }
