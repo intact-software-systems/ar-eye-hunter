@@ -154,7 +154,7 @@ authorised socket generation. Its owner is
   one after another. A close reads the sessions of everybody who shares a room
   with its player, so the time grows with the size of the rooms: 1,000 sessions
   in the same two rooms took about 60 s on one 4-core machine, and about 30 s in
-  rooms of 100 or 20. No time is promised;
+  rooms of 100 or 20. A room holds 256 by default. No time is promised;
   `lost-ws-connection-holder-closes.test.ts` bounds the statements, rows and
   stored values each close reads (D1341). Stream retirement must still wait
   longer than a connection reservation.

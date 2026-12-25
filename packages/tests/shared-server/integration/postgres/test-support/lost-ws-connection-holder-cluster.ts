@@ -31,6 +31,12 @@ import { tallyPostgresStateWork, type PostgresStateWork } from './record-postgre
 export const POLL_INTERVAL_MS = 200;
 
 /** One API process: its holder id is its stream, and its connects read holder leases as the API reads them. */
+/**
+ * The run's connects have to happen, not to be fast: a machine that stalls past the product's 10 s wait would
+ * otherwise end the run with a 503 before any instance is lost.
+ */
+export const CONNECT_COMPLETION_WAIT_MS = 90_000;
+
 export interface LostHolderInstance {
     readonly holderId: string;
     readonly sql: PostgresSql;
@@ -193,6 +199,7 @@ function createInstance(input: Readonly<{ holderId: string; sql: PostgresSql; at
             newLaneConcurrency: 8,
             newLaneHeldRows: undefined,
             holderLeases: createApiV1WsConnectionHolderLeases(input.sql),
+            completionWaitMs: CONNECT_COMPLETION_WAIT_MS,
             trace: createPostgresAppInboxWorkerTrace()
         })
     };

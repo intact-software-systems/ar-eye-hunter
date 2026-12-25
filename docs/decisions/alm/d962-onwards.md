@@ -14136,24 +14136,30 @@ Card G, a dead tab's message, asked on its own after the six:
   - C: "Make closing itself faster. Up to about 13 s is possible, but it changes who gets told when a player drops, so
     notices could go missing. It only helps with many hundreds of players in the same rooms."
 - Decision: "A".
-- Reason: not recorded beyond the option's text.
+- Reason, as the chosen option gives it: the counts do not depend on the machine, and they catch the fault the test was
+  made for.
 - As built: three counts per close, of the statements the closes' commands send to the runtime state store. A version
   probe returns a row for each member and no value, so a count of rows alone does not see the membership cache go; the
-  count of rows with a stored value does. The runs shared one machine, so the times are longer than alone.
+  count of rows with a stored value does. The normal runs differed by 0.6 % in rows and 2.8 % in stored values.
 
   | Run, 1,000 connections                                         | Time to the last close | Statements | Rows  | Stored values |
   | -------------------------------------------------------------- | ---------------------- | ---------- | ----- | ------------- |
   | As on `main`                                                   | 66.0 s                 | 23.0       | 2,586 | 557           |
   | As on `main`, second run                                       | 77.3 s                 | 23.0       | 2,591 | 562           |
   | The same on one processor core shared with three busy programs | 254 s                  | 23.0       | 2,576 | 547           |
-  | #1010's membership cache out                                   | 93.5 s                 | 23.0       | 2,564 | 2,547         |
-  | Full room rows read in place of group and member rows          | 98.0 s                 | 23.9       | 6,468 | 2,429         |
+  | #1010 undone: no membership cache                              | 93.5 s                 | 23.0       | 2,564 | 2,547         |
+  | #1010 undone: full room rows in place of group and member rows | 98.0 s                 | 23.9       | 6,468 | 2,429         |
+  | #1010 undone: each co-member's principal row read too          | not kept               | 23.0       | 3,591 | 1,562         |
   | Every session of a co-member read, not only the connected ones | 60.7 s                 | 23.0       | 3,085 | 1,056         |
-  | All three                                                      | 117.7 s                | 23.0       | 5,067 | 5,050         |
   | Bound                                                          | 90 s (existing wait)   | 25         | 2,850 | 650           |
 
-- The margins: 9 %, 10 % and 16 % above the highest count measured, and below the lowest count with a part of #1010's
-  repair out.
+  The runs shared one machine, so the times are longer than alone. The 90 s wait was raised in a scratch copy to let the
+  slow ones finish: in the repository a machine that needs more than 90 s still fails the test.
+- The margins: 9 %, 10 % and 16 % above the highest normal count. Every part undone goes over the bound of stored values;
+  the bound of rows does not see the cache go, and the bound of statements sees none of them.
+- The connects before the loss: they wait 90 s for their result, not the product's 10 s. On `main` (67a98dab7,
+  2026-12-25) 16 of a batch of 25 gave up with a 503 before any server was lost. A 12 s stall of the database gives the
+  same failure, and the test passes under it with the longer wait.
 - Code and tests: `packages/tests/shared-server/integration/postgres/lost-ws-connection-holder-closes.test.ts`,
   `packages/tests/shared-server/integration/postgres/test-support/record-postgres-statements.ts`. No product code changes.
 - Database writes outside AppInbox: none.

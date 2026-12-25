@@ -14,6 +14,7 @@ import {
     waitForServerLostCloses
 } from './test-support/lost-ws-connection-holder-close-expectations.ts';
 import {
+    CONNECT_COMPLETION_WAIT_MS,
     createLostHolderPolls,
     loseHolder,
     readFirstLapse,
@@ -49,7 +50,7 @@ const LOST_HOLDER_SESSIONS = 1_000;
 const SURVIVOR_HOLDER_SESSIONS = 2;
 /**
  * The state work the survivors may spend on one of the lost sockets, all in the same two rooms (D1341). Measured: 23.0
- * statements, at most 2,592 rows and 562 stored values, the same with the closes four times slower.
+ * statements, at most 2,591 rows and 562 stored values, the same with the closes four times slower.
  */
 const CLOSE_STATE_WORK_BOUND: PostgresStateWork = { statements: 25, rows: 2_850, storedValues: 650 };
 const RETIRE_AFTER_LAPSE_MS = 3_000;
@@ -116,7 +117,9 @@ interface RunSockets {
 
 function expectCloseWorkWithinBound(before: PostgresStateWork, after: PostgresStateWork, closes: number): void {
     for (const kind of ['statements', 'rows', 'storedValues'] as const) {
-        expect((after[kind] - before[kind]) / closes, `${kind} per close`).toBeLessThanOrEqual(CLOSE_STATE_WORK_BOUND[kind]);
+        const perClose = (after[kind] - before[kind]) / closes;
+        expect(perClose, `${kind} per close`).toBeGreaterThan(0);
+        expect(perClose, `${kind} per close`).toBeLessThanOrEqual(CLOSE_STATE_WORK_BOUND[kind]);
     }
 }
 
@@ -153,6 +156,7 @@ async function connectLate(cluster: ThreeInstanceCluster, socket: HeldSocket): P
             serviceId: `lost-holder-late-${b.holderId}`,
             atEpochMs: cluster.atEpochMs,
             newLaneHeldRows: undefined,
+            completionWaitMs: CONNECT_COMPLETION_WAIT_MS,
             trace: createPostgresAppInboxWorkerTrace()
         })
     };
