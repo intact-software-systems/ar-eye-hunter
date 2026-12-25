@@ -907,8 +907,8 @@ AppInbox, so the pull request that adds the column carries the disclosure and D1
   ([role script](../../scripts/hosted-rallar/controller/rallar-controller-role.sh)). Separate hosts
   are coming (D1260): the published address must be one another host reaches, and the links keep
   mutual TLS.
-- The hosted scripts issue no certificate for anything but the public hosts, which Caddy obtains.
-  Nothing issues or rotates a certificate between API processes today.
+- Caddy obtains the certificates of the public hosts. The certificates between API processes come
+  from the deploy scripts, as "Link certificates and the check before the stop" below describes.
 - The controlled rollout stops every API process, applies the migrations, starts them all and then
   waits for their health ([rollout script](../../scripts/hosted-rallar/controller/08-rollout-controller.sh)).
   Old and new processes do not run side by side in it today. In its two logged runs with three
@@ -921,11 +921,84 @@ AppInbox, so the pull request that adds the column carries the disclosure and D1
   runs as the script does today, all stopped and then all started (D1265), so old and new processes
   never meet in it. After it both sides of a rollout speak links, and a link refuses only a peer
   that states another protocol version.
-- The link certificates come from a private authority in the deploy scripts, one certificate per
-  host (D1264). The tests make such an authority with `openssl`: a certificate names the addresses
-  its host is reached by and serves on both ends of a link. No deploy script is changed by this
-  slice's first pull request; that change goes to the maintainer first. Until a deployment has
-  certificates, its API processes start no links.
+
+### Link certificates and the check before the stop
+
+This part must run on the live servers before a build that requires the six settings
+([D1264](../../docs/decisions/alm/d962-onwards.md#d1264), "Private CA in the deploy scripts"). With
+it the API processes hold their links and still send nothing over them.
+
+What the live scripts did before it, read in the code and shown by a run of the whole script with
+recorded commands: they gave no server any of the six settings, and a rollout stopped every server
+of the role, migrated and started the new build without asking it anything. A build that refuses its
+configuration was seen only then, as a unit that restarts every 5 s while nothing serves.
+
+**Certificates** ([D1274](../../docs/decisions/alm/d962-onwards.md#d1274),
+[script](../../scripts/hosted-rallar/controller/rallar-replica-link.sh)):
+
+| What               | Choice                                                                                                                                                                                           |
+| ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Authority          | One per controller host, made by the first rollout: EC P-256, may issue leafs only, 3,650 days. `/etc/rallar/replica-link-ca`, folder `0700`, key `0600`, root. Never copied, never printed.     |
+| Leaf               | One per host, shared by its processes: EC P-256, `CA:FALSE`, `serverAuth` and `clientAuth`, 730 days. `/etc/rallar-replica-link`, folder `0750` `root:rallar`, key `0640` `root:rallar`.         |
+| Identity           | A subject alternative name for the host of the advertised address, which is what the link checks on both ends: `IP:127.0.0.1`.                                                                   |
+| Addresses          | Listen and advertise on `127.0.0.1`, at the HTTP port plus 100: 8180 to 8182 on the API host, 8190 and 8191 on the games host. Nothing outside the host reaches them.                            |
+| Second run         | Changes no file.                                                                                                                                                                                 |
+| Renewal            | Any rollout with less than 365 days left issues a new leaf. A leaf that names another host, does not match its key or is of another authority is replaced too, as an interrupted run leaves one. |
+| The authority ends | An authority that would end before a new leaf is replaced together with the leaf. All processes of the host restart in that rollout, so no overlap of two authorities is needed on one host.     |
+| Seeing it expire   | Every rollout prints the end dates. `07-status-controller.sh` warns below 180 days or when there is no certificate.                                                                              |
+
+The leaf is not under `/etc/rallar`, which only root can enter: the servers run as `rallar`. The long
+life is deliberate. A process does not start with an expired certificate, so a short life would turn
+"no rollout for three months" into an outage at the next restart, and it would protect little: the
+key is on the same host as everything it opens.
+
+**Separate hosts later.** The per-process port and the settings stay. What changes: the address
+becomes the host's private one, the leaf names it, and one authority must sign for all hosts. Its key
+then belongs on one host, or off them all, and only leafs and the authority's certificate are copied.
+Replacing that authority needs the file with two certificates (D1264). Nothing of this is built.
+
+**Game servers** ([D1275](../../docs/decisions/alm/d962-onwards.md#d1275)). Each is one process with a
+database of its own, so its link has no peer. Measured on one Relic Hunter server, 200 room
+creations a run, three runs each, on a machine with other load:
+
+| Setting                                 | Room creation p50, ms | p99, ms       | Database connections | Transactions per second at rest |
+| --------------------------------------- | --------------------- | ------------- | -------------------- | ------------------------------- |
+| `RALLAR_DB_PUBSUB=postgres`, no link    | 48, 48, 47            | 122, 106, 123 | 7                    | 5 to 6                          |
+| `RALLAR_DB_PUBSUB=disabled`             | 47, 51, 37            | 95, 114, 92   | 6                    | not separated from other work   |
+| `postgres`, with a certificate, no peer | 41, 48, 38            | 90, 111, 73   | 7                    | 7 to 8                          |
+
+The three do not differ beyond the noise. `disabled` would save the certificate, but on `main` it
+also moves RTC signals from memory to the database inbox (`keepsVolatileMessageInMemory` in
+`create-api-v1-runtime.ts` is set for `postgres` only), `prod-hardened` refuses it, and a second
+process beside the first would silently reach none of its sessions. So the game servers get a
+certificate that serves no link.
+
+**The check before the stop** ([D1276](../../docs/decisions/alm/d962-onwards.md#d1276),
+[script](../../scripts/hosted-rallar/controller/rallar-configuration-check.sh)). Each of the three
+servers has `src/check-configuration.ts`, which runs the server's own configuration reader and the
+link's own certificate checks and opens no database and no port. The rollout writes the units and the
+API's environment file beside the live ones, and `systemd-run` runs the check with the properties of
+each written unit, so user, sandbox, file rights and the order of environment files are the unit's.
+A refusal ends the rollout with the build's own reason; the services, units and environment file are
+as they were. A build from before the check is started without one, with a warning.
+
+Shown locally with three API processes on the files and units the scripts wrote, on Bun 1.4.4 and
+1.4.5: every process has its 2 links up; a second run leaves all five files byte for byte the same; a
+leaf with 100 days left is replaced and the links are up after stop all, start all; an expired leaf,
+one for another host, one of another authority and a missing setting are each refused by the check;
+two running processes refuse a third that has another authority. The check took under 0.2 s a
+process.
+
+What stays open:
+
+- A refused rollout has already moved the checkout and its `node_modules` to the new build. The old
+  processes run on from memory, but a restart before the next good rollout starts the new build with
+  the old unit. This was so for every rollout that failed before the stop; keeping two checkouts would
+  end it.
+- The check cannot see a port that is taken, a database that is down or a migration that fails.
+- After a rollout the leases of the stopped processes stay valid for up to 120 s. Until then each
+  process lists their old addresses as links that are down and counts `hello-refused`, because a new
+  process now listens there.
 
 ### Steps
 
@@ -1190,11 +1263,8 @@ orchestrating session chose this order on the maintainer's standing instruction
    implementation"). As built, the settings select no behaviour between two delivery paths: no
    traffic goes over a link in steps 1 to 3. From the first traffic step a process without links could not reach a
    recipient on another process, so the settings must be required then, or the absence must stay a
-   single-process deployment's case; that is to be decided before that step. The hosted deployment
-   gets its certificates only when the deploy scripts change (D1264).
-6. The deploy scripts must issue host certificates that are `CA:FALSE`, serve on both ends, and
-   are at most 738 bytes of DER: an EC key, or an RSA key of 2,048 bits signed by an EC authority
-   (D1264, D1268). A process with another certificate does not start.
+   single-process deployment's case; that is to be decided before that step. The deploy scripts give
+   every hosted server the six settings (D1274).
 
 ## Roadmap and qualification
 

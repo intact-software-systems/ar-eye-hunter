@@ -506,10 +506,14 @@ It performs:
 4. On api: build the rallar-black-box SPA with public `VITE_RALLAR_*` defaults.
 5. On api/games: install the Ubuntu `postgresql` server if absent and keep it
    enabled.
-6. Rewrite the role's systemd units, then stop the role's services.
+6. On api/games: make or renew the replica link certificates when needed, then
+   ask the new build whether it accepts the configuration it will start with
+   (see below). A refusal ends the rollout here, with the old build running.
+   Then rewrite the role's systemd units and stop the role's services.
 7. On api: publish static SPA files to /var/www/rallar-black-box.
 8. On api: write `/etc/rallar/black-box-spa.env` as a non-secret audit file.
-9. On api: refresh API-v1 browser origin policy; on control: refresh
+9. On api: install the environment file that was checked in step 6, with the
+   API-v1 browser origin policy and timing settings; on control: refresh
    control-server browser origin policy.
 10. On api/games: retain the validated databases, credentials, and operator
     allowlist, and run `bunx prisma migrate deploy` in `apps/api-v1` as the
@@ -521,8 +525,8 @@ It performs:
 
 The script refuses a dirty checkout before selecting the requested remote
 branch or full commit. If the VM checkout has local changes, it aborts before changing the running
-version. If the update, dependency install, cache warmup, or SPA build fails,
-the services remain running on the previous process. If failure happens after
+version. If the update, dependency install, cache warmup, SPA build, or
+configuration check fails, the services remain running on the previous process. If failure happens after
 the services are stopped, the script attempts to start them again, except
 API-v1 after a failed database connection check or migration: the script reports it as an
 `::error::`, writes `/etc/rallar/api-v1.store-failure` (shown by
@@ -535,6 +539,66 @@ On the api role, `02-deploy-controller.sh` and `08-rollout-controller.sh` write 
 unit per replica the role lists, and disable, stop and delete every
 `rallar-api-v1*.service` the list no longer names, so a shorter replica list
 leaves no stray replica claiming AppInbox work from the shared store.
+
+#### The configuration check
+
+`rallar-configuration-check.sh` runs `src/check-configuration.ts` of the new
+build once per unit, through `systemd-run` with that unit's own properties: the
+same user, sandbox and environment files. The build reads its configuration as it
+does at a start and reads its link certificate, and opens no database and no port.
+The units and, on api, `api-v1.env` are prepared in a temporary folder for it, so
+a refusal changes neither the live files nor a service:
+
+```text
+API-v1 configuration validation failed:
+- invariant:replicaLink.certificateAuthorityPath (RALLAR_REPLICA_LINK_CA_PATH) [incomplete-replica-link] ...
+::error::rallar-api-v1.service: the new build refuses its configuration (see the lines above).
+```
+
+Correct the setting and run the rollout again. **Do not restart a service in
+between**: the checkout already holds the new build, so a restart would start it
+with the old unit. To go back instead, roll out the previous commit.
+
+A build from before the check has no `src/check-configuration.ts`. It is rolled out
+with a `::warning::` and shows a refused setting only when it starts.
+`02-deploy-controller.sh` makes the same check before it stops a service, but writes
+the live units and environment files first.
+
+#### Replica link certificates
+
+The API and game servers get the six `RALLAR_REPLICA_LINK_*` settings in their
+units, and their certificates from `rallar-replica-link.sh`. There is nothing to do
+by hand.
+
+| Path                                | Owner and mode                 | Holds                                     |
+| ----------------------------------- | ------------------------------ | ----------------------------------------- |
+| `/etc/rallar/replica-link-ca/`      | `root:root` `0700`, key `0600` | This host's private authority, 10 years   |
+| `/etc/rallar-replica-link/`         | `root:rallar` `0750`           | What the servers read                     |
+| `/etc/rallar-replica-link/link.key` | `root:rallar` `0640`           | The key of the host's certificate         |
+| `/etc/rallar-replica-link/link.crt` | `root:root` `0644`             | The certificate, for `127.0.0.1`, 2 years |
+| `/etc/rallar-replica-link/ca.crt`   | `root:root` `0644`             | The authority's certificate               |
+
+A server listens for links on `127.0.0.1` at its HTTP port plus 100. A game server
+has no peer, so it listens and holds no link.
+
+A rollout keeps the files when the certificate has a year or more left, and issues a
+new one otherwise; it prints which, and the end dates. `07-status-controller.sh`
+prints `WARNING` when fewer than 180 days are left. A server does not start with an
+expired certificate, so run a rollout then.
+
+Did the links come up? Each API replica logs `status` `up` once per other replica:
+
+```sh
+journalctl -u 'rallar-api-v1*' --since '-10 min' --no-pager | grep '"api-v1.replica-link"'
+```
+
+For up to two minutes after a rollout `replicaLinks` in
+`GET /api/admin/operations/realtime` also lists the stopped processes as links that
+are down.
+
+To replace the authority, for example when its key may have been read, remove the
+folder `/etc/rallar/replica-link-ca` and run a rollout. All servers of the host
+restart in it, so none is left with the old one.
 
 Rollback past the API replica split: a ref older than the replica split knows
 only `rallar-api-v1.service`, so its rollout neither stops nor removes the other
@@ -1584,6 +1648,10 @@ Relic Hunter env (games):
 
 AR Eye Hunter env (games):
   /etc/rallar/ar-eye-hunter-server-v1.env
+
+Replica link authority and certificate (api, games):
+  /etc/rallar/replica-link-ca/
+  /etc/rallar-replica-link/
 
 Caddy config (per role):
   /etc/caddy/Caddyfile

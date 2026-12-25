@@ -9703,6 +9703,88 @@ Record, the question as it was put and the answer, word for word:
 >
 > Answer: "Stop all, start all, as today"
 
+### D1274
+
+- Date: 2026-12-25
+- Status: In force
+- Other entries: carries out D1264 ("Private CA in the deploy scripts"); follows D1260, D1265 and
+  D1268; changes none.
+- Question: live delivery, slice 3. Where does the link authority live, how long do its certificates
+  last, and what renews them?
+- Options:
+  1. An authority on each controller host, long-lived leafs, renewed by a rollout.
+  2. The same with short-lived leafs (90 days) and a timer that renews them and restarts the servers.
+  3. One authority key outside the servers, for example in the workflow's secrets, with the leafs
+     copied to the hosts.
+- Decision: option 1, chosen by the orchestrating session on the standing instruction, not ruled on a card.
+  - The authority lasts 3,650 days, a leaf 730. A rollout issues a new leaf when less than 365 days
+    are left, and a new authority when the present one would end before a new leaf.
+  - The authority's key stays in `/etc/rallar/replica-link-ca`, for root only. The leaf is in
+    `/etc/rallar-replica-link`, readable by the group `rallar`.
+  - The processes of a host share the leaf. It names `127.0.0.1`, and each process listens at its
+    HTTP port plus 100.
+- Reason: the servers read the files once at start and do not start with an expired certificate, so
+  option 2 adds restarts of live servers and an outage when the timer fails. The leaf's key opens a
+  loopback port on the host that holds it, so a short life protects little there. Option 3 sends a key
+  over the network that no second host needs today. Evidence: with the files the scripts wrote, three
+  API processes hold 2 links each; a second run changes no byte; a renewal under the same authority
+  is linked again after stop all, start all. When API processes run on separate hosts (D1260), one
+  authority must sign for all of them and this entry is due again.
+- Code and tests: `scripts/hosted-rallar/controller/rallar-replica-link.sh`,
+  `packages/tests/hetzner/replica-link-certificates-script.test.ts`,
+  `packages/tests/hetzner/api-replica-units-script.test.ts`.
+- Source: the session that built the deploy scripts' part of slice 3, 2026-12-25;
+  `plans/active/live-delivery.md`, "Link certificates and the check before the stop".
+
+### D1275
+
+- Date: 2026-12-25
+- Status: In force
+- Other entries: follows D1274; changes none.
+- Question: live delivery, slice 3. A game server is one process with its own database and has no
+  peer. Does it get a link certificate, or does it run without PostgreSQL pub/sub?
+- Options:
+  1. A certificate and the six settings, as an API process has. The link listens and has no peer.
+  2. `RALLAR_DB_PUBSUB=disabled`, no certificate.
+- Decision: option 1, chosen by the orchestrating session on the standing instruction, not ruled on a card.
+- Reason: room creation on a Relic Hunter server did not differ beyond the noise (p50 48, 48, 47 ms
+  with pub/sub; 47, 51, 37 ms without; 41, 48, 38 ms with pub/sub and a certificate). Option 2 saves
+  one database connection, one loopback port and the need to renew a certificate. Against it: the
+  `prod-hardened` profile refuses it, a second process beside the first would reach none of its
+  sessions and nothing would say so, and it moves RTC signals from memory to the database inbox for
+  as long as signals use the inbox. Option 1 costs an outage at a restart if no rollout runs for two
+  years; the scripts warn from 180 days before. To change to option 2, one line in the environment
+  file and one in the unit writer change.
+- Code and tests: `scripts/hosted-rallar/controller/rallar-games-prod-profile.sh`,
+  `packages/tests/hetzner/rollout-configuration-check.test.ts`.
+- Source: as D1274.
+
+### D1276
+
+- Date: 2026-12-25
+- Status: In force
+- Other entries: follows D1265 ("Stop all, start all, as today"); changes none.
+- Question: live delivery, slice 3. A new build may refuse the configuration a server has. When does
+  a rollout find out?
+- Options:
+  1. Before the first stop: the new build's own configuration reader runs through `systemd-run` with
+     the unit's properties.
+  2. Before the first stop: the script compares the settings with a list of required names.
+  3. After the start, and then return to the old build.
+- Decision: option 1, chosen by the orchestrating session on the standing instruction, not ruled on a card.
+  - A refusal ends the rollout. The services, the units and the environment files stay as they were.
+  - A build without the check, from before this entry, is rolled out with a warning.
+- Reason: before this, a run of the whole rollout script stopped both game servers and started the
+  new build without asking it. Option 2 repeats the reader's rules and drifts from them; it also
+  cannot see a certificate that is expired or for another host. Option 3 has already migrated the
+  database when it finds out.
+- Code and tests: `scripts/hosted-rallar/controller/rallar-configuration-check.sh`,
+  `scripts/hosted-rallar/controller/08-rollout-controller.sh`,
+  `apps/api-v1/src/runtime/check-api-process-configuration.ts`,
+  `packages/tests/hetzner/rollout-configuration-check.test.ts`,
+  `apps/api-v1/test/runtime/check-api-process-configuration.test.ts`.
+- Source: as D1274.
+
 ### D1266
 
 - Status: no decision. The id was given to a one-off process ruling of 2026-12-24, whether one

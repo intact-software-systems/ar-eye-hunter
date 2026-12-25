@@ -792,6 +792,10 @@ whose `sessionStorage` refuses the write or the read back (never signalled; `sta
 stale, and it stays until reloaded by hand), and for a page reloaded onto the same old bundle, which
 is quiet until a later server build or a new tab.
 
+- **Stated limit for 1.0.** A rollout that stops because the new build refuses its configuration leaves the old API processes running on a checkout that already holds the new build. A restart or a reboot before the next good rollout then starts the new build with the old unit, and it refuses the same configuration again.
+  - Applies to: Hosted API and game servers, between a refused rollout and the next good one.
+  - Removed by: A second checkout per host, which nothing plans.
+  - Source: [`08-rollout-controller.sh`](../scripts/hosted-rallar/controller/08-rollout-controller.sh), which moves the checkout before it asks the new build (D1276).
 - **Stated limit for 1.0.** A page loaded before the NACK became `al.control.nack.v5` has every NACK it sends refused `unsupported`, on `rtc` and by the server on `ws`, until it reloads, and it refuses the new pages' NACKs. Gap repair does not work for it in that window. A retained `send-control` or `admit-control` row that holds a NACK is dropped once as corrupt, and an origin's previous-build `nacks` history row that holds a gap NACK fails to decode until it expires (30 minutes).
   - Applies to: Every carrier; an open tab across a deploy.
   - Removed by: Telling an open tab to reload, built in #1205: the platform's apps reload at their next safe point (above).
