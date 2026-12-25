@@ -15485,6 +15485,23 @@ Card G, a dead tab's message, asked on its own after the six:
   - It had been decided before the first run to repair this if two different runs lost something.
   - On an overloaded machine (two updates a second, not counted) such moments lasted up to 1 s. A slow device is probably hit
     more often; that was not measured.
+- After, by a pass line written first, 28 runs with 15 real pages, one unreceipted update a second each. Before is `main`
+  with #1384 and #1385 (bf5e69146), after is the same with this decision (83411d202). A case is an update that reached a
+  page without its layout and had somebody behind that page:
+
+  |                        | Runs, before / after | Cases, before / after | Deliveries lost by it, before / after | Other missed, before / after        |
+  | ---------------------- | -------------------- | --------------------- | ------------------------------------- | ----------------------------------- |
+  | Forced: layout held    | 4 / 4                | 73 / 58               | 230 / 0                               | 0 / 0                               |
+  | API processes stopped  | 4 / 6                | 13 / 8                | 148 / 0                               | 0 / 0                               |
+  | Players join and leave | 5 / 5                | 4 / 6                 | 0 / 0                                 | 4,158 of 128,579 / 4,346 of 129,794 |
+
+  - Nothing arrived twice and no page reported an error. In 36 cases after, the neighbour's link opened only after the
+    layout, and this page then brought it the message.
+  - The four planned runs with stopped processes had no case after, so two more followed by a rule fixed before. All 8
+    cases come from those two.
+  - Standstill, the time in which a receiver sees nothing new from a player, is the measure that counts for a live value.
+    Where updates were lost before, it was 2.3 s (forced) and 1.7 s (stopped) in the median, where 1 s is normal. Over all
+    receivers it shows no gain; it moves with the load of the runs.
 - Known and left:
   - A frame past the bounds, one that expires first and one that states no expiry is not passed on; under `hop` or
     `subtree` it is not shown either.
@@ -15511,6 +15528,60 @@ Card G, a dead tab's message, asked on its own after the six:
 - Tests: `rtc-author-frame-between-layouts.test.ts`, `al-outbound-admitted-message-lane.test.ts`.
 - Database writes outside AppInbox: none.
 - Source: the orchestrating session's answers of 2026-12-25, and #1393.
+
+### D1366
+
+- Date: 2026-12-25
+- Status: In force
+- Other entries: D1176 (a page's room messages wait until its new connection is known), D1221 (messages sent while a player
+  is away). Neither is changed.
+- Question, word for word: "Should this be recorded as a known limit for 1.0: A or B?", asked under "What should Rallar
+  promise for the moment right after a player's connection drops and comes back? For example, when the server restarts or
+  a device in the network closes the connection."
+- Options, word for word:
+  - "A: State it as a limit (my recommendation). Nothing gets built for 1.0. The documentation gives these times and says
+    how a game can wait until the player is properly back."
+  - "B: Build the repair for 1.0. If someone joins or leaves at that moment, it cuts the wait from 12 to about 4 seconds. If
+    several players are dropped at once, it doesn't help. It also sometimes tells the sender "expired" although everyone
+    still there got the message (15 of 326)."
+- Decision: the maintainer, 2026-12-25, relayed by the orchestrating session: "State it as a limit".
+- Reason, as given with the recommendation: "the repair only helps in one rare case, misses what is probably the more common
+  one, and brings a new inaccuracy with it. A better solution stays possible after 1.0, because all the figures are kept."
+- Measured: 6 real pages on one machine with PostgreSQL, the code of #1393 (c5831ec93) without and with a prototype of
+  option B, 12 connection losses in each run. The player whose connection drops sends over `rtc-with-ws-fallback` with a
+  receipt from all recipients. Counted are its unordered messages of the 4 s after each loss that it sent before it was
+  ready again; the times are at the other players.
+
+  | What happened                                    | Median, longest, today | Over 5 s, today | Over 5 s, prototype |
+  | ------------------------------------------------ | ---------------------- | --------------- | ------------------- |
+  | Natural: one connection closed                   | 0.4 s, 1.1 s           | 0 of 190        | 0 of 170            |
+  | Natural: one connection went silent              | 0.1 s, 0.6 s           | 0 of 155        | 0 of 160            |
+  | Natural: all 6 closed at once                    | 0.05 s, 3.3 s          | 0 of 373        | 0 of 346            |
+  | Natural: 3 of 6 closed at once                   | 0.5 s, 9.0 s           | 10 of 343       | 13 of 378           |
+  | Forced: closed as another player joins or leaves | 0.5 s, 11.8 s          | 95 of 212       | 0 of 212            |
+  | Forced: silent as another joins or leaves        | 0.1 s, 8.9 s           | 12 of 209       | 3 of 192            |
+  | Forced: closed, the layout held back 1 s         | 0.4 s, 1.2 s           | 0 of 190        | 0 of 200            |
+  | Forced: closed, both together                    | 0.6 s, 10.4 s          | 91 of 231       | 4 of 254            |
+
+  - No message arrived twice, and no ordered stream lost its order.
+  - In the natural runs with several players dropped, 2 of 345 and 2 of 375 deliveries did not arrive, although the sender
+    read `acknowledged`. Not looked into; D1221 names one way. In the runs in which players join and leave, the copies
+    for a player who had left are missing too.
+  - The others see the dropped player stand still, median and longest: 0.70 and 1.14 s when one connection is closed,
+    0.36 and 0.69 s when it goes silent, 1.23 and 1.80 s with 3 of 6 closed, 1.03 and 2.14 s with all 6 closed. As another
+    player joins or leaves (forced): 0.93 and 2.06 s.
+- Cause of the long wait when another player joins or leaves: a page that knows the new room state, but not yet the
+  sender's new connection, refuses the message for good (`membership-fenced`). RTC resends nothing through that page, and
+  the message goes to WS only when its receipt has run out, about 8 s later. The cause of the cases with 3 of 6 dropped is
+  not known; they end `receipt-exhausted` too, and the prototype does not change them.
+- The prototype hands the message to WS as soon as a page refuses it. Its costs: 15 of 326 unordered messages read
+  `expired`, nearly all because a player who had left did not confirm them, and with both forced causes together more
+  ordered deliveries took over 5 s (80 of 120, against 36 of 108).
+- Not measured: a real network outage, more pages, slow devices, and a message sent only after `restored`.
+- Database writes outside AppInbox: none.
+- Code and tests: none changed. The limits entry "right after a player's connection drops" in `docs/rallar-alm-limits.md`;
+  "Receipts" in `docs/rallar-alm-guide.md`; the open work in `plans/backlog.md`.
+- Source: the maintainer's answer of 2026-12-25 to a question of the orchestrating session, relayed by it; #1393.
 
 ### D1344
 

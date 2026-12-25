@@ -1891,3 +1891,15 @@ and it has no status list.
 - Grumpy Town could end a round of two at once when it can no longer be confirmed, instead of after about 29 s: a partner
   who comes back in a new session is refused as a witness (`TownMatchCheckpoints`), so the wait is in vain. The page a
   second page of the same player replaced waits in vain too. Read in code, the first also shown in a unit run.
+- Shorten the 9 to 12 s that a message with a receipt can take over `rtc-with-ws-fallback` right after its sender's connection
+  dropped (D1366, which has the table). Two causes:
+  - Another player joins or leaves at that moment. A page refuses the message for good, and it goes to WS only when its
+    receipt has run out. A prototype handed it over at the refusal: over 5 s fell from 95 of 212 deliveries to 0 of 212,
+    the longest from 11.8 to 4.1 s. It is one more case in `resolve-al-delivery-fallback-trigger.ts` (an `acknowledgement`
+    that names refused recipients). Before it is built: 15 of 326 messages read `expired` although everyone still there
+    had them, and ordered streams got slower when the layout was late too.
+  - Three of six players are dropped at once: 10 of 343 deliveries took over 5 s, up to 9.0 s. The cause is not known, and
+    the prototype does not help (13 of 378).
+- A page that reconnects takes its room layout away and accepts the same one again, because the server writes the new room
+  revision into it (D1354). Keeping the held layout while the room names the same version would close that gap. With D1354
+  the runs lost no update to it.
