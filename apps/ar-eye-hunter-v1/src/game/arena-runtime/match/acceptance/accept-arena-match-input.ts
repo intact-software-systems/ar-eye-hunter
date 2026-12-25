@@ -2,12 +2,13 @@ import { rallar } from '@shared-web/browser/rallar.ts';
 import type { RallarGameEnvelope } from '@shared-web/game/mod.ts';
 import { isSameGroupRef } from '@shared/api/api-type-utils.ts';
 
+import type { ArenaSnapshot } from '@ar-eye-hunter/arena-contracts.ts';
 import {
     hydrateArenaSnapshot,
     toArenaSnapshot,
     upsertPlayerPose
 } from '@ar-eye-hunter/simulation.ts';
-import { type GameRealtimeMessage } from '../../../arena-contracts.ts';
+import type { GameRealtimeMessage, PlayerPose } from '../../../arena-contracts.ts';
 import { isArenaPoseIntentFromSender } from '../../../rallar-game-match-adapter.ts';
 import { isCurrentArenaPlayerSession } from '../../arena-participation.ts';
 import { toValidatedPlayerPose } from '../../state/to-validated-player-pose.ts';
@@ -17,11 +18,17 @@ import {
     toArenaDirectorPoseFrame,
     type ArenaAcceptedPose
 } from '../to-arena-director-pose-frame.ts';
+import { sendHeldArenaSnapshot } from './send-held-arena-snapshot.ts';
+
+/** One answer reaches the whole room, so all players share it: no more often than the director's scheduled snapshots. */
+const MISSED_ELIMINATION_ANSWER_MIN_INTERVAL_MS = 1_000;
 
 export interface ArenaMatchInputOwner {
     readonly input: ArenaMatchRuntimeInput;
     readonly generation: number;
     readonly acceptedPoses: Map<string, ArenaAcceptedPose>;
+    /** When the director last answered a page that had not heard of an elimination. */
+    readonly missedEliminationAnswer: { sentAtMonotonicMs?: number; };
 }
 
 export type ArenaMatchInputEnvelope = Pick<RallarGameEnvelope<GameRealtimeMessage>, 'senderId' | 'roomRef' | 'payload'>;
@@ -65,8 +72,32 @@ export async function acceptArenaMatchInput(
         input.setArenaSnapshot(next);
     }
 
+    if (isMissingElimination(previous, pose)) {
+        answerMissedElimination(owner, nowMonotonicMs);
+    }
+
     acceptedPoses.set(pose.sessionId, { pose, acceptedAtMonotonicMs: nowMonotonicMs });
     await input.arenaMatchRef.current?.publishLive(toArenaDirectorPoseFrame(acceptedPoses, nowMonotonicMs));
+}
+
+/** While a player's page is open it only counts eliminations up, so a lower count is from before it heard of one. */
+function isMissingElimination(held: ArenaSnapshot | undefined, pose: PlayerPose): boolean {
+    const player = held?.players.find((candidate) => candidate.sessionId === pose.sessionId);
+    return player !== undefined && pose.vitals !== undefined && pose.vitals.deaths < player.vitals.deaths;
+}
+
+function answerMissedElimination(owner: ArenaMatchInputOwner, nowMonotonicMs: number): void {
+    const { input, generation, missedEliminationAnswer } = owner;
+    const { sentAtMonotonicMs } = missedEliminationAnswer;
+    const match = input.arenaMatchRef.current;
+    if (
+        !match || (sentAtMonotonicMs !== undefined &&
+            nowMonotonicMs - sentAtMonotonicMs < MISSED_ELIMINATION_ANSWER_MIN_INTERVAL_MS)
+    ) {
+        return;
+    }
+    missedEliminationAnswer.sentAtMonotonicMs = nowMonotonicMs;
+    sendHeldArenaSnapshot({ input, generation, match });
 }
 
 /** A position that came through other players' links: only the page that directs the room takes it. */

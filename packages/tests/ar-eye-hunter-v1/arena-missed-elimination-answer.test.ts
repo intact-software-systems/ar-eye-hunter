@@ -1,0 +1,138 @@
+// @vitest-environment happy-dom
+import { act } from 'react';
+import {
+    afterEach,
+    beforeEach,
+    describe,
+    expect,
+    it,
+    vi
+} from 'vitest';
+import {
+    arenaRoomRef,
+    ArenaRuntimeTestHarness,
+    freshDirectorStatus,
+    mockMatch,
+    mockRallar,
+    session,
+    waitForState
+} from './arena-runtime-test-harness.ts';
+
+import type { ArenaSnapshot } from '@ar-eye-hunter/arena-contracts.ts';
+import { createInitialArenaState, PLAYER_RESPAWN_MS, toArenaSnapshot, upsertPlayerPose } from '@ar-eye-hunter/simulation.ts';
+import { createRallarGameEnvelope } from '@shared-web/game/mod.ts';
+import { createArenaRallarGameMatch } from '../../../apps/ar-eye-hunter-v1/src/game/rallar-game-match-adapter.ts';
+import { createGroupSnapshotFixture } from '../shared-web/authoritative-group-fixtures.ts';
+import { createPlayerPoseFixture } from './player-pose-fixture.ts';
+
+const GUESTS = Array.from({ length: 15 }, (_, index) => `guest-${index + 1}`);
+const [GUEST] = GUESTS;
+const POSE_INTERVAL_MS = 50;
+
+const arena = new ArenaRuntimeTestHarness();
+let nowMonotonicMs = 10_000;
+beforeEach(() => {
+    arena.reset();
+    nowMonotonicMs = 10_000;
+    arena.clock = { ...arena.clock, nowMonotonicMs: () => nowMonotonicMs };
+});
+afterEach(async () => {
+    await arena.dispose();
+    mockMatch.publishSnapshot.mockReset();
+});
+
+describe('the director answers a pose that states fewer eliminations than its arena holds', () => {
+    it('at once, with the arena that holds the elimination', async () => {
+        await directArenaWithEliminated([GUEST]);
+        await receivePoses([GUEST], 1, 0);
+        expect(answers()).toHaveLength(1);
+        expect(answers()[0].players.find((player) => player.sessionId === GUEST)?.vitals).toMatchObject({ health: 0, deaths: 1 });
+    });
+
+    it('not when the pose already counts the elimination', async () => {
+        await directArenaWithEliminated([GUEST]);
+        await receivePoses([GUEST], 1, 1);
+        expect(answers()).toHaveLength(0);
+    });
+
+    it('once a second for as long as the page has not heard, and no more once it has', async () => {
+        await directArenaWithEliminated([GUEST]);
+        await playPoses([GUEST], { fromSeq: 1, durationMs: 2_500, deaths: 0 });
+        expect(answers()).toHaveLength(3);
+        await playPoses([GUEST], { fromSeq: 100, durationMs: 2_500, deaths: 1 });
+        expect(answers()).toHaveLength(3);
+    });
+
+    it('with one snapshot a second for the whole room, however many players have not heard', async () => {
+        await directArenaWithEliminated(GUESTS);
+        await playPoses(GUESTS, { fromSeq: 1, durationMs: 2_500, deaths: 0 });
+        expect(answers()).toHaveLength(3);
+        expect(answers()[0].players.filter((player) => player.vitals.deaths === 1)).toHaveLength(GUESTS.length);
+    });
+});
+
+/** A scheduled snapshot is reliable; an answer, like the one after a hit, is not. */
+function answers(): readonly ArenaSnapshot[] {
+    return mockMatch.publishSnapshot.mock.calls.filter(([, options]) => options.reliable === false).map(([snapshot]) => snapshot);
+}
+
+async function directArenaWithEliminated(sessionIds: readonly string[]): Promise<void> {
+    mockRallar.director.status.mockReturnValue(freshDirectorStatus());
+    mockRallar.rooms.state.mockReturnValue({ ...mockRallar.rooms.state(), currentRoom: createRoomOf(sessionIds) });
+    mockMatch.status.mockReturnValue({ ...mockMatch.status(), directorPeerId: session.sessionId, directorIsFresh: true });
+    await arena.render();
+    await waitForState(() => arena.current?.connectionState === 'connected');
+    const nowEpochMs = Date.now();
+    const vitals = { health: 0, maxHealth: 100, kills: 0, deaths: 1, deadUntilEpochMs: nowEpochMs + PLAYER_RESPAWN_MS };
+    const state = sessionIds.reduce(
+        (held, sessionId) => upsertPlayerPose(held, { ...createPlayerPoseFixture(sessionId, 0, nowEpochMs), vitals }, nowEpochMs),
+        createInitialArenaState(44, nowEpochMs)
+    );
+    await act(async () => {
+        expect(arena.current!.publishArenaSnapshot(toArenaSnapshot(state, arenaRoomRef.groupId, nowEpochMs), undefined)).toBe(true);
+    });
+}
+
+function createRoomOf(sessionIds: readonly string[]) {
+    const room = createGroupSnapshotFixture({ ...arenaRoomRef, sessionIds: [session.sessionId, ...sessionIds] });
+    return {
+        ...room,
+        activeSessions: room.activeSessions.map((presence) => ({ ...presence, expiresAtEpochMs: Date.now() + 60_000 }))
+    };
+}
+
+interface PlayedPoses {
+    readonly fromSeq: number;
+    readonly durationMs: number;
+    readonly deaths: number;
+}
+
+async function playPoses(sessionIds: readonly string[], { fromSeq, durationMs, deaths }: PlayedPoses): Promise<void> {
+    for (let step = 0; step * POSE_INTERVAL_MS < durationMs; step += 1) {
+        await receivePoses(sessionIds, fromSeq + step, deaths);
+        nowMonotonicMs += POSE_INTERVAL_MS;
+    }
+}
+
+async function receivePoses(sessionIds: readonly string[], seq: number, deaths: number): Promise<void> {
+    const { onInput } = vi.mocked(createArenaRallarGameMatch).mock.calls.at(-1)![0];
+    await act(async () => {
+        for (const sessionId of sessionIds) {
+            const pose = createPlayerPoseFixture(sessionId, seq, Date.now());
+            await onInput!(createRallarGameEnvelope({
+                protocol: 'ar-eye-hunter.v1',
+                kind: 'input',
+                roomRef: arenaRoomRef,
+                senderId: sessionId,
+                senderGenerationId: `${sessionId}-generation`,
+                seq,
+                directorEpoch: 1,
+                payload: {
+                    protocol: 'ar-eye-hunter.v1',
+                    kind: 'player-pose-intent',
+                    pose: { ...pose, vitals: { ...pose.vitals!, deaths } }
+                }
+            }));
+        }
+    });
+}

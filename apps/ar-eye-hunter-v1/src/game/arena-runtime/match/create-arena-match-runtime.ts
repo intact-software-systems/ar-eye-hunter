@@ -65,7 +65,12 @@ export function createArenaMatchRuntime(
     roomId: string
 ): ArenaMatchRuntime {
     const isCurrent = () => input.isCurrentNetworkGeneration(generation);
-    const poseOwner: ArenaMatchInputOwner = { input, generation, acceptedPoses: new Map() };
+    const poseOwner: ArenaMatchInputOwner = {
+        input,
+        generation,
+        acceptedPoses: new Map(),
+        missedEliminationAnswer: {}
+    };
     const match = createArenaRallarGameMatch({
         rallar,
         nowEpochMs: input.nowMs,
