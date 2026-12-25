@@ -505,7 +505,9 @@ Only after a go. Settle, with the trial's figures and in this order, as the firs
    and a saved send resumed over RTC, or over the server where the application allows the fallback, with proof that a receiver that has it does not hand it to its application again. Rule 4 names a message by stream and position,
    which a reload replaces, so a saved message also needs an id that stays the same. Limits to state: a receiver that reloaded too,
    or that has forgotten the message, gets it again; it arrives out of order; and what was sent in about the last second before the
-   reload may not be saved. Weigh saving who confirmed beside the message, which would spare most repeats and amend D1340.
+   reload may not be saved. Explore saving some metadata beside the message, who confirmed first of all: such a send is
+   persisted anyway, as the maintainer noted on 2026-12-25 ("let's keep that in mind"). It would spare most repeats, and it is
+   an idea to test, not a ruling: D1340 keeps the ledger in memory until it is amended.
 3. **The WebSocket fallback**, for the missing recipients only, with
    [per-recipient fallback](alm-per-recipient-fallback.md).
 4. **Another way for a resend and for a confirmation** than the copy it replaces, in a mesh. Proved by a run in which a
