@@ -238,8 +238,7 @@ describe('RTC topology input fingerprint inputs', () => {
         { field: 'reporter\'s user', changed: { reporterPrincipalId: 'user-3' } },
         { field: 'reported player', changed: { reportedSessionId: 'peer-3' } },
         { field: 'time', changed: { acceptedAtEpochMs: 1_001 } },
-        { field: 'answer', changed: { answered: true } },
-        { field: 'end', changed: { ended: true } }
+        { field: 'answer', changed: { answered: true } }
     ])('changes when a dead-link report starts, ends, or has another $field', ({ changed }) => {
         const digestOf = (deadLinkReports: readonly RtcDeadLinkReportInForce[]) =>
             computeRtcTopologyInputFingerprint({ ...fingerprintFacts({}), deadLinkReports });
@@ -255,6 +254,12 @@ describe('RTC topology input fingerprint inputs', () => {
             computeRtcTopologyInputFingerprint({ ...fingerprintFacts({}), deadLinkReports });
 
         expect(digestOf([REPORT, second])).toBe(digestOf([second, REPORT]));
+    });
+
+    it('leaves out a report that has ended, whose last moment brings no plan', () => {
+        const withEnded = computeRtcTopologyInputFingerprint({ ...fingerprintFacts({}), deadLinkReports: [{ ...REPORT, ended: true }] });
+
+        expect(withEnded).toBe(computeRtcTopologyInputFingerprint(fingerprintFacts({})));
     });
 
     it('keeps the digest that a room with an unanswered report stored before answers entered it', () => {

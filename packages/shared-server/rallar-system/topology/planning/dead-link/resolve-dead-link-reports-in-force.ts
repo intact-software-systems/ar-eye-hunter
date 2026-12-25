@@ -12,7 +12,7 @@ import { holdsLayoutAgainstAutomaticWork, type GroupTopologyReplanningRead } fro
 import { resolveDeadLinkReportsOfOneEnd } from './resolve-dead-link-reports-of-one-end.ts';
 import type { RtcDeadLinkReport, RtcDeadLinkReportInForce } from './rtc-dead-link-report.ts';
 
-/** The longest time from the end of a report until the next one about the same link arrives. */
+/** From the end of a report until the next one about the same link has arrived, unless the page or a server was slow. */
 const NEXT_REPORT_LIMIT_MS = RTC_DEAD_LINK_REPORT_INTERVAL_MS + RTC_DEAD_LINK_REPORT_TTL_MS -
     RTC_DEAD_LINK_REPORT_DURATION_MS;
 
@@ -53,9 +53,9 @@ export interface ResolveDeadLinkEndSessionIdsInput extends ResolveDeadLinkReport
 }
 
 /**
- * The reports that a plan at `atEpochMs` follows: one end's of each link, and none while the room's layout moves only on
- * command, or stands still in its stage. Those that ended a moment ago follow, marked; they change nothing about the
- * others but whether a player has answered.
+ * The reports that a plan at `atEpochMs` follows: one end's of each link that counts, and none while the room's layout moves only on
+ * command, or stands still in its stage. Those that ended a moment ago follow, marked, for a mesh. They change nothing
+ * about the others but whether a player has answered.
  */
 export function resolveDeadLinkReportsInForce(
     input: ResolveDeadLinkReportsInForceInput
@@ -65,7 +65,7 @@ export function resolveDeadLinkReportsInForce(
     const hasEnded = (report: TimedRtcDeadLinkReport): boolean => report.endsAtEpochMs <= atEpochMs;
     return [
         ...resolveDeadLinkReportsOfOneEnd(reports.filter((report) => !hasEnded(report))),
-        ...resolveDeadLinkReportsOfOneEnd(reports).filter(hasEnded)
+        ...reports.filter(hasEnded)
     ].map((report) => ({
         reporterSessionId: report.reporterSessionId,
         reporterPrincipalId: report.reporterPrincipalId,
@@ -90,7 +90,7 @@ function resolveFollowableDeadLinkReports(
 
 /**
  * The players in the room about whom no plan can follow a report any more that the stored layout may have been planned
- * with. A plan follows a report only before its end and stamps the layout with the time it judged by, so one from after
+ * with. A tree, the one layout that gives a role back, follows a report only before its end, and a plan stamps the layout with the time it judged by, so one from after
  * the end was planned without it, whatever the clock of the server that accepted it. One from before the end may never
  * have followed the report.
  */

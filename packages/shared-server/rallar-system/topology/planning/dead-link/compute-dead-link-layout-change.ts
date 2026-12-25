@@ -7,7 +7,7 @@ export interface ComputeDeadLinkLayoutChangeInput {
     /** Null when no active layout is replaced. */
     readonly replaced: RallarOverlayTopologySnapshot | null;
     readonly planned: RallarOverlayTopologySnapshot;
-    /** The reports that count for the planned layout. */
+    /** The reports that the planned layout follows, as its planning authority holds them. */
     readonly deadLinkReports: readonly RtcDeadLinkReportInForce[];
     readonly deadLinkEndSessionIds: readonly string[];
 }

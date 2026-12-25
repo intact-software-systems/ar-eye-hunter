@@ -25,7 +25,10 @@ export interface GroupTopologyPlanningAuthority {
     readonly kindHysteresisWidths: RtcTopologyKindHysteresisWidths;
     readonly rttReportingDegreeLimit: number;
     readonly rttMeasurements: readonly RttMeasurementInfo[];
-    /** The reports that count at `nowEpochMs`, or at the stored layout's own time when that is later, in any order. */
+    /**
+     * The reports that count at `nowEpochMs`, or at the stored layout's own time when that is later, and those that ended
+     * a moment before, marked; in any order.
+     */
     readonly deadLinkReports: readonly RtcDeadLinkReportInForce[];
     /** The players about whom a report has ended that the stored layout may have been planned with. */
     readonly deadLinkEndSessionIds: readonly string[];

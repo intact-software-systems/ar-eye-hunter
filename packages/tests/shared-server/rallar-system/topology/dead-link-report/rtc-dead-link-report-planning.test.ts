@@ -321,8 +321,8 @@ describe('the layout of a room with a dead-link report', () => {
             await room.report({});
             await room.runPlanWork();
             const { nextHopsBySessionId } = await room.readLayout();
-            await room.takePlaceOfAlice(2, 'alice-session');
-            await room.takePlaceOfAlice(3, 'alice-session');
+            await room.takePlaceOfAlice(2, 'carol-session');
+            await room.takePlaceOfAlice(3, 'carol-session');
 
             room.clock.nowEpochMs += 150_000;
             const reportedSessionId = nextHopsBySessionId['alice-second-session'][0];
