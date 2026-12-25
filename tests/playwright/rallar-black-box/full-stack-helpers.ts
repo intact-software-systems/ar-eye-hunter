@@ -1371,7 +1371,7 @@ function toPeerCancellation(root: RecipeRunRoot, peer: RecipeRunOutcome): Recipe
     };
 }
 
-/** A recipe that did not end by its limits and did not answer its cancel, which is no fault of the harness. */
+/** A recipe that ended neither by its limits nor by its cancel; the message says what is known of it. */
 export class RecipeRunStillLiveError extends Error {}
 
 /**

@@ -591,7 +591,7 @@ twice, delivered age, time to recover after the impairment ends.
   all three carriers (D1348), which gives the run-to-run spread of each measure for that condition. The
   two identical runs also test the method of section 7: where they differ clearly on any measure, that
   is reported before any comparison is run. The whole set, lane cells included, is about 10.5
-  runner-hours by calculation (D1349); its report states how many sends of each cell met a stall.
+  runner-hours by calculation (D1349); its report states how many sends of each cell began during a stall.
 - **PostgreSQL in its own process, for all three carriers** (D1343, ruled by the maintainer on 2026-12-25). The in-memory API runs its database in the one thread that also passes
   messages on. On a healthy network that blocks the thread for 50 to 53 ms at the worst of a median
   second, against 2 ms with PostgreSQL 16, and the settled 95th percentile of `live` over `ws` is 72 to

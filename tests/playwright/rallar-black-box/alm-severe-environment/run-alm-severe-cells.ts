@@ -1,6 +1,7 @@
 import type { Page } from '@playwright/test';
 
 import { createDefaultElapsedTimers } from '@shared/resilience/timers.ts';
+import { toError } from '@shared/resilience/to-error.ts';
 
 import { toAlmReloadCheckpoints } from '../../../../packages/shared-test/rallar-bb-test/conformance/alm/alm-reload-pair.ts';
 import { toAlmCellBarrierCommandId } from '../../../../packages/shared-test/rallar-bb-test/conformance/alm/cell/to-alm-cell-barrier.ts';
@@ -141,10 +142,11 @@ async function runLaneCell(
             : runAlmLaneAgentCell(run, scenario, check));
     }
     catch (error) {
-        if (!(error instanceof RecipeRunStillLiveError)) {
+        // A check that failed before the harness did is the cell's own failure.
+        if (!(error instanceof RecipeRunStillLiveError) && failedChecks.length === 0) {
             throw error;
         }
-        failedChecks.push(error.message);
+        failedChecks.push(toError(error).message);
     }
     return failedChecks;
 }

@@ -3,8 +3,8 @@ import { toError } from '@shared/resilience/to-error.ts';
 
 import type { AlmConformanceCarrier } from '../../alm-conformance-carriers.ts';
 import {
-    createHarnessFailedAlmSevereCellOutcome,
     createNotRunAlmSevereCellRecord,
+    toHarnessFailedReason,
     type AlmSevereCellRecord
 } from './alm-severe-cell-record.ts';
 import { resolveAlmSevereCells, type AlmSevereCell } from './alm-severe-cells.ts';
@@ -43,10 +43,9 @@ export async function runAlmSevereCellsInTurn(
                 carrier,
                 `the cells before it took more than ${ALM_SEVERE_CELLS_START_LIMIT_MS / 1000} s`
             )
-            : await runCell(cell).catch((error) => ({
-                ...createNotRunAlmSevereCellRecord(cell, carrier, ''),
-                outcome: createHarnessFailedAlmSevereCellOutcome(toError(error))
-            }));
+            : await runCell(cell).catch((error) =>
+                createNotRunAlmSevereCellRecord(cell, carrier, toHarnessFailedReason(toError(error)))
+            );
         await recordCells([...records]);
     }
 }

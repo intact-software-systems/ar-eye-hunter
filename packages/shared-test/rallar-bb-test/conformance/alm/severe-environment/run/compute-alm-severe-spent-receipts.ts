@@ -59,7 +59,10 @@ function computeLaterConnects({ players, phases }: AlmSevereRunRecord, playerId:
         .filter((startsAtEpochMs) => startsAtEpochMs > phases.settled.startsAtEpochMs);
 }
 
-/** What the page counted in each phase. It counts from its last connect, so one within a phase hides what was before. */
+/**
+ * What the page counted in each phase. It counts from its last connect, so one within a phase hides what was before,
+ * unless the page had no connection as the phase began.
+ */
 function computePageCounts(
     readings: PageReadings,
     laterConnects: readonly number[],

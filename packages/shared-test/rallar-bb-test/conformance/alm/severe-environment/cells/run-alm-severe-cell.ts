@@ -5,7 +5,7 @@ import type { AlmSeverePageEvent } from '../record/decode-alm-severe-page-events
 import { ALM_SEVERE_SEND_STARTED_TOPIC } from '../run/alm-severe-page-watch.ts';
 import { AlmSevereCellImpairment } from './alm-severe-cell-impairment.ts';
 import {
-    createHarnessFailedAlmSevereCellOutcome,
+    toHarnessFailedReason,
     type AlmSevereCellOutcome,
     type AlmSevereCellRecord
 } from './alm-severe-cell-record.ts';
@@ -35,10 +35,18 @@ export async function runAlmSevereCell(input: RunAlmSevereCellInput): Promise<Al
     const startedAtMs = timers.nowMs();
     void input.armed.then(() => impairment.start());
     const ended = await input.runCell(() => impairment.end('page-reload'))
-        .then(toOutcome, (error): AlmSevereCellOutcome => createHarnessFailedAlmSevereCellOutcome(toError(error)))
+        .then(
+            toOutcome,
+            (error): AlmSevereCellOutcome => ({ kind: 'not-run', reason: toHarnessFailedReason(toError(error)) })
+        )
         .finally(() => impairment.end('cell-end'));
     const durationMs = Math.round(timers.nowMs() - startedAtMs);
-    const network = await impairment.readNetwork(await readSendTimes(input));
+    const network = await readSendTimes(input)
+        .then((sentAtEpochMs) => impairment.readNetwork(sentAtEpochMs))
+        .catch((error) => {
+            const checks = ended.kind === 'failed' ? `, after the cell had failed: ${ended.reasons.join('; ')}` : '';
+            throw new Error(`${toError(error).message}${checks}`, { cause: error });
+        });
     return {
         scenarioKey: cell.scenarioKey,
         feature: cell.feature,

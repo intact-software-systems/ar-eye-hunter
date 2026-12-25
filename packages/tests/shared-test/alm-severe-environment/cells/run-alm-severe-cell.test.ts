@@ -120,6 +120,23 @@ describe('one of the lane\'s cells in a severe-environment run', () => {
         expect(changes).toEqual([[10, 'impaired'], [50, 'unimpaired']]);
     });
 
+    it('that failed says so though what it met cannot be read', async () => {
+        const running = runAlmSevereCell({
+            cell: CELL,
+            carrier: 'ws',
+            parameters: { condition: toAlmSevereTestCondition('good'), seed: 1 },
+            relays: new CountingRelays(STARTED_AT),
+            timers: createDefaultTimers(),
+            armed: Promise.resolve(),
+            readEvents: async () => {
+                throw new Error('no journal');
+            },
+            runCell: async () => ['no receipt']
+        });
+
+        await expect(running).rejects.toThrow('no journal, after the cell had failed: no receipt');
+    });
+
     it('seen armed only after its end changes nothing for the cells after it', async () => {
         const { record, changes } = await runCell({ condition: 'narrow', armedAfterMs: 500, runCell: endAfter(100) });
 

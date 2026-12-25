@@ -137,9 +137,10 @@ const LIMITS: readonly string[] = [
     'A retry is counted as the page charged it, when a receipt wait ended. A page whose channel is full holds the copy ' +
     'back, and one whose message had ended or expired sends none, so a retry charged is no copy sent.',
     'Messages whose receipt waits ran out are the pages\' own counts since they last connected, so a phase within which a ' +
-    'page connected anew is not measured. How many of them reached every receiver takes each page for the sender of what ' +
+    'page connected anew is not measured, unless the page had no connection as the phase began and connected once. A ' +
+    'page that relays for another counts that message too, which no phase tells apart. How many of them reached every receiver takes each page for the sender of what ' +
     'it counts, as in a star whose pages all have a link to each other; a publisher that relayed for the other would be ' +
-    'counted with it.',
+    'counted with it, and a count of the page that sends nothing leaves the figure not measured.',
     'The server\'s copies published again are counted when it published them, for its whole process, which holds this one ' +
     'room, and are `command` sends over ws alone: it publishes no `live` send again, and an rtc send does not pass it.',
     'A link estimate runs on through the phases: what a page answers at the end of one still holds older samples, and its ' +

@@ -14611,7 +14611,8 @@ Card G, a dead tab's message, asked on its own after the six:
 - Reason: not recorded beyond the options' text.
 - What follows, set by the orchestrator: the set is started once #1358 is merged and a small hosted trial has passed.
   The hosted times of the trial are multiplied out first, and a set above about 12 runner-hours goes back to the
-  orchestrator before it is started. The baseline's report states for each lane cell how many of its sends met a stall.
+  orchestrator before it is started. The baseline's report states for each lane cell how many of its sends began during
+  a stall, which counts no copy sent again and no send that a stall met on its way.
 - What was measured: the lane cells' time on one development machine, 80 to 91 s a run over `ws` and `rtc` and 122 to
   125 s over `rtc-with-ws-fallback`. The total is by calculation.
 - Code and tests: the workflow's inputs; `sends` in a cell's record, in

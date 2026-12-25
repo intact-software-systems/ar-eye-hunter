@@ -573,7 +573,7 @@ What the figures say:
   `rtc-with-ws-fallback` one that ran out on `rtc` goes on over `ws`. The pages do not name these messages, so
   `reachedEveryReceiverAtLeast` is a lowest number: each page's higher count of the two carriers, less every `command` that
   some receiver did not get. It takes no publisher to have relayed for the other. A phase whose count cannot be told,
-  with a failed read or a new connect in it, is `not-measured`.
+  with a failed read in it or a new connect of a page that had a connection as it began, is `not-measured`.
 - **`linkEstimates`** holds what each page answered of `rallar.messages.readLinkEstimateDiagnostics()` as each
   phase ended, in the product's own figures, with what each means and its unit in `meaning`. The harness asks
   the page itself, once the relays have changed, and no change of the network waits for the answer. A page
@@ -612,8 +612,10 @@ leaves its page before the network can change; `delivery-lifecycle`, which also 
 - **When the network changes.** The pages connect and the room settles on a good network. The condition starts
   as the last page reports that its role passed the cell's `armed` barrier, which the harness reads from the
   page's own browser: in the runs so far 3 ms before to 72 ms after the cell's first send, and
-  `changedAfterFirstSendMs` states it for each cell. So a cell's first few sends may still leave on a good network. `sends` counts those that began while the
-  network was bad, and how many of them began during a stall; one that a stall met on its way is not counted there.
+  `changedAfterFirstSendMs` states it for each cell. So a cell's first few sends may still leave on a good network.
+  `sends` counts the sends that began while the network was bad, and those that began during a stall. It counts
+  neither a copy sent again nor a send that a stall met on its way. So the receipts cell, whose one send leaves
+  just before the change, has 0 there: what meets its bad network is its second copy.
 - **How bad, and for how long.** The changes are those of the stream's bad phase from its start, made by the
   same code from the same condition and seed. They last until the cell ends, and at the longest 240 s, which is
   the lane's own longest cell: 180 s for its recipes and twice 30 s to end them. A cell that outlived that would

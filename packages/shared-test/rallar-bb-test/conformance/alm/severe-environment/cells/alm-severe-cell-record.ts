@@ -58,6 +58,6 @@ export function createNotRunAlmSevereCellRecord(
     };
 }
 
-export function createHarnessFailedAlmSevereCellOutcome({ message }: Error): AlmSevereCellOutcome {
-    return { kind: 'not-run', reason: `the harness failed: ${message}` };
+export function toHarnessFailedReason({ message }: Error): string {
+    return `the harness failed: ${message}`;
 }
