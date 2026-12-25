@@ -411,6 +411,9 @@ gone.
      a moving Town guest's (Derived). The page already has each of those snapshots from its own heartbeat's HTTP
      response (Measured). Pages with a short lease skip the 20 s rule that every other page follows.
    - Silencing them on the server would leave a sequence gap before the next real event, and save 0.02 KiB/s more.
+   - Open (PR 1401): on a slow machine play resumes 0.9 s later after a lost host (12.95 to 13.87 s, 12 and 14 matches,
+     Measured); at full speed there is no measurable difference. The room lease used to reach the server aged by the client
+     request before it, and now lasts its configured 11 s. This misses the acceptance below; the maintainer decides.
    - Acceptance: one client renewal per 20 s while the room renews each round; the idle 1 s room at or below 0.05 KiB/s
      compressed; a lost member and a lost host noticed no later than now; a dropped RTC peer recovers in such a room.
      Town is judged by replay and message counts, because its frame rate differs between runs.
@@ -420,11 +423,24 @@ gone.
 Ordered by measured value, not yet sliced. Each becomes concrete when the meter and the previous
 slice's evidence select it.
 
-- **Smaller heartbeat responses, next.** A room heartbeat is answered with the whole room, about 5.3 KB, uncompressed: neither
-  API-v1 nor the hosted Caddy configuration in the repository compresses HTTP. At a 1 s renewal that is 5.1 to 5.5 KiB/s
-  for each member (Measured), nearly all of an idle member's traffic and about half of a Town guest's. Successive
-  answers of an idle room differ only in session times. Deflate alone would bring 5.3 KB to 1.6 KB (Derived). An
-  answer must keep the other members' leases, because a silent loss is found from them. CPU is Not measured.
+- **Compressed heartbeat answers, next: the hosted Caddy `api` role.** A room heartbeat is answered with the whole room,
+  uncompressed: 5.3 KB for 2 members, 14.9 KB for 8, 27.7 KB for 16. At a 1 s renewal a member receives, all traffic and
+  headers counted, 5.4, 14.1 and 25.0 KiB/s. With Caddy's `zstd gzip` on state reads and heartbeats: 1.9, 3.5 and 5.3 KiB/s
+  (Measured, 2026-12-25, Caddy 2.6.2 on one machine, in-memory API).
+  - Caddy and not API-v1: a few lines, no work in the Bun process. Caddy used 0.3 to 0.9 ms more CPU per heartbeat (coarse),
+    where the API used 50 to 105 ms. Compressing in the API costs 0.07 to 0.15 ms per answer at 1,000 a second, but
+    Hono's middleware ignores its size threshold under Bun and sends no `Vary`.
+  - Only named routes: answers that hold a token beside text another person chose stay uncompressed (BREACH): login, tickets,
+    ICE, join codes and every guest route.
+  - Two traps that `caddy validate` accepts: a bare `encode` compresses nothing in 2.6.2, and `*` in a path does not cross `/`.
+    So the test runs the rule in a real Caddy.
+  - First to know: whether Cloudflare stands before the hosted API and already compresses. The repository does not say.
+  - Acceptance: at most 2 KiB/s received by an idle member of a two-member room at 1 s; no route with a secret compressed.
+- **An answer with the leases only, if the idle budget asks for it.** While the revision is unchanged only the lease times
+  differ; the body would be 200 B instead of 5.3 KB, and a member would receive about 0.7 KiB/s (Derived). A full answer
+  every 20 s must remain, because it repairs what a page missed. It helps only products with a short lease.
+- **Survivors take over when they may.** After a lost host they read the room once a second and claim at the next read. Reading
+  when the claim falls due would resume play about 0.5 s sooner (Derived). Needs its own evidence.
 - **The director's lease leaves group metadata (RW11).** The other half of the state sync: 25% of a moving guest's compressed
   WebSocket bytes, 1.4 KiB/s (Derived). A claim must then read the director's expired presence row and fence its
   revision, which is not proved. It needs rulings first: when a member claims, what `watchDirector` reports, and rooms
@@ -483,3 +499,5 @@ slice's evidence select it.
    CPU per MB it uploads, but about 20 connections, each within its limits, can still fill one process with some 54 KB/s
    (Derived). No limit on open connections per account, guest or address was found. Clock requests are answered before the
    gate, without a limit (cost Not measured). Not yet put to the maintainer.
+3. Whether the idle budget counts HTTP. If it does, 0.3 KiB/s at a 1 s renewal cannot be met: one HTTP request a second costs
+   about 0.45 KiB/s received with an empty answer (Derived). Not yet put to the maintainer.
