@@ -1,5 +1,6 @@
 import { test as base } from '@playwright/test';
 import { mkdir, rename, writeFile } from 'node:fs/promises';
+import { cpus } from 'node:os';
 import path from 'node:path';
 
 import { toFullStackApiListenBaseUrl } from '../../../apps/rallar-black-box/playwright-full-stack-api-listen-address.ts';
@@ -31,6 +32,7 @@ import {
 import { readDefaultRunBuild } from './alm-severe-environment/read-run-build.ts';
 import { runAlmSevereCells, type RunAlmSevereCellsInput } from './alm-severe-environment/run-alm-severe-cells.ts';
 import { runAlmSevereStream, toAlmSevereStreamManifest } from './alm-severe-environment/run-alm-severe-stream.ts';
+import { toAlmLaneProcessor } from './announce-alm-lane-runner-speed.ts';
 import { computeDistributedRunPassedWaitMs } from './distributed-recipes/distributed-control.ts';
 import { createAgentRun } from './full-stack-agent-run.ts';
 import { readFullStackConfig, uniqueSuffix } from './full-stack-helpers.ts';
@@ -143,6 +145,7 @@ async function recordStream(profileRun: ProfileRun): Promise<AlmSevereRunFile> {
             ...streamRun,
             runId,
             build,
+            processor: toAlmLaneProcessor(cpus()),
             parameters: requireParameters(),
             serverSettings: readServerSettings(),
             cells: createNotRunAlmSevereCells(requireParameters().carrier, 'the run ended before it'),

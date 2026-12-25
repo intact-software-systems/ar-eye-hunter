@@ -6,7 +6,6 @@ import { SingleFlight } from '@shared/resilience/single-flight.ts';
 import { SubscriptionScope } from '@shared/resilience/subscription-scope.ts';
 import { toError } from '@shared/resilience/to-error.ts';
 
-import { ApiHttpError } from '../../api/http-error.ts';
 import { toAuthSessionKey } from '../../auth/to-auth-session-key.ts';
 import type { RallarStateListener, RallarUnsubscribe } from '../../rallar-shared-contracts.ts';
 import type { RallarAuthFacade, RallarAuthState } from '../../session/rallar-auth-facade.ts';
@@ -22,6 +21,7 @@ import {
     decodeScopedDestination,
     invalidDestination
 } from './room-entry-validation.ts';
+import { toRoomEntryFailure } from './to-room-entry-failure.ts';
 
 const ENTRY_FRAGMENT = '#rallar-room?';
 const SESSION_FRAGMENT = '#rallar-session?';
@@ -367,7 +367,7 @@ export class RallarRoomEntry {
         }
         catch (error) {
             if (this.isCurrent(attempt)) {
-                const failure = toEntryFailure(toError(error), attempt.destination);
+                const failure = toRoomEntryFailure(toError(error), attempt.destination.roomRef);
                 const failed: RallarRoomEntry.State = {
                     status: 'failed',
                     destination: failure.admittedRoom
@@ -631,53 +631,5 @@ function storageFailure(admittedRoom: GroupRef | null): RallarRoomEntry.Failure 
         message: 'Could not save the room destination in this tab. Keep the invitation and retry.',
         admittedRoom,
         cause: null
-    };
-}
-
-function toEntryFailure(error: Error, destination: RallarRoomEntry.Destination): RallarRoomEntry.Failure {
-    if (
-        'joinedRoom' in error && error.joinedRoom && typeof error.joinedRoom === 'object' &&
-        'group' in error.joinedRoom
-    ) {
-        const admitted = decodeRoomEntryDestination({
-            intent: 'join',
-            roomRef: error.joinedRoom.group,
-            joinCode: null,
-            participation: 'preserve',
-            preserveCurrentMembership: destination.preserveCurrentMembership
-        })
-            .right;
-        if (admitted && isSameGroupRef(admitted.roomRef, destination.roomRef)) {
-            return {
-                kind: 'partial',
-                message: error.name === 'RallarRoomSwitchPartialFailureError'
-                    ? 'You entered this room, but leaving the previous room failed. Membership there may remain.'
-                    : 'Room admission succeeded, but finishing entry failed. Retry to reconnect.',
-                admittedRoom: admitted.roomRef,
-                cause: error
-            };
-        }
-    }
-    if (error instanceof ApiHttpError && error.status === 429) {
-        return {
-            kind: 'transport',
-            message: 'The server is taking no more entries right now. Wait a moment and retry.',
-            admittedRoom: null,
-            cause: error
-        };
-    }
-    if (error instanceof ApiHttpError && error.status >= 400 && error.status < 500 && error.status !== 408) {
-        return {
-            kind: 'denied',
-            message: 'Room entry was denied. Check that the room and invitation or code are still valid.',
-            admittedRoom: null,
-            cause: error
-        };
-    }
-    return {
-        kind: 'transport',
-        message: 'Could not enter the room. Check your connection and retry.',
-        admittedRoom: null,
-        cause: error
     };
 }
