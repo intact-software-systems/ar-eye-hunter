@@ -1,0 +1,53 @@
+import { mkdir, writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import { parseArgs } from 'node:util';
+
+import type { EdgeTrialArm } from '../edge-trial-contract.ts';
+import { computeEdgeTrialFigures } from './compute-edge-trial-figures.ts';
+import { bundleEdgeTrialPage, runEdgeTrial } from './run-edge-trial.ts';
+
+const { values } = parseArgs({
+    options: {
+        arms: { type: 'string', default: 'today,ends-only,ends-and-cache' },
+        rounds: { type: 'string', default: '1' },
+        pages: { type: 'string', default: '7' },
+        seconds: { type: 'string', default: '60' },
+        churn: { type: 'string', default: '6500' },
+        loss: { type: 'string', default: '0' },
+        forget: { type: 'string', default: '0' },
+        mesh: { type: 'string', default: '16' },
+        interval: { type: 'string', default: '1000' },
+        out: { type: 'string', default: 'tmp/edge-reliable-rtc' },
+        chromium: { type: 'string' },
+        port: { type: 'string', default: '18091' }
+    }
+});
+
+const script = await bundleEdgeTrialPage();
+await mkdir(values.out, { recursive: true });
+const arms = values.arms.split(',') as EdgeTrialArm[];
+for (let round = 0; round < Number(values.rounds); round += 1) {
+    // The order turns from round to round, so no arm always runs first.
+    const order = arms.map((_, index) => arms[(index + round) % arms.length]!);
+    for (const arm of order) {
+        const name = `${values.pages}p-${values.interval}ms-${round}-${arm}`;
+        const run = await runEdgeTrial({
+            arm,
+            seed: 1_000 + round,
+            pageCount: Number(values.pages),
+            durationMs: Number(values.seconds) * 1_000,
+            churnEveryMs: Number(values.churn),
+            sendIntervalMs: Number(values.interval),
+            payloadBytes: 200,
+            ackDelayMs: 250,
+            lossShare: Number(values.loss),
+            cacheForgetShare: Number(values.forget),
+            meshMinSize: Number(values.mesh),
+            port: Number(values.port),
+            apiLogPath: join(values.out, `${name}.api.log`),
+            chromiumPath: values.chromium
+        }, script);
+        await writeFile(join(values.out, `${name}.json`), JSON.stringify(run));
+        console.log(name, JSON.stringify(computeEdgeTrialFigures(run)));
+    }
+}
