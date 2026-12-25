@@ -186,8 +186,7 @@ export class WsQueueBoxServerLiveDelivery {
             kind: 'live-send',
             topicId: message.route.topicId,
             recipientCount: eligible.length,
-            sentCount: sendAttempt.sentCount,
-            payloadBytes: [...encodedByConnectionId.values()][0]?.text.length ?? 0
+            sentCount: sendAttempt.sentCount
         });
         return { ...toLiveSendResult(message, eligible, sendAttempt), belowPositionPeerIds };
     }

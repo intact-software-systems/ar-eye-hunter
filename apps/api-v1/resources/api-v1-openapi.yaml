@@ -8152,6 +8152,12 @@ components:
             minimum: 0
         wsEgressBytesByTopicId:
           type: object
+          description: >-
+            The UTF-8 bytes of every AL message frame this process's WebSockets
+            took since the last reset, by topic. Counted once per recipient,
+            before compression and without the WebSocket frame headers. The
+            clock reply and the guest booking notices are no AL messages and
+            are not counted.
           additionalProperties:
             type: integer
             minimum: 0

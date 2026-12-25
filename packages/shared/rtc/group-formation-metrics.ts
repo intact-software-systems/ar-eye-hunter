@@ -64,6 +64,7 @@ export interface RallarGroupFormationMetrics {
     readonly topologyRecomputeTriggeredCount: number;
     readonly wsOutboxSendCountByTopicId: Readonly<Record<string, number>>;
     readonly wsOutboxRecipientCountByTopicId: Readonly<Record<string, number>>;
+    /** The UTF-8 bytes of every AL frame this process's sockets took, before compression and without frame headers. */
     readonly wsEgressBytesByTopicId: Readonly<Record<string, number>>;
     readonly wsOutboxNoLocalRecipientCount: number;
     /**
