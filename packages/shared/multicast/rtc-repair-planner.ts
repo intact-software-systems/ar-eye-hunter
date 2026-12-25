@@ -1,5 +1,6 @@
 import { readALTargetGroupRef, type ALMessage } from '../al-contracts/al-contract.ts';
 import type { ALQosEffectivePolicy } from '../al-contracts/al-policy.ts';
+import { isALLogicalReceiptMode } from '../al-contracts/validate-al-ack-support.ts';
 import type { ALOutboundDispatchPlan, ALOutboundRepairRequest } from '../alm/outbound/al-outbound-message-runtime.ts';
 import type { ALOutboundTransportMessage } from '../alm/outbound/al-outbound-transport-message.ts';
 import type { OverlayInfo, PeerId } from '../api/api-config.ts';
@@ -34,8 +35,14 @@ export namespace RtcRepairPlanner {
         readonly readOutgoingEffectivePolicy: (msg: ALMessage) => ALQosEffectivePolicy;
         /** The origin's re-plan of a retained message, as its receipt retry plans it. */
         readonly replanOutgoingMessage: (msg: ALMessage) => ALOutboundDispatchPlan<ALOutboundTransportMessage>;
+    }
+
+    export interface Repair {
+        readonly msg: ALMessage;
+        readonly request: ALOutboundRepairRequest;
         /** The late children a receipt of this session's own message goes on expecting; none for another's message. */
-        readonly readOwnLateChildPeerIds: (msg: ALMessage) => readonly string[];
+        readonly lateChildPeerIds: readonly string[];
+        readonly isRepairTargetAdmitted: RtcSignedPublicationCarrier.RepairTargetAdmission;
     }
 }
 
@@ -56,21 +63,16 @@ export class RtcRepairPlanner {
         this.#dependencies = dependencies;
     }
 
-    planRepairMessage(
-        msg: ALMessage,
-        request: ALOutboundRepairRequest,
-        isRepairTargetAdmitted: RtcSignedPublicationCarrier.RepairTargetAdmission
-    ): ALOutboundDispatchPlan<ALOutboundTransportMessage> | undefined {
-        const plan = this.planRepairDispatch(msg, request, isRepairTargetAdmitted);
+    planRepairMessage(repair: RtcRepairPlanner.Repair): ALOutboundDispatchPlan<ALOutboundTransportMessage> | undefined {
+        const plan = this.planRepairDispatch(repair);
         // A `hop` repair replaces the expected hops; an open child that never answered is no late one (D1118).
-        return plan && toRtcLateHopsExpectedPlan(plan, this.#dependencies.readOwnLateChildPeerIds(msg));
+        return plan && toRtcLateHopsExpectedPlan(plan, repair.lateChildPeerIds);
     }
 
     private planRepairDispatch(
-        msg: ALMessage,
-        request: ALOutboundRepairRequest,
-        isRepairTargetAdmitted: RtcSignedPublicationCarrier.RepairTargetAdmission
+        repair: RtcRepairPlanner.Repair
     ): ALOutboundDispatchPlan<ALOutboundTransportMessage> | undefined {
+        const { msg, request, isRepairTargetAdmitted } = repair;
         const { selfPeerId } = this.#dependencies;
         if (request.requestedByPeerId) {
             return toRtcFrozenAudienceRepairPlan(
@@ -78,7 +80,7 @@ export class RtcRepairPlanner {
                 selfPeerId
             );
         }
-        if (request.failedPeerIds.length === 0) {
+        if (request.failedPeerIds.length === 0 || this.isOwedByLateChildrenAlone(repair)) {
             return undefined;
         }
         return planRtcFailedPeerRepair({
@@ -89,6 +91,15 @@ export class RtcRepairPlanner {
             planOutgoingMessage: (repairMsg) => this.#dependencies.replanOutgoingMessage(repairMsg),
             isRepairTargetAdmitted
         });
+    }
+
+    /**
+     * A `hop` or `subtree` receipt that only late children still owe is repaired by none: no hop failed that a copy to
+     * another one could route around, and the hops that confirmed get nothing again.
+     */
+    private isOwedByLateChildrenAlone({ msg, request, lateChildPeerIds }: RtcRepairPlanner.Repair): boolean {
+        return request.failedPeerIds.every((peerId) => lateChildPeerIds.includes(peerId)) &&
+            !isALLogicalReceiptMode(this.#dependencies.readOutgoingEffectivePolicy(msg).ack.algo);
     }
 
     private planTargetedRepairDispatch(

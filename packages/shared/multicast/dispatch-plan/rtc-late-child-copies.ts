@@ -16,6 +16,7 @@ import {
     type RtcChildCopy
 } from './rtc-child-copy-order.ts';
 import { RtcHeldChildCopies, type RtcChildCopySend } from './rtc-held-child-copies.ts';
+import type { RtcOwnLateChildren } from './rtc-own-late-children.ts';
 
 /**
  * The unsent copies kept for one child whose channel is late, relayed and own, over all its streams: 4.5 s of a room of
@@ -24,13 +25,6 @@ import { RtcHeldChildCopies, type RtcChildCopySend } from './rtc-held-child-copi
  * with rows in IndexedDB, so 128 of them take about a twelfth and a quarter of it.
  */
 export const RTC_LATE_CHILD_MAX_COPIES = 128;
-
-/**
- * How long the late children of an own message are known after the last run of a copy or the last reading for its
- * receipt. The stored copies cannot tell a receipt's retry: it is planned without reading them, and a child left out has
- * none.
- */
-const RTC_OWN_LATE_CHILDREN_KNOWN_MS = 30_000;
 
 /** How long the reading of the bound for a message is kept: longer than its forward follows its receipt's plan. */
 const RTC_LATE_CHILD_BOUND_READING_MS = 30_000;
@@ -67,7 +61,9 @@ export interface RtcLateChildCopySend extends RtcChildCopySend {
 export const NO_RTC_LATE_CHILDREN: RtcLateChildren = { awaitedPeerIds: [], leftOutPeerIds: [] };
 
 export namespace RtcLateChildCopies {
-    export type Dependencies = Omit<RtcHeldChildCopies.Dependencies, 'order'>;
+    export interface Dependencies extends Omit<RtcHeldChildCopies.Dependencies, 'order'> {
+        readonly ownLateChildren: RtcOwnLateChildren;
+    }
 }
 
 /**
@@ -81,10 +77,6 @@ export class RtcLateChildCopies {
     /** Per message, the children that had all the copies this session keeps when the message was first planned. */
     private readonly fullPeerIdsByMessageKey = new LatestRepository<string, readonly string[]>({
         ttlMs: RTC_LATE_CHILD_BOUND_READING_MS
-    });
-    /** Per own message, the children whose copy waited for their channel, left since or not, and those left out. */
-    private readonly ownLateChildPeerIdsByMsgId = new LatestRepository<string, ReadonlySet<string>>({
-        ttlMs: RTC_OWN_LATE_CHILDREN_KNOWN_MS
     });
     private readonly dependencies: RtcLateChildCopies.Dependencies;
     private readonly heldCopies: RtcHeldChildCopies;
@@ -116,7 +108,7 @@ export class RtcLateChildCopies {
         const isLeftOut = (peerId: string): boolean => supersedence.algo === 'none' && fullPeerIds.includes(peerId);
         const leftOutPeerIds = closedPeerIds.filter(isLeftOut);
         if (fromPeerId === undefined && leftOutPeerIds.length > 0) {
-            this.recordOwnLateChildren(msg.id.msgId, leftOutPeerIds);
+            this.dependencies.ownLateChildren.record(msg.id.msgId, leftOutPeerIds);
         }
         return { awaitedPeerIds: closedPeerIds.filter((peerId) => !isLeftOut(peerId)), leftOutPeerIds };
     }
@@ -149,14 +141,14 @@ export class RtcLateChildCopies {
      * closed it answers not ready and keeps its place, so that no newer copy leaves before it once the channel opens.
      */
     async send(send: RtcLateChildCopySend): Promise<ALOutboundPreparedSendResult> {
-        const { isChannelOpen, timers } = this.dependencies;
+        const { isChannelOpen, ownLateChildren, timers } = this.dependencies;
         if (
             !send.isAwaited && isChannelOpen(send.copy.childPeerId) && !this.order.hasStream(send.copy, timers.nowMs())
         ) {
             return send.readRefusal() ?? await send.submit();
         }
         if (send.isAwaited && send.isOwn) {
-            this.recordOwnLateChildren(send.copy.msgId, [send.copy.childPeerId]);
+            ownLateChildren.record(send.copy.msgId, [send.copy.childPeerId]);
         }
         if (send.isOwn) {
             this.recordOwnPlace(send);
@@ -165,18 +157,6 @@ export class RtcLateChildCopies {
         return result.status === 'queued'
             ? { ...result, settled: result.settled.then((settled) => this.acceptResult(send.copy, settled)) }
             : this.acceptResult(send.copy, result);
-    }
-
-    /**
-     * The late children a receipt of this own message goes on expecting: one whose copy waits still, or left so late
-     * that its answer may be on its way, and one left out, which has no copy.
-     */
-    readOwnLateChildPeerIds(msgId: string): readonly string[] {
-        const peerIds = [...this.ownLateChildPeerIdsByMsgId.readAt(msgId, this.dependencies.timers.nowMs()) ?? []];
-        if (peerIds.length > 0) {
-            this.recordOwnLateChildren(msgId, peerIds);
-        }
-        return peerIds;
     }
 
     /** Ends every wait without ending a copy: each row is released to run again, by the page a reload opens. */
@@ -193,7 +173,7 @@ export class RtcLateChildCopies {
 
     /** Takes the places of a message that ended on this carrier, with nothing expected from its late children. */
     endMessage(msgId: string): void {
-        this.ownLateChildPeerIdsByMsgId.delete(msgId);
+        this.dependencies.ownLateChildren.removeMessage(msgId);
         this.heldCopies.removeMessage(msgId);
     }
 
@@ -202,11 +182,8 @@ export class RtcLateChildCopies {
         { msgId, childPeerId }: RtcChildCopy,
         result: ALOutboundSettledSendResult
     ): ALOutboundSettledSendResult {
-        const nowEpochMs = this.dependencies.timers.nowMs();
-        const late = this.ownLateChildPeerIdsByMsgId.readAt(msgId, nowEpochMs);
-        if (result.status === 'no-targets' && late?.has(childPeerId)) {
-            const value = new Set([...late].filter((peerId) => peerId !== childPeerId));
-            this.ownLateChildPeerIdsByMsgId.acceptAt({ key: msgId, value, nowEpochMs });
+        if (result.status === 'no-targets') {
+            this.dependencies.ownLateChildren.removeChild(msgId, childPeerId);
         }
         return result;
     }
@@ -217,16 +194,6 @@ export class RtcLateChildCopies {
         if (!this.order.has(copy, nowMs) && this.order.hasStream(copy, nowMs) && isOrdered()) {
             this.order.record(copy, nowMs);
         }
-    }
-
-    private recordOwnLateChildren(msgId: string, childPeerIds: readonly string[]): void {
-        const nowEpochMs = this.dependencies.timers.nowMs();
-        const earlier = this.ownLateChildPeerIdsByMsgId.readAt(msgId, nowEpochMs) ?? [];
-        this.ownLateChildPeerIdsByMsgId.acceptAt({
-            key: msgId,
-            value: new Set([...earlier, ...childPeerIds]),
-            nowEpochMs
-        });
     }
 
     /**

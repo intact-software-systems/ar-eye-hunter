@@ -11,6 +11,7 @@ import type { GroupSnapshot } from '@shared/api/group-types.ts';
 import type { RtcCarrierGapAdmission } from '@shared/multicast/compute-rtc-outbound-carrier-availability.ts';
 import { RTC_LATE_CHILD_MAX_COPIES } from '@shared/multicast/dispatch-plan/rtc-late-child-copies.ts';
 
+import { ROOM_PUBLICATION_CRYPTO } from '../signature/publication-crypto-fixtures.ts';
 import {
     acceptMeshLayout,
     createLayoutMesh,
@@ -22,6 +23,7 @@ import {
     type SessionNextHops
 } from './rtc-layout-mesh-fixture.ts';
 import {
+    acknowledgeAtOrigin,
     createOriginSnapshot,
     createRtcOriginOverlayFixture,
     ORIGIN_ROOM,
@@ -181,6 +183,24 @@ function readDeliveredNames(room: LayoutMesh, peerId: string): readonly string[]
 function readConfirmedPeerIds(page: RtcOriginOverlayFixture, message: ALMessage): readonly string[] | undefined {
     const complete = page.settlements.find((settled) => settled.kind === 'acknowledgement' && settled.msgId === message.id.msgId && settled.complete);
     return complete?.kind === 'acknowledgement' ? [...complete.confirmedRecipientPeerIds].sort() : undefined;
+}
+
+/** The open neighbour answers the copies it got past the first `confirmedCount`; returns how many it has answered. */
+async function confirmCopies(
+    page: RtcOriginOverlayFixture,
+    { status, confirmedCount }: Readonly<{ status: 'accepted' | 'subtree-complete'; confirmedCount: number; }>
+): Promise<number> {
+    const { sent } = page.channels.b!;
+    for (const copy of sent.slice(confirmedCount)) {
+        await acknowledgeAtOrigin(page.manager, {
+            msgId: copy.id.msgId,
+            fromPeerId: 'b',
+            logicalRecipientPeerId: 'b',
+            status,
+            key: ROOM_PUBLICATION_CRYPTO
+        });
+    }
+    return sent.length;
 }
 
 const MESSAGE_ENDS: ReadonlySet<ALDeliverySettlement['kind']> = new Set(['receipt-exhausted', 'expired', 'superseded', 'cancelled']);
@@ -381,6 +401,32 @@ describe.each(CARRIER_GAPS)('a page\'s own send while the channel to one neighbo
         expect(readSentNames(before, 'b')).toEqual(names);
         expect(readSentNames(after, 'b')).toEqual([]);
         expect(readSentNames(after, 'd')).toEqual(names);
+    });
+
+    // The next page plans the receipt's retry before it runs the waiting copy, whose claim the lost page still holds.
+    it.each(
+        [
+            { ack: 'hop', status: 'accepted' },
+            { ack: 'subtree', status: 'subtree-complete' }
+        ] as const
+    )('never confirms a stored $ack message without the neighbour when the page is lost while its channel is still closed', async ({ ack, status }) => {
+        const storage = createPageStorage();
+        const before = createPage(['b'], storage.openedByFirstPage);
+        const message = createFrame({ ...PLAIN_FRAME, ack, durability: 'local-outbox', ttlMs: 60_000, name: 'message' });
+        await before.manager.enqueueLegIfAbsent(message, carrierGap);
+        await vi.advanceTimersByTimeAsync(PROMPT_MS);
+        await confirmCopies(before, { status, confirmedCount: 0 });
+        await vi.advanceTimersByTimeAsync(1_000);
+        storage.endFirstPage();
+        const after = createPage(['b'], storage.openedByNextPage);
+        await after.manager.watchResumedFallbacks(() => {});
+        for (let elapsedMs = 0, confirmedCount = 0; elapsedMs < CLAIMS_RELEASED_MS; elapsedMs += PROMPT_MS) {
+            await vi.advanceTimersByTimeAsync(PROMPT_MS);
+            confirmedCount = await confirmCopies(after, { status, confirmedCount });
+        }
+
+        expect(readSentNames(after, 'b')).toEqual([]);
+        expect(readEnds(after, message)).toEqual(['receipt-exhausted']);
     });
 
     // The neighbour's places are all taken by streams without a receipt; the open neighbour confirms the last message.

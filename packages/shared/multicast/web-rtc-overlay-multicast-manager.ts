@@ -27,6 +27,7 @@ import {
     type ALOutboundCancelOutcome,
     type ALOutboundEnqueueResult,
     type ALOutboundPreparedSendResult,
+    type ALOutboundRepairRequest,
     type ALOutboundRtcHandoffRefusal,
     type ALOutboundRuntimeDiagnosticsSink,
     type ALOutboundSettledSendResult
@@ -91,6 +92,7 @@ import {
 } from './dispatch-plan/rtc-late-child-copies.ts';
 import { RtcOriginDispatchPlanner } from './dispatch-plan/rtc-origin-dispatch-planner.ts';
 import { RTC_STORED_SEND_STAGES, type RtcOutgoingPlanStage } from './dispatch-plan/rtc-outgoing-plan-stage.ts';
+import { RtcOwnLateChildren } from './dispatch-plan/rtc-own-late-children.ts';
 import { toRtcNoRouteDispatchPlan } from './dispatch-plan/to-rtc-no-route-dispatch-plan.ts';
 import {
     toRtcCarrierGapHeldDispatchPlan,
@@ -268,6 +270,7 @@ export class WebRtcOverlayMulticastManager {
     private readonly clock: ALOutboundMessageRuntime.Clock;
     private readonly submission: RtcOutboundSubmission;
     private readonly lateChildCopies: RtcLateChildCopies;
+    readonly #ownLateChildren: RtcOwnLateChildren;
     readonly #repairs: RtcRepairPlanner;
     readonly #originDispatches: RtcOriginDispatchPlanner;
     readonly #dispatchAuthority: RtcDispatchAuthority;
@@ -314,7 +317,12 @@ export class WebRtcOverlayMulticastManager {
             qosProvider: dependencies.qosProvider,
             diagnostics: dependencies.outboundDiagnostics
         });
+        this.#ownLateChildren = new RtcOwnLateChildren({
+            timers: dependencies.timers,
+            storedSends: dependencies.outboundRuntime.admissionStore
+        });
         this.lateChildCopies = new RtcLateChildCopies({
+            ownLateChildren: this.#ownLateChildren,
             timers: dependencies.timers,
             isChannelOpen: (peerId) =>
                 this.connectionService.readPeer(peerId)?.channel?.readHealth().readyState === 'open'
@@ -346,11 +354,7 @@ export class WebRtcOverlayMulticastManager {
             readOutboundObservation: (msg) => this.readOutboundObservation(msg),
             readOutgoingEffectivePolicy: (msg) =>
                 this.readOutgoingQosPolicy(msg, this.readRoutedOverlayContext(msg)).effective,
-            replanOutgoingMessage: (msg) => this.planOutgoingMessage(msg, 'replan'),
-            readOwnLateChildPeerIds: (msg) =>
-                msg.id.senderId === dependencies.connectionService.input.sessionId
-                    ? this.lateChildCopies.readOwnLateChildPeerIds(msg.id.msgId)
-                    : []
+            replanOutgoingMessage: (msg) => this.planOutgoingMessage(msg, 'replan')
         });
         this.outboundRuntime = this.createOutboundRuntime(dependencies);
     }
@@ -417,13 +421,29 @@ export class WebRtcOverlayMulticastManager {
                     lifecycle,
                     prepared.ingressPeerId
                 ),
-            planRepairMessage: async (msg, request) =>
-                this.#publications.planRepair(
+            planRepairMessage: async (msg, request) => {
+                const lateChildPeerIds = await this.readOwnLateChildPeerIds(msg, request);
+                return this.#publications.planRepair(
                     msg,
                     request,
-                    (isTargetAdmitted) => this.#repairs.planRepairMessage(msg, request, isTargetAdmitted)
-                )
+                    (isRepairTargetAdmitted) =>
+                        this.#repairs.planRepairMessage({ msg, request, lateChildPeerIds, isRepairTargetAdmitted })
+                );
+            }
         };
+    }
+
+    /** Only a receipt's retry asks the stored sends: a page a reload opened may plan it before it runs a waiting copy. */
+    private async readOwnLateChildPeerIds(
+        msg: ALMessage,
+        request: ALOutboundRepairRequest
+    ): Promise<readonly string[]> {
+        if (msg.id.senderId !== this.connectionService.input.sessionId) {
+            return [];
+        }
+        return request.trigger === 'ack-timeout'
+            ? await this.#ownLateChildren.readPeerIds(msg)
+            : this.#ownLateChildren.getKnownPeerIds(msg.id.msgId);
     }
 
     getOrCreateMulticaster(overlayId: OverlayId): WebRtcOverlayMulticaster {

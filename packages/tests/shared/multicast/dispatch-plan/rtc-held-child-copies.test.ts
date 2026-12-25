@@ -1,8 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { newALMulticastMessage, type ALMessage } from '@shared/al-contracts/al-contract.ts';
+import { createDefaultInMemoryALOutboundRuntimeStores } from '@shared/alm/al-runtime-stores.ts';
 import type { ALOutboundSettledSendResult } from '@shared/alm/outbound/al-outbound-message-runtime.ts';
-import { toALOutboundTransportMessage } from '@shared/alm/outbound/al-outbound-transport-message.ts';
+import { decodeALOutboundTransportMessage, toALOutboundTransportMessage } from '@shared/alm/outbound/al-outbound-transport-message.ts';
 import { ALWorkClaimLeases } from '@shared/alm/work/al-work-claim-leases.ts';
 import { toRtcChildCopy } from '@shared/multicast/dispatch-plan/rtc-child-copy-order.ts';
 import {
@@ -11,6 +12,7 @@ import {
     RtcLateChildCopies,
     type RtcLateChildrenInput
 } from '@shared/multicast/dispatch-plan/rtc-late-child-copies.ts';
+import { RtcOwnLateChildren } from '@shared/multicast/dispatch-plan/rtc-own-late-children.ts';
 import { createDefaultTimers, type Timers } from '@shared/resilience/timers.ts';
 
 const CHILD = 'child';
@@ -37,7 +39,16 @@ interface LateChildCopiesFixture {
 function createLateChildCopies(timers: Timers = createDefaultTimers(), onSubmit = () => {}): LateChildCopiesFixture {
     const sent: string[] = [];
     let open = false;
-    const copies = new RtcLateChildCopies({ timers, isChannelOpen: () => open });
+    const { admissionStore } = createDefaultInMemoryALOutboundRuntimeStores({
+        nowMs: timers.nowMs,
+        canonicalScope: 'browser-session:parent',
+        decodePrepared: decodeALOutboundTransportMessage
+    });
+    const copies = new RtcLateChildCopies({
+        timers,
+        isChannelOpen: () => open,
+        ownLateChildren: new RtcOwnLateChildren({ timers, storedSends: admissionStore })
+    });
     return {
         copies,
         sent,
