@@ -134,7 +134,6 @@ jobs:
           npx playwright test --config apps/ar-eye-hunter-v1/playwright.config.ts \
             tests/playwright/ar-eye-hunter/director-capability-delivery.spec.ts \
             tests/playwright/ar-eye-hunter/open-arena-directory.spec.ts \
-            tests/playwright/ar-eye-hunter/pickup-claim.spec.ts \
             tests/playwright/ar-eye-hunter/private-room-entry.spec.ts \
             tests/playwright/ar-eye-hunter/quick-join.spec.ts --project=desktop-delivery
 
@@ -150,7 +149,7 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
-      - name: Run Relic room entry, scheduling and spectating browser tests
+      - name: Run Relic room entry and scheduling browser tests
         if: ${{ matrix.lane == 'relic' }}
         env:
           RELIC_HUNTERS_FULL_STACK: '1'
@@ -158,13 +157,11 @@ jobs:
         run: |
           npx playwright test --config apps/relic-hunters-v1/playwright.full-stack.config.ts \
             tests/playwright/relic-hunters/full-stack-private-room-entry.spec.ts \
-            tests/playwright/relic-hunters/full-stack-room-moderation.spec.ts \
             tests/playwright/relic-hunters/full-stack-room-entry-recovery.spec.ts \
             tests/playwright/relic-hunters/full-stack-http.spec.ts \
-            tests/playwright/relic-hunters/full-stack-scheduled-sessions.spec.ts \
-            tests/playwright/relic-hunters/full-stack-spectating.spec.ts --trace=retain-on-failure
+            tests/playwright/relic-hunters/full-stack-scheduled-sessions.spec.ts --trace=retain-on-failure
 
-      - name: Run Relic continuity browser tests
+      - name: Run Relic continuity, moderation and spectating browser tests
         if: ${{ matrix.lane == 'relic-continuity' }}
         env:
           RELIC_HUNTERS_FULL_STACK: '1'
@@ -172,6 +169,8 @@ jobs:
         run: |
           npx playwright test --config apps/relic-hunters-v1/playwright.full-stack.config.ts \
             tests/playwright/relic-hunters/full-stack-continuity.spec.ts \
+            tests/playwright/relic-hunters/full-stack-room-moderation.spec.ts \
+            tests/playwright/relic-hunters/full-stack-spectating.spec.ts \
             tests/playwright/relic-hunters/full-stack-device-clock.spec.ts \
             tests/playwright/relic-hunters/full-stack-untouched-plan.spec.ts --trace=retain-on-failure
 
@@ -197,7 +196,7 @@ jobs:
             tests/playwright/ar-eye-hunter/scheduled-sessions.spec.ts --project=desktop-delivery
 
       # A Playwright command empties its output directory first, so a lane's second command writes to its own.
-      - name: Run AR Eye room entry recovery browser tests
+      - name: Run AR Eye pickup and room entry recovery browser tests
         if: ${{ !cancelled() && matrix.lane == 'move-together' }}
         env:
           RALLAR_ARENA_FULL_STACK: '1'
@@ -207,6 +206,7 @@ jobs:
           sampler_pid=$!
           trap 'kill "$sampler_pid" 2>/dev/null || true' EXIT
           npx playwright test --config apps/ar-eye-hunter-v1/playwright.config.ts \
+            tests/playwright/ar-eye-hunter/pickup-claim.spec.ts \
             tests/playwright/ar-eye-hunter/room-entry-recovery.spec.ts --project=desktop-delivery \
             --output=apps/ar-eye-hunter-v1/test-results/rooms
 
