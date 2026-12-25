@@ -958,7 +958,7 @@ sentence, or the question); its status.
 - [D900](alm/d852-d961.md#d900): How does the live-id rule hold on the in-memory (volatile) lane, where an unreceipted owner row is reclaimed … Status: Superseded by D902.
 - [D901](alm/d852-d961.md#d901): What does the receipt record write for a copy that is a duplicate only by its live id? Status: In force.
 - [D902](alm/d852-d961.md#d902): What does the volatile lane keep for the live-id rule, given the memory the kept owner rows cost? Status: In force.
-- [D903](alm/d852-d961.md#d903): Is held-send charging (a retry charged at each 2 s deadline for a not-ready recipient) fixed before 1.0? Status: In force.
+- [D903](alm/d852-d961.md#d903): Is held-send charging (a retry charged at each 2 s deadline for a not-ready recipient) fixed before 1.0? Status: In force; confirmed by D1346.
 - [D904](alm/d852-d961.md#d904): Queue claims and lease recovery: what is fixed? Status: In force.
 - [D905](alm/d852-d961.md#d905): When does an outbound commit take the sender's version fence? Status: In force.
 - [D906](alm/d852-d961.md#d906): How are the granted-topic preview's leftovers placed? Status: In force.
@@ -1349,3 +1349,14 @@ sentence, or the question); its status.
 - [D1329](alm/d962-onwards.md#d1329): A server suspended inside a database transaction keeps its row locks; how does the room go on? PostgreSQL ends a transaction that has sent nothing for 10 s; decided by the session
 - [D1332](alm/d962-onwards.md#d1332): AR Eye Hunter: where does an eliminated player come back? At a spawn point, the player who directs included, by one rule that the player's page and the director's page both apply; decided by the orchestrating session under delegation. Status: In force.
 - [D1333](alm/d962-onwards.md#d1333): AR Eye Hunter: where do weapons drop? At the layout's nine places by their weights, the same on every page and server, where one place took many drops in a row; decided by the orchestrating session under delegation. Status: In force.
+- [D1350](alm/d962-onwards.md#d1350): Adaptive ALM slice 2: when does the severe-environment profile's bad network begin? After the players connect, with one point past the connection limit. Status: In force
+- [D1328](alm/d962-onwards.md#d1328): Adaptive ALM slice 2: what runs on the bad network? The steady stream of the publication workload, plus a few existing cells. Status: In force
+- [D1342](alm/d962-onwards.md#d1342): Adaptive ALM slice 2: which network conditions does the profile use? Five: good, mobile-like, poor, narrow and past the limit, with the baseline after #1268. Status: In force; amended by D1345
+- [D1330](alm/d962-onwards.md#d1330): Adaptive ALM slice 2: when does the profile call a room online? While every player is connected, listed by the server and receiving `command` messages before their deadline. Status: In force
+- [D1343](alm/d962-onwards.md#d1343): Adaptive ALM slice 2: which API mode does the severe-environment profile use? PostgreSQL in its own process for all three carriers. Status: In force
+- [D1351](alm/d962-onwards.md#d1351): Adaptive ALM slice 2: when is a room back to normal? While a second's median age is at most the settled median plus 50 ms, ten seconds in a row. Used to judge a mechanism over `rtc` and `rtc-with-ws-fallback` only. Status: In force
+- [D1345](alm/d962-onwards.md#d1345): Adaptive ALM slice 2: how long is the network bad in the condition past the connection limit? 150 s, so that every page gives up before it returns. Status: In force
+- [D1346](alm/d962-onwards.md#d1346): Does the limit of D903 stand for ALM 1.0, though a receipted send to a recipient whose connection is not ready can be lost? Yes, with its sentence corrected. Status: In force
+- [D1347](alm/d962-onwards.md#d1347): Adaptive ALM slice 2: how many runs does each seed of the severe-environment profile get? One, and a second only where a comparison is close. Status: In force; amended by D1348
+- [D1348](alm/d962-onwards.md#d1348): Adaptive ALM slice 2: does the baseline run "mobile-like" twice? Yes, over all three carriers, 15 more runs. Status: In force
+- [D1349](alm/d962-onwards.md#d1349): Adaptive ALM slice 2: does the whole baseline run, at about 10.5 runner-hours? Yes, as planned. Status: In force

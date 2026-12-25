@@ -196,6 +196,7 @@ export class BlackBoxRallarConnectionRuntime {
             leaveRoom: async () =>
                 await leaveBlackBoxRallarRoom(rallar, requireConnectionConfig(this.#foundation.connectionState)),
             waitForRoom: async (options) => await this.#waitForRoom(options),
+            resumeConnection: async () => this.#resumeConnection(),
             readRtcMessageNacks: (messageId) => rallar.readRtcMessageNacks(messageId),
             readAlmUsage: async () =>
                 rallar.isConnected()
@@ -209,6 +210,8 @@ export class BlackBoxRallarConnectionRuntime {
                 rallar.isConnected() ? rallar.diagnostics.congestion.getCounters() : undefined,
             readRtcPaths: async () =>
                 rallar.isConnected() ? toBlackBoxRallarRtcPaths(await rallar.rtc.diagnostics()) : undefined,
+            readLinkEstimates: async () =>
+                rallar.isConnected() ? rallar.messages.readLinkEstimateDiagnostics() : undefined,
             crdt,
             director,
             formation,
@@ -367,6 +370,14 @@ export class BlackBoxRallarConnectionRuntime {
                     `${command} needs a connection that names an application.`
             );
         }
+    }
+
+    #resumeConnection(): void {
+        const rejoin = this.#foundation.connectionState.get()?.rejoin;
+        if (rejoin === undefined) {
+            throw new Error('Resuming needs a connection that states rallar.rejoin \'after-suspension\'.');
+        }
+        rejoin.resume();
     }
 
     async #refreshRoom({ refresh, ...options }: BlackBoxRallarRoomRefreshOptions): Promise<void> {
