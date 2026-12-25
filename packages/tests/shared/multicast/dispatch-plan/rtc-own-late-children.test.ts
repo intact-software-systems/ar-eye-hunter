@@ -197,7 +197,7 @@ describe('the late children of a page\'s own message', () => {
     });
 
     // The channel to `b` was open when its copy was planned: only the time the copy left tells that it waited.
-    it.each([{ leftAfterMs: 99, late: ['d'] }, { leftAfterMs: 100, late: ['b', 'd'] }])(
+    it.each([{ leftAfterMs: 49, late: ['d'] }, { leftAfterMs: 50, late: ['b', 'd'] }])(
         'are $late once the copy planned to an open channel left $leftAfterMs ms later',
         async ({ leftAfterMs, late }) => {
             const message = createMessage();

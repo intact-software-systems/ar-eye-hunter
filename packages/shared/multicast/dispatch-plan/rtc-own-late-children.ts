@@ -2,9 +2,10 @@ import type { ALMessage } from '../../al-contracts/al-contract.ts';
 import { resolveALMessageEffectiveExpireAtMs } from '../../al-contracts/expiry/resolve-al-message-expire-at-ms.ts';
 import { isALHopReceiptMode } from '../../al-contracts/validate-al-ack-support.ts';
 import type { ALOutboundAdmissionStore } from '../../alm/outbound/admission/al-outbound-admission-store.ts';
-import type {
-    ALOutboundEnqueueResult,
-    ALOutboundMessageRuntime
+import {
+    AL_SUBMISSION_NOT_READY_RETRY_MS,
+    type ALOutboundEnqueueResult,
+    type ALOutboundMessageRuntime
 } from '../../alm/outbound/al-outbound-message-runtime.ts';
 import {
     decodeALOutboundTransportMessage,
@@ -18,12 +19,6 @@ import {
 import { computeALOutboundDefaultExpiresAtMs } from '../../alm/outbound/to-al-outbound-message.ts';
 import { LatestRepository } from '../../cache/LatestRepository.ts';
 import { EntityStatus, type ResourceEntry } from '../../queuebox/ResourceEntry.ts';
-
-/**
- * How long after its planning a copy to an open channel has left at the latest. One that left later waited, for its
- * channel or for the page: its row tells no more. One that waited for less left as promptly as a copy that did not.
- */
-const RTC_PROMPT_COPY_MS = 100;
 
 /** What the stored row of one send tells. */
 interface RtcStoredSend {
@@ -164,11 +159,15 @@ async function readStoredSend(
     };
 }
 
-/** Whether the copy of a completed row left late; the end of its last run is when it left. */
+/**
+ * Whether the copy of a completed row left late: its last run ended when it left. One planned to an open channel that
+ * found it closed runs again after `AL_SUBMISSION_NOT_READY_RETRY_MS` at the earliest. A busy page sends as late without
+ * a closed channel: its row tells no more, and the receipt then expects an open neighbour too.
+ */
 function hasLeftLate({ audit, dequeueAudit, status }: ResourceEntry): boolean {
     return status === EntityStatus.COMPLETED && dequeueAudit.endTs !== undefined &&
         dequeueAudit.endTs.epochMilliseconds - audit.createdTs.toZonedDateTime('UTC').epochMilliseconds >=
-            RTC_PROMPT_COPY_MS;
+            AL_SUBMISSION_NOT_READY_RETRY_MS;
 }
 
 /**

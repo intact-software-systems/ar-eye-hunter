@@ -131,16 +131,24 @@ describe('a stored send without a receipt that a reload resumed while a neighbou
 describe('a stored hop send with a WS fallback whose neighbour closed after its planning, once the page reloaded', () => {
     useStorageClock();
 
-    it.each(['local-checkpoint', 'local-outbox'] as const)(
-        'is not confirmed without that neighbour and hands over to WS (%s)',
-        async (durability) => {
+    // A page that still watches the send hands it over itself at the third run of its copy over a closed channel.
+    it.each(
+        [
+            { durability: 'local-checkpoint', closedMs: 20 },
+            { durability: 'local-checkpoint', closedMs: 100 },
+            { durability: 'local-outbox', closedMs: 20 },
+            { durability: 'local-outbox', closedMs: 100 }
+        ] as const
+    )(
+        'is not confirmed without that neighbour and hands over to WS ($durability, closed for $closedMs ms)',
+        async ({ durability, closedMs }) => {
             const rows = createPageRows();
             const before = openPage(rows);
             before.ready.peerIds = ['b', 'c'];
             const message = createRoomSend('resumed', durability, 'hop');
             await before.manager.enqueueLegIfAbsent(message, 'hand-over');
             before.ready.peerIds = ['b'];
-            await advance(100);
+            await vi.advanceTimersByTimeAsync(closedMs);
             expect(before.channels.c!.sent).toHaveLength(0);
             before.ready.peerIds = ['b', 'c'];
             await advance(1_500);
