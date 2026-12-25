@@ -69,7 +69,8 @@ export class BlackBoxRallarConnectionSubscriptions {
             state?.unsubscribeRealtime,
             state?.unsubscribeRtcLifecycle,
             state?.unsubscribeFormationDiagnostics,
-            state?.unsubscribeWsLifecycle
+            state?.unsubscribeWsLifecycle,
+            state?.rejoin?.stop
         ].filter((unsubscribe): unsubscribe is () => void => unsubscribe !== undefined);
         let unsubscribed = 0;
         for (const unsubscribe of counted) {

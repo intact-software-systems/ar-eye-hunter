@@ -16,6 +16,7 @@ import {
     readPGliteDatabaseEpochMs,
     withUtcPGliteSql
 } from '../../db/pglite-auth-test-harness.ts';
+import { waitUntil } from '../../wait-for.ts';
 
 test('production admin prune rereads current admin authority before creating page work', async () => {
     await withUtcPGliteSql(async (sql) => {
@@ -64,7 +65,7 @@ test('production admin prune rereads current admin authority before creating pag
             }
         });
         await waitForPGliteQueueRow(sql, 'APP_INBOX', 'NEW');
-        await waitForWakeCount(() => wakeCount, 1);
+        await waitUntil('one queue wake', () => wakeCount >= 1);
         wakeCount = 0;
         await inbox.dequeueInbox(InboxQueueReader.INBOX_DEQUEUE_TYPES, createApiV1TestQueueResilience());
         await pending;
@@ -137,7 +138,7 @@ test('committed initial admin page work wakes the queue after its transaction co
         });
 
         await waitForPGliteQueueRow(sql, 'APP_INBOX', 'NEW');
-        await waitForWakeCount(() => wakeCount, 1);
+        await waitUntil('one queue wake', () => wakeCount >= 1);
         wakeCount = 0;
         await inbox.dequeueInbox(InboxQueueReader.INBOX_DEQUEUE_TYPES, createApiV1TestQueueResilience());
 
@@ -154,13 +155,3 @@ test('committed initial admin page work wakes the queue after its transaction co
         await pending;
     });
 });
-
-async function waitForWakeCount(readCount: () => number, expected: number): Promise<void> {
-    for (let attempt = 0; attempt < 100; attempt += 1) {
-        if (readCount() >= expected) {
-            return;
-        }
-        await new Promise((resolve) => setTimeout(resolve, 0));
-    }
-    throw new Error(`Timed out waiting for ${expected} queue wake(s)`);
-}

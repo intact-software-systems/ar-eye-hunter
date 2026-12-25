@@ -113,7 +113,7 @@ const observationLane = observation.jobs['alm-conformance-observation'];
 const gateLane = releaseGate.jobs['alm-full'];
 const gateLegs = gateLane.strategy?.matrix.include ?? [];
 /** The two family lists every carrier's full scope is split by, one runner each. */
-const FAMILY_SPLIT = ['two-agent,addressed,same-context', 'three-agent,same-principal,four-role'];
+const FAMILY_SPLIT = ['two-agent', 'addressed,three-agent,same-context,same-principal,four-role'];
 
 describe('ALM conformance lane workflows', () => {
     it('runs the smoke scope as a required Release Gate lane within 20 minutes', () => {
