@@ -1502,6 +1502,40 @@ npx vitest run packages/tests/shared-test/rallar-bb-clock packages/tests/shared-
 ```
 
 ```text
+Title: fault.inject may withhold what the product socket receives
+Date: 2026-12-23
+Owner: ALM conformance lane
+
+Change type:
+- Compatible optional addition
+
+Affected schemas:
+- RALLAR_BLACK_BOX_TEST_RECIPE_SCHEMA (fault.inject, product-socket branch)
+- validateRallarBlackBoxTestCommand fault.inject
+
+Old shape:
+A fault.inject on the product-socket carrier took action close or reopen. No fault could lose a frame a page receives.
+
+New shape:
+The product-socket carrier also takes action { withholdReceived: <text> }, which keeps every frame the product socket
+receives that contains the text from the page, and action receive-all, which ends it. A withheld frame is never
+handed over. The text must be non-empty; any other field in the object is refused.
+
+Migration:
+None: close and reopen validate and run as before. A recipe that names a new action dispatched to an agent built
+before this change is refused at command validation.
+
+Golden corpus updates:
+golden-compatibility-corpus.json holds a product-socket withhold beside the product-socket close.
+
+Prompt/documentation updates:
+schema-and-capabilities.md describes both actions; the fault.inject capability description names them.
+
+Verification:
+npx vitest run packages/tests/shared-test/rallar-bb-test-alm-commands.test.ts packages/tests/shared-test/rallar-browser-runtime/product-socket-receive-fault.test.ts packages/tests/shared-test/rallar-browser-runtime/messaging.test.ts
+```
+
+```text
 Title: messages.received states an ordered copy's sequence
 Date: 2026-12-22
 Owner: ALM conformance lane
