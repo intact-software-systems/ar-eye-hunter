@@ -92,24 +92,60 @@ function toRoundRecord(run: EdgeTrialRun): RoundRecord {
     };
 }
 
+/** How often each round is in a draw, by its place in the records; once each for the figure itself. */
+type RoundWeights = readonly number[];
+
 interface FigureRow {
     readonly label: string;
     readonly digits: number;
-    readonly toFigure: (records: readonly RoundRecord[]) => number;
+    /** Reads the records once, so that thousands of draws need not. */
+    readonly toFigure: (records: readonly RoundRecord[]) => (weights: RoundWeights) => number;
 }
 
-const add = (records: readonly RoundRecord[], key: string) => records.reduce((sum, { sums }) => sum + sums[key]!, 0);
-const toSumRow = (key: string): FigureRow => ({ label: key, digits: 0, toFigure: (records) => add(records, key) });
+const toWeightedSum = (records: readonly RoundRecord[], key: string) => (weights: RoundWeights) =>
+    records.reduce((sum, { sums }, round) => sum + sums[key]! * weights[round]!, 0);
+const toSumRow = (key: string): FigureRow => ({
+    label: key,
+    digits: 0,
+    toFigure: (records) => toWeightedSum(records, key)
+});
 const toRatioRow = (label: string, key: string, by: string, digits = 0): FigureRow => ({
     label,
     digits,
-    toFigure: (records) => add(records, key) / add(records, by)
+    toFigure: (records) => {
+        const [sum, divisor] = [toWeightedSum(records, key), toWeightedSum(records, by)];
+        return (weights) => sum(weights) / divisor(weights);
+    }
 });
 const toRankRow = (label: string, series: 'pairDelaysMs' | 'acknowledgedAfterMs', share: number): FigureRow => ({
     label,
     digits: 0,
-    toFigure: (records) => computeNearestRank(records.flatMap((record) => record[series]), share) ?? Number.NaN
+    toFigure: (records) => {
+        const values = records.flatMap((record, round) => record[series].map((ms) => ({ ms, round })))
+            .toSorted((left, right) => right.ms - left.ms);
+        const toTotal = (weights: RoundWeights) =>
+            records.reduce((sum, record, round) => sum + record[series].length * weights[round]!, 0);
+        return (weights) => computeWeightedRank({ values, total: toTotal(weights), weights, share });
+    }
 });
+
+/** The nearest rank of `share`, each value counted as often as its round was drawn; `values` descend. */
+function computeWeightedRank(input: {
+    readonly values: readonly { readonly ms: number; readonly round: number; }[];
+    readonly total: number;
+    readonly weights: RoundWeights;
+    readonly share: number;
+}): number {
+    const { values, total, weights, share } = input;
+    let above = total - Math.max(1, Math.ceil(total * share));
+    for (const { ms, round } of values) {
+        above -= weights[round]!;
+        if (above < 0) {
+            return ms;
+        }
+    }
+    return Number.NaN;
+}
 
 const FIGURE_ROWS: readonly FigureRow[] = [
     ...['pairs', 'missed', 'later than 0.5 s', 'later than 3 s', 'later than 5 s', 'later than 7 s', 'later than 15 s']
@@ -163,12 +199,14 @@ const TESTED: readonly (readonly [key: string, by: string])[] = [
 
 function toCell({ toFigure, digits }: FigureRow, records: readonly RoundRecord[]): string {
     const random = createSeededRandom(1);
-    const draws = Array.from(
-        { length: DRAWS },
-        () => toFigure(records.map(() => records[Math.floor(random() * records.length)]!))
-    );
+    const toValue = toFigure(records);
+    const draws = Array.from({ length: DRAWS }, () => {
+        const weights = records.map(() => 0);
+        records.forEach(() => weights[Math.floor(random() * records.length)]! += 1);
+        return toValue(weights);
+    });
     const [low, high] = [0.025, 0.975].map((share) => computeNearestRank(draws, share) ?? Number.NaN);
-    return `${toFigure(records).toFixed(digits)} (${low!.toFixed(digits)} to ${high!.toFixed(digits)})`;
+    return `${toValue(records.map(() => 1)).toFixed(digits)} (${low!.toFixed(digits)} to ${high!.toFixed(digits)})`;
 }
 
 const arms = values.arms.split(',') as EdgeTrialArm[];
