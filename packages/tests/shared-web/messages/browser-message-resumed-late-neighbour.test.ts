@@ -23,12 +23,14 @@ import {
 import { ROOM_PUBLICATION_CRYPTO } from '../../shared/signature/publication-crypto-fixtures.ts';
 import { createResumedFixture, type ResumedFixture } from './browser-message-resumed-hand-over-fixture.ts';
 
-/** This page `a` with its neighbours `b` and `c`. */
+/** This page `a` with its neighbours `b`, whose channel is open, and `c`, whose channel is still opening. */
 const TREE = { a: ['b', 'c'], b: ['a'], c: ['a'] };
+/** Past three holds of a copy to a closed channel, after which the browser hands its message to WS. */
+const HANDED_OVER_MS = 12_500;
 /** Past the end of every receipt's retries. */
 const RECEIPT_ENDED_MS = 22_500;
 
-function createRoomSend(name: string, durability: 'local-checkpoint' | 'local-outbox'): ALMessage {
+function createRoomSend(name: string, durability: 'volatile' | 'local-checkpoint' | 'local-outbox', ack: 'none' | 'hop' = 'none'): ALMessage {
     return newALMulticastMessage({
         createdAtEpochMs: Date.now(),
         senderId: 'a',
@@ -36,7 +38,12 @@ function createRoomSend(name: string, durability: 'local-checkpoint' | 'local-ou
         groupRef: ORIGIN_ROOM,
         typeId: 'position.frame.v1',
         resource: { name },
-        options: { reliability: 'at-least-once', ack: 'none', ttlMs: 60_000, qos: { ack: { algo: 'hop' }, durability: { algo: durability } } }
+        options: {
+            reliability: ack === 'none' ? 'best-effort' : 'at-least-once',
+            ack: 'none',
+            ttlMs: ack === 'none' ? 30_000 : 60_000,
+            qos: { durability: { algo: durability }, ...(ack === 'none' ? {} : { ack: { algo: ack } }) }
+        }
     });
 }
 
@@ -54,8 +61,13 @@ interface PageRows {
     readonly backend: ReturnType<typeof createVolatileALOutboundMemory>['backend'];
 }
 
+function createPageRows(): PageRows {
+    const { backend } = createVolatileALOutboundMemory({ nowMs: Date.now, workNowMs: Date.now }, undefined);
+    return { dbName: `resumed-late-neighbour-${crypto.randomUUID()}`, backend };
+}
+
 function openPage({ dbName, backend }: PageRows, onSettlement?: (settlement: ALDeliverySettlement) => void): RtcOriginOverlayFixture {
-    return createRtcOriginOverlayFixture({
+    const page = createRtcOriginOverlayFixture({
         snapshot: createOriginSnapshot(Object.keys(TREE), 4),
         nextHopPeerIds: TREE.a,
         nextHopsBySessionId: TREE,
@@ -75,9 +87,11 @@ function openPage({ dbName, backend }: PageRows, onSettlement?: (settlement: ALD
         }),
         onSettlement
     });
+    page.ready.peerIds = ['b'];
+    return page;
 }
 
-describe('a stored hop send with a WS fallback whose neighbour closed after its planning, once the page reloaded', () => {
+function useStorageClock(): void {
     beforeEach(() => {
         vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'] });
         vi.setSystemTime(new Date('2026-01-01T00:00:00Z'));
@@ -86,15 +100,44 @@ describe('a stored hop send with a WS fallback whose neighbour closed after its 
     afterEach(() => {
         vi.useRealTimers();
     });
+}
+
+describe('a stored send without a receipt that a reload resumed while a neighbour\'s channel is closed', () => {
+    useStorageClock();
+
+    it.each(['local-checkpoint', 'local-outbox'] as const)('holds up no later send to that neighbour once WS took it (%s)', async (durability) => {
+        const rows = createPageRows();
+        const before = openPage(rows);
+        await before.manager.enqueueLegIfAbsent(createRoomSend('resumed', durability), 'hand-over');
+        await advance(500);
+        await before.manager.dispose();
+
+        const resumed: ResumedFixture = createResumedFixture({
+            watchResumedFallbacks: async (watch) => await after.manager.watchResumedFallbacks(watch),
+            handOverOutbox: async (msgId) => await after.manager.handOver(msgId)
+        });
+        const after = openPage(rows, (settlement) => resumed.settle(settlement));
+        await resumed.dispatch.watchResumedLegs(resumed.context);
+        await advance(HANDED_OVER_MS);
+        after.ready.peerIds = ['b', 'c'];
+        await after.manager.enqueueLegIfAbsent(createRoomSend('later', 'volatile'), 'hand-over');
+        await advance(200);
+
+        expect(resumed.handedOver).toHaveLength(1);
+        expect(after.channels.c!.sent.map((message) => message.route.resourceId)).toEqual(['later']);
+    });
+});
+
+describe('a stored hop send with a WS fallback whose neighbour closed after its planning, once the page reloaded', () => {
+    useStorageClock();
 
     it.each(['local-checkpoint', 'local-outbox'] as const)(
         'is not confirmed without that neighbour and hands over to WS (%s)',
         async (durability) => {
-            const { backend } = createVolatileALOutboundMemory({ nowMs: Date.now, workNowMs: Date.now }, undefined);
-            const rows = { dbName: `resumed-late-neighbour-${crypto.randomUUID()}`, backend };
+            const rows = createPageRows();
             const before = openPage(rows);
             before.ready.peerIds = ['b', 'c'];
-            const message = createRoomSend('resumed', durability);
+            const message = createRoomSend('resumed', durability, 'hop');
             await before.manager.enqueueLegIfAbsent(message, 'hand-over');
             before.ready.peerIds = ['b'];
             await advance(100);
@@ -109,7 +152,6 @@ describe('a stored hop send with a WS fallback whose neighbour closed after its 
                 handOverOutbox: async (msgId) => await after.manager.handOver(msgId)
             });
             const after = openPage(rows, (settlement) => resumed.settle(settlement));
-            after.ready.peerIds = ['b'];
             await resumed.dispatch.watchResumedLegs(resumed.context);
             after.ready.peerIds = ['b', 'c'];
             await acknowledgeAtOrigin(after.manager, {

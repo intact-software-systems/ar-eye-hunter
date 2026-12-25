@@ -1,3 +1,4 @@
+import { Temporal } from '@js-temporal/polyfill';
 import { describe, expect, it, vi } from 'vitest';
 
 import { newALMulticastMessage, type ALMessage } from '@shared/al-contracts/al-contract.ts';
@@ -194,6 +195,27 @@ describe('the late children of a page\'s own message', () => {
 
         expect(await createOwnLateChildren(stored).children.readPeerIds(message)).toEqual(['d']);
     });
+
+    // The channel to `b` was open when its copy was planned: only the time the copy left tells that it waited.
+    it.each([{ leftAfterMs: 99, late: ['d'] }, { leftAfterMs: 100, late: ['b', 'd'] }])(
+        'are $late once the copy planned to an open channel left $leftAfterMs ms later',
+        async ({ leftAfterMs, late }) => {
+            const message = createMessage();
+            const plannedAtMs = Date.now();
+            const { stored } = await createStoredSends(message);
+            const { children } = createOwnLateChildren({
+                namespace: stored.namespace,
+                readRepairMessage: async (msgId, planner) => await stored.readRepairMessage(msgId, planner),
+                readWork: async (key) => {
+                    const row = await stored.readWork(key);
+                    const endTs = Temporal.Instant.fromEpochMilliseconds(plannedAtMs + leftAfterMs);
+                    return row?.status === EntityStatus.COMPLETED ? { ...row, dequeueAudit: { ...row.dequeueAudit, endTs } } : row;
+                }
+            });
+
+            expect(await children.readPeerIds(message)).toEqual(late);
+        }
+    );
 
     it('do not include an open neighbour that was handed one copy and has a second one queued', async () => {
         const message = createMessage();
