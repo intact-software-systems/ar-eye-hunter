@@ -103,7 +103,12 @@ const CONFIGURATION_KEYS_BY_PATH: Readonly<Record<string, ReadonlySet<string>>> 
         'applicationPool',
         'listenerPool'
     ]),
-    'database.applicationPool': new Set(['maxConnections', 'idleTimeoutSeconds', 'statementTimeoutMs']),
+    'database.applicationPool': new Set([
+        'maxConnections',
+        'idleTimeoutSeconds',
+        'statementTimeoutMs',
+        'idleInTransactionTimeoutMs'
+    ]),
     'database.listenerPool': new Set(['maxConnections', 'idleTimeoutSeconds']),
     authentication: new Set([
         'registrationMode',

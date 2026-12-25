@@ -342,7 +342,8 @@ interface PartyChangePromptProps {
     readonly expeditionPlayers: number;
     readonly onlinePlayers: number;
     readonly canReset: boolean;
-    onReset(): void;
+    /** Null for a hunter that cannot reset the expedition. */
+    readonly onReset: (() => void) | null;
     onContinue(): void;
 }
 
@@ -368,9 +369,11 @@ export function PartyChangePrompt({
             </div>
             <p>{detail}</p>
             <div className="button-grid">
-                <button type="button" className="primary" disabled={!canReset} onClick={onReset}>
-                    Start Over
-                </button>
+                {onReset && (
+                    <button type="button" className="primary" disabled={!canReset} onClick={onReset}>
+                        Start Over
+                    </button>
+                )}
                 <button type="button" onClick={onContinue}>
                     Keep Going
                 </button>

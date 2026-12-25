@@ -10233,6 +10233,65 @@ Record, the question as it was put and the answer, word for word:
   `api-v1-cluster-subscriber-server-stop`. The [limits page](../../rallar-alm-limits.md) states what remains.
 - Source: the maintainer, 2026-12-23, by a question card of the coordinating session, relayed by it; #1289.
 
+### D1324
+
+- Date: 2026-12-24
+- Status: In force
+- Other entries: amends D1225, in which only a tree followed reports.
+- Question, options and answer: the third question under D1225, 20:12 UTC. "Should I merge #1289 as it is and have the
+  repair for large rooms built next?" The maintainer: "Merge now, repair next".
+- Rule: the server plans the mesh as it would without reports. It leaves out the links reported dead, and the players
+  whom two users reported and who did not answer. If the others can then no longer all reach each other, it adds one link for each part that fell off. A player with no free place gives up a dead link for it, or else one to a player taken to have vanished. Otherwise the mesh stays as it is. A player answers by reporting the same link, or
+  any link later.
+- Decided by the coordinating session under delegation:
+  - One rule for one dead connection and for several vanished players, no new row and no new write path.
+  - A layout that was not needed is accepted when three or more players vanish at once. A vanished player whose
+    neighbours all vanished too looks like a healthy one who is cut off. Leaving such a part alone avoids those layouts,
+    but then 0.8 to 4.7 % of the rooms of 16 stay cut off.
+- What the calculation shows is on the [limits page](../../rallar-alm-limits.md). Two of the eight criteria written
+  before it failed: the needless layouts above, and a layout when the reports ended, in 4 of 18,000 rooms.
+- Run with real pages in a room of 16, the players chosen so that their loss cuts one healthy player off, three runs a
+  build, criteria written before; seconds until that player's last missed update:
+
+  | Vanished at once | Before              | With the repair  |
+  | ---------------- | ------------------- | ---------------- |
+  | 3                | 115.0, 115.5, 121.0 | 18.0, 17.5, 15.0 |
+  | 4                | 73.9, 111.4, 106.9  | 15.9, 30.4, 12.4 |
+
+  Three players whose loss cut nobody off, a silent connection and a lying page, three runs each, caused no repair. In the runs with the repair one of the four vanished was not needed for the cut; before it, all four were.
+- So a harder row followed: all four neighbours of one player vanish, four runs a build. Last missed update before 124.0,
+  123.0, 110.5, 109.0 s; with the repair 116.0, 30.0, 31.5, 16.0 s. **The criterion of 40 s failed in one run.** There the
+  repair came at 21.9 s and nothing was missed for 94 s; then one update was lost at the next layout, because the page
+  refused a relayed frame before it had switched to the layout that names the relay (D1326). The same loss came once in
+  a run without the repair. The row is run again once D1326's repair is in.
+- After a repair more layouts came from delay measurements: 10 in six runs, 3 in six before it, 2 in three runs that
+  needed no repair. The first came 18 to 60 s after the repair, and in three of five runs before any measurement of the
+  new connection. None of these ten cost an update. Calculated: a settled room gets about one more such layout per repair (1.33 against 0.15
+  in the first 126 s with 16 players, 600 rooms), at most 3. A mesh is rebuilt from the cheapest connections with no
+  minimum gain, so once the added connection is measured the dearest one goes. It comes at least 15 s after the repair and
+  no room fell apart by it in the 126 s that were calculated. Why three real runs changed before that measurement is not
+  explained.
+- Found by runs of ten minutes, one player whose three connections stay silent, five runs a build: before the repair the
+  player missed 1,196 updates in every run, with it 30, 37, 73, 36 and 35. But seven layouts from delay measurements took
+  the added connection away, six of them with no other in its place, until a second repair; four of the six cost updates, 46 in
+  two of the five runs. A report counts for 150 s and the page sends the next one 165 s after the last, so for about 15 s the server
+  knew of no dead connection. A mesh now follows a report for 30 s after its end as well, the longest time in which the
+  next one can arrive. A tree does not, and nothing changes for a room that holds together. The price: when the connections are healthy again, the added one can stay up to 30 s longer. The reported ones are used at once as before, since a mesh keeps them in the layout unless a player had no free place.
+- Two repairs can be planned less than a second apart, which can lose updates (D1230): calculated 3 % of rooms of 16 in
+  which three vanish and cut one off, 17 % of rooms of 30 in which ten vanish. No rule holds the second one back, as that
+  would leave a player cut off for longer.
+- The added connection can lead to a player who vanished too and whom nobody can report. The healthy end reports it
+  after 10 s. Calculated, everyone was reached again within one more round, 28.3 s after the event at the latest.
+- A lying player can now move a mesh, which it could not before. Calculated for 16 players: one liar forces at most
+  three layouts in 150 s and makes no way longer; two together force at most five. One alone cuts nobody off. Two together can, in 1 of 2,400 tries, move the mesh so that one player reaches 13 others only through them, and could then cut it off by passing nothing on.
+- Found by review: the stored digest of a plan's inputs did not hold whether a reported player had answered, so the
+  server skipped the plan that would have repaired the room. It holds it now. The digests of rooms without such an
+  answer are as before.
+- Code and tests: `packages/shared-server/rallar-system/topology/planning/dead-link/join-mesh-parts.ts` and
+  `dead-link-reports-in-a-mesh.test.ts`.
+- Database writes outside AppInbox: none.
+- Source: the maintainer's answer of 2026-12-24 to the coordinating session's question, relayed by it word for word.
+
 ### D1227
 
 - Date: 2026-12-23
@@ -13172,6 +13231,81 @@ Card G, a dead tab's message, asked on its own after the six:
 - Database writes outside AppInbox: none.
 - Source: the orchestrating session's task of 2026-12-24.
 
+### D1305
+
+- Date: 2026-12-24
+- Status: In force
+- Question, put to the maintainer: "Should guests be able to play Relic Hunters?"
+- Evidence: a guest could reserve and claim a seat and enter the lobby, where "Join as…" and "Leave room" failed with
+  401. The game's REST routes looked access tokens up among account sessions only, since guest booking came (#918).
+- Options, as they were put:
+  - "Let guests play (recommended)": "Gets its own pull request after the closed-room notice, and needs an update of the
+    games server. A reserved seat then does what a guest expects. I don't know yet how much work it is."
+  - "Remove guest seats": "Relic Hunters no longer offers them. That's a smaller change, but only players with an account
+    can join."
+- Decision, the maintainer's answer: "Let guests play".
+- Decided by the orchestrating session under delegation, not by the maintainer, and open to change:
+  - A guest's commands go over the game's existing REST route. The rule that a guest's socket carries no game command
+    stays, for every app.
+  - What a guest's socket receives stays unchanged too. The REST answer to a plan is the expedition's snapshot, whose
+    `submittedPlayerIds` already confirms the plan. When a rule refuses a command, the REST answer carries the rule's
+    text. The page shows it as the command error and clears it by the same rules as an account's refusal, so a guest
+    needs none of the hunter's own feedback messages. One text differs: a start before the scheduled time keeps its
+    text for a guest until the next command.
+  - A guest may read, initialize, join, start, plan, pick up, end a round whose time is up, join a rematch and leave. A
+    guest can be Keeper, also by taking over from one who is gone, and then continues reviews, sets the round limit and
+    starts the rematch. Being Keeper gives no right over the room.
+  - The server refuses a guest's reset (`guest-reset-refused`) and a guest in a tournament room
+    (`guest-tournament-refused`).
+  - The page offers a guest no planning companion for now, because the page asks for it over the socket.
+  - The hunter's name is "Guest" and the lowest number no hunter of the party has. It comes from no id or token.
+  - A guest's seat lasts 4 h from its claim, as in the other games. An expedition does not extend it.
+- Repaired with it, in shared-web: when the page's own lease in a room is renewed, room listeners are told, once per
+  room and heartbeat. The change they get names no room, and RTC is not touched. Another member's renewal still
+  tells nobody. An account's page was told by its own client heartbeat, which a guest does not send. So a guest's game
+  kept the leases from its entry and counted everybody as gone when they ran out:
+  - Relic offered the guest "Take over as Keeper" about 108 s after its entry, while the Keeper was present; the server
+    refused it. With the repair the button stayed off for 286 s in both runs, and comes on about 2 s after the Keeper's
+    page is closed (4 runs).
+  - Neither Relic nor AR Eye let a guest press "Play again". In AR Eye that is so on `main` 939dd435b without this
+    decision: after a one-minute match the game's copy of the leases was 38 to 45 s past its end while the page's own
+    store had 113 to 119 s left (2 runs). With the repair the guest presses and the next match starts (2 runs).
+  - Cost: in a quiet Relic lobby the room listeners of an account's page are told 6 times a minute instead of 3, and
+    the lobby draws about 37 times instead of 34.
+  - Grumpy Town renews every second, so the roster with which a guest manages a temporary town is now rebuilt only when
+    it changed; else that guest would lose the focused button each second.
+- One function in shared server code answers "the guest's session, else the account's" for the game and for the two
+  places in api-v1 that already did so.
+- Rollout: the page first, then the games server, which the deployment updates by itself (D1319). No message and no
+  stored form changes.
+  - A new page with an old server: a guest gets 401, as before.
+  - An old page, or a tab opened before the update, with a new server: a guest can join, because Join was REST already,
+    but its start and its plans are dropped, and it says so after about 30 s. Nothing renews an open page (D1291).
+    Run in the browser, two runs a case:
+    - As Keeper it blocks the start while it is present, because nobody can take over (`keeper-present`). The host gets
+      out by Reset (11 to 14 s to the next start), or by removing the guest and taking over (5 to 6 s). The guest frees
+      the start by leaving or closing the page (4 to 5 s).
+    - As another hunter it makes each round last until somebody presses "Resolve Timed-Out Round", offered after 65 s.
+      The next round then goes on.
+    - The guest plays by opening the booking link again: in the room after about a second, still Keeper. A reload alone
+      signs the guest out, because the page keeps a guest's session in memory only; that is so for every page.
+- A reload more than 10 minutes after the start needed no change: the page claims again under the request id it kept,
+  and the server answers with the seat the guest has.
+- Code and tests: `packages/shared-server/http/room-guest-request.ts`,
+  `apps/relic-hunter-server-v1/src/relic-game-routes.ts`, `packages/relic-hunters/server/relic-guest-participation.ts`,
+  `apps/relic-hunters-v1/src/game/runtime/deliver-relic-command.ts`,
+  `apps/relic-hunters-v1/src/game/runtime/relic-hunter-feedback.ts`,
+  `packages/shared-web/browser/state-cache/browser-state-cache-lifecycle.ts`,
+  `apps/grumpy-town/src/online/temporary-town-management.ts`;
+  `apps/relic-hunters-v1/tests/relic-hunters-runtime.test.ts`,
+  `packages/tests/shared-web/state-cache/browser-state-cache-lifecycle.test.ts`,
+  `packages/tests/grumpy-town/temporary-town-management.test.ts`,
+  `apps/relic-hunter-server-v1/test/relic-guest-play.test.ts`,
+  `apps/relic-hunter-server-v1/test/recipes/relic-guest-play.json`,
+  `packages/tests/relic-hunters/relic-guest-participation.test.ts`.
+- Database writes outside AppInbox: none.
+- Source: the maintainer's answer and the orchestrating session's rulings of 2026-12-24.
+
 ### D1306
 
 - Date: 2026-12-24
@@ -13302,7 +13436,7 @@ Card G, a dead tab's message, asked on its own after the six:
 ### D1317
 
 - Date: 2026-12-24
-- Status: In force. Amends RTC1.
+- Status: In force. Amends RTC1. Its last word on the one renewal is replaced by [D1321](#d1321).
 - Question: What does a page do with an offer of a new remote connection when its own native connection has already taken
   an offer of an earlier one?
 - Evidence. A page that stays drops its unfinished dial when the other page leaves the room, and dials again when that
@@ -13337,6 +13471,86 @@ Card G, a dead tab's message, asked on its own after the six:
 - Decided by the orchestrating session under delegation.
 - Code and tests: `packages/shared/webrtc/qrtc-peer-connection.ts`, `packages/tests/shared/qrtc-peer-connection.test.ts`,
   `packages/tests/shared/webrtc-retained-peer-redial.test.ts`, `packages/tests/shared/webrtc/rtc-refused-answer.test.ts`
+
+### D1321
+
+- Date: 2026-12-24
+- Status: In force. Amends RTC1 and D1317, both on the single renewal of the establishment watch.
+- Question: Two players' direct link is cut for minutes and then the network is healthy again. Why does the link come back
+  late, or not at all, and what is changed?
+- Cause. Both pages give an unfinished connection 30 s, and after a cut their windows run in step.
+  - The offering page's next offer reaches the answering page just before that page's window ends, 9 to 24 ms before in the
+    runs. The answer is made, the answering page closes the connection, and the offering page waits 30 s for nothing. The
+    next offer meets the same moment. RTC1 renewed the window only once, and never for a first offer.
+  - A page that has used its attempt budget refuses every offer for the 30 s of its cooldown. The offering page's window is
+    as long, so its offer is lost too.
+- Evidence. Rooms of two pages in Chromium with the real server. All packets between the two pages dropped for 180 s, the
+  WebSocket untouched, then watched for 150 s; 24 links each.
+
+  | Build                       | Back after, mean | Median | Later than 60 s | Not back after 150 s | Offers refused in a cooldown after the cut |
+  | --------------------------- | ---------------- | ------ | --------------- | -------------------- | ------------------------------------------ |
+  | `main` 601df0aeb            | at least 41 s    | 42 s   | 7               | 1                    | 8                                          |
+  | The window renewed, no hold | 37 s             | 18 s   | 10              | 0                    | 16                                         |
+  | Both parts, as decided      | 16 s             | 5 s    | 1               | 0                    | 3, each kept                               |
+
+  Cuts of 30 and 40 s cost nothing on `main`: 12 of 12 links were back within 2 s. 12 links each at 60 and 90 s:
+
+  | Cut  | `main`: back later than 5 s | As decided: back later than 5 s |
+  | ---- | --------------------------- | ------------------------------- |
+  | 60 s | 4, after 20 to 31 s         | 1, after 21 s                   |
+  | 90 s | 3, after 12 to 62 s         | 0                               |
+
+  When one page loses the server too, it ends its connection after about 15 to 25 s, as designed, and connects anew once the
+  network is back. Its link then returned 3 to 9 s after the network on `main`, for 30, 60, 90 and 180 s, 12 links each: this
+  case never had the fault.
+
+  The one that stayed away after 180 s was answered and closed about 1 ms later, every 30 s, on a healthy network.
+- With the dead-link reports of D1225 in the same build, 2026-12-25:
+  - The 180 s row again, 24 links: back after 15 s in the mean, 4 s in the median, 49 s at the latest, all of them back.
+    In a room of two every player is linked to every other, so the server changes no layout for a report.
+  - In a tree the server leads the room around the dead link and names it no more, so it does not come back, and nothing
+    has to repair it. Rooms of 6, one link cut for 180 s, watched for two minutes after it, with one more player joining in
+    that time; 8 rooms each, this build and `main`. In all 16 the room was whole again 12 to 21 s after the cut, 5.6 to
+    6.7 s after the page lost the link, over another way. In none was the link named again, and the two pages closed their
+    connection about 15 s after the change. This decision makes no difference there.
+  - With the reports held back, the layout named the link throughout in 7 of 8 rooms. It came back within 1 to 51 s of the
+    network in six and after 73 s in one. In the eighth the server changed the layout by itself. In two of these rooms the
+    test's cut let one new connection through for 12 s.
+  - So this decision matters where the layout keeps a dead link: rooms of up to four, meshes from 16 players, and links
+    nobody reports, such as one between two guests.
+- Options: spread the timers at random; renew the window for each new remote connection; also keep an offer that meets a
+  cooldown. Random timers make the collision rarer and do not end it. The renewal alone moves the loss to the cooldown.
+- Decision:
+  - The first offer of each new remote connection gives the answering peer one full window from its arrival, as long as the
+    total duration of the page's own attempt budget (180 s) has not passed. The number of attempts used does not count: the
+    running attempt is prolonged, no new one starts.
+  - An offer or candidate refused by the attempt budget is kept on the answering page, as one refused by the room's layout is,
+    and comes due when the next peer for that player starts. RTC2's wake starts that peer when the cooldown ends.
+  - The offering page keeps none. An outdated offer taken there first would tie its connection to a remote connection that is
+    gone, the fault of D1317.
+  - Attempts, total duration, cooldown and window lengths stay.
+- Bound. RTC1's reason for one renewal was that offers without end must not keep an unfinished peer alive without end. The
+  budget now sets that bound. Simulated for 30 minutes with a page that offers every second or every 29.9 s and never
+  connects: a peer lives 210 s at most, and none starts for 30 s after it. With a page that keeps to the budget an attempt
+  lives 30 s, or longer within the same bound when an offer arrives before it ends. An unfinished peer holds one native
+  connection and one place of the connection limit. Without an attempt budget there is no bound; the browser runtime always
+  has one.
+- Limits:
+  - A window that ends after the 180 s have passed is not renewed, so an offer can still be lost at that one moment. It cost
+    3 of the 24 links another 30 s.
+  - A kept signal is tried again on the transport's retry schedule until it is taken, as one held for the layout is. It writes
+    nothing to IndexedDB, but each try reads it: one offer and 12 candidates for one player gave about 24 reads a second.
+  - `retry-replay-report.ts` takes 30 s from the answering peer's start as its end. A peer that existed before the offer now
+    ends later, and such a sample is counted as unverified.
+- Database writes outside AppInbox: none.
+- Decided by the orchestrating session under delegation.
+- Code and tests: `packages/shared/services/web-rtc-connection-service.ts`,
+  `packages/shared/services/rtc-connection/rtc-peer-admission.ts`,
+  `packages/shared/services/rtc-peer-connection-attempt-budget.ts`, `packages/shared/webrtc/qrtc-peer-connection.ts`,
+  `packages/tests/shared-web/connection/browser-rtc-held-offer-adoption.test.ts`,
+  `packages/tests/shared/services/rtc-answering-window.test.ts`,
+  `packages/tests/shared/services/rtc-retry-establishment.test.ts`,
+  `packages/tests/shared/webrtc/rtc-staggered-answer.test.ts`
 
 ### D1300
 
@@ -13549,64 +13763,35 @@ Card G, a dead tab's message, asked on its own after the six:
 - Source: the maintainer's answer of 2026-12-23 to the orchestrator's question, relayed by it word for word;
   [`plans/active/alm-adaptiveness.md`](../../../plans/active/alm-adaptiveness.md), section 2, ruling 6; #1314.
 
-### D1324
+### D1331
 
-- Date: 2026-12-24
+- Date: 2026-12-25
 - Status: In force
-- Other entries: amends D1225, in which only a tree followed reports.
-- Question, options and answer: the third question under D1225, 20:12 UTC. "Should I merge #1289 as it is and have the
-  repair for large rooms built next?" The maintainer: "Merge now, repair next".
-- Rule: the server plans the mesh as it would without reports. It leaves out the links reported dead, and the players
-  whom two users reported and who did not answer. If the others can then no longer all reach each other, it adds one link for each part that fell off. A player with no free place gives up a dead link for it, or else one to a player taken to have vanished. Otherwise the mesh stays as it is. A player answers by reporting the same link, or
-  any link later.
-- Decided by the coordinating session under delegation:
-  - One rule for one dead connection and for several vanished players, no new row and no new write path.
-  - A layout that was not needed is accepted when three or more players vanish at once. A vanished player whose
-    neighbours all vanished too looks like a healthy one who is cut off. Leaving such a part alone avoids those layouts,
-    but then 0.8 to 4.7 % of the rooms of 16 stay cut off.
-- What the calculation shows is on the [limits page](../../rallar-alm-limits.md). Two of the eight criteria written
-  before it failed: the needless layouts above, and a layout when the reports ended, in 4 of 18,000 rooms.
-- Run with real pages in a room of 16, the players chosen so that their loss cuts one healthy player off, three runs a
-  build, criteria written before; seconds until that player's last missed update:
-
-  | Vanished at once | Before              | With the repair  |
-  | ---------------- | ------------------- | ---------------- |
-  | 3                | 115.0, 115.5, 121.0 | 18.0, 17.5, 15.0 |
-  | 4                | 73.9, 111.4, 106.9  | 15.9, 30.4, 12.4 |
-
-  Three players whose loss cut nobody off, a silent connection and a lying page, three runs each, caused no repair. In the runs with the repair one of the four vanished was not needed for the cut; before it, all four were.
-- So a harder row followed: all four neighbours of one player vanish, four runs a build. Last missed update before 124.0,
-  123.0, 110.5, 109.0 s; with the repair 116.0, 30.0, 31.5, 16.0 s. **The criterion of 40 s failed in one run.** There the
-  repair came at 21.9 s and nothing was missed for 94 s; then one update was lost at the next layout, because the page
-  refused a relayed frame before it had switched to the layout that names the relay (D1326). The same loss came once in
-  a run without the repair. The row is run again once D1326's repair is in.
-- After a repair more layouts came from delay measurements: 10 in six runs, 3 in six before it, 2 in three runs that
-  needed no repair. The first came 18 to 60 s after the repair, and in three of five runs before any measurement of the
-  new connection. None of these ten cost an update. Calculated: a settled room gets about one more such layout per repair (1.33 against 0.15
-  in the first 126 s with 16 players, 600 rooms), at most 3. A mesh is rebuilt from the cheapest connections with no
-  minimum gain, so once the added connection is measured the dearest one goes. It comes at least 15 s after the repair and
-  no room fell apart by it in the 126 s that were calculated. Why three real runs changed before that measurement is not
-  explained.
-- Found by runs of ten minutes, one player whose three connections stay silent, five runs a build: before the repair the
-  player missed 1,196 updates in every run, with it 30, 37, 73, 36 and 35. But seven layouts from delay measurements took
-  the added connection away, six of them with no other in its place, until a second repair; four of the six cost updates, 46 in
-  two of the five runs. A report counts for 150 s and the page sends the next one 165 s after the last, so for about 15 s the server
-  knew of no dead connection. A mesh now follows a report for 30 s after its end as well, the longest time in which the
-  next one can arrive. A tree does not, and nothing changes for a room that holds together. The price: when the connections are healthy again, the added one can stay up to 30 s longer. The reported ones are used at once as before, since a mesh keeps them in the layout unless a player had no free place.
-- Two repairs can be planned less than a second apart, which can lose updates (D1230): calculated 3 % of rooms of 16 in
-  which three vanish and cut one off, 17 % of rooms of 30 in which ten vanish. No rule holds the second one back, as that
-  would leave a player cut off for longer.
-- The added connection can lead to a player who vanished too and whom nobody can report. The healthy end reports it
-  after 10 s. Calculated, everyone was reached again within one more round, 28.3 s after the event at the latest.
-- A lying player can now move a mesh, which it could not before. Calculated for 16 players: one liar forces at most
-  three layouts in 150 s and makes no way longer; two together force at most five. One alone cuts nobody off. Two together can, in 1 of 2,400 tries, move the mesh so that one player reaches 13 others only through them, and could then cut it off by passing nothing on.
-- Found by review: the stored digest of a plan's inputs did not hold whether a reported player had answered, so the
-  server skipped the plan that would have repaired the room. It holds it now. The digests of rooms without such an
-  answer are as before.
-- Code and tests: `packages/shared-server/rallar-system/topology/planning/dead-link/join-mesh-parts.ts` and
-  `dead-link-reports-in-a-mesh.test.ts`.
+- Other entries: D1323 (the 390 KiB budget, which stays)
+- Question: `browser/rallar.ts` measures 388.65 KiB brotli on `main` (84c5bc444) and 390.34 KiB with #1347, #1268
+  and #1362, against a budget of 390 KiB. Which saving is honest: no changed behaviour, and no code made harder to
+  read for bytes?
+- Options, each measured alone by rebuilding with the budget script's settings:
+  - Move `QueueBoxUtilities.defaultDequeue` into its own file: 4.95 KiB. No page calls it. It was a static method of
+    a class whose other methods pages use, and a bundler keeps a class whole, so every page carried the server's
+    queue reader.
+  - Take the release rules of APP_OUTBOX rows out of `queue-box-types.ts`: 1.64 KiB. The in-memory queue then
+    behaves differently, and two tests fail.
+  - One copy of the field checks that `group-state-delta.ts` and `authoritative-state-validation.ts` both hold:
+    0.46 KiB.
+  - Delete methods no product code calls: 0.28 KiB. This removes public methods.
+- Decision: the first alone, as a function without the old name. In `packages/shared/mod.ts`
+  `QueueBoxUtilities.defaultDequeue` is now `dequeueResourceInbox`; its types `QueueBoxUtilities.DequeueInput` and
+  `QueueBoxUtilities.DequeueHandlerObserver` are `ResourceInboxDequeueInput` and `ResourceInboxDequeueObserver`. The
+  third option is in the backlog; the other two are refused.
+- Reason: it saves the most, and the code moves unchanged. Decided by the orchestrator under the maintainer's
+  delegation.
+- Result: `browser/rallar.ts` 388.65 to 383.70 KiB; with the three pull requests 390.34 to 384.99 KiB; the headless
+  page 498.83 to 493.59 KiB. No budget changes.
+- Code and tests: `packages/shared/queuebox/resource-inbox/dequeue-resource-inbox.ts`;
+  `packages/tests/shared-web/shared-web-browser-bundle-boundaries.test.ts` fails when the queue reader is in the page.
 - Database writes outside AppInbox: none.
-- Source: the maintainer's answer of 2026-12-24 to the coordinating session's question, relayed by it word for word.
+- Source: the orchestrator's order of 2026-12-25; the measurements of this pull request.
 
 ### D1323
 
@@ -13785,3 +13970,48 @@ Card G, a dead tab's message, asked on its own after the six:
 - Database writes outside AppInbox: none.
 - Source: the orchestrating session's order of 2026-12-24, and the maintainer's answer of that day, relayed by it word
   for word. The scripts that ran the figures are not in the repository.
+
+### D1329
+
+- Date: 2026-12-25
+- Status: In force; decided by the session under the orchestrating session's order, not by the maintainer
+- Other entries: adds a second limit beside the statement limit of D1114
+- Question: A server that is suspended inside a database transaction keeps its row locks. How does the room go on?
+- Finding: A suspended process (SIGSTOP, a paused virtual machine) sends nothing, and PostgreSQL keeps its connection and
+  its open transaction. Every other server's write to the locked row waits, is refused by its 20 s statement limit, and
+  is tried again to the same end until the process runs again. The CI recipe `api-v1-cluster-suspended-server-fenced`
+  met it by chance: its secondary was suspended inside a `GROUP_TOPOLOGY_PUBLICATION` transaction, and the room's roster
+  still listed the lost player after 126 s.
+- Options: PostgreSQL's `idle_in_transaction_session_timeout` beside `statement_timeout`; its `transaction_timeout`, which
+  needs PostgreSQL 17, where this repository tests with 16; or no limit.
+- Decision: `idle_in_transaction_session_timeout`, by a new setting `database.applicationPool.idleInTransactionTimeoutMs`,
+  10,000 ms by default. It has to be below the statement limit, so that a statement waiting for the row gets it before
+  its own limit, and far above what a healthy transaction needs.
+- As built: The API and the game servers open their application connections through one lifecycle, which passes the
+  setting at connection startup as it does the statement limit. The listener, migrations and PGlite are unchanged.
+- Measured with PostgreSQL 16 on one machine with 4 cores:
+  - Two processes: a row held by a suspended process was refused to the other at 20, 40 and 60 s and came free when the
+    first one ran again at 65 s. With the limit it came free after 10 s.
+  - Three API servers, the secondary made to suspend itself inside a publication's transaction, one run each.
+    On main the publication's next three attempts were refused after 20 s each, and it was stored 126 s after the freeze,
+    when the secondary ran again; the recipe failed. With the limit it was stored at the second attempt, 60 s after the
+    freeze, in 6 ms, and the whole recipe passed, the fence of the resumed server included.
+  - A healthy transaction: 0.53 s at most between two statements, over about 15,400 pauses seen in one run of the
+    medium-scale recipe on main, sampled about every 20 ms.
+  - A process that is gone and not suspended holds nothing: after SIGTERM and after SIGKILL the other process's write
+    took 5 ms. A hosted stop with `systemctl stop` is that case.
+  - Dead-link reports (D1225) did not make these transactions more frequent: 390 publications in one medium-scale CI run
+    before them, 418 on their branch and 372 after.
+- What the suspended process does when it runs again: its transaction fails with SQLSTATE `25P03`, which AppInbox treats
+  as retryable; a statement its handler still sends is refused with `CONNECTION_CLOSED` and not stored, also when the
+  pool has reopened the connection by then. It fences itself as before.
+- Known limit: The publication's queue row stays claimed by the suspended server until its lease lapses, so the next
+  attempt comes after that and not after 10 s. Other writes of the room go on after 10 s.
+- Known limit: The limit counts from a transaction's last statement. A process that keeps sending statements, however
+  slowly, is not ended by it.
+- Code and tests: `apps/api-v1/src/db/api-v1-database-lifecycle.ts`,
+  `apps/api-v1/resources/configuration/defaults-config.json`; `apps/api-v1/test/db/suspended-transaction.test.ts`, which
+  suspends a real process and fails without the limit, and `apps/api-v1/test/db/api-v1-query-planning.test.ts`.
+- Database writes outside AppInbox: none.
+- Source: the orchestrating session's order of 2026-12-25, after the failed check on
+  [PR #1350](https://github.com/intact-software-systems/ar-eye-hunter/pull/1350#issuecomment-8051266911).

@@ -10,6 +10,7 @@ import {
 import { newALUnicastMessage, type ALMessage } from '@shared/al-contracts/al-contract.ts';
 import { DequeueController } from '@shared/queuebox/dequeue/dequeue-controller.ts';
 import { InMemoryQueueBox } from '@shared/queuebox/in-memory-queue-box.ts';
+import { dequeueResourceInbox } from '@shared/queuebox/resource-inbox/dequeue-resource-inbox.ts';
 import { NotReadyException } from '@shared/queuebox/resource-inbox/not-ready-exception.ts';
 import type { ResourceInboxAttemptReleaseTelemetry } from '@shared/queuebox/resource-inbox/resource-inbox-attempt-telemetry.ts';
 import { ResourceInboxResilience } from '@shared/queuebox/resource-inbox/resource-inbox-resilience.ts';
@@ -41,7 +42,7 @@ describe('QueueBoxUtilities', () => {
         const entry = toResourceEntry('waiting', { ok: true });
         await queue.enqueue(entry);
         const events: ResourceInboxAttemptReleaseTelemetry[] = [];
-        await QueueBoxUtilities.defaultDequeue({
+        await dequeueResourceInbox({
             qbox: queue,
             typesToDequeue: new Set(['waiting']),
             newLaneClaimOrder: 'queue',
@@ -69,7 +70,7 @@ describe('QueueBoxUtilities', () => {
         for (const entry of [waiting, broken, working]) {
             await queue.enqueue(entry);
         }
-        await QueueBoxUtilities.defaultDequeue({
+        await dequeueResourceInbox({
             qbox: queue,
             typesToDequeue: new Set(['waiting', 'broken', 'working']),
             newLaneClaimOrder: 'queue',
@@ -97,7 +98,7 @@ describe('QueueBoxUtilities', () => {
         const queue = new InMemoryQueueBox();
         const entry = toResourceEntry('waiting', {});
         await queue.enqueue(entry);
-        await QueueBoxUtilities.defaultDequeue({
+        await dequeueResourceInbox({
             qbox: queue,
             typesToDequeue: new Set(['waiting']),
             newLaneClaimOrder: 'queue',
@@ -125,7 +126,7 @@ describe('QueueBoxUtilities', () => {
         const attempts: number[] = [];
         let ready = false;
         const process = async () => {
-            await QueueBoxUtilities.defaultDequeue({
+            await dequeueResourceInbox({
                 qbox: queue,
                 typesToDequeue: new Set(['waiting']),
                 newLaneClaimOrder: 'queue',
@@ -157,7 +158,7 @@ describe('QueueBoxUtilities', () => {
         const duration = Temporal.Duration.from({ seconds: 10 });
         const resilience = ResourceInboxResilience.createDefault(new CircuitBreakerPolicy(10, duration, duration, duration));
         resilience.failure();
-        await QueueBoxUtilities.defaultDequeue({
+        await dequeueResourceInbox({
             qbox: new InMemoryQueueBox(),
             typesToDequeue: new Set(['waiting']),
             newLaneClaimOrder: 'queue',
@@ -295,7 +296,7 @@ describe('QueueBoxUtilities', () => {
 
         while (!handled.includes('fresh')) {
             passClaims.push(
-                await QueueBoxUtilities.defaultDequeue({
+                await dequeueResourceInbox({
                     qbox: queue,
                     typesToDequeue: new Set(['work']),
                     newLaneClaimOrder: 'queue',
@@ -312,7 +313,7 @@ describe('QueueBoxUtilities', () => {
         expect(handled.indexOf('fresh')).toBe(passClaims[0]);
     });
 
-    it('short-circuits defaultDequeue when resilience blocks dequeuing', async () => {
+    it('short-circuits dequeueResourceInbox when resilience blocks dequeuing', async () => {
         const warnings: string[] = [];
         const warn = vi.spyOn(console, 'warn').mockImplementation((message) => {
             warnings.push(String(message));
@@ -331,7 +332,7 @@ describe('QueueBoxUtilities', () => {
             const resilience = ResourceInboxResilience.createDefault(new CircuitBreakerPolicy(1, duration, duration, duration));
             resilience.circuitBreaker.failureCount(2);
 
-            await QueueBoxUtilities.defaultDequeue(
+            await dequeueResourceInbox(
                 {
                     qbox: queue,
                     typesToDequeue: new Set(['demo']),
