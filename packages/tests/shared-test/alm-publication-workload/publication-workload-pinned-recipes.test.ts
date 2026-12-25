@@ -8,7 +8,7 @@ import { createRooms } from './publication-workload-test-point.ts';
 
 /**
  * The SHA-256 of each point's rooms as JSON, printed by this test over the family's code at `bdf3f7436`, before a window
- * could be observed. A change that means to alter a point's recipes prints its new hashes the same way.
+ * could be observed; a point added since is not pinned. A change that means to alter a point's recipes prints its new hashes the same way.
  */
 const RECIPE_HASHES: Readonly<Record<string, string>> = {
     'first-rung-rtc': 'ae1d4d32a790dab7cbc48c38fe572a393e5d955bcbb674feecc8a0e1c934fa6b',
@@ -34,13 +34,13 @@ const RECIPE_HASHES: Readonly<Record<string, string>> = {
     'two-rooms': 'efb941fc6d24f16b0bb31162cfc384d8ad7e06f238d8f6b4c235f6389423f551'
 };
 
-describe('the recipes of every point the repository defines', () => {
+describe('the recipes of the points older than the observed window', () => {
     it('are byte for byte those the family built before a window could be observed', () => {
         const points = [...PUBLICATION_WORKLOAD_LOCAL_POINTS, ...PUBLICATION_WORKLOAD_HOSTED_POINTS.map(({ point }) => point)];
 
         expect(Object.fromEntries(points.map(({ name, parameters }) => [
             name,
             createHash('sha256').update(JSON.stringify(createRooms(parameters))).digest('hex')
-        ]))).toEqual(RECIPE_HASHES);
+        ]))).toMatchObject(RECIPE_HASHES);
     });
 });
