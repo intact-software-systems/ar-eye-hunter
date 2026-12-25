@@ -15785,6 +15785,103 @@ Card G, a dead tab's message, asked on its own after the six:
 - Database writes outside AppInbox: none.
 - Source: the orchestrating session's order of 2026-12-25.
 
+### D1336
+
+- Date: 2026-12-25
+- Status: In force; decided by the orchestrating session under the maintainer's delegation, not by the maintainer
+- Other entries: closes the known limit that [D1332](#d1332) names
+- Question: AR Eye Hunter: what happens to an elimination when an older pose of the same player arrives late?
+- Finding: The director's page took the player's state from every pose. A pose sent before the player's page had heard of
+  the elimination took the elimination back, and the player was then eliminated a second time.
+- Decision: An older pose that arrives late takes neither an elimination, nor the return from it, nor a pickup back. A
+  player whose page missed the news of an elimination hears of it with the next snapshot, within about a second.
+- As built: While the director's page holds a player as eliminated, a pose with fewer eliminations than the page holds is
+  the older one, and the held state stays; the position and the score still follow the pose. Once the player
+  has returned, such a pose is dropped whole, and so is one that still names the end of that wait: their position is
+  where the player was before the return. While a player's page is open it only counts eliminations up, and the return
+  is dated with the end of the wait, so both tell the order without comparing two pages' clocks.
+- Why the return too: before, late poses undid the elimination, so it did not come to a return. With the elimination
+  kept, poses from the wait would have eliminated the player again for as long as they were on their way, and each time
+  they returned anew.
+- The snapshot that waits: the director sends at most one scheduled snapshot a second to the whole room. One that waited
+  for its turn was thrown away as soon as a pose had changed the arena, so a player could hear of an elimination only
+  together with the return. Now the arena held at that moment goes out. It stays back while a page that directs anew
+  still asks its players for the room's arena.
+- The answer: a pose with fewer eliminations than the director's page holds shows that its player has not heard of one.
+  The director then sends the arena at once to the players it has a direct connection with, at most once a second for
+  all of them together. With the waiting snapshot alone, 19 of 28 players who had missed both messages were held again
+  only later than 1.5 s after their return.
+- The pickup: a snapshot that goes out later can carry what an older pose has just put back. So the held weapon stays
+  when it was picked up later than the weapon of the pose and later than the player's last return.
+- The kill: the director's own pose, made just before its kill, put the old count back. A second kill judged before the
+  next frame then started from the old count, and one was missing for good. The count the director holds stays. A newly
+  appointed director starts from what it holds.
+- Unchanged: the return after 1.65 s, a rematch, and an arena that another page takes over from a snapshot, each with a
+  test. A page that was reloaded numbers its poses from 1, so the director refuses them while it still holds the player,
+  as before; the player still returns. The server-run tournament steps its own arena and was never affected.
+- Known limits: a director's page of the old version behaves as before until it is reloaded. A page that misses both the
+  elimination and the return goes on sending the lower count; the director's page keeps the player at the spawn point
+  until the answer or the next snapshot reaches that page, and the other pages can show the player at the old place for
+  that time. A player without a direct connection gets no answer, only the snapshots of the room. A snapshot from before
+  the elimination that reaches the player's page after the news of it can still take the elimination back, as before;
+  this was shown in a test only, not between pages.
+- Measured with two Chromium pages: before, late poses took back 113 of 113 eliminations of a guest, within 138 ms, with
+  enemy damage raised and 0, 40 or 100 ms added to each message. In a 7-minute duel at normal enemy damage with 40 ms
+  added, one run each, the director's page counted 42 eliminations of a guest who was out 27 times; with the change it
+  counted 18 of 18, and 5 of 5 in a run with 200 ms added. These runs are from before the parts
+  on the waiting snapshot, the answer, the pickup and the kill.
+- Measured with both messages withheld from the guest's page, 28 times, 40 ms added: the director's page took the
+  guest's poses again after a median of 0.7 s and at most 1.21 s after the return; without the waiting snapshot and the
+  answer it was over 3 s in 9 of 28. With nothing withheld, the guest's page showed the elimination in 8 of 8 rounds;
+  before, in 5 of 8.
+- Measured with four pages without a direct connection, 2 minutes, two runs each: 0.43 and 0.52 snapshots a second
+  before, 0.54 and 0.55 after. The server refused no message in either.
+- Code and tests: `packages/ar-eye-hunter/simulation.ts`; under `apps/ar-eye-hunter-v1/src/game/arena-runtime/`,
+  `transport/use-arena-network-transport-support.ts` and `match/acceptance/accept-arena-match-input.ts`; under
+  `packages/tests/ar-eye-hunter-v1/`, `arena-elimination-order.test.ts`, `arena-respawn.test.ts`,
+  `arena-scheduled-snapshot.test.ts`, `arena-missed-elimination-answer.test.ts`, `arena-pickup-order.test.ts` and
+  `arena-frame-publication.test.ts`.
+- Database writes outside AppInbox: none.
+- Source: the orchestrating session's order of 2026-12-25. The scripts that ran the figures are not in the repository.
+
+### D1362
+
+- Date: 2026-12-25
+- Status: In force; decided by the maintainer
+- Other entries: extends [D1336](#d1336) from eliminations, pickups and kills to damage
+- Question: "How should AR Eye handle damage to guests? Which one do you want: A, B, C or D?"
+- Options:
+  - "A: the same damage for all, enemies stay as they are (my recommendation)"
+  - "B: the same damage for all, but enemies half as strong"
+  - "C: #1375 without the damage rule"
+  - "D: no change for now"
+- Decision: "A". Damage that the host has accepted stays, for guests as for the host.
+- Finding: an older pose that arrived after the damage took it back. The host's
+  own player was not affected, as its poses do not travel. So a guest lost less health than the host from the same hits.
+- As built: the director's page recognises a pose sent before the damage and keeps the damage it has accepted.
+- What players notice: a guest is hurt as much as the host. Against enemies alone a guest was never out before and is
+  now out about twice in 7 minutes, as the host is; in duels guests are out more often than before. For the host nothing
+  gets harder.
+- Measured with two Chromium pages and scripted players, 40 ms added to each message, enemies as shipped, 3 runs of 7
+  minutes for each figure. "Out" is the sum of the 3 runs.
+
+  | Case                         | Before | D1336 alone | With this rule |
+  | ---------------------------- | ------ | ----------- | -------------- |
+  | Enemies: damage that stayed  | 26 %   | 7 %         | 98 %           |
+  | Enemies: guest out, host out | 0, 6   | 0, 5        | 6, 7           |
+  | Duels: damage that stayed    | 65 %   | 57 %        | 100 %          |
+  | Duels: guest out, host out   | 48, 46 | 43, 48      | 66, 47         |
+
+- Limits of the figures: few eliminations against enemies, so 6 and 7 mean about equal. Scripted players move and aim
+  unlike people. In duels a guest is out more often than the host because more of the host's shots hit (80 % to
+  39 % before, 77 % to 39 % with this rule); this decision does not change that.
+- Known limit: another page can show too much health for up to about a second after an enemy's hit, until the next
+  snapshot reaches it. D1365 is planned for it.
+- Code and tests: `packages/ar-eye-hunter/simulation.ts`;
+  `packages/tests/ar-eye-hunter-v1/arena-damage-order.test.ts` and `arena-frame-publication.test.ts`.
+- Database writes outside AppInbox: none.
+- Source: the maintainer's answer of 2026-12-25; #1375. The scripts that ran the figures are not in the repository.
+
 ### D1350
 
 - Date: 2026-12-24
