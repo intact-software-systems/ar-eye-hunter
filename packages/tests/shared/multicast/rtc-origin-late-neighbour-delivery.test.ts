@@ -2,7 +2,11 @@ import { describe, expect, it, vi } from 'vitest';
 
 import { newALMulticastMessage, type ALMessage } from '@shared/al-contracts/al-contract.ts';
 import type { ALAckAlgo } from '@shared/al-contracts/al-policy.ts';
-import { createDefaultInMemoryALOutboundRuntimeStores, createVolatileALOutboundMemory } from '@shared/alm/al-runtime-stores.ts';
+import {
+    createDefaultInMemoryALOutboundRuntimeStores,
+    createVolatileALOutboundMemory,
+    createVolatileALOutboundRuntimeStores
+} from '@shared/alm/al-runtime-stores.ts';
 import type { ALDeliverySettlement } from '@shared/alm/delivery/al-delivery-lifecycle.ts';
 import { AL_FALLBACK_NOT_READY_ATTEMPTS } from '@shared/alm/delivery/resolve-al-delivery-fallback-trigger.ts';
 import type { ALOutboundRuntimeStores } from '@shared/alm/outbound/al-outbound-message-runtime.ts';
@@ -480,6 +484,32 @@ describe.each(CARRIER_GAPS)('a page\'s own send while the channel to one neighbo
         expect(notReadyCount).toBe(AL_FALLBACK_NOT_READY_ATTEMPTS);
         expect(readSentNames(page, 'd')).toEqual(['later']);
     });
+
+    it.each(['volatile', 'local-outbox'] as const)(
+        'never confirms a %s hop message sent while no channel was open without the neighbour that stays closed',
+        async (durability) => {
+            const clocks = { nowMs: Date.now, workNowMs: Date.now };
+            const options = { ...clocks, canonicalScope: 'browser-session:a', decodePrepared: decodeALOutboundTransportMessage };
+            const page = createRtcOriginOverlayFixture({
+                snapshot: createOriginSnapshot(SESSION_IDS, 4),
+                nextHopPeerIds: TREE.a!,
+                nextHopsBySessionId: TREE,
+                volatileStores: createVolatileALOutboundRuntimeStores(options, createVolatileALOutboundMemory(clocks, undefined))
+            });
+            page.ready.peerIds = [];
+            const message = createFrame({ ...PLAIN_FRAME, ack: 'hop', durability, name: 'message' });
+            await page.manager.enqueueLegIfAbsent(message, 'hold');
+            await vi.advanceTimersByTimeAsync(500);
+            page.ready.peerIds = ['b'];
+            for (let elapsedMs = 0, confirmedCount = 0; elapsedMs < RECEIPT_ENDED_MS; elapsedMs += PROMPT_MS) {
+                await vi.advanceTimersByTimeAsync(PROMPT_MS);
+                confirmedCount = await confirmCopies(page, { status: 'accepted', confirmedCount });
+            }
+
+            expect(readSentNames(page, 'b')).toEqual(['message']);
+            expect(readEnds(page, message)).toEqual(['receipt-exhausted']);
+        }
+    );
 
     it('answers no route at once when no channel is open, and keeps no copy for a later opening', async () => {
         const page = createPage([]);

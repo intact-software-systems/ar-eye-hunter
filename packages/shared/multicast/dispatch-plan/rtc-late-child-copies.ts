@@ -142,12 +142,11 @@ export class RtcLateChildCopies {
      */
     async send(send: RtcLateChildCopySend): Promise<ALOutboundPreparedSendResult> {
         const { isChannelOpen, ownLateChildren, timers } = this.dependencies;
-        if (
-            !send.isAwaited && isChannelOpen(send.copy.childPeerId) && !this.order.hasStream(send.copy, timers.nowMs())
-        ) {
+        const isLate = send.isAwaited || !isChannelOpen(send.copy.childPeerId);
+        if (!isLate && !this.order.hasStream(send.copy, timers.nowMs())) {
             return send.readRefusal() ?? await send.submit();
         }
-        if (send.isAwaited && send.isOwn) {
+        if (send.isOwn && isLate) {
             ownLateChildren.record(send.copy.msgId, [send.copy.childPeerId]);
         }
         if (send.isOwn) {
