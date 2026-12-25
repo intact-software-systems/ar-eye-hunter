@@ -39,7 +39,7 @@ import {
 } from '../alm/outbound/al-outbound-transport-message.ts';
 import type { ALOutboundControlAdmissionResult } from '../alm/outbound/control/read-al-outbound-recipient-proof.ts';
 import { writeALOutboundRelayForwardDiagnostic } from '../alm/outbound/lane/write-al-outbound-relay-forward-diagnostic.ts';
-import { writeALOutboundLateChildLeftOutDiagnostics } from '../alm/outbound/relay-forward/write-al-outbound-late-child-left-out-diagnostics.ts';
+import { writeALOutboundLateChildLeftOutDiagnostics } from '../alm/outbound/late-child/write-al-outbound-late-child-left-out-diagnostics.ts';
 import { ALOutboundOrderingReportWait } from '../alm/outbound/server-control/al-outbound-ordering-report-wait.ts';
 import { toProofPreservingALOutboundMessage } from '../alm/outbound/to-al-outbound-message.ts';
 import {

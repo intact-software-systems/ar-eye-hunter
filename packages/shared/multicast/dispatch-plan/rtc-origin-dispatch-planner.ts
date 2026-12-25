@@ -12,11 +12,12 @@ import type {
     ALOutboundRuntimeDiagnosticsSink
 } from '../../alm/outbound/al-outbound-message-runtime.ts';
 import type { ALOutboundTransportMessage } from '../../alm/outbound/al-outbound-transport-message.ts';
-import { writeALOutboundLateChildLeftOutDiagnostics } from '../../alm/outbound/relay-forward/write-al-outbound-late-child-left-out-diagnostics.ts';
-import type { OverlayId } from '../../api/api-config.ts';
+import { writeALOutboundLateChildLeftOutDiagnostics } from '../../alm/outbound/late-child/write-al-outbound-late-child-left-out-diagnostics.ts';
+import type { OverlayId, PeerId } from '../../api/api-config.ts';
 import { readGroupMemberSessionIds } from '../../api/group-client-views.ts';
 import { NotReadyException } from '../../queuebox/resource-inbox/not-ready-exception.ts';
 import type { TransportFaultPort } from '../../transport-faults/transport-fault-port.ts';
+import type { RtcDataChannelHealth } from '../../webrtc/qrtc-data-channel.ts';
 import { computeRtcBackpressure } from '../compute-rtc-backpressure.ts';
 import {
     computeRtcOriginHopAcceptance,
@@ -31,7 +32,6 @@ import type {
     WebRtcOverlayMulticaster
 } from '../overlay-multicast-contracts.ts';
 import type { RtcFreezingOrigin } from '../web-rtc-overlay-frozen-audience.ts';
-import type { WebRtcOverlayMulticastManager } from '../web-rtc-overlay-multicast-manager.ts';
 import { resolveRtcUnplacedAudienceHold } from './resolve-rtc-unplaced-audience-hold.ts';
 import {
     NO_RTC_LATE_CHILDREN,
@@ -45,9 +45,19 @@ import { toRtcNoRouteDispatchPlan } from './to-rtc-no-route-dispatch-plan.ts';
 import { toRtcOutboundDispatch } from './to-rtc-planned-outbound-dispatch.ts';
 
 export namespace RtcOriginDispatchPlanner {
+    /** What planning reads of the session's channels: which are open, and how full each one is. */
+    export interface Connection {
+        readyPeerIdsForLane(): readonly PeerId[];
+        readPeer(peerId: PeerId): Readonly<{ channel: Channel | undefined; }> | undefined;
+    }
+
+    export interface Channel {
+        readHealth(): Pick<RtcDataChannelHealth, 'readyState' | 'bufferedAmount' | 'flowControl'>;
+    }
+
     export interface Dependencies {
         readonly selfPeerId: string;
-        readonly connectionService: WebRtcOverlayMulticastManager.Connection;
+        readonly connectionService: Connection;
         readonly qosProvider: ALQosInputProvider;
         readonly faultPort: TransportFaultPort;
         readonly diagnostics: ALOutboundRuntimeDiagnosticsSink | undefined;

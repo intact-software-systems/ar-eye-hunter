@@ -53,7 +53,7 @@ import {
     type ALOutboundMessageEndRead
 } from './message-end/to-al-outbound-message-end-bundle.ts';
 import { isALOutboundRelayForwardRow } from './relay-forward/is-al-outbound-relay-forward-row.ts';
-import { toALOutboundLateChildPeerIds } from './relay-forward/to-al-outbound-late-child-peer-ids.ts';
+import { toALOutboundNotInSyncChildPeerIds } from './relay-forward/to-al-outbound-not-in-sync-child-peer-ids.ts';
 import type { ALOutboundNotYetInSyncRetryPolicy } from './repair-budget/compute-al-outbound-not-yet-in-sync-retry.ts';
 import { toALOutboundAckTimeoutEffectId } from './to-al-outbound-effect-id.ts';
 import { isALOutboundReceiptComplete } from './transition-al-outbound-pending-ack.ts';
@@ -213,14 +213,14 @@ export class ALOutboundRepairAdmission<TPrepared> {
         return planned !== undefined && !planned.dropReason && planned.preparedMessages.length > 0;
     }
 
-    /** The peers a charged window retries: a relay's forward row its late children, any other row the peers it owes. */
+    /** The peers a charged window retries: a relay's forward row the children not in sync, any other row the peers it owes. */
     private toRetriedPeerIds(
         msg: ALMessage,
         read: ALOutboundRepairReadDto<TPrepared>,
         pending: ALOutboundPendingAckSnapshot
     ): readonly string[] | undefined {
         return this.isRelayForwardRow(msg)
-            ? toALOutboundLateChildPeerIds(read, pending)
+            ? toALOutboundNotInSyncChildPeerIds(read, pending)
             : toOwedRetriedPeerIds(read, pending);
     }
 
