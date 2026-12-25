@@ -15412,6 +15412,9 @@ Card G, a dead tab's message, asked on its own after the six:
     away and accepted the same version again 65 to 122 ms later.
   - This repair does not touch the other 5,330 deliveries missed while players joined and left. 45 of them came from
     pages that were leaving; the rest was not looked into.
+  - None of the 162 was replaced by a newer update. The receiver saw nothing new from that player for 1.47 s in the median,
+    2.61 s at the longest, where 1 s is normal; 146 missed one update, 16 two in a row. At this rate one such loss is
+    about one missed beat. A faster stream can lose several in a row; that was not measured.
   - It had been decided before the first run to repair this if two different runs lost something.
   - On an overloaded machine (two updates a second, not counted) such moments lasted up to 1 s. A slow device is probably hit
     more often; that was not measured.
