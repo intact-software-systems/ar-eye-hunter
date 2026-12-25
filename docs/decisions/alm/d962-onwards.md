@@ -16302,3 +16302,30 @@ Card G, a dead tab's message, asked on its own after the six:
   `packages/tests/ar-eye-hunter-v1/arena-hit-delivery.test.ts`.
 - Database writes outside AppInbox: none.
 - Source: the orchestrating session's order of 2026-12-25; issue #1311.
+
+### D1367
+
+- Date: 2026-12-25
+- Status: In force
+- Other entries: [D1116](#d1116) Q9 (a new or reloaded director's snapshot during a completed match), D1353 (the relay
+  that keeps a copy until a link opens)
+- Question: what does an AR Eye Hunter page do with a director snapshot that arrives after newer events of the same
+  director?
+- Options: take it, as before; refuse every snapshot of an older revision; or refuse one only while the same director
+  page goes on sending.
+- Decision: the third, by the orchestrating session under delegation. The page refuses a snapshot whose revision is lower
+  than the arena it holds, if the director epoch and the sender's page generation are those of the last snapshot it
+  took. After a director change or a reload of the director the first snapshot is taken whatever its revision, because
+  that page may hold an older arena; one behind a completed match is still refused (D1116 Q9).
+- Known limit: the first snapshot after a director change can still show an older arena.
+- Why: a director snapshot that arrives after newer events sets the arena back until the next one, normally within about a
+  second. Snapshots and events are two streams, and the order is kept within each of them only.
+- Evidence: in simulated rooms where a relay's link to a child opened 3.9 to 8 s late, 34 of 150 runs had such a snapshot,
+  27 of them for more than 100 ms and the longest for 740 ms; where it opened after 1 or 3 s, none of 60. How often a link
+  opens that late in played rooms was not measured.
+- Relic Hunters has no such case: its events only show a banner or feedback, and every snapshot is compared with the one
+  the page holds (`classifyRelicSnapshotAcceptance` in `relic-snapshot-ordering.ts`).
+- Code: `createDirectorSnapshotAcceptance` in
+  `apps/ar-eye-hunter-v1/src/game/arena-runtime/match/create-arena-match-runtime.ts`.
+- Test: `packages/tests/ar-eye-hunter-v1/arena-snapshot-order.test.ts`.
+- Database writes outside AppInbox: none.
