@@ -560,6 +560,15 @@ resend in today's path.
 - **Today's 8 s are four waits of 2 s.** In the main case the resends between them cannot help, as a relay whose row is complete forwards nothing.
   Handing over to the server after one resend would end RTC's part at 4 s. It looks small. This plan is compared with it before a go ([D1374](../../docs/decisions/alm/d962-onwards.md#d1374)).
 
+**Second check, done: a link that stays closed does defeat a resend in a real mesh room** ([result](alm-edge-reliable-rtc-closed-link-check.md)).
+
+- With one badly placed link closed, the watched pair lost its messages for the whole 50 s in 15 of 15 runs of 16 pages, and for 180 s in two longer
+  runs. The server does not plan a mesh anew for one dead link (D1324), so nothing ends it. The link was chosen for its effect: one closed link, any one, cuts 0.38 % of the pairs.
+- The new design lost no data to it, but told 46 of 400 messages `failed` that everyone had, because their confirmations died. Today's paths told none.
+- Most of these dead ends, 778 of 1,004 calculated, are a fault in D1370's rule: a page that a detour reached takes the copy for one on its
+  normal path. The correction is being made. The rest needs repeats that go every way, which slice 2 item 4 has to build and prove.
+- A link that dies in silence is noticed after 6.0 to 7.6 s, later than the ledger's last resend at 6 s. That resend has to move to about 8 s.
+
 A third check ([D1373](../../docs/decisions/alm/d962-onwards.md#d1373)) compares Rallar's default, B and C on a good, a mobile-like and
 a poor network, to find out whether the cache pays there and whether the other results hold with network delay.
 
