@@ -204,6 +204,11 @@ const ENVIRONMENT_SETTINGS: readonly EnvironmentSetting[] = [
         apply: (source, value) => source.http.shutdownDeadlineMs = value
     },
     {
+        name: 'RALLAR_WS_COMPRESSION',
+        decode: decodeString,
+        apply: (source, value) => source.http.webSocketCompression = value
+    },
+    {
         name: 'CORS_ORIGINS',
         decode: decodeCsv,
         apply: (source, value) => source.http.corsOrigins = value

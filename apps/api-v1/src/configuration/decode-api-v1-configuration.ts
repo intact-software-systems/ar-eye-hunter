@@ -152,7 +152,11 @@ function decodeHttp(
         replicaCount: decoder.replicaCount(),
         corsOrigins: structuredValues.originSet('http.corsOrigins'),
         preflightMaxAgeSeconds: decoder.integer('http.preflightMaxAgeSeconds', 0),
-        shutdownDeadlineMs: decodeShutdownDeadlineMs(decoder)
+        shutdownDeadlineMs: decodeShutdownDeadlineMs(decoder),
+        webSocketCompression: decoder.enumeration(
+            'http.webSocketCompression',
+            ['dedicated', 'shared', 'off'] as const
+        )
     };
 }
 

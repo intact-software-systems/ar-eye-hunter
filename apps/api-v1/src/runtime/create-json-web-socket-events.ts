@@ -3,6 +3,7 @@ import { ConnectionContext, type JsonWebSocketServer } from '@shared/websocket/j
 import { replyToSocketClockRequest } from '@shared/websocket/socket-clock.ts';
 import type { WSContext, WSEvents } from 'hono/ws';
 import type { RoomGuestSocket } from './room-guest-socket.ts';
+import { toCompressingServerSocket } from './to-compressing-server-socket.ts';
 
 export interface JsonWebSocketConnectionIdentity {
     readonly id: string;
@@ -29,8 +30,10 @@ export function createJsonWebSocketEvents(
 ): WSEvents<ConnectionContext.Socket> {
     const guest = clock.guestSocket;
     let connection: ConnectionContext | undefined;
-    const toConnection = (ws: WSContext<ConnectionContext.Socket>): ConnectionContext =>
-        new ConnectionContext({ ...identity, socket: guest?.wrap(toServerSocket(ws)) ?? toServerSocket(ws) });
+    const toConnection = (ws: WSContext<ConnectionContext.Socket>): ConnectionContext => {
+        const socket = toCompressingServerSocket(toServerSocket(ws));
+        return new ConnectionContext({ ...identity, socket: guest?.wrap(socket) ?? socket });
+    };
     return {
         onOpen: (_event, ws) => {
             connection = toConnection(ws);

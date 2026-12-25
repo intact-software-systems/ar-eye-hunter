@@ -1,9 +1,15 @@
 import { computeHttpIdleTimeoutSeconds } from '@shared-server/http/compute-http-idle-timeout-seconds.ts';
-import type { ApiV1Configuration } from '../configuration/api-v1-configuration.ts';
+import type { ApiV1Configuration, ApiV1WebSocketCompression } from '../configuration/api-v1-configuration.ts';
 
 export interface ApiBunServeHandlers<TFetch, TWebSocket extends object> {
     readonly fetch: TFetch;
     readonly websocket: TWebSocket;
+}
+
+/** Bun's name for the server's context (`compress`) and for the client's (`decompress`). */
+export interface ApiBunSocketCompression {
+    readonly compress: 'dedicated' | 'shared';
+    readonly decompress: 'dedicated' | 'shared';
 }
 
 export interface ApiBunServeOptions<TFetch, TWebSocket extends object> {
@@ -11,7 +17,10 @@ export interface ApiBunServeOptions<TFetch, TWebSocket extends object> {
     readonly port: number;
     readonly idleTimeout: number;
     readonly fetch: TFetch;
-    readonly websocket: TWebSocket & { readonly closeOnBackpressureLimit: true; };
+    readonly websocket: TWebSocket & {
+        readonly closeOnBackpressureLimit: true;
+        readonly perMessageDeflate: false | ApiBunSocketCompression;
+    };
 }
 
 /**
@@ -28,6 +37,14 @@ export function toApiBunServeOptions<TFetch, TWebSocket extends object>(
         port: configuration.http.port,
         idleTimeout: computeHttpIdleTimeoutSeconds(configuration.appInbox.completionWait.maxElapsedMs),
         fetch: handlers.fetch,
-        websocket: { ...handlers.websocket, closeOnBackpressureLimit: true }
+        websocket: {
+            ...handlers.websocket,
+            closeOnBackpressureLimit: true,
+            perMessageDeflate: toApiBunSocketCompression(configuration.http.webSocketCompression)
+        }
     };
+}
+
+function toApiBunSocketCompression(compression: ApiV1WebSocketCompression): false | ApiBunSocketCompression {
+    return compression === 'off' ? false : { compress: compression, decompress: compression };
 }

@@ -92,7 +92,15 @@ const OVERLAY_TOP_LEVEL_KEYS = new Set([
 
 const CONFIGURATION_KEYS_BY_PATH: Readonly<Record<string, ReadonlySet<string>>> = {
     profile: new Set(['productionHardening']),
-    http: new Set(['hostname', 'port', 'replicaCount', 'corsOrigins', 'preflightMaxAgeSeconds', 'shutdownDeadlineMs']),
+    http: new Set([
+        'hostname',
+        'port',
+        'replicaCount',
+        'corsOrigins',
+        'preflightMaxAgeSeconds',
+        'shutdownDeadlineMs',
+        'webSocketCompression'
+    ]),
     publicApi: new Set(['apiBaseUrl', 'wsBaseUrl', 'clockPeerId', 'rtcReplacedLayoutOverlapMs', 'build']),
     'publicApi.build': new Set(['id', 'committedAtEpochMs']),
     database: new Set([
@@ -237,6 +245,7 @@ const ENVIRONMENT_NAME_BY_PATH: Readonly<Record<string, string>> = {
     'http.port': 'PORT',
     'http.replicaCount': 'RALLAR_API_REPLICA_COUNT',
     'http.shutdownDeadlineMs': 'RALLAR_SHUTDOWN_DEADLINE_MS',
+    'http.webSocketCompression': 'RALLAR_WS_COMPRESSION',
     'http.corsOrigins': 'CORS_ORIGINS',
     'publicApi.apiBaseUrl': 'RALLAR_API_BASE_URL',
     'publicApi.clockPeerId': 'RALLAR_SERVER_CLOCK_PEER_ID',

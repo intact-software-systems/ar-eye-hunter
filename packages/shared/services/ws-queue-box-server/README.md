@@ -637,8 +637,8 @@ limit 3 is acted on after the connection gate judged the frame, and limit 4
 between the connection gate and the sender gate:
 
 1. **Bun's transport, 16 MiB.** The API sets no `maxPayloadLength`, so Bun's
-   default of 16,777,216 wire bytes applies: a larger frame closes the
-   connection. The client sees close code 1009; the server's own close handler
+   default of 16,777,216 bytes applies, counted after decompression on a
+   compressed connection: a larger frame closes the connection. The client sees close code 1009; the server's own close handler
    sees 1006.
 2. **The socket server, 128 KiB.** The service registers its callback with
    `maxMessageBytes` of `AL_MESSAGE_RESOURCE_LIMITS.envelopeBytes`, 131,072
