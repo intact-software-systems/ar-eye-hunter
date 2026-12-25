@@ -919,7 +919,7 @@ an application is in the [developer guide](rallar-alm-guide.md#preview-capabilit
   - Applies to: Every carrier.
   - Removed by: Promotion.
   - Source: [decision 4]
-- **Preview.** `hop` and `subtree` receipts confirm the hop, not the recipients. Over WS they read the server's own `delivered` ACK, and the live resend counts them as no logical receipt.
+- **Preview.** `hop` and `subtree` receipts confirm the hop, not the recipients. Over RTC, `hop` can also confirm although one next page never answered: after 2 s the retry goes round that page, and by D1118 the receipt then waits only for the pages the retry is sent to. A sender who must know uses `receiver`. Over WS they read the server's own `delivered` ACK, and the live resend counts them as no logical receipt.
   - Applies to: Every carrier.
   - Removed by: Promotion.
   - Source: [WS server README, limits 1 and 11](../packages/shared/services/ws-queue-box-server/README.md#a-copy-missed-on-the-live-path). [decision 4]
