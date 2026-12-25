@@ -455,11 +455,13 @@ test(
         expect(archived.ok(), await archived.text()).toBe(true);
         expect((await archived.json()).group.status).toBe('archived');
         await history.getByRole('button', { name: `Return to ${reference}`, exact: true }).click();
-        await expect(operations.getByRole('alert')).toContainText('Room entry was denied');
+        // Another alert says that the previous arena, whose only owner is this player, could not be left.
+        const denial = operations.getByRole('alert').filter({ hasText: 'Room entry was denied' });
+        await expect(denial).toBeVisible();
         await expect(operations.getByText(`Entered ${reference}.`, { exact: true })).toHaveCount(0);
         await expect(linkField).toHaveValue(currentLink);
         await expect(operations.locator('.room-row.active span')).toHaveText(currentName);
-        await operations.getByRole('alert').scrollIntoViewIfNeeded();
+        await denial.scrollIntoViewIfNeeded();
         await page.screenshot({ path: testInfo.outputPath('temporary-arena-unavailable.png'), fullPage: true });
         await operations.getByRole('button', { name: 'Cancel room entry', exact: true }).click();
         await operations.getByRole('button', { name: 'New Arena', exact: true }).click();
