@@ -111,7 +111,7 @@ export interface RtcRelayOverlayFixtureInput {
     readonly topicSubscriptions?: RtcTopicSubscriptionReader;
     /** How long the relay's room snapshot stays readable without a renewal; absent, for ever. */
     readonly groupCacheTtlMs?: number;
-    /** The receive pipeline's one re-entry after an authority refresh; absent, a refusal is final. */
+    /** What a refused copy waits for before it is admitted again; absent, a refusal is final. */
     readonly roomAuthorityRefresh?: shared.WebRtcRxStreamerService.RoomAuthorityRefresh;
 }
 
