@@ -49,13 +49,14 @@ export interface AlmSevereRunParameters {
     readonly networkRelays: AlmLaneNetworkRelayParameters;
 }
 
+export const ALM_SEVERE_MAX_SEED = 0xFFFF_FFFF;
+
 const VARIABLE_PREFIX = 'RALLAR_BLACK_BOX_ALM_SEVERE_';
 const SETTLED_MS = 30_000;
 const RECOVERY_MS = 60_000;
 /** The streams' two intervals divide it, so a window of whole phases holds a whole number of messages of each. */
 const PHASE_STEP_MS = 1000;
 const MAX_PHASE_MS = 300_000;
-const MAX_SEED = 0xFFFF_FFFF;
 
 /**
  * Every refused value is named with the values the profile accepts, so a run fails before any page opens. A condition
@@ -117,8 +118,8 @@ function decodeDirectories(
 
 function validateApiMode(apiMode: string | undefined): readonly string[] {
     return toPresent(apiMode) === 'memory' ? [] : [
-        `RALLAR_BLACK_BOX_API_MODE=${apiMode ?? ''} is not accepted; accepted values: memory, so that database time ` +
-        'does not enter a network figure.'
+        `RALLAR_BLACK_BOX_API_MODE=${apiMode ?? ''} is not accepted; accepted values: memory, since figures ` +
+        'compare only between runs of one API mode.'
     ];
 }
 
@@ -160,10 +161,10 @@ function decodeCarrier(value: string | undefined): Either<readonly string[], Alm
 
 function decodeSeed(value: string | undefined): Either<readonly string[], number> {
     const text = toPresent(value) ?? '';
-    return /^\d+$/.test(text) && Number(text) <= MAX_SEED
+    return /^\d+$/.test(text) && Number(text) <= ALM_SEVERE_MAX_SEED
         ? Either.ofRight(Number(text))
         : Either.ofLeft([
-            `${VARIABLE_PREFIX}SEED=${text} is not accepted; accepted values: an integer from 0 to ${MAX_SEED}.`
+            `${VARIABLE_PREFIX}SEED=${text} is not accepted; accepted values: an integer from 0 to ${ALM_SEVERE_MAX_SEED}.`
         ]);
 }
 

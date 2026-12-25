@@ -119,7 +119,8 @@ const LIMITS: readonly string[] = [
     'The TCP relay keeps bytes in order, so under a jittered delay a busy connection\'s delay sits near the longest of ' +
     'the range and not its middle.',
     'The room was joined on a good network: the run says nothing of joining on a bad one.',
-    'The API ran in memory, so these figures are a floor set by the network and not production figures.',
+    'The API ran in memory, with its database in the one thread that also passes messages on, so these are not production ' +
+    'figures.',
     'A session that fell silent stays listed until its 120 s lease lapses, so listed lags a real drop.',
     'The publishers\' pages recorded every ALM diagnostic, which costs them time a page of an application does not spend.',
     'A resend after a receipt timeout is counted when its attempt ran; one that found its message ended or expired sent ' +

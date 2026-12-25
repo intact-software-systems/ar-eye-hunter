@@ -581,8 +581,12 @@ twice, delivered age, time to recover after the impairment ends.
   separately.
 - **The noise of the baseline.** The record repeats the fixed figures enough times to state the
   run-to-run spread of each measure. The benefit gate reads that spread (section 7).
-- **In-memory API.** Database time is left out, so the figures are a floor set by the network and not
-  production figures.
+- **In-memory API, under review.** The figures are not production figures. Its database is not left out: it
+  runs in the one thread that also passes messages on. Over `ws` a healthy network has a long tail, a
+  settled 95th percentile of 82 to 135 ms against 14 to 18 over `rtc` (four runs and two). Most of the slow `live`
+  messages follow a `command` within about 200 ms. The server's log shows its thread blocked for
+  53 and 82 ms at the worst of a median second (two runs). That the database causes it is the best-supported
+  explanation until runs on PostgreSQL are in. No `ws` figure is kept before that.
 - **A hypothesis for slice 3, from trial runs before #1268.** After a mobile-like network over `rtc`
   returns, `live` is back to normal at once, so there is little recovery time to win. What is missing is
   sent in a stall or in the 3.5 s after one, reaches the receiver and is refused there as expired. The
