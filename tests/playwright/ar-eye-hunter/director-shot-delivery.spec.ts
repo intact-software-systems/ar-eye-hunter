@@ -72,7 +72,7 @@ async function fireUntilShownOver(exchange: ShotExchange, carrier: DirectorShotA
     await expect(async () => {
         const shown = Number(await shownShots.innerText());
         const earlier = (await arrivals.read()).length;
-        await fireShot(director);
+        await fireShots(director, 1);
         await expect.poll(async () => (await arrivals.read()).slice(earlier).map((arrival) => arrival.carrier), {
             message: `a director shot reaches the guest over ${carrier}`,
             timeout: SHOT_SETTLED_MS
@@ -97,9 +97,8 @@ async function handOverShotBetweenNewerOnes(exchange: ShotExchange): Promise<num
     await expect(async () => {
         shown = Number(await shownShots.innerText()) + 1;
         await arrivals.withholdNextShot();
-        await fireShot(director);
+        await fireShots(director, 2);
         await expect.poll(() => arrivals.isShotWithheld(), { timeout: SHOT_SETTLED_MS }).toBe(true);
-        await fireShot(director);
         await expect.poll(async () => Number(await shownShots.innerText()), {
             message: 'the newer shot is shown',
             timeout: SHOT_SETTLED_MS,
@@ -109,7 +108,7 @@ async function handOverShotBetweenNewerOnes(exchange: ShotExchange): Promise<num
         lateShotEndsAtMs = Date.now() + late.remainingMs;
         expect(late.remainingMs, 'the late shot is handed over well within its lifetime')
             .toBeGreaterThan(LATE_SHOT_MARGIN_MS);
-        await fireShot(director);
+        await fireShots(director, 1);
         // At least: a guest that wrongly shows the late shot too must fail the caller's count, not this round.
         await expect.poll(async () => Number(await shownShots.innerText()), {
             message: 'the guest is shown a third shot while the late one lives',
@@ -122,10 +121,17 @@ async function handOverShotBetweenNewerOnes(exchange: ShotExchange): Promise<num
 }
 
 /**
- * A click of the mouse alone: on a software-rendered page a locator's click waits seconds for a settled frame, longer
- * than a shot lives. The pause outlasts the weapon's cooldown.
+ * Presses the trigger in the page itself, for every shot in one call. Playwright's own click waits for drawn frames,
+ * which on a software-rendered page took up to 9 s, longer than a shot lives. The pause outlasts the weapon's cooldown.
  */
-async function fireShot(player: Page): Promise<void> {
-    await player.mouse.click(400, 200);
-    await player.waitForTimeout(250);
+async function fireShots(player: Page, count: number): Promise<void> {
+    await player.evaluate(async (shots) => {
+        const canvas = document.querySelector('canvas.arena-canvas')!;
+        for (let shot = 0; shot < shots; shot += 1) {
+            for (const type of ['pointerdown', 'pointerup']) {
+                canvas.dispatchEvent(new PointerEvent(type, { button: 0, pointerType: 'mouse', bubbles: true }));
+            }
+            await new Promise((resolve) => setTimeout(resolve, 250));
+        }
+    }, count);
 }
