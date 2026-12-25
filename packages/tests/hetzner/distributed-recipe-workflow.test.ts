@@ -1059,6 +1059,23 @@ describe('Hetzner workflow contracts and effects', () => {
         expect(await readFile(sourcePath, 'utf8')).toBe(sourceText);
     });
 
+    it.for([
+        { fault: undefined, output: 'has_api_replica_fault=false' },
+        { fault: { unit: 'rallar-api-v1-2.service', holdSeconds: 30, secondsAfterWindowOpens: 60 }, output: 'has_api_replica_fault=true' }
+    ])('materialization keeps the api replica fault $fault and answers $output', async ({ fault, output }, context) => {
+        const directory = await mkdtemp(path.join(tmpdir(), 'rallar-replica-fault-materialization-'));
+        context.onTestFinished(() => rm(directory, { recursive: true, force: true }));
+        const authored = JSON.parse(await readFile(path.join(repoRoot, healthManifestPath), 'utf8'));
+        const sourcePath = path.join(directory, 'source.json');
+        await writeFile(sourcePath, JSON.stringify({ ...authored, metadata: { ...authored.metadata, apiReplicaFault: fault } }));
+
+        await runWorkflowMaterialization(context, { directory, sourcePath, group: authored.group });
+
+        const materialized = JSON.parse(await readFile(path.join(directory, 'rallar-distributed-manifest.json'), 'utf8'));
+        expect(materialized.metadata.apiReplicaFault).toEqual(fault);
+        expect((await readFile(path.join(directory, 'outputs.txt'), 'utf8')).split('\n')).toContain(output);
+    });
+
     it('forwards manual manifest identity and inherited secrets to the reusable runner', async () => {
         const workflow = await readWorkflow(distributedWorkflowPath);
         expect(workflow.on.workflow_dispatch).toBeDefined();
