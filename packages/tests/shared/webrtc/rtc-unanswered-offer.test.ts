@@ -43,30 +43,35 @@ beforeEach(() => {
     });
 });
 
+function openPage(runtime: NativeRtcRuntime, sessionId: string, peerId: string): Page {
+    const fixture = createNativeRtcConnectionFixture(
+        {
+            sessionId,
+            token: 'token',
+            dataChannelName: 'room',
+            rtcSignalingTopicId: 'rtc',
+            iceCandidates: { iceServers: [], expiresAtEpochMs: 1_000_000 },
+            peerEstablishmentTimeout: { enabled: true, timeoutMs: ESTABLISHMENT_TIMEOUT_MS }
+        },
+        runtime,
+        { faultPort: createPassThroughTransportFaultPort(), peerAdmission: UNGATED_TEST_PEER_ADMISSION }
+    );
+    onTestFinished(() => {
+        fixture.dispose();
+    });
+    return { fixture, peerId, deliveredCount: 0 };
+}
+
 async function createPair(): Promise<RtcPair> {
     const runtime = installNativeRtcRuntime();
-    const createPage = (sessionId: string, peerId: string): Page => ({
-        fixture: createNativeRtcConnectionFixture(
-            {
-                sessionId,
-                token: 'token',
-                dataChannelName: 'room',
-                rtcSignalingTopicId: 'rtc',
-                iceCandidates: { iceServers: [], expiresAtEpochMs: 1_000_000 },
-                peerEstablishmentTimeout: { enabled: true, timeoutMs: ESTABLISHMENT_TIMEOUT_MS }
-            },
-            runtime,
-            { faultPort: createPassThroughTransportFaultPort(), peerAdmission: UNGATED_TEST_PEER_ADMISSION }
-        ),
-        peerId,
-        deliveredCount: 0
-    });
-    const pair = { runtime, polite: createPage(POLITE, IMPOLITE), impolite: createPage(IMPOLITE, POLITE) };
     onTestFinished(() => {
-        pair.polite.fixture.dispose();
-        pair.impolite.fixture.dispose();
         runtime.dispose();
     });
+    const pair = {
+        runtime,
+        polite: openPage(runtime, POLITE, IMPOLITE),
+        impolite: openPage(runtime, IMPOLITE, POLITE)
+    };
     await pair.polite.fixture.service.connectSignaler();
     await pair.impolite.fixture.service.connectSignaler();
     return pair;
@@ -391,6 +396,36 @@ describe('an offer that gets no answer', () => {
         expect(nativeOf(pair.polite).signalingState).toBe('stable');
         expect(nativeOf(pair.polite).receivedDescriptions).toHaveLength(3);
         expect(pair.polite.fixture.sentSignals).toHaveLength(sentCount);
+    });
+
+    it('is not the first offer of a reopened page that sends the offers itself', async () => {
+        const pair = await createPair();
+        await openPair(pair);
+        await offerFrom(pair.polite);
+        const reopened = openPage(pair.runtime, IMPOLITE, POLITE);
+        await reopened.fixture.service.connectSignaler();
+        await vi.advanceTimersByTimeAsync(2_000);
+        const [, copy] = pair.polite.fixture.sentSignals.filter(({ signalType }) => signalType === 'Offer');
+
+        await reopened.fixture.receive(copy);
+        expect(reopened.fixture.service.readPeer(POLITE)).toBeUndefined();
+
+        await offerFrom(reopened);
+        expect(descriptionsSent(reopened).map(({ signalType }) => signalType)).toEqual(['Offer']);
+    });
+
+    it('is answered by a reopened page that sends no offers itself', async () => {
+        const pair = await createPair();
+        await openPair(pair);
+        await offerFrom(pair.impolite);
+        const reopened = openPage(pair.runtime, POLITE, IMPOLITE);
+        await reopened.fixture.service.connectSignaler();
+        await vi.advanceTimersByTimeAsync(2_000);
+        const [, , copy] = pair.impolite.fixture.sentSignals.filter(({ signalType }) => signalType === 'Offer');
+
+        await reopened.fixture.receive(copy);
+
+        expect(offerIdsAnswered(reopened)).toEqual([offerIdsSent(pair.impolite)[2]]);
     });
 
     it('is taken anew by a native connection that did not answer it', async () => {

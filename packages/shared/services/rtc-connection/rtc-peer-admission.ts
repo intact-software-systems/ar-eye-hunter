@@ -74,6 +74,12 @@ export class RtcPeerAdmission {
             this.observeSignalRoute('missing-peer-answer', message, undefined);
             return { allowed: false, reason: 'missing-peer-answer' };
         }
+        // The side that sends the offers makes its own when it connects. A copy can be of a connection to the page as it
+        // was before a reload; taken here it would replace this side's own offer, and both pages would wait (RTC3).
+        if (message.signalType === QRtcSignalingType.Offer && message.repeated && this.context.sessionId > peerId) {
+            this.observeSignalRoute('policy-deny', message, undefined);
+            return { allowed: false, reason: 'repeated-offer' };
+        }
         if (this.context.entries.size >= this.context.maxPeerConnections()) {
             return this.shouldCreatePeerAtPeerCap(message);
         }

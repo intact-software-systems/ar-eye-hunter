@@ -60,7 +60,7 @@ export function decodeRtcSignalingMessage(serialized: string): QRtcSignalingMess
         if (message.signalType !== 'IceCandidate') {
             fields.push('offerId');
         }
-        requirePersistedALFields(message, fields, fields);
+        requirePersistedALFields(message, message.signalType === 'Offer' ? [...fields, 'repeated'] : fields, fields);
         if (message.channel !== 'RtcSignal' || message.type !== 'Signal') {
             throw new RtcSignalingDecodeError('Invalid RTC signaling channel or type');
         }
@@ -126,6 +126,7 @@ export function decodeRtcSignal(signal: QRtcSignal | Record<string, unknown>): Q
     return {
         signalType: 'Offer',
         offerId: decodeOfferId(signal),
+        ...decodeRepeated(signal),
         connectionGeneration,
         payload: { description: decodeSessionDescription(value.description, 'offer'), candidate: null }
     };
@@ -143,6 +144,16 @@ function decodeOfferId(signal: object): string {
         throw new RtcSignalingDecodeError('Invalid RTC offer identity');
     }
     return signal.offerId;
+}
+
+function decodeRepeated(signal: object): { readonly repeated?: true; } {
+    if (!('repeated' in signal)) {
+        return {};
+    }
+    if (signal.repeated !== true) {
+        throw new RtcSignalingDecodeError('Invalid RTC offer repeat mark');
+    }
+    return { repeated: true };
 }
 
 function decodeConnectionGeneration(signal: object): number {

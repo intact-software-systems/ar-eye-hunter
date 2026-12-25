@@ -546,6 +546,7 @@ export class QRtcPeerConnection extends RtcNativePeerObservation {
         await this.sendSignal(pc, {
             signalType: 'Offer',
             offerId,
+            ...(attempt > 1 ? { repeated: true as const } : {}),
             connectionGeneration: this.input.connectionGeneration,
             payload: {
                 description: { type: 'offer', sdp: description.sdp },
