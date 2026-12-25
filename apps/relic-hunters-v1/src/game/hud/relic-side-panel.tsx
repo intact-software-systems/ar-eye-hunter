@@ -58,6 +58,12 @@ export function RelicSidePanel({ game, turn, preferences, playback }: RelicSideP
             section.querySelector('.action-command-panel')?.scrollIntoView({ block: 'start' });
         }
     }, [game.snapshot?.gameId, turn.planning]);
+    const signedOutReason = game.session ? undefined : game.error;
+    useEffect(() => {
+        if (signedOutReason) {
+            panel.current?.querySelector('.error-panel')?.scrollIntoView({ block: 'nearest' });
+        }
+    }, [signedOutReason]);
     const [dismissedPartyChange, setDismissedPartyChange] = useState<string | undefined>();
     useEffect(() => setDismissedPartyChange(undefined), [game.snapshot?.gameId]);
     const reset = async () => {

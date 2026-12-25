@@ -5,12 +5,14 @@ import { RallarMatchmaking } from '@shared-web/browser/matchmaking/rallar-matchm
 import type { RallarFacade, RallarRoomState } from '@shared-web/browser/rallar.ts';
 import { RallarRoomEntry } from '@shared-web/browser/rooms/entry/rallar-room-entry.ts';
 import { toRequestFailureMessage } from '@shared-web/browser/session/to-session-end-message.ts';
+import { toSignInFailure } from '@shared-web/browser/session/to-sign-in-failure.ts';
 import type { AuthSession, LoginRequest } from '@shared/api/api-config.ts';
 import { isSameGroupRef } from '@shared/api/api-type-utils.ts';
 import type { FriendsView } from '@shared/api/friends/friends-view.ts';
 import type { MatchmakingSnapshot } from '@shared/api/matchmaking/matchmaking-snapshot.ts';
 import { SynchronousNotifications } from '@shared/cache/synchronous-notifications.ts';
 import { SubscriptionScope } from '@shared/resilience/subscription-scope.ts';
+import { toError } from '@shared/resilience/to-error.ts';
 import { finishTownSearch } from './finish-town-search.ts';
 import { issueTownInvitation } from './issue-town-invitation.ts';
 import { leaveCurrentTown } from './leave-current-town.ts';
@@ -131,15 +133,12 @@ export class OnlineSession {
         // A refused password says nothing about a session the browser still stores.
         await this.runAs(undefined, async () => {
             const options = { signal: this.lifetime.signal };
-            if (register) {
-                await this.browser.auth.registerAndLogin(
-                    { ...credentials, displayName: credentials.username },
-                    options
-                );
-            }
-            else {
-                await this.browser.auth.login(credentials, options);
-            }
+            const signedIn = register
+                ? this.browser.auth.registerAndLogin({ ...credentials, displayName: credentials.username }, options)
+                : this.browser.auth.login(credentials, options);
+            await signedIn.catch((error) => {
+                throw toSignInFailure(toError(error));
+            });
             if (this.lifetime.signal.aborted) {
                 return;
             }

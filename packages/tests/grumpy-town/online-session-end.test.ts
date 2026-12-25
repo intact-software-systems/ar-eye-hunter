@@ -151,6 +151,6 @@ describe('a server that no longer accepts the session of an online page', () => 
     it('is not told of a wrong password, though the browser still stores the session', async () => {
         const online = openOnlinePage();
         await online.authenticate({ username: 'anna', password: 'wrong' }, false);
-        expect(online.getState().error).toMatch(/^API POST \/api\/auth\/login\/.* failed: 401 /);
+        expect(online.getState().error).toBe('Wrong username or password.');
     });
 });

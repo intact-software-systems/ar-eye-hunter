@@ -9,6 +9,7 @@ import {
     beforeEach,
     expect,
     it,
+    onTestFinished,
     vi
 } from 'vitest';
 
@@ -37,6 +38,7 @@ import {
     type PageReloadAtSafePoint
 } from '@shared-web/browser/page-reload/page-reload-at-safe-point.ts';
 import { createRallarDataFacade, type RallarDataFacade } from '@shared-web/browser/rallar-data.ts';
+import { rallar } from '@shared-web/browser/rallar.ts';
 import type { RallarRoomState } from '@shared-web/browser/rallar.ts';
 import type { RallarAuthFacade } from '@shared-web/browser/session/rallar-auth-facade.ts';
 import {
@@ -418,6 +420,25 @@ it('cues a phase banner from the room\'s ordered round transition, not from a sn
 
     const banner = container.querySelector('.phase-banner.phase-banner-start');
     expect(banner?.textContent).toContain('The Hunt Begins!');
+});
+
+it('brings the text of a refused sign-in into view below its form', async () => {
+    const brought: (string | null)[] = [];
+    const scrolling = vi.spyOn(Element.prototype, 'scrollIntoView').mockImplementation(function (this: Element) {
+        brought.push(this.textContent);
+    });
+    onTestFinished(() => scrolling.mockRestore());
+    rallarMock.session = undefined;
+    const unanswered = new TypeError('Failed to fetch');
+    vi.mocked(rallar.auth.login).mockRejectedValueOnce(unanswered).mockRejectedValueOnce(unanswered);
+    await renderApp();
+    await waitFor(() => container.querySelector('input[type="password"]') !== null);
+    const form = container.querySelector('form:has(input[type="password"])')!;
+    for (const attempt of [1, 2]) {
+        await act(async () => form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })));
+        expect(brought).toHaveLength(attempt);
+    }
+    expect(new Set(brought)).toEqual(new Set(['The server did not answer. Try again in a moment.']));
 });
 
 it('shows the rule text of a refused command where the command error shows', async () => {

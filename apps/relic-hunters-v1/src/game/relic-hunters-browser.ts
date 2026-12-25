@@ -17,6 +17,7 @@ import { RallarRoomDirectory } from '@shared-web/browser/rooms/directory/rallar-
 import { RallarRoomEntry } from '@shared-web/browser/rooms/entry/rallar-room-entry.ts';
 import { RallarRoomMove } from '@shared-web/browser/rooms/move/rallar-room-move.ts';
 import { RallarRecentRooms } from '@shared-web/browser/rooms/recent-rooms/rallar-recent-rooms.ts';
+import { toSignInFailure } from '@shared-web/browser/session/to-sign-in-failure.ts';
 import { readRallarGameSessionParticipation } from '@shared-web/game/match/rallar-game-participation.ts';
 import { readALTargetGroupRef } from '@shared/al-contracts/al-contract.ts';
 import { isSameGroupRef } from '@shared/api/api-type-utils.ts';
@@ -65,9 +66,10 @@ export function browserRelicRuntimeDeps(): RelicHuntersRuntime.Dependencies {
         timers: createDefaultTimers(),
         serverClock: rallar,
         restoreSession: () => rallar.auth.restore(),
-        login: (username, password) => rallar.auth.login({ username, password }),
+        login: (username, password) => rallar.auth.login({ username, password }).catch(rejectSignIn),
         register: (username, password, displayName) =>
-            rallar.auth.registerAndLogin({ username, password, displayName: displayName || username }),
+            rallar.auth.registerAndLogin({ username, password, displayName: displayName || username })
+                .catch(rejectSignIn),
         logout: () => rallar.auth.logout(),
         activity: new BrowserActivity(),
         onSocketLifecycle: (listener) => rallar.ws.onLifecycle(listener, { emitCurrent: false }),
@@ -237,4 +239,8 @@ function createRelicRoomCapabilities(
             maxAttempts: 1
         })
     };
+}
+
+function rejectSignIn(error: Error): never {
+    throw toSignInFailure(error);
 }

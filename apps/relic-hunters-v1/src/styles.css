@@ -1676,6 +1676,7 @@ label {
 }
 
 .error-panel {
+    overflow-wrap: anywhere;
     color: #ffd6d6;
     border-color: rgba(255, 107, 107, 0.42);
 }

@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { ApiHttpError } from '@shared-web/browser/api/http-error.ts';
 import { createRallarDataFacade, type RallarDataFacade } from '@shared-web/browser/rallar-data.ts';
 import type { RallarRoomPresenceRestoreEvent } from '@shared-web/browser/rooms/rallar-room-contracts.ts';
 import { RepositoryManager } from '@shared/cache/RepositoryManager.ts';
@@ -345,6 +346,16 @@ describe('useRelicHunters auth lifecycle', () => {
             destination: { roomRef: destination, participation: 'preserve', joinCode: null }
         });
         expect(window.sessionStorage.getItem('rallar.room-entry:["rallar-server","default"]')).not.toContain('private-code');
+    });
+
+    it.each(['login', 'register'] as const)('tells a refused %s in words the player can use', async (mode) => {
+        mockRallar.auth.restore.mockReturnValue(undefined);
+        mockRallar.session.mockReturnValue(undefined);
+        await renderHook();
+        const refusal = new ApiHttpError('POST', '/api/auth/login', 401, '{"error":"Unauthorized"}');
+        mockRallar.auth[mode === 'login' ? 'login' : 'registerAndLogin'].mockRejectedValueOnce(refusal);
+        await act(async () => current?.[mode]('relic', 'wrong'));
+        expect(current?.error).toBe('Wrong username or password.');
     });
 
     it.each(['connected', 'bootstrap'] as const)('previews a scheduled destination while preserving the current expedition (%s)', async (phase) => {

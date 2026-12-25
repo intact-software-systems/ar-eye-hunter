@@ -12,6 +12,7 @@ import {
 
 import { act } from 'react';
 
+import { ApiHttpError } from '@shared-web/browser/api/http-error.ts';
 import { readApiConfig, readIceCandidates } from '@shared-web/browser/connection/connection-http-api.ts';
 import {
     afterEach,
@@ -161,6 +162,15 @@ describe('useRallarArena auth lifecycle', () => {
         });
         expect(arena.current?.openRooms.map((room) => room.groupRef.groupId)).toEqual(['replacement-room']);
         expect(arena.current?.openRoomsStatus).toBe('ready');
+    });
+
+    it.each(['login', 'register'] as const)('tells a refused %s in words the player can use', async (mode) => {
+        mockRallar.session.mockReturnValue(undefined);
+        await arena.render();
+        const refusal = new ApiHttpError('POST', '/api/auth/login', 401, '{"error":"Unauthorized"}');
+        mockRallar.auth[mode === 'login' ? 'login' : 'registerAndLogin'].mockRejectedValueOnce(refusal);
+        await act(async () => arena.current?.[mode]('hunter', 'wrong'));
+        expect(arena.current?.error).toBe('Wrong username or password.');
     });
 
     it('blocks stale canvas callbacks while manual logout revoke is pending', async () => {

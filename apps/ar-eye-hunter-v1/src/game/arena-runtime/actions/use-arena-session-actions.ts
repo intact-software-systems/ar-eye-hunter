@@ -14,12 +14,14 @@ import type {
     RallarRoomSwitchOperation
 } from '@shared-web/browser/rallar.ts';
 import { rallar } from '@shared-web/browser/rallar.ts';
+import { toSignInFailure } from '@shared-web/browser/session/to-sign-in-failure.ts';
 import type { AuthSession } from '@shared/api/api-config.ts';
 import { validateAuthoritativeGroupSnapshot } from '@shared/api/authoritative-state-validation.ts';
 import type { GroupDirectoryListing } from '@shared/api/group-directory/group-directory-listing.ts';
 import type { GroupJoinMode, GroupSnapshot } from '@shared/api/group-types.ts';
 import type { QuickJoinGroupResult } from '@shared/api/mutation/group-quick-join.ts';
 import { createRallarAiFunnyRoomName, createRallarAiRoomNameSeed } from '@shared/rallar-ai/mod.ts';
+import { toError } from '@shared/resilience/to-error.ts';
 
 import { GAME_ROOM_NAME } from '../../arena-contracts.ts';
 import type {
@@ -135,19 +137,24 @@ async function authenticateArena(
         }
         input.setConnectionState('connecting');
         input.setError(undefined);
-        const session = authentication.mode === 'login'
-            ? await rallar.auth.login({ username: authentication.username, password: authentication.password })
-            : await rallar.auth.registerAndLogin({
-                username: authentication.username,
-                password: authentication.password,
-                displayName: authentication.displayName || authentication.username
-            });
+        const session = await signIn(authentication);
         input.setSession(session);
         await input.connect();
     }
     catch (error) {
         input.setConnectionState('error');
         input.setError(error instanceof Error ? error.message : String(error));
+    }
+}
+
+async function signIn({ mode, username, password, displayName }: ArenaAuthentication): Promise<AuthSession> {
+    try {
+        return mode === 'login'
+            ? await rallar.auth.login({ username, password })
+            : await rallar.auth.registerAndLogin({ username, password, displayName: displayName || username });
+    }
+    catch (error) {
+        throw toSignInFailure(toError(error));
     }
 }
 
