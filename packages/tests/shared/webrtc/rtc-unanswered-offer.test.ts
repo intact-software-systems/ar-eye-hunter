@@ -265,11 +265,8 @@ describe('an offer that gets no answer', () => {
     it('is sent again with the candidates gathered since', async () => {
         const pair = await createPair();
         await offerFrom(pair.impolite);
-        nativeOf(pair.impolite).pendingLocalDescription = {
-            type: 'offer',
-            sdp: 'offer-sdp with a candidate',
-            toJSON: () => null
-        };
+        const gathered = { type: 'offer', sdp: 'offer-sdp with a candidate' } as const;
+        nativeOf(pair.impolite).pendingLocalDescription = { ...gathered, toJSON: () => gathered };
 
         await vi.advanceTimersByTimeAsync(2_000);
 
