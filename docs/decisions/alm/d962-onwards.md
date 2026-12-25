@@ -15651,6 +15651,7 @@ Card G, a dead tab's message, asked on its own after the six:
 
 - Date: 2026-12-25
 - Status: In force
+- Other entries: D1371 (a `local-checkpoint` message is itself saved, and sent again after a reload)
 - Question: "Should the ledger live only in the page's memory, or survive a reload?" The ledger is the sender's and the
   receiver's record of what was sent, received and confirmed, for reliable RTC delivery that the two ends own instead of
   the relays.
@@ -15707,7 +15708,7 @@ Card G, a dead tab's message, asked on its own after the six:
 - Options: "Plan on both"; "Discuss first". Claude had first advised refusing stored messages over RTC. The maintainer asked
   why they had to go through the server, and that advice was withdrawn: the message can be saved without the ledger.
 - Decision: "Plan on both", for edge-owned RTC delivery (`plans/active/alm-edge-reliable-rtc.md`).
-  1. A `local-checkpoint` send keeps its place over RTC. The message is saved, the ledger is not. After a reload the page sends the saved message again to its whole audience as a new entry of its new ledger, and a receiver that has it drops the repeat. Which carrier takes it follows what the application asked for: RTC once the links are back, or with the fallback the server if RTC is not ready. The server is not required. This entry first said that it was, which the maintainer had not ruled and questioned the same day.
+  1. A `local-checkpoint` send keeps its place over RTC. The message is saved, the ledger is not. After a reload the page sends the saved message again to its whole audience as a new entry of its new ledger, and a receiver that has it must drop the repeat. Which carrier takes it follows what the application asked for: RTC once the links are back, or with the fallback the server if RTC is not ready. The server is not required. This entry first said that it was, which the maintainer had not ruled and questioned the same day.
   2. A message that a recipient got before leaving unconfirmed is reported apart from a failure, and does not count
      against the trial's mark on truthful reports.
 - Reason, as put to the maintainer: the saved message does not depend on the ledger; and no protocol

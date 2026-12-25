@@ -10,7 +10,7 @@ room now takes one path to each recipient, the one product change so far. The [c
 lost no sent pair, and pass the marks, one of them as the maintainer ruled it. Against Rallar's default carrier, which
 lost nothing either, the [follow-up runs](#follow-up-runs) show a shorter tail and less traffic. The maintainer's go or stop is next.
 
-**Scope.** RTC room sends with a `receiver` receipt, `volatile` durability. It is a track after ALM
+**Scope.** RTC room sends with a `receiver` receipt, `volatile` or `local-checkpoint` (D1371). The trial covered `volatile` only. It is a track after ALM
 1.0 and changes none of the exit criteria in [the readiness plan](alm-v1-production-readiness.md).
 WebSocket receipts stay as they are: the server is a good place to count there. The plan adds no
 database write.
@@ -165,7 +165,7 @@ profiles a real page before anything in the carrier path is changed.
 ### What an application gives up
 
 - **The sender reloads.** The page starts a new stream, and its unconfirmed messages are lost unless they were sent with
-  `local-checkpoint`. Such a message is saved, the ledger is not: after the reload the page sends it again to its whole audience, over the carrier the application asked for, and a receiver that has it drops the repeat ([D1371](../../docs/decisions/alm/d962-onwards.md#d1371)).
+  `local-checkpoint`. Such a message is saved, the ledger is not: after the reload the page sends it again to its whole audience, over the carrier the application asked for, and a receiver that has it must drop the repeat ([D1371](../../docs/decisions/alm/d962-onwards.md#d1371)).
   Receivers drop the old stream's record after a time bound.
 - **The receiver reloads.** Its record is gone, so a resend can reach the application again.
 - **The sender leaves during a repair.** Nobody else completes the delivery.
@@ -446,9 +446,9 @@ rounds are void because the machine was busier than 90 % under A: one at 15 page
   left within the 250 ms that B waits to combine confirmations. The statement is that this
   recipient did not confirm, which is true, but the message was delivered. The narrower reading of the mark was written
   after the stopped rounds had shown this, so the maintainer was asked. Slice 2 can shorten
-  the wait or end a message by naming who left; neither was tried.
+  the wait or end a message by naming who left; the follow-up runs tried the first.
 - The runs predate the merge of `main` that brought D1352 (a page's own sends over a replaced layout), which could lower
-  A's losses. Neither arm was measured with it.
+  A's losses. The follow-up runs measured both with it.
 - One machine, no real network between the pages, and four counted rounds at 30 pages: the 30-page figures are the
   weakest.
 - **Which reading holds.** The maintainer ruled that a recipient who left is counted apart, so the mark passes ([D1371](../../docs/decisions/alm/d962-onwards.md#d1371)).
@@ -482,18 +482,18 @@ the WebSocket as its fallback, for which #1267 missed no pair and paid in latene
   in repair time, traffic and CPU; and does a shorter wait remove the wrong `failed` for a player who left, at what cost
   in ACK frames.
 
-Results, run on 2026-12-25 at commit `d199fcd01`, nothing lost to refusals. One of the two 30-page rounds is void, the machine 95 %
+Results, run on 2026-12-25 at commit `d199fcd01`, no round void for a rate or congestion refusal. One of the two 30-page rounds is void, the machine 95 %
 busy under F, so 30 pages have one round and are only a hint.
 
 | Figure                                     | 7 pages: A |           F |         B | 30 pages: A |          F |        B |
 | ------------------------------------------ | ---------: | ----------: | --------: | ----------: | ---------: | -------: |
 | Pairs                                      |     15,063 |      15,061 |    15,073 |       1,580 |      1,578 |    1,579 |
 | Sent and lost; never sent                  |    74; 175 |        0; 0 |      0; 0 |        3; 0 |       0; 0 |     0; 0 |
-| Told undelivered, all had it, one left     |          0 |          36 |        34 |           0 |          2 |        1 |
+| Told undelivered, all had it, one left     |          0 |          46 |        34 |           0 |          3 |        1 |
 | Pairs later than 0.5 s; than 3 s; than 7 s |  260; 6; 0 | 308; 80; 71 | 483; 0; 0 |   260; 0; 0 | 432; 13; 4 | 11; 0; 0 |
 | Slowest pair                               |      6.1 s |       8.4 s |     2.1 s |       2.0 s |      9.9 s |    2.0 s |
 | Repair time, 95th percentile               |     2.22 s |      8.14 s |    2.08 s |      1.33 s |     2.31 s |   2.03 s |
-| ACK frames a message                       |       13.5 |        13.1 |       7.4 |         277 |        294 |       80 |
+| RTC ACK frames a message                   |       13.5 |        13.1 |       7.4 |         277 |        294 |       80 |
 | RTC bytes a message                        |     27,867 |      27,282 |    24,119 |     574,599 |    597,606 |  342,980 |
 | Busiest page's CPU                         |       28 % |        29 % |      22 % |        53 % |       55 % |     26 % |
 | Median time to `acknowledged`              |      70 ms |       69 ms |    305 ms |             |            |          |
@@ -503,8 +503,24 @@ busy under F, so 30 pages have one round and are only a hint.
   frames and 12 % fewer bytes at 7 pages, less CPU, and no use of the server for the data.
 - **What B is worse at.** More pairs are late at all, 3.2 % against 2.0 %: a message the carrier refuses goes to the server at once under F,
   and waits 2 s for B's first resend. And the sender hears of success later.
-- **A 50 ms wait answers the leaver.** On the same four seeds the wrong reports fell from 34 to 2, and two rounds at 0.4 s had 9. ACK
-  frames rose from 7.4 to 9.6 a message, still below the default's 13.1, and the median time to `acknowledged` fell to 0.11 s.
+- **A 50 ms wait makes the wrong report about a leaver much rarer, at a cost.** On the same four seeds it fell from 34 to 2, by run 4, 10, 7, 13
+  against 0, 2, 0, 0, which is few departures. Two rounds at 0.4 s had 9. The 11 that remain left within 30 ms of the
+  arrival. The gains below were not measured together with the 250 ms ones above, so they must not be added up:
+
+  | Seeds 40 to 43, 7 pages       | B, 250 ms | B, 50 ms |      F |
+  | ----------------------------- | --------: | -------: | -----: |
+  | RTC ACK frames a message      |       7.3 |      9.6 |   12.7 |
+  | RTC bytes a message           |    23,914 |   26,121 | 26,827 |
+  | Busiest page's CPU            |      22 % |     28 % |   28 % |
+  | Median time to `acknowledged` |    0.30 s |   0.11 s | 0.06 s |
+
+  With 50 ms the CPU gain over F is gone and the byte gain is 3 %. The machine was a little busier in those runs.
+- F's wrong reports differ in kind. Its leavers had the message 4 to 5 s before they left, B's under 0.25 s. Why F did not hear
+  from them was not traced.
+- F's count of wrong reports was corrected after the runs: a message whose deadline passes is stated `expired` only when its handle is
+  read, and the trial did not read it. 18 such messages at 7 pages, 10 of them with every recipient reached, are
+  counted here as expired from their send time.
+- F also moved 386 bytes sent and 531 received a message over the WebSocket at 7 pages, 3,396 and 7,091 at 30.
 - Not run: a link that stays closed, so the dead end of a repeated resend is known from the simulation only.
 
 What would follow from the results:
