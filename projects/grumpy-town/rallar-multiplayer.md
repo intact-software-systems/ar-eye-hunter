@@ -453,7 +453,7 @@ background path still needs a real lifecycle trial.
 It uses Rallar's existing server eligibility policy and bounded operation options;
 it never appoints by local election alone or grants room-admin privileges. A room
 read has a one-second timeout so a hung request cannot indefinitely hold the local
-ten-second recovery deadline.
+recovery deadline (30 seconds since D1360).
 
 The match snapshot now retains original participants separately from currently
 active controller sessions. Departed players stop moving and interacting while

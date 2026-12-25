@@ -674,7 +674,7 @@ test or a documented limit may prove a cell the lane cannot stage.
   - Applies to: `rtc`, the RTC leg of `rtc-with-ws-fallback`; `live` sends through a relay, in rooms whose layout is a tree, by default 5 to 15 players. Run on `rtc` in Chromium, on one machine with one API server; not on real networks.
   - Removed by: Nothing planned for 1.0.
   - Source: [D1344](decisions/alm/d962-onwards.md#d1344), 2026-12-25: "A".
-- **Stated limit for 1.0.** A Grumpy Town round ends as interrupted when its players have confirmed no common state for 30 s. An outage of the server of up to 20 s, such as a restart, does not end it: in local runs play resumed 24.8 to 29.7 s after the start of a 20 s outage, so a longer one can. A player whose only partner has left for good waits about 29 s for "Round interrupted"; "Back to solo" works meanwhile. This is a limit of the game, not of Rallar.
+- **Stated limit for 1.0.** A Grumpy Town round ends as interrupted when its players have confirmed no common state for 30 s. In local runs no server outage of 10 to 20 s ended one, but 20 s is the edge: play resumed 22.5 to 23.5 s after a 20 s restart began and 24.8 to 29.7 s after a connection went silent for 20 s, so a longer outage, or a slower return, can end the round. A player whose only partner has left for good, or came back in a new session, waits about 29 s for "Round interrupted"; "Back to solo" works meanwhile. This is a limit of the game, not of Rallar.
   - Applies to: Grumpy Town's shared rounds. Run in Chromium on one machine, two players and one API server in memory, with the direct connection between the two pages up throughout.
   - Removed by: Nothing planned.
   - Source: [D1360](decisions/alm/d962-onwards.md#d1360), 2026-12-25: "Wait up to 30 s".

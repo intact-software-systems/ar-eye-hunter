@@ -8,7 +8,7 @@ import { INTERRUPTION_SHOWN_WITHIN_MS, startTownMatch } from './match-browser.ts
 
 for (const hostOffsetMs of [-2_000, 2_000]) {
     test(`browser clocks four seconds apart preserve play and bounded interruption (host ${hostOffsetMs} ms)`, async ({ playwright, browserName, launchOptions, headless, baseURL, ignoreHTTPSErrors }) => {
-        test.setTimeout(90000);
+        test.setTimeout(120000);
         const instances: Browser[] = [];
         try {
             for (let index = 0; index < 2; index++) {

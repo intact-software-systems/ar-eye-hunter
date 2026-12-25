@@ -9,7 +9,9 @@ import { writeFile } from 'node:fs/promises';
 import { decodeTownMatchSnapshot } from '../../../apps/grumpy-town/src/match/agreement/match-snapshot.ts';
 import {
     TOWN_AGREEMENT_TTL_MS,
-    TOWN_MATCH_CHECKPOINT_LEAD_MS
+    TOWN_MATCH_CHECKPOINT_LEAD_MS,
+    TOWN_MATCH_MAX_COMMIT_SILENCE_MS,
+    TOWN_ROOM_REFRESH_TIMEOUT_MS
 } from '../../../apps/grumpy-town/src/match/agreement/town-match-recovery-window.ts';
 import type { TownMatchFrame } from '../../../apps/grumpy-town/src/match/match-protocol.ts';
 import { SOCKET_CLOCK_REPLY_PREFIX } from '../../../packages/shared/websocket/socket-clock.ts';
@@ -364,7 +366,7 @@ test('the same match continues after its host briefly disconnects with a proposa
             await expect(page.locator('#online-game')).toHaveAttribute('data-match-id', matchId!);
             await expect.poll(async () => Number(await page.locator('#online-game').getAttribute('data-tick')), {
                 // Play must resume before the match would give up and interrupt the round.
-                timeout: INTERRUPTION_SHOWN_WITHIN_MS
+                timeout: TOWN_MATCH_MAX_COMMIT_SILENCE_MS + TOWN_ROOM_REFRESH_TIMEOUT_MS
             }).toBeGreaterThan(baselineTick + 30);
             await expect(page.locator('#round-results')).toBeHidden();
         }
@@ -818,7 +820,7 @@ test('two surviving players continue the same round after the appointed host clo
 
 for (const lostPlayer of ['host', 'backup'] as const) {
     test(`losing the only ${lostPlayer} interrupts after the recovery window and preserves confirmed state`, async ({ browser }) => {
-        test.setTimeout(60000);
+        test.setTimeout(90000);
         const first = await browser.newContext();
         const second = await browser.newContext();
         const alice = await first.newPage();
@@ -849,7 +851,7 @@ for (const lostPlayer of ['host', 'backup'] as const) {
 
 for (const roomRead of ['stalled', 'missing'] as const) {
     test(`a ${roomRead} authoritative room read cannot prevent the local recovery deadline`, async ({ browser }) => {
-        test.setTimeout(60000);
+        test.setTimeout(90000);
         const first = await browser.newContext();
         const second = await browser.newContext();
         let dropMatchMessages = false;

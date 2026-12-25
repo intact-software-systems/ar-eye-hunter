@@ -56,3 +56,34 @@ it('starts a fresh recovery interval when the players confirm progress between t
     recovery.expire(match.matchId, 39000);
     expect(recovery.status({ ...state, match: next, now: 39000 }).interruption).toBeDefined();
 });
+
+it('interrupts earlier when the loss is noticed right after a confirmation', () => {
+    const { match, recovery, state, confirmed } = createActiveRound();
+    recovery.confirm(confirmed, 0, 'bob', false);
+    recovery.expire(match.matchId, 500);
+    recovery.expire(match.matchId, 28999);
+    expect(recovery.status({ ...state, now: 28999 }).interruption).toBeUndefined();
+    recovery.expire(match.matchId, 29000);
+    expect(recovery.status({ ...state, now: 29000 }).interruption).toBeDefined();
+});
+
+it('returns an interrupted player to the round that went on under a new host', () => {
+    const { match, recovery, state, confirmed } = createActiveRound();
+    recovery.confirm(confirmed, 0, 'bob', false);
+    recovery.expire(match.matchId, 30000);
+    recovery.confirm({ ...confirmed, sequence: 2 }, 31000, 'bob', false);
+    expect(recovery.status({ ...state, now: 31000 }).interruption).toBeDefined();
+    recovery.confirm({ ...confirmed, epoch: 2, sequence: 3 }, 32000, 'bob', false);
+    expect(recovery.status({ ...state, now: 32000 }).interruption).toBeUndefined();
+});
+
+function createActiveRound() {
+    const lobby = createTownMatch('round', [{ id: 'bob', sessionId: 'bob-session', displayName: 'Bob' }]).right!;
+    const match = { ...lobby, phase: 'playing' as const };
+    return {
+        match,
+        recovery: new TownMatchRecoveryWindow(),
+        state: { match, available: true, authorityAligned: true, recoveryRequired: false },
+        confirmed: { epoch: 1, sequence: 1, digest: 'a'.repeat(64), state: match }
+    };
+}

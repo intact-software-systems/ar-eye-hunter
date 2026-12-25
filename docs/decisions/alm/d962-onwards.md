@@ -11820,7 +11820,7 @@ Record, the question as it was put and the answer, word for word:
 ### D1294
 
 - Date: 2026-12-23
-- Status: In force, except that the game waits 30 s instead of 14.5 s since D1360. Not the maintainer's own answer: decided under delegation, and open to being
+- Status: In force; amended by D1360. Not the maintainer's own answer: decided under delegation, and open to being
   overturned by the maintainer.
 - Other entries: D1211 (runs the file as an observation; stands), D1188 (the same kind of question for
   the smoothness test)
@@ -11882,7 +11882,7 @@ Record, the question as it was put and the answer, word for word:
 
 - Date: 2026-12-25
 - Status: In force
-- Other entries: replaces the part of D1294 that left Grumpy Town's 14.5 s as it was; the rest of D1294 stands
+- Other entries: amends D1294, which left Grumpy Town's 14.5 s as it was; the rest of it stands
 - Question: "how long should a Grumpy Town round wait when the players lose the server?" ... "Should a Grumpy Town round
   wait up to 30 s?"
 - Options, as put:
@@ -11909,10 +11909,15 @@ Record, the question as it was put and the answer, word for word:
   | Partner gone for good: until "Round interrupted"   | 13.3 to 13.5 s | 28.8 to 29.3 s | 13.2 to 13.5 s   |
   | Three players, a silent host: the others play on   | 12.0 to 13.0 s | 12.6 to 13.4 s | 12.5 to 13.0 s   |
 
-  - With A play resumed 24.8 to 29.7 s after the start of a 20 s outage. That is why 20 s is the stated edge.
+  - With A play resumed, counted from the start of a 20 s outage: 22.5 to 23.5 s when the server was restarted, 25.5 to
+    27.9 s when both connections went silent, and 24.8 to 29.7 s when one did. The latest is later than the earliest
+    "Round interrupted" of the third row, so 20 s is the edge and no promise.
   - B's two lost rounds were 10 s outages, and other work may have disturbed them. B has no end of its own: after a 300 s
     outage the page stayed on "Connection paused" in 2 of 2 runs.
   - Outages in which the direct connection between the pages breaks as well: being measured.
+- Found after the ruling: a partner who comes back in a new session (another browser, or a new sign-in) cannot confirm
+  the round of two any more, so both wait the full time, about 15 s longer than before, for "Round interrupted". A
+  reload keeps the session and is not affected. Reported to the coordinating session on 2026-12-25; in the backlog.
 - Code and tests: `apps/grumpy-town/src/match/agreement/town-match-recovery-window.ts`,
   `packages/tests/grumpy-town/town-match-recovery-window.test.ts`, the browser tests in `tests/playwright/grumpy-town/`
   that wait for an interruption.

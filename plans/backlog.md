@@ -1868,3 +1868,6 @@ and it has no status list.
   Hunter a refused rematch while Ops is open, in Relic Hunters a failed room refresh and a room that could not be created.
 - Grumpy Town's lobby shows the other player by an id instead of the name after "New round" (seen on main eba7e396e,
   2026-12-25). The cause was not looked for.
+- Grumpy Town could end a round of two at once when it can no longer be confirmed, instead of after about 29 s: a partner
+  who comes back in a new session is refused as a witness (`TownMatchCheckpoints`), so the wait is in vain. The page a
+  second page of the same player replaced waits in vain too. Read in code, the first also shown in a unit run.
