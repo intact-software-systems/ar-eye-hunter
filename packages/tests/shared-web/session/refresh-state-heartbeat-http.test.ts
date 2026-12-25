@@ -53,7 +53,6 @@ describe('state heartbeat HTTP workflow', () => {
                 ? jsonResponse(groupSnapshot('group-1'))
                 : new Response('', { status: 403 }));
         const result = await refreshStateHeartbeat(clientData, [groupSnapshot('group-1'), groupSnapshot('group-2')], {
-            isClientRenewalDue: true,
             authSession: {
                 guestRoom,
                 clientId: clientData.clientId,
