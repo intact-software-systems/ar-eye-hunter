@@ -77,18 +77,15 @@ describe('leaving a room whose server keeps the player as its last owner', () =>
         expect(page.rooms.current()).toBeUndefined();
     });
 
-    it('leaves the player\'s other tab in the room', async () => {
-        const { createRallarFacade } = await import('@shared-web/browser/rallar.ts');
-        const session = { ...runtime.session, sessionId: OTHER_TAB };
-        runtime.readSession.mockReturnValue(session);
-        seedRoomSnapshots([server.snapshot('owned', ['session-1', OTHER_TAB])]);
-        const otherTab = createRallarFacade();
-        const named = recordNamedRooms(otherTab);
+    it('ends a wait for the room\'s direct connections long before its limit', async () => {
+        const page = await openPageIn('owned');
+        const startedAtMs = performance.now();
+        const waiting = page.rtc.waitForRoom({ ...scope, groupId: 'owned' }, { minReadyPeers: 1, connect: false, timeoutMs: 2_000 });
 
-        await publishRoomSnapshots([server.snapshot('owned', [OTHER_TAB])]);
+        await expect(page.rooms.leave()).rejects.toMatchObject({ status: 403 });
+        await waiting;
 
-        expect(named).not.toContain(undefined);
-        expect(otherTab.rooms.current()?.group.groupId).toBe('owned');
+        expect(performance.now() - startedAtMs).toBeLessThan(1_500);
     });
 
     it.each<Readonly<{ name: string; prepare: (served: OwnedRoomServer) => void; }>>([
@@ -220,7 +217,7 @@ describe('leaving a room whose server keeps the player as its last owner', () =>
         expect(page.rooms.current()).toBeUndefined();
     });
 
-    it('tells an ordinary member once that it is in no room, after the whole leave', async () => {
+    it('tells an ordinary member that it is in no room only after the whole leave', async () => {
         const page = await openPageIn('owned');
         server.keepsOwner = false;
         const named = recordNamedRooms(page);

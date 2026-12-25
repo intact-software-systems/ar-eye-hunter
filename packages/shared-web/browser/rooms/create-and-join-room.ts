@@ -39,7 +39,6 @@ export interface CreateAndJoinRoomInput {
     readonly resolveOperationScope: (scope?: StateScope) => StateScope | undefined;
     readonly runAuthAwareOperation: <T>(operation: () => Promise<T>) => Promise<T>;
     readonly acceptSnapshots: (input: RallarStateSnapshotAcceptanceInput) => Promise<void>;
-    readonly departKeptRoom: LeaveRoomInput['departKeptRoom'];
 }
 
 export async function createAndJoinRoom(input: CreateAndJoinRoomInput): Promise<GroupSnapshot> {
@@ -92,7 +91,8 @@ async function createAuthenticatedRoom(input: CreateAndJoinRoomInput): Promise<G
     }
 }
 
-export interface CreateAndSwitchRoomInput extends CreateAndJoinRoomInput, Pick<LeaveRoomInput, 'roomLayoutSlots'> {
+export interface CreateAndSwitchRoomInput
+    extends CreateAndJoinRoomInput, Pick<LeaveRoomInput, 'roomLayoutSlots' | 'departKeptRoom'> {
     readonly leaveRoomToEnd: (input: LeaveRoomInput) => Promise<RoomLeaveEnd>;
     readonly resolveDefaultRoomRef: () => GroupRef | undefined;
 }

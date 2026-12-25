@@ -4386,6 +4386,7 @@ The question and its options, word for word as put to the maintainer on 2026-12-
 - The answer counts only for the presence it answers. Another tab of the same player that has its own session stays in the
   room, and a page that entered the room again before the refusal arrived stays in it.
 - Unchanged: `rooms.leave` still rejects with the refusal, and a leave that succeeds tells the app the same as before.
+- A page hidden while the leave runs does not enter the arena again when it is shown, also when the server then refuses.
 - AR Eye Hunter and Relic Hunters show no message when the page is out. If the leave itself fails otherwise, they say "The
   server did not confirm that you left the arena. Try again." ("the room" in Relic Hunters), not the text of the API.
 - An owner who enters another arena without pressing Leave first is told that leaving the previous arena failed, because
@@ -4402,9 +4403,10 @@ The question and its options, word for word as put to the maintainer on 2026-12-
   - The page is out when the refusal arrives, not when its presence ends.
 - Database writes outside AppInbox: none.
 - Code: `leave-room.ts`, `room-group-state-workflows.ts`, `room-state-store.ts` and `entry/room-absences.ts` in
-  `packages/shared-web/browser/rooms/`; `use-arena-session-actions.ts` in AR Eye Hunter.
-- Tests: `packages/tests/shared-web/rooms/leave-owned-room.test.ts`, `arena-quick-join.test.ts` in
-  `packages/tests/ar-eye-hunter-v1/`, and browser cases in `tests/playwright/ar-eye-hunter/room-entry-recovery.spec.ts`
+  `packages/shared-web/browser/rooms/`; `use-arena-session-actions.ts` and `arena-room-entry.ts` in AR Eye
+  Hunter.
+- Tests: `packages/tests/shared-web/rooms/leave-owned-room.test.ts`, `arena-quick-join.test.ts` and
+  `arena-disconnection.test.ts` in `packages/tests/ar-eye-hunter-v1/`, and browser cases in `tests/playwright/ar-eye-hunter/room-entry-recovery.spec.ts`
   and `tests/playwright/relic-hunters/full-stack-room-entry-recovery.spec.ts`.
 - Source: the orchestrating session's answers of 2026-12-24 and 2026-12-25.
 
@@ -12737,7 +12739,8 @@ Card G, a dead tab's message, asked on its own after the six:
   confirm in time that you left the arena. Try again."; that message stays although a waiting entry succeeded.
 - A leave that is refused or runs out of time never enters an arena and saves none.
 - Still true: a leave that was running when the page was hidden stays a leave. A page shown again waits for it before it
-  reads its saved arena, and enters that arena again if the leave was refused.
+  reads its saved arena, and enters that arena again if the server did not confirm the leave. A last owner whom the
+  server refuses is out and stays out (D1327).
 - Ways that neither wait nor are disabled: a Quick Join, a new arena, a row, Join as player or a move that was already
   running when the player pressed Leave arena. Login, sign-out and the match controls enter no other arena.
 - Limits:

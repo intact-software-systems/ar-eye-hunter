@@ -307,9 +307,11 @@ export class RoomStateStore implements RallarRoomStateStorePort {
 
     departKeptRoom(room: GroupRef, clearCurrent: boolean): boolean {
         const before = this.departureRoom();
-        this.clearCurrentRoomIfMatches(room, clearCurrent);
-        // The answer has the revision of the held snapshot, which so still lists the ended presence.
+        this.clearSelectionIfMatches(room, clearCurrent);
+        // The answer has the revision of the held snapshot, which so still lists the ended presence. Whoever hears that
+        // the room is left must find it so.
         this.absences.refuse(room);
+        this.entered.leave(room);
         return this.departureRoom() !== before;
     }
 
@@ -343,17 +345,21 @@ export class RoomStateStore implements RallarRoomStateStorePort {
     }
 
     clearCurrentRoomIfMatches(room: string | GroupRef, clearCurrent: boolean): void {
+        const departed = this.resolveRoomRef(room);
+        this.clearSelectionIfMatches(room, clearCurrent);
+        if (departed) {
+            this.absences.clear(departed);
+            this.entered.leave(departed);
+        }
+    }
+
+    private clearSelectionIfMatches(room: string | GroupRef, clearCurrent: boolean): void {
         const selected = this.departureRoom() ?? this.input.runtime.currentRoomRef();
         const session = this.input.readSession();
         const matches = selected &&
             (typeof room === 'string' ? room === selected.groupId : isSameGroupRef(room, selected));
         if (clearCurrent && matches && session) {
             this.clearedSelectionSession = toAuthSessionKey(session);
-        }
-        const departed = this.resolveRoomRef(room);
-        if (departed) {
-            this.absences.clear(departed);
-            this.entered.leave(departed);
         }
         this.input.runtime.clearCurrentRoomIfMatches(room, clearCurrent);
     }

@@ -1,3 +1,4 @@
+import { ApiHttpError } from '@shared-web/browser/api/http-error.ts';
 import { rallar } from '@shared-web/browser/rallar.ts';
 import { RallarRoomEntry } from '@shared-web/browser/rooms/entry/rallar-room-entry.ts';
 import { RallarRecentRooms } from '@shared-web/browser/rooms/recent-rooms/rallar-recent-rooms.ts';
@@ -46,8 +47,21 @@ async function leaveAndForgetArena(roomId: string): Promise<void> {
     if (before.status === 'failed' || triesArena) {
         arenaRoomEntry.cancel();
     }
-    await leaveWithinLimit(roomId);
-    // Room entry hears of no leave once the page was hidden, and would return its player to the arena.
+    try {
+        await leaveWithinLimit(roomId);
+    }
+    catch (error) {
+        // A last owner stays a member, but is out of the arena as after a leave that succeeds (D1327).
+        if (error instanceof Error && error.cause instanceof ApiHttpError && error.cause.status === 403) {
+            forgetEnteredArena(roomId);
+        }
+        throw error;
+    }
+    forgetEnteredArena(roomId);
+}
+
+/** Room entry hears of no leave once the page was hidden, and would return its player to the arena. */
+function forgetEnteredArena(roomId: string): void {
     const { status, destination } = arenaRoomEntry.getState();
     if (status === 'entered' && destination?.roomRef.groupId === roomId) {
         arenaRoomEntry.cancel();
