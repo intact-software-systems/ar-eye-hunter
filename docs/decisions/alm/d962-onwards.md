@@ -15166,10 +15166,15 @@ Card G, a dead tab's message, asked on its own after the six:
 - Options: leave it as a stated limit, or let the page keep its own message for that neighbour as a relay does.
 - Decision: the maintainer, 2026-12-25: "Build it for 1.0".
 - What a page does now, while at least one other neighbour's link is open:
-  - it keeps the copy until the link opens or the message expires, then sends it in the order of its stream; of a
-    stream that promises its newest value only, the newest one leaves;
-  - `hop`, `subtree` and `receiver` go on expecting that neighbour. If its link opens too late or never, or 128 copies
-    already wait for it, the message ends `receipt-exhausted` after about 8 s instead of confirming falsely.
+  - it keeps the copy until the link opens or the message expires. Without receipts the copies then leave in the order of
+    their stream; of a stream that promises its newest value only, the newest one leaves. With receipts, messages can
+    still arrive out of order, as before (D1353);
+  - `hop`, `subtree` and `receiver` go on expecting that neighbour. If its link opens too late or never, the message ends
+    `receipt-exhausted` after about 8 s instead of confirming falsely, and `rtc-with-ws-fallback` then hands it to the
+    server;
+  - at most 128 copies wait for one neighbour. A later one leaves it out: `hop` and `subtree` end `receipt-exhausted`,
+    `receiver` sends it again and can still reach it.
+- The app gets each message once; a second copy can cross the link and is dropped there.
 - With no link open nothing changes: `rtc-with-ws-fallback` hands the message to the server at once.
 - What is left: if the link never opens, a message without a receipt is lost and nothing reports it.
 - Why `hop` needed its own rule: its retry replaces the neighbours it expects by those it sends to. It would have
