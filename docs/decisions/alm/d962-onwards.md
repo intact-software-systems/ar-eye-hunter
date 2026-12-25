@@ -14228,3 +14228,70 @@ Card G, a dead tab's message, asked on its own after the six:
 - Database writes outside AppInbox: none.
 - Source: the orchestrating session's order of 2026-12-25, after the failed check on
   [PR #1350](https://github.com/intact-software-systems/ar-eye-hunter/pull/1350#issuecomment-8051266911).
+
+### D1332
+
+- Date: 2026-12-25
+- Status: In force; decided by the orchestrating session under the maintainer's delegation, not by the maintainer
+- Other entries: none
+- Question: AR Eye Hunter: where does an eliminated player come back?
+- Finding: The director's page moved an eliminated player to a spawn point, as the server-run tournament does. Each page
+  also revived its own player where they fell, in the same instant. The director's own page did that first in every
+  frame, so the player who directs always came back in place. A guest's place depended on which page's word arrived
+  first.
+- Decision: Every eliminated player comes back at a spawn point, the one who directs included.
+- As built: One rule, `toRespawnedPlayer`, which the player's own page and the director's page both apply; the revival in
+  place is deleted. The spawn point follows from the player, their number of eliminations and the arena's layout, and
+  the time of the return is the end of the wait instead of the moment a page noticed it. Both pages therefore reach the
+  same result alone, and nobody waits for a message.
+- Rejected: a guest that waits for the director's word. The guest would stay out for the way there and back, and for as
+  long as no page directs.
+- When the director leaves during the wait: the player's own page brings them back at the same moment, and the next
+  director's page agrees with it.
+- Unchanged: the 1.65 s, the full health and the first weapon after a return, the score, and the server-run tournament,
+  whose steps already fell on the end of the wait. There was no protection after a return and there is none now.
+- Pages of two versions in one room, until each has loaded the new one: a player on an old page comes back as before. A
+  player on a new page comes back at the spawn point, which is the same one that an old director's page picks.
+- Also changed: the sound and the vibration of a return now play whenever the page's own player comes back. The page
+  that directs never played them before.
+- What other pages draw: they hide an eliminated player until they hear of the return, and then draw them at the spawn
+  point. They no longer draw the way there: a move of more than 15 units between two poses is a jump.
+- Known limit, older than this decision: an older pose that arrives late can take the elimination back. D1336 is about
+  that.
+- Measured with two Chromium pages at 29 to 42 frames a second and enemy damage raised for the runs: on main the player
+  who directs came back in place 14 of 14 times and the guest 18 of 19. With the change they came back at a spawn point
+  3 of 3 and 5 of 5 times.
+- Code and tests: `packages/ar-eye-hunter/simulation.ts`, `packages/ar-eye-hunter/arena-player-state.ts`,
+  `apps/ar-eye-hunter-v1/src/game/scene/arena-scene-step.ts`,
+  `apps/ar-eye-hunter-v1/src/game/scene/arena-peer-view.ts`;
+  `packages/tests/ar-eye-hunter-v1/arena-respawn.test.ts`.
+- Database writes outside AppInbox: none.
+- Source: the orchestrating session's order of 2026-12-25. The scripts that ran the figures are not in the repository.
+
+### D1333
+
+- Date: 2026-12-25
+- Status: In force; decided by the orchestrating session under the maintainer's delegation, not by the maintainer
+- Other entries: none
+- Question: AR Eye Hunter: where do weapons drop?
+- Finding: The layout names nine places with weights, but an arena used one place for many drops in a row: the first ten
+  fell in the east and the next fourteen in the south, in every arena. The place came from a hash of a text that ends in
+  the drop's number, and the hashes of neighbouring numbers are neighbours. Nothing in the history asks for one place:
+  the weights and the choice came in one commit of 2026-06-12.
+- Decision: The drops follow the weights. No random source: the same arena and drop number give the same place on every
+  page and server.
+- As built: The hash is mixed before it is used, and it now includes the arena's seed. An AI drop is placed by its event's
+  revision, which every page holds, instead of by each page's own count of drops.
+- Measured over 200 seeds with 40 drops each: every place took between 8.1% and 14.0% of the drops, within one point of
+  its weight. Before, two places took the first 24 drops.
+- Also changed: the frames with drops that the publication workload copies from the game are 2 to 26 bytes larger,
+  because other places appear in them. The snapshot of eight players is 21,110 bytes instead of 21,084.
+- Known limit: Rooms outside tournaments all start from one seed, so their drops fall in the same order in every new
+  arena. A new host's page counts from the drops lying in the arena when it takes over, as before.
+- Pages of two versions in one room, until each has loaded the new one: the director's page chooses the place and sends
+  it, so all pages show the same drop. An AI drop is the exception: a page of the other version can show it elsewhere
+  until the director's next arena snapshot.
+- Code and tests: `packages/ar-eye-hunter/arena-layout.ts`, `packages/ar-eye-hunter/arena-math.ts`,
+  `packages/ar-eye-hunter/simulation.ts`; `packages/tests/ar-eye-hunter/pickup-places.test.ts`.
+- Database writes outside AppInbox: none.
+- Source: the orchestrating session's order of 2026-12-25.

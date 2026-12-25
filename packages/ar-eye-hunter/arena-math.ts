@@ -10,6 +10,17 @@ export function hashNumber(value: number): number {
     return hash | 0;
 }
 
+/**
+ * Spreads a hash over [0, 1). Hashes of texts that differ in their last character are neighbours, so they are mixed
+ * first, by the final steps of MurmurHash3, which give the same result on every machine.
+ */
+export function toUnitFraction(hash: number): number {
+    let mixed = hash;
+    mixed = Math.imul(mixed ^ mixed >>> 16, 0x85eb_ca6b);
+    mixed = Math.imul(mixed ^ mixed >>> 13, 0xc2b2_ae35);
+    return ((mixed ^ mixed >>> 16) >>> 0) / 2 ** 32;
+}
+
 export function add3(a: Vec3Tuple, b: Vec3Tuple): Vec3Tuple {
     return [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
 }
