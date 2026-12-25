@@ -11,13 +11,13 @@ import { compareRtcTopologyIdentifiers } from '../persistence/rtc-topology-ident
 import { rtcTopologySemanticEqual } from '../persistence/rtc-topology-semantic-equal.ts';
 import type { RtcTopologyPlanningIntent } from '../runtime/rallar-rtc-topology-service.ts';
 import { toTopologyPlanningGroup } from './canonical-topology-planning-input.ts';
+import { computeTopologyPlanWithDeadLinks } from './dead-link/compute-topology-plan-with-dead-links.ts';
 import type { GroupTopologyPlanningAuthority } from './group-topology-planning-authority.ts';
 import type { ReconcileGroupTopologyResult } from './group-topology-planning-contracts.ts';
 import {
     resolveTopologyPlanAction,
     type TopologyWorkOrigin
 } from './resolve-topology-plan-action.ts';
-import { computeRtcTopologyPlan } from './rtc-topology-planner.ts';
 import { isGroupTopologyActiveAt } from './select-group-topology-planning-snapshot.ts';
 
 export interface TopologyPlanningRequest {
@@ -47,13 +47,14 @@ export function computeGroupTopologyFromAuthority(
         return { action: 'frozen', current: requireFrozenTopology(previous) };
     }
     const group = toTopologyPlanningGroup(authority.group);
-    const result = computeRtcTopologyPlan(
-        {
+    const result = computeTopologyPlanWithDeadLinks({
+        serviceOptions: {
             ...authority.config.effective,
             ...authority.kindHysteresisWidths,
             rttReportingDegreeLimit: authority.rttReportingDegreeLimit
         },
-        {
+        deadLinkReports: authority.deadLinkReports,
+        plan: {
             group,
             rttMeasurements: filterRtcRttMeasurementsForGroup({
                 group,
@@ -70,7 +71,7 @@ export function computeGroupTopologyFromAuthority(
             },
             nowEpochMs: authority.nowEpochMs
         }
-    );
+    });
     return { ...result, action: 'planned' };
 }
 

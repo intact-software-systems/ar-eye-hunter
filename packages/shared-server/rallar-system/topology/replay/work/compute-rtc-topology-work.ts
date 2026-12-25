@@ -20,7 +20,6 @@ import {
     type RtcTopologyMutationInput,
     type RtcTopologyMutationRead
 } from '../../mutation/rtc-topology-mutations.ts';
-import type { RtcTopologyReshapeDueWork } from '../../mutation/rtc-topology-outbox-entry.ts';
 import {
     computeGroupTopologyFromAuthority,
     validateComputedTopologySnapshot
@@ -36,12 +35,11 @@ import {
     type ComputedTopologyReshapeGate,
     type TopologyReshapeGatePlanOutcome
 } from '../../planning/reshape-gate/compute-topology-reshape-gate.ts';
-import type { TopologyReshapeDue } from '../../planning/reshape-gate/resolve-topology-reshape-due.ts';
 import {
     computeStagedTopologyReshapeGate,
     resolveStagedTopologyReshapeDue,
     resolveStagedTopologyReshapePermission,
-    type TopologyReshapeGateStage
+    toTopologyReshapeGateStage
 } from '../../planning/reshape-gate/topology-reshape-gate-stage.ts';
 import {
     resolveRttReplanPromotion,
@@ -56,7 +54,10 @@ import {
     type ComputeRtcTopologyWorkWriteInput
 } from './compute-rtc-topology-work-write.ts';
 import { isChangeGatedGroupRevisionWork, toTopologyWorkOrigin } from './rtc-topology-coalesced-group-revision-work.ts';
-import { computeAuthorityTopologyInputFingerprint } from './rtc-topology-input-fingerprint.ts';
+import {
+    computeAuthorityTopologyInputFingerprint,
+    type StoredRtcTopologyInputFingerprintRow
+} from './rtc-topology-input-fingerprint.ts';
 import type { PersistedRtcTopologyWork, RtcTopologyWorkEnvelope } from './rtc-topology-work-codec.ts';
 import type { TopologyPromotionRead } from './topology-promotion-request.ts';
 
@@ -79,7 +80,7 @@ export interface RtcTopologyWorkRead {
     readonly mutation: RtcTopologyMutationRead;
     readonly authority: GroupTopologyPlanningAuthority;
     readonly promotion: TopologyPromotionRead | null;
-    readonly storedInputFingerprint: string | null;
+    readonly storedInputFingerprint: StoredRtcTopologyInputFingerprintRow | null;
     readonly reshapeGate: StoredTopologyReshapeGate | null;
 }
 
@@ -228,7 +229,8 @@ function toRtcTopologyWorkWriteInput(
         serviceId: input.serviceId,
         publisherStreamId: input.publisherStreamId,
         traceId: input.facts.traceId,
-        storedReshapeGateRevision: input.read.reshapeGate?.revision ?? null
+        storedReshapeGateRevision: input.read.reshapeGate?.revision ?? null,
+        storedInputFingerprint: input.read.storedInputFingerprint
     };
 }
 
@@ -239,7 +241,8 @@ function computeAcceptedRtcTopologyWork(
     if (settled !== null) {
         return Either.ofRight(settled);
     }
-    const inputFingerprint = computeAuthorityTopologyInputFingerprint(input.read.authority);
+    const { authority } = input.read;
+    const inputFingerprint = computeAuthorityTopologyInputFingerprint(authority);
     const reshape = resolveWorkReshapePermission(input);
     const fingerprintSkip = computeFingerprintSkip(input, inputFingerprint, reshape);
     if (fingerprintSkip !== null) {
@@ -273,33 +276,16 @@ function computeAcceptedRtcTopologyWork(
     });
 }
 
-/** What a reshape-due row finds when it runs; null for every other work kind. */
-export function resolveRtcTopologyWorkReshapeDue(input: ComputeRtcTopologyWorkInput): TopologyReshapeDue | null {
-    const work = input.facts.workEnvelope.data;
-    return work.kind === 'reshape-due' ? resolveReshapeDueWork(input.read, work) : null;
-}
-
-function resolveReshapeDueWork(read: RtcTopologyWorkRead, work: RtcTopologyReshapeDueWork): TopologyReshapeDue {
-    return resolveStagedTopologyReshapeDue(toWorkReshapeGateStage(read), work.periodStartedAtEpochMs);
-}
-
-function toWorkReshapeGateStage(read: RtcTopologyWorkRead): TopologyReshapeGateStage {
-    const { authority, reshapeGate } = read;
-    return {
-        lifecycleState: authority.group.group.lifecycleState,
-        state: reshapeGate?.state ?? null,
-        bounds: authority.reshapeBounds,
-        nowEpochMs: authority.nowEpochMs
-    };
-}
-
 /** The handler releases a reshape-due row that is not due before computing it, so compute sees settled or due. */
 function computeSettledReshapeDueWork(input: ComputeRtcTopologyWorkInput): SettledReshapeDueWork | null {
     const work = input.facts.workEnvelope.data;
     if (work.kind !== 'reshape-due') {
         return null;
     }
-    const due = resolveReshapeDueWork(input.read, work);
+    const due = resolveStagedTopologyReshapeDue(
+        toTopologyReshapeGateStage(input.read.authority, input.read.reshapeGate),
+        work.periodStartedAtEpochMs
+    );
     if (due.decision === 'not-due') {
         throw new TypeError('A reshape-due row whose gate is still closed is released before it is computed');
     }
@@ -310,7 +296,7 @@ function computeSettledReshapeDueWork(input: ComputeRtcTopologyWorkInput): Settl
 
 function resolveWorkReshapePermission(input: ComputeRtcTopologyWorkInput): TopologyReshapePermission {
     return resolveStagedTopologyReshapePermission(
-        toWorkReshapeGateStage(input.read),
+        toTopologyReshapeGateStage(input.read.authority, input.read.reshapeGate),
         toTopologyWorkOrigin(input.facts.workEnvelope.data)
     );
 }
@@ -332,7 +318,7 @@ function toWorkPlanningIntent(work: PersistedRtcTopologyWork): RtcTopologyPlanni
     if (work.kind === 'rtt-refresh') {
         return 'full-rebuild';
     }
-    work.kind satisfies 'group-revision' | 'reshape-due';
+    work.kind satisfies 'group-revision' | 'reshape-due' | 'dead-link-report';
     return 'membership-delta';
 }
 
@@ -341,15 +327,20 @@ function isUnchangedGatedWork(work: PersistedRtcTopologyWork): boolean {
     if (work.kind === 'group-revision') {
         return isChangeGatedGroupRevisionWork(work);
     }
-    work.kind satisfies 'rtt-refresh' | 'reshape-due';
+    work.kind satisfies 'rtt-refresh' | 'reshape-due' | 'dead-link-report';
     return true;
+}
+
+/** Whether the work asks only for the plan of what changed, so unchanged inputs end it before it plans. */
+function isChangeGatedWork(work: PersistedRtcTopologyWork): boolean {
+    return work.kind === 'dead-link-report' || isChangeGatedGroupRevisionWork(work);
 }
 
 function computeWorkReshapeGate(
     read: RtcTopologyWorkRead,
     outcome: TopologyReshapeGatePlanOutcome
 ): ComputedTopologyReshapeGate {
-    return computeStagedTopologyReshapeGate(toWorkReshapeGateStage(read), outcome);
+    return computeStagedTopologyReshapeGate(toTopologyReshapeGateStage(read.authority, read.reshapeGate), outcome);
 }
 
 function toFrozenTopologyWork(
@@ -413,7 +404,7 @@ function computeRttReplan(
     }
     const promotion = resolveRttReplanPromotion({
         stored,
-        storedInputFingerprint,
+        storedInputFingerprint: storedInputFingerprint?.fingerprint ?? null,
         inputFingerprint,
         presenceRevision: authority.group.causalRevision.presenceRevision,
         rttReplanMinimumLayoutAgeMs: authority.rttReplanMinimumLayoutAgeMs,
@@ -452,10 +443,10 @@ function computeFingerprintSkip(
     const work = input.facts.workEnvelope.data;
     const snapshot = input.read.mutation.snapshot;
     const owesReshape = reshape.reshape === 'allowed' && reshape.wantedReasons.length > 0;
-    if (!isChangeGatedGroupRevisionWork(work) || snapshot?.value.state !== 'active' || owesReshape) {
+    if (!isChangeGatedWork(work) || snapshot?.value.state !== 'active' || owesReshape) {
         return null;
     }
-    return storedInputFingerprint === inputFingerprint &&
+    return storedInputFingerprint?.fingerprint === inputFingerprint &&
             hasRequiredPresenceCoverage(snapshot.value, authority.group.causalRevision.presenceRevision)
         ? {
             decision: 'skipped-fingerprint',
@@ -569,10 +560,10 @@ function computeAcceptedPlanRecord(input: ComputeAcceptedTopologyMutationInput):
         planned: planned.snapshot,
         rttRefresh: work.kind === 'rtt-refresh',
         // A held reshape's wake-up carries no configuration intent, so its plan is not caused by config.
-        changeGated: isChangeGatedGroupRevisionWork(work) || work.kind === 'reshape-due',
+        changeGated: isChangeGatedWork(work) || work.kind === 'reshape-due',
         derivation: planned.derivation,
         heldReshapeReasons: planned.heldReshapeReasons,
-        nowEpochMs: input.read.authority.nowEpochMs
+        authority: input.read.authority
     });
 }
 

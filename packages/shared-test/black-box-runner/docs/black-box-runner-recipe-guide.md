@@ -590,9 +590,10 @@ Examples: `tests/api-v1/api-v1-cluster-instance-loss.json`,
 `tests/api-v1/api-v1-cluster-subscriber-instance-loss.json`, which crashes the
 server that holds a subscriber's socket, reads how the receipt ends, and reads a
 survivor drop the subscriber from the roster within the loss bound,
-`tests/api-v1/api-v1-cluster-subscriber-server-stop.json`, its reference, which
-stops that server with `mode: graceful` and reads the subscriber leave the
-roster and the next receipt complete,
+`tests/api-v1/api-v1-cluster-subscriber-server-stop.json`, which stops that
+server with `mode: graceful`, reads the subscriber stay in the
+roster until the stopped server's delayed close runs, and reads the next receipt
+complete without it,
 `tests/api-v1/api-v1-cluster-lost-server-presence-bound.json`, which records the
 roster poll's `pollElapsedMs` until a survivor closes the lost server's socket,
 reads the room's disconnect event name `server-lost`, and reads a client
@@ -632,8 +633,11 @@ Stable operators:
 - `get`: read an existing string or numeric property from an array or object
 - `includes`: test array membership with exact equality, or string containment
 - `if`: evaluate a condition and exactly one of the required `then` or `else` branches
+- `appQueueKey`: turn a `topicId`, `resourceId` and `contextId` into the key their queue row is stored under,
+  where a part that is too long is replaced by its hash
 - `jsonStringify` and `jsonParse`
 - `urlEncode`
+- `utf8ByteLength`: count the bytes of a string in UTF-8
 - `number`, `string`, and `boolean`
 - `uuid`
 - `timestamp`, returning epoch milliseconds by default or ISO text with `"format": "iso"`

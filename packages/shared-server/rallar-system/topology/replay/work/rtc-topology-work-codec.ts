@@ -33,6 +33,7 @@ import {
 } from '../../../rtc-rtt/mutation/rtc-rtt-mutation-identifiers.ts';
 import { validateRtcRttMeasurement } from '../../../rtc-rtt/persistence/rtc-rtt-persistence-validation.ts';
 import type {
+    RtcTopologyDeadLinkReportWork,
     RtcTopologyGroupRevisionWork,
     RtcTopologyReshapeDueWork,
     RtcTopologyRttRefreshWork
@@ -54,7 +55,8 @@ interface PersistedRtcTopologyGroupRevisionWork extends RtcTopologyGroupRevision
 export type PersistedRtcTopologyWork =
     | PersistedRtcTopologyGroupRevisionWork
     | RtcTopologyRttRefreshWork
-    | RtcTopologyReshapeDueWork;
+    | RtcTopologyReshapeDueWork
+    | RtcTopologyDeadLinkReportWork;
 
 interface RequireWorkKeysInput {
     readonly value: JsonWireObject;
@@ -118,14 +120,14 @@ export function toRtcTopologyQueueContextId(groupRef: GroupRef): string {
 }
 
 /**
- * The group a work row plans for: membership and reshape-due work name it, an RTT refresh carries its snapshot. A new
- * work kind fails the anchor below instead of silently reading a group reference.
+ * The group a work row plans for: an RTT refresh carries its snapshot, every other kind names the group. A new work
+ * kind fails the anchor below instead of silently reading a group reference.
  */
 export function toRtcTopologyWorkGroupRef(work: PersistedRtcTopologyWork): GroupRef {
     if (work.kind === 'rtt-refresh') {
         return toCanonicalGroupRef(work.groupSnapshot.group);
     }
-    work.kind satisfies 'group-revision' | 'reshape-due';
+    work.kind satisfies 'group-revision' | 'reshape-due' | 'dead-link-report';
     return work.groupRef;
 }
 
@@ -187,12 +189,11 @@ function readPersistedRtcTopologyWork(
             return readRttRefreshWork(variantInput, groupSnapshot);
         }
         case 'group-revision':
-        case 'reshape-due': {
+        case 'reshape-due':
+        case 'dead-link-report': {
             const groupRef = readWorkGroupRef(work.groupRef);
-            const variantInput = toWorkVariantInput({ work, resourceId, contextId, groupRef });
-            return kind === 'group-revision'
-                ? readGroupRevisionWork(variantInput, groupRef)
-                : readReshapeDueWork(variantInput, groupRef);
+            const readWork = GROUP_WORK_READERS[kind];
+            return readWork(toWorkVariantInput({ work, resourceId, contextId, groupRef }), groupRef);
         }
         case undefined:
             throw new TypeError('RTC topology work kind is invalid');
@@ -319,6 +320,25 @@ function readReshapeDueWork(input: ReadRtcTopologyWorkVariantInput, groupRef: Gr
         notBeforeEpochMs: work.notBeforeEpochMs
     };
 }
+
+function readDeadLinkReportWork(input: ReadRtcTopologyWorkVariantInput, groupRef: GroupRef): PersistedRtcTopologyWork {
+    const { work, commonKeys, commonWork, durableIdentity } = input;
+    if (durableIdentity) {
+        throw new TypeError('RTC topology dead-link-report work cannot use an RTT durable identity');
+    }
+    const keys = [...commonKeys, 'groupRef', 'notBeforeEpochMs'];
+    requireWorkKeys({ value: work, required: keys, allowed: keys, label: 'RTC topology work data' });
+    if (work.notBeforeEpochMs !== null) {
+        requireWorkInteger(work.notBeforeEpochMs, 'RTC topology dead-link-report due time');
+    }
+    return { kind: 'dead-link-report', ...commonWork, groupRef, notBeforeEpochMs: work.notBeforeEpochMs };
+}
+
+const GROUP_WORK_READERS = {
+    'group-revision': readGroupRevisionWork,
+    'reshape-due': readReshapeDueWork,
+    'dead-link-report': readDeadLinkReportWork
+} as const;
 
 function readRttRefreshWork(
     input: ReadRtcTopologyWorkVariantInput,
