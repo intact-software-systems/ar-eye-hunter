@@ -1,4 +1,4 @@
-import type { Page } from '@playwright/test';
+import type { Locator, Page } from '@playwright/test';
 
 import { MarkedPageFrames, type MarkedPageFrame } from '../marked-page-frames.ts';
 import type { FrameCarrier } from '../page-frame.ts';
@@ -8,10 +8,16 @@ import { findInFrame, isJsonObject, type JsonObject } from './director-frame-cap
 export interface DirectorShotArrival {
     readonly carrier: FrameCarrier;
     readonly shotSeq: number;
-    /** What was left of the shot's own lifetime when the page was handed it; past it a shot is dropped whatever its order. */
-    readonly remainingMs: number;
+    readonly expiresAtEpochMs: number;
     /** The sender's stream and the shot's position in it; undefined when the frame states no edge order. */
     readonly edgeOrder: { readonly stream: string; readonly position: number; } | undefined;
+}
+
+export interface LateShotHandOver {
+    readonly shownShots: Locator;
+    /** How many shots the page counts before the first step. */
+    readonly shown: number;
+    readonly stepTimeoutMs: number;
 }
 
 const SHOT_MARK = 'director-shot-accepted';
@@ -43,7 +49,7 @@ function toDirectorShotArrival(frame: MarkedPageFrame): DirectorShotArrival {
     return {
         carrier: frame.carrier,
         shotSeq,
-        remainingMs: message.constraints.expiresAtMs - frame.atEpochMs,
+        expiresAtEpochMs: message.constraints.expiresAtMs,
         edgeOrder
     };
 }
@@ -73,17 +79,27 @@ export class DirectorShotArrivals {
             .map(toDirectorShotArrival);
     }
 
-    /** The page is not handed the next shot. One withheld before is given up: the page never sees it. */
-    public async withholdNextShot(): Promise<void> {
-        await this.frames.withholdNext(SHOT_MARK);
+    /** The page is handed no shot until `handOverFirstShotLate`. Shots withheld before are given up: the page never sees them. */
+    public async withholdShots(): Promise<void> {
+        await this.frames.withholdEvery([SHOT_MARK]);
     }
 
-    public async isShotWithheld(): Promise<boolean> {
-        return await this.frames.isFrameWithheld();
-    }
-
-    /** Hands the page the withheld shot now, as an arrival of this instant. */
-    public async handOverWithheldShot(): Promise<DirectorShotArrival> {
-        return toDirectorShotArrival(await this.frames.handOverWithheld());
+    /**
+     * Hands the page the second withheld shot, the first once the second is counted, and then the third. Answers what was
+     * left of the first one's own lifetime once the third was counted; past it a shot is dropped whatever its order.
+     */
+    public async handOverFirstShotLate(input: LateShotHandOver): Promise<{ readonly remainingMs: number; }> {
+        const { shownShots, shown, stepTimeoutMs } = input;
+        const { endedAtEpochMs } = await this.frames.handOverWithheld({
+            shownCount: shownShots,
+            steps: [
+                { arrival: 2, untilCount: shown + 1 },
+                { arrival: 1, untilCount: shown + 1 },
+                { arrival: 3, untilCount: shown + 2 }
+            ],
+            stepTimeoutMs
+        });
+        const [late] = (await this.frames.readWithheld()).map(toDirectorShotArrival);
+        return { remainingMs: late.expiresAtEpochMs - endedAtEpochMs };
     }
 }
