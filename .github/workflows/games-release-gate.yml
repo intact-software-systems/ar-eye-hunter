@@ -133,6 +133,7 @@ jobs:
           trap 'kill "$sampler_pid" 2>/dev/null || true' EXIT
           npx playwright test --config apps/ar-eye-hunter-v1/playwright.config.ts \
             tests/playwright/ar-eye-hunter/director-capability-delivery.spec.ts \
+            tests/playwright/ar-eye-hunter/director-shot-delivery.spec.ts \
             tests/playwright/ar-eye-hunter/open-arena-directory.spec.ts \
             tests/playwright/ar-eye-hunter/private-room-entry.spec.ts \
             tests/playwright/ar-eye-hunter/quick-join.spec.ts --project=desktop-delivery
@@ -161,7 +162,7 @@ jobs:
             tests/playwright/relic-hunters/full-stack-http.spec.ts \
             tests/playwright/relic-hunters/full-stack-scheduled-sessions.spec.ts --trace=retain-on-failure
 
-      - name: Run Relic continuity, moderation and spectating browser tests
+      - name: Run Relic continuity, message delivery, moderation and spectating browser tests
         if: ${{ matrix.lane == 'relic-continuity' }}
         env:
           RELIC_HUNTERS_FULL_STACK: '1'
@@ -171,10 +172,14 @@ jobs:
             tests/playwright/relic-hunters/full-stack-continuity.spec.ts \
             tests/playwright/relic-hunters/full-stack-room-moderation.spec.ts \
             tests/playwright/relic-hunters/full-stack-spectating.spec.ts \
+            tests/playwright/relic-hunters/full-stack-command-checkpoint.spec.ts \
+            tests/playwright/relic-hunters/full-stack-planning-companion.spec.ts \
+            tests/playwright/relic-hunters/full-stack-refused-hunter.spec.ts \
+            tests/playwright/relic-hunters/full-stack-snapshot-repair.spec.ts \
             tests/playwright/relic-hunters/full-stack-device-clock.spec.ts \
             tests/playwright/relic-hunters/full-stack-untouched-plan.spec.ts --trace=retain-on-failure
 
-      - name: Run Relic propagation and checkpoint replay browser tests
+      - name: Run Relic propagation browser tests
         if: ${{ matrix.lane == 'relic-continuity' }}
         env:
           RELIC_HUNTERS_FULL_STACK: '1'

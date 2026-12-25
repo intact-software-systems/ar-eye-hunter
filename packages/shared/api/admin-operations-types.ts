@@ -190,6 +190,47 @@ export interface AdminOperationsCacheSizes {
     readonly groupAudienceMemberships: number;
 }
 
+/** One link of this API process to another: whether it is up, for how long, and why not when it is down. */
+export type AdminOperationsReplicaLink = Readonly<{
+    /** The other process's topology delivery stream id: new at every start of that process. */
+    peerStreamId: string;
+    status: 'up' | 'down';
+    /** How long the link has been in this status, or down for this reason. */
+    forMs: number;
+    /** Only while down. */
+    reason?: string;
+    /** Only while up, once a heartbeat has returned: its round trip. */
+    roundTripMs?: number;
+}>;
+
+/**
+ * This process's links to the other API processes. `mode` is `disabled` when the deployment configured no links;
+ * `links` is then empty. `refusals` counts the inbound connections this process closed without making them a
+ * link, by cause, since it started; a connection TLS refused is not seen and not counted. `proofRefusals` splits
+ * the `proof-refused` count by what was wrong with the certificate or the signature.
+ */
+export type AdminOperationsReplicaLinks = Readonly<{
+    mode: 'disabled' | 'mutual-tls';
+    links: readonly AdminOperationsReplicaLink[];
+    refusals: Readonly<
+        Record<
+            | 'busy'
+            | 'silent'
+            | 'hello-refused'
+            | 'unknown-peer'
+            | 'proof-refused'
+            | 'verifier-refused'
+            | 'out-of-turn'
+            | 'frame-too-large',
+            number
+        >
+    >;
+    proofRefusals: Readonly<
+        Record<'not-a-certificate' | 'wrong-authority' | 'not-yet-valid' | 'expired' | 'bad-signature', number>
+    >;
+    processLocal: boolean;
+}>;
+
 export type AdminOperationsRealtimeResponse =
     & AdminOperationBaseResponse
     & Readonly<{
@@ -227,6 +268,7 @@ export type AdminOperationsRealtimeResponse =
          * is not counted. A restart resets it, and in a cluster each server counts only its own.
          */
         appOutbox: Readonly<{ exhaustedRowsByType: Readonly<Record<string, number>>; processLocal: boolean; }>;
+        replicaLinks: AdminOperationsReplicaLinks;
         /**
          * `deliveredMarkers`: the unexpired delivered markers the WS server's shared inbound store holds, read from the
          * store when asked; uncapped, each marker leaves at its expiry.

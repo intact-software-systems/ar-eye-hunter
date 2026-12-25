@@ -99,7 +99,8 @@ appear in some files as `D1` to `D16`. The ALM index maps them under "Other numb
 - An AppInbox ruling, a question that approves or declines a database write outside AppInbox,
   keeps its question, options and answer word for word in
   [the AppInbox direct-write registry](../app-inbox-direct-write-registry.md). Its entry here links
-  the registry entry instead of copying them.
+  the registry entry instead of copying them. A ruling on a write the registry has no such place for,
+  a surface of its class `downstream-work` for one, keeps them in its entry here (D1267).
 
 ## How the ALM record was made
 

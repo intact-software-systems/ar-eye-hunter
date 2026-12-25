@@ -181,6 +181,7 @@
     "heapSampleIntervalMs": 30000,
     "startupSummary": true
   },
+  "replicaLink": {},
   "friends": {
     "maxContacts": 200,
     "maxInvitations": 100,
