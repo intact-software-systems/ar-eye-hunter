@@ -108,6 +108,11 @@ and it has no status list.
   field on control-run event evidence rows instead of free-text `data.reason`;
   and the RTC send results (`black-box-rallar-rtc-send-controller.ts`), which
   still echo `sent` outside the payload-free diagnostics class.
+- Most release-gate and games-gate jobs check out with `fetch-depth: 0`, which fetches every branch and
+  tag: 409 MiB on 25 December 2026, against 36 MiB for the wanted commit alone. A
+  crawling connection costs a job that much more time. Find per lane whether its commands read
+  history or another branch, prove it by running the lane's commands on a one-commit
+  clone, and fetch only the commit where they do not.
 - The api-v1 formation-large and medium-scale gates
   (`.github/workflows/api-v1-formation-gate.yml`,
   `api-v1-medium-scale-gate.yml`) wait 30 s for the managed API's startup
