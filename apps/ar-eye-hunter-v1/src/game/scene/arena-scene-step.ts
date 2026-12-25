@@ -6,6 +6,7 @@ import {
 
 import type {
     ArenaSnapshot,
+    PlayerArenaState,
     PlayerHitAccepted,
     PlayerInputState,
     ShotIntent,
@@ -29,6 +30,7 @@ import {
     applyPlayerHitAccepted,
     findPickupNearPlayer,
     toArenaSnapshot,
+    toRespawnedPlayer,
     upsertPlayerPose
 } from '@ar-eye-hunter/simulation.ts';
 import {
@@ -562,20 +564,14 @@ export function syncLocalPlayerFromSnapshot(
     localSessionId: string | undefined,
     snapshot: ArenaSnapshot
 ): void {
-    const player = localSessionId
+    const observed = localSessionId
         ? snapshot.players.find((candidate) => candidate.sessionId === localSessionId)
         : undefined;
-    if (!player) {
+    if (!observed) {
         return;
     }
-    if (
-        player.vitals.respawnedAtEpochMs &&
-        player.vitals.respawnedAtEpochMs !== runtime.localPlayer.vitals.respawnedAtEpochMs
-    ) {
-        runtime.respawnCount += 1;
-        runtime.audio.play({ kind: 'respawn' });
-        triggerHaptic(runtime, 30);
-    }
+    // A snapshot can still hold the elimination that this page's player has already come back from.
+    const player = respawnLocalPlayer(runtime, observed);
     if (
         player.vitals.lastDamagedAtEpochMs &&
         player.vitals.lastDamagedAtEpochMs !== runtime.localPlayer.vitals.lastDamagedAtEpochMs
@@ -593,25 +589,39 @@ export function syncLocalPlayerFromSnapshot(
 }
 
 function syncLocalPlayerFromArenaState(runtime: ArenaSceneRuntime, localSessionId: string): void {
-    const player = runtime.arenaState.players.find((candidate) => candidate.sessionId === localSessionId);
-    if (!player) {
+    const held = runtime.arenaState.players.find((candidate) => candidate.sessionId === localSessionId);
+    if (!held) {
         return;
     }
-    if (
-        player.vitals.respawnedAtEpochMs &&
-        player.vitals.respawnedAtEpochMs !== runtime.localPlayer.vitals.respawnedAtEpochMs
-    ) {
-        runtime.respawnCount += 1;
-        runtime.audio.play({ kind: 'respawn' });
-    }
+    // The director's step has respawned everyone by now; on any other page nobody has.
+    const player = respawnLocalPlayer(runtime, held);
     runtime.localPlayer = {
         ...runtime.localPlayer,
-        position: player.vitals.deadUntilEpochMs && player.vitals.deadUntilEpochMs > runtime.clock.nowEpochMs()
-            ? runtime.localPlayer.position
-            : player.position,
+        position: player.position,
         vitals: player.vitals,
         loadout: player.loadout
     };
+}
+
+/** The arena takes the return too, or a hit accepted late would bring the elimination back from it. */
+function respawnLocalPlayer(runtime: ArenaSceneRuntime, held: PlayerArenaState): PlayerArenaState {
+    const { arenaState } = runtime;
+    const player = toRespawnedPlayer(held, arenaState.layout, runtime.clock.nowEpochMs());
+    if (player !== held) {
+        runtime.arenaState = {
+            ...arenaState,
+            players: arenaState.players.map((entry) => entry.sessionId === player.sessionId ? player : entry)
+        };
+    }
+    const { respawnedAtEpochMs } = player.vitals;
+    if (respawnedAtEpochMs && respawnedAtEpochMs !== runtime.localPlayer.vitals.respawnedAtEpochMs) {
+        // The way to the spawn point is not movement, so the next pose measures its speed anew.
+        runtime.localPoseRef.current = undefined;
+        runtime.respawnCount += 1;
+        runtime.audio.play({ kind: 'respawn' });
+        triggerHaptic(runtime, 30);
+    }
+    return player;
 }
 
 function freezeInput(input: MutableInputState): PlayerInputState {

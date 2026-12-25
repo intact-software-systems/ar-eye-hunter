@@ -1147,6 +1147,24 @@ describe('RelicHuntersRuntime', () => {
         backend.leaveRoom = leaveRoom;
         await runtime.getState().leaveRoom();
         expect(runtime.getState().roomId).toBeUndefined();
+        expect(runtime.getState().error).toBeUndefined();
+    });
+
+    it('is out of the room without a message when the page left it although the leave was refused', async () => {
+        const backend = new RelicRuntimeBackend();
+        const runtime = createRuntime(backend);
+        await runtime.start();
+        const leaveRoom = backend.leaveRoom.bind(backend);
+        backend.leaveRoom = async (roomId) => {
+            await leaveRoom(roomId);
+            throw new Error('Cannot remove the last active owner');
+        };
+
+        await runtime.getState().leaveRoom();
+
+        expect(runtime.getState().roomId).toBeUndefined();
+        expect(runtime.getState().error).toBeUndefined();
+        expect(runtime.getState().diagnostics.commandInFlight).toBeUndefined();
     });
 
     it('waits for durable admission before allowing departure, even with a WebSocket server', async () => {
