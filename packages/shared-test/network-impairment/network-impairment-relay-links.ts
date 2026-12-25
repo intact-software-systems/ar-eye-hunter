@@ -2,6 +2,7 @@ import { Either } from '@shared/resilience/Either.ts';
 
 import {
     createNetworkImpairmentLink,
+    TRIAL_UPLINK,
     validateNetworkImpairmentLinkDefinition,
     type NetworkImpairmentLink,
     type NetworkImpairmentLinkCounts,
@@ -79,7 +80,8 @@ export class NetworkImpairmentRelayLinks {
             return held;
         }
         const seed = computeNetworkImpairmentLinkSeed(this.#impairment.seed, sequenceName);
-        const link = createNetworkImpairmentLink({ kind: this.#kind, impairment: { ...this.#impairment, seed } }).fold(
+        const trial = process.env.TRIAL_SHARED === '1'; const up = trial && (linkName.startsWith('p0>') || linkName.includes('client>upstream'));
+        const link = createNetworkImpairmentLink({ kind: this.#kind, impairment: { ...this.#impairment, seed, ...(trial && !up ? { bytesPerSecond: 'uncapped' as const, queueLimitMs: 'unbounded' as const } : {}) } }, up ? TRIAL_UPLINK : undefined).fold(
             (issues) => {
                 throw new Error(`A validated impairment was refused for link ${linkName}: ${issues.join('; ')}`);
             },

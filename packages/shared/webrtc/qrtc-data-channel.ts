@@ -1142,10 +1142,13 @@ export class QRtcDataChannel {
         this.scheduleQueueExpiry();
     }
 
+    private trialCount(dc: RTCDataChannel, data: RtcDataChannelPayload): void { const d = dc as any; d.__sent = (d.__sent ?? 0) + (typeof data === 'string' ? data.length : (data as any).byteLength ?? 0); }
+    readTrial(): { buffered: number; drained: number } | undefined { const d = this.status.dc as any; return d ? { buffered: d.bufferedAmount, drained: (d.__sent ?? 0) - d.bufferedAmount } : undefined; }
     private sendPayload(
         dc: RTCDataChannel,
         payload: RtcDataChannelPayload
     ): void {
+        this.trialCount(dc, payload);
         if (typeof payload === 'string') {
             dc.send(payload);
             return;

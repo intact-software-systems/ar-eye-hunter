@@ -141,6 +141,7 @@ async function runPhasesOfStream(
     await createDistributedRun(request, manifest);
     await mutateDistributedRun(request, manifest.distributedRunId, 'start');
     const timers = createDefaultTimers();
+    const device = await startDeviceTrial(agents);
     const started = await waitForAlmSevereStreamStart({ timers, readWatch }, STREAM_START_TIMEOUT_MS);
     const phaseRun = await runAlmSeverePhases({
         parameters,
@@ -150,9 +151,9 @@ async function runPhasesOfStream(
         streamStartedAtEpochMs: started.fold((issues) => {
             throw new Error(`The stream did not start: ${issues.join('; ')}.`);
         }, (startedAtEpochMs) => startedAtEpochMs),
-        phaseEnded: phaseEndReadings.startReads,
+        phaseEnded: (phase) => { phaseEndReadings.startReads(phase); void device.phaseEnded(phase); },
         networkReturned: async (recoveryEndsAtEpochMs) =>
-            await resumeAlmSevereGivenUpPages({
+            process.env.TRIAL_NO_PRESS ? undefined : await resumeAlmSevereGivenUpPages({
                 timers,
                 readWatch,
                 resume: async (playerId) => await resumePage(agents[playerId]),
@@ -165,6 +166,7 @@ async function runPhasesOfStream(
         throw new Error(`The recipe of ${running.join(', ')} did not end within ${recipesTimeoutMs} ms.`);
     }
     phaseEndReadings.startReads('tail');
+    await device.write();
     return { ...phaseRun, relaysAtEnd: relays.getTraffic() };
 }
 
@@ -248,4 +250,36 @@ async function readLinkEstimates(
         }
         return await window.__blackBoxRallar.readLinkEstimates();
     });
+}
+
+async function startDeviceTrial(agents: any): Promise<any> {
+    if (!process.env.TRIAL_OUT) { return { phaseEnded: async () => {}, write: async () => {} }; }
+    const fs = await import('node:fs');
+    const player = process.env.TRIAL_PLAYER ?? 'subscriber'; const rate = Number(process.env.TRIAL_RATE ?? 4); const frameMs = Number(process.env.TRIAL_FRAME_MS ?? 5);
+    const marks: any[] = []; const pages: any = Object.fromEntries(Object.entries(agents).map(([k, v]: any) => [k, v.page]));
+    for (const page of Object.values(pages) as any[]) {
+        await page.evaluate((busyMs: number) => {
+            const w = window as any; w.__dev = [];
+            // Calibrated once, unthrottled: a fixed amount of work, so a slow device takes longer over it.
+            const work = (n: number) => { let x = 0; for (let i = 0; i < n; i++) x += Math.sqrt(i); return x; };
+            let n = 200000; for (let k = 0; k < 6; k++) { const t = performance.now(); work(n); n = Math.round(n * busyMs / Math.max(0.2, performance.now() - t)); }
+            const frame = () => { if (n > 0 && busyMs > 0) work(n); requestAnimationFrame(frame); }; requestAnimationFrame(frame);
+            let last = performance.now(); let sum = 0, c = 0, max = 0, at = Date.now();
+            setInterval(() => { const now = performance.now(); const t = performance.now(); work(200000); const cost = performance.now() - t; const late = now - last - 100; last = now; sum += cost; c++; max = Math.max(max, late); if (Date.now() - at >= 1000) { w.__dev.push([at, Math.round(max), +(sum / c).toFixed(2), n]); at = Date.now(); sum = c = max = 0; } }, 100);
+        }, frameMs);
+    }
+    const cdp = await pages[player].context().newCDPSession(pages[player]);
+    const browser = pages[player].context().browser(); const b = await browser.newBrowserCDPSession();
+    const procs = (await b.send('SystemInfo.getProcessInfo')).processInfo;
+    return {
+        phaseEnded: async (phase: string) => {
+            if (phase === 'settled') { await cdp.send('Emulation.setCPUThrottlingRate', { rate }); }
+            if (phase === 'bad') { await cdp.send('Emulation.setCPUThrottlingRate', { rate: 1 }); }
+            marks.push([phase, Date.now()]);
+        },
+        write: async () => {
+            const loops: any = {}; for (const [k, p] of Object.entries(pages) as any[]) loops[k] = await p.evaluate(() => (window as any).__dev);
+            fs.writeFileSync(process.env.TRIAL_OUT!, JSON.stringify({ player, rate, frameMs, marks, procs, loops }));
+        }
+    };
 }
