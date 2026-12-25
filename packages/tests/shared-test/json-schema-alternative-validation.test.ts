@@ -125,7 +125,8 @@ describe('JSON schema alternative validation', () => {
                     return 'message';
                 }
             };
-            const value = ['batch', 'parallel', 'loop', 'batch', 'parallel'].reduce<unknown>((child, name) => ({ [discriminator]: name, child }), leaf);
+            const toNode = (name: string, child: object) => ({ [discriminator]: name, child });
+        const value = toNode('parallel', toNode('batch', toNode('loop', toNode('parallel', toNode('batch', leaf)))));
 
             expect(validateJsonSchema(schema, leaf)).toEqual({ ok: true, errors: [] });
             const unnestedReads = leafReads;
