@@ -1,6 +1,8 @@
-import type { ALMessage } from './al-contract.ts';
-import { resolveALFrozenMulticastAudience } from './al-frozen-multicast-audience.ts';
-import type { ALMessagePlanningContext } from './al-policy.ts';
+import type { ALMessage } from '../al-contract.ts';
+import { resolveALFrozenMulticastAudience } from '../al-frozen-multicast-audience.ts';
+import type { ALMessagePlanningContext } from '../al-policy.ts';
+import { isALSessionPlaced } from './is-al-session-placed.ts';
+import { resolveALAudiencePathPeerIds } from './resolve-al-audience-path-peer-ids.ts';
 
 /** A layout's whole adjacency, every session's next hops, seen from this peer. */
 export interface ALOverlayAdjacency {
@@ -17,6 +19,7 @@ export interface ALOverlayLayout {
  * A frozen multicast drops a neighbour only when no route from it to a recipient avoids this peer: over its own
  * layout, or over the union of the layouts in force when a visited path child may have been addressed over the other.
  * A recipient behind the sender in every layout in force means the layouts disagree, so every neighbour stays.
+ * An unreceipted multicast to a small part of the room takes one path to each recipient instead (D1341).
  */
 export function resolveALOwnedChildPeerIds(
     msg: ALMessage,
@@ -40,6 +43,16 @@ export function resolveALOwnedChildPeerIds(
     if (recipientPeerIds.length === 0) {
         return [];
     }
+    const pathPeerIds = resolveALAudiencePathPeerIds({
+        msg,
+        layouts,
+        recipientPeerIds,
+        fromPeerId: context.fromPeerId,
+        connectedPeerIds: context.connectedPeerIds
+    });
+    if (pathPeerIds !== undefined) {
+        return pathPeerIds;
+    }
     const prunedPeerIds = layouts.map((layout) => resolveALLayoutPrunedPeerIds(layout, recipientPeerIds));
     const fallbackAdjacency = prunedPeerIds.includes(undefined) && layouts.length > 1 &&
             hasEveryRecipientAPathChildUnlessVisited(
@@ -59,7 +72,7 @@ export function resolveALOwnedChildPeerIds(
 }
 
 /** One layout in force: this peer's neighbours in it, those this copy may own, and its adjacency. */
-interface ALLayoutChildCandidates {
+export interface ALLayoutChildCandidates {
     readonly neighborPeerIds: readonly string[];
     readonly ownablePeerIds: readonly string[];
     readonly adjacency: ALOverlayAdjacency | undefined;
@@ -221,17 +234,6 @@ export function isEveryALRecipientPlaced(adjacency: ALOverlayAdjacency, recipien
     return recipientPeerIds.every((peerId) =>
         peerId === adjacency.selfPeerId || isALSessionPlaced(adjacency.nextHopsBySessionId, peerId)
     );
-}
-
-/**
- * Whether a layout's adjacency places `peerId`: it has a row with at least one edge. A row with no edges places it
- * nowhere, since no subtree can hold it (F1).
- */
-export function isALSessionPlaced(
-    nextHopsBySessionId: Readonly<Record<string, readonly string[]>>,
-    peerId: string
-): boolean {
-    return Object.hasOwn(nextHopsBySessionId, peerId) && nextHopsBySessionId[peerId]?.length !== 0;
 }
 
 function hasRecipientInSubtree(

@@ -6639,7 +6639,7 @@ option texts were the drafted options with their costs. The shortened wording sh
 - Code and tests: `packages/shared/multicast/publication/compute-rtc-repair-target-admission.ts`,
   `packages/shared/multicast/publication/rtc-signed-publication-carrier.ts`,
   `packages/shared/multicast/web-rtc-overlay-missing-recipient-repair.ts`,
-  `packages/shared/al-contracts/resolve-al-owned-child-peer-ids.ts`,
+  `packages/shared/al-contracts/owned-children/resolve-al-owned-child-peer-ids.ts`,
   `packages/shared/multicast/dispatch-plan/to-rtc-served-recipient-peer-ids.ts`,
   `packages/shared/multicast/dispatch-plan/resolve-rtc-unplaced-audience-hold.ts`,
   `packages/shared/multicast/compute-rtc-origin-hop-acceptance.ts`,
@@ -15203,3 +15203,31 @@ Card G, a dead tab's message, asked on its own after the six:
 - Code and tests: none; the design is `plans/active/alm-edge-reliable-rtc.md`.
 - Database writes outside AppInbox: none.
 - Source: the maintainer in person, 2026-12-25, in the session that wrote the plan.
+
+### D1341
+
+- Date: 2026-12-25
+- Status: In force
+- Question: "Do you accept these five pass-mark changes, and should I build the single-path mesh fix in the relay code on
+  the trial branch?" The trial is slice 1 of `plans/active/alm-edge-reliable-rtc.md`.
+- Options: "Accept marks & build fix"; "Discuss the marks first". The plan listed three ways out of the mesh flood: one shortest path for a
+  narrow audience, a confirmation back along its message's path, or keeping reliable rooms a tree.
+- Decision: "Accept marks & build fix".
+  1. Pairs that were never sent are counted apart, and the ends-only arm is judged by the pairs that were sent and lost.
+  2. A new mark: messages told `failed` though every recipient had them are no more than today's.
+  3. The sender's peak upload and CPU time are at most 1.25 times today's, not 1.5.
+  4. The cache arm is left out of the counted runs.
+  5. The mesh is settled before the counted runs at 30 pages.
+- Reason, as the plan gives it: in a mesh a relay keeps each neighbour with any route to a recipient, so one confirmation
+  crosses the whole room.
+- As built, chosen while building and not asked: the rule holds only for a send that asks for no receipt and names fewer
+  than half of the sessions its layout places. Receipted sends and whole-room sends keep every way. While a replaced layout is still sent
+  over, the copy takes one path over each layout.
+- Known cost: the spare paths are gone for these sends, and a resend can meet the same dead end; `docs/rallar-alm-limits.md`
+  states it with figures. AR Eye Hunter's position relay to the director is such a send.
+- Code and tests: `packages/shared/al-contracts/owned-children/resolve-al-audience-path-peer-ids.ts`,
+  `packages/shared/al-contracts/owned-children/resolve-al-owned-child-peer-ids.ts`,
+  `packages/shared/multicast/compute-rtc-origin-hop-acceptance.ts`;
+  `packages/tests/shared/al-contracts/owned-children/resolve-al-audience-path-peer-ids.test.ts`.
+- Database writes outside AppInbox: none.
+- Source: the maintainer in person, 2026-12-25, in the session that ran the trial's pilot.

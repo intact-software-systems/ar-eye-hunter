@@ -4,9 +4,9 @@ A room message over RTC should be repaired and accounted for by the page that se
 that receive it. Relays in between should only forward, and at most lend a cached copy. Today a relay also keeps receipt state for
 each message, and several stated limits exist because that state goes stale when players move.
 
-This is a design with a trial in front of it. No product code is changed. The trial is built and its
-[pilot](#pilot-results) has run: the two ends did the job alone, the cache added little, and rooms laid out as a mesh
-need an answer first. The counted runs wait for the pass marks.
+This is a design with a trial in front of it. The trial is built and its [pilot](#pilot-results) has run: the two ends
+did the job alone and the cache added little. The pass marks are set, and an unreceipted send to a small part of a mesh
+room now takes one path to each recipient, the one product change so far. The counted runs are next.
 
 **Scope.** RTC room sends with a `receiver` receipt, `volatile` durability. It is a track after ALM
 1.0 and changes none of the exit criteria in [the readiness plan](alm-v1-production-readiness.md).
@@ -270,6 +270,35 @@ The pilot's 30 pages were therefore kept a tree. The ways out:
    path may be gone.
 3. Keep reliable rooms a tree. No new code, but a lost relay then costs its subtree more often.
 
+The maintainer chose the first on 2026-12-25 ([D1341](../../docs/decisions/alm/d962-onwards.md#d1341)), and it is built:
+an unreceipted send to fewer than half of the room takes one shortest path to each recipient. The 30-page mesh with it:
+
+| One message in an idle room      | Data frames | ACK frames |
+| -------------------------------- | ----------: | ---------: |
+| B before, run again the same day |         266 |      2,649 |
+| B with the path                  |          64 |         72 |
+| A                                |          70 |        242 |
+
+| A message from each page every 45 s, two runs an arm, with joins and leaves |          A |          B |
+| --------------------------------------------------------------------------- | ---------: | ---------: |
+| Pairs                                                                       |      3,301 |      3,303 |
+| Missed                                                                      |          4 |          0 |
+| Data frames for each message                                                |       66.5 |       71.0 |
+| ACK frames for each message                                                 |      270.9 |       81.1 |
+| Busiest page's upload, bytes a second                                       |     22,692 |     12,808 |
+| Pairs later than 500 ms                                                     |      9.2 % |      0.6 % |
+| 95th percentile of those late pairs, by run                                 | 1.0, 1.2 s | 2.0, 2.1 s |
+
+These runs are few and are not counted. B's few late pairs waited for its resend, which starts later than A's. One
+machine does not carry the 30-page mesh at one message every 15 s: its processors were full in both arms, A missed 1,258
+of 4,436 pairs and B 221 of 4,639, and nothing about the design can be read from that. Counted runs at 30 pages need a
+rate of about one every 45 s, or a hosted run.
+
+It costs a spare. A resend takes the same path unless a page on the way knows of a closed link, so it can meet the same
+dead end. In a simulation of the routing alone, on random meshes with one closed link, 18 of 4,190 pairs were missed and
+9 of them again after one resend; with every way used, none. The [limits page](../../docs/rallar-alm-limits.md) states it.
+No browser run had a link that stayed closed. Slice 2 has to give a resend another way.
+
 **The shared engine can hold the ledger back.** A pass of `InboxOutboxEngine` ends only when every task has answered
 whether it has work, and a deadline that falls due meanwhile waits for the next pass. In the 30-page rooms the ALM
 inbound tasks' answers waited 1 to 2 s for IndexedDB reads, and the ledger ran late with them. In 6 further runs the
@@ -320,34 +349,29 @@ its upload, CPU time, signatures made and signatures verified, with one CPU prof
 a relay in each room size. For C also record requests, hits,
 misses, cache bytes, and messages repaired by both the cache and the sender.
 
-**The pass marks are open.** The maintainer wants to discuss them when there is evidence. Marks chosen
-after the final result would prove little, so the trial has two stages:
+**The pass marks were set after the pilot.** Marks chosen after the final result would prove little, so the trial has
+two stages:
 
 1. **Pilot.** All three arms, a few runs each in every room size. It shows the spread, the sender's
-   real load and whether the setup holds. The marks are then discussed and written into the pull request.
-2. **Counted runs.** New runs, judged by those marks. Pilot runs are not counted.
+   real load and whether the setup holds. The marks were then discussed and set.
+2. **Counted runs.** New runs of A and B, judged by those marks. Pilot runs are not counted.
 
 One thing is not open: B has to be correct without the cache.
 
-After the pilot, these changes to the marks are proposed for the discussion:
+The maintainer accepted these marks on 2026-12-25, after the pilot
+([D1341](../../docs/decisions/alm/d962-onwards.md#d1341)). C is left out of the counted runs: it would fail its own mark
+of a 30 % faster median repair at 15 pages. For B against A:
 
-- **Count never-sent pairs apart**, and judge B by the pairs that were sent and lost.
-- **Add a mark for wrong bad reports**: messages told `failed` though every recipient had them are no more than A's.
-- **Tighten the load mark** from 1.5 times A's to 1.25. The pilot's busiest upload was at most 1.11 times A's.
-- **Leave C out of the counted runs.** It would fail its own mark of a 30 % faster median repair at 15 pages.
-- **Settle the mesh first**, or the counted runs at 30 say nothing about the default layout.
+| Question                             | B passes when                                                                                     |
+| ------------------------------------ | ------------------------------------------------------------------------------------------------- |
+| Does it miss fewer pairs at 7 pages? | Pairs sent and lost drop, by the planned one-sided test at 5 %.                                   |
+| Does it lose anything new?           | Pairs sent and lost are no more than A's in every room size. Pairs never sent are reported apart. |
+| Does it report truthfully?           | Messages told `failed` though every recipient had them are no more than A's.                      |
+| Does it repair as fast?              | The 95th percentile of repair time is no higher than A's.                                         |
+| Can the sender carry it at 30?       | Its peak upload and CPU time are at most 1.25 times A's.                                          |
+| Does combining ACKs pay?             | Fewer ACK frames for each message at the higher rate, no more at the lower.                       |
 
-The tables below are the marks as first written. For B against A:
-
-| Question                             | B passes when                                                               |
-| ------------------------------------ | --------------------------------------------------------------------------- |
-| Does it miss fewer pairs at 7 pages? | Two-step misses drop, by the planned one-sided test at 5 %.                 |
-| Does it lose anything new?           | Misses of every cause are no higher than A's in every room size.            |
-| Does it repair as fast?              | The 95th percentile of repair time is no higher than A's.                   |
-| Can the sender carry it at 30?       | Its peak upload and CPU time are at most 1.5 times A's.                     |
-| Does combining ACKs pay?             | Fewer ACK frames for each message at the higher rate, no more at the lower. |
-
-The first two are correctness marks. For C against B:
+The first three are correctness marks. For C against B, kept for the case that C is counted after all:
 
 | Question              | C passes when                                                                                      |
 | --------------------- | -------------------------------------------------------------------------------------------------- |
@@ -376,6 +400,7 @@ Only after a go. Settle, with the trial's figures:
   This is a message-format change and follows the [upgrade rule](../../docs/rallar-alm-upgrade-rule.md).
 - How a relay passes an ACK upstream without a row. A gap NACK on an unreceipted send already travels
   that way.
+- How a resend takes another way than the copy it replaces, in a mesh.
 - Whether resends and ACKs are exempt from the own-send limit, as retransmissions and control
   hand-offs are today.
 - With the cache: its bounds, the wait before a request, and the sender's timeout beside it.
@@ -406,8 +431,7 @@ Each when its slice has the evidence:
    of one? Does hop order over RTC keep its own gap repair?
 3. **`hop` and `subtree` receipts over RTC.** They are preview capabilities that report on hops. Are
    they removed with the relay rows?
-4. **The pass marks**, after slice 1's pilot.
-5. **Go, go with the cache, or stop**, after slice 1's counted runs.
+4. **Go, go with the cache, or stop**, after slice 1's counted runs.
 
 ## Validation
 

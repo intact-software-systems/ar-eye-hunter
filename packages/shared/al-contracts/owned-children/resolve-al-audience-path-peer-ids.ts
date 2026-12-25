@@ -1,0 +1,145 @@
+import type { ALMessage } from '../al-contract.ts';
+import { resolveALRequestedAckAlgo } from '../normalize-al-qos-policy.ts';
+import { isALSessionPlaced } from './is-al-session-placed.ts';
+import type { ALLayoutChildCandidates, ALOverlayAdjacency } from './resolve-al-owned-child-peer-ids.ts';
+
+export interface ResolveALAudiencePathPeerIdsInput {
+    readonly msg: ALMessage;
+    readonly recipientPeerIds: readonly string[];
+    /** Every layout in force: the accepted one, and while its overlap lasts the replaced one. */
+    readonly layouts: readonly ALLayoutChildCandidates[];
+    /** Undefined at the origin. */
+    readonly fromPeerId: string | undefined;
+    /** Undefined or empty when the carrier read no links. */
+    readonly connectedPeerIds: readonly string[] | undefined;
+}
+
+/**
+ * The next hops of an unreceipted multicast that names fewer than half of the sessions its layout places: one shortest
+ * path to each recipient instead of every way there is, which in a mesh is the whole room (D1341). It takes a path over
+ * every layout in force, as the peers of an overlap may hold either one. Undefined for any other message, and when no
+ * open neighbour leads to a recipient this peer owes, which leaves the choice to the caller.
+ */
+export function resolveALAudiencePathPeerIds(input: ResolveALAudiencePathPeerIdsInput): readonly string[] | undefined {
+    const { connectedPeerIds = [], layouts, msg } = input;
+    if ((resolveALRequestedAckAlgo(msg) ?? 'none') !== 'none') {
+        return undefined;
+    }
+    const pathPeerIds = layouts.map(({ ownablePeerIds, adjacency }) =>
+        adjacency && resolveLayoutPathPeerIds(
+            input,
+            adjacency,
+            ownablePeerIds.filter((peerId) => connectedPeerIds.length === 0 || connectedPeerIds.includes(peerId))
+        )
+    ).filter((peerIds) => peerIds !== undefined);
+    return pathPeerIds.length === 0 ? undefined : [...new Set(pathPeerIds.flat())];
+}
+
+/**
+ * Every page derives the same tree of shortest paths from the origin and serves the recipients below itself, and those
+ * whose own branch the copy shows as never sent to. A copy that left the tree, around a closed link or between two
+ * layouts, is carried on to every recipient it has not visited.
+ */
+function resolveLayoutPathPeerIds(
+    { msg, recipientPeerIds, fromPeerId }: ResolveALAudiencePathPeerIdsInput,
+    adjacency: ALOverlayAdjacency,
+    openPeerIds: readonly string[]
+): readonly string[] | undefined {
+    const { selfPeerId, nextHopsBySessionId } = adjacency;
+    const placedPeerIds = recipientPeerIds.filter((peerId) => isALSessionPlaced(nextHopsBySessionId, peerId));
+    if (
+        recipientPeerIds.length * 2 >= Object.keys(nextHopsBySessionId).length ||
+        !isALSessionPlaced(nextHopsBySessionId, msg.id.senderId) ||
+        !isALSessionPlaced(nextHopsBySessionId, selfPeerId) ||
+        placedPeerIds.length === 0
+    ) {
+        return undefined;
+    }
+    const visitedPeerIds = new Set([...msg.diagnostics?.visitedPeerIds ?? [], msg.id.senderId, selfPeerId]);
+    const originTree = computeShortestPathParents(msg.id.senderId, nextHopsBySessionId, new Set());
+    const leftTree = (fromPeerId !== undefined && originTree.get(selfPeerId) !== fromPeerId) ||
+        hasLeftTree(originTree, selfPeerId, visitedPeerIds);
+    const branches = placedPeerIds.filter((peerId) => !visitedPeerIds.has(peerId))
+        .map((peerId) => ({ recipientPeerId: peerId, ...resolveBranch(originTree, selfPeerId, peerId) }))
+        .filter(({ isBelowSelf, branchPeerId }) => isBelowSelf || leftTree || !visitedPeerIds.has(branchPeerId));
+    const detours = computeShortestPathParents(
+        selfPeerId,
+        { ...nextHopsBySessionId, [selfPeerId]: openPeerIds },
+        visitedPeerIds
+    );
+    const hopPeerIds = new Set(branches.flatMap(({ recipientPeerId, isBelowSelf, branchPeerId }) => {
+        if (isBelowSelf && openPeerIds.includes(branchPeerId)) {
+            return [branchPeerId];
+        }
+        return detours.has(recipientPeerId) ? [resolveBranch(detours, selfPeerId, recipientPeerId).branchPeerId] : [];
+    }));
+    return branches.length > 0 && hopPeerIds.size === 0
+        ? undefined
+        : openPeerIds.filter((peerId) => hopPeerIds.has(peerId));
+}
+
+/**
+ * Each reached session's predecessor on a shortest path from `rootPeerId`. The layout's own order breaks ties, so every
+ * page that holds the layout gets the same tree.
+ */
+function computeShortestPathParents(
+    rootPeerId: string,
+    nextHopsBySessionId: ALOverlayAdjacency['nextHopsBySessionId'],
+    avoidedPeerIds: ReadonlySet<string>
+): ReadonlyMap<string, string> {
+    const parents = new Map<string, string>();
+    const reached = [rootPeerId];
+    for (const peerId of reached) {
+        for (const nextPeerId of nextHopsBySessionId[peerId] ?? []) {
+            if (nextPeerId !== rootPeerId && !parents.has(nextPeerId) && !avoidedPeerIds.has(nextPeerId)) {
+                parents.set(nextPeerId, peerId);
+                reached.push(nextPeerId);
+            }
+        }
+    }
+    return parents;
+}
+
+/** `peerId` and its predecessors, up to the root of the tree. */
+function toPathToRoot(parents: ReadonlyMap<string, string>, peerId: string): readonly string[] {
+    const path = [peerId];
+    for (let parentId = parents.get(peerId); parentId !== undefined; parentId = parents.get(parentId)) {
+        path.push(parentId);
+    }
+    return path;
+}
+
+/** Over the tree a copy visits only this peer's predecessors and the sessions they send to, and every predecessor. */
+function hasLeftTree(
+    originTree: ReadonlyMap<string, string>,
+    selfPeerId: string,
+    visitedPeerIds: ReadonlySet<string>
+): boolean {
+    const path = toPathToRoot(originTree, selfPeerId);
+    return path.some((peerId) => !visitedPeerIds.has(peerId)) ||
+        [...visitedPeerIds].some((peerId) =>
+            !path.includes(peerId) && !path.includes(originTree.get(peerId) ?? peerId)
+        );
+}
+
+interface RecipientBranch {
+    /** The first session on the recipient's path that is not also on this peer's: whom the fork sends its copy to. */
+    readonly branchPeerId: string;
+    /** The paths part at this peer, so the branch is its own to send to. */
+    readonly isBelowSelf: boolean;
+}
+
+function resolveBranch(
+    parents: ReadonlyMap<string, string>,
+    selfPeerId: string,
+    recipientPeerId: string
+): RecipientBranch {
+    const selfPath = new Set(toPathToRoot(parents, selfPeerId));
+    let branchPeerId = recipientPeerId;
+    let forkPeerId = parents.get(recipientPeerId);
+    while (forkPeerId !== undefined && !selfPath.has(forkPeerId)) {
+        branchPeerId = forkPeerId;
+        forkPeerId = parents.get(forkPeerId);
+    }
+    return { branchPeerId, isBelowSelf: forkPeerId === selfPeerId };
+}

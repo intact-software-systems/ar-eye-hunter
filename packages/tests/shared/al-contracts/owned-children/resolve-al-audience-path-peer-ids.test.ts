@@ -1,0 +1,236 @@
+import { describe, expect, it } from 'vitest';
+
+import { newALMulticastMessage, type ALAckMode, type ALMessage } from '@shared/al-contracts/al-contract.ts';
+import { toALFrozenMulticastMessage } from '@shared/al-contracts/al-frozen-multicast-audience.ts';
+import { resolveALOwnedChildPeerIds } from '@shared/al-contracts/owned-children/resolve-al-owned-child-peer-ids.ts';
+
+type NextHops = Readonly<Record<string, readonly string[]>>;
+
+/** Two equal ways from `o` to `x`, and a longer one over `c`: 8 sessions. */
+const MESH: NextHops = {
+    o: ['a', 'b', 'c'],
+    a: ['o', 'x', 'b'],
+    b: ['o', 'x', 'a'],
+    c: ['o', 'd'],
+    d: ['c', 'x'],
+    x: ['a', 'b', 'd', 'y'],
+    y: ['x', 'z'],
+    z: ['y']
+};
+
+describe('the children a peer owns for an unreceipted multicast to a small part of its room', () => {
+    it('sends the origin\'s copy to one neighbour, though three lead to the recipient', () => {
+        expect(resolveChildren({ self: 'o', recipients: ['x'] })).toEqual(['a']);
+    });
+
+    it('passes a relay\'s copy on to the one next hop', () => {
+        expect(resolveChildren({ self: 'a', from: 'o', recipients: ['x'] })).toEqual(['x']);
+    });
+
+    it('leaves a recipient that another branch serves to that branch', () => {
+        expect(resolveChildren({ self: 'o', recipients: ['x', 'd'] })).toEqual(['a', 'c']);
+        expect(resolveChildren({ self: 'a', from: 'o', visited: ['o', 'a', 'c'], recipients: ['x', 'd'] })).toEqual(['x']);
+        expect(resolveChildren({ self: 'x', from: 'a', visited: ['o', 'a', 'c', 'x'], recipients: ['x', 'd'] })).toEqual([]);
+    });
+
+    it('takes another way when the next hop has no open link', () => {
+        expect(resolveChildren({ self: 'o', recipients: ['x'], connected: ['b', 'c'] })).toEqual(['b']);
+    });
+
+    it('carries a copy on that reached it another way', () => {
+        expect(resolveChildren({ self: 'b', from: 'o', visited: ['o', 'b'], recipients: ['y'] })).toEqual(['x']);
+        expect(resolveChildren({ self: 'x', from: 'b', visited: ['o', 'b', 'x'], recipients: ['y'] })).toEqual(['y']);
+    });
+
+    it('keeps every neighbour with a route to a recipient when the message asks for a receipt', () => {
+        expect(resolveChildren({ self: 'o', recipients: ['x'], ack: 'receiver' })).toEqual(['a', 'b', 'c']);
+    });
+
+    it('keeps every neighbour with a route to a recipient when half of the room is named', () => {
+        expect(resolveChildren({ self: 'o', recipients: ['x', 'y', 'z', 'd'] })).toEqual(['a', 'b', 'c']);
+    });
+
+    it('routes over the replaced layout when the accepted one does not place the recipient', () => {
+        const accepted: NextHops = { o: ['a', 'b'], a: ['o', 'b'], b: ['o', 'a'] };
+
+        expect(resolveALOwnedChildPeerIds(createMulticast(['x'], 'none'), {
+            nowMs: 0,
+            selfPeerId: 'o',
+            overlayNeighborPeerIds: accepted.o,
+            overlayNextHopsBySessionId: accepted,
+            previousOverlayLayout: { neighborPeerIds: MESH.o!, nextHopsBySessionId: MESH }
+        })).toEqual(['a']);
+    });
+});
+
+describe('an unreceipted multicast carried through a mesh of 30', () => {
+    const sessionIds = Array.from({ length: 30 }, (_, index) => `s${index}`);
+    const mesh = createRingMesh(sessionIds);
+
+    it('reaches each single recipient over a shortest path and sends nothing else', () => {
+        for (const recipient of sessionIds.slice(1)) {
+            const carried = carry({ origin: 's0', recipients: [recipient], layoutOf: () => mesh, closed: [] });
+
+            expect(carried.reached.has(recipient)).toBe(true);
+            expect(carried.frames).toBe(computeDistance(mesh, 's0', recipient));
+        }
+    });
+
+    it('sends no session a second copy when it names several recipients', () => {
+        const recipients = ['s4', 's11', 's17', 's23', 's29'];
+        const carried = carry({ origin: 's0', recipients, layoutOf: () => mesh, closed: [] });
+
+        expect(recipients.every((peerId) => carried.reached.has(peerId))).toBe(true);
+        expect(carried.frames).toBe(carried.reached.size - 1);
+    });
+
+    it('reaches each recipient around any one closed link', () => {
+        const links = sessionIds.flatMap((left) => mesh[left]!.map((right) => [left, right] as const));
+        const missed = links.flatMap((link) =>
+            sessionIds.slice(1)
+                .filter((recipient) =>
+                    !carry({ origin: 's0', recipients: [recipient], layoutOf: () => mesh, closed: [link] }).reached
+                        .has(recipient)
+                )
+                .map((recipient) => `${link.join('-')}: ${recipient}`)
+        );
+
+        expect(missed).toEqual([]);
+    });
+
+    it('reaches several recipients around any one closed link', () => {
+        const recipients = ['s4', 's11', 's17', 's23', 's29'];
+        const links = sessionIds.flatMap((left) => mesh[left]!.map((right) => [left, right] as const));
+        const missed = links.flatMap((link) => {
+            const { reached } = carry({ origin: 's0', recipients, layoutOf: () => mesh, closed: [link] });
+            return recipients.filter((peerId) => !reached.has(peerId)).map((peerId) => `${link.join('-')}: ${peerId}`);
+        });
+
+        expect(missed).toEqual([]);
+    });
+
+    it('reaches each recipient while half of the room still holds another layout', () => {
+        const other = createRingMesh([...sessionIds].reverse());
+        const layoutOf = (peerId: string) => Number(peerId.slice(1)) % 2 === 0 ? mesh : other;
+        const missed = sessionIds.slice(1).filter((recipient) =>
+            !carry({ origin: 's0', recipients: [recipient], layoutOf, closed: [] }).reached.has(recipient)
+        );
+
+        expect(missed).toEqual([]);
+    });
+});
+
+describe('an unreceipted multicast carried through a tree of 15', () => {
+    const sessionIds = Array.from({ length: 15 }, (_, index) => `s${index}`);
+    const tree: NextHops = Object.fromEntries(sessionIds.map((peerId, index) => [
+        peerId,
+        sessionIds.filter((_, other) => other !== index && (toParent(other) === index || toParent(index) === other))
+    ]));
+
+    it('crosses the same links as one that asks for a receipt', () => {
+        for (const origin of sessionIds) {
+            for (const recipient of sessionIds.filter((peerId) => peerId !== origin)) {
+                const input = { origin, recipients: [recipient, 's7', 's13'], layoutOf: () => tree, closed: [] };
+
+                expect(carry(input), `${origin} to ${recipient}`).toEqual(carry({ ...input, ack: 'receiver' }));
+            }
+        }
+    });
+});
+
+/** The parent's index in a tree whose sessions have two children each; -1 for the first. */
+function toParent(index: number): number {
+    return index === 0 ? -1 : Math.floor((index - 1) / 2);
+}
+
+interface ChildrenCase {
+    readonly self: string;
+    readonly from?: string;
+    readonly visited?: readonly string[];
+    readonly recipients: readonly string[];
+    readonly connected?: readonly string[];
+    readonly ack?: ALAckMode;
+}
+
+function resolveChildren({ self, from, visited, recipients, connected, ack }: ChildrenCase): readonly string[] {
+    const message = createMulticast(recipients, ack ?? 'none');
+    return resolveALOwnedChildPeerIds({ ...message, diagnostics: { visitedPeerIds: visited ?? [] } }, {
+        nowMs: 0,
+        selfPeerId: self,
+        fromPeerId: from,
+        connectedPeerIds: connected ?? MESH[self],
+        overlayNeighborPeerIds: MESH[self],
+        overlayNextHopsBySessionId: MESH
+    });
+}
+
+interface CarryInput {
+    readonly origin: string;
+    readonly recipients: readonly string[];
+    readonly layoutOf: (peerId: string) => NextHops;
+    readonly closed: readonly (readonly [string, string])[];
+    readonly ack?: ALAckMode;
+}
+
+/** Carries one message until no page owns a further child. As on the wire, a page forwards its first copy only. */
+function carry({ origin, recipients, layoutOf, closed, ack }: CarryInput) {
+    const isOpen = (left: string, right: string) => !closed.some(([one, other]) => (one === left && other === right) || (one === right && other === left));
+    const message = createMulticast(recipients, ack ?? 'none', origin);
+    const reached = new Set([origin]);
+    const pending = [{ self: origin, from: undefined as string | undefined, visited: [] as readonly string[] }];
+    let frames = 0;
+    for (let copy = pending.shift(); copy !== undefined; copy = pending.shift()) {
+        const { self, from } = copy;
+        const layout = layoutOf(self);
+        const connectedPeerIds = layout[self]!.filter((peerId) => isOpen(self, peerId));
+        const children = resolveALOwnedChildPeerIds(
+            { ...message, diagnostics: { visitedPeerIds: copy.visited } },
+            {
+                nowMs: 0,
+                selfPeerId: self,
+                fromPeerId: from,
+                connectedPeerIds,
+                overlayNeighborPeerIds: layout[self],
+                overlayNextHopsBySessionId: layout
+            }
+        ).filter((peerId) => connectedPeerIds.includes(peerId));
+        const visited = [...copy.visited, self, ...children];
+        frames += children.length;
+        for (const child of children.filter((peerId) => !reached.has(peerId))) {
+            reached.add(child);
+            pending.push({ self: child, from: self, visited });
+        }
+    }
+    return { reached, frames };
+}
+
+/** Each session linked to the next one and to the one seven further, so four links each. */
+function createRingMesh(sessionIds: readonly string[]): NextHops {
+    const at = (index: number) => sessionIds[(index + sessionIds.length) % sessionIds.length]!;
+    return Object.fromEntries(
+        sessionIds.map((peerId, index) => [peerId, [at(index + 1), at(index - 1), at(index + 7), at(index - 7)]])
+    );
+}
+
+function computeDistance(layout: NextHops, from: string, to: string): number {
+    let reached = new Set([from]);
+    let steps = 0;
+    while (!reached.has(to)) {
+        reached = new Set([...reached].flatMap((peerId) => [peerId, ...layout[peerId]!]));
+        steps += 1;
+    }
+    return steps;
+}
+
+function createMulticast(recipientPeerIds: readonly string[], ack: ALAckMode, senderId = 'o'): ALMessage {
+    const message = newALMulticastMessage({
+        createdAtEpochMs: 0,
+        senderId,
+        route: { topicId: 'chat', resourceId: 'shot', contextId: 'room' },
+        groupRef: { applicationId: 'app', workspaceId: 'workspace', groupId: 'room' },
+        typeId: 'chat.v1',
+        resource: {},
+        options: { ack }
+    });
+    return toALFrozenMulticastMessage(message, { recipientPeerIds, snapshotVersion: 1 });
+}

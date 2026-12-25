@@ -9,7 +9,7 @@ import {
     resolveALChildPeerIdsTowardRecipients,
     toALSubtreePeerIds,
     type ALOverlayAdjacency
-} from '../al-contracts/resolve-al-owned-child-peer-ids.ts';
+} from '../al-contracts/owned-children/resolve-al-owned-child-peer-ids.ts';
 import { isALLogicalReceiptMode } from '../al-contracts/validate-al-ack-support.ts';
 import type { ALInboundMessageRuntime } from '../alm/inbound/al-inbound-message-runtime.ts';
 import type {

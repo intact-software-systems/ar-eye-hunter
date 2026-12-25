@@ -1,4 +1,4 @@
-import type { ALOverlayLayout } from '../../al-contracts/resolve-al-owned-child-peer-ids.ts';
+import type { ALOverlayLayout } from '../../al-contracts/owned-children/resolve-al-owned-child-peer-ids.ts';
 import type { OverlayInfo } from '../../api/api-config.ts';
 import type { GroupRef } from '../../api/group-types.ts';
 import {

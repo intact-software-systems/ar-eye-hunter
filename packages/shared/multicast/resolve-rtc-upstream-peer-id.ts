@@ -1,12 +1,12 @@
 import type { ALMessage } from '../al-contracts/al-contract.ts';
 import { AL_GAP_NACK_RELAY_HOP_LIMIT, computeALGapNackRelayHops } from '../al-contracts/al-message-resource-limits.ts';
+import { isALSessionPlaced } from '../al-contracts/owned-children/is-al-session-placed.ts';
 import {
-    isALSessionPlaced,
     resolveALChildPeerIdsTowardRecipients,
     resolveALUpstreamPeerId,
     toALOverlayAdjacency,
     type ALOverlayAdjacency
-} from '../al-contracts/resolve-al-owned-child-peer-ids.ts';
+} from '../al-contracts/owned-children/resolve-al-owned-child-peer-ids.ts';
 import type { ALInboundMessageRuntime } from '../alm/inbound/al-inbound-message-runtime.ts';
 import type { OverlayInfo } from '../api/api-config.ts';
 import { readGroupMemberSessionIds } from '../api/group-client-views.ts';
