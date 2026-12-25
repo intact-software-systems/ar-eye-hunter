@@ -11212,8 +11212,9 @@ Record, the question as it was put and the answer, word for word:
 ### D1312
 
 - Date: 2026-12-24
-- Status: In force
-- Other entries: D1296 (a guest is told that the seat has ended; its sign-out opened this gap)
+- Status: In force; amended by D1320
+- Other entries: D1296 (a guest is told that the seat has ended; its sign-out opened this gap), D1320 (the same for a
+  registered player, and for a request refused with 401)
 - Question: What does a view that needs the session, such as a room event, say to a guest whose seat has ended?
 - Evidence. `full-stack-room-event.spec.ts` failed in a gate: a guest was removed, `event.start()` followed, and the
   event kept neither a view nor an error. The guest's own read is refused with 403 and, since D1296, the session ends
@@ -11237,9 +11238,9 @@ Record, the question as it was put and the answer, word for word:
   - A resource that has had no session stays silent and waits for a sign-in, as before.
   - The pickup example shows "Event unavailable." beside it, no longer "Recovering your event…".
 - Reason: a page must not be left with neither a view nor an error once nothing will bring the view back.
-- Not covered: a registered player whose session expires; an object first created after the seat has ended, which has
-  had no session; `RallarRoomMove`, which keeps its own copy of this session handling and which no guest of the games
-  uses.
+- Not covered: a registered player whose session expires, which D1320 covers since; an object first created after the
+  seat has ended, which has had no session; `RallarRoomMove`, which keeps its own copy of this session handling and
+  which no guest of the games uses.
 - Code and tests: `packages/shared-web/browser/api/authenticated-resource.ts`,
   `examples/pickup-event/pickup-event-view.ts`; `packages/tests/shared-web/api/authenticated-resource.test.ts`,
   `tests/playwright/rallar-black-box/full-stack-room-event.spec.ts`.
@@ -11461,6 +11462,94 @@ Record, the question as it was put and the answer, word for word:
 - Code and tests: the `grumpy-town` lane of `.github/workflows/games-release-gate.yml`;
   `packages/tests/repo/games-release-gate-lanes.test.ts`.
 - Source: the Grumpy Town session's messages of 2026-12-23, which name the orchestrator; #1235.
+
+### D1320
+
+- Date: 2026-12-24
+- Status: In force. Not the maintainer's own answer: decided by the orchestrating session under delegation, and open to
+  being overturned by the maintainer.
+- Other entries: amends D1312 (a registered player is told as well); D1141 (when a page notices a session that was
+  ended elsewhere, unchanged)
+- Question: What does a view that needs the session say to a registered player whose session has ended, or whose
+  request is refused because the session is no longer accepted?
+- Evidence, on main at 939dd435b, five runs a case. A registered session that ended as `expired` or `unauthorized` left
+  every view of `AuthenticatedResource` without a view and without an error:
+  - Relic Hunters: the panels go and a sign-in form comes after 5.4 to 6.0 s. Nothing says what happened.
+  - The pickup example: only "Event unavailable.". This cannot happen on the page as shipped, where everybody is a
+    guest; an account login was put into the served copy for the run.
+  - A session that was ended on the server, before the page notices: a click in a panel shows the API's own answer, such
+    as `API GET /api/parties/… failed: 401 {"type":"api-mutation-failure",…}`. The page noticed it after 22 to 30 s in
+    Relic Hunters and after 39 to 45 s on the pickup page.
+- Decision:
+  - `AuthenticatedResource` says "Your session has ended. Sign in to continue." when a registered session ends as
+    `expired` or `unauthorized`, with the rules of D1312: once, again when the resource is started again afterwards, and
+    until the next session. A resource that has had no session stays silent and waits.
+  - It is not told after the player's own logout.
+  - A registered player's request refused with 401 is told with the same text in place of the API's answer, for reads
+    and for actions, and also by `RallarRoomEvent.enterCourt` and `returnToLobby`, which reject to their caller, and
+    by the tournament catalogue, which has a session handling of its own. A view's own read or action that is refused
+    does not end the session; the room and connection operations behind `enterCourt` and `returnToLobby` do, as before.
+    A 403 and every other failure keep their text. The operator's room panel in the black-box console reads the same.
+  - A guest's 401 keeps the API's answer until the auth change tells the end of the seat (D1312). It does not say that
+    the seat has ended: the routes for accounts, such as parties, friends, matchmaking, tournaments and room lobbies,
+    look for the token among the accounts' sessions only and so answer every guest with 401, and the management of a
+    room that needs an account does the same. A seat that has ended is answered with 403.
+  - Relic Hunters, AR Eye Hunter and Grumpy Town take their panels off the screen with the session, so they say it
+    once beside their sign-in form. AR Eye Hunter opens Ops for it, once, because its form and the text stand in that
+    panel, and scrolls the panel to the text; a refused sign-in opens Ops in the same way. The first two leave a guest
+    to their own dialog. Grumpy Town's own operations, its page load and the return of a sleeping device to its town
+    tell a 401 with the same text, except a sign-in, whose 401 is about the password, and a sign-out, which has what
+    it wanted. The end of the session takes the text of an earlier failure away.
+  - The purge that comes before the page is told asks for its key ranges together. Its order stays: purge, then tell.
+- Reason: a page must not leave a player without a view and without a reason, and the API's answer is no text for a
+  player.
+- The room lobby's bundle, which this text takes to 17 513 bytes, 105 over its limit. The maintainer was asked on
+  2026-12-25: "May the room lobby's size limit go up from 17 to 17.2 KiB?" Options: 1 raise to 17.2 (recommended): 160
+  bytes more to download, and all Rallar apps get the clear text. 2 keep 17: only Relic Hunters, AR Eye Hunter and
+  Grumpy Town show the clear text, on their own pages. The answer: "Approved", taken as option 1. Asked again in the
+  session that makes the change, "May I raise the room lobby's bundle limit from 17 to 17.2 KiB in #1349 and record
+  your approval in D1320?", the maintainer answered "Approved". The rest of this entry stays the orchestrating
+  session's.
+- Measured in the browser, five runs a cell, median from the owner's removal of a guest to the text of the ended seat:
+  with slow software drawing 6.2 s before and 4.0 s after in Relic Hunters, 9.0 and 5.5 s in AR Eye Hunter. At 60
+  frames a second there is no measurable gain (0.44 and 0.47 s; 0.80 and 0.75 s, within the spread of the runs): the
+  joined purge helps a device that draws slowly, and only that.
+- Not covered:
+  - Two tabs on one login: the first to find the end clears the stored session, and the other tab hears `replaced`, as
+    after a logout in the first. It cannot tell the two apart and stays silent.
+  - A resource that is stopped after it told the end hears nothing of a player who signs in and out meanwhile. Started
+    again without a session, it tells the earlier end once more.
+  - A registered session that ends while the resource is stopped: the resource cannot tell the end from a logout and
+    stays silent. An object first created after the end stays silent as well.
+  - Owners outside the base that show a failed request's own text: `RallarRoomMove`, the session series, the guest
+    booking, the seat alerts and the room moderation panel.
+- Code and tests: `packages/shared-web/browser/auth/to-session-end-message.ts`,
+  `packages/shared-web/browser/session/is-guest-seat-end.ts`,
+  `packages/shared-web/browser/api/authenticated-resource.ts`,
+  `packages/shared-web/browser/rooms/events/rallar-room-event.ts`,
+  `packages/shared-web/browser/tournaments/rallar-tournament-catalog.ts`,
+  `packages/shared/alm/storage/read-al-work-rows-in-ranges.ts`,
+  `apps/relic-hunters-v1/src/game/runtime/to-signed-out-relic-connection.ts`,
+  `apps/ar-eye-hunter-v1/src/app.tsx`,
+  `apps/ar-eye-hunter-v1/src/game/arena-runtime/state/use-arena-runtime-state.ts`,
+  `apps/ar-eye-hunter-v1/src/game/arena-runtime/transport/use-arena-connection-session-lifecycle.ts`,
+  `apps/grumpy-town/src/online/online-lobby.ts`, `apps/grumpy-town/src/online/online-session.ts`,
+  `apps/grumpy-town/src/online/track-account-town-recovery.ts`; the server's 401 to a guest:
+  `packages/shared-server/http/request-auth-service.ts`, `packages/shared-server/http/room-guest-request.ts`,
+  `apps/api-v1/src/composition/create-api-v1-route-installers.ts`;
+  `packages/tests/shared-web/api/authenticated-resource.test.ts`,
+  `packages/tests/shared-web/rooms/events/rallar-room-event.test.ts`,
+  `packages/tests/shared-web/tournaments/rallar-tournament-catalog.test.ts`,
+  `packages/tests/relic-hunters/use-relic-hunters-auth-lifecycle.test.ts`,
+  `packages/tests/shared-web/al-runtime/browser-outbound-cleanup.test.ts`,
+  `packages/tests/ar-eye-hunter-v1/app-diagnostics-lifecycle.test.ts`,
+  `packages/tests/ar-eye-hunter-v1/arena-guest-seat-ended-results.test.ts`,
+  `packages/tests/ar-eye-hunter-v1/arena-disconnection.test.ts`,
+  `packages/tests/grumpy-town/online-lobby-session-end.test.ts`,
+  `tests/playwright/rallar-black-box/full-stack-room-operations.spec.ts`,
+  `packages/tests/grumpy-town/online-session-end.test.ts`.
+- Database writes outside AppInbox: none.
+- Source: the orchestrating session's task of 2026-12-24.
 
 ### D1301
 
