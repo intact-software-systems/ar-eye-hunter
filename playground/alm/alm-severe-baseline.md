@@ -11,12 +11,65 @@ nothing. The maintainer decides on slice 3 of the [Adaptive ALM plan](../../plan
 - **Lost datagrams touch `rtc` only.** The profile's relay for the server's connections carries TCP, which cannot lose a
   packet. A real network with loss would slow `ws` down too, so "mobile-like" and "poor" are kinder to `ws`, and to
   fallback, than to `rtc`.
-- **`main` compresses WebSockets since #1374,** and the commit measured did not. What stays usable is listed under "Other
-  open work this touches".
+- **`main` compresses WebSockets since #1374,** and the commit measured did not. The next part says what that changes.
+
+## After the baseline: what holds on `main`
+
+Local runs of 2026-12-25 on f9eb799ef7, which contains #1374; one machine, one or two runs each. They are no part of the
+baseline and claim no clear difference.
+
+**"Narrow" over `ws` is no longer a weakness; with fallback it still is.** Seed 1, one run each. `live` copies that arrived:
+
+| Carrier               | `live` arrived     | Bytes in the minute, of 1.8 MB a link                                  |
+| --------------------- | ------------------ | ---------------------------------------------------------------------- |
+| `ws`                  | all 1,164          | 0.10 MB to the page that only receives; no second copies               |
+| `ws`, compression off | 128 of 1,164       | full, as in the baseline: 296 messages published again                 |
+| `rtc` with fallback   | 293 of 1,154 (25%) | each of the publishers' four peer links full; 0.02 MB a page over `ws` |
+| `rtc`                 | 125 of 1,120 (11%) | peer links full                                                        |
+
+- The profile's filler is one repeated letter, but that is not the main reason. Two Grumpy Town rounds, recorded with #1356's
+  recorder and compressed with zlib, shrink from 8 kB to 290 to 400 bytes a message; the profile's 3,900-byte message
+  becomes about 150. By calculation, messages that shrink like the game's would use about 12% of the link.
+- So weakness 6, and weakness 4 on "narrow" over `ws`, do not show on `main` in this workload. The server can still send
+  second copies into a full connection; no evidence says that anyone meets it now.
+
+**Why so few `live` messages go to the server when the peer link is full.** Read in code, then counted in the log of the
+fallback run:
+
+- A message goes over at once only when every next hop has 64 KiB or more unsent (`compute-rtc-backpressure.ts`, asked once, at
+  admission). Otherwise it goes over after three tries that found the channel full
+  (`resolve-al-delivery-fallback-trigger.ts`).
+- At 240 kbit/s, 64 KiB is 2.2 s of waiting, and a `live` message lives 1 s. The first one went over about 8 s after the
+  network turned narrow.
+- 38 of 577 messages went over, and all 76 of their copies arrived, half of them within 0.16 s. Of those sent at once over
+  `rtc`, 164 of 704 copies arrived. 709 copies arrived expired and had used the full link.
+
+**AR Eye Hunter shows it, and worst on a middling link.** Three pages walked in one arena for 60 s a run, with the profile's
+relay on their peer links: 50 ms delay, and a cap for each link and direction. Share of the director's position frames that
+arrived within 1 s, at each of the two other players:
+
+| Cap a link | First run   | Second run  | Frames sent over `ws` |
+| ---------- | ----------- | ----------- | --------------------- |
+| None       | 100, 100%   | 100, 100%   | none                  |
+| 750 kbit/s | 100, 100%   |             | none                  |
+| 625 kbit/s | 73, 68%     |             | 4%                    |
+| 500 kbit/s | **35, 48%** | **41, 48%** | 22 to 27%             |
+| 375 kbit/s | 55, 52%     |             | 46%                   |
+| 240 kbit/s | 93, 93%     | 90, 90%     | 88 to 91%             |
+
+- On a slow link the queue reaches 64 KiB and the server path takes over. On a middling one it stays below that and is still
+  longer than a second.
+- Without a cap the director offers each player about 88 kB/s, 0.7 Mbit/s: 55 in position frames, 25 in its own position on a
+  realtime lane, 8 in snapshots. The lane has no fallback and was late too: 39 to 53% within 1 s at 500 kbit/s.
+- With two others it needs an uplink of about 1.5 Mbit/s, and more with each player. Ofcom reports that 20% of 4G upload
+  tests were below 1 Mbit/s (Mobile Matters 2024, from a search extract; the report was not opened).
+- **Limits.** The pages were rendered in software, at 7 to 8 frames a second where the game aims at 10. The API kept its data
+  in memory. Every link had a cap of its own and the server path had none; a phone has one uplink for all of them, so
+  **these runs do not show that the server path helps a phone.**
 
 ## In short
 
-All of this holds for the commit measured.
+All of this holds for the commit measured, 9da1c8327.
 
 1. **On a mobile-like network ALM holds.** No `command` was lost in 30 runs, and 89 to 98% of `live` arrived.
 2. **On a poor network over `rtc` alone it does not.** 7 to 15% of `live` arrived, 4 to 10% of the `command` copies were
@@ -43,13 +96,13 @@ one of the existing browser tests of ALM.
 The order and the costs are judgement. "Small" is one place and its tests, "medium" is several places. Every correction
 changes what the product does, so each needs the maintainer's ruling and a comparison against a new run of this profile.
 
-| What the player notices                                                         | Who meets it today                                                                                                                         | Smallest correction                                                                                        | Cost                                              | Weakness |
-| ------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------- | ------------------------------------------------- | -------- |
-| The network is back, but the room does not come back by itself                  | A page that only receives; the games as listed in 7                                                                                        | #1379 for AR Eye Hunter and Relic Hunters. For every app: a visible page goes on trying, slowly            | #1379 is written; for every app small to medium   | 7        |
-| Others freeze or jump most of the time on a poor or a full network              | AR Eye Hunter, whose director sends everyone's positions as `live` with fallback; every app with `live` channels                           | Hold a `live` message back while more waits than leaves within its lifetime, on the page and on the server | Small on the page, medium with the server         | 4        |
-| An action takes seconds, is lost, or is reported as failed although it happened | Lost or falsely failed: apps that send `command` over `rtc` alone. Slow, inferred: AR Eye Hunter's hits and match start too, with fallback | Do not charge a try for a copy that never left. Until then: send with fallback, which lost none here       | Small, but it reopens D1346. #1373 may replace it | 1, 2, 5  |
-| Actions of others come later and later on a narrow connection                   | Apps that send large messages over `ws`; without compression                                                                               | The server sends no second copy while the first still waits                                                | Medium: the server does not know what waits       | 6        |
-| Others stand still for some seconds after a stall                               | AR Eye Hunter; apps that use `live` over `rtc`, with fallback as well                                                                      | None can be named: the cause is not known. First one run with the browser's transport log                  | Small, and it only measures                       | 3        |
+| What the player notices                                                         | Who meets it today                                                                                                                         | Smallest correction                                                                                                               | Cost                                              | Weakness |
+| ------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------- | -------- |
+| The network is back, but the room does not come back by itself                  | A page that only receives; the games as listed in 7                                                                                        | #1379 for AR Eye Hunter and Relic Hunters. For every app: a visible page goes on trying, slowly                                   | #1379 is written; for every app small to medium   | 7        |
+| Others freeze or jump most of the time on a poor or a full network              | AR Eye Hunter, whose director sends everyone's positions as `live` with fallback; every app with `live` channels                           | Judge a `live` message by whether it can still arrive in time, and not by a fixed 64 KiB: else send it over the server or drop it | Small on the page, medium with the server         | 4        |
+| An action takes seconds, is lost, or is reported as failed although it happened | Lost or falsely failed: apps that send `command` over `rtc` alone. Slow, inferred: AR Eye Hunter's hits and match start too, with fallback | Do not charge a try for a copy that never left. Until then: send with fallback, which lost none here                              | Small, but it reopens D1346. #1373 may replace it | 1, 2, 5  |
+| Others stand still for some seconds after a stall                               | AR Eye Hunter; apps that use `live` over `rtc`, with fallback as well                                                                      | None can be named: the cause is not known. First one run with the browser's transport log                                         | Small, and it only measures                       | 3        |
+| Actions of others come later and later on a narrow connection                   | Nobody known, since #1374. Before it: apps that send large messages over `ws`                                                              | None now. The server would send no second copy while the first still waits                                                        | Medium: the server does not know what waits       | 6        |
 
 **What the games use, from reading:**
 
@@ -69,13 +122,14 @@ Named, not decided:
   weaknesses 1, 2 and 5, so a correction there may be replaced by it.
 - **#1374 compresses every WebSocket of API-v1, and was merged into `main` after the commit measured here.** The profile
   fills its messages with one repeated letter. By a calculation with zlib a payload of 3,900 bytes then takes about 0.1 kB;
-  a game's message shrinks too, by less. What that leaves of this baseline on today's `main`, by reasoning and not by a run:
+  a game's message shrinks too, by less. What that leaves of this baseline on `main`:
   - Every condition over `rtc`: usable. Its messages do not go over a WebSocket.
-  - Good, "mobile-like", "poor" and past the limit, over `ws` and with fallback: probably usable. They have no limit on
-    bandwidth, so smaller messages should change little.
-  - "Narrow" over `ws` and with fallback: **not usable.** It would no longer be narrow.
+  - Good, "mobile-like", "poor" and past the limit, over `ws` and with fallback: probably usable, by reasoning. They have no
+    limit on bandwidth, so smaller messages should change little.
+  - "Narrow" over `ws`: **not usable,** as the run above shows. With fallback one run gave the same share of `live` as the
+    baseline.
 
-  Before the profile runs again its filler must shrink as much as a game's messages do; the plan now says so.
+  Each run now records the server's compression setting, and runs that differ in it are not joined.
 - **#1379 (draft)** gives AR Eye Hunter and Relic Hunters 15 minutes of tries; see 7.
 
 ## What was run
