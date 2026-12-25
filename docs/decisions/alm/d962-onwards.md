@@ -15230,8 +15230,7 @@ Card G, a dead tab's message, asked on its own after the six:
 - The pickup: a snapshot that goes out later can carry what an older pose has just put back. So the held weapon stays
   when it was picked up later than the weapon of the pose and later than the player's last return.
 - The kill: the director's own pose, made just before its kill, put the old count back. A second kill judged before the
-  next frame then started from the old count, and one was missing for good. The count the
-  director holds stays.
+  next frame then started from the old count, and one was missing for good. The count the director holds stays.
 - Unchanged: the return after 1.65 s, a rematch, and an arena that another page takes over from a snapshot, each with a
   test. A page that was reloaded numbers its poses from 1, so the director refuses them while it still holds the player,
   as before; the player still returns. The server-run tournament steps its own arena and was never affected.
@@ -15245,7 +15244,7 @@ Card G, a dead tab's message, asked on its own after the six:
   enemy damage raised and 0, 40 or 100 ms added to each message. In a 7-minute duel at normal enemy damage with 40 ms
   added, one run each, the director's page counted 42 eliminations of a guest who was out 27 times; with the change it
   counted 18 of 18, and 5 of 5 in a run with 200 ms added. These runs are from before the parts
-  on the waiting snapshot, the answer and the pickup.
+  on the waiting snapshot, the answer, the pickup and the kill.
 - Measured with both messages withheld from the guest's page, 28 times, 40 ms added: the director's page took the
   guest's poses again after a median of 0.7 s and at most 1.21 s after the return; without the waiting snapshot and the
   answer it was over 3 s in 9 of 28. With nothing withheld, the guest's page showed the elimination in 8 of 8 rounds;
