@@ -439,6 +439,66 @@ describe('RelicHuntersRuntime', () => {
         expect(sends).toBe(1);
     });
 
+    it.each([
+        ['guest', { guestRoom: stateFor('room-1').currentRoomRef }],
+        ['account without a known WS server', {}]
+    ])('clears a rule refusal answered over REST once its round is revealed: %s', async (_player, seat) => {
+        const { backend, runtime } = await startRestPlayer(seat);
+        const planned = { ...relicSnapshot('room-1', 20), phase: 'planning' as const, round: 1 };
+        backend.deliverSnapshot(planned);
+        backend.sendRestCommand = async () => {
+            throw new RelicCommandRefusedError('rule-refused', refusedPlan().text);
+        };
+
+        await runtime.getState().submitAction({ kind: 'search' }, ROUND_ONE);
+        expect(runtime.getState().error).toBe(refusedPlan().text);
+        const shown: Array<string | undefined> = [];
+        for (
+            const progress of [
+                { phase: 'review' as const },
+                { round: 2 },
+                { phase: 'review' as const, round: 2 },
+                { phase: 'finished' as const, round: 2 }
+            ]
+        ) {
+            backend.deliverSnapshot({ ...planned, ...progress, updatedAtEpochMs: 21 + shown.length });
+            shown.push(runtime.getState().error);
+        }
+        expect(shown).toEqual([undefined, undefined, undefined, undefined]);
+        expect(runtime.getState().snapshot?.phase).toBe('finished');
+    });
+
+    it('does not show a rule refusal over REST that arrives after the finale', async () => {
+        const { backend, runtime } = await startRestPlayer({ guestRoom: stateFor('room-1').currentRoomRef });
+        const planned = { ...relicSnapshot('room-1', 20), phase: 'planning' as const, round: 1 };
+        backend.deliverSnapshot(planned);
+        const answer = Promise.withResolvers<never>();
+        backend.sendRestCommand = async () => await answer.promise;
+
+        const sending = runtime.getState().submitAction({ kind: 'search' }, ROUND_ONE);
+        backend.deliverSnapshot({ ...planned, phase: 'finished', updatedAtEpochMs: 21 });
+        answer.reject(new RelicCommandRefusedError('rule-refused', refusedPlan().text));
+        expect(await sending).toBe('refused');
+        expect(runtime.getState().error).toBeUndefined();
+    });
+
+    it.each([
+        ['another refusal', new RelicCommandRefusedError('active-membership-required', 'An active room membership is required.')],
+        ['a lost connection', new Error('Connection unavailable')]
+    ])('keeps the text of %s over REST while the expedition goes on', async (_failure, failure) => {
+        const { backend, runtime } = await startRestPlayer({ guestRoom: stateFor('room-1').currentRoomRef });
+        const planned = { ...relicSnapshot('room-1', 20), phase: 'planning' as const, round: 1 };
+        backend.deliverSnapshot(planned);
+        backend.sendRestCommand = async () => {
+            throw failure;
+        };
+
+        expect(await runtime.getState().submitAction({ kind: 'search' }, ROUND_ONE)).toBe('failed');
+        backend.deliverSnapshot({ ...planned, phase: 'review', updatedAtEpochMs: 21 });
+        backend.deliverSnapshot({ ...planned, phase: 'finished', updatedAtEpochMs: 22 });
+        expect(runtime.getState().error).toBe(failure.message);
+    });
+
     it('timestamps hydration, commands, and resets using its injected clock', async () => {
         const backend = new RelicRuntimeBackend();
         const runtime = createRuntime(backend);
@@ -1496,6 +1556,18 @@ function directoryEntry(groupId: string): GroupDirectoryEntry {
         lifecycleState: 'active',
         peerRttMs: null
     };
+}
+
+/** Alice's page, whose commands go over REST: the page knows no WS server, and a guest's page does not use it. */
+async function startRestPlayer(seat: Pick<AuthSession, 'guestRoom'>) {
+    const backend = new RelicRuntimeBackend();
+    if (!backend.session) {
+        throw new Error('Expected the page to be signed in');
+    }
+    backend.session = { ...backend.session, ...seat };
+    const runtime = createRuntime(backend);
+    await runtime.start();
+    return { backend, runtime };
 }
 
 const ROUND_ONE: RelicPlannedRound = { plannedGameId: 'room-1:20', round: 1 };

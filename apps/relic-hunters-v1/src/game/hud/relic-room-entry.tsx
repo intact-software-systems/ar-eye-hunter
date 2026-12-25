@@ -126,7 +126,7 @@ function RelicRecentRooms({ game, joining }: RelicRecentRoomsProps) {
         <section className="stack" aria-label="Recent rooms">
             <h4>Recent rooms</h4>
             <p>
-                Saved on this device for your account. Return checks access; Join Expedition remains a separate action.
+                Saved on this device. Return checks access; Join Expedition remains a separate action.
             </p>
             {history.status === 'signed-out' && <p>Sign in to see your recent rooms.</p>}
             {history.status === 'loading' && <p role="status">Loading recent rooms…</p>}

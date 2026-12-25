@@ -218,9 +218,10 @@ function toMinimalPlanShape(sessionId: string): DurableSendPlanShape {
 function toReceiptedCommandPlanShape(sessionId: string): DurableSendPlanShape {
     const qosProvider = toALCarrierQosInputProvider(AL_WS_CLIENT_CAPABILITIES, undefined);
     return {
-        toMessage: (resourceId) =>
-            createBrowserUnicastMessage({
-                createdAtEpochMs: Date.now(),
+        toMessage: (resourceId) => {
+            const nowEpochMs = Date.now();
+            return createBrowserUnicastMessage({
+                times: { createdAtEpochMs: nowEpochMs, ttlStartsAtEpochMs: nowEpochMs },
                 creation: { createUnicast: newALUnicastMessage, newResourceId: () => resourceId },
                 resolved: {
                     input: {
@@ -245,7 +246,8 @@ function toReceiptedCommandPlanShape(sessionId: string): DurableSendPlanShape {
                 },
                 laneTtlMs: AL_CHANNEL_SEND_DEFAULTS.command.ttlMs,
                 actions: undefined
-            }),
+            });
+        },
         planOutgoingMessage: (msg) =>
             toWsQueueBoxClientDispatchPlan(msg, {
                 sessionId,

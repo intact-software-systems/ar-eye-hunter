@@ -556,9 +556,12 @@ query shares one connection, so a transaction that never settles blocks the
 lane's own release and every later query. API-v1 configures PostgreSQL's
 `statement_timeout` at application connection startup (20 s by default).
 PostgreSQL can cancel an individual statement, including a lock wait, and
-the transaction wrapper rolls back on rejection. A handler idle inside a
-transaction can still hold the connection and its locks. Pool acquisition
-and time between statements do not count against this limit.
+the transaction wrapper rolls back on rejection. Pool acquisition
+and time between statements do not count against this limit. Time between
+statements has its own: `idle_in_transaction_session_timeout` (10 s by
+default) ends the connection of a handler idle inside a transaction, a
+suspended server's included, so its locks do not outlast it. That attempt
+fails with SQLSTATE `25P03`, a retryable failure, and nothing it wrote remains.
 
 ## Outbox and publication boundary
 

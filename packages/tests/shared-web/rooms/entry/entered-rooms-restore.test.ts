@@ -892,6 +892,16 @@ describe('the rooms a page returns to when its socket is replaced', { timeout: 2
         expect([server.isMember('a'), server.isMember('b'), server.isMember('c')]).toEqual([false, true, true]);
     });
 
+    it('returns to its rooms on the next connect after it gave up reconnecting', async () => {
+        const page = await openPage(server);
+        await page.rooms.join('a', { scope });
+        server.dropSocket();
+        server.giveUpReconnecting();
+        await page.connect();
+        server.reopenSocket();
+        await vi.waitFor(() => expect(server.isPresent('a')).toBe(true), 8_000);
+    });
+
     it('connects for the first room call of a page that never connected', async () => {
         const { createRallarFacade } = await import('@shared-web/browser/rallar.ts');
         const page = createRallarFacade();
@@ -1397,6 +1407,10 @@ class RoomServer {
         const replaced = new CloseEvent('close', CONNECTION_REPLACED_CLOSE);
         this.callbacks.forEach((callbacks) => callbacks.onClose?.(replaced));
         await settle();
+    }
+
+    giveUpReconnecting(): void {
+        this.callbacks.forEach((callbacks) => callbacks.onReconnectExhausted?.());
     }
 
     reopenSocket(): void {

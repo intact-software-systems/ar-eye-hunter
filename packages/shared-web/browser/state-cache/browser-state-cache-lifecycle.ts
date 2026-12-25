@@ -38,6 +38,7 @@ import {
 import { dispatchStateEventMessage } from './state-event-message-dispatch.ts';
 import { dispatchStateSnapshotMessage } from './state-snapshot-message-dispatch.ts';
 
+/** Both lists are empty when only the page's own room lease was renewed: the room is the same, its presence is newer. */
 export interface StateCacheChange {
     /** The changed people: the caller's own snapshot as its view, or another principal's co-member view. */
     readonly clients: readonly ClientCoMemberView[];
@@ -288,16 +289,16 @@ export class BrowserStateCacheLifecycle implements BrowserStateCacheLifecyclePor
             const snapshot = change.snapshot ?? change.previous;
             if (
                 change.kind === ObservableValueEventType.Refreshed ||
-                (
-                    change.previous !== undefined &&
-                    change.snapshot !== undefined &&
-                    change.previous.activeSessions.length === change.snapshot.activeSessions.length &&
-                    isGroupHeartbeatSnapshotRenewal(change.previous, change.snapshot)
-                ) ||
                 change.manager !== undefined ||
                 !snapshot
             ) {
                 return;
+            }
+            // Only the page's own renewal wakes, once per room and heartbeat: other members do not multiply the wakes.
+            if (isLeaseRenewalOnly(change)) {
+                return hasRenewedOwnLease(change, sessionId)
+                    ? this.trackStateRepositoryObserverTask(this.notifyStateCacheChange({ clients: [], groups: [] }))
+                    : undefined;
             }
 
             return this.trackStateRepositoryObserverTask((async () => {
@@ -353,6 +354,26 @@ function isSameObserverConnection(
     return left.webRtcGroupManager === right.webRtcGroupManager &&
         left.sessionId === right.sessionId &&
         isSameStateScope(left.scope, right.scope);
+}
+
+function isLeaseRenewalOnly(
+    { previous, snapshot }: groupStateSnapshotsRepository.GroupStateSnapshotChange
+): boolean {
+    return previous !== undefined &&
+        snapshot !== undefined &&
+        previous.activeSessions.length === snapshot.activeSessions.length &&
+        isGroupHeartbeatSnapshotRenewal(previous, snapshot);
+}
+
+function hasRenewedOwnLease(
+    { previous, snapshot }: groupStateSnapshotsRepository.GroupStateSnapshotChange,
+    sessionId: string
+): boolean {
+    return getLeaseEnd(snapshot, sessionId) > getLeaseEnd(previous, sessionId);
+}
+
+function getLeaseEnd(snapshot: GroupSnapshot | undefined, sessionId: string): number {
+    return snapshot?.activeSessions.find((session) => session.sessionId === sessionId)?.expiresAtEpochMs ?? 0;
 }
 
 /** The cache already holds the change; a failing diagnostic must not reach the adoption. */

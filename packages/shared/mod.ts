@@ -38,6 +38,7 @@ export * from './queuebox/indexed-db-queue-box.ts';
 export * from './queuebox/queue-box-types.ts';
 export { toResourceEntrySnapshot } from './queuebox/resource-entry-observations.ts';
 export * from './queuebox/resource-inbox/create-default-resource-inbox-dequeuer.ts';
+export * from './queuebox/resource-inbox/dequeue-resource-inbox.ts';
 export * from './queuebox/resource-inbox/not-ready-exception.ts';
 export * from './queuebox/resource-inbox/resource-inbox-resilience.ts';
 export * from './queuebox/ResourceEntry.ts';
