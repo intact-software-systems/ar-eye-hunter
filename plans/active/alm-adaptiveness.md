@@ -724,9 +724,10 @@ not show. The weaknesses it looks for:
     - Both builds of a pair run in one job on one runner, one after the other. Hosted runners have processors of
       several models, so on two of them the machine would be part of the difference. Each run's file names its
       `processor`; the baseline's own files do not, and its report names them from the jobs' logs.
-    - The profile's filler must be one that does not compress before it runs on a `main` with #1374, which compresses
-      every API-v1 WebSocket. Today it is one repeated letter: 3,900 bytes become about 0.1 kB by calculation, and
-      "narrow" over `ws` is no longer narrow. The baseline's commit is older than #1374.
+    - Before the profile runs on a `main` with #1374, which compresses every API-v1 WebSocket, its filler must shrink
+      as much as recorded messages of a game do, seeded, with the ratio and its source stated. Today it is one repeated
+      letter: 3,900 bytes become about 0.1 kB by calculation. "Narrow" is then stated in bytes on the wire, and is not
+      tuned to give a bad result. The baseline's commit is older than #1374.
     - A second run of each seed, on both builds, follows where the named measure is close or a watched
       measure is clearly worse: with many watched measures, one is expected to look worse by chance.
       The first runs are A then B and the second B then A, so together they are the A-B-B-A.

@@ -4,16 +4,24 @@ The first full run of the severe-environment profile (#1358), on 2026-12-25. It 
 nothing. The maintainer decides on slice 3 of the [Adaptive ALM plan](../../plans/active/alm-adaptiveness.md) with it
 (D1356).
 
+## Read this first
+
+- **No game sends `live` or `command` over `rtc` alone,** the carrier with the worst figures. AR Eye Hunter uses `rtc` with fallback for
+  `live` and `command`; the other games send no `live` message of ALM.
+- **Lost datagrams touch `rtc` only.** The profile's relay for the server's connections carries TCP, which cannot lose a
+  packet. A real network with loss would slow `ws` down too, so "mobile-like" and "poor" are kinder to `ws`, and to
+  fallback, than to `rtc`.
+- **`main` compresses WebSockets since #1374,** and the commit measured did not. What stays usable is listed under "Other
+  open work this touches".
+
 ## In short
 
-All of this holds for the commit measured. `main` has since gained compressed WebSockets (#1374), which changes the `ws` and
-fallback figures by an unknown amount, and most of all "narrow".
+All of this holds for the commit measured.
 
 1. **On a mobile-like network ALM holds.** No `command` was lost in 30 runs, and 89 to 98% of `live` arrived.
 2. **On a poor network over `rtc` alone it does not.** 7 to 15% of `live` arrived, 4 to 10% of the `command` copies were
    lost, and about half of the commands ran out of retries at the sender, although most of those had reached everyone.
-   Over `ws`, and with fallback to `ws`, no `command` was lost, but a slow one took 2 to 5 s. The lost datagrams of this
-   profile touch `rtc` only, so it flatters `ws`.
+   Over `ws`, and with fallback to `ws`, no `command` was lost, but a slow one took 2 to 5 s.
 3. **Where a connection carries less than it is given, most `live` arrives too late or not at all:** 8 to 33% arrived.
 4. **On that narrow network over `ws` the player who only receives falls ever further behind.** Commands sent after the first
    half minute arrived only when the network was good again, and the server sent second copies into the same full connection.
@@ -24,8 +32,6 @@ fallback figures by an unknown amount, and most of all "narrow".
    judgements; no correction was tried except #1379's, twice. Earlier, D262 found no gain from adaptive retries.
 7. **A gap of the instrument, not a pass:** all 300 lane cells passed, but none began a send during a stall. Receipts,
    ordering, carrier hand-over and rejoin after a reload have not been tested against stalls.
-8. **No game of this repository sends `live` or `command` over `rtc` alone** (read in their code), so none meets the worst
-   column. AR Eye Hunter sends both with fallback.
 
 **Words.** A _carrier_ is the way a message goes: `ws` through the server, `rtc` from page to page, or `rtc` with fallback to
 `ws`. A _command_ is a message that must arrive and is answered with a _receipt_. A _`live`_ message is worth something for 1 s
@@ -51,8 +57,8 @@ changes what the product does, so each needs the maintainer's ruling and a compa
   `rtc` with fallback; shots and each player's own movement on realtime lanes.
 - Relic Hunters: `command` over `ws`; movement on a realtime lane.
 - Dropworks and Grumpy Town: movement on a realtime lane, topped up over `ws`; control messages over `ws` without receipts.
-- A realtime lane is an `rtc` channel beside ALM, without order or resends for movement. **This profile measured none.** Its
-  messages are also not the size of the games' own.
+- A realtime lane is an `rtc` channel beside ALM, without order or resends for movement. **This profile measured none.** The
+  profile's messages are also not the size of the games' own.
 
 ## Other open work this touches
 
@@ -61,11 +67,14 @@ Named, not decided:
 - **#1373 (draft)** plans reliable delivery over `rtc` that the two ends own (D1340). It is about the retries and receipts of
   weaknesses 1, 2 and 5, so a correction there may be replaced by it.
 - **#1374 compresses every WebSocket of API-v1, and was merged into `main` after the commit measured here.** The profile
-  fills its messages with one repeated letter. By a calculation with zlib a payload of 3,900 bytes then takes about 0.1 kB.
-  So on today's `main` "narrow" over `ws` would no longer be narrow, and **every "narrow" figure over `ws`, and part of those
-  with fallback, holds only without compression.** The other conditions have no limit on bandwidth and should change little;
-  that was not measured. Real messages shrink too, by less. Before the profile runs again its filler must be one that does
-  not compress; the plan now says so.
+  fills its messages with one repeated letter. By a calculation with zlib a payload of 3,900 bytes then takes about 0.1 kB;
+  a game's message shrinks too, by less. What that leaves of this baseline on today's `main`, by reasoning and not by a run:
+  - Every condition over `rtc`: usable. Its messages do not go over a WebSocket.
+  - Good, "mobile-like", "poor" and past the limit, over `ws` and with fallback: probably usable. They have no limit on
+    bandwidth, so smaller messages should change little.
+  - "Narrow" over `ws` and with fallback: **not usable.** It would no longer be narrow.
+
+  Before the profile runs again its filler must shrink as much as a game's messages do; the plan now says so.
 - **#1379 (draft)** gives AR Eye Hunter and Relic Hunters 15 minutes of tries; see 7.
 
 ## What was run
@@ -87,9 +96,6 @@ Named, not decided:
 | Poor, 60 s            | 100 to 400 ms  | 1 to 5 s, about every 15 s   | 5%             |                                                  |
 | Narrow, 60 s          | 50 ms          | none                         | none           | 240 kbit/s a connection, messages of 3,900 bytes |
 | Past the limit, 150 s | 651 ms         | none                         | none           | over the connection limit of 868 ms round trip   |
-
-**Lost datagrams touch `rtc` only.** The relay of the server's connections carries TCP, which cannot lose a packet. On a real
-network with loss `ws` would slow down too, so "mobile-like" and "poor" are kinder to `ws`, and to fallback, than to `rtc`.
 
 ## Each weakness
 
