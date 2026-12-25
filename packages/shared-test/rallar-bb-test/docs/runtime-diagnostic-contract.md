@@ -487,7 +487,7 @@ the sink — independent of any connection, so it observes admission work for
 every session the page opens. The event's `data` is the event itself:
 
 - `kind`: `commit-phases`, `effect-drain-started`, `effect-drain`, `readiness-probe`, `control-admission`,
-  `relay-forward-not-enqueued`, `receipt-confirmation`, `congestion`, `rtc-ack-submission`,
+  `relay-forward-not-enqueued`, `relay-child-left-out`, `receipt-confirmation`, `congestion`, `rtc-ack-submission`,
   `rtc-handoff-refusal`, `rtc-queued-bytes-high-water`, `track-index-end`, `message-end-stored`,
   `held-send-expired`, `resumed-send-outcome`, `resumed-send-refused`, `publication-staging` or `publication-opportunity` (the last two are described under
   **Publication stage diagnostics** below). `track-index-end` is the WS server's: the
@@ -533,7 +533,7 @@ every session the page opens. The event's `data` is the event itself:
   carries `key` (the refused row's store key), `reason` (the decoder's message) and `atMs`, and no msgId, trace
   pair or payload: a row that does not decode names no message it can be trusted for
 - `durationMs`: how long that phase took, on every kind but `commit-phases`, `effect-drain-started`,
-  `relay-forward-not-enqueued`, `receipt-confirmation`, `congestion`, the three `rtc-*` kinds, `track-index-end`, `message-end-stored`, `held-send-expired`, `resumed-send-outcome`, `resumed-send-refused` and the two
+  `relay-forward-not-enqueued`, `relay-child-left-out`, `receipt-confirmation`, `congestion`, the three `rtc-*` kinds, `track-index-end`, `message-end-stored`, `held-send-expired`, `resumed-send-outcome`, `resumed-send-refused` and the two
   `publication-*` kinds, which are outcomes, not phases: `commit-phases` splits its own into the two halves
   below. `control-admission` is a verdict, not a phase, and states its own `durationMs` after its trace (below). On
   `readiness-probe` it is not a phase of a commit at all but what that owner's
@@ -547,6 +547,7 @@ every session the page opens. The event's `data` is the event itself:
   `control-admission` (after a receipt's `phase`, a NACK's or a repair's fields, any proof refusal, and `admission`
   with any `run`),
   `relay-forward-not-enqueued`,
+  `relay-child-left-out`,
   `receipt-confirmation`,
   `congestion`, `rtc-ack-submission`, `track-index-end`, `held-send-expired` and `resumed-send-outcome`. `publication-staging` is the one
   message-scoped kind without the pair: it carries the value's `traceId` before
@@ -948,6 +949,12 @@ every session the page opens. The event's `data` is the event itself:
   that is deferred again states nothing, nor does a retained forward the work
   queue sweeps at its deadline before any replay reads it:
   `{"kind":"relay-forward-not-enqueued","msgId":"frame-1","typeId":"chat.message.v1","outcome":"skipped","reason":"planner-drop","traceId":"trace-1","corrId":"frame-1"}`
+- `relay-child-left-out` carries `msgId`, `typeId`, `childPeerId` and `limit`: a relay forwarded a frame
+  without that child, whose channel is closed, because it already keeps `limit` unsent copies for the child
+  (128 over all streams). It is stated once per frame and child by the relay's own page. The other children get
+  the frame, the relay's receipt does not wait for the child left out, and nothing is retried or re-sent to it. A
+  newest-value frame is never left out, since a newer one replaces it:
+  `{"kind":"relay-child-left-out","msgId":"frame-1","typeId":"chat.message.v1","childPeerId":"peer-d","limit":128,"traceId":"trace-1","corrId":"frame-1"}`
 - `receipt-confirmation` is a separate closed observation for each receipt
   admission attempt that reaches a validation decision or actual commit
   return, including rejected, conflicted and expired attempts. Read/commit

@@ -12,10 +12,17 @@ export interface AlmLaneTimeToCell {
     readonly nowEpochMs: number;
 }
 
+/** What the machine says of its processors, which are all of one model. */
+export function toAlmLaneProcessor(
+    processors: readonly { readonly model: string; }[]
+): Readonly<{ model: string; count: number; }> {
+    return { model: processors[0]?.model.trim() || 'not named', count: processors.length };
+}
+
 /** Printed only: no verdict of the lane reads it. */
 export function announceAlmLaneProcessor(lane: string, processors: readonly { readonly model: string; }[]): void {
-    const model = processors[0]?.model.trim() || 'not named';
-    console.info(`ALM lane runner ${lane}: processor="${model}" count=${processors.length}`);
+    const { model, count } = toAlmLaneProcessor(processors);
+    console.info(`ALM lane runner ${lane}: processor="${model}" count=${count}`);
 }
 
 /** Printed only, once per family that plans the timed cell: no verdict of the lane reads it. */

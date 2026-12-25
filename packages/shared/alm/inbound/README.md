@@ -804,7 +804,12 @@ a peer whose adjacency places none of the recipients keeps none (D1118). A
 validated server layout of two or more sessions has no edgeless row, so that
 check is defensive. A layout
 without an adjacency keeps every child. A peer that is the only recipient keeps no
-child. A relay that is no recipient, whose adjacency places a recipient and leads
+child. A child of the accepted layout whose channel to the relay is still closed is owned too, for a relayed
+frame whose fan-out is `all`: the relay keeps its copy until the channel opens, does not name the child in
+`visitedPeerIds`, and does not confirm the subtree before the child has. Past 128 kept copies the child is
+left out, and the receipt does not expect it
+([the outbound README](../outbound/README.md#a-relays-copies-for-a-late-child)) (D1353).
+A relay that is no recipient, whose adjacency places a recipient and leads
 none of its children to one, reads its layout as disagreeing with its sender's (the
 recipient is behind its sender, or outside its tree), so it keeps every neighbour,
 as the flood did. That fallback cascades: once one peer keeps every child (no adjacency,
@@ -836,6 +841,19 @@ same exclusion governs the forward of a retried copy and the relay row's
 expected set. A targeted repair copy inherits the repaired dispatch's own copy
 for its peer, so a requester owns no sibling but the hops that copy carries
 (D1126). Unicast copies carry no visited list.
+
+A group snapshot can name the new layout before it arrives: the session then
+drops the layout it holds and records it as replaced from that instant. The
+record stays, from the same instant, when a newer layout of the room arrives in
+the named one's place; an older or incomparable layout, another room's, a removal
+and a tombstone clear it
+([`computeAcceptedLayoutTransitions`](../../repository/compute-accepted-layout-transitions.ts)).
+A newer layout can also arrive before the snapshot that names the one before it.
+Beside the planned layout, the session therefore keeps up to four that newer ones
+overtook, whichever arrived first, and accepts one of them when a snapshot names it
+([`readReceivedLayout`](../../repository/overlays-repository.ts)). It
+awaits no neighbour of an overtaken layout, so a relayed copy that only such a
+layout allows is refused until that snapshot arrives, and one refused is not kept.
 
 **The termination guarantee.** Termination never depends on that exclusion:
 the duplicate answer to a sender that is not the recorded parent completes an
