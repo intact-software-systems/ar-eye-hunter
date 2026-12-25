@@ -155,6 +155,7 @@ describe('RTC room authority recovery', () => {
         const refresh = new RtcGroupSnapshotRefresh({
             timers: createDefaultTimers(),
             selfPrincipalId: 'receiver',
+            selfSessionId: 'receiver',
             refreshGroupSnapshot: async (roomRef, minSnapshotVersion, signal) => {
                 const read = await readStateGroupSnapshot(roomRef.groupId, roomRef, {
                     authSession: {
@@ -412,6 +413,7 @@ describe('the roster fence at an RTC receiver', () => {
             refresh: new RtcGroupSnapshotRefresh({
                 timers: createDefaultTimers(),
                 selfPrincipalId: 'receiver',
+                selfSessionId: 'receiver',
                 refreshGroupSnapshot: async (_roomRef, minSnapshotVersion) => {
                     refreshedFloors.push(minSnapshotVersion);
                 }
@@ -1163,6 +1165,7 @@ class NativeAuthorityEndpoint {
             quotaNow: Date.now,
             timers: createDefaultTimers(),
             selfPrincipalId: 'sender',
+            selfSessionId: 'sender',
             creationNow: Temporal.Now.instant,
             connectionService: this.connection.service,
             groupCache: input.groups,

@@ -15383,12 +15383,15 @@ Card G, a dead tab's message, asked on its own after the six:
 - Question: A page holds no accepted layout for a moment, because its room names one that has not arrived or that the page
   has just taken away. A frame that comes straight from its author is shown, and passed on to nobody, since the page knows
   no neighbour. What should happen to that frame?
-- Decision: The page shows it at once, keeps it, and judges it again when the layout is there. It is then a duplicate that was
-  never forwarded, which the rules for duplicates already pass on. The frame waits where D1326 lets a relayed one wait, with
-  the same bounds, order and expiry. Decided by the orchestrating session under the maintainer's delegation.
-- A frame that asks for a `hop` or `subtree` receipt waits before it is shown, as a relayed one does: its acknowledgement
-  speaks for the pages behind this one. Before, it was confirmed although they had nothing. No product caller asks for
-  either.
+- Decision: The page shows it at once, keeps it, and judges it again when the layout is there. It is then a duplicate that
+  was never forwarded, and this is its first forward: a neighbour whose connection opens later gets it then (D1353). The
+  frame waits where D1326 lets a relayed one wait, with the same bounds and expiry. It waits again when the room names yet
+  another layout, and it stays when its author's connection ends. Decided by the orchestrating session under the maintainer's
+  delegation.
+- A room frame that asks for a `hop` or `subtree` receipt waits before it is shown, as a relayed one does. Once shown under
+  such a receipt it is only acknowledged again, never passed on. A `subtree` receipt would also have been given although
+  the pages behind had nothing. No product caller asks for either.
+- A page that is leaving keeps routing over the layout it holds, so it passes such a frame on at once and keeps nothing.
 - Options:
   - Keep the frame and pass it on when the layout is there. Chosen: the author needs to know nothing and no receipt is
     needed.
@@ -15397,27 +15400,35 @@ Card G, a dead tab's message, asked on its own after the six:
 - How often, 15 pages in a tree, each sending one unreceipted update a second, on `main` (7e5a68bd2) with D1353
   (fe33e462d). It happened in 4 of 9 runs, 162 deliveries in all:
 
-  |                                                  | API processes stopped, 4 runs | Players join and leave, 5 runs |
-  | ------------------------------------------------ | ----------------------------- | ------------------------------ |
-  | Stops, or joins                                  | 12                            | 174                            |
-  | Moments without the named layout, after an older | 297, longest 264 ms           | 3,854, longest 138 ms          |
-  | Updates straight from their author in them       | 12                            | 12                             |
-  | Deliveries lost by it                            | 138 (87, 0, 0, 51)            | 24 (1, 0, 0, 0, 23)            |
-  | All deliveries missed                            | 138 of 119,252                | 5,354 of 126,976               |
+  |                                                   | API processes stopped, 4 runs | Players join and leave, 5 runs |
+  | ------------------------------------------------- | ----------------------------- | ------------------------------ |
+  | Stops, or joins                                   | 12                            | 174                            |
+  | Times a page had dropped its layout for a new one | 297, longest 264 ms           | 3,854, longest 138 ms          |
+  | Updates straight from their author in them        | 12                            | 12                             |
+  | Deliveries lost by it                             | 138 (87, 0, 0, 51)            | 24 (1, 0, 0, 0, 23)            |
+  | All deliveries missed                             | 138 of 119,252                | 5,354 of 126,976               |
 
   - With stopped processes these were all the deliveries missed. Each time one page had just reconnected, taken its layout
     away and accepted the same version again 65 to 122 ms later.
-  - The other deliveries missed while players joined and left have other causes.
-  - The rule written before the first run was a loss in two different runs.
+  - This repair does not touch the other 5,330 deliveries missed while players joined and left. 45 of them came from
+    pages that were leaving; the rest was not looked into.
+  - It had been decided before the first run to repair this if two different runs lost something.
   - On an overloaded machine (two updates a second, not counted) such moments lasted up to 1 s. A slow device is probably hit
     more often; that was not measured.
-- Known and left: a frame past the bounds, one that expires first and one that states no expiry is shown and not passed on.
+- Known and left:
+  - A frame past the bounds, one that expires first and one that states no expiry is not passed on; under `hop` or
+    `subtree` it is not shown either.
+  - Frames kept only to be passed on count towards the bounds, so 64 of them from one neighbour in one such moment keep out a
+    relayed frame that the page has not shown yet.
+  - A frame taken in just before the page drops its layout, and not sent yet, is not passed on.
+  - A frame that arrives while the layout does can be passed on twice; the next page drops the second copy.
+- Not explained: why a page that reconnects takes its layout away and accepts the same version again. 138 of the 162
+  deliveries were lost then. The code has three places that remove it; the runs did not record which one did.
 - Code: `rtc-group-snapshot-refresh.ts`; `rtc-room-snapshot-admission.ts` (`hop` and `subtree`);
-  `al-outbound-message-runtime.ts`, where a copy passed on again that no lane holds goes to the lane its plan names. Before,
-  it always went to the durable lane, so a memory-only frame would have been stored.
-- Tests: `rtc-author-frame-between-layouts.test.ts`, `al-outbound-retransmission-lane.test.ts`.
+  `web-rtc-overlay-multicast-manager.ts` (`forwardRetriedCopy`).
+- Tests: `rtc-author-frame-between-layouts.test.ts`.
 - Database writes outside AppInbox: none.
-- Source: the orchestrating session's answers of 2026-12-25; PULL_REQUEST.
+- Source: the orchestrating session's answers of 2026-12-25, and #1393.
 
 ### D1344
 

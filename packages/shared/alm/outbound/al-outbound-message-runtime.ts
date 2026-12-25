@@ -944,6 +944,12 @@ export class ALOutboundMessageRuntime<TPrepared> {
         return ALOutboundMessageRuntime.toEnqueueResult(computed, msg);
     }
 
+    /** Whether a lane of this runtime admitted the message; the durable one is asked last. */
+    async hasAdmitted(msgId: string): Promise<boolean> {
+        await this.ready();
+        return await (await this.readLaneForMessage(msgId)).ownsMessage(msgId);
+    }
+
     async retransmitAdmittedMessage(
         retransmission: ALOutboundMessageRuntime.Retransmission<TPrepared>
     ): Promise<ALOutboundEnqueueResult> {
@@ -954,9 +960,7 @@ export class ALOutboundMessageRuntime<TPrepared> {
         if (this.disposed) {
             return ALOutboundMessageRuntime.toDisposedEnqueueResult(retransmission.msg);
         }
-        const owner = await this.readLaneForMessage(retransmission.msg.id.msgId);
-        // A message no memory lane holds may never have been forwarded: its plan names the lane.
-        const lane = owner === this.durable ? this.resolveLaneForPlan(retransmission.plan) : owner;
+        const lane = await this.readLaneForMessage(retransmission.msg.id.msgId);
         const computed = await lane.commit({
             msg: retransmission.msg,
             batchPredecessorSeqs: [],

@@ -1,8 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { newALMulticastMessage, type ALMessage } from '@shared/al-contracts/al-contract.ts';
+import { newALMulticastMessage, newALUnicastMessage, type ALMessage } from '@shared/al-contracts/al-contract.ts';
 import { decodeALControlMessage } from '@shared/al-contracts/al-control.ts';
 
+import { drainUntil } from '../../shared/advance-until.ts';
 import { ORIGIN_ROOM, readCopies } from '../../shared/multicast/rtc-origin-overlay-fixture.ts';
 import type { ConnectedRtcPage } from '../connection/connected-rtc-page-fixture.ts';
 import {
@@ -28,8 +29,8 @@ import {
 } from './rtc-frame-between-layouts-fixture.ts';
 
 /** The page `y` is the neighbour of the author `a`, and `d` hangs below it; its room names a layout it has not received. */
-async function openPageBetweenLayouts(): Promise<ConnectedRtcPage> {
-    const page = await openPage({ revision: HELD, tree: ORIGIN_AT_PAGE, openPeerIds: ['a', 'd'] });
+async function openPageBetweenLayouts(openPeerIds: readonly string[] = ['a', 'd']): Promise<ConnectedRtcPage> {
+    const page = await openPage({ revision: HELD, tree: ORIGIN_AT_PAGE, openPeerIds });
     const layout = createLayout(REPLACING, ORIGIN_AT_PAGE);
     page.server.state = {
         snapshot: createRoom(CURRENT, REPLACING),
@@ -167,6 +168,9 @@ describe('a frame that comes straight from its author while the page lacks the l
         await receiveNamedLayout(page);
 
         expect(acknowledgedBeforeLayout).toEqual([]);
+        if (algo === 'hop') {
+            expect(readAckStatuses(page)).not.toEqual([]);
+        }
         expect({ delivered: readCopies(page.delivered, frame!), passedOn: readCopies(page.readSent('d'), frame!) })
             .toEqual({ delivered: 1, passedOn: 1 });
     });
@@ -201,6 +205,90 @@ describe('a frame that comes straight from its author while the page lacks the l
         expect(readAcceptedLayoutRevision()).toEqual(LATER);
         expect({ delivered: readCopies(page.delivered, frame!), passedOn: readCopies(page.readSent('d'), frame!) })
             .toEqual({ delivered: 1, passedOn: 1 });
+    });
+
+    it.each([
+        ['without a receipt', () => createFrame('frame-1')],
+        ['with a receipt of each recipient', createReceiptedFrame]
+    ])('reaches a neighbour whose connection opens after the layout arrived, %s', async (_receipt, create) => {
+        const [frame] = await createOriginFrames([create()]);
+        const page = await openPageBetweenLayouts(['a']);
+
+        page.startReceive(frame!, 'a');
+        await settle();
+        await receiveNamedLayout(page);
+        await page.openPeer('d');
+        await settle();
+
+        expect({ delivered: readCopies(page.delivered, frame!), passedOn: readCopies(page.readSent('d'), frame!) })
+            .toEqual({ delivered: 1, passedOn: 1 });
+    });
+
+    it('is passed on when its author has gone before the layout arrives', async () => {
+        const [frame] = await createOriginFrames([createFrame('frame-1')]);
+        const page = await openPageBetweenLayouts();
+
+        page.startReceive(frame!, 'a');
+        await settle();
+        page.removePeer('a');
+        await receiveNamedLayout(page);
+
+        expect(readCopies(page.readSent('d'), frame!)).toBe(1);
+    });
+
+    it('waits again when the room names yet another layout before its turn came', async () => {
+        const frames = await createOriginFrames(Array.from({ length: 12 }, (_, index) => createFrame(`frame-${index}`)));
+        const page = await openPageBetweenLayouts();
+        frames.forEach((frame) => page.startReceive(frame, 'a'));
+        await settle();
+
+        await page.receiveLayout(createLayout(REPLACING, ORIGIN_AT_PAGE));
+        await drainUntil(() => page.readAdmissionReasons(frames[1]!).length > 1);
+        const next = createLayout(LATER, ORIGIN_AT_PAGE);
+        page.server.state = { ...page.server.state, snapshot: createRoom({ groupRevision: 23, presenceRevision: 16 }, LATER), planned: next, accepted: next };
+        await receiveRoom(page);
+        expect(readAcceptedLayoutRevision()).toBeUndefined();
+        await settle();
+        await page.receiveLayout(next);
+        await settle();
+
+        expect(new Set(page.readSent('d').filter(isFrame).map((message) => message.id.msgId))).toEqual(new Set(frames.map((frame) => frame.id.msgId)));
+        expect(page.delivered).toHaveLength(frames.length);
+    });
+
+    it('is passed on once by a page that is leaving and still routes over the layout it holds', async () => {
+        const [frame] = await createOriginFrames([createFrame('frame-1')]);
+        const page = await openPage({ revision: HELD, tree: ORIGIN_AT_PAGE, openPeerIds: ['a', 'd'] });
+        const room = createRoom(CURRENT, REPLACING);
+        const activeSessions = room.activeSessions.map((session) => session.sessionId === 'y' ? { ...session, drainingAtEpochMs: Date.now() } : session);
+        page.server.state = { ...page.server.state, snapshot: { ...room, activeSessions }, isLayoutReadable: false };
+        await receiveRoom(page);
+        expect(readAcceptedLayoutRevision()).toEqual(HELD);
+
+        page.startReceive(frame!, 'a');
+        await settle();
+        expect(readCopies(page.readSent('d'), frame!)).toBe(1);
+        await receiveNamedLayout(page);
+
+        expect(readCopies(page.readSent('d'), frame!)).toBe(1);
+    });
+
+    it.each(['none', 'hop', 'subtree'] as const)('is shown at once when it is meant for this page alone, with the receipt %s', async (algo) => {
+        const page = await openPageBetweenLayouts();
+        const message = newALUnicastMessage({
+            createdAtEpochMs: Date.now(),
+            senderId: 'a',
+            toPeerId: 'y',
+            route: { topicId: 'chat', resourceId: 'whisper', contextId: 'room' },
+            typeId: FRAME_TYPE_ID,
+            resource: {},
+            options: { groupRef: ORIGIN_ROOM, reliability: 'at-least-once', ttlMs: 30_000, qos: { ack: { algo } } }
+        });
+
+        page.startReceive(message, 'a');
+        await settle();
+
+        expect(readCopies(page.delivered, message)).toBe(1);
     });
 
     it('is not passed on once it expired', async () => {

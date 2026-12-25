@@ -290,10 +290,11 @@ function resolveRoomFloorDenial(
     if (senderRoster === 'behind') {
         return { kind: 'pending', reason: 'Awaiting the required room roster version' };
     }
-    // Such a receipt speaks for the peers behind this one, whom only the layout the room names tells.
+    // A copy admitted under such a receipt is never passed on later, and a subtree one also speaks for the peers behind.
     const receipt = resolveALRequestedAckAlgo(input.message);
     if (
-        input.ingressHopVerdict === 'judged' && !input.overlay && snapshot.group.acceptedLayoutIdentity &&
+        targets?.mode !== 'unicast' && input.ingressHopVerdict === 'judged' && !input.overlay &&
+        snapshot.group.acceptedLayoutIdentity &&
         (receipt === 'hop' || receipt === 'subtree')
     ) {
         return { kind: 'pending', reason: 'Awaiting server room relay authority' };

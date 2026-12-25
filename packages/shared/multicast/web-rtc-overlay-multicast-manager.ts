@@ -659,7 +659,12 @@ export class WebRtcOverlayMulticastManager {
         return result.entries;
     }
 
+    /** A copy that found no route when it was admitted was never forwarded: this is its first forward. */
     async forwardRetriedCopy(copy: ALInboundMessageRuntime.RetriedCopy): Promise<void> {
+        if (!await this.outboundRuntime.hasAdmitted(copy.msg.id.msgId)) {
+            await this.forwardIfRequired(copy.msg, copy.fromPeerId);
+            return;
+        }
         await this.verifyPublicationProof(copy.msg);
         const retried = await this.outboundRuntime.retransmitAdmittedMessage(
             toRtcRetriedCopyRetransmission(copy, this.planForwarding(copy.msg, copy.fromPeerId, 'left-out'))
