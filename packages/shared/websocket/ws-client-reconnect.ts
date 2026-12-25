@@ -208,6 +208,7 @@ export class WsClientReconnect {
                 `WebSocket reconnect exhausted after ${this.reconnectStatus.attempts} attempts for ${this.sessionId}`,
                 error
             );
+            this.socket.notifyReconnectExhausted();
             return;
         }
 
