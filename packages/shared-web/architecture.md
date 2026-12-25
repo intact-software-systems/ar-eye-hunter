@@ -192,3 +192,6 @@ Current measured sizes and budgets:
   queue/runtime modules consumed by the full facade still import Temporal
   directly. Moving that dependency behind app-level dependency policy is a
   separate shared queuebox/resilience refactor.
+- A page build takes `page-bundle/native-big-int-jsbi.ts` in place of `jsbi`, the big-integer package of
+  `@js-temporal/polyfill` (D1364). `page-bundle/page-bundle-alias.ts` is the one list of such replacements; a Vite
+  config of an app that loads Rallar spreads it into `resolve.alias`. Servers keep `jsbi`.
