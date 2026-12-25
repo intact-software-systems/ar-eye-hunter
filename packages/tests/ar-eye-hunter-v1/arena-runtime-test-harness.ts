@@ -148,6 +148,7 @@ const mockRallar = vi.hoisted(() => ({
     },
     rooms: {
         state: vi.fn(),
+        selected: vi.fn<RallarFacade['rooms']['selected']>(),
         onChange: vi.fn(),
         onPresenceRestore: () => () => undefined,
         refresh: vi.fn(),

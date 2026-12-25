@@ -495,7 +495,6 @@ async function leaveArenaRoom(
         if (input.sessionRef.current !== session) {
             return;
         }
-        // A refused last owner is out of the arena, though still its member; after any other failure the page stays in.
         if (input.roomIdRef.current === roomId) {
             input.setError(error instanceof Error ? error.message : String(error));
             return;

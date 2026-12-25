@@ -15,7 +15,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { ApiHttpError } from '@shared-web/browser/api/http-error.ts';
 import type { GroupRef } from '@shared/api/group-types.ts';
-import { arenaRoomEntry } from '../../../apps/ar-eye-hunter-v1/src/game/arena-runtime/arena-room-entry.ts';
+import { ARENA_ROOM_SCOPE, arenaRoomEntry } from '../../../apps/ar-eye-hunter-v1/src/game/arena-runtime/arena-room-entry.ts';
 
 const REPLACED = { kind: 'disconnected', reason: 'connection-replaced' } as const;
 const SUSPENDED = {
@@ -655,6 +655,35 @@ describe('an arena tab the platform disconnected', () => {
         expect(leaves).toEqual(['arena-1']);
         expect(arena.current?.error).toBeUndefined();
     });
+
+    it('says nothing when the server keeps the membership of a last owner after such a leave', async () => {
+        await leaveWhileNoServerAnswers();
+        answerLeaves(async () => {
+            // The platform forgets the arena whose presence has ended.
+            mockRallar.rooms.state.mockReturnValue({ ...mockRallar.rooms.state(), currentRoomId: undefined });
+            throw lastOwnerRefusal();
+        });
+        await waitForState(() => arena.current?.connectionState === 'connected');
+
+        expect(leaves).toEqual(['arena-1']);
+        expect(arena.current).toMatchObject({ roomId: undefined, error: undefined });
+    });
+
+    it('says that such a leave failed when the platform is to return to the arena, although it names none', async () => {
+        await leaveWhileNoServerAnswers();
+        answerLeaves(async () => {
+            mockRallar.rooms.state.mockReturnValue({ ...mockRallar.rooms.state(), currentRoomId: undefined });
+            mockRallar.rooms.selected.mockReturnValue({ ...ARENA_ROOM_SCOPE, groupId: 'arena-1' });
+            throw lastOwnerRefusal();
+        });
+        await waitForState(() => arena.current?.connectionState === 'connected');
+
+        expect(arena.current?.error).toBe('The server did not confirm that you left the arena. Try again.');
+    });
+
+    function lastOwnerRefusal(): ApiHttpError {
+        return new ApiHttpError('PUT', '/members/hunter', 403, 'Cannot remove or demote the last active owner.');
+    }
 
     it('forgets such a leave when its player signs out', async () => {
         await leaveWhileNoServerAnswers();
