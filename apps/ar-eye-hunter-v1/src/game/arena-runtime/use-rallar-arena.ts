@@ -94,7 +94,11 @@ export function useRallarArena(clock: ArenaPageClock): ArenaConnection {
         setAiStatus: state.setAiStatus,
         setRemoteEvents: state.setRemoteEvents
     });
-    const connectionActions = useArenaConnectionActions(state, clock, { connect, attemptDirectorAppointment });
+    const connectionActions = useArenaConnectionActions(state, clock, {
+        connect,
+        reconnect,
+        attemptDirectorAppointment
+    });
     const gameActions = useArenaGameActions({
         state,
         clock,
@@ -274,6 +278,7 @@ function useArenaMatchLifecycles({ state, clock, messages, transport, casual }: 
         {
             nowMs: clock.nowMatchEpochMs,
             nowMonotonicMs: clock.nowMonotonicMs,
+            timers,
             acceptDirectorOutput: messages.acceptDirectorOutput,
             acceptPeerShot: messages.acceptPeerShot,
             acceptMatchStartIntent: messages.acceptMatchStartIntent,
@@ -309,6 +314,7 @@ function useArenaMatchLifecycles({ state, clock, messages, transport, casual }: 
 
 interface ArenaConnectionActionsInput {
     readonly connect: ReturnType<typeof useArenaConnectionLifecycle>['connect'];
+    readonly reconnect: ArenaConnection['reconnect'];
     readonly attemptDirectorAppointment: ReturnType<typeof useArenaMatchLifecycles>['attemptDirectorAppointment'];
 }
 
@@ -318,9 +324,11 @@ function useArenaConnectionActions(
     connection: ArenaConnectionActionsInput
 ) {
     const sessionActions = useArenaSessionActions({
+        arenaMatchRef: state.arenaMatchRef,
         attemptDirectorAppointment: connection.attemptDirectorAppointment,
         clearRoomScopedArenaState: state.clearRoomScopedArenaState,
         connect: connection.connect,
+        reconnect: connection.reconnect,
         connectionState: state.connectionState,
         isNetworkEnabled: state.isNetworkEnabled,
         resetForSignedOutAuth: state.resetForSignedOutAuth,

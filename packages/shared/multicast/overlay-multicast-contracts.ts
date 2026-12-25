@@ -28,6 +28,8 @@ export interface OverlayMulticastDispatchPlan {
 
 export interface OverlayMulticastForwarding {
     readonly fromPeerId: PeerId | undefined;
+    /** The children the copy waits for while their channel is still closed. */
+    readonly awaitedChildPeerIds: readonly PeerId[];
     readonly qos: ALQosNormalizationInput | undefined;
 }
 

@@ -294,13 +294,13 @@ class NativeSctpTransport extends EventTarget implements RTCSctpTransport {
 export class SimulatedNativeRtcPeerConnection extends EventTarget implements RTCPeerConnection {
     readonly canTrickleIceCandidates = true;
     sctp: NativeSctpTransport | null = null;
-    readonly pendingLocalDescription = null;
     readonly pendingRemoteDescription = null;
     connectionState: RTCPeerConnectionState = 'new';
     iceConnectionState: RTCIceConnectionState = 'new';
     iceGatheringState: RTCIceGatheringState = 'new';
     signalingState: RTCSignalingState = 'stable';
-    localDescription: RTCSessionDescription | null = null;
+    pendingLocalDescription: RTCSessionDescription | null = null;
+    currentLocalDescription: RTCSessionDescription | null = null;
     remoteDescription: RTCSessionDescription | null = null;
     onconnectionstatechange: RTCPeerConnection['onconnectionstatechange'] = null;
     ondatachannel: RTCPeerConnection['ondatachannel'] = null;
@@ -321,8 +321,8 @@ export class SimulatedNativeRtcPeerConnection extends EventTarget implements RTC
         this.configuration = configuration;
     }
 
-    get currentLocalDescription(): RTCSessionDescription | null {
-        return this.localDescription;
+    get localDescription(): RTCSessionDescription | null {
+        return this.pendingLocalDescription ?? this.currentLocalDescription;
     }
     get currentRemoteDescription(): RTCSessionDescription | null {
         return this.remoteDescription;
@@ -364,12 +364,20 @@ export class SimulatedNativeRtcPeerConnection extends EventTarget implements RTC
     async setRemoteDescription(description: RTCSessionDescriptionInit): Promise<void> {
         this.receivedDescriptions.push(description);
         this.remoteDescription = new NativeSessionDescription(description);
+        if (description.type === 'answer') {
+            this.currentLocalDescription = this.pendingLocalDescription;
+            this.pendingLocalDescription = null;
+        }
         this.signalingState = description.type === 'offer' ? 'have-remote-offer' : 'stable';
     }
 
     async setLocalDescription(description?: RTCLocalSessionDescriptionInit): Promise<void> {
         const type = description?.type ?? (this.signalingState === 'have-remote-offer' ? 'answer' : 'offer');
-        this.localDescription = new NativeSessionDescription({ type, sdp: description?.sdp ?? `${type}-sdp` });
+        const applied = new NativeSessionDescription({ type, sdp: description?.sdp ?? `${type}-sdp` });
+        this.pendingLocalDescription = type === 'offer' ? applied : null;
+        if (type === 'answer') {
+            this.currentLocalDescription = applied;
+        }
         this.signalingState = type === 'offer' ? 'have-local-offer' : 'stable';
     }
 

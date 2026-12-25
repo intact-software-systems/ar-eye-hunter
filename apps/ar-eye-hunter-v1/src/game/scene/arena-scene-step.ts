@@ -542,13 +542,16 @@ function syncRemotePlayerHits(
             runtime.localPlayer = { ...runtime.localPlayer, vitals: heldPlayer.vitals };
         }
         if (heldPlayer && accepted.target.sessionId === localSessionId) {
+            // The snapshot sent beside the hit can have come first, and then its damage was heard already.
+            const heard = heldPlayer.vitals.lastDamagedAtEpochMs === runtime.localPlayer.vitals.lastDamagedAtEpochMs;
             runtime.localPlayer = {
                 ...runtime.localPlayer,
                 vitals: heldPlayer.vitals,
-                loadout: heldPlayer.loadout,
-                position: accepted.eliminated ? runtime.localPlayer.position : accepted.target.position
+                loadout: heldPlayer.loadout
             };
-            runtime.audio.play({ kind: 'damage' });
+            if (!heard) {
+                runtime.audio.play({ kind: 'damage' });
+            }
         }
         createImpact({
             runtime: runtime,

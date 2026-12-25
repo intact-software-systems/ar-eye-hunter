@@ -13,15 +13,15 @@ it: the match clock, the server's time, for everything a match dates or judges;
 the device's date for a start's age, notices and diagnostics; elapsed time for
 frames and waits (D1207). The runtime families have these entry and exit owners:
 
-| Flow                                         | Entry and policy                                                                                                                                                                                | Result and cleanup                                                                                                                                   |
-| -------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Authentication and room selection            | `actions/use-arena-session-actions.ts` uses the browser auth/rooms facade                                                                                                                       | `transport/use-arena-connection-session-lifecycle.ts` starts the session, publishes connection state, and owns subscriptions/timers                  |
-| Match lifetime                               | `match/use-arena-match-runtime.ts` creates one match for the current room/generation                                                                                                            | Cleanup stops that match; asynchronous continuation checks session identity and generation                                                           |
-| Director appointment and capability delivery | `match/use-arena-director-appointment.ts` owns attempt identity and the WS delivery subscription                                                                                                | `match/to-director-attempt-state.ts` projects lifecycle evidence; `arena-ui/diagnostics-drawer.tsx` shows it beside appointment status               |
-| Match inputs and intents                     | `match/create-arena-match-runtime.ts` registers envelope callbacks; `match/acceptance/accept-arena-match-input.ts` and `accept-arena-match-intent.ts` validate the sender and apply game policy | Hit/pickup snapshots publish through their captured match after rechecking room and generation                                                       |
-| Incoming presentation events                 | `messages/use-arena-director-message-acceptance.ts` and `use-arena-peer-message-acceptance.ts` receive typed game messages                                                                      | Canonical director output applies accepted state; peer receive validates the only raw fallback (scoped accepted shots) before shared shot projection |
-| Outgoing snapshots and diagnostics           | `transport/use-arena-network-transport-support.ts` owns snapshot scheduling; `actions/use-arena-diagnostic-actions.ts` owns explicit diagnostic refreshes                                       | Current-generation checks guard publication; `actions/read-http-probe.ts` releases abort listeners and timeout                                       |
-| AI proposal lifecycle                        | `ai/start-arena-ai-director-schedule.ts` owns generation timers                                                                                                                                 | `ai/generate-arena-ai-director-output.ts` validates a proposal before accepted event publication; schedule cleanup rejects late work                 |
+| Flow                                         | Entry and policy                                                                                                                                                                                | Result and cleanup                                                                                                                                                             |
+| -------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Authentication and room selection            | `actions/use-arena-session-actions.ts` uses the browser auth/rooms facade                                                                                                                       | `transport/use-arena-connection-session-lifecycle.ts` starts the session, publishes connection state, and owns subscriptions/timers                                            |
+| Match lifetime                               | `match/use-arena-match-runtime.ts` creates one match for the current room/generation                                                                                                            | Cleanup stops that match; asynchronous continuation checks session identity and generation                                                                                     |
+| Director appointment and capability delivery | `match/use-arena-director-appointment.ts` owns attempt identity and the WS delivery subscription                                                                                                | `match/to-director-attempt-state.ts` projects lifecycle evidence; `arena-ui/diagnostics-drawer.tsx` shows it beside appointment status                                         |
+| Match inputs and intents                     | `match/create-arena-match-runtime.ts` registers envelope callbacks; `match/acceptance/accept-arena-match-input.ts` and `accept-arena-match-intent.ts` validate the sender and apply game policy | Shots and judged hits leave in the match's tick (`match/arena-combat-tick.ts`); hit/pickup snapshots publish through their captured match after rechecking room and generation |
+| Incoming presentation events                 | `messages/use-arena-director-message-acceptance.ts` and `use-arena-peer-message-acceptance.ts` receive typed game messages                                                                      | Canonical director output applies accepted state; peer receive validates the only raw fallback (scoped accepted shots) before shared shot projection                           |
+| Outgoing snapshots and diagnostics           | `transport/use-arena-network-transport-support.ts` owns snapshot scheduling; `actions/use-arena-diagnostic-actions.ts` owns explicit diagnostic refreshes                                       | Current-generation checks guard publication; `actions/read-http-probe.ts` releases abort listeners and timeout                                                                 |
+| AI proposal lifecycle                        | `ai/start-arena-ai-director-schedule.ts` owns generation timers                                                                                                                                 | `ai/generate-arena-ai-director-output.ts` validates a proposal before accepted event publication; schedule cleanup rejects late work                                           |
 
 One tab of a session is connected at a time, and only while it is visible.
 `transport/use-arena-connection-session-lifecycle.ts` answers the two ends the
@@ -29,8 +29,10 @@ platform does not repair (D1158):
 
 - The page was hidden, frozen or offline for too long. The last frame of the arena
   stays, and shared-web's `startRejoinAfterSuspension` enters it again once the
-  page is visible and online. If the arena is gone, a notice says so. If every
-  attempt fails, the player is asked.
+  page is visible and online. If the arena is gone, a notice says so. If it could
+  not return within 15 minutes of trying, the player is asked. A player who leaves
+  the arena meanwhile is out at once; the page tells the server when it is back
+  (D1205).
 - Another visible tab took the connection. The page leaves its arena, closes the
   operations panels, whose own reads would connect it again, and shows
   shared-react's `disconnection/tab-disconnection-notice.tsx` until its player
@@ -56,6 +58,17 @@ Playwright configuration serves the SPA on port 5186. Its desktop delivery proje
 checks authenticated diagnostics, and its three mobile projects retain the
 landscape controls and portrait rotation checks. No database migration is
 required for that fixture.
+
+The director sends the shots and judged hits of its room as one message each 125 ms
+(`match/arena-combat-tick.ts`, D1358), so that it stays below the 20 sends a second
+its RTC connection hands on. Every other director event, and the end of the match,
+sends the open tick first (`match/create-arena-match-handle.ts`). While the page
+hands its room over, leaves it or goes to another, nothing waits for a tick. In a hidden page a
+browser may run timers late: the next shot or hit then sends the overdue tick.
+At its highest pace the director sends about 19.5 a second. Another steady message of
+its own would bring late messages back, so what it sends often goes into the tick.
+A tick too large for one message is divided. The arena snapshot after a hit does
+not wait for the tick, but reaches only players with a direct connection.
 
 The raw accepted-shot fallback carries its full `roomRef` on the payload. Its
 combat-lane listener belongs to `match/use-arena-match-runtime.ts`, validates the

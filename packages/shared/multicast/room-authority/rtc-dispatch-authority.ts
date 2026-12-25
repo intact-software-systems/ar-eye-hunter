@@ -3,7 +3,7 @@ import type { ALQosInputProvider } from '../../al-contracts/al-policy.ts';
 import {
     AL_SUBMISSION_NOT_READY_RETRY_MS,
     type ALOutboundMessageRuntime,
-    type ALOutboundPreparedSendResult
+    type ALOutboundSettledSendResult
 } from '../../alm/outbound/al-outbound-message-runtime.ts';
 import type { ALOutboundTransportMessage } from '../../alm/outbound/al-outbound-transport-message.ts';
 import {
@@ -39,8 +39,9 @@ export class RtcDispatchAuthority {
     }
 
     /** Why this prepared copy is not submitted now; undefined when it may leave. */
-    readSendRefusal(copy: RtcDispatchAuthority.PreparedCopy): ALOutboundPreparedSendResult | undefined {
-        const admission = this.readCopyAdmission(copy);
+    readSendRefusal(copy: RtcDispatchAuthority.PreparedCopy): ALOutboundSettledSendResult | undefined {
+        // The hop a relayed copy came over was judged at its arrival: a parent that left since ends no copy it gave.
+        const admission = this.readCopyAdmission(copy, 'already-judged');
         // An admitted origin keeps its captured edge until its own deadline. Current topology
         // still denies native submission; a later attempt must pass this same authority check.
         if (
@@ -68,19 +69,20 @@ export class RtcDispatchAuthority {
     ): ALOutboundMessageRuntime.PendingAdmissionAuthority {
         const heldWithoutCopies = preparedMessages.length === 0;
         const admissions = heldWithoutCopies
-            ? [this.readCopyAdmission({ message, ingressPeerId: null, recipientPeerId: undefined })]
+            ? [this.readCopyAdmission({ message, ingressPeerId: null, recipientPeerId: undefined }, 'judged')]
             : preparedMessages.map((prepared) =>
                 this.readCopyAdmission({
                     message,
                     ingressPeerId: prepared.ingressPeerId,
                     recipientPeerId: prepared.forwarding?.nextHopPeerIds?.[0]
-                })
+                }, 'judged')
             );
         return toRtcHeldMessageAuthority({ message, heldWithoutCopies, admissions });
     }
 
     private readCopyAdmission(
-        { message, ingressPeerId, recipientPeerId }: RtcDispatchAuthority.PreparedCopy
+        { message, ingressPeerId, recipientPeerId }: RtcDispatchAuthority.PreparedCopy,
+        ingressHopVerdict: 'judged' | 'already-judged'
     ): RtcRoomSnapshotAdmission {
         const { selfPeerId, selfPrincipalId, qosProvider } = this.dependencies;
         const observed = this.dependencies.readOutboundObservation(message);
@@ -105,7 +107,7 @@ export class RtcDispatchAuthority {
             overlay,
             layoutChanges,
             selfPeerId,
-            ingressHopVerdict: 'judged' as const,
+            ingressHopVerdict,
             nowMs: observed.nowMs
         };
         if (ingressPeerId !== null) {

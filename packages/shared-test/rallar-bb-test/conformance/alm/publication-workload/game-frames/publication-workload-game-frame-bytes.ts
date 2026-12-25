@@ -23,10 +23,12 @@ export const PUBLICATION_WORKLOAD_GAME_FRAME_BYTES = {
         hitIntent: { payloadBytes: 1_025, envelopeBytes: 2_127 },
         /** `pickup-intent`, claiming its pickup: ALM `room.ar-eye-hunter.director.intent.v1` over WS, per pickup. */
         pickupIntent: { payloadBytes: 778, envelopeBytes: 1_744 },
-        /** An accepted shot republished: ALM `room.ar-eye-hunter.director.event.v1` over RTC then WS, per shot intent. */
-        shotEvent: { payloadBytes: 1_211, envelopeBytes: 2_320 },
-        /** `director-player-hit-accepted`: ALM `room.ar-eye-hunter.director.event.v1` over RTC then WS, per accepted hit. */
-        hitEvent: { payloadBytes: 2_112, envelopeBytes: 3_327 },
+        /**
+         * `director-combat-tick`: ALM `room.ar-eye-hunter.director.event.v1` over RTC then WS, at most one per 125 ms
+         * while players shoot, with every shot and accepted hit of that time. Its size with one shot, and with one hit.
+         */
+        combatTickOfOneShot: { payloadBytes: 1_218, envelopeBytes: 2_329 },
+        combatTickOfOneHit: { payloadBytes: 2_113, envelopeBytes: 3_330 },
         /** `director-pickup-accepted`: ALM `room.ar-eye-hunter.director.event.v1` over RTC then WS, per accepted pickup. */
         pickupEvent: { payloadBytes: 1_685, envelopeBytes: 2_848 },
         /** A shot with no fresh director, to every peer: raw lane `combat`, per shot. */
