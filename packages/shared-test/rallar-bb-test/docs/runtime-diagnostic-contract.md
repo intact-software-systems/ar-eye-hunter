@@ -952,7 +952,7 @@ every session the page opens. The event's `data` is the event itself:
   `{"kind":"relay-forward-not-enqueued","msgId":"frame-1","typeId":"chat.message.v1","outcome":"skipped","reason":"planner-drop","traceId":"trace-1","corrId":"frame-1"}`
 - `late-child-left-out` carries `msgId`, `typeId`, `childPeerId` and `limit`: a page sent its own frame, or
   forwarded another's, without that child, whose channel is closed, because it already keeps `limit` unsent copies for
-  the child (128 over all streams, relayed and own). The page that left the child out states it. The other children get
+  the child (128 over all streams, relayed and own; own sends can exceed it by up to 20). The page that left the child out states it. The other children get
   the frame. A relay's receipt does not wait for the child left out; the receipt of a page's own frame goes on expecting
   it, so a `hop` or `subtree` one ends `receipt-exhausted`. A
   newest-value frame is never left out, since a newer one replaces it:

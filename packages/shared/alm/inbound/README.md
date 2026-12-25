@@ -806,7 +806,7 @@ check is defensive. A layout
 without an adjacency keeps every child. A peer that is the only recipient keeps no
 child. A child of the accepted layout whose channel to the relay is still closed is owned too, for a relayed
 frame whose fan-out is `all`: the relay keeps its copy until the channel opens, does not name the child in
-`visitedPeerIds`, and does not confirm the subtree before the child has. Past 128 kept copies the child is
+`visitedPeerIds`, and does not confirm the subtree before the child has. Past the bound on kept copies (128) the child is
 left out, and the relay's receipt does not expect it
 ([the outbound README](../outbound/README.md#copies-for-a-late-child)) (D1353). The origin keeps its own send for such a
 child in the same way, and its `hop` or `subtree` receipt expects also a child left out (D1359).

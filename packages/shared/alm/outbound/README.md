@@ -1609,8 +1609,8 @@ between them, so the page can draw.
   Streams never wait for each other. A copy whose submission fails keeps its place for 100 ms, then only its row's
   own retries go on.
 - A newest-value (`latest-wins`) stream keeps no order: its row's own check lets only the newest leave.
-- At most 128 copies, relayed and own together, are kept per child over all streams. A frame past that goes out without
-  the child, which the `late-child-left-out` diagnostic states; newest-value copies do not count.
+- At most 128 copies, relayed and own together, are kept per child over all streams; own sends are counted at the first
+  run of their copies and can exceed that by up to 20. A frame past the bound goes out without the child, which the `late-child-left-out` diagnostic states; newest-value copies do not count.
 - The order is in memory. A page that was lost without an orderly disconnect, whose rows stay claimed until their lease
   ends, or that was frozen for more than 30 s can send a newer frame first; the receiver of an ordered stream without
   receipts then drops the older ones.
@@ -1626,13 +1626,17 @@ For an own send ([`RtcOriginDispatchPlanner`](../../multicast/dispatch-plan/rtc-
   channel closed since. It answers `not-ready` at once, which a leg with a fallback carrier counts (D56), and keeps its
   place, so that no newer copy of its stream leaves before it.
 - Every held copy answers `not-ready` at the end of its hold, which that leg counts too: with three or more late children
-  a receipted message is handed over after the first hold of 4 s. A hand-over frees the message's places.
+  a receipted message is handed over after the first hold of 4 s. A hand-over frees the message's places. The server
+  sends the message to all members, and those that have it drop it by its id. A stored message without a receipt that a
+  reload resumed is handed over too, after three holds (about 12 s).
 - A `hop` or `subtree` receipt goes on expecting a late child over every retry, so it never confirms the message without
-  it. One past the 128 is expected too but gets no copy, so the receipt ends `receipt-exhausted`. A retry that late
-  children alone still owe sends nothing, so the hops that confirmed get no second copy;
-  only a hop that a newer layout added, and that has not confirmed, still gets one, and the others with it.
-  [`RtcOwnLateChildren`](../../multicast/dispatch-plan/rtc-own-late-children.ts) knows the late children in memory; a page
-  that a reload opened reads them from the message's stored receipt and send rows.
+  it. One past the bound is expected too but gets no copy, so the receipt ends `receipt-exhausted`. A retry that late
+  children alone still owe sends nothing, so a late child gets one copy and the hops that confirmed no second one; if
+  that copy or its answer is lost, the receipt ends `receipt-exhausted`. While another hop owes its answer, or a newer
+  layout added one, a retry sends and may repeat copies.
+  [`RtcOwnLateChildren`](../../multicast/dispatch-plan/rtc-own-late-children.ts) knows the late children of a message the
+  page admitted in memory; for any other, as after a reload, every repair reads them from the message's stored receipt
+  and send rows. The memory lasts twice the longest receipt window from its last use.
 
 Unicasts, repairs and a frame whose fan-out is limited are not kept for a closed channel.
 
