@@ -14160,3 +14160,19 @@ Card G, a dead tab's message, asked on its own after the six:
 - Database writes outside AppInbox: none.
 - Source: the orchestrating session's order of 2026-12-25, after the failed check on
   [PR #1350](https://github.com/intact-software-systems/ar-eye-hunter/pull/1350#issuecomment-8051266911).
+
+### D1337
+
+- Date: 2026-12-25
+- Status: In force
+- Found in: runs in which the server of some players stops. In 2 of 114 pages whose own server stopped, the page lost its room layout for 0.9 s and missed one or two live updates. Five earlier cases in 309 pages look the same; their cause was not logged.
+- Cause: a page that reconnects stores a new generation of its session. The room's presence summary still has the old one until its queued work has run, up to about 0.3 s. A room read in between left the session out, under a revision that had always listed it. The page took itself for gone and cleared its layout.
+- Decided by the coordinating session under delegation:
+  - A room read lists a session of the summary while its stored row is live at the same generation or a later one. Before, only at the same one. It is listed as the summary has it, with the lease of the stored row, so one revision keeps one content. It is a read only.
+  - Every other condition stays and is judged on the stored row: the same principal, not disconnected, a lease that has not run out, an active member and an open room.
+  - This reverses one case of an existing test on purpose, "replacement" in `group-state-snapshot-presence.test.ts`. It expected a session with a later stored row to be left out. No comment, document or decision gives a reason for that; the rule is as old as the first version of the file (#59).
+- Not chosen:
+  - List the stored row itself. One revision then has two contents, which a holder of that revision refuses as a conflict.
+  - Let the page keep its layout. It cannot tell this from a real loss of presence, and the server's own readers would still miss the player.
+  - Hold back every read of a page until the summary has followed. Four different reads bring such a list.
+- Limit: a player who reconnects, leaves and joins again without presence, all before the summary follows, is listed until it does. That is so without the reconnect too.

@@ -116,8 +116,8 @@ authorised socket generation. Its owner is
   `next_ts` (D1225). A stop alone so changes no room list and no topology layout. A page
   reconnects through another process and declares its presence on its new socket.
   The commands name the old generation, so they end nothing of it. A room read between that declaration and the
-  room's queued summary can omit it for a moment, as after any new presence: 0.3 s
-  in one of three measured stops. A
+  room's queued summary lists the page as the summary does, with its old
+  generation and the lease of its new one (D1337). A
   player who does not come back is removed by them when they are due, as
   `socket-closed` dated at the stop, by whichever process is alive then; so is one
   who logs out or closes the page between the stop and the reconnect. When no
