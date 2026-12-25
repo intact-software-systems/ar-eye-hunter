@@ -400,6 +400,28 @@
             "processLocal": true,
             "exhaustedRowsByType": {}
           },
+          "replicaLinks": {
+            "processLocal": true,
+            "mode": "disabled",
+            "links": [],
+            "refusals": {
+              "busy": 0,
+              "silent": 0,
+              "hello-refused": 0,
+              "unknown-peer": 0,
+              "proof-refused": 0,
+              "verifier-refused": 0,
+              "out-of-turn": 0,
+              "frame-too-large": 0
+            },
+            "proofRefusals": {
+              "not-a-certificate": 0,
+              "wrong-authority": 0,
+              "not-yet-valid": 0,
+              "expired": 0,
+              "bad-signature": 0
+            }
+          },
           "alm": {
             "processLocal": false,
             "deliveredMarkers": "integer"
