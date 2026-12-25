@@ -15106,14 +15106,26 @@ Card G, a dead tab's message, asked on its own after the six:
   speed. 64 copies took 4 and 13 % of the page's time, 128 took 8 and 25 %, 256 took 16 and 42 %. In the stored runs of the
   15-player recipe such a link opened after 2.2 s at the latest, with at most 5 copies waiting for one child; 128 are
   4.3 s of a room of 15 at two messages a second each.
-- Evidence, 15 pages on one machine, layouts changed on purpose and the new links held shut for 2 to 3 s, `main`
-  (3dcaec6df) against this change, links with a relay as the new parent:
-  - newest-value stream: the newest update reached the child at 0 of 5 links (1 run) against 43 of 43 (4 runs);
-  - without receipts: every kept update arrived at 2 of 9 links against 15 of 15, 1 run each;
-  - with receipts: the newest arrived at 4 of 9 links against 13 of 13, 1 run each.
+- Evidence, 15 pages on one machine, two layouts 0.5 s apart on purpose and the new links held shut until 2.5 s after the
+  second, `main` with D1352 (0999df569) against this change (fe33e462d). Counted are links with a relay as the new
+  parent, and whether the newest update the relay took before the opening reached the child:
 
-  No message came twice. Without receipts none came after a later one of its stream; with receipts 103 did on `main` and 1
-  with this change, over two neighbours.
+  | Stream                    | `main`   | This change |
+  | ------------------------- | -------- | ----------- |
+  | newest value              | 1 of 5   | 39 of 40    |
+  | without receipts          | 1 of 14  | 12 of 12    |
+  | with receipts             | 2 of 3   | 16 of 16    |
+  | newest value, last update | 0 of 12  | 7 of 7      |
+  | without receipts, last    | 0 of 10  | 6 of 6      |
+  | with receipts, last       | 11 of 16 | 20 of 20    |
+  | `subtree` receipts, last  | 1 of 19  | 22 of 22    |
+
+  "Last" is the update after which its sender fell silent. At the one link in 40 a still newer update came first. No
+  message came twice. Without receipts the order held; with receipts messages of one neighbour can still arrive out of
+  order after a late link, on both. Two runs were repeated: in one every link was open in time, in the other the layout
+  changed once more by itself and led to the case left below. A first round with an earlier commit gave the same picture.
+- A `subtree` receipt of the last update confirmed falsely in 10 of 12 cases on `main`, in 8 of them only for pages below
+  a relay's closed link. With this change it did in 5 of 12, each below the sender's own closed link (D1359).
 - What waiting costs: nothing for the first 4 s. Every 4 s each copy lets go of its claim and is checked once more, about
   2 ms in memory and 6 ms in IndexedDB. The first version tried every copy again every 100 to 250 ms: 256 copies took
   half of the page's time, and with IndexedDB most had not left 15 s after the opening.
@@ -15133,6 +15145,9 @@ Card G, a dead tab's message, asked on its own after the six:
   that outlast their receipt (D1346). The limits page states both.
 - Also not covered: a child of the replaced layout alone (D1352) whose link is still closed. With both repairs, 150 random
   orders of two layout changes within 0.8 s, six sends each, gave three such misses and no duplicate.
+- Also not covered: a relay that waits with its old layout for the links of the next one, while its new child already
+  holds the next. The child is not yet the relay's when the message comes, so nothing is kept for it. Seen at 1 link in
+  the browser runs of this change: 5 updates and 7 pages, 35 deliveries. The cause is read from the page logs, not proved.
 - Database writes outside AppInbox: none.
 - Code: `rtc-relay-late-child-copies.ts`, `rtc-relay-held-copies.ts`, `rtc-relay-copy-order.ts`.
 - Tests: `rtc-relay-late-child-delivery.test.ts`, `rtc-relay-late-child-receipt.test.ts`, `rtc-relay-held-copies.test.ts`,
