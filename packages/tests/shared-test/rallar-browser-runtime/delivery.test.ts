@@ -152,6 +152,22 @@ beforeEach(() => {
     onTestFinished(() => registry.releaseAll());
     vi.useFakeTimers();
 });
+it('states the sent message\'s own deadline on send_completed, and leaves the command\'s result as it was', async () => {
+    const runtime = await loadDeliveryRuntime();
+    const delivery = openDelivery({ kind: 'admitted', durable: true, queuedAttempts: 1 });
+    const lifecycle = { ...delivery.handle.lifecycle(), expiresAtMs: 1_900_000 };
+    facade.behavior.typedSend.mockResolvedValue({
+        ...delivery.handle,
+        wait: async () => ({ status: 'settled' as const, lifecycle })
+    });
+    await runtime.connect(connection);
+
+    const result = await runtime.sendMessage(send);
+
+    expect(events.find((event) => event.topic === 'rallar.browser.messages.send_completed')?.data)
+        .toEqual({ ...result, expiresAtMs: 1_900_000 });
+    expect(result).not.toHaveProperty('expiresAtMs');
+});
 it('projects queued, submitted and acknowledged evidence without bridging settlements', async () => {
     const runtime = await loadDeliveryRuntime();
     const delivery = openDelivery({ kind: 'admitted', durable: true, queuedAttempts: 1 });

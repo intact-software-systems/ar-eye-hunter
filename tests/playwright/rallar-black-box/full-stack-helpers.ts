@@ -1371,6 +1371,9 @@ function toPeerCancellation(root: RecipeRunRoot, peer: RecipeRunOutcome): Recipe
     };
 }
 
+/** A recipe that ended neither by its limits nor by its cancel; the message says what is known of it. */
+export class RecipeRunStillLiveError extends Error {}
+
 /**
  * The root's result once its cancel went out, and whether the agent answered the cancel by aborting it: a root whose
  * own failure raced the cancel ended for its own reason.
@@ -1404,9 +1407,9 @@ async function cancelRecipeRun(
         return { result: read.value.result, cancelAccepted: read.value.cancelAccepted };
     }
     if (read.kind === 'accepted') {
-        throw new Error(read.value.failure);
+        throw new RecipeRunStillLiveError(read.value.failure);
     }
-    throw new Error(cancellation.stillLive);
+    throw new RecipeRunStillLiveError(cancellation.stillLive);
 }
 
 /** The root's result, or undefined once its deadline and grace passed or a peer's failure cancels it without one. */

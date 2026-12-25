@@ -14,7 +14,7 @@ import {
     type ApiReplicaLinks
 } from '../../src/runtime/start-api-replica-links.ts';
 import { createApiV1TestPGliteDatabaseLifecycle } from '../db/api-v1-test-pglite-database.ts';
-import { waitFor } from '../db/pglite-traced-rallar-test-runtime.ts';
+import { waitFor } from '../wait-for.ts';
 import { readFreePort } from './read-free-port.ts';
 import { createTestCertificateAuthority } from './replica-link-test-certificates.ts';
 
