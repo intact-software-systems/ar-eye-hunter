@@ -42,12 +42,16 @@ describe('an arena position without a direct link to the director', () => {
 
     it('goes through no other player\'s link by an expired room', async () => {
         await renderConnected(DIRECTOR);
-        mockMatch.sendInput.mockResolvedValue({ status: 'not-ready', reason: 'Current room participation is not confirmed.' });
+        const refused: GameRealtimeMessage[] = [];
+        mockMatch.sendInput.mockImplementation(async (intent) => {
+            refused.push(intent);
+            return { status: 'not-ready', reason: 'Current room participation is not confirmed.' };
+        });
         mockRallar.rooms.state.mockReturnValue(toExpiredRoomState(mockRallar.rooms.state()));
 
         await sendPose(7);
 
-        expect(mockMatch.sendInput).toHaveBeenCalled();
+        expect(refused).toMatchObject([{ kind: 'player-pose-intent', pose: { seq: 7 } }]);
         expect(poseChannel.sent).toEqual([]);
     });
 

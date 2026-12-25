@@ -51,6 +51,27 @@ describe('an arena whose cached room expired while the page waits for the server
         await act(async () => mockRallar.rooms.onChange.mock.calls.forEach(([listener]) => listener(state)));
     }
 
+    /** The arena the room's director sends the match the page has now; a match the page has left takes none. */
+    function createArenaDelivery(revision: number): () => Promise<void> {
+        const config = vi.mocked(createArenaRallarGameMatch).mock.calls.at(-1)?.[0];
+        const held = arena.current!.arenaSnapshot!;
+        return async () => {
+            await act(async () => {
+                await config?.onSnapshot?.({
+                    protocol: 'ar-eye-hunter.v1',
+                    kind: 'snapshot',
+                    directorEpoch: 1,
+                    roomRef: arenaRoomRef,
+                    senderId: 'peer-1',
+                    senderGenerationId: 'peer-1-generation',
+                    seq: 3,
+                    sentAtEpochMs: Date.now(),
+                    payload: { ...held, revision }
+                });
+            });
+        };
+    }
+
     /** The page plays in its arena beside `peer-1`. */
     async function renderPlaying(role: GroupRole): Promise<RallarRoomState> {
         const state = enterRoom(role);
@@ -100,7 +121,7 @@ describe('an arena whose cached room expired while the page waits for the server
         const name = readShownRoom();
         expect(name).toBeTruthy();
         const held = arena.current?.arenaSnapshot;
-        const matches = vi.mocked(createArenaRallarGameMatch).mock.calls.length;
+        const deliverNextArena = createArenaDelivery(5);
 
         await publishRoom(toExpiredRoomState(state));
 
@@ -110,7 +131,8 @@ describe('an arena whose cached room expired while the page waits for the server
         expect(readShownRoom()).toBe(name);
         await publishRoom(state);
         expect(arena.current?.arenaSnapshot).toBe(held);
-        expect(vi.mocked(createArenaRallarGameMatch).mock.calls).toHaveLength(matches);
+        await deliverNextArena();
+        expect(arena.current?.arenaSnapshot?.revision).toBe(5);
     });
 
     it.each(['owner', 'spectator'] as const)('asks once for the arena it refused meanwhile, when the room of its %s is back', async (role) => {
@@ -132,12 +154,16 @@ describe('an arena whose cached room expired while the page waits for the server
     it('leaves the question to the new match when the room is back with another role', async () => {
         const state = await renderPlaying('owner');
         await publishRoom(toExpiredRoomState(state));
-        mockMatch.requestSync.mockClear();
+        const questions: unknown[] = [];
+        mockMatch.requestSync.mockImplementation(async (payload) => {
+            questions.push(payload);
+            return { status: 'sent' };
+        });
 
         await publishRoom(enterRoom('spectator'));
-        await waitForState(() => mockMatch.requestSync.mock.calls.length > 0);
+        await waitForState(() => questions.length > 0);
 
-        expect(mockMatch.requestSync.mock.calls).toEqual([[{ reason: 'arena-join' }]]);
+        expect(questions).toEqual([{ reason: 'arena-join' }]);
     });
 
     it('ends the arena once the page shows no room', async () => {
@@ -154,14 +180,16 @@ describe('an arena whose cached room expired while the page waits for the server
         const state = await renderPlaying('spectator');
         expect(arena.current?.spectating).toBe(true);
         const held = arena.current?.arenaSnapshot;
-        const matches = vi.mocked(createArenaRallarGameMatch).mock.calls.length;
+        const deliverNextArena = createArenaDelivery(5);
 
         await publishRoom(toExpiredRoomState(state));
 
         expect(arena.current?.spectating).toBe(true);
         expect(arena.current?.arenaSnapshot).toBe(held);
-        expect(vi.mocked(createArenaRallarGameMatch).mock.calls).toHaveLength(matches);
-        expect(mockMatch.appointIfElected).not.toHaveBeenCalled();
+        expect(arena.current?.directorAttempt).toEqual({ status: 'idle' });
+        await publishRoom(state);
+        await deliverNextArena();
+        expect(arena.current?.arenaSnapshot?.revision).toBe(5);
     });
 
     it('keeps the arena over a list of rooms that leaves it out', async () => {

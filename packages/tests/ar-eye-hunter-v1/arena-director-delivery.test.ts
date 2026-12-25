@@ -585,15 +585,23 @@ describe('arena match lifecycle delivery', () => {
 
     it('says that the presence is not current, and sends no rematch command, by an expired room', async () => {
         await renderDirector(arena, createMatchFixture(Date.now() - 62_000).ended);
-        mockRallar.rooms.state.mockReturnValue(toExpiredRoomState(mockRallar.rooms.state()));
-        mockMatch.sendIntent.mockClear();
-        mockMatch.sendIntent.mockResolvedValue({ status: 'not-ready', reason: 'Current room participation is not confirmed.' });
+        const entered = mockRallar.rooms.state();
+        const received: GameRealtimeMessage[] = [];
+        mockMatch.sendIntent.mockImplementation(async (intent) => {
+            received.push(intent);
+            return { status: 'sent' };
+        });
+        mockRallar.rooms.state.mockReturnValue(toExpiredRoomState(entered));
         await act(async () => {
             await expect(arena.current?.setRematchReady(true)).rejects.toThrow(
                 'Your room presence is not current. Refresh the arena, then try Play again.'
             );
         });
-        expect(mockMatch.sendIntent).not.toHaveBeenCalled();
+        expect(received).toEqual([]);
+
+        mockRallar.rooms.state.mockReturnValue(entered);
+        await act(async () => arena.current?.setRematchReady(true));
+        expect(received).toMatchObject([{ kind: 'match-rematch-intent', command: { kind: 'ready', ready: true } }]);
     });
 
     it('asks for a reconnection, not a refresh, when a rematch click finds no server time to prove presence by', async () => {

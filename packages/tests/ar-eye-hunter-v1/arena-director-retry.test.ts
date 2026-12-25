@@ -535,6 +535,20 @@ function setLostSuccessionRoom(succession: RoomDirectorSuccession): void {
     });
 }
 
+/** The director seat as the server holds it: a page's claim or appointment gives it to that page. */
+function holdDirectorSeat(succession: RoomDirectorSuccession): { sessionId: string; } {
+    const seat: { sessionId: string; } = { sessionId: appointment.sessionId };
+    mockRallar.rooms.changeDirector.mockImplementation(async () => {
+        seat.sessionId = session.sessionId;
+        return {
+            revision: 8,
+            appointment: { ...appointment, sessionId: session.sessionId, principalId: session.clientId, epoch: appointment.epoch + 1 },
+            succession: { ...succession, loss: null }
+        };
+    });
+    return seat;
+}
+
 const claimPlayer = { operation: 'claim-player', expectedDirectorEpoch: appointment.epoch };
 
 describe('an AR Eye room on director succession whose director tab closes', () => {
@@ -597,14 +611,16 @@ describe('an AR Eye room on director succession whose director tab closes', () =
         await arena.render();
         await waitForState(() => arena.current?.connectionState === 'connected');
         await deliverDirectorSnapshot(arenaSnapshot(4));
+        const seat = holdDirectorSeat(succession);
         await advance(2 * DIRECTOR_POLL_MS);
-        expect(mockRallar.rooms.readDirector).toHaveBeenCalled();
+        expect(arena.current?.directorAttempt).toMatchObject({ source: 'auto', status: 'pending' });
 
         expireCurrentRoom();
         read.resolve({ revision: 7, appointment, succession });
         await advance(2 * DIRECTOR_POLL_MS);
 
-        expect(mockRallar.rooms.changeDirector).not.toHaveBeenCalled();
+        expect(seat.sessionId).toBe(appointment.sessionId);
+        expect(arena.current?.directorAttempt.resultStatus).not.toBe('appointed');
     });
 
     it('sends no owner\'s appointment by an expired room', async () => {
@@ -618,13 +634,14 @@ describe('an AR Eye room on director succession whose director tab closes', () =
         mockRallar.rooms.readDirector.mockResolvedValue({ revision: 7, appointment, succession });
         await arena.render();
         await waitForState(() => arena.current?.connectionState === 'connected');
+        const seat = holdDirectorSeat(succession);
         expireCurrentRoom();
 
         await act(async () => arena.current?.appointSelfAsDirector());
 
-        expect(mockRallar.rooms.changeDirector).not.toHaveBeenCalled();
+        expect(seat.sessionId).toBe(appointment.sessionId);
         // The match judges the room itself, and appoints nobody by an expired one.
-        expect(mockMatch.appointIfElected).toHaveBeenCalled();
+        expect(arena.current?.directorAttempt).toMatchObject({ ...ELECTION_ANSWERED, source: 'manual' });
     });
 
     it('has an owner\'s Appoint this SPA appoint its own session in a room on succession', async () => {

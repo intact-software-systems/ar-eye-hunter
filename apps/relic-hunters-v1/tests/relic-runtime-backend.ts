@@ -98,6 +98,8 @@ export class RelicRuntimeBackend implements RelicHuntersRuntime.Dependencies {
     };
     public readonly commands: DeliveredCommand[] = [];
     public readonly reads: string[] = [];
+    /** The rooms whose game a page had the server create. */
+    public readonly createdGames: string[] = [];
     private readonly snapshots = new Map<string, RelicPublicSnapshot>();
     public wsDelivery: RelicWsCommandDelivery | undefined;
     public rejectPreviousLeave = false;
@@ -321,6 +323,7 @@ export class RelicRuntimeBackend implements RelicHuntersRuntime.Dependencies {
         this.admit(roomId);
     }
     public async initializeGame(roomId: string) {
+        this.createdGames.push(roomId);
         return this.snapshots.get(roomId) ?? relicSnapshot(roomId, 20);
     }
     public async leaveRoom(_roomId: string) {

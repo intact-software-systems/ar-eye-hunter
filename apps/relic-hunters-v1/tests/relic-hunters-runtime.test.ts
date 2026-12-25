@@ -1138,17 +1138,22 @@ describe('RelicHuntersRuntime', () => {
         const runtime = createRuntime(backend);
         await runtime.start();
         const entered = backend.roomState();
-        const read = vi.spyOn(backend, 'fetchSnapshot').mockResolvedValue(undefined);
-        const initialize = vi.spyOn(backend, 'initializeGame');
+        const readBefore = [...backend.reads];
+        backend.fetchSnapshot = async (roomId) => {
+            backend.reads.push(roomId);
+            return undefined;
+        };
         backend.setRooms(toExpiredRoomState(entered));
 
         backend.recovery.publishLatest();
         await backend.timers.advance(0);
-        expect(read).not.toHaveBeenCalled();
-        expect(initialize).not.toHaveBeenCalled();
+        expect(backend.reads).toEqual(readBefore);
+        expect(backend.createdGames).toEqual([]);
 
         backend.setRooms(entered);
-        await vi.waitFor(() => expect(initialize).toHaveBeenCalledTimes(1));
+        await backend.timers.advance(0);
+        expect(backend.reads).toEqual([...readBefore, 'room-1']);
+        expect(backend.createdGames).toEqual(['room-1']);
     });
 
     it('creates no game for a read that was under way when its room expired', async () => {
@@ -1156,17 +1161,20 @@ describe('RelicHuntersRuntime', () => {
         const runtime = createRuntime(backend);
         await runtime.start();
         const answer = Promise.withResolvers<undefined>();
-        vi.spyOn(backend, 'fetchSnapshot').mockReturnValue(answer.promise);
-        const initialize = vi.spyOn(backend, 'initializeGame');
+        const readBefore = [...backend.reads];
+        backend.fetchSnapshot = async (roomId) => {
+            backend.reads.push(roomId);
+            return await answer.promise;
+        };
         backend.recovery.publishLatest();
         const recovery = backend.timers.advance(0);
-        await vi.waitFor(() => expect(backend.fetchSnapshot).toHaveBeenCalled());
+        await vi.waitFor(() => expect(backend.reads).toEqual([...readBefore, 'room-1']));
         backend.setRooms(toExpiredRoomState(backend.roomState()));
 
         answer.resolve(undefined);
         await recovery;
 
-        expect(initialize).not.toHaveBeenCalled();
+        expect(backend.createdGames).toEqual([]);
     });
 
     it('sends gameplay over WS and records the receipt without a second REST attempt', async () => {

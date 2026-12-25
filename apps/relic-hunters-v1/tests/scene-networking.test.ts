@@ -131,14 +131,24 @@ describe('Relic scene realtime motion networking', () => {
     });
 
     it('neither moves nor sends a hunter by an expired room', async () => {
+        const received: RelicMotionPayload[] = [];
+        rallarMock.roomSend.mockImplementation(async (payload) => {
+            received.push(payload);
+            return { status: 'sent', peerIds: [], desiredPeerIds: [], results: [], transport: 'rtc', laneId: RELIC_MOTION_LANE_ID };
+        });
         rallarMock.roomState.mockReturnValue(toExpiredRoomState(createRoomState('flowing')));
         const runtime = sceneRuntime();
 
         expect(
             applyRelicMotionPayload({ runtime, payload: motionPayload({ pid: 'bob-session', seq: 1 }), senderPeerId: 'bob-session', receivedAtEpochMs: 1000 })
         ).toBe(false);
+        expect(runtime.motion.buffer.sample('bob-session', 1000)).toBeUndefined();
         await broadcastLocalPosition(runtime);
-        expect(rallarMock.roomSend).not.toHaveBeenCalled();
+        expect(received).toEqual([]);
+
+        rallarMock.roomState.mockReturnValue(createRoomState('flowing'));
+        await broadcastLocalPosition(sceneRuntime());
+        expect(received).toMatchObject([{ kind: 'relic-motion', pid: 'alice-session', roomRef: gameRoomRef }]);
     });
 
     it('moves hunters on a device whose clock is past their leases', async () => {

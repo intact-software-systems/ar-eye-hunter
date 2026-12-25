@@ -5,6 +5,7 @@ import { RallarRoomMove } from '@shared-web/browser/rooms/move/rallar-room-move.
 import type { RallarRoomState } from '@shared-web/browser/rooms/rallar-room-contracts.ts';
 import type { RallarAuthState } from '@shared-web/browser/session/rallar-auth-facade.ts';
 import type { AuthSession } from '@shared/api/api-config.ts';
+import type { GroupRef } from '@shared/api/group-types.ts';
 import type { GroupMove, GroupMoveRequest } from '@shared/api/mutation/group-move.ts';
 import { SynchronousNotifications } from '@shared/cache/synchronous-notifications.ts';
 import { createDefaultTimers } from '@shared/resilience/timers.ts';
@@ -324,7 +325,11 @@ describe('Move together browser lifecycle', () => {
             return Response.json([committed]);
         });
         cleanups.push(() => vi.unstubAllGlobals());
-        const activateMove = vi.fn(() => Promise.reject(new Error('The game keeps its room.')));
+        const enteredRooms: GroupRef[] = [];
+        const activateMove = (move: GroupMove) => {
+            enteredRooms.push(move.destination);
+            return Promise.reject(new Error('The game keeps its room.'));
+        };
         const currentRoom = createGroupSnapshotFixture({ ...source, sessionIds: ['alice-session'] });
         const entered = { rooms: [], members: [], currentRoomId: 'source', currentRoomRef: source, currentRoom, shownRoom: currentRoom };
         let state: RallarRoomState = toExpiredRoomState(entered);
@@ -344,16 +349,17 @@ describe('Move together browser lifecycle', () => {
         );
         cleanups.push(() => owner.stop());
         await owner.start();
-        expect(owner.getState().moves).toEqual([committed]);
+        expect(owner.getState()).toMatchObject({ moves: [committed], error: null });
         await owner.propose(destination);
 
         expect(owner.getState().error).toBe('Enter a source room first.');
-        expect(activateMove).not.toHaveBeenCalled();
+        expect(enteredRooms).toEqual([]);
         expect(requests).toEqual(['GET']);
 
         state = entered;
         await owner.refresh();
-        expect(activateMove).toHaveBeenCalledOnce();
+        expect(enteredRooms).toEqual([destination]);
+        expect(owner.getState().error).toBe('The game keeps its room.');
     });
 
     it('re-reads a notification that arrives while the preceding read is in flight', async () => {

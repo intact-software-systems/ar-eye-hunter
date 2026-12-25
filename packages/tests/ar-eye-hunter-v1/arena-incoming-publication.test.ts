@@ -33,7 +33,7 @@ import { createLiveArenaSnapshotFixture, type LiveArenaSnapshotFixture } from '.
 import { rallar } from '@shared-web/browser/rallar.ts';
 import { scheduledSessionHttpApi } from '@shared-web/browser/rooms/sessions/scheduled-session-http-api.ts';
 import type { RallarGameMatchStatus } from '@shared-web/game/mod.ts';
-import { toGroupSessionTiming } from '@shared/api/group-sessions/group-session-schedule.ts';
+import { toGroupSessionTiming, type GroupSessionPreview } from '@shared/api/group-sessions/group-session-schedule.ts';
 import { readRallarGameParticipants } from '@shared/rallar-game/read-rallar-game-participants.ts';
 
 vi.mock('@shared-web/browser/rallar.ts', async () => {
@@ -306,12 +306,35 @@ describe('accepted match-start lifetime', () => {
     it('starts no match and no scheduled session by a room that expired since the start was accepted', async () => {
         const fixture = incomingFixture(incomingMessages().snapshot);
         const room = rallar.rooms.state().currentRoom!;
-        const schedule = { revision: 1, startsAtEpochMs: 1_000, cancelledAtEpochMs: null };
+        const schedule = { revision: 1, startsAtEpochMs: 1_000, cancelledAtEpochMs: null, liveStandby: true } as const;
         const metadata = { ...room.group.metadata, rallarSessionSchedule: schedule };
+        const serverRequests: string[] = [];
+        const lobby: GroupSessionPreview = {
+            roomRef: room.group,
+            displayName: 'Scheduled arena',
+            schedule,
+            timing: toGroupSessionTiming(schedule, 1_000),
+            serverNowEpochMs: 1_000,
+            maxPlayers: 4,
+            availableSeats: 1,
+            participation: 'admitted',
+            isOrganizer: true,
+            canEnter: true,
+            canReserve: true,
+            admissionDenial: null,
+            standbyOpen: true,
+            attendance: { checkedIn: 2, awaitingEntry: 0, offered: 0, waiting: 0, nextDeadlineEpochMs: null }
+        };
+        vi.spyOn(scheduledSessionHttpApi, 'read').mockImplementation(async () => {
+            serverRequests.push('read-session');
+            return lobby;
+        });
+        vi.spyOn(scheduledSessionHttpApi, 'change').mockImplementation(async ({ request }) => {
+            serverRequests.push(request.action);
+        });
         vi.spyOn(rallar.rooms, 'state').mockReturnValue(
             toExpiredRoomState({ ...rallar.rooms.state(), currentRoom: { ...room, group: { ...room.group, metadata } } })
         );
-        const read = vi.spyOn(scheduledSessionHttpApi, 'read').mockRejectedValue(new Error('The server does not answer.'));
         const published = capturePublications(fixture);
         mounted = await mountIncoming(fixture);
 
@@ -321,7 +344,8 @@ describe('accepted match-start lifetime', () => {
         );
 
         expect(fixture.startRefusal).toEqual({ reason: 'interrupted' });
-        expect(read).not.toHaveBeenCalled();
+        expect(serverRequests).toEqual([]);
+        expect(fixture.live.arenaSnapshotRef.current?.match).toBeUndefined();
         expect(published).toEqual([]);
     });
 
