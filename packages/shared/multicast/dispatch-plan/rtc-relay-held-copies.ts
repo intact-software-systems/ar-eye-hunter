@@ -20,17 +20,18 @@ const RTC_RELAY_HOLD_MS = 4_000;
 export interface RtcRelayedCopySend {
     readonly copy: RtcRelayedCopy;
     readonly lifecycle: Pick<ALOutboundMessageRuntime.SendLifecycle, 'signal' | 'expiresAtMs'>;
-    /** Whether the copy's stream keeps every frame, so that the copy leaves in its place; else the newest alone counts. */
+    /** Whether the copy's stream keeps every frame, so that the copy leaves in its place; else only its newest. */
     readonly isOrdered: () => boolean;
     /** The answer of the authority that denies the copy as it reads now; undefined for an authorized one. */
     readonly readRefusal: () => ALOutboundSettledSendResult | undefined;
     readonly submit: () => Promise<ALOutboundPreparedSendResult>;
 }
 
-/** A copy that waits, and the end of its wait. */
+/** A copy that waits. */
 interface RtcRelayHeldCopy {
     readonly copy: RtcRelayedCopy;
-    readonly wake: () => void;
+    /** Ends its wait; resolves once the copy left or answered that its row runs again. */
+    readonly wake: () => Promise<void>;
 }
 
 export namespace RtcRelayHeldCopies {
@@ -43,16 +44,15 @@ export namespace RtcRelayHeldCopies {
 
 /**
  * Sends the relayed copies of this session, and holds one whose child's channel is closed or whose stream has an
- * earlier unsent copy to that child: its row stays claimed and is neither read nor written while it waits. Once the channel opens
- * the ordered copies of each stream leave one after the other, and let the page draw in between; a copy of a newest-value stream runs again, as its row's own checks
- * tell whether a newer one replaced it.
+ * earlier unsent copy to that child: its row stays claimed and is neither read nor written while it waits. Once the
+ * channel opens the copies leave one after the other, those of a stream in its order, and let the page draw in between;
+ * a copy of a newest-value stream runs again, as its row's own checks tell whether a newer one replaced it.
  */
 export class RtcRelayHeldCopies {
     private readonly dependencies: RtcRelayHeldCopies.Dependencies;
     private readonly heldByChildPeerId = new Map<string, Set<RtcRelayHeldCopy>>();
     private cancelOpeningCheck: (() => void) | undefined;
-    /** When the task began in which held copies leave now. */
-    private leavingSinceMs = 0;
+    private areCopiesLeaving = false;
 
     constructor(dependencies: RtcRelayHeldCopies.Dependencies) {
         this.dependencies = dependencies;
@@ -77,24 +77,25 @@ export class RtcRelayHeldCopies {
         return { status: 'queued', settled: this.hold(send) };
     }
 
-    /** Ends the wait of every copy of a message that ended: its row's own checks complete it. */
+    /**
+     * Ends the wait of every copy of a message that ended: its row's own checks complete it. The end names no sender,
+     * so a message of the same id from another sender gives up its place too; its row runs again and it still leaves.
+     */
     removeMessage(msgId: string): void {
-        for (const childPeerId of this.dependencies.order.getChildPeerIds(msgId)) {
-            this.dependencies.order.remove({ childPeerId, msgId });
-            this.wakeNext(childPeerId);
-        }
+        this.dependencies.order.removeMessage(msgId);
         for (const held of [...this.heldByChildPeerId.values()].flatMap((copies) => [...copies])) {
             if (held.copy.msgId === msgId) {
-                held.wake();
+                void held.wake();
             }
         }
+        void this.letHeldCopiesLeave();
     }
 
     private mayLeave(copy: RtcRelayedCopy): boolean {
         const { isChannelOpen, order, timers } = this.dependencies;
         const nowMs = timers.nowMs();
         return isChannelOpen(copy.childPeerId) &&
-            (!order.has(copy, nowMs) || order.getFirstMsgIds(copy.childPeerId, nowMs).has(copy.msgId));
+            (!order.has(copy, nowMs) || order.getFirstCopyKeys(copy.childPeerId, nowMs).has(copy.copyKey));
     }
 
     private async leave(
@@ -123,7 +124,6 @@ export class RtcRelayHeldCopies {
      */
     private settle(send: RtcRelayedCopySend, result: ALOutboundSettledSendResult): ALOutboundSettledSendResult {
         const { order, timers } = this.dependencies;
-        const { childPeerId } = send.copy;
         if (result.status === 'failed') {
             order.recordFailure(send.copy, timers.nowMs());
         }
@@ -131,15 +131,27 @@ export class RtcRelayHeldCopies {
             (result.status === 'cancelled' && isALWorkClaimLost(send.lifecycle.signal));
         if (!runsAgain) {
             order.remove(send.copy);
-            this.wakeNextInTask(childPeerId);
+            void this.letHeldCopiesLeave();
         }
         return result;
     }
 
     private async hold(send: RtcRelayedCopySend): Promise<ALOutboundSettledSendResult> {
+        const endTurn = await this.waitForTurn(send);
+        try {
+            const result = await this.takeTurn(send);
+            endTurn();
+            return result.status === 'queued' ? await result.settled : result;
+        }
+        catch (error) {
+            endTurn();
+            return toHeldResult('failed', toError(error).message);
+        }
+    }
+
+    private async takeTurn(send: RtcRelayedCopySend): Promise<ALOutboundPreparedSendResult> {
         const { isChannelOpen, order, timers } = this.dependencies;
         const { copy, lifecycle } = send;
-        await this.waitForTurn(send);
         if (lifecycle.signal.aborted) {
             return this.settle(send, toHeldResult('cancelled', 'The relayed copy was cancelled while it was held.'));
         }
@@ -156,28 +168,25 @@ export class RtcRelayHeldCopies {
         if (!this.mayLeave(copy)) {
             return toRunAgainResult(`An earlier copy to peer ${copy.childPeerId} is unsent`);
         }
-        try {
-            const result = await this.leave(send, send.readRefusal());
-            return result.status === 'queued' ? await result.settled : result;
-        }
-        catch (error) {
-            return toHeldResult('failed', toError(error).message);
-        }
+        return await this.leave(send, send.readRefusal());
     }
 
-    /** Resolves once the copy may leave, its message ended, its deadline passed, or its hold is over. */
-    private waitForTurn({ copy, lifecycle }: RtcRelayedCopySend): Promise<void> {
+    /**
+     * Resolves once the copy may leave, its message ended, its deadline passed, or its hold is over, with what states
+     * the end of its turn.
+     */
+    private waitForTurn({ copy, lifecycle }: RtcRelayedCopySend): Promise<() => void> {
         const { timers } = this.dependencies;
         const { signal, expiresAtMs } = lifecycle;
         const holdMs = Math.min(RTC_RELAY_HOLD_MS, (expiresAtMs ?? Number.POSITIVE_INFINITY) - timers.nowMs());
         return new Promise((resolve) => {
-            const wake = (): void => {
+            const wake = (): Promise<void> => {
                 cancelHoldEnd();
                 signal.removeEventListener('abort', wake);
                 this.removeHeld(held);
-                resolve();
+                return new Promise((endTurn) => resolve(endTurn));
             };
-            const cancelHoldEnd = timers.schedule(wake, Math.max(0, holdMs));
+            const cancelHoldEnd = timers.schedule(() => void wake(), Math.max(0, holdMs));
             const held = { copy, wake };
             signal.addEventListener('abort', wake);
             this.addHeld(held);
@@ -205,42 +214,42 @@ export class RtcRelayHeldCopies {
     private scheduleOpeningCheck(): () => void {
         return this.dependencies.timers.schedule(() => {
             this.cancelOpeningCheck = this.scheduleOpeningCheck();
-            this.leavingSinceMs = this.dependencies.timers.nowMs();
-            for (const childPeerId of [...this.heldByChildPeerId.keys()]) {
-                this.wakeNext(childPeerId);
-            }
+            void this.letHeldCopiesLeave();
         }, RTC_RELAY_OPENING_CHECK_MS);
     }
 
-    /** Wakes the next copies in this task, or in a new one once they left for as long as one task may take. */
-    private wakeNextInTask(childPeerId: string): void {
+    /** Gives every held copy that may leave its turn, one after the other, a new task after each portion of time. */
+    private async letHeldCopiesLeave(): Promise<void> {
+        if (this.areCopiesLeaving) {
+            return;
+        }
+        this.areCopiesLeaving = true;
         const { timers } = this.dependencies;
-        if (!this.heldByChildPeerId.has(childPeerId)) {
-            return;
-        }
-        if (timers.nowMs() - this.leavingSinceMs < RTC_RELAY_LEAVING_TASK_MS) {
-            this.wakeNext(childPeerId);
-            return;
-        }
-        timers.schedule(() => {
-            this.leavingSinceMs = timers.nowMs();
-            this.wakeNext(childPeerId);
-        }, 0);
-    }
-
-    /** Wakes the first ordered copy of each of the child's streams, and every one without a place, once its channel is open. */
-    private wakeNext(childPeerId: string): void {
-        const { isChannelOpen, order, timers } = this.dependencies;
-        if (!isChannelOpen(childPeerId)) {
-            return;
-        }
-        const nowMs = timers.nowMs();
-        const firstMsgIds = order.getFirstMsgIds(childPeerId, nowMs);
-        for (const held of [...this.heldByChildPeerId.get(childPeerId) ?? []]) {
-            if (firstMsgIds.has(held.copy.msgId) || !order.has(held.copy, nowMs)) {
-                held.wake();
+        let taskSinceMs = timers.nowMs();
+        for (let next = this.findNextHeld(); next !== undefined; next = this.findNextHeld()) {
+            await next.wake();
+            if (timers.nowMs() - taskSinceMs >= RTC_RELAY_LEAVING_TASK_MS) {
+                await new Promise<void>((resolve) => timers.schedule(resolve, 0));
+                taskSinceMs = timers.nowMs();
             }
         }
+        this.areCopiesLeaving = false;
+    }
+
+    /** The first held copy to a child with an open channel that is next in its stream or has no place in one. */
+    private findNextHeld(): RtcRelayHeldCopy | undefined {
+        const { isChannelOpen, order, timers } = this.dependencies;
+        const nowMs = timers.nowMs();
+        for (const [childPeerId, copies] of this.heldByChildPeerId) {
+            if (isChannelOpen(childPeerId)) {
+                const firstCopyKeys = order.getFirstCopyKeys(childPeerId, nowMs);
+                const next = [...copies].find(({ copy }) => firstCopyKeys.has(copy.copyKey) || !order.has(copy, nowMs));
+                if (next !== undefined) {
+                    return next;
+                }
+            }
+        }
+        return undefined;
     }
 }
 

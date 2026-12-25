@@ -14889,12 +14889,53 @@ Card G, a dead tab's message, asked on its own after the six:
 - Database writes outside AppInbox: none.
 - Source: the maintainer's answer of 2026-12-24 to the orchestrator's question, relayed by it word for word; #1289.
 
+### D1353
+
+- Date: 2026-12-25
+- Status: In force
+- Other entries: D1326 (a frame waits for its room; the same bounds idea on the receiving side), D1352 (the layout
+  changes that open such links), D1346 (a sender's own copies over a full link, which this entry does not change)
+- Question: an RTC relay takes a room message while the link to one of its children in the new layout is still opening.
+  It passed the message on to its other children and left that one out, silently, so the child and every page behind it
+  missed it. What should the relay do?
+- Decision: it keeps the copy until that child's link opens, and sends the kept copies in the order it took them. Decided
+  by the orchestrating session under delegation. A message without a receipt was meant for that child, the relay is the
+  only page that can still serve it, and the copy has an expiry that ends the wait.
+- What is kept, and for how long:
+  - at most 128 copies per child, each until its own expiry; a later one leaves that child out, and the page logs
+    `relay-child-left-out`;
+  - of a stream that promises its newest value only, only the newest copy leaves; the older ones are replaced, as before;
+  - order holds per child and stream (room, sender, topic and type), so one room or sender does not hold up another;
+  - a copy whose send keeps failing gives up its place after 100 ms and is tried on until its expiry, as before;
+  - the child's membership and the accepted layout are read again when a copy leaves: a member that left, was removed or
+    whose stay is over gets nothing.
+- Why 128: measured in Chromium with a link shut for 10 s, copies in memory, at full and at a quarter of the processor's
+  speed. 64 copies took 4 and 13 % of the page's time, 128 took 8 and 25 %, 256 took 16 and 42 %. In the stored runs of the
+  15-player recipe such a link opened after 2.2 s at the latest, with at most 5 copies waiting for one child; 128 are
+  4.3 s of a room of 15 at two messages a second each.
+- What waiting costs: nothing for the first 4 s. Every 4 s each copy lets go of its claim and is checked once more, about
+  2 ms in memory and 6 ms in IndexedDB. The first version tried every copy again every 100 to 250 ms: 256 copies took
+  half of the page's time, and with IndexedDB most had not left 15 s after the opening.
+- At the opening the copies leave in portions of 8 ms, so that the page goes on drawing: with 128 copies the longest
+  standstill was 8 ms at full speed and mostly 10 to 21 ms, once 28 ms, at a quarter of it.
+- A `subtree` receipt now waits for a child whose link opens late. If the link opens after the receipt's budget, or
+  never, it ends `receipt-exhausted` after about 8 s; before, it confirmed at once although the child had nothing.
+- Known and left: several copies in a row whose send keeps failing hold up their own stream 100 ms each, and a stream can
+  lose its order, but no message, when its first send fails and the link closes once more.
+- Not covered: a page's own sends over a link that is still opening, and a sender's or relay's receipted copies that
+  outlast their receipt (D1346). The limits page states them.
+- Database writes outside AppInbox: none.
+- Code: `rtc-relay-late-child-copies.ts`, `rtc-relay-held-copies.ts`, `rtc-relay-copy-order.ts`.
+- Tests: `rtc-relay-late-child-delivery.test.ts`, `rtc-relay-late-child-receipt.test.ts`, `rtc-relay-held-copies.test.ts`,
+  `rtc-layout-late-link-delivery.test.ts`, `rtc-layout-second-promotion-delivery.test.ts`.
+- Source: the orchestrating session's answers of 2026-12-25, and #1384.
+
 ### D1326
 
 - Date: 2026-12-25
 - Status: In force
 - Other entries: none amended. D1144 (the fault runs that found it); D1230 (losses when the layout changes twice within a
-  second: not covered, and seen in one of these runs); D1328 (below)
+  second: not covered, and seen in one of these runs); D1354 (below)
 - Question: What happens to a room frame that reaches a page over RTC before the page holds the room state or layout to
   judge it by? The page read the room once, tried once more and then gave the frame up. In 1 of 8 local runs with one
   stopped API process 2 of 8,400 deliveries were lost that way: the read took away the old layout, and the new one came
@@ -14924,7 +14965,7 @@ Card G, a dead tab's message, asked on its own after the six:
   - 560 random orders with 3,100 frames: 1,108 frames delivered that `main` loses, 15 the other way. Of those 15, 8 were
     still waiting when their neighbour was removed and 7 waited for a layout after their room was removed. No duplicate, no
     broken order.
-- Not covered: D1328. A page without a layout shows a frame that comes straight from its author and does not pass it on.
+- Not covered: D1354. A page without a layout shows a frame that comes straight from its author and does not pass it on.
 - Code and tests: `rtc-group-snapshot-refresh.ts` and `rtc-room-frame-waits.ts` in
   `packages/shared-web/browser/state-read/`; `rtc-frame-between-layouts.test.ts` and `rtc-frame-during-room-read.test.ts`;
   `packages/shared/alm/inbound/README.md`, "A frame waits for its room's authority".

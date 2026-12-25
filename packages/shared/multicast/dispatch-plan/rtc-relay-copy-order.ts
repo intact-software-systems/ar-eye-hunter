@@ -5,11 +5,13 @@ import { toALSendStreamKey } from '../../al-contracts/publication/to-al-publicat
 export interface RtcRelayedCopy {
     readonly childPeerId: string;
     readonly streamKey: string;
+    /** The message's sender and id: an id alone is one sender's. */
+    readonly copyKey: string;
     readonly msgId: string;
 }
 
 interface RtcRelayCopyRecord {
-    readonly streamKey: string;
+    readonly copy: RtcRelayedCopy;
     readonly endsAtMs: number;
     readonly failed: boolean;
 }
@@ -23,6 +25,11 @@ const RTC_RELAY_COPY_RECORD_MS = 30_000;
 /** How long a copy keeps its place after its first failed submission: its row's quick attempts all fall in it. */
 const RTC_RELAY_FAILED_COPY_RECORD_MS = 100;
 
+/** A message's identity at a relay, whose messages have many senders. */
+export function toRtcRelayedMessageKey({ id }: ALMessage): string {
+    return JSON.stringify([id.senderId, id.msgId]);
+}
+
 /**
  * The copy of `msg` to one child. Its stream is what its receiver keeps in order: the room, the sender, and the
  * sender's channel. Copies of different streams never wait for each other.
@@ -33,47 +40,53 @@ export function toRtcRelayedCopy(msg: ALMessage, childPeerId: string): RtcRelaye
     return {
         childPeerId,
         streamKey: JSON.stringify([roomKey, msg.id.senderId, toALSendStreamKey(msg)]),
+        copyKey: toRtcRelayedMessageKey(msg),
         msgId: msg.id.msgId
     };
 }
 
 /** The unsent copies of a relay per child, those of each stream in the order they are to leave. */
 export class RtcRelayCopyOrder {
-    /** Per child, the record of each copy by its message id. */
+    /** Per child, the record of each copy by its key. */
     private readonly recordsByChildPeerId = new Map<string, Map<string, RtcRelayCopyRecord>>();
 
     /** Records the copy behind every other of its stream; one recorded already keeps its place, for longer. */
-    record({ childPeerId, streamKey, msgId }: RtcRelayedCopy, nowMs: number): void {
-        const records = this.getRecords(childPeerId, nowMs);
-        if (records.get(msgId)?.failed !== true) {
-            records.set(msgId, { streamKey, endsAtMs: nowMs + RTC_RELAY_COPY_RECORD_MS, failed: false });
-            this.recordsByChildPeerId.set(childPeerId, records);
+    record(copy: RtcRelayedCopy, nowMs: number): void {
+        const records = this.getRecords(copy.childPeerId, nowMs);
+        if (records.get(copy.copyKey)?.failed !== true) {
+            records.set(copy.copyKey, { copy, endsAtMs: nowMs + RTC_RELAY_COPY_RECORD_MS, failed: false });
+            this.recordsByChildPeerId.set(copy.childPeerId, records);
         }
     }
 
     /** From its first failure on, a copy keeps its place through its quick attempts alone. */
-    recordFailure({ childPeerId, msgId }: RtcRelayedCopy, nowMs: number): void {
-        const records = this.getRecords(childPeerId, nowMs);
-        const record = records.get(msgId);
-        if (record?.failed === false) {
-            records.set(msgId, { ...record, endsAtMs: nowMs + RTC_RELAY_FAILED_COPY_RECORD_MS, failed: true });
+    recordFailure(copy: RtcRelayedCopy, nowMs: number): void {
+        const records = this.getRecords(copy.childPeerId, nowMs);
+        if (records.get(copy.copyKey)?.failed === false) {
+            records.set(copy.copyKey, { copy, endsAtMs: nowMs + RTC_RELAY_FAILED_COPY_RECORD_MS, failed: true });
         }
     }
 
-    has({ childPeerId, msgId }: RtcRelayedCopy, nowMs: number): boolean {
-        return this.getRecords(childPeerId, nowMs).has(msgId);
+    has({ childPeerId, copyKey }: RtcRelayedCopy, nowMs: number): boolean {
+        return this.getRecords(childPeerId, nowMs).has(copyKey);
     }
 
     hasStream({ childPeerId, streamKey }: RtcRelayedCopy, nowMs: number): boolean {
-        return [...this.getRecords(childPeerId, nowMs).values()].some((record) => record.streamKey === streamKey);
+        return [...this.getRecords(childPeerId, nowMs).values()].some(({ copy }) => copy.streamKey === streamKey);
     }
 
-    remove({ childPeerId, msgId }: Pick<RtcRelayedCopy, 'childPeerId' | 'msgId'>): void {
+    remove({ childPeerId, copyKey }: RtcRelayedCopy): void {
         const records = this.recordsByChildPeerId.get(childPeerId);
-        records?.delete(msgId);
+        records?.delete(copyKey);
         if (records?.size === 0) {
             this.recordsByChildPeerId.delete(childPeerId);
         }
+    }
+
+    /** Removes the copies of every message with the id, whoever sent it. */
+    removeMessage(msgId: string): void {
+        const records = [...this.recordsByChildPeerId.values()].flatMap((byCopyKey) => [...byCopyKey.values()]);
+        records.filter(({ copy }) => copy.msgId === msgId).forEach(({ copy }) => this.remove(copy));
     }
 
     /** The unsent copies to the child, over all its streams. */
@@ -81,30 +94,23 @@ export class RtcRelayCopyOrder {
         return this.getRecords(childPeerId, nowMs).size;
     }
 
-    /** The children with a copy of the message recorded. */
-    getChildPeerIds(msgId: string): readonly string[] {
-        return [...this.recordsByChildPeerId].filter(([, records]) => records.has(msgId)).map(([childPeerId]) =>
-            childPeerId
-        );
-    }
-
-    /** The messages whose copies leave next to the child, one per stream. */
-    getFirstMsgIds(childPeerId: string, nowMs: number): ReadonlySet<string> {
-        const firstMsgIdByStreamKey = new Map<string, string>();
-        for (const [msgId, { streamKey }] of this.getRecords(childPeerId, nowMs)) {
-            if (!firstMsgIdByStreamKey.has(streamKey)) {
-                firstMsgIdByStreamKey.set(streamKey, msgId);
+    /** The keys of the copies that leave next to the child, one per stream. */
+    getFirstCopyKeys(childPeerId: string, nowMs: number): ReadonlySet<string> {
+        const firstKeyByStreamKey = new Map<string, string>();
+        for (const [copyKey, { copy }] of this.getRecords(childPeerId, nowMs)) {
+            if (!firstKeyByStreamKey.has(copy.streamKey)) {
+                firstKeyByStreamKey.set(copy.streamKey, copyKey);
             }
         }
-        return new Set(firstMsgIdByStreamKey.values());
+        return new Set(firstKeyByStreamKey.values());
     }
 
     /** The child's records that have not ended; those that have lose their place here. */
     private getRecords(childPeerId: string, nowMs: number): Map<string, RtcRelayCopyRecord> {
         const records = this.recordsByChildPeerId.get(childPeerId) ?? new Map<string, RtcRelayCopyRecord>();
-        for (const [msgId, record] of records) {
-            if (record.endsAtMs <= nowMs) {
-                this.remove({ childPeerId, msgId });
+        for (const { copy, endsAtMs } of records.values()) {
+            if (endsAtMs <= nowMs) {
+                this.remove(copy);
             }
         }
         return records;

@@ -596,7 +596,9 @@ held, or for a retry, reached the message deadline, before the lane claimed it a
 attempt of that claim; the handle settles `expired`. A copy the lane never held, released after
 the statement, can state it a second time. Check what held it: the carrier that answered `not-ready`
 (an RTC channel not open, a WS socket not ready), the authority that was not ready (`effectKind`
-`admit-message` or `dequeue-message`), or, for a send waiting to retry, the attempts before it that
+`admit-message` or `dequeue-message`), on a relay the child whose channel stayed closed
+while its copy was kept (`effectKind` `send-prepared`, for a frame that lived longer than the first hold
+of 4 s; no handle of that page settles), or, for a send waiting to retry, the attempts before it that
 failed or threw (their `attempt-settled` facts with `willRetry`). The WS server's lane never states it.
 
 ## Deploys

@@ -8,7 +8,12 @@ import type {
 } from '../../alm/outbound/al-outbound-message-runtime.ts';
 import type { ALOutboundTransportMessage } from '../../alm/outbound/al-outbound-transport-message.ts';
 import { LatestRepository } from '../../cache/LatestRepository.ts';
-import { RtcRelayCopyOrder, toRtcRelayedCopy, type RtcRelayedCopy } from './rtc-relay-copy-order.ts';
+import {
+    RtcRelayCopyOrder,
+    toRtcRelayedCopy,
+    toRtcRelayedMessageKey,
+    type RtcRelayedCopy
+} from './rtc-relay-copy-order.ts';
 import { RtcRelayHeldCopies, type RtcRelayedCopySend } from './rtc-relay-held-copies.ts';
 
 /**
@@ -60,7 +65,7 @@ export namespace RtcRelayLateChildCopies {
 export class RtcRelayLateChildCopies {
     private readonly order: RtcRelayCopyOrder;
     /** Per message, the children that had all the copies this relay keeps when the message was first planned. */
-    private readonly fullPeerIdsByMsgId = new LatestRepository<string, readonly string[]>({
+    private readonly fullPeerIdsByMessageKey = new LatestRepository<string, readonly string[]>({
         ttlMs: RTC_RELAY_BOUND_READING_MS
     });
     private readonly heldCopies: RtcRelayHeldCopies;
@@ -97,7 +102,8 @@ export class RtcRelayLateChildCopies {
 
     /**
      * Admits a forward with its copies recorded: those to a closed child, and those to an open one that still has
-     * earlier copies of their stream unsent. An admission that keeps no row of the forward keeps none of the copies recorded for it.
+     * earlier copies of their stream unsent. An admission that keeps no row of the forward keeps none of the copies
+     * recorded for it.
      */
     async admitForward(
         forward: RtcRelayForward,
@@ -152,8 +158,8 @@ export class RtcRelayLateChildCopies {
      * then never expects a child the forward leaves out. No copy kept at all is no reading worth keeping.
      */
     private readFullPeerIds({ msg, acceptedPeerIds, nowMs }: RtcRelayedFrame): readonly string[] {
-        const { msgId } = msg.id;
-        const earlier = this.fullPeerIdsByMsgId.readAt(msgId, nowMs);
+        const messageKey = toRtcRelayedMessageKey(msg);
+        const earlier = this.fullPeerIdsByMessageKey.readAt(messageKey, nowMs);
         if (earlier !== undefined) {
             return earlier;
         }
@@ -162,7 +168,7 @@ export class RtcRelayLateChildCopies {
             this.order.count(peerId, nowMs) >= RTC_RELAY_LATE_CHILD_MAX_COPIES
         );
         if (countedPeerIds.length > 0) {
-            this.fullPeerIdsByMsgId.acceptAt({ key: msgId, value: fullPeerIds, nowEpochMs: nowMs });
+            this.fullPeerIdsByMessageKey.acceptAt({ key: messageKey, value: fullPeerIds, nowEpochMs: nowMs });
         }
         return fullPeerIds;
     }
