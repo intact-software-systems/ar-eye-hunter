@@ -1823,3 +1823,11 @@ and it has no status list.
   with 16 processes at once, none of 24 on a quiet one (2026-12-24). Such a case passes without testing
   its point. The arrival is timed by the real clock. A server clock the test holds, as it now holds the
   origin's, may make it certain: the server's stores and service take a clock. Not tried.
+- The bounds of the room messages that wait for a late room state (D1326: 64 copies for a neighbour, 128 for a room, 256
+  for the page) are too low for the page that hosts a full AR Eye Hunter match. Counted on 2026-12-25 with the server's
+  own planner and the page's own classes, a tree of 16 players, all firing, the state 1.7 s late: one neighbour brings
+  190 shots, or 330 messages with the relayed positions. An ordinary page reaches 34 at most, because a page sends 20 of
+  its own a second. What is refused is mostly sent again, so shots come late rather than never. Bounds of 256, 512 and
+  1,024 hold the shots. To settle first: a room of 16 is a mesh by default, where several copies of one message wait side
+  by side (counted: at most 2, in a mesh of 7), and what more waiting messages cost a slow page (D1355). A log line that
+  names the bound that was reached belongs with it.

@@ -7,8 +7,10 @@ import {
     vi
 } from 'vitest';
 
+import type { ALMessage } from '@shared/al-contracts/al-contract.ts';
 import { parseALControlMessage } from '@shared/al-contracts/al-control.ts';
 import { RTC_ROOM_LAYOUT_PROMOTION_AWAITED_REASON } from '@shared/multicast/room-authority/resolve-rtc-room-edge-denial.ts';
+import { setGroupStateSnapshot } from '@shared/repository/group-state-snapshots-repository.ts';
 
 import { advanceUntil, drainUntil } from '../../shared/advance-until.ts';
 import { readCopies } from '../../shared/multicast/rtc-origin-overlay-fixture.ts';
@@ -50,6 +52,9 @@ import {
     settle
 } from './rtc-frame-between-layouts-fixture.ts';
 
+/** More than one neighbour's frames may wait for the layout. */
+const STEADY_FRAMES = 70;
+
 describe('a frame that reaches a page between two room layouts', () => {
     beforeEach(() => {
         // The server clock runs on `performance`; fake-indexeddb completes its requests on `setImmediate`, which stays real.
@@ -76,6 +81,88 @@ describe('a frame that reaches a page between two room layouts', () => {
             { delivered: readCopies(page.delivered, frame!), forwarded: readCopies(page.readSent('d'), frame!) },
             `The page's admissions before the layout arrived: ${admissionsBeforeLayout.join(' / ')}`
         ).toEqual({ delivered: 1, forwarded: 1 });
+    });
+
+    it('is let in, one of a latest-wins track, before every newer one that arrives while the frames that waited are judged', async () => {
+        const frames = await createRelayedFrames('b', Array.from({ length: STEADY_FRAMES }, (_, index) => createTrackFrame(index + 1)));
+        const page = await openPageThatMissedTheReplacement();
+        page.server.state = { ...page.server.state, isLayoutReadable: false };
+        for (const frame of frames.slice(0, 4)) {
+            await receiveBeforeLayout(page, frame, 'b');
+        }
+
+        await page.receiveLayout(createLayout(REPLACING, CHAIN));
+        await drainUntil(() => page.readAdmissionReasons(frames[0]!).includes('admitted'));
+        frames.slice(4).forEach((frame) => page.startReceive(frame, 'b'));
+        await drainUntil(() => page.readAdmissionReasons(frames.at(-1)!).includes('admitted'), STEADY_FRAMES * 4);
+        await settle();
+
+        expect(frames.map((frame) => page.readAdmissionReasons(frame).at(-1))).toEqual(frames.map(() => 'admitted'));
+    }, 60_000);
+
+    it('is stated as expired when it expires while it waits for its turn', async () => {
+        const waited = await createRelayedFrames('b', Array.from({ length: 40 }, (_, index) => createFrame(`frame-${index}`)));
+        const [expiring] = await createRelayedFrames('b', [createFrame('expiring', { ttlMs: LAYOUT_DELAY_MS })]);
+        const page = await openPageThatMissedTheReplacement();
+        page.server.state = { ...page.server.state, isLayoutReadable: false };
+        waited.forEach((frame) => page.startReceive(frame, 'b'));
+        await drainUntil(() => waited.every((frame) => page.readAdmissionReasons(frame).length > 0));
+
+        await page.receiveLayout(createLayout(REPLACING, CHAIN));
+        await drainUntil(() => page.readAdmissionReasons(waited[0]!).includes('admitted'));
+        page.startReceive(expiring!, 'b');
+        vi.advanceTimersByTime(LAYOUT_DELAY_MS);
+        await drainUntil(() => page.readAdmissionReasons(expiring!).length > 0);
+
+        expect(page.readAdmissionReasons(expiring!)).toEqual(['expired']);
+    });
+
+    it('is judged by the room as it is at its turn when its sender leaves between two turns', async () => {
+        const frames = Array.from({ length: 6 }, (_, index) => createFrame(`frame-${index}`));
+        const copies = await createRelayedFrames('b', frames);
+        const page = await openPage({ revision: HELD, tree: CHAIN, openPeerIds: ['b', 'd'] });
+        page.server.state = { ...page.server.state, snapshot: createRoom(CURRENT, REPLACING), isLayoutReadable: false };
+        for (const copy of copies) {
+            await receiveBeforeLayout(page, copy, 'b');
+        }
+        const readAdmitted = (): readonly ALMessage[] => frames.filter((frame) => page.readAdmissionReasons(frame).includes('admitted'));
+
+        await page.receiveLayout(createLayout(REPLACING, CHAIN));
+        await drainUntil(() => readAdmitted().length > 0);
+        const beforeTheSenderLeft = readAdmitted();
+        setGroupStateSnapshot(createRoom(LATER, REPLACING, SESSION_IDS.filter((sessionId) => sessionId !== 'a')));
+        await settle();
+
+        expect(beforeTheSenderLeft.length).toBeLessThan(frames.length);
+        expect(readAdmitted()).toEqual(beforeTheSenderLeft);
+    });
+
+    it.each([
+        { connection: 'is replaced', isReopened: true },
+        { connection: 'ends', isReopened: false }
+    ])('is handed to the app when its neighbour\'s connection $connection between two turns', async ({ isReopened }) => {
+        const receipted = createReceiptedFrame();
+        const frames = [...Array.from({ length: 29 }, (_, index) => createFrame(`frame-${index}`)), receipted];
+        const copies = await createRelayedFrames('b', frames);
+        const page = await openPageThatMissedTheReplacement();
+        page.server.state = { ...page.server.state, isLayoutReadable: false };
+        const waited = copies.slice(0, 20);
+        waited.forEach((copy) => page.startReceive(copy, 'b'));
+        await drainUntil(() => waited.every((copy) => page.readAdmissionReasons(copy).length > 0));
+        const countAdmitted = (): number => frames.filter((frame) => page.readAdmissionReasons(frame).includes('admitted')).length;
+
+        await page.receiveLayout(createLayout(REPLACING, CHAIN));
+        await drainUntil(() => countAdmitted() > 0);
+        copies.slice(20).forEach((copy) => page.startReceive(copy, 'b'));
+        await drainUntil(() => countAdmitted() > 2);
+        expect(countAdmitted()).toBeLessThan(waited.length);
+        page.removePeer('b');
+        if (isReopened) {
+            await page.openPeer('b');
+        }
+        await drainUntil(() => page.delivered.length === frames.length);
+
+        expect(page.delivered.map((message) => message.id.msgId).sort()).toEqual(frames.map((frame) => frame.id.msgId).sort());
     });
 
     it('is handed to the app once when its neighbour sends further copies before and after the layout', async () => {
