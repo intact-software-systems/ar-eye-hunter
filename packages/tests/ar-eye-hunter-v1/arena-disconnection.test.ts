@@ -652,6 +652,7 @@ describe('an arena tab the platform disconnected', () => {
         await act(async () => arena.current?.leaveRoom());
 
         expect(arena.current).toMatchObject({ connectionState: 'rejoining', roomId: undefined, leaving: false });
+        expect(arena.current?.linkState.label).toBe('Reconnecting...');
         mockRallar.start.mockImplementation(connects!);
         await waitForState(() => leaves.length === 2);
     });
