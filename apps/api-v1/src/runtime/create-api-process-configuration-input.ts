@@ -1,9 +1,9 @@
 import { readFile } from 'node:fs/promises';
 
-import type { ReadApiV1ConfigurationInput } from './read-api-v1-configuration.ts';
+import type { ReadApiV1ConfigurationInput } from '../configuration/read-api-v1-configuration.ts';
 
 /** What an API-v1 or game server process reads its configuration from: its environment and the API-v1 profiles. */
-export function createApiV1ProcessConfigurationInput(): ReadApiV1ConfigurationInput {
+export function createApiProcessConfigurationInput(): ReadApiV1ConfigurationInput {
     return {
         environment: process.env,
         hardwareConcurrency: navigator.hardwareConcurrency,

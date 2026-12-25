@@ -1,4 +1,4 @@
-import { createApiV1ProcessConfigurationInput } from '@api-v1/src/configuration/create-api-v1-process-configuration-input.ts';
+import { createApiProcessConfigurationInput } from '@api-v1/src/runtime/create-api-process-configuration-input.ts';
 
 import {
     readRelicHunterServerConfiguration,
@@ -8,7 +8,7 @@ import {
 /** The server's configuration as this process's environment and the two servers' profiles give it. */
 export async function readRelicHunterProcessConfiguration(): Promise<RelicHunterServerConfiguration> {
     return await readRelicHunterServerConfiguration({
-        ...createApiV1ProcessConfigurationInput(),
+        ...createApiProcessConfigurationInput(),
         relicDefaultsUrl: new URL('../resources/configuration/defaults-config.json', import.meta.url),
         relicProfileUrls: {
             prod: new URL('../resources/configuration/prod-config.json', import.meta.url),

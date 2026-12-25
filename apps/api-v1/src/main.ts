@@ -1,16 +1,16 @@
 import { Hono } from 'hono';
 
 import { createDefaultRallarServer } from './composition/create-default-rallar-server.ts';
-import { createApiV1ProcessConfigurationInput } from './configuration/create-api-v1-process-configuration-input.ts';
 import { readApiV1Configuration } from './configuration/read-api-v1-configuration.ts';
 import { reportApiV1Configuration } from './configuration/report-api-v1-configuration.ts';
 import { createDefaultApiV1DatabaseLifecycle } from './db/api-v1-database-lifecycle.ts';
+import { createApiProcessConfigurationInput } from './runtime/create-api-process-configuration-input.ts';
 import { myServerId } from './runtime/runtime-identity.ts';
 import { serveApiApplication } from './runtime/serve-api-application.ts';
 import { installApiHttpMiddleware } from './services/install-api-http-middleware.ts';
 import { createApiTimingSink, toTimingOnSink } from './services/timing-service.ts';
 
-const configuration = await readApiV1Configuration(createApiV1ProcessConfigurationInput());
+const configuration = await readApiV1Configuration(createApiProcessConfigurationInput());
 reportApiV1Configuration(configuration, console);
 const timing = createApiTimingSink(configuration.observability);
 const databaseLifecycle = await createDefaultApiV1DatabaseLifecycle({
