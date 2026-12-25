@@ -1861,3 +1861,13 @@ and it has no status list.
   wide the panel is hidden (`.arena-blocker` in `apps/ar-eye-hunter-v1/src/styles.css`); the label at the top
   and a notice say "Rejoining arena...". Under heavy load no click was refused with #1268 (0 of 18; 12 of 15
   without).
+- AR Eye Hunter can lose a running timed match over a long server restart: after 60 s in 2 of 3 runs, never after 10 or
+  20 s (three runs each, 2026-12-25, main eba7e396e, two players in Chromium). The players come back to the arena, but
+  not to the match. The cause was not looked for.
+- Three errors are read out twice by a screen reader, because two alerts on the page show the same text (D1335): in AR Eye
+  Hunter a refused rematch while Ops is open, in Relic Hunters a failed room refresh and a room that could not be created.
+- Grumpy Town's lobby shows the other player by an id instead of the name after "New round" (seen on main eba7e396e,
+  2026-12-25). The cause was not looked for.
+- Grumpy Town could end a round of two at once when it can no longer be confirmed, instead of after about 29 s: a partner
+  who comes back in a new session is refused as a witness (`TownMatchCheckpoints`), so the wait is in vain. The page a
+  second page of the same player replaced waits in vain too. Read in code, the first also shown in a unit run.
