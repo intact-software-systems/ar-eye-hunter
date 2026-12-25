@@ -361,6 +361,37 @@
       }
     },
     {
+      "name": "baselineTopologyNamesBothSessions",
+      "type": "http",
+      "connection": "apiPrimary",
+      "request": {
+        "method": "GET",
+        "path": "/api/state/apps/{applicationId}/workspaces/{workspaceId}/groups/{groupId}/topology",
+        "headers": {
+          "Authorization": "{aliceAuthHeader}",
+          "x-client-id": "{aliceClientId}"
+        },
+        "poll": {
+          "maxAttempts": 20,
+          "maxDurationMs": 15000,
+          "backoffMs": 150,
+          "backoffMultiplier": 1.3
+        }
+      },
+      "expect": {
+        "status": 200,
+        "body": {
+          "snapshot": {
+            "state": "active",
+            "activeSessionIds": [
+              "{aliceSessionId}",
+              "{bobSessionId}"
+            ]
+          }
+        }
+      }
+    },
+    {
       "name": "createAliceWebSocketTicketOnPrimary",
       "type": "http",
       "connection": "apiPrimary",

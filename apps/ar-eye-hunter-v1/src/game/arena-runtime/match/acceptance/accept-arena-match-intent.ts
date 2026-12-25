@@ -26,7 +26,6 @@ import {
 import { isCurrentArenaPlayerSession } from '../../arena-participation.ts';
 import type { ArenaMatchHandle } from '../create-arena-match-handle.ts';
 import type { ArenaMatchRuntimeInput } from '../create-arena-match-runtime.ts';
-import { sendHeldArenaSnapshot } from './send-held-arena-snapshot.ts';
 
 interface ArenaIntentOwner {
     readonly input: ArenaMatchRuntimeInput;
@@ -227,4 +226,15 @@ function isArenaStateIntentFromSender(message: GameRealtimeMessage, senderId: st
 function isCurrentArenaIntentOwner(owner: ArenaIntentOwner): boolean {
     return owner.input.isCurrentNetworkGeneration(owner.generation) &&
         owner.input.arenaMatchRef.current === owner.match && owner.input.roomIdRef.current === owner.roomId;
+}
+
+/**
+ * Nothing waits for this send, so the page judges the next message meanwhile (D1299). It carries the arena held as it
+ * starts; of those that wait for a lane, the shared realtime send keeps the newest (`BrowserRealtimeWaitingSends`).
+ */
+function sendHeldArenaSnapshot({ input, generation, match }: ArenaIntentOwner): void {
+    const held = input.arenaSnapshotRef.current;
+    if (held && !input.stateRecovery.holds()) {
+        input.runBestEffortNetworkTask(() => match.publishSnapshot(held, { reliable: false }), generation);
+    }
 }

@@ -12,7 +12,6 @@ import type { RallarDirectorStatus } from '@shared-web/browser/rallar.ts';
 import type { ArenaSnapshot } from '@ar-eye-hunter/arena-contracts.ts';
 import type { ArenaRallarGameMatchHandle } from '../../rallar-game-match-adapter.ts';
 import type { ArenaTransportDiagnostics } from '../arena-connection-contracts.ts';
-import type { ArenaDirectorStateRecovery } from '../match/arena-director-state-recovery.ts';
 
 const ARENA_RELIABLE_SNAPSHOT_MIN_INTERVAL_MS = 1_000;
 
@@ -27,7 +26,6 @@ interface ArenaNetworkTransportSupportInput {
     readonly reliableSnapshotLastSentRevisionRef: RefObject<number | undefined>;
     readonly reliableSnapshotTimer: LatestValueTimer<ArenaSnapshot>;
     readonly roomIdRef: RefObject<string | undefined>;
-    readonly stateRecovery: Pick<ArenaDirectorStateRecovery, 'holds'>;
     readonly setTransportDiagnostics: Dispatch<SetStateAction<ArenaTransportDiagnostics>>;
 }
 
@@ -114,15 +112,13 @@ function useRunBestEffortNetworkTask(
     );
 }
 
-/** Sends the arena held when the turn comes: a pose or a hit can have changed it since the snapshot was scheduled. */
 function useSendReliableArenaSnapshot(
     input: ArenaNetworkTransportSupportInput,
     runBestEffortNetworkTask: ArenaNetworkTransportSupport['runBestEffortNetworkTask']
-): (generation: number) => void {
+): (snapshot: ArenaSnapshot, generation: number) => void {
     return useCallback(
-        (generation: number) => {
-            const snapshot = input.arenaSnapshotRef.current;
-            if (!snapshot || !input.isCurrentNetworkGeneration(generation) || input.stateRecovery.holds()) {
+        (snapshot: ArenaSnapshot, generation: number) => {
+            if (!input.isCurrentNetworkGeneration(generation) || input.arenaSnapshotRef.current !== snapshot) {
                 return;
             }
             const currentRoomId = input.roomIdRef.current;
@@ -153,13 +149,16 @@ function useSendReliableArenaSnapshot(
                 generation
             );
         },
-        [input.isCurrentNetworkGeneration, input.stateRecovery, runBestEffortNetworkTask]
+        [input.isCurrentNetworkGeneration, runBestEffortNetworkTask]
     );
 }
 
 function useScheduleReliableArenaSnapshot(
     input: ArenaNetworkTransportSupportInput,
-    sendReliableArenaSnapshot: (generation: number) => void
+    sendReliableArenaSnapshot: (
+        snapshot: ArenaSnapshot,
+        generation: number
+    ) => void
 ): ArenaNetworkTransportSupport['scheduleReliableArenaSnapshot'] {
     return useCallback(
         (snapshot: ArenaSnapshot, generation: number) => {
@@ -182,14 +181,14 @@ function useScheduleReliableArenaSnapshot(
                 now - lastSentAt >= ARENA_RELIABLE_SNAPSHOT_MIN_INTERVAL_MS
             ) {
                 input.reliableSnapshotTimer.cancel();
-                sendReliableArenaSnapshot(generation);
+                sendReliableArenaSnapshot(snapshot, generation);
                 return;
             }
 
             input.reliableSnapshotTimer.schedule(
                 snapshot,
                 Math.max(0, ARENA_RELIABLE_SNAPSHOT_MIN_INTERVAL_MS - (now - lastSentAt)),
-                () => sendReliableArenaSnapshot(generation)
+                (pending) => sendReliableArenaSnapshot(pending, generation)
             );
         },
         [input.reliableSnapshotTimer, sendReliableArenaSnapshot]

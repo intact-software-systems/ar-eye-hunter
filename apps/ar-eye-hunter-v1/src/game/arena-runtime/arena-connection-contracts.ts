@@ -202,7 +202,8 @@ export interface ArenaConnection {
         joinMode?: GroupJoinMode,
         directoryListing?: GroupDirectoryListing
     ): Promise<GroupSnapshot | undefined>;
-    quickJoinArenaRoom(): Promise<'joined' | 'unavailable' | undefined>;
+    /** Whether the player is in an arena because of it; the page's error says why not. */
+    quickJoinArenaRoom(): Promise<boolean>;
     joinRoom(roomId: string): Promise<void>;
     watchRoom(roomId: string): Promise<void>;
     joinAsPlayer(): Promise<void>;

@@ -18,6 +18,12 @@ export interface ApiV1ConfigurationProfile {
     readonly appliedEnvironmentOverrideNames: readonly string[];
 }
 
+/**
+ * How every WebSocket compresses what it carries: `dedicated` keeps one context per connection in both directions,
+ * `shared` keeps none between messages (less memory, more bytes), `off` negotiates no compression.
+ */
+export type ApiV1WebSocketCompression = 'dedicated' | 'shared' | 'off';
+
 export interface ApiV1HttpConfiguration {
     /** The address the server binds; a host whose proxy reaches it over loopback binds only loopback. */
     readonly hostname: string;
@@ -28,6 +34,7 @@ export interface ApiV1HttpConfiguration {
     readonly preflightMaxAgeSeconds: number;
     /** The bound on the whole graceful stop after SIGTERM or SIGINT. */
     readonly shutdownDeadlineMs: number;
+    readonly webSocketCompression: ApiV1WebSocketCompression;
 }
 
 export interface ApiV1PublicApiConfiguration {

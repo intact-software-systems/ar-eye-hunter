@@ -5,8 +5,9 @@ import { GAME_PROTOCOL, type PlayerHitAccepted, type ShotAccepted } from '@ar-ey
 import type { ArenaCombatTickMessage } from '../../arena-contracts.ts';
 
 /**
- * Eight messages a second. The director's other sends over RTC, its pose frames above all, are about 10.4 a second, so it
- * stays below the 20 a second the carrier hands on; one past them goes over WS and can arrive too late (D1358).
+ * Eight messages a second. The director's pose frames, arena snapshots and pickups are at most about 11.5 a second, so it
+ * stays below the 20 a second its RTC connection hands on; one past them goes over WS and can arrive too late (D1358).
+ * That leaves no room for another steady message: what the director sends often goes into this tick.
  */
 export const ARENA_COMBAT_TICK_MS = 125;
 /** Of the entries' own JSON: with what the message adds around them, a tick stays below the 64 KiB one may hold. */

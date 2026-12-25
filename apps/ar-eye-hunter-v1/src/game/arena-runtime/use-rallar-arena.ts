@@ -61,20 +61,18 @@ export function useRallarArena(clock: ArenaPageClock): ArenaConnection {
         roomId: tournament.mode === 'casual' ? state.roomId : undefined,
         session: state.session
     });
-    const recovery = useArenaDirectorRecovery();
-    const transport = useArenaTransport(state, clock, recovery.stateRecovery);
+    const transport = useArenaTransport(state, clock);
     const { matchDelivery, publishMatchLifecycleOutput } = useArenaMatchDelivery({
         currentNetworkSignal: state.currentNetworkSignal,
         isCurrentNetworkGeneration: state.isCurrentNetworkGeneration,
         networkGenerationRef: state.networkGenerationRef
     });
     const messages = useArenaMessageAcceptance(state, clock, publishMatchLifecycleOutput);
-    const { attemptDirectorAppointment, isDirectorAway, handOverDirector } = useArenaMatchLifecycles({
+    const { attemptDirectorAppointment, isDirectorAway, handOverDirector, stateRecovery } = useArenaMatchLifecycles({
         state,
         clock,
         messages,
         transport,
-        recovery,
         casual: tournament.mode === 'casual'
     });
     const { connect, reconnect } = useArenaConnectionLifecycle(state, clock, {
@@ -102,7 +100,7 @@ export function useRallarArena(clock: ArenaPageClock): ArenaConnection {
         clock,
         transport,
         publishMatchLifecycleOutput,
-        stateRecovery: recovery.stateRecovery
+        stateRecovery
     });
 
     return toArenaConnectionView({
@@ -138,18 +136,7 @@ function useArenaPresence(state: ReturnType<typeof useArenaRuntimeState>, clock:
     });
 }
 
-function useArenaDirectorRecovery() {
-    const [timers] = useState(createDefaultElapsedTimers);
-    const [offerAnswers] = useState(() => new ArenaDirectorOfferAnswers());
-    const [stateRecovery] = useState(() => new ArenaDirectorStateRecovery({ timers, answers: offerAnswers }));
-    return { timers, offerAnswers, stateRecovery };
-}
-
-function useArenaTransport(
-    state: ReturnType<typeof useArenaRuntimeState>,
-    clock: ArenaPageClock,
-    stateRecovery: ArenaDirectorStateRecovery
-) {
+function useArenaTransport(state: ReturnType<typeof useArenaRuntimeState>, clock: ArenaPageClock) {
     const transport = useArenaNetworkTransportSupport({
         nowMonotonicMs: clock.nowMonotonicMs,
         arenaSnapshotRef: state.arenaSnapshotRef,
@@ -161,7 +148,6 @@ function useArenaTransport(
         reliableSnapshotLastSentRevisionRef: state.reliableSnapshotLastSentRevisionRef,
         reliableSnapshotTimer: state.reliableSnapshotTimer,
         roomIdRef: state.roomIdRef,
-        stateRecovery,
         setTransportDiagnostics: state.setTransportDiagnostics
     });
     useArenaRtcLifecycle({
@@ -262,14 +248,13 @@ interface ArenaMatchLifecyclesInput {
     readonly clock: ArenaPageClock;
     readonly messages: ReturnType<typeof useArenaMessageAcceptance>;
     readonly transport: ReturnType<typeof useArenaTransport>;
-    readonly recovery: ReturnType<typeof useArenaDirectorRecovery>;
     readonly casual: boolean;
 }
 
-function useArenaMatchLifecycles(
-    { state, clock, messages, transport, recovery, casual }: ArenaMatchLifecyclesInput
-) {
-    const { timers, offerAnswers, stateRecovery } = recovery;
+function useArenaMatchLifecycles({ state, clock, messages, transport, casual }: ArenaMatchLifecyclesInput) {
+    const [timers] = useState(createDefaultElapsedTimers);
+    const [offerAnswers] = useState(() => new ArenaDirectorOfferAnswers());
+    const [stateRecovery] = useState(() => new ArenaDirectorStateRecovery({ timers, answers: offerAnswers }));
     const director = useArenaDirectorAppointment({
         timers,
         nowDeviceEpochMs: clock.nowDeviceEpochMs,
@@ -320,7 +305,7 @@ function useArenaMatchLifecycles(
         },
         director.attemptDirectorAppointment
     );
-    return director;
+    return { ...director, stateRecovery };
 }
 
 interface ArenaConnectionActionsInput {
@@ -341,6 +326,7 @@ function useArenaConnectionActions(
         connectionState: state.connectionState,
         isNetworkEnabled: state.isNetworkEnabled,
         resetForSignedOutAuth: state.resetForSignedOutAuth,
+        roomId: state.roomId,
         roomIdRef: state.roomIdRef,
         rooms: state.rooms,
         sessionRef: state.sessionRef,

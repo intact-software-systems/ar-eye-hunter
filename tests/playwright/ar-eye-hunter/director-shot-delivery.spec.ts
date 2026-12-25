@@ -1,6 +1,7 @@
 import { expect, type Locator, type Page } from '@playwright/test';
 
 import { installLiveRtcFault } from '../dropworks/live-rtc-trial.ts';
+import { COMPACT_GAME_WINDOW, setGameWindow } from '../game-window.ts';
 import { roomBrowserTest } from '../room-browser-fixture.ts';
 import { DirectorShotArrivals, type DirectorShotArrival } from './director-shot-arrivals.ts';
 import { enterDirectedArena } from './enter-directed-arena.ts';
@@ -35,7 +36,7 @@ roomBrowserTest(
         await keepPointerFree(alice);
         await bob.getByRole('button', { name: 'Diag', exact: true }).click();
         // The software renderer draws a full-size arena too slowly for a shot that lives 5 s, or for the page's clock.
-        await Promise.all([alice, bob].map((page) => page.setViewportSize({ width: 480, height: 270 })));
+        await setGameWindow([alice, bob], COMPACT_GAME_WINDOW);
         // The guest drops a director's output until it has accepted that director.
         await expect(getArenaDiagnosticsValue(bob, 'Fresh')).toHaveText('yes');
         const shownShots = getArenaDiagnosticsValue(bob, 'Shots');

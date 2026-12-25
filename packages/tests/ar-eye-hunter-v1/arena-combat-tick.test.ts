@@ -1,13 +1,36 @@
 import { describe, expect, it } from 'vitest';
 
 import type { PlayerHitAccepted, ShotAccepted } from '@ar-eye-hunter/arena-contracts.ts';
+import { PICKUP_MIN_INTERVAL_MS } from '@ar-eye-hunter/simulation.ts';
+import { RateLimiter, toRateLimiter } from '@shared/resilience/rate-limiter.ts';
 import type { Timers } from '@shared/resilience/timers.ts';
-import type { ArenaCombatTickMessage } from '../../../apps/ar-eye-hunter-v1/src/game/arena-contracts.ts';
+import type { ArenaCombatTickMessage, GameRealtimeMessage } from '../../../apps/ar-eye-hunter-v1/src/game/arena-contracts.ts';
 import {
     ARENA_COMBAT_TICK_MAX_BYTES,
     ARENA_COMBAT_TICK_MS,
     ArenaCombatTick
 } from '../../../apps/ar-eye-hunter-v1/src/game/arena-runtime/match/arena-combat-tick.ts';
+import { ARENA_POSE_FRAME_PUBLICATION } from '../../../apps/ar-eye-hunter-v1/src/game/rallar-game-match-adapter.ts';
+
+type DirectorMessageKind = Extract<GameRealtimeMessage['kind'], `director-${string}`>;
+
+/**
+ * The shortest time between two of each kind the director sends beside its tick. A new kind belongs here with its own;
+ * a steady one passes the RTC limit and belongs in the tick instead (D1358).
+ */
+const SHORTEST_INTERVAL_MS = {
+    'director-pose-frame': ARENA_POSE_FRAME_PUBLICATION.cadenceMs,
+    'director-pickup-accepted': PICKUP_MIN_INTERVAL_MS,
+    // Seldom enough for the limiter's reserve of 20 sends, or, a lone accepted shot, not counted by it.
+    'director-shot-accepted': Infinity,
+    'director-eye-attack-accepted': Infinity,
+    'director-rematch-refused': Infinity,
+    'director-match-started': Infinity,
+    'director-match-ended': Infinity,
+    'director-hand-over-offer': Infinity
+} as const satisfies Record<Exclude<DirectorMessageKind, 'director-combat-tick'>, number>;
+/** A director whose arena changes all the time sends its room one arena snapshot a second. */
+const SNAPSHOT_INTERVAL_MS = 1_000;
 
 describe('the tick that collects a director\'s shots and judged hits', () => {
     it('sends everything of one tick as one message, a tick after its first entry', () => {
@@ -42,6 +65,33 @@ describe('the tick that collects a director\'s shots and judged hits', () => {
         }
 
         expect(sent).toHaveLength(8);
+    });
+
+    it('leaves the director within what its RTC connection hands on through ten minutes of steady fire', () => {
+        const { tick, clock, sent } = createTick();
+        const { timebasedFilterMs, maxNumberToAllow } = toRateLimiter().policy;
+        const limiter = RateLimiter.initWithTs(timebasedFilterMs, maxNumberToAllow, clock.nowMs());
+        const pastLimitAtMs: number[] = [];
+        const spend = (messages: number) => {
+            for (let message = 0; message < messages; message += 1) {
+                if (!limiter.allowAt(clock.nowMs())) {
+                    pastLimitAtMs.push(clock.nowMs());
+                }
+            }
+        };
+        for (let seq = 1; seq <= 120_000; seq += 1) {
+            tick.addShot(createShot(seq));
+            clock.advance(5);
+            const dueKinds = Object.entries(SHORTEST_INTERVAL_MS).filter(([, ms]) => clock.nowMs() % ms === 0);
+            if (dueKinds.some(([kind]) => kind !== 'director-pose-frame')) {
+                // Every other director event sends the open tick first.
+                tick.publishOpen();
+            }
+            const snapshots = clock.nowMs() % SNAPSHOT_INTERVAL_MS === 0 ? 1 : 0;
+            spend(sent.splice(0).length + dueKinds.length + snapshots);
+        }
+
+        expect(pastLimitAtMs).toEqual([]);
     });
 
     it('divides a tick that would be too large, and keeps the order', () => {

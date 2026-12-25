@@ -209,6 +209,8 @@ label {
 }
 
 .hud--side :is(input:not([type="checkbox"]),select) {
+    width: 100%;
+    min-width: 0;
     border: 1px solid #385467;
     border-radius: 5px;
     background: #081021;
@@ -743,6 +745,10 @@ label {
     margin: 0;
     color: var(--matrix-muted);
     font-size: 13px;
+}
+
+.hud--side [role="alert"] {
+    overflow-wrap: anywhere;
 }
 
 .error-panel {

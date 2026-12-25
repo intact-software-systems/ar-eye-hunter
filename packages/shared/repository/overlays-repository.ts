@@ -96,6 +96,15 @@ const plannedOverlayRepositoryToken = newObservableLatestRepositoryToken<string,
     'Planned overlay repository is not configured'
 );
 
+/** The server layouts that a newer one overtook, before or after they arrived, latest first: a snapshot can still name one. */
+const overtakenPlannedLayoutsRepositoryToken = newObservableLatestRepositoryToken<string, readonly OverlayInfo[]>(
+    'shared.repository.overtaken-planned-layouts',
+    'Overtaken planned layout repository is not configured'
+);
+
+/** A memory guard: when more layouts than this overtake each other before a snapshot names one, the oldest is dropped. */
+const MAX_OVERTAKEN_PLANNED_LAYOUTS = 4;
+
 const acceptedOverlayRepositoryToken = newObservableLatestRepositoryToken<string, OverlayInfo>(
     'shared.repository.accepted-overlays',
     'Accepted overlay repository is not configured'
@@ -120,6 +129,15 @@ export function configureOverlayRepositories(
     configureRoleOverlayRepository(
         plannedOverlayRepositoryToken,
         config.plannedOverlays,
+        manager
+    );
+    configureObservableLatestRepository(
+        overtakenPlannedLayoutsRepositoryToken,
+        {
+            ttlMs: config.plannedOverlays.ttlMs,
+            maxEntries: config.plannedOverlays.maxEntries,
+            deleteExpiredIntervalMs: config.plannedOverlays.deleteExpiredIntervalMs
+        },
         manager
     );
     configureRoleOverlayRepository(
@@ -212,6 +230,16 @@ export function findPlannedOverlayById(
     return findRoleOverlayById(plannedOverlayRepositoryToken, overlayId, manager);
 }
 
+/** The active layout of this identity that the session has received and not accepted yet. */
+export function findReceivedLayoutByIdentity(
+    overlayId: string,
+    identity: GroupLayoutIdentity,
+    manager?: RepositoryManager
+): OverlayInfo | undefined {
+    const received = readReceivedLayout(overlayId, identity, manager);
+    return received?.state === 'removed' ? undefined : received;
+}
+
 export function findAcceptedOverlayById(
     overlayId: string,
     manager?: RepositoryManager
@@ -289,6 +317,7 @@ export function removePlannedOverlayById(
     overlayId: string,
     manager?: RepositoryManager
 ): boolean {
+    requireObservableLatestRepository(overtakenPlannedLayoutsRepositoryToken, manager).delete(overlayId);
     return requireObservableLatestRepository(plannedOverlayRepositoryToken, manager).delete(overlayId);
 }
 
@@ -306,12 +335,16 @@ export function removePlannedOverlayByIdIfUnchanged(
     observedOverlay: OverlayInfo | undefined,
     manager?: RepositoryManager
 ): boolean {
-    return removeRoleOverlayByIdIfUnchanged({
+    const removed = removeRoleOverlayByIdIfUnchanged({
         token: plannedOverlayRepositoryToken,
         overlayId,
         observedOverlay,
         manager
     });
+    if (removed) {
+        requireObservableLatestRepository(overtakenPlannedLayoutsRepositoryToken, manager).delete(overlayId);
+    }
+    return removed;
 }
 
 export function removeAcceptedOverlayByIdIfUnchanged(
@@ -357,6 +390,7 @@ export function removePlannedOverlayByIdIfReachedBy(
     );
 }
 
+/** Accepts the layout the group snapshot names when the session holds it. */
 export function reconcileAcceptedOverlayIdentity(
     input: ReconcileAcceptedOverlayIdentityInput
 ): boolean {
@@ -365,17 +399,9 @@ export function reconcileAcceptedOverlayIdentity(
         return changed;
     }
 
-    const planned = readObservableLatestRepositoryValue(
-        plannedOverlayRepositoryToken,
-        input.overlayId,
-        input.manager
-    );
-    if (planned?.provenance !== 'server') {
-        return changed;
-    }
-
-    if (isOverlayIdentity(planned, input.acceptedIdentity)) {
-        const outcome = setCurrentAcceptedServerOverlayById(input.overlayId, planned, input.manager);
+    const named = readReceivedLayout(input.overlayId, input.acceptedIdentity, input.manager);
+    if (named !== undefined) {
+        const outcome = setCurrentAcceptedServerOverlayById(input.overlayId, named, input.manager);
         changed = didOverlayAdoptionChange(outcome) || changed;
     }
     return removePlannedOverlayByIdIfReachedBy(input.overlayId, input.acceptedIdentity, input.manager) || changed;
@@ -494,6 +520,7 @@ function setOverlay(input: SetOverlayInput): OverlayAdoptionOutcome {
         return reportOverlayDrop(input.overlayId, 'incomparable-conflict');
     }
 
+    keepOvertakenPlannedLayout(input, input.overlay);
     return reportOverlayDrop(input.overlayId, 'dominated-dropped');
 }
 
@@ -530,12 +557,48 @@ function adoptOverlay(
             manager: input.manager
         }
         : undefined;
+    keepOvertakenPlannedLayout(input, repository.read(input.overlayId));
     emitOverlayAdoption(input.overlayId, outcome);
     repository.set(input.overlayId, input.overlay);
     if (acceptedChange !== undefined) {
         setLayoutTransitionsForAcceptedChange(acceptedChange);
     }
     return outcome;
+}
+
+/** `overtaken` is the planned layout that a newer one replaces, or one that arrives after the newer one. */
+function keepOvertakenPlannedLayout(input: SetOverlayInput, overtaken: OverlayInfo | undefined): void {
+    if (input.token !== plannedOverlayRepositoryToken || !isRoomLayoutOverlay(overtaken, input.overlay.groupRef)) {
+        return;
+    }
+    const others = readOvertakenPlannedLayouts(input.overlayId, input.manager)
+        .filter((kept) => compareOverlayInfoIdentity(kept, overtaken) !== 'equal');
+    requireObservableLatestRepository(overtakenPlannedLayoutsRepositoryToken, input.manager).set(
+        input.overlayId,
+        [overtaken, ...others].slice(0, MAX_OVERTAKEN_PLANNED_LAYOUTS)
+    );
+}
+
+/**
+ * The server layout of this identity that the session holds but may not have accepted: the planned one, or one a newer
+ * layout overtook, since the layouts and the snapshots that name them reach the session apart and in any order. It can
+ * be a removed one: once a snapshot names it removed, a layout it ended is refused when that arrives late.
+ */
+function readReceivedLayout(
+    overlayId: string,
+    identity: GroupLayoutIdentity,
+    manager?: RepositoryManager
+): OverlayInfo | undefined {
+    const planned = readObservableLatestRepositoryValue(plannedOverlayRepositoryToken, overlayId, manager);
+    return planned?.provenance === 'server'
+        ? [planned, ...readOvertakenPlannedLayouts(overlayId, manager)].find((layout) =>
+            isOverlayIdentity(layout, identity)
+        )
+        : undefined;
+}
+
+function readOvertakenPlannedLayouts(overlayId: string, manager?: RepositoryManager): readonly OverlayInfo[] {
+    return requireObservableLatestRepository(overtakenPlannedLayoutsRepositoryToken, manager).read(overlayId) ?? [];
 }
 
 function setLayoutTransitionsForAcceptedChange(change: AcceptedLayoutChange): void {

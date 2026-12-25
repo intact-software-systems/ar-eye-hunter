@@ -31,10 +31,7 @@ export async function scheduledSessionRecoveryJourney(host: Page, guest: Page, g
     await expect(guestPanel.getByRole('button', { name: 'Reserve a seat', exact: true })).toBeEnabled();
     await guestPanel.getByRole('button', { name: 'Reserve a seat', exact: true }).click();
     await expect(guestPanel.getByRole('button', { name: 'Cancel reservation', exact: true })).toBeEnabled();
-    await hostPanel.getByText('Change schedule', { exact: true }).click();
-    const next = await localStartInput(host, 25 * 60_000);
-    await hostPanel.getByLabel('New session start', { exact: true }).fill(next.input);
-    await hostPanel.getByRole('button', { name: 'Reschedule session', exact: true }).click();
+    await rescheduleThroughControls(host, 25 * 60_000);
     await expect(guestPanel.getByRole('button', { name: 'Confirm new time', exact: true })).toBeEnabled({
         timeout: 30_000
     });
@@ -56,7 +53,6 @@ export async function scheduledSessionRecoveryJourney(host: Page, guest: Page, g
 
 /** A share-link visitor receives updates before acquiring any reservation or room membership. */
 async function observeUnreservedPreviewChange(host: Page, guest: Page, game: 'arena' | 'relic'): Promise<void> {
-    const hostPanel = host.getByRole('region', { name: 'Scheduled sessions', exact: true });
     const guestPanel = guest.getByRole('region', { name: 'Scheduled sessions', exact: true });
     const previewName = await guestPanel.getByRole('article', { name: 'Session details' }).getByRole('heading')
         .innerText();
@@ -65,24 +61,29 @@ async function observeUnreservedPreviewChange(host: Page, guest: Page, game: 'ar
     await expect(savedPreview).toHaveCount(0);
     await expect(guestPanel).toContainText('Reserve a seat before entering.');
     await assertIdleViewReads(guest, 'sessions');
-    const oldStart = await guestPanel.getByText(/^Starts /).innerText();
-    await hostPanel.getByText('Change schedule', { exact: true }).click();
-    const next = await localStartInput(host, 22 * 60_000);
-    await hostPanel.getByLabel('New session start', { exact: true }).fill(next.input);
-    await hostPanel.getByRole('button', { name: 'Reschedule session', exact: true }).click();
-    await expect(guestPanel.getByText(/^Starts /)).not.toHaveText(oldStart);
-    await expect(guestPanel.getByText(/^Starts /)).toHaveText(await hostPanel.getByText(/^Starts /).innerText());
+    const changedStart = await rescheduleThroughControls(host, 22 * 60_000);
+    await expect(guestPanel.getByText(/^Starts /)).toHaveText(changedStart);
     await expect(savedPreview).toHaveCount(0);
     await assertIdleViewReads(guest, 'sessions');
     const previewLink = guest.url();
     await guest.goto('about:blank');
-    await hostPanel.getByText('Change schedule', { exact: true }).click();
-    const whileAway = await localStartInput(host, 23 * 60_000);
-    await hostPanel.getByLabel('New session start', { exact: true }).fill(whileAway.input);
-    await hostPanel.getByRole('button', { name: 'Reschedule session', exact: true }).click();
+    const startChangedWhileAway = await rescheduleThroughControls(host, 23 * 60_000);
     await followSessionLink(guest, previewLink, game);
-    await expect(guestPanel.getByText(/^Starts /)).toHaveText(await hostPanel.getByText(/^Starts /).innerText());
+    await expect(guestPanel.getByText(/^Starts /)).toHaveText(startChangedWhileAway);
     await expect(savedPreview).toHaveCount(0);
+}
+
+/** Returns the start the host's page shows once it has left the old one; the guest's page can be the first to change. */
+async function rescheduleThroughControls(host: Page, delayMs: number): Promise<string> {
+    const hostPanel = host.getByRole('region', { name: 'Scheduled sessions', exact: true });
+    const shownStart = hostPanel.getByText(/^Starts /);
+    const oldStart = await shownStart.innerText();
+    await hostPanel.getByText('Change schedule', { exact: true }).click();
+    const next = await localStartInput(host, delayMs);
+    await hostPanel.getByLabel('New session start', { exact: true }).fill(next.input);
+    await hostPanel.getByRole('button', { name: 'Reschedule session', exact: true }).click();
+    await expect(shownStart).not.toHaveText(oldStart);
+    return await shownStart.innerText();
 }
 
 interface ScheduledPlayOptions {

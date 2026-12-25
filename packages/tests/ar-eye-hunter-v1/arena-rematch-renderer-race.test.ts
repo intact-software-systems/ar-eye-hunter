@@ -202,15 +202,13 @@ describe('accepted rematch state across renderer publication', () => {
             await vi.advanceTimersByTimeAsync(1_000);
         });
 
-        // The waiting snapshot's turn carries the arena held then, which holds the cancellation.
-        expect(readiness).toEqual([true, false, false]);
+        expect(readiness).toEqual([true, false]);
         const current = arena.current!.arenaSnapshot!;
         const next = snapshot(spawnWeaponPickup(hydrateArenaSnapshot(current), 63_000));
         await act(async () => {
             expect(arena.current!.publishArenaSnapshot(next, current)).toBe(true);
-            await vi.advanceTimersByTimeAsync(1_000);
         });
-        expect(readiness).toEqual([true, false, false, false]);
+        expect(readiness).toEqual([true, false, false]);
     });
 });
 
