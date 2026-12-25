@@ -567,6 +567,9 @@ resend in today's path.
 - The new design lost no data to it, but told 46 of 400 messages `failed` that everyone had, because their confirmations died. Today's paths told none.
 - Most of these dead ends, 778 of 1,004 calculated, are a fault in D1370's rule: a page that a detour reached takes the copy for one on its
   normal path. It is corrected (D1370), and 226 remain. The rest needs repeats that go every way, which slice 2 item 4 has to build and prove.
+- Proved in browser rooms of 16, seeds 200 to 204, `ends-only`, a link closed for 50 s that the old rule had a dead end behind and the new rule
+  does not: the watched pair lost 0 of 3,983 messages in five runs, where each run before lost all of the 50 s. False `failed` fell from 46 to 8 of
+  400. All 8 are of the one room with dead ends left, and of the two senders that the calculation names.
 - A link that dies in silence is noticed after 6.0 to 7.6 s, later than the ledger's last resend at 6 s. That resend has to move to about 8 s.
 
 A third check ([D1373](../../docs/decisions/alm/d962-onwards.md#d1373)) compares Rallar's default, B and C on a good, a mobile-like and
