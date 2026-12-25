@@ -15,8 +15,8 @@ export namespace RoomAbsences {
     export interface Absence {
         readonly session: string;
         readonly room: GroupRef;
-        readonly cause: 'ended' | 'withdrawn';
-        /** The presence it concerns, as the page's snapshot listed it. */
+        readonly cause: 'refused' | 'withdrawn';
+        /** The presence that ended, as the page's snapshot listed it. */
         readonly presenceGenerationId: string | undefined;
     }
 }
@@ -31,29 +31,22 @@ export class RoomAbsences {
     }
 
     refuse(room: GroupRef): void {
-        this.record(room, 'ended');
+        this.record(room, 'refused');
     }
 
-    /** Leaves a recorded end as it is: asking to leave does not make the ended presence count again. */
-    withdraw(room: GroupRef): void {
+    /** Leaves a recorded refusal as it is: asking to leave does not make the refused presence count again. */
+    withdraw(room: GroupRef): RoomAbsences.Absence | undefined {
         const session = this.input.readSession();
         if (session && !this.find(room, session)) {
             this.record(room, 'withdrawn');
         }
+        return session && this.find(room, session);
     }
 
-    /** Ends the withdrawn presence unless the answer still lists this session, or the page has entered the room again. */
-    endWithdrawn(presenceGenerationId: string, answer: GroupSnapshot): void {
+    /** Whether the answer lists this session no more and the page has not entered the room again since the absence. */
+    isEnded(absence: RoomAbsences.Absence, answer: GroupSnapshot): boolean {
         const session = this.input.readSession();
-        if (!session || findPresence(answer, session)) {
-            return;
-        }
-        const withdrawn = this.find(answer.group, session);
-        this.absences = this.absences.map((absence) =>
-            absence === withdrawn && absence.presenceGenerationId === presenceGenerationId
-                ? { ...absence, cause: 'ended' }
-                : absence
-        );
+        return session !== undefined && this.find(absence.room, session) === absence && !findPresence(answer, session);
     }
 
     clear(room: GroupRef): void {
@@ -90,12 +83,12 @@ export class RoomAbsences {
         return isGroupActive(snapshot) && (isReturning || this.isPresent(snapshot, session));
     }
 
-    /** A snapshot from before the end still lists the presence that the server refused or has ended. */
+    /** A snapshot from before a refusal still lists the presence that the server no longer accepts. */
     isPresent(snapshot: GroupSnapshot, session: AuthSession): boolean {
         const presence = findPresence(snapshot, session);
         const absence = this.find(snapshot.group, session);
         return presence !== undefined &&
-            !(absence?.cause === 'ended' && absence.presenceGenerationId === presence.generationId);
+            !(absence?.cause === 'refused' && absence.presenceGenerationId === presence.generationId);
     }
 
     private record(room: GroupRef, cause: RoomAbsences.Absence['cause']): void {

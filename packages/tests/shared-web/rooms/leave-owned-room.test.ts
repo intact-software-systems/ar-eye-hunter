@@ -52,7 +52,7 @@ describe('leaving a room whose server keeps the player as its last owner', () =>
 
         expect(named).toEqual(['owned', undefined]);
         expect(page.rooms.current()).toBeUndefined();
-        expect(page.rooms.selected()?.groupId).toBe('owned');
+        expect(page.rooms.selected()).toBeUndefined();
         expect(page.rooms.list().map((room) => room.snapshot)).toEqual([listed]);
     });
 
@@ -106,6 +106,60 @@ describe('leaving a room whose server keeps the player as its last owner', () =>
         expect(page.rooms.current()?.group.groupId).toBe('owned');
     });
 
+    it.each<Readonly<{ name: string; fail: (served: OwnedRoomServer) => void; }>>([
+        { name: 'answers 503', fail: (served) => void (served.leaveFailure = 503) },
+        { name: 'answers 429', fail: (served) => void (served.leaveFailure = 429) },
+        { name: 'does not answer in time', fail: (served) => void served.holdRefusal() }
+    ])('keeps the room, and can leave it again, when the server ended its presence but $name to the leave', async ({ fail }) => {
+        const page = await openPageIn('owned');
+        server.keepsOwner = false;
+        fail(server);
+        const named = recordNamedRooms(page);
+
+        await expect(page.rooms.leave({ timeoutMs: 200 })).rejects.toThrow();
+
+        expect(named).toEqual(['owned']);
+        expect(page.rooms.selected()?.groupId).toBe('owned');
+        server.leaveFailure = undefined;
+        await page.rooms.leave();
+        expect(page.rooms.current()).toBeUndefined();
+        expect(page.rooms.selected()).toBeUndefined();
+    });
+
+    it('keeps the room when it hears no more of its leave because it stopped waiting', async () => {
+        const page = await openPageIn('owned');
+        const refusal = server.holdRefusal();
+        const stop = new AbortController();
+        const stopped = expect(page.rooms.leave({ signal: stop.signal })).rejects.toThrow();
+        await refusal.asked;
+
+        stop.abort();
+        await stopped;
+
+        expect(page.rooms.current()?.group.groupId).toBe('owned');
+        expect(page.rooms.selected()?.groupId).toBe('owned');
+    });
+
+    it('leaves two rooms at once, each only when its own refusal arrives', async () => {
+        const page = await openPageIn('owned');
+        await page.rooms.join('next', { scope, leaveCurrent: false });
+        const refusals = { owned: server.holdRefusal('owned'), next: server.holdRefusal('next') };
+        const named = recordNamedRooms(page);
+        const ownedRefused = expect(page.rooms.leave({ roomId: 'owned', scope })).rejects.toMatchObject({ status: 403 });
+        const nextRefused = expect(page.rooms.leave({ roomId: 'next', scope })).rejects.toMatchObject({ status: 403 });
+        await Promise.all([refusals.owned.asked, refusals.next.asked]);
+
+        refusals.owned.release();
+        await ownedRefused;
+        expect(named).toEqual(['next']);
+        expect(page.rooms.selected()?.groupId).toBe('next');
+
+        refusals.next.release();
+        await nextRefused;
+        expect(named).toEqual(['next', undefined]);
+        expect(page.rooms.selected()).toBeUndefined();
+    });
+
     it('stays in the room it entered again before the refusal arrived', async () => {
         const page = await openPageIn('owned');
         const refusal = server.holdRefusal();
@@ -120,6 +174,7 @@ describe('leaving a room whose server keeps the player as its last owner', () =>
 
         expect(named).not.toContain(undefined);
         expect(page.rooms.current()?.group.groupId).toBe('owned');
+        expect(page.rooms.selected()?.groupId).toBe('owned');
     });
 
     it('stays in the room it entered again and is leaving once more, until that leave has ended its presence', async () => {
@@ -206,12 +261,13 @@ class OwnedRoomServer {
     keepsOwner = true;
     keepsPresence = false;
     disconnectFailure: number | undefined;
+    leaveFailure: number | undefined;
     private generationId = 'generation-session-1';
     private presenceRevision = 1;
     private readonly holds = new Map<string, Readonly<{ ask: () => void; released: Promise<void>; }>>();
 
-    holdRefusal(): HeldAnswer {
-        return this.hold('/members/');
+    holdRefusal(room = 'owned'): HeldAnswer {
+        return this.hold(`/groups/${room}/members/`);
     }
 
     holdDisconnect(): HeldAnswer {
@@ -245,6 +301,9 @@ class OwnedRoomServer {
             return this.disconnectFailure === undefined
                 ? Response.json(this.snapshot(room, this.keepsPresence ? ['session-1', ...this.present] : [...this.present]))
                 : new Response('failed', { status: this.disconnectFailure });
+        }
+        if (url.includes('/members/') && this.leaveFailure !== undefined) {
+            return new Response('failed', { status: this.leaveFailure });
         }
         if (url.includes('/members/') && this.keepsOwner) {
             return Response.json({ error: 'Cannot remove the last active owner' }, { status: 403 });

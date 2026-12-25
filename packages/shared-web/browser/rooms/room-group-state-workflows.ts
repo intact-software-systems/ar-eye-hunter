@@ -81,8 +81,8 @@ export interface LeaveStateGroupInput {
     readonly policies?: CommandsOrchestratorPolicies<StateGroupWorkflowValue>;
     readonly authSession?: AuthSession;
     readonly assertCurrent?: () => void;
-    /** Hears the disconnect's answer when the membership leave then fails; a leave that succeeds answers for both. */
-    readonly onDisconnectedOnly?: (disconnected: GroupSnapshot) => void;
+    /** Hears the disconnect's answer when the server then refuses to end the membership, as a room's last owner's. */
+    readonly onMembershipKept?: (disconnected: GroupSnapshot) => void;
 }
 
 export async function createAndJoinStateGroup(
@@ -233,8 +233,8 @@ export async function leaveStateGroup(input: LeaveStateGroupInput): Promise<Grou
         return await leave.run();
     }
     catch (error) {
-        if (disconnected) {
-            input.onDisconnectedOnly?.(disconnected);
+        if (disconnected && error instanceof ApiHttpError && error.status === 403) {
+            input.onMembershipKept?.(disconnected);
         }
         throw error;
     }

@@ -67,16 +67,17 @@ export interface RallarRoomStateStorePort {
     refuseReturn(room: GroupRef): boolean;
     /**
      * The page asks to leave the room, which can end its presence and still keep it a member. The room is then current
-     * only for as long as the snapshot lists that presence. It stays entered until the leave succeeds, so the page still
-     * returns to it on its next socket.
+     * only for as long as the snapshot lists that presence. It stays entered until the leave succeeds or
+     * `departKeptRoom` ends it, so the page still returns to it on its next socket.
      */
-    withdrawPresence(room: GroupRef): void;
+    withdrawPresence(room: GroupRef): RoomAbsences.Absence | undefined;
+    /** Whether the server's answer shows the withdrawn presence ended, and the page has not entered the room again. */
+    isPresenceEnded(withdrawn: RoomAbsences.Absence, answer: GroupSnapshot): boolean;
     /**
-     * The server's answer to the disconnect of that withdrawn presence. Once it no longer lists the page's session, that
-     * presence makes the room current no more, although the held snapshot, of the same revision, still lists it. True
-     * when that changed which room is current.
+     * The server ended the page's presence and refused to end the membership. The page is out of the room as after a
+     * leave that succeeds. True when it was in that room, or on its way back to it.
      */
-    endWithdrawnPresence(presenceGenerationId: string, answer: GroupSnapshot): boolean;
+    departKeptRoom(room: GroupRef, clearCurrent: boolean): boolean;
     /** Drops what is recorded of a refused or withdrawn presence once a snapshot lists a later one. */
     forgetEndedAbsences(): void;
     readGroupSnapshots(): GroupSnapshot[];
@@ -296,14 +297,20 @@ export class RoomStateStore implements RallarRoomStateStorePort {
         return this.isSelection(room);
     }
 
-    withdrawPresence(room: GroupRef): void {
-        this.absences.withdraw(room);
+    withdrawPresence(room: GroupRef): RoomAbsences.Absence | undefined {
+        return this.absences.withdraw(room);
     }
 
-    endWithdrawnPresence(presenceGenerationId: string, answer: GroupSnapshot): boolean {
-        const current = this.resolveCurrentRoomRef();
-        this.absences.endWithdrawn(presenceGenerationId, answer);
-        return this.resolveCurrentRoomRef() !== current;
+    isPresenceEnded(withdrawn: RoomAbsences.Absence, answer: GroupSnapshot): boolean {
+        return this.absences.isEnded(withdrawn, answer);
+    }
+
+    departKeptRoom(room: GroupRef, clearCurrent: boolean): boolean {
+        const before = this.departureRoom();
+        this.clearCurrentRoomIfMatches(room, clearCurrent);
+        // The answer has the revision of the held snapshot, which so still lists the ended presence.
+        this.absences.refuse(room);
+        return this.departureRoom() !== before;
     }
 
     forgetEndedAbsences(): void {

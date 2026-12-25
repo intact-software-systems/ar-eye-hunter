@@ -338,11 +338,11 @@ describe('the rooms a page returns to when its socket is replaced', { timeout: 2
         expect(named.at(-1)).toBe('a');
     });
 
-    it('names no room once it withdrew its presence, though the server kept it a member, and can ask to leave again', async () => {
+    it('is out of a room whose server refuses the leave and keeps it a member, and can end that membership by naming the room', async () => {
         const page = await openPage(server);
         await page.rooms.join('a', { scope });
         server.refuseDeparture('a', true);
-        await expect(page.rooms.leave()).rejects.toThrow();
+        await expect(page.rooms.leave()).rejects.toMatchObject({ status: 403 });
         expect([server.isMember('a'), server.isPresent('a')]).toEqual([true, false]);
         expect(page.rooms.current()).toBeUndefined();
 
@@ -350,9 +350,54 @@ describe('the rooms a page returns to when its socket is replaced', { timeout: 2
 
         expect(page.rooms.current()).toBeUndefined();
         server.refuseDeparture('a', false);
-        await page.rooms.leave();
+        await page.rooms.leave({ roomId: 'a', scope });
         expect(server.isMember('a')).toBe(false);
     });
+
+    it.each([
+        { clearCurrent: true, selected: undefined },
+        { clearCurrent: false, selected: 'a' }
+    ])('does not return to a room whose server refused the leave (clearCurrent $clearCurrent)', async ({ clearCurrent, selected }) => {
+        const page = await openPage(server);
+        await page.rooms.join('a', { scope });
+        server.refuseDeparture('a', true);
+        await expect(page.rooms.leave({ roomId: 'a', scope, clearCurrent })).rejects.toMatchObject({ status: 403 });
+
+        expect(page.rooms.selected()?.groupId).toBe(selected);
+        await expectRestored(server, page, []);
+        expect(page.rooms.current()).toBeUndefined();
+    });
+
+    it('tells the app once that it is in no room when the server refuses the leave of one it is on its way back to', async () => {
+        const page = await openPage(server);
+        await page.rooms.join('a', { scope });
+        server.dropSocket();
+        server.refuseDeparture('a', true);
+        const named = recordNamedRooms(page);
+
+        await expect(page.rooms.leave()).rejects.toMatchObject({ status: 403 });
+
+        expect(named).toEqual(['a', undefined]);
+        server.reopenSocket();
+        await settle();
+        expect(server.presentRooms()).toEqual([]);
+    });
+
+    it.each(SWITCHES.filter((change) => !change.keepsMembership))(
+        'enters the next room with a $name without leaving again the one whose server refused that',
+        async ({ run }) => {
+            const page = await openPage(server);
+            await page.rooms.join('a', { scope });
+            server.refuseDeparture('a', true);
+            await expect(page.rooms.leave()).rejects.toMatchObject({ status: 403 });
+            const before = server.requestsSinceDrop().length;
+
+            await run(page);
+
+            expect(page.rooms.current()?.group.groupId).toBe('b');
+            expect(server.requestsSinceDrop().slice(before).filter((request) => request.endsWith(' a'))).toEqual([]);
+        }
+    );
 
     it('names no room once it withdrew its presence, though the answer to that was lost', async () => {
         const page = await openPage(server);

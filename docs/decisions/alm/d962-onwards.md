@@ -4313,8 +4313,8 @@ The question and its options, word for word as put to the maintainer on 2026-12-
   stays named.
 - A leave that fails can still have ended the page's presence: the server keeps its last owner a member, or the answer was
   lost. No return is assumed then, as before this change: the page names the room only until a snapshot shows the presence
-  gone, whatever ended it, and names it again if its next socket or its presence policy brings it back. The answer to
-  the page's own disconnect is such a snapshot (D1327). Without this rule
+  gone, whatever ended it, and names it again if its next socket or its presence policy brings it back. Exception: once
+  the server has ended the presence and refused to end the membership, the page forgets the room (D1327). Without this rule
   Relic Hunters entered the room again from its link in 0 of 3 runs of `full-stack-continuity.spec.ts`; with it 3 of 3, as
   on `main`.
 - Limit: a page that hears nothing of the room for 60 s drops its snapshot, and then names no room
@@ -4346,50 +4346,67 @@ The question and its options, word for word as put to the maintainer on 2026-12-
 
 ### D1327
 
-- Date: 2026-12-24
-- Status: In force. Not the maintainer's own answer: decided by the orchestrating session under delegation, and open to
+- Date: 2026-12-25
+- Status: In force. Not the maintainer's own answers: decided by the orchestrating session under delegation, and open to
   being overturned by the maintainer.
-- Other entries: D1200 (the page names a room after a failed leave only until a snapshot shows its presence gone; this
-  entry says which answer is such a snapshot), D1318 (named this fault as a limit)
-- Question: the server ends the presence of a room's last owner who leaves, and then refuses to end the membership. When
-  is that player's page out of the room?
+- Other entries: D1200 (what a page names after a failed leave; this entry adds the exception for a refused one), D1318
+  (named this fault as a limit)
+- Fault: a leave is two requests. The first ends the player's presence, the second their membership. The server refuses
+  the second to a room's last owner. The page then dropped the answer to the first, and the server tells a session that
+  left nothing more. The page showed the room, with the raw text of the refusal, until its next regular check-in with
+  the server: 44.0 to 44.7 s in a new arena (5 runs) and about 21 to 24 s in a running match (9 runs), where the
+  creator played on alone. A reload about 8 s after the press entered the arena again. Relic Hunters had it too.
+- Since when: at least since 31 October 2026, the oldest version run (#747). From 3 November (#774) until 23 November
+  (#889) another regular read of the room hid most of the wait.
+- Question 1: when is that player's page out of the room?
 - Options:
-  - The page ends that presence itself when the server's answer to its disconnect no longer lists it. No extra request.
+  - The page uses the server's answer to its disconnect, once that no longer lists the page's session. No extra request.
     Chosen.
   - The page reads the room once after the refusal. It worked 8 of 8 times in the browser, but costs a request, and that
     read can also fail.
   - The server also tells the session that left. It changes the audience of every such change; not tried.
   - Storing the answer in the page's room cache. It does not work (0 of 3): it has the same revision as the snapshot the
     page holds, so it counts as a duplicate.
-- Fault: the page dropped that answer and heard no more of the room on its socket. It showed the room, with the raw text
-  of the refusal, until its next group heartbeat: 43.9 to 44.7 s in a new arena and 21 to 24 s in a running match, where
-  the creator played on alone. A reload about 8 s after the press entered the arena again. Relic Hunters had it too.
-- Since when: the refusal is in every version run, from #747 to `main`. A poll of the moderation panel hid most of the
-  wait from #774 until #889 replaced it.
-- Decision: when the membership leave fails, the answer to the disconnect before it decides. If that answer no longer
-  lists the page's session, the presence that the page withdrew has ended, and the page names the room no more.
-- The answer counts only for the presence it names. Another tab of the same player that has its own session stays in the
+- Question 2: with question 1 answered, the room still stayed selected and entered (D1200). After a dropped connection the
+  page put the creator back into the room they had left, 6 of 6 times, as on `main`. When they entered another room the
+  page left the old one again and was refused again, 18 of 18 times. What does the page do with the room?
+- Options, as put to the orchestrating session:
+  - A. "Once the server has confirmed that the presence ended and has refused the membership leave (the last owner's
+    403), the page forgets the room as after a leave that succeeds." Price: this exception to D1200; a leave that names
+    no room can no longer end the membership later, one that names the room can. Trial: 6 of 6 stayed out, 18 of 18
+    entered the next room without a second leave. Chosen.
+  - B. "Only "entered" is dropped, the room stays selected." Price: `rooms.selected()` can name a room the player left,
+    and one update names the new room as current while `selected()` is still the old one (6 of 6).
+  - C. "Keep D1200 as it is, state the return as a limit, and repair only the texts and the unhandled error in AR Eye."
+    Price: the player is still put back after a drop.
+- Decision: A. Only the server's refusal (403) counts. After any other failure, such as a 503, a 429 or a timeout, the
+  room stays and the player can press Leave again.
+- Reason: the player asked to leave and the server ended their presence. Nothing is lost: they stay a member and owner,
+  and come back by link, row or list.
+- The answer counts only for the presence it answers. Another tab of the same player that has its own session stays in the
   room, and a page that entered the room again before the refusal arrived stays in it.
-- Reason: D1200 already has the rule; the page only did not use the first snapshot that shows it.
-- Unchanged: the player stays the owner, `rooms.leave` still rejects with the refusal, the room stays selected and
-  entered, and a leave that succeeds tells the app the same as before.
-- AR Eye Hunter and Relic Hunters show no message when the page is out. If it is not, they say "The server did not
-  confirm that you left the arena. Try again." ("the room" in Relic Hunters) and never the text of the API.
+- Unchanged: `rooms.leave` still rejects with the refusal, and a leave that succeeds tells the app the same as before.
+- AR Eye Hunter and Relic Hunters show no message when the page is out. If the leave itself fails otherwise, they say "The
+  server did not confirm that you left the arena. Try again." ("the room" in Relic Hunters), not the text of the API.
+- An owner who enters another arena without pressing Leave first is told that leaving the previous arena failed, because
+  they remain its owner. In AR Eye Hunter Quick Join showed the raw text of the API there, and a room row showed nothing
+  and threw an unhandled error; both now show a sentence.
 - Result, from the press until the app hears of no room, 3 runs each, in-memory server, no graphics card: AR Eye Hunter
   0.53 to 0.58 s, in a running match 1.5 to 1.7 s; Relic Hunters 3.7 to 3.9 s against 44.3 to 44.7 s. With drawing stopped
   0.19 to 0.23 s and 0.23 to 0.25 s: drawing without a graphics card keeps the page from sending and hearing. There is no
-  wait for a heartbeat any more. PostgreSQL and a player's device were not measured.
+  wait for a check-in any more. PostgreSQL and a player's device were not measured. These runs were made before the
+  answer to question 2.
 - Limits:
-  - If the answer to the disconnect is lost, the page still waits for the next read of the room, as before.
+  - If the answer to the disconnect is lost, the page still waits for its next read of the room, as before.
+  - If the server answers the disconnect with 404, the page keeps naming the room and says "Try again".
   - The page is out when the refusal arrives, not when its presence ends.
-  - The room stays entered (D1200), so the page's next socket can bring the player back.
 - Database writes outside AppInbox: none.
 - Code: `leave-room.ts`, `room-group-state-workflows.ts`, `room-state-store.ts` and `entry/room-absences.ts` in
-  `packages/shared-web/browser/rooms/`.
-- Tests: `packages/tests/shared-web/rooms/leave-owned-room.test.ts`, and a browser case in
-  `tests/playwright/ar-eye-hunter/room-entry-recovery.spec.ts` and
-  `tests/playwright/relic-hunters/full-stack-room-entry-recovery.spec.ts`.
-- Source: the orchestrating session's answers of 2026-12-24.
+  `packages/shared-web/browser/rooms/`; `use-arena-session-actions.ts` in AR Eye Hunter.
+- Tests: `packages/tests/shared-web/rooms/leave-owned-room.test.ts`, `arena-quick-join.test.ts` in
+  `packages/tests/ar-eye-hunter-v1/`, and browser cases in `tests/playwright/ar-eye-hunter/room-entry-recovery.spec.ts`
+  and `tests/playwright/relic-hunters/full-stack-room-entry-recovery.spec.ts`.
+- Source: the orchestrating session's answers of 2026-12-24 and 2026-12-25.
 
 ### D1202
 
