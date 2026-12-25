@@ -6,7 +6,7 @@ and it has no status list.
 
 Each entry that describes a fault ends with its evidence. `[run: ...]` names where a run that shows it is recorded,
 `[run not recorded]` a run whose record was not found, and `[read in code, not run]` a fault with no run
-behind it. On 2026-12-25 the 188 marked points were 89 with a recorded run, 9 with a run not recorded and 90 read only. A point
+behind it. On 2026-12-25 the 192 marked points were 91 with a recorded run, 9 with a run not recorded and 92 read only. A point
 inside a longer entry counts by itself. An entry with no mark is an idea or housekeeping and claims no fault. Test a
 fault that was only read before building its repair.
 
@@ -1763,3 +1763,13 @@ fault that was only read before building its repair.
   wide the panel is hidden (`.arena-blocker` in `apps/ar-eye-hunter-v1/src/styles.css`); the label at the top
   and a notice say "Rejoining arena...". Under heavy load no click was refused with #1268 (0 of 18; 12 of 15
   without). [run: #1377]
+- AR Eye Hunter can lose a running timed match over a long server restart: after 60 s in 2 of 3 runs, never after 10 or
+  20 s (three runs each, 2026-12-25, main eba7e396e, two players in Chromium). The players come back to the arena, but
+  not to the match. The cause was not looked for. [run: #1387]
+- Three errors are read out twice by a screen reader, because two alerts on the page show the same text (D1335): in AR Eye
+  Hunter a refused rematch while Ops is open, in Relic Hunters a failed room refresh and a room that could not be created. [read in code, not run as far as D1335 says]
+- Grumpy Town's lobby shows the other player by an id instead of the name after "New round" (seen on main eba7e396e,
+  2026-12-25). The cause was not looked for. [run: #1387]
+- Grumpy Town could end a round of two at once when it can no longer be confirmed, instead of after about 29 s: a partner
+  who comes back in a new session is refused as a witness (`TownMatchCheckpoints`), so the wait is in vain. The page a
+  second page of the same player replaced waits in vain too. Read in code, the first also shown in a unit run. [read in code, not run with pages]
