@@ -37,10 +37,11 @@ export function toWireReport(windows: readonly WireFigures[]): string {
     return [
         '# Rallar on the wire: measured traffic',
         '',
-        'Rates are KiB/s for one member: the mean of the runs, with their range. **Measured** was counted on a running ' +
-        'system. **Derived** was computed from the recorded frames. The compressed ones count the frame headers, as the ' +
-        'wire does, and use the sender\'s zlib: Bun\'s for what the server sends, Node\'s for what a browser sends. One ' +
-        'context is kept since the connection opened, so it holds what came before the window.',
+        'Rates are KiB/s: the mean of the runs, with their range. An "all members" row is the sum of its members, any ' +
+        'other row is one member. **Measured** was counted on a running system. **Derived** was computed from the ' +
+        'recorded frames. The compressed ones count the frame headers, as the wire does, and use the sender\'s zlib: ' +
+        'Bun\'s for what the server sends, Node\'s for what a browser sends. One context is kept since the connection ' +
+        'opened, so it holds what came before the window.',
         '',
         ...toAgreementLines(windows),
         ...toMemberLines([...groups, ...roomGroups]),
@@ -148,11 +149,14 @@ function formatDerivedDifference(runs: readonly WindowRun[], direction: WireDire
 function toPacingMessageLines(groups: readonly RunGroup[]): readonly string[] {
     const rows = groups.flatMap(({ label, runs }) => {
         const { pacingTopicId } = runs[0].window;
-        const counts = runs.map(({ members }) => computeReceivedCount(members, pacingTopicId));
-        if (pacingTopicId === null || counts.includes(0)) {
+        if (pacingTopicId === null) {
             return [];
         }
+        const counts = runs.map(({ members }) => computeReceivedCount(members, pacingTopicId));
         const toCells = (toBytes: (received: WireDirectionFigures) => number) => {
+            if (counts.includes(0)) {
+                return ['-', '-'];
+            }
             const bytesPerMessage = runs.map(({ members }, index) =>
                 computeSum(members.map(({ directions }) => toBytes(directions.received))) / counts[index]
             );
@@ -183,7 +187,7 @@ function toPacingMessageLines(groups: readonly RunGroup[]): readonly string[] {
             'Runs apart',
             'On the wire (Measured)',
             'Runs apart',
-            'Platform levels as values (Derived)',
+            'Platform levels as values, before compression (Derived)',
             'Runs apart'
         ]),
         ...rows,
@@ -191,7 +195,7 @@ function toPacingMessageLines(groups: readonly RunGroup[]): readonly string[] {
     ];
 }
 
-function computeReceivedCount(members: readonly WireMemberFigures[], topicId: string | null): number {
+function computeReceivedCount(members: readonly WireMemberFigures[], topicId: string): number {
     const messages = members.flatMap(({ directions }) => directions.received.messages);
     return computeSum(messages.filter((message) => message.topicId === topicId).map(({ count }) => count));
 }
