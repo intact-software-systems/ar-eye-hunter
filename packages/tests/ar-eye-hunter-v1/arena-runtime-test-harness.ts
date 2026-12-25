@@ -153,6 +153,7 @@ const mockRallar = vi.hoisted(() => ({
         refresh: vi.fn(),
         leave: vi.fn((_options: RallarLeaveRoomOptions) => Promise.resolve()),
         directory: vi.fn(),
+        enter: vi.fn(),
         quickJoin: vi.fn<RallarFacade['rooms']['quickJoin']>(),
         create: vi.fn(),
         createAndSwitch: vi.fn(),
@@ -180,6 +181,7 @@ const mockRallar = vi.hoisted(() => ({
     },
     ws: {
         onLifecycle: vi.fn<RallarFacade['ws']['onLifecycle']>(),
+        onStatus: () => () => undefined,
         status: vi.fn()
     },
     subscriptions: vi.fn()

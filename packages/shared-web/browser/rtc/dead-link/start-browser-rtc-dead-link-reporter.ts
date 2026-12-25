@@ -2,11 +2,13 @@ import { newALRoute, type ALMessage, type newALUntargetedMessage } from '@shared
 import { AppTopics, type AuthSession } from '@shared/api/api-config.ts';
 import { toWebRtcGroupKey } from '@shared/api/api-type-utils.ts';
 import { toCanonicalGroupRef } from '@shared/api/group-types.ts';
-import type { RtcDeadLinkReportRequest } from '@shared/rtc/rtc-dead-link-report-request.ts';
+import {
+    RTC_DEAD_LINK_REPORT_TTL_MS,
+    type RtcDeadLinkReportRequest
+} from '@shared/rtc/rtc-dead-link-report-request.ts';
 import type { WsQueueBoxClientService } from '@shared/services/ws-queue-box-client-service.ts';
 
 import { readSocketClockSample } from '../../connection/server-clock/read-socket-clock-sample.ts';
-import { DEAD_LINK_REPORT_TTL_MS } from './compute-dead-link-watch.ts';
 import { RtcDeadLinkReporter } from './rtc-dead-link-reporter.ts';
 
 export interface StartBrowserRtcDeadLinkReporterInput
@@ -82,6 +84,6 @@ function createDeadLinkReportMessage(
         typeId: AppTopics.rtcDeadLink,
         // A room's reference in memory can be its whole group; the server takes the exact reference only.
         resource: { ...report, groupRef: toCanonicalGroupRef(report.groupRef), reporterSessionId },
-        options: { ttlMs: DEAD_LINK_REPORT_TTL_MS }
+        options: { ttlMs: RTC_DEAD_LINK_REPORT_TTL_MS }
     });
 }

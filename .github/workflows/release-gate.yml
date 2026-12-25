@@ -544,11 +544,11 @@ jobs:
           RALLAR_POSTGRES_INTEGRATION: '1'
         run: bun test test/arena-tournament-cluster.test.ts
 
-      - name: Run native API PostgreSQL query planning test
+      - name: Run native API PostgreSQL query planning and suspended transaction tests
         working-directory: apps/api-v1
         env:
           RALLAR_POSTGRES_INTEGRATION: '1'
-        run: bun test test/db/api-v1-query-planning.test.ts
+        run: bun test test/db/api-v1-query-planning.test.ts test/db/suspended-transaction.test.ts
 
       # Run twice to prove retained outbox rows cannot contaminate a later invocation.
       # Keep this last because other outbox workers would see those fixed-ID rows.

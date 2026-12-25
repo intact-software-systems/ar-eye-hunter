@@ -77,6 +77,7 @@ import {
 } from '../../shared/signature/publication-crypto-fixtures.ts';
 import { UNGATED_TEST_PEER_ADMISSION } from '../../shared/ungated-test-peer-admission.ts';
 import { DeterministicRtcOfferIds } from '../../shared/webrtc/deterministic-rtc-offer-ids.ts';
+import { TestWebSocket } from '../../shared/websocket/test-web-socket.ts';
 import { createDefaultApiMiddlewareTestDouble } from '../api-middleware-test-double.ts';
 import { createAcceptedGroupSnapshotFixture, createAcceptedOverlayFixture } from '../authoritative-group-fixtures.ts';
 import { AnsweringServerDouble } from '../rtc/dead-link/answering-server-double.ts';
@@ -163,7 +164,7 @@ describe('server clock startup gate', () => {
             observed.push(input.nowEpochMs());
             monotonicNow = 50;
             observed.push(input.nowEpochMs());
-            monotonicNow = 31_000;
+            monotonicNow = 1_000_000;
             expect(() => input.nowEpochMs()).toThrow('Remote clock observation has expired.');
             throw finished;
         });
@@ -221,7 +222,7 @@ describe('server clock startup gate', () => {
             wsTopicPolicy: NO_DECLARATIONS
         });
         vi.spyOn(websocketFactory, 'createBrowserWebSocketQueueBox').mockImplementation(async () => {
-            // The first renewal is due at half the 30 s maximum age.
+            // The first renewal is due after 15 s.
             await vi.advanceTimersByTimeAsync(15_100);
             throw finished;
         });
@@ -233,7 +234,26 @@ describe('server clock startup gate', () => {
         await expect(initialiseMiddleware(SESSION, 'rtc', options)).rejects.toBe(finished);
 
         expect(failures).toEqual([expect.objectContaining({ code: 'http', roundTripMs: undefined })]);
-        expect(failures[0]!.remainingAgeMs).toBeGreaterThan(14_000);
+        expect(failures[0]!.remainingAgeMs).toBeGreaterThan(400_000);
+    });
+
+    it('drops the socket of the connection once its clock requests meet only silence', async () => {
+        vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout', 'performance'] });
+        onTestFinished(() => {
+            vi.useRealTimers();
+        });
+        const { connected } = await connectWithCarrierDoubles(OPTIONS, NO_DECLARATIONS);
+        const { socket } = connected.middleware.webSocketQueueBox;
+        const silent = new TestWebSocket('ws://test');
+        silent.open();
+        socket.ws = silent;
+        const closes: string[] = [];
+        socket.onWebsocketCallbacksDo('test', { onClose: ({ reason }) => closes.push(reason) });
+
+        await vi.advanceTimersByTimeAsync(27_000);
+
+        expect(closes).toEqual(['silent-socket']);
+        expect(socket.ws).toBeUndefined();
     });
 
     it('refuses an unavailable server clock before starting transports', async () => {
@@ -289,7 +309,7 @@ describe('the server time bounds a connect hands its RTC channels and its layout
 
         expect(channel.sendRaw('elapsed', { expiresAtEpochMs: LATEST_EPOCH_MS }).status).toBe('expired');
         expect(channel.sendRaw('live', { expiresAtEpochMs: LATEST_EPOCH_MS + 1 }).status).toBe('sent');
-        monotonicNowMs = 31_000;
+        monotonicNowMs = 1_000_000;
         expect(channel.sendRaw('unjudged', { expiresAtEpochMs: Number.MAX_SAFE_INTEGER }).status).toBe('closed');
     });
 
@@ -302,7 +322,7 @@ describe('the server time bounds a connect hands its RTC channels and its layout
 
         acceptLayout(1);
         acceptLayout(2);
-        monotonicNowMs = 31_000;
+        monotonicNowMs = 1_000_000;
         acceptLayout(3);
 
         const transitions = overlaysRepository.readableLayoutTransitionsCache().read(overlayId);

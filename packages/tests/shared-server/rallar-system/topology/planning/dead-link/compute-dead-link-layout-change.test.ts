@@ -21,6 +21,15 @@ describe('computeDeadLinkLayoutChange', () => {
             .toEqual({ started, ended: false });
     });
 
+    it('does not start with a tree for a report that has ended', () => {
+        expect(computeDeadLinkLayoutChange({
+            replaced: BOB_IN_THE_MIDDLE,
+            planned: BOB_ON_CAROL,
+            deadLinkReports: [{ ...REPORT, ended: true }],
+            deadLinkEndSessionIds: []
+        })).toEqual({ started: false, ended: false });
+    });
+
     it('does not start with a layout that has no place for the reported player', () => {
         expect(computeDeadLinkLayoutChange({
             replaced: BOB_IN_THE_MIDDLE,
@@ -55,6 +64,16 @@ describe('computeDeadLinkLayoutChange', () => {
             deadLinkReports: [],
             deadLinkEndSessionIds: ['bob']
         })).toEqual({ started: false, ended: false });
+    });
+
+    it('starts with the mesh that joins the parts which the replaced mesh fell into, and with no other', () => {
+        const mesh = { ...BOB_IN_THE_MIDDLE, topology: 'mesh' as const };
+        const joined = { ...BOB_ON_CAROL, topology: 'mesh' as const };
+        const compute = (planned: typeof mesh) =>
+            computeDeadLinkLayoutChange({ replaced: mesh, planned, deadLinkReports: [REPORT], deadLinkEndSessionIds: [] });
+
+        expect(compute(joined)).toEqual({ started: true, ended: false });
+        expect(compute(mesh)).toEqual({ started: false, ended: false });
     });
 
     it('only ends when the end of one report lets the layout follow another one', () => {

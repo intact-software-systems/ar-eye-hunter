@@ -42,8 +42,18 @@ export function resolveRoomGuestSeat(
 ): 'room' | 'finish-round' | 'expired' {
     const member = snapshot.members.find((candidate) => candidate.principalId === guest.clientId);
     const lease = member?.guestLease;
-    if ((guest.seatBinding === 'booking' || lease?.bookingSessionId !== undefined) && guest.sessionId !== lease?.bookingSessionId) return 'expired';
-    if ((guest.seatBinding === 'court' || lease?.courtSessionId !== undefined) && guest.sessionId !== lease?.courtSessionId) return 'expired';
+    if (
+        (guest.seatBinding === 'booking' || lease?.bookingSessionId !== undefined) &&
+        guest.sessionId !== lease?.bookingSessionId
+    ) {
+        return 'expired';
+    }
+    if (
+        (guest.seatBinding === 'court' || lease?.courtSessionId !== undefined) &&
+        guest.sessionId !== lease?.courtSessionId
+    ) {
+        return 'expired';
+    }
     return member && isSameGroupRef(snapshot.group, guest.roomRef) && isSameGroupRef(member, guest.roomRef)
         ? roomGuestAccessMode(snapshot.group, member, nowEpochMs)
         : 'expired';
@@ -68,6 +78,14 @@ export interface RoomGuestSessionInput {
     readonly nowEpochMs: () => number;
     /** Present at a room-scoped route, where the credential must belong to that room. */
     readonly roomRef?: GroupRef;
+}
+
+/** The guest's session when the request carries a guest credential, else the account's. */
+export async function requireGuestOrAccountSession<AccountSession>(
+    guest: RoomGuestSessionInput,
+    requireAccountSession: () => Promise<AccountSession>
+): Promise<IssuedAuthSession | AccountSession> {
+    return await readRoomGuestSession(guest) ?? await requireAccountSession();
 }
 
 export async function readRoomGuestSession(

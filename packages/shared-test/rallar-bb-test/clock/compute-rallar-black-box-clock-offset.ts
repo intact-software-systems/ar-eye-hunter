@@ -22,20 +22,19 @@ export interface RallarBlackBoxClockOffset extends RallarBlackBoxClockReading {
 }
 
 /**
- * The round trip is the one the product's own connection clock takes: an agent whose every answer is slower holds no
- * Rallar connection either. The window is read at the instant the round trip ends, so neither the age bound nor a
- * drift rate acts.
+ * A round trip of up to 498 ms, and 4 ms of measurement and whole-millisecond ends: a slower answer says too little of
+ * an agent's clock, though the product's own connection clock still takes one of up to about 1 s. The window is read at
+ * the instant the round trip ends, so no drift rate acts.
  */
 const CLOCK_READING_POLICY: RemoteClockPolicy = {
-    maxRoundTripMs: 500,
-    maxAgeMs: 1_000,
+    maxUncertaintyMs: 502,
     maxRelativeDriftPpm: 0,
     maxMonotonicErrorMs: 1
 };
 
-/** The greatest `uncertaintyMs` a reading states: half of the longest round trip with 3 ms of whole-millisecond ends. */
+/** The greatest `uncertaintyMs` a reading states: half of the widest window and the agent's own millisecond. */
 export const RALLAR_BLACK_BOX_CLOCK_OFFSET_MAX_UNCERTAINTY_MS = Math.ceil(
-    (CLOCK_READING_POLICY.maxRoundTripMs + 3) / 2
+    (CLOCK_READING_POLICY.maxUncertaintyMs + 1) / 2
 );
 
 /**
@@ -49,6 +48,7 @@ export function computeRallarBlackBoxClockReading(
 ): Either<readonly string[], RallarBlackBoxClockReading> {
     return computeRemoteClockWindow({
         observation,
+        unmeasuredElapsedMs: 0,
         policy: CLOCK_READING_POLICY,
         nowMonotonicMs: observation.responseReceivedAtMonotonicMs
     }).mapRight(({ earliestEpochMs, latestEpochMs }) => {

@@ -277,6 +277,11 @@ export function newALEventRoute(
 interface ALMessageBuilderInput<T, Options extends ALMessageBuilderOptions = ALMessageBuilderOptions> {
     readonly senderId: string;
     readonly createdAtEpochMs: number;
+    /**
+     * Where `ttlMs` starts; absent when the creator knows its time exactly, and it then starts at creation. A creator
+     * with a clock window dates a message at its earliest time, but every judge of a deadline uses its latest one.
+     */
+    readonly ttlStartsAtEpochMs?: number;
     readonly route: ALRoute;
     readonly typeId: string;
     readonly resource: T;
@@ -284,10 +289,10 @@ interface ALMessageBuilderInput<T, Options extends ALMessageBuilderOptions = ALM
 }
 
 export function newALUntargetedMessage<T>(
-    { senderId, createdAtEpochMs, route, typeId, resource, options }: ALMessageBuilderInput<T>
+    { senderId, createdAtEpochMs, ttlStartsAtEpochMs, route, typeId, resource, options }: ALMessageBuilderInput<T>
 ): ALMessage {
     const expiresAtMs = options?.ttlMs !== undefined
-        ? createdAtEpochMs + options.ttlMs
+        ? (ttlStartsAtEpochMs ?? createdAtEpochMs) + options.ttlMs
         : undefined;
 
     return {

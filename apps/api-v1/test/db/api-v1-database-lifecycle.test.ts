@@ -60,7 +60,7 @@ test('database lifecycle constructs PostgreSQL application and listener pools ex
 
     assert.deepEqual(poolInputs, [
         {
-            connectionUrl: 'postgres://user:secret@database.test/rallar?search_path=tenant&statement_timeout=12345',
+            connectionUrl: 'postgres://user:secret@database.test/rallar?search_path=tenant&statement_timeout=12345&idle_in_transaction_session_timeout=6789',
             max: 7,
             idleTimeoutSeconds: 23,
             census: undefined
@@ -371,7 +371,7 @@ function postgresConfiguration(): ApiV1DatabaseConfiguration {
         url: 'postgres://user:secret@database.test/rallar?schema=tenant',
         schemaInitialization: 'disabled',
         pubSub: 'postgres',
-        applicationPool: { maxConnections: 7, idleTimeoutSeconds: 23, statementTimeoutMs: 12_345 },
+        applicationPool: { maxConnections: 7, idleTimeoutSeconds: 23, statementTimeoutMs: 12_345, idleInTransactionTimeoutMs: 6_789 },
         listenerPool: { maxConnections: 2, idleTimeoutSeconds: 0 }
     };
 }
@@ -382,7 +382,7 @@ function pgliteConfiguration(
     const common = {
         schemaInitialization: 'auto' as const,
         pubSub: 'local' as const,
-        applicationPool: { maxConnections: 5, idleTimeoutSeconds: 20, statementTimeoutMs: 20_000 },
+        applicationPool: { maxConnections: 5, idleTimeoutSeconds: 20, statementTimeoutMs: 20_000, idleInTransactionTimeoutMs: 10_000 },
         listenerPool: { maxConnections: 1, idleTimeoutSeconds: 0 }
     };
     if (mode === 'pglite-memory') {

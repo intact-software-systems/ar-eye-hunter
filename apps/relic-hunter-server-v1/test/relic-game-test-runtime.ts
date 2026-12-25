@@ -10,12 +10,18 @@ import {
     type RallarServerRuntime
 } from '@shared-server/mod.ts';
 import type { PSqlSql } from '@shared-server/postgres/p-sql-sql.ts';
+import { toBookingGuestCredential } from '@shared-server/rallar-system/auth/credentials/room-guest-credential.ts';
 import { AuthSessionPersistence } from '@shared-server/rallar-system/auth/persistence/auth-session-persistence.ts';
 import type { AuthSessionRepository } from '@shared-server/rallar-system/auth/persistence/auth-session-repository.ts';
 import type { IssuedAuthSession } from '@shared-server/rallar-system/auth/persistence/auth-session-types.ts';
 import { mutationDescriptor } from '@shared-server/rallar-system/group-state/group-mutation-authority.ts';
 import { toGroupMutationAttemptFacts } from '@shared-server/rallar-system/group-state/mutation/to-group-mutation-attempt-facts.ts';
+import type { GroupStateRepository } from '@shared-server/rallar-system/group-state/persistence/group-state-repository.ts';
 import { computeGroupPresenceSummary } from '@shared-server/rallar-system/group-state/presence/compute-group-presence-summary.ts';
+import {
+    toGuestBookingCommand,
+    type GuestBookingCommand
+} from '@shared-server/rallar-system/group-state/schedule/reservations/guest-booking-command.ts';
 import { WsGrantedTopicSet } from '@shared-server/rallar-system/websocket/room-publication/ws-granted-topic-set.ts';
 import { RepositoryManager } from '@shared/cache/RepositoryManager.ts';
 import { InMemoryQueueBox } from '@shared/mod.ts';
@@ -40,8 +46,20 @@ export const RELIC_TEST_GAME_ID = 'cold-expedition';
 export interface RelicTestStack {
     readonly owner: IssuedAuthSession;
     readonly sessions: AuthSessionRepository;
+    readonly groups: GroupStateRepository;
     readonly services: RelicGameServices;
     readonly reader: InboxQueueReader;
+}
+
+export interface RelicTestGuest {
+    readonly clientId: string;
+    readonly sessionId: string;
+    readonly accessToken: string;
+}
+
+export interface RelicGuestTestStack extends RelicTestStack {
+    readonly guest: RelicTestGuest;
+    readonly removeGuest: () => Promise<void>;
 }
 
 export interface RelicTestQueueRuntime {
@@ -64,6 +82,55 @@ export async function createRelicTestStack(database: PSqlSql): Promise<RelicTest
     const mutation = createRelicTestMutationRuntime(database, now);
     const owner = await seedRelicTestRoom(mutation, now);
     await connectRelicTestSession(mutation, owner, now);
+    return createStartedRelicTestStack({ database, mutation, owner, now });
+}
+
+/** The same producer over a booked session that has reached its start, with its guest seated and live. */
+export async function createRelicGuestTestStack(database: PSqlSql): Promise<RelicGuestTestStack> {
+    const startsAtEpochMs = Date.now();
+    const bookedAtEpochMs = startsAtEpochMs - 60_000;
+    const booking = createRelicTestMutationRuntime(database, bookedAtEpochMs);
+    const owner = await seedRelicTestRoom(booking, bookedAtEpochMs, {
+        maxMembers: 4,
+        scheduledStartAtEpochMs: startsAtEpochMs,
+        guestBooking: true
+    });
+    const mutation = createRelicTestMutationRuntime(database, startsAtEpochMs);
+    const guest = await admitRelicTestGuest(booking, bookedAtEpochMs);
+    const guestSession = await mutation.authSessionRepository.findBySessionId(guest.sessionId);
+    assert.ok(guestSession);
+    await connectRelicTestSession(mutation, owner, startsAtEpochMs);
+    await connectRelicTestSession(mutation, { ...guestSession, accessToken: guest.accessToken }, startsAtEpochMs);
+    const ref = toRelicRoomGroupRef(RELIC_TEST_GAME_ID);
+    return {
+        ...createStartedRelicTestStack({ database, mutation, owner, now: startsAtEpochMs }),
+        guest,
+        removeGuest: async () =>
+            await writeRelicTestGroupMutation({
+                mutation,
+                actor: owner,
+                now: startsAtEpochMs,
+                descriptor: mutationDescriptor({
+                    operation: 'upsertMember',
+                    scope: ref,
+                    groupId: ref.groupId,
+                    targetPrincipalId: guest.clientId,
+                    request: { requestId: 'remove-guest', status: 'removed', actorPrincipalId: owner.clientId }
+                })
+            })
+    };
+}
+
+interface StartedRelicTestStackInput {
+    readonly database: PSqlSql;
+    readonly mutation: ApiV1MutationRuntime;
+    readonly owner: IssuedAuthSession;
+    readonly now: number;
+}
+
+function createStartedRelicTestStack(
+    { database, mutation, owner, now }: StartedRelicTestStackInput
+): RelicTestStack {
     const runtime = createRelicTestQueueRuntime(mutation);
     const appInbox = createApiV1AppInbox({ mutation, runtime, timing: () => {} });
     const sessions = mutation.authSessionRepository;
@@ -80,7 +147,7 @@ export async function createRelicTestStack(database: PSqlSql): Promise<RelicTest
         timing: () => {}
     });
     appInbox.start();
-    return { owner, sessions, services, reader: runtime.inboxQueueReader };
+    return { owner, sessions, groups: mutation.groupsRepository, services, reader: runtime.inboxQueueReader };
 }
 
 export function createRelicTestMutationRuntime(database: PSqlSql, now: number): ApiV1MutationRuntime {
@@ -120,8 +187,18 @@ export function createRelicTestMutationRuntime(database: PSqlSql, now: number): 
     });
 }
 
+interface RelicTestRoomSchedule {
+    readonly maxMembers: number;
+    readonly scheduledStartAtEpochMs: number;
+    readonly guestBooking: true;
+}
+
 /** Seeds the owner's session and the open Relic room it owns; returns the owner session. */
-export async function seedRelicTestRoom(mutation: ApiV1MutationRuntime, now: number): Promise<IssuedAuthSession> {
+export async function seedRelicTestRoom(
+    mutation: ApiV1MutationRuntime,
+    now: number,
+    schedule?: RelicTestRoomSchedule
+): Promise<IssuedAuthSession> {
     const owner = {
         clientId: 'owner',
         username: 'owner',
@@ -148,7 +225,8 @@ export async function seedRelicTestRoom(mutation: ApiV1MutationRuntime, now: num
                 joinMode: 'open',
                 createdByPrincipalId: 'owner',
                 actorPrincipalId: 'owner',
-                retention: { mode: 'temporary', reconnectGraceMs: 1000 }
+                retention: { mode: 'temporary', reconnectGraceMs: 1000 },
+                ...schedule
             }
         })
     });
@@ -220,32 +298,60 @@ export async function readRelicPublicationTraces(database: PSqlSql): Promise<rea
     return rows.map((row) => row.traceId);
 }
 
-/** Connects the owner's live room session, as its WS upgrade would, so group policy admits its room commands. */
+/** Books and claims one guest seat, as the booking page does. */
+async function admitRelicTestGuest(mutation: ApiV1MutationRuntime, now: number): Promise<RelicTestGuest> {
+    const roomRef = toRelicRoomGroupRef(RELIC_TEST_GAME_ID);
+    const guest = await toBookingGuestCredential(roomRef, 'a'.repeat(64));
+    const seat = { roomRef, principalId: guest.clientId, expectedScheduleRevision: 1 };
+    const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(guest.accessToken));
+    const commands: readonly GuestBookingCommand[] = [
+        { ...seat, requestId: 'guest-reserve', action: 'reserve' },
+        {
+            ...seat,
+            requestId: 'guest-claim',
+            action: 'claim',
+            guestTransport: {
+                sessionId: guest.sessionId,
+                accessTokenDigest: Buffer.from(digest).toString('base64url')
+            }
+        }
+    ];
+    for (const command of commands) {
+        await writeRelicTestGroupIngress(
+            mutation,
+            now,
+            await mutation.groupStateService.captureGuestMembershipMutationIngress(toGuestBookingCommand(command), now)
+        );
+    }
+    return guest;
+}
+
+/** Connects a member's live room session, as its WS upgrade would, so group policy admits its room commands. */
 async function connectRelicTestSession(
     mutation: ApiV1MutationRuntime,
-    owner: IssuedAuthSession,
+    member: IssuedAuthSession,
     now: number
 ): Promise<void> {
     const ref = toRelicRoomGroupRef(RELIC_TEST_GAME_ID);
     await writeRelicTestGroupMutation({
         mutation,
-        actor: owner,
+        actor: member,
         now,
         descriptor: mutationDescriptor({
             operation: 'connectPresence',
             scope: ref,
             groupId: ref.groupId,
-            sessionId: owner.sessionId,
+            sessionId: member.sessionId,
             request: {
-                requestId: `connect-${owner.sessionId}`,
-                principalId: owner.clientId,
-                generationId: `generation-${owner.sessionId}`,
-                connectionGenerationId: `connection-${owner.sessionId}`,
+                requestId: `connect-${member.sessionId}`,
+                principalId: member.clientId,
+                generationId: `generation-${member.sessionId}`,
+                connectionGenerationId: `connection-${member.sessionId}`,
                 publicationKey: null,
                 connectedAtEpochMs: now,
                 lastHeartbeatAtEpochMs: now,
                 expiresAtEpochMs: now + 60_000,
-                actorPrincipalId: owner.clientId
+                actorPrincipalId: member.clientId
             }
         })
     });
@@ -273,8 +379,19 @@ async function connectRelicTestSession(
 async function writeRelicTestGroupMutation(
     { mutation, actor, now, descriptor }: RelicTestGroupMutation
 ): Promise<void> {
+    await writeRelicTestGroupIngress(
+        mutation,
+        now,
+        await mutation.groupStateService.captureMutationIngress(descriptor, actor)
+    );
+}
+
+async function writeRelicTestGroupIngress(
+    mutation: ApiV1MutationRuntime,
+    now: number,
+    ingress: Awaited<ReturnType<ApiV1MutationRuntime['groupStateService']['captureMutationIngress']>>
+): Promise<void> {
     const service = mutation.groupStateService;
-    const ingress = await service.captureMutationIngress(descriptor, actor);
     const command = {
         ...ingress,
         facts: toGroupMutationAttemptFacts({

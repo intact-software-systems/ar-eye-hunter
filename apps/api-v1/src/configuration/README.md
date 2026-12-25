@@ -41,6 +41,17 @@ or after 20 seconds when it is disabled; a server that does not answer the cance
 ends them 5 seconds later. Time spent waiting for a pool connection counts for
 these reads. A cancelled statement raises SQLSTATE `57014`. Roll back a failed transaction before reusing its connection.
 
+`database.applicationPool.idleInTransactionTimeoutMs` defaults to 10,000
+milliseconds, with the same range and the same scope: each application
+connection of the API and the game servers opens with it as PostgreSQL's
+`idle_in_transaction_session_timeout`. It ends a connection whose open
+transaction has sent no statement for that long, as when the process is
+suspended or its virtual machine is paused, and so frees the rows the
+transaction locked. Keep it below `statementTimeoutMs`, so that another
+server's statement waiting for such a row gets it before its own limit. The
+suspended process, once it runs again, sees SQLSTATE `25P03`, its transaction
+is rolled back, and the pool opens a new connection.
+
 ## Process liveness
 
 The default `topology.delivery.leaseDurationMs` is 120,000 ms. The heartbeat runs

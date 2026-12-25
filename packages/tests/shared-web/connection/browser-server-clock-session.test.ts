@@ -16,8 +16,11 @@ const clockConfig = {
     baseUrl: 'https://api.example.test',
     expectedServerPeerId: 'server',
     requestTimeoutMs: 50,
-    policy: { maxRoundTripMs: 50, maxAgeMs: 200, maxRelativeDriftPpm: 0, maxMonotonicErrorMs: 0 }
+    policy: { maxUncertaintyMs: 52, maxRelativeDriftPpm: 0, maxMonotonicErrorMs: 0 },
+    maxEntryUncertaintyMs: 52
 };
+/** An instant answer, 2 ms wide, reaches the 52 ms limit after 200 ms: 12.5% drift each way. */
+const driftingClockConfig = { ...clockConfig, policy: { ...clockConfig.policy, maxRelativeDriftPpm: 125_000 } };
 const retryPolicy = { retryBackoff: { baseMs: 50, maxMs: 50 }, acquisitionAttempts: 4 };
 const productionRetryPolicy = { retryBackoff: { baseMs: 500, maxMs: 2_000 }, acquisitionAttempts: 4 };
 
@@ -58,6 +61,7 @@ describe('browser server clock connection lifetime', () => {
         const clock = new BrowserServerClock(clockConfig, {
             serverBuildSink: () => {},
             nowMonotonicMs: () => 0,
+            nowDeviceEpochMs: () => 0,
             fetch: async () => Response.json({ serverPeerId: 'server', serverNowEpochMs: 10_000, build: null })
         });
         expect(() =>
@@ -80,9 +84,10 @@ describe('browser server clock connection lifetime', () => {
         const clock = new BrowserServerClock(clockConfig, {
             serverBuildSink: () => {},
             nowMonotonicMs: () => now,
+            nowDeviceEpochMs: () => now,
             fetch: async () => {
                 if (++requests <= 3) {
-                    now += clockConfig.policy.maxRoundTripMs + 1;
+                    now += clockConfig.policy.maxUncertaintyMs;
                 }
                 return Response.json({ serverPeerId: 'server', serverNowEpochMs: 10_000 + now, build: null });
             }
@@ -123,6 +128,7 @@ describe('browser server clock connection lifetime', () => {
         const clock = new BrowserServerClock(clockConfig, {
             serverBuildSink: () => {},
             nowMonotonicMs: () => now,
+            nowDeviceEpochMs: () => now,
             fetch: async (_url, init) => {
                 if (++requests <= failedSamples) {
                     if (failure === 'timeout') {
@@ -130,7 +136,7 @@ describe('browser server clock connection lifetime', () => {
                             init?.signal?.addEventListener('abort', () => reject(init.signal?.reason), { once: true });
                         });
                     }
-                    now += clockConfig.policy.maxRoundTripMs + 1;
+                    now += clockConfig.policy.maxUncertaintyMs;
                 }
                 return Response.json({ serverPeerId: 'server', serverNowEpochMs: 10_000 + now, build: null });
             }
@@ -165,9 +171,10 @@ describe('browser server clock connection lifetime', () => {
         const clock = new BrowserServerClock(clockConfig, {
             serverBuildSink: () => {},
             nowMonotonicMs: () => now,
+            nowDeviceEpochMs: () => now,
             fetch: async () => {
                 requests += 1;
-                now += clockConfig.policy.maxRoundTripMs + 1;
+                now += clockConfig.policy.maxUncertaintyMs;
                 return Response.json({ serverPeerId: 'server', serverNowEpochMs: 10_000 + now, build: null });
             }
         });
@@ -195,6 +202,7 @@ describe('browser server clock connection lifetime', () => {
         const clock = new BrowserServerClock(clockConfig, {
             serverBuildSink: () => {},
             nowMonotonicMs: () => monotonicNow,
+            nowDeviceEpochMs: () => monotonicNow,
             fetch: async () => {
                 monotonicNow = 20;
                 return Response.json({ serverPeerId: 'server', serverNowEpochMs: 10_000, build: null });
@@ -229,10 +237,11 @@ describe('browser server clock connection lifetime', () => {
         const epoch = 100_000;
         const clock = new BrowserServerClock({
             ...clockConfig,
-            policy: { maxRoundTripMs: 500, maxAgeMs: 30_000, maxRelativeDriftPpm: 1_000, maxMonotonicErrorMs: 2 }
+            policy: { maxUncertaintyMs: 2_000, maxRelativeDriftPpm: 1_000, maxMonotonicErrorMs: 2 }
         }, {
             serverBuildSink: () => {},
             nowMonotonicMs: timers.nowMs,
+            nowDeviceEpochMs: timers.nowMs,
             fetch: async () => Response.json({ serverPeerId: 'server', serverNowEpochMs: epoch, build: null })
         });
         const session = new BrowserServerClockSession({
@@ -253,12 +262,12 @@ describe('browser server clock connection lifetime', () => {
                 )
         });
         await session.start();
-        for (const age of [19_999, 20_001, 29_995]) {
+        for (const age of [19_999, 600_000, 994_000]) {
             await timers.advance(age - timers.nowMs());
             expect(readBrowserServerCreationEpochMs(session)).toBeLessThanOrEqual(epoch + age * 0.999);
             expect(readBrowserServerExpiryEpochMs(session)).toBeGreaterThanOrEqual(epoch + age * 1.001);
         }
-        await timers.advance(5);
+        await timers.advanceTo(996_000);
         expect(session.readWindow().right).toBeUndefined();
         expect(() => readBrowserServerCreationEpochMs(session)).toThrow();
         expect(() => readBrowserServerExpiryEpochMs(session)).toThrow();
@@ -270,6 +279,7 @@ describe('browser server clock connection lifetime', () => {
         const clock = new BrowserServerClock(clockConfig, {
             serverBuildSink: () => {},
             nowMonotonicMs: timers.nowMs,
+            nowDeviceEpochMs: timers.nowMs,
             fetch: async () => Response.json({ serverPeerId: 'server', serverNowEpochMs: 10_000 + timers.nowMs(), build: null })
         });
         const session = new BrowserServerClockSession({
@@ -293,9 +303,10 @@ describe('browser server clock connection lifetime', () => {
     it('preserves a valid sample through a temporary failure and ends the lifetime when it expires', async () => {
         const timers = createManualTimers(0);
         let available = true;
-        const clock = new BrowserServerClock(clockConfig, {
+        const clock = new BrowserServerClock(driftingClockConfig, {
             serverBuildSink: () => {},
             nowMonotonicMs: timers.nowMs,
+            nowDeviceEpochMs: timers.nowMs,
             fetch: async () =>
                 available
                     ? Response.json({ serverPeerId: 'server', serverNowEpochMs: 10_000 + timers.nowMs(), build: null })
@@ -314,7 +325,7 @@ describe('browser server clock connection lifetime', () => {
         available = false;
         await timers.advance(100);
         expect(session.signal.aborted).toBe(false);
-        expect(clock.readWindow().right).toEqual({ earliestEpochMs: 10_099, latestEpochMs: 10_101 });
+        expect(clock.readWindow().right).toEqual({ earliestEpochMs: 10_086, latestEpochMs: 10_114 });
         await timers.advance(150);
         expect(session.signal.aborted).toBe(true);
         expect(timers.pendingCount()).toBe(0);
@@ -323,9 +334,9 @@ describe('browser server clock connection lifetime', () => {
         await session.close();
     });
 
-    it.each([[3, false], [Number.POSITIVE_INFINITY, true]] as const)(
-        'renews a production-scale clock within its validity after %d slow samples, else ends the lifetime',
-        async (slowSamples, expired) => {
+    it.each([[3, 35_000, false], [Number.POSITIVE_INFINITY, 1_000_000, true]] as const)(
+        'renews a production-scale clock within its validity after %d slow samples (%i ms), else ends the lifetime',
+        async (slowSamples, untilMs, expired) => {
             const timers = createManualTimers(0);
             let requests = 0;
             let spentInRequestsMs = 0;
@@ -333,15 +344,16 @@ describe('browser server clock connection lifetime', () => {
             const clock = new BrowserServerClock({
                 ...clockConfig,
                 requestTimeoutMs: 2_000,
-                policy: { maxRoundTripMs: 500, maxAgeMs: 30_000, maxRelativeDriftPpm: 1_000, maxMonotonicErrorMs: 2 }
+                policy: { maxUncertaintyMs: 2_000, maxRelativeDriftPpm: 1_000, maxMonotonicErrorMs: 2 }
             }, {
                 serverBuildSink: () => {},
                 nowMonotonicMs,
+                nowDeviceEpochMs: nowMonotonicMs,
                 fetch: async () => {
                     const renewal = requests++;
                     if (renewal >= 1 && renewal <= slowSamples) {
-                        // Beyond the 500 ms precision bound, so the sample is an invalid observation.
-                        spentInRequestsMs += 600;
+                        // Beyond the 2 s limit with its reading errors, so the sample is an invalid observation.
+                        spentInRequestsMs += 1_995;
                     }
                     return Response.json({ serverPeerId: 'server', serverNowEpochMs: 10_000 + nowMonotonicMs(), build: null });
                 }
@@ -356,7 +368,7 @@ describe('browser server clock connection lifetime', () => {
                 ...productionRetryPolicy
             });
             await session.start();
-            await timers.advanceTo(35_000);
+            await timers.advanceTo(untilMs);
             expect(session.signal.aborted).toBe(expired);
             if (!expired) {
                 // The acquisition, three slow renewals from 15 s, the fast fourth, and the next renewal 15 s after it.
@@ -372,9 +384,10 @@ describe('browser server clock connection lifetime', () => {
 
     it('states each failed renewal with its code, its measured round trip and the age left', async () => {
         const timers = createManualTimers(0);
-        const clock = new BrowserServerClock(clockConfig, {
+        const clock = new BrowserServerClock(driftingClockConfig, {
             serverBuildSink: () => {},
             nowMonotonicMs: timers.nowMs,
+            nowDeviceEpochMs: timers.nowMs,
             fetch: async () => Response.json({ serverPeerId: 'server', serverNowEpochMs: 10_000 + timers.nowMs(), build: null })
         });
         const fail = (code: BrowserServerClock.Failure['code']) => async () =>
@@ -415,9 +428,10 @@ describe('browser server clock connection lifetime', () => {
 
     it('states the renewal that found its observation expired with no age left', async () => {
         const timers = createManualTimers(0);
-        const clock = new BrowserServerClock(clockConfig, {
+        const clock = new BrowserServerClock(driftingClockConfig, {
             serverBuildSink: () => {},
             nowMonotonicMs: timers.nowMs,
+            nowDeviceEpochMs: timers.nowMs,
             fetch: async () =>
                 timers.nowMs() === 0
                     ? Response.json({ serverPeerId: 'server', serverNowEpochMs: 10_000, build: null })
@@ -451,6 +465,7 @@ describe('browser server clock connection lifetime', () => {
         const clock = new BrowserServerClock(clockConfig, {
             serverBuildSink: () => {},
             nowMonotonicMs: timers.nowMs,
+            nowDeviceEpochMs: timers.nowMs,
             fetch: async () => Response.json({ serverPeerId: 'server', serverNowEpochMs: 10_000 + timers.nowMs(), build: null })
         });
         const renewal = Promise.withResolvers<Either<BrowserServerClock.Failure, RemoteClockWindow>>();
@@ -478,9 +493,10 @@ describe('browser server clock connection lifetime', () => {
     // cannot keep an expired clock alive.
     it('still ends the lifetime at expiry when the renewal sink throws', async () => {
         const timers = createManualTimers(0);
-        const clock = new BrowserServerClock(clockConfig, {
+        const clock = new BrowserServerClock(driftingClockConfig, {
             serverBuildSink: () => {},
             nowMonotonicMs: timers.nowMs,
+            nowDeviceEpochMs: timers.nowMs,
             fetch: async () =>
                 timers.nowMs() === 0
                     ? Response.json({ serverPeerId: 'server', serverNowEpochMs: 10_000, build: null })
@@ -513,6 +529,7 @@ describe('browser server clock connection lifetime', () => {
         const clock = new BrowserServerClock(clockConfig, {
             serverBuildSink: () => {},
             nowMonotonicMs: timers.nowMs,
+            nowDeviceEpochMs: timers.nowMs,
             fetch: async () => Response.json({ serverPeerId: 'server', serverNowEpochMs: 10_000, build: null })
         });
         const session = new BrowserServerClockSession({
@@ -545,6 +562,7 @@ describe('browser server clock connection lifetime', () => {
         const clock = new BrowserServerClock(clockConfig, {
             serverBuildSink: () => {},
             nowMonotonicMs: timers.nowMs,
+            nowDeviceEpochMs: timers.nowMs,
             fetch: () => response.promise
         });
         const session = new BrowserServerClockSession({
@@ -573,6 +591,7 @@ describe('browser server clock connection lifetime', () => {
         const clock = new BrowserServerClock(clockConfig, {
             serverBuildSink: () => {},
             nowMonotonicMs: timers.nowMs,
+            nowDeviceEpochMs: timers.nowMs,
             fetch: async () => {
                 requests += 1;
                 return Response.json({ serverPeerId: 'server', serverNowEpochMs: 10_000, build: null });
@@ -599,6 +618,7 @@ describe('browser server clock connection lifetime', () => {
         const clock = new BrowserServerClock(clockConfig, {
             serverBuildSink: () => {},
             nowMonotonicMs: timers.nowMs,
+            nowDeviceEpochMs: timers.nowMs,
             fetch: async () => {
                 requests += 1;
                 return Response.json({ serverPeerId: 'server', serverNowEpochMs: 10_000 + timers.nowMs(), build: null });
@@ -626,9 +646,10 @@ describe('browser server clock connection lifetime', () => {
     it('ends the lifetime when a consumer discovers expiry between refresh attempts', async () => {
         const timers = createManualTimers(0);
         let monotonicMs = 0;
-        const clock = new BrowserServerClock(clockConfig, {
+        const clock = new BrowserServerClock(driftingClockConfig, {
             serverBuildSink: () => {},
             nowMonotonicMs: () => monotonicMs,
+            nowDeviceEpochMs: () => monotonicMs,
             fetch: async () => Response.json({ serverPeerId: 'server', serverNowEpochMs: 10_000, build: null })
         });
         const session = new BrowserServerClockSession({
@@ -653,6 +674,7 @@ describe('browser server clock connection lifetime', () => {
         const clock = new BrowserServerClock(clockConfig, {
             serverBuildSink: () => {},
             nowMonotonicMs: timers.nowMs,
+            nowDeviceEpochMs: timers.nowMs,
             fetch: async () => Response.json({ serverPeerId: 'server', serverNowEpochMs: 10_000, build: null })
         });
         const session = new BrowserServerClockSession({

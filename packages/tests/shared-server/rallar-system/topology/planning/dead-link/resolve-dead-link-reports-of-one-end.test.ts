@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { resolveDeadLinkReportsOfOneEnd } from '@shared-server/rallar-system/topology/planning/dead-link/resolve-dead-link-reports-of-one-end.ts';
-import type { RtcDeadLinkReport } from '@shared-server/rallar-system/topology/planning/dead-link/rtc-dead-link-report.ts';
+import type { RtcDeadLinkReportInForce } from '@shared-server/rallar-system/topology/planning/dead-link/rtc-dead-link-report.ts';
 import type { GroupTopologyConfigPatch } from '@shared/api/graph-topology-management-types.ts';
 import type { RallarOverlayTopologySnapshot } from '@shared/api/overlay-topology.ts';
 
@@ -83,7 +83,7 @@ describe('a room planned with the reports of one end', () => {
 
             function planWithReportsOfOneEnd(
                 previous: RallarOverlayTopologySnapshot,
-                reports: readonly RtcDeadLinkReport[]
+                reports: readonly RtcDeadLinkReportInForce[]
             ): RallarOverlayTopologySnapshot {
                 return computeDeadLinkFixturePlan({ group, previous, config: TREE, reports: resolveDeadLinkReportsOfOneEnd(reports) }).snapshot;
             }
