@@ -86,6 +86,11 @@ export function computeSentAndLost({ missed, missedNeverSent }: EdgeTrialFigures
     return missed - missedNeverSent;
 }
 
+/** The share of all counted pairs that took longer than `lateMs`, a missed pair among them. */
+export function computeLateShare(pairDelaysMs: readonly number[], lateMs: number): number {
+    return pairDelaysMs.filter((delayMs) => delayMs > lateMs).length / pairDelaysMs.length;
+}
+
 /**
  * The exact one-sided sign-flip test: were each round's difference as likely to fall the other way, the share of all
  * signings whose sum is at least the one seen. It lists every signing, so it is meant for some twenty rounds at most.

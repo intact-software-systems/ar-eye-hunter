@@ -2,7 +2,12 @@ import { computeNearestRank } from '@shared/measurement/compute-nearest-rank.ts'
 
 import type { EdgeTrialFigures } from './compute-edge-trial-figures.ts';
 import type { EdgeTrialRepairs } from './compute-edge-trial-repairs.ts';
-import { computeSentAndLost, type EdgeTrialRound, type JudgedEdgeTrialRun } from './compute-edge-trial-verdict.ts';
+import {
+    computeLateShare,
+    computeSentAndLost,
+    type EdgeTrialRound,
+    type JudgedEdgeTrialRun
+} from './compute-edge-trial-verdict.ts';
 
 const LATE_MS = 500;
 
@@ -103,10 +108,7 @@ function countWay(repairs: EdgeTrialRepairs['repairs'], way: 'resend' | 'cache')
 function toLateShareRow(lateMs: number): TableRow {
     return {
         label: `Pairs later than ${lateMs} ms, %`,
-        toCell: (runs) => {
-            const delays = toPairDelays(runs);
-            return (delays.filter((delayMs) => delayMs > lateMs).length / delays.length * 100).toFixed(2);
-        }
+        toCell: (runs) => (computeLateShare(toPairDelays(runs), lateMs) * 100).toFixed(2)
     };
 }
 

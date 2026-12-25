@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import type { EdgeTrialArm } from '../../../../../tests/playwright/alm/edge-reliable-rtc/edge-trial-contract.ts';
 import {
     computeEdgeTrialRounds,
+    computeLateShare,
     computeSignFlipPValue,
     toJudgedEdgeTrialRun
 } from '../../../../../tests/playwright/alm/edge-reliable-rtc/run/compute-edge-trial-verdict.ts';
@@ -68,7 +69,11 @@ describe('the delays a judged run is read for', () => {
             createTrialParticipant('c')
         ]);
 
-        expect(toJudgedEdgeTrialRun('7-slow', run).pairDelaysMs).toEqual([40, Infinity]);
+        const { pairDelaysMs } = toJudgedEdgeTrialRun('7-slow', run);
+
+        expect(pairDelaysMs).toEqual([40, Infinity]);
+        expect(computeLateShare(pairDelaysMs, 39)).toBe(1);
+        expect(computeLateShare(pairDelaysMs, 40)).toBe(0.5);
     });
 });
 
