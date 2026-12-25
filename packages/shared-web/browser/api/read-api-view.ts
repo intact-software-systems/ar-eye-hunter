@@ -59,6 +59,12 @@ export function isTemporaryApiFailure(error: Error): boolean {
     return isRetryableApiViewFailure(error) || (error.cause instanceof Error && isTemporaryApiFailure(error.cause));
 }
 
+/** Whether the error, or a cause of it, says that no server answered at all. */
+export function isUnansweredApiRequest(error: Error): boolean {
+    return error instanceof TypeError || error instanceof CommandTimedOutError ||
+        (error.cause instanceof Error && isUnansweredApiRequest(error.cause));
+}
+
 export function isRetryableApiViewStatus(status: number): boolean {
     return status === 408 || status === 429 || status >= 500;
 }

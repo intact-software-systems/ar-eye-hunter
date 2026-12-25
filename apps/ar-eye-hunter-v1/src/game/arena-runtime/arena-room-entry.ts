@@ -46,10 +46,13 @@ export function waitForArenaLeave(): Promise<void> {
 
 /**
  * Leaves the arena; its controls allow one leave at a time. An arena chosen meanwhile is entered afterwards. A leave
- * that got no answer while `isAway` stands on this page as after `leaveArenaUntold`.
+ * that failed for now with a failure that `standsAfter` accepts stands on this page as after `leaveArenaUntold`.
  */
-export function leaveArena(leave: ArenaLeave, isAway: () => boolean): Promise<'told' | 'untold'> {
-    const running = leaveAndForgetArena(leave, isAway);
+export function leaveArena(
+    leave: ArenaLeave,
+    standsAfter: (failure: Error) => boolean
+): Promise<'told' | 'untold'> {
+    const running = leaveAndForgetArena(leave, standsAfter);
     latestArenaLeave = running.then(() => undefined, () => undefined);
     return running;
 }
@@ -63,6 +66,21 @@ export function leaveArenaUntold(leave: ArenaLeave): void {
 /** For a page whose connection another tab took: that tab shows the arena, and its player decides there. */
 export function forgetUntoldArenaLeave(): void {
     untoldArenaLeave = undefined;
+}
+
+/** The player chose this arena again. */
+export function keepArena(roomId: string): void {
+    if (untoldArenaLeave?.roomId === roomId) {
+        untoldArenaLeave = undefined;
+    }
+}
+
+/** Room entry stops. It keeps no arena that its player left and the platform has returned them to since. */
+export function stopArenaRoomEntry(): void {
+    if (untoldArenaLeave) {
+        forgetEnteredArena(untoldArenaLeave.roomId);
+    }
+    arenaRoomEntry.stop();
 }
 
 interface ToldArenaLeave {
@@ -100,7 +118,10 @@ export async function tellUntoldArenaLeave(clientId: string, isConnected: () => 
     return { told: true, refusal };
 }
 
-async function leaveAndForgetArena(leave: ArenaLeave, isAway: () => boolean): Promise<'told' | 'untold'> {
+async function leaveAndForgetArena(
+    leave: ArenaLeave,
+    standsAfter: (failure: Error) => boolean
+): Promise<'told' | 'untold'> {
     const { roomId } = leave;
     // Another arena that room entry still tries is the player's next one and stays.
     if (arenaRoomEntry.getState().status === 'failed' || triesArena(roomId)) {
@@ -110,7 +131,8 @@ async function leaveAndForgetArena(leave: ArenaLeave, isAway: () => boolean): Pr
         await leaveWithinLimit(roomId);
     }
     catch (error) {
-        if (isTemporaryApiFailure(toError(error)) && isAway()) {
+        const failure = toError(error);
+        if (isTemporaryApiFailure(failure) && standsAfter(failure)) {
             forgetEnteredArena(roomId);
             untoldArenaLeave = leave;
             return 'untold';

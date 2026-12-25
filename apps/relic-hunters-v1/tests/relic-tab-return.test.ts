@@ -114,13 +114,19 @@ describe('a Relic Hunters tab the platform disconnected', () => {
             return runtime;
         }
 
-        it('is out of its room at once, and withdraws and leaves on the server once connected', async () => {
+        /** The rooms the server is told of from here on. */
+        function observeLeaves(): string[] {
             const left: string[] = [];
             const leaveRoom = backend.leaveRoom.bind(backend);
             backend.leaveRoom = async (roomId) => {
                 left.push(roomId);
                 await leaveRoom(roomId);
             };
+            return left;
+        }
+
+        it('is out of its room at once, and withdraws and leaves on the server once connected', async () => {
+            const left = observeLeaves();
             const runtime = await leaveWhileAway();
             expect(runtime.getState()).toMatchObject({
                 connectionState: 'rejoining',
@@ -167,7 +173,8 @@ describe('a Relic Hunters tab the platform disconnected', () => {
 
         it.each([
             { moment: 'the connection then ends', end: () => hidePage() },
-            { moment: 'the platform still reconnects the socket', end: () => void (backend.isSocketOpen = () => false) }
+            { moment: 'the platform still reconnects the socket', end: () => void (backend.isSocketOpen = () => false) },
+            { moment: 'the socket still counts as open', end: () => undefined }
         ])('is told again when the network is lost during the leave and $moment', async ({ end }) => {
             const runtime = await startInExpedition();
             const rooms = backend.roomState();
@@ -194,13 +201,68 @@ describe('a Relic Hunters tab the platform disconnected', () => {
             expect(runtime.getState()).toMatchObject({ roomId: undefined, error: undefined });
         });
 
-        it('is forgotten when another tab takes the connection, which shows the room there', async () => {
-            const left: string[] = [];
-            const leaveRoom = backend.leaveRoom.bind(backend);
-            backend.leaveRoom = async (roomId) => {
-                left.push(roomId);
-                await leaveRoom(roomId);
+        it('is told again when the connection ended while its player was withdrawn from the expedition', async () => {
+            const runtime = await startInExpedition();
+            const rooms = backend.roomState();
+            const left = observeLeaves();
+            const fetchSnapshot = backend.fetchSnapshot;
+            const reading = Promise.withResolvers<void>();
+            const answer = Promise.withResolvers<void>();
+            backend.fetchSnapshot = async (roomId) => {
+                reading.resolve();
+                await answer.promise;
+                return await fetchSnapshot(roomId);
             };
+            const leaving = runtime.getState().leaveRoom();
+            await reading.promise;
+            hidePage();
+            backend.setRooms(rooms);
+            answer.resolve();
+            await leaving;
+            setVisibility('visible');
+
+            await vi.waitFor(() => expect(left).toEqual(['room-1']));
+            await vi.waitFor(() => expect(runtime.getState().connectionState).toBe('connected'));
+            expect(runtime.getState().roomId).toBeUndefined();
+        });
+
+        it('stays out, without a message, when the connection ends again before the server took it', async () => {
+            const leaveRoom = backend.leaveRoom.bind(backend);
+            const first = Promise.withResolvers<void>();
+            let calls = 0;
+            backend.leaveRoom = async (roomId) => {
+                calls += 1;
+                await (calls === 1 ? first.promise : leaveRoom(roomId));
+            };
+            const runtime = await leaveWhileAway();
+            const rooms = backend.roomState();
+            await vi.waitFor(() => expect(calls).toBe(1), { timeout: 3_000 });
+            backend.disconnect(SUSPENDED);
+            backend.setRooms(rooms);
+            first.reject(new Error('The connection was cancelled.'));
+
+            await vi.waitFor(() => expect(calls).toBe(2), { timeout: 3_000 });
+            await vi.waitFor(() => expect(runtime.getState().connectionState).toBe('connected'));
+            expect(runtime.getState()).toMatchObject({ roomId: undefined, error: undefined });
+        });
+
+        it('is forgotten when its player signs out', async () => {
+            const left = observeLeaves();
+            const runtime = await leaveWhileAway();
+            const session = backend.session!;
+            await runtime.getState().logout();
+            backend.signIn(session);
+            await vi.waitFor(() => expect(runtime.getState().diagnostics.middlewareConnected).toBe(true));
+            await runtime.getState().joinRoom('room-1');
+            left.length = 0;
+            hidePage();
+            setVisibility('visible');
+            await vi.waitFor(() => expect(runtime.getState().diagnostics.middlewareConnected).toBe(true));
+            expect(left).toEqual([]);
+        });
+
+        it('is forgotten when another tab takes the connection, which shows the room there', async () => {
+            const left = observeLeaves();
             const runtime = await leaveWhileAway();
             backend.disconnect('connection-replaced');
             expect(runtime.getState().connectionState).toBe('replaced');

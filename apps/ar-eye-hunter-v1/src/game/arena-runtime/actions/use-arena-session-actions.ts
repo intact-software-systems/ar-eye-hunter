@@ -8,6 +8,7 @@ import {
     useRef
 } from 'react';
 
+import { isUnansweredApiRequest } from '@shared-web/browser/api/read-api-view.ts';
 import type {
     RallarCreateRoomInput,
     RallarRoomSummary,
@@ -27,7 +28,7 @@ import type {
     ArenaConnectionState,
     DirectorAttemptSource
 } from '../arena-connection-contracts.ts';
-import { ARENA_ROOM_SCOPE, arenaRoomEntry, leaveArena, leaveArenaUntold } from '../arena-room-entry.ts';
+import { ARENA_ROOM_SCOPE, arenaRoomEntry, keepArena, leaveArena, leaveArenaUntold } from '../arena-room-entry.ts';
 import { ARENA_ROOM_NAME_THEME } from './arena-room-name-theme.ts';
 import {
     OPEN_ARENA_DIRECTORY_QUERY,
@@ -189,6 +190,7 @@ function useArenaRoomActions(
         refreshRooms
     ]);
     const watchRoom = useCallback(async (roomId: string) => {
+        keepArena(roomId);
         arenaRoomEntry.enter({
             intent: 'join',
             roomRef: { ...ARENA_ROOM_SCOPE, groupId: roomId },
@@ -327,6 +329,7 @@ async function enterArenaRoom(
         return;
     }
     arenaRoomEntry.cancel();
+    keepArena(nextRoomId);
     let roomId: string;
     let notice: string | undefined;
     try {
@@ -387,8 +390,10 @@ async function leaveArenaRoom(
     }
     input.setLeaving(true);
     try {
-        const isAway = () => input.roomIdRef.current === roomId && !rallar.ws.status().isOpen;
-        const end = await leaveArena(leave, isAway).finally(() => input.setLeaving(false));
+        // A socket can count as open for a while after the network was lost.
+        const standsAfter = (failure: Error) =>
+            input.roomIdRef.current === roomId && (!rallar.ws.status().isOpen || isUnansweredApiRequest(failure));
+        const end = await leaveArena(leave, standsAfter).finally(() => input.setLeaving(false));
         if (end === 'untold') {
             showLeftWhileAway(input);
             return;

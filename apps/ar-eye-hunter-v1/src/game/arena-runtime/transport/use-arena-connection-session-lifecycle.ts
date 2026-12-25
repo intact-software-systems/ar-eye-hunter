@@ -22,6 +22,7 @@ import {
     arenaRecentRooms,
     arenaRoomEntry,
     forgetUntoldArenaLeave,
+    stopArenaRoomEntry,
     tellUntoldArenaLeave,
     waitForArenaLeave
 } from '../arena-room-entry.ts';
@@ -158,7 +159,7 @@ function endArenaConnection(input: ArenaConnectionSessionLifecycleInput): void {
     const refused = isRoomEntryRefused(arenaRoomEntry.getState().failure);
     const principalId = rallar.session()?.clientId;
     input.bumpNetworkGeneration();
-    arenaRoomEntry.stop();
+    stopArenaRoomEntry();
     input.setError(undefined);
     if (refused && input.roomIdRef.current && principalId) {
         arenaRoomEntry.returnTo({ ...ARENA_ROOM_SCOPE, groupId: input.roomIdRef.current }, principalId);
