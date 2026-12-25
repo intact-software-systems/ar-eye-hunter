@@ -258,6 +258,20 @@ ar-eye.example.test {
         ].join('\n'));
     });
 
+    it('keeps an operator\'s compression setting while normalizing the API environment', async (context) => {
+        const fixture = await createEnvironmentFixture(context);
+        const envFile = path.join(fixture, 'api-v1.env');
+        await writeFile(envFile, 'RALLAR_WS_COMPRESSION=shared\nPORT=8080\n');
+
+        await runRolloutEnvironmentOperation('normalize-api-environment', envFile);
+        expect(await readFile(envFile, 'utf8')).toBe([
+            'RALLAR_WS_COMPRESSION=shared',
+            'RALLAR_API_CONFIGURATION_PROFILE=prod',
+            'RALLAR_ICE_MODE=local',
+            ''
+        ].join('\n'));
+    });
+
     it('writes non-empty optional API overrides and removes them when rollout inputs are blank', async (context) => {
         const fixture = await createEnvironmentFixture(context);
         const envFile = path.join(fixture, 'api-v1.env');

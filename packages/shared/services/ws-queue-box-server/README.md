@@ -396,7 +396,8 @@ Where each gate sits, and the state it keeps:
   one connection can be in flight together. The state leaves when its socket closes, through an `onClose`
   callback the service registers under its name and removes on `dispose`, which
   also drops both gates' states. A frame over 128 KiB is still dropped silently
-  before the callback, as ruled (see
+  before the callback, as ruled, and API-v1 closes a connection at its tenth
+  such frame within 10 seconds (see
   [the sizes a frame meets](#the-sizes-a-frame-meets)).
 - **The sender gate**
   ([`WsQueueBoxServerSenderCapacity`](./capacity/ws-queue-box-server-sender-capacity.ts))
@@ -631,13 +632,16 @@ bound: it is the figures above times the sessions connected.
 
 The maintainer ruled "Keep dropping it silently, as today (Recommended)" for an
 oversized frame, and on 2026-11-30, asked whether that stands at the size `main`
-enforces, "Stands; trace the sizes (Recommended)". A frame a client builds meets
+enforces, "Stands; trace the sizes (Recommended)". On 2026-12-25 the maintainer ruled
+"Lower it to 1 MiB" for limit 1, which had been Bun's default of 16 MiB: a frame
+between the two, dropped silently until then, now closes the connection. A frame a client builds meets
 four size limits on the server. Limits 1 and 2 come before the connection gate,
 limit 3 is acted on after the connection gate judged the frame, and limit 4
 between the connection gate and the sender gate:
 
-1. **Bun's transport, 16 MiB.** The API sets no `maxPayloadLength`, so Bun's
-   default of 16,777,216 wire bytes applies: a larger frame closes the
+1. **Bun's transport, 1 MiB.** The API sets `maxPayloadLength` to 1,048,576
+   bytes, counted after decompression on a compressed connection, so a small
+   compressed frame cannot make the server unpack more: a larger frame closes the
    connection. The client sees close code 1009; the server's own close handler
    sees 1006.
 2. **The socket server, 128 KiB.** The service registers its callback with
@@ -647,6 +651,12 @@ between the connection gate and the sender gate:
    larger frame before it parses it, with no reply and no log, since the
    callback names no `onRejected`. This is the drop the ruling keeps. A guest
    socket applies the same limit earlier, in its own gate.
+
+   API-v1 also counts these frames per connection, before either gate. The tenth
+   within 10 seconds closes the connection with code 1009 and writes one warning
+   with the connection id (ruled 2026-12-25, "Build with all three"). Each may have
+   made the server unpack up to 1 MiB, and Bun unpacks no further frame of a closed
+   connection. The client may reconnect at once.
 
    The connection gate then judges every frame that passed limits 1 and 2,
    including one the decoder refuses, and holds each it admits.
