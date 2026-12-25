@@ -1823,3 +1823,27 @@ and it has no status list.
   with 16 processes at once, none of 24 on a quiet one (2026-12-24). Such a case passes without testing
   its point. The arrival is timed by the real clock. A server clock the test holds, as it now holds the
   origin's, may make it certain: the server's stores and service take a clock. Not tried.
+- Closing the connections of a lost server can be made faster (option C of D1341). Each close reads the
+  sessions of everybody who shares a room with its player, so the time grows with the rooms. Measured on one
+  machine, two runs each, from the loss to the last close:
+
+  | Lost connections | Rooms                    | Time          |
+  | ---------------- | ------------------------ | ------------- |
+  | 1,000            | all in the same two      | 57.5 / 58.9 s |
+  | 500              | all in the same two      | 21.4 / 18.9 s |
+  | 250              | all in the same two      | 8.9 / 9.6 s   |
+  | 1,000            | 100 connections per room | 28.2 / 29.1 s |
+  | 1,000            | 20 connections per room  | 34.1 / 24.8 s |
+
+  #1010's trials: about 40 % less without the session read, and 13 s with the whole audience read taken out.
+  Connecting reads the same audience: with 1,000 members in the same two rooms, 25 connects at once took
+  1.1 / 1.3 s when nobody was connected and 1.8 / 2.2 s when 975 were. In rooms of 100 they took about 0.5 s
+  throughout. Option C alters who is told when a player drops, so notices could go missing, and it helps
+  only with many hundreds of players in the same rooms. A room holds 256 by default.
+- Give the "Reconnecting..." panel of AR Eye Hunter a text for each of its two states, or let a player shoot
+  in both. While the arena is rejoined, clicks are refused: 34 in 10 forced rejoins, for 1.1 to 3.2 s after the
+  panel appeared. In a long network cut they are accepted: all 651 clicks made under the panel fired on the
+  player's own screen. Whether those shots count for the other player was not measured. On screens up to 710 px
+  wide the panel is hidden (`.arena-blocker` in `apps/ar-eye-hunter-v1/src/styles.css`); the label at the top
+  and a notice say "Rejoining arena...". Under heavy load no click was refused with #1268 (0 of 18; 12 of 15
+  without).
