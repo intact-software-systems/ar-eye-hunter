@@ -6,7 +6,7 @@ and it has no status list.
 
 Each entry that describes a fault ends with its evidence. `[run: ...]` names where a run that shows it is recorded,
 `[run not recorded]` a run whose record was not found, and `[read in code, not run]` a fault with no run
-behind it. On 2026-12-25 the 198 marked points were 96 with a recorded run, 11 with a run not recorded and 91 read only. A point
+behind it. On 2026-12-25 the 197 marked points were 96 with a recorded run, 10 with a run not recorded and 91 read only. A point
 inside a longer entry counts by itself. An entry with no mark is an idea or housekeeping and claims no fault. Test a
 fault that was only read before building its repair.
 
@@ -312,8 +312,6 @@ fault that was only read before building its repair.
   back (D1205). [run: #1379]
 - Of two visible windows of one session, the older one can take the connection from the newer one after an
   outage, once (D1205). To prevent it, a page would need to know that a newer page of its session connected. [run: #1379]
-- A page that lost its connection without being in a room says "Returning to your expedition" in Relic Hunters and
-  "Rejoining arena..." in AR Eye Hunter, also to a player who has just left (D1205). [run not recorded]
 - A Relic Hunters plan pressed while the page has no connection lapses after 30 s, and the page does not say
   that it was not sent. [run not recorded]
 - A guest sees a match that starts while they enter an arena 2 to 9 s late, on `main` too. Measured on two
@@ -365,7 +363,7 @@ fault that was only read before building its repair.
   - With RTC cut off, the server's send limit refuses about 28% of the director's messages other than its
     snapshots, announced hits among them, once it sends 9 position frames and 25 announcements a second; at 9
     and 16 about 3%, and at 9 and 10, the traffic of the browser runs, none. 25 announcements are about 10
-    hits a second in the room. [run: D1302; the limiter alone, not in a browser]
+    hits a second in the room. Counted before D1358 (2026-12-25), which sends shots and hits as about eight messages a second; not counted again since. [run: D1302; the limiter alone, not in a browser]
 - The flood of distinct forged statements at a relay (S8-ii, D600, D602): a
   child may send any number of distinct forged statements about a recipient,
   and each is stored, forwarded once and refused at the origin; each retried

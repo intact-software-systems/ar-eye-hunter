@@ -452,6 +452,8 @@ describe('an arena tab the platform disconnected', () => {
     }
 
     it('tells the server again when it was too busy for such a leave, and stays out of the arena', async () => {
+        // The shortest wait before the next attempt; the longest is as long as this test waits.
+        vi.spyOn(Math, 'random').mockReturnValue(0.999);
         const enteredSince = await leaveWhileNoServerAnswers();
         answerLeaves(async () => {
             throw new ApiHttpError('PUT', '/members/hunter', 503, 'Unavailable');
@@ -652,6 +654,7 @@ describe('an arena tab the platform disconnected', () => {
         await act(async () => arena.current?.leaveRoom());
 
         expect(arena.current).toMatchObject({ connectionState: 'rejoining', roomId: undefined, leaving: false });
+        expect(arena.current?.linkState.label).toBe('Reconnecting...');
         mockRallar.start.mockImplementation(connects!);
         await waitForState(() => leaves.length === 2);
     });
