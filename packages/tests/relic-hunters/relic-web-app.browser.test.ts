@@ -121,6 +121,7 @@ type PlanningRequestAnswer = (
 const rallarMock = vi.hoisted(() => ({
     dataOpen: vi.fn<RallarDataFacade['open']>(),
     onWsStatus: vi.fn<RallarWsFacade['onStatus']>(() => () => undefined),
+    onWsLifecycle: vi.fn<RallarWsFacade['onLifecycle']>(() => () => undefined),
     session: undefined as AuthSession | undefined,
     roomState: undefined as RallarRoomState | undefined,
     wsMessageHandler: undefined as ((message: MockWsMessage) => void) | undefined,
@@ -172,7 +173,7 @@ vi.mock('@shared-web/browser/rallar.ts', () => ({
         },
         session: () => rallarMock.session,
         people: { onChange: () => () => undefined },
-        ws: { onLifecycle: () => () => undefined, onStatus: rallarMock.onWsStatus },
+        ws: { onLifecycle: rallarMock.onWsLifecycle, onStatus: rallarMock.onWsStatus },
         // Absent unless a test sets it: commands then take the REST fallback these tests read.
         serverPeerId: () => rallarMock.serverPeerId,
         start: async () => {
@@ -360,6 +361,35 @@ it.each([
 
     act(() => ws.publish(WS_STATUS.open));
     expect(readPhaseText()).toBe(connected);
+});
+
+it.each([
+    { where: 'in an expedition', inRoom: true, text: 'Returning to your expedition' },
+    { where: 'in no room, as after its player left,', inRoom: false, text: 'Reconnecting' }
+])('says of a page $where whose connection ended: $text', async ({ inRoom, text }) => {
+    const listeners = new Set<Parameters<RallarWsFacade['onLifecycle']>[0]>();
+    rallarMock.onWsLifecycle.mockImplementation((listener) => {
+        listeners.add(listener);
+        return () => void listeners.delete(listener);
+    });
+    writeSession(session());
+    if (!inRoom) {
+        rallarMock.roomState = { ...roomState(1), currentRoom: undefined, currentRoomId: undefined, currentRoomRef: undefined };
+    }
+    stubSnapshotFetchSequence(snapshotWithPlayers(1, 'planning'));
+    await renderApp();
+    await waitFor(() => (sceneMoveButton() !== undefined) === inRoom);
+    await flushBrowserEffects();
+    // The way back waits while the page is offline.
+    vi.stubGlobal('navigator', { ...navigator, onLine: false, locks: navigator.locks });
+
+    await act(async () => {
+        for (const listener of [...listeners]) {
+            await listener({ kind: 'disconnected', reason: 'reconnect-exhausted', atEpochMs: Date.now(), status: WS_STATUS.dropped });
+        }
+    });
+
+    expect(readPhaseText()).toBe(text);
 });
 
 it('asks players whether to restart when online room members no longer match the expedition roster', async () => {
