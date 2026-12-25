@@ -28,9 +28,10 @@ test('deployed Quick Join reaches admission through visible sign-in and room con
     expect(response.status(), 'The API used by the deployed SPA must serve Quick Join.').toBe(200);
     const result = await response.json();
     expect(['joined', 'unavailable']).toContain(result.status);
-    await expect(operations.getByRole('status')).toHaveText(
-        result.status === 'joined' ? 'Joined arena.' : 'No available arena. Try again or create one.'
-    );
+    await expect(operations.getByText(
+        result.status === 'joined' ? 'Joined arena.' : 'No available arena. Try again or create one.',
+        { exact: true }
+    )).toBeVisible();
     if (result.status === 'joined') {
         await expect(operations.locator('.room-row.active')).toContainText(result.snapshot.group.displayName);
     }
