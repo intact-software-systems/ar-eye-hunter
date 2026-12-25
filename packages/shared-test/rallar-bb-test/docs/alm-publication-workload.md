@@ -529,7 +529,8 @@ Each run writes one JSON file to `RALLAR_BLACK_BOX_ALM_SEVERE_OUTPUT_DIR`, `tmp/
 unset:
 
 - **`<runId>.json`, `kind: 'run'`**, holds what was applied, what the relays carried in each phase, every
-  measure with its limits, the branch commit and the main commit it holds, and the decoded record the
+  measure with its limits, the branch commit and the main commit it holds, the model and count of the machine's
+  processors, and the decoded record the
   measures were computed from. `standing` is `may-be-baseline`, or `trial` with every reason: the build
   cannot run a condition that is meant to be under its connection limit, a phase had another length, the
   checkout held uncommitted changes, or the API did not run on PostgreSQL.

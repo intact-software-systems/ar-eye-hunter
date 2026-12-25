@@ -16,7 +16,7 @@ on:
       seeds:
         description: Seeds the stalls are drawn from, comma-separated
         required: true
-        default: 1,2,3,4,5
+        default: '1,2,3,4,5'
         type: string
       repeats:
         description: Runs of each seed; each repeat adds one job per carrier and seed
