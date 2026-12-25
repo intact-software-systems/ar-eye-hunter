@@ -25,6 +25,8 @@ const UNTOLD_RETIREMENT_BOUND_MS = 20_000;
  * for the old connection's record at most 5 s apart, and the rest is for that connection's disconnect to commit.
  */
 const ROUTE_RECOVERY_BOUND_MS = 10_000;
+/** A process that stops lets the disconnects of its sockets run 20 s later. */
+const STOPPED_PROCESS_ROUTE_RECOVERY_BOUND_MS = 20_000 + ROUTE_RECOVERY_BOUND_MS;
 /** Longer than the 16 s two repeats of one claim are at most apart: a claim still unanswered is heard within it. */
 const CLAIM_SILENCE_MS = 18_000;
 
@@ -79,10 +81,10 @@ const PLACEMENT: SessionOwnershipTrial.Placement = { recipientOn: 'B', senderOn:
 async function readRouteRecoveryViolations(
     trial: SessionOwnershipTrial,
     { recipient, predecessor }: SessionOwnershipTrial.Parties,
-    handoverAtEpochMs: number
+    { handoverAtEpochMs, boundMs }: Readonly<{ handoverAtEpochMs: number; boundMs: number; }>
 ): Promise<readonly string[]> {
     const closedAtEpochMs = predecessor.closes[0]?.closedAtEpochMs ?? Date.now();
-    await pauseFor(closedAtEpochMs + ROUTE_RECOVERY_BOUND_MS + CLAIM_SILENCE_MS - Date.now());
+    await pauseFor(closedAtEpochMs + boundMs + CLAIM_SILENCE_MS - Date.now());
     const claims = trial.claims.getClaimTimesEpochMs(recipient.sessionId);
     const lastClaim = claims.at(-1);
     trial.setReadings({
@@ -91,16 +93,18 @@ async function readRouteRecoveryViolations(
         oldSocketClosedAfterHandoverMs: closedAtEpochMs - handoverAtEpochMs
     });
     assert.ok(lastClaim !== undefined, 'The new process claims the session from the process of its old connection');
-    return lastClaim <= closedAtEpochMs + ROUTE_RECOVERY_BOUND_MS ? [] : [
+    return lastClaim <= closedAtEpochMs + boundMs ? [] : [
         `the session's new process still claimed it ${lastClaim - closedAtEpochMs} ms after the old socket closed; ` +
-        `expected its route certain within ${ROUTE_RECOVERY_BOUND_MS} ms`
+        `expected its route certain within ${boundMs} ms`
     ];
 }
 
 /**
  * (i) B answers no claim any more and is then asked to stop in order (SIGTERM) while it holds the recipient's old
  * socket: the claim of C came as B stopped listening, or the release of B was lost. The loss of B's notices makes
- * that moment certain. C must find out by itself that B holds no older connection, long before the lease of B lapses.
+ * that moment certain. The session's one open socket is then the one on C, and it is served there at once. B lets
+ * the disconnect of the older connection run 20 s later, and C must find out by itself soon after that B holds none, long
+ * before the lease of B lapses.
  */
 async function provePlannedRestart(trial: SessionOwnershipTrial): Promise<readonly string[]> {
     await trial.faults.routeThroughDatabaseRelay('B');
@@ -111,7 +115,10 @@ async function provePlannedRestart(trial: SessionOwnershipTrial): Promise<readon
     await trial.faults.stopInOrder('B');
     const recovered = await trial.sendUntilWhole(parties, { survivors: [successor], retired: [parties.predecessor] });
     return [
-        ...await readRouteRecoveryViolations(trial, parties, handoverAtEpochMs),
+        ...await readRouteRecoveryViolations(trial, parties, {
+            handoverAtEpochMs,
+            boundMs: STOPPED_PROCESS_ROUTE_RECOVERY_BOUND_MS
+        }),
         ...computeSessionOwnershipViolations({
             handoverAtEpochMs,
             boundMs: SESSION_RETIREMENT_BOUND_MS,
@@ -184,7 +191,10 @@ async function proveLostNotices(trial: SessionOwnershipTrial): Promise<readonly 
     const recoveredFromUnheardProcess = await trial.sendUntilWhole(local, recipients);
     return [
         ...staleViolations,
-        ...await readRouteRecoveryViolations(trial, parties, handoverAtEpochMs),
+        ...await readRouteRecoveryViolations(trial, parties, {
+            handoverAtEpochMs,
+            boundMs: ROUTE_RECOVERY_BOUND_MS
+        }),
         ...computeSessionOwnershipViolations({
             handoverAtEpochMs,
             boundMs: UNTOLD_RETIREMENT_BOUND_MS,
@@ -523,7 +533,7 @@ export const SESSION_RECOVERY_SCENARIOS: readonly SessionOwnershipScenario[] = [
         name: 'planned-restart',
         property:
             'a session moves to C from B, which answers no claim and stops in order: its socket on C is its one ' +
-            'open socket, and C awaits B no longer than the recovery bound, long before the lease of B lapses',
+            'open socket, and C awaits B no longer than the disconnect B leaves for 20 s later, long before its lease lapses',
         waitsOutLossBound: false,
         prove: provePlannedRestart
     },

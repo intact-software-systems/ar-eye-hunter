@@ -22,7 +22,7 @@ export interface SelectGroupDialPeerIdsInput {
 export function selectGroupDialPeerIds(
     input: SelectGroupDialPeerIdsInput
 ): readonly PeerId[] {
-    const acceptedPeerIds = resolveServerLayoutPeerIds(input.accepted, input);
+    const acceptedPeerIds = selectGroupAcceptedLayoutPeerIds(input);
 
     switch (resolveDialLayoutRoles(input.lifecycleState)) {
         case 'none':
@@ -33,6 +33,20 @@ export function selectGroupDialPeerIds(
             return acceptedPeerIds;
         case 'accepted-and-planned':
             return [...new Set([...acceptedPeerIds, ...resolveAheadPlannedLayoutPeerIds(input)])];
+    }
+}
+
+/** The peers a room dials for its accepted layout: none in a stage that does not dial it. */
+export function selectGroupAcceptedLayoutPeerIds(
+    input: SelectGroupDialPeerIdsInput
+): readonly PeerId[] {
+    switch (resolveDialLayoutRoles(input.lifecycleState)) {
+        case 'none':
+        case 'planned':
+            return [];
+        case 'accepted':
+        case 'accepted-and-planned':
+            return resolveServerLayoutPeerIds(input.accepted, input);
     }
 }
 

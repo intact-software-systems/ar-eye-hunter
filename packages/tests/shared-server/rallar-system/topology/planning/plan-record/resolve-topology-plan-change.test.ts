@@ -81,31 +81,42 @@ describe('resolveTopologyPlanChange', () => {
         { method: 'incremental' },
         { method: 'rebuilt', reason: 'refinement' }
     ])('a plan that changes no member and no edge is no topology work, however it was derived ($method)', (derivation) => {
-        expect(resolveTopologyPlanChange(derivation, EMPTY_TOPOLOGY_LAYOUT_DELTA)).toBeNull();
+        expect(resolveTopologyPlanChange({ derivation, delta: EMPTY_TOPOLOGY_LAYOUT_DELTA, deadLinkStarted: false })).toBeNull();
+    });
+
+    it('an incremental plan that starts to follow a dead-link report is a repair, though nobody left', () => {
+        expect(resolveTopologyPlanChange({ derivation: { method: 'incremental' }, delta: JOIN_DELTA, deadLinkStarted: true }))
+            .toEqual({ kind: 'repair' });
     });
 
     it('a rebuilt plan is a reshape for the rebuild\'s reason', () => {
-        expect(resolveTopologyPlanChange({ method: 'rebuilt', reason: 'delta-too-large' }, JOIN_DELTA))
+        expect(resolveTopologyPlanChange({ derivation: { method: 'rebuilt', reason: 'delta-too-large' }, delta: JOIN_DELTA, deadLinkStarted: false }))
             .toEqual({ kind: 'reshape', reason: 'delta-too-large' });
     });
 
     it('an established plan is an attach, since nobody had a place to lose', () => {
-        expect(resolveTopologyPlanChange({ method: 'established' }, { ...EMPTY_TOPOLOGY_LAYOUT_DELTA, joinedSessionCount: 3 }))
+        expect(
+            resolveTopologyPlanChange({
+                derivation: { method: 'established' },
+                delta: { ...EMPTY_TOPOLOGY_LAYOUT_DELTA, joinedSessionCount: 3 },
+                deadLinkStarted: false
+            })
+        )
             .toEqual({ kind: 'attach' });
     });
 
     it('an incremental plan that a member left is a repair', () => {
-        expect(resolveTopologyPlanChange({ method: 'incremental' }, LEAVE_DELTA)).toEqual({ kind: 'repair' });
+        expect(resolveTopologyPlanChange({ derivation: { method: 'incremental' }, delta: LEAVE_DELTA, deadLinkStarted: false })).toEqual({ kind: 'repair' });
     });
 
     it('an incremental plan in which a member left and another joined is a repair', () => {
         const delta: TopologyLayoutDelta = { ...JOIN_DELTA, leftSessionCount: 1, changedSessionCount: 2 };
 
-        expect(resolveTopologyPlanChange({ method: 'incremental' }, delta)).toEqual({ kind: 'repair' });
+        expect(resolveTopologyPlanChange({ derivation: { method: 'incremental' }, delta, deadLinkStarted: false })).toEqual({ kind: 'repair' });
     });
 
     it('an incremental plan that nobody left is an attach', () => {
-        expect(resolveTopologyPlanChange({ method: 'incremental' }, JOIN_DELTA)).toEqual({ kind: 'attach' });
+        expect(resolveTopologyPlanChange({ derivation: { method: 'incremental' }, delta: JOIN_DELTA, deadLinkStarted: false })).toEqual({ kind: 'attach' });
     });
 });
 
@@ -124,7 +135,7 @@ describe('the kind of the planner\'s own plans', () => {
 
         const delta = computeTopologyLayoutDelta(formed, joined.snapshot);
 
-        expect(resolveTopologyPlanChange(joined.derivation, delta)).toEqual({ kind: 'attach' });
+        expect(resolveTopologyPlanChange({ derivation: joined.derivation, delta, deadLinkStarted: false })).toEqual({ kind: 'attach' });
         expect(delta.reroutedSessionCount).toBe(0);
     });
 
@@ -138,7 +149,7 @@ describe('the kind of the planner\'s own plans', () => {
 
         const delta = computeTopologyLayoutDelta(left.previous, left.planned.snapshot);
 
-        expect(resolveTopologyPlanChange(left.planned.derivation, delta)).toEqual({ kind: 'repair' });
+        expect(resolveTopologyPlanChange({ derivation: left.planned.derivation, delta, deadLinkStarted: false })).toEqual({ kind: 'repair' });
         expect(delta.reroutedSessionCount).toBe(0);
         expect(readChangedStayerSessionIds(left)).toEqual(left.previous.nextHopsBySessionId[left.leaverSessionId]);
     });
@@ -154,7 +165,7 @@ describe('the kind of the planner\'s own plans', () => {
 
         const delta = computeTopologyLayoutDelta(left.previous, left.planned.snapshot);
 
-        expect(resolveTopologyPlanChange(left.planned.derivation, delta)).toEqual({ kind: 'repair' });
+        expect(resolveTopologyPlanChange({ derivation: left.planned.derivation, delta, deadLinkStarted: false })).toEqual({ kind: 'repair' });
         expect(delta.reroutedSessionCount).toBe(0);
         const changedSessionIds = readChangedStayerSessionIds(left);
         expect(changedSessionIds.length).toBeGreaterThan(0);
@@ -168,7 +179,7 @@ describe('the kind of the planner\'s own plans', () => {
             const delta = computeTopologyLayoutDelta(rebuilt.previous, rebuilt.planned.snapshot);
 
             expect(rebuilt.planned.derivation).toEqual({ method: 'rebuilt', reason });
-            expect(resolveTopologyPlanChange(rebuilt.planned.derivation, delta)).toEqual({ kind: 'reshape', reason });
+            expect(resolveTopologyPlanChange({ derivation: rebuilt.planned.derivation, delta, deadLinkStarted: false })).toEqual({ kind: 'reshape', reason });
         });
     });
 
@@ -190,7 +201,7 @@ describe('the kind of the planner\'s own plans', () => {
 
         expect(rebuilt.derivation).toEqual({ method: 'rebuilt', reason: 'refinement' });
         expect(rebuilt.snapshot.nextHopsBySessionId).toEqual(formed.nextHopsBySessionId);
-        expect(resolveTopologyPlanChange(rebuilt.derivation, delta)).toBeNull();
+        expect(resolveTopologyPlanChange({ derivation: rebuilt.derivation, delta, deadLinkStarted: false })).toBeNull();
     });
 });
 
@@ -211,7 +222,7 @@ describe('what a single join or leave in a mesh of twenty reroutes', () => {
         const delta = computeTopologyLayoutDelta(formed, joined.snapshot);
 
         expect(joined.derivation).toEqual({ method: 'incremental' });
-        expect(resolveTopologyPlanChange(joined.derivation, delta)).toEqual({ kind: 'attach' });
+        expect(resolveTopologyPlanChange({ derivation: joined.derivation, delta, deadLinkStarted: false })).toEqual({ kind: 'attach' });
         expect(delta.reroutedSessionCount).toBe(0);
     });
 
@@ -221,7 +232,7 @@ describe('what a single join or leave in a mesh of twenty reroutes', () => {
         const delta = computeTopologyLayoutDelta(left.previous, left.planned.snapshot);
 
         expect(left.planned.derivation).toEqual({ method: 'incremental' });
-        expect(resolveTopologyPlanChange(left.planned.derivation, delta)).toEqual({ kind: 'repair' });
+        expect(resolveTopologyPlanChange({ derivation: left.planned.derivation, delta, deadLinkStarted: false })).toEqual({ kind: 'repair' });
         expect(delta.reroutedSessionCount).toBe(0);
     });
 });

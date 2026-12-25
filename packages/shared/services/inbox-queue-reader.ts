@@ -187,8 +187,9 @@ export class InboxQueueReader {
         return (await this.writeIfAbsent(message)).entry;
     }
 
-    async writeIfAbsent(message: ALMessage): Promise<QueueBoxWrittenIfAbsent> {
-        return await this.reader.writeIfAbsent(message);
+    /** With a due time, no claim takes the entry before it. */
+    async writeIfAbsent(message: ALMessage, dueAtEpochMs?: number): Promise<QueueBoxWrittenIfAbsent> {
+        return await this.reader.writeIfAbsent(message, dueAtEpochMs);
     }
 
     /** Resolves with the number of entries this invocation claimed; a preceding probe limits the lanes it offers. */

@@ -82,6 +82,7 @@ export function createRallarMiddlewareTestRuntime(
     const topologyRuntimeOwners = createGroupTopologyRuntimeOwners({
         findGroupSnapshotByRef: async (ref) => await groupStateService.readSnapshot(ref),
         readCurrentGroupSnapshot: async (ref) => await groupsRepository.readSnapshot(ref),
+        readDeadLinkReports: async () => [],
         readRttMeasurements: () => [],
         configRepository: topologyConfigRepository,
         topologyService: new RallarRtcTopologyService({ rttReplanMinimumLayoutAgeMs: 15_000 })

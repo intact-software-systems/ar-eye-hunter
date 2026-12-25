@@ -31,6 +31,8 @@ export interface AbsentPeerDialsInput {
 export interface OutboundDialsStarted {
     readonly attemptCount: number;
     readonly failureCount: number;
+    /** The desired peers that no dial was started for, because one of this page's own limits was reached. */
+    readonly waitingPeerIds: ReadonlySet<PeerId>;
     /** Desired peers that waited for a connection-budget slot, early peers with no free slot among them. */
     readonly deferredCount: number;
     /** Desired peers that waited for an owner's in-flight slot (product decision 18). */
@@ -51,7 +53,13 @@ export class WebRtcOutboundDialing {
     private readonly ownership: WebRtcPeerOwnership;
     private readonly inFlightSetupCounts: Map<string, number>;
     private newDialBudget: number;
-    private readonly started = { attemptCount: 0, failureCount: 0, deferredCount: 0, pacedCount: 0 };
+    private readonly started = {
+        attemptCount: 0,
+        failureCount: 0,
+        waitingPeerIds: new Set<PeerId>(),
+        deferredCount: 0,
+        pacedCount: 0
+    };
 
     constructor(input: OutboundDialingInput) {
         this.rtcQBox = input.rtcQBox;
@@ -74,17 +82,22 @@ export class WebRtcOutboundDialing {
         for (const peerId of this.dialPlan.candidatePeerIds) {
             this.startDial(peerId, 'new-connection');
         }
-        this.started.deferredCount += this.dialPlan.deferredPeerIds.length;
+        for (const peerId of this.dialPlan.deferredPeerIds) {
+            this.started.deferredCount += 1;
+            this.started.waitingPeerIds.add(peerId);
+        }
         return { ...this.started };
     }
 
     private startDial(peerId: PeerId, slot: DialSlot): void {
         if (slot === 'new-connection' && this.newDialBudget === 0) {
             this.started.deferredCount += 1;
+            this.started.waitingPeerIds.add(peerId);
             return;
         }
         if (this.resolveDialAdmission(peerId) === 'wait') {
             this.started.pacedCount += 1;
+            this.started.waitingPeerIds.add(peerId);
             return;
         }
         if (this.ensureDesiredPeer(peerId) !== 'setup-started') {
