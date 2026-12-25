@@ -40,12 +40,7 @@ export default function App({ pageReload, clock }: AppProps) {
     const [operationsOpen, setOperationsOpen] = useState(() =>
         window.matchMedia('(pointer: fine) and (min-width: 961px)').matches
     );
-    const signedOutReason = arena.session ? undefined : arena.error;
-    useEffect(() => {
-        if (signedOutReason) {
-            setOperationsOpen(true);
-        }
-    }, [signedOutReason]);
+    useSignedOutReasonInView(arena.session ? undefined : arena.error, operationsOpen, setOperationsOpen);
     const showScene = useArenaSceneEnabled(operationsOpen && !arena.session && !arena.roomId);
     const [diagnosticsOpen, setDiagnosticsOpen] = useState(false);
     const diagnosticsAttributes = toArenaDiagnosticsAttributes(arena, diagnosticsOpen);
@@ -127,6 +122,24 @@ export default function App({ pageReload, clock }: AppProps) {
             />
         </main>
     );
+}
+
+/** The reason stands below the sign-in form in Ops, which may be closed or left at another place. */
+function useSignedOutReasonInView(
+    reason: string | undefined,
+    operationsOpen: boolean,
+    setOperationsOpen: (open: boolean) => void
+): void {
+    useEffect(() => {
+        if (reason) {
+            setOperationsOpen(true);
+        }
+    }, [reason, setOperationsOpen]);
+    useEffect(() => {
+        if (reason && operationsOpen) {
+            document.querySelector('.hud--side > .error-panel')?.scrollIntoView({ block: 'nearest' });
+        }
+    }, [reason, operationsOpen]);
 }
 
 // Guest booking needs IndexedDB turns before it can send. Let Ops review a session link

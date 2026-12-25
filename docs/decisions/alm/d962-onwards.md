@@ -10650,13 +10650,12 @@ Record, the question as it was put and the answer, word for word:
     the seat has ended: the routes for accounts, such as parties, friends, matchmaking, tournaments and room lobbies,
     look for the token among the accounts' sessions only and so answer every guest with 401, and the management of a
     room that needs an account does the same. A seat that has ended is answered with 403.
-  - Relic Hunters, AR Eye Hunter and Grumpy Town take their panels off the screen with the session, so they say it once
-    beside their sign-in form. AR Eye Hunter opens Ops for it, once, because its form and the text stand in that panel; a refused
-    sign-in opens Ops in the same way.
-    The first two leave a guest to their own dialog. Grumpy Town's own operations, its page
-    load and the return of a sleeping device to its town tell a 401 with the same text, except a sign-in, whose 401 is
-    about the password, and a sign-out, which has what it wanted. The end of the session takes the text of an earlier
-    failure away.
+  - Relic Hunters, AR Eye Hunter and Grumpy Town take their panels off the screen with the session, so they say it
+    once beside their sign-in form. AR Eye Hunter opens Ops for it, once, because its form and the text stand in that
+    panel, and scrolls the panel to the text; a refused sign-in opens Ops in the same way. The first two leave a guest
+    to their own dialog. Grumpy Town's own operations, its page load and the return of a sleeping device to its town
+    tell a 401 with the same text, except a sign-in, whose 401 is about the password, and a sign-out, which has what
+    it wanted. The end of the session takes the text of an earlier failure away.
   - The purge that comes before the page is told asks for its key ranges together. Its order stays: purge, then tell.
 - Reason: a page must not leave a player without a view and without a reason, and the API's answer is no text for a
   player.
