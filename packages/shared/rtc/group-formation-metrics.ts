@@ -65,8 +65,8 @@ export interface RallarGroupFormationMetrics {
     readonly wsOutboxSendCountByTopicId: Readonly<Record<string, number>>;
     readonly wsOutboxRecipientCountByTopicId: Readonly<Record<string, number>>;
     /**
-     * The UTF-8 bytes of every frame this process's sockets took, before compression and without frame headers. A clock
-     * reply names no topic and counts under `rallar.clock.reply.v1`.
+     * The UTF-8 bytes of every frame this process's session WebSockets took, before compression and without frame
+     * headers. A clock reply names no topic and counts under `rallar.clock.reply.v1`.
      */
     readonly wsEgressBytesByTopicId: Readonly<Record<string, number>>;
     readonly wsOutboxNoLocalRecipientCount: number;

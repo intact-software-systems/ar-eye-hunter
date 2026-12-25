@@ -47,8 +47,9 @@ server facade.
 - `wire-meter/` measures what a Rallar product costs in bytes. `BrowserWireRecorder` records the frames and
   HTTP exchanges between one Playwright context and the API, `WireByteProxy` counts what each WebSocket
   connection carries on the wire, and `computeWireFigures` and `toWireReport` turn a window into figures
-  that hold no frame. These are Node-only modules, and they start `bun` to compress what the server sends with
-  the zlib the server uses. The workloads that use them are in
+  that hold no frame. They run in Node and start `bun` to compress what the server sends with the zlib the
+  server uses: `run-compute-deflated-byte-lengths.ts` is that Bun command, and
+  `compute-deflated-byte-lengths.ts` runs in both. The workloads that use them are in
   `tests/playwright/wire-meter/`, run with `npm run perf:wire`.
 - `create-test-group.ts` is the single construction point for `Group` in tests.
   Its defaults are annotated `Group`, so a new required field on the aggregate

@@ -71,3 +71,18 @@ it('refuses a window in which the page reconnected, and one without a connection
     expect(recorder.resolveSteadyConnection(FROM_MS, TO_MS).left).toContain('host');
     expect(openRecordedPage().recorder.resolveSteadyConnection(FROM_MS, TO_MS).left).toContain('host');
 });
+
+it('refuses a window in which the only connection opened', () => {
+    const { recorder, openSocket } = openRecordedPage();
+    openSocket(1_500, '/ws/late');
+
+    expect(recorder.resolveSteadyConnection(FROM_MS, TO_MS).left).toContain('host');
+});
+
+it('refuses a window through which two connections were open', () => {
+    const { recorder, openSocket } = openRecordedPage();
+    openSocket(100, '/ws/first');
+    openSocket(200, '/ws/second');
+
+    expect(recorder.resolveSteadyConnection(FROM_MS, TO_MS).left).toContain('host');
+});
