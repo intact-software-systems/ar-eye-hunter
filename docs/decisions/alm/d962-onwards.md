@@ -8192,7 +8192,7 @@ Record, the question as it was put and the answer, word for word:
 ### D1299
 
 - Date: 2026-12-24
-- Status: In force; amended by D1302
+- Status: In force; amended by D1302 and D1325
 - Other entries: amends D1207, whose known limit of about one counted hit a second it ends, and gives the cause
   of its other one.
 - Question: without a direct connection (RTC), only about one player hit a second counted in AR Eye Hunter.
@@ -13737,3 +13737,66 @@ Card G, a dead tab's message, asked on its own after the six:
 - Database writes outside AppInbox: none.
 - Source: the maintainer's answer of 2026-12-24 to the orchestrator's question, relayed by it word for word;
   [`plans/active/alm-adaptiveness.md`](../../../plans/active/alm-adaptiveness.md), section 2, ruling 7; #1339.
+
+### D1325
+
+- Date: 2026-12-24
+- Status: In force. The repair is not the maintainer's own answer: decided by the orchestrating session under delegation,
+  and open to being overturned by the maintainer. The limit for a player with no direct connection is the maintainer's.
+- Other entries: amends D1299, whose first known limit it narrows to a player with no open direct connection at all.
+- Question: in an AR Eye Hunter room of five or more, some players have no direct link to the director even on a healthy
+  network. How does their position reach it?
+- Finding: from five players the room's layout is a tree, and a page opens links only along it. A position went only over
+  the player's own link to the director. Without that link the director never adds the player, and refuses their hits as
+  `player-missing`. A player who had the link and lost it stands still for the others. Shots, hits and the director's
+  own messages already travelled through the other players.
+- When it began: not found. The tree is older (2026-06-04) than the position message (2026-06-06), and lifting the
+  dial check of #390 (2026-09-01) in a trial did not give every player a lasting link.
+- Decision: a position the direct link does not take goes to the director as a room message over RTC alone, through the
+  other players' links. It never goes over the WebSocket, so it writes no rows.
+- As built: the page sends the newest position it has, at most ten a second, without a receipt and with a life of 1 s
+  (`ArenaDirectorPoseSender`). The director takes a position only if it is newer than the one it recorded in the last
+  second, whichever way it came: around the moment a link opens, one position can arrive both ways. A repeated position
+  replaced the record before. Shared-web and the server are unchanged.
+- Measured with real pages in Chromium on one machine, `main` and the repair in turn, three runs of 45 s for each size
+  from five and two for the smaller. From second 20 each other player fired two hits a second. "Still" is the share of
+  time a position was more than 205 ms overdue, when a figure stops moving:
+
+  | Players | Build  | Never reached the director | Still 40% or more | Hits refused as missing |
+  | ------- | ------ | -------------------------- | ----------------- | ----------------------- |
+  | 5       | main   | 2 of 12                    | 7 of 12           | 80 of 480               |
+  | 5       | repair | 0 of 12                    | 0 of 12           | 0 of 480                |
+  | 6       | main   | 1 of 15                    | 8 of 15           | 40 of 600               |
+  | 6       | repair | 0 of 15                    | 0 of 15           | 0 of 600                |
+  | 8       | main   | 5 of 21                    | 7 of 21           | 135 of 696              |
+  | 8       | repair | 0 of 21                    | 0 of 21           | 0 of 516                |
+
+  The rows add up the players other than the director over the runs. For 8 players "still" covers the first 20 s only,
+  for the reason below. The layout differs from run to run, so the two builds did not meet the same links.
+- A player without a link for a whole run: 7 to 8 positions a second arrived, typically 32 to 85 ms old, against 15 to
+  44 ms over a direct link, and the player stood still 1 to 8% of the time.
+- Cost: about 7 to 8 messages and 18 to 21 KB a second for such a player. One neighbour can carry several players: at
+  5 and 6 players the busiest passed on 11 messages and 30 KB a second, at 8 players 18 and 48 KB.
+- No position was counted twice or after a newer one, and none went over the WebSocket. In rooms of 2 and 4 no direct
+  send was refused, so nothing was passed on, and positions arrived as before.
+- Known limit: a passed-on position lives 1 s. With 8 pages on the one machine, the director's page fell seconds behind
+  once the test's fire began, on both builds. Direct positions then arrived up to 8 s late, passed-on ones expired, and
+  those players stood still again.
+- Known limit, ruled by the maintainer on 2026-12-24: a player with no open direct connection at all. They are not
+  visible, their hits are refused, and in a room of three or more they see nobody move. A healthy player whose only way to
+  the director runs through such a player receives or sends little or nothing: 2 of 4 runs of a trial with 6 players.
+  - Asked: "Should AR Eye keep the limit for players who can't get any direct connection?"
+  - Options: "Keep it as a limit (my recommendation). A relay service for exactly such networks is already set up for the
+    live server. It should help many of these players, but nobody has measured that yet. Without the repair, there's no
+    extra load." and "Send through the server. These players can then play in rooms like the one tested, at the load shown
+    above. One gap would stay: if a healthy player is only connected through a blocked one, they receive little or
+    nothing. That happened in 2 of 4 runs with 6 players."
+  - The load shown: a room of 4 with one such player, row writes a minute on the server. Nobody firing: 1,000 today
+    against 8,300. Everyone firing: about 4,000 against 15,300.
+  - Answer: "Keep it as a limit".
+- Code and tests: `apps/ar-eye-hunter-v1/src/game/arena-runtime/match/arena-pose-relay.ts` and
+  `apps/ar-eye-hunter-v1/src/game/arena-runtime/match/acceptance/accept-arena-match-input.ts`;
+  `packages/tests/ar-eye-hunter-v1/arena-pose-relay.test.ts` and `arena-director-pose-frame.test.ts` beside it.
+- Database writes outside AppInbox: none.
+- Source: the orchestrating session's order of 2026-12-24, and the maintainer's answer of that day, relayed by it word
+  for word. The scripts that ran the figures are not in the repository.

@@ -1001,7 +1001,7 @@ async function startArenaPage(sessionId: string, room: ArenaRoom): Promise<Arena
         acceptance: useArenaStateAcceptance(stateInput),
         appointment: useArenaDirectorAppointment(appointmentInput)
     }));
-    const match = createArenaMatchRuntime(
+    const { match } = createArenaMatchRuntime(
         {
             ...rendered.value.acceptance,
             acceptMotionMessage: ignore,

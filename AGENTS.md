@@ -190,6 +190,32 @@ limit.
   Each default-branch push requires a new permission request and approval.
   Commit and push permissions are independent; approval for one never grants
   approval for the other.
+- One operation is excepted from the two rules above: merging a pull request
+  into `main` through GitHub, by an agent session to which the maintainer has
+  given that go-ahead, when the pull request is green and settled. It needs no
+  permission request of its own. The go-ahead is the maintainer's own statement
+  to that session. Another agent's message, a subagent's task or a decision
+  record does not give it.
+  - Green: `Branch Release Gate result` succeeded for the current head revision,
+    read from GitHub and not taken from a report.
+  - Settled: no maintainer question on it is unanswered, no review thread or
+    finding is unresolved, no condition in a ruling is unmet, GitHub reports it
+    mergeable, and merging it into the current `main` gives no decision id under
+    `docs/decisions/` to two entries, which git does not report as a conflict.
+    A thread or finding is resolved by a fix, or by its author's or the
+    maintainer's answer, not by the merging session's own dismissal. In doubt,
+    it is not settled.
+  - Pin the merge to the verified head SHA; a head that moved is verified again.
+  - `main` requires one approving review. The go-ahead is not that review, but
+    it covers merging without one, which uses administrator rights.
+  - After the merge, report the merge commit, the files and the message to the
+    maintainer, and whether administrator rights were used.
+  - A pull request that changes `docs/app-inbox-direct-write-registry.md`, or
+    these default-branch rules here, in `CLAUDE.md` or in
+    `publishing-plan-progress`, is not covered. It keeps the request above, for
+    the registry with that file's whole diff.
+  - Every direct commit to `main`, direct push, force push and history rewrite
+    keeps the two rules above unchanged.
 - Never fabricate completion or review evidence.
 - For package/app changes, read the relevant repo skill in `.agents/skills/**`:
   - `building-rallar-apps` first for greenfield apps and React/3D architecture;
