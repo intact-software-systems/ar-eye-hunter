@@ -780,6 +780,18 @@ describe('overlay repository layout transitions when the room states its layout 
         expect(readTransitions()).toEqual(meshReplacedBy(RESTATED_AGAIN));
     });
 
+    it('keeps the layouts replaced before that one too', () => {
+        const newer = placedOverlay({ version: 5, groupRevision: 9, tree: { a: ['c'], b: ['c'], c: ['a', 'b'] } });
+        const newerRestated = placedOverlay({ version: 5, groupRevision: 10, tree: { a: ['c'], b: ['c'], c: ['a', 'b'] } });
+        setCurrentAcceptedServerOverlayById(OVERLAY_ID, newer);
+        setCurrentAcceptedServerOverlayById(OVERLAY_ID, newerRestated);
+
+        expect(readTransitions()).toEqual([
+            { replaced: PATH, replacedBy: toOverlayLayoutIdentity(newerRestated), replacedAtEpochMs: 3_000 },
+            ...meshReplacedBy(PATH)
+        ]);
+    });
+
     it('does so too when the room names the new stamp before the layout arrives', () => {
         reconcileAcceptedOverlayIdentity({ overlayId: OVERLAY_ID, roomRef: ROOM, acceptedIdentity: toOverlayLayoutIdentity(RESTATED) });
         nowEpochMs = 3_500;

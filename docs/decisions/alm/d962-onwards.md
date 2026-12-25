@@ -15401,40 +15401,44 @@ Card G, a dead tab's message, asked on its own after the six:
 
 - Date: 2026-12-25
 - Status: In force
-- Other entries: amends D1352 (which layout counts as the one replaced last).
+- Other entries: amends D645 and D1352 (which layout counts as the one replaced last).
 - Question: when the server states a room's layout again, the same number and neighbours under a newer room revision,
   does that end the use of the layout really replaced before it?
-- Options: repair it before 1.0; or leave it in the backlog with the loss stated in the limits.
-- Decision: the orchestrating session under the maintainer's delegation, 2026-12-25: before 1.0, as its own small pull
-  request. It makes D1352 do what was ruled and adds no behaviour. The condition for the backlog had been that no message
-  is lost over the overlap with D1359 in place; one is.
-- What was wrong: a page forwards over its accepted layout and the one replaced last, for 7.5 s. It recorded every newer
-  stamp as a replacement, so a layout stated again counted as its own predecessor. The page then stopped using the layout
-  really replaced, although no edge had changed. Found through one failure of the device-clock browser test (D1166) in a
-  pull request's gate; a layout stated again gives that result when forced, and what caused it there is not shown.
-- What a page does now: a layout with the number and the whole adjacency of the one it takes over from is no replacement.
-  The layout replaced before it stays the newest one, from the instant it was replaced, so its window is not extended.
-  The same number with any other neighbour, and a newer number with the same neighbours, are replacements as before.
-- Why the adjacency too: the server raises the number whenever a neighbour changes, but a room planned with no stored
+- Options: repair it before 1.0; or leave it for after 1.0, with the loss stated in the limits.
+- Decision: the orchestrating session under the maintainer's delegation, 2026-12-25: repaired before 1.0. A layout with
+  the number and the whole adjacency of the one it takes over from is no replacement. The layout replaced before it stays
+  the newest one, from the instant it was replaced, so its window is not extended. The same number with any other
+  neighbour, and a newer number with the same neighbours, are replacements as before.
+- Reason, as the chosen option gives it: messages are lost that the overlap of D645 and D1352 is there to save, also with
+  the repair of D1359. A page forwards over its accepted layout and the one replaced last, for 7.5 s. It recorded every
+  newer stamp as a replacement, so a layout stated again counted as its own predecessor and the page stopped using the
+  one really replaced, although no edge had changed. The adjacency is compared too because a room planned with no stored
   layout counts from one again.
-- Evidence: simulated room of five pages; a real change, the same layout stated again a second later, a frame half a
-  second after that. When it reaches the page behind the new connection, with D1359's pull request at 864154971:
+- Cost: after a layout is stated again a page sends its extra copies over the replaced layout for the rest of the 7.5 s,
+  as it does when the layout is not stated again.
+- Found through one failure of the device-clock browser test (D1166) in CI. Asked for the same layout twice, that test
+  failed in 4 of 4 runs before the repair and passed in 4 of 4 with it. What caused the CI failure is not shown.
+- Evidence from a simulated room of five pages, a probe that is not in the repository: a real change, the same layout
+  stated again a second later, a frame half a second after that. When it reaches the page behind the new connection:
 
-  | Frame, and the new connection     | `main` 042afdeac                      | With D1359  | Either, with this repair |
-  | --------------------------------- | ------------------------------------- | ----------- | ------------------------ |
-  | Relayed, opens 2 s after the send | 2.3 s                                 | 2.3 s       | 0.15 s                   |
-  | Relayed, does not open in time    | lost                                  | lost        | 0.15 s                   |
-  | Own, opens 2 s after the send     | lost; 4.2 s with a `receiver` receipt | about 2.3 s | 0.1 s                    |
-  | Own, does not open in time        | lost                                  | lost        | 0.1 s                    |
+  | Frame, and the new connection     | Before | With D1359's repair | With this one, with or without D1359's |
+  | --------------------------------- | ------ | ------------------- | -------------------------------------- |
+  | Relayed, opens 2 s after the send | 2.3 s  | 2.3 s               | 0.15 s                                 |
+  | Relayed, does not open in time    | lost   | lost                | 0.15 s                                 |
+  | Own, opens 2 s after the send     | lost   | about 2.3 s         | 0.1 s                                  |
+  | Own, does not open in time        | lost   | lost                | 0.1 s                                  |
 
-  - The same without a receipt, with `hop` and with `receiver`, for lifetimes of 5 s and 30 s, and whether the layout or
-    the room state naming it arrives first. When the layout is not stated again every frame arrives within 0.15 s.
+  - The same without a receipt, with `hop` and with `receiver`, except that an own frame with `receiver` arrives after
+    4.2 s where the table says "lost" for a connection that opens. The same for lifetimes of 5 s and 30 s, and whether
+    the layout or the room state naming it arrives first. When the layout is not stated again every frame arrives within
+    0.15 s. The tests in the repository cover the rows "does not open in time", without a receipt.
 - How often, from the logs of another session's local runs: while players join and leave, 7.5 to 7.9 % of real layout
   changes are followed by the same layout under a newer stamp within 7.5 s, after 1.5 to 2.4 s in the median; in runs
   with a stopped process none. The neighbours were the same in all 990 cases. At most 0.7 % of the missed updates fall
   into such a window with the needed connection still closed.
-- What stays open: the room state can name the new stamp before the layout arrives, and the slot is then empty for that
-  time, as in D1352. Nothing here changes that.
+- Not repaired: the server also raises the number when only the room's name, the topology kind or the degree limit
+  changes. Within 7.5 s of a real change such a layout still ends the use of the one before, with the same loss; how often
+  is not counted. While the room state names a stamp whose layout has not arrived, the slot is empty as in D1352.
 - Code and tests: `compute-accepted-layout-transitions.ts` and `overlays-repository.ts` in `packages/shared/repository/`;
   `overlays-repository-layout-transitions.test.ts` and `rtc-layout-late-link-delivery.test.ts`.
 - Database writes outside AppInbox: none.

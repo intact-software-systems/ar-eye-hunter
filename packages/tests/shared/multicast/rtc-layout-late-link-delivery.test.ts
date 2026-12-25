@@ -21,7 +21,7 @@ import {
 
 /**
  * A re-plan gives the receiver `d` a new parent whose channel to `d` is still opening when the parent takes a frame.
- * The channel opens before the frame expires; every session has applied every layout, or all but the sender have.
+ * The channel opens before the frame expires, or never; every session has applied every layout, or all but the sender have.
  */
 
 const SESSION_IDS = ['a', 'b', 'c', 'd', 'g'];

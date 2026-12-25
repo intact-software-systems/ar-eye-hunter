@@ -700,7 +700,7 @@ sentence, or the question); its status.
 - [D642](alm/d477-d681.md#d642): The horizon after Slice 9, reordered. Status: In force.
 - [D643](alm/d477-d681.md#d643): The first hosted campaign's targets. Status: In force.
 - [D644](alm/d477-d681.md#d644): Make-before-break routing moves to the front. Status: In force.
-- [D645](alm/d477-d681.md#d645): The replaced layout's overlap as a trust rule served at connect. Status: In force; amended by D1352; confirmed by D917.
+- [D645](alm/d477-d681.md#d645): The replaced layout's overlap as a trust rule served at connect. Status: In force; amended by D1352, D1369; confirmed by D917.
 - [D646](alm/d477-d681.md#d646): The early dial, the lagging receiver's answer and the relay's forward diagnostic, under D645. Status: In force; amended by D669, D792; confirmed by D917.
 - [D647](alm/d477-d681.md#d647): Lane determinism: every lane cell starts from a declared, settled room. Status: In force; confirmed by D918.
 - [D648](alm/d477-d681.md#d648): The overlap's record, fallback and proof, under D645. Status: In force; amended by D1352.
