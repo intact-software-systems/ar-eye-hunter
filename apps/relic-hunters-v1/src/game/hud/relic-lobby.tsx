@@ -248,7 +248,7 @@ function RelicCurrentRoomActions({ game }: RelicSessionProps) {
                 Leave room
             </button>
             <small>
-                Leave room removes this account from the room in every tab. Leave expedition keeps room membership.
+                Leave room removes you from the room in every tab. Leave expedition keeps room membership.
             </small>
         </div>
     );

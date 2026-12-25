@@ -389,6 +389,36 @@ describe('scheduled-session SQL concurrency and rollback', () => {
         }
     });
 
+    it('gives an admitted guest that reloads eleven minutes after the start its own seat back', async () => {
+        const startOffsetMs = 60_000;
+        const fixture = await createScheduledFixture(startOffsetMs, false, true);
+        try {
+            const principalId = 'guest-' + 'a'.repeat(64);
+            const scope = { roomRef: ref, principalId, expectedScheduleRevision: 1 };
+            const guestTransport = { sessionId: 'guest-session-' + 'b'.repeat(64), accessTokenDigest: 'A'.repeat(43) };
+            const capture = (command: Parameters<typeof toGuestBookingCommand>[0]) =>
+                fixture.mutations.captureGuestMembershipMutationIngress(toGuestBookingCommand(command), fixture.nowEpochMs);
+            const booking = await capture({ ...scope, requestId: 'reserve', action: 'reserve' });
+            await commitMutation(fixture, requireMutationWrite(await retryMutation(fixture, booking)));
+            const admittedAtEpochMs = fixture.nowEpochMs;
+            const claim = { ...scope, requestId: 'stored-claim', action: 'claim', guestTransport } as const;
+            await commitMutation(fixture, requireMutationWrite(await retryMutation(fixture, await capture(claim))));
+
+            fixture.nowEpochMs += startOffsetMs + 11 * 60_000;
+            expect(await fixture.mutations.sessionDirectory.read(ref, principalId, 'guest-booking')).toMatchObject({
+                participation: 'admitted',
+                canEnter: true,
+                timing: { phase: 'reservations-expired' }
+            });
+            // The page keeps the request id of its claim beside its secret, so a reload claims under the same one.
+            expect((await retryMutation(fixture, await capture(claim))).outcome).toBe('replay');
+            expect((await fixture.repository.findMember({ ...ref, principalId }))?.guestLease?.admittedAtEpochMs).toBe(admittedAtEpochMs);
+        }
+        finally {
+            await fixture.storage.close();
+        }
+    });
+
     it('signals a first-time guest in the same room when the last reservation is withdrawn', async () => {
         const fixture = await createScheduledFixture(1_200_000, false, true);
         const holder = 'guest-' + 'a'.repeat(64);

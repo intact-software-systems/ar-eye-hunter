@@ -55,7 +55,7 @@ import {
 } from './relic-snapshot-ordering.ts';
 import { createRelicRoomName } from './runtime/create-relic-room-name.ts';
 import { deliverRelicCommand } from './runtime/deliver-relic-command.ts';
-import { isRelicDisconnected } from './runtime/is-relic-disconnected.ts';
+import { isRelicDisconnected, type RelicHuntersRuntimePhase } from './runtime/is-relic-disconnected.ts';
 import type { RelicServerClock } from './runtime/read-relic-round-clock.ts';
 import {
     createRelicRematchDraft,
@@ -63,9 +63,13 @@ import {
     type RelicRematchDraft
 } from './runtime/relic-command-draft.ts';
 import { acceptsRelicPlayer, RelicExpeditionParticipation } from './runtime/relic-expedition-participation.ts';
-import { acceptRelicHunterFeedback, expireRelicHunterFeedback } from './runtime/relic-hunter-feedback.ts';
+import {
+    acceptRelicHunterFeedback,
+    expireRelicHunterFeedback,
+    toFailedRelicCommandFeedback
+} from './runtime/relic-hunter-feedback.ts';
 import { RelicRoundDeadlineRepair } from './runtime/relic-round-deadline-repair.ts';
-import { RelicTabReturn, UNFINISHED_EXPEDITION, type RelicDisconnectedPhase } from './runtime/relic-tab-return.ts';
+import { RelicTabReturn, UNFINISHED_EXPEDITION } from './runtime/relic-tab-return.ts';
 import { subscribeRelicRoom, type RelicRoomSubscription } from './runtime/subscribe-relic-room.ts';
 import { toCreatedRelicRoomSnapshot } from './runtime/to-created-relic-room-snapshot.ts';
 import { toRelicRoomConnection } from './runtime/to-relic-room-connection.ts';
@@ -75,17 +79,6 @@ import { toFailedRelicCommandPhase, toRelicCommandPhase, type RelicCommandResult
 
 const SNAPSHOT_REPAIR_INTERVAL_MS = 2_000;
 const LEAVE_IN_FLIGHT = 'leave-expedition';
-
-export type RelicHuntersRuntimePhase =
-    | RelicDisconnectedPhase
-    | 'signed-out'
-    | 'authenticating'
-    | 'connecting'
-    | 'connected'
-    | 'joining-room'
-    | 'ready'
-    | 'degraded'
-    | 'error';
 
 interface RelicAuthentication {
     readonly mode: 'login' | 'register';
@@ -1172,10 +1165,11 @@ export class RelicHuntersRuntime {
     }
 
     private async sendCommand(input: RelicCommandDraft): Promise<RelicCommandResult> {
-        const attempt = this.connectedAttempt();
-        if (!attempt?.roomId || !this.admission.accepts(input.kind, this.connection)) {
+        const connected = this.connectedAttempt();
+        if (!connected?.roomId || !this.admission.accepts(input.kind, this.connection)) {
             return 'interrupted';
         }
+        const attempt = { ...connected, roomId: connected.roomId };
         this.publish({
             error: undefined,
             diagnostics: { ...this.connection.diagnostics, commandInFlight: input.kind, lastError: undefined }
@@ -1188,7 +1182,7 @@ export class RelicHuntersRuntime {
                 dependencies: this.deps,
                 participation: this.admission,
                 draft: input,
-                attempt: { ...attempt, roomId: attempt.roomId },
+                attempt,
                 isCurrent: () => this.current(attempt, true)
             });
             if (outcome === undefined || !this.current(attempt, true)) {
@@ -1220,7 +1214,7 @@ export class RelicHuntersRuntime {
     }
 
     private commandFailed(
-        attempt: RelicHuntersRuntime.Attempt,
+        attempt: RelicHuntersRuntime.Attempt & { readonly roomId: string; },
         input: RelicCommandDraft,
         error: Error
     ): RelicCommandResult {
@@ -1228,7 +1222,8 @@ export class RelicHuntersRuntime {
             return 'interrupted';
         }
         const failed = toFailedRelicCommandPhase(input.kind, error, this.connection.snapshot);
-        this.phase(failed.phase, failed.patch, { error: failed.error ?? this.connection.error });
+        const feedback = toFailedRelicCommandFeedback(this.connection, { attempt, command: input, failed });
+        this.phase(failed.phase, failed.patch, feedback);
         return failed.result;
     }
 
