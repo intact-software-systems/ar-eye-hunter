@@ -1,6 +1,6 @@
 import { AL_MESSAGE_RESOURCE_LIMITS } from '@shared/al-contracts/al-message-resource-limits.ts';
 import { validateJsonMessageSize } from '@shared/api/json-message-validation.ts';
-import { SlidingWindowLog } from '@shared/resilience/sliding-window-log.ts';
+import { SlidingWindowLog } from '@shared/resilience/timing/sliding-window-log.ts';
 import type { WSMessageReceive } from 'hono/ws';
 
 const CLOSING_RUN: SlidingWindowLog.Config = { windowMs: 10_000, threshold: 10 };

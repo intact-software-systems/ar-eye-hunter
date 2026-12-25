@@ -4,7 +4,7 @@ import {
     it
 } from 'vitest';
 
-import { SlidingWindowLog } from '@shared/resilience/sliding-window-log.ts';
+import { SlidingWindowLog } from '@shared/resilience/timing/sliding-window-log.ts';
 
 /** Whether each arrival is the third or later within 1,000 ms. */
 function recordAll(arrivalsAtMs: readonly number[]): readonly boolean[] {

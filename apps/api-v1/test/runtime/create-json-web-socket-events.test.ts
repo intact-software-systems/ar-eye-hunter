@@ -72,12 +72,13 @@ test('a frame arriving after the server closed its socket gets no clock reply an
 const LARGEST_MESSAGE = 'a'.repeat(128 * 1_024);
 const OVERSIZED_MESSAGE = LARGEST_MESSAGE + 'a';
 
-/** What the server does to one connection whose messages arrive each at its own instant. */
+/** What the server does to one connection whose messages arrive each at its own instant, warnings as Bun prints them. */
 async function observeConnection(
     messages: readonly { readonly data: string; readonly atEpochMs: number; }[],
     guestSocket?: RoomGuestSocket
-): Promise<{ readonly closeCodes: readonly (number | undefined)[]; readonly warnings: readonly unknown[][]; }> {
+): Promise<{ readonly closeCodes: readonly (number | undefined)[]; readonly warnings: readonly string[]; }> {
     const closeCodes: (number | undefined)[] = [];
+    const warnings: string[] = [];
     let nowEpochMs = 0;
     const socket: ConnectionContext.Socket = {
         readyState: 1,
@@ -94,14 +95,16 @@ async function observeConnection(
         { id: 'session-1', generationId: 'generation-1', generationStartedAtEpochMs: 1, generationVersion: 1 },
         { serverPeerId: 'node-a', nowEpochMs: () => nowEpochMs, build: null, guestSocket }
     );
-    const warn = spyOn(console, 'warn').mockImplementation(() => {});
+    const warn = spyOn(console, 'warn').mockImplementation((...values) => {
+        warnings.push(values.map((value) => typeof value === 'string' ? value : Bun.inspect(value)).join(' '));
+    });
     try {
         events.onOpen?.(new Event('open'), ws);
         for (const { data, atEpochMs } of messages) {
             nowEpochMs = atEpochMs;
             await events.onMessage?.(new MessageEvent('message', { data }), ws);
         }
-        return { closeCodes, warnings: warn.mock.calls.map((values) => [...values]) };
+        return { closeCodes, warnings };
     }
     finally {
         warn.mockRestore();
@@ -109,8 +112,7 @@ async function observeConnection(
 }
 
 const LEFT_OPEN = { closeCodes: [], warnings: [] };
-/** One string, because Bun prints an object over several lines and a search for the text then loses the connection. */
-const CLOSED_ONCE = { closeCodes: [1009], warnings: [['WebSocket session-1 closed: too many oversized messages']] };
+const CLOSED_ONCE = { closeCodes: [1009], warnings: ['WebSocket session-1 closed: too many oversized messages'] };
 
 test.each([
     { name: 'the tenth within 10 s closes, once', data: OVERSIZED_MESSAGE, count: 11, everyMs: 1_111, observed: CLOSED_ONCE },
