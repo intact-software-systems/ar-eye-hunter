@@ -14303,16 +14303,24 @@ Card G, a dead tab's message, asked on its own after the six:
 - Question: AR Eye Hunter: what happens to an elimination when an older pose of the same player arrives late?
 - Finding: The director's page took the player's state from every pose. A pose sent before the player's page had heard of
   the elimination took the elimination back, and the player was then eliminated a second time.
-- Decision: An older pose that arrives late does not take an elimination back.
+- Decision: An older pose that arrives late takes neither an elimination nor the return from it back.
 - As built: While the director's page holds a player as eliminated, a pose with fewer eliminations than the page holds is
-  the older one, and the held state stays. The count only ever goes up, so it gives the order without comparing two
-  pages' clocks. The position and the weapon still follow the pose.
-- Unchanged: the return after 1.65 s, a rematch, a reload and a change of director, each with a test. The server-run
-  tournament steps its own arena and was never affected.
+  the older one, and the held state stays; the position, the weapon and the score still follow the pose. Once the player
+  has returned, a pose that still names the end of that wait is older than the return and is dropped whole, since its
+  position is where the player fell. While a player's page is open it only counts eliminations up, and the return is
+  dated with the end of the wait, so both tell the order without comparing two pages' clocks.
+- Why the return too: before, late poses undid the elimination, so it did not come to a return. With the elimination
+  kept, poses from the wait would have eliminated the player again for as long as they were on their way, and each time
+  they returned anew.
+- Unchanged: the return after 1.65 s, a rematch, and an arena that another page takes over from a snapshot, each with a
+  test. A page that was reloaded numbers its poses from 1, so the director refuses them while it still holds the player,
+  as before; the player still returns. The server-run tournament steps its own arena and was never affected.
+- Known limits: a director's page of the old version behaves as before until it is reloaded. A page in a hidden tab
+  returns nobody until it draws again, so a guest who also missed the news of the elimination stays out there until then.
 - Measured with two Chromium pages: before, late poses took back 113 of 113 eliminations of a guest, within 138 ms, with
   enemy damage raised and 0, 40 or 100 ms added to each message. In a 7-minute duel at normal enemy damage with 40 ms
   added, one run each, the director's page counted 42 eliminations of a guest who was out 27 times; with the change it
-  counted 24 of 24.
+  counted 24 of 24. That run was made before the rule for the return was added.
 - Code and tests: `packages/ar-eye-hunter/simulation.ts`;
   `packages/tests/ar-eye-hunter-v1/arena-elimination-order.test.ts`,
   `packages/tests/ar-eye-hunter-v1/arena-respawn.test.ts`.

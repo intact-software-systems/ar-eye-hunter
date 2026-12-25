@@ -88,6 +88,8 @@ describe('an eliminated player', () => {
             }
         }
         expect(seen).toEqual({ onHost: new Set([0]), returns: 1 });
+        expect(hostHeld(host, GUEST)?.vitals).toMatchObject({ health: 100, deaths: 1 });
+        expect(host.arena.events.filter((event) => event.kind === 'player-respawned')).toHaveLength(1);
         expect(guest.runtime.localPlayer).toMatchObject({
             position: spawnPointOf(GUEST),
             vitals: { health: 100, deaths: 1, respawnedAtEpochMs: RESPAWN_AT_EPOCH_MS }

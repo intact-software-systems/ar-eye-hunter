@@ -3,6 +3,11 @@ import { describe, expect, it } from 'vitest';
 import type { ArenaSimulationState, PlayerVitalsState } from '@ar-eye-hunter/arena-contracts.ts';
 import { startArenaMatch } from '@ar-eye-hunter/arena-match.ts';
 import {
+    applyArenaRematchCommand,
+    type ArenaRematchRefusal,
+    type ArenaRematchResult
+} from '@ar-eye-hunter/arena-rematch.ts';
+import {
     createInitialArenaState,
     hydrateArenaSnapshot,
     PLAYER_RESPAWN_MS,
@@ -10,6 +15,7 @@ import {
     toArenaSnapshot,
     upsertPlayerPose
 } from '@ar-eye-hunter/simulation.ts';
+import { Either } from '@shared/resilience/Either.ts';
 import { createPlayerPoseFixture } from './player-pose-fixture.ts';
 
 const PLAYER = 'player-session';
@@ -24,17 +30,16 @@ describe('the order of an elimination and a pose', () => {
         expect(next.players).toMatchObject([{ vitals: ELIMINATED, position: [9, 1.72, 9], seq: 11 }]);
     });
 
-    it('keeps it on the page that directs next', () => {
-        const taken = hydrateArenaSnapshot(toArenaSnapshot(createEliminatedArena(), 'arena', ELIMINATED_AT_EPOCH_MS));
-        const next = receivePose(taken, ALIVE, ELIMINATED_AT_EPOCH_MS + 40);
+    it('keeps it in an arena that another page takes over from a snapshot', () => {
+        const sent = JSON.stringify(toArenaSnapshot(createEliminatedArena(), 'arena', ELIMINATED_AT_EPOCH_MS));
+        const next = receivePose(hydrateArenaSnapshot(JSON.parse(sent)), ALIVE, ELIMINATED_AT_EPOCH_MS + 40);
         expect(next.players[0].vitals).toEqual(ELIMINATED);
     });
 
-    it('keeps it when the next match starts meanwhile', () => {
-        const intent = { matchId: 'next', directorSessionId: 'host', durationMs: 300_000, sentAtEpochMs: ELIMINATED_AT_EPOCH_MS } as const;
-        const started = startArenaMatch(createEliminatedArena(), intent, ELIMINATED_AT_EPOCH_MS);
-        expect(started.accepted).toBe(true);
-        expect(receivePose(started.state, ALIVE, ELIMINATED_AT_EPOCH_MS + 40).players[0].vitals).toEqual(ELIMINATED);
+    it('keeps it when the rematch starts meanwhile', () => {
+        const rematch = startRematch(createEliminatedArena());
+        expect(rematch.match).toMatchObject({ status: 'active', durationMs: 60_000 });
+        expect(receivePose(rematch, ALIVE, ELIMINATED_AT_EPOCH_MS + 40).players[0].vitals).toEqual(ELIMINATED);
     });
 
     it('takes the return that the player\'s own page reached first', () => {
@@ -42,12 +47,17 @@ describe('the order of an elimination and a pose', () => {
         expect(receivePose(createEliminatedArena(), back, RETURNS_AT_EPOCH_MS).players[0].vitals).toEqual(back);
     });
 
-    it('brings back a player whose page was reloaded and has counted no elimination yet', () => {
-        const reloaded = { ...ALIVE, deaths: 0 };
-        const waiting = receivePose(createEliminatedArena(), reloaded, ELIMINATED_AT_EPOCH_MS + 500);
-        const returned = respawnArenaPlayers(waiting, RETURNS_AT_EPOCH_MS);
+    it('keeps the return and its place when a pose from the wait arrives after it', () => {
+        const returned = respawnArenaPlayers(createEliminatedArena(), RETURNS_AT_EPOCH_MS);
         expect(returned.players[0].vitals).toMatchObject({ health: 100, deaths: 3 });
-        expect(receivePose(returned, reloaded, RETURNS_AT_EPOCH_MS + 40).players[0].vitals).toEqual(reloaded);
+        expect(receivePose(returned, ELIMINATED, RETURNS_AT_EPOCH_MS + 40).players).toEqual(returned.players);
+    });
+
+    it('still brings the player back when their page was reloaded and numbers its poses from 1', () => {
+        const pose = { ...createPlayerPoseFixture(PLAYER, 1, ELIMINATED_AT_EPOCH_MS + 500), vitals: { ...ALIVE, deaths: 0 } };
+        const waiting = upsertPlayerPose(createEliminatedArena(), pose, ELIMINATED_AT_EPOCH_MS + 500);
+        expect(waiting.players[0].vitals).toEqual(ELIMINATED);
+        expect(respawnArenaPlayers(waiting, RETURNS_AT_EPOCH_MS).players[0].vitals).toMatchObject({ health: 100, deaths: 3 });
     });
 });
 
@@ -59,4 +69,23 @@ function createEliminatedArena(): ArenaSimulationState {
 function receivePose(state: ArenaSimulationState, vitals: PlayerVitalsState, nowEpochMs: number): ArenaSimulationState {
     const seq = (state.players[0]?.seq ?? 0) + 1;
     return upsertPlayerPose(state, { ...createPlayerPoseFixture(PLAYER, seq, nowEpochMs), position: [9, 1.72, 9], vitals }, nowEpochMs);
+}
+
+/** The rematch that the player readied for, started from their completed match. */
+function startRematch(arena: ArenaSimulationState): ArenaSimulationState {
+    const start = { matchId: 'first', directorSessionId: PLAYER, durationMs: 60_000, sentAtEpochMs: ELIMINATED_AT_EPOCH_MS } as const;
+    const first = startArenaMatch(arena, start, ELIMINATED_AT_EPOCH_MS).state;
+    const participants = [{ sessionId: PLAYER, participationKey: 'key' }];
+    const authority = { nowEpochMs: ELIMINATED_AT_EPOCH_MS, leaderSessionId: PLAYER, participants };
+    const command = { sessionId: PLAYER, completedGameId: 'first', settingsKey: 'duration:60000:0' };
+    return applyArenaRematchCommand(
+        { ...first, match: { ...first.match!, status: 'complete' } },
+        { ...command, kind: 'ready', ready: true, participationKey: 'key' },
+        authority
+    )
+        .flatMap<ArenaRematchRefusal, ArenaRematchResult>(
+            Either.ofLeft,
+            (ready) => applyArenaRematchCommand(ready.state, { ...command, kind: 'start' }, authority)
+        )
+        .fold((refusal) => expect.fail(refusal.message), (started) => started.state);
 }

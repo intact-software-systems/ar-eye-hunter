@@ -252,7 +252,7 @@ export function upsertPlayerPose(
     nowEpochMs: number
 ): ArenaSimulationState {
     const existing = state.players.find((player) => player.sessionId === pose.sessionId);
-    if (existing && existing.seq > pose.seq) {
+    if (existing && (existing.seq > pose.seq || isPoseBeforeReturn(existing, pose.vitals))) {
         return state;
     }
     const player: PlayerArenaState = {
@@ -276,9 +276,14 @@ export function upsertPlayerPose(
     };
 }
 
+/** `toRespawnedPlayer` dates a return with the end of the wait, which a pose from the wait still names as ahead. */
+function isPoseBeforeReturn(held: PlayerArenaState, posed: PlayerVitalsState | undefined): boolean {
+    return posed?.deadUntilEpochMs !== undefined && posed.deadUntilEpochMs === held.vitals.respawnedAtEpochMs;
+}
+
 /**
- * An older pose that arrives late does not take an elimination back. A player's eliminations are only ever counted up,
- * so the counts tell the order without comparing two pages' clocks.
+ * An older pose that arrives late does not take an elimination back. While a player's page is open it only counts
+ * eliminations up, so the counts tell the order without comparing two pages' clocks.
  */
 function resolvePosedVitals(
     held: PlayerVitalsState | undefined,
