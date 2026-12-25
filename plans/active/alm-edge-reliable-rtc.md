@@ -538,7 +538,12 @@ ruled.
 
 ### 2. Contract and cutover design
 
-Only after a go. Settle, with the trial's figures and in this order, as the first can still end the plan:
+Two checks come first ([D1372](../../docs/decisions/alm/d962-onwards.md#d1372)), and neither builds new delivery code: item 1 below,
+from the code as it is, and the run of item 4 with a link that stays closed, in a real browser room. If the relay's receipt code
+has to stay, the advice is to stop this plan. If both turn out well, the design is next compared with a smaller change, an improved
+resend in today's path.
+
+The rest only after a go. Settle, with the trial's figures and in this order, as the first can still end the plan:
 
 1. **What cannot move.** Whether `group-leader`, hop order and the `hop` and `subtree` receipts leave the relay's
    receipt code (questions 1 to 3 below). If they keep it, the plan does not delete what it set out to delete.

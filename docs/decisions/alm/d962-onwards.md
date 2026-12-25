@@ -15718,6 +15718,21 @@ Card G, a dead tab's message, asked on its own after the six:
 - Database writes outside AppInbox: none.
 - Source: the maintainer in person, 2026-12-25, in the session that ran the trial.
 
+### D1372
+
+- Date: 2026-12-25
+- Status: In force
+- Other entries: D1370 (the trial's marks), D1371
+- Question: "Should I start those two checks?" The checks: can the relay's receipt code go, and does the dead end of a closed link in a
+  mesh happen in a real browser room.
+- Options: "Start those two checks"; "Stop the plan". Claude's temporary verdict on slice 1 was: promising, not proven, worth a small
+  next step and not a switch-over.
+- Decision: "start those two checks as sub-sessions". Neither builds new delivery code. It is not a go for the rest of slice 2.
+- What follows, as put to the maintainer: if the relay's receipt code has to stay, Claude recommends to stop the plan and repair
+  today's 8 s repairs instead. If both turn out well, the new design is next compared with an improved resend in today's path.
+- Database writes outside AppInbox: none.
+- Source: the maintainer in person, 2026-12-25, in the session that ran the trial.
+
 ### D1350
 
 - Date: 2026-12-24
