@@ -571,10 +571,11 @@ shutdown instead of silently reusing the identity.
 
 Reconnect hydration batches connections for 25 milliseconds and scans durable
 topology in pages of 100. For every candidate session/group pair it reloads the
-durable group twice around the current topology read, requires active
-membership, the exact session generation and principal, live presence, and an
-unexpired group, then performs an identity-fenced send to that socket
-generation. Failed reads retry with bounded delays while the same generation
+durable group twice around the current topology read. It requires active
+membership, the session listed for the same principal with a live lease, and an
+unexpired group. The listed generation can be the one before a reconnect until
+the presence summary follows (D1337). The send is fenced to exactly the socket
+generation that reconnected. Failed reads retry with bounded delays while the same generation
 remains open. This is current-state convergence, not historical per-session
 acknowledgement.
 

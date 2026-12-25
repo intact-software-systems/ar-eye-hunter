@@ -10935,7 +10935,7 @@ Record, the question as it was put and the answer, word for word:
 - Not tried: letting every session keep its accepted layout until the named one arrives, as a draining one does. That
   might also help relays, but it would forward other sessions' copies while no accepted layout is held, which D648 forbids.
 - What stays open: a relay without a layout and a new connection that opens late can still lose an update (the second is
-  repaired for a relay by D1353 and is to be for a page's own sends by D1359), so a fault
+  repaired for a relay by D1353 and for a page's own sends by D1359), so a fault
   run that allows no loss can still fail. The local fault runs are repeated once, before the question for the hosted
   runs, on `main` with both of these repaired too. A copy relayed over the first of two layouts that are both there,
   before the room state that names the first, is refused for good; by the code it was so before. Not run: a gap longer
@@ -11083,6 +11083,26 @@ Record, the question as it was put and the answer, word for word:
   part in `packages/shared-web/browser/`; the recipes `api-v1-rtc-dead-link-report` and
   `api-v1-cluster-subscriber-server-stop`. The [limits page](../../rallar-alm-limits.md) states what remains.
 - Source: the maintainer, 2026-12-23, by a question card of the coordinating session, relayed by it; #1289.
+
+### D1337
+
+- Date: 2026-12-25
+- Status: In force
+- Found in: runs in which the server of some players stops. In 2 of 114 pages whose own server stopped, the page lost its room layout for 0.9 s and missed one or two live updates. Five earlier cases in 309 pages look the same; their cause was not logged.
+- Cause: a page that reconnects stores a new generation of its session. The room's presence summary still has the old one until its queued work has run, up to about 0.3 s. A room read in between left the session out, under a revision that had always listed it. The page took itself for gone and cleared its layout.
+- Decided by the coordinating session under delegation:
+  - A room read lists a session of the summary while its stored row is live at the same generation or a later one. Before, only at the same one. It is listed as the summary has it, with the lease of the stored row, so one revision keeps one content. It is a read only.
+  - Every other condition stays and is judged on the stored row: the same principal, not disconnected, a lease that has not run out, an active member and an open room.
+  - This reverses one case of an existing test on purpose, "replacement" in `group-state-snapshot-presence.test.ts`. It expected a session with a later stored row to be left out. No comment, document or decision gives a reason for that; the rule is as old as the first version of the file (#59).
+- Not chosen:
+  - List the stored row itself. One revision then has two contents, which a holder of that revision refuses as a conflict.
+  - Let the page keep its layout. It cannot tell this from a real loss of presence, and the server's own readers would still miss the player.
+  - Hold back every read of a page until the summary has followed. Four different reads bring such a list.
+- Reviewed: every reader of a listed session's generation. None gives anyone a right that they did not have just before the reconnect. The old connection of the same user can be used for up to about 0.3 s longer: to send, to sign with its old key and to receive.
+- Limits, until the summary follows:
+  - A message signed with a new key is refused, as before.
+  - A player who reconnects, leaves and joins again without presence is listed. That is so without the reconnect too.
+  - A report of a dead connection to the player (D1225) is accepted, but stops counting when the summary follows. It keeps one of the reporter's three places for 150 s. That happened before too, when the player reconnected just after the report.
 
 ### D1324
 
@@ -11618,6 +11638,59 @@ Record, the question as it was put and the answer, word for word:
   `packages/tests/grumpy-town/online-session-end.test.ts`.
 - Database writes outside AppInbox: none.
 - Source: the orchestrating session's task of 2026-12-24.
+
+### D1335
+
+- Date: 2026-12-25
+- Status: In force. Not the maintainer's own answer: decided by the orchestrating session under delegation, and open to
+  being overturned by the maintainer.
+- Other entries: beside D1320, which tells the end of a session
+- Question: What does a player read when a sign-in or a registration is refused or not answered?
+- Evidence, on main at 2f296e2ac, two runs a case in Relic Hunters, AR Eye Hunter and Grumpy Town: the API's whole
+  answer, `API POST /api/auth/login/requests/… failed: 401 {"type":"api-mutation-failure",…`, or "Failed to fetch". In
+  AR Eye Hunter the text made the Ops panel up to 822 px wide in a frame of 292, so the fields and "Enter Arena" were
+  cut off. In Relic Hunters at 1280x720 the text began below the visible part of its panel. Dropworks has no password
+  form.
+- Decision:
+  - `toSignInFailure` words a failed login or registration; the cause stays with the error:
+    - a login refused with 401: "Wrong username or password."
+    - a taken name: "This username is taken. Log in if it is yours, or choose another one." It is the player's own when
+      a registration succeeded and its answer or the login after it was lost.
+    - a server where only an administrator registers accounts: "New accounts cannot be registered here. Log in with an
+      account you have."
+    - too many attempts: "Too many attempts. Wait 60 seconds and try again.", with the server's own wait
+    - no answer, a server error, or an answer that is not the server's own: "Could not reach the server. Try again in a
+      moment."
+    - any other refusal, such as a name with a forbidden character: the server's message
+  - A wrong password and an unknown name read the same, as the server answers them the same.
+  - The games ask for it at the login and registration calls only. A 401 to a later request of the same sign-in, such as
+    the connect, is no word about the password.
+  - A refused sign-in is no fault of the connection: Relic Hunters and AR Eye Hunter read signed out after it, where
+    they said "Connection error" and "Arena link shaky".
+  - The error texts in the side panels of Relic Hunters and AR Eye Hunter break anywhere, so none widens its panel, as
+    in Grumpy Town before. Relic Hunters scrolls to the text while nobody is signed in, as AR Eye Hunter does.
+  - The error panels of the two games are alerts, so a screen reader is told of a new error. A refused sign-in is told
+    once, and so is an expedition state that cannot be checked: Relic Hunters' room entry shows that reason too, beside
+    its button, but is no alert for it.
+  - Known: an error that a second place of the page already showed as an alert is now told twice: in AR Eye Hunter a
+    refused rematch while Ops is open, in Relic Hunters a failed room refresh and a room that could not be created.
+- Reason: the page knew the reason and showed it in a form that a player cannot read. The 401 is told apart from D1320's
+  by the request that got it, so the two are not one mapping.
+- Code and tests: `packages/shared-web/browser/auth/to-sign-in-failure.ts`,
+  `apps/relic-hunters-v1/src/game/relic-hunters-browser.ts`,
+  `apps/relic-hunters-v1/src/game/relic-hunters-runtime.ts`,
+  `apps/relic-hunters-v1/src/game/hud/relic-side-panel.tsx`,
+  `apps/ar-eye-hunter-v1/src/game/arena-runtime/actions/use-arena-session-actions.ts`,
+  `apps/ar-eye-hunter-v1/src/arena-ui/arena-operations.tsx`,
+  `apps/grumpy-town/src/online/online-session.ts`;
+  `packages/tests/shared-web/auth/to-sign-in-failure.test.ts`,
+  `packages/tests/relic-hunters/use-relic-hunters-auth-lifecycle.test.ts`,
+  `packages/tests/relic-hunters/relic-web-app.browser.test.ts`,
+  `packages/tests/ar-eye-hunter-v1/use-rallar-arena-auth-lifecycle.test.ts`,
+  `packages/tests/ar-eye-hunter-v1/app-diagnostics-lifecycle.test.ts`,
+  `packages/tests/grumpy-town/online-session-end.test.ts`.
+- Database writes outside AppInbox: none.
+- Source: the orchestrating session's task of 2026-12-25.
 
 ### D1301
 
@@ -15033,14 +15106,26 @@ Card G, a dead tab's message, asked on its own after the six:
   speed. 64 copies took 4 and 13 % of the page's time, 128 took 8 and 25 %, 256 took 16 and 42 %. In the stored runs of the
   15-player recipe such a link opened after 2.2 s at the latest, with at most 5 copies waiting for one child; 128 are
   4.3 s of a room of 15 at two messages a second each.
-- Evidence, 15 pages on one machine, layouts changed on purpose and the new links held shut for 2 to 3 s, `main`
-  (3dcaec6df) against this change, links with a relay as the new parent:
-  - newest-value stream: the newest update reached the child at 0 of 5 links (1 run) against 43 of 43 (4 runs);
-  - without receipts: every kept update arrived at 2 of 9 links against 15 of 15, 1 run each;
-  - with receipts: the newest arrived at 4 of 9 links against 13 of 13, 1 run each.
+- Evidence, 15 pages on one machine, two layouts 0.5 s apart on purpose and the new links held shut until 2.5 s after the
+  second, `main` with D1352 (0999df569) against this change (fe33e462d). Counted are links with a relay as the new
+  parent, and whether the newest update the relay took before the opening reached the child:
 
-  No message came twice. Without receipts none came after a later one of its stream; with receipts 103 did on `main` and 1
-  with this change, over two neighbours.
+  | Stream                    | `main`   | This change |
+  | ------------------------- | -------- | ----------- |
+  | newest value              | 1 of 5   | 39 of 40    |
+  | without receipts          | 1 of 14  | 12 of 12    |
+  | with receipts             | 2 of 3   | 16 of 16    |
+  | newest value, last update | 0 of 12  | 7 of 7      |
+  | without receipts, last    | 0 of 10  | 6 of 6      |
+  | with receipts, last       | 11 of 16 | 20 of 20    |
+  | `subtree` receipts, last  | 1 of 19  | 22 of 22    |
+
+  "Last" is the update after which its sender fell silent. At the one link in 40 a still newer update came first. No
+  message came twice. Without receipts the order held; with receipts messages of one neighbour can still arrive out of
+  order after a late link, on both. Two runs were repeated: in one every link was open in time, in the other the layout
+  changed once more by itself and led to the case left below. A first round with an earlier commit gave the same picture.
+- A `subtree` receipt of the last update confirmed falsely in 10 of 12 cases on `main`, in 8 of them only for pages below
+  a relay's closed link. With this change it did in 5 of 12, each below the sender's own closed link (D1359).
 - What waiting costs: nothing for the first 4 s. Every 4 s each copy lets go of its claim and is checked once more, about
   2 ms in memory and 6 ms in IndexedDB. The first version tried every copy again every 100 to 250 ms: 256 copies took
   half of the page's time, and with IndexedDB most had not left 15 s after the opening.
@@ -15051,17 +15136,49 @@ Card G, a dead tab's message, asked on its own after the six:
 - Known and left: several copies in a row whose send keeps failing hold up their own stream 100 ms each, and a stream can
   lose its order when its first send fails and the link closes once more. An ordered stream without receipts then loses
   the late message, because its receiver drops one that a newer one overtook.
-- Not covered: a page's own sends over a link that is still opening. In the same runs the newest update reached the child at
-  none of 15 links whose new parent was the sender itself, and without receipts none of 24 updates did. D1359,
-  ruled by the maintainer on 2026-12-25, repairs it for 1.0. Also not covered: a sender's or relay's receipted copies that outlast their receipt (D1346). The limits page
-  states both.
+- The 15-player recipe with one of three API processes stopped, on one machine, the final code against `main` with D1352:
+  8 of 8 runs passed (four each of manifests 32 and 33) against 3 of 4. In the failed one a message sent while the
+  sender held no accepted layout, and so handed to the server, reached nobody; this change does not touch that way.
+- Not covered: a page's own sends over a link that is still opening. In the forced runs the newest update reached the
+  child at none of 15 links whose new parent was the sender itself, and without receipts none of 24 updates did. D1359,
+  below, repairs it. Also not covered: a sender's or relay's receipted copies
+  that outlast their receipt (D1346). The limits page states both.
 - Also not covered: a child of the replaced layout alone (D1352) whose link is still closed. With both repairs, 150 random
   orders of two layout changes within 0.8 s, six sends each, gave three such misses and no duplicate.
+- Also not covered: a relay that waits with its old layout for the links of the next one, while its new child already
+  holds the next. The child is not yet the relay's when the message comes, so nothing is kept for it. Seen at 1 link in
+  the browser runs of this change: 5 updates and 7 pages, 35 deliveries. The cause is read from the page logs, not proved.
 - Database writes outside AppInbox: none.
 - Code: `rtc-late-child-copies.ts`, `rtc-held-child-copies.ts`, `rtc-child-copy-order.ts`.
 - Tests: `rtc-relay-late-child-delivery.test.ts`, `rtc-relay-late-child-receipt.test.ts`, `rtc-held-child-copies.test.ts`,
   `rtc-layout-late-link-delivery.test.ts`, `rtc-layout-second-promotion-delivery.test.ts`.
 - Source: the orchestrating session's answers of 2026-12-25, and #1384.
+
+### D1359
+
+- Date: 2026-12-25
+- Status: In force
+- Other entries: D1353 (the same for a relay; its bound now counts a page's own copies too), D1352 (the layout changes
+  that open such links), D1118 (`hop` and an open neighbour that stays silent: unchanged)
+- Question: a page sends a room message while the link to one of its neighbours is still opening. The neighbour, and
+  every page behind it, missed it, unless the sender had asked `receiver`; with `hop` or `subtree` the sender even read
+  it as confirmed. If it sent nothing more, the neighbour stayed on the old value. Is that a limit of 1.0, or repaired?
+- Options: leave it as a stated limit, or let the page keep its own message for that neighbour as a relay does.
+- Decision: the maintainer, 2026-12-25: "Build it for 1.0".
+- What a page does now, while at least one other neighbour's link is open:
+  - it keeps the copy until the link opens or the message expires, then sends it in the order of its stream; of a
+    stream that promises its newest value only, the newest one leaves;
+  - `hop`, `subtree` and `receiver` go on expecting that neighbour. If its link opens too late or never, or 128 copies
+    already wait for it, the message ends `receipt-exhausted` after about 8 s instead of confirming falsely.
+- With no link open nothing changes: `rtc-with-ws-fallback` hands the message to the server at once.
+- What is left: if the link never opens, a message without a receipt is lost and nothing reports it.
+- Why `hop` needed its own rule: its retry replaces the neighbours it expects by those it sends to. It would have
+  confirmed the message without the neighbour whose copy still waited, and that would have ended the copy.
+- Evidence before the change: in 28 stored runs of the 15-player recipe with one stopped API process, 16 of 91 late links
+  had the sender as parent; 13 updates fell into their opening and 3 missed the neighbour, in 3 runs.
+- Database writes outside AppInbox: none.
+- Code: `rtc-origin-dispatch-planner.ts`, `rtc-late-child-copies.ts`, `rtc-repair-planner.ts`.
+- Tests: `rtc-origin-late-neighbour-delivery.test.ts`, `rtc-held-child-copies.test.ts`.
 
 ### D1326
 
@@ -15153,6 +15270,41 @@ Card G, a dead tab's message, asked on its own after the six:
   `packages/tests/shared-server/rallar-system/group-state/retention/group-retention-row-expiry.test.ts`.
 - Database writes outside AppInbox: none.
 - Source: the orchestrating session's task of 2026-12-24.
+
+### D1344
+
+- Date: 2026-12-25
+- Status: In force
+- Other entries: gives the figures of a case that D1225 left out, a dead connection between two guests
+- Question: "if the direct connection between two guests dies silently in a room of 5 to 15 players, the guest behind it
+  misses updates for as long as the silence lasts (measured: 40 s of silence, 39.7 s missed; with a signed-in player in
+  the pair only 12–14 s). Should that A) stay a stated limit for ALM 1.0 (my recommendation), B) be repaired by letting
+  guests report their own dead connection (about 13 s, but it opens a new reporting path to the server for guests), or
+  C) be eased by having signed-in players pass messages on before guests do?"
+- Options: A, B and C, as the question gives them.
+- Decision: the maintainer, 2026-12-25: "A".
+- Found after the ruling: the others also miss that guest's own updates for the same time; reported to the maintainer on
+  2026-12-25.
+- As built: nothing changes in the code. The limit and its figures are in `docs/rallar-alm-limits.md`, Carriers.
+- Measured on main 4504efb80 in Chromium: a room of 8 pages, 4 of them guests, on one API server in memory. Every packet
+  between the two pages of one connection was dropped, and neither page got a close event; their connections to the
+  server went on. Seconds from the cut until the last missed update was sent, three runs each:
+
+  | Passes updates on – behind it | 40 s of silence  | 180 s of silence    |
+  | ----------------------------- | ---------------- | ------------------- |
+  | signed-in player – signed-in  | 8.2, 11.7, 13.2  | 8.7, 11.6, 13.7     |
+  | signed-in player – guest      | 11.2, 11.7, 11.8 | 11.7, 13.2, 13.3    |
+  | guest – signed-in player      | 12.2, 13.2, 13.7 | 11.7, 13.7, 13.7    |
+  | guest – guest                 | 39.7, 39.7, 39.8 | 179.8, 185.2, 197.6 |
+
+  - In the first three rows a signed-in player's page reported the connection and the room got a new layout. In the last
+    row no page reported it and the layout stayed. Only updates to and from the guest behind the connection were missed.
+  - 240 s without a cut: no update was missed.
+  - Two players in Relic Hunters, one of them a booked guest: after 40 and 180 s of silence movement came back by itself,
+    as with two signed-in players, and rounds went on meanwhile.
+- Database writes outside AppInbox: none.
+- Source: the maintainer's answer of 2026-12-25 to the orchestrator's question, relayed by it word for word. The scripts
+  that ran the figures are not in the repository.
 
 ### D1322
 

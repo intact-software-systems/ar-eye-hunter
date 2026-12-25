@@ -9,6 +9,7 @@ import { resetAuthSessionStorage } from '@shared/api/auth.ts';
 import { OnlineSession } from '../../../apps/grumpy-town/src/online/online-session.ts';
 import { GRUMPY_TOWN_SCOPE } from '../../../apps/grumpy-town/src/online/town-server.ts';
 import { configureTestCacheRepositories } from '../configure-test-cache-repositories.ts';
+import { createRefusedSignIn } from '../shared-web/auth/create-refused-sign-in.ts';
 
 vi.hoisted(() => {
     // The page's tab session reads the runtime's Web Locks as its modules load; happy-dom's navigator has none.
@@ -148,9 +149,16 @@ describe('a server that no longer accepts the session of an online page', () => 
         await vi.waitFor(() => expect(online.getState().error).toBe(SESSION_ENDED));
     });
 
-    it('is not told of a wrong password, though the browser still stores the session', async () => {
+    it.each(
+        [
+            { request: 'login', status: 401, told: 'Wrong username or password.' },
+            { request: 'register', status: 409, told: 'This username is taken. Log in if it is yours, or choose another one.' }
+        ] as const
+    )('is told "$told" for a refused sign-in, though the browser still stores the session', async ({ request, status, told }) => {
+        const refusal = createRefusedSignIn({ request, status, message: 'Refused', retryAfterMs: null });
+        vi.stubGlobal('fetch', async () => new Response(refusal.bodyText, { status }));
         const online = openOnlinePage();
-        await online.authenticate({ username: 'anna', password: 'wrong' }, false);
-        expect(online.getState().error).toMatch(/^API POST \/api\/auth\/login\/.* failed: 401 /);
+        await online.authenticate({ username: 'anna', password: 'wrong' }, request === 'register');
+        expect(online.getState().error).toBe(told);
     });
 });
