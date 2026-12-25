@@ -19,3 +19,9 @@ export function toRangesFrom(ranges: readonly PositionRange[], lowest: number): 
 export function isPositionInRanges(ranges: readonly PositionRange[], position: number): boolean {
     return ranges.some(([from, to]) => from <= position && position <= to);
 }
+
+/** Whether a position from `from` up to the last one in `ranges` is missing. */
+export function hasPositionGap(ranges: readonly PositionRange[], from: number): boolean {
+    const wanted = toRangesFrom(ranges, from);
+    return wanted.length > 1 || (wanted[0]?.[0] ?? from) > from;
+}

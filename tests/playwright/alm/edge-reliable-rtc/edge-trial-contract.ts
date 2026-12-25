@@ -1,3 +1,5 @@
+import type { EdgeCacheMissReason } from './ledger/edge-relay-cache.ts';
+
 /**
  * `today` sends with the `receiver` receipt over RTC alone, `today-fallback` over Rallar's default carrier, RTC with the
  * WebSocket as its fallback; `ends-only` is the ledger of the two ends; `ends-and-cache` adds the relay cache.
@@ -9,9 +11,6 @@ export const EDGE_TRIAL_CONFIRMATION_TYPE_ID = 'edge.trial.confirmation.v1';
 export const EDGE_TRIAL_CACHE_REQUEST_TYPE_ID = 'edge.trial.cache-request.v1';
 export const EDGE_TRIAL_CACHED_TYPE_ID = 'edge.trial.cached.v1';
 export const EDGE_TRIAL_GLOBAL = 'edgeTrialPage';
-/** Today's schedule for an at-least-once RTC send, which both arms keep: resent at 2, 4 and 6 s, given up at 8 s. */
-export const EDGE_TRIAL_ACK_TIMEOUT_MS = 2_000;
-export const EDGE_TRIAL_MAX_RESENDS = 3;
 export const EDGE_TRIAL_TTL_MS = 30_000;
 
 export interface EdgeTrialPageInput {
@@ -21,6 +20,13 @@ export interface EdgeTrialPageInput {
     readonly roomId: string;
     readonly createsRoom: boolean;
     readonly ackDelayMs: number;
+    /** A confirmation still under way after this is dropped: a resend asks for the next one. */
+    readonly confirmationTtlMs: number;
+    /** How long the sender's ledger waits before each resend, and after the last one before it gives up. */
+    readonly ackTimeoutMs: number;
+    readonly maxResends: number;
+    /** How long a page waits for a missing position before it asks its neighbour's cache. */
+    readonly gapWaitMs: number;
     /** The share of data and confirmation frames each hop loses on purpose; 0 in every measured run. */
     readonly lossShare: number;
     readonly cacheForgetShare: number;
@@ -45,9 +51,45 @@ export interface EdgeTrialSendRecord {
     missing: readonly string[];
 }
 
+/**
+ * How a message came: as the sender's first copy or a resend of its ledger, lent by a neighbour's cache, or in today's
+ * arms by the carrier that brought it.
+ */
+export type EdgeTrialArrivalWay = 'first-copy' | 'resend' | 'cache' | 'rtc' | 'ws';
+
 export interface EdgeTrialReceiptRecord {
     readonly key: string;
     readonly atMs: number;
+    readonly way: EdgeTrialArrivalWay;
+}
+
+export interface EdgeTrialResendRecord {
+    readonly key: string;
+    readonly atMs: number;
+    readonly owed: readonly string[];
+}
+
+/** One data or lent frame this page put on a data channel, its own or one it relayed. */
+export interface EdgeTrialFrameSent {
+    readonly frameId: string;
+    /** The trial messages in it: one, or each that a cache lent together. */
+    readonly keys: readonly string[];
+    readonly toSessionId: string;
+    readonly atMs: number;
+}
+
+export interface EdgeTrialFrameArrived {
+    readonly frameId: string;
+    readonly atMs: number;
+}
+
+/** What shows that the network was as asked: round trips as the page saw them, and what became of its peer connections. */
+export interface EdgeTrialNetworkRecord {
+    /** Of the connectivity checks on each open peer connection, sampled every few seconds. */
+    readonly peerRoundTripsMs: readonly number[];
+    /** Of a small HTTP request to the API, sampled as often. */
+    readonly serverRoundTripsMs: readonly number[];
+    readonly peerConnectionStates: Readonly<Record<string, number>>;
 }
 
 export interface EdgeTrialFrameCount {
@@ -73,9 +115,12 @@ export interface EdgeTrialWebSocketCounts {
 }
 
 export interface EdgeTrialCacheCounts {
-    requests: number;
-    /** Requests this page had nothing for. */
-    misses: number;
+    /** Requests this page made for a gap in a stream. */
+    gapRequests: number;
+    /** Requests this page made because a link opened. */
+    newNeighbourRequests: number;
+    /** Requests this page had nothing for, by reason. */
+    readonly misses: Record<EdgeCacheMissReason, number>;
     /** Room frames this page lent, each neighbour counted. */
     lentFrames: number;
     /** Borrowed frames this page already had, from the sender or another neighbour. */
@@ -97,7 +142,11 @@ export interface EdgeTrialPageRecord {
     readonly verifications: number;
     /** Sends the RTC carrier did not take, by reason: a run with a rate refusal is void. */
     readonly refusals: Readonly<Record<string, number>>;
-    readonly resends: number;
+    readonly resends: readonly EdgeTrialResendRecord[];
+    /** Data and lent frames alone. With `framesArrived` of the other pages it tells each copy's way hop by hop. */
+    readonly framesSent: readonly EdgeTrialFrameSent[];
+    readonly framesArrived: readonly EdgeTrialFrameArrived[];
+    readonly network: EdgeTrialNetworkRecord;
     /** The longest the ledger's work waited past its due time for the page's shared engine to run it. */
     readonly longestLedgerDelayMs: number;
     readonly errors: readonly string[];

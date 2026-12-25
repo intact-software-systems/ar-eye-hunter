@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import type { EdgeTrialArm } from '../../../../../tests/playwright/alm/edge-reliable-rtc/edge-trial-contract.ts';
 import {
     computeEdgeTrialRounds,
+    computeLateShare,
     computeSignFlipPValue,
     toJudgedEdgeTrialRun
 } from '../../../../../tests/playwright/alm/edge-reliable-rtc/run/compute-edge-trial-verdict.ts';
@@ -12,6 +13,8 @@ import { createTrialParticipant, createTrialRun, createTrialSend } from './edge-
 const RATE_REFUSAL = '{"kind":"unroutable","reason":"rate-limited"}';
 const CONGESTION_REFUSAL = '{"kind":"refused","reason":"congested"}';
 const ROUTE_REFUSAL = '{"kind":"unroutable","reason":"no-route"}';
+
+const GOOD_NETWORK = createTrialRun([]).network;
 
 interface RoundCase {
     readonly name: string;
@@ -24,7 +27,17 @@ const ROUND_CASES: readonly RoundCase[] = [
     { name: 'voids a round whose host was busier than that', today: { hostBusyShare: 0.901 }, verdict: 'void' },
     { name: 'voids a round with a rate refusal', today: { refusals: { [RATE_REFUSAL]: 1 } }, verdict: 'void' },
     { name: 'voids a round with a congestion refusal', today: { refusals: { [CONGESTION_REFUSAL]: 1 } }, verdict: 'void' },
-    { name: 'counts a round with a refusal for want of a route', today: { refusals: { [ROUTE_REFUSAL]: 9 } }, verdict: 'counted' }
+    { name: 'counts a round with a refusal for want of a route', today: { refusals: { [ROUTE_REFUSAL]: 9 } }, verdict: 'counted' },
+    {
+        name: 'counts a round with a congestion refusal on a network that was made bad, which is what the round measures',
+        today: { refusals: { [CONGESTION_REFUSAL]: 1 }, network: { ...GOOD_NETWORK, condition: 'poor' } },
+        verdict: 'counted'
+    },
+    {
+        name: 'voids a round in which some traffic went beside the relays',
+        today: { network: { ...GOOD_NETWORK, bypassIssues: ['no peer connection sent through it'] } },
+        verdict: 'void'
+    }
 ];
 
 describe('the rounds of an edge trial', () => {
@@ -44,6 +57,23 @@ describe('the rounds of an edge trial', () => {
         const run = toJudgedEdgeTrialRun('7-slow', createRun('today', 1_020));
 
         expect(computeEdgeTrialRounds([run], ['today', 'ends-only'])).toMatchObject([{ seed: 1_020, verdict: 'incomplete' }]);
+    });
+});
+
+describe('the delays a judged run is read for', () => {
+    it('are of every counted pair, with one that never came later than any that did', () => {
+        const receipt = { key: 'a-1', atMs: 120_040, way: 'first-copy' } as const;
+        const run = createTrialRun([
+            createTrialParticipant('a', { sends: [createTrialSend()] }),
+            createTrialParticipant('b', { receipts: [receipt] }),
+            createTrialParticipant('c')
+        ]);
+
+        const { pairDelaysMs } = toJudgedEdgeTrialRun('7-slow', run);
+
+        expect(pairDelaysMs).toEqual([40, Infinity]);
+        expect(computeLateShare(pairDelaysMs, 39)).toBe(1);
+        expect(computeLateShare(pairDelaysMs, 40)).toBe(0.5);
     });
 });
 

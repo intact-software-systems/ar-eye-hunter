@@ -53,7 +53,7 @@ export function computeEdgeTrialLoadFigures(
     const bytesPerSecond = measured.map((participant) =>
         sumFrames([participant], () => true, 'bytes') / participant.measuredMs * 1_000
     );
-    const sum = (field: 'signatures' | 'verifications' | 'lostFrames' | 'resends') =>
+    const sum = (field: 'signatures' | 'verifications' | 'lostFrames') =>
         participants.reduce((total, participant) => total + participant[field], 0);
     return {
         dataFramesPerMessage: toHundredths(sumFrames(participants, isDataType, 'frames') / messages),
@@ -69,7 +69,7 @@ export function computeEdgeTrialLoadFigures(
         verificationsPerMessage: toHundredths(sum('verifications') / messages),
         lostFrames: sum('lostFrames'),
         cache: sumCacheCounts(participants, messages),
-        resends: sum('resends'),
+        resends: participants.reduce((total, { resends }) => total + resends.length, 0),
         longestLedgerDelayMs: Math.max(...participants.map(({ longestLedgerDelayMs }) => longestLedgerDelayMs))
     };
 }
@@ -108,11 +108,18 @@ function sumCacheCounts(
     participants: readonly EdgeTrialParticipant[],
     messages: number
 ): EdgeTrialLoadFigures['cache'] {
-    const sum = (field: keyof EdgeTrialCacheCounts) =>
+    const sum = (field: Exclude<keyof EdgeTrialCacheCounts, 'misses'>) =>
         participants.reduce((total, { cache }) => total + cache[field], 0);
+    const sumMisses = (reason: keyof EdgeTrialCacheCounts['misses']) =>
+        participants.reduce((total, { cache }) => total + cache.misses[reason], 0);
     return {
-        requests: sum('requests'),
-        misses: sum('misses'),
+        gapRequests: sum('gapRequests'),
+        newNeighbourRequests: sum('newNeighbourRequests'),
+        misses: {
+            'nothing-missing': sumMisses('nothing-missing'),
+            'not-held': sumMisses('not-held'),
+            'held-for-others': sumMisses('held-for-others')
+        },
         lentFrames: sum('lentFrames'),
         doubleRepairs: sum('doubleRepairs'),
         peakBytesOfOnePage: Math.max(...participants.map(({ cache }) => cache.peakBytes)),
