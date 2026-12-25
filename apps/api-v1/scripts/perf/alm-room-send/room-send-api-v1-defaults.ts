@@ -6,6 +6,7 @@ export interface RoomSendApiV1Defaults {
     /** The most connections the application pool of an API instance opens. */
     readonly applicationPoolMaxConnections: number;
     readonly statementTimeoutMs: number;
+    readonly idleInTransactionTimeoutMs: number;
     /** The circuit breaker of an API instance's queue reads. */
     readonly queueResilience: ApiV1CircuitBreakerConfiguration;
 }
@@ -14,5 +15,6 @@ export interface RoomSendApiV1Defaults {
 export const ROOM_SEND_API_V1_DEFAULTS: RoomSendApiV1Defaults = {
     applicationPoolMaxConnections: apiV1Defaults.database.applicationPool.maxConnections,
     statementTimeoutMs: apiV1Defaults.database.applicationPool.statementTimeoutMs,
+    idleInTransactionTimeoutMs: apiV1Defaults.database.applicationPool.idleInTransactionTimeoutMs,
     queueResilience: apiV1Defaults.topology.queueResilience
 };

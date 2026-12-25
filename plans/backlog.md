@@ -6,7 +6,7 @@ and it has no status list.
 
 Each entry that describes a fault ends with its evidence. `[run: ...]` names where a run that shows it is recorded,
 `[run not recorded]` a run whose record was not found, and `[read in code, not run]` a fault with no run
-behind it. On 2026-12-24 the 175 marked points were 81 with a recorded run, 7 with a run not recorded and 87 read only. A point
+behind it. On 2026-12-24 the 176 marked points were 82 with a recorded run, 7 with a run not recorded and 87 read only. A point
 inside a longer entry counts by itself. An entry with no mark is an idea or housekeeping and claims no fault. Test a
 fault that was only read before building its repair.
 
@@ -603,6 +603,9 @@ fault that was only read before building its repair.
 - Further room latency, capacity and recovery work should follow reproducible
   failures or participation evidence. Clickable journeys establish behavior and
   local timings, not adoption, OS-suspension behavior or a latency SLO.
+- `packages/shared/api/group-state-delta.ts` and `authoritative-state-validation.ts` hold nearly the same
+  field checks twice: 15 functions and three key lists. One copy saves 0.46 KiB brotli in `browser/rallar.ts`.
+  [run: D1331, a trial that had one type error left]
 - The browser's floored group-state pull is not deduplicated per page (`reconcile-group-state-delta.ts`): each
   write-nothing delta that resolves a gap while its pull is in flight issues its own pull. A summary batch that
   does not cover its snapshot costs a pull on every page behind it and a redundant one on every page already
