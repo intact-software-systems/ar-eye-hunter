@@ -73,6 +73,8 @@ export interface EdgeTrialPageRecord {
     /** Sends the RTC carrier did not take, by reason: a run with a rate refusal is void. */
     readonly refusals: Readonly<Record<string, number>>;
     readonly resends: number;
+    /** The longest the ledger's work waited past its due time for the page's shared engine to run it. */
+    readonly longestLedgerDelayMs: number;
     readonly errors: readonly string[];
 }
 

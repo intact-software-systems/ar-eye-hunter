@@ -34,6 +34,7 @@ const refusals: Record<string, number> = {};
 const errors: string[] = [];
 const cacheCounts: EdgeTrialCacheCounts = { requests: 0, misses: 0, lentFrames: 0, doubleRepairs: 0, peakBytes: 0 };
 let resends = 0;
+let longestLedgerDelayMs = 0;
 let sendTrialMessage: SendTrialMessage | undefined;
 let sending: ReturnType<typeof setTimeout> | undefined;
 let sessionId = '';
@@ -100,6 +101,7 @@ function createEdgeSend(input: EdgeTrialPageInput): SendTrialMessage {
                 }
             },
             reportResend: () => resends += 1,
+            reportWorkDelay: (delayMs) => longestLedgerDelayMs = Math.max(longestLedgerDelayMs, delayMs),
             observeFrame,
             reportFailure,
             cache: lends
@@ -207,7 +209,17 @@ const page: EdgeTrialPage = {
         clearTimeout(sending);
         clearInterval(sending);
     },
-    readRecord: () => ({ sessionId, sends, receipts, ...cost, cache: cacheCounts, refusals, resends, errors })
+    readRecord: () => ({
+        sessionId,
+        sends,
+        receipts,
+        ...cost,
+        cache: cacheCounts,
+        refusals,
+        resends,
+        longestLedgerDelayMs,
+        errors
+    })
 };
 
 Reflect.set(globalThis, EDGE_TRIAL_GLOBAL, page);

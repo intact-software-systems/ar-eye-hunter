@@ -1,6 +1,7 @@
 import { chromium, type Browser, type CDPSession, type Page } from '@playwright/test';
 import { build } from 'esbuild';
 import { once } from 'node:events';
+import { writeFile } from 'node:fs/promises';
 import { createServer, type Server } from 'node:http';
 import { cpus } from 'node:os';
 import { join, resolve } from 'node:path';
@@ -35,6 +36,8 @@ export interface EdgeTrialRunInput {
     readonly port: number;
     readonly meshMinSize: number;
     readonly apiLogPath: string;
+    /** Where each page that stays to the end leaves a CPU profile of the sending time; undefined for a measured run. */
+    readonly profilePathPrefix: string | undefined;
     /** Undefined for the browser Playwright itself installed. */
     readonly chromiumPath: string | undefined;
 }
@@ -47,6 +50,7 @@ export interface EdgeTrialParticipant extends EdgeTrialPageRecord {
     /** Main-thread time of the page while the room was sending. */
     readonly taskMs: number;
     readonly measuredMs: number;
+    readonly consoleErrors: readonly string[];
 }
 
 export interface EdgeTrialRun {
@@ -65,6 +69,7 @@ interface OpenParticipant {
     readonly joinedAtMs: number;
     readonly measuredFromMs: number;
     readonly taskMsAtStart: number;
+    readonly consoleErrors: readonly string[];
 }
 
 export async function bundleEdgeTrialPage(): Promise<string> {
@@ -156,12 +161,16 @@ class EdgeTrialRoom {
             measuredFromMs: startedAtMs,
             taskMsAtStart: await readTaskMs(participant.cdp)
         })));
+        if (this.input.profilePathPrefix !== undefined) {
+            await Promise.all(this.present.map(({ cdp }) => startProfile(cdp)));
+        }
         await Promise.all(this.present.map((participant) => this.startSending(participant)));
         await this.churnUntil(startedAtMs + this.input.durationMs);
         await Promise.all(this.present.map(({ page }) => evaluateTrialPage(page, 'stopSending')));
         const stoppedAtMs = Date.now();
         const hostAtStop = readHostCpuTimes();
         const taskMs = await Promise.all(this.present.map(({ cdp }) => readTaskMs(cdp)));
+        await this.writeProfiles();
         await delay(DRAIN_MS);
         await Promise.all(this.present.map(async (participant, index) => {
             this.ended.push(
@@ -175,6 +184,17 @@ class EdgeTrialRoom {
             participants: this.ended,
             hostBusyShare: (hostAtStop.busy - hostAtStart.busy) / (hostAtStop.total - hostAtStart.total)
         };
+    }
+
+    private async writeProfiles(): Promise<void> {
+        const prefix = this.input.profilePathPrefix;
+        if (prefix === undefined) {
+            return;
+        }
+        await Promise.all(this.present.map(async ({ name, cdp }) => {
+            const { profile } = await cdp.send('Profiler.stop');
+            await writeFile(`${prefix}.${name}.cpuprofile`, JSON.stringify(profile));
+        }));
     }
 
     private async churnUntil(endAtMs: number): Promise<void> {
@@ -204,6 +224,12 @@ class EdgeTrialRoom {
         const name = `p${this.opened}`;
         const context = await this.browser.newContext();
         const page = await context.newPage();
+        const consoleErrors: string[] = [];
+        page.on('console', (message) => {
+            if (message.type() === 'error') {
+                consoleErrors.push(message.text().slice(0, 300));
+            }
+        });
         await page.goto(PAGE_ORIGIN);
         await page.waitForFunction((key) => Reflect.has(globalThis, key), EDGE_TRIAL_GLOBAL);
         const { arm, ackDelayMs, lossShare, cacheForgetShare } = this.input;
@@ -223,7 +249,8 @@ class EdgeTrialRoom {
             cdp: await context.newCDPSession(page),
             joinedAtMs: Date.now(),
             measuredFromMs: Date.now(),
-            taskMsAtStart: 0
+            taskMsAtStart: 0,
+            consoleErrors
         };
         await participant.cdp.send('Performance.enable');
         this.present.push({ ...participant, taskMsAtStart: await readTaskMs(participant.cdp) });
@@ -268,7 +295,7 @@ async function toEnded(
     participant: OpenParticipant,
     end: { readonly leftAtMs: number | undefined; readonly endedAtMs: number; readonly taskMs: number; }
 ): Promise<EdgeTrialParticipant> {
-    const { name, page, joinedAtMs, measuredFromMs, taskMsAtStart } = participant;
+    const { name, page, joinedAtMs, measuredFromMs, taskMsAtStart, consoleErrors } = participant;
     const record = await evaluateTrialPage(page, 'readRecord');
     return {
         ...record,
@@ -276,7 +303,8 @@ async function toEnded(
         joinedAtMs,
         leftAtMs: end.leftAtMs,
         taskMs: end.taskMs - taskMsAtStart,
-        measuredMs: end.endedAtMs - measuredFromMs
+        measuredMs: end.endedAtMs - measuredFromMs,
+        consoleErrors
     };
 }
 
@@ -289,6 +317,12 @@ async function evaluateTrialPage<TKey extends keyof EdgeTrialPage>(
         const trialPage = Reflect.get(globalThis, key);
         return await trialPage[name](...args);
     }, { key: EDGE_TRIAL_GLOBAL, name: operation as string, args: input as unknown[] });
+}
+
+async function startProfile(cdp: CDPSession): Promise<void> {
+    await cdp.send('Profiler.enable');
+    await cdp.send('Profiler.setSamplingInterval', { interval: 1_000 });
+    await cdp.send('Profiler.start');
 }
 
 async function readTaskMs(cdp: CDPSession): Promise<number> {

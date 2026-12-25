@@ -11,14 +11,20 @@ import type { EdgeTrialParticipant, EdgeTrialRun } from './run-edge-trial.ts';
 const PAIR_STAY_MS = 9_000;
 /** An arrival later than this was repaired, or waited for a link. */
 const LATE_ARRIVAL_MS = 500;
+/** A receipt runs out after 8 s, so a send that failed sooner was refused by the carrier and never left the page. */
+const REFUSED_WITHIN_MS = 1_000;
+/** A pair whose recipient joined this shortly before the send. */
+const JUST_JOINED_MS = 3_000;
 const CONTROL_ACK_TYPE = /^al\.control\.ack\./;
 
 export interface EdgeTrialFigures {
     readonly messages: number;
     readonly pairs: number;
     readonly missed: number;
-    /** Pairs of a message that no recipient got, apart from those a relay lost. */
-    readonly missedOfMessagesNobodyGot: number;
+    /** Of those missed: the carrier refused the message at once, and nothing sent it again. No relay had it. */
+    readonly missedNeverSent: number;
+    /** Of those missed: the message was sent, to a recipient that had just joined. */
+    readonly missedByJoiner: number;
     readonly duplicates: number;
     readonly late: number;
     readonly lateMedianMs: number | undefined;
@@ -41,6 +47,7 @@ export interface EdgeTrialFigures {
     /** Messages stated acknowledged although a counted pair of them was missed. */
     readonly falselyAcknowledged: number;
     readonly refusals: Readonly<Record<string, number>>;
+    readonly longestLedgerDelayMs: number;
     readonly errors: readonly string[];
     readonly hostBusyShare: number;
 }
@@ -53,7 +60,8 @@ export function computeEdgeTrialFigures(run: EdgeTrialRun): EdgeTrialFigures {
     const latencies: number[] = [];
     let pairs = 0;
     let missed = 0;
-    let missedOfMessagesNobodyGot = 0;
+    let missedNeverSent = 0;
+    let missedByJoiner = 0;
     let falselyAcknowledged = 0;
     const messages = participants.flatMap((sender) =>
         sender.sends.filter(({ audience }) => audience.length > 0).map((send) => ({ sender, send }))
@@ -67,10 +75,18 @@ export function computeEdgeTrialFigures(run: EdgeTrialRun): EdgeTrialFigures {
             staysAfter(recipient, send.atMs)
         );
         const arrivedAtMs = recipients.map((recipient) => arrivals.get(recipient.sessionId)!.get(send.key)?.[0]);
-        const lost = arrivedAtMs.filter((atMs) => atMs === undefined).length;
+        const losers = recipients.filter((_, index) => arrivedAtMs[index] === undefined);
+        const lost = losers.length;
         pairs += recipients.length;
         missed += lost;
-        missedOfMessagesNobodyGot += lost === recipients.length ? lost : 0;
+        if (send.state === 'failed' && send.endedAtMs! - send.atMs < REFUSED_WITHIN_MS) {
+            missedNeverSent += lost;
+        }
+        else {
+            missedByJoiner += losers.filter(({ joinedAtMs }) =>
+                joinedAtMs > run.startedAtMs && send.atMs - joinedAtMs < JUST_JOINED_MS
+            ).length;
+        }
         falselyAcknowledged += lost > 0 && send.state === 'acknowledged' ? 1 : 0;
         latencies.push(...arrivedAtMs.flatMap((atMs) => atMs === undefined ? [] : [atMs - send.atMs]));
     }
@@ -83,7 +99,8 @@ export function computeEdgeTrialFigures(run: EdgeTrialRun): EdgeTrialFigures {
         messages: total,
         pairs,
         missed,
-        missedOfMessagesNobodyGot,
+        missedNeverSent,
+        missedByJoiner,
         duplicates: participants.reduce(
             (sum, { receipts }) => sum + receipts.length - new Set(receipts.map(({ key }) => key)).size,
             0
@@ -113,7 +130,8 @@ export function computeEdgeTrialFigures(run: EdgeTrialRun): EdgeTrialFigures {
         states,
         falselyAcknowledged,
         refusals: sumCounts(participants.map(({ refusals }) => refusals)),
-        errors: [...new Set(participants.flatMap(({ errors }) => errors))],
+        longestLedgerDelayMs: Math.max(...participants.map((participant) => participant.longestLedgerDelayMs)),
+        errors: [...new Set(participants.flatMap(({ errors, consoleErrors }) => [...errors, ...consoleErrors]))],
         hostBusyShare: round(run.hostBusyShare)
     };
 }

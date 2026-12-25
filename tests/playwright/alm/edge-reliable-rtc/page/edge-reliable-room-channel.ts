@@ -66,6 +66,8 @@ export namespace EdgeReliableRoomChannel {
         readonly deliver: (payload: TPayload) => void;
         readonly reportEnd: (end: EdgeSendEnd) => void;
         readonly reportResend: () => void;
+        /** How long after its due time the shared engine ran the ledger's work. */
+        readonly reportWorkDelay: (delayMs: number) => void;
         /** Each frame's handle, so the page can count what the carrier refused. */
         readonly observeFrame: (handle: RallarMessageHandle) => void;
         readonly reportFailure: (error: unknown) => void;
@@ -182,6 +184,7 @@ export class EdgeReliableRoomChannel<TPayload extends object> {
 
     private runDueWork(): void {
         const nowMs = this.dependencies.nowMs();
+        this.dependencies.reportWorkDelay(nowMs - (this.readEarliestDueAtMs() ?? nowMs));
         const { resends, ends } = this.sender.takeDueWork(nowMs);
         ends.forEach(this.dependencies.reportEnd);
         for (const message of resends) {

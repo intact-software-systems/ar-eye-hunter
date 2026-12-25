@@ -18,6 +18,7 @@ const { values } = parseArgs({
         mesh: { type: 'string', default: '16' },
         interval: { type: 'string', default: '1000' },
         out: { type: 'string', default: 'tmp/edge-reliable-rtc' },
+        profile: { type: 'boolean', default: false },
         chromium: { type: 'string' },
         port: { type: 'string', default: '18091' }
     }
@@ -25,6 +26,10 @@ const { values } = parseArgs({
 
 const script = await bundleEdgeTrialPage();
 await mkdir(values.out, { recursive: true });
+if (values.profile) {
+    // The profiles name functions by their line in this file.
+    await writeFile(join(values.out, 'page.js'), script);
+}
 const arms = values.arms.split(',') as EdgeTrialArm[];
 for (let round = 0; round < Number(values.rounds); round += 1) {
     // The order turns from round to round, so no arm always runs first.
@@ -45,6 +50,7 @@ for (let round = 0; round < Number(values.rounds); round += 1) {
             meshMinSize: Number(values.mesh),
             port: Number(values.port),
             apiLogPath: join(values.out, `${name}.api.log`),
+            profilePathPrefix: values.profile ? join(values.out, name) : undefined,
             chromiumPath: values.chromium
         }, script);
         await writeFile(join(values.out, `${name}.json`), JSON.stringify(run));
