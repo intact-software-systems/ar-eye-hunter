@@ -18,6 +18,19 @@ const MESH: NextHops = {
     z: ['y']
 };
 
+/**
+ * The part of a recorded mesh of 16 where a browser room lost every copy from `p1` to `p16` while the link of `p12` and
+ * `p16` was closed: `p3` and `p10` are neighbours of `p1` as well.
+ */
+const TRACED_MESH: NextHops = {
+    p1: ['p3', 'p10', 'p12'],
+    p3: ['p1', 'p10', 'p12'],
+    p10: ['p1', 'p3', 'p13'],
+    p12: ['p1', 'p3', 'p16'],
+    p13: ['p10', 'p16'],
+    p16: ['p12', 'p13']
+};
+
 describe('the children a peer owns for an unreceipted multicast to a small part of its room', () => {
     it('sends the origin\'s copy to one neighbour, though three lead to the recipient', () => {
         expect(resolveChildren({ self: 'o', recipients: ['x'] })).toEqual(['a']);
@@ -45,6 +58,19 @@ describe('the children a peer owns for an unreceipted multicast to a small part 
     it('carries a copy on that reached it another way', () => {
         expect(resolveChildren({ self: 'b', from: 'o', visited: ['o', 'b'], recipients: ['y'] })).toEqual(['x']);
         expect(resolveChildren({ self: 'x', from: 'b', visited: ['o', 'b', 'x'], recipients: ['y'] })).toEqual(['y']);
+    });
+
+    it('carries a copy on that came around a closed link through neighbours of its origin', () => {
+        const message = createMulticast(['p16'], 'none', 'p1');
+
+        expect(resolveALOwnedChildPeerIds({ ...message, diagnostics: { visitedPeerIds: ['p1', 'p12', 'p3', 'p10', 'p13'] } }, {
+            nowMs: 0,
+            selfPeerId: 'p13',
+            fromPeerId: 'p10',
+            connectedPeerIds: TRACED_MESH.p13,
+            overlayNeighborPeerIds: TRACED_MESH.p13,
+            overlayNextHopsBySessionId: TRACED_MESH
+        })).toEqual(['p16']);
     });
 
     it('keeps every neighbour with a route to a recipient when the message asks for a receipt', () => {
@@ -85,6 +111,22 @@ describe('the children a peer owns for an unreceipted multicast to a small part 
                 previousOverlayLayout: { neighborPeerIds: ['near', 'sub'], nextHopsBySessionId: replaced }
             }).toSorted()
         ).toEqual(['far', 'near', 'sub']);
+    });
+
+    it('takes a copy sent over both layouts in force for no detour', () => {
+        const accepted: NextHops = { o: ['a', 'b'], a: ['o', 'x'], b: ['o'], c: [], x: ['a'] };
+        const replaced: NextHops = { o: ['a', 'b'], a: ['o', 'c'], b: ['o', 'x'], c: ['a', 'x'], x: ['b', 'c'] };
+        const message = createMulticast(['x'], 'none');
+
+        expect(resolveALOwnedChildPeerIds({ ...message, diagnostics: { visitedPeerIds: ['o', 'a', 'b'] } }, {
+            nowMs: 0,
+            selfPeerId: 'a',
+            fromPeerId: 'o',
+            connectedPeerIds: ['o', 'x', 'c'],
+            overlayNeighborPeerIds: accepted.a,
+            overlayNextHopsBySessionId: accepted,
+            previousOverlayLayout: { neighborPeerIds: replaced.a!, nextHopsBySessionId: replaced }
+        })).toEqual(['x']);
     });
 
     it('leaves the choice to the wider rule when the accepted layout does not place the recipient', () => {
@@ -154,6 +196,44 @@ describe('an unreceipted multicast carried through a mesh of 30', () => {
         );
 
         expect(missed).toEqual([]);
+    });
+});
+
+describe('an unreceipted multicast carried around a closed link of a small mesh', () => {
+    it('misses a single recipient only where the copy would have to turn back', () => {
+        const sessionIds = Object.keys(TRACED_MESH);
+        const links = sessionIds.flatMap((left) => TRACED_MESH[left]!.filter((right) => left < right).map((right) => [left, right] as const));
+        const missed = links.flatMap((link) =>
+            sessionIds.flatMap((origin) =>
+                sessionIds.filter((recipient) =>
+                    !carry({ origin, recipients: [recipient], layoutOf: () => TRACED_MESH, closed: [link] }).reached.has(recipient)
+                ).map((recipient) => `${origin} to ${recipient}, closed ${link.join('-')}`)
+            )
+        );
+
+        // `p13` and `p16` have two links each, so a copy that found the other one closed can only go back.
+        expect(missed.toSorted()).toEqual([
+            'p10 to p16, closed p13-p16',
+            'p12 to p13, closed p13-p16',
+            'p13 to p12, closed p12-p16',
+            'p16 to p10, closed p10-p13'
+        ]);
+    });
+
+    it('goes around by sessions that get no copy of their own for another recipient', () => {
+        const layout: NextHops = {
+            o: ['b', 'a'],
+            a: ['o', 's', 'c', 'r'],
+            b: ['o', 's'],
+            c: ['a', 'd'],
+            d: ['c', 'r'],
+            s: ['b', 'a', 'r'],
+            r: ['a', 's', 'd']
+        };
+        // `s` has its copy from `b` already, and a session passes on its first copy only.
+        const { reached } = carry({ origin: 'o', recipients: ['r', 's'], layoutOf: () => layout, closed: [['a', 'r']] });
+
+        expect(['r', 's'].filter((peerId) => !reached.has(peerId))).toEqual([]);
     });
 });
 
