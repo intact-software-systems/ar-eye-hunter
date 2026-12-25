@@ -17,7 +17,13 @@ import { CONNECTION_REPLACED_CLOSE } from '@shared/websocket/is-connection-repla
 
 import type { ArenaPresenceNotice } from '../../squad-link.ts';
 import type { ArenaConnectionState } from '../arena-connection-contracts.ts';
-import { ARENA_ROOM_SCOPE, arenaRecentRooms, arenaRoomEntry, waitForArenaLeave } from '../arena-room-entry.ts';
+import {
+    ARENA_ROOM_SCOPE,
+    arenaRecentRooms,
+    arenaRoomEntry,
+    tellUntoldArenaLeave,
+    waitForArenaLeave
+} from '../arena-room-entry.ts';
 import {
     startArenaSessionSubscriptions,
     type ArenaSessionSubscriptionsInput
@@ -262,7 +268,17 @@ async function startArenaSession(input: ArenaConnectionSessionLifecycleInput): P
         if (isSuperseded()) {
             return { kind: 'superseded' };
         }
-        const roomState = entry.status === 'entered' ? rallar.rooms.state() : startup.roomState ?? rallar.rooms.state();
+        const told = await tellUntoldArenaLeave(startup.session.clientId, () => !isSuperseded())
+            .catch((error) => {
+                input.setError(toError(error).message);
+                return true;
+            });
+        if (isSuperseded()) {
+            return { kind: 'superseded' };
+        }
+        const roomState = told || entry.status === 'entered'
+            ? rallar.rooms.state()
+            : startup.roomState ?? rallar.rooms.state();
         return { kind: 'started', session: startup.session, entry, roomState };
     }
     catch (error) {

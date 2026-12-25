@@ -307,7 +307,10 @@ export class RelicHuntersRuntime {
             joinRoom: (roomId) => this.joinRoom(roomId, 'preserve'),
             watchRoom: (roomId) => this.joinRoom(roomId, 'spectator'),
             joinAsPlayer: () => this.joinAsPlayer(),
-            leaveRoom: () => this.depart(true),
+            leaveRoom: async () => {
+                this.tabReturn.leaveRoomUntold();
+                await this.depart(true);
+            },
             leaveExpedition: () => this.depart(false),
             closeResults: () => this.publish(NO_EXPEDITION),
             takeKeeper: () => this.sendCommand({ kind: 'take-keeper' }),
@@ -586,6 +589,7 @@ export class RelicHuntersRuntime {
                 this.installTransport(attempt);
                 await this.showConnection(attempt, started);
             },
+            leaveRoom: (attempt, roomId) => this.leaveRoomAfterReturn(attempt, roomId),
             blocksEntry: (state) => this.blocksEntry(state)
         };
     }
@@ -1080,6 +1084,19 @@ export class RelicHuntersRuntime {
     }
 
     /** Membership may be removed only after the game authority confirms withdrawal, not after WS admission. */
+    private async leaveRoomAfterReturn(
+        { generation, session }: RelicHuntersRuntime.Attempt,
+        roomId: string
+    ): Promise<void> {
+        await this.deps.withParticipationLock(roomId, session.sessionId, async () => {
+            const isCurrent = () => this.active && this.generation === generation;
+            await this.admission.withdraw({ roomId, session }, isCurrent);
+            if (isCurrent()) {
+                await this.deps.leaveRoom(roomId);
+            }
+        });
+    }
+
     private async withdrawExpedition(attempt: RelicHuntersRuntime.Attempt): Promise<void> {
         if (!attempt.roomId || this.connection.participation !== 'player') {
             return;

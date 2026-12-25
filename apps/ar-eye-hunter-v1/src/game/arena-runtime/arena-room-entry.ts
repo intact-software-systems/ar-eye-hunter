@@ -13,6 +13,14 @@ const ARENA_LEAVE_LIMIT_MS = 20_000;
 /** Settles with the latest leave, and never rejects. */
 let latestArenaLeave: Promise<void> = Promise.resolve();
 
+interface UntoldArenaLeave {
+    readonly roomId: string;
+    readonly clientId: string;
+}
+
+/** The arena its player left while no server could be told. */
+let untoldArenaLeave: UntoldArenaLeave | undefined;
+
 export const arenaRoomEntry = RallarRoomEntry.createBrowser({
     auth: rallar.auth,
     session: () => rallar.session(),
@@ -38,6 +46,35 @@ export function leaveArena(roomId: string): Promise<void> {
     const leave = leaveAndForgetArena(roomId);
     latestArenaLeave = leave.catch(() => undefined);
     return leave;
+}
+
+/** Leaves the arena on this page alone; `tellUntoldArenaLeave` tells the server once the page is connected again. */
+export function leaveArenaUntold(leave: UntoldArenaLeave): void {
+    arenaRoomEntry.cancel();
+    untoldArenaLeave = leave;
+}
+
+/**
+ * Tells the server of such a leave, which an arena entered since then has ended, and answers whether there was one.
+ * Rejects as `leaveArena` does: the page is then in the arena again, where its player can leave it. A connection that
+ * ended meanwhile leaves it to the next.
+ */
+export async function tellUntoldArenaLeave(clientId: string, isConnected: () => boolean): Promise<boolean> {
+    const leave = untoldArenaLeave;
+    if (!leave) {
+        return false;
+    }
+    try {
+        if (leave.clientId === clientId && arenaRoomEntry.getState().status !== 'entered') {
+            await leaveArena(leave.roomId);
+        }
+        return true;
+    }
+    finally {
+        if (isConnected()) {
+            untoldArenaLeave = undefined;
+        }
+    }
 }
 
 async function leaveAndForgetArena(roomId: string): Promise<void> {

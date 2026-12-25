@@ -332,6 +332,49 @@ describe('an arena tab the platform disconnected', () => {
         expect(arena.current?.roomId).toBe('arena-1');
     });
 
+    it('lets its player leave the arena while no server answers, and tells the server once it does', async () => {
+        const entered = await renderInArena();
+        const connects = mockRallar.start.getMockImplementation();
+        mockRallar.start.mockRejectedValue(new Error('Server unreachable'));
+        await emitSocketLifecycle(SUSPENDED);
+        expect(arena.current).toMatchObject({ connectionState: 'rejoining', roomId: 'arena-1' });
+
+        await act(async () => arena.current?.leaveRoom());
+        expect(arena.current).toMatchObject({ roomId: undefined, arenaSnapshot: undefined, leaving: false });
+        expect(mockRallar.rooms.leave).not.toHaveBeenCalled();
+
+        const entries = entered.length;
+        // The platform still names the arena its player was in.
+        const rooms = mockRallar.rooms.state();
+        mockRallar.rooms.state.mockReturnValue({ ...rooms, currentRoomId: 'arena-1' });
+        mockRallar.rooms.leave.mockImplementationOnce(async () => {
+            mockRallar.rooms.state.mockReturnValue({ ...rooms, currentRoomId: undefined });
+        });
+        mockRallar.start.mockImplementation(connects!);
+        await waitForState(() => arena.current?.connectionState === 'connected');
+        await waitForState(() => mockRallar.rooms.leave.mock.calls.length === 1);
+        expect(mockRallar.rooms.leave).toHaveBeenCalledWith(expect.objectContaining({ roomId: 'arena-1' }));
+        expect(arena.current?.roomId).toBeUndefined();
+        expect(entered).toHaveLength(entries);
+    });
+
+    it('keeps its player in the arena, with the reason, when the server does not confirm such a leave', async () => {
+        await renderInArena();
+        const connects = mockRallar.start.getMockImplementation();
+        mockRallar.start.mockRejectedValue(new Error('Server unreachable'));
+        await emitSocketLifecycle(SUSPENDED);
+        await act(async () => arena.current?.leaveRoom());
+        mockRallar.rooms.state.mockReturnValue({ ...mockRallar.rooms.state(), currentRoomId: 'arena-1' });
+        mockRallar.rooms.leave.mockRejectedValueOnce(new Error('Unavailable'));
+        mockRallar.start.mockImplementation(connects!);
+        await waitForState(() => arena.current?.connectionState === 'connected');
+
+        expect(arena.current).toMatchObject({
+            roomId: 'arena-1',
+            error: 'The server did not confirm that you left the arena. Try again.'
+        });
+    });
+
     it('stays out of an arena its player was leaving when the page was hidden', async () => {
         const tellRooms = observeRooms();
         arenaRoomEntry.stop();

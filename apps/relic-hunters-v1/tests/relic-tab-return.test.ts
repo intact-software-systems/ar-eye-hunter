@@ -87,7 +87,6 @@ describe('a Relic Hunters tab the platform disconnected', () => {
             snapshot: { updatedAtEpochMs: 20 }
         });
         await runtime.getState().submitAction({ kind: 'search' }, { plannedGameId: 'room-1:20', round: 1 });
-        await runtime.getState().leaveRoom();
         await runtime.getState().joinRoom('room-2');
         await runtime.getState().refreshRooms();
         expect(backend.commands).toEqual([]);
@@ -97,6 +96,53 @@ describe('a Relic Hunters tab the platform disconnected', () => {
         await waitUntilBack(runtime);
         await runtime.getState().takeKeeper();
         expect(backend.commands).toMatchObject([{ roomId: 'room-1', command: { kind: 'take-keeper' } }]);
+    });
+
+    describe('left by its player while no server answers', () => {
+        async function leaveWhileAway(): Promise<RelicHuntersRuntime> {
+            const runtime = await startInExpedition();
+            backend.deliverSnapshot(joinedExpedition('room-1', 'alice-session'));
+            const rooms = backend.roomState();
+            const admitted = backend.enterRoom;
+            failEntries(new Error('The network is unreachable.'));
+            backend.disconnect(SUSPENDED);
+            await vi.waitFor(() => expect(runtime.getState().connectionState).toBe('rejoining'));
+            await runtime.getState().leaveRoom();
+            backend.enterRoom = admitted;
+            // The platform still names the room its player was in.
+            backend.setRooms(rooms);
+            return runtime;
+        }
+
+        it('is out of its room at once, and withdraws and leaves on the server once connected', async () => {
+            const left: string[] = [];
+            const leaveRoom = backend.leaveRoom.bind(backend);
+            backend.leaveRoom = async (roomId) => {
+                left.push(roomId);
+                await leaveRoom(roomId);
+            };
+            const runtime = await leaveWhileAway();
+            expect(runtime.getState()).toMatchObject({
+                connectionState: 'rejoining',
+                roomId: undefined,
+                snapshot: undefined
+            });
+            expect(left).toEqual([]);
+
+            await vi.waitFor(() => expect(runtime.getState().connectionState).toBe('connected'));
+            expect(backend.commands).toMatchObject([{ roomId: 'room-1', command: { kind: 'leave-expedition' } }]);
+            expect(left).toEqual(['room-1']);
+            expect(runtime.getState()).toMatchObject({ roomId: undefined, error: undefined });
+        });
+
+        it('is back in its room, with the reason, when the server does not confirm it', async () => {
+            backend.leaveRoom = async () => {
+                throw new Error('The server did not confirm that you left the room. Try again.');
+            };
+            const runtime = await leaveWhileAway();
+            await vi.waitFor(() => expect(runtime.getState().roomId).toBe('room-1'));
+            expect(runtime.getState().error).toBe('The server did not confirm that you left the room. Try again.');
+        });
     });
 
     it('shows what happened meanwhile, such as another hunter who took over as Keeper', async () => {

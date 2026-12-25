@@ -27,7 +27,7 @@ import type {
     ArenaConnectionState,
     DirectorAttemptSource
 } from '../arena-connection-contracts.ts';
-import { ARENA_ROOM_SCOPE, arenaRoomEntry, leaveArena } from '../arena-room-entry.ts';
+import { ARENA_ROOM_SCOPE, arenaRoomEntry, leaveArena, leaveArenaUntold } from '../arena-room-entry.ts';
 import { ARENA_ROOM_NAME_THEME } from './arena-room-name-theme.ts';
 import {
     OPEN_ARENA_DIRECTORY_QUERY,
@@ -198,7 +198,11 @@ function useArenaRoomActions(
         await refreshRooms();
     }, [refreshRooms]);
     const joinAsPlayer = useCallback(() => promoteArenaSpectator(input, refreshRooms), [input.roomIdRef, refreshRooms]);
-    const leaveRoom = useCallback(() => leaveArenaRoom(input, refreshRooms), [input.roomIdRef, refreshRooms]);
+    const leaveRoom = useCallback(() => leaveArenaRoom(input, refreshRooms), [
+        input.connectionState,
+        input.roomIdRef,
+        refreshRooms
+    ]);
     return { createArenaRoom, quickJoinArenaRoom, joinRoom, watchRoom, joinAsPlayer, leaveRoom };
 }
 
@@ -374,6 +378,13 @@ async function leaveArenaRoom(
         return;
     }
     input.setError(undefined);
+    if (input.connectionState === 'rejoining') {
+        leaveArenaUntold({ roomId, clientId: session.clientId });
+        input.roomIdRef.current = undefined;
+        input.setRoomId(undefined);
+        input.clearRoomScopedArenaState();
+        return;
+    }
     input.setLeaving(true);
     try {
         await leaveArena(roomId).finally(() => input.setLeaving(false));

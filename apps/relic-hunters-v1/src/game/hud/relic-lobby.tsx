@@ -242,7 +242,7 @@ function RelicCurrentRoomActions({ game }: RelicSessionProps) {
             )}
             <button
                 type="button"
-                disabled={mutationPending}
+                disabled={mutationPending && game.connectionState !== 'rejoining'}
                 onClick={() => void game.leaveRoom()}
             >
                 Leave room
