@@ -15031,6 +15031,8 @@ Card G, a dead tab's message, asked on its own after the six:
   C) be eased by having signed-in players pass messages on before guests do?"
 - Options: A, B and C, as the question gives them.
 - Decision: the maintainer, 2026-12-25: "A".
+- Found after the ruling: the others also miss that guest's own updates for the same time; reported to the maintainer on
+  2026-12-25.
 - As built: nothing changes in the code. The limit and its figures are in `docs/rallar-alm-limits.md`, Carriers.
 - Measured on main 4504efb80 in Chromium: a room of 8 pages, 4 of them guests, on one API server in memory. Every packet
   between the two pages of one connection was dropped, and neither page got a close event; their connections to the
