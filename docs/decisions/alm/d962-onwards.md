@@ -12243,7 +12243,7 @@ Card G, a dead tab's message, asked on its own after the six:
 
 - Date: 2026-12-25
 - Status: In force; decided by the orchestrator under the maintainer's delegation
-- Other entries: amends the family lists that D735 and D736 name, and the split of the fallback carrier that D1236 records.
+- Other entries: amends the family lists that D735, D736 and D794 name, and the split of the fallback carrier that D1236 records.
 - Question: which families does each of a carrier's two full-scope jobs run, so that the longer job ends sooner?
 - Decision: `two-agent` runs alone; `addressed`, `three-agent`, `same-context`, `same-principal` and `four-role` run in the other job. All three carriers, in the Release Gate and in the observation. Still two jobs a carrier, with the same cells, order, rooms and time limits.
 - Reason: middle family times in 7 gates of 2026-12-24 and 2026-12-25, in minutes for `ws`, `rtc` and the fallback: two-agent 15.8, 18.0, 18.1; addressed 2.3, 1.2, 1.6; same-context 1.8, 1.5, 0.9; three-agent 5.2, 10.7, 7.4; same-principal 1.9, 1.9, 1.6; four-role 1.8, 2.4, 2.9. Each job adds about 1.5. The longest job was 22.2 minutes at the middle and is 19.6 by calculation.

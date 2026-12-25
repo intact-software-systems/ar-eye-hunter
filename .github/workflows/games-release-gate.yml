@@ -128,19 +128,9 @@ jobs:
           RALLAR_ARENA_FULL_STACK: '1'
           RALLAR_BROWSER_TIMING: '1'
         run: |
-          mkdir -p tmp/perf/ar-eye-browser
-          (
-            while true; do
-              # Not date +%s%3N: Ubuntu 26.04's date prints the milliseconds without their leading zeros.
-              epoch_us="${EPOCHREALTIME//[!0-9]/}"
-              echo "${epoch_us%???}"
-              ps -eo pid,ppid,pcpu,rss,comm
-              head -1 /proc/stat
-              sleep 1
-            done
-          ) > tmp/perf/ar-eye-browser/runner-processes.log &
+          scripts/github-actions/sample-runner-processes.sh tmp/perf/ar-eye-browser/runner-processes.log &
           sampler_pid=$!
-          trap 'kill "$sampler_pid" 2>/dev/null || true; wait "$sampler_pid" 2>/dev/null || true' EXIT
+          trap 'kill "$sampler_pid" 2>/dev/null || true' EXIT
           npx playwright test --config apps/ar-eye-hunter-v1/playwright.config.ts \
             tests/playwright/ar-eye-hunter/director-capability-delivery.spec.ts \
             tests/playwright/ar-eye-hunter/device-clock.spec.ts \
@@ -199,7 +189,7 @@ jobs:
             tests/playwright/relic-hunters/full-stack-propagation.spec.ts \
             --output=apps/relic-hunters-v1/test-results/propagation --trace=retain-on-failure
 
-      # Relic's own three files run in the 'relic' and 'relic-tournaments' lanes, which finish earlier.
+      # Relic's own three files run in the 'relic' and 'relic-tournaments' lanes.
       - name: Run AR Eye move together, scheduling and friends browser tests
         if: ${{ matrix.lane == 'move-together' }}
         env:
@@ -238,6 +228,9 @@ jobs:
           RALLAR_ARENA_FULL_STACK: '1'
           RALLAR_BROWSER_TIMING: '1'
         run: |
+          scripts/github-actions/sample-runner-processes.sh tmp/perf/ar-eye-browser/runner-processes.log &
+          sampler_pid=$!
+          trap 'kill "$sampler_pid" 2>/dev/null || true' EXIT
           npx playwright test --config apps/ar-eye-hunter-v1/playwright.config.ts \
             tests/playwright/ar-eye-hunter/disconnected-tab.spec.ts --project=desktop-delivery \
             --output=apps/ar-eye-hunter-v1/test-results/disconnected-tab
@@ -271,6 +264,7 @@ jobs:
           path: |
             apps/ar-eye-hunter-v1/test-results/**/browser-timing-*.jsonl
             apps/ar-eye-hunter-v1/test-results/disconnected-tab/**/trace.zip
+            tmp/perf/ar-eye-browser/runner-processes.log
             apps/relic-hunters-v1/test-results/**/browser-timing-*.jsonl
           if-no-files-found: warn
           retention-days: 7
