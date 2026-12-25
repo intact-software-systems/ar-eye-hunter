@@ -49,6 +49,8 @@ const OVERLAP_ENDED_MS = 16_000;
 const RECEIPT_ENDED_MS = 12_000;
 /** Past the lease of the claims a page held when it was gone, with time for the next page's runs over a closed channel. */
 const CLAIMS_RELEASED_MS = 20_000;
+/** Past the longest wait of a stored copy between two of its runs over a closed channel. */
+const RETRIES_ENDED_MS = 12_000;
 /** Past three holds of a copy to a closed channel. */
 const HANDED_OVER_MS = 12_500;
 const CARRIER_GAPS: readonly RtcCarrierGapAdmission[] = ['hold', 'hand-over'];
@@ -259,6 +261,25 @@ describe.each(CARRIER_GAPS)('a page\'s own send while the channel to one neighbo
             await vi.advanceTimersByTimeAsync(PROMPT_MS);
             expect(readSentNames(page, 'b').at(-1)).toBe(name);
         }
+    });
+
+    // The first message sent once one channel is open waits for the late neighbour; the earlier ones answer not ready.
+    it.each([200, 1_500, 4_000])('gives a neighbour that opens %s ms later the stored messages sent while no channel was open first', async (lateMs) => {
+        const page = createPage([]);
+        const earlier = ['earlier-0', 'earlier-1', 'earlier-2'];
+        for (const name of earlier) {
+            await page.manager.enqueueLegIfAbsent(createFrame({ ...PLAIN_FRAME, durability: 'local-outbox', name }), 'hold');
+        }
+        await vi.advanceTimersByTimeAsync(1_000);
+        page.ready.peerIds = ['b'];
+        await vi.advanceTimersByTimeAsync(300);
+        await page.manager.enqueueLegIfAbsent(createFrame({ ...PLAIN_FRAME, durability: 'local-outbox', name: 'later' }), carrierGap);
+        await vi.advanceTimersByTimeAsync(lateMs);
+        page.ready.peerIds = ['b', 'd'];
+        await vi.advanceTimersByTimeAsync(RETRIES_ENDED_MS);
+
+        expect(readSentNames(page, 'b')).toEqual([...earlier, 'later']);
+        expect(readSentNames(page, 'd')).toEqual([...earlier, 'later']);
     });
 
     // The first receipt window ends at 2 s: an opening before it, one just before it, and one after it.

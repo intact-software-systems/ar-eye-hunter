@@ -86,11 +86,11 @@ export class RtcLateChildCopies {
     private readonly ownLateChildPeerIdsByMsgId = new LatestRepository<string, ReadonlySet<string>>({
         ttlMs: RTC_OWN_LATE_CHILDREN_KNOWN_MS
     });
-    private readonly timers: RtcHeldChildCopies.Dependencies['timers'];
+    private readonly dependencies: RtcLateChildCopies.Dependencies;
     private readonly heldCopies: RtcHeldChildCopies;
 
     constructor(dependencies: RtcLateChildCopies.Dependencies) {
-        this.timers = dependencies.timers;
+        this.dependencies = dependencies;
         this.order = new RtcChildCopyOrder();
         this.heldCopies = new RtcHeldChildCopies({ ...dependencies, order: this.order });
     }
@@ -145,11 +145,14 @@ export class RtcLateChildCopies {
     }
 
     /**
-     * An own copy planned to an open child waits only behind the unsent copies of its stream, never for a channel that
-     * closes.
+     * An own copy that is not awaited waits only behind the unsent copies of its stream. While its child's channel is
+     * closed it answers not ready and keeps its place, so that no newer copy leaves before it once the channel opens.
      */
     async send(send: RtcLateChildCopySend): Promise<ALOutboundPreparedSendResult> {
-        if (!send.isAwaited && !this.order.hasStream(send.copy, this.timers.nowMs())) {
+        const { isChannelOpen, timers } = this.dependencies;
+        if (
+            !send.isAwaited && isChannelOpen(send.copy.childPeerId) && !this.order.hasStream(send.copy, timers.nowMs())
+        ) {
             return send.readRefusal() ?? await send.submit();
         }
         if (send.isAwaited && send.isOwn) {
@@ -169,7 +172,7 @@ export class RtcLateChildCopies {
      * that its answer may be on its way, and one left out, which has no copy.
      */
     readOwnLateChildPeerIds(msgId: string): readonly string[] {
-        const peerIds = [...this.ownLateChildPeerIdsByMsgId.readAt(msgId, this.timers.nowMs()) ?? []];
+        const peerIds = [...this.ownLateChildPeerIdsByMsgId.readAt(msgId, this.dependencies.timers.nowMs()) ?? []];
         if (peerIds.length > 0) {
             this.recordOwnLateChildren(msgId, peerIds);
         }
@@ -199,7 +202,7 @@ export class RtcLateChildCopies {
         { msgId, childPeerId }: RtcChildCopy,
         result: ALOutboundSettledSendResult
     ): ALOutboundSettledSendResult {
-        const nowEpochMs = this.timers.nowMs();
+        const nowEpochMs = this.dependencies.timers.nowMs();
         const late = this.ownLateChildPeerIdsByMsgId.readAt(msgId, nowEpochMs);
         if (result.status === 'no-targets' && late?.has(childPeerId)) {
             const value = new Set([...late].filter((peerId) => peerId !== childPeerId));
@@ -210,14 +213,14 @@ export class RtcLateChildCopies {
 
     /** An own copy behind unsent ones of its stream takes the last place, also when its child's channel is open. */
     private recordOwnPlace({ copy, isOrdered }: RtcLateChildCopySend): void {
-        const nowMs = this.timers.nowMs();
+        const nowMs = this.dependencies.timers.nowMs();
         if (!this.order.has(copy, nowMs) && this.order.hasStream(copy, nowMs) && isOrdered()) {
             this.order.record(copy, nowMs);
         }
     }
 
     private recordOwnLateChildren(msgId: string, childPeerIds: readonly string[]): void {
-        const nowEpochMs = this.timers.nowMs();
+        const nowEpochMs = this.dependencies.timers.nowMs();
         const earlier = this.ownLateChildPeerIdsByMsgId.readAt(msgId, nowEpochMs) ?? [];
         this.ownLateChildPeerIdsByMsgId.acceptAt({
             key: msgId,
