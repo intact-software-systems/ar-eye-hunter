@@ -530,33 +530,28 @@ export class QRtcPeerConnection extends RtcNativePeerObservation {
 
     /**
      * Sends the offer, and sends it again until it is answered or taken back. Nothing else repairs a lost offer or
-     * answer: `onnegotiationneeded` cannot fire again while the offer is open. Each wait starts when a send has settled,
-     * so a stalled transport never holds two copies of one offer. A copy carries the candidates gathered by then.
+     * answer: `onnegotiationneeded` cannot fire again while the offer is open. The wait for the next copy starts with
+     * the send, so exactly the outstanding offer has a timer. While the socket is closed the copies wait in the outbox:
+     * at most four, since a signal expires after 30 s. A copy carries the candidates gathered by then.
      */
     private async sendOffer(pc: RTCPeerConnection, offerId: string, attempt: number): Promise<void> {
         const description = pc.localDescription;
         if (description?.type !== 'offer') {
             throw new Error('Native RTC offer was not created');
         }
-        try {
-            await this.sendSignal(pc, {
-                signalType: 'Offer',
-                offerId,
-                connectionGeneration: this.input.connectionGeneration,
-                payload: {
-                    description: { type: 'offer', sdp: description.sdp },
-                    candidate: null
-                }
-            });
-        }
-        finally {
-            if (this.status.pc === pc && this.outstandingOfferId === offerId) {
-                this.offerResendTimer = setTimeout(() => {
-                    this.sendOffer(pc, offerId, attempt + 1)
-                        .catch((caught) => console.warn('RTC offer was not sent again', toError(caught)));
-                }, this.toRepairDelayMs(attempt));
+        this.offerResendTimer = setTimeout(() => {
+            this.sendOffer(pc, offerId, attempt + 1)
+                .catch((caught) => console.warn('RTC offer was not sent again', toError(caught)));
+        }, this.toRepairDelayMs(attempt));
+        await this.sendSignal(pc, {
+            signalType: 'Offer',
+            offerId,
+            connectionGeneration: this.input.connectionGeneration,
+            payload: {
+                description: { type: 'offer', sdp: description.sdp },
+                candidate: null
             }
-        }
+        });
     }
 
     private clearOutstandingOffer(): void {

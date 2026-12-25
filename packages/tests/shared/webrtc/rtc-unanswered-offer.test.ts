@@ -254,6 +254,7 @@ describe('an offer that gets no answer', () => {
         const sentCount = pair.impolite.fixture.sentSignals.length;
         await vi.advanceTimersByTimeAsync(130_000);
         expect(pair.impolite.fixture.sentSignals).toHaveLength(sentCount);
+        expect(vi.getTimerCount()).toBe(0);
     });
 
     it('is not sent again once its answer arrived', async () => {
@@ -278,20 +279,38 @@ describe('an offer that gets no answer', () => {
         expect(nativeOf(pair.impolite).signalingState).toBe('stable');
     });
 
-    it('waits for a send that has not settled before it is sent again', async () => {
+    it('is not sent again when its answer arrives while a copy is on its way out', async () => {
         const pair = await createPair();
         await openPair(pair);
-        const stalled = Promise.withResolvers<void>();
-        const send = vi.spyOn(pair.impolite.fixture.signaler, 'send').mockReturnValue(stalled.promise);
-        const negotiation = offerFrom(pair.impolite);
-
-        await vi.advanceTimersByTimeAsync(130_000);
-        expect(send).toHaveBeenCalledTimes(1);
-
-        stalled.resolve();
-        await negotiation;
+        await offerFrom(pair.impolite);
+        const held = Promise.withResolvers<void>();
+        const { signaler } = pair.impolite.fixture;
+        const sendAtOnce = signaler.send.bind(signaler);
+        vi.spyOn(signaler, 'send').mockImplementation(async (message) => {
+            await sendAtOnce(message);
+            await held.promise;
+        });
         await vi.advanceTimersByTimeAsync(2_000);
-        expect(send).toHaveBeenCalledTimes(2);
+        await deliverSignals(pair);
+        expect(nativeOf(pair.impolite).signalingState).toBe('stable');
+
+        held.resolve();
+        await vi.advanceTimersByTimeAsync(130_000);
+
+        expect(offerIdsSent(pair.impolite)).toEqual(['offer-1', 'offer-2', 'offer-2']);
+    });
+
+    it('is not sent under the id of an earlier offer that the page took back', async () => {
+        const pair = await createPair();
+        await openPair(pair);
+        await offerFrom(pair.polite);
+        await offerFrom(pair.impolite);
+        await deliverSignals(pair);
+
+        await offerFrom(pair.polite);
+        await vi.advanceTimersByTimeAsync(7_000);
+
+        expect(offerIdsSent(pair.polite)).toEqual(['offer-1', 'offer-2', 'offer-2', 'offer-2']);
     });
 
     it('is sent again when the transport refused it, and the failure is reported once', async () => {
@@ -315,6 +334,43 @@ describe('an offer that gets no answer', () => {
 
         expect(nativeOf(pair.impolite).signalingState).toBe('stable');
         expect(failedTypes).toEqual(['Offer']);
+    });
+
+    it('is not taken a second time when only the answer could not be sent', async () => {
+        const pair = await createPair();
+        await openPair(pair);
+        vi.spyOn(pair.polite.fixture.signaler, 'send').mockRejectedValueOnce(new Error('Signaling storage is full'));
+        await offerFrom(pair.impolite);
+        await expect(deliverSignals(pair)).rejects.toThrow('Signaling storage is full');
+        await offerFrom(pair.polite);
+
+        await vi.advanceTimersByTimeAsync(2_000);
+        await deliverSignals(pair, ({ signalType, fromId }) => signalType === 'Offer' && fromId === POLITE);
+
+        expect(nativeOf(pair.impolite).signalingState).toBe('stable');
+        expect(nativeOf(pair.polite).receivedDescriptions).toHaveLength(2);
+        expect(nativeOf(pair.polite).signalingState).toBe('have-local-offer');
+    });
+
+    it('is sent again while the browser rejects its answer, and completes with the first one it takes', async () => {
+        const pair = await createPair();
+        await openPair(pair);
+        vi.spyOn(console, 'error').mockImplementation(() => {});
+        const applyAnswer = vi.spyOn(nativeOf(pair.impolite), 'setRemoteDescription');
+        const copyWaitsMs = [2_000, 4_000, 8_000, 16_000, 32_000];
+        for (const _ of copyWaitsMs) {
+            applyAnswer.mockRejectedValueOnce(new DOMException('Failed to set remote answer sdp', 'OperationError'));
+        }
+        await offerFrom(pair.impolite);
+        for (const waitMs of copyWaitsMs) {
+            await expect(deliverSignals(pair)).rejects.toThrow('Failed to set remote answer sdp');
+            await vi.advanceTimersByTimeAsync(waitMs);
+        }
+        expect(nativeOf(pair.impolite).signalingState).toBe('have-local-offer');
+
+        await deliverSignals(pair);
+
+        expect(nativeOf(pair.impolite).signalingState).toBe('stable');
     });
 
     it('changes nothing when a copy of it arrives after later offers were answered', async () => {
