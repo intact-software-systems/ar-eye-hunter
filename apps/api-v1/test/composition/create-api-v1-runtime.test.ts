@@ -44,7 +44,7 @@ import { releaseAuthorisedWsCloseFacts, rememberAuthorisedWsConnection } from '.
 import { createRuntimeStateExpiryLifecycle } from '../../src/services/runtime-state-expiry-startup.ts';
 import { validDecodeApiV1ConfigurationInput } from '../configuration/api-v1-configuration-test-fixture.ts';
 import { createApiV1TestPGliteDatabaseLifecycle } from '../db/api-v1-test-pglite-database.ts';
-import { waitFor } from '../db/pglite-traced-rallar-test-runtime.ts';
+import { waitFor } from '../wait-for.ts';
 import { createApiV1RuntimeTestInput, TEST_TOPOLOGY_DELIVERY, TestNotificationPort } from './api-v1-runtime-test-input.ts';
 
 const SCOPE = { applicationId: 'composition-app', workspaceId: 'default' };

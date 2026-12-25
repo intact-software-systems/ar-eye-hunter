@@ -5,7 +5,11 @@ import {
     validateNetworkImpairmentLinkDefinition,
     type NetworkImpairmentLinkKind
 } from '../../../../network-impairment/create-network-impairment-link.ts';
-import { decodeNetworkImpairment, type NetworkImpairment } from '../../../../network-impairment/network-impairment.ts';
+import {
+    decodeNetworkImpairment,
+    UNIMPAIRED_NETWORK,
+    type NetworkImpairment
+} from '../../../../network-impairment/network-impairment.ts';
 
 /** The lane's relay environment as read; an absent or empty variable takes its default. */
 export interface AlmLaneNetworkRelayValues {
@@ -35,14 +39,6 @@ const MAX_PORT = 65_535;
 /** The relays listen on the loopback address alone, so only these hosts reach them. */
 const LOOPBACK_HOSTNAMES = ['localhost', '127.0.0.1'];
 const LINK_KINDS: readonly NetworkImpairmentLinkKind[] = ['stream', 'datagram'];
-const UNIMPAIRED: NetworkImpairment = {
-    latencyMs: 0,
-    jitterMs: 0,
-    lossRatio: 0,
-    bytesPerSecond: 'uncapped',
-    queueLimitMs: 'unbounded',
-    seed: 0
-};
 
 /**
  * The port the lane's API listens on behind the stream relay, or `unset`. The full-stack configuration reads it to
@@ -107,7 +103,7 @@ function decodeRelayImpairments(
     impairmentText: string
 ): Either<readonly string[], Pick<AlmLaneNetworkRelayParameters, NetworkImpairmentLinkKind>> {
     if (impairmentText.length === 0) {
-        return Either.ofRight({ stream: UNIMPAIRED, datagram: UNIMPAIRED });
+        return Either.ofRight({ stream: UNIMPAIRED_NETWORK, datagram: UNIMPAIRED_NETWORK });
     }
     const members = toJsonMembers(impairmentText);
     if (members === undefined) {
