@@ -488,6 +488,24 @@ The record's and the verdict's decoders take a frame by its type, so they leave 
 out: a frame lost under a command's own number and sender stays lost. They do not judge an observed run:
 the publisher's loop has another id there, so its figures cannot be read. No decoder reads commands yet.
 
+### The severe-environment run
+
+One run of the severe-environment profile is an observed window on a network that settles, turns bad and
+recovers. It runs on the conformance lane's three pages behind the lane's two relays, in memory:
+
+```sh
+RALLAR_BLACK_BOX_ALM_SEVERE_CONDITION=mobile-like RALLAR_BLACK_BOX_ALM_SEVERE_CARRIER=ws npm run test:rallar:full-stack:memory:alm-severe
+```
+
+The condition is `good`, `mobile-like`, `poor` or `past-the-limit`. One whose longest round trip a page of the build
+cannot connect within is refused before a page opens, and so is `narrow`, whose load is not sized.
+`RALLAR_BLACK_BOX_ALM_SEVERE_SEED` is 1 where unset. `RALLAR_BLACK_BOX_ALM_SEVERE_SETTLED_MS`, `_BAD_MS` and
+`_RECOVERY_MS` shorten a phase for a trial of the profile itself, and the record then says so. Each run writes one JSON
+file to `RALLAR_BLACK_BOX_ALM_SEVERE_OUTPUT_DIR`, `tmp/alm-severe/runs` where unset: what was applied, what the relays
+carried in each phase, every measure, the branch commit and the main commit it holds, and the decoded record they were computed from. A run whose pages' logs do not
+settle a fact writes no file and fails with every issue. Figures compare only between runs with one main commit, so a run that cannot read its own (`git merge-base HEAD origin/main`) is refused before a page opens. The spec is `full-stack-alm-severe-environment.spec.ts`; the
+recipes, the phases and the decoder are in `conformance/alm/severe-environment/run/`.
+
 ## The local points
 
 ```sh
