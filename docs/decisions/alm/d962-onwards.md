@@ -10862,7 +10862,8 @@ Record, the question as it was put and the answer, word for word:
     "Connection error" and "Arena link shaky".
   - The error texts in the side panels of Relic Hunters and AR Eye Hunter break anywhere, so none widens its panel, as
     in Grumpy Town before. Relic Hunters scrolls to the text while nobody is signed in, as AR Eye Hunter does.
-  - The error panels of the two games are alerts, so a screen reader is told of a new error, once.
+  - The error panels of the two games are alerts, so a screen reader is told of a new error, once. Relic Hunters' room entry therefore
+    no longer repeats the reason when the expedition state cannot be checked: the error panel says it.
 - Reason: the page knew the reason and showed it in a form that a player cannot read. The 401 is told apart from D1320's
   by the request that got it, so the two are not one mapping.
 - Code and tests: `packages/shared-web/browser/auth/to-sign-in-failure.ts`,

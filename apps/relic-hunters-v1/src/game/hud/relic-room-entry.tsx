@@ -1,5 +1,5 @@
-import { SessionSeriesPanel } from '@shared-react/session-series-panel.tsx';
 import { ActiveGuestAttendance, GuestSessionBookingPanel } from '@shared-react/guest-session-booking-panel.tsx';
+import { SessionSeriesPanel } from '@shared-react/session-series-panel.tsx';
 import {
     useEffect,
     useState,
@@ -54,7 +54,11 @@ export function RelicRoomEntry({ game }: RelicRoomEntryProps) {
             <ActiveGuestAttendance session={game.session} rooms={game.rooms} entry={owner} />
             <SessionSeriesPanel key={game.session?.sessionId} scope={RELIC_ROOM_SCOPE} session={game.session} />
             {(!game.session || game.session.guestRoom) && entry.destination?.intent === 'preview-session' && (
-                <GuestSessionBookingPanel key={JSON.stringify(entry.destination.roomRef)} room={entry.destination.roomRef} entry={owner} />
+                <GuestSessionBookingPanel
+                    key={JSON.stringify(entry.destination.roomRef)}
+                    room={entry.destination.roomRef}
+                    entry={owner}
+                />
             )}
             <RelicRoomEntryForm
                 draft={draft}
@@ -83,7 +87,7 @@ function RelicRoomEntryStatus({ game, entry }: RelicRoomEntryStatusProps) {
                 game.error
                     ? (
                         <div>
-                            <p role="alert">Expedition state could not be checked. {game.error}</p>
+                            <p>Expedition state could not be checked.</p>
                             <button type="button" onClick={() => void game.refreshRooms()}>
                                 Retry expedition state
                             </button>

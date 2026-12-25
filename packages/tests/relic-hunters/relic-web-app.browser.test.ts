@@ -486,6 +486,27 @@ it('brings the text of a refused sign-in into view below its form, and announces
     expect(changes.takeRecords()).toEqual([]);
 });
 
+it('says once why the expedition state could not be checked before a room change', async () => {
+    writeSession(session());
+    vi.stubGlobal('fetch', vi.fn(async () => new Response('{}', { status: 503 })));
+
+    await renderApp();
+    await waitFor(() => container.querySelector('.error-panel') !== null);
+    const reference = container.querySelector<HTMLInputElement>('[aria-label="Shared room entry"] form input');
+    await act(async () => {
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set?.call(reference, 'another-expedition');
+        reference?.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    await act(async () => {
+        reference?.form?.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+    });
+    await waitFor(() => container.textContent?.includes('Expedition state could not be checked.') === true);
+
+    const alerts = Array.from(container.querySelectorAll('[role="alert"]'), (alert) => alert.textContent);
+    expect(alerts.filter((text) => text?.includes('Failed to load expedition'))).toEqual(['Failed to load expedition: 503']);
+    expect(Array.from(container.querySelectorAll('button'), (button) => button.textContent)).toContain('Retry expedition state');
+});
+
 it('shows the rule text of a refused command where the command error shows', async () => {
     writeSession(session());
     rallarMock.roomState = roomState(2);
