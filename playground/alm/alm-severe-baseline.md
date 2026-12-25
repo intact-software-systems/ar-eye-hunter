@@ -43,18 +43,19 @@ one of the existing browser tests of ALM.
 The order and the costs are judgement. "Small" is one place and its tests, "medium" is several places. Every correction
 changes what the product does, so each needs the maintainer's ruling and a comparison against a new run of this profile.
 
-| What the player notices                                                         | Who meets it today                                                                                                               | Smallest correction                                                                                        | Cost                                              | Weakness |
-| ------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- | ------------------------------------------------- | -------- |
-| The network is back, but the room does not come back by itself                  | A page that only receives; the games as listed in 7                                                                              | #1379 for AR Eye Hunter and Relic Hunters. For every app: a visible page goes on trying, slowly            | #1379 is written; for every app small to medium   | 7        |
-| Others freeze or jump most of the time on a poor or a full network              | AR Eye Hunter, whose director sends everyone's positions as `live` with fallback; every app with `live` channels                 | Hold a `live` message back while more waits than leaves within its lifetime, on the page and on the server | Small on the page, medium with the server         | 4        |
-| An action takes seconds, is lost, or is reported as failed although it happened | Lost or falsely failed: apps that send `command` over `rtc` alone. Slow: AR Eye Hunter's hits and match start too, with fallback | Do not charge a try for a copy that never left. Until then: send with fallback, which lost none here       | Small, but it reopens D1346. #1373 may replace it | 1, 2, 5  |
-| Actions of others come later and later on a narrow connection                   | Apps that send large messages over `ws`; without compression                                                                     | The server sends no second copy while the first still waits                                                | Medium: the server does not know what waits       | 6        |
-| Others stand still for some seconds after a stall                               | AR Eye Hunter; apps that use `live` over `rtc`, with fallback as well                                                            | None can be named: the cause is not known. First one run with the browser's transport log                  | Small, and it only measures                       | 3        |
+| What the player notices                                                         | Who meets it today                                                                                                                         | Smallest correction                                                                                        | Cost                                              | Weakness |
+| ------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------- | ------------------------------------------------- | -------- |
+| The network is back, but the room does not come back by itself                  | A page that only receives; the games as listed in 7                                                                                        | #1379 for AR Eye Hunter and Relic Hunters. For every app: a visible page goes on trying, slowly            | #1379 is written; for every app small to medium   | 7        |
+| Others freeze or jump most of the time on a poor or a full network              | AR Eye Hunter, whose director sends everyone's positions as `live` with fallback; every app with `live` channels                           | Hold a `live` message back while more waits than leaves within its lifetime, on the page and on the server | Small on the page, medium with the server         | 4        |
+| An action takes seconds, is lost, or is reported as failed although it happened | Lost or falsely failed: apps that send `command` over `rtc` alone. Slow, inferred: AR Eye Hunter's hits and match start too, with fallback | Do not charge a try for a copy that never left. Until then: send with fallback, which lost none here       | Small, but it reopens D1346. #1373 may replace it | 1, 2, 5  |
+| Actions of others come later and later on a narrow connection                   | Apps that send large messages over `ws`; without compression                                                                               | The server sends no second copy while the first still waits                                                | Medium: the server does not know what waits       | 6        |
+| Others stand still for some seconds after a stall                               | AR Eye Hunter; apps that use `live` over `rtc`, with fallback as well                                                                      | None can be named: the cause is not known. First one run with the browser's transport log                  | Small, and it only measures                       | 3        |
 
 **What the games use, from reading:**
 
 - AR Eye Hunter: `live` for the director's frame of positions and `command` for hits, match start and "Play again", both over
-  `rtc` with fallback; shots and each player's own movement on realtime lanes.
+  `rtc` with fallback; shots and each player's own movement on realtime lanes. A player with no
+  direct link to the director sends its position as an ALM `notification` over `rtc` alone, best effort.
 - Relic Hunters: `command` over `ws`; movement on a realtime lane.
 - Dropworks and Grumpy Town: movement on a realtime lane, topped up over `ws`; control messages over `ws` without receipts.
 - A realtime lane is an `rtc` channel beside ALM, without order or resends for movement. **This profile measured none.** The
@@ -178,6 +179,8 @@ Share of the copies that did not arrive, by when they were sent; all runs of a c
   calculation. About 92% did not arrive in time.
 - **Seen in one log:** `live`, `command`, resends and receipts share one ordered channel over `rtc`; on "poor" it filled in
   5 to 6 s and stayed full.
+- **Counted:** on "narrow" over `ws` 3,760 of the 5,416 missing copies left no trace at their receiver, and 1,656 were refused
+  there as expired.
 - **Seen in code: the fixed tools that exist were on.** That they act too late to help is inferred.
   - The profile's `live` channel keeps only its newest value (`retainNewest: 1`) and hands over at most every 100 ms. It
     publishes every 200 ms, so each value is handed over before a newer one could replace it.
@@ -204,21 +207,24 @@ Share of the copies that did not arrive, by when they were sent; all runs of a c
 
 - Narrow over `ws`: for 120 commands the server published 287 to 299 messages again, 311 to 331 copies. On every other
   condition it was at most 7 messages.
-- The page that only receives got 187 to 198 second copies. **54 or 55 came within the minute, about 12% of what its
-  connection carries in that time.** The others came within 1 s after the network was good again.
+- The page that only receives got 289 to 300 second copies. **90 to 117 came within the minute: a quarter to a third of the
+  353 to 355 `live` and `command` copies its connection carried in it.** All that still waited came within 0.9 s after the
+  network was good again, and **69 to 72% of it was second copies.**
 - **That page falls ever further behind.** 37 or 38 of its 120 commands arrived within the minute. The 22 to 23 lost ones were
   sent 18 to 29 s into it and came after their 30 s. All 60 sent later arrived only once the network was good again, so a
   longer narrow time would probably have lost most of them too. The other two players lost none.
-- Second copies are not a matter of `ws` alone. Of `command`, players received 230 to 326 of them on "poor" over `rtc`, for
-  about 236 copies due, 133 to 174 there with fallback, and 143 to 184 on "narrow" over `rtc`. Those come from the pages.
-- **Counted:** the copies and the expired commands. **Inferred:** without those copies more commands would arrive in time. At
-  12% they are not the main reason the connection is full: of what is offered to it, `live` is by far the largest part.
-- **Judgement: a plain correction,** such as waiting for the first copy to leave before sending a second. It rests on the
-  count alone, and by itself it would not make the connection keep up.
+- Second copies are not a matter of `ws` alone. Of `command`, players received at least 230 to 326 of them on "poor" over `rtc`, for
+  about 236 copies due, 133 to 174 there with fallback, and 143 to 184 on "narrow" over `rtc`. Nearly all of those come from the
+  pages.
+- **Counted:** the copies and the expired commands. **Inferred:** without those copies more commands would arrive in time.
+  **Not known:** whether the connection would then keep up, since more `live` could take the room.
+- **Judgement: a plain correction,** such as waiting for the first copy to leave before sending a second. It rests on
+  the count alone.
 
 ### 7. Pages that give up
 
-- The profile's pages use the way back that AR Eye Hunter and Relic Hunters use: six attempts after a suspension.
+- The profile's pages use the way back that AR Eye Hunter and Relic Hunters use: six attempts after the
+  platform ended the connection. Here that was about 61 s into the bad network.
 - Past the limit every page of all 15 runs gave up by itself, 13 to 30 s before the network returned. The room was online
   1 to 3 s after the return and back to normal after 2 to 7 s. The profile presses reconnect for every page then, but 29 of
   the 30 returns of a publisher came from its own next message. The press mattered for the page that only receives.
