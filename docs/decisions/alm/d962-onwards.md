@@ -5588,6 +5588,14 @@ The question and its options, word for word as put to the maintainer:
   only uses up the peer's attempt budget: in a local run 11 signals of such a dial failed, and then the budget was
   exhausted. The peer stays a wanted peer of its room, and the page does not report its link to that peer as dead
   (D1225). Peer-addressed `realtime` sends and media do not reach across applications or workspaces.
+- Confirmed by the maintainer, 2026-12-25, asked whether the read can be avoided and shown its cost and three cached
+  forms: "We keep the read, but make a followup of "Remember a successful check for about 1 second" If we want to
+  support large rooms > 100, then it might be an issue."
+  - The follow-up is not built or measured. It would save at most about three of the four reads of a connection's
+    set-up, and a member that just left would pass for up to that second.
+  - Its reason to exist is a mass reconnect: one API process answered 1,000 reads a second in 1.0 to 1.2 ms (median),
+    and at 4,000 a second reads queued, with one second at 2.5 s (p99). It belongs to
+    [#1380](https://github.com/intact-software-systems/ar-eye-hunter/issues/1380) and needs a measured problem first.
 - Not answered here: a rule that asks for membership without live presence. The room read holds presence rows of live
   sessions only, so the relay would need another source for the member a session belongs to.
 - Stated by the session, not said by the maintainer:
