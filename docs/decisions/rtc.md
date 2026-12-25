@@ -73,17 +73,17 @@
 
   | One signal lost               | Before, in one page | Now, in one page | Before, two API processes          | Now, two API processes |
   | ----------------------------- | ------------------- | ---------------- | ---------------------------------- | ---------------------- |
-  | Set-up, the offer             | 30.2 s              | 2.08 to 2.09 s   | 30.1 to 30.4 s; 2 of 5 not in 44 s | 2.04 to 2.07 s         |
-  | Set-up, the answer            | 30.1 s              | 2.08 to 2.09 s   | 30.1 to 30.3 s                     | 2.03 to 2.14 s         |
-  | Later negotiation, the offer  | never (in 60 s)     | 2.06 to 2.07 s   | never (in 60 s), three runs        | 2.05 to 2.06 s         |
-  | Later negotiation, the answer | never (in 60 s)     | 2.03 to 2.05 s   | never (in 60 s)                    | 2.04 to 2.09 s         |
+  | Set-up, the offer             | 30.2 s              | 2.08 to 2.10 s   | 30.1 to 30.4 s; 2 of 5 not in 44 s | 2.05 to 2.19 s         |
+  | Set-up, the answer            | 30.1 s              | 2.06 to 2.07 s   | 30.1 to 30.3 s                     | 2.03 to 2.10 s         |
+  | Later negotiation, the offer  | never (in 60 s)     | 2.04 to 2.07 s   | never (in 60 s), three runs        | 2.05 to 2.09 s         |
+  | Later negotiation, the answer | never (in 60 s)     | 2.03 to 2.06 s   | never (in 60 s)                    | 2.03 to 2.12 s         |
 
   | Answers refused by force, in one page                      | Without the rule for a refused answer | Now            |
   | ---------------------------------------------------------- | ------------------------------------- | -------------- |
-  | Set-up, the polite page refuses four                       | 2.11 to 2.14 s                        | 2.08 to 2.14 s |
-  | Set-up, the impolite page refuses one                      | 30.1 s                                | 2.13 to 2.16 s |
-  | Later negotiation, the polite page refuses one             | 2.05 to 2.06 s                        | 2.04 to 2.06 s |
-  | Later negotiation, the impolite page refuses one           | never (in 60 s)                       | 2.03 to 2.06 s |
+  | Set-up, the polite page refuses four                       | 2.11 to 2.14 s                        | 2.11 to 2.14 s |
+  | Set-up, the impolite page refuses one                      | 30.1 s                                | 2.17 to 2.19 s |
+  | Later negotiation, the polite page refuses one             | 2.05 to 2.06 s                        | 2.07 to 2.08 s |
+  | Later negotiation, the impolite page refuses one           | never (in 60 s)                       | 2.05 to 2.08 s |
   | Later negotiation, both pages change, and each refuses one | never (in 60 s)                       | 4.07 to 4.11 s |
 
   | Nothing lost, every signal late by | Extra offers and answers for one set-up |
@@ -95,6 +95,15 @@
 
   With delays drawn from 1 to 5 s per signal and signals out of order, 40 of 40 pairs settled where both sides change at
   once. Without the change it was 11 of 20.
+  One page of a pair reopened, the page that sends the offers. The other page had an offer open on its old connection.
+  The reopened page learns the room layout after 1 s and connects after 5 s. "Links again" is counted from the reopening.
+  [PR #1370](https://github.com/intact-software-systems/ar-eye-hunter/pull/1370) makes that page drop the outdated offer.
+
+  | Build                              | Links again    |
+  | ---------------------------------- | -------------- |
+  | PR #1370 alone                     | 5.2 s          |
+  | PR #1370 and copies without a mark | 19.2 to 32.2 s |
+  | PR #1370 and this decision         | 5.1 to 5.2 s   |
 - Options for the first wait, at delays drawn from 1 to 5 s: 1 s repairs in 1.2 s and costs 2.3 extra offers a set-up;
   2 s repairs in 2.1 s and costs 1.6; 3 s repairs in 3.2 s and costs 1.0.
 - Decision: 2 s. The connection sends its open offer again, with the same offer id, after 2 s, then after 4, 8, 16 and
@@ -108,6 +117,9 @@
   - A page whose browser refused the answer (D1310) takes the copy, on either side of a pair. Only an open offer of its
     own collides with an offer. Before, the impolite page took an offer it had not answered for a collision and ignored
     every copy.
+  - A copy says that it is one (`repeated`). The side that sends the offers, the higher session id, drops a copy while it
+    has no connection to that page, and makes its own offer when it connects. Without this, a page that was reopened took
+    the copy for a first offer. The copy belonged to the other page's old connection, so both pages waited.
   - The establishment timeout and its attempt budget stay as the last resort at set-up. At most three copies (after 2,
     6 and 14 s) come before it.
 - Reason: an answer takes one round trip, so nothing extra is sent on a path with a round trip below 2 s, and the repair ends well
@@ -131,6 +143,10 @@
   - Not chosen: to let a newer copy replace the unwritten one in the outbox (`latest-wins`). It works, but it compares the
     page's clock times. After the clock was set back by 10 s the outbox refused the copy, and the loss stayed unrepaired.
 - Limits:
+  - A page that still runs the version before this decision cannot read a copy. Until it is reloaded, a loss towards it is
+    repaired as before.
+  - PR #1370 is about a signal that the room admission refuses. This decision is about an answer that the browser refuses.
+    Neither repairs the other's case.
   - Signals carry no order. A copy of an offer that was rolled back can still arrive later and be answered, as the
     first copy could before. The browser can also refuse it with an error in the log; the pair settles all the same.
   - An answer that the browser rejects when it is applied leaves the offer open. The copies go on, one offer and one
@@ -141,9 +157,11 @@
   - Two pages that both offer at set-up, the polite one because it sends camera or microphone, can complete every
     negotiation and still not connect before the establishment timeout: 18 of 20 pairs with this decision and 18 of 20
     without it, nothing lost and nothing refused. The cause is not known, and this decision does not repair it.
-- Code and tests: `packages/shared/webrtc/qrtc-peer-connection.ts`;
+- Code and tests: `packages/shared/webrtc/qrtc-peer-connection.ts`,
+  `packages/shared/services/rtc-connection/rtc-peer-admission.ts`;
   `packages/tests/shared/webrtc/rtc-unanswered-offer.test.ts`,
   `packages/tests/shared/webrtc/rtc-refused-answer.test.ts`,
+  `packages/tests/shared/webrtc/decode-rtc-signaling-message.test.ts`,
   `packages/tests/shared/webrtc/ws-rtc-signaling-transport.test.ts`
 - Database writes outside AppInbox: none.
 - Source: the orchestrating session's task of 2026-12-24.
