@@ -9111,6 +9111,12 @@ Record, the question as it was put and the answer, word for word:
   | AR Eye Hunter | 0 of 3 returned; gave up after 175 to 184 s          | 3 of 3 returned to the arena, 3.3 to 4.1 s after its end |
   | Relic Hunters | 0 of 2 returned; gave up 143 to 151 s after the loss | 3 of 3 returned to the round, 1.8 to 5.5 s after its end |
 
+- A server that answers with an error, such as 503, is asked less often than one that gives no answer. For the first 250 s
+  the platform's own reconnecting waits up to 20 s between two requests. After that this way back waits up to 8 s, and the
+  socket ticket's circuit breaker holds a request up to 10 s after a refused one. So a page can be back 20 s after such a
+  server serves again, plus the connecting. One browser run of each game with 503 to everything for 220 s: AR Eye Hunter
+  had its socket back after 7.3 s and its arena live after 8.7 s, Relic Hunters its round after 11.9 s. This way back
+  alone, 1000 simulated outages: 6.4 s in the median, 16.6 s at most.
 - Evidence, leaving 20 s into an outage of 60 s, with the server's first answer to the leave a 503, and with 503 for 5 s;
   one browser run of each for each game: the player was out at once and stayed out in all four, and the server took the
   leave 5 to 10 s after the outage. On `main` AR Eye Hunter put the player back.
