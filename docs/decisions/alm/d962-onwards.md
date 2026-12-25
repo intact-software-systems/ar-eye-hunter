@@ -14289,9 +14289,11 @@ Card G, a dead tab's message, asked on its own after the six:
 ### D1333
 
 - Date: 2026-12-25
-- Status: In force; taken by the orchestrating session, to be confirmed by the maintainer
+- Status: In force
 - Other entries: D1328 (what runs), D1331 (the run)
-- Question: "Which API mode should the profile use?"
+- First taken by the orchestrating session under the maintainer's instruction for the night, then confirmed by the
+  maintainer on 2026-12-25.
+- Question to the orchestrating session: "Which API mode should the profile use?"
 - Options, with the figures given:
   1. "Postgres for all three carriers (my recommendation). The ws figures then no longer hold a stall that this harness
      adds. rtc is the same on both, so nothing is lost there, carriers stay comparable, and both fallback paths see one
@@ -14302,11 +14304,20 @@ Card G, a dead tab's message, asked on its own after the six:
      after each `command`."
 - Costs given: the runs took 2.2 to 2.3 minutes on both; by estimate 0.25 runner-hours more on a full set of 5.6; a
   script, a changed refusal and the database service in the workflow; the ws part of the recovery rule's test again.
-- Decision: "option 1, Postgres for all three carriers", with a fresh database for each run. The in-memory runs stay
+- Its decision: "option 1, Postgres for all three carriers", with a fresh database for each run. The in-memory runs stay
   trials.
-- Reason: "The change of one thing removed the thread's blocking (50 and 53 ms to 2 and 2) and 40 to 45% of the tail, rtc
+- Question to the maintainer, 2026-12-25: "should the slice 2 profile run against a real Postgres database, instead of the
+  in-memory server?"
+- Options, word for word, in the order shown:
+  - "A (recommended): yes, for all three connection types. The figures no longer include a delay caused by the test setup,
+    and the connection types stay comparable. It adds an estimated 0.25 hours of machine time to a full set."
+  - "B: no, stay in memory. This needs no Postgres in the runs, but every server-connection figure would include that
+    delay. The profile would have to be switched back, because it already runs on Postgres."
+- Ruling, the maintainer, 2026-12-25: "A".
+- Reason, the orchestrating session's: "The change of one thing removed the thread's blocking (50 and 53 ms to 2 and 2) and 40 to 45% of the tail, rtc
   is the same on both, and the cost is small."
-- What was measured: a healthy network, three players on one machine, two alternating runs on each database over `ws`
+- What was measured: with a `command` every 5 s and not every second the thread's block falls from 50 and 53 ms to 7
+  (one run). A healthy network, three players on one machine, two alternating runs on each database over `ws`
   and one on each over `rtc`. Fewer room readings and no relay (one run each) did not remove the tail. What is left of it
   on PostgreSQL has no known cause.
 - Code and tests: `packages/shared-test/rallar-bb-test/conformance/alm/severe-environment/`; the
@@ -14314,7 +14325,8 @@ Card G, a dead tab's message, asked on its own after the six:
 - Database writes outside AppInbox: none.
 - Source: the orchestrator's answer of 2026-12-25 to this slice's session, under the maintainer's instruction for the
   night of 2026-12-24: "Choose recommended options when solid proof/evidence exists. Otherwise ask for evidence.", as the
-  orchestrator relayed it. #1358.
+  orchestrator relayed it. The maintainer's question, options and answer as the orchestrator relayed them, word for
+  word. #1358.
 
 ### D1334
 

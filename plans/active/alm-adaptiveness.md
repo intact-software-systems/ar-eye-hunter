@@ -581,8 +581,7 @@ twice, delivered age, time to recover after the impairment ends.
   separately.
 - **The noise of the baseline.** The record repeats the fixed figures enough times to state the
   run-to-run spread of each measure. The benefit gate reads that spread (section 7).
-- **PostgreSQL in its own process, for all three carriers** (D1333, taken by the orchestrator, to be
-  confirmed by the maintainer). The in-memory API runs its database in the one thread that also passes
+- **PostgreSQL in its own process, for all three carriers** (D1333, ruled by the maintainer on 2026-12-25). The in-memory API runs its database in the one thread that also passes
   messages on. On a healthy network that blocks the thread for 50 to 53 ms at the worst of a median
   second, against 2 ms with PostgreSQL 16, and the settled 95th percentile of `live` over `ws` is 72 to
   107 ms against 42 to 61 (two runs each, alternating). Over `rtc` both read 16 to 20 ms. Each run gets a
