@@ -10651,7 +10651,8 @@ Record, the question as it was put and the answer, word for word:
     look for the token among the accounts' sessions only and so answer every guest with 401, and the management of a
     room that needs an account does the same. A seat that has ended is answered with 403.
   - Relic Hunters, AR Eye Hunter and Grumpy Town take their panels off the screen with the session, so they say it once
-    beside their sign-in form. AR Eye Hunter opens Ops for it, once, because its form and the text stand in that panel.
+    beside their sign-in form. AR Eye Hunter opens Ops for it, once, because its form and the text stand in that panel; a refused
+    sign-in opens Ops in the same way.
     The first two leave a guest to their own dialog. Grumpy Town's own operations, its page
     load and the return of a sleeping device to its town tell a 401 with the same text, except a sign-in, whose 401 is
     about the password, and a sign-out, which has what it wanted. The end of the session takes the text of an earlier
@@ -10677,7 +10678,9 @@ Record, the question as it was put and the answer, word for word:
   `packages/shared-web/browser/api/authenticated-resource.ts`,
   `packages/shared-web/browser/rooms/events/rallar-room-event.ts`,
   `packages/shared-web/browser/tournaments/rallar-tournament-catalog.ts`,
+  `packages/shared/alm/storage/read-al-work-rows-in-ranges.ts`,
   `apps/relic-hunters-v1/src/game/runtime/to-signed-out-relic-connection.ts`,
+  `apps/ar-eye-hunter-v1/src/app.tsx`,
   `apps/ar-eye-hunter-v1/src/game/arena-runtime/state/use-arena-runtime-state.ts`,
   `apps/ar-eye-hunter-v1/src/game/arena-runtime/transport/use-arena-connection-session-lifecycle.ts`,
   `apps/grumpy-town/src/online/online-lobby.ts`, `apps/grumpy-town/src/online/online-session.ts`,
@@ -10688,6 +10691,8 @@ Record, the question as it was put and the answer, word for word:
   `packages/tests/shared-web/rooms/events/rallar-room-event.test.ts`,
   `packages/tests/shared-web/tournaments/rallar-tournament-catalog.test.ts`,
   `packages/tests/relic-hunters/use-relic-hunters-auth-lifecycle.test.ts`,
+  `packages/tests/shared-web/al-runtime/browser-outbound-cleanup.test.ts`,
+  `packages/tests/ar-eye-hunter-v1/app-diagnostics-lifecycle.test.ts`,
   `packages/tests/ar-eye-hunter-v1/arena-guest-seat-ended-results.test.ts`,
   `packages/tests/ar-eye-hunter-v1/arena-disconnection.test.ts`,
   `packages/tests/grumpy-town/online-lobby-session-end.test.ts`,

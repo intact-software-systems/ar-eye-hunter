@@ -91,6 +91,20 @@ describe('a server that no longer accepts the session of an online page', () => 
         expect(told.filter(Boolean)).toEqual([]);
     });
 
+    it.each([401, 503])('keeps the sign-in form after a sign-out answered with %d and a sign-in that does not connect', async (status) => {
+        vi.stubGlobal('fetch', async () => Response.json({ error: 'Refused' }, { status }));
+        vi.spyOn(rallar, 'setup').mockResolvedValue({ connected: true, session: rallar.session() });
+        const online = openOnlinePage();
+        await online.start();
+        expect(online.getState().connected).toBe(true);
+
+        await online.logout();
+        vi.spyOn(rallar.auth, 'login').mockResolvedValue({ ...ACCOUNT, sessionId: 'next-session' });
+        vi.spyOn(rallar, 'start').mockRejectedValue(new Error('No connection'));
+        await online.authenticate({ username: 'anna', password: 'password' }, false);
+        expect(online.getState()).toMatchObject({ connected: false, busy: false, error: 'No connection' });
+    });
+
     it('takes the text of an earlier failure away with the session', async () => {
         const online = openOnlinePage();
         vi.spyOn(rallar, 'setup').mockResolvedValue({ connected: true, session: undefined });

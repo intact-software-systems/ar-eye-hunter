@@ -358,8 +358,10 @@ export class OnlineSession {
             await leaveCurrentTown(this.browser, this.lifetime.signal);
         }
         finally {
-            await this.browser.auth.logout({ signal: this.lifetime.signal });
-            this.connected = false;
+            // A refused logout ends the session here as well, and its views have stopped.
+            await this.browser.auth.logout({ signal: this.lifetime.signal }).finally(() => {
+                this.connected = false;
+            });
         }
     }
 
