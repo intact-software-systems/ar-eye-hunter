@@ -135,6 +135,18 @@ describe('a Relic Hunters tab the platform disconnected', () => {
             expect(runtime.getState()).toMatchObject({ roomId: undefined, error: undefined });
         });
 
+        it('is out of its room at once while the platform still reconnects the socket', async () => {
+            const runtime = await startInExpedition();
+            const enterRoom = failEntries(new Error('The network is unreachable.'));
+            backend.isSocketOpen = () => false;
+            await runtime.getState().leaveRoom();
+
+            expect(runtime.getState()).toMatchObject({ connectionState: 'rejoining', roomId: undefined });
+            await vi.waitFor(() => expect(runtime.getState().connectionState).toBe('connected'));
+            expect(runtime.getState().roomId).toBeUndefined();
+            expect(enterRoom).toEqual([]);
+        });
+
         it('is back in its room, with the reason, when the server does not confirm it', async () => {
             backend.leaveRoom = async () => {
                 throw new Error('The server did not confirm that you left the room. Try again.');

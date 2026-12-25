@@ -42,6 +42,7 @@ interface ArenaSessionActionsInput extends ArenaDirectoryActionsInput {
     readonly attemptDirectorAppointment: (source: DirectorAttemptSource) => Promise<void>;
     readonly clearRoomScopedArenaState: () => void;
     readonly connect: () => Promise<void>;
+    readonly reconnect: () => void;
     readonly isNetworkEnabled: () => boolean;
     readonly resetForSignedOutAuth: () => void;
     readonly roomIdRef: RefObject<string | undefined>;
@@ -378,7 +379,12 @@ async function leaveArenaRoom(
         return;
     }
     input.setError(undefined);
-    if (input.connectionState === 'rejoining') {
+    const isRejoining = input.connectionState === 'rejoining';
+    if (isRejoining || !rallar.ws.status().isOpen) {
+        if (!isRejoining) {
+            // The platform reconnects its socket for minutes before it says so, and would return its player to the arena.
+            input.reconnect();
+        }
         leaveArenaUntold({ roomId, clientId: session.clientId });
         input.roomIdRef.current = undefined;
         input.setRoomId(undefined);

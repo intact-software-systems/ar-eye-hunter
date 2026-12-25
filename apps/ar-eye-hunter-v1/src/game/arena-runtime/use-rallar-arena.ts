@@ -94,7 +94,11 @@ export function useRallarArena(clock: ArenaPageClock): ArenaConnection {
         setAiStatus: state.setAiStatus,
         setRemoteEvents: state.setRemoteEvents
     });
-    const connectionActions = useArenaConnectionActions(state, clock, { connect, attemptDirectorAppointment });
+    const connectionActions = useArenaConnectionActions(state, clock, {
+        connect,
+        reconnect,
+        attemptDirectorAppointment
+    });
     const gameActions = useArenaGameActions({
         state,
         clock,
@@ -309,6 +313,7 @@ function useArenaMatchLifecycles({ state, clock, messages, transport, casual }: 
 
 interface ArenaConnectionActionsInput {
     readonly connect: ReturnType<typeof useArenaConnectionLifecycle>['connect'];
+    readonly reconnect: ArenaConnection['reconnect'];
     readonly attemptDirectorAppointment: ReturnType<typeof useArenaMatchLifecycles>['attemptDirectorAppointment'];
 }
 
@@ -321,6 +326,7 @@ function useArenaConnectionActions(
         attemptDirectorAppointment: connection.attemptDirectorAppointment,
         clearRoomScopedArenaState: state.clearRoomScopedArenaState,
         connect: connection.connect,
+        reconnect: connection.reconnect,
         connectionState: state.connectionState,
         isNetworkEnabled: state.isNetworkEnabled,
         resetForSignedOutAuth: state.resetForSignedOutAuth,

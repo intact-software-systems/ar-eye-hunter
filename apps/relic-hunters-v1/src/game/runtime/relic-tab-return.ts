@@ -25,6 +25,7 @@ export namespace RelicTabReturn {
         readonly roomEntry: RallarRoomEntry;
         readonly roomScope: StateScope;
         restoreSession(): AuthSession | undefined;
+        isSocketOpen(): boolean;
         onSocketLifecycle(listener: (event: RallarWsLifecycleEvent) => void): RallarUnsubscribe;
         startRejoining(input: Omit<RejoinAfterSuspensionInput, 'ws'>): RejoinAfterSuspension;
     }
@@ -101,11 +102,18 @@ export class RelicTabReturn {
         this.rejoining?.resume();
     }
 
-    /** Leaves the room on this page at once, and on the server once the page is connected again. */
+    /** Leaves the room on this page at once, and on the server once connected; does nothing on an open connection. */
     public leaveRoomUntold(): void {
-        const { roomId, session } = this.page.connection();
-        if (!roomId || !session || !this.isRejoining()) {
+        const { roomId, session, connectionState } = this.page.connection();
+        if (
+            !roomId || !session ||
+            (isRelicDisconnected(connectionState) ? !this.isRejoining() : this.deps.isSocketOpen())
+        ) {
             return;
+        }
+        if (!this.isRejoining()) {
+            // The platform reconnects its socket for minutes before it says so, and would return its player to the room.
+            this.resume();
         }
         this.untoldLeave = { roomId, clientId: session.clientId };
         this.page.showDisconnected({ phase: 'rejoining', error: undefined, leftRoom: true });

@@ -8989,9 +8989,11 @@ Record, the question as it was put and the answer, word for word:
   waiting pages and simulated time, for outages of 10, 60 and 300 s: without the random part all asked in the same second,
   with it 22 to 29 in the busiest second on average and 35 at most in 120 runs.
 - Unchanged: a page whose connection another tab took never returns by itself.
-- Known limits: a tab that is still trying takes the connection from a newer tab of the same player that connected first,
-  once. A player cannot leave the room from a page that is still trying, only sign out or close it. Both were so before,
-  for a shorter time.
+- Leaving: a player who leaves the room while the page has no connection is out of it at once. The page connects again
+  without it, tells the server of the leave, and shows the room again with the reason only if the server does not confirm.
+  A page closed before that tells no one; the presence then ends by the server's own time.
+- Known limit: of two visible windows of one session, a tab that is still trying takes the connection from a newer one
+  that connected first, once. It was so before, for a shorter time.
 - Evidence, AR Eye Hunter with two Chromium pages and the in-memory API, the guest alone without a server, one run each:
 
   | Outage | `main` eba7e396e                                   | As decided                             |
