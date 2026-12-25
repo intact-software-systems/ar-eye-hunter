@@ -34,17 +34,17 @@ interface ServedSocketServer {
     readonly port: number;
     readonly connected: Promise<void>;
     send(message: object): void;
-    readonly received: readonly unknown[];
+    readonly received: readonly string[];
     stop(): Promise<void>;
 }
 
 /** The served options and socket events API-v1 runs with, on a free port. */
 function serveSocketServer(environment: Record<string, string>): ServedSocketServer {
-    const received: unknown[] = [];
+    const received: string[] = [];
     const opened = Promise.withResolvers<void>();
     const socketServer = new JsonWebSocketServer().onMessageDo('recorder', {
-        onMessage: (_connection, message) => {
-            received.push(message);
+        onMessage: (_connection, _message, event) => {
+            received.push(event.data);
             return Promise.resolve();
         }
     }).onWebsocketCallbacksDo('opened', { onConnection: () => opened.resolve() });
@@ -225,11 +225,11 @@ test.each(['dedicated', 'shared', 'off'])('with %s both sides read every message
         { length: 50 },
         (_, index) => index % 5 === 0 ? { index } : { ...ROOM_MESSAGE, index, name: 'Ærlig 🐻 '.repeat(index) }
     );
-    const clientReceived: unknown[] = [];
+    const clientReceived: string[] = [];
     const client = new WebSocket(`ws://127.0.0.1:${server.port}`);
     const done = Promise.withResolvers<void>();
     client.onmessage = (event) => {
-        clientReceived.push(JSON.parse(event.data));
+        clientReceived.push(event.data);
         if (clientReceived.length === messages.length) {
             done.resolve();
         }
@@ -244,8 +244,9 @@ test.each(['dedicated', 'shared', 'off'])('with %s both sides read every message
         messages.forEach((message) => server.send(message));
         await done.promise;
 
-        assert.deepEqual(server.received, messages);
-        assert.deepEqual(clientReceived, messages);
+        const texts = messages.map((message) => JSON.stringify(message));
+        assert.deepEqual(server.received, texts);
+        assert.deepEqual(clientReceived, texts);
     }
     finally {
         client.close();
