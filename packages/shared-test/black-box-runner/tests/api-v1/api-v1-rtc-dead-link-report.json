@@ -1,0 +1,1790 @@
+{
+  "description": "A page's report that its own link is dead, against a pinned three-player tree where Carol hangs on one of Alice and Bob; the other one is the reporter. The page gets no answer, so each outcome is read from the report's own AppInbox item. That view shows the keys and the size of a result, not its values: an accepted result carries endsAtEpochMs, and a refused one has the size of the result with exactly the expected reason, which differs in length for each reason. A report of Carol, who is no neighbour yet, is refused as such. The report of the neighbour is accepted, and the room's layout then has the next version, in which the reported player hangs on Carol alone. The reporter and the reported player are no neighbours in that layout, so every later report of the reporter is accepted by the layout just before it. A report that the neighbour's socket sends in the reporter's name leaves no item, which the neighbour's own report sent after it on the same socket proves was not merely late: that one is accepted, as the second report of the same link, and the reporter can still make that report itself. With the third id every place of the user in the room is taken, and the fourth report is refused for lack of a place. A copy of the first report changes neither its item nor its result. None of these later reports gives another layout. The end of a report, 150 s later, is tested below the API.",
+  "variables": {
+    "rallarApiBaseUrl": {
+      "env": "RALLAR_API_BASE_URL",
+      "default": "http://127.0.0.1:18080"
+    },
+    "rallarWsBaseUrl": {
+      "env": "RALLAR_WS_BASE_URL",
+      "default": "ws://127.0.0.1:18080"
+    },
+    "applicationId": {
+      "env": "RALLAR_BB_DEADLINK_APPLICATION_ID",
+      "default": "api-v1-black-box-{runId}-deadlink"
+    },
+    "workspaceId": {
+      "env": "RALLAR_BB_DEADLINK_WORKSPACE_ID",
+      "default": "workspace-deadlink-{runId}"
+    },
+    "groupId": {
+      "env": "RALLAR_BB_DEADLINK_GROUP_ID",
+      "default": "deadlink-room-{runId}"
+    },
+    "clientPassword": {
+      "env": "RALLAR_BB_DEADLINK_PASSWORD",
+      "default": "api-v1-deadlink-password",
+      "secret": true
+    },
+    "runId": {
+      "env": "RALLAR_BB_RUN_ID",
+      "default": "local"
+    }
+  },
+  "execution": {
+    "correlation": {
+      "injectHeaders": true,
+      "injectPayloads": false
+    }
+  },
+  "connections": {
+    "api": {
+      "type": "http",
+      "baseUrl": "{rallarApiBaseUrl}",
+      "headers": {
+        "Content-Type": "application/json"
+      },
+      "timeoutMs": 10000
+    },
+    "wsAlice": {
+      "type": "ws",
+      "timeoutMs": 10000
+    },
+    "wsBob": {
+      "type": "ws",
+      "timeoutMs": 10000
+    }
+  },
+  "steps": [
+    {
+      "name": "loginAdmin",
+      "type": "http",
+      "connection": "api",
+      "request": {
+        "method": "POST",
+        "path": "/api/auth/login/requests/deadlink-login-admin-{runId}",
+        "body": {
+          "username": "admin",
+          "password": "admin"
+        },
+        "outputs": {
+          "adminClientId": "body.clientId",
+          "adminSessionId": "body.sessionId",
+          "adminAccessToken": {
+            "path": "body.accessToken",
+            "secret": true
+          }
+        }
+      },
+      "expect": {
+        "status": 200,
+        "body": {
+          "clientId": "string",
+          "accessToken": "string",
+          "sessionId": "string"
+        }
+      }
+    },
+    {
+      "name": "deriveAdminAuthHeader",
+      "type": "set",
+      "output": "adminAuthHeader",
+      "secret": true,
+      "redactAs": "adminAuthHeader",
+      "transform": {
+        "concat": [
+          "Bearer ",
+          {
+            "path": "outputs.adminAccessToken"
+          }
+        ]
+      }
+    },
+    {
+      "name": "registerAlice",
+      "type": "http",
+      "connection": "api",
+      "request": {
+        "method": "POST",
+        "path": "/api/auth/register/requests/deadlink-register-alice-{runId}",
+        "body": {
+          "username": "deadlink-alice-{runId}",
+          "password": "{clientPassword}",
+          "displayName": "Alice"
+        }
+      },
+      "expect": {
+        "status": 201,
+        "body": {
+          "clientId": "string"
+        }
+      }
+    },
+    {
+      "name": "loginAlice",
+      "type": "http",
+      "connection": "api",
+      "request": {
+        "method": "POST",
+        "path": "/api/auth/login/requests/deadlink-login-alice-{runId}",
+        "body": {
+          "username": "deadlink-alice-{runId}",
+          "password": "{clientPassword}"
+        },
+        "outputs": {
+          "aliceClientId": "body.clientId",
+          "aliceSessionId": "body.sessionId",
+          "aliceAccessToken": {
+            "path": "body.accessToken",
+            "secret": true
+          }
+        }
+      },
+      "expect": {
+        "status": 200,
+        "body": {
+          "clientId": "string",
+          "accessToken": "string",
+          "sessionId": "string"
+        }
+      }
+    },
+    {
+      "name": "deriveAliceAuthHeader",
+      "type": "set",
+      "output": "aliceAuthHeader",
+      "secret": true,
+      "redactAs": "aliceAuthHeader",
+      "transform": {
+        "concat": [
+          "Bearer ",
+          {
+            "path": "outputs.aliceAccessToken"
+          }
+        ]
+      }
+    },
+    {
+      "name": "registerBob",
+      "type": "http",
+      "connection": "api",
+      "request": {
+        "method": "POST",
+        "path": "/api/auth/register/requests/deadlink-register-bob-{runId}",
+        "body": {
+          "username": "deadlink-bob-{runId}",
+          "password": "{clientPassword}",
+          "displayName": "Bob"
+        }
+      },
+      "expect": {
+        "status": 201,
+        "body": {
+          "clientId": "string"
+        }
+      }
+    },
+    {
+      "name": "loginBob",
+      "type": "http",
+      "connection": "api",
+      "request": {
+        "method": "POST",
+        "path": "/api/auth/login/requests/deadlink-login-bob-{runId}",
+        "body": {
+          "username": "deadlink-bob-{runId}",
+          "password": "{clientPassword}"
+        },
+        "outputs": {
+          "bobClientId": "body.clientId",
+          "bobSessionId": "body.sessionId",
+          "bobAccessToken": {
+            "path": "body.accessToken",
+            "secret": true
+          }
+        }
+      },
+      "expect": {
+        "status": 200,
+        "body": {
+          "clientId": "string",
+          "accessToken": "string",
+          "sessionId": "string"
+        }
+      }
+    },
+    {
+      "name": "deriveBobAuthHeader",
+      "type": "set",
+      "output": "bobAuthHeader",
+      "secret": true,
+      "redactAs": "bobAuthHeader",
+      "transform": {
+        "concat": [
+          "Bearer ",
+          {
+            "path": "outputs.bobAccessToken"
+          }
+        ]
+      }
+    },
+    {
+      "name": "registerCarol",
+      "type": "http",
+      "connection": "api",
+      "request": {
+        "method": "POST",
+        "path": "/api/auth/register/requests/deadlink-register-carol-{runId}",
+        "body": {
+          "username": "deadlink-carol-{runId}",
+          "password": "{clientPassword}",
+          "displayName": "Carol"
+        }
+      },
+      "expect": {
+        "status": 201,
+        "body": {
+          "clientId": "string"
+        }
+      }
+    },
+    {
+      "name": "loginCarol",
+      "type": "http",
+      "connection": "api",
+      "request": {
+        "method": "POST",
+        "path": "/api/auth/login/requests/deadlink-login-carol-{runId}",
+        "body": {
+          "username": "deadlink-carol-{runId}",
+          "password": "{clientPassword}"
+        },
+        "outputs": {
+          "carolClientId": "body.clientId",
+          "carolSessionId": "body.sessionId",
+          "carolAccessToken": {
+            "path": "body.accessToken",
+            "secret": true
+          }
+        }
+      },
+      "expect": {
+        "status": 200,
+        "body": {
+          "clientId": "string",
+          "accessToken": "string",
+          "sessionId": "string"
+        }
+      }
+    },
+    {
+      "name": "deriveCarolAuthHeader",
+      "type": "set",
+      "output": "carolAuthHeader",
+      "secret": true,
+      "redactAs": "carolAuthHeader",
+      "transform": {
+        "concat": [
+          "Bearer ",
+          {
+            "path": "outputs.carolAccessToken"
+          }
+        ]
+      }
+    },
+    {
+      "name": "createTheRoom",
+      "type": "http",
+      "connection": "api",
+      "request": {
+        "method": "POST",
+        "path": "/api/state/apps/{applicationId}/workspaces/{workspaceId}/groups/requests/deadlink-create-{runId}",
+        "headers": {
+          "Authorization": "{aliceAuthHeader}",
+          "x-client-id": "{aliceClientId}"
+        },
+        "body": {
+          "groupId": "{groupId}",
+          "displayName": "Dead link {runId}",
+          "kind": "room",
+          "joinMode": "open",
+          "createdByPrincipalId": "{aliceClientId}"
+        }
+      },
+      "expect": {
+        "status": 201,
+        "body": {
+          "group": {
+            "groupId": "{groupId}"
+          }
+        }
+      }
+    },
+    {
+      "name": "pinTheLayoutToATree",
+      "type": "http",
+      "connection": "api",
+      "request": {
+        "method": "PUT",
+        "path": "/api/state/apps/{applicationId}/workspaces/{workspaceId}/groups/{groupId}/topology/config/requests/deadlink-pin-tree-{runId}",
+        "headers": {
+          "Authorization": "{aliceAuthHeader}",
+          "x-client-id": "{aliceClientId}"
+        },
+        "body": {
+          "config": {
+            "topologyKind": "tree"
+          }
+        }
+      },
+      "expect": {
+        "status": 200,
+        "body": {
+          "config": {
+            "config": {
+              "topologyKind": "tree"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "joinBob",
+      "type": "http",
+      "connection": "api",
+      "request": {
+        "method": "PUT",
+        "path": "/api/state/apps/{applicationId}/workspaces/{workspaceId}/groups/{groupId}/members/{bobClientId}/requests/deadlink-join-bob-{runId}",
+        "headers": {
+          "Authorization": "{bobAuthHeader}",
+          "x-client-id": "{bobClientId}"
+        },
+        "body": {
+          "status": "active"
+        }
+      },
+      "expect": {
+        "status": 200,
+        "body": {
+          "group": {
+            "groupId": "{groupId}"
+          }
+        }
+      }
+    },
+    {
+      "name": "joinCarol",
+      "type": "http",
+      "connection": "api",
+      "request": {
+        "method": "PUT",
+        "path": "/api/state/apps/{applicationId}/workspaces/{workspaceId}/groups/{groupId}/members/{carolClientId}/requests/deadlink-join-carol-{runId}",
+        "headers": {
+          "Authorization": "{carolAuthHeader}",
+          "x-client-id": "{carolClientId}"
+        },
+        "body": {
+          "status": "active"
+        }
+      },
+      "expect": {
+        "status": 200,
+        "body": {
+          "group": {
+            "groupId": "{groupId}"
+          }
+        }
+      }
+    },
+    {
+      "name": "createAliceWsTicket",
+      "type": "http",
+      "connection": "api",
+      "request": {
+        "method": "POST",
+        "path": "/api/auth/ws-ticket/requests/deadlink-ticket-alice-{runId}",
+        "headers": {
+          "Authorization": "{aliceAuthHeader}",
+          "x-client-id": "{aliceClientId}"
+        },
+        "outputs": {
+          "aliceWsTicket": {
+            "path": "body.ticket",
+            "secret": true
+          }
+        }
+      },
+      "expect": {
+        "status": 200,
+        "body": {
+          "ticket": "string",
+          "sessionId": "{aliceSessionId}"
+        }
+      }
+    },
+    {
+      "name": "deriveAliceWsUrl",
+      "type": "set",
+      "output": "aliceWsUrl",
+      "secret": true,
+      "redactAs": "aliceWsUrl",
+      "transform": {
+        "concat": [
+          {
+            "path": "variables.rallarWsBaseUrl"
+          },
+          "/api/ws/",
+          {
+            "path": "outputs.aliceSessionId"
+          },
+          "?ticket=",
+          {
+            "urlEncode": {
+              "path": "outputs.aliceWsTicket"
+            }
+          },
+          "&applicationId=",
+          {
+            "urlEncode": "{applicationId}"
+          },
+          "&workspaceId=",
+          {
+            "urlEncode": "{workspaceId}"
+          }
+        ]
+      }
+    },
+    {
+      "name": "openAliceWs",
+      "type": "ws.open",
+      "connection": "wsAlice",
+      "request": {
+        "url": "{aliceWsUrl}",
+        "timeoutMs": 10000,
+        "snapshotScope": {
+          "applicationId": "{applicationId}",
+          "workspaceId": "{workspaceId}"
+        }
+      }
+    },
+    {
+      "name": "readAliceConnection",
+      "type": "http",
+      "connection": "api",
+      "request": {
+        "method": "GET",
+        "path": "/api/state/apps/{applicationId}/workspaces/{workspaceId}/clients/{aliceClientId}",
+        "headers": {
+          "Authorization": "{aliceAuthHeader}",
+          "x-client-id": "{aliceClientId}"
+        },
+        "poll": {
+          "maxAttempts": 40,
+          "maxDurationMs": 20000,
+          "backoffMs": 200,
+          "backoffMultiplier": 1.2
+        },
+        "outputs": {
+          "aliceConnectionGenerationId": "body.activeSessions.0.generationId"
+        }
+      },
+      "expect": {
+        "status": 200,
+        "body": {
+          "activeSessions": [
+            {
+              "sessionId": "{aliceSessionId}",
+              "transport": "ws"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "createBobWsTicket",
+      "type": "http",
+      "connection": "api",
+      "request": {
+        "method": "POST",
+        "path": "/api/auth/ws-ticket/requests/deadlink-ticket-bob-{runId}",
+        "headers": {
+          "Authorization": "{bobAuthHeader}",
+          "x-client-id": "{bobClientId}"
+        },
+        "outputs": {
+          "bobWsTicket": {
+            "path": "body.ticket",
+            "secret": true
+          }
+        }
+      },
+      "expect": {
+        "status": 200,
+        "body": {
+          "ticket": "string",
+          "sessionId": "{bobSessionId}"
+        }
+      }
+    },
+    {
+      "name": "deriveBobWsUrl",
+      "type": "set",
+      "output": "bobWsUrl",
+      "secret": true,
+      "redactAs": "bobWsUrl",
+      "transform": {
+        "concat": [
+          {
+            "path": "variables.rallarWsBaseUrl"
+          },
+          "/api/ws/",
+          {
+            "path": "outputs.bobSessionId"
+          },
+          "?ticket=",
+          {
+            "urlEncode": {
+              "path": "outputs.bobWsTicket"
+            }
+          },
+          "&applicationId=",
+          {
+            "urlEncode": "{applicationId}"
+          },
+          "&workspaceId=",
+          {
+            "urlEncode": "{workspaceId}"
+          }
+        ]
+      }
+    },
+    {
+      "name": "openBobWs",
+      "type": "ws.open",
+      "connection": "wsBob",
+      "request": {
+        "url": "{bobWsUrl}",
+        "timeoutMs": 10000,
+        "snapshotScope": {
+          "applicationId": "{applicationId}",
+          "workspaceId": "{workspaceId}"
+        }
+      }
+    },
+    {
+      "name": "readBobConnection",
+      "type": "http",
+      "connection": "api",
+      "request": {
+        "method": "GET",
+        "path": "/api/state/apps/{applicationId}/workspaces/{workspaceId}/clients/{bobClientId}",
+        "headers": {
+          "Authorization": "{bobAuthHeader}",
+          "x-client-id": "{bobClientId}"
+        },
+        "poll": {
+          "maxAttempts": 40,
+          "maxDurationMs": 20000,
+          "backoffMs": 200,
+          "backoffMultiplier": 1.2
+        },
+        "outputs": {
+          "bobConnectionGenerationId": "body.activeSessions.0.generationId"
+        }
+      },
+      "expect": {
+        "status": 200,
+        "body": {
+          "activeSessions": [
+            {
+              "sessionId": "{bobSessionId}",
+              "transport": "ws"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "enterAlice",
+      "type": "http",
+      "connection": "api",
+      "request": {
+        "method": "PUT",
+        "path": "/api/state/apps/{applicationId}/workspaces/{workspaceId}/groups/{groupId}/sessions/{aliceSessionId}/requests/deadlink-presence-alice-{runId}",
+        "headers": {
+          "Authorization": "{aliceAuthHeader}",
+          "x-client-id": "{aliceClientId}"
+        },
+        "body": {
+          "generationId": "generation-deadlink-alice-{runId}",
+          "publicationKey": null,
+          "connectionGenerationId": "{aliceConnectionGenerationId}",
+          "principalId": "{aliceClientId}"
+        }
+      },
+      "expect": {
+        "status": 200,
+        "body": {
+          "group": {
+            "groupId": "{groupId}"
+          }
+        }
+      }
+    },
+    {
+      "name": "enterBob",
+      "type": "http",
+      "connection": "api",
+      "request": {
+        "method": "PUT",
+        "path": "/api/state/apps/{applicationId}/workspaces/{workspaceId}/groups/{groupId}/sessions/{bobSessionId}/requests/deadlink-presence-bob-{runId}",
+        "headers": {
+          "Authorization": "{bobAuthHeader}",
+          "x-client-id": "{bobClientId}"
+        },
+        "body": {
+          "generationId": "generation-deadlink-bob-{runId}",
+          "publicationKey": null,
+          "connectionGenerationId": "{bobConnectionGenerationId}",
+          "principalId": "{bobClientId}"
+        }
+      },
+      "expect": {
+        "status": 200,
+        "body": {
+          "group": {
+            "groupId": "{groupId}"
+          }
+        }
+      }
+    },
+    {
+      "name": "aliceAndBobAreNeighbours",
+      "type": "http",
+      "connection": "api",
+      "request": {
+        "method": "GET",
+        "path": "/api/state/apps/{applicationId}/workspaces/{workspaceId}/groups/{groupId}/topology",
+        "headers": {
+          "Authorization": "{aliceAuthHeader}",
+          "x-client-id": "{aliceClientId}"
+        },
+        "poll": {
+          "maxAttempts": 40,
+          "maxDurationMs": 20000,
+          "backoffMs": 200,
+          "backoffMultiplier": 1.2
+        }
+      },
+      "expect": {
+        "status": 200,
+        "comparison": "compatible-complete",
+        "body": {
+          "groupRef": {
+            "groupId": "{groupId}"
+          },
+          "snapshot": {
+            "state": "active",
+            "activeSessionIds": [
+              "{aliceSessionId}",
+              "{bobSessionId}"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "name": "enterCarol",
+      "type": "http",
+      "connection": "api",
+      "request": {
+        "method": "PUT",
+        "path": "/api/state/apps/{applicationId}/workspaces/{workspaceId}/groups/{groupId}/sessions/{carolSessionId}/requests/deadlink-presence-carol-{runId}",
+        "headers": {
+          "Authorization": "{carolAuthHeader}",
+          "x-client-id": "{carolClientId}"
+        },
+        "body": {
+          "generationId": "generation-deadlink-carol-{runId}",
+          "publicationKey": null,
+          "connectionGenerationId": "connection-generation-deadlink-carol-{runId}",
+          "principalId": "{carolClientId}"
+        }
+      },
+      "expect": {
+        "status": 200,
+        "body": {
+          "group": {
+            "groupId": "{groupId}"
+          }
+        }
+      }
+    },
+    {
+      "name": "carolHangsOnOneOfThem",
+      "type": "http",
+      "connection": "api",
+      "request": {
+        "method": "GET",
+        "path": "/api/state/apps/{applicationId}/workspaces/{workspaceId}/groups/{groupId}/topology",
+        "headers": {
+          "Authorization": "{aliceAuthHeader}",
+          "x-client-id": "{aliceClientId}"
+        },
+        "poll": {
+          "maxAttempts": 40,
+          "maxDurationMs": 20000,
+          "backoffMs": 200,
+          "backoffMultiplier": 1.2
+        },
+        "outputs": {
+          "nextHops": "body.snapshot.nextHopsBySessionId",
+          "layoutVersion": "body.snapshot.version"
+        }
+      },
+      "expect": {
+        "status": 200,
+        "comparison": "compatible-complete",
+        "body": {
+          "groupRef": {
+            "groupId": "{groupId}"
+          },
+          "snapshot": {
+            "state": "active",
+            "activeSessionIds": [
+              "{aliceSessionId}",
+              "{bobSessionId}",
+              "{carolSessionId}"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "name": "deriveCarolHangsOnAlice",
+      "type": "set",
+      "output": "carolHangsOnAlice",
+      "transform": {
+        "includes": [
+          {
+            "get": [
+              {
+                "path": "outputs.nextHops"
+              },
+              "{carolSessionId}"
+            ]
+          },
+          "{aliceSessionId}"
+        ]
+      }
+    },
+    {
+      "name": "deriveReporter",
+      "type": "set",
+      "output": "reporter",
+      "transform": {
+        "if": {
+          "condition": {
+            "path": "outputs.carolHangsOnAlice"
+          },
+          "then": {
+            "connection": "wsBob",
+            "sessionId": "{bobSessionId}"
+          },
+          "else": {
+            "connection": "wsAlice",
+            "sessionId": "{aliceSessionId}"
+          }
+        }
+      }
+    },
+    {
+      "name": "deriveNeighbour",
+      "type": "set",
+      "output": "neighbour",
+      "transform": {
+        "if": {
+          "condition": {
+            "path": "outputs.carolHangsOnAlice"
+          },
+          "then": {
+            "connection": "wsAlice",
+            "sessionId": "{aliceSessionId}"
+          },
+          "else": {
+            "connection": "wsBob",
+            "sessionId": "{bobSessionId}"
+          }
+        }
+      }
+    },
+    {
+      "name": "deriveVersionWithReport",
+      "type": "set",
+      "output": "versionWithReport",
+      "transform": {
+        "add": [
+          {
+            "path": "outputs.layoutVersion"
+          },
+          1
+        ]
+      }
+    },
+    {
+      "name": "deriveReportCarolResource",
+      "type": "set",
+      "output": "reportCarolResource",
+      "transform": {
+        "jsonStringify": {
+          "groupRef": {
+            "applicationId": "{applicationId}",
+            "workspaceId": "{workspaceId}",
+            "groupId": "{groupId}"
+          },
+          "reporterSessionId": "{reporter.sessionId}",
+          "reportedSessionId": "{carolSessionId}",
+          "reportId": "dead-link-report-1-{runId}"
+        }
+      }
+    },
+    {
+      "name": "reportCarol",
+      "type": "ws.send",
+      "connection": "{reporter.connection}",
+      "request": {
+        "send": {
+          "id": {
+            "v": 4,
+            "msgId": "reportCarol-{runId}",
+            "ts": 0,
+            "senderId": "{reporter.sessionId}",
+            "sessionId": "{reporter.sessionId}",
+            "traceId": "trace-api-v1-rtc-dead-link-report"
+          },
+          "route": {
+            "topicId": "rtc-dead-link",
+            "resourceId": "reportCarol-{runId}",
+            "contextId": "{groupId}"
+          },
+          "delivery": {
+            "reliability": "best-effort",
+            "ack": "none"
+          },
+          "payload": {
+            "typeId": "rtc-dead-link",
+            "contentType": "application/json",
+            "resource": "{reportCarolResource}"
+          }
+        }
+      }
+    },
+    {
+      "name": "deriveCarolReportKey",
+      "type": "set",
+      "output": "carolReportKey",
+      "transform": {
+        "appQueueKey": {
+          "topicId": "app-inbox.group-state",
+          "resourceId": "dead-link:reporter={reporter.sessionId}:reported={carolSessionId}:id=dead-link-report-1-{runId}",
+          "contextId": "app={applicationId}:ws={workspaceId}:group={groupId}"
+        }
+      }
+    },
+    {
+      "name": "deriveCarolRefusalByteLength",
+      "type": "set",
+      "output": "carolRefusalByteLength",
+      "transform": {
+        "utf8ByteLength": {
+          "jsonStringify": {
+            "status": "refused",
+            "requestId": "dead-link:reporter={reporter.sessionId}:reported={carolSessionId}:id=dead-link-report-1-{runId}",
+            "reason": "not-neighbours"
+          }
+        }
+      }
+    },
+    {
+      "name": "aSessionThatIsNoNeighbourIsRefusedAsSuch",
+      "type": "http",
+      "connection": "api",
+      "request": {
+        "method": "POST",
+        "path": "/api/admin/support/explain/queue-item",
+        "headers": {
+          "Authorization": "{adminAuthHeader}",
+          "x-client-id": "{adminClientId}"
+        },
+        "body": {
+          "queueKey": "{carolReportKey}"
+        },
+        "poll": {
+          "maxAttempts": 40,
+          "maxDurationMs": 20000,
+          "backoffMs": 200,
+          "backoffMultiplier": 1.2
+        }
+      },
+      "expect": {
+        "status": 200,
+        "body": {
+          "facts": [
+            {
+              "label": "inbox.status",
+              "value": "COMPLETED"
+            },
+            {
+              "label": "result.payload",
+              "value": {
+                "topLevelKeys": [
+                  "reason",
+                  "requestId",
+                  "status"
+                ],
+                "byteLength": "{carolRefusalByteLength}"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "deriveReportTheNeighbourResource",
+      "type": "set",
+      "output": "reportTheNeighbourResource",
+      "transform": {
+        "jsonStringify": {
+          "groupRef": {
+            "applicationId": "{applicationId}",
+            "workspaceId": "{workspaceId}",
+            "groupId": "{groupId}"
+          },
+          "reporterSessionId": "{reporter.sessionId}",
+          "reportedSessionId": "{neighbour.sessionId}",
+          "reportId": "dead-link-report-1-{runId}"
+        }
+      }
+    },
+    {
+      "name": "reportTheNeighbour",
+      "type": "ws.send",
+      "connection": "{reporter.connection}",
+      "request": {
+        "send": {
+          "id": {
+            "v": 4,
+            "msgId": "reportTheNeighbour-{runId}",
+            "ts": 0,
+            "senderId": "{reporter.sessionId}",
+            "sessionId": "{reporter.sessionId}",
+            "traceId": "trace-api-v1-rtc-dead-link-report"
+          },
+          "route": {
+            "topicId": "rtc-dead-link",
+            "resourceId": "reportTheNeighbour-{runId}",
+            "contextId": "{groupId}"
+          },
+          "delivery": {
+            "reliability": "best-effort",
+            "ack": "none"
+          },
+          "payload": {
+            "typeId": "rtc-dead-link",
+            "contentType": "application/json",
+            "resource": "{reportTheNeighbourResource}"
+          }
+        }
+      }
+    },
+    {
+      "name": "deriveFirstReportKey",
+      "type": "set",
+      "output": "firstReportKey",
+      "transform": {
+        "appQueueKey": {
+          "topicId": "app-inbox.group-state",
+          "resourceId": "dead-link:reporter={reporter.sessionId}:reported={neighbour.sessionId}:id=dead-link-report-1-{runId}",
+          "contextId": "app={applicationId}:ws={workspaceId}:group={groupId}"
+        }
+      }
+    },
+    {
+      "name": "theReportIsAccepted",
+      "type": "http",
+      "connection": "api",
+      "request": {
+        "method": "POST",
+        "path": "/api/admin/support/explain/queue-item",
+        "headers": {
+          "Authorization": "{adminAuthHeader}",
+          "x-client-id": "{adminClientId}"
+        },
+        "body": {
+          "queueKey": "{firstReportKey}"
+        },
+        "poll": {
+          "maxAttempts": 40,
+          "maxDurationMs": 20000,
+          "backoffMs": 200,
+          "backoffMultiplier": 1.2
+        },
+        "outputs": {
+          "firstReportFacts": "body.facts",
+          "firstReportTimeline": "body.timeline"
+        }
+      },
+      "expect": {
+        "status": 200,
+        "body": {
+          "facts": [
+            {
+              "label": "inbox.status",
+              "value": "COMPLETED"
+            },
+            {
+              "label": "result.payload",
+              "value": {
+                "topLevelKeys": [
+                  "endsAtEpochMs",
+                  "requestId",
+                  "status"
+                ]
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "theReportGivesOneNewLayout",
+      "type": "http",
+      "connection": "api",
+      "request": {
+        "method": "GET",
+        "path": "/api/state/apps/{applicationId}/workspaces/{workspaceId}/groups/{groupId}/topology",
+        "headers": {
+          "Authorization": "{aliceAuthHeader}",
+          "x-client-id": "{aliceClientId}"
+        },
+        "poll": {
+          "maxAttempts": 40,
+          "maxDurationMs": 20000,
+          "backoffMs": 200,
+          "backoffMultiplier": 1.2
+        },
+        "outputs": {
+          "nextHopsWithReport": "body.snapshot.nextHopsBySessionId"
+        }
+      },
+      "expect": {
+        "status": 200,
+        "comparison": "compatible-complete",
+        "body": {
+          "groupRef": {
+            "groupId": "{groupId}"
+          },
+          "snapshot": {
+            "state": "active",
+            "activeSessionIds": [
+              "{aliceSessionId}",
+              "{bobSessionId}",
+              "{carolSessionId}"
+            ],
+            "version": "{versionWithReport}"
+          }
+        }
+      }
+    },
+    {
+      "name": "deriveNextHopsOfTheReported",
+      "type": "set",
+      "output": "nextHopsOfTheReported",
+      "transform": {
+        "get": [
+          {
+            "path": "outputs.nextHopsWithReport"
+          },
+          "{neighbour.sessionId}"
+        ]
+      }
+    },
+    {
+      "name": "theReportedPlayerHangsOnCarolAlone",
+      "type": "assert",
+      "actual": {
+        "nextHops": "{nextHopsOfTheReported}"
+      },
+      "expect": {
+        "comparison": "exact",
+        "body": {
+          "nextHops": [
+            "{carolSessionId}"
+          ]
+        }
+      }
+    },
+    {
+      "name": "deriveReportInTheNameOfTheReporterResource",
+      "type": "set",
+      "output": "reportInTheNameOfTheReporterResource",
+      "transform": {
+        "jsonStringify": {
+          "groupRef": {
+            "applicationId": "{applicationId}",
+            "workspaceId": "{workspaceId}",
+            "groupId": "{groupId}"
+          },
+          "reporterSessionId": "{reporter.sessionId}",
+          "reportedSessionId": "{neighbour.sessionId}",
+          "reportId": "dead-link-report-2-{runId}"
+        }
+      }
+    },
+    {
+      "name": "reportInTheNameOfTheReporter",
+      "type": "ws.send",
+      "connection": "{neighbour.connection}",
+      "request": {
+        "send": {
+          "id": {
+            "v": 4,
+            "msgId": "reportInTheNameOfTheReporter-{runId}",
+            "ts": 0,
+            "senderId": "{neighbour.sessionId}",
+            "sessionId": "{neighbour.sessionId}",
+            "traceId": "trace-api-v1-rtc-dead-link-report"
+          },
+          "route": {
+            "topicId": "rtc-dead-link",
+            "resourceId": "reportInTheNameOfTheReporter-{runId}",
+            "contextId": "{groupId}"
+          },
+          "delivery": {
+            "reliability": "best-effort",
+            "ack": "none"
+          },
+          "payload": {
+            "typeId": "rtc-dead-link",
+            "contentType": "application/json",
+            "resource": "{reportInTheNameOfTheReporterResource}"
+          }
+        }
+      }
+    },
+    {
+      "name": "deriveSecondReportKey",
+      "type": "set",
+      "output": "secondReportKey",
+      "transform": {
+        "appQueueKey": {
+          "topicId": "app-inbox.group-state",
+          "resourceId": "dead-link:reporter={reporter.sessionId}:reported={neighbour.sessionId}:id=dead-link-report-2-{runId}",
+          "contextId": "app={applicationId}:ws={workspaceId}:group={groupId}"
+        }
+      }
+    },
+    {
+      "name": "deriveReportAsTheNeighbourResource",
+      "type": "set",
+      "output": "reportAsTheNeighbourResource",
+      "transform": {
+        "jsonStringify": {
+          "groupRef": {
+            "applicationId": "{applicationId}",
+            "workspaceId": "{workspaceId}",
+            "groupId": "{groupId}"
+          },
+          "reporterSessionId": "{neighbour.sessionId}",
+          "reportedSessionId": "{reporter.sessionId}",
+          "reportId": "dead-link-report-1-{runId}"
+        }
+      }
+    },
+    {
+      "name": "reportAsTheNeighbour",
+      "type": "ws.send",
+      "connection": "{neighbour.connection}",
+      "request": {
+        "send": {
+          "id": {
+            "v": 4,
+            "msgId": "reportAsTheNeighbour-{runId}",
+            "ts": 0,
+            "senderId": "{neighbour.sessionId}",
+            "sessionId": "{neighbour.sessionId}",
+            "traceId": "trace-api-v1-rtc-dead-link-report"
+          },
+          "route": {
+            "topicId": "rtc-dead-link",
+            "resourceId": "reportAsTheNeighbour-{runId}",
+            "contextId": "{groupId}"
+          },
+          "delivery": {
+            "reliability": "best-effort",
+            "ack": "none"
+          },
+          "payload": {
+            "typeId": "rtc-dead-link",
+            "contentType": "application/json",
+            "resource": "{reportAsTheNeighbourResource}"
+          }
+        }
+      }
+    },
+    {
+      "name": "deriveNeighbourReportKey",
+      "type": "set",
+      "output": "neighbourReportKey",
+      "transform": {
+        "appQueueKey": {
+          "topicId": "app-inbox.group-state",
+          "resourceId": "dead-link:reporter={neighbour.sessionId}:reported={reporter.sessionId}:id=dead-link-report-1-{runId}",
+          "contextId": "app={applicationId}:ws={workspaceId}:group={groupId}"
+        }
+      }
+    },
+    {
+      "name": "theNeighboursOwnReportOfTheSameLinkIsAccepted",
+      "type": "http",
+      "connection": "api",
+      "request": {
+        "method": "POST",
+        "path": "/api/admin/support/explain/queue-item",
+        "headers": {
+          "Authorization": "{adminAuthHeader}",
+          "x-client-id": "{adminClientId}"
+        },
+        "body": {
+          "queueKey": "{neighbourReportKey}"
+        },
+        "poll": {
+          "maxAttempts": 40,
+          "maxDurationMs": 20000,
+          "backoffMs": 200,
+          "backoffMultiplier": 1.2
+        }
+      },
+      "expect": {
+        "status": 200,
+        "body": {
+          "facts": [
+            {
+              "label": "inbox.status",
+              "value": "COMPLETED"
+            },
+            {
+              "label": "result.payload",
+              "value": {
+                "topLevelKeys": [
+                  "endsAtEpochMs",
+                  "requestId",
+                  "status"
+                ]
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "theReportOfAnotherSessionLeftNothing",
+      "type": "http",
+      "connection": "api",
+      "request": {
+        "method": "POST",
+        "path": "/api/admin/support/explain/queue-item",
+        "headers": {
+          "Authorization": "{adminAuthHeader}",
+          "x-client-id": "{adminClientId}"
+        },
+        "body": {
+          "queueKey": "{secondReportKey}"
+        },
+        "poll": {
+          "maxAttempts": 40,
+          "maxDurationMs": 20000,
+          "backoffMs": 200,
+          "backoffMultiplier": 1.2
+        }
+      },
+      "expect": {
+        "status": 200,
+        "body": {
+          "facts": [
+            {
+              "label": "inbox.status",
+              "value": "missing"
+            },
+            {
+              "label": "result.status",
+              "value": "missing"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "deriveRepeatTheFirstReportResource",
+      "type": "set",
+      "output": "repeatTheFirstReportResource",
+      "transform": {
+        "jsonStringify": {
+          "groupRef": {
+            "applicationId": "{applicationId}",
+            "workspaceId": "{workspaceId}",
+            "groupId": "{groupId}"
+          },
+          "reporterSessionId": "{reporter.sessionId}",
+          "reportedSessionId": "{neighbour.sessionId}",
+          "reportId": "dead-link-report-1-{runId}"
+        }
+      }
+    },
+    {
+      "name": "repeatTheFirstReport",
+      "type": "ws.send",
+      "connection": "{reporter.connection}",
+      "request": {
+        "send": {
+          "id": {
+            "v": 4,
+            "msgId": "repeatTheFirstReport-{runId}",
+            "ts": 0,
+            "senderId": "{reporter.sessionId}",
+            "sessionId": "{reporter.sessionId}",
+            "traceId": "trace-api-v1-rtc-dead-link-report"
+          },
+          "route": {
+            "topicId": "rtc-dead-link",
+            "resourceId": "repeatTheFirstReport-{runId}",
+            "contextId": "{groupId}"
+          },
+          "delivery": {
+            "reliability": "best-effort",
+            "ack": "none"
+          },
+          "payload": {
+            "typeId": "rtc-dead-link",
+            "contentType": "application/json",
+            "resource": "{repeatTheFirstReportResource}"
+          }
+        }
+      }
+    },
+    {
+      "name": "deriveReportASecondTimeResource",
+      "type": "set",
+      "output": "reportASecondTimeResource",
+      "transform": {
+        "jsonStringify": {
+          "groupRef": {
+            "applicationId": "{applicationId}",
+            "workspaceId": "{workspaceId}",
+            "groupId": "{groupId}"
+          },
+          "reporterSessionId": "{reporter.sessionId}",
+          "reportedSessionId": "{neighbour.sessionId}",
+          "reportId": "dead-link-report-2-{runId}"
+        }
+      }
+    },
+    {
+      "name": "reportASecondTime",
+      "type": "ws.send",
+      "connection": "{reporter.connection}",
+      "request": {
+        "send": {
+          "id": {
+            "v": 4,
+            "msgId": "reportASecondTime-{runId}",
+            "ts": 0,
+            "senderId": "{reporter.sessionId}",
+            "sessionId": "{reporter.sessionId}",
+            "traceId": "trace-api-v1-rtc-dead-link-report"
+          },
+          "route": {
+            "topicId": "rtc-dead-link",
+            "resourceId": "reportASecondTime-{runId}",
+            "contextId": "{groupId}"
+          },
+          "delivery": {
+            "reliability": "best-effort",
+            "ack": "none"
+          },
+          "payload": {
+            "typeId": "rtc-dead-link",
+            "contentType": "application/json",
+            "resource": "{reportASecondTimeResource}"
+          }
+        }
+      }
+    },
+    {
+      "name": "theSecondPlaceIsTaken",
+      "type": "http",
+      "connection": "api",
+      "request": {
+        "method": "POST",
+        "path": "/api/admin/support/explain/queue-item",
+        "headers": {
+          "Authorization": "{adminAuthHeader}",
+          "x-client-id": "{adminClientId}"
+        },
+        "body": {
+          "queueKey": "{secondReportKey}"
+        },
+        "poll": {
+          "maxAttempts": 40,
+          "maxDurationMs": 20000,
+          "backoffMs": 200,
+          "backoffMultiplier": 1.2
+        }
+      },
+      "expect": {
+        "status": 200,
+        "body": {
+          "facts": [
+            {
+              "label": "inbox.status",
+              "value": "COMPLETED"
+            },
+            {
+              "label": "result.payload",
+              "value": {
+                "topLevelKeys": [
+                  "endsAtEpochMs",
+                  "requestId",
+                  "status"
+                ]
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "deriveReportAThirdTimeResource",
+      "type": "set",
+      "output": "reportAThirdTimeResource",
+      "transform": {
+        "jsonStringify": {
+          "groupRef": {
+            "applicationId": "{applicationId}",
+            "workspaceId": "{workspaceId}",
+            "groupId": "{groupId}"
+          },
+          "reporterSessionId": "{reporter.sessionId}",
+          "reportedSessionId": "{neighbour.sessionId}",
+          "reportId": "dead-link-report-3-{runId}"
+        }
+      }
+    },
+    {
+      "name": "reportAThirdTime",
+      "type": "ws.send",
+      "connection": "{reporter.connection}",
+      "request": {
+        "send": {
+          "id": {
+            "v": 4,
+            "msgId": "reportAThirdTime-{runId}",
+            "ts": 0,
+            "senderId": "{reporter.sessionId}",
+            "sessionId": "{reporter.sessionId}",
+            "traceId": "trace-api-v1-rtc-dead-link-report"
+          },
+          "route": {
+            "topicId": "rtc-dead-link",
+            "resourceId": "reportAThirdTime-{runId}",
+            "contextId": "{groupId}"
+          },
+          "delivery": {
+            "reliability": "best-effort",
+            "ack": "none"
+          },
+          "payload": {
+            "typeId": "rtc-dead-link",
+            "contentType": "application/json",
+            "resource": "{reportAThirdTimeResource}"
+          }
+        }
+      }
+    },
+    {
+      "name": "deriveThirdReportKey",
+      "type": "set",
+      "output": "thirdReportKey",
+      "transform": {
+        "appQueueKey": {
+          "topicId": "app-inbox.group-state",
+          "resourceId": "dead-link:reporter={reporter.sessionId}:reported={neighbour.sessionId}:id=dead-link-report-3-{runId}",
+          "contextId": "app={applicationId}:ws={workspaceId}:group={groupId}"
+        }
+      }
+    },
+    {
+      "name": "theThirdPlaceIsTaken",
+      "type": "http",
+      "connection": "api",
+      "request": {
+        "method": "POST",
+        "path": "/api/admin/support/explain/queue-item",
+        "headers": {
+          "Authorization": "{adminAuthHeader}",
+          "x-client-id": "{adminClientId}"
+        },
+        "body": {
+          "queueKey": "{thirdReportKey}"
+        },
+        "poll": {
+          "maxAttempts": 40,
+          "maxDurationMs": 20000,
+          "backoffMs": 200,
+          "backoffMultiplier": 1.2
+        }
+      },
+      "expect": {
+        "status": 200,
+        "body": {
+          "facts": [
+            {
+              "label": "inbox.status",
+              "value": "COMPLETED"
+            },
+            {
+              "label": "result.payload",
+              "value": {
+                "topLevelKeys": [
+                  "endsAtEpochMs",
+                  "requestId",
+                  "status"
+                ]
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "deriveReportAFourthTimeResource",
+      "type": "set",
+      "output": "reportAFourthTimeResource",
+      "transform": {
+        "jsonStringify": {
+          "groupRef": {
+            "applicationId": "{applicationId}",
+            "workspaceId": "{workspaceId}",
+            "groupId": "{groupId}"
+          },
+          "reporterSessionId": "{reporter.sessionId}",
+          "reportedSessionId": "{neighbour.sessionId}",
+          "reportId": "dead-link-report-4-{runId}"
+        }
+      }
+    },
+    {
+      "name": "reportAFourthTime",
+      "type": "ws.send",
+      "connection": "{reporter.connection}",
+      "request": {
+        "send": {
+          "id": {
+            "v": 4,
+            "msgId": "reportAFourthTime-{runId}",
+            "ts": 0,
+            "senderId": "{reporter.sessionId}",
+            "sessionId": "{reporter.sessionId}",
+            "traceId": "trace-api-v1-rtc-dead-link-report"
+          },
+          "route": {
+            "topicId": "rtc-dead-link",
+            "resourceId": "reportAFourthTime-{runId}",
+            "contextId": "{groupId}"
+          },
+          "delivery": {
+            "reliability": "best-effort",
+            "ack": "none"
+          },
+          "payload": {
+            "typeId": "rtc-dead-link",
+            "contentType": "application/json",
+            "resource": "{reportAFourthTimeResource}"
+          }
+        }
+      }
+    },
+    {
+      "name": "deriveFourthReportKey",
+      "type": "set",
+      "output": "fourthReportKey",
+      "transform": {
+        "appQueueKey": {
+          "topicId": "app-inbox.group-state",
+          "resourceId": "dead-link:reporter={reporter.sessionId}:reported={neighbour.sessionId}:id=dead-link-report-4-{runId}",
+          "contextId": "app={applicationId}:ws={workspaceId}:group={groupId}"
+        }
+      }
+    },
+    {
+      "name": "deriveFourthRefusalByteLength",
+      "type": "set",
+      "output": "fourthRefusalByteLength",
+      "transform": {
+        "utf8ByteLength": {
+          "jsonStringify": {
+            "status": "refused",
+            "requestId": "dead-link:reporter={reporter.sessionId}:reported={neighbour.sessionId}:id=dead-link-report-4-{runId}",
+            "reason": "no-free-place"
+          }
+        }
+      }
+    },
+    {
+      "name": "theFourthReportIsRefusedForLackOfAPlace",
+      "type": "http",
+      "connection": "api",
+      "request": {
+        "method": "POST",
+        "path": "/api/admin/support/explain/queue-item",
+        "headers": {
+          "Authorization": "{adminAuthHeader}",
+          "x-client-id": "{adminClientId}"
+        },
+        "body": {
+          "queueKey": "{fourthReportKey}"
+        },
+        "poll": {
+          "maxAttempts": 40,
+          "maxDurationMs": 20000,
+          "backoffMs": 200,
+          "backoffMultiplier": 1.2
+        }
+      },
+      "expect": {
+        "status": 200,
+        "body": {
+          "facts": [
+            {
+              "label": "inbox.status",
+              "value": "COMPLETED"
+            },
+            {
+              "label": "result.payload",
+              "value": {
+                "topLevelKeys": [
+                  "reason",
+                  "requestId",
+                  "status"
+                ],
+                "byteLength": "{fourthRefusalByteLength}"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "readTheFirstReportAgain",
+      "type": "http",
+      "connection": "api",
+      "request": {
+        "method": "POST",
+        "path": "/api/admin/support/explain/queue-item",
+        "headers": {
+          "Authorization": "{adminAuthHeader}",
+          "x-client-id": "{adminClientId}"
+        },
+        "body": {
+          "queueKey": "{firstReportKey}"
+        },
+        "poll": {
+          "maxAttempts": 40,
+          "maxDurationMs": 20000,
+          "backoffMs": 200,
+          "backoffMultiplier": 1.2
+        },
+        "outputs": {
+          "repeatedReportFacts": "body.facts",
+          "repeatedReportTimeline": "body.timeline"
+        }
+      },
+      "expect": {
+        "status": 200,
+        "body": {
+          "facts": [
+            {
+              "label": "inbox.status",
+              "value": "COMPLETED"
+            },
+            {
+              "label": "result.payload",
+              "value": {
+                "topLevelKeys": [
+                  "endsAtEpochMs",
+                  "requestId",
+                  "status"
+                ]
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "theCopyChangedNothing",
+      "type": "assert",
+      "actual": {
+        "facts": "{repeatedReportFacts}",
+        "timeline": "{repeatedReportTimeline}"
+      },
+      "expect": {
+        "comparison": "exact",
+        "body": {
+          "facts": "{firstReportFacts}",
+          "timeline": "{firstReportTimeline}"
+        }
+      }
+    },
+    {
+      "name": "theLaterReportsLeftTheLayoutAlone",
+      "type": "http",
+      "connection": "api",
+      "request": {
+        "method": "GET",
+        "path": "/api/state/apps/{applicationId}/workspaces/{workspaceId}/groups/{groupId}/topology",
+        "headers": {
+          "Authorization": "{aliceAuthHeader}",
+          "x-client-id": "{aliceClientId}"
+        },
+        "poll": {
+          "maxAttempts": 40,
+          "maxDurationMs": 20000,
+          "backoffMs": 200,
+          "backoffMultiplier": 1.2
+        },
+        "outputs": {
+          "finalLayoutVersion": "body.snapshot.version"
+        }
+      },
+      "expect": {
+        "status": 200,
+        "comparison": "compatible-complete",
+        "body": {
+          "groupRef": {
+            "groupId": "{groupId}"
+          },
+          "snapshot": {
+            "state": "active",
+            "activeSessionIds": [
+              "{aliceSessionId}",
+              "{bobSessionId}",
+              "{carolSessionId}"
+            ],
+            "version": "{versionWithReport}"
+          }
+        }
+      }
+    }
+  ]
+}

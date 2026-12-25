@@ -689,6 +689,8 @@ These are read by tests under `tests/playwright/rallar-black-box`.
 | `RALLAR_BLACK_BOX_ALM_ROOMS`                | No       | `family`                         | ALM lane room per `family` or per `cell`; a declared own-room cell `cell`, same-context `family`.     |
 | `RALLAR_BLACK_BOX_ALM_ONLY`                 | No       | Every cell                       | Comma-separated ALM scenario keys; `_SKIP` wins; each must run in a selected scope, carrier, family.  |
 | `RALLAR_BLACK_BOX_ALM_FAMILIES`             | No       | All families                     | Comma-separated ALM lane families whose tests run; the plan file names every family; others refused.  |
+| `RALLAR_BLACK_BOX_ALM_RELAYED_API_PORT`     | No       | Unset: no relays                 | Port the lane's API listens on; setting it puts the lane's two network relays below its pages.        |
+| `RALLAR_BLACK_BOX_ALM_NETWORK_IMPAIRMENT`   | No       | Unimpaired relays                | JSON `{"stream":…,"datagram":…}`: one impairment per relay for the whole run; only with the port.     |
 | `VITE_RALLAR_GROUP_ID`                      | No       | None                             | Alias for `VITE_RALLAR_ROOM_ID` in the live RTC matrix.                                               |
 | `VITE_RALLAR_CLIENT_ID`                     | No       | Derived from username or default | Client ID for generic agent A full-stack helpers and restore-session smoke.                           |
 | `VITE_RALLAR_EXPIRES_AT_EPOCH_MS`           | No       | Future test fallback             | Expiry timestamp for generic restored-session smoke.                                                  |
@@ -735,6 +737,32 @@ family's first cell, the observation artifact records the same plan as `cellOrde
 same `RALLAR_BLACK_BOX_ALM_ORDER=shuffled` and `RALLAR_BLACK_BOX_ALM_SEED=<seed>` with the same
 scope, carriers and rooms, and rerun it first with the same seed;
 `RALLAR_BLACK_BOX_ALM_ONLY=<scenarioKey>` then narrows the rerun to one cell.
+
+`RALLAR_BLACK_BOX_ALM_RELAYED_API_PORT` runs the lane behind the two relays of
+`packages/shared-test/network-impairment` (D1322). Unset, the lane starts no relay and writes no
+relay file. Set to a port, the full-stack configuration starts the lane's API on that port while the
+API still advertises `VITE_RALLAR_API_BASE_URL`, and reads the API's readiness there; each family
+test then opens a TCP relay on the advertised port, which passes every connection on to the API, and
+a UDP relay that stands in for the ports of the pages' peer connections; both close when the test
+is over. The pages are given the advertised address as before, so their HTTP and their product
+WebSocket go through the TCP relay; the lane's own read of `/api/config` goes straight to the API's
+port, and the control server on its own port is not relayed. Set it for the ALM conformance spec
+only: under any other full-stack spec nothing listens on the advertised port. The port must be free,
+must differ from the advertised one, and the advertised host must be `localhost` or `127.0.0.1`.
+`RALLAR_BLACK_BOX_ALM_NETWORK_IMPAIRMENT` is a JSON object with two members, `stream` for the TCP
+relay and `datagram` for the UDP relay, each a complete impairment (`latencyMs`, `jitterMs`,
+`lossRatio`, `bytesPerSecond` or `"uncapped"`, `queueLimitMs` or `"unbounded"`, `seed`), applied to
+each direction of every connection or port pair from the first page to the last. TCP delivers or
+closes, so a `stream` member with a `lossRatio` above `0` or a `queueLimitMs` is refused; a `seed`
+is an integer from `0` to `4294967295`. A value of the port variable that is no port is refused
+first and alone, in a `RangeError` of the full-stack configuration, which reads it to start the API
+before any spec loads. Every other refused value of either variable, and an impairment without the
+port, is named in the same `RangeError` as the other lane parameters. The stream relay carries the
+pages' HTTP with their WebSocket and the datagram relay a peer connection's ICE and DTLS handshake
+with its data, so an impairment applies to those too. With the relays on, each family also writes
+`alm-observation/<cell>-network-relays.json` and fails when that file does not show its carrier's
+traffic going through them
+(`packages/shared-test/rallar-bb-test/docs/alm-observation-artifact.md`, "The relay traffic file").
 
 Agent-specific test variables are accepted in both long and short forms in
 some tests:

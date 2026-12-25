@@ -156,11 +156,12 @@ processes and release the run database.
     running again. How long B took to send the rows, and whether the 3 s it has ran out, are readings. It was red
     with the refusal switched off: the socket took 12 frames of the 12 rows B sent.
     Unclaimed-stale-socket: C is killed before B hears of it. Planned-restart: B answers nothing and is stopped with
-    SIGTERM; C stops awaiting it within 10 s, long before its lease lapses. Late-notices: the session returns to B
-    before the claim of C reaches it, which must then close nothing. How long C awaits B is read from its claims on
-    the notice channel, which it repeats while it does: no delivery consults the session route yet. The first three
-    were red before the claimant read holder records and each process compared its sockets with the database: the
-    socket was still open after 20 s, and claims went on.
+    SIGTERM; the session is served on C at once. B stores the disconnect of its socket to run 20 s later, so C stops
+    awaiting B within 30 s of the close, long before B's lease lapses. Late-notices: the session returns to B before
+    the claim of C reaches it, which must then close nothing. How long C awaits B is read from its claims on the
+    notice channel, which it repeats while it does: a live unicast is written to C meanwhile too. Lost-notices and
+    unclaimed-stale-socket were red before the claimant read holder records and each process compared its sockets
+    with the database: the socket was still open after 20 s, and claims went on.
 
   Every scenario is carried out, a setup failure is recorded apart from a property violation, and
   `session-ownership-cluster-proof.json` records the scenarios expected and, per scenario, its wall time, each

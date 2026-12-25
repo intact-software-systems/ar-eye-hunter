@@ -22,7 +22,8 @@
     "applicationPool": {
       "maxConnections": 5,
       "idleTimeoutSeconds": 20,
-      "statementTimeoutMs": 20000
+      "statementTimeoutMs": 20000,
+      "idleInTransactionTimeoutMs": 10000
     },
     "listenerPool": {
       "maxConnections": 1,

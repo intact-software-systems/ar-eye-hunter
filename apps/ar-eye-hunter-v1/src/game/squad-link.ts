@@ -74,16 +74,20 @@ const UNAVAILABLE_ARENA_LINKS: Readonly<
     'rejoin-failed': DISCONNECTED_ARENA_LINK
 };
 
+export function toRejoiningArenaLink(playerCount: number): ArenaLinkState {
+    return {
+        tone: 'rejoining',
+        label: 'Rejoining arena...',
+        detail: 'Connecting this tab again.',
+        playerCount,
+        actionNeeded: false
+    };
+}
+
 export function deriveArenaLinkState(input: ArenaLinkStateInput): ArenaLinkState {
     const playerCount = Math.max(0, Math.floor(input.playerCount));
     if (input.connectionState === 'rejoining') {
-        return {
-            tone: 'rejoining',
-            label: 'Rejoining arena...',
-            detail: 'Connecting this tab again.',
-            playerCount,
-            actionNeeded: false
-        };
+        return toRejoiningArenaLink(playerCount);
     }
 
     if (input.connectionState !== 'connecting' && input.connectionState !== 'connected') {

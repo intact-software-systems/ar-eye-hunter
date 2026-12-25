@@ -98,6 +98,7 @@ async function runFirstRttRefresh(input: RunFirstRttRefreshInput): Promise<First
     const planning = createGroupTopologyRuntimeOwners({
         findGroupSnapshotByRef: () => undefined,
         readCurrentGroupSnapshot: async () => undefined,
+        readDeadLinkReports: async () => [],
         readRttMeasurements: () => [],
         topologyService: new RallarRtcTopologyService({ rttReplanMinimumLayoutAgeMs: 15_000, now: () => NOW_EPOCH_MS }),
         topologySnapshotRepository: new RtcTopologySnapshotRepository(runtimeRepository)

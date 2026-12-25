@@ -9,7 +9,8 @@ import type { RallarWsLifecycleEvent } from '@shared-web/browser/rallar-realtime
 import type {
     RallarAuthState,
     RallarDirectorStatus,
-    RallarFacade
+    RallarFacade,
+    RallarTypedMessageChannel
 } from '@shared-web/browser/rallar.ts';
 import type { RallarLeaveRoomOptions } from '@shared-web/browser/rooms/rallar-room-contracts.ts';
 import type { RallarGameEnvelope, RallarGameMatchStatus, RallarGamePeerReadiness } from '@shared-web/game/mod.ts';
@@ -32,7 +33,7 @@ import {
 } from '../../../apps/ar-eye-hunter-v1/src/game/rallar-game-match-adapter.ts';
 import { TRUE_DEVICE_CLOCK } from './page-clock-fixture.ts';
 
-export { mockAi, mockMatch, mockRallar };
+export { mockAi, mockMatch, mockRallar, poseChannel };
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean; }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -96,6 +97,38 @@ const mockMatch = vi.hoisted(() => ({
     sendPresence: vi.fn(),
     requestSync: vi.fn<ArenaRallarGameMatchHandle['requestSync']>(() => Promise.resolve({ status: 'sent' }))
 }));
+type ArenaPoseChannel = RallarTypedMessageChannel<GameRealtimeMessage>;
+type ArenaPoseListener = Parameters<ArenaPoseChannel['onRtc']>[0];
+
+interface SentArenaPose {
+    readonly roomRef: GroupRef | undefined;
+    readonly intent: GameRealtimeMessage;
+    readonly options: Parameters<ArenaPoseChannel['sendRtc']>[1];
+}
+
+/** The room channel of relayed positions, over RTC alone: it records what the page sends and refuses the WebSocket. */
+const poseChannel = vi.hoisted(() => ({
+    sent: [] as SentArenaPose[],
+    listeners: new Set<ArenaPoseListener>(),
+    open(roomRef: GroupRef | undefined) {
+        const refuse = () => {
+            throw new Error('A relayed position must not be able to use the WebSocket.');
+        };
+        return {
+            send: refuse,
+            sendWs: refuse,
+            onWs: refuse,
+            subscribe: refuse,
+            sendRtc: async (intent: GameRealtimeMessage, options: SentArenaPose['options']) => {
+                poseChannel.sent.push({ roomRef, intent, options });
+            },
+            onRtc: (listener: ArenaPoseListener) => {
+                poseChannel.listeners.add(listener);
+                return () => poseChannel.listeners.delete(listener);
+            }
+        };
+    }
+}));
 const mockRallar = vi.hoisted(() => ({
     session: vi.fn(),
     auth: {
@@ -109,7 +142,10 @@ const mockRallar = vi.hoisted(() => ({
     compareDeadline: vi.fn<RallarFacade['compareDeadline']>(),
     deadlineAfter: vi.fn<RallarFacade['deadlineAfter']>(),
     people: { onChange: () => () => undefined },
-    messages: { ws: { onMessage: () => () => undefined } },
+    messages: {
+        ws: { onMessage: () => () => undefined },
+        room: (definition: { roomRef?: GroupRef; }) => poseChannel.open(definition.roomRef)
+    },
     rooms: {
         state: vi.fn(),
         onChange: vi.fn(),
@@ -144,6 +180,7 @@ const mockRallar = vi.hoisted(() => ({
     },
     ws: {
         onLifecycle: vi.fn<RallarFacade['ws']['onLifecycle']>(),
+        onStatus: () => () => undefined,
         status: vi.fn()
     },
     subscriptions: vi.fn()
@@ -424,6 +461,8 @@ function resetArenaRoomsFixture(): void {
 
 function resetArenaRealtimeFixture(): void {
     mockRallar.realtime.onJson.mockReturnValue(vi.fn());
+    poseChannel.sent.length = 0;
+    poseChannel.listeners.clear();
     mockRallar.realtime.room.mockReturnValue({
         send: vi.fn(() =>
             Promise.resolve({
@@ -491,7 +530,7 @@ function resetArenaMatchFixture(): void {
     mockMatch.publishLive.mockClear();
     mockMatch.publishSnapshot.mockClear();
     mockMatch.sendIntent.mockClear();
-    mockMatch.sendInput.mockClear();
+    mockMatch.sendInput.mockReset().mockResolvedValue({ status: 'sent' });
     mockMatch.sendPresence.mockClear();
     mockMatch.requestSync.mockClear();
 }

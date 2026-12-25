@@ -7,25 +7,64 @@ corruption boundary when that shape is invalid.
 
 ## Store map
 
-| Store                          | Current owner                                            | Purpose and authority                                                                                            |
-| ------------------------------ | -------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
-| `runtime_state_store`          | `runtime-state/postgres/` plus feature codecs            | Revision-fenced runtime state for auth, client/group state, presence, RTC-RTT, and AL runtime namespaces.        |
-| `resource_inbox`               | `queuebox/postgres/`                                     | QueueBox entry identity, status, reservation attempt, retry scheduling, expiry, and serialized current resource. |
-| `resource_inbox_results`       | `queuebox/postgres/resource-inbox-results-repository.ts` | Durable AppInbox success or typed failure result. This is the completion source of truth.                        |
-| `client_state_events`          | `rallar-system/state-events/postgres/`                   | Ordered client state events for snapshot/event reads.                                                            |
-| `group_state_events`           | `rallar-system/state-events/postgres/`                   | Ordered scoped group state events for snapshot/event reads.                                                      |
-| `app_data_store`               | `app-data/postgres/`                                     | Application-owned schema-versioned `JsonWireValue` data.                                                         |
-| `crdt_documents`               | `rallar-system/crdt/persistence/`                        | Current CRDT document metadata and revision authority.                                                           |
-| `crdt_updates`                 | `rallar-system/crdt/persistence/`                        | Durable document update log.                                                                                     |
-| `crdt_snapshots`               | `rallar-system/crdt/persistence/`                        | Durable compacted document snapshots.                                                                            |
-| `rtc_topology_delivery_stream` | `rallar-system/topology/replay/postgres/`                | Per-process publisher/consumer stream HEAD, retained floor, and the process's liveness lease.                    |
-| `rtc_topology_delivery_log`    | `rallar-system/topology/replay/postgres/`                | Immutable per-publisher topology delivery sequence.                                                              |
-| `rtc_topology_replay_cursor`   | `rallar-system/topology/replay/postgres/`                | Last processed sequence for one consumer/publisher pair.                                                         |
+| Store                          | Current owner                                            | Purpose and authority                                                                                               |
+| ------------------------------ | -------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
+| `runtime_state_store`          | `runtime-state/postgres/` plus feature codecs            | Revision-fenced runtime state for auth, client/group state, presence, topology, RTC-RTT, and AL runtime namespaces. |
+| `resource_inbox`               | `queuebox/postgres/`                                     | QueueBox entry identity, status, reservation attempt, retry scheduling, expiry, and serialized current resource.    |
+| `resource_inbox_results`       | `queuebox/postgres/resource-inbox-results-repository.ts` | Durable AppInbox success or typed failure result. This is the completion source of truth.                           |
+| `client_state_events`          | `rallar-system/state-events/postgres/`                   | Ordered client state events for snapshot/event reads.                                                               |
+| `group_state_events`           | `rallar-system/state-events/postgres/`                   | Ordered scoped group state events for snapshot/event reads.                                                         |
+| `app_data_store`               | `app-data/postgres/`                                     | Application-owned schema-versioned `JsonWireValue` data.                                                            |
+| `crdt_documents`               | `rallar-system/crdt/persistence/`                        | Current CRDT document metadata and revision authority.                                                              |
+| `crdt_updates`                 | `rallar-system/crdt/persistence/`                        | Durable document update log.                                                                                        |
+| `crdt_snapshots`               | `rallar-system/crdt/persistence/`                        | Durable compacted document snapshots.                                                                               |
+| `rtc_topology_delivery_stream` | `rallar-system/topology/replay/postgres/`                | Per-process publisher/consumer stream HEAD, retained floor, and the process's liveness lease.                       |
+| `rtc_topology_delivery_log`    | `rallar-system/topology/replay/postgres/`                | Immutable per-publisher topology delivery sequence.                                                                 |
+| `rtc_topology_replay_cursor`   | `rallar-system/topology/replay/postgres/`                | Last processed sequence for one consumer/publisher pair.                                                            |
 
 Feature-owned runtime-state codecs define the namespace, key family, exact
 value, and expiry behavior. Do not use `runtime_state_store` as an untyped
 application-data table. Application data enters through
 `RallarServerAppData.open(...)` and `app_data_store`.
+
+### Dead-link reports
+
+`rtc-topology:dead-link-reports` records which player a page reported as unreachable. Its owner is
+`rallar-system/topology/dead-link-report/`.
+
+- **Key:** the room, then `principal=<user>:place=<n>`, with `n` from 1 to 3. The row is the place: a user has three
+  in a room, over all sessions.
+- **Value:** reporter session, reported session, the report's id, when the report was accepted and ends, the stay of
+  both sessions, and the reported session and end of the ended report that had this place before (`replaced`).
+- **Write:** one conditional write, only in the AppInbox transaction of the `RTC_DEAD_LINK_REPORT` command: an insert
+  into a place without a row, or an update of an ended report's row at the revision that was read. Two reports that
+  both read a place as free write the same key, so one of them is a conflict and is tried again with a fresh read. A row is never updated while its report
+  counts. The same transaction inserts two `APP_OUTBOX` rows of topology work, kind `dead-link-report`: one for the report's start, due at once, and one for its end, due 150
+  seconds later. A crash after the commit loses neither.
+- **Both ends of a link:** both reports are accepted and stored. Plans follow one of them: the one about the player that
+  more users report, or the first if the numbers are equal. The second one is stored as accepted later and ends with the first.
+- **Limit:** a player about whom plans follow the reports of two users is not reported by anyone else while they count.
+- **Read:** every plan of a room reads its reports beside the room's authority, with one indexed prefix scan, and
+  leaves out a report whose reporter or reported session is gone or that is over. A mesh follows one for 30 seconds
+  after its end as well, as the next one about the same link arrives about 15 seconds after it.
+- **Lifetime:** the report counts for 150 seconds, and then the next one can take its place: first one about the same link,
+  else one goes to a place without a row, else to the report that ended first. The row stays for ten
+  minutes more, so that the plan for the end can still name it as the cause, and then the runtime-state expiry worker
+  deletes it.
+- **After its end:** a report that ended later than the stored layout was made may have shaped that layout. When the
+  next plan gives such a player other links, its record names the end of the report as a cause. The end itself changes
+  no plan's rules but a mesh's, 30 seconds later.
+- **Copies:** they carry the same id, which the page drew at random, and the AppInbox result of the command answers them. It is kept
+  for the finished retention, at least one hour and 24 hours by default, so a copy cannot start the time again.
+
+### Input fingerprint of a layout
+
+`rtc-topology:input-fingerprints` holds, per room, the digest of what the current layout was planned from. The dead-link
+reports that counted, not those that had ended, are part of the digest, not of the row, so a process from before reports can read every row. Its
+owner is `rallar-system/topology/replay/work/rtc-topology-input-fingerprint.ts`. The topology work handler reads it
+before the room's authority and writes it in the plan's transaction, conditionally on the revision it read. A plan made
+from an older read therefore cannot put an older statement in its place. A plan that would write what is there writes
+nothing.
 
 ### WebSocket connection holders
 
@@ -63,12 +102,31 @@ authorised socket generation. Its owner is
   connect's lease or the AppInbox retry horizon past the generation's start,
   whichever is later. An expired record reads as absent and
   the runtime-state expiry worker removes it.
-- **Clean close:** the holding process's WebSocket lifecycle reads its own lease
+- **Clean close:** a socket that closes while its process serves: the player
+  left, logged out, closed the page, lost the connection or was replaced. The
+  holding process's WebSocket lifecycle reads its own lease
   before each close attempt. While it is live, it stores
   `GROUP_PRESENCE_SESSION_CLEANUP` and only then enqueues
   `CLIENT_AUTHORISED_WS_DISCONNECT`, so a failed cleanup leaves the record for a
   survivor. Once it is not live, the process enqueues neither and leaves the
   record to a survivor.
+- **Ordered stop:** from `stopAcceptingConnections` on, the lifecycle enqueues
+  the same two commands for each socket that closes, but due only
+  `DEFAULT_STOPPED_SOCKET_CLOSE_DELAY_MS` (20 s) later, in the queue row's
+  `next_ts` (D1225). A stop alone so changes no room list and no topology layout. A page
+  reconnects through another process and declares its presence on its new socket.
+  The commands name the old generation, so they end nothing of it. A room read between that declaration and the
+  room's queued summary can omit it for a moment, as after any new presence: 0.3 s
+  in one of three measured stops. A
+  player who does not come back is removed by them when they are due, as
+  `socket-closed` dated at the stop, by whichever process is alive then; so is one
+  who logs out or closes the page between the stop and the reconnect. When no
+  process is, the next one runs them as it starts. They release the record, so no
+  survivor finds the socket lost. Where they are not stored, because the process
+  was killed meanwhile, had lost its lease or a store failed, the record stays and
+  the socket ends as under "Lost holder". One presence they leave alone: one that
+  its page renewed over HTTP after the stop without a new socket, which ends by its
+  own lease. A close that came before the stop is due at once.
 - **Lost holder:** every API process polls each 5 s
   (`startLostWsConnectionHolderReconciliation`): it walks the holders that have
   records, reads their leases and its own in one statement, and, while its own
@@ -129,13 +187,17 @@ authorised socket generation. Its owner is
   is dropped by its lease check, and a second close of a generation already
   closed would end nothing. `api-v1-cluster-suspended-server-fenced` reads it
   end to end.
-- **The lone restart:** with one replica there is no survivor while the server
-  is down. Its replacement, a new process with a new holder id, closes the old
-  process's sockets at its first pass once its own lease is live and the old
+- **The lone restart:** with one replica, or a rollout that stops every process
+  before it starts new ones, there is no survivor while the server is down,
+  after a kill. Its replacement, a new process with a
+  new holder id, closes the old process's sockets at its first pass once its own lease is live and the old
   lease has lapsed: within the configured detection window or one poll interval after the
   replacement's lease is live, whichever is later, each dated at the old
-  lease's lapse. A client that reconnected to the replacement keeps its
-  presence on its new socket.
+  lease's lapse. A client that reconnected to the replacement before that pass
+  keeps its presence on its new socket; one that comes later was gone from its
+  rooms from the pass until then and is present again once its page declares it.
+  After an ordered stop the same holds for the delayed closes, 20 s after the stop
+  or at the replacement's start, whichever is later.
 - **Stated limits:** presence declared without a socket ends by the lease its
   client named, 24 h when it named none; a pushed change whose queued work the
   lost server had claimed can lag by the outbox lease, five minutes; once a
@@ -304,16 +366,17 @@ it, the new process asks that process to close the socket and learns when it has
   time (`docs/rallar-alm-limits.md`, Carriers).
 - **Stopping:** a process whose delivery health failed, or that is stopping,
   answers no claim from then on, as it drops the other cluster notices. A stop in
-  order closes its sockets and enqueues their disconnects, so a session that moved
-  elsewhere waits for its disconnect to commit and at most 5 s more, not for the
-  lease.
+  order closes its sockets and lets their disconnects run 20 s later, so a session
+  whose claim it no longer answered waits for that and at most 5 s more, not for
+  the lease.
 - **Rolling deployment, and the two cases no time bounds:** a process of a version
   without this handover has no code that hears a claim or compares its sockets with
   the database. A session that left it for another process keeps its old socket for
   as long as that process runs and the client leaves it open. In a rolling
   deployment that is from the reconnect until the old process is stopped, which
   closes its sockets; the new connection's route is uncertain until that socket's
-  disconnect has committed and at most 5 s more, or until the lease lapses. A session
+  disconnect has committed, 20 s after the stop, and at most 5 s more, or until the
+  lease lapses. A session
   that moves the other way, to the older version, is not claimed: the process it left
   finds the newer connection by its comparison, within 15 s and one read.
   The other case needs three things: the newer WebSocket's claim is never heard,
@@ -335,18 +398,19 @@ it, the new process asks that process to close the socket and learns when it has
   | That process is of a version without the handover                                    | no bound                                      | its stop, or the client                  |
   | A newer WebSocket's row was replaced by an HTTP connect and its claim is never heard | no bound                                      | its stop, the client, or a newer connect |
 
-- **How long the new connection's route stays uncertain**, and what ends it. No
-  delivery consults the route yet: messages reach the new connection from its opening
-  on in every case below, and nothing is dropped. The route tells today only for how
-  long a claim is repeated.
+- **How long the new connection's route stays uncertain**, and what ends it. A
+  live unicast is written to the new connection meanwhile too, so messages reach it from
+  its opening on in every case below. The uncertainty tells only for how long a claim is
+  repeated.
 
-  | Cause                                                                    | At most                                                                             | Ended by           |
-  | ------------------------------------------------------------------------ | ----------------------------------------------------------------------------------- | ------------------ |
-  | None: the claim is answered                                              | milliseconds                                                                        | the release        |
-  | A claim or a release is lost                                             | 1 s, 3 s or 7 s as one, two or three are lost                                       | the repeated claim |
-  | The old process stopped in order, or closed the socket and cannot answer | the old connection's disconnect, then 5 s                                           | its record is gone |
-  | The old process hears no notice                                          | 15 s for its comparison, the disconnect, then 5 s                                   | its record is gone |
-  | The old process was killed or is frozen                                  | the lease, about 2 min ([D1132](../../../docs/decisions/alm/d962-onwards.md#d1132)) | the lapse          |
+  | Cause                                               | At most                                                                             | Ended by           |
+  | --------------------------------------------------- | ----------------------------------------------------------------------------------- | ------------------ |
+  | None: the claim is answered                         | milliseconds                                                                        | the release        |
+  | A claim or a release is lost                        | 1 s, 3 s or 7 s as one, two or three are lost                                       | the repeated claim |
+  | The old process closed the socket and cannot answer | the old connection's disconnect, then 5 s                                           | its record is gone |
+  | The old process stopped in order                    | 20 s, the old connection's disconnect, then 5 s                                     | its record is gone |
+  | The old process hears no notice                     | 15 s for its comparison, the disconnect, then 5 s                                   | its record is gone |
+  | The old process was killed or is frozen             | the lease, about 2 min ([D1132](../../../docs/decisions/alm/d962-onwards.md#d1132)) | the lapse          |
 
 - **One process:** without PostgreSQL pub/sub there is no other process, no
   notice and no lease to judge by.
@@ -494,9 +558,12 @@ query shares one connection, so a transaction that never settles blocks the
 lane's own release and every later query. API-v1 configures PostgreSQL's
 `statement_timeout` at application connection startup (20 s by default).
 PostgreSQL can cancel an individual statement, including a lock wait, and
-the transaction wrapper rolls back on rejection. A handler idle inside a
-transaction can still hold the connection and its locks. Pool acquisition
-and time between statements do not count against this limit.
+the transaction wrapper rolls back on rejection. Pool acquisition
+and time between statements do not count against this limit. Time between
+statements has its own: `idle_in_transaction_session_timeout` (10 s by
+default) ends the connection of a handler idle inside a transaction, a
+suspended server's included, so its locks do not outlast it. That attempt
+fails with SQLSTATE `25P03`, a retryable failure, and nothing it wrote remains.
 
 ## Outbox and publication boundary
 

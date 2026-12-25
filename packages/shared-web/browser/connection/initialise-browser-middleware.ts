@@ -29,6 +29,7 @@ import type { BrowserMessageHandOvers } from '@shared-web/browser/messages/tab-i
 import { createBrowserQueueBoxEngine } from '@shared-web/browser/queuebox/create-browser-queue-box-engine.ts';
 import type { RallarBrowserMiddleware } from '@shared-web/browser/rallar-connection-facade.ts';
 import { DEFAULT_REALTIME_DATA_CHANNEL_LANE } from '@shared-web/browser/rallar-realtime-facade.ts';
+import { startBrowserRtcDeadLinkReporter } from '@shared-web/browser/rtc/dead-link/start-browser-rtc-dead-link-reporter.ts';
 import * as rtcEngine from '@shared-web/browser/rtc/initialise-browser-rtc-runtime.ts';
 import * as heartbeat from '@shared-web/browser/session/browser-session-heartbeat.ts';
 import { initialiseBrowserCacheRepositories } from '@shared-web/browser/state-cache/initialise-browser-cache-repositories.ts';
@@ -303,6 +304,8 @@ interface InitialiseBrowserRtcTransportInput extends InitialiseBrowserTransportI
     readonly rtcSignalingTopicId: string;
     readonly webSocketTransport: BrowserWebSocketTransport;
     readonly replacedLayoutOverlapMs: number;
+    /** The peer that the server names itself by when it tells its time. */
+    readonly clockPeerId: string;
 }
 
 interface InitialiseBrowserStateTransportInput extends InitialiseBrowserTransportInput {
@@ -351,8 +354,9 @@ export async function initialiseMiddleware(
     let transports: BrowserTransports | undefined;
     const serverClock = await startDefaultBrowserServerClockSession({
         baseUrl: apiBaseUrl,
-        serverPeerId: apiConfig.clockPeerId ?? apiConfig.serverPeerId,
+        serverPeerId: toClockPeerId(apiConfig),
         readSocket: () => transports?.webSocketTransport.webSocketQueueBox.socket.ws,
+        dropSilentSocket: () => transports?.webSocketTransport.webSocketQueueBox.socket.dropSilentSocket(),
         signal: options.signal,
         renewalDiagnostics: options.diagnosticsPorts.serverClockDiagnostics,
         serverBuildSink: options.serverBuildSink
@@ -408,6 +412,10 @@ export async function initialiseMiddleware(
     }
 }
 
+function toClockPeerId(apiConfig: ApiConfigResponse): string {
+    return apiConfig.clockPeerId ?? apiConfig.serverPeerId;
+}
+
 async function initialiseBrowserTransports(
     transportInput: InitialiseBrowserTransportInput,
     rtcSignalingTopicId: string,
@@ -419,7 +427,8 @@ async function initialiseBrowserTransports(
             ...transportInput,
             rtcSignalingTopicId,
             webSocketTransport,
-            replacedLayoutOverlapMs: apiConfig.rtcReplacedLayoutOverlapMs
+            replacedLayoutOverlapMs: apiConfig.rtcReplacedLayoutOverlapMs,
+            clockPeerId: toClockPeerId(apiConfig)
         });
         return { webSocketTransport, rtcTransport };
     }
@@ -949,6 +958,20 @@ function initBrowserRtcGroupManager(
     rtcRxStreamer: WebRtcRxStreamerService
 ): WebRtcGroupManager {
     const { webRtcConnectionService, groupPeerLedger } = connection;
+    const deadLinkReporter = startBrowserRtcDeadLinkReporter({
+        session: input.session,
+        ledger: groupPeerLedger,
+        connections: webRtcConnectionService,
+        webSocketQueueBox: input.webSocketTransport.webSocketQueueBox,
+        serverPeerId: input.clockPeerId,
+        createMessage: input.creation.createMessage,
+        creationNowEpochMs: input.rttCreationNowEpochMs,
+        newReportId: crypto.randomUUID.bind(crypto),
+        nowMonotonicMs: () => performance.now(),
+        timers: createDefaultTimers(),
+        signal: input.options.signal
+    });
+    const heldOfferReleases = createBrowserRtcHeldOfferReleases(webRtcConnectionService);
     const webRtcGroupManager = new WebRtcGroupManager(
         webRtcConnectionService,
         groupPeerLedger,
@@ -956,7 +979,11 @@ function initBrowserRtcGroupManager(
             rttReportingDegreeLimit: input.options.rttReportingDegreeLimit,
             onDesiredPeerIdsChanged: ({ rttReportingPeerIds }) =>
                 rtcRxStreamer.setRttReportingPeerIds(rttReportingPeerIds),
-            ...createBrowserRtcHeldOfferReleases(webRtcConnectionService),
+            onOverlayAdopted: heldOfferReleases.onOverlayAdopted,
+            onReconcilePassEnded: () => {
+                heldOfferReleases.onReconcilePassEnded();
+                deadLinkReporter?.observeLinks();
+            },
             timers: createDefaultTimers()
         }
     );

@@ -284,6 +284,7 @@ describe('Committed AppInbox completion publication', () => {
     it.each([
         { type: AppInboxType.GROUP_CREATE, awaitable: true },
         { type: AppInboxType.RTC_RTT_SUBMIT, awaitable: false },
+        { type: AppInboxType.RTC_DEAD_LINK_REPORT, awaitable: false },
         { type: AppInboxType.GROUP_TOPOLOGY_PUBLICATION, awaitable: false }
     ])('relays a committed $type completion only when a caller can await it', async ({ type, awaitable }) => {
         const harness = createAtomicHarness({ entryResource: toTypedEntryResource(type) });

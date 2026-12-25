@@ -21,6 +21,7 @@ import type { GroupStateMembershipCache } from '@shared-server/rallar-system/gro
 import type { RallarMiddlewareRuntime } from '@shared-server/rallar-system/middleware/rallar-middleware-runtime.ts';
 import type { RallarAlmReceiptDiagnosticsRecorder } from '@shared-server/rallar-system/observability/alm-receipt-diagnostics.ts';
 import type { RallarGroupFormationMetricsRecorder } from '@shared-server/rallar-system/observability/formation-metrics.ts';
+import type { RtcDeadLinkReportInboxService } from '@shared-server/rallar-system/topology/dead-link-report/rtc-dead-link-report-inbox-service.ts';
 import type {
     RtcTopologyExecutionRepository
 } from '@shared-server/rallar-system/topology/persistence/rtc-topology-execution-repository.ts';
@@ -77,6 +78,7 @@ export interface ApiV1Runtime extends
     readonly groupMembershipCache: GroupStateMembershipCache;
     readonly backgroundTasks: ApiV1BackgroundTaskLifecycle;
     readonly topologyServices: ApiV1TopologyServices;
+    readonly rtcDeadLinkReports: RtcDeadLinkReportInboxService;
 }
 
 export interface RequireApiV1RuntimeInput {
@@ -99,6 +101,7 @@ export interface RequireApiV1RuntimeInput {
     readonly groupMembershipCache: GroupStateMembershipCache;
     readonly backgroundTasks: ApiV1BackgroundTaskLifecycle;
     readonly topologyServices: ApiV1TopologyServices;
+    readonly rtcDeadLinkReports: RtcDeadLinkReportInboxService;
 }
 
 export function requireApiV1Runtime(input: RequireApiV1RuntimeInput): ApiV1Runtime {
@@ -155,7 +158,8 @@ export function requireApiV1Runtime(input: RequireApiV1RuntimeInput): ApiV1Runti
         groupCurrentSnapshotCache: input.groupCurrentSnapshotCache,
         groupMembershipCache: input.groupMembershipCache,
         backgroundTasks: input.backgroundTasks,
-        topologyServices: input.topologyServices
+        topologyServices: input.topologyServices,
+        rtcDeadLinkReports: input.rtcDeadLinkReports
     };
 }
 

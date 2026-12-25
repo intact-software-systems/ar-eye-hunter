@@ -477,7 +477,19 @@ describe('browser state cache lifecycle scope filtering', () => {
         unsubscribe();
     });
 
-    it('does not amplify a lease-only group authority renewal to RTC or state-cache listeners', async () => {
+    it.each([
+        {
+            // A guest sends no client heartbeat, so nothing else tells its room listeners that the leases moved on.
+            name: 'wakes state-cache listeners once for the page\'s own lease renewal, naming no room, and never RTC',
+            renewedSessionIds: ['session-a', 'session-b'],
+            expectedChanges: [[{ clients: [], groups: [] }]]
+        },
+        {
+            name: 'keeps another member\'s lease renewal from RTC and state-cache listeners',
+            renewedSessionIds: ['session-b'],
+            expectedChanges: []
+        }
+    ])('$name', async ({ renewedSessionIds, expectedChanges }) => {
         const current = createGroupSnapshot({
             groupId: 'quiet-room',
             applicationId: 'app-1',
@@ -487,11 +499,11 @@ describe('browser state cache lifecycle scope filtering', () => {
         });
         const renewed: typeof current = {
             ...current,
-            activeSessions: current.activeSessions.map((session) => ({
-                ...session,
-                lastHeartbeatAtEpochMs: 20_000,
-                expiresAtEpochMs: 120_000
-            }))
+            activeSessions: current.activeSessions.map((session) =>
+                renewedSessionIds.includes(session.sessionId)
+                    ? { ...session, lastHeartbeatAtEpochMs: 20_000, expiresAtEpochMs: 120_000 }
+                    : session
+            )
         };
         const manager = createWebRtcGroupManager();
         const listener = vi.fn();
@@ -513,6 +525,7 @@ describe('browser state cache lifecycle scope filtering', () => {
         });
         manager.acceptGroupUpdate.mockClear();
         manager.delete.mockClear();
+        manager.ensureAllGroupsConnected.mockClear();
         listener.mockClear();
         const rawKinds: string[] = [];
         const unsubscribeRaw = groupStateSnapshotsRepository.onGroupStateSnapshotChange((change) => {
@@ -530,7 +543,8 @@ describe('browser state cache lifecycle scope filtering', () => {
         expect(groupStateSnapshotsRepository.findGroupStateSnapshotByRef(current.group)).toBe(renewed);
         expect(manager.acceptGroupUpdate).not.toHaveBeenCalled();
         expect(manager.delete).not.toHaveBeenCalled();
-        expect(listener).not.toHaveBeenCalled();
+        expect(manager.ensureAllGroupsConnected).not.toHaveBeenCalled();
+        expect(listener.mock.calls).toEqual(expectedChanges);
         expect(rawKinds).toEqual(['updated']);
 
         unsubscribeRaw();

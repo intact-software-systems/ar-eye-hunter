@@ -231,7 +231,7 @@ The platform's own apps use it with one safe-point check each (D1116 Q6); a room
 
 ### Returning After Suspension
 
-The platform disconnects a page as soon as it is hidden, frozen or left, and when it is offline for so long that its server clock can no longer be calibrated. A connected app hears one `disconnected` event whose reason starts with `server-clock-ended:` (see [WebSocket Status And Readiness](#websocket-status-and-readiness)). The platform does not enter the page's room again: the first operation after the return connects the page, but outside its room, and a room send made then is lost.
+The platform disconnects a page as soon as it is hidden, frozen or left, and when it is offline for so long that its server clock can no longer be calibrated or that it gives up reconnecting its socket. It also disconnects a page whose open socket is too slow to use (see [WebSocket Status And Readiness](#websocket-status-and-readiness)). A device clock that jumps forward by about 1.5 s or more looks like a device that slept and ends the connection too. A connected app hears one `disconnected` event whose reason starts with `server-clock-ended:`, or is `reconnect-exhausted` when it gave up. A page that was hidden, frozen or left is out of its rooms: the first operation after the return connects the page, but outside its room, and a room send made then is lost. A page that stayed visible gets its rooms back on its next connection.
 
 `startRejoinAfterSuspension({ ws, suspended, rejoin, failed })`, from `@shared-web/browser/connection/server-clock/rejoin-after-suspension.ts`, is the shared way back, which an app chooses to use. It returns `{ resume, stop }`.
 
@@ -548,7 +548,9 @@ liveness lease, is treated as lost: its sessions leave presence in the same way,
 and the server closes its own sockets with `1012`
 (`rtc-topology-delivery-lease-lost`) when it runs again; the page reconnects,
 to whichever server its configured address reaches, and restores its
-presence. With one server, its
+presence. A server that stops in order closes its sessions 20 s later: a page that
+reconnects before that stays present throughout, and a player who does not come
+back leaves the room then. With one server, its
 replacement closes the old sessions once the old lease has lapsed. A connect
 the lost server accepted but never upgraded ends after detection plus the time to
 run one close. Presence declared without a socket ends by the lease its client
@@ -917,9 +919,9 @@ intent/output/snapshot relay around that appointment.
 
 A relay runs until the app stops it, another session logs in on the page, or the
 page leaves all its rooms: by `rallar.disconnect()`, by another page taking the
-session over, or by being hidden, frozen or left. A network outage that outlasts
-the page's server clock stops neither the rooms nor the relay (D1177). Its timers
-send nothing while the page has no connection, and go on over the next one.
+session over, or by being hidden, frozen or left. A lost connection, one the page
+gave up reconnecting included, stops neither the rooms nor the relay (D1177). Its
+timers send nothing while the page has no connection, and go on over the next one.
 
 The relay addresses the director by role (D167): its `sendIntent(...)` and
 `requestSync(...)` send on the room channel with `ack: 'group-leader'` over
@@ -1206,9 +1208,10 @@ send with `qos: { durability: { algo: 'local-checkpoint' } }`.
 
 A message's deadline (`ttlMs`, or the default lifetime) is a time on the server's
 clock, which the page keeps by its own calibration, so a device whose clock is
-wrong neither shortens nor prolongs it. It is judged by the latest time it can be
-on the server, so a send loses the uncertainty of that calibration from its
-lifetime. Without a calibrated server time, an RTC send that has a deadline is
+wrong neither shortens nor prolongs it. The lifetime starts at the latest time it
+can be on the server, and each page judges the deadline by the latest time its own
+calibration allows. So a receiving page loses its uncertainty, at most 1 s, from
+the lifetime, and a sending page does not (D1199). Without a calibrated server time, an RTC send that has a deadline is
 refused, not called expired (D1166).
 
 A room send's `contextId` is its room id, which is also its default. The
@@ -1627,7 +1630,7 @@ is restored on its own, so one that fails holds up no other, and
 `rooms.onPresenceRestore(listener)` tells the app how each ended. The page does not
 return to a room it left, switched away from, was removed from or moved out of, nor
 to one that only another page, or an earlier load of this page, entered. The rooms
-outlast a connection whose server clock ran out during a network outage: the next connection, which the
+outlast a connection that a network outage or a too slow socket ended: the next connection, which the
 application or its next operation opens, restores them and makes the selected room
 current again. They do not outlast `rallar.disconnect()`, another page taking the
 session over, or this page being hidden, frozen or left. While the session holds a live
@@ -3661,9 +3664,13 @@ shared service exposes `WebRtcConnectionService.PeerLaneOpenStatus: 'exhausted'`
 
 `ws.onStatus(listener, options?)` subscribes to status snapshots.
 
-`ws.onLifecycle(listener, options?)` subscribes to events such as `open`, `close`, `error`, `connected`, and `disconnected`. A `disconnected` event's `reason` names why the connection ended: `rallar-disconnect` for the session's own disconnect, or `server-clock-ended: <cause>` when its server clock's lifetime ended it outside any command (the page was hidden, frozen or left, or the clock could no longer be calibrated). The clock renews at half its 30 s maximum age; each failed renewal attempt reaches the `serverClockDiagnostics` diagnostics port (`RallarDiagnosticsPortsInput.serverClockDiagnostics`) with its failure `code`, the measured `roundTripMs` when a sample answered, and the `remainingAgeMs` the observation had left.
+`ws.onLifecycle(listener, options?)` subscribes to events such as `open`, `close`, `error`, `connected`, and `disconnected`. A `disconnected` event's `reason` names why the connection ended: `rallar-disconnect` for the session's own disconnect, `server-clock-ended: <cause>` when its server clock's lifetime ended it outside any command (the page was hidden, frozen or left, the clock could no longer be calibrated, or the open socket gave no good clock answer for too long), `connection-replaced` when another page of the session took the connection, or `reconnect-exhausted` when the page gave up reconnecting its socket. `isLostConnectionEnd(event)`, from `@shared-web/browser/session/is-lost-connection-end.ts`, answers whether the event ended a connection that the page may take up again by itself: it does for a server-clock end and for `reconnect-exhausted` only. A new connection needs a first reading that knows the server's time to within 875 ms, so `connect()` rejects when every answer takes longer than about 0.87 s. The clock renews every 15 s and ends once it no longer knows the server's time to within 1 s, or sooner when an open socket gives no good answer (below); each failed renewal attempt reaches the `serverClockDiagnostics` diagnostics port (`RallarDiagnosticsPortsInput.serverClockDiagnostics`) with its failure `code`, the measured `roundTripMs` when a sample answered, and the `remainingAgeMs` the observation had left.
 
-After a dropped connection the page reconnects by itself. It tries at once. While its ticket requests get no answer, it tries again after about 0.5, 1 and 2 s and then about every 2.5 s, each wait changed at random by up to half so that pages that lost the same server do not return together (D1186). After a try that the server answered, or that hung until its 10 s timeout, the waits double from 0.5 s up to 20 s. The page stops after 55 tries, which is about two minutes without any answer, or after about four minutes, and `ws.status()` then reads `reconnectExhausted`; its server clock usually ends the connection first. A ticket request the server refuses with 429 holds the next one until its `retry-after`, and three answers of 500 or above within 10 s hold them for 10 s.
+A network path can die without a close, and the socket then still reads open. The page closes such a socket itself once four of its clock requests in a row went unanswered and no frame of any kind arrived since the first of them, which is 11.5 to 26.5 s after the path died. App listeners hear a `close` with code 1006 and reason `silent-socket`, and the page reconnects as after any dropped connection. A late answer or any other frame keeps the socket.
+
+A socket can also live and be too slow to use, or bring frames but take none. The page then holds a good reading of the server's time that drift alone would leave valid for up to about 8 minutes, while its short-lived messages are already lost. So the connection ends once the clock requests over its open socket have gone on failing for 50 s, counted from the first one that failed after a good answer. A request fails when its answer is missing, takes over 2 s, or leaves the server's time uncertain by more than 1 s. The page decides it when a request fails, so 50 to 54 s after the first failure, and up to about 71 s after the last good answer. The reason is `server-clock-ended: No good clock answer over the open socket in time.` One good answer ends the count. A page that stood still for a while does not lose its connection to one late answer. Time without an open socket does not count, and a new socket starts its own count.
+
+After a dropped connection the page reconnects by itself. It tries at once. While its ticket requests get no answer, it tries again after about 0.5, 1 and 2 s and then about every 2.5 s, each wait changed at random by up to half so that pages that lost the same server do not return together (D1186). After a try that the server answered, or that hung until its 10 s timeout, the waits double from 0.5 s up to 20 s. The page stops after 55 tries, which is about two minutes without any answer, or after about four minutes. The connection then ends with the reason `reconnect-exhausted`, so the next operation or `connect()` opens a new one, unless its server clock ended it first. A ticket request the server refuses with 429 holds the next one until its `retry-after`, and three answers of 500 or above within 10 s hold them for 10 s.
 
 `ws.waitForOpen(options?)` waits until the websocket is open or returns a non-open status.
 

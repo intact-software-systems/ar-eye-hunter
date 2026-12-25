@@ -72,6 +72,7 @@ import {
     toRelicCommand,
     type RelicGameMove
 } from './relic-game-move.ts';
+import { computeRelicHunterName, relicGuestMutationRefusal } from './relic-guest-participation.ts';
 import { computeRelicTournamentDeadline } from './relic-tournament-deadline.ts';
 import {
     computeRelicTournamentChange,
@@ -448,6 +449,10 @@ function authorizeRelicGameMutation(
             httpStatus: 403
         });
     }
+    const guestRefusal = readOnly ? null : relicGuestMutationRefusal(read, member);
+    if (guestRefusal !== null) {
+        return refusal(command, guestRefusal);
+    }
     return authorizeRelicRoomPolicy({ command, session, group, readOnly, now: read.attemptAtEpochMs });
 }
 
@@ -640,7 +645,7 @@ function computeRelicGameTransition(
     try {
         return applyRelicCommand(state, {
             ...toRelicCommand(command.move),
-            username: read.session.username
+            username: computeRelicHunterName(read, state, read.session.username)
         }, {
             senderId: relicMutationPlayerId(read),
             now: mutationAtEpochMs,

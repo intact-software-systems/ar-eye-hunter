@@ -211,6 +211,7 @@ function toServerContext(socket: TestWebSocket): WSContext<ConnectionContext.Soc
 /** Turns each socket close into its generation's disconnect, as the process's own WebSocket lifecycle does. */
 function startCloseLifecycle(fixture: WsConnectFixture): void {
     initWsLifecycle({ socket: fixture.socketServer }, {
+        stoppedSocketCloseDelayMs: 20_000,
         now: Date.now,
         enqueueGroupSessionCleanup: async () => {},
         enqueueClientSessionDisconnect: async (close) => {

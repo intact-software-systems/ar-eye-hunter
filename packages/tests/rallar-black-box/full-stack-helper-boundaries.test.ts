@@ -253,7 +253,8 @@ describe('full-stack acquired browser lifetime', () => {
                 browser,
                 request,
                 runId: 'lifetime',
-                testInfo: { project: { name: 'lifetime' }, workerIndex: 0, titlePath: ['lifetime'] }
+                testInfo: { project: { name: 'lifetime' }, workerIndex: 0, titlePath: ['lifetime'] },
+                relayedPeerEndpoints: undefined
             })).rejects.toBe(failure);
             expect(acquired).toHaveLength(2);
             expect(browser.contexts().filter((context) => acquired.includes(context))).toEqual([]);

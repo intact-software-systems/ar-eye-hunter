@@ -57,7 +57,7 @@ function toOwnerRecipe(manifest: RallarBlackBoxDistributedRunManifest): RallarBl
 }
 
 describe('the first rung\'s hosted points', () => {
-    it('is steady state and a tenth seeded loss on each of the three carriers, rtc first, numbered after manifest 25', () => {
+    it('is steady state and a tenth seeded loss on each of the three carriers, rtc first, then a stopped replica on the two rtc ones, numbered after manifest 25', () => {
         expect(RUNG.map(({ filePath, point }) => ({
             file: path.basename(filePath),
             name: point.name,
@@ -89,6 +89,18 @@ describe('the first rung\'s hosted points', () => {
                 name: 'first-rung-rtc-with-ws-fallback-loss',
                 carrier: 'rtc-with-ws-fallback',
                 loss: { kind: 'seeded', ratio: 0.1, seed: 7 }
+            },
+            {
+                file: '32-publication-workload-rtc-replica-fault-15-agent-5m-2hz.json',
+                name: 'first-rung-rtc-replica-fault',
+                carrier: 'rtc',
+                loss: { kind: 'none' }
+            },
+            {
+                file: '33-publication-workload-rtc-with-ws-fallback-replica-fault-15-agent-5m-2hz.json',
+                name: 'first-rung-rtc-with-ws-fallback-replica-fault',
+                carrier: 'rtc-with-ws-fallback',
+                loss: { kind: 'none' }
             }
         ]);
         expect(RUNG.every(({ filePath }) => path.dirname(filePath) === MANIFEST_DIRECTORY)).toBe(true);
@@ -152,7 +164,9 @@ describe('the first rung\'s hosted points', () => {
             ['first-rung-rtc-with-ws-fallback', 600, 14, 600, 570],
             ['first-rung-rtc-loss', 600, 14, 600, 570],
             ['first-rung-ws-loss', 600, 14, 546, 519],
-            ['first-rung-rtc-with-ws-fallback-loss', 600, 14, 600, 570]
+            ['first-rung-rtc-with-ws-fallback-loss', 600, 14, 600, 570],
+            ['first-rung-rtc-replica-fault', 600, 14, 600, 570],
+            ['first-rung-rtc-with-ws-fallback-replica-fault', 600, 14, 600, 570]
         ]);
     });
 });
@@ -271,8 +285,27 @@ describe('the first rung\'s hosted manifests', () => {
             ['first-rung-rtc-with-ws-fallback-loss', [
                 'publication-workload-room-1-publisher rtc {"loss":{"ratio":0.1,"seed":7}} until-cleared',
                 'publication-workload-room-1-publisher rtc {"loss":{"ratio":0.1,"seed":7}} 0'
-            ]]
+            ]],
+            ['first-rung-rtc-replica-fault', []],
+            ['first-rung-rtc-with-ws-fallback-replica-fault', []]
         ]);
+    });
+
+    // D1144, ruling 7. The runner's hook reads the field; every other manifest leaves every replica up.
+    it('stops the second replica for 30 s, a minute into the window, in manifests 32 and 33 alone', () => {
+        const planned = createHetznerDistributedManifestCatalog().flatMap(({ filePath, manifest }) =>
+            manifest.metadata.apiReplicaFault === undefined ? [] : [[path.basename(filePath).slice(0, 2), manifest.metadata.apiReplicaFault]]
+        );
+        const fault = { unit: 'rallar-api-v1-2.service', holdSeconds: 30, secondsAfterWindowOpens: 60 };
+
+        expect(planned).toEqual([['32', fault], ['33', fault]]);
+    });
+
+    it('runs manifests 32 and 33 on the very recipes of the steady points 26 and 28', () => {
+        const recipesOf = (name: string) => toCatalogManifest(RUNG.find(({ point }) => point.name === name)!).recipes;
+
+        expect(recipesOf('first-rung-rtc-replica-fault')).toEqual(recipesOf('first-rung-rtc'));
+        expect(recipesOf('first-rung-rtc-with-ws-fallback-replica-fault')).toEqual(recipesOf('first-rung-rtc-with-ws-fallback'));
     });
 
     // `.github/workflows/github-free-distributed-recipe.yml` gives the job that runs the agents `timeout-minutes: 75`.

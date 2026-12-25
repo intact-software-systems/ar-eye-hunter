@@ -125,6 +125,7 @@ import {
     createApiRtcTopologyRuntime,
     type ApiRtcTopologyRuntime
 } from '../runtime/rtc-topology/create-api-rtc-topology-runtime.ts';
+import { createRtcDeadLinkReportInboxService } from '../runtime/rtc-topology/create-rtc-dead-link-report-inbox-service.ts';
 import {
     startApiReplicaLinks,
     type ApiReplicaLinks,
@@ -370,6 +371,14 @@ function startApiV1RuntimeServices(services: StartApiV1RuntimeServicesInput): Ap
         groupCurrentSnapshotCache: mutation.groupCurrentSnapshotCache,
         groupMembershipCache: mutation.groupMembershipCache,
         topologyServices: services.topology,
+        rtcDeadLinkReports: createRtcDeadLinkReportInboxService({
+            runtime,
+            mutation,
+            topology: services.topology,
+            topologyPublicationRepository: services.rtcTopology.publicationRepository,
+            timing: input.timing,
+            nowEpochMs: input.nowEpochMs
+        }),
         backgroundTasks: input.backgroundTasks
     });
 }

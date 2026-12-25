@@ -226,6 +226,7 @@ function createHeadHarness(sql: PSqlSql, applicationId: string): HeadHarness {
     const topology = createGroupTopologyRuntimeOwners({
         findGroupSnapshotByRef: async () => state.group,
         readCurrentGroupSnapshot: async () => state.group,
+        readDeadLinkReports: async () => [],
         readRttMeasurements: () => [],
         topologyService: new RallarRtcTopologyService({ rttReplanMinimumLayoutAgeMs: 15_000 }),
         topologySnapshotRepository: snapshots

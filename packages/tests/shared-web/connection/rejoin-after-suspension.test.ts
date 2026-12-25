@@ -6,6 +6,7 @@ import { startRejoinAfterSuspension, type RejoinAfterSuspension } from '@shared-
 import type { RallarWsLifecycleEvent, RallarWsLifecycleListener } from '@shared-web/browser/rallar-realtime-facade.ts';
 
 const SUSPENDED = 'server-clock-ended: Browser page suspension invalidated its server clock.';
+const RECONNECT_EXHAUSTED = 'reconnect-exhausted';
 
 describe('the way back of a page the platform disconnected', () => {
     let visibility: DocumentVisibilityState;
@@ -83,6 +84,14 @@ describe('the way back of a page the platform disconnected', () => {
 
         expect(attempts).toHaveLength(0);
         expect(told).toEqual([]);
+    });
+
+    it('rejoins once when the page gave up reconnecting its socket', async () => {
+        await disconnect(RECONNECT_EXHAUSTED);
+        await vi.advanceTimersByTimeAsync(60_000);
+
+        expect(told).toEqual(['suspended']);
+        expect(attempts).toHaveLength(1);
     });
 
     it('tries again after a failed attempt', async () => {
@@ -225,6 +234,14 @@ describe('the way back of a page the platform disconnected', () => {
         expect(attempts.map((signal) => signal.aborted)).toEqual([true]);
 
         await showPage('visible');
+        expect(attempts.map((signal) => signal.aborted)).toEqual([true, false]);
+    });
+
+    it('replaces an attempt whose own connection gave up reconnecting', async () => {
+        results = [() => new Promise<never>(() => undefined)];
+        await disconnect(SUSPENDED);
+        await disconnect(RECONNECT_EXHAUSTED);
+
         expect(attempts.map((signal) => signal.aborted)).toEqual([true, false]);
     });
 
