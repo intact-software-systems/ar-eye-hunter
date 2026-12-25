@@ -689,8 +689,8 @@ connection that already answered that offer sends the answer again and applies
 nothing. One whose browser refused the answer takes the copy, polite or not:
 only an open offer of its own collides with an offer. A copy is marked. The side
 that sends the offers drops a copy while it has no connection to that page,
-because the copy can belong to a connection from before a reload. At set-up the 30 s establishment timeout stays behind this as the last
-resort.
+because the copy can belong to a connection from before a reload. At set-up the
+30 s establishment timeout stays behind this as the last resort.
 
 An offer below the mark stays refused rather than replacing the instance:
 replacing would tear down the instance negotiating with the newest remote

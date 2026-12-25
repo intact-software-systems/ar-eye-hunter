@@ -93,17 +93,24 @@
   | 2.5 s                              | 1 and 1                                 |
   | 5 s                                | 2 and 2                                 |
 
-  With delays drawn from 1 to 5 s per signal and signals out of order, 40 of 40 pairs settled where both sides change at
-  once. Without the change it was 11 of 20.
+  With delays drawn from 1 to 5 s per signal and signals out of order, 40 of 40 pairs settled where both sides change once,
+  at the same moment. Without the change it was 11 of 20. Limits has the figures for many changes.
   One page of a pair reopened, the page that sends the offers. The other page had an offer open on its old connection.
   The reopened page learns the room layout after 1 s and connects after 5 s. "Links again" is counted from the reopening.
-  [PR #1370](https://github.com/intact-software-systems/ar-eye-hunter/pull/1370) makes that page drop the outdated offer.
+  [PR #1370](https://github.com/intact-software-systems/ar-eye-hunter/pull/1370), open when this was written, makes the
+  reopened page drop the outdated offer itself.
 
   | Build                              | Links again    |
   | ---------------------------------- | -------------- |
+  | Before                             | 13.2 to 31.2 s |
+  | This decision, without PR #1370    | 18.2 to 31.2 s |
   | PR #1370 alone                     | 5.2 s          |
   | PR #1370 and copies without a mark | 19.2 to 32.2 s |
   | PR #1370 and this decision         | 5.1 to 5.2 s   |
+
+  The gain in this case needs PR #1370. Without it the first offer, which has no mark, is still taken. The mark alone
+  keeps the copies from making a reopening slower: when the page learned the layout and connected after 3 s, it linked
+  again after 3.1 to 3.2 s, and after up to 20.3 s with copies that had no mark.
 - Options for the first wait, at delays drawn from 1 to 5 s: 1 s repairs in 1.2 s and costs 2.3 extra offers a set-up;
   2 s repairs in 2.1 s and costs 1.6; 3 s repairs in 3.2 s and costs 1.0.
 - Decision: 2 s. The connection sends its open offer again, with the same offer id, after 2 s, then after 4, 8, 16 and
@@ -143,12 +150,26 @@
   - Not chosen: to let a newer copy replace the unwritten one in the outbox (`latest-wins`). It works, but it compares the
     page's clock times. After the clock was set back by 10 s the outbox refused the copy, and the loss stayed unrepaired.
 - Limits:
-  - A page that still runs the version before this decision cannot read a copy. Until it is reloaded, a loss towards it is
-    repaired as before.
-  - PR #1370 is about a signal that the room admission refuses. This decision is about an answer that the browser refuses.
-    Neither repairs the other's case.
+  - A page or an API of the version before this decision refuses a copy, so a loss is repaired as before until both are
+    new. [Upgrade skew](../rallar-alm-limits.md#upgrade-skew) has the figures.
+  - An offer that the room admission refuses is not what this decision repairs; that is PR #1370. That one does not repair
+    an answer that the browser refuses.
+  - The side that sends the offers has no connection yet, the other page offers first because it sends media, and that
+    offer and its candidates are lost: the copies are dropped until the first side connects. When it connected after 5 s,
+    the pair linked at 5.1 to 5.2 s, and when it never did, never. Both are as before.
   - Signals carry no order. A copy of an offer that was rolled back can still arrive later and be answered, as the
-    first copy could before. The browser can also refuse it with an error in the log; the pair settles all the same.
+    first copy could before. The browser can also refuse it with an error in the log.
+  - A pair can stay unsettled when signals are late and both pages change several times. In Chromium both pages made
+    random changes (a new track or an ICE restart) for 15 s, with nothing lost. These pairs had not settled 70 s after the
+    last change, one page in `have-local-offer` and the other `stable`:
+
+    | Every signal late by    | Before   | Now      |
+    | ----------------------- | -------- | -------- |
+    | 1 to 4 s, in any order  | 8 of 80  | 4 of 160 |
+    | 0.2 to 2.5 s, any order | 12 of 40 | 2 of 80  |
+    | 1 to 4 s, in order      | 1 of 40  | 2 of 80  |
+
+    40 of the 160 pairs also had PR #1370. The cause is not known, and this decision does not repair it.
   - An answer that the browser rejects when it is applied leaves the offer open. The copies go on, one offer and one
     answer every 32 s, until the browser takes one, or at set-up until the establishment timeout.
   - A connection that Chromium really refuses never gets an identity (D1310). The polite page tries on fresh connections.
