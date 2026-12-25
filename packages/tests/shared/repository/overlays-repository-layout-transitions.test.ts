@@ -746,6 +746,88 @@ describe('overlay repository planned layout the accepted identity has passed', (
     });
 });
 
+/** A room's real change from a full mesh to a path, then what the server states next, in the slot of the session `a`. */
+describe('overlay repository layout transitions when the room states its layout again', () => {
+    const MESH = placedOverlay({ version: 3, groupRevision: 7, tree: { a: ['b', 'c'], b: ['a', 'c'], c: ['a', 'b'] } });
+    const PATH_TREE = { a: ['b'], b: ['a', 'c'], c: ['b'] };
+    const PATH = placedOverlay({ version: 4, groupRevision: 8, tree: PATH_TREE });
+    const RESTATED = placedOverlay({ version: 4, groupRevision: 9, tree: { c: ['b'], b: ['a', 'c'], a: ['b'] } });
+    const RESTATED_AGAIN = placedOverlay({ version: 4, groupRevision: 10, tree: PATH_TREE });
+
+    beforeEach(() => {
+        nowEpochMs = 1_000;
+        configureOverlayRepositories({
+            plannedOverlays: { ttlMs: 60_000 },
+            acceptedOverlays: { ttlMs: 60_000 },
+            nowEpochMs: () => nowEpochMs
+        });
+        setAcceptedOverlayById(OVERLAY_ID, MESH);
+        nowEpochMs = 2_000;
+        setAcceptedOverlayById(OVERLAY_ID, PATH);
+        nowEpochMs = 3_000;
+    });
+
+    const meshReplacedBy = (layout: OverlayInfo) => [
+        { replaced: MESH, replacedBy: toOverlayLayoutIdentity(layout), replacedAtEpochMs: 2_000 }
+    ];
+
+    it('keeps the layout really replaced as the newest one, from the instant it was replaced', () => {
+        expect(setCurrentAcceptedServerOverlayById(OVERLAY_ID, RESTATED)).toBe('adopted');
+        expect(readTransitions()).toEqual(meshReplacedBy(RESTATED));
+
+        nowEpochMs = 4_000;
+        setCurrentAcceptedServerOverlayById(OVERLAY_ID, RESTATED_AGAIN);
+        expect(readTransitions()).toEqual(meshReplacedBy(RESTATED_AGAIN));
+    });
+
+    it('does so too when the room names the new stamp before the layout arrives', () => {
+        reconcileAcceptedOverlayIdentity({ overlayId: OVERLAY_ID, roomRef: ROOM, acceptedIdentity: toOverlayLayoutIdentity(RESTATED) });
+        nowEpochMs = 3_500;
+        expect(setCurrentAcceptedServerOverlayById(OVERLAY_ID, RESTATED)).toBe('initial-set');
+
+        expect(readTransitions()).toEqual(meshReplacedBy(RESTATED));
+    });
+
+    it.each([
+        { taker: 'the same number with other neighbours', version: 4, tree: { a: ['c'], b: ['c'], c: ['a', 'b'] } },
+        { taker: 'the same number with other neighbours of another session', version: 4, tree: { a: ['b'], b: ['a'], c: [] } },
+        { taker: 'a newer number with the same neighbours', version: 5, tree: PATH_TREE }
+    ])('records a replacement by $taker', ({ version, tree }) => {
+        setCurrentAcceptedServerOverlayById(OVERLAY_ID, placedOverlay({ version, groupRevision: 9, tree }));
+
+        expect(readTransitions()?.map((transition) => transition.replaced)).toEqual([PATH, MESH]);
+    });
+
+    it('records nothing when no layout was replaced before the one stated again', () => {
+        removeAcceptedOverlayById(OVERLAY_ID);
+        setAcceptedOverlayById(OVERLAY_ID, PATH);
+        setCurrentAcceptedServerOverlayById(OVERLAY_ID, RESTATED);
+
+        expect(readNewestTransition()).toBeUndefined();
+    });
+
+    it('still clears the history when the room is removed after the layout was stated again', () => {
+        setCurrentAcceptedServerOverlayById(OVERLAY_ID, RESTATED);
+        removeAcceptedOverlayByGroupRef(ROOM);
+
+        expect(readTransitions()).toBeUndefined();
+    });
+});
+
+function placedOverlay(input: {
+    readonly version: number;
+    readonly groupRevision: number;
+    readonly tree: Readonly<Record<string, readonly string[]>>;
+}): OverlayInfo {
+    return overlay({
+        version: input.version,
+        groupRevision: input.groupRevision,
+        presenceRevision: 3,
+        nextHopSessionIds: input.tree.a,
+        nextHopsBySessionId: input.tree
+    });
+}
+
 function promote(replaced: OverlayInfo, promoted: OverlayInfo): void {
     setAcceptedOverlayById(OVERLAY_ID, replaced);
     expect(setAcceptedOverlayById(OVERLAY_ID, promoted)).toBe('adopted');
@@ -790,6 +872,7 @@ interface OverlayFixtureInput {
     readonly presenceRevision?: number;
     readonly version: number;
     readonly nextHopSessionIds?: readonly string[];
+    readonly nextHopsBySessionId?: OverlayInfo['nextHopsBySessionId'];
     readonly provenance?: OverlayInfo['provenance'];
     readonly groupRef?: GroupRef;
 }
@@ -810,7 +893,7 @@ function overlay(input: OverlayFixtureInput): OverlayInfo {
         createdByClientId: 'server',
         createdAtEpochMs: 1,
         nextHopSessionIds: [...(input.nextHopSessionIds ?? [])],
-        nextHopsBySessionId: undefined,
+        nextHopsBySessionId: input.nextHopsBySessionId,
         degreeLimit: 5,
         overlayVersion: input.version,
         updatedAtEpochMs: input.version

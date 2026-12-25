@@ -10998,7 +10998,7 @@ Record, the question as it was put and the answer, word for word:
 ### D1352
 
 - Date: 2026-12-25
-- Status: In force
+- Status: In force; amended by D1369
 - Other entries: supersedes D1230; amends D645 (the record of the replaced layout is no longer cleared when a newer layout
   than the named one arrives, or when a later snapshot names a newer one), D648 (an own volatile send may leave while no
   accepted layout is held; the same record) and D96 (a volatile `rtc` send in one kind of gap has a route). Found
@@ -15396,6 +15396,49 @@ Card G, a dead tab's message, asked on its own after the six:
   `packages/shared/alm/inbound/README.md`, "A frame waits for its room's authority".
 - Database writes outside AppInbox: none.
 - Source: decided by the orchestrating session under the maintainer's delegation; #1362.
+
+### D1369
+
+- Date: 2026-12-25
+- Status: In force
+- Other entries: amends D1352 (which layout counts as the one replaced last).
+- Question: when the server states a room's layout again, the same number and neighbours under a newer room revision,
+  does that end the use of the layout really replaced before it?
+- Options: repair it before 1.0; or leave it in the backlog with the loss stated in the limits.
+- Decision: the orchestrating session under the maintainer's delegation, 2026-12-25: before 1.0, as its own small pull
+  request. It makes D1352 do what was ruled and adds no behaviour. The condition for the backlog had been that no message
+  is lost over the overlap with D1359 in place; one is.
+- What was wrong: a page forwards over its accepted layout and the one replaced last, for 7.5 s. It recorded every newer
+  stamp as a replacement, so a layout stated again counted as its own predecessor. The page then stopped using the layout
+  really replaced, although no edge had changed. Found through one failure of the device-clock browser test (D1166) in a
+  pull request's gate; a layout stated again gives that result when forced, and what caused it there is not shown.
+- What a page does now: a layout with the number and the whole adjacency of the one it takes over from is no replacement.
+  The layout replaced before it stays the newest one, from the instant it was replaced, so its window is not extended.
+  The same number with any other neighbour, and a newer number with the same neighbours, are replacements as before.
+- Why the adjacency too: the server raises the number whenever a neighbour changes, but a room planned with no stored
+  layout counts from one again.
+- Evidence: simulated room of five pages; a real change, the same layout stated again a second later, a frame half a
+  second after that. When it reaches the page behind the new connection, with D1359's pull request at 864154971:
+
+  | Frame, and the new connection     | `main` 042afdeac                      | With D1359  | Either, with this repair |
+  | --------------------------------- | ------------------------------------- | ----------- | ------------------------ |
+  | Relayed, opens 2 s after the send | 2.3 s                                 | 2.3 s       | 0.15 s                   |
+  | Relayed, does not open in time    | lost                                  | lost        | 0.15 s                   |
+  | Own, opens 2 s after the send     | lost; 4.2 s with a `receiver` receipt | about 2.3 s | 0.1 s                    |
+  | Own, does not open in time        | lost                                  | lost        | 0.1 s                    |
+
+  - The same without a receipt, with `hop` and with `receiver`, for lifetimes of 5 s and 30 s, and whether the layout or
+    the room state naming it arrives first. When the layout is not stated again every frame arrives within 0.15 s.
+- How often, from the logs of another session's local runs: while players join and leave, 7.5 to 7.9 % of real layout
+  changes are followed by the same layout under a newer stamp within 7.5 s, after 1.5 to 2.4 s in the median; in runs
+  with a stopped process none. The neighbours were the same in all 990 cases. At most 0.7 % of the missed updates fall
+  into such a window with the needed connection still closed.
+- What stays open: the room state can name the new stamp before the layout arrives, and the slot is then empty for that
+  time, as in D1352. Nothing here changes that.
+- Code and tests: `compute-accepted-layout-transitions.ts` and `overlays-repository.ts` in `packages/shared/repository/`;
+  `overlays-repository-layout-transitions.test.ts` and `rtc-layout-late-link-delivery.test.ts`.
+- Database writes outside AppInbox: none.
+- Source: the orchestrating session, 2026-12-25.
 
 ### D1355
 

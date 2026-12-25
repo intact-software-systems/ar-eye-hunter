@@ -848,6 +848,9 @@ record stays, from the same instant, when a newer layout of the room arrives in
 the named one's place; an older or incomparable layout, another room's, a removal
 and a tombstone clear it
 ([`computeAcceptedLayoutTransitions`](../../repository/compute-accepted-layout-transitions.ts)).
+A layout that arrives with the number and the adjacency of the one it takes over
+from is that layout stated again, not a replacement: the layout replaced before
+it stays the newest one, from its own instant (D1369).
 A newer layout can also arrive before the snapshot that names the one before it.
 Beside the planned layout, the session therefore keeps up to four that newer ones
 overtook, whichever arrived first, and accepts one of them when a snapshot names it
