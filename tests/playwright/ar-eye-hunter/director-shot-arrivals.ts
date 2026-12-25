@@ -1,21 +1,26 @@
-import type { Page } from '@playwright/test';
+import type { Locator, Page } from '@playwright/test';
 
 import { MarkedPageFrames, type MarkedPageFrame } from '../marked-page-frames.ts';
 import type { FrameCarrier } from '../page-frame.ts';
 import { findInFrame, isJsonObject, type JsonObject } from './director-frame-capture.ts';
 
-/** A shot the director put out, as the frame that brought it to the page states it. */
+/** A shot the director put out, as the frame that brought its tick to the page states it. */
 export interface DirectorShotArrival {
     readonly carrier: FrameCarrier;
     readonly shotSeq: number;
-    /** What was left of the shot's own lifetime when the page was handed it; past it a shot is dropped whatever its order. */
-    readonly remainingMs: number;
+    readonly expiresAtEpochMs: number;
     /** The sender's stream and the shot's position in it; undefined when the frame states no edge order. */
     readonly edgeOrder: { readonly stream: string; readonly position: number; } | undefined;
 }
 
-const SHOT_MARK = 'director-shot-accepted';
-const DIRECTOR_OUTPUT_TYPE = 'room.ar-eye-hunter.director.event.v1';
+export interface LateShotHandOver {
+    readonly shownShots: Locator;
+    /** How many shots the page counts before the first step. */
+    readonly shown: number;
+    readonly stepTimeoutMs: number;
+}
+
+const SHOT_MARK = 'director-combat-tick';
 
 function readEdgeOrder(candidate: JsonObject): DirectorShotArrival['edgeOrder'] {
     const stated = candidate['edgeOrder'];
@@ -25,25 +30,23 @@ function readEdgeOrder(candidate: JsonObject): DirectorShotArrival['edgeOrder'] 
 }
 
 function toDirectorShotArrival(frame: MarkedPageFrame): DirectorShotArrival {
-    // A player's request to the director states the shot too, and only a page that directs the arena is handed one.
-    if (!frame.text.includes(DIRECTOR_OUTPUT_TYPE)) {
-        throw new Error('The page was handed a shot as a request: it directs the arena now, so its director changed.');
-    }
-    const shotSeq = findInFrame(frame.text, (candidate) => {
-        const accepted = candidate['accepted'];
-        const shot = isJsonObject(accepted) ? accepted['shot'] : undefined;
-        const seq = isJsonObject(shot) ? shot['seq'] : undefined;
-        return candidate['kind'] === SHOT_MARK && typeof seq === 'number' ? seq : undefined;
-    });
-    if (shotSeq === undefined) {
-        throw new Error(`A director shot frame names no shot: ${frame.text}`);
+    const shots = findInFrame(
+        frame.text,
+        (candidate) => candidate['kind'] === SHOT_MARK ? candidate['shots'] : undefined
+    );
+    const accepted = Array.isArray(shots) && shots.length === 1 ? shots[0] : undefined;
+    const shot = isJsonObject(accepted) ? accepted['shot'] : undefined;
+    const shotSeq = isJsonObject(shot) ? shot['seq'] : undefined;
+    // The test fires further apart than a tick lasts, so each tick brings one shot and the order of ticks is the shots'.
+    if (typeof shotSeq !== 'number') {
+        throw new Error(`A director's tick does not bring one shot: ${frame.text}`);
     }
     const edgeOrder = findInFrame(frame.text, readEdgeOrder);
     const message: { readonly constraints: { readonly expiresAtMs: number; }; } = JSON.parse(frame.text);
     return {
         carrier: frame.carrier,
         shotSeq,
-        remainingMs: message.constraints.expiresAtMs - frame.atEpochMs,
+        expiresAtEpochMs: message.constraints.expiresAtMs,
         edgeOrder
     };
 }
@@ -73,17 +76,27 @@ export class DirectorShotArrivals {
             .map(toDirectorShotArrival);
     }
 
-    /** The page is not handed the next shot. One withheld before is given up: the page never sees it. */
-    public async withholdNextShot(): Promise<void> {
-        await this.frames.withholdNext(SHOT_MARK);
+    /** The page is handed no shot until `handOverFirstShotLate`. Shots withheld before are given up: the page never sees them. */
+    public async withholdShots(): Promise<void> {
+        await this.frames.withholdEvery([SHOT_MARK]);
     }
 
-    public async isShotWithheld(): Promise<boolean> {
-        return await this.frames.isFrameWithheld();
-    }
-
-    /** Hands the page the withheld shot now, as an arrival of this instant. */
-    public async handOverWithheldShot(): Promise<DirectorShotArrival> {
-        return toDirectorShotArrival(await this.frames.handOverWithheld());
+    /**
+     * Hands the page the second withheld shot, the first once the second is counted, and then the third. Answers what was
+     * left of the first one's own lifetime once the third was counted; past it a shot is dropped whatever its order.
+     */
+    public async handOverFirstShotLate(input: LateShotHandOver): Promise<{ readonly remainingMs: number; }> {
+        const { shownShots, shown, stepTimeoutMs } = input;
+        const { endedAtEpochMs } = await this.frames.handOverWithheld({
+            shownCount: shownShots,
+            steps: [
+                { arrival: 2, untilCount: shown + 1 },
+                { arrival: 1, untilCount: shown + 1 },
+                { arrival: 3, untilCount: shown + 2 }
+            ],
+            stepTimeoutMs
+        });
+        const [late] = (await this.frames.readWithheld()).map(toDirectorShotArrival);
+        return { remainingMs: late.expiresAtEpochMs - endedAtEpochMs };
     }
 }

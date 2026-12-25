@@ -7,11 +7,12 @@ import type {
 } from 'react';
 
 import { rallar } from '@shared-web/browser/rallar.ts';
+import type { Timers } from '@shared/resilience/timers.ts';
 
 import { GAME_PROTOCOL, type ArenaEvent, type ArenaSnapshot } from '@ar-eye-hunter/arena-contracts.ts';
 import type { PlayerHitRefusalReason } from '@ar-eye-hunter/simulation.ts';
 import type { GameRealtimeMessage } from '../../arena-contracts.ts';
-import { createArenaRallarGameMatch, type ArenaRallarGameMatchHandle } from '../../rallar-game-match-adapter.ts';
+import { createArenaRallarGameMatch } from '../../rallar-game-match-adapter.ts';
 import { isCurrentArenaSpectator, keepsArenaPlayerSession } from '../arena-participation.ts';
 import type { ArenaPeerMessageAcceptance } from '../messages/use-arena-peer-message-acceptance.ts';
 import { resolveArenaActiveEvent } from '../state/resolve-arena-active-event.ts';
@@ -25,6 +26,7 @@ import {
 import { acceptArenaMatchIntent } from './acceptance/accept-arena-match-intent.ts';
 import type { ArenaDirectorOfferAnswers } from './arena-director-offer-answers.ts';
 import type { ArenaDirectorStateRecovery } from './arena-director-state-recovery.ts';
+import { createArenaMatchHandle, type ArenaMatchHandle } from './create-arena-match-handle.ts';
 
 export interface ArenaMatchRuntimeInput
     extends
@@ -35,8 +37,9 @@ export interface ArenaMatchRuntimeInput
         ArenaPeerMessageAcceptance {
     readonly nowMs: () => number;
     readonly nowMonotonicMs: () => number;
+    readonly timers: Timers;
     readonly acceptDirectorOutput: (message: GameRealtimeMessage, isCurrent: () => boolean) => void;
-    readonly arenaMatchRef: RefObject<ArenaRallarGameMatchHandle | undefined>;
+    readonly arenaMatchRef: RefObject<ArenaMatchHandle | undefined>;
     readonly arenaSnapshotRef: Readonly<RefObject<ArenaSnapshot | undefined>>;
     /** The answers to this page's open offer, while it directs the room. */
     readonly offerAnswers: ArenaDirectorOfferAnswers;
@@ -54,7 +57,7 @@ export interface ArenaMatchRuntimeInput
 }
 
 export interface ArenaMatchRuntime {
-    readonly match: ArenaRallarGameMatchHandle;
+    readonly match: ArenaMatchHandle;
     /** Takes a position that reached this page through other players' links. */
     readonly acceptRelayedPose: (envelope: ArenaMatchInputEnvelope) => Promise<void>;
 }
@@ -66,7 +69,7 @@ export function createArenaMatchRuntime(
 ): ArenaMatchRuntime {
     const isCurrent = () => input.isCurrentNetworkGeneration(generation);
     const poseOwner: ArenaMatchInputOwner = { input, generation, acceptedPoses: new Map() };
-    const match = createArenaRallarGameMatch({
+    const rallarMatch = createArenaRallarGameMatch({
         rallar,
         nowEpochMs: input.nowMs,
         roomId,
@@ -103,6 +106,10 @@ export function createArenaMatchRuntime(
                 await input.arenaMatchRef.current?.publishSnapshot(snapshot, { reliable: true });
             }
         }
+    });
+    const match = createArenaMatchHandle(rallarMatch, {
+        timers: input.timers,
+        publish: (message) => input.runBestEffortNetworkTask(() => rallarMatch.publishEvent(message), generation)
     });
     input.stateRecovery.attach({
         match,

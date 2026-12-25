@@ -16248,3 +16248,61 @@ Card G, a dead tab's message, asked on its own after the six:
 - Code and tests: none yet.
 - Database writes outside AppInbox: none.
 - Source: the maintainer's question, options and answer as the orchestrator relayed them.
+
+### D1358
+
+- Date: 2026-12-25
+- Status: In force
+- Question, put to the maintainer: whether to repair AR Eye Hunter's lost shots in the game or in the platform.
+- Evidence: with real pages at 54dd1416f, up to 10.1 % of the shots were not shown on another page (issue #1311 has the
+  table). Every copy arrived. The director's page sent more than the 20 messages a second its RTC connection hands on, a
+  send past them went over the WebSocket, a later one overtook it, and the receiver dropped it as late.
+- Decision, the maintainer's answer: "B. Only in game yes? State it as an ALM limit or issue as well. Not sure how to
+  solve it in ALM rallar. Ideas?" Option B collects shots and judged hits in the game and sends one message a tick.
+- As built: the director's page sends the shots and judged hits of 125 ms as one `director-combat-tick`. It replaces the
+  message for each shot and the one for each hit.
+- Why 125 ms: at their highest pace the director sends ten pose frames a second and one arena snapshot, and with steady
+  fire eight ticks. A pickup, at most one every 4.2 s, adds itself and sends the open tick early. That is about 19.5 a
+  second, and a page that draws faster sends no more. The unit test runs ten minutes of it against the RTC limiter: no
+  send goes past it at 125 ms, and at 110 ms the first does after 35 s. 13.1 to 17.0 a second were measured on average,
+  below, and 15 to 20 in the highest single second.
+- So no room is left for another steady message of the director's own. What it sends often goes into the tick, and the
+  unit test asks for the pace of every kind of message it sends.
+- At the limit nothing goes first: the limiter does not know a pose from a tick, and what comes past it goes over the
+  WebSocket. A burst of up to 20 other events, such as match events, is taken from its reserve; more of them than that
+  can bring the late messages back.
+- The bound: a tick that would hold more than 48 KiB of shots and hits is divided, as a message may hold 64 KiB. The
+  largest tick of sixteen players, the most an arena holds, is two hitting shots of each, since the fastest weapon fires
+  every 95 ms. It measured 58,648 bytes undivided, and is sent as 49,603 and 9,805. On average those players fill about
+  38 KB a tick, so they stay near eight messages a second; that is calculated.
+- What happens to an open tick: every other director event, and signing out, sends it first. While the page hands its
+  room over, leaves it or goes to another room, each shot and hit goes at once. In a hidden page, whose timers the
+  browser may run late, the next shot or hit sends the overdue tick; without one it waits for the late timer.
+- What it costs: a shot or a hit is up to a tick later on another page. The arena snapshot after a hit does not wait for
+  the tick, but it goes over the direct connection only: a player without one gets the new state with the tick.
+- A hit no longer moves the player it hit back to where the director last saw them: with the tick, that place would be up
+  to 125 ms older. A hit pushes nobody, and a snapshot already leaves the player where they are.
+- Known limits: a page that is closed, loses its connection, or loses the room to another director without handing it
+  over cannot send its open tick any more; that is at most 125 ms of shots, more in a hidden page. Pages loaded before
+  and after this change do not show each other's shots in one room until the older ones are reloaded.
+- Measured with real pages on one machine, without network delay, five runs of 75 s for each row and version, in turn,
+  before at `main` 3dcaec6df with the changes of #1375 and after with this change on the same commit:
+
+  | Pages and fire    | Shots not shown on another page, before | After      | Hit on the target's page, median ms | Director's sends a second, RTC + WebSocket |
+  | ----------------- | --------------------------------------- | ---------- | ----------------------------------- | ------------------------------------------ |
+  | 4, three clicks/s | 536 of 8,106 (6.6 %)                    | 0 of 8,103 | 48, then 146                        | 20.0 + 6.1 to 7.7, then 13.1 to 14.8 + 0   |
+  | 3, trigger held   | 985 of 8,338 (11.8 %)                   | 0 of 8,469 | 44, then 111                        | 20.0 + 17.7 to 19.3, then 15.8 to 16.4 + 0 |
+  | 2, trigger held   | 35 of 2,216 (1.6 %)                     | 0 of 2,184 | 23, then 134                        | 20.0 + 9.1 to 9.8, then 16.8 to 17.0 + 0   |
+  | 2, three clicks/s | 0 of 900                                | 0 of 900   | 20, then 138                        | 18.8 to 19.9 + 0, then 13.8 to 13.9 + 0    |
+
+  #1375 is not part of this change, and it alters when a snapshot is sent, so the figures of the new state can differ
+  without it. With it, the new state after a hit reached the page sooner in the median and the 95th percentile of every
+  row. Its longest wait fell in the first three rows and rose from 106 to 205 ms in the last, where 9 of 453 updates
+  took longer than 106 ms.
+- The platform keeps its behaviour, which is stated in `docs/rallar-alm-limits.md`, "Capacity"; ideas for it are in
+  issue #1311.
+- Code and tests: `apps/ar-eye-hunter-v1/src/game/arena-runtime/match/arena-combat-tick.ts` and
+  `create-arena-match-handle.ts` beside it; `packages/tests/ar-eye-hunter-v1/arena-combat-tick.test.ts`,
+  `packages/tests/ar-eye-hunter-v1/arena-hit-delivery.test.ts`.
+- Database writes outside AppInbox: none.
+- Source: the orchestrating session's order of 2026-12-25; issue #1311.

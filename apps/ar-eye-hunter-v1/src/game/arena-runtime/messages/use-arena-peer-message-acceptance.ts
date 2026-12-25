@@ -14,7 +14,7 @@ import { type GameRealtimeMessage, type RemotePlayer, type RemoteShot } from '..
 import { isCurrentArenaPlayerSession } from '../arena-participation.ts';
 import { toRemotePlayersWithNewerPoses } from '../state/to-remote-players-with-newer-poses.ts';
 import { toValidatedPlayerPose } from '../state/to-validated-player-pose.ts';
-import { acceptArenaDirectorShot } from './arena-director-peer-message.ts';
+import { acceptArenaRemoteShots } from './arena-director-peer-message.ts';
 
 export interface ArenaPeerShotMessage extends Extract<GameRealtimeMessage, { kind: 'director-shot-accepted'; }> {
     readonly roomRef: GroupRef;
@@ -66,7 +66,7 @@ export function useArenaPeerMessageAcceptance(input: ArenaPeerMessageAcceptanceI
         if (message.accepted?.shot?.sessionId !== peerId) {
             return;
         }
-        acceptArenaDirectorShot(input, message, isCurrent);
+        acceptArenaRemoteShots(input, [message.accepted], isCurrent);
     }, [input.nowMs, input.sessionRef, input.setRemoteShots]);
     return { acceptMotionMessage, acceptPeerShot };
 }
