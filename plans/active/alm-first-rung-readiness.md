@@ -124,6 +124,9 @@ layout changed twice within a second, and the page that fed two others got a new
 it no longer took frames from its old neighbour nor passed them to its old child. The new link opened 10 ms too late. The four
 fault runs wait for D1326 and for what the maintainer decides about D1230; the other 12 do not.
 
+A made case shows what D1326 does: every third page got the server's messages 1 s late for the first 5 s after the stop. `main`
+lost 34 deliveries in 2 of 4 runs; with D1326 4 of 4 runs lost none, and five frames that `main` would have given up were let in.
+
 A further run failed while its pages connected, because the test machine lacked a network interface: nothing was
 stopped, and the judge said void.
 
