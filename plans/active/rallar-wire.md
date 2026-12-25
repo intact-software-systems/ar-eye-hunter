@@ -446,8 +446,8 @@ slice's evidence select it.
   guest invitation inside group state. Access tokens, socket tickets, TURN credentials, join codes and
   invitation secrets travel over HTTP only (read from the wire contracts, not captured). Reading either
   needs an observer of the encrypted frame sizes who also sends into the room. `shared` keeps nothing
-  between messages, for a deployment that must rule it out.
-- **Rulings are recorded.** The rulings so far are RW1 to RW14 in `docs/decisions/wire.md`. Each
+  between messages, for a deployment that must rule it out. The maintainer accepted this (RW16).
+- **Rulings are recorded.** The rulings so far are RW1 to RW16 in `docs/decisions/wire.md`. Each
   further ruling becomes the next `RW` entry, in the pull request that first
   acts on it.
 

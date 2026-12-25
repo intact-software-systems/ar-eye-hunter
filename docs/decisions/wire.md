@@ -238,3 +238,19 @@ meter and the two budgets.
 - Code and tests: `apps/api-v1/src/runtime/to-api-bun-serve-options.ts`,
   `apps/api-v1/test/runtime/web-socket-compression.test.ts`
 - Source: the maintainer's answer in the session that ran the compression trial
+
+### RW16
+
+- Date: 2026-12-25
+- Status: In force
+- Question: "Do you want to accept the frame-size hints as they are?"
+- Options: accept that a compressed frame's size can hint at repeated content; send link setup (RTC signaling)
+  messages uncompressed, which protects only what the server sends; or use `shared`, which misses the 6 KiB/s target.
+  The session recommended accepting.
+- Decision: "Accept the hints". Compression keeps its context for every message, signaling included.
+- Reason, as the recommendation gives it: An attacker needs to see the encrypted frame sizes, a seat in the room and many
+  guesses. The secrets in reach are worth little: join code and invitation verifiers are part of the group state sent to
+  members, and an ICE password does not decrypt a link. From reading the code; the attack was not tried. It
+  needs another look if an access token or other long-lived secret is ever sent over the WebSocket.
+- Code and tests: `apps/api-v1/src/runtime/to-api-bun-serve-options.ts`
+- Source: the maintainer's answer in the session that ran the compression trial
