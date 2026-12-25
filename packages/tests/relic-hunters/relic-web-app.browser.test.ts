@@ -750,6 +750,40 @@ it('keeps Submit Plan on the REST fallback command path after AI priming', async
     )).toBe(true);
 });
 
+it('submits a guest\'s plan over REST although the WS server is known', async () => {
+    const snapshot = snapshotWithPlayers(1, 'planning');
+    rallarMock.session = guestSession();
+    writeSession(guestSession());
+    rallarMock.serverPeerId = 'default-qbox-server';
+    const fetchMock = stubSnapshotFetchSequence(snapshot);
+
+    await renderApp();
+    await waitFor(() => submitPlanButton()?.disabled === false);
+    await act(async () => {
+        submitPlanButton()?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    });
+
+    expect(fetchMock.mock.calls.some(([url, init]) => String(url).includes('/commands') && String(init?.body).includes('"kind":"submit-action"'))).toBe(true);
+});
+
+it('offers a guest neither the planning companion nor a reset', async () => {
+    const snapshot = snapshotWithPlayers(2, 'planning');
+    rallarMock.session = guestSession();
+    writeSession(guestSession());
+    rallarMock.serverPeerId = 'default-qbox-server';
+    stubSnapshotFetchSequence(snapshot);
+
+    await renderApp();
+    await waitFor(() => submitPlanButton() !== undefined && container.textContent?.includes('Party Changed') === true);
+
+    expect(container.querySelector('#hud-ai')).toBeNull();
+    const buttons = Array.from(container.querySelectorAll('button')).map((button) => button.textContent);
+    expect(buttons).toContain('Keep Going');
+    expect(buttons).not.toContain('Start Over');
+    expect(buttons).not.toContain('Reset');
+    expect(buttons).not.toContain('AI');
+});
+
 it('renders a proposal from another of the hunter\'s own sessions where the local suggestion renders, read-only', async () => {
     const snapshot = snapshotWithPlayers(1, 'planning');
     writeSession(session());
@@ -967,6 +1001,18 @@ function session(): AuthSession {
         username: 'Alice',
         sessionId: 'alice-session',
         expiresAtEpochMs: Date.now() + 60_000
+    };
+}
+
+function guestSession(): AuthSession {
+    return {
+        ...session(),
+        username: 'Guest',
+        guestRoom: {
+            applicationId: DEFAULT_STATE_APPLICATION_ID,
+            workspaceId: DEFAULT_STATE_WORKSPACE_ID,
+            groupId: roomState(1).currentRoomId!
+        }
     };
 }
 

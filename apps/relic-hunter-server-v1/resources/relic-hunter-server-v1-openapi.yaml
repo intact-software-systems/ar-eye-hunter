@@ -62,7 +62,8 @@ paths:
         Applies a gameplay command to the server-owned game state and returns
         the resulting public snapshot. The server derives `gameId` from the path
         and `username` from the authenticated session, overriding those fields if
-        they are present in the request body. With
+        they are present in the request body. A room guest has no account username,
+        so the server names its hunter `Guest` and a number. With
         `RELIC_REST_AUTH_MODE=group-policy`, the caller must have a live active
         room session that can send room messages. Spectators are denied in every mode.
         Only join-expedition can create a participant; all other commands require one.
@@ -140,7 +141,7 @@ paths:
         the new public snapshot. When Relic AI expedition generation is enabled,
         reset can generate a fresh expedition setup. With
         `RELIC_REST_AUTH_MODE=group-policy`, the caller must be an active group
-        owner/admin. Spectators are denied in every mode.
+        owner/admin. Spectators and room guests are denied in every mode.
       security:
         - bearerAuth: []
           clientIdHeader: []
@@ -196,12 +197,12 @@ components:
       type: http
       scheme: bearer
       bearerFormat: opaque
-      description: Access token returned from `/api/auth/login`.
+      description: Access token returned from `/api/auth/login`, or a room guest credential for the requested room.
     clientIdHeader:
       type: apiKey
       in: header
       name: x-client-id
-      description: Client identifier returned from `/api/auth/login`.
+      description: Client identifier returned with the access token or room guest credential.
 
   parameters:
     GameId:
@@ -629,7 +630,7 @@ components:
           description: Optional client-sent value; overwritten by the server path parameter.
         username:
           type: string
-          description: Optional client-sent value; overwritten by the authenticated session.
+          description: Optional client-sent value; overwritten by the server.
 
     RelicJoinExpeditionCommandRequest:
       allOf:
