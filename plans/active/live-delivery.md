@@ -905,8 +905,8 @@ AppInbox, so the pull request that adds the column carries the disclosure and D1
 
 - The three API processes run on one machine, bound to `127.0.0.1` ports 8080 to 8082, behind Caddy
   ([role script](../../scripts/hosted-rallar/controller/rallar-controller-role.sh)). Separate hosts
-  are coming (D1260): the published address must be one another host reaches, and the links keep
-  mutual TLS.
+  are coming (D1260): the published address must then be one another host reaches, and the links keep
+  mutual TLS. Until there is a second host the scripts publish `127.0.0.1` (D1274).
 - Caddy obtains the certificates of the public hosts. The certificates between API processes come
   from the deploy scripts, as "Link certificates and the check before the stop" below describes.
 - The controlled rollout stops every API process, applies the migrations, starts them all and then
@@ -943,6 +943,7 @@ configuration was seen only then, as a unit that restarts every 5 s while nothin
 | Identity           | A subject alternative name for the host of the advertised address, which is what the link checks on both ends: `IP:127.0.0.1`.                                                                   |
 | Addresses          | Listen and advertise on `127.0.0.1`, at the HTTP port plus 100: 8180 to 8182 on the API host, 8190 and 8191 on the games host. Nothing outside the host reaches them.                            |
 | Second run         | Changes no file.                                                                                                                                                                                 |
+| When it is live    | Prepared in a folder beside the live files, checked there, and put in place by renames only when the new build accepts. A refusal or a full disk leaves the present files.                       |
 | Renewal            | Any rollout with less than 365 days left issues a new leaf. A leaf that names another host, does not match its key or is of another authority is replaced too, as an interrupted run leaves one. |
 | The authority ends | An authority that would end before a new leaf is replaced together with the leaf. All processes of the host restart in that rollout, so no overlap of two authorities is needed on one host.     |
 | Seeing it expire   | Every rollout prints the end dates. `07-status-controller.sh` warns below 180 days or when there is no certificate.                                                                              |
@@ -950,12 +951,24 @@ configuration was seen only then, as a unit that restarts every 5 s while nothin
 The leaf is not under `/etc/rallar`, which only root can enter: the servers run as `rallar`. The long
 life is deliberate. A process does not start with an expired certificate, so a short life would turn
 "no rollout for three months" into an outage at the next restart, and it would protect little: the
-key is on the same host as everything it opens.
+key is on the same host as everything it opens. What it guarantees is a little over **one** year after
+the last rollout, not two, because a rollout keeps a leaf that has 366 to 729 days left. The warning
+is seen only by someone who runs the status script; without a rollout nothing else looks.
 
-**Separate hosts later.** The per-process port and the settings stay. What changes: the address
-becomes the host's private one, the leaf names it, and one authority must sign for all hosts. Its key
-then belongs on one host, or off them all, and only leafs and the authority's certificate are copied.
-Replacing that authority needs the file with two certificates (D1264). Nothing of this is built.
+**Separate hosts later.** The folders, the six settings, a port per process, the renewal and the check
+stay, and no stored data changes, because a process publishes its address anew at each start. Three
+parts are replaced, and nothing of this is built:
+
+- The authority per host. One authority must sign for all hosts. Its key stays off the API hosts, and
+  only leafs and the authority's certificate are copied to them.
+- The one constant `RALLAR_REPLICA_LINK_HOSTNAME`. It is the listen address, the advertised address
+  and the name in the leaf at once; each host then has its own private address.
+- The byte comparison of `ca.crt` with the host's own authority. Replacing a shared authority needs a
+  file with two certificates for a while (D1264). Given such a file, today's script replaces it with
+  one certificate and issues a new leaf.
+
+Outside these scripts, a rollout must stop all and start all across hosts (D1265), and the database
+must be one that every host reaches.
 
 **Game servers** ([D1275](../../docs/decisions/alm/d962-onwards.md#d1275)). Each is one process with a
 database of its own, so its link has no peer. Measured on one Relic Hunter server, 200 room
@@ -971,7 +984,9 @@ The three do not differ beyond the noise. `disabled` would save the certificate,
 also moves RTC signals from memory to the database inbox (`keepsVolatileMessageInMemory` in
 `create-api-v1-runtime.ts` is set for `postgres` only), `prod-hardened` refuses it, and a second
 process beside the first would silently reach none of its sessions. So the game servers get a
-certificate that serves no link.
+certificate that serves no link. The reason about RTC signals holds only until the first traffic step
+takes signals out of that inbox. The maintainer was told that a server that runs alone may turn the
+pub/sub off instead, except on `prod-hardened`, so that choice stays open to them.
 
 **The check before the stop** ([D1276](../../docs/decisions/alm/d962-onwards.md#d1276),
 [script](../../scripts/hosted-rallar/controller/rallar-configuration-check.sh)). Each of the three
@@ -979,8 +994,9 @@ servers has `src/check-configuration.ts`, which runs the server's own configurat
 link's own certificate checks and opens no database and no port. The rollout writes the units and the
 API's environment file beside the live ones, and `systemd-run` runs the check with the properties of
 each written unit, so user, sandbox, file rights and the order of environment files are the unit's.
-A refusal ends the rollout with the build's own reason; the services, units and environment file are
-as they were. A build from before the check is started without one, with a warning.
+A refusal ends the rollout with the build's own reason; the services, units, environment file and
+certificates are as they were. A build that has no check is refused too: going back runs the scripts of
+the commit it goes back to, so an older build never meets this script on a supported way (D1276).
 
 Shown locally with three API processes on the files and units the scripts wrote, on Bun 1.4.4 and
 1.4.5: every process has its 2 links up; a second run leaves all five files byte for byte the same; a
@@ -993,12 +1009,60 @@ What stays open:
 
 - A refused rollout has already moved the checkout and its `node_modules` to the new build. The old
   processes run on from memory, but a restart before the next good rollout starts the new build with
-  the old unit. This was so for every rollout that failed before the stop; keeping two checkouts would
-  end it.
+  the old unit. This was so for every rollout that failed before the stop. "Each build in its own
+  folder" below ends it.
 - The check cannot see a port that is taken, a database that is down or a migration that fails.
+- The check reads the unit the scripts write, not the drop-in files (`<unit>.d/*.conf`) a server may
+  have besides. systemd adds those at the start, so a setting that only a drop-in changes is not
+  checked. The log of a live rollout shows two on the first API process, `10-metered-turn.conf` and
+  `deno-runtime.conf`.
 - After a rollout the leases of the stopped processes stay valid for up to 120 s. Until then each
   process lists their old addresses as links that are down and counts `hello-refused`, because a new
   process now listens there.
+
+### Each build in its own folder
+
+**A slice of its own, to merge before the first traffic step.** Not built.
+
+Today there is one checkout per host. A rollout moves it to the new commit and replaces its packages
+while the old servers still run from it, and only then builds, checks and stops. So until the stop,
+and after every rollout that ends before it, a process that restarts by itself (`Restart=always`, 5 s
+after its end) or with the host does not come back as the build that was running:
+
+- When the build refuses its configuration, that process ends and restarts every 5 s. With one API
+  process down Caddy uses the other two; with one game server down that game is down; after a reboot
+  everything is.
+- When the check itself failed, the new build starts with the old unit, on a database that was not
+  migrated, and states the old build id.
+- While the packages are being replaced, which took 45 to 50 s on the API host on 2026-12-25, no
+  process can start at all.
+- The first traffic step raises the link protocol from 2 to 3. One restarted process then has no link
+  to the two old ones: that step's own measurement saw 0 of 50 signals arrive from new to old. D1265
+  says that old and new never meet, and nothing would report that they did.
+
+It was so before the check as well, but the check adds a reason to stop there, and it turns a loud
+failure into a quiet one. A restart in that window is not likely: PostgreSQL on the API host has been
+up since 16 October, so the host was not rebooted in over two months. How often a process crashed was
+not counted.
+
+What to build:
+
+- Each build gets a folder of its own, for example `/opt/rallar/releases/<commit>`, with the checkout,
+  `npm ci`, the SPA build and the check. Nothing in the running build's folder changes.
+- `WorkingDirectory` in the unit names that folder, so the unit and its build change together at the
+  stop, and until then the old unit always starts the old build with its own packages.
+- Going back to a build whose folder is still there needs no install. Older folders are removed after
+  a good rollout. Both hosts have 38 GB disks with 17 and 27 GB free; a build's packages are about
+  0.7 GB.
+- The other scripts that read `RALLAR_CHECKOUT_DIR` (deploy, status, headless workers, the readiness
+  file, the store scripts) follow the running build.
+
+Done when: a rollout that is refused, or that fails in `npm ci`, leaves a host on which killing a
+server's process starts the old build again, and a restart during `npm ci` succeeds.
+
+**The smaller alternative**, if this must wait: when a rollout fails before the stop, put the checkout
+back to the revision it had and run `npm ci` again. It costs about a minute, can fail itself, and
+leaves the time during the install as it is.
 
 ### Steps
 
@@ -1206,7 +1270,8 @@ The reads per signal measured above come from the queue engine's passes, which a
 entering the volatile inbox. So no traffic step puts a live message on a link from the worker. The
 orchestrating session chose this order on the maintainer's standing instruction
 ([D1269](../../docs/decisions/alm/d962-onwards.md#d1269)); the maintainer can overrule it. D1257
-("Build slice 3 first") stays true for the link.
+("Build slice 3 first") stays true for the link. "Each build in its own folder" above merges before
+step 1, because step 1 raises the link protocol.
 
 | # | Behaviour                                                                                                                                                                                                                                                                                                              | From                               | Deleted                                                                                                     | Done when                                                                                                                                                                                                                                               |
 | - | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------- | ----------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

@@ -9707,8 +9707,10 @@ Record, the question as it was put and the answer, word for word:
 
 - Date: 2026-12-25
 - Status: In force
-- Other entries: carries out D1264 ("Private CA in the deploy scripts"); follows D1260, D1265 and
-  D1268; changes none.
+- Other entries: carries out D1264 ("Private CA in the deploy scripts"); follows D1265 and D1268.
+  Departs from D1260's second point, "The address a process publishes is one that another host can
+  reach, not a loopback address", until there is a second host. That point was worded by the session
+  that asked, not by the maintainer.
 - Question: live delivery, slice 3. Where does the link authority live, how long do its certificates
   last, and what renews them?
 - Options:
@@ -9723,6 +9725,11 @@ Record, the question as it was put and the answer, word for word:
     `/etc/rallar-replica-link`, readable by the group `rallar`.
   - The processes of a host share the leaf. It names `127.0.0.1`, and each process listens at its
     HTTP port plus 100.
+  - New files are prepared beside the live ones and put in place by renames, after the new build has
+    accepted them (D1276).
+- What the lifetimes guarantee: a little over one year after the last rollout, because a rollout keeps
+  a leaf that has 366 to 729 days left. The status script warns below 180 days, and only someone who
+  runs it sees that.
 - Reason: the servers read the files once at start and do not start with an expired certificate, so
   option 2 adds restarts of live servers and an outage when the timer fails. The leaf's key opens a
   loopback port on the host that holds it, so a short life protects little there. Option 3 sends a key
@@ -9740,7 +9747,9 @@ Record, the question as it was put and the answer, word for word:
 
 - Date: 2026-12-25
 - Status: In force
-- Other entries: follows D1274; changes none.
+- Other entries: follows D1274; changes none. The entry that sends RTC signals over the direct links
+  only records that the maintainer was told of option 2: a server that runs alone may turn the pub/sub
+  off instead, except on `prod-hardened`.
 - Question: live delivery, slice 3. A game server is one process with its own database and has no
   peer. Does it get a link certificate, or does it run without PostgreSQL pub/sub?
 - Options:
@@ -9751,9 +9760,10 @@ Record, the question as it was put and the answer, word for word:
   with pub/sub; 47, 51, 37 ms without; 41, 48, 38 ms with pub/sub and a certificate). Option 2 saves
   one database connection, one loopback port and the need to renew a certificate. Against it: the
   `prod-hardened` profile refuses it, a second process beside the first would reach none of its
-  sessions and nothing would say so, and it moves RTC signals from memory to the database inbox for
-  as long as signals use the inbox. Option 1 costs an outage at a restart if no rollout runs for two
-  years; the scripts warn from 180 days before. To change to option 2, one line in the environment
+  sessions and nothing would say so, and it moves RTC signals from memory to the database inbox. That
+  last reason is true only until the first traffic step takes signals out of that inbox. Option 1 costs
+  an outage at a restart when no rollout ran for a little over a year; the status script warns from 180
+  days before, to whoever runs it. The maintainer can overrule this. To change to option 2, one line in the environment
   file and one in the unit writer change.
 - Code and tests: `scripts/hosted-rallar/controller/rallar-games-prod-profile.sh`,
   `packages/tests/hetzner/rollout-configuration-check.test.ts`.
@@ -9772,8 +9782,15 @@ Record, the question as it was put and the answer, word for word:
   2. Before the first stop: the script compares the settings with a list of required names.
   3. After the start, and then return to the old build.
 - Decision: option 1, chosen by the orchestrating session on the standing instruction, not ruled on a card.
-  - A refusal ends the rollout. The services, the units and the environment files stay as they were.
-  - A build without the check, from before this entry, is rolled out with a warning.
+  - A refusal ends the rollout. The services, the units, the environment files and the certificates
+    stay as they were. The checkout does not: it already holds the new build.
+  - A build without the check is refused. The alternative was to roll it out with a warning. Evidence:
+    each supported way back runs the scripts of the commit it goes back to (`deploy-hetzner-controller.yml`
+    checks out `inputs.ref` and copies its scripts, `deploy-hetzner-games.yml` takes them from
+    `git archive` of the commit, and the recipe runner checks out `inputs.ref`), and the scripts from
+    before this entry hold no check. So only a rollout by hand with other scripts than the commit's, or
+    a check file that was renamed, could meet the warning, and then it would switch the check off.
+  - systemd drop-in files of a unit are not in the check, which reads the unit the scripts write.
 - Reason: before this, a run of the whole rollout script stopped both game servers and started the
   new build without asking it. Option 2 repeats the reader's rules and drifts from them; it also
   cannot see a certificate that is expired or for another host. Option 3 has already migrated the

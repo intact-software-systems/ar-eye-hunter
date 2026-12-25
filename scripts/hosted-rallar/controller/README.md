@@ -506,10 +506,10 @@ It performs:
 4. On api: build the rallar-black-box SPA with public `VITE_RALLAR_*` defaults.
 5. On api/games: install the Ubuntu `postgresql` server if absent and keep it
    enabled.
-6. On api/games: make or renew the replica link certificates when needed, then
-   ask the new build whether it accepts the configuration it will start with
+6. On api/games: prepare the replica link certificates, new ones when needed,
+   and ask the new build whether it accepts the configuration it will start with
    (see below). A refusal ends the rollout here, with the old build running.
-   Then rewrite the role's systemd units and stop the role's services.
+   Then put the certificates in place, rewrite the role's systemd units and stop the role's services.
 7. On api: publish static SPA files to /var/www/rallar-black-box.
 8. On api: write `/etc/rallar/black-box-spa.env` as a non-secret audit file.
 9. On api: install the environment file that was checked in step 6, with the
@@ -546,8 +546,9 @@ leaves no stray replica claiming AppInbox work from the shared store.
 build once per unit, through `systemd-run` with that unit's own properties: the
 same user, sandbox and environment files. The build reads its configuration as it
 does at a start and reads its link certificate, and opens no database and no port.
-The units and, on api, `api-v1.env` are prepared in a temporary folder for it, so
-a refusal changes neither the live files nor a service:
+The units, the link certificates and, on api, `api-v1.env` are prepared in a
+temporary folder for it, so a refusal changes neither these live files nor a
+service:
 
 ```text
 API-v1 configuration validation failed:
@@ -555,13 +556,28 @@ API-v1 configuration validation failed:
 ::error::rallar-api-v1.service: the new build refuses its configuration (see the lines above).
 ```
 
-Correct the setting and run the rollout again. **Do not restart a service in
-between**: the checkout already holds the new build, so a restart would start it
-with the old unit. To go back instead, roll out the previous commit.
+**Do not restart a service now**: the checkout already holds the new build, so a
+restart would start it with the old unit, on a database that was not migrated. A
+crash or a reboot does the same, so end this state soon:
 
-A build from before the check has no `src/check-configuration.ts`. It is rolled out
-with a `::warning::` and shows a refused setting only when it starts.
-`02-deploy-controller.sh` makes the same check before it stops a service, but writes
+- The quickest way is to roll out the commit that is running. It puts the checkout
+  back, and stops and starts the servers like any rollout.
+- The repair is a merged fix. Every later push to `main` that is selected rolls the
+  API out again, and the games retry with the next deployment, so the same refusal
+  comes back until the fix is merged.
+- To go back further on the API, run **Deploy Hetzner Controller** with the older
+  commit as `ref`; the next selected push rolls it forward again. On the games, set
+  `GAMES_SERVER_AUTOMATIC_UPDATE` to `off` first (see
+  [Games Server Rollout](#github-action-games-server-rollout)).
+
+The check reads the unit that the scripts write. Drop-in files of a unit
+(`/etc/systemd/system/<unit>.d/*.conf`) are not checked: a setting that one of them
+changes shows only at the start.
+
+A build without `src/check-configuration.ts` is refused. The workflows copy the
+scripts of the commit they roll out, so going back to a build from before the check
+works: its own scripts do not ask. By hand, copy that commit's scripts to the server
+first. `02-deploy-controller.sh` makes the same check before it stops a service, but writes
 the live units and environment files first.
 
 #### Replica link certificates
@@ -584,7 +600,9 @@ has no peer, so it listens and holds no link.
 A rollout keeps the files when the certificate has a year or more left, and issues a
 new one otherwise; it prints which, and the end dates. `07-status-controller.sh`
 prints `WARNING` when fewer than 180 days are left. A server does not start with an
-expired certificate, so run a rollout then.
+expired certificate, so run a rollout then. A certificate is good for at least one
+year after the last rollout, not two, and nobody sees the warning unless someone runs
+that script: on a host without rollouts, run it now and then.
 
 Did the links come up? Each API replica logs `status` `up` once per other replica:
 
@@ -598,7 +616,8 @@ are down.
 
 To replace the authority, for example when its key may have been read, remove the
 folder `/etc/rallar/replica-link-ca` and run a rollout. All servers of the host
-restart in it, so none is left with the old one.
+restart in it, so none is left with the old one. If the new build is refused, the
+servers keep the old files and the next rollout makes the authority again.
 
 Rollback past the API replica split: a ref older than the replica split knows
 only `rallar-api-v1.service`, so its rollout neither stops nor removes the other
