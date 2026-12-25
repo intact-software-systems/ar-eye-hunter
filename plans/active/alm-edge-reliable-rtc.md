@@ -165,8 +165,7 @@ profiles a real page before anything in the carrier path is changed.
 ### What an application gives up
 
 - **The sender reloads.** The page starts a new stream, and its unconfirmed messages are lost unless they were sent with
-  `local-checkpoint`. Such a message is saved, the ledger is not: after the reload the page sends it again through the server to its
-  whole audience, and a receiver that has it drops the repeat ([D1371](../../docs/decisions/alm/d962-onwards.md#d1371)).
+  `local-checkpoint`. Such a message is saved, the ledger is not: after the reload the page sends it again to its whole audience, over the carrier the application asked for, and a receiver that has it drops the repeat ([D1371](../../docs/decisions/alm/d962-onwards.md#d1371)).
   Receivers drop the old stream's record after a time bound.
 - **The receiver reloads.** Its record is gone, so a resend can reach the application again.
 - **The sender leaves during a repair.** Nobody else completes the delivery.
@@ -503,7 +502,7 @@ Only after a go. Settle, with the trial's figures and in this order, as the firs
 1. **What cannot move.** Whether `group-leader`, hop order and the `hop` and `subtree` receipts leave the relay's
    receipt code (questions 1 to 3 below). If they keep it, the plan does not delete what it set out to delete.
 2. **A player who leaves, and a page that reloads** ([D1371](../../docs/decisions/alm/d962-onwards.md#d1371)): a shorter wait before confirming and an end that names who left;
-   and a saved send resumed through the server, with proof that nobody's application gets it twice.
+   and a saved send resumed over RTC, or over the server where the application allows the fallback, with proof that nobody's application gets it twice.
 3. **The WebSocket fallback**, for the missing recipients only, with
    [per-recipient fallback](alm-per-recipient-fallback.md).
 4. **Another way for a resend and for a confirmation** than the copy it replaces, in a mesh. Proved by a run in which a
