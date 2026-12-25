@@ -25,7 +25,6 @@ import { createMessageDelivery } from '../shared-web/messages/test-message-deliv
 import { createManualTimers } from '../shared/resilience/manual-timers.ts';
 
 const ROOM: GroupRef = { applicationId: 'grumpy-town', workspaceId: 'default', groupId: 'square' };
-const NETWORK_DELAY_MS = 30;
 const CLOSED_SOCKET = {
     connectState: 'idle',
     readyState: 'closed',
@@ -52,13 +51,18 @@ interface TownPage {
 
 /**
  * A town on simulated time: every page runs the game's own match session over WebSocket, and one room keeps presence
- * leases and appoints hosts by the server's own rules. A player's id is also its session's.
+ * leases and appoints hosts by the server's succession rules. Simpler than the real one: a lost player leaves the room
+ * only when its lease ends, pages hear of a room change at the same instant, and hosts send no heartbeat. A player's id
+ * is also its session's.
  */
 export class SimulatedTown {
     private readonly timers = createManualTimers(1_000_000);
     private readonly pages = new Map<string, TownPage>();
     private room: GroupSnapshot;
     private matches = 0;
+    private deliveries = 0;
+    private deliveryDelaysMs: readonly number[] = [30];
+    private readonly lastArrivals = new Map<string, number>();
 
     constructor(owner: string) {
         this.room = createGroupSnapshotFixture({ ...ROOM, sessionIds: [owner] });
@@ -107,6 +111,14 @@ export class SimulatedTown {
     bringBack(player: string): void {
         this.pageOf(player).outage = undefined;
         this.renewPresence(player);
+    }
+
+    /**
+     * Each delivery takes the next of these, in turn, so one player's messages overtake another's. Those of one sender to
+     * one player keep their order, as a socket's do.
+     */
+    delayDeliveries(delaysMs: readonly number[]): void {
+        this.deliveryDelaysMs = delaysMs;
     }
 
     view(player: string): TownMatchSession.View {
@@ -248,12 +260,16 @@ export class SimulatedTown {
             reply: () => Promise.reject(new Error('A town sends no replies.'))
         };
         for (const recipient of recipients) {
+            const path = `${sender}>${recipient}`;
+            const delayMs = this.deliveryDelaysMs[(this.deliveries += 1) % this.deliveryDelaysMs.length];
+            const arrivesAtMs = Math.max(this.timers.nowMs() + delayMs, this.lastArrivals.get(path) ?? 0);
+            this.lastArrivals.set(path, arrivesAtMs);
             this.timers.schedule(async () => {
                 const page = this.pages.get(recipient);
                 if (page && !page.outage) {
                     await Promise.all([...page.messageListeners].map((listener) => listener(payload, message)));
                 }
-            }, NETWORK_DELAY_MS);
+            }, arrivesAtMs - this.timers.nowMs());
         }
     }
 
@@ -314,6 +330,7 @@ export class SimulatedTown {
                 }
             }
         };
+        // The match uses this much of the facade; a full fake would hide which part.
         return browser as object as TownMatchSession.Dependencies['browser'];
     }
 }

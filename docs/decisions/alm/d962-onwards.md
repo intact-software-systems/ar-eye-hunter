@@ -15952,16 +15952,20 @@ Card G, a dead tab's message, asked on its own after the six:
   - "C: only the message and button. The bug that gets everyone stuck could still happen."
   - "D: leave it as it is."
 - Decision: the maintainer, 2026-12-25, relayed by the coordinating session: "yes, do the full fix for Grumpy Town".
-- Order, set by the coordinating session: first the player who returns during a new round, which this entry records as
-  built. The page that keeps trying and says so follows, and is not built yet.
+- Order, set by the coordinating session: three pull requests. First the player who returns during a new round (#1397),
+  recorded below under "As built". Then the page that keeps trying and says so, which needs #1379 and may not come before
+  the first. Last the saved town that a registered player's tab forgets during an outage.
 - Found: every player must confirm each state. A returning page still held its old round and refused every state of
   another one, so nobody could go on. In a browser with three players it happened in 9 of 9 runs, on `main` too, and the
   others were still stuck when the watch ended, up to 120 s after the return.
 - As built: a player who was away follows the current host to a different match when that host sent it later than the
   last state the player confirmed: under a later appointment, or under the same appointment with a higher message number.
-- Wider than D1210 and than the question: a guest who was away finds the same host, so "appointed later" kept it out of
-  the new lobby as well, also in a town of two. Built this way by the working session, which told the coordinating
-  session before the pull request.
+- Found after the answer: a guest who was away finds the same host, so D1210's condition "an older or equal host's lobby
+  must still be refused" kept it out of the new lobby as well, also in a town of two. For an equal host that condition is
+  reversed here; an older host is still refused. The coordinating session, 2026-12-25: the maintainer approved it
+  "without a difference between host and guest, so the guest case is inside the ruling".
+- "Away" is a fact about the page itself: its connection ended, the room no longer lists it as present, or it was
+  replaced as host. It is never read from a gap in messages.
 - Unchanged: a player who was never away keeps its round; what an earlier host sent, or the same host before the state
   the player confirmed, is refused; a lobby of the same match needs a later appointment.
 - Why D1210 measured 2 of 2 joining a round that was already played: most likely those were rounds started again after a

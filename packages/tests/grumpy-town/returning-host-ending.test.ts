@@ -213,6 +213,26 @@ describe('a player returning after the others opened another match', () => {
         expect(host.propose(started, 'bob-session').right).toBe(true);
     });
 
+    it('follows a new host whose page numbers its messages from the start', () => {
+        const { host } = loseLastConfirmation(toPlaying(108));
+        host.changeAuthority(takeover);
+        const opened = toCheckpoint(2, 1, { ...nextLobby, phase: 'playing' });
+        expect(resolveTownFrameMatchId(toProposalFrame(opened), host.getState())).toBeUndefined();
+        expect(host.propose(opened, 'bob-session').right).toBe(true);
+    });
+
+    it('agrees on a state of the other match whose confirmation it missed as another player returned', () => {
+        const { host } = loseLastConfirmation(toPlaying(108));
+        host.changeAuthority(takeover);
+        const played = toCheckpoint(2, 9, { ...nextLobby, phase: 'playing' });
+        host.propose(played, 'bob-session');
+        const carol = { id: 'carol', sessionId: 'carol-session', displayName: 'Carol' };
+        host.changeAuthority({ ...takeover, members: [alice, bob, carol] });
+
+        expect(host.recover('bob-session', played, true).left).toBeUndefined();
+        expect(host.recoveryReport(false)?.checkpoint).toBe(played);
+    });
+
     describe('under the host it already knew', () => {
         const confirmed = toCheckpoint(1, 5, toPlaying(108));
 
@@ -231,6 +251,17 @@ describe('a player returning after the others opened another match', () => {
             const opened = toCheckpoint(1, 9, state);
             expect(resolveTownFrameMatchId(toProposalFrame(opened), guest.getState())).toBeUndefined();
             expect(guest.propose(opened, 'alice-session').right).toBe(true);
+        });
+
+        it('keeps the round of a player who heard nothing for a while but was never away', () => {
+            const slow = new TownMatchCheckpoints(firstHost, 'bob-session');
+            slow.propose(confirmed, 'alice-session');
+            slow.acknowledge(confirmed, 'alice-session');
+            slow.acknowledge(confirmed, 'bob-session');
+            slow.commit(confirmed, 'alice-session');
+            const opened = toCheckpoint(1, 900, { ...nextLobby, phase: 'playing' });
+            expect(resolveTownFrameMatchId(toProposalFrame(opened), slow.getState())).toBe('round');
+            expect(slow.propose(opened, 'alice-session').left).toContain('fresh lobby');
         });
 
         it('refuses what that host sent before the round it confirmed', () => {

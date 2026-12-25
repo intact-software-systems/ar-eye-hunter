@@ -30,6 +30,12 @@ async function playFromLobby(town: SimulatedTown, players: readonly string[]): P
 }
 
 async function startFromLobby(town: SimulatedTown, players: readonly string[]): Promise<void> {
+    const host = await readyInLobby(town, players);
+    await town.act(host, { kind: 'start' });
+}
+
+/** Answers who hosts them. */
+async function readyInLobby(town: SimulatedTown, players: readonly string[]): Promise<string> {
     await town.until(
         'all share one lobby',
         () => players.every((player) => isIn(town, player, 'lobby') && town.view(player).match?.members.length === players.length),
@@ -40,11 +46,15 @@ async function startFromLobby(town: SimulatedTown, players: readonly string[]): 
     }
     const host = players.find((player) => town.view(player).isDirector) ?? '';
     await town.until('all are ready', () => town.view(host).match?.members.every((member) => member.ready) === true, RETURN_LIMIT_MS);
-    await town.act(host, { kind: 'start' });
+    return host;
 }
 
 function isIn(town: SimulatedTown, player: string, phase: 'lobby' | 'playing' | 'interrupted'): boolean {
     return town.view(player).match?.phase === phase;
+}
+
+function watching(town: SimulatedTown, players: readonly string[]): readonly string[] {
+    return players.filter((player) => town.view(player).observing);
 }
 
 /** The round ends without the absent players, and the one who stayed opens the next lobby. */
@@ -68,7 +78,7 @@ describe('a player who returns after the others opened another match', () => {
     it.each(absences.flatMap((absence) => [
         { ...absence, outage: 'closed' as const },
         { ...absence, outage: 'silent' as const }
-    ]))('watches the running round as a former $role after a $outage outage, and plays the next one', async ({ absent, staying, outage }) => {
+    ]))('watches the running round as a former $role after a $outage outage', async ({ absent, staying, outage }) => {
         const town = await openTown(['alice', 'bob']);
         town.cutOff(absent, outage);
         await openNextLobby(town, staying);
@@ -78,9 +88,7 @@ describe('a player who returns after the others opened another match', () => {
         town.bringBack(absent);
 
         await expectSharedPlay(town, ['alice', 'bob', 'dave']);
-        expect(['alice', 'bob', 'dave'].map((player) => town.view(player).observing)).toEqual(
-            ['alice', 'bob', 'dave'].map((player) => player === absent)
-        );
+        expect(watching(town, ['alice', 'bob', 'dave'])).toEqual([absent]);
     });
 
     it.each(absences)('joins the lobby of the one player who stayed, as a former $role', async ({ absent, staying }) => {
@@ -93,30 +101,43 @@ describe('a player who returns after the others opened another match', () => {
         await playFromLobby(town, ['alice', 'bob']);
     });
 
-    it.each(absences.flatMap((absence) => [0, 200, 1_000, COUNTDOWN_MS - 100, COUNTDOWN_MS + 100].map((afterMs) => ({ ...absence, afterMs }))))(
-        'settles with the others when a former $role returns $afterMs ms after the start',
-        async ({ absent, staying, afterMs }) => {
-            const players = ['alice', 'bob', 'dave'];
-            const town = await openTown(['alice', 'bob']);
-            town.cutOff(absent, 'closed');
-            await openNextLobby(town, staying);
-            town.open('dave');
-            await startFromLobby(town, [staying, 'dave']);
-            await town.pass(afterMs);
+    it.each(
+        absences.flatMap((absence) => [500, 1_000, COUNTDOWN_MS - 100, COUNTDOWN_MS + 100].map((afterMs) => ({ ...absence, afterMs })))
+    )('watches the round when a former $role returns $afterMs ms after its start', async ({ absent, staying, afterMs }) => {
+        const town = await openTown(['alice', 'bob']);
+        town.cutOff(absent, 'closed');
+        await openNextLobby(town, staying);
+        town.open('dave');
+        await startFromLobby(town, [staying, 'dave']);
+        await town.pass(afterMs);
 
-            town.bringBack(absent);
+        town.bringBack(absent);
 
-            await town.pass(COUNTDOWN_MS + RETURN_LIMIT_MS);
-            const [first, ...others] = players.map((player) => town.view(player));
-            expect(first).toMatchObject({ recovering: false, interruption: undefined, match: { matchId: 'next' } });
-            for (const other of others) {
-                expect(other).toMatchObject({ recovering: false, interruption: undefined });
-                expect(other.match).toMatchObject({ matchId: 'next', phase: first.match?.phase });
-            }
+        await town.pass(COUNTDOWN_MS);
+        await expectSharedPlay(town, ['alice', 'bob', 'dave']);
+        expect(watching(town, ['alice', 'bob', 'dave'])).toEqual([absent]);
+    });
+
+    it.each(
+        absences.flatMap((absence) => [{ ...absence, started: false }, { ...absence, started: true }])
+    )('meets the others in the lobby as a former $role when their start is not confirmed yet (pressed: $started)', async ({ absent, staying, started }) => {
+        const town = await openTown(['alice', 'bob']);
+        town.cutOff(absent, 'closed');
+        await openNextLobby(town, staying);
+        town.open('dave');
+        const host = await readyInLobby(town, [staying, 'dave']);
+        if (started) {
+            await town.act(host, { kind: 'start' });
         }
-    );
 
-    it('lets a former host and a former guest return together', async () => {
+        town.bringBack(absent);
+
+        await playFromLobby(town, ['alice', 'bob', 'dave']);
+        await expectSharedPlay(town, ['alice', 'bob', 'dave']);
+        expect(watching(town, ['alice', 'bob', 'dave'])).toEqual([]);
+    });
+
+    it.each([0, 150, 280, 295, 600, 2_000])('lets a former host return, and a former guest %d ms after it', async (betweenMs) => {
         const town = await openTown(['alice', 'bob', 'carol']);
         town.cutOff('alice', 'closed');
         town.cutOff('carol', 'silent');
@@ -125,9 +146,30 @@ describe('a player who returns after the others opened another match', () => {
         await playFromLobby(town, ['bob', 'dave']);
 
         town.bringBack('alice');
+        await town.pass(betweenMs);
         town.bringBack('carol');
 
         await expectSharedPlay(town, ['alice', 'bob', 'carol', 'dave']);
         expect(town.view('bob').isDirector).toBe(true);
     });
+
+    it.each([[30], [30, 350, 90], [600, 30, 250, 30, 900]])(
+        'settles on the present host when messages take %j ms in turn and the former host still plays the old round',
+        async (...delaysMs) => {
+            const town = await openTown(['alice', 'bob', 'carol']);
+            town.cutOff('alice', 'silent');
+            town.cutOff('carol', 'silent');
+            await openNextLobby(town, 'bob');
+            town.open('dave');
+            await playFromLobby(town, ['bob', 'dave']);
+            expect(town.view('alice').match?.matchId).not.toBe('next');
+
+            town.delayDeliveries(delaysMs);
+            town.bringBack('carol');
+            town.bringBack('alice');
+
+            await expectSharedPlay(town, ['alice', 'bob', 'carol', 'dave']);
+            expect(['alice', 'bob', 'carol', 'dave'].filter((player) => town.view(player).isDirector)).toEqual(['bob']);
+        }
+    );
 });

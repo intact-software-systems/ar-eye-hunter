@@ -195,6 +195,7 @@ on "Round interrupted" and the winner shown there no longer counts (D1201, a sta
 If the others have meanwhile opened another match, the returning player drops its old round and follows them: it joins
 a lobby and watches a round that is already running, while the others pause for a few seconds. This holds for a returning
 host and a returning guest (D1366). It also joins the lobby of a new host that never saw the round start confirmed (D1210).
+A return to the same round can, rarely, still leave everybody paused; `plans/backlog.md` has the two known ways.
 An old host can return as an observer after two survivors appoint a replacement;
 it cannot preempt the current host merely because its local heartbeat is stale.
 Real two-account browser trials now cover shared fruit/cleanup, a full three-minute

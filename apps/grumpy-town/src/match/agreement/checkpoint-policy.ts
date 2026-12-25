@@ -39,14 +39,16 @@ export function validateCheckpointProposal(proposal: CheckpointProposal): Either
     }
     const confirmed = state.recoveryCheckpoint ?? state.committed;
     if (
-        confirmed &&
-        ((state.returning && hasMovedOnFrom(confirmed, checkpoint)) ||
-            (catchingUp && checkpoint.epoch > confirmed.epoch &&
-                isEndingOfConfirmedRound(confirmed.state, checkpoint.state)))
+        confirmed && catchingUp && checkpoint.epoch > confirmed.epoch &&
+        isEndingOfConfirmedRound(confirmed.state, checkpoint.state)
     ) {
         return Either.ofRight(true);
     }
-    const transition = validateCheckpointTransition(confirmed?.state, checkpoint.state);
+    const transition = validateCheckpointSuccession({
+        previous: confirmed,
+        next: checkpoint,
+        wasAway: state.returning
+    });
     if (transition.length > 0) {
         return Either.ofLeft(transition.join(' '));
     }
@@ -58,7 +60,10 @@ export function sameCheckpoint(left: TownCheckpointIdentity | undefined, right: 
         left.digest === right.digest;
 }
 
-/** Whether the first was sent later: a host numbers its messages upwards, and a later appointment follows an earlier. */
+/**
+ * Whether the first was sent later: a later appointment follows an earlier one, and one host numbers its messages upwards.
+ * A page that is loaded again numbers from the start, so this fails for a host that keeps its appointment across that.
+ */
 export function isLaterCheckpoint(
     later: Pick<TownCheckpointIdentity, 'epoch' | 'sequence'>,
     earlier: Pick<TownCheckpointIdentity, 'epoch' | 'sequence'>
@@ -95,7 +100,21 @@ function toRoundTime(state: TownMatchState): number {
     return state.tick - state.countdownTicks;
 }
 
-export function validateCheckpointTransition(
+interface CheckpointSuccession {
+    readonly previous: TownCheckpoint | undefined;
+    readonly next: TownCheckpoint;
+    /** The player's own connection was interrupted, or it was replaced as host, since it confirmed the previous one. */
+    readonly wasAway: boolean;
+}
+
+/** Whether one player may go on from the previous checkpoint to the next. */
+export function validateCheckpointSuccession({ previous, next, wasAway }: CheckpointSuccession): readonly string[] {
+    return previous && wasAway && hasMovedOnFrom(previous, next)
+        ? []
+        : validateCheckpointTransition(previous?.state, next.state);
+}
+
+function validateCheckpointTransition(
     previous: TownMatchState | undefined,
     next: TownMatchState
 ): readonly string[] {
