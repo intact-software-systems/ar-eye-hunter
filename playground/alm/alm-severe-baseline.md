@@ -64,8 +64,38 @@ arrived within 1 s, at each of the two other players:
 - With two others it needs an uplink of about 1.5 Mbit/s, and more with each player. Ofcom reports that 20% of 4G upload
   tests were below 1 Mbit/s (Mobile Matters 2024, from a search extract; the report was not opened).
 - **Limits.** The pages were rendered in software, at 7 to 8 frames a second where the game aims at 10. The API kept its data
-  in memory. Every link had a cap of its own and the server path had none; a phone has one uplink for all of them, so
-  **these runs do not show that the server path helps a phone.**
+  in memory. Every link had a cap of its own and the server path had none, which favours fallback.
+
+**With one uplink for everything, as on a phone, the server path no longer saves it.** The same game, now with shots, and one
+cap for all that the director's page sends, to both players and to the server. Two runs each:
+
+| Uplink of the director | Position frames within 1 s, at each other player |
+| ---------------------- | ------------------------------------------------ |
+| 2.5 Mbit/s             | 100, 100% and 100, 100%                          |
+| 1.25 Mbit/s            | 30, 35% and 37, 40%                              |
+| 1.0 Mbit/s             | 22, 23% and 62, 66%                              |
+
+- **The page offers more than the uplink carries.** Without a cap it sends about 255 kB/s, 2 Mbit/s: 112 in position frames, 62
+  in its own position on the realtime lane, 52 in snapshots, 28 in events. The director's own position goes out twice, on
+  the lane and in the frame. That is a candidate for the game or for the wire plan (#1313, #1356); nothing was changed.
+- **Four trial rules for `live`, in a throwaway copy, none handed off.** Hold a `live` message back when 16 KiB wait in a link, or
+  when the rate measured over the last second says that it would come too late; then drop it, or send it over the server.
+  The realtime lane, events and snapshots stay as they are. Share within 1 s, range over both players and both runs:
+
+| Rule                      | `live`, 1.0 Mbit/s            | `live`, 1.25 Mbit/s           | Events, 1.25 Mbit/s |
+| ------------------------- | ----------------------------- | ----------------------------- | ------------------- |
+| Today                     | 22 to 66%                     | 30 to 40%                     | 35 to 41%           |
+| 16 KiB, over the server   | 38 to 63%                     | 48 to 72%                     | 14 to 29%           |
+| Measured, over the server | 37 to 68%                     | not run                       | not run             |
+| Measured, drop            | 47 to 57%                     | 18 to 51%                     | 13 to 51%           |
+| 16 KiB, drop              | 25 to 66%, of a fifth as many | 31 to 56%, of a third as many | 13 to 23%           |
+
+- **No rule is shown to help.** Two runs of today's build differ by more than most rules change. The one that looks better for
+  `live` at 1.25 Mbit/s looks worse for events there, since both share the uplink. None came near the clean runs.
+- **The measured rules did no better than the fixed one.** They need a measured rate, so they are the "doomed send" of the plan's
+  section 5.3 and count as adaptive. These runs give no ground for one.
+- **Judgement: send less first.** A queue rule for `live` alone cannot make room for twice what the uplink carries. The game's shots
+  and hits to the director are not affected: they all arrived within 1 s in all but one run, where it was 97%.
 
 ## In short
 
@@ -96,13 +126,13 @@ one of the existing browser tests of ALM.
 The order and the costs are judgement. "Small" is one place and its tests, "medium" is several places. Every correction
 changes what the product does, so each needs the maintainer's ruling and a comparison against a new run of this profile.
 
-| What the player notices                                                         | Who meets it today                                                                                                                         | Smallest correction                                                                                                               | Cost                                              | Weakness |
-| ------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------- | -------- |
-| The network is back, but the room does not come back by itself                  | A page that only receives; the games as listed in 7                                                                                        | #1379 for AR Eye Hunter and Relic Hunters. For every app: a visible page goes on trying, slowly                                   | #1379 is written; for every app small to medium   | 7        |
-| Others freeze or jump most of the time on a poor or a full network              | AR Eye Hunter, whose director sends everyone's positions as `live` with fallback; every app with `live` channels                           | Judge a `live` message by whether it can still arrive in time, and not by a fixed 64 KiB: else send it over the server or drop it | Small on the page, medium with the server         | 4        |
-| An action takes seconds, is lost, or is reported as failed although it happened | Lost or falsely failed: apps that send `command` over `rtc` alone. Slow, inferred: AR Eye Hunter's hits and match start too, with fallback | Do not charge a try for a copy that never left. Until then: send with fallback, which lost none here                              | Small, but it reopens D1346. #1373 may replace it | 1, 2, 5  |
-| Others stand still for some seconds after a stall                               | AR Eye Hunter; apps that use `live` over `rtc`, with fallback as well                                                                      | None can be named: the cause is not known. First one run with the browser's transport log                                         | Small, and it only measures                       | 3        |
-| Actions of others come later and later on a narrow connection                   | Nobody known, since #1374. Before it: apps that send large messages over `ws`                                                              | None now. The server would send no second copy while the first still waits                                                        | Medium: the server does not know what waits       | 6        |
+| What the player notices                                                         | Who meets it today                                                                                                                         | Smallest correction                                                                                                                          | Cost                                              | Weakness |
+| ------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------- | -------- |
+| The network is back, but the room does not come back by itself                  | A page that only receives; the games as listed in 7                                                                                        | #1379 for AR Eye Hunter and Relic Hunters. For every app: a visible page goes on trying, slowly                                              | #1379 is written; for every app small to medium   | 7        |
+| Others freeze or jump most of the time on a poor or a full network              | AR Eye Hunter, whose director sends everyone's positions as `live` with fallback; every app with `live` channels                           | Not known yet: four trial rules for the queue were not shown to help. First send less: AR Eye Hunter's director sends its own position twice | The game: small. A platform rule: open            | 4        |
+| An action takes seconds, is lost, or is reported as failed although it happened | Lost or falsely failed: apps that send `command` over `rtc` alone. Slow, inferred: AR Eye Hunter's hits and match start too, with fallback | Do not charge a try for a copy that never left. Until then: send with fallback, which lost none here                                         | Small, but it reopens D1346. #1373 may replace it | 1, 2, 5  |
+| Others stand still for some seconds after a stall                               | AR Eye Hunter; apps that use `live` over `rtc`, with fallback as well                                                                      | None can be named: the cause is not known. First one run with the browser's transport log                                                    | Small, and it only measures                       | 3        |
+| Actions of others come later and later on a narrow connection                   | Nobody known, since #1374. Before it: apps that send large messages over `ws`                                                              | None now. The server would send no second copy while the first still waits                                                                   | Medium: the server does not know what waits       | 6        |
 
 **What the games use, from reading:**
 
