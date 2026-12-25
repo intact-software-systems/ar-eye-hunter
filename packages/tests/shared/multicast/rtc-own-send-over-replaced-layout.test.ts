@@ -303,7 +303,7 @@ describe('a granted publication over rtc while the accepted slot is empty', () =
             pageInput: {
                 grantedTopics: createRtcGrantedTopicsFixture([PUBLICATION_TOPIC_ID]),
                 publicationCrypto: crypto,
-                qosProvider: { defaultsForMessage: () => ({ durability: { algo: durability } }) }
+                qosProvider: { defaultsForMessage: () => ({ durability: { algo: durability, opts: {} } }) }
             }
         });
         const publication = newALMulticastMessage({
