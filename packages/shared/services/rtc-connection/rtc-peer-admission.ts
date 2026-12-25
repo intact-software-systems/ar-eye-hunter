@@ -2,7 +2,10 @@ import type { PeerId } from '../../api/api-config.ts';
 import { toError } from '../../resilience/to-error.ts';
 import { QRtcSignalingType, type QRtcSignalingMessage } from '../../webrtc/qrtc-signaling-contracts.ts';
 import { recordRtcSignalingObservation, type RtcSignalingDiagnostics } from '../../webrtc/rtc-signaling-diagnostics.ts';
-import type { RtcPeerConnectionAttemptBudget } from '../rtc-peer-connection-attempt-budget.ts';
+import {
+    RTC_CONNECT_ATTEMPT_BUDGET_EXHAUSTED_REASON,
+    type RtcPeerConnectionAttemptBudget
+} from '../rtc-peer-connection-attempt-budget.ts';
 import type { WebRtcConnectionService } from '../web-rtc-connection-service.ts';
 import type { PeerEntry } from './rtc-service-observations.ts';
 
@@ -105,9 +108,15 @@ export class RtcPeerAdmission {
         }
     }
 
-    // A refusal the attempt budget will give is decided before the admission may close a peer to make room.
+    // A refusal the attempt budget will give is decided before the admission may close a peer to make room. The
+    // answering side keeps such a signal, as it does below the cap (D1321).
     private shouldCreatePeerAtPeerCap(message: QRtcSignalingMessage): PeerCreationAdmission {
-        const answer = this.context.attemptBudget.wouldRefuse(message.fromId)
+        const isRefusedByBudget = this.context.attemptBudget.wouldRefuse(message.fromId);
+        if (isRefusedByBudget && this.context.sessionId < message.fromId) {
+            this.observeSignalRoute('policy-retry', message, undefined);
+            return { allowed: false, reason: RTC_CONNECT_ATTEMPT_BUDGET_EXHAUSTED_REASON, retryInboundSignal: true };
+        }
+        const answer = isRefusedByBudget
             ? undefined
             : this.readInboundPeerCreationAdmission(message, 'at-cap');
         if (answer?.kind === 'threw') {
