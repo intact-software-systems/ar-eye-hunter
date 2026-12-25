@@ -450,7 +450,10 @@ export class WebRtcOverlayMulticastManager {
     }
 
     async handOver(msgId: string): Promise<void> {
-        await this.outboundRuntime.handOver(msgId);
+        const handingOver = this.outboundRuntime.handOver(msgId);
+        // The runtime starts no copy of the message any more and states no settlement that says so.
+        this.lateChildCopies.endMessage(msgId);
+        await handingOver;
     }
 
     /** Hands `watch` this carrier's resumed sends that hand over to WS (P4); see `ALOutboundResumedFallbackWatch`. */

@@ -184,9 +184,14 @@ export class RtcLateChildCopies {
     /** Takes the places of a message its runtime ended: no later run of its copies says so. */
     acceptSettlement(settlement: ALDeliverySettlement): void {
         if (isMessageEnd(settlement)) {
-            this.ownLateChildPeerIdsByMsgId.delete(settlement.msgId);
-            this.heldCopies.removeMessage(settlement.msgId);
+            this.endMessage(settlement.msgId);
         }
+    }
+
+    /** Takes the places of a message that ended on this carrier, with nothing expected from its late children. */
+    endMessage(msgId: string): void {
+        this.ownLateChildPeerIdsByMsgId.delete(msgId);
+        this.heldCopies.removeMessage(msgId);
     }
 
     /** A child the authority denies gets no copy any more, so nothing is awaited from it. */

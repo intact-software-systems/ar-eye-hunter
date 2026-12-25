@@ -49,6 +49,8 @@ const OVERLAP_ENDED_MS = 16_000;
 const RECEIPT_ENDED_MS = 12_000;
 /** Past the lease of the claims a page held when it was gone, with time for the next page's runs over a closed channel. */
 const CLAIMS_RELEASED_MS = 20_000;
+/** Past three holds of a copy to a closed channel. */
+const HANDED_OVER_MS = 12_500;
 const CARRIER_GAPS: readonly RtcCarrierGapAdmission[] = ['hold', 'hand-over'];
 
 interface FrameInput {
@@ -110,13 +112,15 @@ async function openLateChannel(room: LayoutMesh): Promise<LayoutMesh> {
 /** This page alone, with its neighbours of `TREE` and only the named channels open. */
 function createPage(
     readyPeerIds: readonly string[],
-    stores?: ALOutboundRuntimeStores<ALOutboundTransportMessage>
+    stores?: ALOutboundRuntimeStores<ALOutboundTransportMessage>,
+    onSettlement?: (settlement: ALDeliverySettlement) => void
 ): RtcOriginOverlayFixture {
     const page = createRtcOriginOverlayFixture({
         snapshot: createOriginSnapshot(SESSION_IDS, 4),
         nextHopPeerIds: TREE.a!,
         nextHopsBySessionId: TREE,
-        stores
+        stores,
+        onSettlement
     });
     page.ready.peerIds = readyPeerIds;
     return page;
@@ -390,6 +394,24 @@ describe.each(CARRIER_GAPS)('a page\'s own send while the channel to one neighbo
             settled.kind === 'attempt-settled' && settled.msgId === message.id.msgId && settled.outcome === 'not-ready'
         );
         expect(notReady.length).toBeGreaterThanOrEqual(AL_FALLBACK_NOT_READY_ATTEMPTS);
+    });
+
+    // The browser hands a message over once three runs of a copy answered not ready, which is between two of its holds.
+    it('holds up no later message to the neighbour once a message that waited for it was handed over', async () => {
+        let notReadyCount = 0;
+        const page: RtcOriginOverlayFixture = createPage(['b'], undefined, (settled) => {
+            if (settled.kind === 'attempt-settled' && settled.outcome === 'not-ready' && ++notReadyCount === AL_FALLBACK_NOT_READY_ATTEMPTS) {
+                void page.manager.handOver(settled.msgId);
+            }
+        });
+        await page.manager.enqueueLegIfAbsent(createFrame({ ...PLAIN_FRAME, name: 'handed-over' }), carrierGap);
+        await vi.advanceTimersByTimeAsync(HANDED_OVER_MS);
+        page.ready.peerIds = ['b', 'd'];
+        await page.manager.enqueueLegIfAbsent(createFrame({ ...PLAIN_FRAME, name: 'later' }), carrierGap);
+        await vi.advanceTimersByTimeAsync(PROMPT_MS);
+
+        expect(notReadyCount).toBe(AL_FALLBACK_NOT_READY_ATTEMPTS);
+        expect(readSentNames(page, 'd')).toEqual(['later']);
     });
 
     it('answers no route at once when no channel is open, and keeps no copy for a later opening', async () => {
