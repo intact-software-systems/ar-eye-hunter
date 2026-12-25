@@ -15055,6 +15055,8 @@ Card G, a dead tab's message, asked on its own after the six:
   none of 15 links whose new parent was the sender itself, and without receipts none of 24 updates did. D1359,
   ruled by the maintainer on 2026-12-25, repairs it for 1.0. Also not covered: a sender's or relay's receipted copies that outlast their receipt (D1346). The limits page
   states both.
+- Also not covered: a child of the replaced layout alone (D1352) whose link is still closed. With both repairs, 150 random
+  orders of two layout changes within 0.8 s, six sends each, gave three such misses and no duplicate.
 - Database writes outside AppInbox: none.
 - Code: `rtc-relay-late-child-copies.ts`, `rtc-relay-held-copies.ts`, `rtc-relay-copy-order.ts`.
 - Tests: `rtc-relay-late-child-delivery.test.ts`, `rtc-relay-late-child-receipt.test.ts`, `rtc-relay-held-copies.test.ts`,
