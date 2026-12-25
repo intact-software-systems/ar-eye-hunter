@@ -48,6 +48,7 @@ export interface ApiV1DatabasePoolConfiguration {
 interface ApiV1DatabaseCommonConfiguration {
     readonly applicationPool: ApiV1DatabasePoolConfiguration & {
         readonly statementTimeoutMs: number;
+        readonly idleInTransactionTimeoutMs: number;
     };
     readonly listenerPool: ApiV1DatabasePoolConfiguration;
 }

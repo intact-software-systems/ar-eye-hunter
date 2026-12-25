@@ -213,7 +213,12 @@ function decodeDatabase(
     );
     const applicationPool = {
         ...decodeDatabasePool(decoder, 'database.applicationPool'),
-        statementTimeoutMs: decoder.integer('database.applicationPool.statementTimeoutMs', 0, 2_147_483_647)
+        statementTimeoutMs: decoder.integer('database.applicationPool.statementTimeoutMs', 0, 2_147_483_647),
+        idleInTransactionTimeoutMs: decoder.integer(
+            'database.applicationPool.idleInTransactionTimeoutMs',
+            0,
+            2_147_483_647
+        )
     };
     const listenerPool = decodeDatabasePool(decoder, 'database.listenerPool');
 

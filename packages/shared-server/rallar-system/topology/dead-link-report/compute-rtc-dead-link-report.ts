@@ -141,10 +141,24 @@ export function resolveRtcDeadLinkReportPlace(
             .filter((report) => report.reporterPrincipalId === command.reporterPrincipalId)
             .map((report) => [report.place, report])
     );
-    const freePlace = RTC_DEAD_LINK_REPORT_PLACES
+    const [freePlace] = RTC_DEAD_LINK_REPORT_PLACES
         .map((place) => ({ place, ended: placeRows.get(place) ?? null }))
-        .find(({ ended }) => ended === null || ended.endsAtEpochMs <= atEpochMs);
+        .filter(({ ended }) => ended === null || ended.endsAtEpochMs <= atEpochMs)
+        .sort((left, right) => computePlaceOrder(left, command) - computePlaceOrder(right, command));
     return Either.either(() => 'no-free-place', () => freePlace);
+}
+
+/**
+ * The place of the same link's last report comes first, then one without a report, then the one whose report ended
+ * first: a mesh still follows a report that ended a moment ago, until the next one about its link.
+ */
+function computePlaceOrder({ ended }: FreeRtcDeadLinkReportPlace, command: RtcDeadLinkReportCommand): number {
+    if (ended === null) {
+        return 0;
+    }
+    const isOfSameLink = ended.reporterSessionId === command.reporterSessionId &&
+        ended.reportedSessionId === command.reportedSessionId;
+    return isOfSameLink ? -1 : ended.endsAtEpochMs;
 }
 
 export function isDeadLinkInLayout(layout: RallarOverlayTopologySnapshot, command: RtcDeadLinkReportCommand): boolean {
