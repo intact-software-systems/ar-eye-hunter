@@ -16,6 +16,8 @@ export interface WireExchange {
 
 export interface WireMember {
     readonly role: string;
+    /** What the same connection carried before the window. It fills the compression context and counts in no figure. */
+    readonly earlierFrames: readonly WireFrame[];
     readonly frames: readonly WireFrame[];
     readonly exchanges: readonly WireExchange[];
     /** What the member's WebSocket connection carried, counted by the proxy: payloads and frame headers. */
@@ -30,5 +32,9 @@ export interface WireWindow {
     readonly windowMs: number;
     /** What the server's egress counter grew by, over every connection of its process. */
     readonly serverBytesByTopicId: Readonly<Record<string, number>>;
+    /** The server sends a frame of fewer characters uncompressed, also when the connection compresses. */
+    readonly serverCompressesFromCharacters: number;
+    /** The topic whose messages pace the workload, so that runs of another pace compare per message received. */
+    readonly pacingTopicId: string | null;
     readonly members: readonly WireMember[];
 }

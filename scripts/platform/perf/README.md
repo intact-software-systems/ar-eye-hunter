@@ -91,19 +91,29 @@ append-only `performance-observations/rtc-b05/**` or
 `npm run perf:wire` measures the bytes a room member receives and sends: in a two-member room without a director or a
 game, idle and then with about five small messages a second, and in a two-player Grumpy Town round. It runs each workload
 twice without compression and twice with API-v1's default, on servers of its own, and writes
-`tmp/perf/wire-meter/report.md`. It takes about twenty minutes. No figure fails a run.
+`tmp/perf/wire-meter/report.md`. It takes about twenty minutes. No figure fails a run. It deletes the earlier results
+first: to compare before and after a change, copy that folder away before the second run.
 
 - The report states three instruments side by side: the server's `wsEgressBytesByTopicId`, the frames the browsers
   received, and a proxy that counts each connection's bytes. Read its first table before any other: where the
   instruments disagree by more than a few percent, a frame crossed the edge of the window or something is not counted.
 - **Measured** figures were counted on the running system. **Derived** ones were computed from the recorded frames: what
   deflate leaves of them, and what they would hold without JSON text inside JSON text.
-- The proxy cannot tell topics apart, so the only compressed figure per topic is a Derived one. Its deflate context
-  starts empty in each window, where a real connection's is warm.
-- Compare Grumpy Town runs by bytes per message, not by KiB/s. Without a GPU the game sent 7 to 10 match frames a
-  second from run to run, which moved its rates by up to 36%, while the size of a frame stayed within 5%.
-- In the idle room one of the two members sends the RTT reports, and not the same one in every run. Compare the room's
-  sum there.
+- The proxy cannot tell topics apart, so the only compressed figure per topic is a Derived one. It is computed with the
+  sender's zlib: Bun's for the server, in a `bun` process of its own, and Node's for a browser. On the same frames Bun's
+  left up to 22% more than Node's. Its context holds everything the connection carried before the window, as the real one
+  does. "Derived against the wire" says how far it is from the proxy: more than 2% means a frame crossed the edge of the
+  window, or that the calculation no longer does what the server does.
+- Without a GPU, Grumpy Town sends more or fewer match frames from run to run, and its KiB/s follow. Choose the comparison
+  by what a change does:
+  - a message has another shape: bytes per message of that type. The match frames are a steady 2:1 mix of about 1.5 KB
+    and 22 KB, so their mean says nothing about either size;
+  - messages are gone: messages a second and KiB/s of that topic. Bytes per message do not show it;
+  - the whole of Grumpy Town: "Received for each message of the pacing topic", the member's bytes divided by the match
+    frames it received. This is the figure that repeats between runs.
+- In the idle room one of the two members sends the RTT reports, and not the same one in every run. Compare the
+  "all members" rows there.
+- A window fails when a page's WebSocket closed, opened or was replaced inside it.
 - RTC frames, the guest booking watch's notices and TLS overhead are not counted.
 - The figures name topics and types only. No recorded frame is written.
 - Set `WIRE_METER_CHROMIUM` to use an installed Chromium instead of Playwright's own.

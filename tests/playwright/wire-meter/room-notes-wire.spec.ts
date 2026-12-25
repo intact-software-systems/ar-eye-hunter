@@ -59,7 +59,7 @@ test('a room of two without a director, idle and then with small messages', asyn
         }
         await Promise.all(firstHeartbeats);
         await new Promise((resolve) => setTimeout(resolve, SETTLE_MS));
-        await meter.writeWindow('room-idle', IDLE_WINDOW_MS);
+        await meter.writeWindow({ workload: 'room-idle', windowMs: IDLE_WINDOW_MS, pacingTopicId: null });
 
         const notes = await startRecipeRun(
             run,
@@ -67,7 +67,7 @@ test('a room of two without a director, idle and then with small messages', asyn
             createRoomNotesRecipe({ group, noteCount: NOTE_COUNT, noteIntervalMs: NOTE_INTERVAL_MS })
         );
         await new Promise((resolve) => setTimeout(resolve, NOTES_LEAD_MS));
-        await meter.writeWindow('room-notes', NOTES_WINDOW_MS);
+        await meter.writeWindow({ workload: 'room-notes', windowMs: NOTES_WINDOW_MS, pacingTopicId: null });
         const sent = await notes.readOutcome();
         expect(sent.ok, sent.summary).toBe(true);
     }

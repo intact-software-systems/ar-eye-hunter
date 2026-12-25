@@ -1,11 +1,16 @@
 import { once } from 'node:events';
 import { connect, createServer, type AddressInfo } from 'node:net';
+import { setTimeout as sleep } from 'node:timers/promises';
 import { afterEach, expect, it } from 'vitest';
 
 import { WireByteProxy } from '@shared-test/wire-meter/wire-byte-proxy.ts';
 
 const UPGRADE = 'GET /ws/one?ticket=a HTTP/1.1\r\nHost: api\r\nUpgrade: websocket\r\n\r\n';
 const ANSWER = 'HTTP/1.1 101 Switching Protocols\r\n\r\n';
+const FRAME = Buffer.from([0x81, 0x01, 0x61]);
+const WINDOW = { target: '/ws/one?ticket=a', fromMs: 0, toMs: Number.MAX_SAFE_INTEGER };
+/** Long enough for loopback TCP to deliver two writes apart. */
+const CHUNK_GAP_MS = 50;
 const closers: (() => object | Promise<void>)[] = [];
 
 afterEach(async () => {
@@ -14,10 +19,20 @@ afterEach(async () => {
     }
 });
 
-/** Answers any upgrade with its first frame in the same write, as a server that sends on open can. */
-async function openProxiedServer(firstFrame: Buffer): Promise<WireByteProxy> {
+/** Answers any request with the given writes, each of which reaches the proxy as a chunk of its own. */
+async function openProxiedServer(...writes: readonly Buffer[]): Promise<WireByteProxy> {
     const server = createServer((socket) => {
-        socket.once('data', () => socket.write(Buffer.concat([Buffer.from(ANSWER), firstFrame])));
+        let request = '';
+        socket.on('data', async (chunk) => {
+            request += chunk.toString('latin1');
+            if (!request.endsWith('\r\n\r\n')) {
+                return;
+            }
+            for (const bytes of writes) {
+                socket.write(bytes);
+                await sleep(CHUNK_GAP_MS);
+            }
+        });
         socket.on('error', () => undefined);
     }).listen(0, '127.0.0.1');
     await once(server, 'listening');
@@ -27,30 +42,46 @@ async function openProxiedServer(firstFrame: Buffer): Promise<WireByteProxy> {
     return proxy;
 }
 
-async function openClient(proxy: WireByteProxy, request: string) {
+/** As a server that sends on open can: the first frame in the write that ends the answer. */
+function toAnswer(firstFrame: Buffer): Buffer {
+    return Buffer.concat([Buffer.from(ANSWER), firstFrame]);
+}
+
+async function openClient(proxy: WireByteProxy, ...requestParts: readonly string[]) {
     const client = connect(proxy.port, '127.0.0.1');
     closers.push(() => client.destroy());
-    client.write(request);
-    const [answer] = await once(client, 'data') as [Buffer];
+    const answered = once(client, 'data');
+    for (const part of requestParts) {
+        client.setNoDelay(true).write(part);
+        await sleep(CHUNK_GAP_MS);
+    }
+    const [answer] = await answered as [Buffer];
     return { client, answer };
 }
 
 it('counts the frames of a WebSocket connection and leaves its handshake out', async () => {
-    const proxy = await openProxiedServer(Buffer.from([0x81, 0x01, 0x61]));
+    const proxy = await openProxiedServer(toAnswer(FRAME));
     const { client, answer } = await openClient(proxy, UPGRADE);
     client.write(Buffer.alloc(9));
-    const window = { target: '/ws/one?ticket=a', fromMs: 0, toMs: Number.MAX_SAFE_INTEGER };
 
-    await expect.poll(() => proxy.computeByteLength(window)).toEqual({ received: 3, sent: 9 });
+    await expect.poll(() => proxy.computeByteLength(WINDOW).right).toEqual({ received: 3, sent: 9 });
     expect(answer.toString('latin1')).toBe(`${ANSWER}\x81\x01a`);
-    expect(proxy.computeByteLength({ ...window, fromMs: window.toMs })).toEqual({ received: 0, sent: 0 });
+    expect(proxy.computeByteLength({ ...WINDOW, fromMs: WINDOW.toMs }).right).toEqual({ received: 0, sent: 0 });
 });
 
-it('passes an ordinary request through and counts no connection for it', async () => {
-    const proxy = await openProxiedServer(Buffer.from('body'));
+it('leaves a handshake out whose request or answer arrives in two chunks', async () => {
+    const answer = toAnswer(FRAME);
+    const proxy = await openProxiedServer(answer.subarray(0, 20), answer.subarray(20));
+    const { client } = await openClient(proxy, UPGRADE.slice(0, 40), UPGRADE.slice(40));
+    client.write(Buffer.alloc(9));
+
+    await expect.poll(() => proxy.computeByteLength(WINDOW).right).toEqual({ received: 3, sent: 9 });
+});
+
+it('passes an ordinary request through, and refuses to count a WebSocket it saw no upgrade request for', async () => {
+    const proxy = await openProxiedServer(toAnswer(Buffer.from('body')));
     const { answer } = await openClient(proxy, 'GET /api/config HTTP/1.1\r\nHost: api\r\n\r\n');
 
     expect(answer.toString()).toBe(`${ANSWER}body`);
-    expect(proxy.computeByteLength({ target: '/api/config', fromMs: 0, toMs: Number.MAX_SAFE_INTEGER }))
-        .toEqual({ received: 0, sent: 0 });
+    expect(proxy.computeByteLength({ ...WINDOW, target: '/api/config' }).left).toContain('no upgrade request');
 });

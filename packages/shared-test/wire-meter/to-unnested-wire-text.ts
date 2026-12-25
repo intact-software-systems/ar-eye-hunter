@@ -28,9 +28,10 @@ export function toFullyUnnestedText(text: string): string {
     return message === undefined ? text : JSON.stringify(toUnnestedValue(message));
 }
 
-/** Undefined for a frame that is no AL message, such as a clock reply. */
+/** Undefined for a frame that is no JSON object and so no AL message, such as a clock reply. */
 export function parseWireObject(text: string): WireObject | undefined {
-    return text.startsWith('{') ? toWireObject(JSON.parse(text) as WireValue) : undefined;
+    const value = parseNestedText(text);
+    return isWireObject(value) ? value : undefined;
 }
 
 export function toWireObject(value: WireValue | undefined): WireObject {

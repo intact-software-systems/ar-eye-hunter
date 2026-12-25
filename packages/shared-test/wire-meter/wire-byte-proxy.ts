@@ -1,6 +1,8 @@
 import { once } from 'node:events';
 import { connect, createServer, type AddressInfo, type Server, type Socket } from 'node:net';
 
+import { Either } from '@shared/resilience/Either.ts';
+
 import type { WireDirection } from './wire-window.ts';
 
 export namespace WireByteProxy {
@@ -18,13 +20,40 @@ export namespace WireByteProxy {
     }
 }
 
+const HEADER_END = '\r\n\r\n';
+const UPGRADE_REQUEST = /^GET (\S+) HTTP\/1\.1\r\n[^]*?\r\nupgrade: websocket\r\n/i;
+
+/** A connection's first HTTP header, collected to its end however TCP splits it. */
+class FirstHeader {
+    #text = '';
+    #isWhole = false;
+
+    get isWhole(): boolean {
+        return this.#isWhole;
+    }
+
+    get text(): string {
+        return this.#text;
+    }
+
+    /** Takes what of the chunk belongs to the header, and returns how many bytes come after it. */
+    append(chunk: Buffer): number {
+        if (this.#isWhole) {
+            return chunk.length;
+        }
+        const collected = this.#text + chunk.toString('latin1');
+        const endIndex = collected.indexOf(HEADER_END);
+        this.#isWhole = endIndex >= 0;
+        this.#text = this.#isWhole ? collected.slice(0, endIndex + HEADER_END.length) : collected;
+        return collected.length - this.#text.length;
+    }
+}
+
 interface Transfer {
     readonly atMs: number;
     readonly direction: WireDirection;
     readonly byteLength: number;
 }
-
-const UPGRADE_REQUEST = /^GET (\S+) HTTP\/1\.1\r\n[^]*?\r\nupgrade: websocket\r\n/i;
 
 /**
  * Passes loopback TCP through unchanged and counts what each WebSocket connection carries, named from the browser's
@@ -52,15 +81,24 @@ export class WireByteProxy {
         return (this.#server.address() as AddressInfo).port;
     }
 
-    /** The upgrade request and its answer are no frames, so a connection counts from the bytes after them. */
-    computeByteLength({ target, fromMs, toMs }: WireByteProxy.WindowInput): Readonly<Record<WireDirection, number>> {
+    /**
+     * The upgrade request and its answer are no frames, so a connection counts from the bytes after them. Left: the proxy
+     * saw no upgrade request with the target, so it cannot tell what the connection carried.
+     */
+    computeByteLength(
+        { target, fromMs, toMs }: WireByteProxy.WindowInput
+    ): Either<string, Readonly<Record<WireDirection, number>>> {
+        const transfers = this.#transfersByTarget.get(target);
+        if (transfers === undefined) {
+            return Either.ofLeft('The proxy saw no upgrade request for a WebSocket connection it was asked about.');
+        }
         const byteLength = { received: 0, sent: 0 };
-        for (const transfer of this.#transfersByTarget.get(target) ?? []) {
+        for (const transfer of transfers) {
             if (transfer.atMs >= fromMs && transfer.atMs < toMs) {
                 byteLength[transfer.direction] += transfer.byteLength;
             }
         }
-        return byteLength;
+        return Either.ofRight(byteLength);
     }
 
     async close(): Promise<void> {
@@ -74,26 +112,20 @@ export class WireByteProxy {
 
     #relay(browser: Socket): void {
         const upstream = connect(this.#upstreamPort, '127.0.0.1');
-        let transfers: Transfer[] | undefined;
-        let isAnswered = false;
-        browser.on('data', (chunk) => {
-            if (transfers !== undefined) {
-                transfers.push({ atMs: Date.now(), direction: 'sent', byteLength: chunk.length });
-                return;
-            }
-            const target = UPGRADE_REQUEST.exec(chunk.toString('latin1'))?.[1];
+        const transfers: Transfer[] = [];
+        const request = new FirstHeader();
+        const answer = new FirstHeader();
+        browser.on('data', (chunk: Buffer) => {
+            const wasWhole = request.isWhole;
+            transfers.push({ atMs: Date.now(), direction: 'sent', byteLength: request.append(chunk) });
+            const isComplete = !wasWhole && request.isWhole;
+            const target = isComplete ? UPGRADE_REQUEST.exec(request.text)?.[1] : undefined;
             if (target !== undefined) {
-                transfers = [];
                 this.#transfersByTarget.set(target, transfers);
             }
         });
-        upstream.on('data', (chunk) => {
-            if (transfers === undefined) {
-                return;
-            }
-            const answerLength = isAnswered ? 0 : chunk.indexOf('\r\n\r\n') + 4;
-            isAnswered = true;
-            transfers.push({ atMs: Date.now(), direction: 'received', byteLength: chunk.length - answerLength });
+        upstream.on('data', (chunk: Buffer) => {
+            transfers.push({ atMs: Date.now(), direction: 'received', byteLength: answer.append(chunk) });
         });
         for (const [from, to] of [[browser, upstream], [upstream, browser]]) {
             this.#connections.add(from);

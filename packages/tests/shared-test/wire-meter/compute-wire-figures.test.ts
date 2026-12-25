@@ -20,8 +20,11 @@ async function computeMember(member: Partial<WireMember>) {
         run: 1,
         windowMs: 1_000,
         serverBytesByTopicId: {},
+        serverCompressesFromCharacters: 0,
+        pacingTopicId: null,
         members: [{
             role: 'host',
+            earlierFrames: [],
             frames: [],
             exchanges: [],
             connectionBytes: { received: 0, sent: 0 },
@@ -66,6 +69,15 @@ it('deflates a repeated message to almost nothing with one context and to the sa
     expect(repeated.deflated - single.deflated).toBeLessThan(single.deflated / 5);
 });
 
+it('starts a window with the context the connection filled before it, and counts none of what came before', async () => {
+    const { directions } = await computeMember({ earlierFrames: [toFrame(NOTE)], frames: [toFrame(NOTE)] });
+    const single = (await computeReceived([NOTE])).captured;
+
+    expect(directions.received.captured.deflated).toBeLessThan(single.deflated / 5);
+    expect(directions.received.captured).toMatchObject({ plain: single.plain, resetDeflated: single.resetDeflated });
+    expect(directions.received.messages).toMatchObject([{ count: 1 }]);
+});
+
 it('undoes the platform\'s level of JSON text apart from the app\'s own', async () => {
     const { platformUnnested, fullyUnnested } = await computeReceived([NOTE]);
     const toUnnestedLength = (resource: object | string) =>
@@ -107,9 +119,28 @@ it('counts the heartbeats of the client session and of the room apart from the r
     expect(heartbeats).toEqual({ count: 2, receivedBytes: 200, sentBytes: 20 });
 });
 
-it('leaves a payload that is no JSON text as it is', async () => {
-    const text = toFrameText('app.binary', 'chunk', '{not json');
-    const { platformUnnested, fullyUnnested } = await computeReceived([text]);
+it('leaves a payload and a frame that are no JSON text as they are', async () => {
+    const texts = [toFrameText('app.binary', 'chunk', '{not json'), '{"route":{"topicId":"app.binary"'];
+    const { platformUnnested, fullyUnnested } = await computeReceived(texts);
 
-    expect([platformUnnested.plain, fullyUnnested.plain]).toEqual([text.length, text.length]);
+    const byteLength = texts[0].length + texts[1].length;
+    expect([platformUnnested.plain, fullyUnnested.plain]).toEqual([byteLength, byteLength]);
+});
+
+it('names no topic for a message without one, and keeps the words of a frame it does not know out of the figures', async () => {
+    const withoutTopic = JSON.stringify({ payload: { typeId: 'note', resource: '1' } });
+    const cutOff = '{"route":{"topicId":"room.note"';
+    const secret = 'a-session-token';
+
+    const { messages } = await computeReceived([
+        withoutTopic,
+        cutOff,
+        secret,
+        `${secret} and more`
+    ]);
+
+    expect(messages.map(({ topicId, typeId, count }) => ({ topicId, typeId, count }))).toEqual([
+        { topicId: null, typeId: 'unrecognized', count: 3 },
+        { topicId: null, typeId: 'note', count: 1 }
+    ]);
 });

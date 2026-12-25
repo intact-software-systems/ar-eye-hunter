@@ -1,5 +1,6 @@
 import type { RallarBlackBoxDistributedGroupRef } from '../distributed-run.ts';
 import type { RallarBlackBoxTestRecipe } from '../rallar-black-box-test-contracts.ts';
+import { createRallarBlackBoxEnsureGroupCommands, RALLAR_BLACK_BOX_ENSURE_GROUP_TIMEOUT_MS } from './live-rtc-setup.ts';
 
 export interface CreateRoomNotesRecipeInput {
     readonly group: RallarBlackBoxDistributedGroupRef;
@@ -20,36 +21,18 @@ export function createRoomEntryRecipe(
     group: RallarBlackBoxDistributedGroupRef,
     role: string
 ): RallarBlackBoxTestRecipe {
-    const groupsPath = `/api/state/apps/${group.applicationId}/workspaces/${group.workspaceId}/groups`;
     return {
         schemaVersion: 1,
         recipeId: `room-notes-entry-${role}`,
         name: 'Enter a room without a director',
         continueOnFailure: false,
         commands: [
-            {
-                kind: 'http.request',
-                commandId: 'room-notes-ensure-group',
-                timeoutMs: REQUEST_TIMEOUT_MS,
-                request: {
-                    method: 'POST',
-                    path: `${groupsPath}/requests/room-notes-group-{runtimeIdentity}`,
-                    body: { groupId: group.groupId, displayName: group.groupId, kind: 'room', joinMode: 'open' }
-                },
-                response: { body: 'json', acceptedStatusCodes: [200, 201, 409] }
-            },
-            {
-                kind: 'http.request',
-                commandId: 'room-notes-ensure-member',
-                timeoutMs: REQUEST_TIMEOUT_MS,
-                request: {
-                    method: 'PUT',
-                    path: `${groupsPath}/${group.groupId}/members/{auth.clientId}` +
-                        `/requests/room-notes-member-{runtimeIdentity}`,
-                    body: { status: 'active' }
-                },
-                response: { body: 'json', acceptedStatusCodes: [200, 201] }
-            },
+            ...createRallarBlackBoxEnsureGroupCommands({
+                commandPrefix: 'room-notes',
+                requestPrefix: 'room-notes',
+                group,
+                timeoutMs: RALLAR_BLACK_BOX_ENSURE_GROUP_TIMEOUT_MS
+            }),
             {
                 kind: 'rtc.connect',
                 commandId: 'room-notes-connect',
