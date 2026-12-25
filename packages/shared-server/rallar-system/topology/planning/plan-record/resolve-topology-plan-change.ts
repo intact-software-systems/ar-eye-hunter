@@ -7,7 +7,7 @@ import type { RtcTopologyPlanDerivation } from './rtc-topology-plan-derivation.t
 export interface ResolveTopologyPlanChangeInput {
     readonly derivation: RtcTopologyPlanDerivation;
     readonly delta: TopologyLayoutDelta;
-    /** Whether the plan takes the role of passing on from a player whose link was reported dead. */
+    /** Whether reports of dead links started the change: a tree takes the role of passing on from a player, a mesh gets a link. */
     readonly deadLinkStarted: boolean;
 }
 

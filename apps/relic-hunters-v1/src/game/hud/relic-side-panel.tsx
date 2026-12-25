@@ -155,7 +155,7 @@ function RelicSectionMenu({ game, planning, collapsed, toggle }: RelicSectionMen
     if (game.roomId) {
         items.push({ id: 'hud-plan', label: game.snapshot?.phase === 'planning' ? 'Plan' : 'Party' });
     }
-    if (planning) {
+    if (planning && !game.session?.guestRoom) {
         items.push({ id: 'hud-ai', label: 'AI' });
     }
     if (game.roomId && game.snapshot) {
@@ -194,7 +194,9 @@ interface RelicExpeditionPanelProps {
 }
 
 function RelicExpeditionPanel({ game, turn, preferences, reset }: RelicExpeditionPanelProps) {
+    const account = game.session && !game.session.guestRoom ? game.session : undefined;
     const planningAi = useRelicPlanningAi({
+        enabled: account !== undefined,
         snapshot: game.snapshot,
         localPlayerId: game.participation === 'player' ? game.playerId : undefined,
         localPrincipalId: game.session?.clientId,
@@ -207,22 +209,24 @@ function RelicExpeditionPanel({ game, turn, preferences, reset }: RelicExpeditio
         <div id="hud-plan" className="panel stack">
             <RelicPartyControls game={game} turn={turn} preferences={preferences} />
             <div className="button-grid">
-                <button
-                    type="button"
-                    disabled={!game.canCommand || game.snapshot?.phase === 'finished' ||
-                        game.snapshot?.tournament != null}
-                    onClick={() => void reset()}
-                >
-                    {preferences.lang === 'no' ? 'Tilbakestill' : 'Reset'}
-                </button>
+                {account && (
+                    <button
+                        type="button"
+                        disabled={!game.canCommand || game.snapshot?.phase === 'finished' ||
+                            game.snapshot?.tournament != null}
+                        onClick={() => void reset()}
+                    >
+                        {preferences.lang === 'no' ? 'Tilbakestill' : 'Reset'}
+                    </button>
+                )}
                 <RelicPreferencesControls preferences={preferences} />
             </div>
             <RelicRoundPlan game={game} turn={turn} lang={preferences.lang} />
-            {game.snapshot && game.session && turn.planning && (
+            {game.snapshot && account && turn.planning && (
                 <RelicAiCompanionPanel
                     state={planningAi}
                     snapshot={game.snapshot}
-                    hunterName={game.session.username}
+                    hunterName={account.username}
                     onAsk={planningAi.ask}
                     onPrime={turn.selection.prime}
                 />
@@ -304,7 +308,7 @@ function RelicPartyChange({ game, dismissed, dismiss, reset }: RelicPartyChangeP
                 expeditionPlayers={snapshot.players.length}
                 onlinePlayers={game.onlinePlayerCount}
                 canReset={game.canCommand}
-                onReset={reset}
+                onReset={game.session?.guestRoom ? null : reset}
                 onContinue={() => dismiss(key)}
             />
         );

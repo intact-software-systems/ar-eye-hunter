@@ -3,7 +3,7 @@ import {
     computeGroupTopologyFromAuthority,
     validateComputedTopologySnapshot
 } from '@shared-server/rallar-system/topology/planning/compute-group-topology-from-authority.ts';
-import type { RtcDeadLinkReport } from '@shared-server/rallar-system/topology/planning/dead-link/rtc-dead-link-report.ts';
+import type { RtcDeadLinkReportInForce } from '@shared-server/rallar-system/topology/planning/dead-link/rtc-dead-link-report.ts';
 import type { GroupTopologyPlanningAuthority } from '@shared-server/rallar-system/topology/planning/group-topology-planning-authority.ts';
 import { toTopologyReshapeBounds } from '@shared-server/rallar-system/topology/planning/reshape-gate/to-topology-reshape-bounds.ts';
 import type { RtcTopologyPlanningIntent } from '@shared-server/rallar-system/topology/runtime/rallar-rtc-topology-service.ts';
@@ -20,7 +20,7 @@ const NOW_EPOCH_MS = 2_000;
 
 export interface DeadLinkFixturePlanInput {
     readonly group: GroupSnapshot;
-    readonly reports: readonly RtcDeadLinkReport[];
+    readonly reports: readonly RtcDeadLinkReportInForce[];
     /** Players about whom a report has ended that the previous layout may have been planned with. */
     readonly returning?: readonly string[];
     readonly previous: RallarOverlayTopologySnapshot | undefined;
@@ -68,13 +68,13 @@ export function toRoomWithSharedPrincipal(
     };
 }
 
-/** A report whose reporter is a user of the same name; the accepting order is the given time. */
+/** An unanswered report whose reporter is a user of the same name; the accepting order is the given time. */
 export function createDeadLinkFixtureReport(
     reporterSessionId: string,
     reportedSessionId: string,
     acceptedAtEpochMs = 1_000
-): RtcDeadLinkReport {
-    return { reporterSessionId, reporterPrincipalId: reporterSessionId, reportedSessionId, acceptedAtEpochMs };
+): RtcDeadLinkReportInForce {
+    return { reporterSessionId, reporterPrincipalId: reporterSessionId, reportedSessionId, acceptedAtEpochMs, answered: false, ended: false };
 }
 
 export function readNextHops(snapshot: RallarOverlayTopologySnapshot, sessionId: string): readonly string[] {

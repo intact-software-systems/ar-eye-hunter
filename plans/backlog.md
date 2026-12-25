@@ -358,13 +358,13 @@ and it has no status list.
   match result gives them, because scores reach it in poses. Start with that
   case as the red test.
 - A player with no direct connection (RTC) at all cannot really take part in an AR Eye Hunter match.
-  A relay service is configured for the live API; its effect is not measured. Measured with two pages
-  in Chromium and RTC cut off (D1299, 2026-12-24):
+  The maintainer keeps that as a limit (D1325, 2026-12-24). A relay service is configured for the live
+  API: measure how many such players it connects. Measured with two pages in Chromium and RTC cut off
+  (D1299, 2026-12-24):
   - A player's position reaches the director over RTC alone, and the director adds a player only from
     a position. With RTC off from the start, the director's page did not show the guest within 60 s.
     After a guest's socket had been away for 3 s, 26 of its 33 judged hits were refused as
-    `player-missing`. A repair sends positions over WebSocket while no lane is open: count the
-    messages first, against the limit of 20 a second.
+    `player-missing`. D1325 has the server load of sending positions over the WebSocket.
   - With both pages 500 ms from the server, the director's position frames, which live 1 s
     (`AL_LIVE_CHANNEL_TTL_MS`), arrived with about 0.17 s left, and the page dropped them. One hit was
     fired in 40 s; with 2 s, as a trial, 15 of 15 counted. Every live channel shares that value.
@@ -659,6 +659,9 @@ and it has no status list.
 - Further room latency, capacity and recovery work should follow reproducible
   failures or participation evidence. Clickable journeys establish behavior and
   local timings, not adoption, OS-suspension behavior or a latency SLO.
+- `packages/shared/api/group-state-delta.ts` and `authoritative-state-validation.ts` hold nearly the same
+  field checks twice: 15 functions and three key lists. One copy saves 0.46 KiB brotli in `browser/rallar.ts`
+  (run: a trial that had one type error left; D1331).
 - The browser's floored group-state pull is not deduplicated per page
   (`reconcile-group-state-delta.ts`): each write-nothing delta that resolves a
   gap while its pull is in flight issues its own pull. A summary batch that does
@@ -1593,11 +1596,18 @@ and it has no status list.
   Grumpy Town 18.3 s and AR Eye Hunter 5.1 s, one run each. Which lengths of
   failure each game survives, and why they differ, is not measured. A hosted
   restart lasts 9 to 13 s, so 10 s has to work in all four.
-- A guest cannot play Relic Hunters. A guest with a booked seat enters the lobby,
-  where "Join as…" and "Leave room" fail with 401: the Relic server looks access
-  tokens up among account sessions only (`relic-game-routes.ts`), and has done so
-  since guest booking came (#918). The maintainer decided on 2026-12-24 that
-  guests play (D1305), in a pull request of its own.
+- A guest in Relic Hunters gets no planning companion (D1305). The page asks the
+  server for a suggestion over the socket, which carries no game message of a
+  guest. Offering it needs a REST way to ask for one, or the page's local
+  companion alone, which a production build does not have.
+- A guest's page lacks the RTC manager's periodic reconcile wake (read in code, no fault seen). An account's
+  page gets it from its own client heartbeat (`trackClientChange` in `browser-state-cache-lifecycle.ts`), which a
+  guest does not send. After #1289, measure it: a booked guest whose direct link dies silently, does it come back as
+  an account's does?
+- Grumpy Town rebuilds an account host's lobby on every room change: the roster (`render-room.ts`), "Find players" and
+  the friends results (`online-panels.ts`). Its page renews every second, so a focused button there loses its focus each
+  second. Read in code, on `main` too. The repair is the one the temporary town's roster got: replace a list only when
+  it changed (`temporary-town-management.ts`).
 - Relic Hunters reads its expedition's snapshot before it re-enters the same
   room, and decides nothing from it there (`changeFromCheckedRoom` in
   `change-relic-room.ts`). It is part of the about one second longer that D1200
@@ -1708,6 +1718,21 @@ and it has no status list.
   expiry does not decode. Latent, so not a stated limit. Dropworks' own transport
   was not traced. A repair keeps the row's existing end on a rewrite, and starts
   with a red test.
+- Grumpy Town says nothing about a lost connection in its lobby and on the guest
+  page; in a round it does. Read in code on 2026-12-23 (D1199, #1268).
+- Grumpy Town's guest page drops the reason when it cannot connect
+  (`open-guest-match.ts`): a guest refused for a slow connection reads "Your seat
+  is saved. Reconnect to play." and not that the connection is too slow. Read in
+  code on 2026-12-24 (D1199, #1268).
+- Dropworks shows "Waiting for the host to reconnect…" also when the player's own
+  connection is the lost one. It should name the player's own connection. Seen in
+  slow-network browser runs on 2026-12-23 (D1199, #1268).
+- Judge a clock answer by when it reached the browser, not by when a busy page
+  read it. At a round trip of 0.85 s, AR Eye Hunter's slow guest was refused in
+  1 of 60 entries with a prototype and in 3 of 60 without it, which can be
+  chance. Missing: enough entries to tell them apart, and two of three planned
+  rounds of the three-game runs. The prototype read the browser's resource
+  timing: four files in `shared-web`, no server change (D1199, #1268).
 - `connect()` and `start()` ignore, without a word, options that differ from
   those of the connection they join (`session-connection-lifecycle.ts`): custom
   `dataChannelLanes` are lost when another operation connected first (D1213).
@@ -1773,15 +1798,15 @@ and it has no status list.
   part (3 of 3 runs, 2026-12-23). The controller serves it and answers a missing file with 404. Keep the
   older builds' files there too, or load the parts with the page. `scripts/keep-older-page-files` reads
   the older files from a live site and is not tied to Cloudflare.
-- A mesh could follow dead-link reports when the room would otherwise fall apart,
-  and only then. Today only a tree follows reports, because in browser runs they
-  brought a mesh nothing and cost up to seven more layouts. Those runs took away
-  at most two neighbours. Calculated, 11 % of the rooms of 16 are cut in parts
-  when three players vanish at once and 31 % when a third does, and following the
-  reports repaired them (`docs/rallar-alm-limits.md`). It needs its own proof in
-  the browser: such a loss, no new layout from any other report, a lying player.
-- A page could hold back a dead-link report while its layout is a star or a mesh,
-  where no plan follows it. It would save about 7 rows a report and two planning
+- Hold incoming messages while the server time is in doubt. A device clock that
+  jumps forward by about 1.5 s or more ends the page's connection once (D1199).
+  Keeping the connection and asking for a fresh reading was tried and dropped:
+  messages that arrive before the reading are lost, a new room layout among
+  them. It needs both carriers to hold incoming messages in order until the time
+  is known, and every direct reader of the time, apps included, to tell this
+  state from a lost connection.
+- A page could hold back a dead-link report while its layout is a star, where no
+  plan follows it. It would save about 7 rows a report and two planning
   works. The first tree after it may then use the dead connection for a moment.
 - A page that comes back with a new stay of its own, as after its server stopped,
   counts every neighbour as new. A lane that had already closed then gets the 10 s

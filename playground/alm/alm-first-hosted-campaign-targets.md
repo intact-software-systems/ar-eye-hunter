@@ -186,7 +186,7 @@ It is not attempted until make-before-break routing is built (D643); that condit
   (`plans/active/deno-to-bun-validation.md`).
 - Hosted load generators vary run to run: 17 concurrent GitHub jobs at 50 agents, connect 32 to 69 s on the two runs
   above (see the comment on pull request #813).
-- No hosted fault step, and no relay-partition step.
+- No relay-partition step.
 
 ## 5. Before the campaign can be measured
 
@@ -230,8 +230,9 @@ From D642 and the addendum's "After Slice 9":
 10. **The byte sizes of the games' real frames**, measured once: done, from the games' own builders (#1031).
 11. **A hosted fault step in the controller scripts.** The replica stop of fault 1 needs a controller step over the api
     role's systemd units (`RALLAR_ROLE_APP_SERVICES`). The script exists,
-    `scripts/hosted-rallar/controller/18-fault-api-replica.sh`, proven against stubs only; no workflow runs it, and the
-    run script's hook, the workflow's restart step and the judge of fault 1's rule are not built.
+    `scripts/hosted-rallar/controller/18-fault-api-replica.sh`, and since manifests 32 and 33 a run's own
+    script places it in the publishing window, the workflow starts every replica after the run, and the judge holds fault 1's
+    rule. Proven locally on systemd units; not run hosted.
 12. **The connect fix, met.** Pull request #813 is merged. On `main` at `2eb11a707`, manifests 07 and 09 failed at
     `rtc.connect` with a 10 s command timeout (the two `main` runs 43362135791 and 43363180415); the recipe now names a 65 s connect
     bound. Runs 43382453664 (manifest 07) and 43383760956 (manifest 09) connected every agent and failed later, on

@@ -67,10 +67,17 @@ export interface RallarRoomStateStorePort {
     refuseReturn(room: GroupRef): boolean;
     /**
      * The page asks to leave the room, which can end its presence and still keep it a member. The room is then current
-     * only for as long as the snapshot lists that presence. It stays entered until the leave succeeds, so the page still
-     * returns to it on its next socket.
+     * only for as long as the snapshot lists that presence. It stays entered until the leave succeeds or
+     * `departKeptRoom` ends it, so the page still returns to it on its next socket.
      */
-    withdrawPresence(room: GroupRef): void;
+    withdrawPresence(room: GroupRef): RoomAbsences.Absence | undefined;
+    /** Whether the server's answer shows the withdrawn presence ended, and the page has not entered the room again. */
+    isPresenceEnded(withdrawn: RoomAbsences.Absence, answer: GroupSnapshot): boolean;
+    /**
+     * The server ended the page's presence and refused to end the membership. The page is out of the room as after a
+     * leave that succeeds. True when it was in that room, or on its way back to it.
+     */
+    departKeptRoom(room: GroupRef, clearCurrent: boolean): boolean;
     /** Drops what is recorded of a refused or withdrawn presence once a snapshot lists a later one. */
     forgetEndedAbsences(): void;
     readGroupSnapshots(): GroupSnapshot[];
@@ -290,8 +297,22 @@ export class RoomStateStore implements RallarRoomStateStorePort {
         return this.isSelection(room);
     }
 
-    withdrawPresence(room: GroupRef): void {
-        this.absences.withdraw(room);
+    withdrawPresence(room: GroupRef): RoomAbsences.Absence | undefined {
+        return this.absences.withdraw(room);
+    }
+
+    isPresenceEnded(withdrawn: RoomAbsences.Absence, answer: GroupSnapshot): boolean {
+        return this.absences.isEnded(withdrawn, answer);
+    }
+
+    departKeptRoom(room: GroupRef, clearCurrent: boolean): boolean {
+        const before = this.departureRoom();
+        this.clearSelectionIfMatches(room, clearCurrent);
+        // The answer has the revision of the held snapshot, which so still lists the ended presence. Whoever hears that
+        // the room is left must find it so.
+        this.absences.refuse(room);
+        this.entered.leave(room);
+        return this.departureRoom() !== before;
     }
 
     forgetEndedAbsences(): void {
@@ -324,17 +345,21 @@ export class RoomStateStore implements RallarRoomStateStorePort {
     }
 
     clearCurrentRoomIfMatches(room: string | GroupRef, clearCurrent: boolean): void {
+        const departed = this.resolveRoomRef(room);
+        this.clearSelectionIfMatches(room, clearCurrent);
+        if (departed) {
+            this.absences.clear(departed);
+            this.entered.leave(departed);
+        }
+    }
+
+    private clearSelectionIfMatches(room: string | GroupRef, clearCurrent: boolean): void {
         const selected = this.departureRoom() ?? this.input.runtime.currentRoomRef();
         const session = this.input.readSession();
         const matches = selected &&
             (typeof room === 'string' ? room === selected.groupId : isSameGroupRef(room, selected));
         if (clearCurrent && matches && session) {
             this.clearedSelectionSession = toAuthSessionKey(session);
-        }
-        const departed = this.resolveRoomRef(room);
-        if (departed) {
-            this.absences.clear(departed);
-            this.entered.leave(departed);
         }
         this.input.runtime.clearCurrentRoomIfMatches(room, clearCurrent);
     }

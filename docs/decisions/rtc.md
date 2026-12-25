@@ -9,7 +9,7 @@
 ### RTC1
 
 - Date: 2026-12-17
-- Status: In force, amended by [D1317](alm/d962-onwards.md#d1317): the peer stays, but its native connection is replaced when the offer is of a newer remote connection.
+- Status: In force, amended by [D1317](alm/d962-onwards.md#d1317): the peer stays, but its native connection is replaced when the offer is of a newer remote connection. Amended by [D1321](alm/d962-onwards.md#d1321): every new remote connection's offer renews the watch, bounded by the attempt budget.
 - Question: What setup time remains when a reused peer answers a replacement offer?
 - Options: Keep the original deadline, restart the watch once, or always replace the native connection.
 - Decision: When a current peer creates a local answer to an accepted offer from a higher remote generation, restart its pending establishment watch once for the configured interval. Keep the existing peer and attempt budget. Establishment and removal cancel the watch.

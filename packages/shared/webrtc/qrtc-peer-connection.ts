@@ -139,8 +139,8 @@ export namespace QRtcPeerConnection {
     }
 
     export interface StateCallbacks {
-        /** One local answer was created for an offer from a newer remote connection. */
-        onReplacementOfferAnswered?: () => void;
+        /** An offer of a remote connection that this peer has taken no offer of before is about to be answered. */
+        onRemoteConnectionOffered?: () => void;
         onConnected?: () => Promise<void>;
         onDisconnected?: () => Promise<void>;
         onFailed?: () => Promise<void>;
@@ -246,8 +246,6 @@ interface AnswerOfferInput {
     readonly capture: QRtcPeerConnection.NativeSignalCapture;
     readonly signal: Extract<QRtcSignal, { signalType: 'Offer'; }>;
     readonly heldCandidates: readonly QRtcIceCandidateSignal[];
-    /** Whether the offer is of a newer remote connection than the one applied before. */
-    readonly replacedRemote: boolean;
     readonly rollsBackOwnOffer: boolean;
 }
 
@@ -910,7 +908,7 @@ export class QRtcPeerConnection extends RtcNativePeerObservation {
         if (this.answeredOfferIds.has(signal.offerId)) {
             // Once an offer of this page was answered, the other page no longer waits for this answer.
             if (capture.pc.currentLocalDescription?.type === 'answer') {
-                await this.sendAnswer(capture.pc, signal.offerId, false);
+                await this.sendAnswer(capture.pc, signal.offerId);
             }
             return;
         }
@@ -930,12 +928,14 @@ export class QRtcPeerConnection extends RtcNativePeerObservation {
             this.clearOutstandingOffer();
         }
         const replacedRemote = priorGeneration !== undefined && signal.connectionGeneration > priorGeneration;
+        if (priorGeneration === undefined || replacedRemote) {
+            this.stateCallbacks.onRemoteConnectionOffered?.();
+        }
         const current = this.toOfferCapture(capture, replacedRemote);
         const answer: AnswerOfferInput = {
             capture: current,
             signal,
             heldCandidates,
-            replacedRemote,
             rollsBackOwnOffer: collision && current === capture
         };
         if (current === capture) {
@@ -956,7 +956,7 @@ export class QRtcPeerConnection extends RtcNativePeerObservation {
     }
 
     private async answerOffer(input: AnswerOfferInput): Promise<void> {
-        const { capture, signal, heldCandidates, replacedRemote, rollsBackOwnOffer } = input;
+        const { capture, signal, heldCandidates, rollsBackOwnOffer } = input;
         const pc = capture.pc;
         if (rollsBackOwnOffer) {
             this.diagnostics.politeOfferRollbackCount++;
@@ -995,11 +995,7 @@ export class QRtcPeerConnection extends RtcNativePeerObservation {
         this.status.makingOffer = false;
         this.status.ignoreOffer = false;
         this.answeredOfferIds.add(signal.offerId);
-        await this.sendAnswer(
-            answered.pc,
-            signal.offerId,
-            replacedRemote
-        );
+        await this.sendAnswer(answered.pc, signal.offerId);
     }
 
     /**
@@ -1190,14 +1186,11 @@ export class QRtcPeerConnection extends RtcNativePeerObservation {
      * is, and still rejects, because the inbound chain owns the log and the counter for what it could
      * not complete.
      */
-    private async sendAnswer(pc: RTCPeerConnection, offerId: string, replacedRemote: boolean): Promise<void> {
+    private async sendAnswer(pc: RTCPeerConnection, offerId: string): Promise<void> {
         try {
             const description = pc.currentLocalDescription;
             if (description?.type !== 'answer') {
                 throw new Error('Native RTC answer was not created');
-            }
-            if (replacedRemote) {
-                this.stateCallbacks.onReplacementOfferAnswered?.();
             }
             await this.sendSignal(pc, {
                 signalType: 'Answer',
