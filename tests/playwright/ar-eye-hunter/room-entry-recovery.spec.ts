@@ -95,49 +95,48 @@ roomBrowserTest(
     }
 );
 
-for (const entry of ['row', 'Quick Join'] as const) {
-    roomBrowserTest(
-        `the creator who left their arena enters another by ${entry} without leaving it again, and comes back as its owner`,
-        async ({ page, guest }) => {
-            roomBrowserTest.skip(
-                process.env.RALLAR_ARENA_FULL_STACK !== '1',
-                'Requires the local server and built SPA.'
-            );
-            const pageErrors: string[] = [];
-            page.on('pageerror', (error) => void pageErrors.push(error.message));
-            await signInRoomPlayer(guest, 'bob', 'arena');
-            const otherId = await createArena(guest);
-            await signInRoomPlayer(page, 'alice', 'arena');
-            const arenaId = await createArena(page);
-            await leaveAsLastOwner(page, arenaId);
-            const leavesAgain = recordLeaveRequests(page, arenaId);
-            const activeRow = page.locator('.room-row.active');
+roomBrowserTest(
+    'the creator who left their arena enters another without leaving it again, and comes back as its owner',
+    async ({ page, guest }) => {
+        roomBrowserTest.skip(process.env.RALLAR_ARENA_FULL_STACK !== '1', 'Requires the local server and built SPA.');
+        const pageErrors: string[] = [];
+        page.on('pageerror', (error) => void pageErrors.push(error.message));
+        await Promise.all([signInRoomPlayer(guest, 'bob', 'arena'), signInRoomPlayer(page, 'alice', 'arena')]);
+        const [otherId, arenaId] = await Promise.all([createArena(guest), createArena(page)]);
+        const activeRow = page.locator('.room-row.active');
 
-            if (entry === 'row') {
-                await page.getByRole('button', { name: 'Refresh', exact: true }).click();
-                await page.locator(`button[data-room-id="${otherId}"]`).click();
-            }
-            else {
-                await page.getByRole('button', { name: 'Quick Join', exact: true }).click();
-            }
-            await expect(activeRow).toHaveAttribute('data-room-id', otherId);
-            // Time enough for a second leave of the first arena to be sent, refused and shown.
-            await page.waitForTimeout(4_000);
-            expect(leavesAgain).toEqual([]);
-            await expect(page.getByText(/leaving .* failed|API (PUT|POST)/)).toHaveCount(0);
-            await expect(page.locator('.error-panel')).toHaveCount(0);
-            expect(pageErrors).toEqual([]);
+        for (const entry of ['row', 'Quick Join'] as const) {
+            await roomBrowserTest.step(`enters another by ${entry}`, async () => {
+                await leaveAsLastOwner(page, arenaId);
+                const leavesAgain = recordLeaveRequests(page, arenaId);
+                if (entry === 'row') {
+                    await page.getByRole('button', { name: 'Refresh', exact: true }).click();
+                    await page.locator(`button[data-room-id="${otherId}"]`).click();
+                }
+                else {
+                    await page.getByRole('button', { name: 'Quick Join', exact: true }).click();
+                }
+                await expect(activeRow).toHaveAttribute('data-room-id', otherId);
+                // Time enough for a second leave of the first arena to be sent, refused and shown.
+                await page.waitForTimeout(4_000);
+                expect(leavesAgain).toEqual([]);
+                await expect(page.getByText(/leaving .* failed|API (PUT|POST)/)).toHaveCount(0);
+                await expect(page.locator('.error-panel')).toHaveCount(0);
+                expect(pageErrors).toEqual([]);
 
-            await page.locator(`button[data-room-id="${arenaId}"]`).click();
-            await expect(activeRow).toHaveAttribute('data-room-id', arenaId);
-            // The server lets only an owner or an admin change the listing, and this arena has no admin.
-            await page.getByRole('button', { name: 'Unlist room', exact: true }).click();
-            await expect(page.getByRole('button', { name: 'List room', exact: true })).toBeEnabled();
-            await expect(page.getByText('Could not change room listing', { exact: false })).toHaveCount(0);
-            expect(pageErrors).toEqual([]);
+                await page.locator(`button[data-room-id="${arenaId}"]`).click();
+                await expect(activeRow).toHaveAttribute('data-room-id', arenaId);
+                // The server lets only an owner or an admin change the listing, and this arena has no admin.
+                await page.getByRole('button', { name: 'Unlist room', exact: true }).click();
+                // Listed again, the arena is what it was at the start for the next way in.
+                await page.getByRole('button', { name: 'List room', exact: true }).click();
+                await expect(page.getByRole('button', { name: 'Unlist room', exact: true })).toBeEnabled();
+                await expect(page.getByText('Could not change room listing', { exact: false })).toHaveCount(0);
+                expect(pageErrors).toEqual([]);
+            });
         }
-    );
-}
+    }
+);
 
 roomBrowserTest(
     'a new connection does not bring the creator back into the arena they left',

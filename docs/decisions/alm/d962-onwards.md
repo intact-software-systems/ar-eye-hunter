@@ -4410,6 +4410,53 @@ The question and its options, word for word as put to the maintainer on 2026-12-
   and `tests/playwright/relic-hunters/full-stack-room-entry-recovery.spec.ts`.
 - Source: the orchestrating session's answers of 2026-12-24 and 2026-12-25.
 
+### D1338
+
+- Date: 2026-12-25
+- Status: In force. Not the maintainer's own answers: decided by the orchestrating session under delegation, and open to
+  being overturned by the maintainer.
+- Other entries: D1327 (an owner who enters another arena; its sentences stay)
+- Fault: in AR Eye Hunter a click on an arena that the server refuses, or does not answer, showed the player nothing and
+  threw an unhandled error, in 18 of 18 refusals and 3 of 3 clicks without an answer. A player reaches it with visible
+  controls when the last seat of a small listed arena goes after the page read the list, which it does every 30 s. "New
+  Arena" was silent as well. "Join as player" and Quick Join showed the raw text of the API.
+- Question: what does the page say when an arena does not let the player in?
+- Options, as put to the orchestrating session:
+  - A. The row shows a sentence in the panel under the list and the list is read again. "Refusal and missing answer use
+    the two sentences the link already has; a full arena gets its own". Chosen.
+  - B. The same without a sentence of its own for a full arena. It would tell the player to check a code when the arena
+    is only full.
+  - C. The row goes through room entry, as Watch does. Less code, but the message appears away from the row, and it
+    changes how the previous arena is left.
+- Decision: A, for the row, "Join as player" and Quick Join. A full arena, known by the code `group-full`: "This arena is
+  full. Choose another one or start your own." Every other case has the sentence of the room link.
+- Reason: the player learns what happened and what to do next, and one case has one sentence.
+- "New Arena" stands with the other buttons that create an arena and says what they say.
+- The list, "Join as player", Quick Join and the "New … arena" buttons say in the page's one error panel why the player
+  was not let in, or that leaving the previous arena failed. The room link, the reference form and Watch show their own
+  message in the room entry section.
+- Only the player's latest attempt speaks. What it said goes once the player tries again, leaves, or is in another arena
+  than when it was said, by whatever way. After a press on "Leave arena", an earlier attempt says nothing more. An attempt that is refused after the player got into another arena still says so: the
+  latest press is never silent.
+- When an arena is created but its first join code fails, the page says that of the code. It said "Could not create the
+  arena".
+- The panel was wider than its frame, which cut the sentence off: as soon as an open arena was listed, because a list of
+  rooms to choose from took the width of its longest name, and on a phone with "Schedule a session" open, because a date
+  field has a least width of its own. Both now take the width of the panel.
+- Limits:
+  - The room link still says "Room entry was denied" of a full arena.
+  - A failed read of the list still shows its raw text.
+  - While a tournament error stands in the error panel, it hides these sentences.
+  - How often a player meets this was not measured. A missing answer was only forced.
+- Database writes outside AppInbox: none.
+- Code: `use-arena-session-actions.ts`, `use-arena-entry-attempts.ts`, `arena-operations.tsx`,
+  `arena-room-hosting.tsx` and `styles.css` in AR Eye Hunter; `to-room-entry-failure.ts` in
+  `packages/shared-web/browser/rooms/entry/`, moved out of `rallar-room-entry.ts` with its sentences unchanged.
+- Tests: `arena-entry-refusal.test.ts` and `arena-room-sharing.test.ts` in `packages/tests/ar-eye-hunter-v1/`, and steps
+  in `private-room-entry.spec.ts`, `quick-join.spec.ts` and `open-arena-directory.spec.ts` in
+  `tests/playwright/ar-eye-hunter/`.
+- Source: the orchestrating session's answers of 2026-12-25.
+
 ### D1202
 
 - Date: 2026-12-24
@@ -11820,7 +11867,7 @@ Record, the question as it was put and the answer, word for word:
 ### D1294
 
 - Date: 2026-12-23
-- Status: In force. Not the maintainer's own answer: decided under delegation, and open to being
+- Status: In force; amended by D1360. Not the maintainer's own answer: decided under delegation, and open to being
   overturned by the maintainer.
 - Other entries: D1211 (runs the file as an observation; stands), D1188 (the same kind of question for
   the smoothness test)
@@ -11877,6 +11924,55 @@ Record, the question as it was put and the answer, word for word:
     says what a player saw.
 - Code and tests: `tests/playwright/grumpy-town/online-host-loss.spec.ts`.
 - Source: the coordinating session's message of 2026-12-23.
+
+### D1360
+
+- Date: 2026-12-25
+- Status: In force
+- Other entries: amends D1294, which left Grumpy Town's 14.5 s as it was; the rest of it stands
+- Question: "how long should a Grumpy Town round wait when the players lose the server?" ... "Should a Grumpy Town round
+  wait up to 30 s?"
+- Options, as put:
+  - A. "Wait up to 30 s (my recommendation). The only option that also saves the round when just one player is cut off.
+    The price: if your only partner really leaves, you see "Connection paused" about 15 s longer. "Back to solo" works all
+    that time."
+  - B. "Count only the time in which the server answers. A partner who leaves is noticed as fast as today, but one player
+    cut off alone still ends the round."
+  - C. "Keep 14.5 s and state it as a limit."
+  - "With A, about 20 s remains the edge: play resumed after 25 to 30 s there, so a longer outage can still end the round;
+    outages in which the direct connection breaks as well not measured."
+- Before answering the maintainer asked: "Explain and give me context" and "Is this a game code change or using Rallar with
+  a different config." The answer was: game code only, two numbers in `town-match-recovery-window.ts`; Rallar is unchanged.
+- Decision: the maintainer, 2026-12-25: "Wait up to 30 s".
+- As built: `TOWN_MATCH_MAX_COMMIT_SILENCE_MS` is 30 s, from the last state every player confirmed, and the wait from the
+  moment the page notices is 28.5 s (13 s before). The earlier of the two ends the round.
+- Measured on main eba7e396e in Chromium, two players, the direct connection between their pages up all the time. "Goes
+  on" means the same match with its points and clock, and what both players do arrives:
+
+  | Case                                               | 14.5 s         | A: 30 s        | B: answered time |
+  | -------------------------------------------------- | -------------- | -------------- | ---------------- |
+  | Both cut off for 10, 13 or 20 s: the round goes on | 2 of 18        | 26 of 26       | 36 of 38         |
+  | One of the two cut off for 20 s: the round goes on | 0 of 4         | 4 of 4         | 0 of 4           |
+  | Partner gone for good: until "Round interrupted"   | 13.3 to 13.5 s | 28.8 to 29.3 s | 13.2 to 13.5 s   |
+  | Three players, a silent host: the others play on   | 12.0 to 13.0 s | 12.6 to 13.4 s | 12.5 to 13.0 s   |
+
+  - With A play resumed, counted from the start of a 20 s outage: 22.5 to 23.5 s when the server was restarted, 25.5 to
+    27.9 s when both connections went silent, and 25.0 to 29.7 s when one did. The latest is later than the earliest
+    "Round interrupted" of the third row, so 20 s is the edge and no promise.
+  - B's two lost rounds were 10 s outages, and other work may have disturbed them. B has no end of its own: after a 300 s
+    outage the page stayed on "Connection paused" in 2 of 2 runs.
+  - Measured after the ruling, server and direct connection silent together for both players, three runs each for 10 and
+    20 s: with 30 s the round went on in 6 of 6 (after 14.3 to 20.8 s and 27.4 to 28.5 s), with 14.5 s in 0 of 6. The
+    direct connection came back by itself each time; the last to return was the agreement, which goes through the server.
+- Found after the ruling: a partner who comes back in a new session (another browser, or a new sign-in) cannot confirm
+  the round of two any more, so both wait the full time, about 15 s longer than before, for "Round interrupted". A
+  reload keeps the session and is not affected. Reported to the coordinating session on 2026-12-25; in the backlog.
+- Code and tests: `apps/grumpy-town/src/match/agreement/town-match-recovery-window.ts`,
+  `packages/tests/grumpy-town/town-match-recovery-window.test.ts`, the browser tests in `tests/playwright/grumpy-town/`
+  that wait for an interruption.
+- Database writes outside AppInbox: none.
+- Source: the maintainer's answer of 2026-12-25 to the orchestrator's question, relayed by it word for word. The scripts
+  that ran the figures are not in the repository.
 
 ### D1145
 

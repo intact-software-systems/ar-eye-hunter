@@ -95,7 +95,8 @@ defaults-config.json
 The exact non-secret override allowlist is:
 
 - HTTP/public API: `PORT`, `CORS_ORIGINS`, `RALLAR_API_BASE_URL`,
-  `RALLAR_WS_BASE_URL`, `RALLAR_BUILD_ID`, `RALLAR_BUILD_COMMITTED_AT_EPOCH_MS`.
+  `RALLAR_WS_BASE_URL`, `RALLAR_WS_COMPRESSION`, `RALLAR_BUILD_ID`,
+  `RALLAR_BUILD_COMMITTED_AT_EPOCH_MS`.
 - Database: `RALLAR_SQL_BACKEND`, `RALLAR_PGLITE_DATA_DIR`,
   `RALLAR_PGLITE_SCHEMA_INIT`, `RALLAR_DB_PUBSUB`,
   `RALLAR_BLACK_BOX_PGLITE_SNAPSHOT_DIR`.
@@ -162,6 +163,7 @@ readers.
 | `CORS_ORIGINS`                       | No                | Profile/defaults | Exact comma-separated browser origins. Hardened production requires exact HTTPS origins.                                                                                                                                                                                                                              |
 | `RALLAR_API_BASE_URL`                | No                | Profile/defaults | Canonical public HTTP API URL.                                                                                                                                                                                                                                                                                        |
 | `RALLAR_WS_BASE_URL`                 | No                | Profile/defaults | Canonical public WebSocket URL.                                                                                                                                                                                                                                                                                       |
+| `RALLAR_WS_COMPRESSION`              | No                | `dedicated`      | `permessage-deflate` on every WebSocket. `dedicated` keeps one compression context per connection in both directions (fewest bytes, about 0.35 MiB per connection); `shared` compresses each message on its own (little memory, more bytes); `off` negotiates none. Other values reject startup.                      |
 | `RALLAR_BUILD_ID`                    | With the next     | None             | The full commit id the process was started from (`git rev-parse HEAD`), stated as `build.id` on every clock answer: `GET /api/time` and the socket clock reply. Both or neither; without them it states `build: null`. The Hetzner API and game server units set both; see [Page build](#page-build).                 |
 | `RALLAR_BUILD_COMMITTED_AT_EPOCH_MS` | With the previous | None             | That commit's committer time in epoch milliseconds (`git show -s --format=%ct HEAD` times 1000), stated as `build.committedAtEpochMs`; it orders two builds whose ids differ.                                                                                                                                         |
 | `RALLAR_STATE_STRICT_READ_AUTH`      | No                | Profile/defaults | Applies full-state read authorization to client/group list, snapshot, and event reads. SPA statistics retain independent route-local authentication and group-policy checks.                                                                                                                                          |

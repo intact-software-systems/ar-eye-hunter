@@ -102,4 +102,82 @@ describe('JSON schema alternative validation', () => {
         expect(validateJsonSchema(schema, { [discriminator]: 'message', count: 0 }).ok).toBe(false);
         expect(validateJsonSchema(schema, { [discriminator]: 'absent' }).ok).toBe(false);
     });
+
+    it.each(['kind', 'aggregate'])(
+        'reads a value nested five deep in %s alternatives no more often than on its own, beside an alternative that names none',
+        (discriminator) => {
+            const toBranch = (name: string): JsonSchema => ({
+                type: 'object',
+                properties: { [discriminator]: { const: name }, child: { $ref: '#/$defs/node' } },
+                required: ['child']
+            });
+            const schema: JsonSchema = {
+                $ref: '#/$defs/node',
+                $defs: {
+                    node: { oneOf: [toBranch('loop'), toBranch('parallel'), toBranch('batch'), { type: 'string' }] }
+                }
+            };
+            let leafReads = 0;
+            const leaf = {
+                [discriminator]: 'loop',
+                get child() {
+                    leafReads += 1;
+                    return 'message';
+                }
+            };
+            const toNode = (name: string, child: object) => ({ [discriminator]: name, child });
+            const value = toNode('parallel', toNode('batch', toNode('loop', toNode('parallel', toNode('batch', leaf)))));
+
+            expect(validateJsonSchema(schema, leaf)).toEqual({ ok: true, errors: [] });
+            const unnestedReads = leafReads;
+            expect(validateJsonSchema(schema, value)).toEqual({ ok: true, errors: [] });
+
+            expect(leafReads - unnestedReads).toBe(unnestedReads);
+        }
+    );
+
+    it('names the first broken field of the one alternative its kind allows, and no alternative for an unknown, non-text or absent kind', () => {
+        const schema: JsonSchema = {
+            oneOf: [
+                { type: 'object', properties: { kind: { const: 'message' }, count: { type: 'integer' } }, required: ['count'] },
+                { type: 'object', properties: { kind: { const: 'close' } }, required: ['kind'] },
+                { oneOf: [{ type: 'object', properties: { kind: { const: 'assert' } }, required: ['kind', 'operator'] }] }
+            ]
+        };
+        const unmatched = { ok: false, errors: [{ path: '$', message: 'Expected value to match exactly one schema, matched 0.' }] };
+
+        expect(validateJsonSchema(schema, { kind: 'message', count: 'two' })).toEqual({
+            ok: false,
+            errors: [{ path: '$.count', message: 'Expected integer.' }]
+        });
+        for (const value of [{ kind: 'absent' }, { kind: 7 }, {}]) {
+            expect(validateJsonSchema(schema, value)).toEqual(unmatched);
+        }
+    });
+
+    it('names no alternative when a composed alternative rejects the kind it names itself', () => {
+        const schema: JsonSchema = {
+            oneOf: [
+                { properties: { kind: { const: 'message' } }, required: ['kind'] },
+                { oneOf: [{ properties: { kind: { const: 'assert' } }, required: ['operator'] }] }
+            ]
+        };
+        expect(validateJsonSchema(schema, { kind: 'assert' })).toEqual({
+            ok: false,
+            errors: [{ path: '$', message: 'Expected value to match exactly one schema, matched 0.' }]
+        });
+    });
+
+    it.each<[string, JsonSchema]>([
+        ['a branch reference', { $ref: '#/$defs/open', properties: { kind: { const: 'other' } } }],
+        ['a nested oneOf', { oneOf: [{}], properties: { kind: { const: 'other' } } }],
+        ['a nested anyOf', { anyOf: [{}], properties: { kind: { const: 'other' } } }],
+        ['a referenced kind', { properties: { kind: { $ref: '#/$defs/messageKind', const: 'other' } } }]
+    ])('checks an alternative whose constant kind is overruled by %s', (_, alternative) => {
+        const schema: JsonSchema = {
+            $defs: { open: {}, messageKind: { const: 'message' } },
+            oneOf: [{ properties: { kind: { const: 'message' } }, required: ['body'] }, alternative]
+        };
+        expect(validateJsonSchema(schema, { kind: 'message' })).toEqual({ ok: true, errors: [] });
+    });
 });

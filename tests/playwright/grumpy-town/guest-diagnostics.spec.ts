@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { decodeMatchWire } from './match-browser.ts';
+import { decodeMatchWire, INTERRUPTION_SHOWN_WITHIN_MS } from './match-browser.ts';
 
 test('an interrupted guest can read consented connection diagnostics on a phone', async ({ page, browser }) => {
     test.setTimeout(80000);
@@ -32,7 +32,9 @@ test('an interrupted guest can read consented connection diagnostics on a phone'
         await page.getByRole('button', { name: 'Start round' }).click();
         await expect.poll(async () => Number(await phone.locator('#online-game').getAttribute('data-tick'))).toBeGreaterThan(3);
         stall = true;
-        await expect(phone.getByRole('heading', { name: 'Round interrupted' })).toBeVisible({ timeout: 25000 });
+        await expect(phone.getByRole('heading', { name: 'Round interrupted' })).toBeVisible({
+            timeout: INTERRUPTION_SHOWN_WITHIN_MS
+        });
         const status = phone.getByRole('status', { name: 'Connection diagnostics' });
         await expect(status).toContainText('WebSocket close unobserved');
         await expect(status).toContainText(/Last confirmed tick [1-9][0-9]*/);
