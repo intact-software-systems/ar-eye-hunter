@@ -11914,7 +11914,9 @@ Record, the question as it was put and the answer, word for word:
     "Round interrupted" of the third row, so 20 s is the edge and no promise.
   - B's two lost rounds were 10 s outages, and other work may have disturbed them. B has no end of its own: after a 300 s
     outage the page stayed on "Connection paused" in 2 of 2 runs.
-  - Outages in which the direct connection between the pages breaks as well: being measured.
+  - Measured after the ruling, server and direct connection silent together for both players, three runs each for 10 and
+    20 s: with 30 s the round went on in 6 of 6 (after 14.3 to 20.8 s and 27.4 to 28.5 s), with 14.5 s in 0 of 6. The
+    direct connection came back by itself each time; the last to return was the agreement, which goes through the server.
 - Found after the ruling: a partner who comes back in a new session (another browser, or a new sign-in) cannot confirm
   the round of two any more, so both wait the full time, about 15 s longer than before, for "Round interrupted". A
   reload keeps the session and is not affected. Reported to the coordinating session on 2026-12-25; in the backlog.
