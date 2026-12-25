@@ -7,8 +7,8 @@ each message, and several stated limits exist because that state goes stale when
 This is a design with a trial in front of it. The trial is built and its [pilot](#pilot-results) has run: the two ends
 did the job alone and the cache added little. The pass marks are set, and an unreceipted send to a small part of a mesh
 room now takes one path to each recipient, the one product change so far. The [counted runs](#counted-results) are done: the two ends
-lost no sent pair, but by the wording of one correctness mark they fail. Follow-up runs against Rallar's default carrier come before the
-maintainer's go or stop.
+lost no sent pair, and pass the marks, one of them as the maintainer ruled it. Against Rallar's default carrier, which
+lost nothing either, the [follow-up runs](#follow-up-runs) show a shorter tail and less traffic. The maintainer's go or stop is next.
 
 **Scope.** RTC room sends with a `receiver` receipt, `volatile` durability. It is a track after ALM
 1.0 and changes none of the exit criteria in [the readiness plan](alm-v1-production-readiness.md).
@@ -481,6 +481,31 @@ the WebSocket as its fallback, for which #1267 missed no pair and paid in latene
 - They answer three questions and move no mark: does B still lose nothing on the merged code; what does B gain over F
   in repair time, traffic and CPU; and does a shorter wait remove the wrong `failed` for a player who left, at what cost
   in ACK frames.
+
+Results, run on 2026-12-25 at commit `d199fcd01`, nothing lost to refusals. One of the two 30-page rounds is void, the machine 95 %
+busy under F, so 30 pages have one round and are only a hint.
+
+| Figure                                     | 7 pages: A |           F |         B | 30 pages: A |          F |        B |
+| ------------------------------------------ | ---------: | ----------: | --------: | ----------: | ---------: | -------: |
+| Pairs                                      |     15,063 |      15,061 |    15,073 |       1,580 |      1,578 |    1,579 |
+| Sent and lost; never sent                  |    74; 175 |        0; 0 |      0; 0 |        3; 0 |       0; 0 |     0; 0 |
+| Told undelivered, all had it, one left     |          0 |          36 |        34 |           0 |          2 |        1 |
+| Pairs later than 0.5 s; than 3 s; than 7 s |  260; 6; 0 | 308; 80; 71 | 483; 0; 0 |   260; 0; 0 | 432; 13; 4 | 11; 0; 0 |
+| Slowest pair                               |      6.1 s |       8.4 s |     2.1 s |       2.0 s |      9.9 s |    2.0 s |
+| Repair time, 95th percentile               |     2.22 s |      8.14 s |    2.08 s |      1.33 s |     2.31 s |   2.03 s |
+| ACK frames a message                       |       13.5 |        13.1 |       7.4 |         277 |        294 |       80 |
+| RTC bytes a message                        |     27,867 |      27,282 |    24,119 |     574,599 |    597,606 |  342,980 |
+| Busiest page's CPU                         |       28 % |        29 % |      22 % |        53 % |       55 % |     26 % |
+| Median time to `acknowledged`              |      70 ms |       69 ms |    305 ms |             |            |          |
+
+- **Loss does not separate B from the default.** Neither lost a pair, on the merged code. A still loses pairs with D1352.
+- **What B gains over the default** is the long tail (no pair later than 2.2 s, where F had 71 of 15,061 later than 7 s), 44 % fewer ACK
+  frames and 12 % fewer bytes at 7 pages, less CPU, and no use of the server for the data.
+- **What B is worse at.** More pairs are late at all, 3.2 % against 2.0 %: a message the carrier refuses goes to the server at once under F,
+  and waits 2 s for B's first resend. And the sender hears of success later.
+- **A 50 ms wait answers the leaver.** On the same four seeds the wrong reports fell from 34 to 2, and two rounds at 0.4 s had 9. ACK
+  frames rose from 7.4 to 9.6 a message, still below the default's 13.1, and the median time to `acknowledged` fell to 0.11 s.
+- Not run: a link that stays closed, so the dead end of a repeated resend is known from the simulation only.
 
 What would follow from the results:
 
