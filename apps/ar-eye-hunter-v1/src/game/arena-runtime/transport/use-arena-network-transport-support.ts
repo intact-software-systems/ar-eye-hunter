@@ -130,7 +130,6 @@ function useSendReliableArenaSnapshot(
             const match = input.arenaMatchRef.current;
             if (
                 !currentRoomId ||
-                snapshot.roomId !== currentRoomId ||
                 !currentDirector.isDirector ||
                 !currentDirector.isFresh ||
                 !match

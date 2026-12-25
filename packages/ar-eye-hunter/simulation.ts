@@ -263,7 +263,7 @@ export function upsertPlayerPose(
         position: roundVec3(pose.position),
         rotation: roundVec3(pose.rotation),
         vitals: resolvePosedVitals(existing?.vitals, pose.vitals),
-        loadout: pose.loadout ?? existing?.loadout ?? createInitialLoadoutState(),
+        loadout: resolvePosedLoadout(existing?.loadout, pose),
         seq: pose.seq,
         updatedAtEpochMs: nowEpochMs
     };
@@ -299,6 +299,18 @@ function resolvePosedVitals(
         return posed ?? held ?? createInitialVitalsState();
     }
     return held.health <= 0 && posed.deaths < held.deaths ? held : posed;
+}
+
+/** An older pose does not take a pickup back. A player who returned after the pickup has lost it. */
+function resolvePosedLoadout(
+    held: PlayerLoadoutState | undefined,
+    { loadout: posed, vitals }: Readonly<{ loadout?: PlayerLoadoutState; vitals?: PlayerVitalsState; }>
+): PlayerLoadoutState {
+    if (!held || !posed) {
+        return posed ?? held ?? createInitialLoadoutState();
+    }
+    const posedSinceEpochMs = Math.max(posed.pickedAtEpochMs ?? 0, vitals?.respawnedAtEpochMs ?? 0);
+    return (held.pickedAtEpochMs ?? 0) > posedSinceEpochMs ? held : posed;
 }
 
 export function spawnWeaponPickup(
