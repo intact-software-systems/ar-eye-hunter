@@ -341,7 +341,12 @@ async function adoptRoom(): Promise<void> {
 function createRefresh(
     refreshGroupSnapshot: RtcGroupSnapshotRefresh.Input['refreshGroupSnapshot']
 ): RtcGroupSnapshotRefresh {
-    const refresh = new RtcGroupSnapshotRefresh({ refreshGroupSnapshot, timers: createDefaultTimers(), selfPrincipalId: 'receiver' });
+    const refresh = new RtcGroupSnapshotRefresh({
+        refreshGroupSnapshot,
+        timers: createDefaultTimers(),
+        selfPrincipalId: 'receiver',
+        selfSessionId: 'receiver'
+    });
     onTestFinished(() => refresh.dispose());
     return refresh;
 }

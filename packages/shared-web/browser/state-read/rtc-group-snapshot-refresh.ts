@@ -7,7 +7,10 @@ import {
     findGroupStateSnapshotByRef,
     onGroupStateSnapshotChange
 } from '@shared/repository/group-state-snapshots-repository.ts';
-import { isAcceptedRoomLayoutOverlay } from '@shared/repository/is-accepted-room-layout-overlay.ts';
+import {
+    isAcceptedRoomLayoutOverlay,
+    isRoutedRoomLayoutOverlay
+} from '@shared/repository/is-accepted-room-layout-overlay.ts';
 import { findAcceptedOverlayById, onAcceptedOverlayChange } from '@shared/repository/overlays-repository.ts';
 import type { Timers } from '@shared/resilience/timers.ts';
 import type { WebRtcRxStreamerService } from '@shared/services/web-rtc-rx-streamer-service.ts';
@@ -26,6 +29,8 @@ export namespace RtcGroupSnapshotRefresh {
         readonly timers: Timers;
         /** Whose departure keeps a room's frames waiting: judged then, they are refused for good. */
         readonly selfPrincipalId: string;
+        /** Whose drain has it route over the layout it still holds. */
+        readonly selfSessionId: string;
     }
 }
 
@@ -38,6 +43,8 @@ export class RtcGroupSnapshotRefresh implements WebRtcRxStreamerService.RoomAuth
     readonly #roomsBeingRead = new Set<string>();
     readonly #controller = new AbortController();
     readonly #readFor = new WeakSet<ALMessage>();
+    /** The frames the page showed while it knew no neighbour behind it: admitted again, each is a duplicate and passed on. */
+    readonly #shown = new WeakSet<ALMessage>();
     readonly #input: RtcGroupSnapshotRefresh.Input;
     readonly #waits: RtcRoomFrameWaits;
     readonly #unsubscribes: readonly (() => void)[];
@@ -91,14 +98,23 @@ export class RtcGroupSnapshotRefresh implements WebRtcRxStreamerService.RoomAuth
     ): Promise<boolean> {
         const roomRef = readALTargetGroupRef(message);
         const awaitsRoom = acceptance?.kind === 'not-admitted' && acceptance.dropReasonCode === 'not-yet-in-sync';
+        if (acceptance?.kind === 'admitted' && this.#isLayoutAwaited(authorityBefore)) {
+            this.#shown.add(message);
+        }
+        // Read from the caches: the change itself is told to this class only after every earlier one was heard.
+        const authority = this.readRoomAuthority(message);
+        const awaitsLayout = this.#shown.has(message) &&
+            (this.#isLayoutAwaited(authorityBefore) || this.#isLayoutAwaited(authority));
         if (
-            this.#controller.signal.aborted || (acceptance && !awaitsRoom) || roomRef === undefined ||
+            this.#controller.signal.aborted || (acceptance && !awaitsRoom && !awaitsLayout) || roomRef === undefined ||
             message.targets?.mode === 'unicast'
         ) {
             return false;
         }
-        // Read from the caches: the change itself is told to this class only after every earlier one was heard.
-        const authority = this.readRoomAuthority(message);
+        const overlayId = toScopedOverlayId(roomRef);
+        if (awaitsLayout && this.#isLayoutAwaited(authority)) {
+            return await this.#waits.hold({ message, overlayId, fromPeerId, awaitsRead: false }) ?? false;
+        }
         if (
             authority.snapshot !== authorityBefore.snapshot ||
             authority.acceptedLayout !== authorityBefore.acceptedLayout
@@ -108,7 +124,6 @@ export class RtcGroupSnapshotRefresh implements WebRtcRxStreamerService.RoomAuth
         if (!awaitsRoom) {
             return false;
         }
-        const overlayId = toScopedOverlayId(roomRef);
         const awaitsRead = isRtcRoomSnapshotRefreshReason(acceptance.reason);
         const settled = this.#waits.hold({ message, overlayId, fromPeerId, awaitsRead });
         void this.#readRoom(roomRef, overlayId);
@@ -116,7 +131,7 @@ export class RtcGroupSnapshotRefresh implements WebRtcRxStreamerService.RoomAuth
     }
 
     removePeer(peerId: string): void {
-        this.#waits.giveUp((frame) => frame.fromPeerId === peerId);
+        this.#waits.giveUp((frame) => frame.fromPeerId === peerId && !this.#shown.has(frame.message));
     }
 
     dispose(): void {
@@ -153,6 +168,12 @@ export class RtcGroupSnapshotRefresh implements WebRtcRxStreamerService.RoomAuth
         return this.#waits.select((frame) =>
             frame.overlayId === overlayId && frame.awaitsRead && !this.#readFor.has(frame.message)
         ).map((frame) => frame.message);
+    }
+
+    /** The room names a layout the page lacks, and the page routes over no other meanwhile. */
+    #isLayoutAwaited({ snapshot, acceptedLayout }: WebRtcRxStreamerService.RoomAuthority): boolean {
+        return !!snapshot?.group.acceptedLayoutIdentity &&
+            !isRoutedRoomLayoutOverlay(acceptedLayout, snapshot, this.#input.selfSessionId);
     }
 
     #admitRoomAgain(overlayId: string): void {
