@@ -29,8 +29,8 @@ platform does not repair (D1158):
 
 - The page was hidden, frozen or offline for too long. The last frame of the arena
   stays, and shared-web's `startRejoinAfterSuspension` enters it again once the
-  page is visible and online. If the arena is gone, a notice says so. If every
-  attempt fails, the player is asked.
+  page is visible and online. If the arena is gone, a notice says so. If it could
+  not return within 15 minutes of trying, the player is asked.
 - Another visible tab took the connection. The page leaves its arena, closes the
   operations panels, whose own reads would connect it again, and shows
   shared-react's `disconnection/tab-disconnection-notice.tsx` until its player

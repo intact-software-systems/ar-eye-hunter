@@ -8977,15 +8977,21 @@ Record, the question as it was put and the answer, word for word:
 - Finding: The way back of D1158 gave up after six attempts. The browser says online also when no server can be reached,
   so an outage used them up. D1158 gives no reason for six; its card offers the button for a takeover and for a rejoin that
   fails.
-- Decision: The number of attempts no longer counts. A visible, online page keeps trying, at most 8 s apart, or as long as a
-  rate limit states, until the server answers 401, 403 or 404, or until 15 minutes have passed.
-- Why 15 minutes: the server keeps an empty temporary room that long by default and an absent player's seat in a full lobby
-  for 2 minutes. An entry after that is refused by the server, which the player is told. Other rooms can last longer; there
-  the player uses the button.
+- Decision: The number of attempts no longer counts. A visible, online page keeps trying until the server answers 401, 403
+  or 404, or until it has tried for 15 minutes. Its waits double from 0.5 s to 8 s; a rate limit's stated wait applies when
+  it is longer, plus a random part of its own.
+- What counts as trying: attempts and planned waits, not the clock, which runs on while a device sleeps. A page that is
+  shown or comes online starts afresh.
+- Why 15 minutes: it is the longest of the server's default times for a return. An absent player's seat in a full lobby is
+  kept for 2 minutes, an empty temporary room for 10, and one a guest created for 15. Both games ask for 10. A later entry
+  is refused by the server, which the player is told.
 - Each wait is shortened at random by up to half. A server outage cuts every page off in the same moment. Counted with 100
   waiting pages and simulated time, for outages of 10, 60 and 300 s: without the random part all asked in the same second,
   with it 22 to 29 in the busiest second on average and 35 at most in 120 runs.
 - Unchanged: a page whose connection another tab took never returns by itself.
+- Known limits: a tab that is still trying takes the connection from a newer tab of the same player that connected first,
+  once. A player cannot leave the room from a page that is still trying, only sign out or close it. Both were so before,
+  for a shorter time.
 - Evidence, AR Eye Hunter with two Chromium pages and the in-memory API, the guest alone without a server, one run each:
 
   | Outage | `main` eba7e396e                                   | As decided                             |

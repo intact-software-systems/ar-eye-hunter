@@ -146,9 +146,9 @@ describe('the way back of a page the platform disconnected', () => {
     it('states the last failure after 15 minutes of trying, and stays away', async () => {
         results = Array.from({ length: 1_000 }, () => () => Promise.reject(new Error('unreachable')));
         await disconnect(SUSPENDED);
-        await vi.advanceTimersByTimeAsync(15 * 60_000 - 1);
+        await vi.advanceTimersByTimeAsync(15 * 60_000 - 8_000);
         expect(told).toEqual(['suspended']);
-        await vi.advanceTimersByTimeAsync(8_001);
+        await vi.advanceTimersByTimeAsync(8_000);
         expect(told).toEqual(['suspended', 'failed: unreachable']);
         const spent = attempts.length;
 
@@ -173,6 +173,62 @@ describe('the way back of a page the platform disconnected', () => {
         await vi.advanceTimersByTimeAsync(14 * 60_000);
 
         expect(told).toEqual(['suspended']);
+    });
+
+    it.each(['while hidden within one wait', 'while visible'])('keeps trying after 20 minutes frozen %s', async (frozen) => {
+        results = Array.from({ length: 1_000 }, () => () => Promise.reject(new Error('unreachable')));
+        await disconnect(SUSPENDED);
+        await vi.advanceTimersByTimeAsync(60_000);
+        const readClock = performance.now.bind(performance);
+        if (frozen === 'while visible') {
+            vi.spyOn(performance, 'now').mockImplementation(() => readClock() + 20 * 60_000);
+        }
+        else {
+            await showPage('hidden');
+            vi.spyOn(performance, 'now').mockImplementation(() => readClock() + 20 * 60_000);
+            await showPage('visible');
+        }
+        await vi.advanceTimersByTimeAsync(60_000);
+
+        expect(told).toEqual(['suspended']);
+    });
+
+    it('starts with short waits again on a page shown after a long absence', async () => {
+        results = Array.from({ length: 1_000 }, () => () => Promise.reject(new Error('unreachable')));
+        await disconnect(SUSPENDED);
+        await vi.advanceTimersByTimeAsync(60_000);
+        await showPage('hidden');
+        await vi.advanceTimersByTimeAsync(20 * 60_000);
+        const spent = attempts.length;
+        await showPage('visible');
+        await vi.advanceTimersByTimeAsync(500);
+
+        expect(attempts).toHaveLength(spent + 2);
+    });
+
+    it('spreads a first rate limit by up to a second, however long the outage before it was', async () => {
+        vi.spyOn(Math, 'random').mockReturnValue(0);
+        results = Array.from({ length: 10 }, () => () => Promise.reject(new Error('unreachable')));
+        results.push(() => Promise.reject(toRefusal('10')));
+        await disconnect(SUSPENDED);
+        while (results.length > 1) {
+            await vi.advanceTimersByTimeAsync(500);
+        }
+        vi.spyOn(Math, 'random').mockReturnValue(0.5);
+        while (results.length > 0) {
+            await vi.advanceTimersByTimeAsync(1);
+        }
+        await vi.advanceTimersByTimeAsync(10_499);
+        expect(attempts).toHaveLength(11);
+        await vi.advanceTimersByTimeAsync(1);
+        expect(attempts).toHaveLength(12);
+    });
+
+    it('states a rate limit that asks for more than the 15 minutes at once', async () => {
+        results = [() => Promise.reject(toRefusal('3600'))];
+        await disconnect(SUSPENDED);
+
+        expect(told).toEqual(['suspended', expect.stringContaining('failed: API PUT /join failed: 429')]);
     });
 
     it.each([
@@ -270,6 +326,32 @@ describe('the way back of a page the platform disconnected', () => {
 
         expect(attempts).toHaveLength(1);
         expect(told).toEqual(['suspended', expect.stringContaining(`failed: API GET /groups/arena failed: ${status}`)]);
+    });
+
+    it('stops at a final answer that is a cause of the failure', async () => {
+        const refusal = new ApiHttpError('GET', '/groups/arena', 403, 'refused');
+        results = [() => Promise.reject(new Error('Partly in.', { cause: refusal }))];
+        await disconnect(SUSPENDED);
+        await vi.advanceTimersByTimeAsync(60_000);
+
+        expect(attempts).toHaveLength(1);
+        expect(told).toEqual(['suspended', 'failed: Partly in.']);
+    });
+
+    it('attempts nothing when it is stopped at once', async () => {
+        wayBack.resume();
+        wayBack.stop();
+        await vi.advanceTimersByTimeAsync(60_000);
+
+        expect(attempts).toHaveLength(0);
+    });
+
+    it('attempts nothing when another tab takes the connection at once', async () => {
+        void disconnect(SUSPENDED);
+        await disconnect('connection-replaced');
+        await vi.advanceTimersByTimeAsync(60_000);
+
+        expect(attempts).toHaveLength(0);
     });
 
     it('ends an attempt when another tab takes the connection during it', async () => {
