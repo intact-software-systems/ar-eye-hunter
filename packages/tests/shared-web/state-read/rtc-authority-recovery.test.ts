@@ -1165,7 +1165,6 @@ class NativeAuthorityEndpoint {
             quotaNow: Date.now,
             timers: createDefaultTimers(),
             selfPrincipalId: 'sender',
-            selfSessionId: 'sender',
             creationNow: Temporal.Now.instant,
             connectionService: this.connection.service,
             groupCache: input.groups,
