@@ -3,19 +3,30 @@ import type {
     AlmSevereMessageKind,
     AlmSevereOfferedMessage,
     AlmSeverePlayerRecord,
-    AlmSevereRefusedDuplicate,
+    AlmSevereReceivedCopy,
+    AlmSevereRefusal,
     AlmSevereRunRecord,
     AlmSevereStream
 } from './alm-severe-run-record.ts';
 
 /**
- * What became of one offered message at one other player. `arrived` is in time before the message's deadline, and late
- * at it. A message that did not arrive is `missing` once its deadline is no later than the end of the record, or when
+ * What became of one offered message at one other player. Its age runs from when it was offered, whenever its page
+ * admitted it. `arrived` is in time before the message's deadline, and late at it. A message that did not arrive is `missing` once its deadline is no later than the end of the record, or when
  * its send was not admitted; until then it `can-still-arrive`.
  */
 export type AlmSevereDeliveryFate =
     | Readonly<{ kind: 'arrived'; ageMs: number; inTime: boolean; }>
-    | Readonly<{ kind: 'missing' | 'can-still-arrive'; }>;
+    | Readonly<{ kind: 'missing'; trace: AlmSevereMissingTrace; }>
+    | Readonly<{ kind: 'can-still-arrive'; }>;
+
+/**
+ * How far a missing message got. A copy the receiver's page took in counts before one it refused, and the first refusal
+ * before a later one.
+ */
+export type AlmSevereMissingTrace =
+    | Readonly<{ kind: 'never-admitted' | 'kept-back' | 'no-trace'; }>
+    /** Below 0 when the message was refused after its own deadline. */
+    | Readonly<{ kind: 'refused'; reason: string; beforeDeadlineMs: number; }>;
 
 /** One offered message at one other player. It belongs to the phase and slot of its send time, wherever it arrived. */
 export interface AlmSevereDelivery {
@@ -38,14 +49,18 @@ export interface AlmSevereRunDeliveries {
 interface PlayerReceipts {
     readonly player: AlmSeverePlayerRecord;
     readonly arrivals: ReadonlyMap<string, readonly AlmSevereArrival[]>;
-    readonly refusedDuplicates: ReadonlyMap<string, readonly AlmSevereRefusedDuplicate[]>;
+    readonly refusedDuplicates: ReadonlyMap<string, readonly AlmSevereReceivedCopy[]>;
+    readonly refusals: ReadonlyMap<string, readonly AlmSevereRefusal[]>;
+    readonly keptBack: ReadonlySet<string>;
 }
 
 export function computeAlmSevereRunDeliveries(record: AlmSevereRunRecord): AlmSevereRunDeliveries {
     const receipts = record.players.map((player): PlayerReceipts => ({
         player,
         arrivals: Map.groupBy(player.arrivals, ({ messageId }) => messageId),
-        refusedDuplicates: Map.groupBy(player.refusedDuplicates, ({ messageId }) => messageId)
+        refusedDuplicates: Map.groupBy(player.refusedDuplicates, ({ messageId }) => messageId),
+        refusals: Map.groupBy(player.refusals, ({ messageId }) => messageId),
+        keptBack: new Set(player.keptBack.map(({ messageId }) => messageId))
     }));
     return {
         record,
@@ -71,15 +86,17 @@ function computeDelivery(
 ): AlmSevereDelivery {
     const delivery = { kind: stream.kind, sender: stream.sender, receiver: receiver.player.playerId, sentAtEpochMs };
     if (outcome.kind === 'not-admitted') {
-        return { ...delivery, fate: { kind: 'missing' }, copiesReceivedTwice: 0 };
+        return { ...delivery, fate: { kind: 'missing', trace: { kind: 'never-admitted' } }, copiesReceivedTwice: 0 };
     }
     const arrivals = receiver.arrivals.get(outcome.messageId) ?? [];
     const refused = receiver.refusedDuplicates.get(outcome.messageId) ?? [];
     const deadlineAtEpochMs = outcome.deadlineAtEpochMs ?? Infinity;
     const copiesReceivedTwice = refused.length + Math.max(0, arrivals.length - 1);
     if (arrivals.length === 0) {
-        const kind = deadlineAtEpochMs > recordEndsAtEpochMs ? 'can-still-arrive' : 'missing';
-        return { ...delivery, fate: { kind }, copiesReceivedTwice };
+        const fate: AlmSevereDeliveryFate = deadlineAtEpochMs > recordEndsAtEpochMs
+            ? { kind: 'can-still-arrive' }
+            : { kind: 'missing', trace: resolveMissingTrace(receiver, outcome.messageId, deadlineAtEpochMs) };
+        return { ...delivery, fate, copiesReceivedTwice };
     }
     const arrivedAtEpochMs = Math.min(...arrivals.map(({ atEpochMs }) => atEpochMs));
     return {
@@ -91,4 +108,19 @@ function computeDelivery(
         },
         copiesReceivedTwice
     };
+}
+
+/** A page refuses a copy as a duplicate only of a message it took in. */
+function resolveMissingTrace(
+    { keptBack, refusedDuplicates, refusals }: PlayerReceipts,
+    messageId: string,
+    deadlineAtEpochMs: number
+): AlmSevereMissingTrace {
+    if (keptBack.has(messageId) || refusedDuplicates.has(messageId)) {
+        return { kind: 'kept-back' };
+    }
+    const [refusal] = refusals.get(messageId) ?? [];
+    return refusal === undefined
+        ? { kind: 'no-trace' }
+        : { kind: 'refused', reason: refusal.reason, beforeDeadlineMs: deadlineAtEpochMs - refusal.atEpochMs };
 }

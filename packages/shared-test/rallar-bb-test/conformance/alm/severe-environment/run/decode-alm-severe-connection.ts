@@ -7,7 +7,7 @@ import type {
     AlmSevereReturn,
     AlmSevereTimeSpan
 } from '../measures/alm-severe-run-record.ts';
-import type { AlmSeverePageEvent } from './decode-alm-severe-page-events.ts';
+import { ALM_SEVERE_REJOIN_TOPIC_PREFIX, type AlmSeverePageEvent } from './decode-alm-severe-page-events.ts';
 
 export interface DecodeAlmSevereConnectionInput {
     readonly playerId: string;
@@ -30,7 +30,6 @@ interface ConnectionState {
 }
 
 const WS_LIFECYCLE_TOPIC = 'rallar.browser.ws.lifecycle';
-const REJOIN_TOPIC_PREFIX = 'rallar.browser.rejoin.';
 
 /**
  * A page is connected while its last lifecycle event states an open socket and a connect that completed: the page ends
@@ -61,7 +60,7 @@ export function decodeAlmSevereConnection(
         startsAtEpochMs: change.atEpochMs,
         endsAtEpochMs: all[index + 1]?.atEpochMs ?? recordEndsAtEpochMs
     }));
-    const steps = recorded.filter(({ topic }) => topic.startsWith(REJOIN_TOPIC_PREFIX));
+    const steps = recorded.filter(({ topic }) => topic.startsWith(ALM_SEVERE_REJOIN_TOPIC_PREFIX));
     const disconnections = spans.filter(({ connected }) => !connected).map((gap) =>
         toDisconnection(gap, gap.endsAtEpochMs < recordEndsAtEpochMs, steps)
     );
@@ -97,7 +96,7 @@ function toDisconnection(
     const followingSteps = steps.filter(({ atEpochMs }) => atEpochMs >= gap.startsAtEpochMs);
     const within = followingSteps.filter(({ atEpochMs }) => atEpochMs <= gap.endsAtEpochMs);
     const findStep = (candidates: readonly AlmSeverePageEvent[], step: string): AlmSeverePageEvent | undefined =>
-        candidates.find(({ topic }) => topic === `${REJOIN_TOPIC_PREFIX}${step}`);
+        candidates.find(({ topic }) => topic === `${ALM_SEVERE_REJOIN_TOPIC_PREFIX}${step}`);
     const triggeredAtEpochMs = findStep(within, 'resume_requested')?.atEpochMs;
     const connectedBy = within.length === 0
         ? undefined
@@ -108,7 +107,8 @@ function toDisconnection(
         // The attempts a trigger starts are the player's, not the page's own.
         attempts:
             within.filter(({ topic, atEpochMs }) =>
-                topic === `${REJOIN_TOPIC_PREFIX}attempt_started` && atEpochMs < (triggeredAtEpochMs ?? Infinity)
+                topic === `${ALM_SEVERE_REJOIN_TOPIC_PREFIX}attempt_started` &&
+                atEpochMs < (triggeredAtEpochMs ?? Infinity)
             ).length,
         gaveUpAtEpochMs: findStep(within, 'gave_up')?.atEpochMs,
         triggeredAtEpochMs,

@@ -65,46 +65,68 @@ export function decodeAlmSevereRunParameters(
     values: AlmSevereRunValues,
     entryLimit: AlmSevereEntryLimit
 ): Either<readonly string[], AlmSevereRunParameters> {
-    const condition = decodeCondition(values.condition, entryLimit);
-    const carrier = decodeCarrier(values.carrier);
-    const seed = decodeSeed(values.seed);
-    const outputDirectory = decodeDirectory(`${VARIABLE_PREFIX}OUTPUT_DIR`, values.outputDirectory);
-    const recorderDirectory = decodeDirectory('RALLAR_BLACK_BOX_STORAGE_DIR', values.recorderDirectory);
-    const phaseLengths = decodePhaseLengths(values, condition.right?.badPhaseMs.value);
+    const stream = decodeStreamChoice(values, entryLimit);
+    const phaseLengths = decodePhaseLengths(values, stream.right?.condition.badPhaseMs.value);
+    const directories = decodeDirectories(values);
     const networkRelays = decodeNetworkRelays(values);
     const issues = [
-        ...(condition.left ?? []),
-        ...(carrier.left ?? []),
-        ...(seed.left ?? []),
-        ...(outputDirectory.left ?? []),
-        ...(recorderDirectory.left ?? []),
+        ...(stream.left ?? []),
+        ...(directories.left ?? []),
         ...(phaseLengths.left ?? []),
         ...(networkRelays.left ?? []),
-        ...(toPresent(values.apiMode) === 'memory' ? [] : [
-            `RALLAR_BLACK_BOX_API_MODE=${values.apiMode ?? ''} is not accepted; accepted values: memory, so that ` +
-            'database time does not enter a network figure.'
-        ])
+        ...validateApiMode(values.apiMode)
     ];
     if (
-        issues.length > 0 || condition.right === undefined || carrier.right === undefined ||
-        seed.right === undefined || outputDirectory.right === undefined || recorderDirectory.right === undefined ||
+        issues.length > 0 || stream.right === undefined || directories.right === undefined ||
         phaseLengths.right === undefined || networkRelays.right === undefined
     ) {
         return Either.ofLeft(issues);
     }
-    const lengths = phaseLengths.right;
     return Either.ofRight({
-        condition: condition.right,
+        ...stream.right,
+        ...directories.right,
         entryLimit,
-        carrier: carrier.right,
-        seed: seed.right,
-        outputDirectory: outputDirectory.right,
-        recorderDirectory: recorderDirectory.right,
-        phaseLengths: lengths,
-        hasTrialPhases: lengths.settledMs !== SETTLED_MS || lengths.recoveryMs !== RECOVERY_MS ||
-            lengths.badMs !== condition.right.badPhaseMs.value,
+        phaseLengths: phaseLengths.right,
+        hasTrialPhases: hasTrialPhases(phaseLengths.right, stream.right.condition),
         networkRelays: networkRelays.right
     });
+}
+
+/** What the run measures: one condition, on one carrier, drawn from one seed. */
+function decodeStreamChoice(
+    values: AlmSevereRunValues,
+    entryLimit: AlmSevereEntryLimit
+): Either<readonly string[], Pick<AlmSevereRunParameters, 'condition' | 'carrier' | 'seed'>> {
+    const condition = decodeCondition(values.condition, entryLimit);
+    const carrier = decodeCarrier(values.carrier);
+    const seed = decodeSeed(values.seed);
+    return condition.right === undefined || carrier.right === undefined || seed.right === undefined
+        ? Either.ofLeft([...(condition.left ?? []), ...(carrier.left ?? []), ...(seed.left ?? [])])
+        : Either.ofRight({ condition: condition.right, carrier: carrier.right, seed: seed.right });
+}
+
+function decodeDirectories(
+    values: AlmSevereRunValues
+): Either<readonly string[], Pick<AlmSevereRunParameters, 'outputDirectory' | 'recorderDirectory'>> {
+    const output = decodeDirectory(`${VARIABLE_PREFIX}OUTPUT_DIR`, values.outputDirectory);
+    const recorder = decodeDirectory('RALLAR_BLACK_BOX_STORAGE_DIR', values.recorderDirectory);
+    return output.right === undefined || recorder.right === undefined
+        ? Either.ofLeft([...(output.left ?? []), ...(recorder.left ?? [])])
+        : Either.ofRight({ outputDirectory: output.right, recorderDirectory: recorder.right });
+}
+
+function validateApiMode(apiMode: string | undefined): readonly string[] {
+    return toPresent(apiMode) === 'memory' ? [] : [
+        `RALLAR_BLACK_BOX_API_MODE=${apiMode ?? ''} is not accepted; accepted values: memory, so that database time ` +
+        'does not enter a network figure.'
+    ];
+}
+
+function hasTrialPhases(
+    { settledMs, badMs, recoveryMs }: AlmSeverePhaseLengths,
+    condition: AlmSevereCondition
+): boolean {
+    return settledMs !== SETTLED_MS || recoveryMs !== RECOVERY_MS || badMs !== condition.badPhaseMs.value;
 }
 
 function decodeCondition(
@@ -164,7 +186,7 @@ function decodePhaseLengths(
     conditionBadMs: number | undefined
 ): Either<readonly string[], AlmSeverePhaseLengths> {
     const settledMs = decodePhaseMs('SETTLED_MS', values.settledMs, SETTLED_MS);
-    // A refused condition has no length of its own; its own refusal says so.
+    // Without an accepted condition there is no length of its own; that refusal is stated by itself.
     const badMs = decodePhaseMs('BAD_MS', values.badMs, conditionBadMs ?? PHASE_STEP_MS);
     const recoveryMs = decodePhaseMs('RECOVERY_MS', values.recoveryMs, RECOVERY_MS);
     if (settledMs.right === undefined || badMs.right === undefined || recoveryMs.right === undefined) {

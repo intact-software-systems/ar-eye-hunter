@@ -36,6 +36,8 @@ export interface AlmSevereGivingUp {
 /** Both times run from the trigger, are the player's own, and end with the recovery phase. */
 export interface AlmSevereTriggeredReturn {
     readonly triggeredAtEpochMs: number;
+    /** Only `trigger` gives the trigger the times below: a send of the page can connect it first. */
+    readonly cameBackBy: AlmSevereReturn['by'] | 'not-back';
     readonly untilOnline: AlmSevereTimeUntilOnline;
     /** `not-judged` for a kind that no other player publishes. */
     readonly untilNormal: Readonly<Record<AlmSevereMessageKind, AlmSevereTimeUntilNormal>>;
@@ -47,8 +49,12 @@ export function computeAlmSevereWayBack(run: AlmSevereRunDeliveries, player: Alm
         playerId,
         disconnections: disconnections.length,
         gaveUp: disconnections.flatMap(toGivingUp),
-        triggeredReturns: disconnections.flatMap(({ triggeredAtEpochMs }) =>
-            triggeredAtEpochMs === undefined ? [] : [computeTriggeredReturn(run, playerId, triggeredAtEpochMs)]
+        triggeredReturns: disconnections.flatMap(({ triggeredAtEpochMs, back }) =>
+            triggeredAtEpochMs === undefined ? [] : [{
+                triggeredAtEpochMs,
+                cameBackBy: back?.by ?? 'not-back',
+                ...computeReturnTimes(run, playerId, triggeredAtEpochMs)
+            }]
         )
     };
 }
@@ -63,11 +69,11 @@ function toGivingUp(disconnection: AlmSevereDisconnection): readonly AlmSevereGi
     }];
 }
 
-function computeTriggeredReturn(
+function computeReturnTimes(
     run: AlmSevereRunDeliveries,
     playerId: string,
     triggeredAtEpochMs: number
-): AlmSevereTriggeredReturn {
+): Pick<AlmSevereTriggeredReturn, 'untilOnline' | 'untilNormal'> {
     const receiverStreams = toAlmSevereReceiverStreams(run.record).filter(({ receiver }) => receiver === playerId);
     const computeUntilNormal = (wantedKind: AlmSevereMessageKind): AlmSevereTimeUntilNormal => {
         const receiverStream = receiverStreams.find(({ kind }) => kind === wantedKind);
@@ -76,7 +82,6 @@ function computeTriggeredReturn(
             : computeAlmSevereReceiverTimeUntilNormal(run, receiverStream, triggeredAtEpochMs).untilNormal;
     };
     return {
-        triggeredAtEpochMs,
         untilOnline: computeAlmSeverePlayerTimeUntilOnline(run, playerId, triggeredAtEpochMs),
         untilNormal: { live: computeUntilNormal('live'), command: computeUntilNormal('command') }
     };

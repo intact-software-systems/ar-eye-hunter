@@ -9,9 +9,9 @@ import { Either } from '@shared/resilience/Either.ts';
 import { createDefaultTimers } from '@shared/resilience/timers.ts';
 
 import { toAlmSevereTestCondition } from '../alm-severe-test-conditions.ts';
+import { toRelayTraffic } from './alm-severe-relay-traffic-fixture.ts';
 
 const STREAM_STARTED_AT = 1_800_000_000_000;
-const NO_UNITS = { units: 0, bytes: 0 };
 
 /** Relays that carry one unit of one byte each millisecond, and count from the last impairment set. */
 class CountingRelays implements Pick<AlmLaneNetworkRelays, 'setImpairment' | 'stall'> {
@@ -45,33 +45,28 @@ class CountingRelays implements Pick<AlmLaneNetworkRelays, 'setImpairment' | 'st
     }
 
     #toTraffic(): AlmLaneNetworkRelayTraffic {
-        const toCounts = (since: number) => {
-            const carried = { units: Date.now() - since, bytes: Date.now() - since };
-            return {
-                applied: UNIMPAIRED_NETWORK,
-                total: { offered: carried, released: carried, lost: NO_UNITS, queueDropped: NO_UNITS },
-                byLinkName: {}
-            };
-        };
-        return {
-            parameters: {
-                relayListenPort: 1,
-                apiListenPort: 2,
-                stream: UNIMPAIRED_NETWORK,
-                datagram: UNIMPAIRED_NETWORK
-            },
-            stream: toCounts(this.#countedSince.stream),
-            datagram: { ...toCounts(this.#countedSince.datagram), stallDropped: NO_UNITS },
-            standInOwnerLabels: [],
-            firstSeenOwnerLabels: [],
-            standInFailures: []
-        };
+        return toRelayTraffic({
+            stream: Date.now() - this.#countedSince.stream,
+            datagram: Date.now() - this.#countedSince.datagram
+        });
     }
 }
 
-async function runPhases(name: AlmSevereConditionName, badMs: number) {
-    const relays = new CountingRelays();
+/** Relays that refuse to end a stall as the condition asks. */
+class RefusingRelays extends CountingRelays {
+    override setImpairment(
+        relay: 'stream' | 'datagram',
+        impairment: NetworkImpairment
+    ): Either<readonly string[], AlmLaneNetworkRelays.Change> {
+        return this.changes.at(-1)?.[1] === 'stalled' && impairment.latencyMs > 0
+            ? Either.ofLeft([`latencyMs ${impairment.latencyMs} is refused`])
+            : super.setImpairment(relay, impairment);
+    }
+}
+
+async function runPhases(name: AlmSevereConditionName, badMs: number, relays = new CountingRelays()) {
     const networkReturnedAt: number[] = [];
+    const recoveryEndsAt: number[] = [];
     // The harness learns of the first send a moment after it.
     vi.setSystemTime(STREAM_STARTED_AT + 400);
     const run = runAlmSeverePhases({
@@ -84,12 +79,15 @@ async function runPhases(name: AlmSevereConditionName, badMs: number) {
         timers: createDefaultTimers(),
         nowEpochMs: () => Date.now(),
         streamStartedAtEpochMs: STREAM_STARTED_AT,
-        networkReturned: async () => {
+        networkReturned: async (recoveryEndsAtEpochMs) => {
             networkReturnedAt.push(Date.now() - STREAM_STARTED_AT);
+            recoveryEndsAt.push(recoveryEndsAtEpochMs - STREAM_STARTED_AT);
         }
     });
+    const settled = Promise.allSettled([run]);
     await vi.runAllTimersAsync();
-    return { run: await run, relays, networkReturnedAt };
+    await settled;
+    return { run: await run, relays, networkReturnedAt, recoveryEndsAt };
 }
 
 describe('the phases of a severe-environment run', () => {
@@ -103,7 +101,7 @@ describe('the phases of a severe-environment run', () => {
     });
 
     it('settle from the first send, apply the condition for the bad phase, and wait out a whole recovery', async () => {
-        const { run, relays, networkReturnedAt } = await runPhases('past-the-limit', 120_000);
+        const { run, relays, networkReturnedAt, recoveryEndsAt } = await runPhases('past-the-limit', 120_000);
 
         expect(run.phases).toEqual({
             settled: { startsAtEpochMs: STREAM_STARTED_AT, endsAtEpochMs: STREAM_STARTED_AT + 30_000 },
@@ -117,6 +115,7 @@ describe('the phases of a severe-environment run', () => {
             [210_000, 'unimpaired']
         ]);
         expect(networkReturnedAt).toEqual([150_000]);
+        expect(recoveryEndsAt).toEqual([210_000]);
     });
 
     it('take the same time on the good condition, whose network never changes', async () => {
@@ -147,4 +146,25 @@ describe('the phases of a severe-environment run', () => {
             ]);
         }
     );
+
+    it('state each stall as long as the relays stood still, and none of a condition without', async () => {
+        const { run, relays } = await runPhases('mobile-like', 150_000);
+        const stalled = relays.changes.flatMap(([ms, state], index) => state === 'stalled' ? [[ms, relays.changes[index + 1][0]]] : []);
+
+        expect(stalled.length).toBeGreaterThan(0);
+        expect(run.stalls.map(({ startsAtEpochMs, endsAtEpochMs }) => [
+            startsAtEpochMs - STREAM_STARTED_AT,
+            endsAtEpochMs - STREAM_STARTED_AT
+        ])).toEqual(stalled);
+        expect((await runPhases('past-the-limit', 120_000)).run.stalls).toEqual([]);
+    });
+
+    it('fail with what a relay refused in the bad phase, and leave the relays unimpaired', async () => {
+        const relays = new RefusingRelays();
+
+        await expect(runPhases('mobile-like', 150_000, relays)).rejects.toThrow(
+            /The bad phase ended refused: stream: latencyMs 40 is refused; datagram: latencyMs 40 is refused/
+        );
+        expect(relays.changes.at(-1)?.[1]).toBe('unimpaired');
+    });
 });

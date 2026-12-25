@@ -1,9 +1,16 @@
+import { Either } from '@shared/resilience/Either.ts';
+
+import { RALLAR_BLACK_BOX_CONTROL_MAX_FRAME_BYTES } from '../../../../control-protocol.ts';
 import type { AlmConformanceCarrier } from '../../alm-conformance-carriers.ts';
+import type { AlmLaneNetworkRelayTraffic } from '../../lane-network-relays/validate-alm-lane-network-relay-traffic.ts';
 import type { AlmSevereImpairmentRun } from '../alm-severe-impairment-run.ts';
 import type { AlmSevereCondition, AlmSevereEntryLimit } from '../create-alm-severe-conditions.ts';
 import type { AlmSevereRunRecord } from '../measures/alm-severe-run-record.ts';
 import { computeAlmSevereRunMeasures, type AlmSevereRunMeasures } from '../measures/compute-alm-severe-run-measures.ts';
+import { ALM_SEVERE_NORMAL_TOLERANCE_MS } from '../measures/compute-alm-severe-time-until-normal.ts';
+import { validateAlmSevereRunTraffic, type AlmSeverePhaseTraffic } from './alm-severe-phase-traffic.ts';
 import type { AlmSevereRunEvidence } from './alm-severe-run-evidence.ts';
+import { computeAlmSevereStanding, type AlmSevereStanding } from './compute-alm-severe-standing.ts';
 import {
     ALM_SEVERE_PAYLOAD_BYTES,
     ALM_SEVERE_PLAYER_ROLES,
@@ -11,9 +18,8 @@ import {
     ALM_SEVERE_STREAM_LIFETIMES_MS,
     type AlmSeverePlayerRole
 } from './create-alm-severe-stream-recipes.ts';
-import { decodeAlmSeverePageEvents } from './decode-alm-severe-page-events.ts';
-import type { AlmSevereRunParameters } from './decode-alm-severe-run-parameters.ts';
-import type { AlmSeverePhaseTraffic } from './run-alm-severe-phases.ts';
+import { ALM_SEVERE_REJOIN_TOPIC_PREFIX, decodeAlmSeverePageEvents } from './decode-alm-severe-page-events.ts';
+import type { AlmSeverePhaseLengths, AlmSevereRunParameters } from './decode-alm-severe-run-parameters.ts';
 
 export interface CreateAlmSevereRunFileInput {
     readonly runId: string;
@@ -23,8 +29,14 @@ export interface CreateAlmSevereRunFileInput {
     readonly serverSettings: Readonly<Record<string, string>>;
     readonly evidence: AlmSevereRunEvidence;
     readonly applied: readonly AlmSevereImpairmentRun.AppliedChange[];
+    /** Of every phase, from the set-up to the tail. */
     readonly traffic: readonly AlmSeverePhaseTraffic[];
-    readonly record: AlmSevereRunRecord;
+    /** What the relays stated at the end of the run. */
+    readonly relaysAtEnd: AlmLaneNetworkRelayTraffic;
+    /** Where the control server keeps every event the pages forwarded. */
+    readonly journalPath: string;
+    /** The run as decoded; the left holds every issue of the decoder that refused it. */
+    readonly record: Either<readonly string[], AlmSevereRunRecord>;
 }
 
 /** What the run was built from. Figures compare only between runs with the same main commit. */
@@ -37,10 +49,9 @@ export interface AlmSevereRunBuild {
     readonly hasUncommittedChanges: boolean;
 }
 
-/** One run of the profile, as its JSON file holds it. */
-export interface AlmSevereRunFile {
+/** What the file of every run states, whatever became of it. */
+interface AlmSevereRunSetup {
     readonly schemaVersion: 1;
-    readonly standing: string;
     readonly runId: string;
     readonly build: AlmSevereRunBuild;
     readonly entryLimit: AlmSevereEntryLimit;
@@ -48,6 +59,7 @@ export interface AlmSevereRunFile {
     readonly condition: AlmSevereCondition;
     readonly carrier: AlmConformanceCarrier;
     readonly seed: number;
+    readonly phaseLengths: AlmSeverePhaseLengths;
     readonly hasTrialPhases: boolean;
     readonly apiMode: 'memory';
     readonly serverSettings: Readonly<Record<string, string>>;
@@ -58,6 +70,12 @@ export interface AlmSevereRunFile {
     }>;
     readonly applied: readonly Omit<AlmSevereImpairmentRun.AppliedChange, 'trafficBefore'>[];
     readonly relayTraffic: readonly AlmSeverePhaseTraffic[];
+}
+
+/** One run of the profile, as its JSON file holds it. */
+export interface AlmSevereRunFile extends AlmSevereRunSetup {
+    readonly kind: 'run';
+    readonly standing: AlmSevereStanding;
     readonly measures: AlmSevereRunMeasures;
     /** Each step of each page's own way back, and of the one the profile triggered. */
     readonly wayBackSteps: readonly AlmSevereWayBackStep[];
@@ -65,6 +83,16 @@ export interface AlmSevereRunFile {
     readonly linkEstimate: Readonly<{ kind: 'not-measured'; reason: string; }>;
     readonly limits: readonly string[];
     readonly record: AlmSevereRunRecord;
+}
+
+/** What a refused run left, to find out why. It holds no record and no measure, so nothing can count it as a run. */
+export interface AlmSevereRefusedRunFile extends AlmSevereRunSetup {
+    readonly kind: 'refused-run';
+    /** Every one. */
+    readonly issues: readonly string[];
+    /** The rows this file leaves out. */
+    readonly journalPath: string;
+    readonly evidence: Omit<AlmSevereRunEvidence, 'eventRows'>;
 }
 
 export interface AlmSevereWayBackStep {
@@ -75,10 +103,6 @@ export interface AlmSevereWayBackStep {
     readonly facts: object;
 }
 
-const REJOIN_TOPIC_PREFIX = 'rallar.browser.rejoin.';
-const STANDING =
-    'TRIAL, never a baseline: this build lacks #1268, which changes the entry limit, when a page gives up ' +
-    'and so what a bad network does to a room.';
 const LIMITS: readonly string[] = [
     'A room of three players stays a star, so the server\'s repair of a dead RTC link, which only a tree follows, is ' +
     'not exercised.',
@@ -93,31 +117,51 @@ const LIMITS: readonly string[] = [
     'The publishers\' pages recorded every ALM diagnostic, which costs them time a page of an application does not spend.',
     'A resend after a receipt timeout is counted when its attempt ran; one that found its message ended or expired sent ' +
     'no copy and is counted too.',
-    'The copies the server writes again are not measured.'
+    'The copies the server writes again are not measured.',
+    `The control server takes no frame above ${RALLAR_BLACK_BOX_CONTROL_MAX_FRAME_BYTES} bytes, and the result of a page's ` +
+    'recipe, which holds every send of the run, ' +
+    'can be larger: the page then sends a failure in its place. The record is read from the pages\' logs, where each ' +
+    'result stands by itself.',
+    '"Back to normal" is told in steps of 1 s and from ten of them in a row, so a shorter return is not seen, and none ' +
+    'that began in the last 10 s of the recovery phase.',
+    `A second is normal with a median age up to ${ALM_SEVERE_NORMAL_TOLERANCE_MS} ms above the settled 95th percentile, ` +
+    'so a lasting delay smaller than about that reads as back to normal.',
+    '"Back to normal" for `command` is coarse, with at most two messages a second to a receiver: it is reported, and is ' +
+    'not fit for a benefit gate unless the confirming runs show otherwise.',
+    'The relays start to count the settled phase when the harness has seen the first send of both publishers, so what ' +
+    'they carried in up to about its first 0.3 s is counted as the set-up\'s.',
+    'A missing message is told by how far the pages\' logs show it got, and not by why. A channel sends a lost datagram ' +
+    'again by itself, and no page logs that, so no message is said to be lost, late or refused because of packet loss.',
+    'A message without a trace at its receiver may have ended at its sender, at the server or on the way.',
+    'A page refuses a message as expired by its own estimate of the server\'s clock, so it can refuse one before the ' +
+    'deadline the message carries.'
 ];
 
-export function createAlmSevereRunFile(input: CreateAlmSevereRunFileInput): AlmSevereRunFile {
-    const { runId, build, parameters, serverSettings, evidence, applied, traffic, record } = input;
-    return {
-        schemaVersion: 1,
-        standing: STANDING,
-        runId,
-        build,
-        entryLimit: parameters.entryLimit,
-        condition: parameters.condition,
-        carrier: parameters.carrier,
-        seed: parameters.seed,
-        hasTrialPhases: parameters.hasTrialPhases,
-        apiMode: 'memory',
-        serverSettings,
-        stream: {
-            intervalsMs: ALM_SEVERE_STREAM_INTERVALS_MS,
-            lifetimesMs: ALM_SEVERE_STREAM_LIFETIMES_MS,
-            payloadBytes: ALM_SEVERE_PAYLOAD_BYTES
-        },
-        applied: applied.map(({ change, changedAtEpochMs }) => ({ change, changedAtEpochMs })),
-        relayTraffic: traffic,
-        measures: computeAlmSevereRunMeasures(record),
+/**
+ * The run's file: the left when its pages' logs left no record, or when the relays do not show that the run went through
+ * them, with the issues of both.
+ */
+export function createAlmSevereRunFile(
+    input: CreateAlmSevereRunFileInput
+): Either<AlmSevereRefusedRunFile, AlmSevereRunFile> {
+    const { parameters, evidence, build, traffic, relaysAtEnd, journalPath, record } = input;
+    const issues = [
+        ...(record.left ?? []),
+        ...validateAlmSevereRunTraffic({ phases: traffic, atEnd: relaysAtEnd, carrier: parameters.carrier })
+    ];
+    if (record.right === undefined || issues.length > 0) {
+        const { eventRows: _, ...kept } = evidence;
+        return Either.ofLeft({ kind: 'refused-run', ...toSetup(input), issues, journalPath, evidence: kept });
+    }
+    return Either.ofRight({
+        kind: 'run',
+        ...toSetup(input),
+        standing: computeAlmSevereStanding({
+            entryLimit: parameters.entryLimit,
+            hasTrialPhases: parameters.hasTrialPhases,
+            hasUncommittedChanges: build.hasUncommittedChanges
+        }),
+        measures: computeAlmSevereRunMeasures(record.right),
         wayBackSteps: toWayBackSteps(evidence),
         failedRoomReadings: evidence.roomReadings.flatMap(({ atEpochMs, answer }) =>
             answer.left === undefined ? [] : [{ atEpochMs, reason: answer.left }]
@@ -127,20 +171,50 @@ export function createAlmSevereRunFile(input: CreateAlmSevereRunFileInput): AlmS
             reason: 'The page runtime offers no command and no stats field that reads readLinkEstimateDiagnostics().'
         },
         limits: LIMITS,
-        record
+        record: record.right
+    });
+}
+
+/** A refused run's name says so too, for a reader that takes the files of a directory by their names. */
+export function toAlmSevereRunFileName({ kind, runId }: AlmSevereRunFile | AlmSevereRefusedRunFile): string {
+    return kind === 'run' ? `${runId}.json` : `${runId}.refused.json`;
+}
+
+function toSetup(
+    { runId, build, parameters, serverSettings, applied, traffic }: CreateAlmSevereRunFileInput
+): AlmSevereRunSetup {
+    return {
+        schemaVersion: 1,
+        runId,
+        build,
+        entryLimit: parameters.entryLimit,
+        condition: parameters.condition,
+        carrier: parameters.carrier,
+        seed: parameters.seed,
+        phaseLengths: parameters.phaseLengths,
+        hasTrialPhases: parameters.hasTrialPhases,
+        apiMode: 'memory',
+        serverSettings,
+        stream: {
+            intervalsMs: ALM_SEVERE_STREAM_INTERVALS_MS,
+            lifetimesMs: ALM_SEVERE_STREAM_LIFETIMES_MS,
+            payloadBytes: ALM_SEVERE_PAYLOAD_BYTES
+        },
+        applied: applied.map(({ change, changedAtEpochMs }) => ({ change, changedAtEpochMs })),
+        relayTraffic: traffic
     };
 }
 
 function toWayBackSteps({ agentIds, eventRows }: AlmSevereRunEvidence): readonly AlmSevereWayBackStep[] {
     return decodeAlmSeverePageEvents(eventRows)
-        .filter(({ topic }) => topic.startsWith(REJOIN_TOPIC_PREFIX))
+        .filter(({ topic }) => topic.startsWith(ALM_SEVERE_REJOIN_TOPIC_PREFIX))
         .flatMap(({ agentId, atEpochMs, topic, data }) =>
             ALM_SEVERE_PLAYER_ROLES
                 .filter((playerId) => agentIds[playerId] === agentId)
                 .map((playerId) => ({
                     playerId,
                     atEpochMs,
-                    step: topic.slice(REJOIN_TOPIC_PREFIX.length),
+                    step: topic.slice(ALM_SEVERE_REJOIN_TOPIC_PREFIX.length),
                     facts: data
                 }))
         );

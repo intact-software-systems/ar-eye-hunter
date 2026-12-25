@@ -9,6 +9,8 @@ export interface AlmSevereRunEvidence {
     /** As the relays applied them; the judging tail ends where the first page's recording does. */
     readonly phases: Readonly<Record<AlmSevereJudgedPhaseName, AlmSevereTimeSpan>>;
     readonly networkReturnedAtEpochMs: number;
+    /** As the relays applied them, in order. */
+    readonly stalls: readonly AlmSevereTimeSpan[];
     /** The players and the agents that ran their recipes. */
     readonly agentIds: Readonly<Record<AlmSeverePlayerRole, string>>;
     /** In the order they were read. */

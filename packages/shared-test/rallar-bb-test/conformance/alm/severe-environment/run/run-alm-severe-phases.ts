@@ -1,14 +1,12 @@
 import type { Timers } from '@shared/resilience/timers.ts';
 
-import type {
-    NetworkImpairmentLinkCounts,
-    NetworkImpairmentUnitCount
-} from '../../../../../network-impairment/create-network-impairment-link.ts';
 import { UNIMPAIRED_NETWORK } from '../../../../../network-impairment/network-impairment.ts';
 import type { AlmLaneNetworkRelays } from '../../lane-network-relays/alm-lane-network-relays.ts';
 import type { AlmLaneNetworkRelayTraffic } from '../../lane-network-relays/validate-alm-lane-network-relay-traffic.ts';
 import { AlmSevereImpairmentRun } from '../alm-severe-impairment-run.ts';
 import { computeAlmSevereImpairmentTimeline } from '../compute-alm-severe-impairment-timeline.ts';
+import type { AlmSevereTimeSpan } from '../measures/alm-severe-run-record.ts';
+import { toAlmSeverePhaseTraffic, type AlmSeverePhaseTraffic } from './alm-severe-phase-traffic.ts';
 import type { AlmSevereRunEvidence } from './alm-severe-run-evidence.ts';
 import type { AlmSevereRunParameters } from './decode-alm-severe-run-parameters.ts';
 
@@ -22,21 +20,15 @@ export interface RunAlmSeverePhasesInput {
     readonly nowEpochMs: () => number;
     /** The first send of the publisher that started last: the settled phase's start. */
     readonly streamStartedAtEpochMs: number;
-    /** Called once the network is back, before the recovery phase is waited out. */
-    readonly networkReturned: () => Promise<void>;
+    /** Called once, as the network returns, with the end of the recovery phase, by which it is to be done. */
+    readonly networkReturned: (recoveryEndsAtEpochMs: number) => Promise<void>;
 }
 
-export interface AlmSeverePhaseRun extends Pick<AlmSevereRunEvidence, 'phases' | 'networkReturnedAtEpochMs'> {
+export interface AlmSeverePhaseRun
+    extends Pick<AlmSevereRunEvidence, 'phases' | 'networkReturnedAtEpochMs' | 'stalls'> {
     readonly applied: readonly AlmSevereImpairmentRun.AppliedChange[];
     /** Of the set-up and the three phases; what the relays carry after them is counted from their end. */
     readonly traffic: readonly AlmSeverePhaseTraffic[];
-}
-
-/** What each relay carried in one phase, its links together. */
-export interface AlmSeverePhaseTraffic {
-    readonly phase: 'set-up' | 'settled' | 'bad' | 'recovery' | 'tail';
-    readonly stream: NetworkImpairmentLinkCounts;
-    readonly datagram: NetworkImpairmentLinkCounts & Readonly<{ stallDropped: NetworkImpairmentUnitCount; }>;
 }
 
 interface BadPhase extends Pick<AlmSeverePhaseRun, 'applied'> {
@@ -59,10 +51,11 @@ export async function runAlmSeverePhases(input: RunAlmSeverePhasesInput): Promis
     const bad = input.parameters.condition.name === 'good'
         ? await runUnimpairedPhase(input)
         : await runImpairedPhase(input);
-    await input.networkReturned();
     const recoveryEndsAtEpochMs = bad.endsAtEpochMs + phaseLengths.recoveryMs;
-    await waitUntil(input, recoveryEndsAtEpochMs);
-    const recovery = restartRelayCounts(relays);
+    const [recovery] = await Promise.all([
+        waitUntil(input, recoveryEndsAtEpochMs).then(() => restartRelayCounts(relays)),
+        input.networkReturned(recoveryEndsAtEpochMs)
+    ]);
     return {
         phases: {
             settled: { startsAtEpochMs: streamStartedAtEpochMs, endsAtEpochMs: bad.startsAtEpochMs },
@@ -71,6 +64,7 @@ export async function runAlmSeverePhases(input: RunAlmSeverePhasesInput): Promis
         },
         networkReturnedAtEpochMs: bad.endsAtEpochMs,
         applied: bad.applied,
+        stalls: toStalls(bad.applied),
         traffic: [
             toAlmSeverePhaseTraffic('set-up', [setUp.trafficBefore]),
             toAlmSeverePhaseTraffic('settled', [bad.settledTraffic]),
@@ -80,19 +74,16 @@ export async function runAlmSeverePhases(input: RunAlmSeverePhasesInput): Promis
     };
 }
 
-/** The sum of the stretches, each of which holds what the relays carried since they last started counting. */
-export function toAlmSeverePhaseTraffic(
-    phase: AlmSeverePhaseTraffic['phase'],
-    stretches: readonly AlmLaneNetworkRelayTraffic[]
-): AlmSeverePhaseTraffic {
-    return {
-        phase,
-        stream: computeSummedCounts(stretches.map(({ stream }) => stream.total)),
-        datagram: {
-            ...computeSummedCounts(stretches.map(({ datagram }) => datagram.total)),
-            stallDropped: computeSummedUnits(stretches.map(({ datagram }) => datagram.stallDropped))
-        }
-    };
+/** From the first relay's stall to the last relay's change after it, which no stall is without. */
+function toStalls(applied: readonly AlmSevereImpairmentRun.AppliedChange[]): readonly AlmSevereTimeSpan[] {
+    return applied.flatMap(({ change, changedAtEpochMs }, index) =>
+        change.kind === 'stall'
+            ? [{
+                startsAtEpochMs: Math.min(changedAtEpochMs.stream, changedAtEpochMs.datagram),
+                endsAtEpochMs: Math.max(...Object.values(applied[index + 1].changedAtEpochMs))
+            }]
+            : []
+    );
 }
 
 async function runUnimpairedPhase(input: RunAlmSeverePhasesInput): Promise<BadPhase> {
@@ -151,20 +142,4 @@ async function waitUntil(
     const { promise, resolve } = Promise.withResolvers<void>();
     timers.schedule(resolve, Math.max(0, atEpochMs - nowEpochMs()));
     await promise;
-}
-
-function computeSummedCounts(counts: readonly NetworkImpairmentLinkCounts[]): NetworkImpairmentLinkCounts {
-    return {
-        offered: computeSummedUnits(counts.map(({ offered }) => offered)),
-        released: computeSummedUnits(counts.map(({ released }) => released)),
-        lost: computeSummedUnits(counts.map(({ lost }) => lost)),
-        queueDropped: computeSummedUnits(counts.map(({ queueDropped }) => queueDropped))
-    };
-}
-
-function computeSummedUnits(counts: readonly NetworkImpairmentUnitCount[]): NetworkImpairmentUnitCount {
-    return {
-        units: counts.reduce((sum, { units }) => sum + units, 0),
-        bytes: counts.reduce((sum, { bytes }) => sum + bytes, 0)
-    };
 }

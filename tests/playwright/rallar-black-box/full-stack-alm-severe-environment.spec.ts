@@ -1,14 +1,15 @@
-import { expect, test as base } from '@playwright/test';
+import { test as base } from '@playwright/test';
 import { mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 
 import { toFullStackApiListenBaseUrl } from '../../../apps/rallar-black-box/playwright-full-stack-api-listen-address.ts';
 import { ALM_CONFORMANCE_THREE_AGENT_ROLES } from '../../../packages/shared-test/rallar-bb-test/conformance/alm/alm-conformance-roles.ts';
 import { AlmLaneNetworkRelays } from '../../../packages/shared-test/rallar-bb-test/conformance/alm/lane-network-relays/alm-lane-network-relays.ts';
-import { validateAlmLaneNetworkRelayTraffic } from '../../../packages/shared-test/rallar-bb-test/conformance/alm/lane-network-relays/validate-alm-lane-network-relay-traffic.ts';
 import { getAlmSevereEntryLimitOfBuild } from '../../../packages/shared-test/rallar-bb-test/conformance/alm/severe-environment/get-alm-severe-entry-limit-of-build.ts';
 import {
     createAlmSevereRunFile,
+    toAlmSevereRunFileName,
+    type AlmSevereRefusedRunFile,
     type AlmSevereRunBuild,
     type AlmSevereRunFile
 } from '../../../packages/shared-test/rallar-bb-test/conformance/alm/severe-environment/run/create-alm-severe-run-file.ts';
@@ -89,24 +90,17 @@ test('records the stream of one severe-environment run', async ({ browser, reque
             relays,
             apiListenBaseUrl: toFullStackApiListenBaseUrl(readFullStackConfig().apiBaseUrl, networkRelays.apiListenPort)
         });
-        const record = decodeAlmSevereRunRecord({
-            evidence: streamRun.evidence,
-            room,
-            streamWindowMs: computeAlmSevereStreamWindowMs(phaseLengths)
-        }).fold((issues) => {
-            throw new Error(`The run left no record: ${toIssueText(issues)}`);
-        }, (decoded) => decoded);
-        expect(
-            validateAlmLaneNetworkRelayTraffic(relays.getTraffic(), carrier),
-            'The pages reached each other and the API through the relays alone'
-        ).toEqual([]);
         await writeRunFile(createAlmSevereRunFile({
             ...streamRun,
             runId,
             build,
             parameters: requireParameters(),
             serverSettings: readServerSettings(),
-            record
+            record: decodeAlmSevereRunRecord({
+                evidence: streamRun.evidence,
+                room,
+                streamWindowMs: computeAlmSevereStreamWindowMs(phaseLengths)
+            })
         }));
     }
     finally {
@@ -146,11 +140,16 @@ async function openRelays({ networkRelays }: AlmSevereRunParameters): Promise<Al
     }, (opened) => opened);
 }
 
-async function writeRunFile(file: AlmSevereRunFile): Promise<void> {
+/** Writes what the run left either way, and then fails the test of a refused run with its issues. */
+async function writeRunFile(result: ReturnType<typeof createAlmSevereRunFile>): Promise<void> {
     const { outputDirectory } = requireParameters();
-    const filePath = path.join(outputDirectory, `${file.runId}.json`);
+    const file = result.fold<AlmSevereRunFile | AlmSevereRefusedRunFile>((refused) => refused, (recorded) => recorded);
+    const filePath = path.join(outputDirectory, toAlmSevereRunFileName(file));
     await mkdir(outputDirectory, { recursive: true });
     await writeFile(filePath, `${JSON.stringify(file, undefined, 2)}\n`);
+    if (file.kind === 'refused-run') {
+        throw new Error(`The run left no record, and ${filePath} holds what it left: ${toIssueText(file.issues)}`);
+    }
     console.info(`Severe-environment run recorded in ${filePath}`);
 }
 

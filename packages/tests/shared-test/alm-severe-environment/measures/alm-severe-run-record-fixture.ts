@@ -39,6 +39,10 @@ export interface TestPlayer {
     readonly listed?: readonly AlmSevereListedReading[];
     /** Refused copies as `<sender>-<kind>-<sequence>` and time. */
     readonly refused?: readonly (readonly [string, number])[];
+    /** Messages refused for a reason, as those: message, time and reason. */
+    readonly refusals?: readonly (readonly [string, number, string])[];
+    /** Messages taken in and never handed over. */
+    readonly keptBack?: readonly (readonly [string, number])[];
     readonly disconnections?: readonly AlmSevereDisconnection[];
 }
 
@@ -46,6 +50,8 @@ export interface TestRun {
     /** Where the settled, bad and recovery phases and the tail end; the settled phase starts at 0. */
     readonly phaseEnds: readonly [number, number, number, number];
     readonly networkReturned: number;
+    /** None when absent. */
+    readonly stalls?: readonly (readonly [number, number])[];
     readonly streams: readonly TestStream[];
     readonly players: readonly TestPlayer[];
 }
@@ -73,6 +79,7 @@ export function toAlmSevereRunRecord(run: TestRun): AlmSevereRunRecord {
             tail: toSpan(recoveryEnds, tailEnds)
         },
         networkReturnedAtEpochMs: at(run.networkReturned),
+        stalls: (run.stalls ?? []).map(([from, to]) => toSpan(from, to)),
         streams: run.streams.map(toStream),
         players: run.players.map((player) => toPlayerRecord(player, run.streams, tailEnds))
     };
@@ -91,6 +98,7 @@ function toStream(stream: TestStream): AlmSevereStream {
                 : {
                     kind: 'admitted',
                     messageId: toMessageId(stream, index),
+                    admittedAtEpochMs: at(send.at),
                     deadlineAtEpochMs: send.deadline === undefined ? undefined : at(send.deadline),
                     resendsAfterReceiptTimeout: send.resends ?? 0
                 }
@@ -110,6 +118,8 @@ function toPlayerRecord(
         listedReadings: player.listed ?? readings,
         arrivals: streams.flatMap((stream) => toArrivals(stream, player.playerId)),
         refusedDuplicates: (player.refused ?? []).map(([messageId, ms]) => ({ messageId, atEpochMs: at(ms) })),
+        refusals: (player.refusals ?? []).map(([messageId, ms, reason]) => ({ messageId, atEpochMs: at(ms), reason })),
+        keptBack: (player.keptBack ?? []).map(([messageId, ms]) => ({ messageId, atEpochMs: at(ms) })),
         disconnections: player.disconnections ?? []
     };
 }

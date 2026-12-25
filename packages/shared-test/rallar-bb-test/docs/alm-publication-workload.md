@@ -497,14 +497,54 @@ recovers. It runs on the conformance lane's three pages behind the lane's two re
 RALLAR_BLACK_BOX_ALM_SEVERE_CONDITION=mobile-like RALLAR_BLACK_BOX_ALM_SEVERE_CARRIER=ws npm run test:rallar:full-stack:memory:alm-severe
 ```
 
-The condition is `good`, `mobile-like`, `poor` or `past-the-limit`. One whose longest round trip a page of the build
-cannot connect within is refused before a page opens, and so is `narrow`, whose load is not sized.
-`RALLAR_BLACK_BOX_ALM_SEVERE_SEED` is 1 where unset. `RALLAR_BLACK_BOX_ALM_SEVERE_SETTLED_MS`, `_BAD_MS` and
-`_RECOVERY_MS` shorten a phase for a trial of the profile itself, and the record then says so. Each run writes one JSON
-file to `RALLAR_BLACK_BOX_ALM_SEVERE_OUTPUT_DIR`, `tmp/alm-severe/runs` where unset: what was applied, what the relays
-carried in each phase, every measure, the branch commit and the main commit it holds, and the decoded record they were computed from. A run whose pages' logs do not
-settle a fact writes no file and fails with every issue. Figures compare only between runs with one main commit, so a run that cannot read its own (`git merge-base HEAD origin/main`) is refused before a page opens. The spec is `full-stack-alm-severe-environment.spec.ts`; the
-recipes, the phases and the decoder are in `conformance/alm/severe-environment/run/`.
+The condition is `good`, `mobile-like`, `poor` or `past-the-limit`. One whose longest round trip a page
+of the build cannot connect within is refused before a page opens, and so is `narrow`, whose load is not
+sized. `RALLAR_BLACK_BOX_ALM_SEVERE_SEED` is 1 where unset. `RALLAR_BLACK_BOX_ALM_SEVERE_SETTLED_MS`,
+`_BAD_MS` and `_RECOVERY_MS` shorten a phase for a trial of the profile itself. A run starts servers of its
+own and takes none it finds running, since its record names their commit. A run that cannot read its own
+commits (`git merge-base HEAD origin/main`) is refused before a page opens: figures compare only between
+runs with one main commit.
+
+Each run writes one JSON file to `RALLAR_BLACK_BOX_ALM_SEVERE_OUTPUT_DIR`, `tmp/alm-severe/runs` where
+unset:
+
+- **`<runId>.json`, `kind: 'run'`**, holds what was applied, what the relays carried in each phase, every
+  measure with its limits, the branch commit and the main commit it holds, and the decoded record the
+  measures were computed from. `standing` is `may-be-baseline`, or `trial` with every reason: the build
+  cannot run a condition that is meant to be under its connection limit, a phase had another length, or
+  the checkout held uncommitted changes.
+- **`<runId>.refused.json`, `kind: 'refused-run'`**, is what a run leaves whose pages' logs do not settle a
+  fact, or whose relays, counted over the whole run, do not show that it went through them. It holds every
+  issue, the evidence without its event rows, and the path of the journal that has them. It holds no
+  record and no measure, and its test fails with the first twenty issues.
+
+A run whose page's recipe ends before both publishers have sent stops at once with that recipe's error,
+and leaves no file.
+
+What the figures say:
+
+- **A message belongs to the time it was offered.** Its age, phase and slot count from when the loop began
+  the send. A send whose command gave up after 10 s, or whose wait ended still `submitted`, is admitted
+  when its page says it took the message in, however late; `admittedAtEpochMs` keeps that time.
+- **`missing` accounts for every message that did not arrive**, row by row: `neverAdmitted` by the sender's
+  page; `refused` by the receiver's page, per reason, with how many before the message's own deadline and
+  the longest such lead; `keptBack`, which the receiver's page took in and did not hand over; and
+  `noTrace` at the receiver. Each part says how many were sent during a stall, how many before any, and of
+  the others the longest time since a stall had ended. The parts sum to the count. None names a cause: the
+  channel sends a lost datagram again by itself, and no page logs that.
+- **`untilNormal` is the time to the first ten seconds in a row that are normal**: the median age is at
+  most 50 ms above the settled phase's 95th percentile, every message offered arrived and no publisher
+  that had one due was silent. A second in which nothing was due neither counts nor breaks the row. The
+  bare percentile failed 27% (`live`) and 56% (`command`) of healthy windows, since the settled range is
+  only 13 to 42 ms wide; the 50 ms hide a lasting delay smaller than about that. For `command`, at two
+  messages a second, the figure is coarse: it is reported, and not fit for a benefit gate unless the
+  confirming runs show otherwise.
+- **The way back.** The player presses reconnect on a page that has given up when the network returns, and
+  on one that gives up during the recovery phase as soon as it does. `triggeredReturns` says what brought
+  the page back: only `trigger` credits the press, and `send` is a send that connected first.
+
+The spec is `full-stack-alm-severe-environment.spec.ts`; the recipes, the phases and the decoder are in
+`conformance/alm/severe-environment/run/`, and the measures beside it in `measures/`.
 
 ## The local points
 

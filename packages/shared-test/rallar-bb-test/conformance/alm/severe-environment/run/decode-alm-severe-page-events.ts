@@ -7,6 +7,13 @@ import {
     decodeRecord
 } from '../../../../runtime/decode-runtime-result-values.ts';
 
+/** The result of each command a page ran, its recipe's own among them. */
+export const ALM_SEVERE_COMMAND_RESULT_TOPIC = 'rallar.bb.command.result';
+/** What a page's inbound admission decided of each message, among other things. */
+export const ALM_SEVERE_INBOUND_TOPIC = 'rallar.browser.alm.inbound_diagnostics';
+/** Each step of a page's way back is a topic of its own. */
+export const ALM_SEVERE_REJOIN_TOPIC_PREFIX = 'rallar.browser.rejoin.';
+
 /** One event of a page as its log recorded it. */
 export interface AlmSeverePageEvent {
     readonly agentId: string;

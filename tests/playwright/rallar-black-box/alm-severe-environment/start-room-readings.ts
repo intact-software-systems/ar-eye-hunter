@@ -1,9 +1,9 @@
 import type { APIRequestContext } from '@playwright/test';
-import { setTimeout as sleep } from 'node:timers/promises';
 
 import type { AuthSession } from '@shared/api/api-config.ts';
 import { isApiJsonObject, type ApiJsonValue } from '@shared/api/api-json-value.ts';
 import { Either, EitherCollectors } from '@shared/resilience/Either.ts';
+import { sleepWithAbortReason } from '@shared/resilience/timing/sleep-with-abort-reason.ts';
 import { toError } from '@shared/resilience/to-error.ts';
 
 import type { AlmSevereRoomReading } from '../../../../packages/shared-test/rallar-bb-test/conformance/alm/severe-environment/run/alm-severe-run-evidence.ts';
@@ -53,7 +53,7 @@ async function takeReadings(
     while (!stopping.aborted) {
         readings.push(await readRoom(input));
         nextAtEpochMs = Math.max(nextAtEpochMs + READING_INTERVAL_MS, Date.now());
-        await sleep(nextAtEpochMs - Date.now(), undefined, { signal: stopping }).catch(() => undefined);
+        await sleepWithAbortReason(nextAtEpochMs - Date.now(), stopping, () => stopping.reason).catch(() => undefined);
     }
 }
 

@@ -28,6 +28,8 @@ export const ALM_SEVERE_PLAYER_ROLES = [
 
 export type AlmSeverePlayerRole = typeof ALM_SEVERE_PLAYER_ROLES[number];
 
+export const ALM_SEVERE_PUBLISHER_ROLES: readonly AlmSeverePlayerRole[] = ['publisher', 'joining-publisher'];
+
 export const ALM_SEVERE_STREAM_INTERVALS_MS: Readonly<Record<AlmSevereMessageKind, number>> = {
     live: 200,
     command: 1000
@@ -74,7 +76,7 @@ function toStreamPoint(
     return {
         groups: [group],
         participantCount: ALM_SEVERE_PLAYER_ROLES.length,
-        publisherCount: 2,
+        publisherCount: ALM_SEVERE_PUBLISHER_ROLES.length,
         carrier,
         publishIntervalMs: ALM_SEVERE_STREAM_INTERVALS_MS.live,
         windowMs: computeAlmSevereStreamWindowMs(phaseLengths),

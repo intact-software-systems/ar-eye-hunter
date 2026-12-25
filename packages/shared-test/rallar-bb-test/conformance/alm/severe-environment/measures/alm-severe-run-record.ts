@@ -12,13 +12,15 @@ export type AlmSevereJudgedPhaseName = 'settled' | 'bad' | 'recovery';
 /**
  * What one run left, decoded: every time is epoch milliseconds on the one wall clock of the machine. The decoder holds
  * the run to this: the phases follow each other without a gap, a message id names one message of the run, and every
- * arrival and refused duplicate names an admitted message of another player.
+ * arrival, refusal and copy names an admitted message of another player.
  */
 export interface AlmSevereRunRecord {
     /** As the relays applied them. The record ends where its tail does. */
     readonly phases: Readonly<Record<AlmSevereJudgedPhaseName | 'tail', AlmSevereTimeSpan>>;
     /** When the last relay stopped impairing; the start of the recovery phase on a run that impaired nothing. */
     readonly networkReturnedAtEpochMs: number;
+    /** As the relays applied them, in order: from the first relay's stall to the last one's end of it. */
+    readonly stalls: readonly AlmSevereTimeSpan[];
     /** One entry per publisher and kind. */
     readonly streams: readonly AlmSevereStream[];
     readonly players: readonly AlmSeverePlayerRecord[];
@@ -39,7 +41,11 @@ export interface AlmSevereSchedule extends AlmSevereTimeSpan {
 /** One send of the stream's loop, whatever became of it. */
 export interface AlmSevereOfferedMessage {
     readonly sequence: number;
-    /** When the loop began the send, which may then have waited for a connection. */
+    /**
+     * When the application offered the message: its loop began the send, which may then have waited for a connection or
+     * for the page to admit it. Every delivered age and every phase and slot of a message is counted from here, never from
+     * its admission.
+     */
     readonly sentAtEpochMs: number;
     readonly outcome: AlmSevereSendOutcome;
 }
@@ -48,6 +54,11 @@ export type AlmSevereSendOutcome =
     | Readonly<{
         kind: 'admitted';
         messageId: string;
+        /**
+         * When the sender's page took the message in. A send whose command gave up, or whose wait for the admission
+         * ended without one, can be admitted long after it was offered, and its receivers get it all the same.
+         */
+        admittedAtEpochMs: number;
         /** The deadline the message itself carries; absent for a message that never expires. */
         deadlineAtEpochMs: number | undefined;
         /** Leaves out the copies of one attempt's fan-out to several peers. */
@@ -63,7 +74,11 @@ export interface AlmSeverePlayerRecord {
     /** In the order they were read. */
     readonly listedReadings: readonly AlmSevereListedReading[];
     readonly arrivals: readonly AlmSevereArrival[];
-    readonly refusedDuplicates: readonly AlmSevereRefusedDuplicate[];
+    /** Copies the page refused because it had the message. */
+    readonly refusedDuplicates: readonly AlmSevereReceivedCopy[];
+    readonly refusals: readonly AlmSevereRefusal[];
+    /** Messages the page's inbound admission took in and the page did not hand over before the record ended. */
+    readonly keptBack: readonly AlmSevereReceivedCopy[];
     /** In the order they happened. */
     readonly disconnections: readonly AlmSevereDisconnection[];
 }
@@ -83,10 +98,16 @@ export interface AlmSevereArrival {
     readonly atEpochMs: number;
 }
 
-/** A copy the page's inbound admission refused because it had the message. */
-export interface AlmSevereRefusedDuplicate {
+/** A copy of a message that reached the page, by when its inbound admission decided on it. */
+export interface AlmSevereReceivedCopy {
     readonly messageId: string;
     readonly atEpochMs: number;
+}
+
+/** A copy the page's inbound admission refused for another reason than having the message. */
+export interface AlmSevereRefusal extends AlmSevereReceivedCopy {
+    /** The page's own word, as `expired`. */
+    readonly reason: string;
 }
 
 /** From the loss of a connection to the next one, or to the end of the record. */

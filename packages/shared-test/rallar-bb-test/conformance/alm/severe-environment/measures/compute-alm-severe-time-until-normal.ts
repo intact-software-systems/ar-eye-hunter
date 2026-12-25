@@ -18,7 +18,7 @@ export interface AlmSevereReceiverStream {
 }
 
 export interface AlmSevereReceiverTimeUntilNormal extends AlmSevereReceiverStream {
-    /** The range of the rule. */
+    /** The rule adds its tolerance to this. */
     readonly settledP95Ms: AlmSevereP95 | 'nothing-to-count';
     readonly untilNormal: AlmSevereTimeUntilNormal;
 }
@@ -31,6 +31,12 @@ interface JudgedSlot extends AlmSevereTimeSpan {
 }
 
 const NORMAL_SLOTS_IN_A_ROW = 10;
+/**
+ * How far above the settled 95th percentile a slot's median age may be. The settled range is only 13 to 42 ms wide, so
+ * held to the bare percentile, 27% of healthy windows of `live` and 56% of `command` were not normal. What this gives up
+ * is a lasting delay of less than about 50 ms, which reads as normal.
+ */
+export const ALM_SEVERE_NORMAL_TOLERANCE_MS = 50;
 
 /** Each kind and player that another player publishes to. */
 export function toAlmSevereReceiverStreams(record: AlmSevereRunRecord): readonly AlmSevereReceiverStream[] {
@@ -45,7 +51,7 @@ export function toAlmSevereReceiverStreams(record: AlmSevereRunRecord): readonly
 
 /**
  * From the instant and in slots counted from it. A silent slot neither counts towards the ten nor breaks the row: the
- * publisher's pace leaves one now and then on a good network, and it has no median to hold to the range.
+ * publisher's pace leaves one now and then on a good network, and it has no median to judge.
  */
 export function computeAlmSevereReceiverTimeUntilNormal(
     run: AlmSevereRunDeliveries,
@@ -60,6 +66,7 @@ export function computeAlmSevereReceiverTimeUntilNormal(
     if (settled.kind === 'no-samples') {
         return { ...receiverStream, settledP95Ms: 'nothing-to-count', untilNormal: { kind: 'not-judged' } };
     }
+    const normalUpToMs = settled.p95.value + ALM_SEVERE_NORMAL_TOLERANCE_MS;
     const slots = computeAlmSevereSlots({
         startsAtEpochMs: fromEpochMs,
         endsAtEpochMs: phases.recovery.endsAtEpochMs
@@ -68,7 +75,7 @@ export function computeAlmSevereReceiverTimeUntilNormal(
         if (hasSilencedPublisher(run.record, receiverStream, slot)) {
             return { ...slot, state: 'not-normal' };
         }
-        return { ...slot, state: sent.length === 0 ? 'silent' : computeSentSlotState(sent, settled.p95.value) };
+        return { ...slot, state: sent.length === 0 ? 'silent' : computeSentSlotState(sent, normalUpToMs) };
     });
     return { ...receiverStream, settledP95Ms: settled.p95, untilNormal: computeTimeUntilNormal(slots, fromEpochMs) };
 }
@@ -101,7 +108,7 @@ function computeTimeUntilNormal(slots: readonly JudgedSlot[], fromEpochMs: numbe
         : { kind: 'not-judged' };
 }
 
-function computeSentSlotState(sent: readonly AlmSevereDelivery[], rangeMs: number): SlotState {
+function computeSentSlotState(sent: readonly AlmSevereDelivery[], normalUpToMs: number): SlotState {
     if (sent.some(({ fate }) => fate.kind === 'missing')) {
         return 'not-normal';
     }
@@ -109,7 +116,7 @@ function computeSentSlotState(sent: readonly AlmSevereDelivery[], rangeMs: numbe
         return 'not-judged';
     }
     const age = computeAlmSevereAge(toAgesMs(sent));
-    return age.kind === 'recorded' && age.median <= rangeMs ? 'normal' : 'not-normal';
+    return age.kind === 'recorded' && age.median <= normalUpToMs ? 'normal' : 'not-normal';
 }
 
 /**
