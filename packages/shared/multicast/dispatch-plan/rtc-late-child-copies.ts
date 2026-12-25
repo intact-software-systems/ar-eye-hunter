@@ -40,7 +40,6 @@ export interface RtcLateChildrenInput {
     readonly qos: ALQosNormalizationInput;
     /** The plan that asks: a dispatch leaves its closed children out, a receipt only stops expecting them. */
     readonly plan: 'dispatch' | 'receipt';
-    readonly nowMs: number;
 }
 
 export interface RtcLateChildren {
@@ -54,7 +53,6 @@ export interface RtcLateChildren {
 export interface RtcRelayForward {
     readonly plan: ALOutboundDispatchPlan<ALOutboundTransportMessage>;
     readonly readyPeerIds: readonly string[];
-    readonly nowMs: number;
 }
 
 export interface RtcLateChildCopySend extends RtcChildCopySend {
@@ -153,9 +151,9 @@ export class RtcLateChildCopies {
      * closed it answers not ready and keeps its place, so that no newer copy leaves before it once the channel opens.
      */
     async send(send: RtcLateChildCopySend): Promise<ALOutboundPreparedSendResult> {
-        const { isChannelOpen, ownLateChildren, timers } = this.dependencies;
+        const { clock, isChannelOpen, ownLateChildren } = this.dependencies;
         const isLate = send.isAwaited || !isChannelOpen(send.copy.childPeerId);
-        if (!isLate && !this.order.hasStream(send.copy, timers.nowMs())) {
+        if (!isLate && !this.order.hasStream(send.copy, clock.nowMs())) {
             return send.readRefusal() ?? await send.submit();
         }
         if (send.ownMessage !== undefined && isLate) {
@@ -186,7 +184,7 @@ export class RtcLateChildCopies {
 
     /** An own copy behind unsent ones of its stream takes the last place, also when its child's channel is open. */
     private recordOwnPlace({ copy, isOrdered }: RtcLateChildCopySend): void {
-        const nowMs = this.dependencies.timers.nowMs();
+        const nowMs = this.dependencies.clock.nowMs();
         if (!this.order.has(copy, nowMs) && this.order.hasStream(copy, nowMs) && isOrdered()) {
             this.order.record(copy, nowMs);
         }
@@ -196,10 +194,11 @@ export class RtcLateChildCopies {
      * Returns the copies recorded now, not one an earlier forward of the message recorded. A copy of a stream that
      * keeps its newest value only gets no place: a newer one replaces it, so it neither waits for others nor counts.
      */
-    private recordCopies({ plan, readyPeerIds, nowMs }: RtcRelayForward): readonly RtcChildCopy[] {
+    private recordCopies({ plan, readyPeerIds }: RtcRelayForward): readonly RtcChildCopy[] {
         if (plan.supersedenceTracking !== undefined) {
             return [];
         }
+        const nowMs = this.dependencies.clock.nowMs();
         const copies = plan.preparedMessages
             .flatMap((prepared) => prepared.forwarding?.nextHopPeerIds ?? [])
             .map((childPeerId) => toRtcChildCopy(plan.msg, childPeerId))
@@ -215,7 +214,8 @@ export class RtcLateChildCopies {
      * The receipt's plan and the dispatch of one message count the kept copies once, at the first of the two: a receipt
      * then never expects a child the dispatch leaves out. No copy kept at all is no reading worth keeping.
      */
-    private readFullPeerIds({ msg, neighborPeerIds, nowMs }: RtcLateChildrenInput): readonly string[] {
+    private readFullPeerIds({ msg, neighborPeerIds }: RtcLateChildrenInput): readonly string[] {
+        const nowMs = this.dependencies.clock.nowMs();
         const messageKey = toRtcChildCopyKey(msg);
         const earlier = this.fullPeerIdsByMessageKey.readAt(messageKey, nowMs);
         if (earlier !== undefined) {

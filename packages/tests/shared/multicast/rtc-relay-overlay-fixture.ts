@@ -1,5 +1,4 @@
 import { Temporal } from '@js-temporal/polyfill';
-import { createDefaultTimers } from '@shared/resilience/timers.ts';
 import { onTestFinished } from 'vitest';
 
 import { AL_RTC_OVERLAY_CAPABILITIES, toALCarrierQosInputProvider } from '@shared/al-contracts/al-carrier-capabilities.ts';
@@ -82,7 +81,7 @@ import { ROOM_PUBLICATION_CRYPTO } from '../signature/publication-crypto-fixture
 import { UNGATED_TEST_PEER_ADMISSION } from '../ungated-test-peer-admission.ts';
 import { waitForOwnedQueueWork } from '../wait-for-owned-queue-work.ts';
 import { NO_RTC_GRANTED_TOPICS } from './rtc-granted-topic-reader-fixtures.ts';
-import { createOriginOverlay, SERVED_REPLACED_LAYOUT_OVERLAP_MS, writeAcceptedServerOverlay } from './rtc-origin-overlay-fixture.ts';
+import { createDeviceTimers, createOriginOverlay, SERVED_REPLACED_LAYOUT_OVERLAP_MS, writeAcceptedServerOverlay } from './rtc-origin-overlay-fixture.ts';
 import { NO_RTC_TOPIC_SUBSCRIPTIONS } from './rtc-topic-subscription-reader-fixtures.ts';
 
 export interface RtcRelayOverlayFixtureInput {
@@ -103,6 +102,8 @@ export interface RtcRelayOverlayFixtureInput {
     readonly inboundVolatileStores?: ALVolatileInboundRuntimeStores;
     /** The session's outbound pair, which a page that takes over from another one shares; absent, an in-memory pair. */
     readonly outboundStores?: ALOutboundRuntimeStores<ALOutboundTransportMessage>;
+    /** How far the relay's device clock runs ahead of the server's; absent, they agree. */
+    readonly deviceAheadMs?: number;
     /** The provider the composition hands the manager; absent, the capabilities of the carrier alone. */
     readonly qosProvider?: ALQosInputProvider;
     /** The keys the overlay is cached under; absent, the bare room id. The browser sender reads the scoped key. */
@@ -535,7 +536,7 @@ function createDefaultRelayOverlayResources(
     const outboundSettlements: ALDeliverySettlement[] = [];
     const multicast = new shared.WebRtcOverlayMulticastManager({
         quotaNow: Date.now,
-        timers: createDefaultTimers(),
+        timers: createDeviceTimers(input.deviceAheadMs ?? 0),
         creationNow: Temporal.Now.instant,
         connectionService: connection.service,
         groupCache: groups,

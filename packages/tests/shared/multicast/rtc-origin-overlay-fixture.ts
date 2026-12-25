@@ -1,5 +1,5 @@
 import { Temporal } from '@js-temporal/polyfill';
-import { createDefaultTimers } from '@shared/resilience/timers.ts';
+import { createDefaultTimers, type Timers } from '@shared/resilience/timers.ts';
 import { afterEach, beforeEach, onTestFinished, vi } from 'vitest';
 
 import { AL_RTC_OVERLAY_CAPABILITIES, toALCarrierQosInputProvider } from '@shared/al-contracts/al-carrier-capabilities.ts';
@@ -124,6 +124,8 @@ export interface RtcOriginOverlayFixtureInput {
     readonly checkpointStores?: ALCheckpointOutboundRuntimeStores<ALOutboundTransportMessage>;
     /** Which page of the session runs its stored work; absent, this one alone. */
     readonly durableWorkOwnership?: ALDurableWorkOwnership;
+    /** How far the page's device clock runs ahead of the server's; absent, they agree. */
+    readonly deviceAheadMs?: number;
     /** The session's provider the composition hands the manager; absent, the carrier's capabilities alone. */
     readonly qosProvider?: ALQosInputProvider;
     /** The session's transport faults; absent, a pass-through port. */
@@ -136,6 +138,11 @@ export interface RtcOriginOverlayFixtureInput {
     readonly publicationCrypto?: PublicationCrypto;
     /** The session's ordered-track ledger, which a browser session shares with its WS client; absent, none charges. */
     readonly orderedTrackRate?: ALOrderedTrackRate;
+}
+
+/** The timers of a device whose clock runs `aheadMs` ahead of the server's, which `Date` states. */
+export function createDeviceTimers(aheadMs: number): Timers {
+    return { ...createDefaultTimers(), nowMs: () => Date.now() + aheadMs };
 }
 
 export interface OriginAcknowledgementInput {
@@ -185,7 +192,7 @@ export function createRtcOriginOverlayFixture(input: RtcOriginOverlayFixtureInpu
     const manager = new WebRtcOverlayMulticastManager({
         creationNow: input.creationNow ?? Temporal.Now.instant,
         quotaNow: input.quotaNow ?? Date.now,
-        timers: createDefaultTimers(),
+        timers: createDeviceTimers(input.deviceAheadMs ?? 0),
         connectionService: connection,
         groupCache: groups,
         overlayCache: overlays,

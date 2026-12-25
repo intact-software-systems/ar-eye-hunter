@@ -58,7 +58,6 @@ export namespace RtcOriginDispatchPlanner {
         readonly qosProvider: ALQosInputProvider;
         readonly faultPort: TransportFaultPort;
         readonly lateChildCopies: Pick<RtcLateChildCopies, 'readLateChildren'>;
-        readonly nowMs: () => number;
         readonly readMulticaster: (overlayId: OverlayId) => WebRtcOverlayMulticaster;
         /** Whether the carrier takes the own message now, with the layout it goes out over. */
         readonly readCarrierAvailability: (msg: ALMessage) => RtcOutboundCarrierAvailability;
@@ -157,7 +156,7 @@ export class RtcOriginDispatchPlanner {
      */
     private readLateChildren(input: ReadRtcOriginLateChildrenInput): RtcLateChildren {
         const { msg, context, qos, acceptance } = input;
-        const { connectionService, lateChildCopies, nowMs } = this.#dependencies;
+        const { connectionService, lateChildCopies } = this.#dependencies;
         if (acceptance === undefined || acceptance.acceptedPeerIds.length === 0) {
             return NO_RTC_LATE_CHILDREN;
         }
@@ -169,8 +168,7 @@ export class RtcOriginDispatchPlanner {
             ),
             readyPeerIds: connectionService.readyPeerIdsForLane(),
             qos,
-            plan: 'dispatch',
-            nowMs: nowMs()
+            plan: 'dispatch'
         });
     }
 

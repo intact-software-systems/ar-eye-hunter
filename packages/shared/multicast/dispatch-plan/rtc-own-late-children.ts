@@ -2,7 +2,10 @@ import type { ALMessage } from '../../al-contracts/al-contract.ts';
 import { resolveALMessageEffectiveExpireAtMs } from '../../al-contracts/expiry/resolve-al-message-expire-at-ms.ts';
 import { isALHopReceiptMode } from '../../al-contracts/validate-al-ack-support.ts';
 import type { ALOutboundAdmissionStore } from '../../alm/outbound/admission/al-outbound-admission-store.ts';
-import type { ALOutboundEnqueueResult } from '../../alm/outbound/al-outbound-message-runtime.ts';
+import type {
+    ALOutboundEnqueueResult,
+    ALOutboundMessageRuntime
+} from '../../alm/outbound/al-outbound-message-runtime.ts';
 import {
     decodeALOutboundTransportMessage,
     type ALOutboundTransportMessage
@@ -14,7 +17,6 @@ import {
 } from '../../alm/outbound/al-outbound-work-entry.ts';
 import { computeALOutboundDefaultExpiresAtMs } from '../../alm/outbound/to-al-outbound-message.ts';
 import { LatestRepository } from '../../cache/LatestRepository.ts';
-import type { Timers } from '../../resilience/timers.ts';
 
 /** What the stored row of one send tells. */
 interface RtcStoredSend {
@@ -29,7 +31,8 @@ export namespace RtcOwnLateChildren {
 
     export interface Dependencies {
         readonly selfPeerId: string;
-        readonly timers: Pick<Timers, 'nowMs'>;
+        /** The runtime's work clock, in the server time a message's expiry is stated in. */
+        readonly clock: ALOutboundMessageRuntime.Clock;
         /** Whether no other page of the session runs its stored work: another page's copies are unknown to this one. */
         readonly ownsStoredWorkAlone: () => boolean;
         /** The rows of a message's sends, from the store that holds the message. */
@@ -115,7 +118,7 @@ export class RtcOwnLateChildren {
     }
 
     #getKnown(message: ALMessage): RtcKnownLateChildren {
-        return this.#knownByMsgId.readAt(message.id.msgId, this.#dependencies.timers.nowMs()) ?? NO_KNOWN_LATE_CHILDREN;
+        return this.#knownByMsgId.readAt(message.id.msgId, this.#dependencies.clock.nowMs()) ?? NO_KNOWN_LATE_CHILDREN;
     }
 
     /** Known until the message expires: no repair of it follows. */
@@ -123,7 +126,7 @@ export class RtcOwnLateChildren {
         this.#knownByMsgId.acceptAt({
             key: message.id.msgId,
             value,
-            nowEpochMs: this.#dependencies.timers.nowMs(),
+            nowEpochMs: this.#dependencies.clock.nowMs(),
             expireAtEpochMs: resolveALMessageEffectiveExpireAtMs(message) ??
                 computeALOutboundDefaultExpiresAtMs(message)
         });

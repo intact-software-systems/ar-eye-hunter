@@ -48,11 +48,12 @@ function createLateChildCopies(timers: Timers = createDefaultTimers(), onSubmit 
     });
     const ownLateChildren = new RtcOwnLateChildren({
         selfPeerId: 'parent',
-        timers,
+        clock: timers,
         ownsStoredWorkAlone: () => true,
         readStoredSends: async () => admissionStore
     });
     const copies = new RtcLateChildCopies({
+        clock: timers,
         timers,
         isChannelOpen: () => open,
         ownLateChildren,
@@ -143,7 +144,7 @@ function createFrame(id: Partial<ALMessage['id']> = {}): ALMessage {
 }
 
 function toLateChildrenInput(msg: ALMessage): RtcLateChildrenInput {
-    return { msg, fromPeerId: 'parent', neighborPeerIds: ['parent', CHILD], readyPeerIds: ['parent'], qos: {}, plan: 'dispatch', nowMs: Date.now() };
+    return { msg, fromPeerId: 'parent', neighborPeerIds: ['parent', CHILD], readyPeerIds: ['parent'], qos: {}, plan: 'dispatch' };
 }
 
 describe('the copies a session holds for a child whose channel is closed', () => {
@@ -366,7 +367,7 @@ describe('the bound of the copies kept for one child', () => {
             const msg = createFrame();
             const prepared = toALOutboundTransportMessage({ ...msg, forwarding: { nextHopPeerIds: [CHILD] } });
             const admission = copies.admitForward(
-                { plan: { msg, dropReasonCode: undefined, lane: 'volatile', preparedMessages: [prepared] }, readyPeerIds: ['parent'], nowMs: Date.now() },
+                { plan: { msg, dropReasonCode: undefined, lane: 'volatile', preparedMessages: [prepared] }, readyPeerIds: ['parent'] },
                 async () => await Promise.reject(new Error('The store is gone.'))
             );
             await expect(admission).rejects.toThrow('The store is gone.');

@@ -50,7 +50,7 @@ function createOwnLateChildren(storedSends: StoredSends = createStores().admissi
     let storedReadCount = 0;
     const children = new RtcOwnLateChildren({
         selfPeerId: 'a',
-        timers: { nowMs: Date.now },
+        clock: { nowMs: Date.now },
         ownsStoredWorkAlone: () => runsAlone,
         readStoredSends: async () => {
             storedReadCount += 1;

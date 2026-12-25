@@ -42,6 +42,12 @@ interface RtcHeldChildCopy {
 export namespace RtcHeldChildCopies {
     export interface Dependencies {
         readonly order: RtcChildCopyOrder;
+        /**
+         * The runtime's work clock, in the server time deadlines are stated in: every deadline and every place in the
+         * order is read with it. It answers also once the server's time can no longer be told, which ends the session.
+         */
+        readonly clock: ALOutboundMessageRuntime.Clock;
+        /** The device's own, for waiting and for measuring a task: its clock may be far from the server's. */
         readonly timers: Timers;
         readonly isChannelOpen: (peerId: string) => boolean;
     }
@@ -65,12 +71,12 @@ export class RtcHeldChildCopies {
     }
 
     async send(send: RtcChildCopySend): Promise<ALOutboundPreparedSendResult> {
-        const { isChannelOpen, order, timers } = this.dependencies;
+        const { clock, isChannelOpen, order } = this.dependencies;
         const refusal = send.readRefusal();
         if (refusal !== undefined && refusal.status !== 'not-ready') {
             return this.settle(send, refusal);
         }
-        const nowMs = timers.nowMs();
+        const nowMs = clock.nowMs();
         if (order.has(send.copy, nowMs)) {
             order.record(send.copy, nowMs);
         }
@@ -109,8 +115,8 @@ export class RtcHeldChildCopies {
     }
 
     private mayLeave(copy: RtcChildCopy): boolean {
-        const { isChannelOpen, order, timers } = this.dependencies;
-        const nowMs = timers.nowMs();
+        const { clock, isChannelOpen, order } = this.dependencies;
+        const nowMs = clock.nowMs();
         return isChannelOpen(copy.childPeerId) &&
             (!order.has(copy, nowMs) || order.getFirstCopyKeys(copy.childPeerId, nowMs).has(copy.copyKey));
     }
@@ -130,7 +136,7 @@ export class RtcHeldChildCopies {
             return await send.submit();
         }
         catch (error) {
-            this.dependencies.order.recordFailure(send.copy, this.dependencies.timers.nowMs());
+            this.dependencies.order.recordFailure(send.copy, this.dependencies.clock.nowMs());
             throw error;
         }
     }
@@ -140,9 +146,9 @@ export class RtcHeldChildCopies {
      * submission fails keeps it for its quick attempts alone, as its row may go on trying until its deadline.
      */
     private settle(send: RtcChildCopySend, result: ALOutboundSettledSendResult): ALOutboundSettledSendResult {
-        const { order, timers } = this.dependencies;
+        const { clock, order } = this.dependencies;
         if (result.status === 'failed') {
-            order.recordFailure(send.copy, timers.nowMs());
+            order.recordFailure(send.copy, clock.nowMs());
         }
         const runsAgain = result.status === 'not-ready' || result.status === 'failed' ||
             (result.status === 'cancelled' && isALWorkClaimLost(send.lifecycle.signal));
@@ -167,7 +173,7 @@ export class RtcHeldChildCopies {
     }
 
     private async takeTurn(send: RtcChildCopySend): Promise<ALOutboundPreparedSendResult> {
-        const { isChannelOpen, order, timers } = this.dependencies;
+        const { clock, isChannelOpen, order } = this.dependencies;
         const { copy, lifecycle } = send;
         if (this.disposed) {
             return toRunAgainResult('The owner of the held copy was disposed');
@@ -175,10 +181,10 @@ export class RtcHeldChildCopies {
         if (lifecycle.signal.aborted) {
             return this.settle(send, toHeldResult('cancelled', 'The copy was cancelled while it was held.'));
         }
-        if (lifecycle.expiresAtMs !== undefined && lifecycle.expiresAtMs <= timers.nowMs()) {
+        if (lifecycle.expiresAtMs !== undefined && lifecycle.expiresAtMs <= clock.nowMs()) {
             return this.settle(send, toHeldResult('expired', 'The message deadline elapsed while its copy was held.'));
         }
-        const hasPlace = order.has(copy, timers.nowMs());
+        const hasPlace = order.has(copy, clock.nowMs());
         if (!isChannelOpen(copy.childPeerId)) {
             return toRunAgainResult(`The channel to peer ${copy.childPeerId} is closed`);
         }
@@ -196,9 +202,9 @@ export class RtcHeldChildCopies {
      * the end of its turn.
      */
     private waitForTurn({ copy, lifecycle }: RtcChildCopySend): Promise<() => void> {
-        const { timers } = this.dependencies;
+        const { clock, timers } = this.dependencies;
         const { signal, expiresAtMs } = lifecycle;
-        const holdMs = Math.min(RTC_LATE_CHILD_HOLD_MS, (expiresAtMs ?? Number.POSITIVE_INFINITY) - timers.nowMs());
+        const holdMs = Math.min(RTC_LATE_CHILD_HOLD_MS, (expiresAtMs ?? Number.POSITIVE_INFINITY) - clock.nowMs());
         return new Promise((resolve) => {
             const wake = (): Promise<void> => {
                 cancelHoldEnd();
@@ -262,8 +268,8 @@ export class RtcHeldChildCopies {
 
     /** The first held copy to a child with an open channel that is next in its stream or has no place in one. */
     private findNextHeld(): RtcHeldChildCopy | undefined {
-        const { isChannelOpen, order, timers } = this.dependencies;
-        const nowMs = timers.nowMs();
+        const { clock, isChannelOpen, order } = this.dependencies;
+        const nowMs = clock.nowMs();
         for (const [childPeerId, copies] of this.heldByChildPeerId) {
             if (isChannelOpen(childPeerId)) {
                 const firstCopyKeys = order.getFirstCopyKeys(childPeerId, nowMs);

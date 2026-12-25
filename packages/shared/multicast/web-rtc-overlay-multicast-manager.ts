@@ -316,13 +316,14 @@ export class WebRtcOverlayMulticastManager {
         });
         this.#ownLateChildren = new RtcOwnLateChildren({
             selfPeerId: dependencies.connectionService.input.sessionId,
-            timers: dependencies.timers,
+            clock: dependencies.outboundRuntime.workClock,
             ownsStoredWorkAlone: () => dependencies.outboundRuntime.durableWorkOwnership.ownsAlone(),
             readStoredSends: async (msgId) => await this.outboundRuntime.readAdmissionStoreForMessage(msgId)
         });
         this.lateChildCopies = new RtcLateChildCopies({
             ownLateChildren: this.#ownLateChildren,
             diagnostics: dependencies.outboundDiagnostics,
+            clock: dependencies.outboundRuntime.workClock,
             timers: dependencies.timers,
             isChannelOpen: (peerId) =>
                 this.connectionService.readPeer(peerId)?.channel?.readHealth().readyState === 'open'
@@ -333,7 +334,6 @@ export class WebRtcOverlayMulticastManager {
             qosProvider: dependencies.qosProvider,
             faultPort: dependencies.faultPort,
             lateChildCopies: this.lateChildCopies,
-            nowMs: () => this.clock.nowMs(),
             readMulticaster: (overlayId) => this.getOrCreateMulticaster(overlayId),
             readCarrierAvailability: (msg) => this.readCarrierAvailability(msg, 'hold'),
             toFreezingOrigin: (msg) => this.#publications.toFreezingOrigin(msg)
@@ -681,7 +681,7 @@ export class WebRtcOverlayMulticastManager {
             return [];
         }
         const result = await this.lateChildCopies.admitForward(
-            { plan: forwarding, readyPeerIds: this.connectionService.readyPeerIdsForLane(), nowMs: this.clock.nowMs() },
+            { plan: forwarding, readyPeerIds: this.connectionService.readyPeerIdsForLane() },
             async () => await this.outboundRuntime.enqueueIfAbsent(forwarding.msg, forwarding)
         );
         writeALOutboundRelayForwardDiagnostic(this.outboundDiagnostics, forwarding.msg, result.verdict);
@@ -766,8 +766,7 @@ export class WebRtcOverlayMulticastManager {
         return frame.fromPeerId === undefined ? NO_RTC_LATE_CHILDREN : this.lateChildCopies.readLateChildren({
             ...frame,
             neighborPeerIds: overlay?.nextHopSessionIds ?? [],
-            readyPeerIds: this.connectionService.readyPeerIdsForLane(),
-            nowMs: this.clock.nowMs()
+            readyPeerIds: this.connectionService.readyPeerIdsForLane()
         });
     }
 
