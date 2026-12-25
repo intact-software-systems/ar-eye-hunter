@@ -58,7 +58,7 @@ export function ArenaOperations(props: ArenaOperationsProps) {
                     />
                 )
                 : <ArenaSessionPanel key={arena.session.sessionId} {...props} />}
-            {arena.error && <div className="panel error-panel">{arena.error}</div>}
+            {arena.error && <div className="panel error-panel" role="alert">{arena.error}</div>}
             <ArenaControlHints spectating={arena.spectating} />
         </section>
     );

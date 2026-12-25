@@ -58,6 +58,8 @@ export interface CreatePostgresAppInboxWorkerServicesInput {
     readonly flightEntryListener: InboxQueueReader.FlightEntryListener | undefined;
     readonly beforeTopologyConfigRead?: (primitive: TopologyReadBarrierPrimitive) => Promise<void>;
     readonly holderLeases: WsConnectionHolderLeaseReader;
+    /** How long a caller waits for its command's result before it gives up with a 503. */
+    readonly completionWaitMs: number;
     readonly trace: PostgresAppInboxWorkerTrace;
 }
 
@@ -82,6 +84,7 @@ export function createPostgresAppInboxWorkerServices(
     const resourceInboxResults = new ResourceInboxResultsRepository(input.sql);
     const inboxOptions: AppInboxOptions = {
         nowEpochMs: Date.now,
+        waitMaxElapsedMsecs: input.completionWaitMs,
         waitRetryIntervalMsecs: 1,
         waitMaxRetryIntervalMsecs: 5,
         waitJitterRatio: 0

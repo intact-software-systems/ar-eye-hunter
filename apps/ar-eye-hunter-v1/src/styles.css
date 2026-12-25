@@ -747,6 +747,10 @@ label {
     font-size: 13px;
 }
 
+.hud--side [role="alert"] {
+    overflow-wrap: anywhere;
+}
+
 .error-panel {
     border-color: rgba(255, 77, 125, 0.56);
     color: #ffd6df;
