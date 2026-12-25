@@ -293,6 +293,9 @@ The medium-scale gate passed in all four runs, its constants unchanged (2,842 op
   about 8 ms of CPU. API-v1 now closes a connection whose message is over 1 MiB (RW15), which bounds the memory. The CPU
   stays unbounded: about 1.5 to 2 MB/s of small bombs keeps one process busy. Closing a connection that keeps sending
   refused frames is a possible follow-up.
+
+### Not measured
+
 - RTC data-channel frames, including the envelope a realtime room send carries.
 - What a heartbeat's HTTP response needs to carry. It returns room snapshots, and it is how a member
   learns the leases others renewed
