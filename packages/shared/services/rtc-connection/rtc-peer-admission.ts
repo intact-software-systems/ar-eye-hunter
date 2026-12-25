@@ -35,6 +35,15 @@ export class RtcPeerAdmission {
         this.context = context;
     }
 
+    /**
+     * Whether a signal refused for now is kept until it is admitted. Only the answering side keeps one. The offering
+     * side has no connection when it refuses, so the signal belongs to a connection whose other end is gone: applied
+     * to the next one it takes the place of this side's own offer, and both pages wait (D1321, D1334).
+     */
+    isRefusedSignalKept(peerId: PeerId): boolean {
+        return this.context.sessionId < peerId;
+    }
+
     // Decides as a delivery would, reuse first, then the peer cap, then the admission, but records no route.
     isHeldSignalAdmittedNow(signal: QRtcSignalingMessage): boolean {
         if (this.context.entries.has(signal.fromId)) {
@@ -108,11 +117,10 @@ export class RtcPeerAdmission {
         }
     }
 
-    // A refusal the attempt budget will give is decided before the admission may close a peer to make room. The
-    // answering side keeps such a signal, as it does below the cap (D1321).
+    // A refusal the attempt budget will give is decided before the admission may close a peer to make room.
     private shouldCreatePeerAtPeerCap(message: QRtcSignalingMessage): PeerCreationAdmission {
         const isRefusedByBudget = this.context.attemptBudget.wouldRefuse(message.fromId);
-        if (isRefusedByBudget && this.context.sessionId < message.fromId) {
+        if (isRefusedByBudget && this.isRefusedSignalKept(message.fromId)) {
             this.observeSignalRoute('policy-retry', message, undefined);
             return { allowed: false, reason: RTC_CONNECT_ATTEMPT_BUDGET_EXHAUSTED_REASON, retryInboundSignal: true };
         }
@@ -146,7 +154,7 @@ export class RtcPeerAdmission {
             const decision = cap === 'at-cap'
                 ? peerAdmission.decideInboundAtCap(input, this.context.peers)
                 : peerAdmission.decideInbound(input, this.context.peers);
-            return { kind: 'answered', admission: this.toPeerCreationAdmission(decision) };
+            return { kind: 'answered', admission: this.toPeerCreationAdmission(signal.fromId, decision) };
         }
         catch (caught) {
             return { kind: 'threw', error: toError(caught) };
@@ -158,6 +166,7 @@ export class RtcPeerAdmission {
     ): PeerCreationAdmission {
         try {
             return this.toPeerCreationAdmission(
+                peerId,
                 this.context.dependencies.peerAdmission.decideOutbound({ peerId })
             );
         }
@@ -175,6 +184,7 @@ export class RtcPeerAdmission {
     }
 
     private toPeerCreationAdmission(
+        peerId: PeerId,
         decision: WebRtcConnectionService.InboundPeerCreationDecision
     ): PeerCreationAdmission {
         if (decision === true || decision === 'allow') {
@@ -185,7 +195,7 @@ export class RtcPeerAdmission {
             return { allowed: false };
         }
 
-        if (decision.decision === 'retry') {
+        if (decision.decision === 'retry' && this.isRefusedSignalKept(peerId)) {
             return { allowed: false, reason: decision.reason, retryInboundSignal: true };
         }
 

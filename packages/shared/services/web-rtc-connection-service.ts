@@ -656,19 +656,15 @@ export class WebRtcConnectionService {
             accepted.left?.kind ?? accepted.right?.outcome
         );
         if (accepted.left) {
-            if (this.isHeldUntilCooldownEnd(accepted.left, peerId)) {
+            // The offering page waits a full window for an answer, so its offer is kept for the peer that starts when
+            // the cooldown ends (D1321).
+            if (accepted.left.kind === 'connect-exhausted' && this.admission.isRefusedSignalKept(peerId)) {
                 const reason = RTC_CONNECT_ATTEMPT_BUDGET_EXHAUSTED_REASON;
                 this.heldInboundSignals.hold({ envelope, signal: message, reason });
                 return 'retry';
             }
             this.logPeerConnectionLeft(peerId, accepted.left);
         }
-    }
-
-    // The offering page waits a full window for an answer, so its offer is kept for the peer that starts when the
-    // cooldown ends (D1321). Only the answering side keeps it: there a later offer replaces an outdated one.
-    private isHeldUntilCooldownEnd(left: WebRtcConnectionService.PeerConnectionLeft, peerId: string): boolean {
-        return left.kind === 'connect-exhausted' && this.isPolite(peerId);
     }
 
     /** Brings the signals held for `reason` that a delivery would now admit due at once. */

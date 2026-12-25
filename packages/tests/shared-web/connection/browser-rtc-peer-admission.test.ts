@@ -162,7 +162,7 @@ describe('browser RTC peer admission', () => {
             applicationId: 'app-1',
             workspaceId: 'workspace-1',
             groupId: 'other-room',
-            sessionIds: ['self', 'peer-accepted']
+            sessionIds: ['a-self', 'peer-accepted']
         });
         runtime.acceptedOverlays.set(toScopedOverlayId(otherGroup.group), {
             ...acceptedOverlay(otherGroup),
@@ -432,7 +432,7 @@ async function createFullCapRuntime(layouts: FullCapLayouts): Promise<AdmissionR
         applicationId: 'app-1',
         workspaceId: 'workspace-1',
         groupId: 'room',
-        sessionIds: ['self', ...peerIds]
+        sessionIds: ['a-self', ...peerIds]
     });
     const group: GroupSnapshot = {
         ...snapshot,
@@ -446,14 +446,14 @@ async function createFullCapRuntime(layouts: FullCapLayouts): Promise<AdmissionR
         overlayVersion: 2,
         nextHopSessionIds: layouts.planned
     });
-    const groupPeerLedger = createTestGroupPeerLedger('self', {
+    const groupPeerLedger = createTestGroupPeerLedger('a-self', {
         groupCache: new LatestRepository<string, GroupSnapshot>(),
         plannedOverlayCache: plannedOverlays,
         acceptedOverlayCache: acceptedOverlays
     });
     const connection = createNativeRtcConnectionFixture(
         {
-            sessionId: 'self',
+            sessionId: 'a-self',
             token: 'fixture-token',
             iceCandidates: { iceServers: [], expiresAtEpochMs: 60_000 },
             dataChannelName: 'test',
@@ -499,7 +499,7 @@ async function hydrateSecondRoomWithoutReconcile(runtime: AdmissionRuntime, acce
         applicationId: 'app-1',
         workspaceId: 'workspace-1',
         groupId: 'second-room',
-        sessionIds: ['self', ...acceptedPeerIds]
+        sessionIds: ['a-self', ...acceptedPeerIds]
     });
     const active: GroupSnapshot = {
         ...secondRoom,
@@ -518,7 +518,7 @@ async function adoptSecondRoomLayout(runtime: AdmissionRuntime, acceptedPeerIds:
         applicationId: 'app-1',
         workspaceId: 'workspace-1',
         groupId: 'second-room',
-        sessionIds: ['self', ...acceptedPeerIds]
+        sessionIds: ['a-self', ...acceptedPeerIds]
     });
     const active: GroupSnapshot = {
         ...secondRoom,
@@ -556,7 +556,7 @@ async function createAdmissionRuntime(scenario: AdmissionScenario): Promise<Admi
         applicationId: 'app-1',
         workspaceId: 'workspace-1',
         groupId: 'room',
-        sessionIds: ['self', 'peer-planned', 'peer-accepted', 'peer-shared']
+        sessionIds: ['a-self', 'peer-planned', 'peer-accepted', 'peer-shared']
     });
     const group: GroupSnapshot = {
         ...snapshot,
@@ -584,14 +584,14 @@ async function createAdmissionRuntime(scenario: AdmissionScenario): Promise<Admi
             nextHopSessionIds: ['peer-planned', 'peer-shared']
         });
     }
-    const groupPeerLedger = createTestGroupPeerLedger('self', {
+    const groupPeerLedger = createTestGroupPeerLedger('a-self', {
         groupCache: new LatestRepository<string, GroupSnapshot>(),
         plannedOverlayCache: plannedOverlays,
         acceptedOverlayCache: acceptedOverlays
     });
     const connection = createNativeRtcConnectionFixture(
         {
-            sessionId: 'self',
+            sessionId: 'a-self',
             token: 'fixture-token',
 
             iceCandidates: { iceServers: [], expiresAtEpochMs: 60_000 },
@@ -638,7 +638,7 @@ function offer(peerId: string): QRtcSignalingMessage {
         channel: QRtcSignalingChannel.RtcSignal,
         type: QRtcSignalingMsgType.Signal,
         fromId: peerId,
-        toId: 'self',
+        toId: 'a-self',
         sessionId: peerId,
         token: 'fixture-token',
         signalType: QRtcSignalingType.Offer,
