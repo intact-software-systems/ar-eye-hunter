@@ -2,10 +2,10 @@ import type { AlmSevereJudgedPhaseName, AlmSevereMessageKind, AlmSevereRunRecord
 import { computeAlmSevereRunDeliveries, type AlmSevereRunDeliveries } from './compute-alm-severe-deliveries.ts';
 import {
     ALM_SEVERE_JUDGED_PHASES,
+    computeAlmSevereChargedRetryMeasures,
     computeAlmSevereDeliveryMeasures,
-    computeAlmSevereResendMeasures,
-    type AlmSevereDeliveryMeasure,
-    type AlmSevereResendMeasure
+    type AlmSevereChargedRetryMeasure,
+    type AlmSevereDeliveryMeasure
 } from './compute-alm-severe-delivery-measures.ts';
 import {
     computeAlmSeverePlayerSlots,
@@ -31,7 +31,7 @@ import { computeAlmSevereWayBack, type AlmSevereWayBack } from './compute-alm-se
 export interface AlmSevereRunMeasures {
     /** By phase, then stream, then receiver. */
     readonly deliveries: readonly AlmSevereDeliveryMeasure[];
-    readonly resends: readonly AlmSevereResendMeasure[];
+    readonly chargedRetries: readonly AlmSevereChargedRetryMeasure[];
     readonly online: AlmSevereOnlineMeasure;
     readonly recovery: AlmSevereRecoveryMeasure;
     /** One entry per player. */
@@ -64,7 +64,7 @@ export function computeAlmSevereRunMeasures(record: AlmSevereRunRecord): AlmSeve
     const run = computeAlmSevereRunDeliveries(record);
     return {
         deliveries: computeAlmSevereDeliveryMeasures(run),
-        resends: computeAlmSevereResendMeasures(record),
+        chargedRetries: computeAlmSevereChargedRetryMeasures(record),
         online: computeOnline(run),
         recovery: computeRecovery(run),
         wayBack: record.players.map((player) => computeAlmSevereWayBack(run, player))

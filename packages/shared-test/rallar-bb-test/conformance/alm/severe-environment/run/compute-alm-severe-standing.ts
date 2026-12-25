@@ -7,6 +7,8 @@ export interface ComputeAlmSevereStandingInput {
     /** Whether a phase did not have the profile's own length. */
     readonly hasTrialPhases: boolean;
     readonly hasUncommittedChanges: boolean;
+    /** As the API stated it. */
+    readonly apiMode: string;
 }
 
 /** Whether a run's figures may be part of a baseline, or why they are a trial's. */
@@ -19,7 +21,7 @@ export type AlmSevereStanding =
  * profile, whichever condition this run had, so none of its runs is a baseline's.
  */
 export function computeAlmSevereStanding(
-    { entryLimit, hasTrialPhases, hasUncommittedChanges }: ComputeAlmSevereStandingInput
+    { entryLimit, hasTrialPhases, hasUncommittedChanges, apiMode }: ComputeAlmSevereStandingInput
 ): AlmSevereStanding {
     const reasons = [
         ...createAlmSevereConditions(entryLimit).flatMap((condition) => {
@@ -27,6 +29,7 @@ export function computeAlmSevereStanding(
             return refusal === undefined ? [] : [`this build cannot run the whole profile: ${refusal.reason}`];
         }),
         ...(hasTrialPhases ? ['a phase of the run did not have the profile\'s own length'] : []),
+        ...(apiMode === 'postgres' ? [] : [`the API ran on ${apiMode}, and the profile's runs on postgres`]),
         ...(hasUncommittedChanges ? ['the checkout held changes its commit does not'] : [])
     ];
     return reasons.length === 0 ? { kind: 'may-be-baseline' } : { kind: 'trial', reasons };

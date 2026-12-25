@@ -17,8 +17,8 @@ import type {
     AlmSevereRefusal,
     AlmSevereStream
 } from '../measures/alm-severe-run-record.ts';
-import type { AlmSevereRoomReading } from './alm-severe-run-evidence.ts';
-import type { AlmSeverePlayerRole } from './create-alm-severe-stream-recipes.ts';
+import type { AlmSevereRoomReading } from '../run/alm-severe-run-evidence.ts';
+import type { AlmSeverePlayerRole } from '../run/create-alm-severe-stream-recipes.ts';
 import type { AlmSevereConnection } from './decode-alm-severe-connection.ts';
 import { ALM_SEVERE_INBOUND_TOPIC, type AlmSeverePageEvent } from './decode-alm-severe-page-events.ts';
 

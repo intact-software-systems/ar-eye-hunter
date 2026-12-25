@@ -40,7 +40,7 @@ it('sum the counts of the pairs and take the shares of the sums, over offered an
                 toPair({ kind: 'live', counts: [300, 300, 0, 0], age: 'none' }),
                 toPair({ phase: 'recovery', counts: [60, 60, 1, 1] })
             ],
-            resends: [
+            chargedRetries: [
                 { phase: 'bad', kind: 'command', sender: 'a', retriesCharged: 4 },
                 { phase: 'bad', kind: 'command', sender: 'b', retriesCharged: 3 }
             ]
@@ -199,7 +199,7 @@ it('counts and does not time the press on a page that was still trying as the ne
     }];
 
     expect(toValues(computeFigures({ measures: { wayBack } }), 'whole run', 'none')).toMatchObject({
-        'last give-up before the network returned': -2000,
+        'last give-up before the network returned, below 0 after it': -2000,
         'presses of reconnect': 2,
         'presses on a page that gave up only after the network returned': 1,
         'reconnect until online': 3000
@@ -219,4 +219,12 @@ it('state by carrier the messages whose receipt waits ran out, and how many of t
     });
     expect(toValues(figures, 'whole run', 'none'))
         .toMatchObject({ 'messages whose receipt waits ran out, and that reached every receiver, at least': 50 });
+});
+
+it('takes a page that did not recover for slower than one that could not be judged', () => {
+    const wayBack = [toReturn('trigger', { kind: 'not-judged' }), toReturn('trigger', { kind: 'not-recovered' })]
+        .map((triggered) => ({ disconnections: 1, gaveUp: [], triggeredReturns: [triggered] }));
+
+    expect(toValues(computeFigures({ measures: { wayBack } }), 'whole run', 'none')['reconnect until online'])
+        .toBe('not-recovered');
 });

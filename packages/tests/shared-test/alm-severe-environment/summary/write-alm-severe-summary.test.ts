@@ -25,22 +25,22 @@ async function writeRun(runId: string, commit: string): Promise<string> {
     return filePath;
 }
 
-it('writes both files of the runs given, each side with the runs that follow its name', async () => {
-    const [first, second] = [await writeRun('run-1', 'commit-a'), await writeRun('run-2', 'commit-b')];
+it('writes both files of the runs given, from two starts of the workflow on one commit too', async () => {
+    const files = [await writeRun('run-1', 'commit-a'), await writeRun('run-2', 'commit-a')];
     const output = path.join(directory, 'summary');
-    const asked = ['--asked', 'poor/ws=1'];
-    const words = ['--output-dir', output, '--side', 'before', ...asked, first, '--side', 'after', ...asked, second];
 
-    expect(await writeAlmSevereSummary(words)).toEqual(
-        Either.ofRight([path.join(output, 'summary.json'), path.join(output, 'summary.md')])
-    );
-    const summary = JSON.parse(await readFile(path.join(output, 'summary.json'), 'utf8'));
-    expect(summary.sides.map((side: { readonly side: string; readonly commit: string; }) => [side.side, side.commit]))
-        .toEqual([['before', 'commit-a'], ['after', 'commit-b']]);
-    expect(await readFile(path.join(output, 'summary.md'), 'utf8')).toContain('| Phase | Messages | Measure | ws, before | ws, after |');
+    expect(await writeAlmSevereSummary(['--output-dir', output, '--asked', 'poor/ws=2', '--asked', 'good/rtc=1', ...files]))
+        .toEqual(Either.ofRight([path.join(output, 'summary.json'), path.join(output, 'summary.md')]));
+    const { joined, cells } = JSON.parse(await readFile(path.join(output, 'summary.json'), 'utf8'));
+    expect(joined.commit).toBe('commit-a');
+    expect(cells.map(({ runs }: { readonly runs: { readonly asked: number; readonly withoutFile: number; }; }) => [
+        runs.asked,
+        runs.withoutFile
+    ])).toEqual([[2, 0], [1, 1]]);
+    expect(await readFile(path.join(output, 'summary.md'), 'utf8')).toContain('| Phase | Messages | Measure | ws |');
 });
 
-it('writes nothing for runs of two commits that no side is stated for', async () => {
+it('writes nothing for runs of two commits', async () => {
     const files = [await writeRun('run-1', 'commit-a'), await writeRun('run-2', 'commit-b')];
     const output = path.join(directory, 'summary');
     const { left } = await writeAlmSevereSummary(['--output-dir', output, '--asked', 'poor/ws=2', ...files]);
@@ -61,6 +61,4 @@ it('names a path that cannot be read, a word it does not know, and how it is use
         expect.stringContaining('usage:')
     ]);
     expect((await writeAlmSevereSummary(['--asked', 'poor/ws=1'])).left?.[0]).toBe('--output-dir names no directory');
-    expect((await writeAlmSevereSummary(['--output-dir', output, absent, '--side', 'after', absent])).left?.[0])
-        .toContain('each side of a comparison needs a name');
 });

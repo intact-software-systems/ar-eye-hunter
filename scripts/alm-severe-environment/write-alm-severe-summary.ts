@@ -21,18 +21,12 @@ export async function writeAlmSevereSummary(
     if (decoded.right === undefined) {
         return Either.ofLeft([...(decoded.left ?? []), `usage: ${ALM_SEVERE_SUMMARY_USAGE}`]);
     }
-    const { outputDirectory, sides } = decoded.right;
-    const read = await Promise.all(sides.map(async ({ side, asked, filePaths }) => ({
-        side,
-        asked,
-        files: await Promise.all(filePaths.map(readRunFile))
-    })));
-    const unread = read.flatMap(({ files }) => files.flatMap(({ left }) => left ?? []));
+    const { outputDirectory, asked, filePaths } = decoded.right;
+    const files = await Promise.all(filePaths.map(readRunFile));
+    const unread = files.flatMap(({ left }) => left ?? []);
     const summary = unread.length > 0
         ? Either.ofLeft<readonly string[], never>(unread)
-        : computeAlmSevereSummary(
-            read.map(({ side, asked, files }) => ({ side, asked, files: files.flatMap(({ right }) => right ?? []) }))
-        );
+        : computeAlmSevereSummary({ asked, files: files.flatMap(({ right }) => right ?? []) });
     if (summary.right === undefined) {
         return Either.ofLeft(summary.left ?? []);
     }

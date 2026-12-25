@@ -9,6 +9,7 @@ import type { AlmSevereCondition, AlmSevereEntryLimit } from '../create-alm-seve
 import type { AlmSevereRunRecord } from '../measures/alm-severe-run-record.ts';
 import { computeAlmSevereRunMeasures, type AlmSevereRunMeasures } from '../measures/compute-alm-severe-run-measures.ts';
 import { ALM_SEVERE_NORMAL_TOLERANCE_MS } from '../measures/compute-alm-severe-time-until-normal.ts';
+import { ALM_SEVERE_REJOIN_TOPIC_PREFIX, decodeAlmSeverePageEvents } from '../record/decode-alm-severe-page-events.ts';
 import { validateAlmSevereRunTraffic, type AlmSeverePhaseTraffic } from './alm-severe-phase-traffic.ts';
 import type { AlmSevereRunEvidence, AlmSevereServerResendReading } from './alm-severe-run-evidence.ts';
 import {
@@ -23,7 +24,6 @@ import {
     ALM_SEVERE_STREAM_LIFETIMES_MS,
     type AlmSeverePlayerRole
 } from './create-alm-severe-stream-recipes.ts';
-import { ALM_SEVERE_REJOIN_TOPIC_PREFIX, decodeAlmSeverePageEvents } from './decode-alm-severe-page-events.ts';
 import type { AlmSeverePhaseLengths, AlmSevereRunParameters } from './decode-alm-severe-run-parameters.ts';
 import { toAlmSevereLinkEstimates, type AlmSevereLinkEstimates } from './to-alm-severe-link-estimates.ts';
 
@@ -70,7 +70,7 @@ interface AlmSevereRunSetup {
     readonly seed: number;
     readonly phaseLengths: AlmSeverePhaseLengths;
     readonly hasTrialPhases: boolean;
-    /** As the API stated it: `postgres`. A run on any other is no run of the profile and is joined with none. */
+    /** As the API stated it. A run on any other than `postgres` is a trial. */
     readonly apiMode: string;
     readonly serverSettings: Readonly<Record<string, string>>;
     readonly stream: Readonly<{
@@ -137,7 +137,8 @@ const LIMITS: readonly string[] = [
     'A retry is counted as the page charged it, when a receipt wait ended. A page whose channel is full holds the copy ' +
     'back, and one whose message had ended or expired sends none, so a retry charged is no copy sent.',
     'Messages whose receipt waits ran out are the pages\' own counts since they last connected: what a page had counted ' +
-    'before it lost its connection within a phase is not in them.',
+    'before it lost its connection within a phase is not in them, and a phase in which it connected anew is not measured ' +
+    'where the two counts cannot be told apart.',
     'The server\'s copies published again are counted when it published them, for its whole process, which holds this one ' +
     'room, and are `command` sends over ws alone: it publishes no `live` send again, and an rtc send does not pass it.',
     'A link estimate runs on through the phases: what a page answers at the end of one still holds older samples, and its ' +
@@ -146,6 +147,8 @@ const LIMITS: readonly string[] = [
     'recipe, which holds every send of the run, ' +
     'can be larger: the page then sends a failure in its place. The record is read from the pages\' logs, where each ' +
     'result stands by itself.',
+    '"Back to normal" takes a receiver\'s messages of one kind together, from both publishers at the page that only ' +
+    'receives: there the slower publisher of the two can stay late unseen, as long as its messages arrive.',
     '"Back to normal" is told in steps of 1 s and from ten of them in a row, so a shorter return is not seen, and none ' +
     'that began in the last 10 s of the recovery phase.',
     `A second is normal with a median age up to ${ALM_SEVERE_NORMAL_TOLERANCE_MS} ms above the settled median, ` +
@@ -189,6 +192,7 @@ export function createAlmSevereRunFile(
         standing: computeAlmSevereStanding({
             entryLimit: parameters.entryLimit,
             hasTrialPhases: parameters.hasTrialPhases,
+            apiMode: input.apiMode,
             hasUncommittedChanges: build.hasUncommittedChanges
         }),
         measures: computeAlmSevereRunMeasures(record.right),

@@ -42,9 +42,9 @@ import type { BlackBoxRallarConnectionSubscriptions } from './black-box-rallar-c
 import type { BlackBoxRallarHealthReader } from './black-box-rallar-health-reader.ts';
 import type { BlackBoxRallarOrderedTrackRate } from './black-box-rallar-ordered-track-rate.ts';
 import type { BlackBoxRallarPublicationLimits } from './black-box-rallar-publication-limits.ts';
-import { startBlackBoxRallarRejoin } from './black-box-rallar-rejoin.ts';
 import type { BlackBoxRallarVolatileLimits } from './black-box-rallar-volatile-limits.ts';
 import { configureBlackBoxRallarConnection } from './configure-black-box-rallar-connection.ts';
+import { startBlackBoxRallarRejoin } from './start-black-box-rallar-rejoin.ts';
 
 type LifecycleSubscriptions = Pick<
     BlackBoxRallarConnectionState.Value,

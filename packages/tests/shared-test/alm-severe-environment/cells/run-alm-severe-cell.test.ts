@@ -25,6 +25,17 @@ interface CellRunInput {
     readonly runCell: RunAlmSevereCellInput['runCell'];
 }
 
+function toCellInput(condition: AlmSevereConditionName, relays: CountingRelays) {
+    return {
+        cell: CELL,
+        carrier: 'ws',
+        parameters: { condition: toAlmSevereTestCondition(condition), seed: 1 },
+        relays,
+        timers: createDefaultTimers(),
+        readEvents: async () => []
+    } as const;
+}
+
 /** Runs the cell to its end; the times of the answer count from its start. */
 async function runCell({ condition, armedAfterMs, sendsAfterMs = [], runCell }: CellRunInput) {
     vi.setSystemTime(STARTED_AT);
@@ -34,11 +45,7 @@ async function runCell({ condition, armedAfterMs, sendsAfterMs = [], runCell }: 
         setTimeout(armed.resolve, armedAfterMs);
     }
     const running = runAlmSevereCell({
-        cell: CELL,
-        carrier: 'ws',
-        parameters: { condition: toAlmSevereTestCondition(condition), seed: 1 },
-        relays,
-        timers: createDefaultTimers(),
+        ...toCellInput(condition, relays),
         armed: armed.promise,
         readEvents: async () =>
             sendsAfterMs.map((ms) => toPageEvent('agent-a', 'rallar.browser.messages.send_started', { atEpochMs: STARTED_AT + ms })).concat(
@@ -93,22 +100,37 @@ describe('one of the lane\'s cells in a severe-environment run', () => {
         });
     });
 
-    it('that fails keeps the lane\'s words for every check, and a throw is one of them', async () => {
+    it('that fails keeps the lane\'s words for every check', async () => {
         const checks = ['a receiver: no arrival', 'a sender: no receipt'];
-        const failed = await runCell({ condition: 'narrow', armedAfterMs: 0, runCell: endAfter(50, checks) });
-        const threw = await runCell({
-            condition: 'narrow',
-            armedAfterMs: 0,
+        const { record } = await runCell({ condition: 'narrow', armedAfterMs: 0, runCell: endAfter(50, checks) });
+
+        expect(record.outcome).toEqual({ kind: 'failed', reasons: checks });
+        expect(record.network).toMatchObject({ changedAfterFirstSendMs: 'no-send' });
+    });
+
+    it('rejects for a fault of the harness, which is no failure of the cell, and leaves a good network', async () => {
+        const relays = new CountingRelays(STARTED_AT);
+        vi.setSystemTime(STARTED_AT);
+        const running = runAlmSevereCell({
+            ...toCellInput('narrow', relays),
+            armed: Promise.resolve(),
             runCell: async () => {
                 await new Promise((resolve) => setTimeout(resolve, 50));
                 throw new Error('the page is gone');
             }
         });
+        const rejection = expect(running).rejects.toThrow('the page is gone');
+        await vi.runAllTimersAsync();
+        await rejection;
 
-        expect(failed.record.outcome).toEqual({ kind: 'failed', reasons: checks });
-        expect(failed.record.network).toMatchObject({ changedAfterFirstSendMs: 'no-send' });
-        expect(threw.record.outcome).toEqual({ kind: 'failed', reasons: ['the page is gone'] });
-        expect(threw.changes.at(-1)?.[1]).toBe('unimpaired');
+        expect(relays.changes).toEqual([[0, 'impaired'], [50, 'unimpaired']]);
+    });
+
+    it('seen armed only after its end changes nothing for the cells after it', async () => {
+        const { record, changes } = await runCell({ condition: 'narrow', armedAfterMs: 500, runCell: endAfter(100) });
+
+        expect(record.outcome).toMatchObject({ kind: 'not-run' });
+        expect(changes).toEqual([]);
     });
 
     it('has a good network again before its page reloads, though it goes on', async () => {

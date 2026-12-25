@@ -8,12 +8,12 @@ import { createDefaultTimers } from '@shared/resilience/timers.ts';
 import { startDrainableRepeating } from '@shared/resilience/timing/start-drainable-repeating.ts';
 
 import { toArtifactRunDirectory } from '../../../../apps/rallar-black-box-control-server/src/control-artifact-storage.ts';
+import { decodeAlmSeverePageEvents } from '../../../../packages/shared-test/rallar-bb-test/conformance/alm/severe-environment/record/decode-alm-severe-page-events.ts';
 import {
     ALM_SEVERE_WATCHED_TEXTS,
     AlmSeverePageWatch
 } from '../../../../packages/shared-test/rallar-bb-test/conformance/alm/severe-environment/run/alm-severe-page-watch.ts';
 import type { AlmSevereRunEvidence } from '../../../../packages/shared-test/rallar-bb-test/conformance/alm/severe-environment/run/alm-severe-run-evidence.ts';
-import { decodeAlmSeverePageEvents } from '../../../../packages/shared-test/rallar-bb-test/conformance/alm/severe-environment/run/decode-alm-severe-page-events.ts';
 
 export interface RunJournalInput {
     /** The control server's storage directory. */

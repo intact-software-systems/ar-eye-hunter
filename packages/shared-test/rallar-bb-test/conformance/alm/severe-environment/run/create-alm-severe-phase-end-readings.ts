@@ -63,6 +63,11 @@ export function createAlmSeverePhaseEndReadings(
     };
 }
 
-function toFailure(error: Error): Readonly<{ kind: 'failed'; reason: string; }> {
+interface FailedAnswer {
+    readonly kind: 'failed';
+    readonly reason: string;
+}
+
+function toFailure(error: Error): FailedAnswer {
     return { kind: 'failed', reason: error.message };
 }

@@ -8,7 +8,8 @@ import { createRooms } from './publication-workload-test-point.ts';
 
 /**
  * The SHA-256 of each point's rooms as JSON, printed by this test over the family's code at `bdf3f7436`, before a window
- * could be observed; a point added since is not pinned. A change that means to alter a point's recipes prints its new hashes the same way.
+ * could be observed; a point added since is not pinned, and neither are the two
+ * whose payload is the size of a game's own frame, which the game changes. A change that means to alter a point's recipes prints its new hashes the same way.
  */
 const RECIPE_HASHES: Readonly<Record<string, string>> = {
     'first-rung-rtc': 'ae1d4d32a790dab7cbc48c38fe572a393e5d955bcbb674feecc8a0e1c934fa6b',
@@ -25,10 +26,8 @@ const RECIPE_HASHES: Readonly<Record<string, string>> = {
     'one-room-at-cadence': '47aa3518cba03a8134237f089e53783cda8dd2c84666dc038b300c937fb7ca40',
     'one-room-churn': '310aa9f8c14810cbf33326c16db2c8435431e2581a4964c091660ae904e08ca2',
     'one-room-lateness': 'bbe0c9a860c9ec39d17ea0caac3b349878000522a4edc7b34ba559ee8a2f5f32',
-    'one-room-motion-frames': '07d318905dfe39f922cbd81ff082b9e6c2ad2efef3472c849d99eee68a2f496b',
     'one-room-pose-frames': '0f27647323eb0f108daf81ab4b4a759126c6e63e5ebe1ff06ec9d1a9a9dc8c65',
     'one-room-rtc-loss': '889879b96e8f0a1be33ebc304cc2bbf72bb6a6357aa6a8a9512554d171bd7218',
-    'one-room-snapshot-frames': '29e50289c17cf460b120bbc282e61296cb318305e2ceca85cd5e40f8bcd73231',
     'one-room-ws-loss': '6accd727da77fee1236b867d8732ae0a5df29525d9506ea8cafa66f2a427e859',
     'six-agent-churn': '232136c2c7074fd14240441fff3b76f5f95bb38f867ddc5919bd2ea458ac5923',
     'two-rooms': 'efb941fc6d24f16b0bb31162cfc384d8ad7e06f238d8f6b4c235f6389423f551'

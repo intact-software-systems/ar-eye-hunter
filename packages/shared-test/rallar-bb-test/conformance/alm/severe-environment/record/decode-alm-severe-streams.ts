@@ -14,7 +14,7 @@ import type {
     AlmSevereSendOutcome,
     AlmSevereStream
 } from '../measures/alm-severe-run-record.ts';
-import { ALM_SEVERE_STREAM_INTERVALS_MS } from './create-alm-severe-stream-recipes.ts';
+import { ALM_SEVERE_STREAM_INTERVALS_MS } from '../run/create-alm-severe-stream-recipes.ts';
 import { ALM_SEVERE_COMMAND_RESULT_TOPIC, type AlmSeverePageEvent } from './decode-alm-severe-page-events.ts';
 import { decodeAlmSevereSenderFacts, type AlmSevereSenderFacts } from './decode-alm-severe-sender-facts.ts';
 
@@ -122,7 +122,7 @@ function decodeOffered(
 function decodeOutcome(
     payload: AlmSeverePageEvent['payload'],
     commandId: string | undefined,
-    { completions, admissionTimes, resends }: AlmSevereSenderFacts
+    { completions, admissionTimes, chargedRetries }: AlmSevereSenderFacts
 ): Either<string, AlmSevereSendOutcome> {
     const completion = completions.get(commandId ?? '');
     if (completion === undefined) {
@@ -139,7 +139,7 @@ function decodeOutcome(
         messageId,
         admittedAtEpochMs,
         deadlineAtEpochMs,
-        retriesCharged: resends.get(messageId) ?? 0
+        retriesCharged: chargedRetries.get(messageId) ?? 0
     });
 }
 

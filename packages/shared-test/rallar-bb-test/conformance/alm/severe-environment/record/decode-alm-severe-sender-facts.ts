@@ -18,7 +18,7 @@ export interface AlmSevereSenderFacts {
     /** When the outbound runtime took each message in, by message id. */
     readonly admissionTimes: ReadonlyMap<string, number>;
     /** By message id; a message without one has none. */
-    readonly resends: ReadonlyMap<string, number>;
+    readonly chargedRetries: ReadonlyMap<string, number>;
 }
 
 /** The end of the page's wait for the admission of one message, which can come after the send's command gave up. */
@@ -39,14 +39,14 @@ export function decodeAlmSevereSenderFacts(
     events: readonly AlmSeverePageEvent[]
 ): Either<readonly string[], AlmSevereSenderFacts> {
     const completions = decodeCompletions(sender, events);
-    const resends = decodeReceiptTimeoutResends(sender, events);
-    if (completions.right === undefined || resends.right === undefined) {
-        return Either.ofLeft([...(completions.left ?? []), ...(resends.left ?? [])]);
+    const chargedRetries = decodeReceiptTimeoutResends(sender, events);
+    if (completions.right === undefined || chargedRetries.right === undefined) {
+        return Either.ofLeft([...(completions.left ?? []), ...(chargedRetries.left ?? [])]);
     }
     return Either.ofRight({
         completions: completions.right,
         admissionTimes: toAdmissionTimes(events),
-        resends: resends.right
+        chargedRetries: chargedRetries.right
     });
 }
 
@@ -96,7 +96,7 @@ function toAdmissionTimes(events: readonly AlmSeverePageEvent[]): ReadonlyMap<st
 }
 
 /**
- * The resends of each message that an ended receipt wait made. A work batch names every claim it ran, and a send's claim
+ * The retries of each message that an ended receipt wait charged. A work batch names every claim it ran, and a send's claim
  * names its message and its attempt: the copies of one attempt to several peers share the attempt, so each attempt
  * counts once. An attempt that found its message ended or expired completes too, without a copy, and counts here.
  */
@@ -106,7 +106,7 @@ function decodeReceiptTimeoutResends(
 ): Either<readonly string[], ReadonlyMap<string, number>> {
     const batches = events.filter(({ topic, data }) => topic === OUTBOUND_TOPIC && data.kind === 'effect-drain');
     if (batches.length === 0) {
-        return Either.ofLeft([`the page of ${sender} recorded no outbound work batch, so its resends are not known`]);
+        return Either.ofLeft([`the page of ${sender} recorded no outbound work batch, so its retries are not known`]);
     }
     const claims = batches.flatMap(({ data, atEpochMs }) =>
         Array.isArray(data.claims) ? data.claims.map(decodeRecord) : [{ unreadableBatchAtEpochMs: atEpochMs }]

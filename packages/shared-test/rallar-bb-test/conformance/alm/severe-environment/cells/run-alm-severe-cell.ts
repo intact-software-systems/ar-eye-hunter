@@ -1,8 +1,6 @@
-import { toError } from '@shared/resilience/to-error.ts';
-
 import type { AlmConformanceCarrier } from '../../alm-conformance-carriers.ts';
+import type { AlmSeverePageEvent } from '../record/decode-alm-severe-page-events.ts';
 import { ALM_SEVERE_SEND_STARTED_TOPIC } from '../run/alm-severe-page-watch.ts';
-import type { AlmSeverePageEvent } from '../run/decode-alm-severe-page-events.ts';
 import { AlmSevereCellImpairment } from './alm-severe-cell-impairment.ts';
 import { createNotRunAlmSevereCellRecord, type AlmSevereCellRecord } from './alm-severe-cell-record.ts';
 import type { AlmSevereCell } from './alm-severe-cells.ts';
@@ -15,8 +13,8 @@ export interface RunAlmSevereCellInput extends AlmSevereCellImpairment.Input {
     /** Every event of the cell's pages, read once it ended. */
     readonly readEvents: () => Promise<readonly AlmSeverePageEvent[]>;
     /**
-     * Runs the cell as the lane does and resolves with every check it failed, in the lane's words. A cell that reloads
-     * a page calls `pageReloads` before the page gets its new document.
+     * Runs the cell as the lane does and resolves with every check it failed, in the lane's words; a recipe that never
+     * ends is one of them. It rejects for a fault of the harness. A cell that reloads a page calls `pageReloads` before the page gets its new document.
      */
     readonly runCell: (pageReloads: () => void) => Promise<readonly string[]>;
 }
@@ -32,7 +30,6 @@ export async function runAlmSevereCell(input: RunAlmSevereCellInput): Promise<Al
     const startedAtMs = timers.nowMs();
     void input.armed.then(() => impairment.start());
     const failedChecks = await input.runCell(() => impairment.end('page-reload'))
-        .catch((error) => [toError(error).message])
         .finally(() => impairment.end('cell-end'));
     const durationMs = Math.round(timers.nowMs() - startedAtMs);
     const network = await impairment.readNetwork(await readFirstSendAtEpochMs(input));

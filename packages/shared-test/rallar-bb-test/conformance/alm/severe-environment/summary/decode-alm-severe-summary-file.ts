@@ -30,7 +30,7 @@ export interface AlmSevereSummarySetup extends
 export interface AlmSevereSummaryRun
     extends AlmSevereSummarySetup, Pick<AlmSevereRunFile, 'kind' | 'standing' | 'limits'> {
     readonly measures:
-        & Pick<AlmSevereRunMeasures, 'deliveries' | 'resends' | 'recovery' | 'wayBack'>
+        & Pick<AlmSevereRunMeasures, 'deliveries' | 'chargedRetries' | 'recovery' | 'wayBack'>
         & Readonly<{
             online: Pick<AlmSevereRunMeasures['online'], 'room'>;
         }>;
@@ -101,7 +101,7 @@ const DELIVERY = toObject({
 
 const MEASURES = toObject({
     deliveries: toList(DELIVERY),
-    resends: toList(toObject({ phase: PHASE, kind: MESSAGE_KIND, retriesCharged: NUMBER })),
+    chargedRetries: toList(toObject({ phase: PHASE, kind: MESSAGE_KIND, retriesCharged: NUMBER })),
     online: toObject({
         room: toList(toObject({ phase: PHASE, online: NUMBER, offline: NUMBER, notJudged: NUMBER }))
     }),

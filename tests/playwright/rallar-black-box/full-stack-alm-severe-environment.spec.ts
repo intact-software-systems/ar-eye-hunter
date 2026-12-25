@@ -6,6 +6,7 @@ import { toFullStackApiListenBaseUrl } from '../../../apps/rallar-black-box/play
 import { ALM_CONFORMANCE_THREE_AGENT_ROLES } from '../../../packages/shared-test/rallar-bb-test/conformance/alm/alm-conformance-roles.ts';
 import { AlmLaneNetworkRelays } from '../../../packages/shared-test/rallar-bb-test/conformance/alm/lane-network-relays/alm-lane-network-relays.ts';
 import { getAlmSevereEntryLimitOfBuild } from '../../../packages/shared-test/rallar-bb-test/conformance/alm/severe-environment/get-alm-severe-entry-limit-of-build.ts';
+import { decodeAlmSevereRunRecord } from '../../../packages/shared-test/rallar-bb-test/conformance/alm/severe-environment/record/decode-alm-severe-run-record.ts';
 import {
     createAlmSevereRunFile,
     toAlmSevereRunFileName,
@@ -21,16 +22,14 @@ import {
     decodeAlmSevereRunParameters,
     type AlmSevereRunParameters
 } from '../../../packages/shared-test/rallar-bb-test/conformance/alm/severe-environment/run/decode-alm-severe-run-parameters.ts';
-import { decodeAlmSevereRunRecord } from '../../../packages/shared-test/rallar-bb-test/conformance/alm/severe-environment/run/decode-alm-severe-run-record.ts';
 
 import { ALM_SEVERE_CELL_LONGEST_BAD_MS } from '../../../packages/shared-test/rallar-bb-test/conformance/alm/severe-environment/cells/alm-severe-cell-impairment.ts';
-import { readDefaultRunBuild } from './alm-severe-environment/read-run-build.ts';
 import {
     ALM_SEVERE_CELLS_START_LIMIT_MS,
-    createNotRunAlmSevereCells,
-    runAlmSevereCells,
-    type RunAlmSevereCellsInput
-} from './alm-severe-environment/run-alm-severe-cells.ts';
+    createNotRunAlmSevereCells
+} from '../../../packages/shared-test/rallar-bb-test/conformance/alm/severe-environment/cells/run-alm-severe-cells-in-turn.ts';
+import { readDefaultRunBuild } from './alm-severe-environment/read-run-build.ts';
+import { runAlmSevereCells, type RunAlmSevereCellsInput } from './alm-severe-environment/run-alm-severe-cells.ts';
 import { runAlmSevereStream, toAlmSevereStreamManifest } from './alm-severe-environment/run-alm-severe-stream.ts';
 import { computeDistributedRunPassedWaitMs } from './distributed-recipes/distributed-control.ts';
 import { createAgentRun } from './full-stack-agent-run.ts';
@@ -146,7 +145,7 @@ async function recordStream(profileRun: ProfileRun): Promise<AlmSevereRunFile> {
             build,
             parameters: requireParameters(),
             serverSettings: readServerSettings(),
-            cells: createNotRunAlmSevereCells(requireParameters(), 'the run ended before it'),
+            cells: createNotRunAlmSevereCells(requireParameters().carrier, 'the run ended before it'),
             record: decodeAlmSevereRunRecord({
                 evidence: streamRun.evidence,
                 room,

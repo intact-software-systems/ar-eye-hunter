@@ -1,4 +1,4 @@
-import type { AlmSeverePageEvent } from '@shared-test/rallar-bb-test/conformance/alm/severe-environment/run/decode-alm-severe-page-events.ts';
+import type { AlmSeverePageEvent } from '@shared-test/rallar-bb-test/conformance/alm/severe-environment/record/decode-alm-severe-page-events.ts';
 import type { RallarBlackBoxTestRecord } from '@shared-test/rallar-bb-test/rallar-black-box-test-contracts.ts';
 
 export const AGENT_IDS = { publisher: 'agent-a', 'joining-publisher': 'agent-b', subscriber: 'agent-c' };

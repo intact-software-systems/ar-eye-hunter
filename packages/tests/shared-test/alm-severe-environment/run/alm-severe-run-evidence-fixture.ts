@@ -2,9 +2,9 @@ import type { ApiJsonObject, ApiJsonValue } from '@shared/api/api-json-value.ts'
 import { Either } from '@shared/resilience/Either.ts';
 
 import type { AlmSevereRunRecord } from '@shared-test/rallar-bb-test/conformance/alm/severe-environment/measures/alm-severe-run-record.ts';
+import { decodeAlmSevereRunRecord } from '@shared-test/rallar-bb-test/conformance/alm/severe-environment/record/decode-alm-severe-run-record.ts';
 import type { AlmSevereRunEvidence } from '@shared-test/rallar-bb-test/conformance/alm/severe-environment/run/alm-severe-run-evidence.ts';
 import { createAlmSevereStreamRecipes } from '@shared-test/rallar-bb-test/conformance/alm/severe-environment/run/create-alm-severe-stream-recipes.ts';
-import { decodeAlmSevereRunRecord } from '@shared-test/rallar-bb-test/conformance/alm/severe-environment/run/decode-alm-severe-run-record.ts';
 
 import { at, type LoggedEvent, type PageLogs } from './alm-severe-page-log.ts';
 

@@ -15,8 +15,8 @@ import {
     toSendResult,
     toWorkBatch,
     type PageLogs
-} from './alm-severe-page-log.ts';
-import { decodeEvidence, toEvidence } from './alm-severe-run-evidence-fixture.ts';
+} from '../run/alm-severe-page-log.ts';
+import { decodeEvidence, toEvidence } from '../run/alm-severe-run-evidence-fixture.ts';
 
 /** The publisher's command 1, sent again after two ended waits, one of them to two peers. */
 const RESENDS = [
@@ -181,7 +181,7 @@ describe('the record of a severe-environment run', () => {
         expect(decodeEvidence(toEvidence(LOGS, { stalls })).right?.stalls).toEqual(stalls);
     });
 
-    it('counts the resends an ended receipt wait made, not its copies to several peers and not a peer\'s repair', () => {
+    it('counts the retries an ended receipt wait made, not its copies to several peers and not a peer\'s repair', () => {
         expect(requireRecord().streams[1].offered[0].outcome).toMatchObject({ retriesCharged: 2 });
     });
 

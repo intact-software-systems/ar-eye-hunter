@@ -1,6 +1,6 @@
 import type { CDPSession, Page } from '@playwright/test';
 
-import { ALM_SEVERE_COMMAND_RESULT_TOPIC } from '../../../../packages/shared-test/rallar-bb-test/conformance/alm/severe-environment/run/decode-alm-severe-page-events.ts';
+import { ALM_SEVERE_COMMAND_RESULT_TOPIC } from '../../../../packages/shared-test/rallar-bb-test/conformance/alm/severe-environment/record/decode-alm-severe-page-events.ts';
 import { parseControlClientMessage } from '../../../../packages/shared-test/rallar-bb-test/control-protocol.ts';
 import { decodeRecord } from '../../../../packages/shared-test/rallar-bb-test/runtime/decode-runtime-result-values.ts';
 

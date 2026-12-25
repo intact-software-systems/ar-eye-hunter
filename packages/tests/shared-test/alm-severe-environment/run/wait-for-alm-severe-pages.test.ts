@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import type { AlmSeverePageEvent } from '@shared-test/rallar-bb-test/conformance/alm/severe-environment/record/decode-alm-severe-page-events.ts';
 import { AlmSeverePageWatch } from '@shared-test/rallar-bb-test/conformance/alm/severe-environment/run/alm-severe-page-watch.ts';
-import type { AlmSeverePageEvent } from '@shared-test/rallar-bb-test/conformance/alm/severe-environment/run/decode-alm-severe-page-events.ts';
 import {
     waitForAlmSevereRecipeEnds,
     waitForAlmSevereStreamStart

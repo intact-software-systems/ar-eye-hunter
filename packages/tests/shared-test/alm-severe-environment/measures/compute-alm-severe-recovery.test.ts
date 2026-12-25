@@ -320,3 +320,19 @@ it('says when a send, and not the trigger, brought a triggered page back, or not
     expect(toTriggeredBy('send')).toEqual(['send']);
     expect(toTriggeredBy(undefined)).toEqual(['not-back']);
 });
+
+it.each([[7050, 0, true], [7051, -1, false]])(
+    'tells a page that gave up at %i from one still trying as the network returned at 7,050',
+    (gaveUpAtMs, beforeNetworkReturnedMs, gaveUpBeforeNetworkReturned) => {
+        const players = PAST_THE_LIMIT_RUN.players.map((player) => ({
+            ...player,
+            disconnections: player.playerId === 'c'
+                ? player.disconnections?.map((lost) => ({ ...lost, gaveUpAtEpochMs: at(gaveUpAtMs) }))
+                : player.disconnections
+        }));
+        const { wayBack } = computeAlmSevereRunMeasures(toAlmSevereRunRecord({ ...PAST_THE_LIMIT_RUN, players }));
+
+        expect(wayBack[2].gaveUp).toEqual([expect.objectContaining({ beforeNetworkReturnedMs })]);
+        expect(wayBack[2].triggeredReturns).toEqual([expect.objectContaining({ gaveUpBeforeNetworkReturned })]);
+    }
+);

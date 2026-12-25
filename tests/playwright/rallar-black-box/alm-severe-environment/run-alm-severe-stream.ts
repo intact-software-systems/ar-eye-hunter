@@ -71,7 +71,7 @@ export interface AlmSevereStreamRun {
 type PlayerAgents = Readonly<Record<AlmSeverePlayerRole, TwoAgentRunParticipant>>;
 
 /** The lane's role whose page plays each player: the labels of the datagram relay's links are these. */
-export const ALM_SEVERE_PLAYER_LANE_ROLES: Readonly<Record<AlmSeverePlayerRole, AlmConformanceRole>> = {
+const PLAYER_LANE_ROLES: Readonly<Record<AlmSeverePlayerRole, AlmConformanceRole>> = {
     publisher: 'sender',
     'joining-publisher': 'receiver',
     subscriber: 'recipient-b'
@@ -212,7 +212,7 @@ function toPlayerAgents(
     { agents }: Pick<AgentRun, 'agents'>
 ): PlayerAgents {
     return toPlayerRecord((role) => {
-        const agent = agents.get(ALM_SEVERE_PLAYER_LANE_ROLES[role]);
+        const agent = agents.get(PLAYER_LANE_ROLES[role]);
         if (agent === undefined) {
             throw new Error(`No page was opened for the ${role}.`);
         }

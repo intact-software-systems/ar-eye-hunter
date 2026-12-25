@@ -629,11 +629,11 @@ twice, delivered age, time to recover after the impairment ends.
     in "narrow" the HTTP heartbeats do not compete with ALM. The settled phase ends before the first
     heartbeat, so it carries less platform traffic than the recovery it is compared with.
 - **Two steps.** #1358 is the instrument: the profile, its conditions, measures, summary and workflow. It
-  holds no baseline, a condition the build cannot connect within is refused with its reason, and every
-  record says it is a trial. The baseline follows in a pull request of its own, after #1268 and after a
-  first hosted trial of the workflow, which GitHub can start only once its file is on `main`.
-- **The baseline is taken after #1268 merges** (ruling 10), five times per condition and carrier:
-  enough for a spread, not for a failure rate. A run on an earlier build is a trial and is named one.
+  holds no baseline, and a condition the build cannot connect within is refused with its reason. A record says it is
+  a trial when its phases, build, checkout or database are not the profile's own; a clean run since #1268 may be
+  part of a baseline, and is one only when the baseline's pull request takes it. That follows after a
+  first hosted trial of the workflow, which GitHub can start only once its file is on `main`, with the runs that
+  D1347 and D1348 set.
 - Acceptance: each operating point's impairment schedule is reproducible from a seed, within the
   limits above; the record, with its spread, is
   the baseline every later mechanism is compared against; it claims nothing about hosted scale.

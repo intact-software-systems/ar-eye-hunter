@@ -14362,7 +14362,7 @@ Card G, a dead tab's message, asked on its own after the six:
 ### D1342
 
 - Date: 2026-12-24
-- Status: In force
+- Status: In force; amended by D1345
 - Other entries: D1322 (where the impairment is applied), D1341 (the same design)
 - Question: "Adaptive ALM slice 2: which network conditions should the profile use? Every later adaptive
   mechanism must beat today's fixed figures on these. In each run players connect on a good network, then it

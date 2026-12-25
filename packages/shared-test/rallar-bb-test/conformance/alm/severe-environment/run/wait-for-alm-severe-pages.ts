@@ -2,13 +2,13 @@ import { Either } from '@shared/resilience/Either.ts';
 import type { Timers } from '@shared/resilience/timers.ts';
 import { readUntil } from '@shared/resilience/timing/read-until.ts';
 
+import { resolveAlmSevereRecipeFailure } from '../record/decode-alm-severe-agent-runs.ts';
 import type { AlmSeverePageWatch } from './alm-severe-page-watch.ts';
 import {
     ALM_SEVERE_PLAYER_ROLES,
     ALM_SEVERE_PUBLISHER_ROLES,
     type AlmSeverePlayerRole
 } from './create-alm-severe-stream-recipes.ts';
-import { resolveAlmSevereRecipeFailure } from './decode-alm-severe-agent-runs.ts';
 
 export interface AlmSeverePageWaitDependencies {
     /** The wall clock the pages share, and its timers. */

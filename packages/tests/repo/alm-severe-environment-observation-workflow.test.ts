@@ -31,13 +31,14 @@ const workflowText = readFileSync(path.join(automationRoot, 'workflows', WORKFLO
 const workflow = load(workflowText) as WorkflowDocument;
 const RUN_STEP = 'Run each condition, one after another';
 
-/** Stands in for the profile: `good` records, `narrow` is refused with a file, any other ends without one. */
+/** Stands in for the profile: `good` records, `poor` with a cell that failed, `narrow` is refused with a file, any other ends without one. */
 const FAKE_PROFILE = `#!/bin/bash
 condition="$RALLAR_BLACK_BOX_ALM_SEVERE_CONDITION"
 mkdir -p "$RALLAR_BLACK_BOX_STORAGE_DIR"
 echo event >"$RALLAR_BLACK_BOX_STORAGE_DIR/events.jsonl"
 case "$condition" in
-  good) echo {} >"$RALLAR_BLACK_BOX_ALM_SEVERE_OUTPUT_DIR/alm-severe-good-ws-seed-1.json" ;;
+  good) echo '{"cells":[{"outcome":{"kind":"passed"}}]}' >"$RALLAR_BLACK_BOX_ALM_SEVERE_OUTPUT_DIR/alm-severe-good-ws-seed-1.json" ;;
+  poor) echo '{"cells":[{"outcome":{"kind":"passed"}},{"outcome":{"kind":"failed"}}]}' >"$RALLAR_BLACK_BOX_ALM_SEVERE_OUTPUT_DIR/alm-severe-poor-ws-seed-1.json" ;;
   narrow) echo {} >"$RALLAR_BLACK_BOX_ALM_SEVERE_OUTPUT_DIR/alm-severe-narrow-ws-seed-1.refused.json"; exit 1 ;;
   *) echo "the run of $condition broke"; exit 3 ;;
 esac
@@ -132,22 +133,23 @@ describe('ALM severe environment observation workflow', () => {
             .toEqual([]);
     });
 
-    it('runs every condition after one that failed, names each result, and keeps the journals of the failed ones', () => {
+    it('runs every condition after one that failed, names each result, and keeps the journals of the failed ones and of failed cells', () => {
         const { status, stepSummary } = runStep('runs', RUN_STEP, FAKE_PROFILE, {
-            ALM_SEVERE_CONDITIONS: 'mobile-like narrow good',
+            ALM_SEVERE_CONDITIONS: 'mobile-like narrow poor good',
             ALM_SEVERE_JOB: 'ws-seed-1-repeat-1',
             ALM_SEVERE_KEEP_JOURNALS: 'false'
         });
         const diagnostics = path.join(runnerTemp, 'alm-severe/diagnostics');
-        const withJournal = ['mobile-like', 'narrow', 'good']
+        const withJournal = ['mobile-like', 'narrow', 'poor', 'good']
             .filter((condition) => existsSync(path.join(diagnostics, condition, 'recorder/events.jsonl')));
 
         expect(status).toBe(1);
         expect(stepSummary).toMatch(/Runner: \d+ CPUs/u);
         expect(stepSummary).toContain('| mobile-like | **failed, exit 3, no file** |');
         expect(stepSummary).toContain('| narrow | **failed, exit 1; its file is kept** |');
+        expect(stepSummary).toContain('| poor | recorded |');
         expect(stepSummary).toContain('| good | recorded |');
-        expect(withJournal).toEqual(['mobile-like', 'narrow']);
+        expect(withJournal).toEqual(['mobile-like', 'narrow', 'poor']);
         expect(readFileSync(path.join(diagnostics, 'mobile-like/run.log'), 'utf8')).toContain('mobile-like broke');
     });
 

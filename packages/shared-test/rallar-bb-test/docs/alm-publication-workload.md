@@ -436,7 +436,7 @@ the `complete` barrier.
 `createPublicationWorkloadRecipes(parameters)` builds a point's own run: its live frames, held to its
 gates. `createPublicationWorkloadWindowRecipes(parameters, window)` builds the same rooms and roles with
 the window stated beside the point. `{ kind: 'gated' }` is the point's own run, and
-`publication-workload-pinned-recipes.test.ts` holds the recipes of every local and hosted point to the
+`publication-workload-pinned-recipes.test.ts` holds the recipes of the points of that time to the
 hashes they had before a window could be stated. `{ kind: 'observed', commandIntervalMs, commandTtlMs }`
 is for a run on a bad network, which must record its figures and not end on them. The window is no field
 of a point: a point says what is sent and what is owed, and its manifest, its record and its verdict
@@ -486,7 +486,7 @@ An observed window changes four things:
 
 The record's and the verdict's decoders take a frame by its type, so they leave every command's arrival
 out: a frame lost under a command's own number and sender stays lost. They do not judge an observed run:
-the publisher's loop has another id there, so its figures cannot be read. No decoder reads commands yet.
+the publisher's loop has another id there, so its figures cannot be read. The severe-environment run below reads its commands with decoders of its own.
 
 ### The severe-environment run
 
@@ -571,7 +571,9 @@ What the figures say:
 - **`spentReceipts`** counts the messages whose last receipt wait ran out, by the phase it ran out in and by
   carrier, from the pages' own counters. Over `rtc` or `ws` the sender then reports the message `failed`; over
   `rtc-with-ws-fallback` one that ran out on `rtc` goes on over `ws`. The pages do not name these messages, so
-  `reachedEveryReceiverAtLeast` is a lowest number: the count less every `command` that some receiver did not get.
+  `reachedEveryReceiverAtLeast` is a lowest number: each page's higher count of the two carriers, less every `command` that
+  some receiver did not get. A phase whose counts cannot be told, after a failed read or a new connect, is
+  `not-measured`.
 - **`linkEstimates`** holds what each page answered of `rallar.messages.readLinkEstimateDiagnostics()` as each
   phase ended, in the product's own figures, with what each means and its unit in `meaning`. The harness asks
   the page itself, once the relays have changed, and no change of the network waits for the answer. A page
@@ -645,13 +647,7 @@ how many of those runs it passed, failed or was not run in, and how many left no
 
 It writes nothing, and names each difference, when two files differ in the main commit, the branch commit or
 its uncommitted changes, the entry limit, the server settings, the stream, the API mode, the version of the
-record or, within one condition, the phase lengths or the condition's own figures. A comparison states its two
-sides, each before its own runs, and may then have a branch commit for each, on one main commit:
-
-```sh
-npm run test:rallar:full-stack:postgres:alm-severe:summary -- --output-dir tmp/alm-severe/comparison \
-    --side before --asked poor/ws=5 before/*.json --side after --asked poor/ws=5 after/*.json
-```
+record or, within one condition, the phase lengths or the condition's own figures.
 
 The rules by which pairs of players and pages become one figure of the room stand in both files. A result that is
 no number, such as `not-recovered`, is counted by its word beside the median and is never in it. The spread within
@@ -700,11 +696,13 @@ GitHub starts it only once its file is on `main`; `--ref` then runs a branch's o
   and for each job its runner's CPUs and image and the result of each run. A run that fails or is refused stops no
   other; its job is red. The artifacts: `alm-severe-summary-<commit>` with both files of the summary and
   `alm-severe-runs-<job>-<commit>` with the run files, refused ones too, for 30 days;
-  `alm-severe-diagnostics-<job>-<commit>` with every run's log, and the journals of the runs that failed, for 7.
+  `alm-severe-diagnostics-<job>-<commit>` with every run's log, and the journals of the runs that failed or had a cell that
+  did not pass, for 7.
 
 **The baseline** is two starts on one commit: one with the default inputs, and one with
 `-f conditions=mobile-like` for that condition's second run of each seed (D1348). Each start summarizes its own
-runs. To join them, download the `alm-severe-runs-*` artifacts of both and run the summary command above over all
+runs. To join them, download the `alm-severe-runs-*` artifacts of both, each start's into a
+directory of its own since both use the same names, and run the summary command above over all
 the files, with `--asked mobile-like/<carrier>=10` and `=5` for every other cell.
 
 Figures of a hosted runner and of another machine are not to be compared: the summary does not know the machine.
@@ -1787,8 +1785,6 @@ With these limits:
 
 ## Not built
 
-- A browser run of an observed window: its recipes are admitted by the recipe schema, the control
-  validation and the preflight, and its publisher and subscriber commands run by the runtime in tests only.
 - At or above the cadence: a point under loss, with churn, or retaining more than one value
   (each refused); several publishers, `ws` or a granted topic in a browser run (built and admitted,
   run nowhere); and a hosted point that measures its lateness.

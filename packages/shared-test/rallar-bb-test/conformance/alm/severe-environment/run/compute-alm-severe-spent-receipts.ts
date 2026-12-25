@@ -1,68 +1,86 @@
-import type { AlmSevereRunRecord } from '../measures/alm-severe-run-record.ts';
+import type { AlmSeverePlayerRecord, AlmSevereRunRecord } from '../measures/alm-severe-run-record.ts';
 import { ALM_SEVERE_JUDGED_PHASES } from '../measures/compute-alm-severe-delivery-measures.ts';
 import type { AlmSevereLinkEstimateReading } from './alm-severe-run-evidence.ts';
 import { ALM_SEVERE_PLAYER_ROLES } from './create-alm-severe-stream-recipes.ts';
 
 type Carrier = 'rtc' | 'ws';
-type PhaseReading = Pick<AlmSevereLinkEstimateReading, 'phase' | 'playerId' | 'answer'>;
+type Count = number | 'not-measured';
 
 /** Messages whose last receipt wait ran out on a carrier, as the pages' own counters tell them. */
 export interface AlmSevereSpentReceipts {
-    /** By the phase in which the wait ran out; `not-measured` where a page gave no count at the phase's end. */
+    /** By the phase in which the wait ran out; `not-measured` where the pages' counts do not settle it. */
     readonly phases: readonly (Readonly<{ phase: AlmSevereLinkEstimateReading['phase']; }> & CountByCarrier)[];
     /** A lowest number, since a page counts such messages and does not name them. */
-    readonly reachedEveryReceiverAtLeast: number | 'not-measured';
+    readonly reachedEveryReceiverAtLeast: Count;
 }
 
-type CountByCarrier = Readonly<Record<Carrier, number | 'not-measured'>>;
+type CountByCarrier = Readonly<Record<Carrier, Count>>;
+type PageReadings = readonly (AlmSevereLinkEstimateReading | undefined)[];
 
 export function computeAlmSevereSpentReceipts(
-    readings: readonly PhaseReading[],
+    readings: readonly AlmSevereLinkEstimateReading[],
     record: AlmSevereRunRecord
 ): AlmSevereSpentReceipts {
-    const phases = ALM_SEVERE_JUDGED_PHASES.map((phase) => ({
-        phase,
-        rtc: computeCount(readings, phase, 'rtc'),
-        ws: computeCount(readings, phase, 'ws')
-    }));
-    const counts = phases.flatMap(({ rtc, ws }) => [rtc, ws]);
-    const measured = counts.filter((count) => count !== 'not-measured');
+    const pages = ALM_SEVERE_PLAYER_ROLES.map((playerId) => {
+        const ofPage = ALM_SEVERE_JUDGED_PHASES.map((phase) =>
+            readings.find((reading) => reading.phase === phase && reading.playerId === playerId)
+        );
+        const player = record.players.find((candidate) => candidate.playerId === playerId);
+        return { rtc: computePageCounts(ofPage, player, 'rtc'), ws: computePageCounts(ofPage, player, 'ws') };
+    });
+    // A message that ran out on rtc and then on ws is in both counts of its page.
+    const messages = sumCounts(pages.map(({ rtc, ws }) => computeHigher(sumCounts(rtc), sumCounts(ws))));
     return {
-        phases,
-        reachedEveryReceiverAtLeast: measured.length < counts.length ? 'not-measured' : Math.max(
-            0,
-            measured.reduce((sum, count) => sum + count, 0) - countCommandsNotEverywhere(record)
-        )
+        phases: ALM_SEVERE_JUDGED_PHASES.map((phase, index) => ({
+            phase,
+            rtc: sumCounts(pages.map(({ rtc }) => rtc[index])),
+            ws: sumCounts(pages.map(({ ws }) => ws[index]))
+        })),
+        reachedEveryReceiverAtLeast: messages === 'not-measured'
+            ? messages
+            : Math.max(0, messages - countCommandsNotEverywhere(record))
     };
 }
 
-function computeCount(
-    readings: readonly PhaseReading[],
-    phase: PhaseReading['phase'],
+/** What the page counted in each phase. It counts from its last connect, so a phase may begin a count anew. */
+function computePageCounts(
+    readings: PageReadings,
+    player: AlmSeverePlayerRecord | undefined,
     carrier: Carrier
-): number | 'not-measured' {
-    const previousPhase = ALM_SEVERE_JUDGED_PHASES.at(ALM_SEVERE_JUDGED_PHASES.indexOf(phase) - 1);
-    const counts = ALM_SEVERE_PLAYER_ROLES.map((playerId) => {
-        const count = readCount(readings, { phase, playerId, carrier });
-        const before = phase === 'settled' || previousPhase === undefined
-            ? 0
-            : readCount(readings, { phase: previousPhase, playerId, carrier }) ?? 0;
-        // A page counts from its last connect, so a lower count is of a new connect.
-        return count === undefined || count < before ? count : count - before;
+): readonly Count[] {
+    return readings.map((reading, index) => {
+        const count = readCount(reading, carrier);
+        const previous = readings[index - 1];
+        const before = index === 0 || previous?.answer.kind === 'not-connected' ? 0 : readCount(previous, carrier);
+        if (count === 'not-measured' || before === 'not-measured') {
+            return 'not-measured';
+        }
+        if (count < before) {
+            return count;
+        }
+        const mayHaveBegunAnew = before > 0 && reading !== undefined && previous !== undefined &&
+            player?.connected.some(({ startsAtEpochMs }) =>
+                    startsAtEpochMs > previous.atEpochMs && startsAtEpochMs <= reading.atEpochMs
+                ) === true;
+        return mayHaveBegunAnew ? 'not-measured' : count - before;
     });
-    return counts.reduce<number | 'not-measured'>(
-        (sum, count) => sum === 'not-measured' || count === undefined ? 'not-measured' : sum + count,
+}
+
+function readCount(reading: AlmSevereLinkEstimateReading | undefined, carrier: Carrier): Count {
+    return reading?.answer.kind === 'read'
+        ? reading.answer.figures[carrier].loss.receiptExhaustedMessages
+        : 'not-measured';
+}
+
+function sumCounts(counts: readonly Count[]): Count {
+    return counts.reduce<Count>(
+        (sum, count) => sum === 'not-measured' || count === 'not-measured' ? 'not-measured' : sum + count,
         0
     );
 }
 
-function readCount(
-    readings: readonly PhaseReading[],
-    wanted: Pick<PhaseReading, 'phase' | 'playerId'> & Readonly<{ carrier: Carrier; }>
-): number | undefined {
-    const answer = readings.find(({ phase, playerId }) => phase === wanted.phase && playerId === wanted.playerId)
-        ?.answer;
-    return answer?.kind === 'read' ? answer.figures[wanted.carrier].loss.receiptExhaustedMessages : undefined;
+function computeHigher(first: Count, second: Count): Count {
+    return first === 'not-measured' || second === 'not-measured' ? 'not-measured' : Math.max(first, second);
 }
 
 function countCommandsNotEverywhere({ streams, players }: AlmSevereRunRecord): number {

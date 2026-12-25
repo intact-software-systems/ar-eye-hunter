@@ -13,7 +13,8 @@ import {
     type RallarBlackBoxTestCommandOutcome,
     type RallarBlackBoxTestMessagesSendCommand
 } from '@shared-test/rallar-bb-test/mod.ts';
-import { isJsonRecordValue } from '@shared-test/rallar-bb-test/schema/json-schema-validation.ts';
+
+import { isApiJsonObject, type ApiJsonValue } from '@shared/api/api-json-value.ts';
 
 import { toNestedCommands } from '../to-nested-commands.ts';
 import { toArrivalRow } from './publication-workload-arrival-rows.ts';
@@ -142,7 +143,7 @@ describe('a publisher\'s observed window, run by the runtime', () => {
     interface ObservedWindowRun {
         readonly ok: boolean;
         readonly failedLoops: readonly string[];
-        readonly sends: readonly Readonly<{ typeId: string; seq: unknown; sentAfterMs: number; }>[];
+        readonly sends: readonly Readonly<{ typeId: string; seq: ApiJsonValue | undefined; sentAfterMs: number; }>[];
         /** How long after the window opened the publisher reached the complete barrier. */
         readonly completeAfterMs: number | undefined;
     }
@@ -186,7 +187,7 @@ describe('a publisher\'s observed window, run by the runtime', () => {
             failedLoops: runtime.state().failures.filter(({ kind }) => kind === 'loop').map(({ error }) => error?.code ?? ''),
             sends: sends.map((command, index) => ({
                 typeId: command.typeId,
-                seq: isJsonRecordValue(command.payload) ? command.payload.seq : undefined,
+                seq: isApiJsonObject(command.payload) ? command.payload.seq : undefined,
                 sentAfterMs: sentAfterMs[index]
             })),
             completeAfterMs

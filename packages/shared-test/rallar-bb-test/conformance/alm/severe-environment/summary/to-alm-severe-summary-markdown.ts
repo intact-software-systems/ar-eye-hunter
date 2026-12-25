@@ -5,19 +5,9 @@ import type {
     AlmSevereSummaryCell
 } from './compute-alm-severe-summary.ts';
 
-/** One cell of the summary under the name its column has in the tables. */
-interface Column {
-    readonly side: string;
-    readonly heading: string;
-    readonly cell: AlmSevereSummaryCell;
-}
-
-/** The runs behind the figures, and then one table per condition with a column per carrier, and per side of each. */
+/** The runs behind the figures, and then one table per condition with a column per carrier. */
 export function toAlmSevereSummaryMarkdown(summary: AlmSevereSummary): string {
-    const { standing, joined, sides, rules, limits } = summary;
-    const columns = sides.flatMap(({ side, cells }) =>
-        cells.map((cell): Column => ({ side, cell, heading: side === '' ? cell.carrier : `${cell.carrier}, ${side}` }))
-    );
+    const { standing, joined, cells, rules, limits } = summary;
     return [
         '# Severe-environment summary',
         standing.kind === 'trial'
@@ -25,14 +15,14 @@ export function toAlmSevereSummaryMarkdown(summary: AlmSevereSummary): string {
             : 'Every run may be part of a baseline.',
         toParagraphAndList('Joined:', [
             `main commit ${joined.mainCommit}`,
-            ...sides.map(({ side, commit }) => `branch commit${side === '' ? '' : ` of ${side}`} ${commit}`),
+            `branch commit ${joined.commit}`,
             `entry limit ${joined.entryLimit.maxRoundTripMs} ms, API mode ${joined.apiMode}, ` +
             `record schema version ${joined.recordSchemaVersion}`
         ]),
         '## Runs',
-        toRunsTable(columns),
-        ...toRefusedRuns(columns),
-        ...toLaneCells(columns),
+        toRunsTable(cells),
+        ...toRefusedRuns(cells),
+        ...toLaneCells(cells),
         '## How to read the figures',
         toList([
             'A cell holds the median and, in brackets, the lowest and highest of its runs, where they differ. Where ' +
@@ -40,7 +30,7 @@ export function toAlmSevereSummaryMarkdown(summary: AlmSevereSummary): string {
             ...rules,
             'A count that is 0 in every run of a table is left out of it. The JSON file holds every figure of every run.'
         ]),
-        ...[...Map.groupBy(columns, ({ cell }) => cell.condition)].flatMap(([condition, ofCondition]) => [
+        ...[...Map.groupBy(cells, ({ condition }) => condition)].flatMap(([condition, ofCondition]) => [
             `## ${condition}`,
             toConditionTable(ofCondition)
         ]),
@@ -49,12 +39,12 @@ export function toAlmSevereSummaryMarkdown(summary: AlmSevereSummary): string {
     ].join('\n\n') + '\n';
 }
 
-function toRunsTable(columns: readonly Column[]): string {
+function toRunsTable(cells: readonly AlmSevereSummaryCell[]): string {
     return toTable(
         ['Condition', 'Carrier', 'Asked for', 'Gave a record', 'Refused', 'Left no file', 'Seeds of the records'],
-        columns.map(({ heading, cell: { condition, runs } }) => [
+        cells.map(({ condition, carrier, runs }) => [
             condition,
-            heading,
+            carrier,
             String(runs.asked),
             String(runs.recorded.length),
             String(runs.refused.length),
@@ -64,8 +54,8 @@ function toRunsTable(columns: readonly Column[]): string {
     );
 }
 
-function toRefusedRuns(columns: readonly Column[]): readonly string[] {
-    const refused = columns.flatMap(({ cell }) => cell.runs.refused);
+function toRefusedRuns(cells: readonly AlmSevereSummaryCell[]): readonly string[] {
+    const refused = cells.flatMap(({ runs }) => runs.refused);
     return refused.length === 0 ? [] : [toParagraphAndList(
         'Refused, and in no figure:',
         refused.map(({ runId, issues }) => `${runId}: ${issues.length} issues, the first: ${issues.at(0) ?? 'none'}`)
@@ -73,9 +63,9 @@ function toRefusedRuns(columns: readonly Column[]): readonly string[] {
 }
 
 /** Every run that was asked for is in one of the counts. */
-function toLaneCells(columns: readonly Column[]): readonly string[] {
-    const recorded = columns.flatMap(({ heading, cell: { condition, laneCells } }) =>
-        laneCells.map((laneCell) => ({ condition, heading, laneCell }))
+function toLaneCells(cells: readonly AlmSevereSummaryCell[]): readonly string[] {
+    const recorded = cells.flatMap(({ condition, carrier, laneCells }) =>
+        laneCells.map((laneCell) => ({ condition, carrier, laneCell }))
     );
     const reasons = recorded.flatMap(({ laneCell: { scenarioKey, failed, notRun } }) => [
         ...failed.map(({ runId, reasons }) => `${scenarioKey} failed in ${runId}: ${reasons.at(0) ?? 'no reason'}`),
@@ -84,12 +74,13 @@ function toLaneCells(columns: readonly Column[]): readonly string[] {
     return [
         '## The lane\'s cells',
         'A failed cell did not meet the limits the conformance lane gives it, which are set for a good network. That ' +
-        'alone is no product bug.',
+        'alone is no product bug. A pass says nothing of a stall, as a cell usually ends before the first one, and the ' +
+        'rejoin after a reload has a good network again before the new document loads.',
         toTable(
             ['Condition', 'Carrier', 'Feature', 'Cell', 'Asked for', 'Passed', 'Failed', 'Not run', 'Left no file'],
-            recorded.map(({ condition, heading, laneCell }) => [
+            recorded.map(({ condition, carrier, laneCell }) => [
                 condition,
-                heading,
+                carrier,
                 laneCell.feature,
                 laneCell.scenarioKey,
                 ...[
@@ -105,14 +96,14 @@ function toLaneCells(columns: readonly Column[]): readonly string[] {
     ];
 }
 
-function toConditionTable(columns: readonly Column[]): string {
-    const figures = columns.find(({ cell }) => cell.figures.length > 0)?.cell.figures ?? [];
+function toConditionTable(cells: readonly AlmSevereSummaryCell[]): string {
+    const figures = cells.find((cell) => cell.figures.length > 0)?.figures ?? [];
     const rows = figures.map((figure, index) => ({
         figure,
-        spreads: columns.map(({ cell }) => cell.figures.at(index))
+        spreads: cells.map((cell) => cell.figures.at(index))
     }));
     return toTable(
-        ['Phase', 'Messages', 'Measure', ...columns.map(({ heading }) => heading)],
+        ['Phase', 'Messages', 'Measure', ...cells.map(({ carrier }) => carrier)],
         rows
             .filter(({ figure, spreads }) => figure.unit !== 'count' || spreads.some(isSeen))
             .map(({ figure, spreads }) => [

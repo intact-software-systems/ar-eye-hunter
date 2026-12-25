@@ -8,12 +8,12 @@ import {
 } from '../../publication-workload/verdict/resolve-publication-workload-distinct-event-rows.ts';
 import { validatePublicationWorkloadEventCapture } from '../../publication-workload/verdict/validate-publication-workload-event-capture.ts';
 import type { AlmSevereRunRecord, AlmSevereStream } from '../measures/alm-severe-run-record.ts';
-import type { AlmSevereRunEvidence } from './alm-severe-run-evidence.ts';
+import type { AlmSevereRunEvidence } from '../run/alm-severe-run-evidence.ts';
 import {
     ALM_SEVERE_PLAYER_ROLES,
     ALM_SEVERE_PUBLISHER_ROLES,
     type AlmSeverePlayerRole
-} from './create-alm-severe-stream-recipes.ts';
+} from '../run/create-alm-severe-stream-recipes.ts';
 import { decodeAlmSevereAgentRuns } from './decode-alm-severe-agent-runs.ts';
 import { decodeAlmSevereConnection } from './decode-alm-severe-connection.ts';
 import { decodeAlmSeverePageEvents, type AlmSeverePageEvent } from './decode-alm-severe-page-events.ts';

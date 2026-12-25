@@ -1,23 +1,17 @@
 import type { Page } from '@playwright/test';
 
 import { createDefaultElapsedTimers } from '@shared/resilience/timers.ts';
-import { toError } from '@shared/resilience/to-error.ts';
 
 import { toAlmReloadCheckpoints } from '../../../../packages/shared-test/rallar-bb-test/conformance/alm/alm-reload-pair.ts';
 import { toAlmCellBarrierCommandId } from '../../../../packages/shared-test/rallar-bb-test/conformance/alm/cell/to-alm-cell-barrier.ts';
 import { toAlmCellCommandPrefix } from '../../../../packages/shared-test/rallar-bb-test/conformance/alm/cell/to-alm-cell-command-prefix.ts';
 import type { AlmConformanceScenario } from '../../../../packages/shared-test/rallar-bb-test/conformance/alm/create-alm-conformance-recipes.ts';
 import type { AlmLaneNetworkRelays } from '../../../../packages/shared-test/rallar-bb-test/conformance/alm/lane-network-relays/alm-lane-network-relays.ts';
-import {
-    createNotRunAlmSevereCellRecord,
-    type AlmSevereCellRecord
-} from '../../../../packages/shared-test/rallar-bb-test/conformance/alm/severe-environment/cells/alm-severe-cell-record.ts';
-import {
-    resolveAlmSevereCells,
-    type AlmSevereCell
-} from '../../../../packages/shared-test/rallar-bb-test/conformance/alm/severe-environment/cells/alm-severe-cells.ts';
+import type { AlmSevereCellRecord } from '../../../../packages/shared-test/rallar-bb-test/conformance/alm/severe-environment/cells/alm-severe-cell-record.ts';
+import type { AlmSevereCell } from '../../../../packages/shared-test/rallar-bb-test/conformance/alm/severe-environment/cells/alm-severe-cells.ts';
 import { runAlmSevereCell } from '../../../../packages/shared-test/rallar-bb-test/conformance/alm/severe-environment/cells/run-alm-severe-cell.ts';
-import { decodeAlmSeverePageEvents } from '../../../../packages/shared-test/rallar-bb-test/conformance/alm/severe-environment/run/decode-alm-severe-page-events.ts';
+import { runAlmSevereCellsInTurn } from '../../../../packages/shared-test/rallar-bb-test/conformance/alm/severe-environment/cells/run-alm-severe-cells-in-turn.ts';
+import { decodeAlmSeverePageEvents } from '../../../../packages/shared-test/rallar-bb-test/conformance/alm/severe-environment/record/decode-alm-severe-page-events.ts';
 import type { AlmSevereRunParameters } from '../../../../packages/shared-test/rallar-bb-test/conformance/alm/severe-environment/run/decode-alm-severe-run-parameters.ts';
 import type { AlmLaneCellClaim } from '../alm-lane-cell/check-alm-lane-cell-evidence.ts';
 import { createAlmLaneScenarios, toAlmLaneRunSelection } from '../alm-lane-cell/create-alm-lane-scenarios.ts';
@@ -30,6 +24,7 @@ import { createAgentRun, type AgentRun, type CreateAgentRunInput } from '../full
 import { startCellGateRun } from '../full-stack-cell-gate-run.ts';
 import { readRunEventRows } from './run-journal.ts';
 import { startPassedCommandWatch } from './start-passed-command-watch.ts';
+import { toFailedCheckTexts } from './to-failed-check-texts.ts';
 
 export interface RunAlmSevereCellsInput
     extends
@@ -44,49 +39,18 @@ export interface RunAlmSevereCellsInput
     readonly recordCells: (cells: readonly AlmSevereCellRecord[]) => Promise<void>;
 }
 
-/** No cell starts later than this after the first, so a run in which cells wait out their limits still ends. */
-export const ALM_SEVERE_CELLS_START_LIMIT_MS = 4 * 60_000;
-
-/** The record of a run whose cells are still to run, which is what a run cut off before them leaves. */
-export function createNotRunAlmSevereCells(
-    { carrier }: Pick<AlmSevereRunParameters, 'carrier'>,
-    reason: string
-): readonly AlmSevereCellRecord[] {
-    return resolveAlmSevereCells(carrier).map((cell) => createNotRunAlmSevereCellRecord(cell, carrier, reason));
-}
-
 /**
  * Runs the carrier's cells one after another, each on pages opened for it and in a room of its own, so that no cell
- * fails for what an earlier one left. Whatever becomes of a cell is recorded, and the next one runs.
+ * fails for what an earlier one left.
  */
 export async function runAlmSevereCells(input: RunAlmSevereCellsInput): Promise<void> {
-    const { parameters: { carrier } } = input;
-    const timers = createDefaultElapsedTimers();
-    const startedAtMs = timers.nowMs();
-    const records = [...createNotRunAlmSevereCells(input.parameters, 'the run ended before it')];
-    for (const [index, cell] of resolveAlmSevereCells(carrier).entries()) {
-        const record = timers.nowMs() - startedAtMs > ALM_SEVERE_CELLS_START_LIMIT_MS
-            ? createNotRunAlmSevereCellRecord(
-                cell,
-                carrier,
-                `the cells before it took more than ${ALM_SEVERE_CELLS_START_LIMIT_MS / 1000} s`
-            )
-            : await runCell(input, cell);
-        records[index] = record;
-        console.info(`Severe-environment cell ${cell.scenarioKey} over ${carrier}: ${JSON.stringify(record.outcome)}`);
-        await input.recordCells(records);
-    }
-}
-
-/** A cell without its pages, or whose harness broke, says nothing of the condition. */
-async function runCell(input: RunAlmSevereCellsInput, cell: AlmSevereCell): Promise<AlmSevereCellRecord> {
-    const { parameters: { carrier } } = input;
-    try {
-        return await runCellOnPages(input, cell);
-    }
-    catch (error) {
-        return createNotRunAlmSevereCellRecord(cell, carrier, `the harness failed: ${toError(error).message}`);
-    }
+    const { parameters: { carrier }, recordCells } = input;
+    await runAlmSevereCellsInTurn({
+        carrier,
+        timers: createDefaultElapsedTimers(),
+        runCell: async (cell) => await runCellOnPages(input, cell),
+        recordCells
+    });
 }
 
 async function runCellOnPages(input: RunAlmSevereCellsInput, cell: AlmSevereCell): Promise<AlmSevereCellRecord> {
@@ -188,15 +152,4 @@ async function announceReload(page: Page, pageReloads: () => void): Promise<void
         }
         await route.continue();
     });
-}
-
-/** The claim of a recipe that did not pass already holds the recipe's own error. */
-function toFailedCheckTexts({ claim, actual, expected }: AlmLaneCellClaim): readonly string[] {
-    if (typeof actual === 'object') {
-        return actual.map((issue) => `${claim}: ${issue}`);
-    }
-    if (actual === expected) {
-        return [];
-    }
-    return [typeof actual === 'boolean' ? claim : `${claim}: ${actual}, not ${expected}`];
 }

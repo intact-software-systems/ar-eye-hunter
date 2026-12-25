@@ -21,10 +21,10 @@ const RUN: TestRun = {
             ends: 9000,
             sends: [
                 { at: 100, deadline: 5100, arrivals: { b: 150, c: 160 } },
-                { at: 1100, deadline: 6100, resends: 1, arrivals: { b: 1180, c: 1200 } },
+                { at: 1100, deadline: 6100, chargedRetries: 1, arrivals: { b: 1180, c: 1200 } },
                 { at: 2999, deadline: 7999, arrivals: { b: 3400, c: 7999 } },
                 { at: 4500, refused: true },
-                { at: 5500, deadline: 10_500, resends: 2, arrivals: { b: 10_499 } },
+                { at: 5500, deadline: 10_500, chargedRetries: 2, arrivals: { b: 10_499 } },
                 { at: 6100, deadline: undefined, arrivals: { b: 6150 } },
                 { at: 8100, deadline: 14_001, arrivals: { b: 8200 } },
                 { at: 8900, deadline: 14_000, arrivals: { b: 8950 } }
@@ -54,7 +54,7 @@ const NO_AGE = { kind: 'no-samples' };
 const NONE = { count: 0, sentDuringStall: 0, sentBeforeAnyStall: 0, longestSinceStallMs: 'nothing-to-count' };
 
 describe('the delivery measures of one run', () => {
-    const { deliveries, resends } = computeAlmSevereRunMeasures(toAlmSevereRunRecord(RUN));
+    const { deliveries, chargedRetries } = computeAlmSevereRunMeasures(toAlmSevereRunRecord(RUN));
 
     it('states a row for each phase, stream and other player', () => {
         expect(deliveries.map(({ phase, kind, sender, receiver }) => [phase, kind, sender, receiver].join(' '))).toEqual([
@@ -142,8 +142,8 @@ describe('the delivery measures of one run', () => {
         expect(deliveries[7]).toMatchObject({ offered: 2, arrived: 0, arrivedOverOffered: 0, ageMs: NO_AGE });
     });
 
-    it('counts the resends of a sender once, whatever the number of receivers', () => {
-        expect(resends).toEqual([
+    it('counts the charged retries of a sender once, whatever the number of receivers', () => {
+        expect(chargedRetries).toEqual([
             { phase: 'settled', kind: 'command', sender: 'a', retriesCharged: 1 },
             { phase: 'settled', kind: 'live', sender: 'a', retriesCharged: 0 },
             { phase: 'bad', kind: 'command', sender: 'a', retriesCharged: 2 },

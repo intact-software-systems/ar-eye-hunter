@@ -16,7 +16,7 @@ const RECORD_STARTS_AT_EPOCH_MS = 1_800_000_000_000;
 export interface TestSend {
     readonly at: number;
     readonly deadline: number | undefined;
-    readonly resends?: number;
+    readonly chargedRetries?: number;
     /** The time of arrival by receiver; a player it does not name got nothing. */
     readonly arrivals: Readonly<Record<string, number>>;
 }
@@ -100,7 +100,7 @@ function toStream(stream: TestStream): AlmSevereStream {
                     messageId: toMessageId(stream, index),
                     admittedAtEpochMs: at(send.at),
                     deadlineAtEpochMs: send.deadline === undefined ? undefined : at(send.deadline),
-                    retriesCharged: send.resends ?? 0
+                    retriesCharged: send.chargedRetries ?? 0
                 }
         }))
     };

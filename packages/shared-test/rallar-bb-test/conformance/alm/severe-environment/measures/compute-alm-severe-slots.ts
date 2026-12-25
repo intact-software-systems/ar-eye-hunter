@@ -1,6 +1,6 @@
 import type { AlmSevereSchedule, AlmSevereStream, AlmSevereTimeSpan } from './alm-severe-run-record.ts';
 
-export const ALM_SEVERE_SLOT_MS = 1000;
+const ALM_SEVERE_SLOT_MS = 1000;
 
 /** How long before its due time a message may leave and still be the one that was due, in intervals. */
 const EARLIEST_OFFER_INTERVALS = 0.5;

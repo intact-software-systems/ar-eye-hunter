@@ -66,7 +66,7 @@ export function toRunFile({ runId = 'run-1', seed = 1, measures = {}, change = {
         limits: ['a limit'],
         measures: {
             deliveries: [toPair()],
-            resends: [],
+            chargedRetries: [],
             online: { room: [{ phase: 'bad', online: 45, offline: 15, notJudged: 0 }] },
             recovery: {
                 untilOnline: { kind: 'online', afterMs: 2000 },

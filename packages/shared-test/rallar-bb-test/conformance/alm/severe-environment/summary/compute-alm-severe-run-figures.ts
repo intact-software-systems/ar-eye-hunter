@@ -53,7 +53,8 @@ export const ALM_SEVERE_FIGURE_RULES: readonly string[] = [
     'recipient may have missed the first.',
     'A message whose last receipt wait ran out counts in the phase in which it ended, by its carrier: over ' +
     '`rtc-with-ws-fallback` one that ran out on rtc goes on over ws. How many of the run reached every receiver all the ' +
-    'same is a lowest number: those that ran out, less every `command` that some receiver did not get.',
+    'same is a lowest number: each page\'s higher count of the two carriers, less every `command` that some receiver did ' +
+    'not get.',
     'Online slots are the room\'s, one a second, and a room is online while every player is.',
     'Of the presses of reconnect, only a return the press itself made is timed, and the time is the slowest page\'s. A ' +
     'page not back makes it not-back, whatever the others took. A page that gave up only after the network had returned ' +
@@ -68,7 +69,7 @@ export function computeAlmSevereRunFigures(
     /** Of every run of the summary, so that a run without one counts 0 of it. */
     refusalReasons: readonly string[]
 ): readonly AlmSevereRunFigure[] {
-    const { deliveries, resends, online, recovery, wayBack } = measures;
+    const { deliveries, chargedRetries, online, recovery, wayBack } = measures;
     const phaseFigures = ALM_SEVERE_JUDGED_PHASES.flatMap((phase) =>
         MESSAGE_KINDS.flatMap((messages) => {
             const isWanted = (row: Readonly<{ phase: string; kind: string; }>): boolean =>
@@ -77,7 +78,7 @@ export function computeAlmSevereRunFigures(
                 ...computeDeliveryFigures(deliveries.filter(isWanted), refusalReasons),
                 toCount(
                     'retries charged by the sender',
-                    sumOf(resends.filter(isWanted), ({ retriesCharged }) => retriesCharged)
+                    sumOf(chargedRetries.filter(isWanted), (sender) => sender.retriesCharged)
                 )
             ].map((figure) => ({ phase, messages, ...figure }));
         })
@@ -190,7 +191,7 @@ function computeWayBackFigures(wayBack: readonly WayBack[]): readonly FigureValu
         toCount('give-ups', gaveUp.length),
         toMs('first give-up after its connection was lost', givenUpAfterMs?.min ?? 'none-gave-up'),
         toMs('last give-up after its connection was lost', givenUpAfterMs?.max ?? 'none-gave-up'),
-        toMs('last give-up before the network returned', latestBeforeReturnMs?.min ?? 'none-gave-up'),
+        toMs('last give-up before the network returned, below 0 after it', latestBeforeReturnMs?.min ?? 'none-gave-up'),
         ...(['itself', 'send', 'trigger', 'not-back'] as const).map((by) =>
             toCount(
                 by === 'not-back' ? 'gave up, not back' : `gave up, back by ${by}`,
