@@ -15549,8 +15549,12 @@ Card G, a dead tab's message, asked on its own after the six:
     612 before, in 37 and 28 moments. During 852 after and 602 before, no page of the room handled an author's update
     without its layout (a relayed one is seen only if it is passed on later); during 241 after and 10 before, some page
     did. So about half of the increase falls together with the situation this decision handles; 171 of the 241 come from
-    two moments of one run. In the code and in a run of the page's receive path, a kept update holds no later one back
-    while it waits. Ten more pairs are running.
+    two moments of one run.
+  - Those two moments do not look like updates held back: nearly the whole room was silent both ways, and none ended with
+    a burst of older updates. In both, a page closed its tab within a second of the start. Three large moments before have
+    the same shape and such a closing too. Five moments picked for their size do not prove that this is all of it. In the
+    code and in a run of the page's receive path, a kept update holds no later one back while it waits. Ten more pairs
+    are running.
 - Known and left:
   - A frame past the bounds, one that expires first and one that states no expiry is not passed on; under `hop` or
     `subtree` it is not shown either.
