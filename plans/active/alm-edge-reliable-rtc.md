@@ -502,7 +502,10 @@ Only after a go. Settle, with the trial's figures and in this order, as the firs
 1. **What cannot move.** Whether `group-leader`, hop order and the `hop` and `subtree` receipts leave the relay's
    receipt code (questions 1 to 3 below). If they keep it, the plan does not delete what it set out to delete.
 2. **A player who leaves, and a page that reloads** ([D1371](../../docs/decisions/alm/d962-onwards.md#d1371)): a shorter wait before confirming and an end that names who left;
-   and a saved send resumed over RTC, or over the server where the application allows the fallback, with proof that nobody's application gets it twice.
+   and a saved send resumed over RTC, or over the server where the application allows the fallback, with proof that a receiver that has it does not hand it to its application again. Rule 4 names a message by stream and position,
+   which a reload replaces, so a saved message also needs an id that stays the same. Limits to state: a receiver that reloaded too,
+   or that has forgotten the message, gets it again; it arrives out of order; and what was sent in about the last second before the
+   reload may not be saved. Weigh saving who confirmed beside the message, which would spare most repeats and amend D1340.
 3. **The WebSocket fallback**, for the missing recipients only, with
    [per-recipient fallback](alm-per-recipient-fallback.md).
 4. **Another way for a resend and for a confirmation** than the copy it replaces, in a mesh. Proved by a run in which a
