@@ -639,6 +639,7 @@ function createLocalPointManifest(
         title: `Publication workload ${point.name} local point`,
         distributedRunId: `${runId}-${point.name}`,
         point,
+        apiReplicaFault: null,
         recipes
     });
     return { ...entry.manifest, controlRunId: runId };

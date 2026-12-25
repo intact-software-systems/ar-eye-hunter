@@ -9930,7 +9930,8 @@ Record, the question as it was put and the answer, word for word:
   proves); `apps/rallar-black-box/src/hetzner/publication-workload-manifest-entries.ts` and manifests 26 to 31 in
   `apps/rallar-black-box/manifests/hetzner/` (rulings 3, 6 and 8);
   `packages/shared-test/rallar-bb-test/conformance/alm/publication-workload/topology/` (ruling 6);
-  `scripts/hosted-rallar/controller/18-fault-api-replica.sh` (fault 1's stop; ruling 7's judge is not built);
+  `scripts/hosted-rallar/controller/18-fault-api-replica.sh` (fault 1's stop); manifests 32 and 33 and
+  `packages/shared-test/rallar-bb-test/conformance/alm/publication-workload/verdict/fault/` (ruling 7's judge);
   `packages/tests/rallar-black-box/hetzner-publication-workload-first-rung-manifests.test.ts`,
   `packages/tests/shared-test/alm-publication-workload/publication-workload-topology.test.ts`,
   `packages/tests/hetzner/api-replica-fault-script.test.ts`.
