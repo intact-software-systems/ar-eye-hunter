@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import type { EdgeTrialArm } from '../../../../../tests/playwright/alm/edge-reliable-rtc/edge-trial-contract.ts';
+import type { EdgeTrialArm, EdgeTrialHop } from '../../../../../tests/playwright/alm/edge-reliable-rtc/edge-trial-contract.ts';
 import {
     computeEdgeTrialRounds,
     computeSignFlipPValue,
@@ -63,6 +63,28 @@ describe('the rounds of an edge trial', () => {
         expect(toVoidReasons('x', { [RATE_REFUSAL]: 1 })).toEqual([RATE_REFUSAL]);
     });
 
+    it('voids a run in which a frame still came over the closed link', () => {
+        const toVoidReasons = (receivedAtMs: number) => {
+            const hop = toLinkHop(receivedAtMs);
+            const linkObservation = { roomViews: [], hops: [hop], deadLinkReportsAtMs: [], probeSends: [], probeReceipts: [] };
+            return toJudgedEdgeTrialRun(
+                'closed',
+                createTrialRun([createTrialParticipant('x'), createTrialParticipant('r', { linkObservation })], {
+                    closedLink: {
+                        effect: { link: ['x', 'r'], pathPairs: [], deadEndPairs: [] },
+                        probePair: { from: 's', to: 'r' },
+                        closedAtMs: 10_000,
+                        releasedAtMs: 20_000
+                    }
+                })
+            ).voidReasons;
+        };
+
+        expect(toVoidReasons(10_400)).toEqual([]);
+        expect(toVoidReasons(12_000)).toEqual(['1 frame(s) over the closed link']);
+        expect(toVoidReasons(20_000)).toEqual([]);
+    });
+
     it('does not count a round that lacks an arm', () => {
         const run = toJudgedEdgeTrialRun('7-slow', createRun('today', 1_020));
 
@@ -89,6 +111,20 @@ describe('the exact one-sided sign-flip test', () => {
         expect(computeSignFlipPValue([])).toBeUndefined();
     });
 });
+
+function toLinkHop(atMs: number): EdgeTrialHop {
+    return {
+        atMs,
+        direction: 'received',
+        typeId: 'edge.trial.data.v1',
+        messageId: 'm',
+        originSessionId: 'x',
+        fromSessionId: 'x',
+        toSessionId: 'r',
+        onlyRecipient: undefined,
+        key: undefined
+    };
+}
 
 function createRun(
     arm: EdgeTrialArm,

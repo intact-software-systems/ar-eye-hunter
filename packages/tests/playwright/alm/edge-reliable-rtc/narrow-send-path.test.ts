@@ -3,7 +3,8 @@ import { describe, expect, it } from 'vitest';
 import {
     computeClosedLinkEffect,
     computeNarrowSendPath,
-    selectLinkToClose
+    selectLinkToClose,
+    selectProbePair
 } from '../../../../../tests/playwright/alm/edge-reliable-rtc/closed-link/narrow-send-path.ts';
 
 /** `end` hangs on `x` and `far`; the short way from `o` to it leads over `x`, and `far` is only reached the long way. */
@@ -63,5 +64,26 @@ describe('what a closed link does to the sends that use it', () => {
         const ring = { a: ['b', 'c'], b: ['a', 'c'], c: ['a', 'b'] };
 
         expect(selectLinkToClose(ring, 'dead-end')).toBeUndefined();
+    });
+});
+
+describe('the pair that the probe runs between', () => {
+    const link = ['x', 'r'] as const;
+
+    it.each([
+        { name: 'neither end of the link', deadEndPairs: [['x', 'q'], ['s', 'r'], ['s', 'q']], expected: ['s', 'q'] },
+        { name: 'a sender that is no end of it', deadEndPairs: [['x', 'q'], ['s', 'r']], expected: ['s', 'r'] },
+        { name: 'any affected pair but the two ends', deadEndPairs: [['x', 'r'], ['x', 'q']], expected: ['x', 'q'] },
+        { name: 'the two ends when no other pair is affected', deadEndPairs: [['r', 'x']], expected: ['x', 'r'] }
+    ])('prefers $name', ({ deadEndPairs, expected }) => {
+        const effect = { link, pathPairs: [], deadEndPairs: deadEndPairs.map(([from, to]) => ({ from: from!, to: to! })) };
+
+        expect(selectProbePair(effect, 'dead-end')).toEqual({ from: expected[0], to: expected[1] });
+    });
+
+    it('takes a pair whose path crosses the link when the busiest link was chosen', () => {
+        const effect = { link, pathPairs: [{ from: 's', to: 'q' }], deadEndPairs: [] };
+
+        expect(selectProbePair(effect, 'busiest')).toEqual({ from: 's', to: 'q' });
     });
 });

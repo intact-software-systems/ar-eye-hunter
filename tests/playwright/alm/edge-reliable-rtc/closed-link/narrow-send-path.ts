@@ -88,6 +88,18 @@ export function selectLinkToClose(layout: EdgeTrialLayout, choice: EdgeTrialLink
     return most !== undefined && affectedPairs(most).length > 0 ? most : undefined;
 }
 
+/** A pair of which neither end is on the link, where there is one: such a sender cannot know that the link is closed. */
+export function selectProbePair(
+    { link, deadEndPairs, pathPairs }: ClosedLinkEffect,
+    choice: EdgeTrialLinkChoice
+): EdgeTrialPair {
+    const pairs = (choice === 'dead-end' ? deadEndPairs : pathPairs).filter(({ from, to }) =>
+        !isSameLink([from, to], link)
+    );
+    return pairs.find(({ from, to }) => !link.includes(from) && !link.includes(to)) ??
+        pairs.find(({ from }) => !link.includes(from)) ?? pairs[0] ?? { from: link[0], to: link[1] };
+}
+
 export function isSameLink([left, right]: EdgeTrialLink, link: EdgeTrialLink | undefined): boolean {
     return link !== undefined && link.includes(left) && link.includes(right);
 }

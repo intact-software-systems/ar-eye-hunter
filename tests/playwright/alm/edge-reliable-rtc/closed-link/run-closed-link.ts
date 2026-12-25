@@ -2,8 +2,8 @@ import type { Page } from '@playwright/test';
 
 import { evaluateTrialPage } from '../run/evaluate-trial-page.ts';
 import {
-    isSameLink,
     selectLinkToClose,
+    selectProbePair,
     type ClosedLinkEffect,
     type EdgeTrialLayout,
     type EdgeTrialLinkChoice,
@@ -96,18 +96,6 @@ async function startProbeOverSettledLink(
         }
         await evaluateTrialPage(probePage, 'stopProbe');
     }
-}
-
-/** A pair of which neither end is on the link, where there is one: such a sender cannot know that the link is closed. */
-function selectProbePair(
-    { link, deadEndPairs, pathPairs }: ClosedLinkEffect,
-    choice: EdgeTrialLinkChoice
-): EdgeTrialPair {
-    const pairs = (choice === 'dead-end' ? deadEndPairs : pathPairs).filter(({ from, to }) =>
-        !isSameLink([from, to], link)
-    );
-    return pairs.find(({ from, to }) => !link.includes(from) && !link.includes(to)) ??
-        pairs.find(({ from }) => !link.includes(from)) ?? pairs[0] ?? { from: link[0], to: link[1] };
 }
 
 async function waitUntil(atMs: number): Promise<void> {

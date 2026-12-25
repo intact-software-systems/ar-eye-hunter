@@ -1,6 +1,7 @@
 import {
     EDGE_TRIAL_ACK_TIMEOUT_MS,
     EDGE_TRIAL_MAX_RESENDS,
+    type EdgeTrialHop,
     type EdgeTrialPageRecord,
     type EdgeTrialRoomView
 } from '../edge-trial-contract.ts';
@@ -12,6 +13,8 @@ import type { EdgeTrialParticipant, EdgeTrialRun } from '../run/run-edge-trial.t
 import { isSameLink, type EdgeTrialLink } from './narrow-send-path.ts';
 import type { ClosedLinkRecord } from './run-closed-link.ts';
 
+/** A link that dies in silence fills the queue of the page that still sends into it, which is the fault and not the load. */
+export const CONGESTION_REFUSAL = /congested/;
 /** A frame sent just before the link closed may still arrive. */
 const IN_FLIGHT_MS = 500;
 const REPEATS_AFTER_MS = Array.from(
@@ -48,9 +51,11 @@ export interface ProbeFigures {
 export interface ClosedLinkFigures {
     readonly pathPairs: number;
     readonly deadEndPairs: number;
-    /** 0 proves that the link was closed. */
+    /** The trial's own frames and ACKs. The link counts as closed only when none came. */
     readonly framesReceivedOverClosedLink: number;
     readonly framesSentIntoClosedLink: number;
+    /** Over the whole run, as a page notes no time for a refusal: sends that an end refused because a queue was full. */
+    readonly congestedSendsAtEnds: number;
     /** When an end first stopped to count the link as one it can send over. */
     readonly noticedAfterMs: readonly (number | undefined)[];
     /** How long an end counted the closed link as open until it was released, all spells together. */
@@ -79,7 +84,10 @@ export function computeClosedLinkFigures(run: EdgeTrialRun): ClosedLinkFigures |
     return {
         pathPairs: pathPairs.length,
         deadEndPairs: deadEndPairs.length,
-        ...computeClosureProof(ends, closedLink),
+        framesReceivedOverClosedLink: countFramesOverClosedLink(run),
+        framesSentIntoClosedLink: toCrossings(participants, closedLink, 'sent').length,
+        congestedSendsAtEnds: ends.flatMap(({ refusals }) => Object.entries(refusals))
+            .reduce((total, [reason, count]) => total + (CONGESTION_REFUSAL.test(reason) ? count : 0), 0),
         ...computeEndViews(ends, closedLink),
         deadLinkReportsAfterMs: participants.flatMap(({ linkObservation }) =>
             linkObservation?.deadLinkReportsAtMs ?? []
@@ -99,20 +107,24 @@ function findParticipant(
     return participants.find((participant) => participant.sessionId === sessionId)!;
 }
 
-function computeClosureProof(
-    ends: readonly EdgeTrialPageRecord[],
-    { effect: { link }, closedAtMs, releasedAtMs }: ClosedLinkRecord
-): Pick<ClosedLinkFigures, 'framesReceivedOverClosedLink' | 'framesSentIntoClosedLink'> {
-    const crossings = ends.flatMap(({ linkObservation }) => linkObservation!.hops)
-        .filter(({ fromSessionId, toSessionId, atMs }) =>
-            isSameLink([fromSessionId, toSessionId], link) && atMs >= closedAtMs && atMs < releasedAtMs
+/** The frames that still arrived over the link while it was held closed; 0 for a run that closed none. */
+export function countFramesOverClosedLink({ closedLink, participants }: EdgeTrialRun): number {
+    return closedLink === undefined
+        ? 0
+        : toCrossings(participants, closedLink, 'received')
+            .filter(({ atMs }) => atMs > closedLink.closedAtMs + IN_FLIGHT_MS).length;
+}
+
+function toCrossings(
+    participants: readonly EdgeTrialParticipant[],
+    { effect: { link }, closedAtMs, releasedAtMs }: ClosedLinkRecord,
+    crossedDirection: EdgeTrialHop['direction']
+): readonly EdgeTrialHop[] {
+    return participants.flatMap(({ linkObservation }) => linkObservation?.hops ?? [])
+        .filter(({ fromSessionId, toSessionId, atMs, direction }) =>
+            direction === crossedDirection && isSameLink([fromSessionId, toSessionId], link) &&
+            atMs >= closedAtMs && atMs < releasedAtMs
         );
-    return {
-        framesReceivedOverClosedLink:
-            crossings.filter(({ direction, atMs }) => direction === 'received' && atMs > closedAtMs + IN_FLIGHT_MS)
-                .length,
-        framesSentIntoClosedLink: crossings.filter(({ direction }) => direction === 'sent').length
-    };
 }
 
 function computeEndViews(
@@ -192,7 +204,12 @@ function computeProbeFigures(
     const probeSends = findParticipant(participants, probePair.from).linkObservation!.probeSends
         .filter(({ toSessionId }) => toSessionId === probePair.to);
     const { probeReceipts } = findParticipant(participants, probePair.to).linkObservation!;
-    const arrivedNumbers = new Set(probeReceipts.map(({ number }) => number));
+    // An earlier probe of another page numbered its positions alike, and those arrived before these were sent.
+    const sentAtMsByNumber = new Map(probeSends.map(({ number, atMs }) => [number, atMs]));
+    const arrivedNumbers = new Set(
+        probeReceipts.filter(({ number, atMs }) => atMs >= (sentAtMsByNumber.get(number) ?? Infinity))
+            .map(({ number }) => number)
+    );
     const lost = probeSends.filter(({ number }) => !arrivedNumbers.has(number));
     const lostSinceClosing = lost.filter(({ atMs }) => atMs >= closedAtMs);
     let outageFromMs: number | undefined;

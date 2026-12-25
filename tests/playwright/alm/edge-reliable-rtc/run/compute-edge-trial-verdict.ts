@@ -1,3 +1,4 @@
+import { CONGESTION_REFUSAL, countFramesOverClosedLink } from '../closed-link/compute-closed-link-figures.ts';
 import type { EdgeTrialArm } from '../edge-trial-contract.ts';
 import { computeEdgeTrialFigures, type EdgeTrialFigures } from './compute-edge-trial-figures.ts';
 import { computeEdgeTrialMessageOutcomes } from './compute-edge-trial-message-outcomes.ts';
@@ -7,8 +8,6 @@ import type { EdgeTrialRun } from './run-edge-trial.ts';
 const MOST_HOST_BUSY_SHARE = 0.9;
 /** A refusal's text names its reason: `rate-limited`, `ordered-track-rate` or `congested`. `no-route` voids nothing. */
 const VOIDING_REFUSAL = /rate|congest/;
-/** A link that dies in silence fills the queue of the page that still sends into it, which is the fault and not the load. */
-const CONGESTION_REFUSAL = /congested/;
 
 /** One stored run with what the judgement reads of it. */
 export interface JudgedEdgeTrialRun {
@@ -39,6 +38,7 @@ export function toJudgedEdgeTrialRun(directory: string, run: EdgeTrialRun): Judg
             !(CONGESTION_REFUSAL.test(reason) && run.closedLink?.effect.link.includes(sessionId))
         )
     );
+    const framesOverClosedLink = countFramesOverClosedLink(run);
     return {
         setting: `${directory}: ${pageCount} pages, one message each every ${sendIntervalMs} ms`,
         pageCount,
@@ -50,7 +50,8 @@ export function toJudgedEdgeTrialRun(directory: string, run: EdgeTrialRun): Judg
             ...new Set(refusals.filter((reason) => VOIDING_REFUSAL.test(reason))),
             ...(run.hostBusyShare > MOST_HOST_BUSY_SHARE
                 ? [`host ${(run.hostBusyShare * 100).toFixed(1)} % busy`]
-                : [])
+                : []),
+            ...(framesOverClosedLink > 0 ? [`${framesOverClosedLink} frame(s) over the closed link`] : [])
         ]
     };
 }

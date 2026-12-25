@@ -66,7 +66,7 @@ describe('the figures of a run that closed the link between x and r', () => {
         const arrived = [1, 2, 3, 7, 9, 10];
         const figures = computeFigures({
             s: { probeSends: [toAnotherPage, ...probeSends] },
-            r: { probeReceipts: arrived.map((number) => ({ number, atMs: CLOSED_AT_MS + number })) }
+            r: { probeReceipts: arrived.map((number) => ({ number, atMs: CLOSED_AT_MS - 295 + number * 100 })) }
         });
 
         expect(figures.probe).toEqual({
@@ -78,6 +78,15 @@ describe('the figures of a run that closed the link between x and r', () => {
             longestOutageMs: 300,
             lostWithEveryRepeat: 0
         });
+    });
+
+    it('does not take an earlier probe of another page, numbered alike, for the arrival of a lost position', () => {
+        const figures = computeFigures({
+            s: { probeSends: [{ number: 1, atMs: CLOSED_AT_MS + 100, toSessionId: 'r' }] },
+            r: { probeReceipts: [{ number: 1, atMs: CLOSED_AT_MS - 4_000 }] }
+        });
+
+        expect(figures.probe).toMatchObject({ sent: 1, lost: 1 });
     });
 
     it('counts the lost positions of which the copies 2, 4 and 6 s later were lost as well', () => {
@@ -114,6 +123,15 @@ describe('the figures of a run that closed the link between x and r', () => {
 
         expect(figures!.whileClosed).toEqual({ messages: 2, pairs: 2, missed: 1, late: 0, toldFailed: 2, falselyFailed: 1 });
         expect(figures!.otherwise).toEqual({ messages: 1, pairs: 1, missed: 0, late: 1, toldFailed: 0, falselyFailed: 0 });
+    });
+
+    it('reports the sends that an end refused for a full queue, as they void no round', () => {
+        const congested = { '{"kind":"refused","reason":"congested"}': 2, '{"kind":"unroutable","reason":"no-route"}': 5 };
+        const participants = ['s', 'x', 'r'].map((sessionId) =>
+            createTrialParticipant(sessionId, { linkObservation: createObservation({}), refusals: sessionId === 'r' ? {} : congested })
+        );
+
+        expect(computeClosedLinkFigures(createTrialRun(participants, { closedLink: CLOSED_LINK }))!.congestedSendsAtEnds).toBe(2);
     });
 
     it('has none for a run that closed no link', () => {

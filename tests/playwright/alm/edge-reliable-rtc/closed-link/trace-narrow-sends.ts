@@ -34,8 +34,8 @@ else {
 }
 
 function printDeadEnd({ from, to }: EdgeTrialPair): void {
-    const layout = run.participants[0]!.linkObservation!.roomViews.findLast(({ atMs }) => atMs <= closedAtMs)!
-        .nextHopsBySessionId;
+    const layout = run.participants.find(({ sessionId }) => sessionId === effect.link[0])!.linkObservation!
+        .roomViews.findLast(({ atMs }) => atMs <= closedAtMs)!.nextHopsBySessionId;
     const open = computeNarrowSendPath({ layout, from, to, closedLink: undefined });
     const closed = computeNarrowSendPath({ layout, from, to, closedLink: effect.link });
     const toRoute = (hops: typeof open.hops) => hops.map(toNames).join(', ') || 'none';
