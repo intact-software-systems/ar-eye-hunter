@@ -1,4 +1,5 @@
 import { expect, type Locator, type Page } from '@playwright/test';
+import { COMPACT_GAME_WINDOW, setGameWindow } from '../game-window.ts';
 import { roomBrowserTest } from '../room-browser-fixture.ts';
 import { joinRelicHuntersWithKeeper, toGroupId } from '../room-player-journey.ts';
 import { registerRelicHunter, waitForExpeditionScene } from './relic-browser-room-workflow.ts';
@@ -8,6 +9,7 @@ roomBrowserTest(
     'a hunter who chooses nothing in the round after a move searches, and the party does not wait',
     async ({ page: host, guest }) => {
         roomBrowserTest.setTimeout(180_000);
+        await setGameWindow([host, guest], COMPACT_GAME_WINDOW);
         await beginExpedition(host, guest);
         await action(guest, /^Move/).click();
         await guest.getByRole('button', { name: 'Submit Plan' }).click();
