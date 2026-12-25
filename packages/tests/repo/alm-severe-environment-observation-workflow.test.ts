@@ -133,6 +133,13 @@ describe('ALM severe environment observation workflow', () => {
             .toEqual([]);
     });
 
+    it('quotes every default that is a list of numbers, which GitHub reads as one number without quotes', () => {
+        const defaults = [...workflowText.matchAll(/^ +default: (.+)$/gmu)].map(([, value]) => value);
+
+        expect(defaults).toContain('\'1,2,3,4,5\'');
+        expect(defaults.filter((value) => /^[\d,]+$/u.test(value))).toEqual([]);
+    });
+
     it('runs every condition after one that failed, names each result, and keeps the journals of the failed ones and of failed cells', () => {
         const { status, stepSummary } = runStep('runs', RUN_STEP, FAKE_PROFILE, {
             ALM_SEVERE_CONDITIONS: 'mobile-like narrow poor good',
