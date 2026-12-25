@@ -15225,6 +15225,43 @@ Card G, a dead tab's message, asked on its own after the six:
 - Database writes outside AppInbox: none.
 - Source: the orchestrator's order of 2026-12-25; the measurements of this pull request.
 
+### D1364
+
+- Date: 2026-12-25
+- Status: In force
+- Other entries: D1323 (the 390 KiB budget, which stays); D1331 (the saving before this one)
+- Question: `browser/rallar.ts` measures 385.8 KiB brotli on `main` (3c7b9913e) against a budget of 390 KiB, and the
+  pull requests on the way take most of the rest. Where can at least 3 KiB go, with no changed behaviour?
+- Options, each measured alone by rebuilding with the budget script's settings:
+  - `jsbi` on the browser's `BigInt`: 9.4 KiB. `@js-temporal/polyfill`, the date library, calculates with `jsbi`, a
+    package that does big-integer arithmetic for browsers that have none.
+  - The same, and the date library built from its own TypeScript source: 16.1 KiB together. The library does not offer
+    those files for import, so any upgrade may break it.
+  - Another date library, `temporal-polyfill` 1.0.9: 22.6 KiB. Other code under every queue date; its results were not
+    compared.
+  - The checks of server work that `queue-box-types.ts` brings to every page: at most 1.5 KiB. D1331 refused it, as the
+    in-memory queue then behaves differently.
+  - Methods no product code calls: 0.2 KiB.
+  - Every error sentence over 20 characters cut to one letter: at most 8.9 KiB, and developers lose the texts.
+- Decision: the first alone, in page builds only, as one alias that every page build reads. Servers keep `jsbi`. The
+  others are refused. Decided by the orchestrating session under delegation.
+- Reason: it saves three times what was asked for, and the results are the same for every time our code writes or reads.
+- No browser is lost: `packages/shared/queuebox/AppQueueIdentity.ts` and
+  `packages/shared/queuebox/resource-inbox/resource-inbox-claim-order.ts`, both in the page, already hold `BigInt`
+  literals, so a browser without `BigInt` could not load a page before this either.
+- Evidence: 618,011 random calculations of the library gave the same text with `jsbi` and with `BigInt`, but for one: the
+  wording of the error for a Symbol given as a time. 200,000 additions with a comparison took 0.93 to 0.99 s instead of
+  1.73 to 1.92 s (Node 26, three runs). The script is not in the repository.
+- Known differences: `new Temporal.Instant` and `Temporal.Instant.fromEpochNanoseconds` accept a decimal text with a
+  byte-order mark or a rare Unicode space around it, where `jsbi` refuses it. An error text now comes from the browser's
+  own engine; the texts were compared in Node only. No code reads the library's error texts.
+- Result: `browser/rallar.ts` 385.8 to 376.4 KiB. No budget changes.
+- Code and tests: `packages/shared-web/page-bundle/`. `packages/tests/shared-web/page-bundle/page-bundle-alias.test.ts`
+  fails when an app's page build leaves the alias out, and when an upgraded date library calls a function the module
+  does not have; `page-date-library.test.ts` compares the library in a page with the one on a server.
+- Database writes outside AppInbox: none.
+- Source: the orchestrator's order and answer of 2026-12-25; the measurements of this pull request.
+
 ### D1323
 
 - Date: 2026-12-24

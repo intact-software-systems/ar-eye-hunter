@@ -4,6 +4,7 @@ import path from 'node:path';
 import { defineConfig } from 'vite';
 
 import { toPageBuildDefine } from '../../packages/shared-web/browser/page-reload/page-build.ts';
+import { pageBundleAlias } from '../../packages/shared-web/page-bundle/page-bundle-alias.ts';
 
 const certificatePath = process.env.GRUMPY_TOWN_TLS_CERT;
 const keyPath = process.env.GRUMPY_TOWN_TLS_KEY;
@@ -15,6 +16,7 @@ export default defineConfig({
     define: toPageBuildDefine(process.env),
     resolve: {
         alias: {
+            ...pageBundleAlias,
             '@shared-web': path.resolve(import.meta.dirname, '../../packages/shared-web'),
             '@shared-graph': path.resolve(import.meta.dirname, '../../packages/shared-graph'),
             '@shared': path.resolve(import.meta.dirname, '../../packages/shared')
