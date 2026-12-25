@@ -815,7 +815,12 @@ a peer whose adjacency places none of the recipients keeps none (D1118). A
 validated server layout of two or more sessions has no edgeless row, so that
 check is defensive. A layout
 without an adjacency keeps every child. A peer that is the only recipient keeps no
-child. A relay that is no recipient, whose adjacency places a recipient and leads
+child. A child of the accepted layout whose channel to the relay is still closed is owned too, for a relayed
+frame whose fan-out is `all`: the relay keeps its copy until the channel opens, does not name the child in
+`visitedPeerIds`, and does not confirm the subtree before the child has. Past 128 kept copies the child is
+left out, and the receipt does not expect it
+([the outbound README](../outbound/README.md#a-relays-copies-for-a-late-child)) (D1353).
+A relay that is no recipient, whose adjacency places a recipient and leads
 none of its children to one, reads its layout as disagreeing with its sender's (the
 recipient is behind its sender, or outside its tree), so it keeps every neighbour,
 as the flood did. That fallback cascades: once one peer keeps every child (no adjacency,

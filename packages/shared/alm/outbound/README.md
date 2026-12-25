@@ -1592,6 +1592,27 @@ one-member receipt (D71). A peer send to the server id is refused `unsupported` 
 RTC strategy: the server is addressed over WS (D76). A peer send whose `contextId` names another room than its own is
 refused at the sender.
 
+### A relay's copies for a late child
+
+A relay forwards a room frame to every child of its accepted layout, also to one whose channel is still closed
+(D1353). [`RtcRelayHeldCopies`](../../multicast/dispatch-plan/rtc-relay-held-copies.ts) holds that copy with its row
+claimed, the retained attempt a queued native send uses too, so nothing is read or written while it waits. One hold
+lasts at most 4 s, below half the 10 s work lease; the row then runs again and its authority, deadline and
+supersedence are checked anew. While the room names a layout that has not arrived, a kept copy waits for it, and for
+no longer than its deadline: the replaced layout carries this session's own sends only (D1352). Once the channel opens (looked at in memory every 100 ms) the copies leave one after
+the other, in portions of about 8 ms with a new task between them, so the page can draw.
+
+- Copies keep their order per child and stream, a stream being one sender's sends of one topic and type in one room.
+  Streams never wait for each other. A copy whose submission fails keeps its place for 100 ms, then only its row's
+  own retries go on.
+- A newest-value (`latest-wins`) stream keeps no order: its row's own check lets only the newest leave.
+- At most 128 copies are kept per child over all streams. A frame past that is forwarded without the child, which
+  the `relay-child-left-out` diagnostic states; newest-value copies do not count.
+- The order is in memory. A relay page that reloads or is frozen for more than 30 s can send a newer frame first; the receiver of an ordered
+  stream without receipts then drops the older ones.
+
+An origin's own sends, unicasts, repairs and a frame whose fan-out is limited are not kept for a closed channel.
+
 ### Replies and `actions`
 
 The envelope's `actions` (`ALActions`: `corrId`, `replyToMsgId`) are written by the builders and by nothing

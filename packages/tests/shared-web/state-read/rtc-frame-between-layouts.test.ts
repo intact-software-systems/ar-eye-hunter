@@ -78,6 +78,19 @@ describe('a frame that reaches a page between two room layouts', () => {
         ).toEqual({ delivered: 1, forwarded: 1 });
     });
 
+    it('is forwarded once to a neighbour whose channel opens only after the replacing layout is there', async () => {
+        const [frame] = await createRelayedFrames('b', [createFrame('frame-130')]);
+        const page = await openPage({ revision: HELD, tree: CHAIN, openPeerIds: ['b'] });
+        page.server.state = createServerRoom(CURRENT, REPLACING);
+
+        await receiveBeforeLayout(page, frame!, 'b');
+        await receiveReplacingLayout(page);
+        await page.openPeer('d');
+        await settle();
+
+        expect({ delivered: readCopies(page.delivered, frame!), forwarded: readCopies(page.readSent('d'), frame!) }).toEqual({ delivered: 1, forwarded: 1 });
+    });
+
     it('is handed to the app once when its neighbour sends further copies before and after the layout', async () => {
         const [frame] = await createRelayedFrames('b', [createFrame('frame-130')]);
         const page = await openPageThatMissedTheReplacement();
