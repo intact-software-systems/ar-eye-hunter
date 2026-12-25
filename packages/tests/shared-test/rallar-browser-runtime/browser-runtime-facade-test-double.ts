@@ -203,6 +203,7 @@ export const facadeBehavior = {
     disconnect: vi.fn<BlackBoxBrowserRallarRuntimeDependency['disconnect']>(),
     isConnected: vi.fn<BlackBoxBrowserRallarRuntimeDependency['isConnected']>(),
     readUsage: vi.fn<BlackBoxBrowserMessagesDependency['readUsage']>(),
+    readLinkEstimateDiagnostics: vi.fn<BlackBoxBrowserMessagesDependency['readLinkEstimateDiagnostics']>(),
     onOrderingTrackBreak: vi.fn<BlackBoxBrowserMessagesDependency['onOrderingTrackBreak']>(),
     roomStateRefresh: vi.fn<BlackBoxBrowserRallarRuntimeDependency['refreshRoomState']>(),
     hasRoomSnapshot: vi.fn<BlackBoxBrowserRallarRuntimeDependency['hasRoomSnapshot']>(),
@@ -368,6 +369,7 @@ const messages: BlackBoxBrowserMessagesDependency = {
         }
     },
     readUsage: () => facadeBehavior.readUsage(),
+    readLinkEstimateDiagnostics: () => facadeBehavior.readLinkEstimateDiagnostics(),
     onOrderingTrackBreak: (listener) => facadeBehavior.onOrderingTrackBreak(listener)
 };
 
@@ -564,6 +566,9 @@ export function resetBrowserRuntimeFacadeTestDouble(): void {
     facadeBehavior.disconnect.mockResolvedValue(undefined);
     facadeBehavior.isConnected.mockReturnValue(true);
     facadeBehavior.readUsage.mockReturnValue(IDLE_SESSION_REPORT);
+    facadeBehavior.readLinkEstimateDiagnostics.mockImplementation(() => {
+        throw new Error('The test states no link estimates.');
+    });
     facadeBehavior.onOrderingTrackBreak.mockImplementation(() => () => {});
     facadeBehavior.typedSubscribeAnswer.mockReturnValue('active');
     facadeBehavior.readConnectionGenerationId.mockResolvedValue('generation-1');

@@ -5,7 +5,7 @@ import type { AlmLaneNetworkRelays } from '../../lane-network-relays/alm-lane-ne
 import type { AlmLaneNetworkRelayTraffic } from '../../lane-network-relays/validate-alm-lane-network-relay-traffic.ts';
 import { AlmSevereImpairmentRun } from '../alm-severe-impairment-run.ts';
 import { computeAlmSevereImpairmentTimeline } from '../compute-alm-severe-impairment-timeline.ts';
-import type { AlmSevereTimeSpan } from '../measures/alm-severe-run-record.ts';
+import type { AlmSevereJudgedPhaseName, AlmSevereTimeSpan } from '../measures/alm-severe-run-record.ts';
 import { toAlmSeverePhaseTraffic, type AlmSeverePhaseTraffic } from './alm-severe-phase-traffic.ts';
 import type { AlmSevereRunEvidence } from './alm-severe-run-evidence.ts';
 import type { AlmSevereRunParameters } from './decode-alm-severe-run-parameters.ts';
@@ -20,6 +20,8 @@ export interface RunAlmSeverePhasesInput {
     readonly nowEpochMs: () => number;
     /** The first send of the publisher that started last: the settled phase's start. */
     readonly streamStartedAtEpochMs: number;
+    /** Called as the set-up and each phase end, once the relays have changed: nothing waits for what it starts. */
+    readonly phaseEnded: (phase: 'set-up' | AlmSevereJudgedPhaseName) => void;
     /** Called once, as the network returns, with the end of the recovery phase, by which it is to be done. */
     readonly networkReturned: (recoveryEndsAtEpochMs: number) => Promise<void>;
 }
@@ -47,13 +49,19 @@ interface BadPhase extends Pick<AlmSeverePhaseRun, 'applied'> {
 export async function runAlmSeverePhases(input: RunAlmSeverePhasesInput): Promise<AlmSeverePhaseRun> {
     const { parameters: { phaseLengths }, relays, streamStartedAtEpochMs } = input;
     const setUp = restartRelayCounts(relays);
+    input.phaseEnded('set-up');
     await waitUntil(input, streamStartedAtEpochMs + phaseLengths.settledMs);
     const bad = input.parameters.condition.name === 'good'
         ? await runUnimpairedPhase(input)
         : await runImpairedPhase(input);
+    input.phaseEnded('bad');
     const recoveryEndsAtEpochMs = bad.endsAtEpochMs + phaseLengths.recoveryMs;
     const [recovery] = await Promise.all([
-        waitUntil(input, recoveryEndsAtEpochMs).then(() => restartRelayCounts(relays)),
+        waitUntil(input, recoveryEndsAtEpochMs).then(() => {
+            const end = restartRelayCounts(relays);
+            input.phaseEnded('recovery');
+            return end;
+        }),
         input.networkReturned(recoveryEndsAtEpochMs)
     ]);
     return {
@@ -88,6 +96,7 @@ function toStalls(applied: readonly AlmSevereImpairmentRun.AppliedChange[]): rea
 
 async function runUnimpairedPhase(input: RunAlmSeverePhasesInput): Promise<BadPhase> {
     const start = restartRelayCounts(input.relays);
+    input.phaseEnded('settled');
     await waitUntil(input, start.changedAtEpochMs + input.parameters.phaseLengths.badMs);
     const end = restartRelayCounts(input.relays);
     return {
@@ -99,13 +108,16 @@ async function runUnimpairedPhase(input: RunAlmSeverePhasesInput): Promise<BadPh
     };
 }
 
-async function runImpairedPhase({ parameters, relays, timers }: RunAlmSeverePhasesInput): Promise<BadPhase> {
+async function runImpairedPhase(
+    { parameters, relays, timers, phaseEnded }: RunAlmSeverePhasesInput
+): Promise<BadPhase> {
     const { condition, seed, phaseLengths } = parameters;
     const run = AlmSevereImpairmentRun.start({
         timeline: computeAlmSevereImpairmentTimeline({ condition, runSeed: seed, badPhaseMs: phaseLengths.badMs }),
         relays,
         timers
     });
+    phaseEnded('settled');
     const outcome = await run.finished;
     if (outcome.kind !== 'completed') {
         const issues = outcome.kind === 'refused' ? `: ${outcome.issues.join('; ')}` : '';

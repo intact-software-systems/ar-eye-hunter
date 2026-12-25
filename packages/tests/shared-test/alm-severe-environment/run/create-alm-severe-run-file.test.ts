@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { Either } from '@shared/resilience/Either.ts';
 
 import { toAlmSeverePhaseTraffic } from '@shared-test/rallar-bb-test/conformance/alm/severe-environment/run/alm-severe-phase-traffic.ts';
+import type { AlmSevereServerResendReading } from '@shared-test/rallar-bb-test/conformance/alm/severe-environment/run/alm-severe-run-evidence.ts';
 import {
     createAlmSevereRunFile,
     toAlmSevereRunFileName,
@@ -10,12 +11,14 @@ import {
     type AlmSevereRunFile,
     type CreateAlmSevereRunFileInput
 } from '@shared-test/rallar-bb-test/conformance/alm/severe-environment/run/create-alm-severe-run-file.ts';
+import { decodeAlmSevereSummaryFile } from '@shared-test/rallar-bb-test/conformance/alm/severe-environment/summary/decode-alm-severe-summary-file.ts';
 import {
     toAlmSevereRelayImpairments
 } from '@shared-test/rallar-bb-test/conformance/alm/severe-environment/to-alm-severe-relay-impairments.ts';
 
 import { toAlmSevereTestCondition } from '../alm-severe-test-conditions.ts';
 import { toAlmSevereRunRecord } from '../measures/alm-severe-run-record-fixture.ts';
+import { toLinkEstimateFigures } from './alm-severe-link-estimate-fixture.ts';
 import { at, toRejoinStep } from './alm-severe-page-log.ts';
 import { toRelayTraffic } from './alm-severe-relay-traffic-fixture.ts';
 import { toEvidence } from './alm-severe-run-evidence-fixture.ts';
@@ -60,6 +63,17 @@ const INPUT: CreateAlmSevereRunFileInput = {
         roomReadings: [
             { atEpochMs: at(500), answer: Either.ofRight(['session-a']) },
             { atEpochMs: at(1500), answer: Either.ofLeft('HTTP 429') }
+        ],
+        linkEstimates: [
+            { phase: 'settled', playerId: 'publisher', atEpochMs: at(2001), answer: { kind: 'read', figures: toLinkEstimateFigures() } },
+            { phase: 'bad', playerId: 'publisher', atEpochMs: at(4001), answer: { kind: 'not-connected' } }
+        ],
+        serverResends: [
+            toServerReading('set-up', 1, 1),
+            toServerReading('settled', 1, 1),
+            toServerReading('bad', 8, 12),
+            { phase: 'recovery', atEpochMs: at(6001), answer: { kind: 'failed', reason: 'HTTP 503' } },
+            toServerReading('tail', 9, 14)
         ]
     }),
     applied: [{
@@ -72,6 +86,14 @@ const INPUT: CreateAlmSevereRunFileInput = {
     journalPath: '/recorder/runs/run-1/events.jsonl',
     record: Either.ofRight(RECORD)
 };
+
+function toServerReading(
+    phase: AlmSevereServerResendReading['phase'],
+    republished: number,
+    recipientsResent: number
+): AlmSevereServerResendReading {
+    return { phase, atEpochMs: at(1), answer: { kind: 'read', counts: { republished, recipientsResent } } };
+}
 
 /** The file as a reader finds it. */
 function toWritten(input: CreateAlmSevereRunFileInput) {
@@ -104,6 +126,40 @@ describe('the file of a severe-environment run', () => {
         expect(content.applied[0]).not.toHaveProperty('trafficBefore');
         expect(content.record).toEqual(JSON.parse(JSON.stringify(RECORD)));
         expect(content.measures.deliveries[0]).toMatchObject({ phase: 'settled', offered: 1, arrived: 1 });
+    });
+
+    it('states what the server published again in each phase, and a phase with a failed read at one end as not measured', () => {
+        expect(toWritten(INPUT).content.serverResends).toEqual([
+            { phase: 'settled', republications: 0, copiesPublishedAgain: 0 },
+            { phase: 'bad', republications: 7, copiesPublishedAgain: 11 },
+            { phase: 'recovery', republications: 'not-measured', copiesPublishedAgain: 'not-measured' },
+            { phase: 'tail', republications: 'not-measured', copiesPublishedAgain: 'not-measured' }
+        ]);
+    });
+
+    it('states an estimate without a sample as one, and a page without a connection as no figures at all', () => {
+        const { linkEstimates } = toWritten(INPUT).content;
+        const [settled, bad] = linkEstimates.readings;
+
+        expect(settled.answer.figures.ws).toEqual({
+            receiptLatency: {
+                hop: 'no-sample',
+                subtree: 'no-sample',
+                receiver: { meanMs: 41.5, variationMs: 6, sampleCount: 3, lastSampleAgeMs: 900 },
+                leader: 'no-sample'
+            },
+            firstAnswerLatency: { meanMs: 12, variationMs: 2, sampleCount: 4, lastSampleAgeMs: 700 },
+            loss: {
+                firstAttemptCompletions: 3,
+                retransmittedMessages: 1,
+                receiptExhaustedMessages: 0,
+                retransmittedShare: { mean: 0.25, sampleCount: 4, lastSampleAgeMs: 900 }
+            },
+            backpressure: { firstSends: 4, deferredFirstSends: 0, deferredShare: 'no-sample' }
+        });
+        expect(settled.answer.figures.rtc.loss.retransmittedShare).toBe('no-sample');
+        expect(bad).toEqual({ phase: 'bad', playerId: 'publisher', atEpochMs: at(4001), answer: { kind: 'not-connected' } });
+        expect(linkEstimates.meaning.meanMs).toContain('Milliseconds');
     });
 
     it('names the limits its figures have', () => {
@@ -141,6 +197,13 @@ describe('the file of a severe-environment run', () => {
         expect(content.issues).toEqual([...issues, expect.stringContaining('the datagram relay passed no packet on')]);
         expect(content.evidence).not.toHaveProperty('eventRows');
         ['record', 'measures', 'standing'].forEach((part) => expect(content).not.toHaveProperty(part));
+    });
+
+    it('can be read by a summary, as a run and as a refused one', () => {
+        const refused: CreateAlmSevereRunFileInput = { ...INPUT, record: Either.ofLeft(['issue']) };
+
+        expect(decodeAlmSevereSummaryFile(toWritten(INPUT).content).left).toBeUndefined();
+        expect(decodeAlmSevereSummaryFile(toWritten(refused).content).left).toBeUndefined();
     });
 
     it('is refused for the relays alone, though its pages left a record', () => {

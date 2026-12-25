@@ -2,6 +2,7 @@ import type { APIRequestContext } from '@playwright/test';
 
 // Declares the runtime a black-box page puts on its window.
 import type {} from '@shared-test/black-box-runner/browser/rallar-browser-runtime/black-box-rallar-runtime.ts';
+import type { ALOutboundLinkEstimates } from '@shared/alm/outbound/link-estimate/al-outbound-link-estimates.ts';
 import { createDefaultElapsedTimers, createDefaultTimers } from '@shared/resilience/timers.ts';
 
 import type { AlmConformanceRole } from '../../../../packages/shared-test/rallar-bb-test/conformance/alm/alm-conformance-roles.ts';
@@ -10,6 +11,10 @@ import type { AlmLaneNetworkRelayTraffic } from '../../../../packages/shared-tes
 import type { PublicationWorkloadRoomRecipes } from '../../../../packages/shared-test/rallar-bb-test/conformance/alm/publication-workload/create-publication-workload-recipes.ts';
 import { toAlmSeverePhaseTraffic } from '../../../../packages/shared-test/rallar-bb-test/conformance/alm/severe-environment/run/alm-severe-phase-traffic.ts';
 import type { AlmSevereRunEvidence } from '../../../../packages/shared-test/rallar-bb-test/conformance/alm/severe-environment/run/alm-severe-run-evidence.ts';
+import {
+    createAlmSeverePhaseEndReadings,
+    type AlmSeverePhaseEndReadings
+} from '../../../../packages/shared-test/rallar-bb-test/conformance/alm/severe-environment/run/create-alm-severe-phase-end-readings.ts';
 import {
     ALM_SEVERE_PLAYER_ROLES,
     type AlmSeverePlayerRole
@@ -30,6 +35,7 @@ import { createDistributedRun, mutateDistributedRun } from '../distributed-run-r
 import type { AgentRun } from '../full-stack-agent-run.ts';
 import { readBrowserAuthSession, type TwoAgentRunParticipant } from '../full-stack-helpers.ts';
 
+import { readServerResends } from './read-server-resends.ts';
 import {
     readRunEventRows,
     RunEventTail,
@@ -68,6 +74,9 @@ export const ALM_SEVERE_PLAYER_LANE_ROLES: Readonly<Record<AlmSeverePlayerRole, 
     subscriber: 'recipient-b'
 };
 
+/** Signs in as bob, whom the in-memory API names an administrator; the server's counts take an administrator's session. */
+const ADMIN_PLAYER: AlmSeverePlayerRole = 'joining-publisher';
+
 /** Three pages sign in, join one room and settle on a layout; a loaded machine took under a minute. */
 const STREAM_START_TIMEOUT_MS = 180_000;
 /** Only a staged run waits for acknowledgements this long, and this run starts without a stage. */
@@ -82,14 +91,20 @@ export async function runAlmSevereStream(input: RunAlmSevereStreamInput): Promis
     const agents = toPlayerAgents(input.run);
     const agentIds = toPlayerRecord((role) => agents[role].agentId);
     const journal = { recorderDirectory: input.parameters.recorderDirectory, runId: input.run.runId };
-    const session = await readBrowserAuthSession(agents.subscriber.page);
-    const events = startRunEventReadings(new RunEventTail(journal), agentIds);
     const { request, manifest: { group }, apiListenBaseUrl } = input;
+    const session = await readBrowserAuthSession(agents.subscriber.page);
+    const adminSession = await readBrowserAuthSession(agents[ADMIN_PLAYER].page);
+    const phaseEndReadings = createAlmSeverePhaseEndReadings({
+        readLinkEstimates: async (playerId) => await readLinkEstimates(agents[playerId]),
+        readServerResends: async () => await readServerResends({ request, apiListenBaseUrl, session: adminSession }),
+        nowEpochMs: () => Date.now()
+    });
+    const events = startRunEventReadings(new RunEventTail(journal), agentIds);
     const roomReadings = startRoomReadings({ request, apiListenBaseUrl, group, session });
     const { phases, networkReturnedAtEpochMs, stalls, applied, traffic, relaysAtEnd } = await runPhasesOfStream(
         input,
         agents,
-        events
+        { events, phaseEndReadings }
     ).finally(async () => await Promise.all([events.stop(), roomReadings.stop()]));
     return {
         evidence: {
@@ -98,6 +113,7 @@ export async function runAlmSevereStream(input: RunAlmSevereStreamInput): Promis
             stalls,
             agentIds,
             roomReadings: roomReadings.readings,
+            ...await phaseEndReadings.readAll(),
             eventRows: await readRunEventRows(journal)
         },
         applied,
@@ -111,7 +127,10 @@ export async function runAlmSevereStream(input: RunAlmSevereStreamInput): Promis
 async function runPhasesOfStream(
     { parameters, request, manifest, relays }: RunAlmSevereStreamInput,
     agents: PlayerAgents,
-    { readWatch }: RunEventReadings
+    { events: { readWatch }, phaseEndReadings }: Readonly<{
+        events: RunEventReadings;
+        phaseEndReadings: AlmSeverePhaseEndReadings;
+    }>
 ): Promise<AlmSeverePhaseRun & Pick<AlmSevereStreamRun, 'relaysAtEnd'>> {
     await createDistributedRun(request, manifest);
     await mutateDistributedRun(request, manifest.distributedRunId, 'start');
@@ -125,6 +144,7 @@ async function runPhasesOfStream(
         streamStartedAtEpochMs: started.fold((issues) => {
             throw new Error(`The stream did not start: ${issues.join('; ')}.`);
         }, (startedAtEpochMs) => startedAtEpochMs),
+        phaseEnded: phaseEndReadings.startReads,
         networkReturned: async (recoveryEndsAtEpochMs) =>
             await resumeAlmSevereGivenUpPages({
                 timers,
@@ -138,6 +158,7 @@ async function runPhasesOfStream(
     if (running.length > 0) {
         throw new Error(`The recipe of ${running.join(', ')} did not end within ${recipesTimeoutMs} ms.`);
     }
+    phaseEndReadings.startReads('tail');
     return { ...phaseRun, relaysAtEnd: relays.getTraffic() };
 }
 
@@ -208,5 +229,17 @@ async function resumePage({ page }: TwoAgentRunParticipant): Promise<void> {
             throw new Error('The page has no black-box runtime to resume.');
         }
         await window.__blackBoxRallar.resumeConnection();
+    });
+}
+
+/** The page answers from its memory: the read sends nothing over the network under test. */
+async function readLinkEstimates(
+    { page }: TwoAgentRunParticipant
+): Promise<ALOutboundLinkEstimates.Figures | undefined> {
+    return await page.evaluate(async () => {
+        if (window.__blackBoxRallar === undefined) {
+            throw new Error('The page has no black-box runtime to read.');
+        }
+        return await window.__blackBoxRallar.readLinkEstimates();
     });
 }

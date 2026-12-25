@@ -9,7 +9,11 @@ import type { AlmSevereRunRecord } from '../measures/alm-severe-run-record.ts';
 import { computeAlmSevereRunMeasures, type AlmSevereRunMeasures } from '../measures/compute-alm-severe-run-measures.ts';
 import { ALM_SEVERE_NORMAL_TOLERANCE_MS } from '../measures/compute-alm-severe-time-until-normal.ts';
 import { validateAlmSevereRunTraffic, type AlmSeverePhaseTraffic } from './alm-severe-phase-traffic.ts';
-import type { AlmSevereRunEvidence } from './alm-severe-run-evidence.ts';
+import type { AlmSevereRunEvidence, AlmSevereServerResendReading } from './alm-severe-run-evidence.ts';
+import {
+    computeAlmSevereServerResends,
+    type AlmSevereServerResendMeasure
+} from './compute-alm-severe-server-resends.ts';
 import { computeAlmSevereStanding, type AlmSevereStanding } from './compute-alm-severe-standing.ts';
 import {
     ALM_SEVERE_PAYLOAD_BYTES,
@@ -20,6 +24,7 @@ import {
 } from './create-alm-severe-stream-recipes.ts';
 import { ALM_SEVERE_REJOIN_TOPIC_PREFIX, decodeAlmSeverePageEvents } from './decode-alm-severe-page-events.ts';
 import type { AlmSeverePhaseLengths, AlmSevereRunParameters } from './decode-alm-severe-run-parameters.ts';
+import { toAlmSevereLinkEstimates, type AlmSevereLinkEstimates } from './to-alm-severe-link-estimates.ts';
 
 export interface CreateAlmSevereRunFileInput {
     readonly runId: string;
@@ -51,7 +56,7 @@ export interface AlmSevereRunBuild {
 
 /** What the file of every run states, whatever became of it. */
 interface AlmSevereRunSetup {
-    readonly schemaVersion: 1;
+    readonly schemaVersion: 2;
     readonly runId: string;
     readonly build: AlmSevereRunBuild;
     readonly entryLimit: AlmSevereEntryLimit;
@@ -80,7 +85,11 @@ export interface AlmSevereRunFile extends AlmSevereRunSetup {
     /** Each step of each page's own way back, and of the one the profile triggered. */
     readonly wayBackSteps: readonly AlmSevereWayBackStep[];
     readonly failedRoomReadings: readonly Readonly<{ atEpochMs: number; reason: string; }>[];
-    readonly linkEstimate: Readonly<{ kind: 'not-measured'; reason: string; }>;
+    readonly linkEstimates: AlmSevereLinkEstimates;
+    /** By phase; the tail's holds what the server published again of the last commands of the recovery. */
+    readonly serverResends: readonly AlmSevereServerResendMeasure[];
+    /** The counts those are the differences of. */
+    readonly serverResendReadings: readonly AlmSevereServerResendReading[];
     readonly limits: readonly string[];
     readonly record: AlmSevereRunRecord;
 }
@@ -117,7 +126,10 @@ const LIMITS: readonly string[] = [
     'The publishers\' pages recorded every ALM diagnostic, which costs them time a page of an application does not spend.',
     'A resend after a receipt timeout is counted when its attempt ran; one that found its message ended or expired sent ' +
     'no copy and is counted too.',
-    'The copies the server writes again are not measured.',
+    'The server\'s copies published again are counted when it published them, for its whole process, which holds this one ' +
+    'room, and are `command` sends over ws alone: it publishes no `live` send again, and an rtc send does not pass it.',
+    'A link estimate runs on through the phases: what a page answers at the end of one still holds older samples, and its ' +
+    'counts are those of the page\'s whole connect.',
     `The control server takes no frame above ${RALLAR_BLACK_BOX_CONTROL_MAX_FRAME_BYTES} bytes, and the result of a page's ` +
     'recipe, which holds every send of the run, ' +
     'can be larger: the page then sends a failure in its place. The record is read from the pages\' logs, where each ' +
@@ -166,10 +178,9 @@ export function createAlmSevereRunFile(
         failedRoomReadings: evidence.roomReadings.flatMap(({ atEpochMs, answer }) =>
             answer.left === undefined ? [] : [{ atEpochMs, reason: answer.left }]
         ),
-        linkEstimate: {
-            kind: 'not-measured',
-            reason: 'The page runtime offers no command and no stats field that reads readLinkEstimateDiagnostics().'
-        },
+        linkEstimates: toAlmSevereLinkEstimates(evidence.linkEstimates),
+        serverResends: computeAlmSevereServerResends(evidence.serverResends),
+        serverResendReadings: evidence.serverResends,
         limits: LIMITS,
         record: record.right
     });
@@ -184,7 +195,7 @@ function toSetup(
     { runId, build, parameters, serverSettings, applied, traffic }: CreateAlmSevereRunFileInput
 ): AlmSevereRunSetup {
     return {
-        schemaVersion: 1,
+        schemaVersion: 2,
         runId,
         build,
         entryLimit: parameters.entryLimit,

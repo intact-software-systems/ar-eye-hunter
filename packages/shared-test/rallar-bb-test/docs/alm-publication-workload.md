@@ -543,8 +543,49 @@ What the figures say:
   on one that gives up during the recovery phase as soon as it does. `triggeredReturns` says what brought
   the page back: only `trigger` credits the press, and `send` is a send that connected first.
 
+- **`linkEstimates`** holds what each page answered of `rallar.messages.readLinkEstimateDiagnostics()` as each
+  phase ended, in the product's own figures, with what each means and its unit in `meaning`. The harness asks
+  the page itself, once the relays have changed, and no change of the network waits for the answer. A page
+  without a connection is `not-connected` and a figure without a sample `no-sample`, never 0. An estimate runs
+  on through the phases: it still holds older samples, and its counts are those of the page's whole connect.
+- **`serverResends`** is what the server published again by itself in each phase and in the tail: the
+  difference of its live resend's `republished` and `recipientsResent`, read as an administrator from
+  `GET /api/admin/operations/realtime` at each end. They cover the API process, which holds this one room, and
+  `command` sends over `ws` alone. A resend counts in the phase the server made it in, whichever phase the
+  message is of, and is a second copy only for a recipient the first one reached. A phase with a failed read at
+  one end is `not-measured`.
+
+A file has `schemaVersion` 2. One of version 1 has neither of the last two.
+
 The spec is `full-stack-alm-severe-environment.spec.ts`; the recipes, the phases and the decoder are in
-`conformance/alm/severe-environment/run/`, and the measures beside it in `measures/`.
+`conformance/alm/severe-environment/run/`, the measures beside it in `measures/`, and the summary in `summary/`.
+
+#### The summary over repeats
+
+```sh
+npm run test:rallar:full-stack:memory:alm-severe:summary -- --output-dir tmp/alm-severe/summary \
+    --asked mobile-like/ws=5 --asked mobile-like/rtc=5 tmp/alm-severe/runs/*.json
+```
+
+It writes `summary.json`, with every value of every figure and its seed, and `summary.md`, with one table per
+condition and a column per carrier. `--asked` states how many runs of a cell were asked for, since a run that
+stopped early leaves no file: the summary counts per cell the runs asked for, those that gave a record, those
+refused, which it names and uses in no figure, and those without a file.
+
+It writes nothing, and names each difference, when two files differ in the main commit, the branch commit or
+its uncommitted changes, the entry limit, the server settings, the stream, the API mode, the version of the
+record or, within one condition, the phase lengths or the condition's own figures. A comparison states its two
+sides, each before its own runs, and may then have a branch commit for each, on one main commit:
+
+```sh
+npm run test:rallar:full-stack:memory:alm-severe:summary -- --output-dir tmp/alm-severe/comparison \
+    --side before --asked poor/ws=5 before/*.json --side after --asked poor/ws=5 after/*.json
+```
+
+The rules by which pairs of players and pages become one figure of the room stand in both files. A result that is
+no number, such as `not-recovered`, is counted by its word beside the median and is never in it. The spread within
+a seed, given where one has several runs, is apart from the spread between seeds, and both are of the seeds run
+and not of all schedules. The summary is a trial when any of its runs is, with the reasons.
 
 ## The local points
 

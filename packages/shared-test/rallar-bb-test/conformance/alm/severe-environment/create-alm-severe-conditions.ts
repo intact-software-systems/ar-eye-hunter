@@ -30,7 +30,9 @@ export interface AlmSevereEntryLimit {
     readonly maxRoundTripMs: number;
 }
 
-export type AlmSevereConditionName = 'good' | 'mobile-like' | 'poor' | 'narrow' | 'past-the-limit';
+export const ALM_SEVERE_CONDITION_NAMES = ['good', 'mobile-like', 'poor', 'narrow', 'past-the-limit'] as const;
+
+export type AlmSevereConditionName = typeof ALM_SEVERE_CONDITION_NAMES[number];
 
 /** What one condition of the severe-environment profile does to the network during the bad phase. */
 export interface AlmSevereCondition {

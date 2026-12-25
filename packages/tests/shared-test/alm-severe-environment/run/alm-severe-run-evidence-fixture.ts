@@ -25,6 +25,8 @@ export function toEvidence(logs: PageLogs, change: Partial<AlmSevereRunEvidence>
         stalls: [],
         agentIds: { publisher: 'publisher', 'joining-publisher': 'joining-publisher', subscriber: 'subscriber' },
         roomReadings: [{ atEpochMs: at(500), answer: Either.ofRight(['session-a', 'session-b', 'session-c']) }],
+        linkEstimates: [],
+        serverResends: [],
         eventRows: Object.entries(logs).flatMap(([agentId, logged]) => {
             const events = [...logged, ...toRecipeEnd(agentId, logged.length)];
             return events.map((event, index) => toRow(agentId, event, index + 1));

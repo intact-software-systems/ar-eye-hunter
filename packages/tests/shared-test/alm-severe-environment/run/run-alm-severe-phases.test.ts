@@ -67,6 +67,7 @@ class RefusingRelays extends CountingRelays {
 async function runPhases(name: AlmSevereConditionName, badMs: number, relays = new CountingRelays()) {
     const networkReturnedAt: number[] = [];
     const recoveryEndsAt: number[] = [];
+    const phaseEnds: (readonly [string, number, number])[] = [];
     // The harness learns of the first send a moment after it.
     vi.setSystemTime(STREAM_STARTED_AT + 400);
     const run = runAlmSeverePhases({
@@ -79,6 +80,7 @@ async function runPhases(name: AlmSevereConditionName, badMs: number, relays = n
         timers: createDefaultTimers(),
         nowEpochMs: () => Date.now(),
         streamStartedAtEpochMs: STREAM_STARTED_AT,
+        phaseEnded: (phase) => phaseEnds.push([phase, Date.now() - STREAM_STARTED_AT, relays.changes.length]),
         networkReturned: async (recoveryEndsAtEpochMs) => {
             networkReturnedAt.push(Date.now() - STREAM_STARTED_AT);
             recoveryEndsAt.push(recoveryEndsAtEpochMs - STREAM_STARTED_AT);
@@ -87,7 +89,7 @@ async function runPhases(name: AlmSevereConditionName, badMs: number, relays = n
     const settled = Promise.allSettled([run]);
     await vi.runAllTimersAsync();
     await settled;
-    return { run: await run, relays, networkReturnedAt, recoveryEndsAt };
+    return { run: await run, relays, networkReturnedAt, recoveryEndsAt, phaseEnds };
 }
 
 describe('the phases of a severe-environment run', () => {
@@ -158,6 +160,20 @@ describe('the phases of a severe-environment run', () => {
         ])).toEqual(stalled);
         expect((await runPhases('past-the-limit', 120_000)).run.stalls).toEqual([]);
     });
+
+    it.each([['good', 60_000], ['past-the-limit', 60_000]] as const)(
+        'tell of the end of each phase of %s once the relays have changed for the next',
+        async (name, badMs) => {
+            const { phaseEnds } = await runPhases(name, badMs);
+
+            expect(phaseEnds).toEqual([
+                ['set-up', 400, 1],
+                ['settled', 30_000, 2],
+                ['bad', 90_000, 3],
+                ['recovery', 150_000, 4]
+            ]);
+        }
+    );
 
     it('fail with what a relay refused in the bad phase, and leave the relays unimpaired', async () => {
         const relays = new RefusingRelays();

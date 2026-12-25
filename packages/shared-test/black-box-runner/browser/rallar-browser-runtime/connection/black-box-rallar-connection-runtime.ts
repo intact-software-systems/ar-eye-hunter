@@ -207,6 +207,8 @@ export class BlackBoxRallarConnectionRuntime {
                 rallar.isConnected() ? rallar.diagnostics.congestion.getCounters() : undefined,
             readRtcPaths: async () =>
                 rallar.isConnected() ? toBlackBoxRallarRtcPaths(await rallar.rtc.diagnostics()) : undefined,
+            readLinkEstimates: async () =>
+                rallar.isConnected() ? rallar.messages.readLinkEstimateDiagnostics() : undefined,
             crdt,
             director,
             formation,
