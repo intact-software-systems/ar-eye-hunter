@@ -111,14 +111,15 @@ function createFrame(input: FrameInput): ALMessage {
 }
 
 /** The whole room, with the channel between this page and `d` closed at both ends. */
-function createRoom(initialTree: SessionNextHops): LayoutMesh {
+function createRoom(initialTree: SessionNextHops, originQuotaNow?: () => number): LayoutMesh {
     return createLayoutMesh({
         snapshot: createOriginSnapshot(SESSION_IDS, 4),
         initialTree,
         sessionIds: SESSION_IDS,
         openEdgePeerIds: (sessionId) => sessionId === 'a' ? ['b'] : readOtherNeighbours(initialTree, sessionId),
         openingEdgePeerIds: (sessionId) => sessionId === 'd' ? ['a'] : [],
-        copyBudget: COPY_BUDGET
+        copyBudget: COPY_BUDGET,
+        originQuotaNow
     });
 }
 
@@ -563,13 +564,18 @@ describe.each(CARRIER_GAPS)('a page\'s own send while the channel to one neighbo
         }
     );
 
-    // The neighbour's places are all taken by streams without a receipt; the open neighbour confirms the last message.
+    // The neighbour's places are all taken by streams without a receipt, whose messages end soon after; the open neighbour
+    // confirms the last message.
     it.each(['hop', 'subtree'] as const)('never confirms a %s receipt without the neighbour a message past the bound left out', async (ack) => {
-        const room = createRoom(TREE);
+        // The quota gets a second for every message, so that the places are taken at once.
+        let quotaNowMs = Date.now();
+        const room = createRoom(TREE, () => quotaNowMs);
         for (let index = 0; index < RTC_LATE_CHILD_MAX_COPIES; index += 1) {
-            await room.origin.manager.enqueueLegIfAbsent(createFrame({ ...PLAIN_FRAME, name: `kept-${index}` }), carrierGap);
-            await vi.advanceTimersByTimeAsync(50);
+            quotaNowMs += 1_000;
+            await room.origin.manager.enqueueLegIfAbsent(createFrame({ ...PLAIN_FRAME, ttlMs: SETTLE_MS, name: `kept-${index}` }), carrierGap);
         }
+        await vi.advanceTimersByTimeAsync(PROMPT_MS);
+        quotaNowMs += 1_000;
         // Only the last message travels: the others are there to take the places.
         room.carriedCounts.set('a>b', room.origin.channels.b!.sent.length);
         const last = createFrame({ ...PLAIN_FRAME, ack, name: 'left-out' });
