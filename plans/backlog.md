@@ -6,7 +6,7 @@ and it has no status list.
 
 Each entry that describes a fault ends with its evidence. `[run: ...]` names where a run that shows it is recorded,
 `[run not recorded]` a run whose record was not found, and `[read in code, not run]` a fault with no run
-behind it. On 2026-12-25 the 184 marked points were 86 with a recorded run, 8 with a run not recorded and 90 read only. A point
+behind it. On 2026-12-25 the 187 marked points were 89 with a recorded run, 8 with a run not recorded and 90 read only. A point
 inside a longer entry counts by itself. An entry with no mark is an idea or housekeeping and claims no fault. Test a
 fault that was only read before building its repair.
 
@@ -1455,6 +1455,10 @@ fault that was only read before building its repair.
   - AR Eye Hunter, 65 to 75 s without the server in a running match: 6 of 10 runs named no room for 0.36 to 0.55 s. In those 6 the player was back at a spawn point with health 100, and the match was off the screen for 2.3 to 5.0 s. Match, score and seat survived in 10 of 10.
   - Shorter losses do not show it since #1255: 0 of 36 in Relic Hunters (0.5 to 45 s), 0 of 4 in AR Eye Hunter (10 s).
   - Delete this entry when that pull request is on `main`. [run not recorded]
+- AR Eye Hunter's top bar does not fit a phone held upright. At 390x844 and 360x640 "Diag" lies outside the right
+  edge, so diagnostics and "Request sync" cannot be reached, and "Ops" covers part of the audio button. Held
+  sideways (844x390) all are free (2026-12-25). The scene asks the player to rotate the phone, so decide first
+  whether upright use of the menus is meant. [run: #1383]
 - The browser's capture fence after missing storage holds on an incidental
   pause, not on anything awaited. In
   `packages/tests/shared-web/connection/browser-rtc-capture-acquisition.test.ts`
@@ -1718,12 +1722,22 @@ fault that was only read before building its repair.
 - The plan record's cause `dead-link-end`, the fields that feed it and the ten
   minutes an ended report's row stays serve only to name that cause. Removing
   them changes the stored record and the published list of causes. [read in code, not run]
+- 30 test files under `packages/tests/shared-server` wait on the product's 500 ms AppInbox poll, because their
+  services have no completion notifications: 99 s idle in unit shard 2 and 15 s in shard 1, spread over the
+  workers (2026-12-25). `TEST_APP_INBOX_RESULT_WAIT` removes the wait. It does not shorten the gate today, since
+  the unit jobs end 9 to 13 minutes before the last test job. [run: #1383]
 - Six cases of `packages/tests/shared/services/ws-queue-box-server-ws-leg-carrier-prior-passed.test.ts`
   ("delivers the copies released after one that expires before its dispatch") let chat-2 reach the server
   4 to 20 ms before chat-4 expires. On a loaded machine it arrives after the expiry: 439 of 1,152 cases
   with 16 processes at once, none of 24 on a quiet one (2026-12-24). Such a case passes without testing
   its point. The arrival is timed by the real clock. A server clock the test holds, as it now holds the
   origin's, may make it certain: the server's stores and service take a clock. Not tried. [run: #1348]
+- A layout stored without a push silences the automatic work that follows with the same content: that work ends as
+  `skipped-fingerprint` and announces nothing. An explicit pushing reconfigure is not skipped. This was half the cause
+  of job 160013770082 (2026-12-25): the layout was stored with `publish: false` at 09:12:41.163Z, the later work was
+  skipped at 09:12:42.186Z and 09:12:42.193Z, and a member whose socket had opened just before the store got no layout
+  in the 15 s the recipe waited. Only recipes and the replay proof store without a push today; no app does, though the
+  API accepts it from any caller. Not shown on a real page, which also reads the layout after connecting. [run: #1383]
 - Closing the connections of a lost server can be made faster (option C of D1341). Each close reads the
   sessions of everybody who shares a room with its player, so the time grows with the rooms. Measured on one
   machine, two runs each, from the loss to the last close:
