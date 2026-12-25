@@ -30,6 +30,7 @@ import { toAlmSevereLinkEstimates, type AlmSevereLinkEstimates } from './to-alm-
 export interface CreateAlmSevereRunFileInput {
     readonly runId: string;
     readonly build: AlmSevereRunBuild;
+    readonly processor: AlmSevereRunProcessor;
     readonly parameters: AlmSevereRunParameters;
     /** The database the run's API itself answered it runs on. */
     readonly apiMode: string;
@@ -58,11 +59,19 @@ export interface AlmSevereRunBuild {
     readonly hasUncommittedChanges: boolean;
 }
 
+/** Of the machine that ran the pages, the relays and the API together. */
+export interface AlmSevereRunProcessor {
+    readonly model: string;
+    readonly count: number;
+}
+
 /** What the file of every run states, whatever became of it. */
 interface AlmSevereRunSetup {
     readonly schemaVersion: 1;
     readonly runId: string;
     readonly build: AlmSevereRunBuild;
+    /** Figures of two processors differ by the processor too. The baseline's own files, of 9da1c8327, do not have it. */
+    readonly processor: AlmSevereRunProcessor;
     readonly entryLimit: AlmSevereEntryLimit;
     /** Each figure beside where it comes from. */
     readonly condition: AlmSevereCondition;
@@ -217,12 +226,14 @@ export function toAlmSevereRunFileName({ kind, runId }: AlmSevereRunFile | AlmSe
 }
 
 function toSetup(
-    { runId, build, parameters, apiMode, serverSettings, applied, traffic, cells }: CreateAlmSevereRunFileInput
+    { runId, build, processor, parameters, apiMode, serverSettings, applied, traffic, cells }:
+        CreateAlmSevereRunFileInput
 ): AlmSevereRunSetup {
     return {
         schemaVersion: 1,
         runId,
         build,
+        processor,
         entryLimit: parameters.entryLimit,
         condition: parameters.condition,
         carrier: parameters.carrier,
