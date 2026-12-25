@@ -78,6 +78,14 @@ export class RtcGroupSnapshotRefresh implements WebRtcRxStreamerService.RoomAuth
         };
     }
 
+    beforeInboundAdmission(message: ALMessage, fromPeerId: string): Promise<boolean> | undefined {
+        const roomRef = readALTargetGroupRef(message);
+        if (roomRef === undefined || message.targets?.mode === 'unicast') {
+            return undefined;
+        }
+        return this.#waits.joinTurn({ message, overlayId: toScopedOverlayId(roomRef), fromPeerId, awaitsRead: false });
+    }
+
     async afterInboundAdmission(
         { message, acceptance, fromPeerId, authorityBefore }: WebRtcRxStreamerService.JudgedRoomCopy
     ): Promise<boolean> {
@@ -108,13 +116,13 @@ export class RtcGroupSnapshotRefresh implements WebRtcRxStreamerService.RoomAuth
     }
 
     removePeer(peerId: string): void {
-        this.#waits.settleEach((frame) => frame.fromPeerId === peerId, false);
+        this.#waits.giveUp((frame) => frame.fromPeerId === peerId);
     }
 
     dispose(): void {
         this.#controller.abort();
         this.#unsubscribes.forEach((unsubscribe) => unsubscribe());
-        this.#waits.settleEach(() => true, false);
+        this.#waits.dispose();
     }
 
     /** Reads the room, one read at a time, until each frame that waits for a read had one. */
@@ -132,7 +140,7 @@ export class RtcGroupSnapshotRefresh implements WebRtcRxStreamerService.RoomAuth
                 const joined = this.#selectUnread(overlayId).filter((message) => toSnapshotFloor(message) <= floor);
                 joined.forEach((message) => this.#readFor.add(message));
                 const served = new Set([...unread, ...joined]);
-                this.#waits.settleEach((frame) => served.has(frame.message), true);
+                this.#waits.judgeAgain((frame) => served.has(frame.message));
             }
             catch {
                 // Its frames wait on for a change of the room.
@@ -148,7 +156,7 @@ export class RtcGroupSnapshotRefresh implements WebRtcRxStreamerService.RoomAuth
     }
 
     #admitRoomAgain(overlayId: string): void {
-        this.#waits.settleEach((frame) => frame.overlayId === overlayId, true);
+        this.#waits.judgeAgain((frame) => frame.overlayId === overlayId);
     }
 }
 
