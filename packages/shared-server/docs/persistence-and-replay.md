@@ -45,20 +45,22 @@ application-data table. Application data enters through
   more users report, or the first if the numbers are equal. The second one is stored as accepted later and ends with the first.
 - **Limit:** a player about whom plans follow the reports of two users is not reported by anyone else while they count.
 - **Read:** every plan of a room reads its reports beside the room's authority, with one indexed prefix scan, and
-  leaves out a report that is over or whose reporter or reported session is gone.
-- **Lifetime:** the report counts for 150 seconds, and then the next one can take its place. The row stays for ten
+  leaves out a report whose reporter or reported session is gone or that is over. A mesh follows one for 30 seconds
+  after its end as well, as the next one about the same link arrives about 15 seconds after it.
+- **Lifetime:** the report counts for 150 seconds, and then the next one can take its place: first one about the same link,
+  else one goes to a place without a row, else to the report that ended first. The row stays for ten
   minutes more, so that the plan for the end can still name it as the cause, and then the runtime-state expiry worker
   deletes it.
 - **After its end:** a report that ended later than the stored layout was made may have shaped that layout. When the
   next plan gives such a player other links, its record names the end of the report as a cause. The end itself changes
-  no plan's rules.
+  no plan's rules but a mesh's, 30 seconds later.
 - **Copies:** they carry the same id, which the page drew at random, and the AppInbox result of the command answers them. It is kept
   for the finished retention, at least one hour and 24 hours by default, so a copy cannot start the time again.
 
 ### Input fingerprint of a layout
 
 `rtc-topology:input-fingerprints` holds, per room, the digest of what the current layout was planned from. The dead-link
-reports that counted are part of the digest, not of the row, so a process from before reports can read every row. Its
+reports that counted, not those that had ended, are part of the digest, not of the row, so a process from before reports can read every row. Its
 owner is `rallar-system/topology/replay/work/rtc-topology-input-fingerprint.ts`. The topology work handler reads it
 before the room's authority and writes it in the plan's transaction, conditionally on the revision it read. A plan made
 from an older read therefore cannot put an older statement in its place. A plan that would write what is there writes
@@ -556,9 +558,12 @@ query shares one connection, so a transaction that never settles blocks the
 lane's own release and every later query. API-v1 configures PostgreSQL's
 `statement_timeout` at application connection startup (20 s by default).
 PostgreSQL can cancel an individual statement, including a lock wait, and
-the transaction wrapper rolls back on rejection. A handler idle inside a
-transaction can still hold the connection and its locks. Pool acquisition
-and time between statements do not count against this limit.
+the transaction wrapper rolls back on rejection. Pool acquisition
+and time between statements do not count against this limit. Time between
+statements has its own: `idle_in_transaction_session_timeout` (10 s by
+default) ends the connection of a handler idle inside a transaction, a
+suspended server's included, so its locks do not outlast it. That attempt
+fails with SQLSTATE `25P03`, a retryable failure, and nothing it wrote remains.
 
 ## Outbox and publication boundary
 

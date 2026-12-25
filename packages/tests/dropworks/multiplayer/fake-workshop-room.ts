@@ -362,10 +362,10 @@ export class FakeWorkshopSeat {
         }
     }
 
-    /** The server clock retires the connection, as it does when a session's lease ends. */
-    endByServerClock(): void {
+    /** The platform ends the whole connection, for the reason it states on its `disconnected` event. */
+    endConnection(reason: string): void {
         for (const listener of this.lifecycleListeners) {
-            listener({ kind: 'disconnected', reason: 'server-clock-ended:lease' });
+            listener({ kind: 'disconnected', reason });
         }
     }
 

@@ -105,16 +105,23 @@ export class EnteredRoomRecovery {
     }
 
     /**
-     * A page whose server clock ran out in an outage did not choose to go, so its rooms wait for its next connection.
-     * A page that hides ends its clock too; `leaveEveryRoom` hears that first.
+     * A page that lost its connection, by its server clock's end or by giving up reconnecting, did not choose to go, so
+     * its rooms wait for its next connection. A page that hides ends its clock too; `leaveEveryRoom` hears that first.
      */
     onConnectionEnd(end: RallarConnectionEnd): void {
-        if (end.kind !== 'server-clock-ended') {
-            this.leaveEveryRoom();
-            return;
+        switch (end.kind) {
+            case 'disconnect':
+            case 'connection-replaced':
+                this.leaveEveryRoom();
+                return;
+            case 'server-clock-ended':
+            case 'reconnect-exhausted':
+                this.endSocket();
+                this.requestAll();
+                return;
+            default:
+                end satisfies never;
         }
-        this.endSocket();
-        this.requestAll();
     }
 
     /** The page is out of its rooms until it enters one again: it disconnected, was hidden (D1165) or was replaced. */
