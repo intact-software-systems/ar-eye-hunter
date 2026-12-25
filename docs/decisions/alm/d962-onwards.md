@@ -13629,6 +13629,36 @@ Card G, a dead tab's message, asked on its own after the six:
 - Source: the maintainer's answer of 2026-12-23 to the orchestrator's question, relayed by it word for word;
   [`plans/active/alm-adaptiveness.md`](../../../plans/active/alm-adaptiveness.md), section 2, ruling 6; #1314.
 
+### D1331
+
+- Date: 2026-12-25
+- Status: In force
+- Other entries: D1323 (the 390 KiB budget, which stays)
+- Question: `browser/rallar.ts` measures 388.65 KiB brotli on `main` (84c5bc444) and 390.34 KiB with #1347, #1268
+  and #1362, against a budget of 390 KiB. Which saving is honest: no changed behaviour, and no code made harder to
+  read for bytes?
+- Options, each measured alone by rebuilding with the budget script's settings:
+  - Move `QueueBoxUtilities.defaultDequeue` into its own file: 4.95 KiB. No page calls it. It was a static method of
+    a class whose other methods pages use, and a bundler keeps a class whole, so every page carried the server's
+    queue reader.
+  - Take the release rules of APP_OUTBOX rows out of `queue-box-types.ts`: 1.64 KiB. The in-memory queue then
+    behaves differently, and two tests fail.
+  - One copy of the field checks that `group-state-delta.ts` and `authoritative-state-validation.ts` both hold:
+    0.46 KiB.
+  - Delete methods no product code calls: 0.28 KiB. This removes public methods.
+- Decision: the first alone, as a function without the old name. In `packages/shared/mod.ts`
+  `QueueBoxUtilities.defaultDequeue` is now `dequeueResourceInbox`; its types `QueueBoxUtilities.DequeueInput` and
+  `QueueBoxUtilities.DequeueHandlerObserver` are `ResourceInboxDequeueInput` and `ResourceInboxDequeueObserver`. The
+  third option is in the backlog; the other two are refused.
+- Reason: it saves the most, and the code moves unchanged. Decided by the orchestrator under the maintainer's
+  delegation.
+- Result: `browser/rallar.ts` 388.65 to 383.70 KiB; with the three pull requests 390.34 to 384.99 KiB; the headless
+  page 498.83 to 493.59 KiB. No budget changes.
+- Code and tests: `packages/shared/queuebox/resource-inbox/dequeue-resource-inbox.ts`;
+  `packages/tests/shared-web/shared-web-browser-bundle-boundaries.test.ts` fails when the queue reader is in the page.
+- Database writes outside AppInbox: none.
+- Source: the orchestrator's order of 2026-12-25; the measurements of this pull request.
+
 ### D1323
 
 - Date: 2026-12-24

@@ -21,6 +21,7 @@ interface BundleBoundary {
 
 interface EsbuildMetafile {
     readonly inputs: Readonly<Record<string, ApiJsonValue>>;
+    readonly outputs: Readonly<Record<string, ApiJsonValue>>;
 }
 
 interface SharedWebPackageManifest {
@@ -222,13 +223,17 @@ describe('shared-web browser package boundary', () => {
             'shared-web package manifest.dependencies must be an object'
         );
 
-        const metafile = toEsbuildMetafile({ inputs: { 'entry.ts': {} } });
+        const metafile = toEsbuildMetafile({ inputs: { 'entry.ts': {} }, outputs: { 'entry.js': {} } });
         expect(Object.keys(metafile.inputs)).toEqual(['entry.ts']);
+        expect(Object.keys(metafile.outputs)).toEqual(['entry.js']);
         expect(() => toEsbuildMetafile([])).toThrow(
             'esbuild metafile must be an object'
         );
         expect(() => toEsbuildMetafile({ inputs: null })).toThrow(
             'esbuild metafile inputs must be an object'
+        );
+        expect(() => toEsbuildMetafile({ inputs: {}, outputs: null })).toThrow(
+            'esbuild metafile outputs must be an object'
         );
     });
 });
@@ -297,6 +302,15 @@ describe('shared-web browser bundle boundaries', () => {
     it.each(budgetedEntries)('keeps the receipt record out of $label', (entry) => {
         const inputs = Object.keys(bundleForBoundary(entry).metafile.inputs);
         expect(inputs).not.toContainEqual(expect.stringContaining('packages/shared/alm/receipt-record/'));
+    });
+
+    // A page never drains a resource inbox. A static method keeps its whole class in the bundle, and what it calls.
+    it('keeps the server queue reader out of the full facade (D1331)', () => {
+        const bundled = toBundledModulePaths(bundleForBoundary(budgetedEntries[0]).metafile);
+        expect(bundled).toContain('packages/shared/services/queue-box-utilities.ts');
+        expect(bundled).not.toContain('packages/shared/queuebox/dequeue/dequeue-lane-flight.ts');
+        expect(bundled).not.toContain('packages/shared/queuebox/resource-inbox/dequeue-resource-inbox.ts');
+        expect(bundled).not.toContain('packages/shared/services/queue-message-reader.ts');
     });
 
     it('keeps measured browser entry points under their Brotli budgets', () => {
@@ -386,8 +400,19 @@ function toSharedWebPackageManifest(value: ApiJsonValue): SharedWebPackageManife
 function toEsbuildMetafile(value: ApiJsonValue): EsbuildMetafile {
     const metafile = toJsonObject(value, 'esbuild metafile');
     return {
-        inputs: toJsonObject(metafile.inputs, 'esbuild metafile inputs')
+        inputs: toJsonObject(metafile.inputs, 'esbuild metafile inputs'),
+        outputs: toJsonObject(metafile.outputs, 'esbuild metafile outputs')
     };
+}
+
+/** The modules whose code is in the bundle; `inputs` also names those it reads and then drops whole. */
+function toBundledModulePaths(metafile: EsbuildMetafile): readonly string[] {
+    return Object.entries(metafile.outputs).flatMap(([outputPath, output]) => {
+        const inputs = toJsonObject(toJsonObject(output, outputPath).inputs, `${outputPath} inputs`);
+        return Object.entries(inputs)
+            .filter(([modulePath, input]) => Number(toJsonObject(input, modulePath).bytesInOutput) > 0)
+            .map(([modulePath]) => modulePath);
+    });
 }
 
 function toOptionalStringRecord(
