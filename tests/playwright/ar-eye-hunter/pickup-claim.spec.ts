@@ -37,6 +37,10 @@ roomBrowserTest(
         // Movement keys act once the canvas, not a control, holds the focus.
         await bob.getByLabel('AR Eye Hunter gameplay canvas').click({ position: { x: 400, y: 200 } });
         await bob.evaluate(() => document.exitPointerLock());
+        for (const page of [alice, bob]) {
+            // A step covers at most 50 ms however long the frame took, so a slowly drawn page walks slowly.
+            await page.setViewportSize({ width: 480, height: 270 });
+        }
         await walk.walkUntil(async () => await weapon.innerText() !== 'Pulse Rifle', 200_000);
 
         expect(pickupIntentSends, 'bob took a pickup, so its intent left his page on the WebSocket')
