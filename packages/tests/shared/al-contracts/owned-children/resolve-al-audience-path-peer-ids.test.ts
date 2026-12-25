@@ -37,6 +37,11 @@ describe('the children a peer owns for an unreceipted multicast to a small part 
         expect(resolveChildren({ self: 'o', recipients: ['x'], connected: ['b', 'c'] })).toEqual(['b']);
     });
 
+    it('keeps a relay\'s next hop whose link is closed when no other way leads to the recipient', () => {
+        expect(resolveChildren({ self: 'x', from: 'a', visited: ['o', 'a', 'x'], recipients: ['y', 'd'], connected: ['a', 'b', 'd'] }))
+            .toEqual(['d', 'y']);
+    });
+
     it('carries a copy on that reached it another way', () => {
         expect(resolveChildren({ self: 'b', from: 'o', visited: ['o', 'b'], recipients: ['y'] })).toEqual(['x']);
         expect(resolveChildren({ self: 'x', from: 'b', visited: ['o', 'b', 'x'], recipients: ['y'] })).toEqual(['y']);

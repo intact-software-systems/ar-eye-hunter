@@ -1,0 +1,142 @@
+import {
+    EDGE_TRIAL_CACHE_REQUEST_TYPE_ID,
+    EDGE_TRIAL_CACHED_TYPE_ID,
+    EDGE_TRIAL_CONFIRMATION_TYPE_ID,
+    EDGE_TRIAL_DATA_TYPE_ID,
+    type EdgeTrialCacheCounts,
+    type EdgeTrialWebSocketDirection
+} from '../edge-trial-contract.ts';
+import type { EdgeTrialParticipant } from './run-edge-trial.ts';
+
+/** A page measured for less than this says little about a rate. */
+const LEAST_MEASURED_MS = 10_000;
+const CONTROL_ACK_TYPE = /^al\.control\.ack\./;
+
+/** One direction of the WebSockets of all pages together, joining the room included. */
+export interface EdgeTrialWebSocketFigures {
+    readonly dataFramesPerMessage: number;
+    readonly confirmationFramesPerMessage: number;
+    /** Of data and confirmations, before compression. */
+    readonly bytesPerMessage: number;
+    readonly otherFramesPerMessage: number;
+    readonly otherBytesPerMessage: number;
+}
+
+export interface EdgeTrialLoadFigures {
+    /** Data channel frames alone; `webSocket` has the rest. */
+    readonly dataFramesPerMessage: number;
+    readonly ackFramesPerMessage: number;
+    readonly bytesPerMessage: number;
+    /** What the busiest page put on its data channels. */
+    readonly busiestPageBytesPerSecond: number;
+    /** Undefined for a run recorded before the trial counted it. */
+    readonly webSocket: Readonly<Record<'sent' | 'received', EdgeTrialWebSocketFigures>> | undefined;
+    readonly cpuShareMean: number;
+    readonly cpuShareMax: number;
+    readonly signaturesPerMessage: number;
+    readonly verificationsPerMessage: number;
+    readonly lostFrames: number;
+    readonly cache: Omit<EdgeTrialCacheCounts, 'peakBytes'> & {
+        readonly peakBytesOfOnePage: number;
+        readonly bytesPerMessage: number;
+    };
+    readonly resends: number;
+    readonly longestLedgerDelayMs: number;
+}
+
+export function computeEdgeTrialLoadFigures(
+    participants: readonly EdgeTrialParticipant[],
+    messages: number
+): EdgeTrialLoadFigures {
+    const measured = participants.filter(({ measuredMs }) => measuredMs > LEAST_MEASURED_MS);
+    const cpuShares = measured.map(({ taskMs, measuredMs }) => taskMs / measuredMs);
+    const bytesPerSecond = measured.map((participant) =>
+        sumFrames([participant], () => true, 'bytes') / participant.measuredMs * 1_000
+    );
+    const sum = (field: 'signatures' | 'verifications' | 'lostFrames' | 'resends') =>
+        participants.reduce((total, participant) => total + participant[field], 0);
+    return {
+        dataFramesPerMessage: toHundredths(sumFrames(participants, isDataType, 'frames') / messages),
+        ackFramesPerMessage: toHundredths(sumFrames(participants, isAckType, 'frames') / messages),
+        bytesPerMessage: Math.round(
+            sumFrames(participants, (typeId) => isDataType(typeId) || isAckType(typeId), 'bytes') / messages
+        ),
+        busiestPageBytesPerSecond: Math.round(Math.max(...bytesPerSecond)),
+        webSocket: computeWebSocketFigures(participants, messages),
+        cpuShareMean: toHundredths(cpuShares.reduce((total, share) => total + share, 0) / cpuShares.length),
+        cpuShareMax: toHundredths(Math.max(...cpuShares)),
+        signaturesPerMessage: toHundredths(sum('signatures') / messages),
+        verificationsPerMessage: toHundredths(sum('verifications') / messages),
+        lostFrames: sum('lostFrames'),
+        cache: sumCacheCounts(participants, messages),
+        resends: sum('resends'),
+        longestLedgerDelayMs: Math.max(...participants.map(({ longestLedgerDelayMs }) => longestLedgerDelayMs))
+    };
+}
+
+export function toHundredths(value: number): number {
+    return Math.round(value * 100) / 100;
+}
+
+function computeWebSocketFigures(
+    participants: readonly EdgeTrialParticipant[],
+    messages: number
+): EdgeTrialLoadFigures['webSocket'] {
+    const counts = participants.flatMap(({ webSocket }) => webSocket ?? []);
+    return counts.length === 0 ? undefined : {
+        sent: toWebSocketFigures(counts.map(({ sent }) => sent), messages),
+        received: toWebSocketFigures(counts.map(({ received }) => received), messages)
+    };
+}
+
+function toWebSocketFigures(
+    directions: readonly EdgeTrialWebSocketDirection[],
+    messages: number
+): EdgeTrialWebSocketFigures {
+    const sum = (kind: keyof EdgeTrialWebSocketDirection, field: 'frames' | 'bytes') =>
+        directions.reduce((total, direction) => total + direction[kind][field], 0);
+    return {
+        dataFramesPerMessage: toHundredths(sum('data', 'frames') / messages),
+        confirmationFramesPerMessage: toHundredths(sum('confirmations', 'frames') / messages),
+        bytesPerMessage: Math.round((sum('data', 'bytes') + sum('confirmations', 'bytes')) / messages),
+        otherFramesPerMessage: toHundredths(sum('other', 'frames') / messages),
+        otherBytesPerMessage: Math.round(sum('other', 'bytes') / messages)
+    };
+}
+
+function sumCacheCounts(
+    participants: readonly EdgeTrialParticipant[],
+    messages: number
+): EdgeTrialLoadFigures['cache'] {
+    const sum = (field: keyof EdgeTrialCacheCounts) =>
+        participants.reduce((total, { cache }) => total + cache[field], 0);
+    return {
+        requests: sum('requests'),
+        misses: sum('misses'),
+        lentFrames: sum('lentFrames'),
+        doubleRepairs: sum('doubleRepairs'),
+        peakBytesOfOnePage: Math.max(...participants.map(({ cache }) => cache.peakBytes)),
+        bytesPerMessage: Math.round(sumFrames(participants, isCacheType, 'bytes') / messages)
+    };
+}
+
+function sumFrames(
+    participants: readonly EdgeTrialParticipant[],
+    isCounted: (typeId: string) => boolean,
+    field: 'frames' | 'bytes'
+): number {
+    return participants.flatMap(({ sentFrames }) => Object.entries(sentFrames))
+        .reduce((sum, [typeId, count]) => sum + (isCounted(typeId) ? count[field] : 0), 0);
+}
+
+function isDataType(typeId: string): boolean {
+    return typeId === EDGE_TRIAL_DATA_TYPE_ID;
+}
+
+function isAckType(typeId: string): boolean {
+    return typeId === EDGE_TRIAL_CONFIRMATION_TYPE_ID || CONTROL_ACK_TYPE.test(typeId);
+}
+
+function isCacheType(typeId: string): boolean {
+    return typeId === EDGE_TRIAL_CACHED_TYPE_ID || typeId === EDGE_TRIAL_CACHE_REQUEST_TYPE_ID;
+}

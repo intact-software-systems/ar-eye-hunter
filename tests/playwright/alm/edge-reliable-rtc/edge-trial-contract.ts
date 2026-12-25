@@ -39,6 +39,7 @@ export interface EdgeTrialSendRecord {
     readonly audience: readonly string[];
     /** The handle's or the ledger's last state; `open` when the page was read before the message ended. */
     state: string;
+    /** When the message first reached a state it cannot leave; undefined while it is open. */
     endedAtMs: number | undefined;
     /** Who had not confirmed when the ledger ended the message; empty for today's receipt. */
     missing: readonly string[];
@@ -52,6 +53,23 @@ export interface EdgeTrialReceiptRecord {
 export interface EdgeTrialFrameCount {
     frames: number;
     bytes: number;
+}
+
+/**
+ * One direction of a page's WebSocket. A frame here is a message as the page sends or receives it, one JSON text each,
+ * and its bytes are that text before the socket compresses it: no page can read the compressed size.
+ */
+export interface EdgeTrialWebSocketDirection {
+    readonly data: EdgeTrialFrameCount;
+    /** ACKs of the trial's data and the server's receipts for it. */
+    readonly confirmations: EdgeTrialFrameCount;
+    /** Room state, layouts, RTC signalling, the clock, and the ACKs of those. */
+    readonly other: EdgeTrialFrameCount;
+}
+
+export interface EdgeTrialWebSocketCounts {
+    readonly sent: EdgeTrialWebSocketDirection;
+    readonly received: EdgeTrialWebSocketDirection;
 }
 
 export interface EdgeTrialCacheCounts {
@@ -72,6 +90,8 @@ export interface EdgeTrialPageRecord {
     readonly receipts: readonly EdgeTrialReceiptRecord[];
     /** Frames this page put on its data channels, its own and those it relayed, by message type. */
     readonly sentFrames: Readonly<Record<string, EdgeTrialFrameCount>>;
+    /** Undefined in a run recorded before the trial counted it, as the counted runs of 2026-12-25 are. */
+    readonly webSocket: EdgeTrialWebSocketCounts | undefined;
     readonly lostFrames: number;
     readonly signatures: number;
     readonly verifications: number;

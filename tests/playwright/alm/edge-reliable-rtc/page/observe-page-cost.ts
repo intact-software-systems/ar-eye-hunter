@@ -1,19 +1,28 @@
-import type { EdgeTrialFrameCount } from '../edge-trial-contract.ts';
+import type { EdgeTrialFrameCount, EdgeTrialWebSocketCounts } from '../edge-trial-contract.ts';
+import { EdgeWebSocketTally } from './edge-web-socket-tally.ts';
 
 const LOSABLE_TYPE = /^(edge\.trial|al\.control\.ack)\./;
 const TYPE_ID = /"typeId":"([^"]+)"/;
 
 export interface ObservedPageCost {
     readonly sentFrames: Record<string, EdgeTrialFrameCount>;
+    readonly webSocket: EdgeTrialWebSocketCounts;
     lossShare: number;
     lostFrames: number;
     signatures: number;
     verifications: number;
 }
 
-/** Counts what the page puts on its data channels and each signature it makes or checks. Installed before Rallar loads. */
+/** Counts what the page puts on its data channels, both ways of its WebSocket, and each signature it makes or checks. Installed before Rallar loads. */
 export function observePageCost(): ObservedPageCost {
-    const cost: ObservedPageCost = { sentFrames: {}, lossShare: 0, lostFrames: 0, signatures: 0, verifications: 0 };
+    const cost: ObservedPageCost = {
+        sentFrames: {},
+        webSocket: observeWebSocket(),
+        lossShare: 0,
+        lostFrames: 0,
+        signatures: 0,
+        verifications: 0
+    };
     const send = RTCDataChannel.prototype.send;
     RTCDataChannel.prototype.send = function (this: RTCDataChannel, text: string | ArrayBuffer) {
         const typeId = typeof text === 'string' ? TYPE_ID.exec(text)?.[1] ?? 'other' : 'binary';
@@ -36,4 +45,20 @@ export function observePageCost(): ObservedPageCost {
         return verify.apply(this, input);
     };
     return cost;
+}
+
+function observeWebSocket(): EdgeTrialWebSocketCounts {
+    const tally = new EdgeWebSocketTally();
+    globalThis.WebSocket = class extends WebSocket {
+        constructor(...input: ConstructorParameters<typeof WebSocket>) {
+            super(...input);
+            this.addEventListener('message', ({ data }) => tally.countReceived(data));
+        }
+
+        override send(text: string): void {
+            tally.countSent(text);
+            super.send(text);
+        }
+    };
+    return tally.counts;
 }

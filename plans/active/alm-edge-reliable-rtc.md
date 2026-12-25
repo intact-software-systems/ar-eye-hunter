@@ -476,6 +476,8 @@ the WebSocket as its fallback, for which #1267 missed no pair and paid in latene
 
 - Arms: A, **F** (A over the default carrier) and B. 7 pages at 1 s, six rounds; the 30-page mesh at 45 s, two rounds.
 - B alone with a confirmation wait of 50 ms in place of 250 ms: 7 pages at 1 s and at 0.4 s, four and two rounds.
+- A message handed to the WebSocket ends after 30 s as `expired`, not after 8 s as `failed`. The figures count both as told undelivered, and
+  the pages are read 32 s after the last send, in every arm. WebSocket traffic is counted apart, before compression.
 - They answer three questions and move no mark: does B still lose nothing on the merged code; what does B gain over F
   in repair time, traffic and CPU; and does a shorter wait remove the wrong `failed` for a player who left, at what cost
   in ACK frames.

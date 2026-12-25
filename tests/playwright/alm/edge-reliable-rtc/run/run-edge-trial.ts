@@ -6,6 +6,8 @@ import { createServer, type Server } from 'node:http';
 import { cpus } from 'node:os';
 import { join, resolve } from 'node:path';
 
+import { createSeededRandom } from '@shared/random/create-seeded-random.ts';
+
 import {
     EDGE_TRIAL_GLOBAL,
     type EdgeTrialArm,
@@ -17,8 +19,6 @@ import { startEdgeTrialApiServer, type EdgeTrialApiServer } from './edge-trial-a
 const REPOSITORY_ROOT = resolve(import.meta.dirname, '../../../../..');
 const PAGE_PORT = 5_199;
 const PAGE_ORIGIN = `http://localhost:${PAGE_PORT}`;
-/** Longer than a message stays open (8 s), so each send of the run has ended when the pages are read. */
-const DRAIN_MS = 11_000;
 const ROOM_READY_TIMEOUT_MS = 60_000;
 
 export interface EdgeTrialRunInput {
@@ -26,6 +26,8 @@ export interface EdgeTrialRunInput {
     readonly seed: number;
     readonly pageCount: number;
     readonly durationMs: number;
+    /** From the last send to the reading of the pages: longer than a message can stay open, so each one has ended. */
+    readonly drainMs: number;
     /** 0 keeps the room as it formed. */
     readonly churnEveryMs: number;
     readonly sendIntervalMs: number;
@@ -171,7 +173,7 @@ class EdgeTrialRoom {
         const hostAtStop = readHostCpuTimes();
         const taskMs = await Promise.all(this.present.map(({ cdp }) => readTaskMs(cdp)));
         await this.writeProfiles();
-        await delay(DRAIN_MS);
+        await delay(this.input.drainMs);
         await Promise.all(this.present.map(async (participant, index) => {
             this.ended.push(
                 await toEnded(participant, { leftAtMs: undefined, endedAtMs: stoppedAtMs, taskMs: taskMs[index]! })
@@ -332,15 +334,4 @@ async function readTaskMs(cdp: CDPSession): Promise<number> {
 
 async function delay(milliseconds: number): Promise<void> {
     await new Promise((settle) => setTimeout(settle, Math.max(0, milliseconds)));
-}
-
-/** Mulberry32: the same seed gives each arm the same draws. */
-function createSeededRandom(seed: number): () => number {
-    let state = seed >>> 0;
-    return () => {
-        state = (state + 0x6d2b79f5) >>> 0;
-        let mixed = Math.imul(state ^ (state >>> 15), state | 1);
-        mixed ^= mixed + Math.imul(mixed ^ (mixed >>> 7), mixed | 61);
-        return ((mixed ^ (mixed >>> 14)) >>> 0) / 4_294_967_296;
-    };
 }

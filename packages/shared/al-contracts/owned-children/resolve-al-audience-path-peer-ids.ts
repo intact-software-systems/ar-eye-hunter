@@ -18,20 +18,16 @@ export interface ResolveALAudiencePathPeerIdsInput {
  * The next hops of an unreceipted multicast that names fewer than half of the sessions its layout places: one shortest
  * path to each recipient instead of every way there is, which in a mesh is the whole room (D1370). The accepted layout
  * decides. A replaced one still in force only adds its path, as its way to a recipient may lead through a session that
- * left. Undefined for any other message, and when no open neighbour leads to a recipient this peer owes, which leaves
- * the choice to the caller.
+ * left. A neighbour whose link is closed stays in the answer when no other way leads to its recipient. Undefined for any
+ * other message, and when no open neighbour leads to a recipient this peer owes, which leaves the choice to the caller.
  */
 export function resolveALAudiencePathPeerIds(input: ResolveALAudiencePathPeerIdsInput): readonly string[] | undefined {
-    const { connectedPeerIds = [], layouts, msg } = input;
+    const { layouts, msg } = input;
     if ((resolveALRequestedAckAlgo(msg) ?? 'none') !== 'none') {
         return undefined;
     }
     const [acceptedPathPeerIds, replacedPathPeerIds] = layouts.map(({ ownablePeerIds, adjacency }) =>
-        adjacency && resolveLayoutPathPeerIds(
-            input,
-            adjacency,
-            ownablePeerIds.filter((peerId) => connectedPeerIds.length === 0 || connectedPeerIds.includes(peerId))
-        )
+        adjacency && resolveLayoutPathPeerIds(input, adjacency, ownablePeerIds)
     );
     return acceptedPathPeerIds && [...new Set([...acceptedPathPeerIds, ...replacedPathPeerIds ?? []])];
 }
@@ -42,9 +38,9 @@ export function resolveALAudiencePathPeerIds(input: ResolveALAudiencePathPeerIds
  * layouts, is carried on to every recipient it has not visited.
  */
 function resolveLayoutPathPeerIds(
-    { msg, recipientPeerIds, fromPeerId }: ResolveALAudiencePathPeerIdsInput,
+    { msg, recipientPeerIds, fromPeerId, connectedPeerIds = [] }: ResolveALAudiencePathPeerIdsInput,
     adjacency: ALOverlayAdjacency,
-    openPeerIds: readonly string[]
+    ownablePeerIds: readonly string[]
 ): readonly string[] | undefined {
     const { selfPeerId, nextHopsBySessionId } = adjacency;
     const placedPeerIds = recipientPeerIds.filter((peerId) => isALSessionPlaced(nextHopsBySessionId, peerId));
@@ -63,20 +59,23 @@ function resolveLayoutPathPeerIds(
     const branches = placedPeerIds.filter((peerId) => !visitedPeerIds.has(peerId))
         .map((peerId) => ({ recipientPeerId: peerId, ...resolveBranch(originTree, selfPeerId, peerId) }))
         .filter(({ isBelowSelf, branchPeerId }) => isBelowSelf || leftTree || !visitedPeerIds.has(branchPeerId));
+    const openPeerIds = ownablePeerIds.filter((peerId) =>
+        connectedPeerIds.length === 0 || connectedPeerIds.includes(peerId)
+    );
     const detours = computeShortestPathParents(
         selfPeerId,
         { ...nextHopsBySessionId, [selfPeerId]: openPeerIds },
         visitedPeerIds
     );
     const hopPeerIds = new Set(branches.flatMap(({ recipientPeerId, isBelowSelf, branchPeerId }) => {
-        if (isBelowSelf && openPeerIds.includes(branchPeerId)) {
-            return [branchPeerId];
+        if (detours.has(recipientPeerId) && !(isBelowSelf && openPeerIds.includes(branchPeerId))) {
+            return [resolveBranch(detours, selfPeerId, recipientPeerId).branchPeerId];
         }
-        return detours.has(recipientPeerId) ? [resolveBranch(detours, selfPeerId, recipientPeerId).branchPeerId] : [];
+        return isBelowSelf ? [branchPeerId] : [];
     }));
-    return branches.length > 0 && hopPeerIds.size === 0
+    return branches.length > 0 && !openPeerIds.some((peerId) => hopPeerIds.has(peerId))
         ? undefined
-        : openPeerIds.filter((peerId) => hopPeerIds.has(peerId));
+        : ownablePeerIds.filter((peerId) => hopPeerIds.has(peerId));
 }
 
 /**

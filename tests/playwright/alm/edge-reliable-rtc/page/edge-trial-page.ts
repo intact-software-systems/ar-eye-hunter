@@ -17,6 +17,7 @@ import {
 } from '../edge-trial-contract.ts';
 import { EdgeReliableRoomChannel } from './edge-reliable-room-channel.ts';
 import { observePageCost } from './observe-page-cost.ts';
+import { toSendEnd } from './to-send-end.ts';
 
 /** Longer than a message can stay open, so a stream is never forgotten while its sender still resends. */
 const FORGET_STREAM_AFTER_MS = 60_000;
@@ -81,8 +82,7 @@ function createTodaySend(roomId: string, strategy: 'rtc' | 'rtc-with-ws-fallback
             .then((handle) => {
                 observeFrame(handle);
                 handle.onEvent((lifecycle) => {
-                    record.state = lifecycle.state;
-                    record.endedAtMs = Date.now();
+                    Object.assign(record, toSendEnd(record, lifecycle, Date.now()));
                 });
             }, (error) => reportFailure(toError(error)));
     };
