@@ -13,6 +13,7 @@ const MAX_OUTPUT_BYTES = 16 * 1024 * 1024;
  */
 export async function computeDeflatedByteLengthsInBun(input: DeflateStreamInput): Promise<DeflatedByteLengths> {
     const running = promisify(execFile)('bun', ['run', COMMAND], { maxBuffer: MAX_OUTPUT_BYTES });
-    running.child.stdin!.end(JSON.stringify(input));
+    // A bun that ends before it read everything breaks the pipe. Its exit code and stderr say why, so they are the failure.
+    running.child.stdin!.on('error', () => undefined).end(JSON.stringify(input));
     return JSON.parse((await running).stdout) as DeflatedByteLengths;
 }
