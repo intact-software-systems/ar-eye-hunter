@@ -187,9 +187,10 @@ export class ArenaPickupWalk {
             ?.position;
     }
 
+    /** Presses a held key again on each call, as a keyboard repeats it: the page forgets its keys when it reconnects. */
     private async hold(keys: readonly WalkKey[]): Promise<void> {
         for (const key of WALK_KEYS) {
-            if (keys.includes(key) && !this.heldKeys.has(key)) {
+            if (keys.includes(key)) {
                 this.heldKeys.add(key);
                 await this.page.keyboard.down(key);
             }
