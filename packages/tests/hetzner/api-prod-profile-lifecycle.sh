@@ -54,6 +54,9 @@ EOF
 if [[ "${TEST_SCENARIO}" == rollout-success ]]; then
 	printf 'RALLAR_BLACK_BOX_OPERATOR_TOKEN_TTL_MS=3600000\n' >>/etc/rallar/api-v1.env
 fi
+if [[ "${TEST_SCENARIO}" == deploy-success || "${TEST_SCENARIO}" == rollout-success ]]; then
+	printf 'RALLAR_WS_COMPRESSION=shared\n' >>/etc/rallar/api-v1.env
+fi
 if [[ "${TEST_SCENARIO}" == rollout-metered-preserve ]]; then
 	printf 'RALLAR_BLACK_BOX_OPERATOR_TOKEN_TTL_MS=86400000\n' >>/etc/rallar/api-v1.env
 	cat >/etc/rallar/api-v1.secrets.env <<EOF
@@ -256,9 +259,26 @@ rollout-success)
 	RALLAR_API_SERVER_TIMING=0 bash "${script}" >>/fixture/output.log 2>&1
 	grep -Fqx 'RALLAR_BLACK_BOX_OPERATOR_TOKEN_TTL_MS=3600000' /etc/rallar/api-v1.env
 	grep -Fqx 'RALLAR_TIMING_LOGS=0' /etc/rallar/api-v1.env
+	[[ "$(grep -c '^RALLAR_WS_COMPRESSION=shared$' /etc/rallar/api-v1.env)" == 1 ]]
 	;;
-deploy-success | deploy-initial | deploy-control-success | deploy-games-success)
+deploy-success)
 	bash "${script}" >/fixture/output.log 2>&1
+	[[ "$(grep -c '^RALLAR_WS_COMPRESSION=shared$' /etc/rallar/api-v1.env)" == 1 ]]
+	;;
+deploy-initial | deploy-control-success)
+	bash "${script}" >/fixture/output.log 2>&1
+	;;
+deploy-games-success)
+	bash "${script}" >/fixture/output.log 2>&1
+	cp /fixture/commands.log /fixture/first-deploy-commands.log
+	printf 'RALLAR_WS_COMPRESSION=shared\n' >>/etc/rallar/relic-hunter-server-v1.env
+	bash "${script}" >>/fixture/output.log 2>&1
+	[[ "$(grep -c '^RALLAR_WS_COMPRESSION=shared$' /etc/rallar/relic-hunter-server-v1.env)" == 1 ]]
+	if grep -q '^RALLAR_WS_COMPRESSION=' /etc/rallar/ar-eye-hunter-server-v1.env; then
+		echo 'One game server took the compression setting of the other.' >&2
+		exit 1
+	fi
+	mv /fixture/first-deploy-commands.log /fixture/commands.log
 	;;
 *)
 	if bash "${script}" >/fixture/output.log 2>&1; then

@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 
 import { newALMulticastMessage, type ALMessage } from '@shared/al-contracts/al-contract.ts';
+import { toScopedOverlayId } from '@shared/api/api-type-utils.ts';
 import type { GroupSnapshot } from '@shared/api/group-types.ts';
 
 import {
@@ -9,6 +10,7 @@ import {
     toAcceptedLayout,
     toPromotedLayout,
     type AcceptedLayout,
+    type RoomLayout,
     type SessionNextHops
 } from './rtc-layout-mesh-fixture.ts';
 import {
@@ -54,6 +56,11 @@ function createPositionFrame(seq: number, reliability: FrameReliability): ALMess
             options: { reliability, ack: 'none', ttlMs: 30_000 }
         }
     );
+}
+
+function createDurableFrame(seq: number): ALMessage {
+    const frame = createPositionFrame(seq, 'at-least-once');
+    return { ...frame, qos: { ...frame.qos, durability: { algo: 'local-outbox' } } };
 }
 
 describe.each(['at-least-once', 'best-effort'] as const)(
@@ -137,21 +144,55 @@ interface SnapshotFirstPromotion {
     readonly promoted: AcceptedLayout;
 }
 
+interface SnapshotFirstOptions {
+    readonly replacedLayoutOverlapMs?: number;
+    /** The keys the layouts are cached under; absent, the bare room id, which hides the replaced layout from a sender. */
+    readonly overlayIds?: readonly string[];
+}
+
 function promoteSnapshotFirst(
     selfPeerId: string,
     snapshot: GroupSnapshot,
-    replacedLayoutOverlapMs: number = SERVED_REPLACED_LAYOUT_OVERLAP_MS
+    { replacedLayoutOverlapMs = SERVED_REPLACED_LAYOUT_OVERLAP_MS, overlayIds }: SnapshotFirstOptions = {}
 ): SnapshotFirstPromotion {
     const session = createRtcRelayOverlayFixture({
         selfPeerId,
         snapshot,
         neighbourPeerIds: readNextHops(CHAIN_PREVIOUS, selfPeerId),
         initialOverlay: createOriginOverlay(readNextHops(CHAIN_PREVIOUS, selfPeerId), CHAIN_PREVIOUS),
-        replacedLayoutOverlapMs
+        replacedLayoutOverlapMs,
+        overlayIds
     });
     const promoted = toAcceptedLayout(snapshot, PROMOTED_LAYOUT, selfPeerId);
     session.acceptSnapshotBeforeLayout(promoted.snapshot);
     return { session, promoted };
+}
+
+/** A second re-plan, one version past the promoted layout, that brings back neither edge the first one dropped. */
+const NEWER_LAYOUT: RoomLayout = { tree: { a: ['d'], b: ['d'], c: ['d'], d: ['a', 'b', 'c'] }, version: PROMOTED_LAYOUT.version + 1 };
+
+/** How long after the first snapshot the second change comes. */
+const SECOND_CHANGE_AFTER_MS = 400;
+
+interface NewerLayoutArrival {
+    readonly selfPeerId: string;
+    readonly snapshot: GroupSnapshot;
+    /** Whether a group snapshot names the newer layout before it arrives. */
+    readonly namedAgain: boolean;
+}
+
+/** The newer layout reaches a session whose slot is still empty; the snapshot it holds then names that layout. */
+function acceptNewerLayout(session: RtcRelayOverlayFixture, { selfPeerId, snapshot, namedAgain }: NewerLayoutArrival): void {
+    const newer = toAcceptedLayout(snapshot, NEWER_LAYOUT, selfPeerId);
+    if (namedAgain) {
+        session.acceptSnapshotBeforeLayout(newer.snapshot);
+    }
+    session.acceptOverlay(newer.overlay);
+    session.acceptSnapshot(newer.snapshot);
+}
+
+function withoutMember(room: GroupSnapshot, principalId: string): GroupSnapshot {
+    return { ...room, members: room.members.filter((member) => member.principalId !== principalId) };
 }
 
 /** The frame `b` relays to `c` over the previous layout, as `b` forwards the origin's copy. */
@@ -239,15 +280,17 @@ describe('a promotion a browser learns of snapshot first, before the promoted la
         expect(readCopies(await relay.readSent('c'), frame)).toBe(0);
     });
 
-    it('while no accepted layout is held, an own send meets the carrier gap, exactly as in a room whose accepted layout is not cached', async () => {
+    it('while no accepted layout is held, a durable own send meets the carrier gap, exactly as in a room whose accepted layout is not cached', async () => {
         const snapshot = createOriginSnapshot(STREAM_SESSION_IDS, 4);
-        const frame = createPositionFrame(105, 'at-least-once');
-        const { session: sender, promoted } = promoteSnapshotFirst('a', snapshot);
+        const frame = createDurableFrame(105);
+        const overlayIds = [toScopedOverlayId(ORIGIN_ROOM)];
+        const { session: sender, promoted } = promoteSnapshotFirst('a', snapshot, { overlayIds });
         const uncached = createRtcRelayOverlayFixture({
             selfPeerId: 'a',
             snapshot,
             neighbourPeerIds: readNextHops(CHAIN_PREVIOUS, 'a'),
-            initialOverlay: createOriginOverlay(readNextHops(CHAIN_PREVIOUS, 'a'), CHAIN_PREVIOUS)
+            initialOverlay: createOriginOverlay(readNextHops(CHAIN_PREVIOUS, 'a'), CHAIN_PREVIOUS),
+            overlayIds
         });
         uncached.acceptSnapshot(promoted.snapshot);
 
@@ -255,12 +298,7 @@ describe('a promotion a browser learns of snapshot first, before the promoted la
         const withoutLayout = await uncached.enqueue(frame);
 
         expect(inGap.verdict).toEqual(withoutLayout.verdict);
-        expect(inGap.verdict).toMatchObject({
-            kind: 'unroutable',
-            reason: 'no-route',
-            detail: expect.stringContaining('in a carrier gap: RTC room has no cached overlay that is its exact accepted layout')
-        });
-        expect(readCopies(await sender.readSent('b'), frame)).toBe(0);
+        expect(inGap.verdict).toEqual({ kind: 'admitted', durable: true, queuedAttempts: 0 });
     });
 
     it('a promoted layout that arrives after the overlap has passed leaves nothing in force', async () => {
@@ -281,7 +319,7 @@ describe('a promotion a browser learns of snapshot first, before the promoted la
         const snapshot = createOriginSnapshot(STREAM_SESSION_IDS, 4);
         const frame = createPositionFrame(101, 'at-least-once');
         const relayed = await relayOverPreviousLayout(frame, snapshot);
-        const { session: receiver, promoted } = promoteSnapshotFirst('c', snapshot, 0);
+        const { session: receiver, promoted } = promoteSnapshotFirst('c', snapshot, { replacedLayoutOverlapMs: 0 });
         receiver.acceptOverlay(promoted.overlay);
 
         expect(receiver.readRoomAdmission(relayed, 'b')).toMatchObject({ kind: 'unauthorized', cause: 'edge-unavailable' });
@@ -300,10 +338,7 @@ describe('a promotion a browser learns of snapshot first, before the promoted la
         },
         {
             change: 'its member is expelled',
-            without: (room: GroupSnapshot): GroupSnapshot => ({
-                ...room,
-                members: room.members.filter((member) => member.principalId !== 'b')
-            })
+            without: (room: GroupSnapshot): GroupSnapshot => withoutMember(room, 'b')
         }
     ])('refuses the previous parent\'s relayed frame when $change between the removal and the arrival', async ({ without }) => {
         const snapshot = createOriginSnapshot(STREAM_SESSION_IDS, 4);
@@ -317,6 +352,59 @@ describe('a promotion a browser learns of snapshot first, before the promoted la
         await receiver.receive(relayed, 'b');
 
         expect(readCopies(receiver.delivered, frame)).toBe(0);
+    });
+
+    describe.each([
+        { path: 'before the named one', namedAgain: false },
+        { path: 'after a second snapshot named it', namedAgain: true }
+    ])('when a newer layout than the one first named arrives $path', ({ namedAgain }) => {
+        it('a receiver admits a frame its previous parent relays for the whole overlap, counted from the removal', async () => {
+            const snapshot = createOriginSnapshot(STREAM_SESSION_IDS, 4);
+            const frame = createPositionFrame(106, 'at-least-once');
+            const relayed = await relayOverPreviousLayout(frame, snapshot);
+            const { session: receiver } = promoteSnapshotFirst('c', snapshot);
+            const removedAtMs = Date.now();
+            vi.setSystemTime(removedAtMs + SECOND_CHANGE_AFTER_MS);
+            acceptNewerLayout(receiver, { selfPeerId: 'c', snapshot, namedAgain });
+
+            await receiver.receive(relayed, 'b');
+
+            expect(readCopies(receiver.delivered, frame), JSON.stringify(receiver.diagnostics.at(-1))).toBe(1);
+            vi.setSystemTime(removedAtMs + SERVED_REPLACED_LAYOUT_OVERLAP_MS - 1);
+            expect(receiver.readRoomAdmission(relayed, 'b')).toMatchObject({ kind: 'authorized' });
+            vi.setSystemTime(removedAtMs + SERVED_REPLACED_LAYOUT_OVERLAP_MS);
+            expect(receiver.readRoomAdmission(relayed, 'b')).toMatchObject({ kind: 'unauthorized', cause: 'edge-unavailable' });
+        });
+
+        it('a relay forwards to its previous child', async () => {
+            const snapshot = createOriginSnapshot(STREAM_SESSION_IDS, 4);
+            const frame = createPositionFrame(107, 'at-least-once');
+            const copy = await sendOverPreviousLayout(frame, snapshot);
+            const { session: relay } = promoteSnapshotFirst('b', snapshot);
+            vi.setSystemTime(Date.now() + SECOND_CHANGE_AFTER_MS);
+            acceptNewerLayout(relay, { selfPeerId: 'b', snapshot, namedAgain });
+
+            await relay.receive(copy, 'a');
+
+            expect(readCopies(await relay.readSent('c'), frame), JSON.stringify(relay.diagnostics.at(-1))).toBe(1);
+        });
+
+        it('neither sends to nor admits a previous neighbour whose member was removed meanwhile', async () => {
+            const snapshot = createOriginSnapshot(STREAM_SESSION_IDS, 4);
+            const frame = createPositionFrame(108, 'at-least-once');
+            const copy = await sendOverPreviousLayout(frame, snapshot);
+            const relayed = await relayOverPreviousLayout(frame, snapshot);
+            const { session: relay } = promoteSnapshotFirst('b', snapshot);
+            acceptNewerLayout(relay, { selfPeerId: 'b', snapshot: withoutMember(snapshot, 'c'), namedAgain });
+            const { session: receiver } = promoteSnapshotFirst('c', snapshot);
+            acceptNewerLayout(receiver, { selfPeerId: 'c', snapshot: withoutMember(snapshot, 'b'), namedAgain });
+
+            await relay.receive(copy, 'a');
+            await receiver.receive(relayed, 'b');
+
+            expect(readCopies(await relay.readSent('c'), frame)).toBe(0);
+            expect(readCopies(receiver.delivered, frame)).toBe(0);
+        });
     });
 
     it('refuses the previous parent\'s relayed frame when the clock steps back between the removal and the arrival', async () => {
@@ -352,5 +440,102 @@ describe('a promotion a browser learns of snapshot first, before the promoted la
         expect(admissionAt(removedAtMs)).toBe('authorized');
         expect(admissionAt(removedAtMs + SERVED_REPLACED_LAYOUT_OVERLAP_MS - 1)).toBe('authorized');
         expect(admissionAt(removedAtMs + SERVED_REPLACED_LAYOUT_OVERLAP_MS)).toBe('unauthorized');
+    });
+});
+
+describe('two re-plans whose layouts both reach a browser before the snapshot that names the first of them', () => {
+    useFakeClock();
+
+    /** `b` and `c` are neighbours in the first re-planned layout alone: neither in the layout before nor in the one after. */
+    const BEFORE: SessionNextHops = { a: ['b', 'd'], b: ['a'], c: ['d'], d: ['a', 'c'] };
+    const FIRST: RoomLayout = { tree: { a: ['b'], b: ['a', 'c'], c: ['b', 'd'], d: ['c'] }, version: 2 };
+    const SECOND: RoomLayout = { tree: BEFORE, version: 3 };
+    const FRAME_SEQ = 110;
+
+    interface SkippedLayoutRun {
+        readonly receiver: RtcRelayOverlayFixture;
+        /** The frame `b` relays to `c` over the first layout. */
+        readonly relayed: ALMessage;
+        readonly first: AcceptedLayout;
+        readonly second: AcceptedLayout;
+    }
+
+    async function receiveBothLayouts(): Promise<SkippedLayoutRun> {
+        const snapshot = createOriginSnapshot(STREAM_SESSION_IDS, 4);
+        const relayed = await relayOverPreviousLayout(createPositionFrame(FRAME_SEQ, 'best-effort'), snapshot);
+        const receiver = createRtcRelayOverlayFixture({
+            selfPeerId: 'c',
+            snapshot,
+            neighbourPeerIds: ['b', 'd'],
+            initialOverlay: createOriginOverlay(readNextHops(BEFORE, 'c'), BEFORE)
+        });
+        const first = toAcceptedLayout(snapshot, FIRST, 'c');
+        const second = toAcceptedLayout(snapshot, SECOND, 'c');
+        receiver.acceptPlannedOverlay(first.overlay);
+        receiver.acceptPlannedOverlay(second.overlay);
+        return { receiver, relayed, first, second };
+    }
+
+    it('a receiver takes a relayed frame of the first layout while a snapshot names that layout', async () => {
+        const { receiver, relayed, first } = await receiveBothLayouts();
+        receiver.acceptSnapshotBeforeLayout(first.snapshot);
+
+        await receiver.receive(relayed, 'b');
+
+        expect(readCopies(receiver.delivered, relayed), JSON.stringify(receiver.diagnostics.at(-1))).toBe(1);
+    });
+
+    it('a receiver takes a relayed frame of the first layout for one overlap after the second replaced it', async () => {
+        const { receiver, relayed, first, second } = await receiveBothLayouts();
+        receiver.acceptSnapshotBeforeLayout(first.snapshot);
+        vi.setSystemTime(Date.now() + SECOND_CHANGE_AFTER_MS);
+        receiver.acceptSnapshotBeforeLayout(second.snapshot);
+        const replacedAtMs = Date.now();
+
+        await receiver.receive(relayed, 'b');
+
+        expect(readCopies(receiver.delivered, relayed), JSON.stringify(receiver.diagnostics.at(-1))).toBe(1);
+        vi.setSystemTime(replacedAtMs + SERVED_REPLACED_LAYOUT_OVERLAP_MS - 1);
+        expect(receiver.readRoomAdmission(relayed, 'b')).toMatchObject({ kind: 'authorized' });
+        // Both layouts and both snapshots once more do not start the time again.
+        receiver.acceptPlannedOverlay(first.overlay);
+        receiver.acceptPlannedOverlay(second.overlay);
+        receiver.acceptSnapshotBeforeLayout(second.snapshot);
+        vi.setSystemTime(replacedAtMs + SERVED_REPLACED_LAYOUT_OVERLAP_MS);
+        expect(receiver.readRoomAdmission(relayed, 'b')).toMatchObject({ kind: 'unauthorized', cause: 'edge-unavailable' });
+    });
+
+    it('a receiver refuses the first layout\'s neighbour when no snapshot named that layout', async () => {
+        const { receiver, relayed, second } = await receiveBothLayouts();
+        expect(receiver.readRoomAdmission(relayed, 'b')).toMatchObject({ kind: 'unauthorized', cause: 'edge-unavailable' });
+        receiver.acceptSnapshotBeforeLayout(second.snapshot);
+
+        expect(receiver.readRoomAdmission(relayed, 'b')).toMatchObject({ kind: 'unauthorized', cause: 'edge-unavailable' });
+    });
+
+    it.each([
+        { change: 'its member was removed', without: (room: GroupSnapshot): GroupSnapshot => withoutMember(room, 'b') },
+        {
+            change: 'its session ended',
+            without: (room: GroupSnapshot): GroupSnapshot => ({
+                ...room,
+                activeSessions: room.activeSessions.filter((session) => session.sessionId !== 'b')
+            })
+        }
+    ])('neither takes a frame from the first layout\'s neighbour nor sends it one once $change', async ({ without }) => {
+        const { receiver, relayed, first, second } = await receiveBothLayouts();
+        receiver.acceptSnapshotBeforeLayout(first.snapshot);
+        receiver.acceptSnapshotBeforeLayout(second.snapshot);
+        expect(receiver.readRoomAdmission(relayed, 'b')).toMatchObject({ kind: 'authorized' });
+
+        receiver.acceptSnapshotBeforeLayout(without(second.snapshot));
+        await receiver.receive(relayed, 'b');
+        const own = { ...createPositionFrame(FRAME_SEQ + 1, 'best-effort') };
+        await receiver.enqueue({ ...own, id: { ...own.id, senderId: 'c' } });
+
+        expect(receiver.readRoomAdmission(relayed, 'b')).toMatchObject({ kind: 'unauthorized' });
+        expect(readCopies(receiver.delivered, relayed)).toBe(0);
+        expect(await receiver.readSent('b')).toEqual([]);
+        expect(await receiver.readSent('d')).toHaveLength(1);
     });
 });

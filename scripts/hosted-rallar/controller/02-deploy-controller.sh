@@ -136,6 +136,8 @@ api)
 		resolve_rallar_api_operator_client_ids /etc/rallar/api-v1.env "${RALLAR_BLACK_BOX_OPERATOR_CLIENT_IDS}"
 	)"
 
+	RALLAR_API_WS_COMPRESSION_ASSIGNMENT="$(read_rallar_ws_compression_assignment /etc/rallar/api-v1.env)"
+
 	CO_LOCATED_AUTH_IP_RATE_LIMIT=200
 	RALLAR_API_TIMING_LOGS=0
 	RALLAR_API_APP_INBOX_PHASE_TIMING=false
@@ -164,6 +166,9 @@ RALLAR_BLACK_BOX_OPERATOR_TOKEN_SECRET=${RALLAR_BLACK_BOX_OPERATOR_TOKEN_SECRET}
 RALLAR_BLACK_BOX_OPERATOR_TOKEN_TTL_MS=${RALLAR_BLACK_BOX_OPERATOR_TOKEN_TTL_MS}
 RALLAR_BLACK_BOX_OPERATOR_CLIENT_IDS=${RALLAR_BLACK_BOX_OPERATOR_CLIENT_IDS}
 EOF
+	if [[ -n "${RALLAR_API_WS_COMPRESSION_ASSIGNMENT}" ]]; then
+		printf '%s\n' "${RALLAR_API_WS_COMPRESSION_ASSIGNMENT}" >>/etc/rallar/api-v1.env
+	fi
 	chmod 0600 /etc/rallar/api-v1.env
 	echo "API-v1 uses the prod profile on this VM's Postgres store ${RALLAR_API_DATABASE_NAME}; deploy and rollout preserve existing data."
 

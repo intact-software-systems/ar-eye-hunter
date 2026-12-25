@@ -8,6 +8,7 @@ import {
     useRef
 } from 'react';
 
+import { toSignInFailure } from '@shared-web/browser/auth/to-sign-in-failure.ts';
 import type {
     RallarCreateRoomInput,
     RallarRoomSummary,
@@ -20,6 +21,7 @@ import type { GroupDirectoryListing } from '@shared/api/group-directory/group-di
 import type { GroupJoinMode, GroupSnapshot } from '@shared/api/group-types.ts';
 import type { QuickJoinGroupResult } from '@shared/api/mutation/group-quick-join.ts';
 import { createRallarAiFunnyRoomName, createRallarAiRoomNameSeed } from '@shared/rallar-ai/mod.ts';
+import { toError } from '@shared/resilience/to-error.ts';
 
 import { GAME_ROOM_NAME } from '../../arena-contracts.ts';
 import type {
@@ -132,25 +134,31 @@ async function authenticateArena(
     authentication: ArenaAuthentication,
     pendingLogout: Promise<void> | undefined
 ): Promise<void> {
+    if (pendingLogout) {
+        await pendingLogout;
+    }
+    input.setConnectionState('connecting');
+    input.setError(undefined);
     try {
-        if (pendingLogout) {
-            await pendingLogout;
-        }
-        input.setConnectionState('connecting');
-        input.setError(undefined);
-        const session = authentication.mode === 'login'
-            ? await rallar.auth.login({ username: authentication.username, password: authentication.password })
-            : await rallar.auth.registerAndLogin({
-                username: authentication.username,
-                password: authentication.password,
-                displayName: authentication.displayName || authentication.username
-            });
-        input.setSession(session);
-        await input.connect();
+        input.setSession(await signIn(authentication));
     }
     catch (error) {
-        input.setConnectionState('error');
-        input.setError(error instanceof Error ? error.message : String(error));
+        // The connection has not begun, so a refusal is no fault of it.
+        input.setConnectionState('signed-out');
+        input.setError(toError(error).message);
+        return;
+    }
+    await input.connect();
+}
+
+async function signIn({ mode, username, password, displayName }: ArenaAuthentication): Promise<AuthSession> {
+    try {
+        return mode === 'login'
+            ? await rallar.auth.login({ username, password })
+            : await rallar.auth.registerAndLogin({ username, password, displayName: displayName || username });
+    }
+    catch (error) {
+        throw toSignInFailure(toError(error));
     }
 }
 
