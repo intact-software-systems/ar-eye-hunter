@@ -31,7 +31,7 @@ export class EdgeTrialLinkControl {
     }
 
     async readPorts(peerId: string): Promise<EdgeTrialLinkPorts> {
-        const stats: ReadonlyMap<string, Readonly<Record<string, unknown>>> = new Map(
+        const stats: ReadonlyMap<string, Readonly<Record<string, string | number>>> = new Map(
             await this.connections.readPeer(peerId)!.connection.status.pc!.getStats()
         );
         const transport = [...stats.values()].find(({ type }) => type === 'transport')!;

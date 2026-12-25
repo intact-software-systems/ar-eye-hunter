@@ -1,5 +1,6 @@
 import { AppTopics, type OverlayInfo } from '@shared/api/api-config.ts';
 import type { WebRtcConnectionService } from '@shared/services/web-rtc-connection-service.ts';
+import type { RtcDataChannelPayload } from '@shared/webrtc/qrtc-data-channel.ts';
 
 import type { EdgeTrialHop, EdgeTrialLinkObservation, EdgeTrialRoomView } from '../edge-trial-contract.ts';
 import { toEdgeTrialHop, type ObservedFrame } from './to-edge-trial-hop.ts';
@@ -44,7 +45,7 @@ export class EdgeTrialLinkObserver {
     }
 
     private observeSentFrames(): void {
-        const noteSent = (channel: RTCDataChannel, serialized: unknown) => {
+        const noteSent = (channel: RTCDataChannel, serialized: string | ArrayBuffer) => {
             const { connections } = this.dependencies;
             const peerId = connections.knownPeerIds()
                 .find((id) => connections.readPeer(id)?.channel.status.dc === channel);
@@ -70,7 +71,11 @@ export class EdgeTrialLinkObserver {
         } as WebSocket['send'];
     }
 
-    private noteFrame(serialized: unknown, direction: ObservedFrame['direction'], peerSessionId: string): void {
+    private noteFrame(
+        serialized: RtcDataChannelPayload,
+        direction: ObservedFrame['direction'],
+        peerSessionId: string
+    ): void {
         if (typeof serialized !== 'string') {
             return;
         }
