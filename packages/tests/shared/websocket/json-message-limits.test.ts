@@ -116,11 +116,11 @@ describe('JSON websocket subscription wire limits', () => {
                 decoded.push(decode());
             }
         });
-        const parse = vi.spyOn(JSON, 'parse');
 
         await server.dispatchConnectionMessage(connection, '{"ok":1}');
-        expect(parse.mock.calls.filter(([text]) => text === '{"ok":1}')).toHaveLength(1);
         expect(decoded).toEqual([{ ok: 1 }, { ok: 1 }, { ok: 1 }]);
+        // Each parse makes a new object, so one object for all is one parse.
+        expect(new Set(decoded).size).toBe(1);
         expect(parseErrors).toEqual([]);
 
         await server.dispatchConnectionMessage(connection, 'not-json');
