@@ -592,7 +592,7 @@ twice, delivered age, time to recover after the impairment ends.
   two identical runs also test the method of section 7: where they differ clearly on any measure, that
   is reported before any comparison is run. The whole set, lane cells included, is about 10.5
   runner-hours by calculation (D1349); its report states how many sends of each cell began during a stall.
-  Outcome: 4 of 203 measures came out clear, where chance allows about 10, so the method stands.
+  Outcome: 4 of about 200 measures came out clear, where chance allows about 10, so the method stands.
 - **PostgreSQL in its own process, for all three carriers** (D1343, ruled by the maintainer on 2026-12-25). The in-memory API runs its database in the one thread that also passes
   messages on. On a healthy network that blocks the thread for 50 to 53 ms at the worst of a median
   second, against 2 ms with PostgreSQL 16, and the settled 95th percentile of `live` over `ws` is 72 to
@@ -738,7 +738,7 @@ not show. The weaknesses it looks for:
     - A clear difference below the smallest gain worth having is not an improvement. The interval is
       reported beside every result, so a reader sees which gain the test could not have found. From
       ten runs of one build, that is about 380 ms for the worst pair's 95th percentile of `command` on
-      "mobile-like" over `rtc`, on values of 1,400 to 2,900 ms.
+      "mobile-like" over `rtc`, on values of 1,400 to 2,900 ms. The baseline gives 562 ms for one run of each seed.
     - **Cost.** Only runs on one `main` commit are compared, so the baseline is run again beside the
       mechanism once `main` has moved. The full profile then costs about twice one set, 11.8
       runner-hours by calculation and without the lane cells; fewer named places cost less. The tool that
