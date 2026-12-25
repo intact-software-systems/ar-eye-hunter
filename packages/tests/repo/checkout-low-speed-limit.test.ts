@@ -23,7 +23,7 @@ function isAutomaticCheckout(workflow: Workflow): boolean {
 
 describe('checkout low-speed limit', () => {
     // A called workflow does not take over its caller's environment, so each one states the limit itself.
-    it('ends a git transfer that crawls for a minute in every workflow that checks out without a person starting it', async () => {
+    it('ends a git transfer that crawls for a minute in every workflow that checks out on a pull request, a push or a call', async () => {
         const fileNames = (await readdir(workflowRoot)).filter((name) => name.endsWith('.yml'));
         const workflows = await Promise.all(fileNames.map(async (fileName) => ({
             fileName,
