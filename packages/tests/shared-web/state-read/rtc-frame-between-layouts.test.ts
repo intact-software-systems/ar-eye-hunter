@@ -10,11 +10,13 @@ import {
 import { parseALControlMessage } from '@shared/al-contracts/al-control.ts';
 import { RTC_ROOM_LAYOUT_PROMOTION_AWAITED_REASON } from '@shared/multicast/room-authority/resolve-rtc-room-edge-denial.ts';
 
+import { advanceUntil, drainUntil } from '../../shared/advance-until.ts';
 import { readCopies } from '../../shared/multicast/rtc-origin-overlay-fixture.ts';
 import { openConnectedRtcPage } from '../connection/connected-rtc-page-fixture.ts';
 import {
     CHAIN,
     CHAIN_BY_G,
+    changeRoomPresence,
     createFrame,
     createLayout,
     createOrderedFrame,
@@ -41,6 +43,7 @@ import {
     receiveLayout,
     receiveReplacingLayout,
     receiveRoom,
+    renewRoomLeases,
     REPLACED_LAYOUT_OVERLAP_MS,
     REPLACING,
     SESSION_IDS,
@@ -149,22 +152,53 @@ describe('a frame that reaches a page between two room layouts', () => {
         expect(page.readSent('d')).toEqual([]);
     });
 
-    it('is judged again when the room changes and at no other time, each frame NACKed once at each refusal and read for once', async () => {
+    it('is judged again when the room changes and at no other time, each frame NACKed at each refusal and all read for once', async () => {
         const frames = await createRelayedFrames('b', ['1', '2', '3', '4', '5'].map((id) => createFrame(id)));
         const page = await openPageThatMissedTheReplacement();
+        const roomRead = Promise.withResolvers<void>();
+        page.server.state = { ...page.server.state, roomReadAnswered: roomRead.promise };
 
         frames.forEach((frame) => page.startReceive(frame, 'b'));
-        await settle();
+        await advanceUntil(() => frames.every((frame) => page.readAdmissionReasons(frame).length === 1));
+        roomRead.resolve();
+        await advanceUntil(() => frames.every((frame) => page.readAdmissionReasons(frame).length === 2));
         const reasonsBeforeLayout = frames.map((frame) => page.readAdmissionReasons(frame));
         await vi.advanceTimersByTimeAsync(LAYOUT_DELAY_MS * 5);
         expect(frames.map((frame) => page.readAdmissionReasons(frame))).toEqual(reasonsBeforeLayout);
         await receiveReplacingLayout(page);
 
         expect(page.delivered.map(readResourceId).sort()).toEqual(['1', '2', '3', '4', '5']);
-        expect(page.readRoomReadCount()).toBeLessThanOrEqual(frames.length);
+        // All five were refused while the one read ran.
+        expect(page.readRoomReadCount()).toBe(1);
         expect([...readNackedMsgIds(page, 'b')].sort())
-            .toEqual(frames.flatMap((frame, index) => reasonsBeforeLayout[index]!.map(() => frame.id.msgId)).sort());
+            .toEqual(frames.flatMap((frame) => [frame.id.msgId, frame.id.msgId]).sort());
         expect(frames.map((frame) => page.readAdmissionReasons(frame).at(-1))).toEqual(frames.map(() => 'admitted'));
+    });
+
+    it.each(
+        [
+            { change: 'heartbeats renew the leases of its room', changeRoom: renewRoomLeases },
+            { change: 'the presence of its room changes', changeRoom: changeRoomPresence }
+        ]
+    )('is neither judged again nor NACKed again while $change', async ({ changeRoom }) => {
+        const frames = await createRelayedFrames('b', ['1', '2', '3'].map((id) => createFrame(id)));
+        const page = await openPageThatMissedTheReplacement();
+        await receiveRoom(page);
+        for (const frame of frames) {
+            await receiveBeforeLayout(page, frame, 'b');
+        }
+        const nackedMsgIds = readNackedMsgIds(page, 'b');
+
+        for (let change = 0; change < 10; change += 1) {
+            await vi.advanceTimersByTimeAsync(100);
+            changeRoom();
+            await settle();
+        }
+
+        expect(readNackedMsgIds(page, 'b')).toEqual(nackedMsgIds);
+        expect(frames.map((frame) => page.readAdmissionReasons(frame).length)).toEqual([2, 2, 2]);
+        await receiveReplacingLayout(page);
+        expect(page.delivered.map(readResourceId).sort()).toEqual(['1', '2', '3']);
     });
 
     it('has the room read once when the page lacks the layout alone, and waits on when the read does not bring it', async () => {
@@ -191,6 +225,7 @@ describe('a frame that reaches a page between two room layouts', () => {
         const exchange = { page, relay, carried: { toPage: 0, toRelay: 0 } };
 
         await exchangeWithRelay(exchange, gapMs);
+        await drainUntil(() => readNackedMsgIds(page, 'b').length === copies * 2);
         expect(page.delivered).toEqual([]);
         await receiveLayout(page, REPLACING);
         await exchangeWithRelay(exchange, 6_000);

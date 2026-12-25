@@ -145,10 +145,11 @@ describe('RTC room authority recovery', () => {
         const snapshot = createAcceptedRoomSnapshot();
         senderGroups.set(toScopedOverlayId(room), snapshot);
         const response = Promise.withResolvers<Response>();
+        const higherFloorResponse = Promise.withResolvers<Response>();
         const reads: string[] = [];
         vi.stubGlobal('fetch', (url: string | URL | Request) => {
             reads.push(String(url));
-            return response.promise;
+            return reads.length === 1 ? response.promise : higherFloorResponse.promise;
         });
         const refresh = new RtcGroupSnapshotRefresh({
             timers: createDefaultTimers(),
@@ -191,6 +192,7 @@ describe('RTC room authority recovery', () => {
         });
         onTestFinished(() => {
             response.resolve(new Response('', { status: 503 }));
+            higherFloorResponse.resolve(new Response('', { status: 503 }));
         });
         await sender.native.open();
         await receiver.native.open();
@@ -309,11 +311,10 @@ describe('RTC room authority recovery', () => {
             causalRevision: { ...snapshot.causalRevision, groupRevision: 2 }
         };
         if (higherFloorMessage !== undefined) {
-            // The read it joined was for a lower floor: refused again, it waits for the room it names.
-            const { msgId } = higherFloorMessage.id;
-            await drainUntil(() => receiver.admissions.filter((event) => 'msgId' in event && event.msgId === msgId).length === 2);
+            await drainUntil(() => receiver.delivered.length === 1);
             expect(receiver.delivered.map((entry) => entry.id.msgId)).toEqual([message.id.msgId]);
-            await acceptAuthoritativeGroupStateSnapshot(laterSnapshot, room);
+            // Nothing but its own read brings the room it names.
+            higherFloorResponse.resolve(snapshotResponse(laterSnapshot, scenario));
         }
         if (['refresh-failed', 'wrong-scope', 'removed-member', 'insufficient-floor'].includes(scenario)) {
             // The read brought no room the frame can be judged by, and none follows before the frame expires.
@@ -340,17 +341,22 @@ describe('RTC room authority recovery', () => {
             }));
         }
         await waitForOwnedQueueWork(receiver.inboundStores.workQueue);
+        // The read begun for the lower floor does not count for the message that names a higher one.
+        expect(reads.slice(1)).toEqual(
+            higherFloorMessage === undefined
+                ? []
+                : ['/api/state/apps/app/workspaces/workspace/groups/room?minGroupRevision=2&minPresenceRevision=0']
+        );
         expect(receiver.delivered.map((entry) => entry.id.msgId)).toEqual([
             ...shouldDeliver ? [message.id.msgId] : [],
             ...higherFloorMessage !== undefined ? [higherFloorMessage.id.msgId] : []
         ]);
-        expect(reads).toHaveLength(1);
         if (higherFloorMessage !== undefined) {
             expect(receiver.admissions).toContainEqual(expect.objectContaining({
                 kind: 'admission-outcome',
                 msgId: higherFloorMessage.id.msgId,
                 outcome: 'rejected',
-                reason: 'not-yet-in-sync: Awaiting the required room snapshot version'
+                reason: 'not-yet-in-sync: Awaiting a room authority observation'
             }));
         }
         if (scenario === 'insufficient-floor') {
@@ -1082,8 +1088,8 @@ function snapshotResponse(snapshot: GroupSnapshot, scenario: string): Response {
             'content-type': 'application/json',
             'cache-control': 'no-store',
             'rallar-state-source': 'durable',
-            'rallar-group-revision': '1',
-            'rallar-presence-revision': '2'
+            'rallar-group-revision': String(authority.causalRevision.groupRevision),
+            'rallar-presence-revision': String(authority.causalRevision.presenceRevision)
         }
     });
 }

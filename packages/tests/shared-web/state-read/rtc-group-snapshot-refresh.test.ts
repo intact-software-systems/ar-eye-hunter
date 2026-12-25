@@ -111,6 +111,20 @@ describe('RTC group-snapshot refresh', () => {
         expect(requestedSnapshotVersions).toEqual([6]);
     });
 
+    it('answers at the end of its read a frame that was judged and refused again while the read ran', async () => {
+        const roomRead = Promise.withResolvers<void>();
+        const refresh = createRefresh(async () => await roomRead.promise);
+        const message = roomMessage(6);
+        const first = judge(refresh, message, SNAPSHOT_AWAITED, 'sender');
+
+        await adoptRoom();
+        await expect(first).resolves.toBe(true);
+        const again = judge(refresh, message, SNAPSHOT_AWAITED, 'sender');
+        roomRead.resolve();
+
+        expect(await readAnswer(again)).toBe(true);
+    });
+
     it('answers at the end of a read only the frames that waited for it', async () => {
         const refresh = createRefresh(async () => undefined);
         const message = roomMessage(6);

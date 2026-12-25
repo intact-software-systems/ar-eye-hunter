@@ -1536,33 +1536,45 @@ the refusal sends one (see
 `expired` (outbound README, "Server receipts on WS").
 
 **A frame waits for its room's authority.** An RTC receiver that refuses a room copy `not-yet-in-sync` keeps it and
-judges it again in full at every change of the room's authority: a changed room snapshot or an accepted layout, however
-either arrives ([`rtc-group-snapshot-refresh.ts`](../../../shared-web/browser/state-read/rtc-group-snapshot-refresh.ts)).
-The receiver also has the room read once for the copy, copies refused meanwhile joining the one read, and judges it
-again when that read succeeds. A read can bring the layout as well as the snapshot, since a snapshot that names a layout
-the page holds planned promotes it. Only a copy whose relay a planned layout names causes no read; the promotion is on
-its way. A copy refused again waits again, and nothing but such a change or its own read has it judged again: no timer,
-no poll, no read that failed, and no renewal of the snapshot the page already holds. A change that comes while a copy is being
-judged is not missed: the receiver counts the changes, and a copy whose count moved during its admission is judged again
-at once, also when that admission was rejected because the room changed under it.
+judges it again in full when its room is whole after a change: the room snapshot is there with the accepted layout it
+names, if it names one, however either arrives
+([`rtc-group-snapshot-refresh.ts`](../../../shared-web/browser/state-read/rtc-group-snapshot-refresh.ts)). A changed
+snapshot that names a layout the page does not hold lets no copy in; the layout does when it is accepted.
+
+The receiver also has the room read once for the copy, up to the snapshot version the copy asks for, and judges it again
+when that read succeeds, whatever the read left missing. Copies that ask for the same version and are refused meanwhile
+join the one read. A read can bring the layout as well as the snapshot, since a snapshot that names a layout the page
+holds planned promotes it. Only a copy whose relay a planned layout names causes no read; the promotion is on its way.
+
+A copy refused again waits again, and nothing but such a change or its own read has it judged again: no timer, no poll,
+no read that failed. A change that comes while a copy is being judged is not missed: the receiver counts the changes,
+and a copy whose count moved during its admission is judged again at once, also when that admission was rejected because
+the room changed under it.
 
 Each refusal NACKs the hop, so a copy that lacks both the snapshot and the layout is NACKed at its arrival and again
-when the read or the snapshot leaves it without the layout; a copy that waits sends nothing. A sender that re-sends on
-its receipt schedule meanwhile hands over copies that wait too; the first is admitted and the others are duplicates of
-it, each acknowledged. The copies are let in in the order they were refused, and an ordered lane delivers its messages
-in the order of their sequence, those that waited before those that came after the layout.
+when its own read leaves it without the layout; a copy that waits sends nothing, however often leases are renewed or
+sessions come and go before the layout is there. A sender that re-sends on its receipt schedule meanwhile hands over
+copies that wait too; the first is admitted and the others are duplicates of it, each acknowledged. The copies are let
+in in the order they were refused, and an ordered lane delivers its messages in the order of their sequence, those that
+waited before those that came after the layout.
 
 A copy waits ([`rtc-room-frame-waits.ts`](../../../shared-web/browser/state-read/rtc-room-frame-waits.ts)) until its own
-expiry at most, and one that states none does not wait. One neighbour's waiting copies hold at most 64 messages and
-1 MiB of envelopes, one room's 128 and 2 MiB, and all of a page's 256 and 4 MiB. A leaf's one neighbour carries the whole
-room's traffic to it: 14 publishers at two frames a second of up to 12 KiB each make 48 frames and 576 KiB in the
-longest absence of a page's WebSocket measured, 1.7 s. The bound holds 2.3 s of those frames, and an absence longer than
-that loses the frames past it. A copy past a bound is dropped, causes no read, and leaves those already waiting where
-they are, so one neighbour's frames never displace another's, and an ordered lane keeps the unbroken run it already
-holds. The room's bound leaves a second neighbour its whole share. A copy judged again gives up its place and takes one
-anew if it is refused again. The copies of a peer whose connection ends or is replaced are given up with it, a room's
-when this session's principal is no longer its member or the page removes the room, and all of them when the session
-ends.
+expiry at most, and one that states none does not wait. The copies of a peer whose connection ends or is replaced are
+given up with it, and all of them when the session ends. A room that the page removes, or whose snapshot says that this
+session's principal left it, neither lets its copies in nor gives them up, because their own read or a later change can
+bring the room back; without either they stay to their expiry. A copy that arrives after this page left the room waits
+until its expiry at most.
+
+One neighbour's waiting copies are at most 64 and 1 MiB of envelopes, one room's 128 and 2 MiB, and all of a page's 256
+and 4 MiB. Repeated copies of one message each count. A leaf's one neighbour carries the whole room's traffic to it: 14
+publishers at two frames a second of up to 12 KiB each make 48 copies and 576 KiB in 1.7 s, the longest absence of a
+page's WebSocket in the local runs with one stopped API process. The bound holds 2.3 s of those copies, and an absence
+longer than that loses the copies past it.
+
+A copy that arrives past a bound is dropped, causes no read, and leaves those already waiting where they are, so an
+ordered lane keeps the unbroken run it already holds. The room's bound leaves a second neighbour its whole share. A copy
+that is judged again gives up its place and takes one anew if it is refused again, so after a change a copy that arrived
+later can hold the place, and the earlier one is then the one dropped.
 
 **Room-bounded audiences.** A principal or fixed-list send is a room send whose audience is narrowed
 to the principal's sessions or the listed sessions in the room (D156, D159). Over RTC the origin

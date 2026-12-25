@@ -1,11 +1,12 @@
 import { vi } from 'vitest';
 
+import { adoptGroupSnapshotsFromHeartbeat } from '@shared-web/browser/state-cache/group-heartbeat-snapshot-adoption.ts';
 import { newALMulticastMessage, type ALMessage } from '@shared/al-contracts/al-contract.ts';
 import { parseALControlMessage } from '@shared/al-contracts/al-control.ts';
 import { toScopedOverlayId } from '@shared/api/api-type-utils.ts';
 import type { GroupSnapshot, GroupStateCausalRevision } from '@shared/api/group-types.ts';
 import type { RallarOverlayTopologySnapshot } from '@shared/api/overlay-topology.ts';
-import { findGroupStateSnapshotByRef } from '@shared/repository/group-state-snapshots-repository.ts';
+import { findGroupStateSnapshotByRef, setGroupStateSnapshot } from '@shared/repository/group-state-snapshots-repository.ts';
 import { findAcceptedOverlayById } from '@shared/repository/overlays-repository.ts';
 
 import { advanceUntil } from '../../shared/advance-until.ts';
@@ -57,6 +58,28 @@ export const REPLACED_LAYOUT_OVERLAP_MS = 1_000;
 export async function receiveBeforeLayout(page: ConnectedRtcPage, message: ALMessage, fromPeerId: string): Promise<void> {
     page.startReceive(message, fromPeerId);
     await settle();
+}
+
+/** A heartbeat's answer reaches the page: the room as the page holds it, each session's lease moved on. */
+export function renewRoomLeases(): void {
+    const held = findGroupStateSnapshotByRef(ORIGIN_ROOM)!;
+    const activeSessions = held.activeSessions.map((session) => ({
+        ...session,
+        lastHeartbeatAtEpochMs: session.lastHeartbeatAtEpochMs + 1,
+        expiresAtEpochMs: session.expiresAtEpochMs + 1
+    }));
+    adoptGroupSnapshotsFromHeartbeat([held], [{ ...held, activeSessions }]);
+}
+
+/** A session joins or leaves elsewhere in the room: its snapshot moves on, and the layout it names stays the same. */
+export function changeRoomPresence(): void {
+    const held = findGroupStateSnapshotByRef(ORIGIN_ROOM)!;
+    const revision = { ...held.causalRevision, presenceRevision: held.causalRevision.presenceRevision + 1 };
+    setGroupStateSnapshot({
+        ...held,
+        causalRevision: revision,
+        group: { ...held.group, snapshotVersion: held.group.snapshotVersion + 1, presenceVersion: revision.presenceRevision }
+    });
 }
 
 export async function receiveReplacingLayout(page: ConnectedRtcPage): Promise<void> {

@@ -12,6 +12,7 @@ const MAX_PEER_FRAMES = 64;
 const MAX_PEER_BYTES = 1024 * 1024;
 
 interface WaitingFrame {
+    readonly message: ALMessage;
     readonly overlayId: string;
     readonly fromPeerId: string;
     readonly byteLength: number;
@@ -34,7 +35,7 @@ export class RtcRoomFrameWaits {
         const expireAtEpochMs = resolveALMessageEffectiveExpireAtMs(message);
         const byteLength = computeALMessageEnvelopeBytes(message).right ?? AL_MESSAGE_RESOURCE_LIMITS.envelopeBytes;
         const { promise: settled, resolve: settle } = Promise.withResolvers<boolean>();
-        const frame: WaitingFrame = { overlayId, fromPeerId, byteLength, settle, settled };
+        const frame: WaitingFrame = { message, overlayId, fromPeerId, byteLength, settle, settled };
         if (expireAtEpochMs === undefined || !this.#isWithinBounds(frame)) {
             return undefined;
         }

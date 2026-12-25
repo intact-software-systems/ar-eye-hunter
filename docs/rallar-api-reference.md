@@ -1538,7 +1538,7 @@ carries no proof or an invalid signature, or comes from a publisher the snapshot
 grants no `publish` is dropped there, `unauthorized` and with no NACK; one
 signed with a key the snapshot does not name yet, or stamped with a newer
 authority than it, is refused `not-yet-in-sync`, and the hop refreshes its
-snapshot once and judges the frame again whenever its room changes (see
+snapshot once and judges the frame again when its room is there (see
 [Membership Fencing](#membership-fencing)). A frame is delivered only to a
 session holding `subscribe` and an `active` subscription; a relay needs only membership to forward it. The proof
 authenticates the publisher, never the payload's confidentiality: relays read the
@@ -3494,11 +3494,12 @@ A receiver judges a room send against the room snapshot it holds:
 
 - **Behind either stamp** it refuses the send `not-yet-in-sync` and the send
   catches up on the existing bounded path: an RTC receiver NACKs its hop,
-  refreshes the room once and judges the message again at each change of the
-  room's snapshot or accepted layout until the message expires, and the sender
-  retries. A message that states no expiry does not wait, and neither does one
-  past the bounds: 64 messages and 1 MiB from one neighbour, 128 and 2 MiB in
-  one room, 256 and 4 MiB in a page. The WS server retains the send as a
+  refreshes the room once and judges the copy again when that read ends, and
+  whenever the room's snapshot or accepted layout changes and the page then
+  holds both, until the message expires, and the sender retries. A message that
+  states no expiry does not wait, and neither does a copy past the bounds: 64
+  copies and 1 MiB from one neighbour, 128 and 2 MiB in one room, 256 and 4 MiB
+  in a page, repeated copies of one message each counted. The WS server retains the send as a
   pending admission, answers an advisory NACK once that pending admission is saved (a send it fails to save
   is answered nothing, so the sender of a receipted send retries), and
   re-authorizes it every 50 ms

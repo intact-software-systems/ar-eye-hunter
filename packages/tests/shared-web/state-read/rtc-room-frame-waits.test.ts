@@ -1,5 +1,6 @@
-import { beforeEach, describe, expect, it, onTestFinished } from 'vitest';
+import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 
+import { adoptGroupSnapshotsFromHeartbeat } from '@shared-web/browser/state-cache/group-heartbeat-snapshot-adoption.ts';
 import { RtcGroupSnapshotRefresh } from '@shared-web/browser/state-read/rtc-group-snapshot-refresh.ts';
 import { newALMulticastMessage, type ALMessage } from '@shared/al-contracts/al-contract.ts';
 import type { ALInboundMessageRuntime } from '@shared/alm/inbound/al-inbound-message-runtime.ts';
@@ -8,11 +9,14 @@ import { toScopedOverlayId } from '@shared/api/api-type-utils.ts';
 import type { GroupRef, GroupSnapshot } from '@shared/api/group-types.ts';
 import { defaultRepositoryManager } from '@shared/cache/defaultRepositoryManager.ts';
 import {
+    configureGroupStateSnapshotRepository,
+    findGroupStateSnapshotByRef,
     refreshGroupStateSnapshotIfUnchanged,
     removeGroupStateSnapshotByRef,
     setGroupStateSnapshot
 } from '@shared/repository/group-state-snapshots-repository.ts';
 import { removeAcceptedOverlayByGroupRef } from '@shared/repository/overlays-repository.ts';
+import { toOverlayLayoutIdentity } from '@shared/repository/to-overlay-layout-identity.ts';
 
 import { configureTestCacheRepositories } from '../../configure-test-cache-repositories.ts';
 import {
@@ -27,6 +31,7 @@ const OTHER_ROOM: GroupRef = { ...ORIGIN_ROOM, groupId: 'other-room' };
 const SELF_PRINCIPAL_ID = 'y';
 const START_EPOCH_MS = 1_000_000;
 const TTL_MS = 30_000;
+const ROOM_CACHE_MS = 60_000;
 /** What one neighbour may have waiting, and what one room may, as the README states them. */
 const PEER_FRAMES = 64;
 const ROOM_FRAMES = 128;
@@ -217,29 +222,57 @@ describe('the frames refused for want of their room\'s layout', () => {
         expect(fixture.roomReads).toHaveLength(1);
     });
 
-    it('are given up when this session\'s principal left their room, and another room\'s stay', async () => {
+    it('are admitted again when a renewal of the leases makes a room readable that had lapsed from the cache', async () => {
+        vi.useFakeTimers({ toFake: ['Date'], now: START_EPOCH_MS });
+        onTestFinished(() => void vi.useRealTimers());
+        configureGroupStateSnapshotRepository({ ttlMs: ROOM_CACHE_MS });
         const fixture = createWaits();
         const room = await acceptRoom(1);
-        const left = fixture.wait('b', createFrames(PEER_FRAMES - 1));
-        const [kept] = fixture.wait('b', [createFrame('other', { roomRef: OTHER_ROOM })]);
-
-        await adoptSnapshot(toOriginSnapshotAfterLeave(room, 'y'));
-        const [next] = fixture.wait('b', [createFrame('next', { roomRef: OTHER_ROOM })]);
-        await settle();
-
-        expect(countAnswers(left)).toEqual({ waiting: 0, givenUp: PEER_FRAMES - 1 });
-        expect([kept!.answer, next!.answer]).toEqual(['waiting', 'waiting']);
-    });
-
-    it('are given up when their room is removed from this session', async () => {
-        const fixture = createWaits();
-        await acceptRoom(1);
         const [frame] = fixture.wait('b', [createFrame('1')]);
 
-        removeGroupStateSnapshotByRef(ORIGIN_ROOM);
+        vi.setSystemTime(START_EPOCH_MS + ROOM_CACHE_MS + 1);
+        expect(findGroupStateSnapshotByRef(ORIGIN_ROOM)).toBeUndefined();
+        adoptGroupSnapshotsFromHeartbeat([], [toRenewedRoom(room)]);
         await settle();
 
-        expect(frame!.answer).toBe('given-up');
+        expect(frame!.answer).toBe('admit-again');
+    });
+
+    it('are admitted again by a snapshot that names a layout only while the page holds that very layout', async () => {
+        const fixture = createWaits();
+        await acceptLayout(ORIGIN_ROOM, 1);
+        const [frame] = fixture.wait('g', [createFrame('1')]);
+        const changeCount = fixture.refresh.changeCount;
+
+        await acceptRoom(1, 2);
+        expect(frame!.answer).toBe('waiting');
+        await acceptRoom(2, 1);
+
+        expect(frame!.answer).toBe('admit-again');
+        expect(fixture.refresh.changeCount).toBe(changeCount + 2);
+    });
+
+    it.each(
+        [
+            { event: 'this session\'s principal left their room', lose: (room: GroupSnapshot) => setGroupStateSnapshot(toOriginSnapshotAfterLeave(room, 'y')) },
+            { event: 'their room is removed from this session', lose: () => removeGroupStateSnapshotByRef(ORIGIN_ROOM) }
+        ]
+    )('stay when $event, admitted again when it returns or given up at their expiry', async ({ lose }) => {
+        const fixture = createWaits();
+        const room = await acceptRoom(1);
+        const [rejoined] = fixture.wait('b', [createFrame('1')]);
+
+        lose(room);
+        await settle();
+        expect(rejoined!.answer).toBe('waiting');
+        const rejoinedRoom = await acceptRoom(3);
+        expect(rejoined!.answer).toBe('admit-again');
+
+        const [expired] = fixture.wait('b', [createFrame('2')]);
+        lose(rejoinedRoom);
+        await fixture.advance(TTL_MS);
+
+        expect(expired!.answer).toBe('given-up');
     });
 
     it('are given up with their neighbour, and another neighbour\'s stay', async () => {
@@ -355,18 +388,34 @@ async function acceptLayout(roomRef: GroupRef, overlayVersion: number): Promise<
     await settle();
 }
 
-async function acceptRoom(snapshotVersion: number): Promise<GroupSnapshot> {
-    const snapshot = {
-        ...createOriginSnapshot(['a', 'b', 'y'], snapshotVersion),
-        causalRevision: { groupRevision: snapshotVersion, presenceRevision: 1 }
+/** The room at `snapshotVersion` reaches the page; it names the accepted layout `layoutVersion`, or none. */
+async function acceptRoom(snapshotVersion: number, layoutVersion?: number): Promise<GroupSnapshot> {
+    const snapshot = createOriginSnapshot(['a', 'b', 'y'], snapshotVersion);
+    const room: GroupSnapshot = {
+        ...snapshot,
+        group: {
+            ...snapshot.group,
+            acceptedLayoutIdentity: layoutVersion === undefined
+                ? null
+                : toOverlayLayoutIdentity({ ...createOriginOverlay([]), overlayVersion: layoutVersion })
+        },
+        causalRevision: { groupRevision: snapshotVersion, presenceRevision: snapshotVersion }
     };
-    await adoptSnapshot(snapshot);
-    return snapshot;
+    setGroupStateSnapshot(room);
+    await settle();
+    return room;
 }
 
-async function adoptSnapshot(snapshot: GroupSnapshot): Promise<void> {
-    setGroupStateSnapshot(snapshot);
-    await settle();
+/** The room as a heartbeat answers it: the same revision, each lease further on. */
+function toRenewedRoom(room: GroupSnapshot): GroupSnapshot {
+    return {
+        ...room,
+        activeSessions: room.activeSessions.map((session) => ({
+            ...session,
+            lastHeartbeatAtEpochMs: session.lastHeartbeatAtEpochMs + 20_000,
+            expiresAtEpochMs: session.expiresAtEpochMs + 20_000
+        }))
+    };
 }
 
 async function settle(): Promise<void> {

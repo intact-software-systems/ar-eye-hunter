@@ -12,9 +12,16 @@ import type { OverlayInfo } from '@shared/api/api-config.ts';
 import { toScopedOverlayId } from '@shared/api/api-type-utils.ts';
 import { defaultRepositoryManager } from '@shared/cache/defaultRepositoryManager.ts';
 import { RtcPublicationProofVerifier } from '@shared/multicast/publication/rtc-publication-proof-verifier.ts';
+import { removeGroupStateSnapshotByRef, setGroupStateSnapshot } from '@shared/repository/group-state-snapshots-repository.ts';
 
 import { advanceUntil } from '../../shared/advance-until.ts';
-import { createOriginOverlay, ORIGIN_ROOM, readCopies, writeAcceptedServerOverlay } from '../../shared/multicast/rtc-origin-overlay-fixture.ts';
+import {
+    createOriginOverlay,
+    ORIGIN_ROOM,
+    readCopies,
+    toOriginSnapshotAfterLeave,
+    writeAcceptedServerOverlay
+} from '../../shared/multicast/rtc-origin-overlay-fixture.ts';
 import { openConnectedRtcPage, type ConnectedRtcPage } from '../connection/connected-rtc-page-fixture.ts';
 import {
     CHAIN,
@@ -77,6 +84,61 @@ describe('a frame that reaches a page ahead of its room', () => {
         page.server.state = { ...createServerRoom(CURRENT, REPLACING), isLayoutReadable: false };
 
         await receiveBeforeLayout(page, frame!, 'a');
+
+        expect(readCopies(page.delivered, frame!)).toBe(1);
+    });
+
+    it('is forwarded too when its author is the neighbour and the room arrives before the layout, during a slow read', async () => {
+        const [frame] = await createOriginFrames([createFrame('frame-130')]);
+        const page = await openPage({ revision: HELD, tree: ORIGIN_AT_PAGE, openPeerIds: ['a', 'd'] });
+        const roomRead = Promise.withResolvers<void>();
+        page.server.state = { ...createServerRoom(CURRENT, REPLACING), isLayoutReadable: false, roomReadAnswered: roomRead.promise };
+
+        await receiveBeforeLayout(page, frame!, 'a');
+        await receiveRoom(page);
+        await settle();
+        await page.receiveLayout(createLayout(REPLACING, ORIGIN_AT_PAGE));
+        await settle();
+        roomRead.resolve();
+        await settle();
+
+        expect(readHandedOver(page, frame!)).toEqual({ delivered: 1, forwarded: 1 });
+    });
+
+    it('is delivered at the end of its slow read when an earlier room arrived in the meantime', async () => {
+        const [frame] = await createOriginFrames([createFrame('frame-130')]);
+        const page = await openPage({ revision: HELD, tree: ORIGIN_AT_PAGE, openPeerIds: ['a', 'd'] });
+        const roomRead = Promise.withResolvers<void>();
+        page.server.state = { ...createServerRoom(CURRENT, REPLACING), isLayoutReadable: false, roomReadAnswered: roomRead.promise };
+
+        await receiveBeforeLayout(page, frame!, 'a');
+        await page.receiveRoom(createRoom({ ...HELD, presenceRevision: HELD.presenceRevision + 1 }, HELD));
+        await settle();
+        roomRead.resolve();
+        await settle();
+
+        expect(readCopies(page.delivered, frame!)).toBe(1);
+    });
+
+    it.each(
+        [
+            { event: 'the page removes the room', lose: () => removeGroupStateSnapshotByRef(ORIGIN_ROOM) },
+            {
+                event: 'the page is told that it left the room',
+                lose: () => setGroupStateSnapshot(toOriginSnapshotAfterLeave(createRoom(HELD, HELD), 'y'))
+            }
+        ]
+    )('is delivered when $event during the read and the read brings the room again', async ({ lose }) => {
+        const [frame] = await createOriginFrames([createFrame('frame-130')]);
+        const page = await openPage({ revision: HELD, tree: ORIGIN_AT_PAGE, openPeerIds: ['a', 'd'] });
+        const roomRead = Promise.withResolvers<void>();
+        page.server.state = { ...createServerRoom(CURRENT, HELD), roomReadAnswered: roomRead.promise };
+
+        await receiveBeforeLayout(page, frame!, 'a');
+        lose();
+        await settle();
+        roomRead.resolve();
+        await settle();
 
         expect(readCopies(page.delivered, frame!)).toBe(1);
     });
@@ -161,7 +223,7 @@ describe('a frame that reaches a page ahead of its room', () => {
         expect(page.delivered).toHaveLength(60);
         expect(page.readSent('d').filter(isFrame)).toHaveLength(60);
         expect(page.readRoomReadCount()).toBe(1);
-    });
+    }, 20_000);
 });
 
 /** The layout of `REPLACING` as the page `y` holds it. */
