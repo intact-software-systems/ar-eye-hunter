@@ -148,7 +148,7 @@ Asked on 2026-12-24 by the plan's orchestrator, as slice 2 started. Recorded as 
 
 Asked on 2026-12-24 by the plan's orchestrator, as the severe-environment profile was designed. The questions
 are quoted as the slice's session wrote them; the orchestrator put the options in this order in condensed wording and relayed the answer word for word.
-Recorded as D1331, D1328, D1332, D1330.
+Recorded as D1331, D1328, D1332, D1330. Two choices the orchestrator took later are D1333 and D1334.
 
 8. **When the bad network begins.** "Adaptive ALM slice 2: when should the severe-environment
    profile's bad network begin: before the players connect, or after? It matters because a browser
@@ -576,17 +576,18 @@ twice, delivered age, time to recover after the impairment ends.
   there are none, the result is "not recovered". The settled 95th percentile is no reference: over `ws` a
   healthy network has a long tail, which hid 100 ms more on each message. The 50 ms hide a lasting delay
   under about that. The figure for `command`, at two messages a second, is coarse:
-  it is reported, and not fit for a benefit gate unless the confirming runs show otherwise. Past the
+  it is reported, and not fit for a benefit gate unless the confirming runs show otherwise (D1334). Past the
   limit, whether and when a page gave up is recorded first, and the return after a triggered reconnect
   separately.
 - **The noise of the baseline.** The record repeats the fixed figures enough times to state the
   run-to-run spread of each measure. The benefit gate reads that spread (section 7).
-- **In-memory API, under review.** The figures are not production figures. Its database is not left out: it
-  runs in the one thread that also passes messages on. Over `ws` a healthy network has a long tail, a
-  settled 95th percentile of 82 to 135 ms against 14 to 18 over `rtc` (four runs and two). Most of the slow `live`
-  messages follow a `command` within about 200 ms. The server's log shows its thread blocked for
-  53 and 82 ms at the worst of a median second (two runs). That the database causes it is the best-supported
-  explanation until runs on PostgreSQL are in. No `ws` figure is kept before that.
+- **PostgreSQL in its own process, for all three carriers** (D1333, taken by the orchestrator, to be
+  confirmed by the maintainer). The in-memory API runs its database in the one thread that also passes
+  messages on. On a healthy network that blocks the thread for 50 to 53 ms at the worst of a median
+  second, against 2 ms with PostgreSQL 16, and the settled 95th percentile of `live` over `ws` is 72 to
+  107 ms against 42 to 61 (two runs each, alternating). Over `rtc` both read 16 to 20 ms. Each run gets a
+  fresh database. All runs in memory stay trials. What is left over `ws` after a `command` has no known
+  cause, and every record says so. The figures are of one machine and are not production figures.
 - **A hypothesis for slice 3, from trial runs before #1268.** After a mobile-like network over `rtc`
   returns, `live` is back to normal at once, so there is little recovery time to win. What is missing is
   sent in a stall or in the 3.5 s after one, reaches the receiver and is refused there as expired. The
@@ -596,7 +597,7 @@ twice, delivered age, time to recover after the impairment ends.
   record states this limit.
 - It records slice 1's link estimate in each phase, which section 5.1 needs to decide how many levels
   can be told apart.
-- **The platform floor per carrier** (section 5.2), for three players on the in-memory API:
+- **The platform floor per carrier** (section 5.2), for three players, from trial runs on the in-memory API:
   - **Which frames** (read from code). On the API connections the platform sends session and presence
     heartbeats (HTTP, every 20 s), the client state that follows each, a server-clock sample (15 s), RTT
     reports (5 s for each pair) and, on a change, topology, room state, signalling and dead-link reports.
@@ -618,6 +619,10 @@ twice, delivered age, time to recover after the impairment ends.
   - **Limits.** The relays count bytes and read no frames. Their cap is for each connection and direction, so
     in "narrow" the HTTP heartbeats do not compete with ALM. The settled phase ends before the first
     heartbeat, so it carries less platform traffic than the recovery it is compared with.
+- **Two steps.** #1358 is the instrument: the profile, its conditions, measures, summary and workflow. It
+  holds no baseline, a condition the build cannot connect within is refused with its reason, and every
+  record says it is a trial. The baseline follows in a pull request of its own, after #1268 and after a
+  first hosted trial of the workflow, which GitHub can start only once its file is on `main`.
 - **The baseline is taken after #1268 merges** (ruling 10), five times per condition and carrier:
   enough for a spread, not for a failure rate. A run on an earlier build is a trial and is named one.
 - Acceptance: each operating point's impairment schedule is reproducible from a seed, within the

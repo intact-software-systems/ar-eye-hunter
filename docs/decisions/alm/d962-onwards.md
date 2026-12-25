@@ -14051,3 +14051,61 @@ Card G, a dead tab's message, asked on its own after the six:
   wording and relayed the answer word for word. The question and options are quoted as the slice's session
   wrote them. [`plans/active/alm-adaptiveness.md`](../../../plans/active/alm-adaptiveness.md), section 2,
   ruling 11; #1358.
+
+### D1333
+
+- Date: 2026-12-25
+- Status: In force; taken by the orchestrating session, to be confirmed by the maintainer
+- Other entries: D1328 (what runs), D1331 (the run)
+- Question: "Which API mode should the profile use?"
+- Options, with the figures given:
+  1. "Postgres for all three carriers (my recommendation). The ws figures then no longer hold a stall that this harness
+     adds. rtc is the same on both, so nothing is lost there, carriers stay comparable, and both fallback paths see one
+     server."
+  2. "Postgres for ws and fallback, memory for rtc. Saves almost nothing, and the summary would have to compare across
+     modes."
+  3. "Stay in memory and state the limit. No work, but every ws figure would carry a harness delay of up to about 100 ms
+     after each `command`."
+- Costs given: the runs took 2.2 to 2.3 minutes on both; by estimate 0.25 runner-hours more on a full set of 5.6; a
+  script, a changed refusal and the database service in the workflow; the ws part of the recovery rule's test again.
+- Decision: "option 1, Postgres for all three carriers", with a fresh database for each run. The in-memory runs stay
+  trials.
+- Reason: "The change of one thing removed the thread's blocking (50 and 53 ms to 2 and 2) and 40 to 45% of the tail, rtc
+  is the same on both, and the cost is small."
+- What was measured: a healthy network, three players on one machine, two alternating runs on each database over `ws`
+  and one on each over `rtc`. Fewer room readings and no relay (one run each) did not remove the tail. What is left of it
+  on PostgreSQL has no known cause.
+- Code and tests: `packages/shared-test/rallar-bb-test/conformance/alm/severe-environment/`; the
+  [limits page](../../rallar-alm-limits.md) states the delay of the in-memory API. No product code changes.
+- Database writes outside AppInbox: none.
+- Source: the orchestrator's answer of 2026-12-25 to this slice's session, under the maintainer's instruction for the
+  night of 2026-12-24: "Choose recommended options when solid proof/evidence exists. Otherwise ask for evidence.", as the
+  orchestrator relayed it. #1358.
+
+### D1334
+
+- Date: 2026-12-25
+- Status: In force; taken by the orchestrating session, to be confirmed by the maintainer
+- Other entries: D1330 (online), D1331 (the run)
+- Question, first: may the rule for "back to normal" change to "settled 95th percentile plus 50 ms"? After that rule
+  failed its test: "may I change the reference to the settled median plus 50 ms, tested by the same three conditions on
+  the next runs?"
+- Options given the second time:
+  - The settled median plus 50 ms (recommended): a second is judged by its median, so it is compared with a median, and
+    the tolerance is unchanged.
+  - "Alternative: keep the present rule and state that the recovery figure is blind to delays under about 150 ms over ws.
+    That costs nothing, but ws recovery could then not judge a mechanism."
+- Decision: "yes, change the reference to the settled median plus 50 ms." It is the last change under the orchestrator's
+  authority: where it fails for a carrier and message kind, that recovery figure is reported only and is not fit for a
+  benefit gate, and a third rule is a question for the maintainer.
+- Reason: "Comparing a second's median with a median is the better-founded rule, the tolerance is unchanged, and the test
+  is set beforehand."
+- What it gives up: a lasting delay under about 50 ms counts as normal.
+- What was measured: the bare percentile failed 26.8% (`live`) and 55.7% (`command`) of the healthy windows of nine runs.
+  The percentile plus 50 ms failed none of 2,034 and 39 of 2,034 in twelve new runs, but read 47 of 144 added delays of
+  100 ms wrongly, all over `ws`, whose healthy tail is that long. #1358 holds the tables, the conditions set before the
+  runs, and a correction of the judging script made after its first run.
+- Code and tests: `measures/compute-alm-severe-time-until-normal.ts` in
+  `packages/shared-test/rallar-bb-test/conformance/alm/severe-environment/`.
+- Database writes outside AppInbox: none.
+- Source: the orchestrator's answers of 2026-12-25 to this slice's session, under the same instruction as D1333. #1358.
