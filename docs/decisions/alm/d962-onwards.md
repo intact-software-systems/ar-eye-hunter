@@ -4432,17 +4432,22 @@ The question and its options, word for word as put to the maintainer on 2026-12-
   full. Choose another one or start your own." Every other case has the sentence of the room link.
 - Reason: the player learns what happened and what to do next, and one case has one sentence.
 - "New Arena" stands with the other buttons that create an arena and says what they say.
-- Each refusal is shown in one place, and goes once the player enters, watches or creates another arena.
-- The panel was wider than its frame as soon as an open arena was listed, because a list of rooms to choose from took the
-  width of its longest name. The sentence was cut off. The list now takes the width of the panel.
+- Every refusal is shown in the page's one error panel. It is shown only of the player's latest attempt, and goes once
+  they try again or are in another arena, by whatever way.
+- When an arena is created but its first join code fails, the page says that of the code. It said "Could not create the
+  arena".
+- The panel was wider than its frame, which cut the sentence off: as soon as an open arena was listed, because a list of
+  rooms to choose from took the width of its longest name, and on a phone with "Schedule a session" open, because a date
+  field has a least width of its own. Both now take the width of the panel.
 - Limits:
   - The room link still says "Room entry was denied" of a full arena.
   - A failed read of the list still shows its raw text.
   - How often a player meets this was not measured. A missing answer was only forced.
 - Database writes outside AppInbox: none.
-- Code: `use-arena-session-actions.ts` and `arena-room-hosting.tsx` in AR Eye Hunter; `to-room-entry-failure.ts` in
+- Code: `use-arena-session-actions.ts`, `use-arena-entry-attempts.ts`, `arena-operations.tsx`,
+  `arena-room-hosting.tsx` and `styles.css` in AR Eye Hunter; `to-room-entry-failure.ts` in
   `packages/shared-web/browser/rooms/entry/`, moved out of `rallar-room-entry.ts` with its sentences unchanged.
-- Tests: `packages/tests/ar-eye-hunter-v1/arena-entry-refusal.test.ts`, and steps in `private-room-entry.spec.ts`,
+- Tests: `arena-entry-refusal.test.ts` and `arena-room-sharing.test.ts` in `packages/tests/ar-eye-hunter-v1/`, and steps in `private-room-entry.spec.ts`,
   `quick-join.spec.ts` and `open-arena-directory.spec.ts` in `tests/playwright/ar-eye-hunter/`.
 - Source: the orchestrating session's answers of 2026-12-25.
 

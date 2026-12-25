@@ -37,10 +37,12 @@ import {
     useArenaDirectoryActions,
     type ArenaDirectoryActionsInput
 } from './use-arena-directory-actions.ts';
+import { useArenaEntryAttempts, type RefuseArenaEntry } from './use-arena-entry-attempts.ts';
 
 const PREVIOUS_ARENA_KEPT =
     'You are in the arena, but leaving the previous arena failed. Your membership there may remain.';
 const ARENA_FULL = 'This arena is full. Choose another one or start your own.';
+const NO_ARENA_AVAILABLE = 'No available arena. Try again or create one.';
 
 interface ArenaSessionActionsInput extends ArenaDirectoryActionsInput {
     readonly attemptDirectorAppointment: (source: DirectorAttemptSource) => Promise<void>;
@@ -48,12 +50,18 @@ interface ArenaSessionActionsInput extends ArenaDirectoryActionsInput {
     readonly connect: () => Promise<void>;
     readonly isNetworkEnabled: () => boolean;
     readonly resetForSignedOutAuth: () => void;
+    readonly roomId: string | undefined;
     readonly roomIdRef: RefObject<string | undefined>;
     readonly rooms: readonly RallarRoomSummary[];
     readonly setConnectionState: Dispatch<SetStateAction<ArenaConnectionState>>;
     readonly setError: Dispatch<SetStateAction<string | undefined>>;
     readonly setLeaving: Dispatch<SetStateAction<boolean>>;
     readonly setSession: Dispatch<SetStateAction<AuthSession | undefined>>;
+}
+
+/** What a press on one of the page's own entry controls works with. */
+interface ArenaEntryActionInput extends ArenaSessionActionsInput {
+    readonly startEntryAttempt: () => RefuseArenaEntry;
 }
 
 interface ArenaAuthentication {
@@ -159,12 +167,14 @@ async function authenticateArena(
 }
 
 function useArenaRoomActions(
-    input: ArenaSessionActionsInput,
+    sessionInput: ArenaSessionActionsInput,
     refreshRooms: ArenaConnection['refreshRooms']
 ): Pick<
     ArenaConnection,
     'createArenaRoom' | 'quickJoinArenaRoom' | 'joinRoom' | 'watchRoom' | 'joinAsPlayer' | 'leaveRoom'
 > {
+    const startEntryAttempt = useArenaEntryAttempts(sessionInput);
+    const input: ArenaEntryActionInput = { ...sessionInput, startEntryAttempt };
     const createArenaRoom = useCallback(
         (joinMode: GroupJoinMode = 'open', directoryListing?: GroupDirectoryListing) =>
             createAndSelectArenaRoom(input, refreshRooms, {
@@ -192,7 +202,6 @@ function useArenaRoomActions(
         refreshRooms
     ]);
     const watchRoom = useCallback(async (roomId: string) => {
-        input.setError(undefined);
         arenaRoomEntry.enter({
             intent: 'join',
             roomRef: { ...ARENA_ROOM_SCOPE, groupId: roomId },
@@ -201,14 +210,14 @@ function useArenaRoomActions(
         });
         await arenaRoomEntry.resume();
         await refreshRooms();
-    }, [input.setError, refreshRooms]);
+    }, [refreshRooms]);
     const joinAsPlayer = useCallback(() => promoteArenaSpectator(input, refreshRooms), [input.roomIdRef, refreshRooms]);
     const leaveRoom = useCallback(() => leaveArenaRoom(input, refreshRooms), [input.roomIdRef, refreshRooms]);
     return { createArenaRoom, quickJoinArenaRoom, joinRoom, watchRoom, joinAsPlayer, leaveRoom };
 }
 
 async function quickJoinArena(
-    input: ArenaSessionActionsInput,
+    input: ArenaEntryActionInput,
     refreshRooms: ArenaConnection['refreshRooms']
 ): Promise<'joined' | 'unavailable' | undefined> {
     const session = input.sessionRef.current;
@@ -219,7 +228,7 @@ async function quickJoinArena(
     const isCurrent = () =>
         input.sessionRef.current?.sessionId === session.sessionId &&
         input.sessionRef.current?.clientId === session.clientId;
-    input.setError(undefined);
+    const refuse = input.startEntryAttempt();
     let result: QuickJoinGroupResult;
     try {
         result = await rallar.rooms.quickJoin({ kind: 'room', q: OPEN_ARENA_DIRECTORY_QUERY });
@@ -231,7 +240,8 @@ async function quickJoinArena(
         const failure = toError(error);
         const joinedRoom = toJoinedRoomSnapshot(failure, 'quick-join');
         if (!joinedRoom) {
-            throw new Error(toArenaEntryRefusal(failure, null), { cause: failure });
+            refuse(toArenaEntryRefusal(failure, null));
+            return undefined;
         }
         result = { status: 'joined', snapshot: joinedRoom };
         input.setError(PREVIOUS_ARENA_KEPT);
@@ -242,6 +252,9 @@ async function quickJoinArena(
     if (result.status === 'joined') {
         adoptArenaRoom(input, result.snapshot.group.groupId);
         await refreshRooms();
+    }
+    else {
+        refuse(NO_ARENA_AVAILABLE);
     }
     return result.status;
 }
@@ -269,6 +282,12 @@ function toArenaEntryRefusal(error: Error, roomRef: GroupRef | null): string {
         : toRoomEntryFailure(error, roomRef).message;
 }
 
+function toArenaCreationRefusal(error: Error): string {
+    return error.name === 'RallarRoomJoinPartialFailureError'
+        ? 'The arena was created, but connecting failed. Refresh your rooms and select it to retry.'
+        : 'Could not create the arena. Check your connection and try again.';
+}
+
 function adoptArenaRoom(input: ArenaSessionActionsInput, roomId: string): void {
     // The room subscription normally adopts first, while previous-room cleanup is still pending.
     if (input.roomIdRef.current !== roomId) {
@@ -279,7 +298,7 @@ function adoptArenaRoom(input: ArenaSessionActionsInput, roomId: string): void {
 }
 
 async function createAndSelectArenaRoom(
-    input: ArenaSessionActionsInput,
+    input: ArenaEntryActionInput,
     refreshRooms: ArenaConnection['refreshRooms'],
     options: Pick<RallarCreateRoomInput, 'joinMode' | 'directoryListing'>
 ): Promise<GroupSnapshot | undefined> {
@@ -295,7 +314,7 @@ async function createAndSelectArenaRoom(
         seed: createRallarAiRoomNameSeed('ar-eye-hunter'),
         existingNames: rooms.map((room) => room.name)
     });
-    input.setError(undefined);
+    const refuse = input.startEntryAttempt();
     let snapshot: GroupSnapshot;
     try {
         snapshot = await rallar.rooms.createAndSwitch({
@@ -309,8 +328,10 @@ async function createAndSelectArenaRoom(
         if (sessionRef.current?.sessionId !== session.sessionId || sessionRef.current?.clientId !== session.clientId) {
             return undefined;
         }
-        const joinedRoom = error instanceof Error ? toJoinedRoomSnapshot(error, 'create-and-switch') : undefined;
+        const failure = toError(error);
+        const joinedRoom = toJoinedRoomSnapshot(failure, 'create-and-switch');
         if (!joinedRoom) {
+            refuse(toArenaCreationRefusal(failure));
             throw error;
         }
         snapshot = joinedRoom;
@@ -325,7 +346,7 @@ async function createAndSelectArenaRoom(
 }
 
 async function enterArenaRoom(
-    input: ArenaSessionActionsInput,
+    input: ArenaEntryActionInput,
     refreshRooms: ArenaConnection['refreshRooms'],
     nextRoomId: string
 ): Promise<void> {
@@ -335,23 +356,27 @@ async function enterArenaRoom(
         return;
     }
     arenaRoomEntry.cancel();
-    input.setError(undefined);
+    const refuse = input.startEntryAttempt();
     let roomId: string | undefined;
-    let notice: string | undefined;
+    let failure: Error | undefined;
     try {
         roomId = (await rallar.rooms.enter(nextRoomId)).roomId;
     }
     catch (error) {
-        const failure = toError(error);
+        failure = toError(error);
         roomId = toJoinedRoomSnapshot(failure, 'join')?.group.groupId;
-        notice = roomId === undefined
-            ? toArenaEntryRefusal(failure, { ...ARENA_ROOM_SCOPE, groupId: nextRoomId })
-            : PREVIOUS_ARENA_KEPT;
     }
     if (sessionRef.current?.sessionId !== session.sessionId || sessionRef.current?.clientId !== session.clientId) {
         return;
     }
-    input.setError(notice);
+    if (failure) {
+        if (roomId === undefined) {
+            refuse(toArenaEntryRefusal(failure, { ...ARENA_ROOM_SCOPE, groupId: nextRoomId }));
+        }
+        else {
+            input.setError(PREVIOUS_ARENA_KEPT);
+        }
+    }
     if (roomId !== undefined) {
         adoptArenaRoom(input, roomId);
     }
@@ -359,7 +384,7 @@ async function enterArenaRoom(
 }
 
 async function promoteArenaSpectator(
-    input: ArenaSessionActionsInput,
+    input: ArenaEntryActionInput,
     refreshRooms: ArenaConnection['refreshRooms']
 ): Promise<void> {
     const roomId = input.roomIdRef.current;
@@ -367,14 +392,14 @@ async function promoteArenaSpectator(
     if (!roomId || !session) {
         return;
     }
-    input.setError(undefined);
+    const refuse = input.startEntryAttempt();
     try {
         await rallar.rooms.join(roomId, { participation: 'player' });
         await refreshRooms();
     }
     catch (error) {
         if (input.roomIdRef.current === roomId && input.sessionRef.current === session) {
-            input.setError(toArenaEntryRefusal(toError(error), { ...ARENA_ROOM_SCOPE, groupId: roomId }));
+            refuse(toArenaEntryRefusal(toError(error), { ...ARENA_ROOM_SCOPE, groupId: roomId }));
         }
     }
 }

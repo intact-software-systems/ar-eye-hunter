@@ -250,30 +250,17 @@ function ArenaSessionPanel({ arena, localColor, matchRemainingMs }: ArenaOperati
 }
 
 function ArenaQuickJoin({ arena }: Pick<ArenaOperationsProps, 'arena'>) {
-    const [status, setStatus] = useState<'idle' | 'joining' | 'joined' | 'unavailable' | 'error'>('idle');
-    const [error, setError] = useState<string | undefined>();
+    const [status, setStatus] = useState<'idle' | 'joining' | 'joined'>('idle');
     const join = async () => {
         setStatus('joining');
-        setError(undefined);
-        try {
-            const result = await arena.quickJoinArenaRoom();
-            setStatus(result ?? 'idle');
-        }
-        catch (error) {
-            setError(error instanceof Error ? error.message : String(error));
-            setStatus('error');
-        }
+        setStatus(await arena.quickJoinArenaRoom() === 'joined' ? 'joined' : 'idle');
     };
     return (
         <div className="stack">
             <button type="button" className="primary" onClick={join} disabled={arena.leaving || status === 'joining'}>
                 {status === 'joining' ? 'Joining…' : 'Quick Join'}
             </button>
-            <p className="muted" role="status">
-                {status === 'unavailable' && 'No available arena. Try again or create one.'}
-                {status === 'joined' && 'Joined arena.'}
-                {status === 'error' && error}
-            </p>
+            <p className="muted" role="status">{status === 'joined' && 'Joined arena.'}</p>
         </div>
     );
 }

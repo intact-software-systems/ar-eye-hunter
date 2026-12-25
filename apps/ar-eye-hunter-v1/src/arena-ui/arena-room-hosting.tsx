@@ -16,6 +16,8 @@ import type {
 import type { ArenaConnection } from '../game/arena-runtime/arena-connection-contracts.ts';
 import { ArenaRoomSharing, isCurrentArenaSession } from './arena-room-sharing.tsx';
 
+const CODE_NOT_ROTATED = 'Could not rotate the room code. No new code is available; try again.';
+
 interface ArenaRoomHostingProps {
     readonly arena: Pick<
         ArenaConnection,
@@ -113,13 +115,12 @@ async function createArena(
             }
         }
     }
-    catch (error) {
-        if (pendingOperation.current === pending && isCurrentArenaSession(session)) {
-            setError(
-                error instanceof Error && error.name === 'RallarRoomJoinPartialFailureError'
-                    ? 'The arena was created, but connecting failed. Refresh your rooms and select it to retry.'
-                    : 'Could not create the arena. Check your connection and try again.'
-            );
+    catch {
+        // Why an arena was not created is said where every refused entry is; the arena itself stands here.
+        if (
+            pending.kind === 'rotating' && pendingOperation.current === pending && isCurrentArenaSession(session)
+        ) {
+            setError(CODE_NOT_ROTATED);
         }
     }
     finally {
@@ -154,7 +155,7 @@ async function rotateArenaCode(
     }
     catch {
         if (pendingOperation.current === pending && isCurrentArenaSession(session)) {
-            setError('Could not rotate the room code. No new code is available; try again.');
+            setError(CODE_NOT_ROTATED);
         }
     }
     finally {
