@@ -15230,7 +15230,8 @@ Card G, a dead tab's message, asked on its own after the six:
 - The pickup: a snapshot that goes out later can carry what an older pose has just put back. So the held weapon stays
   when it was picked up later than the weapon of the pose and later than the player's last return.
 - The kill: the director's own pose, made just before its kill, put the old count back. A second kill judged before the
-  next frame then started from the old count, and one was missing for good. The count the director holds stays.
+  next frame then started from the old count, and one was missing for good. The count the director holds stays. A newly
+  appointed director starts from what it holds.
 - Unchanged: the return after 1.65 s, a rematch, and an arena that another page takes over from a snapshot, each with a
   test. A page that was reloaded numbers its poses from 1, so the director refuses them while it still holds the player,
   as before; the player still returns. The server-run tournament steps its own arena and was never affected.
