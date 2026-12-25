@@ -81,6 +81,28 @@ describe('ReadAdminOverview', () => {
                     almInbound: { losses: { lostParks: 0, droppedIdentityConflictNacks: 0 }, processLocal: true },
                     caches: { groupAudienceSnapshots: 0, groupAudienceMemberships: 0, processLocal: true },
                     appOutbox: { exhaustedRowsByType: {}, processLocal: true },
+                    replicaLinks: {
+                        mode: 'disabled',
+                        links: [],
+                        refusals: {
+                            busy: 0,
+                            silent: 0,
+                            'hello-refused': 0,
+                            'unknown-peer': 0,
+                            'proof-refused': 0,
+                            'verifier-refused': 0,
+                            'out-of-turn': 0,
+                            'frame-too-large': 0
+                        },
+                        proofRefusals: {
+                            'not-a-certificate': 0,
+                            'wrong-authority': 0,
+                            'not-yet-valid': 0,
+                            expired: 0,
+                            'bad-signature': 0
+                        },
+                        processLocal: true
+                    },
                     alm: { deliveredMarkers: 0, processLocal: false }
                 })
         });

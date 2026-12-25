@@ -144,6 +144,7 @@ jobs:
           npx playwright test --config apps/ar-eye-hunter-v1/playwright.config.ts \
             tests/playwright/ar-eye-hunter/director-capability-delivery.spec.ts \
             tests/playwright/ar-eye-hunter/device-clock.spec.ts \
+            tests/playwright/ar-eye-hunter/director-shot-delivery.spec.ts \
             tests/playwright/ar-eye-hunter/open-arena-directory.spec.ts \
             tests/playwright/ar-eye-hunter/pickup-claim.spec.ts \
             tests/playwright/ar-eye-hunter/private-room-entry.spec.ts \
@@ -177,7 +178,7 @@ jobs:
             tests/playwright/relic-hunters/full-stack-http.spec.ts \
             tests/playwright/relic-hunters/full-stack-spectating.spec.ts --trace=retain-on-failure
 
-      - name: Run Relic continuity browser tests
+      - name: Run Relic continuity and message delivery browser tests
         if: ${{ matrix.lane == 'relic-continuity' }}
         env:
           RELIC_HUNTERS_FULL_STACK: '1'
@@ -185,10 +186,14 @@ jobs:
         run: |
           npx playwright test --config apps/relic-hunters-v1/playwright.full-stack.config.ts \
             tests/playwright/relic-hunters/full-stack-continuity.spec.ts \
+            tests/playwright/relic-hunters/full-stack-command-checkpoint.spec.ts \
+            tests/playwright/relic-hunters/full-stack-planning-companion.spec.ts \
+            tests/playwright/relic-hunters/full-stack-refused-hunter.spec.ts \
+            tests/playwright/relic-hunters/full-stack-snapshot-repair.spec.ts \
             tests/playwright/relic-hunters/full-stack-device-clock.spec.ts \
             tests/playwright/relic-hunters/full-stack-untouched-plan.spec.ts --trace=retain-on-failure
 
-      - name: Run Relic propagation and checkpoint replay browser tests
+      - name: Run Relic propagation browser tests
         if: ${{ matrix.lane == 'relic-continuity' }}
         env:
           RELIC_HUNTERS_FULL_STACK: '1'

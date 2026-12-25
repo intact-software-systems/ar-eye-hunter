@@ -508,9 +508,9 @@ describe('AR Eye Hunter live frame bytes', () => {
 
         expect(sizes).toEqual({
             '2 empty': [6_710, 6_939, 8_793],
-            '2 full': [17_321, 17_550, 20_550],
+            '2 full': [17_347, 17_576, 20_576],
             '4 empty': [7_558, 7_787, 9_733],
-            '4 full': [18_490, 18_719, 21_845],
+            '4 full': [18_516, 18_745, 21_871],
             '8 empty': [9_252, 9_481, 11_611],
             '8 full': [
                 FIGURES.laneSnapshot.payloadBytes,
@@ -518,7 +518,7 @@ describe('AR Eye Hunter live frame bytes', () => {
                 FIGURES.directorSnapshot.envelopeBytes
             ],
             '16 empty': [12_627, 12_856, 15_354],
-            '16 full': [25_553, 25_782, 29_676]
+            '16 full': [25_579, 25_808, 29_702]
         });
     });
 
