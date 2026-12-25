@@ -13,9 +13,9 @@ import type { QRtcSignalingMessage } from '@shared/webrtc/qrtc-signaling-contrac
 import {
     createNativeRtcConnectionFixture,
     installNativeRtcRuntime,
+    SimulatedNativeRtcPeerConnection,
     type NativeRtcConnectionFixture,
-    type NativeRtcRuntime,
-    type SimulatedNativeRtcPeerConnection
+    type NativeRtcRuntime
 } from '../native-rtc-connection-fixture.ts';
 import { UNGATED_TEST_PEER_ADMISSION } from '../ungated-test-peer-admission.ts';
 
@@ -122,6 +122,24 @@ function offerIdsAnswered({ fixture }: Page): readonly string[] {
     return fixture.sentSignals.flatMap((signal) => signal.signalType === 'Answer' ? [signal.offerId] : []);
 }
 
+/** The browser refuses the next `refusals` answers, whichever page gives them. */
+function refuseAnswers(refusals: number): void {
+    let refused = 0;
+    const setLocalDescription = SimulatedNativeRtcPeerConnection.prototype.setLocalDescription;
+    vi.spyOn(SimulatedNativeRtcPeerConnection.prototype, 'setLocalDescription').mockImplementation(
+        async function (this: SimulatedNativeRtcPeerConnection, description) {
+            if (this.signalingState === 'have-remote-offer' && refused < refusals) {
+                refused++;
+                throw new DOMException('Fingerprint provided but no identity available', 'OperationError');
+            }
+            await setLocalDescription.call(this, description);
+        }
+    );
+    onTestFinished(() => {
+        vi.restoreAllMocks();
+    });
+}
+
 describe('an offer that gets no answer', () => {
     it.each(['Offer', 'Answer'])('completes the setup within 3 s when its first %s is lost', async (lostType) => {
         const pair = await createPair();
@@ -173,6 +191,49 @@ describe('an offer that gets no answer', () => {
         expect(nativeOf(pair.polite).signalingState).toBe('stable');
         expect(offerIdsSent(pair.polite)).toEqual(['offer-1', 'offer-1', 'offer-1']);
     });
+
+    // The polite page answers on three more native connections; the impolite one has a channel of its own and keeps its first.
+    it.each([['polite', 4], ['impolite', 1]] as const)(
+        'is answered on its copy when the browser of the %s page refused all %i answers at set-up',
+        async (answeringSide, refusals) => {
+            const pair = await createPair();
+            const answering = pair[answeringSide];
+            const offering = answeringSide === 'polite' ? pair.impolite : pair.polite;
+            refuseAnswers(refusals);
+            vi.spyOn(console, 'error').mockImplementation(() => {});
+            await offerFrom(offering);
+            await deliverSignals(pair);
+            expect(offerIdsAnswered(answering)).toEqual([]);
+
+            await vi.advanceTimersByTimeAsync(3_000);
+            await deliverSignals(pair);
+
+            expect(nativeOf(offering).signalingState).toBe('stable');
+            expect(nativeOf(answering).signalingState).toBe('stable');
+            expect(offerIdsAnswered(answering)).toEqual(['offer-1']);
+        }
+    );
+
+    it.each(['polite', 'impolite'] as const)(
+        'is answered on its copy when the browser of the %s page refused the answer of a renegotiation',
+        async (answeringSide) => {
+            const pair = await createPair();
+            const answering = pair[answeringSide];
+            const offering = answeringSide === 'polite' ? pair.impolite : pair.polite;
+            await openPair(pair);
+            refuseAnswers(1);
+            vi.spyOn(console, 'error').mockImplementation(() => {});
+            await offerFrom(offering);
+            await expect(deliverSignals(pair)).rejects.toThrow('no identity available');
+            expect(nativeOf(answering).signalingState).toBe('have-remote-offer');
+
+            await vi.advanceTimersByTimeAsync(3_000);
+            await deliverSignals(pair);
+
+            expect(nativeOf(offering).signalingState).toBe('stable');
+            expect(nativeOf(answering).signalingState).toBe('stable');
+        }
+    );
 
     it('is sent again after 2, 4 and 8 s, then every 32 s at most, for as long as the connection lives', async () => {
         const pair = await createPair();

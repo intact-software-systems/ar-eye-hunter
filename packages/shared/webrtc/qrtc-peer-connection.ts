@@ -914,7 +914,8 @@ export class QRtcPeerConnection extends RtcNativePeerObservation {
         }
         const priorGeneration = this.highestAppliedRemoteGeneration;
         const heldCandidates = this.status.iceCandidateQueue;
-        const collision = this.status.makingOffer || capture.pc.signalingState !== 'stable';
+        // Only an open offer of this page collides. An offer whose answer the browser refused is not one: its copy is taken.
+        const collision = this.status.makingOffer || capture.pc.signalingState === 'have-local-offer';
         if (collision) {
             this.diagnostics.offerCollisionCount++;
         }
