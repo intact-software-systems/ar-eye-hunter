@@ -561,10 +561,20 @@ export type RallarBlackBoxTestStorageFaultInjectCommand =
         remaining: ScriptedStorageFault['remaining'];
     }>;
 
-/** `close` drops the page's product socket with reconnect disabled; `reopen` opens a new authorised one. */
+/**
+ * `close` drops the page's product socket with reconnect disabled; `reopen` opens a new authorised one.
+ * `withholdReceived` keeps each frame the socket receives that contains the text from the page, every later copy
+ * included, until `receive-all`.
+ */
 export type RallarBlackBoxTestProductSocketFaultInjectCommand =
     & RallarBlackBoxTestCommandBase<'fault.inject'>
-    & Readonly<{ faultId: string; carrier: 'product-socket'; action: 'close' | 'reopen'; }>;
+    & Readonly<{ faultId: string; carrier: 'product-socket'; action: BlackBoxProductSocketAction; }>;
+
+export type BlackBoxProductSocketAction =
+    | 'close'
+    | 'reopen'
+    | 'receive-all'
+    | Readonly<{ withholdReceived: string; }>;
 
 export type RallarBlackBoxTestStorageCountersCommand =
     & RallarBlackBoxTestCommandBase<'storage.counters'>

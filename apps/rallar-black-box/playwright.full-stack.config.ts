@@ -41,7 +41,9 @@ const fullStackApiServerMode = fullStackEnabled
     : 'postgres';
 const localMixedRtc = process.env.RALLAR_BLACK_BOX_LOCAL_MIXED_RTC === '1';
 const signalingSchedule = process.env.RALLAR_BLACK_BOX_SIGNALING_SCHEDULE;
-const reuseExistingServer = !process.env.CI && !localMixedRtc && !signalingSchedule;
+// A record names the commit its servers were built from, and a server left running can be any other's.
+const severeEnvironmentRun = process.env.RALLAR_BLACK_BOX_ALM_SEVERE_CONDITION !== undefined;
+const reuseExistingServer = !process.env.CI && !localMixedRtc && !signalingSchedule && !severeEnvironmentRun;
 if (localMixedRtc) {
     // Playwright probes each configured server before entering the test body.
     const { RALLAR_SQL_BACKEND } = process.env;
