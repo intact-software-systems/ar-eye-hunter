@@ -83,6 +83,12 @@ export interface AuthoritativeTopologyReceipt {
     readonly acceptedConfig: ApiJsonValue;
 }
 
+const AUTHORISED_WS_COMMAND_TYPES: ReadonlySet<string> = new Set([
+    AppInboxType.CLIENT_AUTHORISED_WS_CONNECT,
+    AppInboxType.CLIENT_AUTHORISED_WS_DISCONNECT,
+    AppInboxType.CLIENT_AUTHORISED_WS_CONNECT_ABANDON
+]);
+
 /** The group commands whose durable result is their receipt alone, with no snapshot to compare. */
 const GROUP_RECEIPT_RESULT_COMMAND_TYPES: ReadonlySet<string> = new Set([
     AppInboxType.GROUP_PRESENCE_CONNECT,
@@ -92,6 +98,20 @@ const GROUP_RECEIPT_RESULT_COMMAND_TYPES: ReadonlySet<string> = new Set([
     AppInboxType.GROUP_PRESENCE_EXPIRE,
     AppInboxType.GROUP_TOPIC_SUBSCRIBE,
     AppInboxType.GROUP_TOPIC_UNSUBSCRIBE
+]);
+
+interface RtcReportResultRule {
+    readonly isExact: (result: ApiJsonObject, commandIds: readonly string[]) => boolean;
+    readonly failure: string;
+}
+
+/** What a page reports about its own RTC links, with no receipt and no answer. */
+const RTC_REPORT_RESULTS: ReadonlyMap<string, RtcReportResultRule> = new Map([
+    [AppInboxType.RTC_RTT_SUBMIT, { isExact: validateRtcRttResult, failure: 'malformed-rtc-rtt-result' }],
+    [AppInboxType.RTC_DEAD_LINK_REPORT, {
+        isExact: validateRtcDeadLinkReportResult,
+        failure: 'malformed-rtc-dead-link-report-result'
+    }]
 ]);
 
 export type ReceiptEffectIdentityKind = 'logical-msg-id' | 'physical-resource-id';
@@ -119,21 +139,7 @@ export function validatePersistedAppInboxResult(
             : invalid(result, 'malformed-failure-result');
     }
     if (input.commandType.startsWith('CLIENT_')) {
-        if (
-            input.commandType === 'CLIENT_AUTHORISED_WS_CONNECT' &&
-            exactKeys(result, ['status', 'sessionId', 'generationId']) &&
-            result.status === 'inactive' &&
-            nonEmptyString(result.sessionId) &&
-            nonEmptyString(result.generationId)
-        ) {
-            return { valid: true, result };
-        }
-        if (
-            input.commandType === 'CLIENT_AUTHORISED_WS_DISCONNECT' &&
-            exactKeys(result, ['status', 'generationId']) &&
-            result.status === 'inactive' &&
-            nonEmptyString(result.generationId)
-        ) {
+        if (isUnwrittenAuthorisedWsResult(input.commandType, result)) {
             return { valid: true, result };
         }
         if (!validateClientWritten(result)) {
@@ -287,10 +293,11 @@ export function validatePersistedAppInboxResult(
             return invalid(result, 'malformed-admin-prune-result');
         }
     }
-    if (input.commandType === 'RTC_RTT_SUBMIT') {
-        return validateRtcRttResult(result, input.commandIds)
+    const rtcReport = RTC_REPORT_RESULTS.get(input.commandType);
+    if (rtcReport) {
+        return rtcReport.isExact(result, input.commandIds)
             ? { valid: true, result }
-            : invalid(result, 'malformed-rtc-rtt-result');
+            : invalid(result, rtcReport.failure);
     }
     return invalid(result, 'unsupported-command-result');
 }
@@ -333,6 +340,16 @@ function toResultReceipt(receipt: AuthoritativeResultReceipt): ResultEvidenceRec
     };
 }
 
+/** A WebSocket command that wrote no client mutation names only its generation, and so has no receipt to match. */
+function isUnwrittenAuthorisedWsResult(commandType: string, result: ApiJsonObject): boolean {
+    return AUTHORISED_WS_COMMAND_TYPES.has(commandType) &&
+        exactKeys(result, ['status', 'sessionId', 'generationId']) &&
+        (result.status === 'inactive' ||
+            (result.status === 'ticket-rejected' && commandType === AppInboxType.CLIENT_AUTHORISED_WS_CONNECT)) &&
+        nonEmptyString(result.sessionId) !== undefined &&
+        nonEmptyString(result.generationId) !== undefined;
+}
+
 function validateClientWritten(value: ApiJsonValue): boolean {
     const result = record(value);
     const written = record(result?.result);
@@ -357,6 +374,14 @@ function validateRtcRttResult(result: ApiJsonObject, commandIds: readonly string
         result.affectedGroups.every((group) => record(group) !== undefined) &&
         typeof result.updated === 'boolean'
     );
+}
+
+function validateRtcDeadLinkReportResult(result: ApiJsonObject, commandIds: readonly string[]): boolean {
+    const outcomeIsExact = result.status === 'accepted'
+        ? exactKeys(result, ['status', 'requestId', 'endsAtEpochMs']) && Number.isSafeInteger(result.endsAtEpochMs)
+        : exactKeys(result, ['status', 'requestId', 'reason']) && result.status === 'refused' &&
+            nonEmptyString(result.reason) !== undefined;
+    return outcomeIsExact && readMatchingId(result.requestId, commandIds) !== undefined;
 }
 
 function validateReceiptResult(input: ValidateReceiptResultInput): ResultEvidence {

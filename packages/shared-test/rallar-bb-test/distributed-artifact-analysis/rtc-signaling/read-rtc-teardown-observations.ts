@@ -21,7 +21,9 @@ export interface AgentObservations {
     readonly sends: { at: number; data: ApiJsonObject; }[];
     readonly formations: { at: number; data: ApiJsonObject; }[];
     readonly receipts: { at: number; payload: ApiJsonObject; }[];
-    openingReceipt: boolean;
+    readonly openingReceipts: { at: number; payload: ApiJsonObject; }[];
+    readonly openingReceipt: boolean;
+    readonly layoutReleases: Set<string>;
     openingLayout: number | undefined;
     closingLayout: number | undefined;
     outcome: number | undefined;
@@ -67,7 +69,7 @@ export class RtcTeardownJournal {
             this.malformedRows++;
             return;
         }
-        if (!event || !isApiJsonObject(event.payload)) {
+        if (!isApiJsonObject(event?.payload)) {
             return;
         }
         const agent = this.agents.get(event.agentId) ?? createAgentObservations();
@@ -105,7 +107,11 @@ function createAgentObservations(): AgentObservations {
         sends: [],
         formations: [],
         receipts: [],
-        openingReceipt: false,
+        openingReceipts: [],
+        get openingReceipt() {
+            return this.openingReceipts.length > 0;
+        },
+        layoutReleases: new Set(),
         openingLayout: undefined,
         closingLayout: undefined,
         outcome: undefined,
@@ -168,33 +174,45 @@ function recordConvergenceObservation(
         const times = agent.closes.get(data.peerId) ?? new Set<number>();
         agent.closes.set(data.peerId, times.add(at));
     }
-    if (topic === 'rallar.browser.realtime.send_completed' && data.status === 'sent') {
+    if (topic === 'rallar.browser.realtime.send_completed' && isSendOutcome(data)) {
         agent.sends.push({ at, data });
+        return;
     }
     if (topic !== 'rallar.browser.realtime.message' || data.marker !== 'same-room-positive-control') {
         return;
     }
-    if (data.topic === 'black-box.convergence.closing') {
-        agent.receipts.push({ at, payload });
+    switch (data.topic) {
+        case 'black-box.convergence.closing':
+            agent.receipts.push({ at, payload });
+            break;
+        case 'black-box.convergence.opening':
+            agent.openingReceipts.push({ at, payload });
+            break;
     }
-    agent.openingReceipt ||= data.topic === 'black-box.convergence.opening';
+}
+
+function isSendOutcome({ status, peerIds, results }: ApiJsonObject): boolean {
+    return status === 'sent' || (status === 'no-peers' && Array.isArray(peerIds) && peerIds.length === 0 &&
+        Array.isArray(results) && results.length === 0);
 }
 
 function recordRelease(agent: AgentObservations, at: number, payload: ApiJsonObject) {
     const { barrierId, resolution } = payload;
-    if (!isApiJsonObject(resolution) || resolution.outcome !== 'released') {
+    if (!isNonEmptyText(barrierId) || !isApiJsonObject(resolution) || resolution.outcome !== 'released') {
         return;
     }
     if (barrierId === 'outcomes-collected') {
         agent.outcome = Math.min(agent.outcome ?? at, at);
     }
-    if (!isNonEmptyText(barrierId) || resolution.layoutStatus !== 'ready') {
+    if (resolution.layoutStatus !== 'ready') {
         return;
     }
     if (/^opening-layout-\d+$/.test(barrierId)) {
+        agent.layoutReleases.add(barrierId);
         agent.openingLayout = Math.min(agent.openingLayout ?? at, at);
     }
     if (/^closing-layout-\d+$/.test(barrierId)) {
+        agent.layoutReleases.add(barrierId);
         agent.closingLayout = Math.min(agent.closingLayout ?? at, at);
     }
 }

@@ -7,8 +7,10 @@ import type { ArenaEvent, ArenaSnapshot, PickupAccepted, PlayerHitAccepted } fro
 import { type ArenaSimulationState } from '@ar-eye-hunter/arena-contracts.ts';
 import { finishArenaMatchIfDue, startArenaMatch } from '@ar-eye-hunter/arena-match.ts';
 import { createInitialVitalsState } from '@ar-eye-hunter/arena-player-state.ts';
+import { applyArenaRematchCommand, type ArenaRematchCommand } from '@ar-eye-hunter/arena-rematch.ts';
 import {
     createInitialArenaState,
+    hydrateArenaSnapshot,
     resolveEyeAttackCue,
     resolvePickupIntent,
     resolvePlayerHitIntent,
@@ -22,12 +24,16 @@ import {
     useArenaPeerMessageAcceptance,
     type ArenaPeerMessageAcceptance
 } from '../../../apps/ar-eye-hunter-v1/src/game/arena-runtime/messages/use-arena-peer-message-acceptance.ts';
+import type { ArenaMatchStartRefusal } from '../../../apps/ar-eye-hunter-v1/src/game/arena-runtime/state/use-arena-match-start-state.ts';
 import { useArenaStateAcceptance, type ArenaStateAcceptance } from '../../../apps/ar-eye-hunter-v1/src/game/arena-runtime/state/use-arena-state-acceptance.ts';
 import type { ArenaRallarGameMatchHandle } from '../../../apps/ar-eye-hunter-v1/src/game/rallar-game-match-adapter.ts';
+import { createLiveArenaSnapshotFixture, type LiveArenaSnapshotFixture } from './live-arena-snapshot-fixture.ts';
 
 import { rallar } from '@shared-web/browser/rallar.ts';
 import { scheduledSessionHttpApi } from '@shared-web/browser/rooms/sessions/scheduled-session-http-api.ts';
+import type { RallarGameMatchStatus } from '@shared-web/game/mod.ts';
 import { toGroupSessionTiming } from '@shared/api/group-sessions/group-session-schedule.ts';
+import { readRallarGameParticipants } from '@shared/rallar-game/read-rallar-game-participants.ts';
 
 vi.mock('@shared-web/browser/rallar.ts', async () => {
     const { createGroupSnapshotFixture } = await import('../shared-web/authoritative-group-fixtures.ts');
@@ -40,7 +46,9 @@ vi.mock('@shared-web/browser/rallar.ts', async () => {
     return {
         rallar: {
             session: () => ({ clientId: 'attacker', sessionId: 'attacker', username: 'attacker', accessToken: 'test', expiresAtEpochMs: 9999999999999 }),
-            rooms: { state: () => ({ currentRoom: snapshot }) }
+            rooms: { state: () => ({ currentRoom: snapshot }) },
+            // A server time inside the fixture's leases, which end at 60 s.
+            deadlineAfter: (durationMs: number) => 1_000 + durationMs
         }
     };
 });
@@ -48,16 +56,15 @@ vi.mock('@shared-web/browser/rallar.ts', async () => {
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean; }).IS_REACT_ACT_ENVIRONMENT = true;
 
 interface IncomingFixture {
-    readonly snapshot: DeferredState<ArenaSnapshot | undefined>;
+    readonly live: LiveArenaSnapshotFixture;
     readonly activeEvent: DeferredState<ArenaEvent | undefined>;
     readonly events: DeferredState<readonly ArenaEvent[]>;
     readonly hits: DeferredState<readonly PlayerHitAccepted[]>;
     readonly pickups: DeferredState<readonly PickupAccepted[]>;
     readonly players: DeferredState<ReadonlyMap<string, RemotePlayer>>;
     readonly matchRef: RefObject<Pick<ArenaRallarGameMatchHandle, 'publishEvent' | 'publishSnapshot' | 'status'> | undefined>;
-    readonly snapshotRef: RefObject<ArenaSnapshot | undefined>;
     readonly roomIdRef: RefObject<string | undefined>;
-    error: string | undefined;
+    startRefusal: ArenaMatchStartRefusal | undefined;
     clock: number;
 }
 
@@ -81,7 +88,6 @@ interface IncomingMessages {
 
 class DeferredState<
     T extends
-        | ArenaSnapshot
         | ArenaEvent
         | readonly ArenaEvent[]
         | readonly PlayerHitAccepted[]
@@ -118,17 +124,20 @@ for (const kind of ['start', 'end', 'event', 'hit', 'pickup', 'eye', 'motion'] a
             const fixture = incomingFixture(messages.snapshot);
             mounted = await mountIncoming(fixture);
             let valid = true;
-            if (kind === 'motion') {
-                mounted.peers.acceptMotionMessage('attacker', messages.motion, () => valid);
-            }
-            else {
-                mounted.director(messages[kind], () => valid);
-            }
+            const { peers, director } = mounted;
+            const deliver = () =>
+                kind === 'motion'
+                    ? peers.acceptMotionMessage('attacker', messages.motion, () => valid)
+                    : director(messages[kind], () => valid);
+            deliver();
             valid = current;
             if (!current) {
                 replaceRoom(fixture);
             }
-            const previous = fixture.snapshot.value;
+            const previous = fixture.live.arenaSnapshotRef.current;
+            if (!current) {
+                deliver();
+            }
             flushIncoming(fixture);
             if (current) {
                 if (kind === 'motion') {
@@ -139,12 +148,11 @@ for (const kind of ['start', 'end', 'event', 'hit', 'pickup', 'eye', 'motion'] a
                     expect(fixture.activeEvent.value?.id).toBe('incoming-event');
                 }
                 else {
-                    expect(fixture.snapshot.value?.revision).toBeGreaterThan(messages.snapshot.revision);
+                    expect(fixture.live.arenaSnapshotRef.current?.revision).toBeGreaterThan(messages.snapshot.revision);
                 }
             }
             else {
-                expect(fixture.snapshot.value).toBe(previous);
-                expect(fixture.snapshotRef.current).toBe(previous);
+                expect(fixture.live.arenaSnapshotRef.current).toBe(previous);
                 expect(fixture.players.value.size).toBe(0);
                 expect(fixture.activeEvent.value).toBeUndefined();
                 expect(fixture.events.value).toEqual([]);
@@ -163,8 +171,6 @@ describe('accepted state derived publication', () => {
         let valid = true;
         mounted.director(messages[kind], () => valid);
         fixture.clock = 99999;
-        fixture.snapshot.flush();
-        expect(fixture.snapshotRef.current).toBe(fixture.snapshot.value);
         valid = false;
         replaceRoom(fixture);
         flushIncoming(fixture);
@@ -174,17 +180,15 @@ describe('accepted state derived publication', () => {
         expect(fixture.pickups.value).toEqual([]);
     });
 
-    it.each(['hit', 'pickup', 'eye'] as const)('captures the supplied clock before deferred %s projection', async (kind) => {
+    it.each(['hit', 'pickup', 'eye'] as const)('stamps the snapshot of an accepted %s with the supplied clock', async (kind) => {
         const messages = incomingMessages();
         const fixture = incomingFixture(messages.snapshot);
         mounted = await mountIncoming(fixture);
         mounted.director(messages[kind], () => true);
-        fixture.clock = 99999;
-        flushIncoming(fixture);
-        expect(fixture.snapshot.value?.sentAtEpochMs).toBe(5000);
+        expect(fixture.live.arenaSnapshotRef.current?.sentAtEpochMs).toBe(5000);
     });
 
-    it('allows a fresh replacement owner after ignoring old queued work', async () => {
+    it('allows a fresh replacement owner after ignoring the old owner\'s queued and late work', async () => {
         const messages = incomingMessages();
         const fixture = incomingFixture(messages.snapshot);
         mounted = await mountIncoming(fixture);
@@ -192,10 +196,11 @@ describe('accepted state derived publication', () => {
         mounted.director(messages.start, () => previousValid);
         previousValid = false;
         replaceRoom(fixture);
+        mounted.director(messages.start, () => previousValid);
         mounted.director(messages.event, () => true);
         flushIncoming(fixture);
-        expect(fixture.snapshot.value?.roomId).toBe('replacement');
-        expect(fixture.snapshot.value?.match).toBeUndefined();
+        expect(fixture.live.arenaSnapshotRef.current?.roomId).toBe('replacement');
+        expect(fixture.live.arenaSnapshotRef.current?.match).toBeUndefined();
         expect(fixture.events.value.map((event) => event.id)).toEqual(['incoming-event']);
         expect(fixture.activeEvent.value?.id).toBe('incoming-event');
     });
@@ -254,14 +259,47 @@ describe('accepted match-start lifetime', () => {
         flushIncoming(fixture);
         if (end === 'current') {
             expect(snapshots.map((snapshot) => snapshot.match?.startedAtEpochMs)).toEqual([5000]);
-            expect(fixture.snapshot.value?.sentAtEpochMs).toBe(5000);
+            expect(fixture.live.arenaSnapshotRef.current?.sentAtEpochMs).toBe(5000);
         }
         else {
             expect(snapshots).toEqual([]);
             if (end === 'replacement') {
-                expect(fixture.snapshotRef.current?.roomId).toBe('replacement');
+                expect(fixture.live.arenaSnapshotRef.current?.roomId).toBe('replacement');
             }
         }
+    });
+
+    it.each(['start', 'rematch'] as const)('sends the arena a hit moved on while the %s was sent, not the older one', async (kind) => {
+        const fixture = incomingFixture(kind === 'start' ? incomingMessages().snapshot : readyRematchSnapshot());
+        const eventStarted = Promise.withResolvers<void>();
+        const eventDone = Promise.withResolvers<void>();
+        const sent: ArenaSnapshot[] = [];
+        fixture.matchRef.current = {
+            status: attackerDirectorStatus,
+            publishEvent: async () => {
+                eventStarted.resolve();
+                await eventDone.promise;
+                return { status: 'sent' };
+            },
+            publishSnapshot: async (snapshot) => {
+                sent.push(snapshot);
+                return { status: 'sent' };
+            }
+        };
+        const { acceptance } = mounted = await mountIncoming(fixture);
+        const completion = kind === 'start'
+            ? acceptance.acceptMatchStartIntent(
+                { matchId: 'start-before-hit', directorSessionId: 'attacker', durationMs: 60000, sentAtEpochMs: 1000 },
+                () => true
+            )
+            : acceptance.acceptRematchIntent({ ...REMATCH, sessionId: 'attacker', kind: 'start' }, () => true);
+        await eventStarted.promise;
+        const started = fixture.live.arenaSnapshotRef.current!;
+        expect(started.match?.status).toBe('active');
+        fixture.live.setArenaSnapshot({ ...started, revision: started.revision + 1 });
+        eventDone.resolve();
+        await completion;
+        expect(sent.map((snapshot) => [snapshot.match?.matchId, snapshot.revision])).toEqual([[started.match?.matchId, started.revision + 1]]);
     });
 
     it('binds an unscoped bootstrap snapshot to the current room', async () => {
@@ -283,8 +321,8 @@ describe('accepted match-start lifetime', () => {
             () => true
         );
         flushIncoming(fixture);
-        expect(fixture.snapshotRef.current?.roomId).toBe('arena-1');
-        expect(fixture.snapshot.value?.match?.matchId).toBe('bootstrap-start');
+        expect(fixture.live.arenaSnapshotRef.current?.roomId).toBe('arena-1');
+        expect(fixture.live.arenaSnapshotRef.current?.match?.matchId).toBe('bootstrap-start');
         expect(snapshots.map((snapshot) => snapshot.roomId)).toEqual(['arena-1']);
     });
 
@@ -326,8 +364,11 @@ describe('accepted match-start lifetime', () => {
         const intent = { matchId: 'scheduled-start', directorSessionId: 'attacker', durationMs: 60000 as const, sentAtEpochMs: 1000 };
         await mounted.acceptance.acceptMatchStartIntent(intent, () => true);
         expect(snapshots).toEqual([]);
-        expect(fixture.snapshotRef.current?.match).toBeUndefined();
-        expect(fixture.error).toBe('Wait until the scheduled start time before starting gameplay.');
+        expect(fixture.live.arenaSnapshotRef.current?.match).toBeUndefined();
+        expect(fixture.startRefusal).toEqual({
+            reason: 'session-refused',
+            message: 'Wait until the scheduled start time before starting gameplay.'
+        });
         const early = await read.mock.results[0]?.value;
         if (!early) {
             throw new Error('Expected a checked scheduled-session preview');
@@ -335,17 +376,17 @@ describe('accepted match-start lifetime', () => {
         const delayed = Promise.withResolvers<typeof early>();
         read.mockReturnValueOnce(delayed.promise);
         const starting = mounted.acceptance.acceptMatchStartIntent(intent, () => true);
-        const current = fixture.snapshotRef.current;
+        const current = fixture.live.arenaSnapshotRef.current;
         if (!current) {
             throw new Error('Expected current lobby state');
         }
         // Ordinary movement changes simulation while server-time permission is in flight.
-        fixture.snapshotRef.current = { ...current, revision: 100 };
+        fixture.live.setArenaSnapshot({ ...current, revision: 100 });
         delayed.resolve({ ...early, serverNowEpochMs: 3_600_000, timing: toGroupSessionTiming(schedule, 3_600_000) });
         await starting;
         expect(snapshots).toHaveLength(1);
-        expect(fixture.snapshotRef.current?.match?.matchId).toBe('scheduled-start');
-        expect(fixture.snapshotRef.current?.revision).toBeGreaterThan(100);
+        expect(fixture.live.arenaSnapshotRef.current?.match?.matchId).toBe('scheduled-start');
+        expect(fixture.live.arenaSnapshotRef.current?.revision).toBeGreaterThan(100);
     });
 
     it('rejects a match-start against an explicitly prior-room snapshot', async () => {
@@ -368,23 +409,22 @@ describe('accepted match-start lifetime', () => {
             () => true
         );
         flushIncoming(fixture);
-        expect(fixture.snapshotRef.current?.match).toBeUndefined();
+        expect(fixture.live.arenaSnapshotRef.current?.match).toBeUndefined();
         expect(events).toEqual([]);
     });
 });
 
 function incomingFixture(snapshot: ArenaSnapshot): IncomingFixture {
     return {
-        snapshot: new DeferredState<ArenaSnapshot | undefined>(snapshot),
         activeEvent: new DeferredState<ArenaEvent | undefined>(undefined),
         events: new DeferredState<readonly ArenaEvent[]>([]),
         hits: new DeferredState<readonly PlayerHitAccepted[]>([]),
         pickups: new DeferredState<readonly PickupAccepted[]>([]),
         players: new DeferredState<ReadonlyMap<string, RemotePlayer>>(new Map()),
         matchRef: { current: undefined },
-        snapshotRef: { current: snapshot },
+        live: createLiveArenaSnapshotFixture(snapshot),
         roomIdRef: { current: 'arena-1' },
-        error: undefined,
+        startRefusal: undefined,
         clock: 5000
     };
 }
@@ -396,18 +436,21 @@ async function mountIncoming(fixture: IncomingFixture): Promise<IncomingOwners> 
     let owners: Omit<IncomingOwners, 'unmount'> | undefined;
     function Harness() {
         const input = {
-            setError: (next: SetStateAction<string | undefined>) => {
-                fixture.error = typeof next === 'function' ? next(fixture.error) : next;
+            setError: () => {},
+            completeMatchStart: () => {},
+            refuseMatchStart: (_matchId: string, refusal: ArenaMatchStartRefusal) => {
+                fixture.startRefusal = refusal;
             },
             nowMs: () => fixture.clock,
+            nowMonotonicMs: () => fixture.clock,
+            nowDeviceEpochMs: () => fixture.clock,
             publishMatchLifecycleOutput: async (
                 match: Pick<ArenaRallarGameMatchHandle, 'publishEvent'>,
                 message: ArenaMatchLifecycleMessage
             ) => void await match.publishEvent(message, { ack: 'all-logical-recipients' }),
             arenaMatchRef: fixture.matchRef,
-            arenaSnapshotRef: fixture.snapshotRef,
+            ...fixture.live,
             roomIdRef: fixture.roomIdRef,
-            setArenaSnapshot: fixture.snapshot.set,
             setActiveEvent: fixture.activeEvent.set,
             setRemoteEvents: fixture.events.set,
             setPickupAcceptances: fixture.pickups.set,
@@ -439,8 +482,7 @@ async function mountIncoming(fixture: IncomingFixture): Promise<IncomingOwners> 
 
 function replaceRoom(fixture: IncomingFixture): void {
     const snapshot = toArenaSnapshot(createInitialArenaState(12, 1000), 'replacement', 1000);
-    fixture.snapshot.value = snapshot;
-    fixture.snapshotRef.current = snapshot;
+    fixture.live.setArenaSnapshot(snapshot);
     fixture.roomIdRef.current = 'replacement';
     fixture.activeEvent.value = undefined;
     fixture.events.value = [];
@@ -450,7 +492,6 @@ function replaceRoom(fixture: IncomingFixture): void {
 }
 
 function flushIncoming(fixture: IncomingFixture): void {
-    fixture.snapshot.flush();
     fixture.activeEvent.flush();
     fixture.events.flush();
     fixture.hits.flush();
@@ -512,6 +553,43 @@ function incomingMessages(): IncomingMessages {
     };
 }
 
+const REMATCH = { completedGameId: 'completed', settingsKey: 'duration:60000:0' } as const;
+
+/** The completed match whose three players all confirmed the next one. */
+function readyRematchSnapshot(): ArenaSnapshot {
+    const started = startArenaMatch(hydrateArenaSnapshot(incomingMessages().snapshot), {
+        matchId: REMATCH.completedGameId,
+        directorSessionId: 'attacker',
+        durationMs: 60_000,
+        sentAtEpochMs: 1_000
+    }, 1_000);
+    const participants = readRallarGameParticipants(rallar.rooms.state().currentRoom, 1_000);
+    const ready = participants.reduce((state, { sessionId, participationKey }) => {
+        const command: ArenaRematchCommand = { ...REMATCH, sessionId, participationKey, kind: 'ready', ready: true };
+        const accepted = applyArenaRematchCommand(state, command, { nowEpochMs: 1_000, leaderSessionId: 'attacker', participants });
+        expect(accepted.left).toBeUndefined();
+        return accepted.right!.state;
+    }, finishArenaMatchIfDue(started.state, 61_001));
+    return toArenaSnapshot(ready, 'arena-1', 1_000);
+}
+
+function attackerDirectorStatus(): RallarGameMatchStatus {
+    return {
+        phase: 'active',
+        protocol: 'ar-eye-hunter.v1',
+        topicId: 'room.ar-eye-hunter.director',
+        localPeerId: 'attacker',
+        directorPeerId: 'attacker',
+        directorIsFresh: true,
+        directorAuthority: 'active',
+        egress: { reliable: 'ready', realtime: 'ready' },
+        recovery: { status: 'idle' },
+        started: true,
+        stopped: false,
+        updatedAtEpochMs: 1_000
+    };
+}
+
 function incomingCombatMessages(state: ArenaSimulationState, now: number): Pick<IncomingMessages, 'hit' | 'pickup' | 'eye'> {
     const hit = resolvePlayerHitIntent(state, {
         shot: {
@@ -553,7 +631,7 @@ function incomingCombatMessages(state: ArenaSimulationState, now: number): Pick<
         throw new Error('Incoming combat fixture did not resolve.');
     }
     return {
-        hit: { protocol: 'ar-eye-hunter.v1', kind: 'director-player-hit-accepted', accepted: hit.acceptedHit },
+        hit: { protocol: 'ar-eye-hunter.v1', kind: 'director-combat-tick', shots: [], hits: [hit.acceptedHit] },
         pickup: { protocol: 'ar-eye-hunter.v1', kind: 'director-pickup-accepted', accepted: picked.acceptedPickup },
         eye: { protocol: 'ar-eye-hunter.v1', kind: 'director-eye-attack-accepted', accepted: eye.acceptedAttack }
     };

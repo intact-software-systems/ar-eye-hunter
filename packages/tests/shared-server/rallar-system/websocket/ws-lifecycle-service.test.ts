@@ -78,32 +78,45 @@ describe('ws lifecycle service', () => {
         expect(runtime.getPendingCloseCount()).toBe(0);
     });
 
-    it('drops an older close waiting on a scheduled retry when a newer generation of its session closes', async () => {
-        const scheduled: Array<() => Promise<void>> = [];
-        silenceCloseFailureLogs();
-        const disconnectStores = [failsToStore];
-        const { callbacks, runtime, effects } = startRecordingLifecycle({
-            readHoldsLease: readHoldsLiveLease,
-            storeGroupCleanup: storesEnqueue,
-            storeClientDisconnect: () => (disconnectStores.shift() ?? storesEnqueue)(),
-            scheduled
-        });
+    // Each close ends only the generation it names and releases that generation's holder record, so none stands in for
+    // another, in whichever order the session's sockets started.
+    it.each([
+        { waiting: CLOSE_FACTS, closing: NEWER_CLOSE_FACTS },
+        { waiting: NEWER_CLOSE_FACTS, closing: CLOSE_FACTS }
+    ])(
+        'still writes a close waiting on a scheduled retry when another generation of its session closes ($waiting.generationId waits)',
+        async ({ waiting, closing }) => {
+            const scheduled: Array<() => Promise<void>> = [];
+            silenceCloseFailureLogs();
+            const disconnectStores = [failsToStore];
+            const { callbacks, runtime, effects } = startRecordingLifecycle({
+                readHoldsLease: readHoldsLiveLease,
+                storeGroupCleanup: storesEnqueue,
+                storeClientDisconnect: () => (disconnectStores.shift() ?? storesEnqueue)(),
+                scheduled
+            });
 
-        closeLifecycleSocket(callbacks, 'generation-1', 1_000);
-        await flushLifecycle();
-        expect(scheduled).toHaveLength(1);
-        closeLifecycleSocket(callbacks, 'generation-2', 1_001);
-        await flushLifecycle();
-        await scheduled.shift()?.();
+            closeLifecycleSocket(callbacks, waiting.generationId, waiting.generationStartedAtEpochMs);
+            await flushLifecycle();
+            expect(scheduled).toHaveLength(1);
+            closeLifecycleSocket(callbacks, closing.generationId, closing.generationStartedAtEpochMs);
+            await flushLifecycle();
+            await scheduled.shift()?.();
 
-        expect(enqueuedFor(effects, 'generation-1')).toEqual([GROUP_CLEANUP, CLIENT_DISCONNECT]);
-        expect(enqueuedFor(effects, 'generation-2')).toEqual([
-            ['group-cleanup', NEWER_CLOSE_FACTS],
-            ['client-disconnect', NEWER_CLOSE_FACTS]
-        ]);
-        expect(effects.released).toEqual([CLOSE_FACTS, NEWER_CLOSE_FACTS]);
-        expect(runtime.getPendingCloseCount()).toBe(0);
-    });
+            expect(enqueuedFor(effects, waiting.generationId)).toEqual([
+                ['group-cleanup', waiting],
+                ['client-disconnect', waiting],
+                ['group-cleanup', waiting],
+                ['client-disconnect', waiting]
+            ]);
+            expect(enqueuedFor(effects, closing.generationId)).toEqual([
+                ['group-cleanup', closing],
+                ['client-disconnect', closing]
+            ]);
+            expect(effects.released).toEqual([closing, waiting]);
+            expect(runtime.getPendingCloseCount()).toBe(0);
+        }
+    );
 
     it('reads its own lease before enqueuing the closes of a socket it holds', async () => {
         const lease = Promise.withResolvers<boolean>();
@@ -289,6 +302,7 @@ describe('ws lifecycle service', () => {
         const callbacks = new Map<string, WebSocketServerCallbacks>();
         const captured: number[] = [];
         initWsLifecycle(createLifecycleSocketService(callbacks), {
+            stoppedSocketCloseDelayMs: 20_000,
             now: () => 900,
             enqueueClientSessionDisconnect: (input) => {
                 captured.push(input.disconnectedAtEpochMs);
@@ -350,6 +364,7 @@ function startRecordingLifecycle(input: RecordingLifecycleInput): RecordingLifec
         return store();
     };
     const runtime = initWsLifecycle(createLifecycleSocketService(callbacks), {
+        stoppedSocketCloseDelayMs: 20_000,
         now: () => 2_000,
         enqueueClientSessionDisconnect: (close) => enqueue('client-disconnect', close, input.storeClientDisconnect),
         enqueueGroupSessionCleanup: (close) => enqueue('group-cleanup', close, input.storeGroupCleanup),
@@ -411,6 +426,7 @@ function createLifecycleSocketService(
 ): RallarWsLifecycleSocketService {
     return {
         socket: {
+            isAcceptingConnections: true,
             onWebsocketCallbacksDo: (id, callback) => {
                 callbacks.set(id, callback);
             },

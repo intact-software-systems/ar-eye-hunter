@@ -25,7 +25,7 @@ const CONTROL_ID = newALUnicastMessage({
 
 /**
  * The event the origin states for one control, as its diagnostics sink receives it; absent a verdict, committed, and
- * absent a claim run, admitted on arrival.
+ * absent a claim run, admitted on arrival at 1 000 ms. Either way it began at 1 004 ms and settled at 1 011 ms.
  */
 function writeAdmitted(
     control: ALMessage,
@@ -37,7 +37,9 @@ function writeAdmitted(
         control,
         parsed: parseALControlMessage(control)!,
         admitted,
-        claimRun
+        pass: claimRun === undefined ? { kind: 'arrival', arrivedAtMs: 1_000 } : { kind: 'replay', claimRun },
+        startedAtMs: 1_004,
+        settledAtMs: 1_011
     });
     return events[0]!;
 }
@@ -125,6 +127,33 @@ describe('the control-admission event of a NACK', () => {
     });
 });
 
+describe('the sequences a gap NACK asks for', () => {
+    const ACKED = { msgId: 'sent-9', fromPeerId: 'b', toPeerId: 'a', observedAtEpochMs: 1 } as const;
+
+    it.each([
+        ['one range', [{ from: 2, to: 4 }], 2, 4],
+        ['the first and the last of several', [{ from: 2, to: 2 }, { from: 5, to: 5 }, { from: 7, to: 8 }], 2, 8]
+    ])('states the lowest and the highest of %s', (_, missingRanges, from, through) => {
+        const nack = newALNackControlMessage(
+            CONTROL_ID,
+            toTestALNackPayload({ ...ACKED, reason: 'gap', orderingKey: 'chat:a:0', expectedSeq: 2, missingRanges })
+        );
+
+        expect(writeAdmitted(nack)).toMatchObject({ nackMissingFromSeq: from, nackMissingThroughSeq: through });
+    });
+
+    it('states them of a rejected gap NACK, and of no NACK that names no missing sequence', () => {
+        expect(writeAdmitted(FORGED_NACK, { kind: 'rejected', reason: 'refused' }))
+            .toMatchObject({ outcome: 'rejected', nackMissingFromSeq: 2, nackMissingThroughSeq: 2 });
+        const unsubscribed = newALNackControlMessage(
+            CONTROL_ID,
+            toTestALNackPayload({ ...ACKED, reason: 'not-subscribed' })
+        );
+        expect(writeAdmitted(unsubscribed)).not.toHaveProperty('nackMissingFromSeq');
+        expect(writeAdmitted(unsubscribed)).not.toHaveProperty('nackMissingThroughSeq');
+    });
+});
+
 describe('the control-admission event of a refused proof', () => {
     it('names the refusal, the recipient it claimed and its channel peer exactly on a proof refusal, after the NACK\'s sender and before the trace', () => {
         const refused = writeAdmitted(FORGED_NACK, {
@@ -191,6 +220,28 @@ describe('the control-admission event of a repair', () => {
         expect(writeAdmitted(repair)).toMatchObject({ repairFromPeerId: 'b' });
         expect(Object.keys(writeAdmitted(repair))).not.toContain('repairGapRequestNumber');
         expect(Object.keys(writeAdmitted(FORGED_NACK))).not.toContain('repairFromPeerId');
+    });
+});
+
+describe('what a control admission cost', () => {
+    it('states the admission\'s duration and, on arrival, the wait for its turn, after the trace', () => {
+        const event = writeAdmitted(FORGED_NACK);
+
+        expect(event).toMatchObject({ admission: 'direct', durationMs: 7, turnWaitMs: 4 });
+        expect(Object.keys(event).slice(-5)).toEqual([
+            'corrId',
+            'durationMs',
+            'turnWaitMs',
+            'nackMissingFromSeq',
+            'nackMissingThroughSeq'
+        ]);
+    });
+
+    it('states a replay\'s duration and no turn: a claim of the batch, not a turn, ran it', () => {
+        const event = writeAdmitted(FORGED_NACK, { kind: 'committed' }, { expedited: true, run: 1 });
+
+        expect(event).toMatchObject({ admission: 'expedited', durationMs: 7 });
+        expect(Object.keys(event)).not.toContain('turnWaitMs');
     });
 });
 

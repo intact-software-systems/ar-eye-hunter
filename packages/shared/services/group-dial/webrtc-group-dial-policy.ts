@@ -8,6 +8,8 @@ export interface SelectGroupDialPeerIdsInput {
     readonly localSessionId: PeerId;
     readonly planned: OverlayInfo | undefined;
     readonly accepted: OverlayInfo | undefined;
+    /** Peers whose member the room removed or banned, which a layout planned before that still names. */
+    readonly revokedPeerIds: ReadonlySet<PeerId>;
 }
 
 /**
@@ -20,20 +22,31 @@ export interface SelectGroupDialPeerIdsInput {
 export function selectGroupDialPeerIds(
     input: SelectGroupDialPeerIdsInput
 ): readonly PeerId[] {
-    const acceptedPeerIds = resolveServerLayoutPeerIds(
-        input.accepted,
-        input.localSessionId
-    );
+    const acceptedPeerIds = selectGroupAcceptedLayoutPeerIds(input);
 
     switch (resolveDialLayoutRoles(input.lifecycleState)) {
         case 'none':
             return [];
         case 'planned':
-            return resolveServerLayoutPeerIds(input.planned, input.localSessionId);
+            return resolveServerLayoutPeerIds(input.planned, input);
         case 'accepted':
             return acceptedPeerIds;
         case 'accepted-and-planned':
             return [...new Set([...acceptedPeerIds, ...resolveAheadPlannedLayoutPeerIds(input)])];
+    }
+}
+
+/** The peers a room dials for its accepted layout: none in a stage that does not dial it. */
+export function selectGroupAcceptedLayoutPeerIds(
+    input: SelectGroupDialPeerIdsInput
+): readonly PeerId[] {
+    switch (resolveDialLayoutRoles(input.lifecycleState)) {
+        case 'none':
+        case 'planned':
+            return [];
+        case 'accepted':
+        case 'accepted-and-planned':
+            return resolveServerLayoutPeerIds(input.accepted, input);
     }
 }
 
@@ -49,13 +62,13 @@ function selectGroupEarlyDialPeerIds(
     if (input.lifecycleState !== 'active' || resolveDialLayoutRoles(input.lifecycleState) !== 'accepted-and-planned') {
         return [];
     }
-    const acceptedPeerIds = new Set(resolveServerLayoutPeerIds(input.accepted, input.localSessionId));
+    const acceptedPeerIds = new Set(resolveServerLayoutPeerIds(input.accepted, input));
     return resolveAheadPlannedLayoutPeerIds(input).filter((peerId) => !acceptedPeerIds.has(peerId));
 }
 
 function resolveAheadPlannedLayoutPeerIds(input: SelectGroupDialPeerIdsInput): readonly PeerId[] {
     return input.planned !== undefined && isPlannedLayoutAheadOfAccepted(input.planned, input.accepted)
-        ? resolveServerLayoutPeerIds(input.planned, input.localSessionId)
+        ? resolveServerLayoutPeerIds(input.planned, input)
         : [];
 }
 
@@ -75,14 +88,14 @@ export function selectEarlyOnlyDialPeerIds(
 
 function resolveServerLayoutPeerIds(
     overlay: OverlayInfo | undefined,
-    localSessionId: PeerId
+    { localSessionId, revokedPeerIds }: Pick<SelectGroupDialPeerIdsInput, 'localSessionId' | 'revokedPeerIds'>
 ): readonly PeerId[] {
     if (overlay?.provenance !== 'server' || overlay.state !== 'active') {
         return [];
     }
 
     return overlay.nextHopSessionIds.filter(
-        (peerId) => peerId !== localSessionId
+        (peerId) => peerId !== localSessionId && !revokedPeerIds.has(peerId)
     );
 }
 

@@ -12,6 +12,7 @@ import {
     browserTransportRuntime,
     type BrowserTransportRuntimePort
 } from '@shared-web/browser/connection/browser-transport-runtime.ts';
+import type { RallarPageReloadFacade } from '@shared-web/browser/page-reload/rallar-page-reload-facade.ts';
 import {
     createRallarStateEvents,
     type RallarStateEventsPort
@@ -35,6 +36,7 @@ import {
     type RallarRoomStateStorePort
 } from '@shared-web/browser/rooms/room-state-store.ts';
 import { subscribeRoomTransportTarget } from '@shared-web/browser/rooms/room-transport-target-observation.ts';
+import { browserTabSession, type BrowserTabSession } from '@shared-web/browser/session/browser-tab-session.ts';
 import {
     createRallarLifecycleCoordinator,
     type RallarLifecycleCoordinator
@@ -49,7 +51,7 @@ import {
     createBrowserWebSocketInbox,
     type BrowserWebSocketInbox
 } from '@shared-web/browser/websocket/browser-websocket-inbox.ts';
-import { readSession } from '@shared/api/auth.ts';
+import type { AuthSession } from '@shared/api/api-config.ts';
 import type { GroupRef } from '@shared/api/group-types.ts';
 import type { PublicationKeyStore } from '@shared/signature/publication-key-store.ts';
 
@@ -60,16 +62,19 @@ export interface BrowserRuntimeFoundation {
     readonly authRuntime: RallarAuthRuntimePort;
     readonly lifecycle: RallarLifecycleCoordinator;
     readonly transportRuntime: BrowserTransportRuntimePort;
+    /** The transport runtime's reload state, which its connects feed. */
+    readonly pageReload: RallarPageReloadFacade;
     /** The WebCrypto for publication signing and verification; the default foundation reads the page's. */
     readonly subtle: SubtleCrypto | undefined;
     /** Where the pages of a session, this one among them, share the session's key pair. */
     readonly publicationKeyStore: PublicationKeyStore;
+    /** The page's pin of the session its tab runs as, which every send-time read of the session goes through. */
+    readonly tabSession: BrowserTabSession;
 }
 
 export interface BrowserStateComposition {
     readonly stateStore: RallarStatePort;
     readonly roomStateStore: RallarRoomStateStorePort;
-    readonly selectedForRecovery: () => GroupRef | undefined;
     readonly roomLayoutSlots: RallarRoomLayoutSlotsPort;
     readonly readDefaults: () => RallarDefaults | undefined;
     readonly resolveDefaultRoomRef: () => GroupRef | undefined;
@@ -97,6 +102,7 @@ export interface CreateBrowserRuntimeFoundationInput {
 export interface CreateBrowserStateCompositionInput {
     readonly runtime: RallarBrowserFacadeRuntimeContext;
     readonly stateRuntime: RallarStateRuntimePort;
+    readonly tabSession: BrowserTabSession;
 }
 
 export interface CreateBrowserStateEventCompositionInput {
@@ -149,8 +155,10 @@ export function createBrowserRuntimeFoundation(input: CreateBrowserRuntimeFounda
         authRuntime,
         lifecycle: createRallarLifecycleCoordinator(),
         transportRuntime,
+        pageReload: transportRuntime.pageReload,
         subtle: input.subtle,
-        publicationKeyStore: input.publicationKeyStore
+        publicationKeyStore: input.publicationKeyStore,
+        tabSession: browserTabSession
     };
 }
 
@@ -159,6 +167,7 @@ export function createBrowserStateComposition(
 ): BrowserStateComposition {
     const stateCache = createRallarStateCacheReadPort();
     const roomLayoutSlots = createRoomLayoutSlots();
+    const readSession = (): AuthSession | undefined => input.tabSession.readUnlessBlocked();
     const roomStateStore = new RoomStateStore({
         runtime: input.stateRuntime,
         readSession,
@@ -187,7 +196,6 @@ export function createBrowserStateComposition(
     return {
         stateStore,
         roomStateStore,
-        selectedForRecovery: () => roomStateStore.selectedForRecovery(),
         roomLayoutSlots,
         readDefaults,
         resolveDefaultRoomRef,

@@ -14,6 +14,7 @@ interface WorkflowStep {
     readonly if?: string;
     readonly uses?: string;
     readonly with?: { readonly path?: string; };
+    readonly 'continue-on-error'?: boolean;
 }
 
 interface WorkflowJob {
@@ -118,7 +119,17 @@ describe('Games Release Gate lanes', () => {
             'move-together',
             'matchmaking',
             'ar-eye-tournaments',
-            'relic-tournaments'
+            'relic-tournaments',
+            'grumpy-town'
+        ]);
+    });
+
+    it('observes two Grumpy Town files without letting them block the lane (D1211)', () => {
+        const observed = gamesReleaseGate.jobs['e2e-game-rooms']?.steps?.filter((step) => step['continue-on-error']) ?? [];
+
+        expect(observed.flatMap((step) => step.run?.match(/[\w-]+\.spec\.ts/g) ?? [])).toEqual([
+            'online-host-loss.spec.ts',
+            'online-realtime.spec.ts'
         ]);
     });
 });

@@ -24,8 +24,10 @@ import {
     type ConnectionCapSpend
 } from './compute-connection-cap-spend.ts';
 import { RetainedPeerConnections } from './retained-peer-connections.ts';
+import { RevokedRoomPeers } from './revoked-room-peers.ts';
 import {
     selectEarlyOnlyDialPeerIds,
+    selectGroupAcceptedLayoutPeerIds,
     selectGroupDialPeerIds,
     type SelectGroupDialPeerIdsInput
 } from './webrtc-group-dial-policy.ts';
@@ -75,7 +77,8 @@ export namespace WebRtcGroupPeerLedger {
 export class WebRtcGroupPeerLedger {
     private readonly groupsByKey = new Map<string, WebRtcGroupService>();
     private peerOwnershipCache: WebRtcPeerOwnership | undefined;
-    private waitingDialCount = 0;
+    private waitingDialPeerIds: ReadonlySet<PeerId> = new Set();
+    private readonly revokedRoomPeers = new RevokedRoomPeers();
     private readonly diagnostics = emptyGroupPeerLedgerDiagnostics();
 
     public readonly localSessionId: PeerId;
@@ -120,7 +123,10 @@ export class WebRtcGroupPeerLedger {
             );
             service.onStateDo(
                 this.peerOwnersInvalidationCallbackId(groupKey),
-                async () => {
+                async ({ snapshot }) => {
+                    if (snapshot) {
+                        this.revokedRoomPeers.acceptGroupUpdate(groupKey, snapshot);
+                    }
                     this.invalidatePeerOwners();
                 }
             );
@@ -167,6 +173,7 @@ export class WebRtcGroupPeerLedger {
         }
         else {
             this.retainedPeers.removeRetainedGroup(groupKey);
+            this.revokedRoomPeers.deleteGroup(groupKey);
         }
         return true;
     }
@@ -179,6 +186,7 @@ export class WebRtcGroupPeerLedger {
         }
         this.groupsByKey.clear();
         this.retainedPeers.clear();
+        this.revokedRoomPeers.clear();
         this.invalidatePeerOwners();
     }
 
@@ -246,6 +254,18 @@ export class WebRtcGroupPeerLedger {
         };
     }
 
+    /** Whether the room removed or banned the member behind the peer, whose connection another room can keep. */
+    isRevokedPeer(group: GroupRef, peerId: PeerId): boolean {
+        return this.revokedRoomPeers.isRevokedPeer(toWebRtcGroupKey(group), peerId);
+    }
+
+    takeNewlyRevokedPeerIds(knownPeerIds: ReadonlySet<PeerId>): readonly PeerId[] {
+        return this.revokedRoomPeers.takeNewlyRevokedPeerIds(
+            knownPeerIds,
+            this.groups().flatMap((group) => group.readGroup() ?? [])
+        );
+    }
+
     ownerGroupsOfPeer(peerId: PeerId): readonly GroupId[] {
         const groupIds = this.readPeerOwnership().groupsByPeerId.get(peerId);
         return groupIds ? [...groupIds] : [];
@@ -272,12 +292,19 @@ export class WebRtcGroupPeerLedger {
         return selectGroupDialPeerIds(this.toDialSelectionInput(snapshot, groupRef));
     }
 
+    /** The peers the group dials for its accepted layout, in the room or not. */
+    readAcceptedLayoutPeerIds(group: WebRtcGroupService): readonly PeerId[] {
+        const snapshot = group.readGroup();
+        return snapshot ? selectGroupAcceptedLayoutPeerIds(this.toDialSelectionInput(snapshot, group.groupRef)) : [];
+    }
+
     private toDialSelectionInput(snapshot: AnyGroupPresence, groupRef: GroupRef): SelectGroupDialPeerIdsInput {
         return {
             lifecycleState: snapshot.group.lifecycleState,
             localSessionId: this.localSessionId,
             planned: readOverlayForGroup(this.plannedOverlayCache, groupRef),
-            accepted: readOverlayForGroup(this.acceptedOverlayCache, groupRef)
+            accepted: readOverlayForGroup(this.acceptedOverlayCache, groupRef),
+            revokedPeerIds: this.revokedRoomPeers.getRevokedPeerIds(toWebRtcGroupKey(groupRef))
         };
     }
 
@@ -327,7 +354,7 @@ export class WebRtcGroupPeerLedger {
             return;
         }
         this.diagnostics.disconnectCount += 1;
-        this.waitingDialCount += 1;
+        this.waitingDialPeerIds = new Set(this.waitingDialPeerIds).add(peerId);
     }
 
     private computeCapSpend(
@@ -359,12 +386,12 @@ export class WebRtcGroupPeerLedger {
         );
     }
 
-    /** Dials deferred or paced by the last pass, and desired early peers closed over the cap since. */
-    getWaitingDialCount(): number {
-        return this.waitingDialCount;
+    /** The peers whose dial the last pass deferred or paced, and the desired early peers closed over the cap since. */
+    getWaitingDialPeerIds(): ReadonlySet<PeerId> {
+        return this.waitingDialPeerIds;
     }
 
-    setWaitingDialCount(waitingDialCount: number): void {
-        this.waitingDialCount = waitingDialCount;
+    setWaitingDialPeerIds(peerIds: ReadonlySet<PeerId>): void {
+        this.waitingDialPeerIds = peerIds;
     }
 }

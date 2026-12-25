@@ -2,11 +2,16 @@ import { TOWN_MATCH_RATE, type TownMatchState } from '../town-match.ts';
 import type { TownCheckpoint } from './match-checkpoints.ts';
 
 // A peer may render this much host progress while a checkpoint completes its WAN round trips.
-const TOWN_MATCH_CHECKPOINT_LEAD_MS = 4500;
+export const TOWN_MATCH_CHECKPOINT_LEAD_MS = 4500;
 export const TOWN_MATCH_CHECKPOINT_LEAD_TICKS = TOWN_MATCH_RATE * TOWN_MATCH_CHECKPOINT_LEAD_MS / 1000;
-const MAX_COMMIT_SILENCE_MS = 14_500;
-// Allow the silent director’s room lease and reconnect reservation to expire, then give survivors time to agree.
-const INTERRUPT_AFTER_MS = 13_000;
+/** Lets a round outlive a server restart: play resumed 22.5 to 29.7 s after a 20 s outage began (D1360). */
+export const TOWN_MATCH_MAX_COMMIT_SILENCE_MS = 30_000;
+/** How long an agreement message stays valid on its way to a peer. */
+export const TOWN_AGREEMENT_TTL_MS = 2_000;
+/** The match loop waits for a recovery refresh, so one can delay its own deadlines by this long. */
+export const TOWN_ROOM_REFRESH_TIMEOUT_MS = 1_000;
+// A page that notices the loss at once waits this long, a little less than the longest silence (D1360).
+const INTERRUPT_AFTER_MS = 28_500;
 
 export namespace TownMatchRecoveryWindow {
     export interface Observation {
@@ -27,7 +32,7 @@ export class TownMatchRecoveryWindow {
     status(observation: TownMatchRecoveryWindow.Observation) {
         const { match, available, authorityAligned, recoveryRequired, now } = observation;
         const interruption = match && this.interruptedMatch?.matchId === match.matchId
-            ? 'Round interrupted: recovery could not be confirmed. Your last confirmed points are preserved.'
+            ? 'Round interrupted: recovery could not be confirmed. Points count up to the last moment every player confirmed.'
             : undefined;
         const stalled = this.lastActiveCommit !== undefined && this.lastActiveCommit.matchId === match?.matchId &&
             now - this.lastActiveCommit.at >= TOWN_MATCH_CHECKPOINT_LEAD_MS;
@@ -46,7 +51,10 @@ export class TownMatchRecoveryWindow {
         if (!this.lastActiveCommit || this.lastActiveCommit.matchId !== matchId) {
             return;
         }
-        this.interruptAt ??= Math.min(now + INTERRUPT_AFTER_MS, this.lastActiveCommit.at + MAX_COMMIT_SILENCE_MS);
+        this.interruptAt ??= Math.min(
+            now + INTERRUPT_AFTER_MS,
+            this.lastActiveCommit.at + TOWN_MATCH_MAX_COMMIT_SILENCE_MS
+        );
         if (now >= this.interruptAt && this.interruptedMatch?.matchId !== matchId) {
             this.interruptedMatch = { matchId: matchId, epoch: this.lastActiveCommit.epoch };
         }
@@ -60,7 +68,10 @@ export class TownMatchRecoveryWindow {
             ? { at: now, epoch: checkpoint.epoch, matchId: state.matchId }
             : undefined;
         const observing = checkpoint.state.seats.some((seat) => seat.id === localId && seat.status === 'observer');
-        if (state.phase === 'finished' || observing || (this.interruptedMatch && checkpoint.epoch > this.interruptedMatch.epoch && !isDirector)) {
+        if (
+            state.phase === 'finished' || observing ||
+            (this.interruptedMatch && checkpoint.epoch > this.interruptedMatch.epoch && !isDirector)
+        ) {
             this.interruptedMatch = undefined;
         }
     }

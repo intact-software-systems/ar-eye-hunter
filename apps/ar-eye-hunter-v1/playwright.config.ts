@@ -100,16 +100,20 @@ export default defineConfig({
             name: 'desktop-delivery',
             testMatch: [
                 '**/director-capability-delivery.spec.ts',
+                '**/device-clock.spec.ts',
+                '**/director-shot-delivery.spec.ts',
                 '**/open-arena-directory.spec.ts',
                 '**/private-room-entry.spec.ts',
                 '**/room-entry-recovery.spec.ts',
                 '**/quick-join.spec.ts',
+                '**/pickup-claim.spec.ts',
                 '**/move-together.spec.ts',
                 '**/room-moderation.spec.ts',
                 '**/scheduled-sessions.spec.ts',
                 '**/friends.spec.ts',
                 '**/matchmaking.spec.ts',
-                '**/tournaments.spec.ts'
+                '**/tournaments.spec.ts',
+                '**/disconnected-tab.spec.ts'
             ],
             use: desktopChromium
         },

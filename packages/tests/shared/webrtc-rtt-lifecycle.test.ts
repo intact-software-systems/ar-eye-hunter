@@ -34,6 +34,7 @@ import { NO_RTC_TOPIC_SUBSCRIPTIONS } from './multicast/rtc-topic-subscription-r
 import { UNAVAILABLE_PUBLICATION_CRYPTO } from './signature/publication-crypto-fixtures.ts';
 import { UNGATED_TEST_PEER_ADMISSION } from './ungated-test-peer-admission.ts';
 import { DeterministicRtcOfferIds } from './webrtc/deterministic-rtc-offer-ids.ts';
+import { createAgreeingRtcSendClocks } from './webrtc/rtc-send-clocks-fixture.ts';
 
 interface StreamingEndpoint {
     readonly streamer: WebRtcRxStreamerService;
@@ -113,6 +114,20 @@ describe('RTC single-reporter heartbeat lifecycle', () => {
         expect(reporter.measurements.map((measurement) => measurement.rttMs)).toEqual([20]);
         expect(responder.measurements).toEqual([]);
         expect(responder.wire.sent.map((message) => JSON.parse(message).pingType)).toEqual(['pong']);
+    });
+
+    it('measures a peer whose channel fell back to connecting when its reporting began', async () => {
+        const reporter = createStreamingEndpoint('session-a', 'session-b');
+        const responder = createStreamingEndpoint('session-b', 'session-a');
+        openStreamingPair(reporter, responder);
+        reporter.streamer.setRttReportingPeerIds([]);
+        reporter.wire.readyState = 'connecting';
+        reporter.streamer.setRttReportingPeerIds(['session-b']);
+        reporter.wire.readyState = 'open';
+
+        await vi.advanceTimersByTimeAsync(5_020);
+
+        expect(reporter.measurements.map((measurement) => measurement.rttMs)).toEqual([20]);
     });
 
     it('cleans up removed peers and resumes one monotonic stream after reconnect', async () => {
@@ -240,7 +255,12 @@ function createStreamingPeer(sessionId: string, peerSessionId: string): Streamin
         isPolite: false,
         connectionGeneration: 1
     }, new DeterministicRtcOfferIds());
-    const channel = new QRtcDataChannel(connection, { faultPort: createPassThroughTransportFaultPort(), peerId: peerSessionId, dataChannelName: 'rtc-test' });
+    const channel = new QRtcDataChannel(connection, {
+        faultPort: createPassThroughTransportFaultPort(),
+        clocks: createAgreeingRtcSendClocks(),
+        peerId: peerSessionId,
+        dataChannelName: 'rtc-test'
+    });
     const wire = new LoopbackDataChannel();
     vi.spyOn(connection, 'createDataChannel').mockReturnValue(wire);
     const peer: WebRtcConnectionService.Peer = {
@@ -270,6 +290,9 @@ function createStreamingEndpoint(
         faultPort: createPassThroughTransportFaultPort(),
         createOfferId: new DeterministicRtcOfferIds().createOfferId,
         nowEpochMs: () => Date.now(),
+        timers: createDefaultTimers(),
+        readServerExpiryEpochMs: () => Date.now(),
+        firstConnectionGeneration: Date.now(),
         writeRetainedSignalsDueNow: async () => [],
         peerAdmission: UNGATED_TEST_PEER_ADMISSION
     });
@@ -302,6 +325,7 @@ function createStreamingEndpoint(
     });
     onTestFinished(() => multicast.dispose());
     const streamer = createDefaultWebRtcRxStreamerService({
+        onOrderingSkip: () => {},
         ...clocks,
         multicast,
         publicationCrypto: UNAVAILABLE_PUBLICATION_CRYPTO,

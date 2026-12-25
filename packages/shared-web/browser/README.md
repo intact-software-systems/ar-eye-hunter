@@ -141,7 +141,10 @@ directory does not own product workflows.
   [state-snapshot-http-api.ts](./state-read/state-snapshot-http-api.ts), then
   returns the validated `StateSnapshots` result.
 - [refreshStateHeartbeat](./session/refresh-state-heartbeat.ts) owns heartbeat
-  retry and missing-presence repair. Client-session HTTP lives in
+  retry. The socket's own connect, not a heartbeat, restores a missing client session. An answer
+  older than the held room snapshot gives it only its later session leases
+  ([adoptGroupSnapshotsFromHeartbeat](./state-cache/group-heartbeat-snapshot-adoption.ts)). Client-session
+  HTTP lives in
   [client-session-http-api.ts](./session/client-session-http-api.ts), while
   room presence HTTP remains with the room group-state owner.
 - [appointStateGroupDirector](./director/appoint-room-director.ts) owns director
@@ -178,7 +181,8 @@ body with the same `readApiErrorBody`.
    initial state and topology hydration plus reopen resync, and heartbeat in
    that order.
 4. [BrowserSessionAuthLifecycle](./session/session-auth-lifecycle.ts) owns auth
-   expiry, 401 termination, login activation, logout/revoke, browser-local data
+   expiry, 401 termination, the end of a guest's seat (observed by
+   [GuestSeatObserver](./session/guest-seat-observer.ts)), login activation, logout/revoke, browser-local data
    cleanup, and auth notifications. It delegates transport work to the completed
    [BrowserSessionConnectionLifecycle](./session/session-connection-lifecycle.ts).
 5. Connection disconnect detaches lifecycle participants, asks the canonical
@@ -240,11 +244,12 @@ The browser transport storage and WebSocket owners are feature-colocated:
   [BrowserTransportRuntime.init](./connection/browser-transport-runtime.ts)
   with the connect's own signal and released when the connect ends, after its
   runtimes stop, or when the connect fails. A connect ends, besides a
-  disconnect and a lost server clock, when the server closes its socket as
+  disconnect and a lost server clock, when its page gives up reconnecting the
+  socket (`reconnect-exhausted`), and when the server closes its socket as
   `connection-replaced` because a later connect of the session took its place
   ([session-connection-lifecycle.ts](./session/session-connection-lifecycle.ts)),
-  so the lock follows the socket to the tab that connected last. The tab it is
-  granted to drains the
+  so the lock follows the socket to the tab whose connection replaced it. The tab
+  it is granted to drains the
   session's durable lanes; every other tab admits and waits, and the next
   tab's lock is granted when the owner's connect ends, whose bootstrap batch
   takes over. Ownership turns true at most once per connect and never back
@@ -317,8 +322,31 @@ Message ownership is concentrated under [`messages/`](./messages/):
   channel definition's optional `recovery: RallarChannelRecovery` names the
   application's owner of resynchronization, `onResyncRequired(cursor)`, which
   `channel(...)` registers by route (topic and type, or type alone) in
-  [BrowserChannelRecoveryOwners](./messages/browser-channel-recovery-owners.ts);
+  [BrowserChannelRecoveryOwners](./messages/tab-inbound/browser-channel-recovery-owners.ts);
   the latest declaration for a route stands.
+- [BrowserMessageHandOvers](./messages/tab-inbound/browser-message-hand-overs.ts)
+  is the tab's record of the messages it handed its consumers, per session,
+  built once per tab beside the recovery owners, over
+  [AtMostOnceRuns](../../shared/cache/at-most-once-runs.ts). The
+  `rallar.messages` gate (`notifyListeners` in
+  [browser-rallar-message-subscriptions.ts](./messages/browser-rallar-message-subscriptions.ts))
+  notifies each message once, to every listener of its carrier subscribed at
+  that moment, and tries each listener once: a listener that throws or rejects
+  is logged and the message counts as delivered (ruled 2026-12-19). A copy
+  handed while the listeners still run waits for them; a later copy notifies
+  no one. The record keeps the last 4,096 messages
+  (`BROWSER_MESSAGE_HAND_OVERS_MAX_MESSAGES`), keyed by login session, sender
+  and id, in memory only, so another tab, a reload or another login runs the
+  listeners again. Each connect's inbound lanes note and read it as that
+  session's `ALSessionAppHandOvers`, to tell `delivery-unfinished` rather than
+  `held-message-expired` of a message this tab handed.
+- `orderingTrackBreaks`, a
+  [SynchronousNotifications](../../shared/cache/synchronous-notifications.ts)
+  built once per tab in
+  [browser-communication-composition.ts](./composition/browser-communication-composition.ts),
+  carries each `ALInboundOrderingSkip` the inbound lanes tell to the
+  listeners of `rallar.messages.onOrderingTrackBreak`, which belong to the tab
+  and outlive its connects; a listener that throws is logged.
 - [BrowserResyncRecovery](./messages/browser-resync-recovery.ts) is the
   `onResyncRequired` sink of the WS and RTC inbound runtimes, composed before
   the session by `createBrowserResyncRecoveryComposition` in
@@ -480,9 +508,15 @@ Message ownership is concentrated under [`messages/`](./messages/):
     released message goes to the listeners of the carrier it arrived on. One stream's messages are handed over
     one at a time, through [KeyedSerialRuns](../../shared/resilience/keyed-serial-runs.ts): an async listener
     finishes a message before any listener is given the next of that stream, and another stream's turns do not
-    wait for it. A message whose deadline passes while it waits behind its stream's listener is not handed over:
-    its position is a `held-message-expired` gap. The listener's `payload` is the application's own;
-    `message.order` is `{ stream, position }`; `message.raw` is the envelope as it travelled, wrapper included.
+    wait for it. A message whose deadline passes while it waits for its turn is not handed over: its position is
+    a `held-message-expired` gap. The receiver decides each release for the instant it planned it, never before
+    the message arrived, and [computeEdgeOrderTurnStart](./messages/edge-order/compute-edge-order-turn-start.ts)
+    places each turn on that planned timeline, with the turns before it and the page work before it started
+    measured on the page's own monotonic clock: a release timer that runs late gives the application what an
+    on-time one would have, only later. What that still leaves is in the
+    [API reference, Edge Order](../../../docs/rallar-api-reference.md#edge-order) ("A release timer that runs
+    late"). The listener's `payload` is the application's own; `message.order` is `{ stream, position }`;
+    `message.raw` is the envelope as it travelled, wrapper included.
   - **Gaps.** A receiver waits for a missing position only while it can still arrive. It skips at once a
     position that a stamp it has says is over: one below the lowest open position, or a hole stated by a message
     it holds. A message it holds is never skipped, so a send cancelled after a copy arrived is still handed over.
@@ -494,7 +528,8 @@ Message ownership is concentrated under [`messages/`](./messages/):
     logged and does not stop the stream. The reasons are `ended-at-sender` and `cannot-arrive` (the message could
     no longer arrive), `held-message-deadline`, `channel-wait-cap`, `held-message-cap`, `held-byte-cap` and
     `stream-cap` (a bound of this page was reached; the message is dropped as late if it still arrives), and
-    `held-message-expired` (the position arrived and was held past its own deadline).
+    `held-message-expired` (the position arrived past its own deadline, or its deadline passed while it waited
+    behind its stream's listeners and gap handlers).
   - **A granted channel.** The payload is wrapped before the message is created, so the stamp is inside what the
     RTC carrier's publisher proof signs: a relay and the subscriber verify the frame as they verify any granted
     frame, and neither reads the stamp. `subscribe(listener)` is given the publications of each publisher's stream
@@ -579,12 +614,14 @@ Message ownership is concentrated under [`messages/`](./messages/):
     [BrowserDirectorOutputChannels](./director/browser-director-output-channels.ts), one per page, declares each
     relay's output channel with no room and `orderGapWaitMs` 3 000 ms, and fans each gap out to every live relay on
     the page; a relay passes on to its config's `onOutputGap` a gap of its own topic, output type and room whose
-    sender is its appointed director. [`sendOutputEnvelope`](./director/browser-director-relay-transport.ts) sends
+    sender is its appointed director. [`sendRoomEnvelope`](./director/browser-director-relay-transport.ts) sends
     each output as one room message over `rtc-with-ws-fallback`, receipted (`at-least-once`,
     `all-logical-recipients`, 30 s) or
     not (`best-effort`, `ack: 'none'`, 5 s), so both kinds share one stream. Rallar Game's match
     ([`rallar-game-director-relay-runtime.ts`](../game/director/rallar-game-director-relay-runtime.ts)) asks the
-    director for a sync on a gap that is not `ended-at-sender`. Heartbeats and snapshots are not edge-ordered.
+    director for a sync on a gap that is not `ended-at-sender`. Heartbeats and snapshots are not edge-ordered. A snapshot is
+    one unreceipted `rtc-with-ws-fallback` room message through the same method; a heartbeat goes over WS, and over
+    RTC when WS does not take it.
 - [`rallar-message-contracts.ts`](./messages/rallar-message-contracts.ts),
   [`rallar-message-selectors.ts`](./messages/rallar-message-selectors.ts), and
   [`to-rallar-message.ts`](./messages/to-rallar-message.ts) keep the public

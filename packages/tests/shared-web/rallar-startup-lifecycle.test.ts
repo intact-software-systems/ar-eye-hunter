@@ -1,4 +1,5 @@
 import {
+    afterEach,
     beforeEach,
     describe,
     expect,
@@ -6,6 +7,8 @@ import {
     onTestFinished,
     vi
 } from 'vitest';
+
+import { endPageTabSession } from './session/end-page-tab-session.ts';
 
 import { ApiHttpError } from '@shared-web/browser/api/http-error.ts';
 import type * as MiddlewareModule from '@shared-web/browser/connection/initialise-browser-middleware.ts';
@@ -368,7 +371,15 @@ describe('Rallar startup lifecycle behavior', () => {
         );
         expect(mocks.refreshStateSnapshots).toHaveBeenCalledWith(
             { applicationId: 'startup-app', workspaceId: 'startup-workspace' },
-            { command: { signal: controller.signal, timeoutMs: 500, maxAttempts: 1, shouldRetry: expect.any(Function) } },
+            {
+                command: {
+                    signal: controller.signal,
+                    timeoutMs: 500,
+                    maxAttempts: 1,
+                    shouldRetry: expect.any(Function),
+                    retryDelayMs: expect.any(Function)
+                }
+            },
             mocks.apiMiddleware.session
         );
         await expect(facade.connect({ rtcCaptureMode: 'native' })).rejects.toMatchObject({ code: 'new-connection-required' });
@@ -497,3 +508,6 @@ function createGroupSnapshot(
         sessionIds
     });
 }
+
+// Its tests change the stored session between them, as new pages would; each starts as a fresh tab (D1135).
+afterEach(endPageTabSession);

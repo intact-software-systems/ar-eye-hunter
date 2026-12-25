@@ -15,7 +15,10 @@ import type {
     RtcTopologyDeliveryStreamRegistrationInput,
     RtcTopologyDeliveryStreamRegistrationResult
 } from './rtc-topology-delivery-contracts.ts';
-import { assertRtcTopologyDeliveryStreamId } from './rtc-topology-delivery-validation.ts';
+import {
+    assertRtcTopologyDeliveryStreamId,
+    isRtcTopologyDeliveryStatementTimeout
+} from './rtc-topology-delivery-validation.ts';
 
 /**
  * Above the 60 s reservation lease of a connect the lapsed process accepted, so the holder record that connect writes,
@@ -85,6 +88,7 @@ export class RtcTopologyDeliveryStreamService {
     #startPromise: Promise<void> | undefined;
     #stops: Array<() => void> = [];
     #cancelLeaseDeadline: () => void = () => undefined;
+    #leaseDeadlineMs = 0;
     #stopped = false;
     #heartbeatRunning = false;
     #compactionRunning = false;
@@ -118,6 +122,14 @@ export class RtcTopologyDeliveryStreamService {
         }
     }
 
+    /**
+     * False from the deadline on, which can come before the timer that fences at it, and once no renewal keeps the
+     * lease: never true while a surviving process may take the lease for lapsed.
+     */
+    hasValidLease(): boolean {
+        return !this.#stopped && this.#timers.nowMs() < this.#leaseDeadlineMs;
+    }
+
     async #registerAndSchedule(): Promise<void> {
         const sentAtMs = this.#timers.nowMs();
         const registration = await this.#repository.registerStream({
@@ -147,7 +159,7 @@ export class RtcTopologyDeliveryStreamService {
     }
 
     async #runHeartbeat(): Promise<void> {
-        if (this.#stopped || this.#heartbeatRunning) {
+        if (this.#stopped || this.#heartbeatRunning || this.#fenceIfExpired()) {
             return;
         }
         this.#heartbeatRunning = true;
@@ -157,7 +169,7 @@ export class RtcTopologyDeliveryStreamService {
                 streamId: this.#streamId,
                 leaseDurationMs: this.#policy.leaseDurationMs
             });
-            if (this.#stopped) {
+            if (this.#stopped || this.#fenceIfExpired()) {
                 return;
             }
             if (renewal.status === 'renewed') {
@@ -172,7 +184,14 @@ export class RtcTopologyDeliveryStreamService {
             }
         }
         catch (error) {
-            if (this.#stopped) {
+            if (this.#stopped || this.#fenceIfExpired()) {
+                return;
+            }
+            // The cancelled UPDATE granted no extra time. The existing heartbeat and deadline stay armed.
+            if (error instanceof Error && isRtcTopologyDeliveryStatementTimeout(error)) {
+                console.warn(
+                    'RTC topology delivery heartbeat timed out. Keeping the confirmed lease until its deadline'
+                );
                 return;
             }
             this.stop();
@@ -194,11 +213,20 @@ export class RtcTopologyDeliveryStreamService {
      */
     #armLeaseDeadline(sentAtMs: number): void {
         this.#cancelLeaseDeadline();
-        const deadlineMs = sentAtMs + this.#policy.leaseDurationMs;
+        this.#leaseDeadlineMs = sentAtMs + this.#policy.leaseDurationMs;
         this.#cancelLeaseDeadline = this.#timers.schedule(
             () => this.#fenceAtLeaseDeadline(),
-            Math.max(0, deadlineMs - this.#timers.nowMs())
+            Math.max(0, this.#leaseDeadlineMs - this.#timers.nowMs())
         );
+    }
+
+    /** Promise continuations can run before an overdue deadline timer. */
+    #fenceIfExpired(): boolean {
+        if (this.#timers.nowMs() < this.#leaseDeadlineMs) {
+            return false;
+        }
+        this.#fenceAtLeaseDeadline();
+        return true;
     }
 
     #fenceAtLeaseDeadline(): void {

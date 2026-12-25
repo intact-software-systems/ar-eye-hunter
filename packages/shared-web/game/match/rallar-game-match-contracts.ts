@@ -24,6 +24,7 @@ import type { RallarGameMatchStatus, RallarGameStatusListener } from './rallar-g
 
 export type RallarGameRallarFacade = Pick<
     RallarFacade,
+    | 'deadlineAfter'
     | 'session'
     | 'subscriptions'
     | 'rooms'
@@ -51,6 +52,11 @@ export type RallarGameEnvelopeListener<T> = (
 
 export interface RallarGameMatchConfig<TInput, TIntent, TSnapshot, TEvent, TPresence = TInput, TLive = never> {
     readonly rallar: RallarGameRallarFacade;
+    /**
+     * The time every page of the match shares, `createRallarGameMatchClock`'s: a page dates its capability reports by it
+     * and judges the others' by it, so a device's own clock makes two pages elect different hosts.
+     */
+    readonly nowEpochMs: () => number;
     readonly protocol: string;
     readonly topicId: string;
     readonly matchId?: string;

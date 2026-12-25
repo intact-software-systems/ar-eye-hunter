@@ -5,6 +5,7 @@ import {
     requirePersistedALBoolean,
     requirePersistedALNonEmptyString,
     requirePersistedALSafeInteger,
+    type PersistedALRecord,
     type PersistedALValue
 } from '../../../al-contracts/al-message-persistence/persisted-al-value-validation.ts';
 import type { ALStoreDurability } from '../../../al-contracts/al-policy.ts';
@@ -27,6 +28,10 @@ import { isALTerminalNackReason } from '../../delivery/is-al-terminal-nack-reaso
 import { decodeALOutboundMessageReference, type ALOutboundMessageReference } from '../al-outbound-canonical-message.ts';
 import type { ALOutboundDispatchPlan } from '../al-outbound-message-runtime.ts';
 import { decodeALOutboundSendAttemptIdentity, toALOutboundEffectId } from '../to-al-outbound-effect-id.ts';
+import {
+    decodeALOutboundAdmittedConnections,
+    type ALOutboundAdmittedConnection
+} from './admitted-connections/al-outbound-admitted-connections.ts';
 import { decodeALAccountViewAuthority, type ALAccountViewAuthority } from './al-outbound-scope-authority.ts';
 import {
     decodeALSessionInvalidationAuthority,
@@ -55,6 +60,12 @@ export interface ALStoredOutboundMessage {
     readonly sendEffectIds: readonly string[];
     /** The sender stated a terminal settlement for the message: nothing more is sent, retried or repaired for it. */
     readonly ended: boolean;
+    /**
+     * Kept only on a recorded row a hand-over ended: the recorded recipients a send of this pair may have put the
+     * message on the wire toward, or that answered it, as that end read its sends and receipt. A WS dequeue that
+     * dropped one of them notes no dropped position for it (ruled 2026-12-19). Absent: any recipient may hold it.
+     */
+    readonly mayHoldPeerIds?: readonly string[];
 }
 
 /**
@@ -88,6 +99,11 @@ export interface ALOutboundCapturedPolicy {
      * asserts the same generation; an admitted session without an entry is never sent.
      */
     readonly admittedConnectionGenerationIds?: Readonly<Record<string, string>>;
+    /**
+     * The connection the producer admitted for each audience session, keyed within the admitted audience; absent when
+     * the producer named none.
+     */
+    readonly admittedConnections?: Readonly<Record<string, ALOutboundAdmittedConnection>>;
     /** On the origin's logically receipted RTC row: the first key record a plan stated, by keyed counted recipient; never replaced. */
     readonly receiptProofKeys?: ALReceiptProofKeys;
     readonly recipientScope?: StateScope;
@@ -110,6 +126,7 @@ export function captureALOutboundPolicy<TPrepared>(plan: ALOutboundDispatchPlan<
         ...(plan.admittedConnectionGenerationIds === undefined
             ? {}
             : { admittedConnectionGenerationIds: plan.admittedConnectionGenerationIds }),
+        ...(plan.admittedConnections === undefined ? {} : { admittedConnections: plan.admittedConnections }),
         ...(plan.receiptProofKeys === undefined ? {} : { receiptProofKeys: plan.receiptProofKeys }),
         ...(plan.accountView === undefined ? {} : { accountView: decodeALAccountViewAuthority(plan.accountView) }),
         ...(plan.sessionInvalidation === undefined
@@ -172,6 +189,7 @@ export function applyALOutboundCapturedPolicy<TPrepared>(
         fallbackCarrier: policy.fallbackCarrier ?? undefined,
         admittedAudience: policy.admittedAudience,
         admittedConnectionGenerationIds: policy.admittedConnectionGenerationIds,
+        admittedConnections: policy.admittedConnections,
         recipientScope: policy.recipientScope,
         principalTargetId: policy.principalTargetId,
         sessionInvalidation: policy.sessionInvalidation,
@@ -189,7 +207,7 @@ export function decodeALOutboundSentMessage(value: unknown, expectedMsgId: strin
         'policy',
         'creationExpiry',
         'sendEffectIds'
-    ], ['supersedenceKey', 'sentPositions', 'ended']);
+    ], ['supersedenceKey', 'sentPositions', 'ended', 'mayHoldPeerIds']);
     const reference = decodeALOutboundMessageReference(snapshot.reference);
     if (snapshot.msgId !== expectedMsgId || reference.msgId !== expectedMsgId) {
         throw new TypeError('Persisted AL outbound message identity does not match its slot');
@@ -206,12 +224,23 @@ export function decodeALOutboundSentMessage(value: unknown, expectedMsgId: strin
     if (snapshot.ended !== undefined && snapshot.ended !== true) {
         throw new TypeError('Persisted AL outbound message end marker is invalid');
     }
-    return {
-        ...value as ALStoredOutboundMessage,
-        reference,
-        sentPositions: decodeALOutboundSentPositionRecord(snapshot.sentPositions),
-        ended: snapshot.ended === true
-    };
+    const sentPositions = decodeALOutboundSentPositionRecord(snapshot.sentPositions);
+    decodeALOutboundMayHoldPeerIds(snapshot.mayHoldPeerIds, sentPositions);
+    return { ...value as ALStoredOutboundMessage, reference, sentPositions, ended: snapshot.ended === true };
+}
+
+/** A hand-over's stamp names only recipients the row records, so it is no longer than the record. */
+function decodeALOutboundMayHoldPeerIds(
+    value: PersistedALValue | undefined,
+    sentPositions: Readonly<Record<string, number>> | null
+): void {
+    requireOptionalPersistedALUniqueStringArray(value, 'outbound may-hold recipients');
+    if (
+        value !== undefined &&
+        (sentPositions === null || (value as readonly string[]).some((id) => !Object.hasOwn(sentPositions, id)))
+    ) {
+        throw new TypeError('Persisted AL outbound may-hold recipients name a recipient the row does not record');
+    }
 }
 
 export function decodeALOutboundCapturedPolicy(value: unknown): ALOutboundCapturedPolicy {
@@ -227,6 +256,7 @@ export function decodeALOutboundCapturedPolicy(value: unknown): ALOutboundCaptur
         'recordsSentPositions',
         'admittedAudience',
         'admittedConnectionGenerationIds',
+        'admittedConnections',
         'receiptProofKeys',
         'recipientScope',
         'principalTargetId',
@@ -234,14 +264,7 @@ export function decodeALOutboundCapturedPolicy(value: unknown): ALOutboundCaptur
         'accountView'
     ]);
     if (policy.accountView !== undefined) {
-        decodeALAccountViewAuthority(policy.accountView);
-        if (
-            policy.recipientScope !== undefined || policy.principalTargetId !== undefined ||
-            policy.sessionInvalidation !== undefined || policy.admittedAudience !== undefined ||
-            policy.admittedConnectionGenerationIds !== undefined
-        ) {
-            throw new TypeError('Account-view authority cannot carry scoped, session or frozen audience authority');
-        }
+        decodeALOutboundCapturedAccountView(policy);
     }
     if (policy.mintsSequence !== undefined && policy.mintsSequence !== true) {
         throw new TypeError('Captured sequence minting is invalid');
@@ -253,10 +276,7 @@ export function decodeALOutboundCapturedPolicy(value: unknown): ALOutboundCaptur
         }
     }
     requireOptionalPersistedALUniqueStringArray(policy.recordsSentPositions, 'captured recorded recipients');
-    requireOptionalPersistedALUniqueStringArray(policy.admittedAudience, 'captured admitted audience');
-    if (policy.admittedConnectionGenerationIds !== undefined) {
-        decodeALOutboundCapturedConnectionGenerations(policy.admittedConnectionGenerationIds, policy.admittedAudience);
-    }
+    decodeALOutboundCapturedFrozenAudience(policy);
     if (policy.receiptProofKeys !== undefined) {
         decodeALOutboundCapturedReceiptProofKeys(policy.receiptProofKeys);
     }
@@ -284,14 +304,40 @@ export function decodeALOutboundCapturedPolicy(value: unknown): ALOutboundCaptur
     return value as ALOutboundCapturedPolicy;
 }
 
+/** Account-view authority stands alone, beside no scoped, session or frozen audience authority. */
+function decodeALOutboundCapturedAccountView(policy: PersistedALRecord): void {
+    decodeALAccountViewAuthority(policy.accountView);
+    if (
+        policy.recipientScope !== undefined || policy.principalTargetId !== undefined ||
+        policy.sessionInvalidation !== undefined || policy.admittedAudience !== undefined ||
+        policy.admittedConnectionGenerationIds !== undefined || policy.admittedConnections !== undefined
+    ) {
+        throw new TypeError('Account-view authority cannot carry scoped, session or frozen audience authority');
+    }
+}
+
+/** The audience a captured policy froze, and the generations and connections it records within that audience alone. */
+function decodeALOutboundCapturedFrozenAudience(policy: PersistedALRecord): void {
+    const admittedAudience = requireOptionalPersistedALUniqueStringArray(
+        policy.admittedAudience,
+        'captured admitted audience'
+    );
+    if (policy.admittedConnectionGenerationIds !== undefined) {
+        decodeALOutboundCapturedConnectionGenerations(policy.admittedConnectionGenerationIds, admittedAudience);
+    }
+    if (policy.admittedConnections !== undefined) {
+        decodeALOutboundAdmittedConnections(policy.admittedConnections, admittedAudience);
+    }
+}
+
 function decodeALOutboundCapturedConnectionGenerations(
     value: PersistedALValue,
-    admittedAudience: PersistedALValue | undefined
+    admittedAudience: readonly string[] | undefined
 ): void {
-    if (!Array.isArray(admittedAudience)) {
+    if (admittedAudience === undefined) {
         throw new TypeError('Captured connection generations require a frozen audience');
     }
-    const generations = decodeALAdmissionRecord(value, [], admittedAudience as readonly string[]);
+    const generations = decodeALAdmissionRecord(value, [], admittedAudience);
     for (const generation of Object.values(generations)) {
         requirePersistedALNonEmptyString(generation, 'captured connection generation');
     }

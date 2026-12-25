@@ -1,5 +1,5 @@
 import { availableGuestSnapshot } from '@shared-server/http/available-guest-snapshot.ts';
-import { readRoomGuestSession } from '@shared-server/http/room-guest-request.ts';
+import { requireGuestOrAccountSession } from '@shared-server/http/room-guest-request.ts';
 import type { ReadAdminRoomTopologyPlans } from '@shared-server/rallar-system/admin-operations/rooms/read-admin-room-topology-plans.ts';
 import type { ReadAdminRoomTopologyWork } from '@shared-server/rallar-system/admin-operations/rooms/read-admin-room-topology-work.ts';
 import type { Hono } from 'hono';
@@ -30,6 +30,7 @@ import type { PersistedAuthSession } from '@shared-server/rallar-system/auth/per
 import type { PersistedWebSocketTicket } from '@shared-server/rallar-system/auth/persistence/persisted-auth-ticket.ts';
 import type { RallarServerWsRouter } from '@shared-server/rallar-system/websocket/router/rallar-server-ws-router.ts';
 import type { RallarCrdtAdminReadRepository } from '@shared/crdt/mod.ts';
+import { closeLoggedOutSessionSocket } from '@shared/services/ws-queue-box-server/ws-queue-box-server-live-delivery.ts';
 
 import { registerAdminOperationsRoutes } from '../admin-operations/register-admin-operations-routes.ts';
 import { registerAdminRoomRoutes } from '../admin-operations/register-admin-room-routes.ts';
@@ -39,7 +40,10 @@ import type {
     ApiV1IceConfiguration,
     ApiV1OperatorTokenConfiguration
 } from '../configuration/api-v1-configuration.ts';
-import { createApiCrdtDocumentAccessAuthorizer } from '../crdt/create-api-crdt-document-authorizer.ts';
+import {
+    createApiCrdtDocumentReadAuthorizer,
+    type ApiCrdtDocumentReadAuthorizer
+} from '../crdt/create-api-crdt-document-read-authorizer.ts';
 import type { CrdtAdminMutations } from '../crdt/create-crdt-admin-mutations.ts';
 import * as crdtAdminRoutes from '../crdt/register-crdt-admin-routes.ts';
 import { registerFriendsRoutes, type FriendsRouteDependencies } from '../friends/register-friends-routes.ts';
@@ -71,6 +75,7 @@ export interface ApiV1RouteInstallerRuntime extends ApiV1StateSnapshotRouteRunti
     readonly viewWatches: { readonly mutate: ViewWatchRouteDependencies['mutation']; };
     readonly wsQBoxServerService: Pick<ApiV1Runtime['wsQBoxServerService'], 'socket' | 'sessionViewObservers'>;
     readonly rtcTopologyDelivery: Pick<ApiV1Runtime['rtcTopologyDelivery'], 'publisherStreamId'>;
+    readonly sessionRoutes: wsRoutes.RegisterWsRoutesInput['sessionRoutes'];
     /** Resolves once the process holds the liveness lease its connects name. */
     readonly readiness: ApiV1Runtime['readiness'];
     readonly appAuthInboxService: configRoutes.ConfigRouteDependencies['appAuthInbox'];
@@ -79,6 +84,7 @@ export interface ApiV1RouteInstallerRuntime extends ApiV1StateSnapshotRouteRunti
         ApiV1Runtime['appClientInboxService'],
         | 'writeAuthorisedWsClientConnect'
         | 'enqueueAuthorisedWsClientDisconnect'
+        | 'enqueueAuthorisedWsClientConnectAbandon'
         | 'writeAuthenticatedEntryUntilCompletion'
     >;
     readonly topologyInboxService: Pick<
@@ -192,7 +198,7 @@ interface ApiV1RouteConstruction<
     ) => Promise<IssuedAuthSession>;
     readonly readGuestRoom: NonNullable<wsRoutes.RegisterWsRoutesInput['readGuestRoom']>;
     readonly snapshots: ReturnType<typeof createStateSnapshotReadRouteRegistrars>;
-    readonly authorizeCrdtDocumentAccess: ReturnType<typeof createApiCrdtDocumentAccessAuthorizer>;
+    readonly authorizeCrdtDocumentRead: ApiCrdtDocumentReadAuthorizer;
 }
 
 export function createApiV1RouteInstallers(
@@ -284,7 +290,7 @@ function createApiV1RouteConstruction<
     const requireSession = (request: ApiV1RouteAuthRequest) =>
         operations.requireApiAuthSession(request, runtime.authSessionRepository);
     const snapshots = createApiV1SnapshotReadRouteRegistrars({ input, operations });
-    const authorizeCrdtDocumentAccess = createApiCrdtDocumentAccessAuthorizer({
+    const authorizeCrdtDocumentRead = createApiCrdtDocumentReadAuthorizer({
         readGroupSnapshot: (ref) => runtime.groupsRepository.readSnapshot(ref),
         readClientSnapshot: (ref) => runtime.clientsRepository.readSnapshot(ref),
         nowEpochMs: input.nowEpochMs
@@ -300,7 +306,7 @@ function createApiV1RouteConstruction<
                 (group, now) => input.topology.groupStateRepository.isTemporaryGroupAvailable(group, now)
             ),
         snapshots,
-        authorizeCrdtDocumentAccess
+        authorizeCrdtDocumentRead
     };
 }
 
@@ -349,6 +355,7 @@ function createApiV1WsRouteInstaller<
             holderId: input.runtime.rtcTopologyDelivery.publisherStreamId,
             readiness: input.runtime.readiness,
             socketServer: input.runtime.wsQBoxServerService.socket,
+            sessionRoutes: input.runtime.sessionRoutes,
             readGuestRoom: construction.readGuestRoom,
             appClientInboxService: input.runtime.appClientInboxService,
             readWsConnectTicket: (ticketDigest) =>
@@ -377,6 +384,9 @@ function registerApiV1StateRoutes<
         now: input.nowEpochMs,
         createTokenId: input.createTokenId,
         appAuthInbox: input.runtime.appAuthInboxService,
+        closeLoggedOutSessionSocket: (sessionId) => {
+            closeLoggedOutSessionSocket(input.runtime.wsQBoxServerService.socket, sessionId);
+        },
         passwordDerivationAdmission: input.runtime.passwordDerivationAdmission,
         authUserRepository: input.authUserRepository,
         authentication: input.authentication,
@@ -407,11 +417,11 @@ function createRequireTransportSession<
 ): (request: ApiV1RouteAuthRequest) => Promise<IssuedAuthSession> {
     const { input, requireSession } = construction;
     return async (request: ApiV1RouteAuthRequest) =>
-        await readRoomGuestSession({
+        await requireGuestOrAccountSession({
             request,
             readSnapshot: construction.readGuestRoom,
             nowEpochMs: input.nowEpochMs
-        }) ?? await requireSession(request);
+        }, () => requireSession(request));
 }
 
 function registerApiV1GraphTopologyRoutes<
@@ -446,15 +456,14 @@ function registerApiV1AdministrationRoutes<
     Runtime extends ApiV1RouteInstallerRuntime,
     Topology extends ApiV1RouteInstallerTopology,
 >(app: Hono, construction: ApiV1RouteConstruction<Runtime, Topology>): void {
-    const { authorizeCrdtDocumentAccess, input, requireSession } = construction;
+    const { authorizeCrdtDocumentRead, input, requireSession } = construction;
     crdtAdminRoutes.registerCrdtAdminRoutes(app, {
         repository: input.crdtLogRepository,
         crdtAdminMutations: input.crdtMutations,
         adminClientIds: input.topology.adminClientIds,
         requireApiAdminSession: async (context) => await requireSession(context.req),
         requireApiUserSession: async (context) => await requireSession(context.req),
-        authorizeCatchUp: ({ document, session }) =>
-            authorizeCrdtDocumentAccess({ document, actorPrincipalId: session.clientId, sessionId: session.sessionId })
+        authorizeCatchUp: authorizeCrdtDocumentRead
     });
     registerAdminRoomRoutes(app, {
         directory: input.admin.rooms,

@@ -109,12 +109,11 @@ const EXCHANGE_COPY_BUDGET = 120;
 
 const AWAITED = `not-yet-in-sync: ${RTC_ROOM_LAYOUT_PROMOTION_AWAITED_REASON}`;
 
-/** The origin's receipt completes with every recipient and every hop confirmed. */
+/** The origin's receipt completes with every recipient confirmed. */
 const COMPLETE_AND_CONFIRMED = {
     kind: 'acknowledgement',
     complete: true,
-    unconfirmedRecipientPeerIds: [],
-    unconfirmedHopPeerIds: []
+    unconfirmedRecipientPeerIds: []
 };
 
 /** Each layout one second after the previous, from the room's first promotion. */
@@ -242,10 +241,17 @@ function toEdges(copiesOverTime: readonly string[]): readonly string[] {
     return copiesOverTime.map((copy) => copy.split('@')[0]!);
 }
 
-/** An at-least-once frame's receipt completes with nothing unconfirmed; a best-effort frame keeps no receipt. */
-function expectDeliveredOutcome(observed: ReceiverObservation, reliability: FrameReliability): void {
+/**
+ * An at-least-once frame's receipt completes with no hop unconfirmed but those of `waitingHopPeerIds`, which still wait
+ * for a child whose channel is closed; a best-effort frame keeps no receipt.
+ */
+function expectDeliveredOutcome(
+    observed: ReceiverObservation,
+    reliability: FrameReliability,
+    waitingHopPeerIds: readonly string[] = []
+): void {
     if (reliability === 'at-least-once') {
-        expect(observed.originOutcome).toMatchObject(COMPLETE_AND_CONFIRMED);
+        expect(observed.originOutcome).toMatchObject({ ...COMPLETE_AND_CONFIRMED, unconfirmedHopPeerIds: waitingHopPeerIds });
     }
     else {
         expect(observed.originOutcome).toBeUndefined();
@@ -307,7 +313,7 @@ describe.each([
             expect(observed.deliveredCopies).toBe(1);
             expect(observed.receiverAnswers).toEqual(reliability === 'at-least-once' ? ['b ack'] : []);
             expect(observed.roomRefreshReasons).toEqual([]);
-            expectDeliveredOutcome(observed, reliability);
+            expectDeliveredOutcome(observed, reliability, ['c']);
         }
     );
 
@@ -329,7 +335,7 @@ describe.each([
             expect(observed.admissionReasons).toEqual(['admitted']);
             expect(observed.deliveredCopies).toBe(1);
             expect(observed.receiverAnswers).toEqual(reliability === 'at-least-once' ? ['b ack'] : []);
-            expectDeliveredOutcome(observed, reliability);
+            expectDeliveredOutcome(observed, reliability, ['c']);
         }
     );
 });
@@ -359,7 +365,7 @@ describe('promotions that arrive as group snapshots naming the new accepted layo
             expect(observed.verdicts).toEqual(['b authorized -']);
             expect(observed.admissionReasons).toEqual(['admitted']);
             expect(observed.deliveredCopies).toBe(1);
-            expectDeliveredOutcome(observed, reliability);
+            expectDeliveredOutcome(observed, reliability, ['c']);
         }
     );
 });
@@ -417,7 +423,7 @@ describe('a second promotion that leaves the receiver\'s parent unchanged', () =
             expect(observed.admissionReasons).toEqual(['admitted']);
             expect(observed.deliveredCopies).toBe(1);
             expect(observed.receiverAnswers).toEqual(reliability === 'at-least-once' ? ['b ack'] : []);
-            expectDeliveredOutcome(observed, reliability);
+            expectDeliveredOutcome(observed, reliability, ['c']);
         }
     );
 });
@@ -446,7 +452,7 @@ describe('three promotions one second apart, and a relay three promotions behind
             expect(observed.verdicts).toEqual(['b authorized -']);
             expect(observed.admissionReasons).toEqual(['admitted']);
             expect(observed.deliveredCopies).toBe(1);
-            expectDeliveredOutcome(observed, reliability);
+            expectDeliveredOutcome(observed, reliability, ['c']);
         }
     );
 });

@@ -13,6 +13,11 @@ on:
         required: false
         default: false
         type: boolean
+      drop_older_files:
+        description: 'Remove every older build''s files from the game pages, for example an unsafe one'
+        required: false
+        default: false
+        type: boolean
 
 permissions:
   actions: read
@@ -22,6 +27,11 @@ permissions:
 concurrency:
   group: production-deploy-${{ github.repository }}
   cancel-in-progress: false
+
+# A checkout that crawls below 1 MB/s for a minute fails, so that actions/checkout tries it again.
+env:
+  GIT_HTTP_LOW_SPEED_LIMIT: '1000000'
+  GIT_HTTP_LOW_SPEED_TIME: '60'
 
 jobs:
   release-gate:
@@ -78,9 +88,25 @@ jobs:
       - name: Set up Node
         uses: ./.github/actions/release-gate-setup
 
+      # Each page bakes in the checkout's build, as the Hetzner rollout gives the API replicas and its SPAs.
       - name: Build for production
         working-directory: apps/${{ matrix.app }}
-        run: env "${{ matrix.api_variable }}=${{ matrix.api_base_url }}" npm run build
+        run: |
+          build_id="$(git rev-parse HEAD)"
+          build_committed_at_seconds="$(git show -s --format=%ct HEAD)"
+          env "${{ matrix.api_variable }}=${{ matrix.api_base_url }}" \
+            RALLAR_BUILD_ID="${build_id}" \
+            RALLAR_BUILD_COMMITTED_AT_EPOCH_MS="$((build_committed_at_seconds * 1000))" \
+            npm run build
+
+      # Pages opened on an older build still load its files (D1291). Reads the live site and may fail: the new build ships.
+      - name: Keep the files of older builds
+        timeout-minutes: 5
+        continue-on-error: true
+        run: >-
+          node scripts/keep-older-page-files/main.ts apps/${{ matrix.app }}/dist
+          https://${{ matrix.worker }}.intact-software-systems.workers.dev
+          ${{ inputs.drop_older_files == true && '--drop-older-files' || '' }}
 
       - name: Deploy
         working-directory: apps/${{ matrix.app }}
@@ -88,3 +114,14 @@ jobs:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
         run: npx --yes cf@1.0.0 deploy ./dist --message "${GITHUB_SHA}"
+
+  # Page first, then its server (D1319), so a page that did not go live leaves the server as it is.
+  games-server:
+    name: Games server
+    needs: cloudflare-web
+    if: ${{ !cancelled() && needs.cloudflare-web.result == 'success' && vars.GAMES_SERVER_AUTOMATIC_UPDATE != 'off' }}
+    uses: ./.github/workflows/deploy-hetzner-games.yml
+    with:
+      commit: ${{ github.sha }}
+      only_when_server_changed: true
+    secrets: inherit

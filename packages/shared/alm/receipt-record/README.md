@@ -10,7 +10,8 @@ Two other builds were weighed: the server's durable `receiver` pending row, corr
 transfer and still loses the ACKs inside the checkpoint window.
 
 The record is one more AL runtime store (D770). It is written directly at WS ingress, guard first and in one
-transaction, as the AL runtime's inbound and outbound stores are; it does not pass through AppInbox. Its only caller
+transaction, as the AL runtime's inbound and outbound stores are; it does not pass through AppInbox, and since 2026-12-23 it is
+`approved` on the transport admission path beside them (D1232, `docs/app-inbox-direct-write-registry.md`). Its only caller
 in production is [`WsQueueBoxServerReceiptAggregation`](../../services/ws-queue-box-server/ws-queue-box-server-receipt-aggregation.ts),
 which translates admissions, ACKs and re-sent copies to the record's operations
 ([WS server README](../../services/ws-queue-box-server/README.md); the protocol is the
@@ -394,15 +395,18 @@ sends of those two bullets each state one, so they take the ordered inbound path
   second from one sender at +0 and +5 ms, and fell behind at 30 a second at +5 ms (the manual suite
   `packages/tests/shared-server/integration/postgres/edge-order-measurement/`, run on `main` on 2026-11-27, with no
   browser).
-- **A batch stops handing on at half its lease.** A claim's work row stays reserved until its batch ends, so a batch
-  that runs longer than its 10 s lease lets another instance claim the rows it completed early: an ordered one reads
-  `completed` and is not dispatched again, an unordered one is handed to the application a second time. A batch hands
+- **A batch stops handing on at half its lease.** A claim's work row stays reserved until its batch ends, or until the renewal that would let the finished claim
+  lapse releases it (D1138). Before #1203
+  a batch that ran longer than its 10 s lease let another instance claim the rows it completed early: an ordered one
+  read `completed` and was not dispatched again, an unordered one was handed to the application a second time. The work
+  loop now renews every claim it holds at half the lease, so that takes a renewal that is missed or loses
+  ([limits](../../../../docs/rallar-alm-limits.md#delivery-and-repeats)). A batch hands
   nothing on once it has run 5 s, half its lease, counted from before its first reservation. That stops new hand-ons,
   not the claims the batch already holds, so a batch ends by about 5 s plus the time those claims take:
   at +10 ms a statement, in three runs, 44 of the 61 batches that handed on ran past 5 s, the longest 6.07 s with 13
   claims, and none came near the lease (before the bound, 21 of 33 batches held 16 claims and the five longest of each
-  run took 7.3 to 8.0 s). A page of a batch's own 16 claims, with no hand-on, still passes the lease on a database
-  slow enough (about 0.6 s a claim); that is older than the hand-on. The bound costs ordered latency where the
+  run took 7.3 to 8.0 s). A page of a batch's own 16 claims, with no hand-on, still outlasts the lease on a database
+  slow enough (about 0.6 s a claim), renewed as it runs; that is older than the hand-on. The bound costs ordered latency where the
   hand-on carried the load: at +10 ms every message still completed, but the recipients' read p50 was 8.6 to 10.7 s
   against 7.2 and 8.1 s before it, later in every run, and one track at 4 a second ended further behind (above). It
   trades later ordered messages, on a saturated database and for a track past its rate, for a wider margin under the
@@ -454,11 +458,16 @@ sends of those two bullets each state one, so they take the ordered inbound path
 - **A lost count.** A `count` or `countAhead` whose commit rolls back and whose re-read finds no row answers
   `conflict` and is not retried: that recipient is missing from the tally, and the receipt can end `timed-out` without
   it. It is a stated limit (the maintainer's ruling "Lost count"), and the WS server counts every one in its memory,
-  observer or not (its README's "Receipt losses"). No run or test outside a forced conflict has produced one.
+  observer or not (its README's "Receipt losses"). No run or test outside a forced conflict has produced one. A count
+  that fails outright rejects to its caller and is counted beside it, as `failedCounts` (D1214).
+- **A failed `open`** leaves an admitted message with no head, and the WS server counts it as `failedOpens` (D1214). A
+  copy the sender sends again opens the head when it can ("A re-sent copy" below names when it cannot); otherwise the
+  receipt is lost. An instance lost between the admission and the `open` counts nothing.
 - **A server publication with no retry window** (`maxAttempts` 0) whose dequeue did not open its head is never opened
   by a window: its ACKs are counted ahead and never read, and its row reads `receipt-exhausted`. The dequeue's own
   retry usually opens it. The same holds from the window on which the row exhausts, since only a window that still
-  retries reaches the hook. A lost `end` that no window reaches waits for the deadline worker, and a failed dequeue
+  retries reaches the hook. A lost `end` that no window reaches waits for the deadline worker (the WS server counts
+  an `end` it asked for that failed as `failedEnds`; its README's "Receipt losses"), and a failed dequeue
   attempt re-sends every copy, bounded by the outbound work's 20 attempts. Such a publication also has only half its
   ACK timeout to be confirmed: with `maxAttempts` 0 its head's deadline is `deadlineAtMs - floor(timeoutMs / 2)`. No
   production publisher of the server asks for no retry.

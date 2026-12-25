@@ -9,6 +9,7 @@ import {
     type RtcTiming,
     type VolatileDrain
 } from './decode-rtc-timing.ts';
+import type { BrowserDelivery } from './receiver/rtc-browser-delivery.ts';
 
 export interface Observation {
     readonly atEpochMs: number;
@@ -32,6 +33,7 @@ interface ServerObservation extends Observation, RtcRelayPhases {
 }
 
 export interface Message {
+    browser?: BrowserDelivery;
     readonly transport: Observation[];
     readonly server: ServerObservation[];
 }
@@ -153,7 +155,6 @@ function toServerObservation(timing: RtcTiming, { replicas, queueSequence }: Jou
         ...common,
         sentCount: details.sentCount,
         socketSendMs: details.socketSendMs,
-        currentnessMs: details.currentnessMs,
         publicationMs: details.publicationMs,
         queryCount: details.queryCount,
         queryPreSendMs: details.queryPreSendMs,

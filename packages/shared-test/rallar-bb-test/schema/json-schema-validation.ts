@@ -19,6 +19,11 @@ export type JsonSchema = Readonly<{
         properties: readonly string[];
         message: string;
     }>[];
+    /** Each entry names properties of which an object may hold at most one. */
+    readonly exclusiveOf?: readonly Readonly<{
+        properties: readonly string[];
+        message: string;
+    }>[];
     readonly minimum?: number;
     readonly exclusiveMinimum?: number;
     readonly maximum?: number;
@@ -111,18 +116,20 @@ function validateReference(input: SchemaNodeInput): void {
 function validateAlternatives(input: SchemaNodeInput): void {
     const { schema, value, path, errors } = input;
     if (schema.oneOf) {
-        const discriminated = toDiscriminatedSchema(schema.oneOf, value);
-        if (discriminated?.excludesOtherCandidates) {
-            validateNode({ ...input, schema: discriminated.schema });
+        const discriminator = isJsonRecordValue(value) ? toDiscriminator(value) : undefined;
+        const possible = schema.oneOf.filter((candidate) => !isExcludedByDiscriminator(candidate, discriminator));
+        const discriminated = toDiscriminatedSchema(possible, discriminator);
+        if (discriminated && possible.length === 1) {
+            validateNode({ ...input, schema: discriminated });
             return;
         }
-        const matches = schema.oneOf.filter((candidate) =>
+        const matches = possible.filter((candidate) =>
             toValidationErrors({ ...input, schema: candidate }).length === 0
         ).length;
         if (matches === 0 && discriminated) {
             // All branches failed: retain actionable errors from the uniquely named branch.
             // This diagnostic selection must never decide whether the oneOf accepts a value.
-            errors.push(...toValidationErrors({ ...input, schema: discriminated.schema }));
+            errors.push(...toValidationErrors({ ...input, schema: discriminated }));
         }
         else if (matches === 0 && isJsonRecordValue(value) && typeof value.operator === 'string') {
             const selected = schema.oneOf.find((candidate) =>
@@ -184,6 +191,11 @@ function validateObjectProperties(input: SchemaObjectInput): void {
             errors.push({ path, message: requirement.message });
         }
     }
+    for (const exclusion of schema.exclusiveOf ?? []) {
+        if (exclusion.properties.filter((property) => value[property] !== undefined).length > 1) {
+            errors.push({ path, message: exclusion.message });
+        }
+    }
     const properties = schema.properties ?? {};
     for (const [property, child] of Object.entries(properties)) {
         if (value[property] !== undefined) {
@@ -214,44 +226,41 @@ function toValidationErrors(input: SchemaNodeInput): JsonSchemaValidationIssue[]
     return errors;
 }
 
-interface DiscriminatedSchemaSelection {
-    readonly schema: JsonSchema;
-    readonly excludesOtherCandidates: boolean;
+interface SchemaDiscriminator {
+    readonly property: 'kind' | 'aggregate';
+    readonly value: string;
 }
 
+function toDiscriminator(value: SchemaObjectInput['value']): SchemaDiscriminator | undefined {
+    if (typeof value.kind === 'string') {
+        return { property: 'kind', value: value.kind };
+    }
+    return typeof value.aggregate === 'string' ? { property: 'aggregate', value: value.aggregate } : undefined;
+}
+
+/** A branch that requires another constant rejects the value whatever its other fields hold, so it needs no check. */
+function isExcludedByDiscriminator(candidate: JsonSchema, discriminator: SchemaDiscriminator | undefined): boolean {
+    const property = discriminator && candidate.properties?.[discriminator.property];
+    // References and alternatives return before object properties are checked.
+    // Only a directly enforced constant can exclude its branch.
+    if (candidate.$ref || candidate.oneOf || candidate.anyOf || property?.$ref || property?.const === undefined) {
+        return false;
+    }
+    return property.const !== discriminator?.value;
+}
+
+/** The one branch that names the value's discriminator; none when several do. */
 function toDiscriminatedSchema(
     candidates: readonly JsonSchema[],
-    value: unknown
-): DiscriminatedSchemaSelection | undefined {
-    if (!isJsonRecordValue(value)) {
-        return undefined;
-    }
-    const discriminator = typeof value.kind === 'string'
-        ? 'kind'
-        : typeof value.aggregate === 'string'
-        ? 'aggregate'
-        : undefined;
+    discriminator: SchemaDiscriminator | undefined
+): JsonSchema | undefined {
     if (discriminator === undefined) {
         return undefined;
     }
-    let selected: JsonSchema | undefined;
-    let excludesOtherCandidates = true;
-    for (const candidate of candidates) {
-        const property = candidate.properties?.[discriminator];
-        // References and alternatives return before object properties are checked.
-        // Only directly enforced constants can exclude every other branch.
-        if (candidate.$ref || candidate.oneOf || candidate.anyOf || property?.$ref || property?.const === undefined) {
-            excludesOtherCandidates = false;
-        }
-        if (property?.const !== value[discriminator]) {
-            continue;
-        }
-        if (selected !== undefined) {
-            return undefined;
-        }
-        selected = candidate;
-    }
-    return selected === undefined ? undefined : { schema: selected, excludesOtherCandidates };
+    const named = candidates.filter((candidate) =>
+        candidate.properties?.[discriminator.property]?.const === discriminator.value
+    );
+    return named.length === 1 ? named[0] : undefined;
 }
 
 function isExpectedType(value: unknown, expected: string | readonly string[]): boolean {

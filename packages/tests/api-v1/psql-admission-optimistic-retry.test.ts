@@ -12,7 +12,6 @@ import {
     createDefaultPSqlALOutboundRuntimeStores
 } from '@shared-server/al-runtime/postgres/create-p-sql-al-runtime-stores.ts';
 import { PSqlAdmissionWorkBackend } from '@shared-server/al-runtime/postgres/p-sql-admission-work-backend.ts';
-import { createTestALOutboundControlAdmission } from '@shared-test/shared/create-test-al-outbound-work-port.ts';
 import { newALUnicastMessage, type ALMessage } from '@shared/al-contracts/al-contract.ts';
 import { decodePersistedALMessage } from '@shared/al-contracts/al-message-persistence-validation.ts';
 import { planALMessageHandling } from '@shared/al-contracts/al-policy.ts';
@@ -41,6 +40,7 @@ import { QueueBoxUtilities } from '@shared/services/queue-box-utilities.ts';
 
 import { AL_GAP_NACK_RELAY_HOP_LIMIT } from '@shared/al-contracts/al-message-resource-limits.ts';
 import { toALInboundMessageKey } from '@shared/alm/inbound/al-inbound-canonical-message.ts';
+import { AL_SESSION_NO_APP_HAND_OVERS } from '@shared/alm/inbound/session-conversation/al-session-app-hand-overs.ts';
 import { createPSqlAdmissionTestStorage, type PSqlAdmissionTestStorage } from '../shared-server/al-runtime/postgres/create-p-sql-admission-test-storage.ts';
 import { createOutboundTestDequeueDependencies } from '../shared/alm/create-outbound-test-dequeue-dependencies.ts';
 import { loseInboundWritesFromNowOn } from '../shared/alm/inbound-runtime-test-fixture.ts';
@@ -211,40 +211,6 @@ describe('PSql admission optimistic retry', () => {
         })).resolves.toBe('conflict');
     });
 
-    it('translates an outbound retry-schedule CAS loss to the owner conflict result', async () => {
-        const storage = await createPSqlAdmissionTestStorage();
-        const { sql } = storage;
-        const namespace = 'psql-test:outbound:retry-apply-conflict';
-        const backend = new PSqlAdmissionWorkBackend({ sql, namespace, nowMs: Date.now });
-        const store = createALOutboundAdmissionStore({
-            decodePrepared: decodeALOutboundTransportMessage,
-            nowMs: Date.now,
-            namespace,
-            canonicalScope: namespace,
-            backend,
-            supersedenceTrackTtlMs: 60_000,
-            retention: normalizeALRuntimeStoreRetention()
-        });
-        conflictNextAdmissionCommit(storage, { namespace, senderId: 'self' }, Date.now);
-
-        const control = createTestALOutboundControlAdmission({
-            admissionStore: store,
-            workQueue: backend.workQueue,
-            nowMs: Date.now,
-            carrier: 'ws',
-            recipientAuthentication: { kind: 'carrier' }
-        });
-
-        await expect(control.scheduleNotYetInSyncRetry({
-            senderId: 'self',
-            expectedVersion: undefined,
-            msgId: 'outbound-retry-conflict',
-            maxAttempts: 1,
-            expireAtTimestamp: Date.now() + 60_000,
-            retryAtMs: Date.now()
-        })).resolves.toEqual({ status: 'conflict' });
-    });
-
     it('does not translate an unexpected outbound apply failure into a conflict', async () => {
         const storage = await createPSqlAdmissionTestStorage();
         const { sql } = storage;
@@ -361,6 +327,8 @@ function createInboundTestRuntime(
     controls: ALMessage[]
 ): ALInboundMessageRuntime {
     const runtime = new ALInboundMessageRuntime({
+        onOrderingSkip: () => {},
+        appHandOvers: AL_SESSION_NO_APP_HAND_OVERS,
         ...createDefaultALInboundRuntimeResources({
             selfPeerId: 'self',
             stores,

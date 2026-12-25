@@ -73,7 +73,8 @@ describe('client session lifecycle compute', () => {
         const connected = requireWrite(
             computeClientSessionConnect({
                 command: connect,
-                read: connectRead
+                read: connectRead,
+                generationVersion: connect.facts.inboxRowNumber
             })
         );
         expect(computeClientMutation({ command: connect, read: connectRead })).toEqual(connected);
@@ -314,7 +315,8 @@ describe('client mutation session concurrency', () => {
         expect(stored).toMatchObject({
             status: 'active',
             generationId: 'generation-2',
-            generationVersion: 2,
+            // The first connect took row 1 and the expiry row 2.
+            generationVersion: 3,
             connectionId: 'connection-2'
         });
         expect(

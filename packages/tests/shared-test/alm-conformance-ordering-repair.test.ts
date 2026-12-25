@@ -351,6 +351,8 @@ describe('repair-exhausted', () => {
         for (const recipient of [receiver, recipientB!]) {
             const role = recipient === receiver ? 'receiver' : 'recipient-b';
             const cue = `alm-${carrier}-repair-exhausted-cues-${role}-cue-${role}-delivered-1`;
+            // Over ws the server holds the third and fourth behind the second; over rtc each receiver, a browser
+            // session, gives the second up and delivers the third and fourth (the wait ruled on 2026-12-17).
             expect(toCommandNames(recipient)).toEqual([
                 'ensure-group',
                 'ensure-member',
@@ -358,7 +360,7 @@ describe('repair-exhausted', () => {
                 'received-1',
                 cue,
                 `${cue}-sent`,
-                'received-2',
+                ...(carrier === 'ws' ? ['received-2'] : ['told-gave-up-2-2', 'received-3', 'received-4']),
                 'stats'
             ]);
         }
@@ -387,9 +389,10 @@ describe('repair-exhausted', () => {
                 const cueSend = recipient.commands.find((command) => command.commandId === cueId);
                 const cueWait = sender.commands.find((command) => command.commandId === cueWaits[role === 'receiver' ? 0 : 1]);
 
-                // Each recipient cues once its first arrival is read, and before its absence window opens.
-                expect(names.slice(names.indexOf('received-1'), names.indexOf('received-2') + 1))
-                    .toEqual(['received-1', cueId, `${cueId}-sent`, 'received-2']);
+                // Each recipient cues once its first arrival is read, and before it counts what follows.
+                const next = carrier === 'ws' ? 'received-2' : 'received-3';
+                expect(names.slice(names.indexOf('received-1'), names.indexOf(next) + 1))
+                    .toEqual(['received-1', cueId, `${cueId}-sent`, ...(carrier === 'ws' ? [] : ['told-gave-up-2-2']), next]);
                 const payload = { marker: 'repair-exhausted-cues', carrier, cue: `${role}-delivered-1` };
                 expect(cueSend).toMatchObject({ kind: 'messages.send', carrier: 'ws', payload });
                 // The cue rides a type of its own, so neither receiver's arrival count reads it.
@@ -568,13 +571,52 @@ describe('repair-exhausted', () => {
         }
     });
 
-    it.each(REPAIR_EXHAUSTED_CARRIERS)('proves both %s receivers delivered the first send only', (carrier) => {
-        const { receiver, recipientB } = findScenario(toConformanceInput(carrier), 'repair-exhausted');
+    it('proves both ws receivers delivered the first send only: the server holds the rest behind the second', () => {
+        const { receiver, recipientB } = findScenario(toConformanceInput('ws'), 'repair-exhausted');
 
         expect(recipientB).toBeDefined();
         for (const recipient of [receiver, recipientB!]) {
             expect(findCommand(recipient, 'received-1')).toMatchObject({ kind: 'messages.received', count: 1, absent: false });
             expect(findCommand(recipient, 'received-2')).toMatchObject({ kind: 'messages.received', count: 2, absent: true });
+        }
+    });
+
+    it('proves both rtc receivers delivered the third and fourth after the first, in order, and nothing more', () => {
+        const { receiver, recipientB } = findScenario(toConformanceInput('rtc'), 'repair-exhausted');
+
+        expect(recipientB).toBeDefined();
+        for (const recipient of [receiver, recipientB!]) {
+            expect(findCommand(recipient, 'received-1')).toMatchObject({ kind: 'messages.received', count: 1, absent: false });
+            expect(findCommand(recipient, 'received-3')).toMatchObject({ kind: 'messages.received', count: 3, absent: false, ascendingBy: 'seq' });
+            expect(findCommand(recipient, 'received-4')).toMatchObject({ kind: 'messages.received', count: 4, absent: true });
+        }
+    });
+
+    it('waits, where the lane records track breaks, for each rtc receiver\'s app to be told the second given up, before the third', () => {
+        const { receiver, recipientB } = findScenario({ ...toConformanceInput('rtc'), trackBreakListener: 'record' }, 'repair-exhausted');
+
+        expect(recipientB).toBeDefined();
+        for (const recipient of [receiver, recipientB!]) {
+            const names = toCommandNames(recipient);
+            expect(findCommand(recipient, 'connect')).toMatchObject({ rallar: { trackBreakListener: 'record' } });
+            expect(names.indexOf('told-gave-up-2-2')).toEqual(names.indexOf('received-3') - 1);
+            expect(findCommand(recipient, 'told-gave-up-2-2')).toEqual({
+                kind: 'wait',
+                commandId: `${recipient.recipeId}-told-gave-up-2-2`,
+                match: {
+                    kind: 'diagnostic',
+                    topic: 'rallar.browser.messages.ordering_track_break',
+                    payloadPath: 'data',
+                    payloadFields: {
+                        'data.orderingKey': 'alm-rtc-repair-exhausted',
+                        'data.fromSeq': 2,
+                        'data.throughSeq': 2,
+                        'data.reason': 'gave-up'
+                    },
+                    sinceCommandIdPrefix: `${recipient.recipeId}-`
+                },
+                timeoutMs: 27_000
+            });
         }
     });
 });

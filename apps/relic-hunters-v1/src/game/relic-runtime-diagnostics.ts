@@ -3,10 +3,14 @@ import type { AuthSession } from '@shared/api/api-config.ts';
 
 import type { ALDeliveryState } from '@shared-web/browser/rallar.ts';
 import type { RallarGameAuthorityClientStatus } from '@shared/rallar-game/mod.ts';
-import type { RelicHuntersRuntime, RelicHuntersRuntimePhase } from './relic-hunters-runtime.ts';
+import type { RelicHuntersRuntime } from './relic-hunters-runtime.ts';
 import type { RelicSnapshotRejectionReason, RelicSnapshotSource } from './relic-snapshot-ordering.ts';
+import type { RelicHuntersRuntimePhase } from './runtime/is-relic-disconnected.ts';
 
 export const RELIC_SNAPSHOT_TRANSPORT = 'rallar-ws+rtc';
+
+/** The command in flight while the player leaves the expedition or the room. */
+export const LEAVE_IN_FLIGHT = 'leave-expedition';
 
 export type RelicCommandTransport = 'ws' | 'rest';
 
@@ -19,6 +23,8 @@ export interface RelicRuntimeDiagnostics {
     readonly middlewareConnected: boolean;
     readonly roomReady: boolean;
     readonly snapshotReady: boolean;
+    /** The snapshot was read after the page last connected; before that a round may have passed unseen. */
+    readonly gameRead: boolean;
     readonly wsListenerReady: boolean;
     readonly roomListenerReady: boolean;
     readonly rtcReady: boolean;
@@ -60,6 +66,7 @@ export function createInitialRelicRuntimeDiagnostics(session: AuthSession | unde
         middlewareConnected: false,
         roomReady: false,
         snapshotReady: false,
+        gameRead: false,
         wsListenerReady: false,
         roomListenerReady: false,
         rtcReady: false,
@@ -97,6 +104,19 @@ export function toRelicRuntimeSnapshotSummary(
     };
 }
 
+export function toDisconnectedRelicDiagnostics(error: string | undefined): Partial<RelicRuntimeDiagnostics> {
+    return {
+        middlewareConnected: false,
+        gameRead: false,
+        wsListenerReady: false,
+        roomListenerReady: false,
+        rtcReady: false,
+        authorityReady: false,
+        commandInFlight: undefined,
+        lastError: error
+    };
+}
+
 export function toRelicRoomDiagnostics(
     state: RelicHuntersRuntime.Connection,
     authority: RallarGameAuthorityClientStatus | undefined,
@@ -129,6 +149,7 @@ export function toAcceptedRelicSnapshotDiagnostics(
         ...state.diagnostics,
         ...toRelicRoomDiagnostics(state, authority),
         snapshotReady: true,
+        gameRead: source !== 'rallar-rtc' || state.diagnostics.gameRead,
         lastSnapshotSource: source,
         lastAcceptedSnapshot: toRelicRuntimeSnapshotSummary(snapshot, source),
         lastIgnoredSnapshotReason: undefined,

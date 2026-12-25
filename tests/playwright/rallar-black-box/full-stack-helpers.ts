@@ -35,6 +35,11 @@ import {
     readFullStackControlBaseUrl,
     toFullStackControlWebSocketUrl
 } from '../../../apps/rallar-black-box/playwright-full-stack-control-server.ts';
+import {
+    initRelayedPeerConnections,
+    type RelayedPeerConnectionsInput
+} from '../../../packages/shared-test/network-impairment/relayed-peer-connections/init-relayed-peer-connections.ts';
+import type { RelayedPeerEndpoints } from '../../../packages/shared-test/network-impairment/relayed-peer-connections/relayed-peer-endpoints.ts';
 import type { RallarBlackBoxDistributedGroupRef } from '../../../packages/shared-test/rallar-bb-test/distributed-run.ts';
 import type {
     RallarBlackBoxTestCommand,
@@ -217,6 +222,12 @@ export interface EnqueueControlCommandInput {
 
 export interface OpenBrowserControlAgentInput extends BrowserControlAgentInput {
     readonly browser: Browser;
+    /**
+     * Sends the peer connections of every page of the agent's new context through a datagram relay, under this label.
+     * Absent for a context that is not relayed, which is every agent opened outside the ALM lane: its pages connect
+     * directly.
+     */
+    readonly relayedPeerConnections?: Pick<RelayedPeerConnectionsInput, 'pageLabel' | 'endpoints'>;
 }
 
 export interface RecipeRunAgent {
@@ -242,6 +253,11 @@ export interface CreateTwoAgentRunInput {
     readonly request: APIRequestContext;
     readonly testInfo: FullStackTestIdentity;
     readonly runId: string;
+    /**
+     * The stand-ins of a datagram relay that every context of the run sends its peer connections through, each under
+     * its role's name; undefined for a run whose pages connect directly.
+     */
+    readonly relayedPeerEndpoints: RelayedPeerEndpoints | undefined;
 }
 
 interface RunnerPanelTarget {
@@ -260,6 +276,7 @@ interface ParticipantBaseInput {
     readonly runId: string;
     readonly config: FullStackConfig;
     readonly groupId: string;
+    readonly relayedPeerEndpoints: RelayedPeerEndpoints | undefined;
 }
 
 interface OpenTwoAgentParticipantInput extends ParticipantBaseInput {
@@ -683,6 +700,9 @@ export async function exportControlRunArtifacts(
 export async function openBrowserControlAgent(input: OpenBrowserControlAgentInput): Promise<OpenedBrowserControlAgent> {
     const context = await input.browser.newContext();
     try {
+        if (input.relayedPeerConnections !== undefined) {
+            await initRelayedPeerConnections({ target: context, ...input.relayedPeerConnections });
+        }
         return await openBrowserControlAgentInContext(context, input);
     }
     catch (error) {
@@ -1018,6 +1038,14 @@ export function toParticipantUser(config: FullStackConfig, role: AlmConformanceR
     }
 }
 
+/** A role's context is labelled with the role, so its ports keep their names from run to run. */
+export function toRelayedPeerConnections(
+    role: AlmConformanceRole,
+    endpoints: RelayedPeerEndpoints | undefined
+): OpenBrowserControlAgentInput['relayedPeerConnections'] {
+    return endpoints === undefined ? undefined : { pageLabel: role, endpoints };
+}
+
 function toParticipantInput(
     base: ParticipantBaseInput,
     role: 'sender' | 'receiver'
@@ -1029,7 +1057,8 @@ function toParticipantInput(
         config: base.config,
         user: toParticipantUser(base.config, role),
         role,
-        groupId: base.groupId
+        groupId: base.groupId,
+        relayedPeerEndpoints: base.relayedPeerEndpoints
     };
 }
 
@@ -1153,7 +1182,14 @@ async function openTwoAgentParticipants(
     config: FullStackConfig,
     groupId: string
 ): Promise<TwoAgentParticipants> {
-    const base = { browser: input.browser, testInfo: input.testInfo, runId: input.runId, config, groupId };
+    const base = {
+        browser: input.browser,
+        testInfo: input.testInfo,
+        runId: input.runId,
+        config,
+        groupId,
+        relayedPeerEndpoints: input.relayedPeerEndpoints
+    };
     const opened: TwoAgentRunParticipant[] = [];
     try {
         const sender = await openTwoAgentParticipant(toParticipantInput(base, 'sender'));
@@ -1182,7 +1218,8 @@ async function openTwoAgentParticipant(
         runId: input.runId,
         agentId,
         groupId: input.groupId,
-        diagnosticsRole: input.role
+        diagnosticsRole: input.role,
+        relayedPeerConnections: toRelayedPeerConnections(input.role, input.relayedPeerEndpoints)
     });
     if (opened.diagnostics === undefined) {
         await opened.context.close();
@@ -1334,6 +1371,9 @@ function toPeerCancellation(root: RecipeRunRoot, peer: RecipeRunOutcome): Recipe
     };
 }
 
+/** A recipe that ended neither by its limits nor by its cancel; the message says what is known of it. */
+export class RecipeRunStillLiveError extends Error {}
+
 /**
  * The root's result once its cancel went out, and whether the agent answered the cancel by aborting it: a root whose
  * own failure raced the cancel ended for its own reason.
@@ -1367,9 +1407,9 @@ async function cancelRecipeRun(
         return { result: read.value.result, cancelAccepted: read.value.cancelAccepted };
     }
     if (read.kind === 'accepted') {
-        throw new Error(read.value.failure);
+        throw new RecipeRunStillLiveError(read.value.failure);
     }
-    throw new Error(cancellation.stillLive);
+    throw new RecipeRunStillLiveError(cancellation.stillLive);
 }
 
 /** The root's result, or undefined once its deadline and grace passed or a peer's failure cancels it without one. */

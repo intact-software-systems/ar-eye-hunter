@@ -291,7 +291,8 @@ function isALInboundScanStart(scan: ALInboundWorkScan): boolean {
     return scan.cursor === null && scan.statusIndex === 0;
 }
 
-function toEarliestALInboundReadyAtMs(left: number | undefined, right: number | undefined): number | undefined {
+/** The earlier of two times something is ready at, either of which may be absent. */
+export function toEarliestALInboundReadyAtMs(left: number | undefined, right: number | undefined): number | undefined {
     if (left === undefined || right === undefined) {
         return left ?? right;
     }

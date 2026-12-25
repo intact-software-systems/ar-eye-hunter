@@ -1,5 +1,5 @@
 import { LatestRepository } from '../cache/LatestRepository.ts';
-import { readIndexedDbRequest } from '../persistence/indexed-db-request.ts';
+import { readIndexedDbRequest, readIndexedDbTransaction } from '../persistence/indexed-db-request.ts';
 import {
     openIndexedDbWithValidatedStores,
     type IndexedDbStoreDefinition,
@@ -25,7 +25,7 @@ export const AL_ADMISSION_SCHEMA_KEY = '__rallar_al_schema__';
  * Bump for an index or store change. A field-level change of a row is refused per row by its decoder, not per
  * database, so it does not bump this (docs/rallar-alm-upgrade-rule.md).
  */
-export const AL_ADMISSION_SCHEMA_ID = 'rallar-alm-2026-10-roster-fence';
+export const AL_ADMISSION_SCHEMA_ID = 'rallar-alm-2026-12-lease-order';
 export const AL_ADMISSION_EXPIRY_INDEX_NAME = 'expireAtTimestamp';
 
 /**
@@ -77,21 +77,25 @@ export interface OpenIndexedDbAdmissionDatabaseInput {
 
 /**
  * A database of another schema that this open may not reclaim: this document opened it before, so another context
- * replaced it since.
+ * replaced it since. It is the storage failure `superseded` (D1116 Q4).
  */
-export class ALStorageSchemaMismatchError extends Error {
-    constructor(dbName: string, reason: string) {
-        super(`ALM storage "${dbName}" does not match its required schema: ${reason}`);
+export class ALStorageSchemaMismatchError extends ALStorageUnavailableError {
+    constructor(dbName: string, issues: readonly string[]) {
+        super({ cause: 'superseded', detail: toSchemaMismatchDetail(dbName, issues) });
         this.name = 'ALStorageSchemaMismatchError';
     }
 }
 
 /**
  * What this document saw of each admission database: that it opened it, whether a `versionchange` closed it since,
- * and whether an open that served no connect reclaimed it and no connect has opened it since. It tells another
- * context's reset from an eviction; what a connect found stays with that connect.
+ * whether an open that served no connect reclaimed it and no connect has opened it since, and whether it refused it
+ * after another build reclaimed it. It tells another context's reset from an eviction; what a connect found stays
+ * with that connect. A refusal is final for the document: a later reclaim back by a page of this build empties the
+ * database again, which this document did not see.
  */
-type DocumentAdmissionDatabase = 'opened' | 'versionchange' | 'reclaimed';
+type DocumentAdmissionDatabase =
+    | Readonly<{ kind: 'opened' | 'versionchange' | 'reclaimed'; }>
+    | Readonly<{ kind: 'superseded'; refusal: ALStorageSchemaMismatchError; }>;
 
 /** What an open found of a database's schema: every reason it is not the required one, and the schema id it holds. */
 interface FoundAdmissionSchema {
@@ -138,8 +142,8 @@ export async function openIndexedDbAdmissionDatabase(
 /**
  * Creates an absent database. A database of another schema, in either direction, is emptied and recreated at this
  * document's first open of it, and the reset states what it found and deleted; a document that opened it before
- * refuses it and keeps it, so two builds cannot empty it in turn. A schema that cannot be read is a storage failure
- * and keeps the database.
+ * refuses it and keeps it, so two builds cannot empty it in turn, and refuses every later open with the same error
+ * without opening it. A schema that cannot be read is a storage failure and keeps the database.
  */
 export async function openIndexedDbAdmissionStorage(
     input: OpenIndexedDbAdmissionDatabaseInput
@@ -151,6 +155,9 @@ export async function openIndexedDbAdmissionStorage(
         });
     }
     const seen = DOCUMENT_ADMISSION_DATABASES.read(input.dbName);
+    if (seen?.kind === 'superseded') {
+        throw seen.refusal;
+    }
     const opened = await openAdmissionStores(input);
     const found = await readFoundAdmissionSchemaOrClose(opened.db, opened.schemaIssues, input);
     if (found.issues.length === 0) {
@@ -166,7 +173,7 @@ export async function openIndexedDbAdmissionStorage(
     }
     opened.db.close();
     if (seen !== undefined) {
-        throw new ALStorageSchemaMismatchError(input.dbName, found.issues.join('; '));
+        throw writeSupersededRefusal(input.dbName, found.issues);
     }
     return await reclaimAdmissionStorage(input, opened.db.version, found.schemaId);
 }
@@ -186,7 +193,7 @@ async function reclaimAdmissionStorage(
     const found = await readFoundAdmissionSchemaOrClose(rebuilt.db, rebuilt.schemaIssues, input);
     if (found.issues.length > 0) {
         rebuilt.db.close();
-        throw toOpenFailedError(input.dbName, new ALStorageSchemaMismatchError(input.dbName, found.issues.join('; ')));
+        throw toOpenFailedError(input.dbName, new Error(toSchemaMismatchDetail(input.dbName, found.issues)));
     }
     if (rebuilt.deletedRecords === undefined) {
         return initAdmissionStorageOpening(input, rebuilt.db, { kind: 'existing' });
@@ -201,6 +208,16 @@ async function reclaimAdmissionStorage(
     return initAdmissionStorageOpening(input, rebuilt.db, { kind: 'reset', reason: 'schema-mismatch' });
 }
 
+function writeSupersededRefusal(dbName: string, issues: readonly string[]): ALStorageSchemaMismatchError {
+    const refusal = new ALStorageSchemaMismatchError(dbName, issues);
+    DOCUMENT_ADMISSION_DATABASES.set(dbName, { kind: 'superseded', refusal });
+    return refusal;
+}
+
+function toSchemaMismatchDetail(dbName: string, issues: readonly string[]): string {
+    return `ALM storage "${dbName}" does not match its required schema: ${issues.join('; ')}`;
+}
+
 function toALStorageOpening(created: boolean, seen: DocumentAdmissionDatabase | undefined): ALStorageOpening {
     if (!created) {
         return { kind: 'existing' };
@@ -208,7 +225,7 @@ function toALStorageOpening(created: boolean, seen: DocumentAdmissionDatabase | 
     if (seen === undefined) {
         return { kind: 'created' };
     }
-    return seen === 'versionchange' ? { kind: 'reset', reason: 'other-context' } : { kind: 'evicted' };
+    return seen.kind === 'versionchange' ? { kind: 'reset', reason: 'other-context' } : { kind: 'evicted' };
 }
 
 /**
@@ -224,7 +241,7 @@ function initAdmissionStorageOpening(
     const connect = input.connectOpening;
     DOCUMENT_ADMISSION_DATABASES.set(input.dbName, toDocumentAdmissionDatabase(found, before, connect !== undefined));
     db.addEventListener('versionchange', () => {
-        DOCUMENT_ADMISSION_DATABASES.set(input.dbName, 'versionchange');
+        DOCUMENT_ADMISSION_DATABASES.set(input.dbName, { kind: 'versionchange' });
     });
     const opening = connect === undefined
         ? found
@@ -243,17 +260,19 @@ function toDocumentAdmissionDatabase(
     servesConnect: boolean
 ): DocumentAdmissionDatabase {
     if (servesConnect) {
-        return 'opened';
+        return { kind: 'opened' };
     }
     const reclaimed = found.kind === 'reset' && found.reason === 'schema-mismatch';
-    return reclaimed || before === 'reclaimed' ? 'reclaimed' : 'opened';
+    return { kind: reclaimed || before?.kind === 'reclaimed' ? 'reclaimed' : 'opened' };
 }
 
 function toConnectStoreOpening(
     found: ALStorageOpening,
     before: DocumentAdmissionDatabase | undefined
 ): ALStorageOpening {
-    return found.kind === 'existing' && before === 'reclaimed' ? { kind: 'reset', reason: 'schema-mismatch' } : found;
+    return found.kind === 'existing' && before?.kind === 'reclaimed'
+        ? { kind: 'reset', reason: 'schema-mismatch' }
+        : found;
 }
 
 /**
@@ -371,11 +390,17 @@ async function readFoundAdmissionSchemaOrClose(
     }
 }
 
-/** A read that failed is a storage failure, never a mismatch: nothing is deleted on it. */
+/**
+ * A read that failed is a storage failure, never a mismatch: nothing is deleted on it. It resolves once its
+ * transaction has completed, so the reclaim may close this handle and open the next version at once
+ * (`readIndexedDbSchemaIssues`).
+ */
 async function readStoredSchemaRow(db: IDBDatabase, storeName: string): Promise<IDBRequest['result']> {
     try {
-        return await readIndexedDbRequest(
-            db.transaction(storeName, 'readonly').objectStore(storeName).get(AL_ADMISSION_SCHEMA_KEY)
+        const transaction = db.transaction(storeName, 'readonly');
+        return await readIndexedDbTransaction(
+            transaction,
+            () => readIndexedDbRequest(transaction.objectStore(storeName).get(AL_ADMISSION_SCHEMA_KEY))
         );
     }
     catch (error) {

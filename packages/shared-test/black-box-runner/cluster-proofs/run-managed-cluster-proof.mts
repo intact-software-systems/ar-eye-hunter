@@ -11,6 +11,7 @@ import {
 import { managedApiDiagnosticSecrets, waitForManagedApiReady } from '../managed-api/api-v1-managed-api-readiness.mts';
 import { withManagedPostgresRunDatabase } from '../managed-api/api-v1-managed-postgres-run-database.mts';
 import { startManagedApiServer, stopManagedApiServer } from '../managed-api/api-v1-managed-process-lifecycle.mts';
+import { createManagedReplicaLinkEnvironment } from '../managed-api/create-managed-replica-link-environment.mts';
 import { toManagedApiDatabaseUrl } from '../managed-api/managed-api-database-sessions.mts';
 import {
     withManagedApiServerPlans,
@@ -23,6 +24,16 @@ export namespace ManagedClusterProof {
         /** The Postgres `application_name` prefix each process connects under, suffixed with its port. */
         readonly applicationNamePrefix: string;
         readonly environmentOverrides?: Readonly<Record<string, string>>;
+        /**
+         * Absent, the primary alone runs the queue workers. `every-process` is for a proof that faults a process
+         * and needs it to hold the work a production process holds.
+         */
+        readonly queueWorkers?: 'every-process';
+        /**
+         * `configured` gives every process the settings of a replica link, with certificates made for the run.
+         * Any proof gets them as well when `RALLAR_BB_REPLICA_LINKS=1`, to show it passes with the links on.
+         */
+        readonly replicaLinks?: 'configured';
         readonly runScenario: (scenario: ScenarioInput) => Promise<void>;
     }
 
@@ -35,7 +46,8 @@ export namespace ManagedClusterProof {
 }
 
 /**
- * Three api-v1 processes on one fresh migrated Postgres database, queue workers on the primary only;
+ * Three api-v1 processes on one fresh migrated Postgres database, queue workers on the primary only unless the
+ * proof asks for them on every process;
  * answers the run's artifact directory once the scenario passed.
  */
 export async function runManagedClusterProof(input: ManagedClusterProof.Input): Promise<string> {
@@ -55,8 +67,13 @@ export async function runManagedClusterProof(input: ManagedClusterProof.Input): 
             stderr: 'inherit'
         });
         assert.deepEqual(await migration.exited, 0);
+        const withLinks = input.replicaLinks === 'configured' || environment.RALLAR_BB_REPLICA_LINKS === '1';
+        const toLinkEnvironment = withLinks
+            ? createManagedReplicaLinkEnvironment(artifactDir, environment)
+            : () => ({});
         const plans = toManagedApiServerPlans(options, env, artifactDir)
-            .map((plan, index) => labelProofPlan(plan, index, input.applicationNamePrefix));
+            .map((plan, index) => labelProofPlan(plan, index, input))
+            .map((plan) => ({ ...plan, env: { ...plan.env, ...toLinkEnvironment(plan.port) } }));
         await withManagedApiServerPlans({
             plans,
             serverCommand: toApiV1ServerCommand(options),
@@ -78,7 +95,7 @@ export async function runManagedClusterProof(input: ManagedClusterProof.Input): 
 function labelProofPlan(
     plan: ManagedApiServerPlan,
     index: number,
-    applicationNamePrefix: string
+    { applicationNamePrefix, queueWorkers }: ManagedClusterProof.Input
 ): ManagedApiServerPlan {
     return {
         ...plan,
@@ -86,7 +103,7 @@ function labelProofPlan(
             ...plan.env,
             DATABASE_URL: toManagedApiDatabaseUrl(plan.env.DATABASE_URL!, `${applicationNamePrefix}-${plan.port}`),
             RALLAR_SERVER_CLOCK_PEER_ID: `${applicationNamePrefix}-${plan.port}`,
-            RALLAR_API_QUEUE_WORKERS: index === 0 ? 'enabled' : 'disabled'
+            RALLAR_API_QUEUE_WORKERS: index === 0 || queueWorkers === 'every-process' ? 'enabled' : 'disabled'
         }
     };
 }

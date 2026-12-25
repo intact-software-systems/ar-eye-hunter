@@ -80,7 +80,8 @@ export class RelicSceneLifecycle {
             syncRelicSceneSnapshot(runtime);
             this.loop.invalidate();
         }
-        if (terminal) {
+        // A software-rendered frame holds the thread long enough to fail every reconnect.
+        if (terminal || !input.connected) {
             this.loop.pauseWhenReady();
         }
         else {

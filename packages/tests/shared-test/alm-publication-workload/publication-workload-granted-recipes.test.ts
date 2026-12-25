@@ -9,14 +9,11 @@ import {
 } from '@shared-test/rallar-bb-test/conformance/alm/publication-workload/create-publication-workload-recipes.ts';
 import type { PublicationWorkloadParameters } from '@shared-test/rallar-bb-test/conformance/alm/publication-workload/validate-publication-workload-parameters.ts';
 import { PUBLICATION_WORKLOAD_GRANTED_TOPIC_ID } from '@shared-test/rallar-bb-test/conformance/alm/publication-workload/validate-publication-workload-topic.ts';
-import { validateRallarBlackBoxTestCommand } from '@shared-test/rallar-bb-test/control/validate-rallar-black-box-test-command.ts';
-import { distributedRecipePreflight } from '@shared-test/rallar-bb-test/distributed-recipe-preflight/distributed-recipe-preflight.ts';
 import type { RallarBlackBoxTestCommand, RallarBlackBoxTestRecipe } from '@shared-test/rallar-bb-test/mod.ts';
-import { RALLAR_BLACK_BOX_TEST_RECIPE_SCHEMA } from '@shared-test/rallar-bb-test/schema.ts';
-import { validateJsonSchema } from '@shared-test/rallar-bb-test/schema/json-schema-validation.ts';
 
 import { toNestedCommands } from '../to-nested-commands.ts';
 import {
+    expectAdmittedRecipe,
     GRANTED_POINT,
     GRANTED_ROOM_PRINCIPAL_IDS,
     GROUP,
@@ -47,13 +44,6 @@ function toGrantedStretch(recipe: RallarBlackBoxTestRecipe): readonly RallarBlac
     const start = recipe.commands.findIndex((command) => command.kind === 'barrier' && command.barrierId === 'publication-workload-connected');
     const end = recipe.commands.findIndex((command) => command.commandId?.endsWith('-layout-accepted') === true);
     return recipe.commands.slice(start + 1, end);
-}
-
-function expectRecipeAdmitted(recipe: RallarBlackBoxTestRecipe): void {
-    expect(validateJsonSchema(RALLAR_BLACK_BOX_TEST_RECIPE_SCHEMA, recipe)).toEqual({ ok: true, errors: [] });
-    expect(toNestedCommands(recipe.commands).map((command) => validateRallarBlackBoxTestCommand(command)))
-        .toEqual(toNestedCommands(recipe.commands).map(() => ({ ok: true })));
-    expect(distributedRecipePreflight(recipe).errors).toEqual([]);
 }
 
 describe('the recipes of a point on the granted topic', () => {
@@ -233,7 +223,7 @@ describe('the recipes of a point on the granted topic', () => {
                 const roles = createGrantedRoles({ ...GRANTED_POINT, carrier, loss });
 
                 expect(roles).toHaveLength(4);
-                roles.forEach(({ recipe }) => expectRecipeAdmitted(recipe));
+                roles.forEach(({ recipe }) => expectAdmittedRecipe(recipe));
             }
         }
     );
@@ -250,7 +240,7 @@ describe('the recipes of a point on the granted topic', () => {
             { topicId: PUBLICATION_WORKLOAD_GRANTED_TOPIC_ID, publish: false, subscribe: true },
             { topicId: PUBLICATION_WORKLOAD_GRANTED_TOPIC_ID, publish: false, subscribe: true }
         ]);
-        expectRecipeAdmitted(toRoleRecipe(roles, 'joining-publisher'));
+        expectAdmittedRecipe(toRoleRecipe(roles, 'joining-publisher'));
     });
 
     it('names its excluded roles once, as the roles of kind excluded a granted room hands out, whose stats carry the kind\'s prefix', () => {

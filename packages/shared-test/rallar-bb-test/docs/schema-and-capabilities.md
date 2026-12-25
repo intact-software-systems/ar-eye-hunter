@@ -88,6 +88,15 @@ exactly one `{resultCache.<commandId>.<path>}` reference with the `wait.timeoutF
 when the wait starts. A reference naming no finite number fails the wait with `RALLAR_BLACK_BOX_WAIT_INVALID`, and any
 other text is refused when the recipe is loaded.
 
+## Wait Counts
+
+`wait.count` takes the form of the WS and RTC waits' `count`: an exact non-negative integer, or a `{min,max}` range
+with either end. A wait without it ends at its first match, so two identical events read as one. A counting wait holds
+its whole window instead, then counts the matching events its history holds: it passes, with `value.count`, only when
+the number is the count or falls in the range, and otherwise fails with `RALLAR_BLACK_BOX_WAIT_COUNT_MISMATCHED`.
+With `timeoutMs: 0` it reads the history once. A count beside `absent: true`, or one that names no bound, is refused
+when the recipe is loaded.
+
 ## Wait Result References
 
 A `{resultCache.<commandId>.<path>}` token in `wait.match.contains` stands for the string or number
@@ -218,6 +227,9 @@ and `payload`, and optionally `connection`, `topicId`, `purpose`, `publication`,
 `maxRepairs`, `supersedenceKey`, `toPeer` and `observe`. It returns `{ handleId, msgId, carrier, status, reason?, traceId, corrId }`:
 the handle's `traceId`, the trace the page minted for this send, and its `corrId`, the send's own `msgId` unless the
 send named one.
+The page's `rallar.browser.messages.send_completed` diagnostic also states `expiresAtMs`, the deadline of the send's
+handle, which the command's value does not. Both deadlines are on the sender's estimate of the server's clock, taken at
+the earliest server time it allows, so they err early; an event's `atEpochMs` is the page's own clock.
 `orderingKey` and `seq` pass to the product send: a room send that names `orderingKey` without `seq` is sequenced by
 the page's outbound from the track's head, which both carriers of the session share, and a stated `seq` at or below
 that head is refused `unsupported` before any carrier, so a recipe that states sequences states each one above the
@@ -505,7 +517,8 @@ same three agents, over `ws` and `rtc`, in the full scope. Every room send carri
 roster of its sender's cached room snapshot as `targets.rosterVersion`, beside
 `minSnapshotVersion`; a received message event's `data` states it as `rosterVersion`
 right after `typeId` (absent for a unicast, or for a room send whose sender cached no
-snapshot); `traceId` and `corrId` are its last two keys, after `payload`, so the serialized prefix a wait matches
+snapshot), an ordered copy's `seq` after `payload`, and then `expiresAtMs`, the message's own
+deadline (`constraints.expiresAtMs`, absent for a message without one); `traceId` and `corrId` are its last two keys, so the serialized prefix a wait matches
 on is unchanged. The roster moves by the self-service membership route the ensure step
 already uses: `leave-roster` writes `{ status: 'left' }` for the page's own principal,
 which advances the group's roster and snapshot versions, and the next scenario's
@@ -715,6 +728,13 @@ the result events of `messages.subscriptions` and of the subscription rows read,
   asks a producer for a repair: no gap NACK and no repair control reaches either producer.
 - `server-ordered-entry` (`ws`, same-principal, full): a principal's second session reads its first client-state event
   as `entered`, prior 0, on the server's producer track.
+- `server-ordered-gap-repair` (`ws`, same-principal, full): the page asks the server. The sender writes its
+  principal three times; the sibling's page loses every copy of the second write's client-state event
+  (`product-socket` `withholdReceived`) until the page admitted its own repair request for sending. The request
+  names the lost sequence alone, the application gets that event after the admission and before the third, and
+  exactly three events of these writes. These events ask for no receipt, so no receipt retry can fill the gap.
+  The page sends a gap NACK beside the request and the server answers either, so the cell does not tell which
+  of the two brought the event.
 
 `subscription-successor` runs in the `same-context` family over `ws` alone: the harness holds one RTC peer per
 session, so over `rtc` and `rtc-with-ws-fallback` its successor page would wait for RTC readiness while the owner page
@@ -892,7 +912,11 @@ each receiver, matched by the receiver's peer id and the request number as a flo
 later request can commit first. Both request waits share one hold budget of 30 s,
 counted from the end of the origin's third send (`timeoutFrom`): the 10.5 s the
 receivers' renewal schedule takes at its most stretched, and 19.5 s for the relay and
-the origin's commit, a remainder the cell asserts nothing about. Every receiver enters
+the origin's commit, a remainder the cell asserts nothing about. Its margin in the
+receivers' own clock is narrower: request 3 leaves 3 to 4.5 s after the gap opened and
+a receiver gives the gap up from 7 s, so between the latest request 3 and the earliest
+give-up about 2.5 s remain for the relay, the origin's commit and release, and the
+repair's way back. Every receiver enters
 each origin's track at the first, releases the third from its buffer and hands it to
 its application (the release's `dispatch-decision` reads `port-returned`), and omits
 nothing; that wait counts the track budget from the page's entry into the track: the
@@ -1026,10 +1050,16 @@ twice, by the repair and at the release; it proves no `before-entry` position wa
 handles `acknowledged`. `lost-stream-start-bounded` runs over `rtc` alone, since the WS server hop orders the track
 by another rule: it proves the bounded hold. The sender holds send 1 by its message id, sends 2 and 3 and waits for the
 gap NACK about its track, then keeps the hold until the receiver cues that it entered (a cue on the cell's own cue
-type, which the sender subscribes in its arming run). The receiver waits for the `entered` position its hold's end
-states, prior `1`, within the verdict budget, which covers the hold's end 7 to 10.5 s after the gap; it then reads 2
-and 3 in sequence order, cues, proves the absence of a third arrival while the sender releases send 1, and reads send
-1 refused `before-entry` (prior `0`). The sender reads handle 1 `failed`. `seeded-jitter-stream` runs over `ws` alone, since an RTC channel applies no
+type, which the sender subscribes in its arming run). The receiver, a browser session, gives the gap up 7 to 10.5 s
+after it opened and states no `entered` position for it; it waits for its app to be told `started-here` for 1, which
+every run of the cell records (only the lane runs it, and the lane records track breaks). It then reads 2 and 3 in
+sequence order within a budget that covers the give-up, cues,
+proves the absence of a third arrival while the sender releases send 1, and reads send 1 refused `before-entry` (prior
+`0`). The sender reads handle 1 `failed`. `ordering-skips-told` (in the range repair cells, over `rtc` alone) holds
+send 2 by its message id, sends 3 with a 4 s lifetime and 4 with the default once the receiver cued that it delivered
+1; the receiver gives 2 up, finds 3 past its lifetime, and reads 1 and 4 in order and nothing more; it waits first
+for its app to be told `gave-up` for 2 and `held-message-expired` for 3, as every run of the cell records. The sender
+releases 2 only once the receiver cued the fourth. `seeded-jitter-stream` runs over `ws` alone, since an RTC channel applies no
 delay: a seeded jitter of 0 to 80 ms is held on the cell's data frames while twenty sends are sent and each read
 acknowledged. Two facts prove the jitter disturbed the stream: its release must read at least twenty delayed frames
 (`acted.delay`, one per send), and the sender must have admitted a gap NACK about its track, which the server sends
@@ -1129,10 +1159,16 @@ admitted only under the share: it is `acknowledged`, and its `stats`, read once 
 arrivals, reads `rallar.alm.inbound.admissions` `gte` 20, `rallar.alm.own.admissions` `lt` 10 and
 `rallar.alm.overloaded` false; it then reconnects without the field. `buffered-track-drains` (`ws` and `rtc`) sends seq
 1 on one ordering key and observes it `transport-accepted`, so it opens the receiver's track; it then holds seq 2 by the
-message id its send returned (the type's hold covers it until that id is known), sends seq 3 to 66 as 64 literal bare
-send commands (a loop index counts from 0 and a sequence is not substituted), each followed by a 75 ms absence wait as
-the pause, all in one iteration of a `loop` whose budget is that of 64 loop sends (2,000 ms each), and releases seq 2,
-which alone is observed admitted; it then cues `released-2`. The sends leave in sequence order, since a stated sequence
+message id its send returned (the type's hold covers it until that id is known), sends seq 3 to
+66 on both carriers (64, ruled 2026-12-19) as literal bare send commands (a loop index counts from 0 and a sequence is not substituted),
+each followed by a 75 ms absence wait as the pause, all in one iteration of a `loop` whose budget is 2,000 ms a send,
+and releases seq 2, which alone is observed admitted; it then cues `released-2`. Over `ws` the later sends leave as they
+are sent, at most about 13 a second, and the server buffers them: released together, a fast page passed the server's
+send rate of 20 a second and burst of 40, and seq 66, refused, had no later sequence to show its gap (gate run
+51271651884). Over `rtc` the sender holds the type while they are sent and releases it before seq 2, so they leave
+together and the receiver's gap opens only then. The `rtc` cell assumes the gap closes before a browser session's 7 to
+10.5 s wait runs out: a premise, not a promise; over `rtc` it failed in hosted run 50596648729 and in `main`'s 50666729901 (the sender
+resent the held backlog out of sequence order; its fix, #1214, is paused by D1129). The sends leave in sequence order, since a stated sequence
 at or below the track's head is refused `unsupported`; the hold reorders their arrival. Seq 1 goes first so the
 receiver opens the track with no gap and the cell exercises the buffered drain alone: holding seq 1 instead would make
 the receiver open at 0 and ask the sender for seq 1, a repair this cell does not observe. All carry `ack: 'none'`,
@@ -1150,8 +1186,9 @@ also waits for an inbound `effect-drain` whose `promoted` count is above zero (D
 history. `promoted` counts every delivery a batch ran by hand-on, but in this cell the track's in-order copies arrive
 one at a time, so every hand-on the receiver reads is of a buffered release. Over `ws` the WS server is the hop that buffers the track and releases it when seq 2 arrives, so the receiver
 reads the 66 arrivals and no promotion: the server NACKs the gap at each later frame's arrival; those reports are one
-attempt per requester, charged once (D573), so the held seq 2 does not settle `repair-exhausted` and the release
-delivers it. `churn-bounded-tracks` (`rtc`, where the receiver is the one hop that orders a track) closes the sender and
+attempt per requester (D573), and the server asks again while the gap stands, up to its fourth and last request, each a
+new attempt. The default budget of 4 covers them, with none to spare, so the held seq 2 does not settle
+`repair-exhausted` and the release delivers it. `churn-bounded-tracks` (`rtc`, where the receiver is the one hop that orders a track) closes the sender and
 reconnects it with the production count and byte limits and `maxTracks: 560`, since each of its tracks counts in its own
 ledger, sends seq 1 on 280 ordering keys of its own (`alm-rtc-churn-bounded-tracks-{loop.index}`: the cap of 256 and a
 margin) in a `loop` with `intervalMs: 75`, observes the last one `acknowledged`, within its 30 s lifetime, and closes: over `rtc`
@@ -1290,8 +1327,14 @@ closes and connects without `rallar.almOrderedTrackRate`. The sender offers thre
 in one `parallel` command, each without a `seq`: the third ends `rejected` with `failure: { kind: 'refused', reason:
 'capacity', limit: 'ordered-track-rate' }` and no carrier attempt. After a 600 ms pause, one refill at the shipped
 figures and a margin, a fourth send is admitted at the sequence the refused one would have taken. The receiver reads
-the three admitted sends in send order and never the refused one, the sender admits no gap NACK, and the receiver
-omits nothing.
+exactly three copies, at sequences 1, 2 and 3 in arrival order, and omits nothing; the two sends of the burst mint in
+commit order, so no fact orders them by their call. On every carrier the hop after the sender can admit sequence 2
+before 1 and ask for 1, so the sender allows a gap NACK that asks for sequences 1 and 2 alone, if it admits one as
+`committed`, dispatches a repair of the cell's type, and both sends end `acknowledged` (D1195). A gap NACK that asks for
+any other sequence, rejected or not, asks for a message never sent and fails the cell; so does a request with no repair,
+or with one for a message no hop confirmed. The repair's own commit is not claimed: when the original message arrives
+first, its ACK has ended the message and the commit is `not-attempted`. The repair's `commit-phases` names no sequence
+and not what raised it: that the message asked for arrived is the receiver's claim.
 
 Lane cells whose producers send past the shipped rate on one key by design (`buffered-track-drains`, the fault stream
 and range-repair cells, `granted-rtc-ordered-relay`, `relayed-gap-renewal` and the ordered topic-subscription cells)
@@ -1361,8 +1404,8 @@ only, in `relayRejection`.
 `failure` is present once the send ended `rejected`, `failed` or `expired`, and says why, typed:
 `refused` with the carrier's `reason` (`capacity`, a session over its volatile bound, never hands
 the send over; `congested`, a carrier at its high watermark with no fallback carrier left), `relay-rejected` with its `rejection`, `admission-failed`, `storage-unavailable` with
-its `cause` (`missing`, `open-failed`, `quota`, `closed`, `evicted` or
-`transaction-failed`: the durable store wrote nothing), `skipped` with its
+its `cause` (`missing`, `open-failed`, `quota`, `closed`, `evicted`,
+`transaction-failed`, `checkpoint-lag` or `superseded`: the durable store wrote nothing), `skipped` with its
 `reason`, `unroutable` with its `reason`, `attempt-failed` with its `outcome`, `receipt-exhausted`
 with its `cause` (`budget`, or `hop-refused` with `refusals`, each `{ peerId, reason }`, every refusal of the
 receipt in the order admitted), or `expired`.
@@ -1406,11 +1449,12 @@ window, so a scenario that legitimately produced the same message earlier needs
 a distinct `typeId` to say which occurrence it means. A presence claim settles
 as soon as `count` is reached; `absent: true` holds the full `windowMs` and then
 passes only when fewer than `max(count, 1)` messages arrived. Its result
-lists each matched copy's `msgId`, `traceId`, `corrId` and `transport` as
+lists each matched copy's `msgId`, `traceId`, `corrId`, `transport` and, for an
+ordered copy, `seq` (its sequence on its sender's track, absent otherwise) as
 `received`, in arrival order and uncapped; its `rallar.bb.messages.received`
 diagnostic carries only `typeId`, `msgId`, `count`, `observed` and `absent`,
 never the copies. A matched copy whose `traceId` is missing or outside the trace
-grammar fails the command as an invalid runtime result.
+grammar, or whose `seq` is no number, fails the command as an invalid runtime result.
 
 `ascendingBy` names a field of each copy's payload and claims an order: the
 field is a finite number in every matched copy and strictly ascends in arrival
@@ -1444,9 +1488,34 @@ stamped after it arrived has no age the histogram records: it adds one to `unrec
 never clamped into a bucket, so `ageMs.count + unrecordedSamples` equals `observed`. The reading
 claims nothing and fails no count; a recipe that needs every copy aged asserts `unrecordedSamples`
 itself. The age is taken across two clocks, the sender's and this agent's, so between machines every
-sample also carries their offset, and it covers only the copies that arrived. A `recent` event history
-that evicted a copy has dropped its sample with it. An absence claim asks for no copy: command
-validation refuses `ageFrom` beside `absent: true`.
+sample also carries their offset unless `clockFrom` is named, and it covers only the copies that
+arrived. A `recent` event history that evicted a copy has dropped its sample with it. An absence claim
+asks for no copy: command validation refuses `ageFrom` beside `absent: true`.
+
+`clockFrom`, beside `ageFrom`, is the `commandId` of an earlier `clock.offset` of this agent, for stamps
+that are on the API's clock (a sender's `loop` writes them with its own `clockFrom`). Its `offsetMs` is
+added to each arrival before the age is taken, and `sampleAge` then holds
+`clock: { toleranceMs, zeroedSamples, lowestAgeMs }`. `toleranceMs` is this agent's
+`uncertaintyMs` and 252 ms, the most a sender's can be. An age below zero by no more than that is one the
+offsets cannot tell from 0: it is recorded as 0 and counted in `zeroedSamples`. One further below stays
+unrecorded. `lowestAgeMs` is the lowest age before any was recorded as 0, unrecorded ones included, or
+`null` when no copy held a number. The command fails with `RALLAR_BLACK_BOX_CLOCK_REFERENCE_UNRESOLVED`
+before it waits when no `clock.offset` of that id returned an offset, and command validation refuses
+`clockFrom` without `ageFrom`. A `clockFrom` cannot name a `clock.offset` inside a loop: a loop's child runs
+under an id of its iteration.
+
+`clock.offset` measures this agent's clock against the API's and takes no field of its own: `timeoutMs`
+bounds the whole measurement. It makes eight attempts of at most 1 s each, 100 ms apart, with no session. The
+first reads `GET /api/config` for the identity of the API's clock, and so does each after it until one read
+succeeds; an attempt that knows the identity asks `GET /api/time`. Each answer bounds the offset by its whole
+round trip, and the value is the one of the shortest: `{ reference: 'api-time', offsetMs,
+uncertaintyMs, measuredAtEpochMs }`, the last the agent's own clock at the reading. `offsetMs` is the
+API's clock less the agent's, so a time of the agent plus `offsetMs` is on the API's clock, within
+`uncertaintyMs` either way. An answer whose round trip is over 498 ms, an error answer and an answer of another clock
+identity give no reading. With none at all the command fails with
+`RALLAR_BLACK_BOX_CLOCK_OFFSET_NOT_MEASURED` and no value, its message naming why. An `http.request` of the same route
+could not stand in: no command subtracts one result from another, and one request alone cannot be the
+shortest of several.
 
 `fault.inject` schedules a scripted `drop` for the next `remaining` matching
 frames on the `ws` or `rtc` carrier; `{ delayMs }` and `not-ready` are `ws` only
@@ -1508,6 +1577,9 @@ product socket's connection generation, `null` while it is closed, and each held
 (code 4000, `black-box-socket-drop`), as a dropped network would; `reopen` enables reconnect and
 opens a new authorised socket, which the server stamps with a new connection generation, and
 the product re-asserts the page's elections under it. A recipe reopens every socket it closes.
+`{ withholdReceived: <text> }` keeps from the page every frame its product socket receives that contains
+the text, each later copy of the same message included, as if the network had lost them; the server is told
+nothing. `receive-all` ends it; a reconnect does not. No withheld frame is handed over afterwards.
 
 `fault.inject` with `carrier: 'storage'` faults the AL-owned IndexedDB
 operations instead: `match.owner` is `al-admission` or `al-work`, and
@@ -1672,6 +1744,49 @@ states the same invocation as `recovery-owner-invoked` on `rallar.browser.alm.st
 `ordering-resync` receiver waits for. A connect with a `messageSelector` subscribes the lanes directly and
 opens no channel, so it declares no owner; absent, the channel declares none and a message the receiver can
 no longer order is dropped, as a product channel does by default.
+
+### The lane-only `rallar.trackBreakListener` connect field
+
+`rtc.connect.rallar.trackBreakListener` is `'record'` or absent; any other value fails the connect. Like
+`recoveryOwner` it is validated in the page only. `record` subscribes the page's
+`rallar.messages.onOrderingTrackBreak` listener once, whatever the connect subscribes, and states every skip the app
+is told of as a `rallar.browser.messages.ordering_track_break` diagnostic whose `data` is the skip itself:
+`orderingKey`, `senderId`, `epoch`, `fromSeq`, `throughSeq`, `reason` and `carrier`. The close releases it with the
+page's other subscriptions. The lane sets it on each recipient's connect when its input says `trackBreakListener:
+'record'`, and a cell waits for a told skip by `payloadFields` on those fields, never by key order. A recipient that
+waits for none ends its cell with two absent waits of `timeoutMs` 0 after its closing `stats`, `none-told-on-track`
+and `none-told-on-key`: they read the cell's own history for a told skip whose `orderingKey` starts with the cell's
+`alm-<carrier>-<scenarioKey>` prefix or is the bare scenario key, and fail the cell on one. Absent, the page listens
+for none, and a skip the browser tells reaches no listener of the cell.
+
+### The lane-only `rallar.rejoin` connect field
+
+`rtc.connect.rallar.rejoin` is `'after-suspension'`, `'none'` or absent, which reads as `none`; any other value fails
+the connect. Like `recoveryOwner` it is validated in the page only. With `none` a page whose server clock ended its
+connection comes back only when something on the page connects, as a send does; a page that only receives stays away.
+`after-suspension` starts the product's `startRejoinAfterSuspension` once the connect is in its room, as the games do:
+the page connects and joins the connect's `roomId` again through the product, not through a second `rtc.connect`, which
+the page refuses. The page's subscriptions, connection name and event log stay as they are. The product tries
+at once and then after waits of 0.5 s doubling to 8 s, each at random down to half of that, with at most 30 s for each
+attempt. It waits while the page is hidden or offline, and gives up after 15 minutes of trying, or at once on a 401, 403
+or 404. The connect's `timeoutMs` does not bound an attempt, as the games
+state none. The page's `close` ends it.
+
+The page states each step as a `rallar.browser.rejoin.*` diagnostic, whose `atEpochMs` is the page's own clock:
+
+- `disconnected`: `reason`, the product's text, and `rejoins`, false for an end the page does not come back from by
+  itself (`connection-replaced`).
+- `attempt_started`: `attempt`, counted on through every disconnect of the connect, and `connectState`, the page's
+  state then. `attempt_failed` has the `attempt` and the `error`.
+- `connected`: `connectedBy`, `rejoin` when an attempt found the page idle and connected it, `operation` when something
+  else on the page had connected it or was connecting it. The room is not entered yet.
+- `completed`: an `attempt` is connected and in the room, with the last `connectedBy`; absent for a page that was
+  resumed without having been disconnected. An `operation` that connects a page after it gave up is followed by no
+  `completed`: the product restores the room of a page that an outage disconnected, not of one that was hidden.
+- `gave_up`: the last `attempt` and its `error`. Nothing more is attempted.
+- `resume_requested`: `window.__blackBoxRallar.resumeConnection()` was called, which a process outside the page can do
+  while the page's recipe is running. The page tries at once, with 15 minutes again. The call resolves once it asked,
+  and rejects on a page whose connect states no rejoin.
 
 ### The `rallar.messageSelector.access` connect field
 
@@ -2008,7 +2123,12 @@ zero-based position in `commands`), `{loop.elapsedMs}` (milliseconds since the
 loop started) and `{loop.atEpochMs}` (the agent's clock in epoch milliseconds).
 A string that is exactly one placeholder becomes that number; a placeholder
 inside a longer string is written as text. `elapsedMs` and `atEpochMs` come
-from one clock read, taken when the child is resolved. A `wait.timeoutFrom`
+from one clock read, taken when the child is resolved. A loop that names
+`clockFrom`, the `commandId` of an earlier `clock.offset`, writes `atEpochMs` on
+the API's clock instead, by adding that command's `offsetMs`; `elapsedMs`, the
+pacing and every command's own times stay on the agent's. It runs no child and
+fails with `RALLAR_BLACK_BOX_CLOCK_REFERENCE_UNRESOLVED` when no such command
+returned an offset. A `wait.timeoutFrom`
 reference may be keyed by the first four, not by `{loop.atEpochMs}`.
 
 Schema-authoring views and catalog previews should inspect nested child
@@ -2084,10 +2204,14 @@ port since the page's last `close` (D191; 0 before a store opened a track) — t
 `health`'s `stats`, the `rallar.bb.stats` event and `latestStats`, so an
 `assert` reads it as `latestStats.rallar.alm.usage.admissions`. The block is
 absent before the page's connect completes, on a runtime that drives no Rallar
-page, and in the control client's periodic stats envelopes and final report,
-which read no page. A page answer that is not a whole report fails the `stats`
-command, naming each bad field. No command kind is added: a manifest's
-existing stats loops record the ledger over time.
+page, and in the control client's final report, its browser census stats and the
+stats it sends as its socket opens or while no recipe runs, which read no page. A
+page answer that is not a whole report fails the `stats` command, naming each bad
+field. While a recipe runs, the control client's periodic stats carry the same
+page readings, so a run records them over time without a stats loop. There each of the three readings stands alone: one
+that fails or gives no answer within 1.5 s is left out, the others are sent, and the failure is published once, until a
+reading succeeds, as a `rallar.bb.stats_reading_failed` diagnostic. The next interval reads the page again, but a
+reading with three answers outstanding is not asked a fourth time.
 
 Beside it, `stats.rallar.congestion` carries the page's congestion counters,
 `{ dropped, deferred, handedOver }` (D186): one count per `congestion` outbound
@@ -2108,6 +2232,17 @@ page held queued (`bufferedAmount`) when a submission read it, from its
 `rtc-queued-bytes-high-water` diagnostics. All six counters are counted before
 the `almDiagnostics` flag is read, so they hold with the diagnostic stream off,
 and a page answer missing any of them fails the `stats` command.
+
+`stats.rallar.rtcPaths`, absent in the same places, says how the page reaches
+each RTC peer it knows: `{ sessionId, peers: [{ peerId, connectionState,
+candidatePairId, localCandidateType, remoteCandidateType, bytesSent,
+bytesReceived }] }`. The candidate types are the browser's own (`host`, `srflx`,
+`prflx`, `relay`) and the bytes are those of the selected pair, which start again
+from zero on another pair; all of them are absent before a pair is selected. A
+page that knows no peer answers an empty list. The block holds no address, port
+or server name. It only records, so it fails no `stats` command: where the page's
+answer is not whole, fails or takes longer than 1.5 s, the block is left out and a
+`rallar.bb.stats_reading_failed` diagnostic says why.
 
 `rtc.stream` is the high-rate RTC traffic primitive. Use it when a recipe wants
 to model a realtime stream, such as 100 frames at 20 Hz, without expanding that

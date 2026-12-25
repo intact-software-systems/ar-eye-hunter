@@ -1,7 +1,8 @@
 import { chromium, expect, test, type Page } from '@playwright/test';
 import { writeFile } from 'node:fs/promises';
 
-import { decodeMatchWire } from './match-browser.ts';
+import type { ALMessage } from '../../../packages/shared/al-contracts/al-contract.ts';
+import { decodeMatchEnvelope, decodeMatchWire } from './match-browser.ts';
 import { installGrumpyTownRtcTrial } from './match-rtc-browser.ts';
 
 test('a friend can shuffle a town nickname and enter practice from an invitation', async ({ page }) => {
@@ -104,23 +105,28 @@ async function createTown(page: Page): Promise<void> {
 }
 
 test('an invited guest can ready and dash in a match hosted by the owner', async ({ page, browser }) => {
-    test.setTimeout(60000);
-    let proposals = 0;
+    test.setTimeout(120000);
+    const proposals: ALMessage[] = [];
     let commits = 0;
     page.on('websocket', socket => socket.on('framesent', ({ payload }) => {
         const action = decodeMatchWire(payload)?.action.kind;
-        if (action === 'proposal') proposals++;
+        if (action === 'proposal') proposals.push(decodeMatchEnvelope(payload)!);
         if (action === 'commit') commits++;
     }));
     await page.addInitScript(installGrumpyTownRtcTrial);
     await createTown(page);
     await page.getByRole('button', { name: 'Host match' }).click();
-    await expect(page.getByRole('button', { name: 'Ready', exact: true })).toBeEnabled();
+    await expect(page.getByRole('button', { name: 'Ready', exact: true })).toBeEnabled({ timeout: 15000 });
     await page.getByRole('button', { name: 'Invite guests' }).click();
     const guest = await browser.newContext();
     try {
         await guest.addInitScript(installGrumpyTownRtcTrial);
         const phone = await guest.newPage();
+        const guestSessionIds = new Set<string>();
+        phone.on('websocket', socket => socket.on('framesent', ({ payload }) => {
+            const envelope = decodeMatchEnvelope(payload);
+            if (envelope) guestSessionIds.add(envelope.id.senderId);
+        }));
         await phone.goto(await page.getByLabel('Guest invitation link').inputValue());
         await phone.getByRole('button', { name: 'Join this town' }).click();
         await expect(phone.getByRole('button', { name: 'Ready', exact: true })).toBeEnabled({ timeout: 12000 });
@@ -134,6 +140,14 @@ test('an invited guest can ready and dash in a match hosted by the owner', async
         await expect(phone.locator('#online-game')).toHaveAttribute('data-phase', 'playing', { timeout: 15000 });
         const guestGame = phone.locator('#online-game');
         const hostGame = page.locator('#online-game');
+        expect(proposals.length).toBeGreaterThan(0);
+        expect(guestSessionIds.size).toBe(1);
+        for (const proposal of proposals) {
+            expect(proposal).toMatchObject({
+                targets: { mode: 'broadcast', scope: 'room', recipientPeerIds: [...guestSessionIds] },
+                delivery: { ack: 'none' }
+            });
+        }
         for (const transport of ['rtc', 'ws']) {
             if (transport === 'ws') {
                 await Promise.all([page, phone].map(player => player.evaluate(() => window.__grumpyTownRtcTrial.setBlocked(true))));
@@ -145,8 +159,8 @@ test('an invited guest can ready and dash in a match hosted by the owner', async
             await expect.poll(async () => Number(await hostGame.getAttribute('data-peer-x'))).toBeGreaterThan(initialX + 0.2);
             await phone.keyboard.up('KeyD');
         }
-        await expect.poll(() => proposals).toBeGreaterThan(10);
-        expect(commits, 'Redundant commit broadcasts overload the checkpoint channel.').toBeLessThanOrEqual(proposals + 2);
+        await expect.poll(() => proposals.length).toBeGreaterThan(10);
+        expect(commits, 'Redundant commit broadcasts overload the checkpoint channel.').toBeLessThanOrEqual(proposals.length + 2);
         await phone.getByRole('button', { name: 'Dash and drop' }).click();
         await expect.poll(async () => Number(await phone.locator('#online-game').getAttribute('data-dashes'))).toBeGreaterThan(0);
     }
@@ -171,6 +185,29 @@ test('removing a guest clears the sharing link and ends access on reload', async
         await expect(phone.getByRole('alert')).toContainText('fresh invitation', { timeout: 6000 });
         await phone.reload();
         await expect(phone.getByRole('alert')).toContainText('fresh invitation');
+    }
+    finally {
+        await guest.close();
+    }
+});
+
+test('a guest whose seat ended while the phone was offline is told so once it is back', async ({ page, browser }) => {
+    await createTown(page);
+    await page.getByRole('button', { name: 'Invite guests' }).click();
+    const guest = await browser.newContext();
+    try {
+        const phone = await guest.newPage();
+        await phone.goto(await page.getByLabel('Guest invitation link').inputValue());
+        await phone.getByRole('button', { name: 'Join this town' }).click();
+        await expect(phone.getByRole('heading', { name: 'Your town lobby' })).toBeVisible();
+        await expect(phone.locator('#guest-connection')).toBeEmpty();
+        await guest.setOffline(true);
+        await page.getByRole('button', { name: 'Remove guest' }).click({ timeout: 5000 });
+        await expect(page.locator('#roster li')).toHaveCount(1);
+        await expect(phone.getByRole('heading', { name: 'Your town lobby' })).toBeVisible();
+        await guest.setOffline(false);
+        await expect(phone.getByRole('alert')).toContainText('fresh invitation', { timeout: 10000 });
+        await expect(phone.getByRole('heading', { name: 'Your town lobby' })).toHaveCount(0);
     }
     finally {
         await guest.close();

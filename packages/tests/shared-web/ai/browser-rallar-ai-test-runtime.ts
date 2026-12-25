@@ -51,7 +51,9 @@ export function createFakeRallar(): FakeBrowserAiRallar {
             },
             channel: unusedByBrowserAi,
             room: unusedByBrowserAi,
-            readUsage: unusedByBrowserAi
+            onOrderingTrackBreak: unusedByBrowserAi,
+            readUsage: unusedByBrowserAi,
+            readLinkEstimateDiagnostics: unusedByBrowserAi
         }
     };
 }

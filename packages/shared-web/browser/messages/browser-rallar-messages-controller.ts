@@ -1,6 +1,5 @@
 import type { RallarCrdtMessageTransport } from '@shared-web/browser/crdt/browser-crdt-transport.ts';
 import { createRallarCrdtMessageTransport } from '@shared-web/browser/crdt/create-rallar-crdt-message-transport.ts';
-import type { BrowserChannelRecoveryOwners } from '@shared-web/browser/messages/browser-channel-recovery-owners.ts';
 import { BrowserMessageInputValidator } from '@shared-web/browser/messages/browser-message-input-validator.ts';
 import { BrowserRallarMessageSender } from '@shared-web/browser/messages/browser-rallar-message-sender.ts';
 import { BrowserRallarMessageSubscriptions } from '@shared-web/browser/messages/browser-rallar-message-subscriptions.ts';
@@ -23,6 +22,8 @@ import type {
 import type { RallarMessagesOperations } from '@shared-web/browser/messages/rallar-message-operations.ts';
 import type { RallarMessageSelectorInput } from '@shared-web/browser/messages/rallar-message-selectors.ts';
 import { BrowserMessageReplyInbox } from '@shared-web/browser/messages/reply/browser-message-reply-inbox.ts';
+import type { BrowserChannelRecoveryOwners } from '@shared-web/browser/messages/tab-inbound/browser-channel-recovery-owners.ts';
+import { type BrowserMessageHandOvers } from '@shared-web/browser/messages/tab-inbound/browser-message-hand-overs.ts';
 import type { RallarMessageReplySender } from '@shared-web/browser/messages/to-rallar-message.ts';
 import type { BrowserTopicSubscriptions } from '@shared-web/browser/messages/topic-subscription/browser-topic-subscriptions.ts';
 import type { ApiMiddleware } from '@shared-web/browser/rallar-connection-facade.ts';
@@ -30,8 +31,10 @@ import type { RallarOperationOptions } from '@shared-web/browser/rallar-operatio
 import type { RoomSendFence } from '@shared-web/browser/rooms/room-state-store.ts';
 import type { BrowserWebSocketInbox } from '@shared-web/browser/websocket/browser-websocket-inbox.ts';
 import type { ALInboundRuntimeDiagnosticsSink } from '@shared/alm/inbound/al-inbound-runtime-diagnostics.ts';
+import type { ALInboundOrderingSkip } from '@shared/alm/inbound/session-conversation/al-inbound-ordering-skip.ts';
 import type { AuthSession } from '@shared/api/api-config.ts';
 import type { GroupRef } from '@shared/api/group-types.ts';
+import type { SynchronousNotifications } from '@shared/cache/synchronous-notifications.ts';
 import type { Timers } from '@shared/resilience/timers.ts';
 
 import { readBrowserServerExpiryEpochMs } from '../connection/server-clock/browser-server-clock-session.ts';
@@ -46,14 +49,19 @@ export namespace BrowserRallarMessagesController {
         readonly deliveries: BrowserRallarDeliveryRegistry;
         readonly sessionDeliveries: BrowserSessionDeliveries;
         readonly publicationStages: BrowserPublicationStages;
-        readonly nowMs: () => number;
         /** The page's timers: edge order releases what it holds by them. */
         readonly timers: Pick<Timers, 'schedule'>;
+        /** The page's own monotonic clock: edge order measures a listener's run time by it. */
+        readonly nowMonotonicMs: () => number;
         /** Mints an edge-ordered send stream's id in memory; never derived from the session. */
         readonly newEdgeOrderStreamId: () => string;
         readonly wsInbox: BrowserWebSocketInbox;
         /** Where `channel(...)` registers a definition's recovery owner, for the resync recovery to find. */
         readonly recoveryOwners: BrowserChannelRecoveryOwners;
+        /** The tab's record of what it handed its app, kept across connects. */
+        readonly handOvers: BrowserMessageHandOvers;
+        /** Where each connect's inbound runtimes tell the ranges of a conversation they skip. */
+        readonly orderingTrackBreaks: SynchronousNotifications<ALInboundOrderingSkip>;
         /** Where a granted room channel's `subscribe` holds the session's election to receive its topic. */
         readonly topicSubscriptions: BrowserTopicSubscriptions;
         connect(capture?: Pick<RallarOperationOptions, 'rtcCaptureMode' | 'rtcCaptureContext'>): Promise<ApiMiddleware>;
@@ -100,12 +108,14 @@ export class BrowserRallarMessagesController {
             await sender.sendReply(request, payload, options);
         this.subscriptions = new BrowserRallarMessageSubscriptions({
             wsInbox: input.wsInbox,
+            handOvers: input.handOvers,
             sendReply,
             readMiddleware: input.readMiddleware,
             readInboundDiagnostics: input.readInboundDiagnostics,
             edgeOrderLimits: EDGE_ORDER_RECEIVER_DEFAULT_LIMITS,
             edgeOrderDefaultWaits: EDGE_ORDER_DEFAULT_STREAM_WAITS,
-            timers: input.timers
+            timers: input.timers,
+            nowMonotonicMs: input.nowMonotonicMs
         });
         new BrowserMessageReplyInbox({
             wsInbox: input.wsInbox,
@@ -114,14 +124,13 @@ export class BrowserRallarMessagesController {
             readInboundDiagnostics: input.readInboundDiagnostics
         }).start();
 
-        this.operations = this.createOperations(
-            inputValidator,
-            input,
-            () => {
+        this.operations = this.createOperations(inputValidator, input, {
+            readUsage: () => {
                 const context = input.requireMiddleware();
-                edgeOrderStreams.closeEndedSends(readBrowserServerExpiryEpochMs(context.serverTime));
+                const serverNowMs = readBrowserServerExpiryEpochMs(context.serverTime);
+                edgeOrderStreams.closeEndedSends(serverNowMs);
                 return {
-                    ...context.middleware.volatileBudget.readReport(input.nowMs()),
+                    ...context.middleware.volatileBudget.readReport(serverNowMs),
                     ...input.deliveries.getReplyCounts(),
                     publication: input.publicationStages.readReport(context),
                     ordering: context.middleware.orderingCounters.readReport(),
@@ -129,8 +138,9 @@ export class BrowserRallarMessagesController {
                     edgeOrder: { ...this.subscriptions.getEdgeOrderUsage(), ...edgeOrderStreams.getUsage() },
                     orderedTrackRate: context.middleware.orderedTrackRate.limits
                 };
-            }
-        );
+            },
+            readLinkEstimateDiagnostics: () => input.requireMiddleware().middleware.linkEstimates.readReport()
+        });
         this.crdtTransport = createRallarCrdtMessageTransport(this.operations);
     }
 
@@ -144,8 +154,11 @@ export class BrowserRallarMessagesController {
 
     private createOperations(
         inputValidator: BrowserMessageInputValidator,
-        channelOwners: Pick<BrowserRallarMessagesController.Input, 'recoveryOwners' | 'topicSubscriptions'>,
-        readUsage: RallarMessagesOperations['readUsage']
+        channelOwners: Pick<
+            BrowserRallarMessagesController.Input,
+            'recoveryOwners' | 'topicSubscriptions' | 'orderingTrackBreaks'
+        >,
+        sessionReads: Pick<RallarMessagesOperations, 'readUsage' | 'readLinkEstimateDiagnostics'>
     ): RallarMessagesOperations {
         const rtc: RallarMessagesOperations['rtc'] = {
             send: async <T>(sendInput: RallarRtcSendInput<T>) => await this.sender.sendRtc(sendInput, undefined),
@@ -179,7 +192,11 @@ export class BrowserRallarMessagesController {
             room: <T>(
                 definition: RallarRoomMessageChannelDefinition
             ): RallarTypedMessageChannel<T> => channels.room<T>(definition),
-            readUsage
+            onOrderingTrackBreak: (listener) => {
+                const subscription = channelOwners.orderingTrackBreaks.subscribe(listener);
+                return () => subscription.unsubscribe();
+            },
+            ...sessionReads
         };
     }
 }

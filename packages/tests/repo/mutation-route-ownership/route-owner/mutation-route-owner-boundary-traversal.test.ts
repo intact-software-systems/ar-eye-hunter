@@ -37,6 +37,9 @@ describe('Mutation route owner boundary traversal contracts', { timeout: 30_000 
         expect(byType.get(AppInboxType.CLIENT_AUTHORISED_WS_DISCONNECT)?.owner).toBe(
             'ClientStateInboxHandler.writeQueuedAuthorisedWsDisconnect'
         );
+        expect(byType.get(AppInboxType.CLIENT_AUTHORISED_WS_CONNECT_ABANDON)?.owner).toBe(
+            'ClientStateInboxHandler.writeQueuedAuthorisedWsConnectAbandon'
+        );
     });
 
     it('rejects route, type, owner, handoff method, and source mutations', () => {

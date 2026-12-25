@@ -55,6 +55,11 @@ export interface CreateApiRtcTopologyRuntimeInput {
     readonly onCompactionFailure: (error: Error) => void;
     readonly replay: ApiV1TopologyReplayConfiguration;
     readonly delivery: ApiV1TopologyDeliveryConfiguration;
+    /**
+     * Written into this process's lease row by its registration, and by nothing after it (D1267). The registration
+     * waits for it, so the row is written only once the link listener listens; a rejection fails the registration.
+     */
+    readonly linkAddress: Promise<string | undefined>;
     readonly streamRetirement: RtcTopologyReplayStreamRetirementPolicy;
     readonly readHydrationIdentity: (
         connection: ConnectionContext
@@ -66,9 +71,13 @@ export interface ApiRtcTopologyRuntime {
     readonly executionRepository: RtcTopologyExecutionRepository;
     readonly topologyDelivery: RtcTopologyDeliveryRuntime;
     readonly readiness: Promise<void>;
+    /** Resolves once this process's delivery stream, its lease row, is registered. */
+    readonly registered: Promise<void>;
     readonly healthFailure: Promise<never>;
     readonly topologyReplay: ApiRtcTopologyReplay;
 
+    /** Whether no other process may take this one's lease, that of its topology delivery stream, for lapsed. */
+    hasValidLease(): boolean;
     stop(): Promise<void>;
 }
 
@@ -133,6 +142,7 @@ export function createApiRtcTopologyRuntime(
             append: deliveryRepository
         },
         readiness: Promise.all([delivery.readiness, replay.readiness]).then(() => undefined),
+        registered: delivery.readiness,
         healthFailure: Promise.race([delivery.healthFailure, replay.healthFailure]),
         topologyReplay: {
             attach: ({ wsQueueBoxServerService }) => {
@@ -148,6 +158,7 @@ export function createApiRtcTopologyRuntime(
             readMetrics: replayDiagnostics.readMetrics,
             resetMetrics: replayDiagnostics.resetMetrics
         },
+        hasValidLease: () => delivery.hasValidLease(),
         stop: async () => {
             delivery.stop();
             await replay.stop();
@@ -188,7 +199,8 @@ function startTopologyDelivery(
     return startApiRtcTopologyDelivery({
         streamId: input.publisherStreamId,
         repository: {
-            registerStream: (registration) => repositories.delivery.registerStream(registration),
+            registerStream: async (registration) =>
+                await repositories.delivery.registerStream({ ...registration, linkAddress: await input.linkAddress }),
             renewStreamLease: (renewal) => repositories.delivery.renewStreamLease(renewal),
             compactExpiredEntries: (compaction) => repositories.delivery.compactExpiredEntries(compaction),
             retireExpiredConsumerCursors: (retirement) => repositories.replay.retireExpiredConsumerCursors(retirement),

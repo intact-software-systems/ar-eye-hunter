@@ -836,6 +836,7 @@ export const ALM_CARRIER_MATRIX = {
                 outcome: { kind: 'delivered' },
                 proofs: [
                     { kind: 'lane-cell', scenarioKey: 'ordering-gap-repair' },
+                    { kind: 'lane-cell', scenarioKey: 'server-ordered-gap-repair' },
                     { kind: 'lane-cell', scenarioKey: 'seeded-loss-unreceipted-stream' }
                 ]
             },

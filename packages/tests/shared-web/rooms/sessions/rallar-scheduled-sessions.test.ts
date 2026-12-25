@@ -52,7 +52,7 @@ async function interruptedResponse(): Promise<Response> {
 function delayedClockResponse(delayMs: number): () => Promise<Response> {
     return async () => {
         await new Promise((resolve) => setTimeout(resolve, delayMs));
-        return Response.json({ serverPeerId: 'server', serverNowEpochMs: Date.now() });
+        return Response.json({ serverPeerId: 'server', serverNowEpochMs: Date.now(), build: null });
     };
 }
 
@@ -61,8 +61,10 @@ async function readClockConnection(signal: AbortSignal): Promise<string> {
         baseUrl: 'https://api.example.test',
         serverPeerId: 'server',
         readSocket: () => undefined,
+        dropSilentSocket: () => {},
         signal,
-        renewalDiagnostics: () => {}
+        renewalDiagnostics: () => {},
+        serverBuildSink: () => {}
     });
     await session.close();
     return 'connection-2';
@@ -266,7 +268,7 @@ describe('scheduled-session browser ownership', () => {
 
     it.each([
         { connection: 'connected', sample: null },
-        { connection: 'slow clock', sample: delayedClockResponse(600) },
+        { connection: 'slow clock', sample: delayedClockResponse(1_995) },
         { connection: 'clock HTTP 503', sample: async () => new Response(null, { status: 503 }) },
         { connection: 'clock offline', sample: offlineResponse },
         { connection: 'clock response interrupted', sample: interruptedResponse }
@@ -296,12 +298,12 @@ describe('scheduled-session browser ownership', () => {
         await vi.advanceTimersByTimeAsync(1);
         if (sample) {
             if (connection === 'slow clock') {
-                await vi.advanceTimersByTimeAsync(6_000);
+                await vi.advanceTimersByTimeAsync(12_000);
             }
             expect(test.owner.getState()).toMatchObject({
                 sessions: [directoryEntry],
                 selected: null,
-                error: connection === 'slow clock' ? 'Remote clock request exceeds the allowed round-trip time.' : expect.any(String)
+                error: connection === 'slow clock' ? 'Your connection is too slow to play. Try again.' : expect.any(String)
             });
             await vi.advanceTimersByTimeAsync(24_000);
         }
@@ -312,7 +314,7 @@ describe('scheduled-session browser ownership', () => {
     });
 
     it.each([
-        { delayMs: 600, error: 'Remote clock request exceeds the allowed round-trip time.' },
+        { delayMs: 1_995, error: 'Your connection is too slow to play. Try again.' },
         { delayMs: 2_500, error: 'Command timed out after 2000 ms' }
     ])('identifies the current room for read-only attendance while a $delayMs ms clock sample blocks the preview', async ({ delayMs, error }) => {
         vi.useFakeTimers();
@@ -365,7 +367,7 @@ describe('scheduled-session browser ownership', () => {
     it.each([
         { failure: 'HTTP 401', response: new Response(null, { status: 401 }) },
         { failure: 'invalid JSON', response: new Response('{') },
-        { failure: 'wrong peer', response: Response.json({ serverPeerId: 'another', serverNowEpochMs: 10_000 }) }
+        { failure: 'wrong peer', response: Response.json({ serverPeerId: 'another', serverNowEpochMs: 10_000, build: null }) }
     ])('keeps the account but stops preview retries on a public clock refusal ($failure)', async ({ response }) => {
         vi.useFakeTimers();
         const test = new ScheduleBrowserFixture();

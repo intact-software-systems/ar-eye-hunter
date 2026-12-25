@@ -1,6 +1,7 @@
 import { test } from 'bun:test';
 import assert from 'node:assert/strict';
 
+import type { GroupMemberStatus } from '@shared/api/group-types.ts';
 import type { RallarCrdtDocumentRef } from '@shared/crdt/mod.ts';
 
 import { createApiCrdtDocumentAccessAuthorizer, createApiCrdtDocumentAuthorizer } from '../../../src/crdt/create-api-crdt-document-authorizer.ts';
@@ -174,11 +175,19 @@ test('principal authority reads current client before one session expiry clock',
                 activeSessions: [
                     {
                         sessionId: 'old-session',
+                        generationId: 'generation-old',
+                        connectionId: null,
+                        generationVersion: 3,
+                        transport: 'http',
                         status: 'active',
                         expiresAtEpochMs: NOW + 1_000
                     },
                     {
                         sessionId: 'session-1',
+                        generationId: 'generation-1',
+                        connectionId: 'generation-1',
+                        generationVersion: 7,
+                        transport: 'ws',
                         status: 'active',
                         expiresAtEpochMs: NOW + 1_000
                     }
@@ -208,7 +217,8 @@ test('principal authority reads current client before one session expiry clock',
         code: 'allowed',
         publicationAuthority: {
             recipientScope: { applicationId: 'app-1', workspaceId: 'workspace-1' },
-            admittedAudience: ['old-session', 'session-1']
+            admittedAudience: ['old-session', 'session-1'],
+            admittedConnections: { 'session-1': { generationId: 'generation-1', generationVersion: 7 } }
         }
     });
     assert.deepEqual(events, ['client', 'clock']);
@@ -273,4 +283,84 @@ test('room spectators may read CRDT but fresh mutation authority refuses their w
     assert.equal((await write(roomCommand, session)).allowed, true);
     role = 'spectator';
     assert.equal((await write(roomCommand, session)).allowed, false);
+});
+
+test('app and principal write authority match the client id and never the username', async () => {
+    const authorize = createApiCrdtDocumentAuthorizer({
+        readGroupSnapshot: () => Promise.resolve(undefined),
+        readClientSnapshot: (ref) =>
+            Promise.resolve({
+                principal: { ...ref, status: 'active' as const },
+                activeSessions: ref.principalId === 'client-1'
+                    ? [{
+                        sessionId: 'session-1',
+                        generationId: 'generation-1',
+                        generationVersion: 1,
+                        transport: 'ws' as const,
+                        connectionId: 'generation-1',
+                        status: 'active' as const,
+                        expiresAtEpochMs: NOW + 1_000
+                    }]
+                    : []
+            }),
+        nowEpochMs: () => NOW
+    });
+    const command = await appendCommand({
+        now: NOW,
+        commandId: 'client-scope-command',
+        updateId: 'client-scope-update',
+        actor: { actorId: 'client-1', principalId: 'alice', sessionId: 'session-1', serverId: 'server-1' }
+    });
+    const session = { clientId: 'client-1', username: 'alice', sessionId: 'session-1', expiresAtEpochMs: NOW + 1_000 };
+    const isWriteAllowed = async (scope: 'app' | 'principal', contextId: string): Promise<boolean> => {
+        const base = { applicationId: 'app-1', workspaceId: 'workspace-1', documentType: 'checklist', documentId: 'document-1' };
+        const document: RallarCrdtDocumentRef = scope === 'app'
+            ? { ...base, scope }
+            : { ...base, scope, principalId: contextId };
+        const responseAudience = { kind: scope, senderSessionId: 'session-1', topicId: 'app.crdt', contextId };
+        return (await authorize({ ...command, document, responseAudience }, session)).allowed;
+    };
+
+    assert.equal(await isWriteAllowed('app', 'app-1'), true, 'an app document');
+    assert.equal(await isWriteAllowed('principal', 'client-1'), true, 'the own principal document');
+    assert.equal(await isWriteAllowed('principal', 'client-2'), false, 'the document of another account');
+    assert.equal(await isWriteAllowed('principal', 'alice'), false, 'an account with this username as its client id');
+});
+
+test('room write authority finds a self-registered member by client id and nobody by username', async () => {
+    const command = await appendCommand({
+        now: NOW,
+        commandId: 'self-registered-command',
+        updateId: 'self-registered-update',
+        actor: { actorId: 'client-1', principalId: 'alice', sessionId: 'session-1', serverId: 'server-1' }
+    });
+    const roomCommand = {
+        ...command,
+        document: ROOM_DOCUMENT,
+        responseAudience: { kind: 'room' as const, senderSessionId: 'session-1', topicId: 'room.crdt', contextId: 'group-1' }
+    };
+    const session = { clientId: 'client-1', username: 'alice', sessionId: 'session-1', expiresAtEpochMs: NOW + 1_000 };
+    const isWriteAllowed = async (memberPrincipalId: string, status: GroupMemberStatus): Promise<boolean> => {
+        const authorize = createApiCrdtDocumentAuthorizer({
+            readGroupSnapshot: () =>
+                Promise.resolve({
+                    group: ROOM_DOCUMENT.roomRef!,
+                    members: [{ principalId: memberPrincipalId, status, role: 'member' }],
+                    activeSessions: [{
+                        principalId: memberPrincipalId,
+                        sessionId: 'session-1',
+                        status: 'active',
+                        expiresAtEpochMs: NOW + 1_000
+                    }]
+                }),
+            readClientSnapshot: () => Promise.resolve(undefined),
+            nowEpochMs: () => NOW
+        });
+        return (await authorize(roomCommand, session)).allowed;
+    };
+
+    assert.equal(await isWriteAllowed('client-1', 'active'), true, 'the active member');
+    assert.equal(await isWriteAllowed('client-1', 'removed'), false, 'a removed member');
+    assert.equal(await isWriteAllowed('client-2', 'active'), false, 'an account that is not a member');
+    assert.equal(await isWriteAllowed('alice', 'active'), false, 'an account with the client id of a member as its username');
 });

@@ -8,14 +8,14 @@ owns optimistic read/compute/commit. Nothing serializes a sender's commits, in a
 a dispatch is fenced on its message's version, and on the sender's one version too when its decision read rows the
 sender's messages share; a message end, an ACK window, a repair hint's follow-up and a first-hop wait's own commits
 are fenced on both whatever they read, a peer control on its message's version alone, a server receipt on its
-message's version and on the sender's too only when it read the track positions, and the not-yet-in-sync retry
-schedule on the sender's version alone ([the version rows](#the-admission-directory)). A dispatch whose write lost a
+message's version and on the sender's too only when it read the track positions ([the version rows](#the-admission-directory));
+a not-yet-in-sync NACK's retry is written in the NACK's own commit (D1111). A dispatch whose write lost a
 fence it took reads, decides and writes again at once, `AL_OUTBOUND_COMMIT_ATTEMPTS` (3)
 attempts in all, the last after a jittered 10 ms pause; past the bound a send retains its request as
 a pending admission and any other commit leaves its claim to its work retry (see
 [Commit conflicts](#commit-conflicts)).
 [`ALOutboundRepairAdmission`](./al-outbound-repair-admission.ts) owns control
-acceptance, the ACK-timeout schedule, and the not-yet-in-sync retry schedule; it
+acceptance, the ACK-timeout schedule, and the not-yet-in-sync retry policy it hands each NACK's admission; it
 commits new bundles and never sends.
 [`ALOutboundRepairRetransmission`](./al-outbound-repair-retransmission.ts) owns the
 repair-by-hint path and commits through dispatch admission. Without a repair planner it
@@ -445,10 +445,10 @@ on the server. The decision still reads the sender version, in its first turn's 
 the version it saw; the write re-reads and moves it only for a bundle that fences it. A message end through
 [`toALOutboundMessageEndBundle`](./message-end/to-al-outbound-message-end-bundle.ts), an `ack-timeout` window, a
 repair hint's follow-up and a first-hop wait's own commits fence the sender as well as the message, whatever their
-read; the not-yet-in-sync retry schedule fences on the sender version alone, with no message version
-(`scheduleNotYetInSyncRetry` in [`al-outbound-control-admission.ts`](./control/al-outbound-control-admission.ts)). A
+read. A
 peer control reads and writes only
-its message's rows, so it fences on that message's version alone: a send, repair or control of another message of
+its message's rows, a not-yet-in-sync NACK's retry record and `nack-retry` work row among them (D1111,
+[`computeALOutboundNotYetInSyncRetry`](./repair-budget/compute-al-outbound-not-yet-in-sync-retry.ts)), so it fences on that message's version alone: a send, repair or control of another message of
 the same sender never conflicts with it (ruling 24). So does a server receipt. The WS server's ordering report reads
 the shared-head rows, the sent positions and the room floor, so it fences on the sender (ruling 26); a bundle states this as `fencesSender`,
 and a bundle without it that writes a row the sender's messages share is refused. A commit that names several fences
@@ -621,8 +621,7 @@ between sends that are in flight at once.
 The commits that are not dispatches fence as the version-row paragraph of
 [the admission directory](#the-admission-directory) states: a message end, an ACK window, a repair hint's follow-up
 and a first-hop wait's own commits on both versions, a peer control on its message's alone, a server receipt on its
-message's and on the sender's too only when it read the track positions, and the not-yet-in-sync retry schedule on the
-sender's alone. Of these only a server receipt and a peer control retry at once, each in a loop of its own:
+message's and on the sender's too only when it read the track positions. Of these only a server receipt and a peer control retry at once, each in a loop of its own:
 `AL_OUTBOUND_COMMIT_ATTEMPTS` (3) attempts with no pause between them (not the dispatch policy above), each a fresh
 read, computation, validation and conditional write, before it retains its control as work the outbound worker
 replays; the others throw a retryable conflict to their work's retry. A peer control's attempts share the
@@ -667,10 +666,10 @@ transport action and does not confirm the logical audience; a server receipt doe
 | ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `enqueueIfAbsent`            | Dispatch admission reads validated state and computes a bundle. Its commit compares its message version, the sender version when its decision read rows the sender's messages share, and original supersedence observations, then writes admission state and QueueBox work atomically.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 | The runtime wakes the existing worker after commit.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
 | `enqueueAllIfAbsent`         | One sender's messages read, compute, and validate as `enqueueIfAbsent` does. The group attempts one `commitBundles` write per fence its members take, the sender-fenced members in one and the rest in another, and a part that does not commit falls back to its members alone (see Grouped sends below).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             | The runtime wakes the existing worker for committed work; each message still reports its own `commit-phases` event.                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
-| `acceptControlMessage`       | Repair admission checks that this scope owns the control, then `ALOutboundControlAdmission` validates identity, control history, and pending receipts and commits control state and repair work together.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              | The runtime wakes the existing worker; repair admission schedules a not-yet-in-sync retry when the committed control is a not-yet-in-sync NACK, unless its message has ended, is a room send without a repair planner, whose own hop retains it, or is a relay's forward row, which re-sends on its receipt schedule (`ack-timeout` work).                                                                                                                                                                                                                             |
+| `acceptControlMessage`       | Repair admission checks that this scope owns the control, then `ALOutboundControlAdmission` validates identity, control history, and pending receipts and commits control state and repair work together.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              | The runtime wakes the existing worker; a not-yet-in-sync NACK commits its retry in the same transaction (D1111), unless its message has ended, is a room send without a repair planner, whose own hop retains it, or is a relay's forward row, which re-sends on its receipt schedule (`ack-timeout` work).                                                                                                                                                                                                                                                            |
 | `admit-message` work         | The lane first reads the message's `end-message` row and completes without admitting while one exists. `ALOutboundMessageEffects` then reads pending admission authority, rechecks the retained deadline, and commits the retained policy through dispatch admission.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  | The claim completes. Rejected or expired authority completes without admitting; a not-ready authority reschedules with its own delay.                                                                                                                                                                                                                                                                                                                                                                                                                                  |
 | `dequeue-message` work       | A foreign queue row this owner admits: `ALOutboundMessageEffects` first reads the carrier's dequeued admission authority with the batch's sequences, then rereads the message, drops it when superseded, and commits a dispatch plan.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  | An open dequeue circuit leaves the row unclaimed, and one that opens after the claim reschedules it; a `not-ready` authority holds the claim (one `not-ready` attempt, re-checks in memory); `no-route` retries; expired, superseded and skipped complete; an admitted plan completes and hands the configured `afterDequeueAdmission` port the policy its commit wrote and the dequeue authority it planned from.                                                                                                                                                     |
-| `send-prepared` work         | `ALOutboundMessageEffects` rechecks the message's end, supersedence and receipt completion from one read session (`readSendGuards`), then the deadline and abort, before calling the transport; a copy of an ended message completes without a frame.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  | An immediate outcome completes or reschedules; a queued native send is retained until the transport settles it.                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
+| `send-prepared` work         | `ALOutboundMessageEffects` rechecks the message's end, supersedence and receipt completion from one read session (`readSendGuards`), then the deadline and abort, before calling the transport; a copy of an ended message completes without a frame, but for the `pastEnd` copy of a relay's retried forward to a late-placed hop (D1126), which the end does not stop and which reads no receipt.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    | An immediate outcome completes or reschedules; a queued native send is retained until the transport settles it.                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
 | `ack-timeout` work           | Repair admission rereads the receipt snapshot. For an ended message whose kept receipt row is incomplete, and for a message a newer one superseded (the send guards' predicate; D1097), it writes nothing. Before the deadline it recommits the next timeout. At it, while the receipt has charged nothing and every copy of the dispatch that opened it (`firstAttempt`) is still queued for its carrier, it commits the next timeout alone: nothing is charged and nothing hinted. Otherwise it charges one attempt and commits the next timeout plus a `repair-hint` when it can re-plan the message (a relay's forward row cannot, since only the origin re-plans the copy: its hint names only the child hops that answered `not-yet-in-sync` while the receipt still owes their recipient, and repair retransmission re-sends the copy to them through the relay forward retry (`relayForward.planRetry`), so a child that promotes within the receipt's attempts gets it; with no such child the row gets no hint and the origin retries the copy; an origin whose own re-plan drops at the deadline, as in a transient carrier gap, is charged the attempt and retries nothing in that window), clears a complete receipt (a receipt a control ended has its timeout row completed in that commit, so only a row a batch already leased gets here), and out of budget ends the message and states its terminal exhaustion.                     | New work is available to the existing engine; the schedule never sends directly.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
 | `repair-hint` / `nack-retry` | Repair retransmission reresolves the cached messages (by ordering track and sequence when the hint names missing ranges: one page of `repairPageMessages` per execution, the remaining ranges re-committed as one follow-up hint), applies repair policy, and commits a fresh dispatch through dispatch admission, which charges the repair budget (per requester, and per gap and request number for a ranged hint, so a later report of the same gap charges nothing and a renewal is a new attempt) and answers `skipped`/`repair-exhausted` once a requester's budget is spent, in a commit that ends the message; for an ended message it answers `skipped`/`message-ended` and writes nothing. The not-yet-in-sync schedule commits on the sender version alone, so it is fenced only against the ends that move that version: a message ended by a control, or by a dispatch that completes its receipt and fences no sender, can still get one `nack-retry` scheduled, whose dispatch answers `message-ended` and writes nothing. Without a repair planner, a room-scoped hint is served only as the sender's own-hop retry (every failed peer, or the hint's requester, is the sender's own hop: a tracked next hop or a composition-declared one); a `receiver` room send with no client-tracked hop schedules no `ack-timeout` and is not retried here: until the server answers, its first-hop wait writes it again (`first-hop-timeout`). | New work is available to the existing engine; retransmission does not recursively invoke the work loop.                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
 | `first-hop-timeout` work     | [`ALOutboundFirstHopWait`](./first-hop/al-outbound-first-hop-wait.ts) rereads the wait and its message. A wait a receipt or a refusal ended has nothing to do, and the wait of a message gone, ended or past its deadline is deleted. A superseded live message's wait is kept; its deadline writes nothing (D1097). Before the deadline it recommits the timer; at it, a re-plan refused for good ends the message with that refusal, an attempt whose every copy is still queued commits the next deadline and charges nothing, a spent wait ends the message and states `receipt-exhausted`, and otherwise it commits the next attempt and its timer, then a fresh dispatch of the message on the hop under a new attempt identity. The wait's own commits fence the sender version; the dispatch fences it only when its read holds a row the sender's messages share.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             | New work is available to the existing engine; the resend dispatches only after the wait's own commit committed.                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
@@ -690,7 +689,8 @@ admission records it as the `control-admission` outbound diagnostic (outcome, th
 `rejected` or `duplicate` refusal, a NACK's own reason and the track it asks about, a repair's gap request number
 and requester, and how the admission ran) for every control it decides. A control or server receipt that arrives
 while the lane's batch runs is admitted by that batch in a turn (`ALWorkLoop.runInTurn`), between two of its claims:
-after the claim in flight and the expedited claims it took, before its next claim, so its reads and commits never run
+after the claim in flight, the expedited claims it took and at most one due `not-ready` claim it runs again (D1146),
+before its next claim, so its reads and commits never run
 beside a claim the batch runs one at a time. A batch's dequeue group (`runClaimGroup`) is not such a claim: its
 attempts start together when the batch starts and stay in flight beside the turns, so on a lane that admits dequeued
 rows -- the WS server's -- a control still races the grouped rows' commits for the message fence. Turns run oldest
@@ -773,11 +773,15 @@ server answers an empty audience.
 When an `ack-timeout` retries a `receiver` receipt, the repair request carries the hops whose
 subtree the ACK history shows complete (`completedHopPeerIds`). The RTC origin of a frozen
 multicast retries only through the next hops that may still lead to a missing recipient: a
-missing recipient that is a direct hop, and every hop whose subtree has not completed; a
-completed hop never gets a copy (D25). The hop view is the origin's own (`OverlayTree`: its next
-hops and those whose completion ACK arrived; R-S2c-ii-3): no browser peer holds the tree beyond its
-own hops, so with several relay hops outstanding the retry over-approximates, never to a completed
-hop. Every other retry re-plans around the failed hops through an alternate parent. Under `subtree`
+missing recipient that is a direct hop, and every hop whose subtree has not completed. A completed
+hop gets a copy only when it is the only route to a missing recipient, and its answer re-forwards
+the child ACKs it stored (D25 as amended, D587): over a layout that places the recipient, when no
+owing hop's subtree holds it; over a bootstrap overlay, only once no hop still owes. Over a layout
+whose adjacency does not place the recipient, no hop gets a copy for it until a layout places it
+(D1118). A refused hop never gets a copy. The hop view is the origin's own (`OverlayTree`:
+its next hops and those whose completion ACK arrived; R-S2c-ii-3): no browser peer holds the tree
+beyond its own hops, so with several relay hops outstanding the retry over-approximates. Every other
+retry re-plans around the failed hops through an alternate parent. Under `subtree`
 that retry, and a targeted repair to a requester, add their hops to the expected set and never drop an
 unfinished one (R-S2c-ii-14): a new hop that already holds the copy answers for its own part only, a
 leaf re-acknowledging or a relay giving the sibling answer, so its completion cannot stand in for the
@@ -806,16 +810,27 @@ cached overlay that is the exact accepted server layout (a missing, `bootstrap` 
 decides what a gap means at admission. A leg with a fallback carrier (`rtc-with-ws-fallback`) admits through
 `WebRtcOverlayMulticastManager.enqueueLegIfAbsent(msg, 'hand-over')` and reads a gap `unroutable`/`no-route` at
 once, so WS takes the send (D56). A leg without one (`rtc`, or the RTC leg of `ws-then-rtc`) passes `'hold'`: a
-volatile send still reads `no-route`, and a durable one is admitted with no prepared copy and waits as
-`dequeue-message` work. Its claim states one `not-ready` attempt when the gap begins and stays reserved while it
-re-checks the authority in memory every 50 ms, so the gap writes nothing to storage; it releases the row once, when
+volatile send reads `no-route` unless it goes out over the replaced layout (below), and a durable one is admitted
+with no prepared copy and waits as `dequeue-message` work. Its claim states one `not-ready`
+attempt when the gap begins and stays reserved while it re-checks the authority in memory every 50 ms, so the gap writes nothing to storage; it releases the row once, when
 the authority returns, at its 10 s lease end (the next claim states the attempt again, on the same attempt row), or
 at the deadline. When the exact accepted overlay returns inside the deadline the dequeue plans the copies to the
 audience frozen at admission, and the receipt starts with them; otherwise the row's deadline ends the message
-`expired` (D10). A unicast keeps its own admission. A copy already prepared when a gap opens settles `not-ready` on every attempt, so
-`rtc-with-ws-fallback` hands it to WS after three and `rtc` alone retries it to the deadline. A re-plan that
+`expired` (D10). A unicast keeps its own admission. A copy already prepared when a gap opens settles `not-ready` on
+every attempt (a volatile one only while it cannot go out over the replaced layout), so `rtc-with-ws-fallback`
+hands it to WS after three and `rtc` alone retries it to the deadline. A re-plan that
 states no `ackTracking` keeps the captured `receiver` set, so a durable RTC send whose provider defaults
 change during a gap keeps its receipt (D96).
+
+**A volatile send over the replaced layout.** One gap has a layout to use: the room names a newer accepted layout
+that has not arrived, and the session holds the record of the layout that one replaced. On a `'hold'` leg this
+session's own volatile room fanout then goes out over the replaced layout
+([`resolve-rtc-replaced-layout-context.ts`](../../multicast/room-authority/resolve-rtc-replaced-layout-context.ts)),
+for the first half of the overlap (7.5 s of the default 15 s) from the instant it was replaced, once an authorized
+neighbour there is connected. Its audience is the newest room state's, so a member that left gets nothing; one that
+joined has no place in the replaced layout and misses an unreceipted send. A durable send waits for the layout that
+arrives, which places the joiner. Another session's copy and a unicast never use it, and a `'hand-over'`
+leg does not at admission, where WS takes the send.
 
 ### The frozen audience
 
@@ -1121,7 +1136,7 @@ The wire `targets.groupRef` scopes every row that names a group (D101): its capt
 ([`resolveALOutboundScopeAuthority`](./admission/al-outbound-scope-authority.ts)), a row that stores one is corrupt,
 and a room unicast's or a direct room row's send checks the recipient's connection against the group's scope. A
 stored recipient scope remains only on rows that name no group: a unicast whose producer proved a scope, a principal
-target, a principal or world broadcast. A raw `WS_OUTBOX` row without producer provenance fails closed, the producer's
+broadcast, which may carry a principal target, or a world broadcast. A raw `WS_OUTBOX` row without producer provenance fails closed, the producer's
 proof is written in its row's own outbox statement, absent-or-expired, as the index row is (the view-invalidation
 producers keep their guarded batch), and a unicast `router.publish` that names no group and carries no scope returns
 `failed` (D103).
@@ -1274,18 +1289,12 @@ them (`toALOutboundCopyAtSend` in [`al-outbound-message-effects.ts`](./al-outbou
 
 The decoder requires both fields or neither, each below the copy's `seq`. The read costs one WS first admission three
 list reads (the RTC pair's positions, for a fresh send only, and both pairs' index rows of the track), one sent-row
-read per WS sequence the record names, and the carrier-prior walk: one sent row per lower WS sequence from the highest
-down, plus its receipt row when it tracks one, stopping at the first the server may still wait for and after 32 sends
-at most (`AL_OUTBOUND_CARRIER_PRIOR_WALK_LIMIT`, one repair page). A server's `admitted` receipt does not say its
-position passed the send, since a copy it holds behind a gap is admitted too, so a confirmed send does not end the walk.
-A walk that reads 32 sends without an awaited one names the highest servable send it read: a server that kept the
-track holds or passed it and waits behind it as it would behind the one below, and one that lost the track asks for
-it, which the pair can still write. Naming `0` there instead, even with all 32 confirmed, is not safe: a confirmed send
-may sit buffered behind an unconfirmed one the walk never read, and a server that kept the track would read `0` as a
-prior at its own position and deliver the new copy ahead of those buffered copies. The cost falls on a server that lost
-the track while more than 32 confirmed sends are still servable: each re-sent copy names the next one down, so it walks
-that chain one gap round per send, highest first, until a walk reaches the track's lowest send within 32 or meets an
-awaited one, within its bounded hold (D713); past the hold it gives the rest up. The server owes
+read per WS sequence the record names, and the carrier-prior walk (`readHighestAwaitedSeq`): one sent row per lower WS
+sequence from the highest down, plus its receipt row when it tracks one, stopping at the first the server may still wait
+for. A live send of a `supersedenceKey` also costs its supersedence reads until one of that key is read superseded; a lower one of that key is superseded too, so it costs its sent row alone. The walk has no limit of its own: what bounds it is the track's index rows, each kept for its message's lifetime, about 60 at the browser's 2 sends a second and the default 30 s lifetime. A longer lifetime costs more: behind 1,500 confirmed
+sends with a 1 h lifetime one admission made 3,014 reads, 42 ms on the memory store. A
+server's `admitted` receipt does not say its position passed the send, since a copy it holds behind a gap is admitted
+too, so a confirmed send does not end the walk. Until D1174 the walk stopped after 32 sends and stated `0` when all of them had ended or been replaced, and the server passed an older send still on its way, which was then lost. The server owes
 such a copy's track the start at `carrierPriorSeq` and asks for that one send per gap round
 ([the inbound README](../inbound/README.md)).
 
@@ -1401,11 +1410,49 @@ live pending report waits for it before its admission, reading the floor every 2
 ([`ALOutboundOrderingReportWait`](./server-control/al-outbound-ordering-report-wait.ts), run by the RTC overlay manager). The sends of one track take turns in call
 order through their wait and their admission, so a later send never mints before an earlier one still waiting. The
 report lands about when the WS copy reaches its recipients, which cannot deliver the RTC send before it anyway. A report
-that never lands (the origin's socket closed before it, limit 3 of the plan) keeps its sequence on the floor until its
-message expires; the first RTC send to wait it out remembers it, so later sends on the track wait only for a sequence
-above it (only a sequence its first read found pending: one minted during the wait had less than the bound), and a recipient that sequence left out holds for at most D713's bound. A dequeue
-drop of a handed-over send is named in the report but the RTC admission already recorded the recipient at the send's
-sequence in its own pair, which the report never moves back: that recipient still stalls (an open item of slice 2).
+that never lands (the origin's socket closed before it; D878, and the Carriers entry on the report wait in
+[the ALM limits page](../../../../docs/rallar-alm-limits.md)) keeps its sequence on the floor until its message
+expires; the first RTC send to wait it out remembers it, so later sends on the track wait only for a sequence above it
+(only a sequence its first read found pending: one minted during the wait had less than the bound), and a recipient
+that sequence left out holds for at most D713's bound.
+A congested leg waits before RTC refuses it. The send takes its track's turn and the report wait before its admission
+plans it, and only that plan reads backpressure (D184), so a leg the plan then refuses as `congested` has waited up to
+`AL_ORDERING_REPORT_WAIT_MS` (1 s) behind a pending report first. Judging congestion before the turn would need the
+plan's own next hops and its congestion policy, and would spend a scripted backpressure fault's count, so it would plan
+every such send twice; the wait applies only while a report is pending on the track.
+
+**A dequeue drop of a handed-over send (T1 slice 5b, D1119).** The RTC admission recorded each frozen recipient at
+the send's sequence in its own pair, which the report never moves back. The RTC end of the hand-over puts the sequence
+on the floor in its commit ([`writeALOutboundMessageEnd`](./message-end/write-al-outbound-message-end.ts),
+`toALOutboundHandOverFloorMutation`), so every later RTC send of the track waits for its report from that end on; the
+WS leg's first admission finds it there and adds nothing, and adds it itself only where that end did not commit first
+(an end retained as work after a conflict, which puts nothing on the floor, since it may run after the report), or
+where the hand-over met a row an earlier end had ended (a receipt exhausted, say), whose hand-over writes neither floor
+nor stamp: every send of that row ran, as on `main`. A
+report that names an audience member dropped, whose sequence stated a prior below it, writes a dropped position for
+it ([`al-outbound-dropped-positions.ts`](./admission/sequencing/al-outbound-dropped-positions.ts)), once, with the
+track's expiry (at least 1 h on the durable pair); the next RTC send reads the track's notes in one list read and states the recipient at the prior
+that sequence stated, note by note down. A report later than the 1 s wait, lost or absent leaves the recipient at the
+sequence, and its hold ends at D713's bound; past the wait every recipient reads at least that sequence, so a late
+joiner outside the handed-over send's audience holds behind it too. The notes are never pruned, and every RTC send of
+the track lists them all: on fake-indexeddb an admission took about 3 to 4 ms with 0 or 10 notes on its track, 7 ms
+with 100 and 55 ms with 500 (p50).
+A recipient RTC may already have reached gets no note (late-copy ruling of 2026-12-19, D1119): the RTC end of the
+hand-over stamps `mayHoldPeerIds` on the ended sent row
+([`computeALOutboundHandOverHolders`](./message-end/compute-al-outbound-hand-over-holders.ts)), every recorded
+recipient served by a send a carrier claimed or sent, or that answered the receipt; a send row gone counts for every
+recipient. A send the page completed unsent after its in-memory hand-over mark
+(`ALOutboundSendControls.recordEndedBeforeEffect`), while its row still reads that first claim, and a send no carrier
+claimed count for none, whomever they serve, and the end commit completes each unclaimed one. A send another tab
+claimed again after this page's lease lapsed counts. The report skips the note for a stamped recipient and writes none
+when the row holds no stamp, so a late RTC copy of the sequence is admitted in order. Left over: a recipient RTC
+reached whose copy is then lost for good stalls as on `main`, until D713's bound or resync.
+Left over too: a handed-over sequence the WS leg never admits stays on the room floor until its message expires. The
+WS leg refuses it (capacity, a track's rate), the readmit throws (`writeFallback` in
+`browser-message-fallback-controller.ts`), or the page closes between the end's commit and the WS admission; no report
+is asked for, so every RTC send of the track pays the 1 s wait once for it (as for a lost report), and past the wait
+outsiders and late joiners read the sequence and hold behind it until D713's bound. A scratch run measured the next
+send's wait at 1 068 ms and the one after at 54 ms.
 The WS server's receipt admission has no shared head and writes none. A pair whose head is its own (the WS server)
 has no room-wide floor.
 A send whose latest-wins supersedence only the sender's QoS provider defaults applied carries it in its own signed `qos`:
@@ -1545,6 +1592,27 @@ one-member receipt (D71). A peer send to the server id is refused `unsupported` 
 RTC strategy: the server is addressed over WS (D76). A peer send whose `contextId` names another room than its own is
 refused at the sender.
 
+### A relay's copies for a late child
+
+A relay forwards a room frame to every child of its accepted layout, also to one whose channel is still closed
+(D1353). [`RtcRelayHeldCopies`](../../multicast/dispatch-plan/rtc-relay-held-copies.ts) holds that copy with its row
+claimed, the retained attempt a queued native send uses too, so nothing is read or written while it waits. One hold
+lasts at most 4 s, below half the 10 s work lease; the row then runs again and its authority, deadline and
+supersedence are checked anew. While the room names a layout that has not arrived, a kept copy waits for it, and for
+no longer than its deadline: the replaced layout carries this session's own sends only (D1352). Once the channel opens (looked at in memory every 100 ms) the copies leave one after
+the other, in portions of about 8 ms with a new task between them, so the page can draw.
+
+- Copies keep their order per child and stream, a stream being one sender's sends of one topic and type in one room.
+  Streams never wait for each other. A copy whose submission fails keeps its place for 100 ms, then only its row's
+  own retries go on.
+- A newest-value (`latest-wins`) stream keeps no order: its row's own check lets only the newest leave.
+- At most 128 copies are kept per child over all streams. A frame past that is forwarded without the child, which
+  the `relay-child-left-out` diagnostic states; newest-value copies do not count.
+- The order is in memory. A relay page that reloads or is frozen for more than 30 s can send a newer frame first; the receiver of an ordered
+  stream without receipts then drops the older ones.
+
+An origin's own sends, unicasts, repairs and a frame whose fan-out is limited are not kept for a closed channel.
+
 ### Replies and `actions`
 
 The envelope's `actions` (`ALActions`: `corrId`, `replyToMsgId`) are written by the builders and by nothing
@@ -1660,6 +1728,168 @@ or whose settlement was stamped before its deferral, counted and never estimated
 episode. The report is `rallar.messages.readUsage().congestionEpisodes`, cumulative over the connect and across both
 carriers; a relay forward or a control a carrier deferred is measured like the session's own send.
 
+A link estimate is what one connect has observed of the path its sends take: per receipt mode the latency of a
+receipt and its variation, over WS the latency of the server's first answer, and per carrier how often a receipt wait
+resent a message and how often the carrier deferred a first send.
+[`ALOutboundLinkEstimates`](link-estimate/al-outbound-link-estimates.ts) computes it from the delivery settlements and
+the `congestion` diagnostics the carriers' runtimes already state, and the browser places it in front of both ports as
+it does the congestion episodes (`BrowserOutboundLinkEstimatesSink`, which hands every event on unchanged). No policy
+reads it: no timeout, attempt count, carrier choice or admission depends on a figure of it, and nothing sends it to
+the server or stores it. A page reads it through `rallar.messages.readLinkEstimateDiagnostics()`, a diagnostic read
+outside the ALM 1.0 public surface whose shape may change until an adaptive mechanism has passed its benefit gate
+(D1314); `readUsage()` states none of it.
+
+The key of a latency estimate is the receipt mode and the path. Over RTC the path is the peer that confirmed, so there
+is one estimate per mode and peer. Over WS one socket carries every room of the connect, so a room is not a path of
+its own: there is one estimate per mode for the connection, whichever room or recipient the message had. The modes
+are never mixed, because each times something else: `hop` the next hop's answer, `subtree` the whole subtree below
+that hop, `receiver` and `leader` the recipient's own answer through every relay between.
+
+A latency sample is the time from a message's first `sent` attempt settlement on a carrier to an `acknowledgement` of
+it that confirms a peer no earlier acknowledgement of that message confirmed. The lists are cumulative, and the peers
+read are the acknowledgement's `confirmedRecipientPeerIds` in every mode: a receipt row states the peers it counts
+there, the next hops under `hop` and `subtree` (where its hop list is the same list) and the logical recipients under
+`receiver` and `leader`. Over RTC each newly confirmed peer is one sample on its own path; over WS one acknowledgement
+is one sample. Only a receipt of the first send counts. An acknowledgement names the message and not the attempt, so
+after any resend it cannot be told which send it answers: once an attempt of another identity than the first
+dispatch's starts, or a first attempt fails after its submission began, the message gives no more samples. The
+estimate opens a message at the first attempt it sees of it whose identity is its admission's dispatch: the `initial`
+identity of an immediate send, or a claim of a dequeued message's queue row
+([`resolveALOutboundAttemptDispatchKind`](attempt-identity/al-outbound-attempt-identity.ts), beside the functions that
+build the resend identities). A claim's number counts the claims of the row and not its sends (a claim that failed
+before it dispatched is followed by a higher one that sends first), so the number is not read; a second identity on a
+message already open is the resend. Over RTC a dispatch plans one copy per next hop under one identity, and a
+settlement does not say which copy went to which peer. A message one of whose first-dispatch attempts settled
+`not-ready` or `failed` has a copy that left later than the others, so it gives no latency sample for any peer; it is
+still counted in loss and backpressure. Over WS a dispatch is one copy, and a `not-ready` attempt run again under the
+same identity is timed from the `sent` that follows. These are not samples: an acknowledgement that confirms nobody
+new (a WS `admitted` or `timed-out` receipt, a completion after a re-plan), one for a message this connect did not see
+dispatched, and an attempt that awaits no receipt at all (a best-effort send, a control). A sample that would be
+negative or not finite is counted in `unrecordedSamples` and never estimated. The count is of refused samples and not
+of acknowledgements: one WS acknowledgement can refuse two, its mode's sample and the first answer, and one RTC
+acknowledgement refuses one for each peer it newly confirms.
+
+Over WS there is one more latency, `ws.firstAnswerLatency`: the time from a message's first `sent` to the first
+`acknowledgement` of it, whatever that confirms, before any resend. For a `receiver` or `leader` send it is the
+server's `admitted` receipt, which confirms nobody and ends the sender's first-hop wait, the only receipt timer a WS
+client runs for those modes; for a `hop` or `subtree` send it is the server's own receipt, so the same acknowledgement
+is also that mode's sample. It is one estimate for the connection in every mode, because it is the same path from the
+browser to the server and back whatever the mode.
+
+A relay's forward is measured with the session's own sends. A relaying session keeps a row for each copy it forwarded
+(`isALOutboundRelayForwardRow`); the child acknowledges it to the relay, and the relay resends it on its own ACK
+timeout through the same runtime, so its settlements pass the same sinks and name no origin. A forward's
+acknowledgement is a sample on its child's path, which is a true sample of that peer's path. Its resends and spent
+receipt budgets count in `rtc.loss`, so the RTC loss counts of a relaying session include other origins' traffic.
+
+The two instants of a sample are read from the page's monotonic clock, which the browser sink passes in, and not from
+the settlements' `atMs`. `atMs` is the estimate of the server's clock: it carries the round trip of the clock sample it
+was calibrated from and steps at each renewal, so a difference of two of them is not an elapsed time. No figure
+depends on a clock the estimator reads: its owner passes the instant of each observation and of each read, so the same
+observations give the same figures. The browser sink passes finite instants alone. A settlement its clock stamps with
+no finite instant is handed on and not recorded, since a record opened at such an instant would never age; a read
+its clock gives no finite instant for is taken at the last finite instant the clock stated, 0 before any. An age is
+never negative: an estimate read at an instant before its last sample reads `lastSampleAgeMs` 0. A measurement that
+fails is dropped and the event still handed on; the sink reports the first such failure of a connect to
+`console.error` and no later one.
+
+Loss and backpressure are per carrier, since a resend names no mode and no peer. `loss` counts messages:
+`firstAttemptCompletions`, those whose receipt completed (an acknowledgement with `complete: true`) with no resend of
+any kind before it, counted at that completion; `retransmittedMessages`, those a receipt wait resent when its window
+ended (the ACK timeout's repair hint or the first-hop wait's resend), each counted once, at its first such resend; and
+`receiptExhaustedMessages`, those whose receipt ended `receipt-exhausted` with cause `budget` (`hop-refused` is a
+refusal and is not counted). A repair a peer asked for, a `not-yet-in-sync` retry and a queue row claimed again end
+the message's latency samples and are not loss; a receipt that completes after one of them is not a first-attempt
+completion either. An attempt with no receipt is never loss. `retransmittedShare` is over messages, and each message
+gives it at most one sample: a 1 at the resend that counts it in `retransmittedMessages`, or a 0 at the completion
+that counts it in `firstAttemptCompletions`. A message that got part of its receipt before a receipt wait resent it
+gives the 1 alone. A completion is counted whoever it confirms, so a receipt a re-plan completes with nobody newly
+confirmed gives a 0. A message that is neither gives no sample: one no receipt wait resent and whose receipt did not
+complete as a first attempt. Its receipt never completed, or it completed after another kind of resend or after a
+first send that failed once its submission began. The first covers a WS `receiver` or `leader` send whose receipt
+the server ends `timed-out`, which the runtime states as an `acknowledgement` with `complete: false`; a message that
+ended `expired`, `cancelled`, `superseded`, `relay-rejected` or refused by a hop; and a message let go by age or by
+the cap. `backpressure` counts
+`firstSends`, the messages whose first dispatch settled `sent`, and `deferredFirstSends`, those of them the carrier
+deferred at least once before that (a `congestion` diagnostic with action `defer`); `deferredShare` is the smoothed
+mean of 1 for each deferred first send and 0 for each other. How long a deferral lasted is the congestion episodes'
+figure and is not repeated here.
+
+Every estimate is the smoothed mean and mean deviation of [`SmoothedEstimate`](../../measurement/smoothed-estimate.ts)
+with the RFC 6298 gains (`AL_LINK_ESTIMATE_GAINS`). A latency estimate reports `meanMs`, `variationMs`, `sampleCount`
+and `lastSampleAgeMs`; a share reports `mean`, `sampleCount` and `lastSampleAgeMs`. No sample is stated as absence and
+never as a figure: an RTC path with none has no entry in `rtc.receiptLatency`, and a WS mode, the WS first answer and
+a share with none read `undefined`. A latency estimate or a share whose last sample is older than
+`AL_LINK_ESTIMATE_IDLE_AFTER_MS` (60 s) reads as no sample, and the next sample starts it again from that sample
+alone. The counts are cumulative over the connect and do not go idle, and a new connect starts with every count 0 and
+no sample.
+
+The state is bounded and in memory. The estimator holds one record for a message from its first dispatch on a carrier
+until a settlement its runtime states ends it there: a complete acknowledgement, `receipt-exhausted`,
+`relay-rejected`, `expired`, `superseded` or `cancelled`. No settlement ends a message that tracks no receipt. The
+runtime states only `attempt-started` and `attempt-settled` for it, on the immediate and on the dequeue path; the
+receipt a carrier tracks is in its enqueue result, and the browser states the `admission` that carries it behind the
+estimator's sinks. The strategy's `carrier-fallback` and `attempts-exhausted` are stated there too, and a hand-over
+states no settlement at all. A WS receipt the server ends `timed-out` does not end the record either: the runtime
+states it as an `acknowledgement` with `complete: false`, which the estimator cannot tell from a receipt that still
+waits. So a record is also let go by age: one opened more than
+`AL_LINK_ESTIMATE_OPEN_MESSAGE_MAX_AGE_MS` (60 s) ago is released, uncounted, and what its message does after that is
+not seen. Sixty seconds is twice the 30 s a `command` or `notification` channel's message lives by default and the
+default freshness bound of a `fresh-until` message; a message with a longer deadline gives no sample, and no resend
+or exhaustion count, after its first 60 s. That is what ends the record of a best-effort send, of an RTC leg handed
+over to WS for another reason than a spent receipt, and of a WS send whose receipt ended `timed-out`. The records
+are capped at `AL_LINK_ESTIMATE_MAX_OPEN_MESSAGES` (1 024): when a message opens with that many held, the oldest
+opened is let go and counted in `evictedOpenMessages`.
+A receipted message therefore keeps its record until its end only if fewer than 1 024 other messages, receipted or
+not, are dispatched after it while it is open; a best-effort record cannot be told from a receipted one, so it takes a
+place for its 60 s. While `evictedOpenMessages` is 0 nothing was lost to the cap; above 0, a receipt, a resend or an
+exhaustion of an evicted message went unseen, so the latency samples are fewer and the loss counts are a lower bound
+of what the receipt waits did. `openMessages` is the number of records held and not older than the age bound.
+The estimator holds at most `AL_LINK_ESTIMATE_MAX_RTC_PATHS` (256) RTC paths and lets the one sampled longest ago go;
+the peers a record remembers as confirmed are bounded only by the message's audience.
+
+Its limits follow from where it listens.
+
+- **Censoring.** A resend ends a message's sampling, so a latency above the receipt timeout in force is never
+  sampled. On a path that slows past it the latency estimate does not rise: it goes stale and then idle while the
+  retransmitted share rises. Read `lastSampleAgeMs` and `retransmittedShare` together.
+- **What loss counts.** A resend is the sender's reaction to a receipt that was late, which a late receipt causes as
+  well as a lost frame, so the counts state resends and not lost frames. Over RTC they are ACK-timeout resends, a
+  relaying session's resends of other origins' forwards among them. Over WS a client that knows its server's id
+  starts an ACK-timeout schedule only at a dispatch whose receipt expects somebody, and its plan expects the server
+  alone (a `hop` or `subtree` send, a unicast to the server) or nobody (`toWsQueueBoxClientAckTrackingPlan`,
+  `isALOutboundAckTrackingWritable`). A `receiver` or `leader` send to anyone else expects nobody at dispatch, so the
+  client resends it only on its first-hop wait (`toWsQueueBoxClientFirstHopTrackingPlan`), and the receipt row the
+  server's first answer creates gets no ACK-timeout work (`compute-al-outbound-receipt-admission.ts`): from then on
+  the server owns the schedule. WS loss for those modes is first-hop loss and says nothing of the path beyond the
+  server.
+- **No peer in loss or backpressure.** A resend and a deferral name no peer, so RTC loss and backpressure are for the
+  carrier and cannot be attributed to a path.
+- **Where a sample ends.** A sample ends when the acknowledgement settlement is stated, which is after the sender's
+  own control admission committed, so it includes the sender's local store time. A WS `receiver` or `leader` sample
+  includes the server's own fan-out and any resend the server made to the recipient, which the sender cannot see. A
+  `subtree` sample times the slowest branch below the hop, not the hop. Over RTC the copies of one dispatch are timed
+  from the first of them to settle `sent`, so a peer whose copy was submitted after it reads longer by that gap.
+- **One estimate across reconnects.** The estimate lives for the connect: it spans WS socket reconnects and RTC
+  re-establishment inside it, and only the idle bound starts a path again.
+- **Per tab, and per connect.** A durable send another tab of the session dispatches gives this tab no sample, and a
+  resend another tab makes is not seen here. A tab that dispatches nothing with a receipt has no latency estimate at
+  all. A durable message whose first dispatch ran on an earlier connect is opened by the first attempt this connect
+  sees of it, although an earlier copy may have left: the estimator cannot tell it from a first send.
+
+A room that sends only best-effort messages gives no latency sample. Two signals the browser already measures could
+stand in, and neither is built into the estimate. The server clock's round trip
+(`packages/shared-web/browser/connection/server-clock/`) is the hop from the browser to the server and back on the
+same socket, answered before ALM dispatches anything; a sample whose round trip exceeds 500 ms is refused, so it is
+censored on a slow link. The clock holds one observation, the last it adopted, and states no round trip for it: a
+round trip is stated only on the failure of a sample that answered and was then refused
+(`BrowserServerClock.Failure.roundTripMs`), which the clock session passes to its renewal diagnostics when a renewal
+fails.
+The RTC heartbeat's round trip (`WebRtcHeartbeatService`) is the hop to one peer and back on that peer's data channel;
+only the lower session id of a pair measures it, for at most `DEFAULT_RTT_REPORTING_DEGREE_LIMIT` (5) peers a room by
+default, and the browser forwards it to the server and keeps none. Each could stand in for a `hop` receipt of its path
+as a lower bound, since it carries none of ALM's work at either end, and for no other mode.
+
 The age limit bounds the admissions the ledger counts, not the ordering state the pairs keep (D181): the volatile
 pairs keep an ordering track for the repository's hour (`orderingTrackTtlMs`), because a receiver that forgot a track
 would read the next sequence as a gap, and every track quiet for 5 minutes would stall on its repair. What the session
@@ -1730,11 +1960,14 @@ values, then bytes, is refused `capacity` with that `limit` and settles nothing 
 `staged` at once, and a value that pushes its stream past `retainNewest` displaces the
 stream's oldest, which settles `superseded` with the new value's `msgId` as `replacementMsgId`; the stage appends
 the value and keeps the newest `retainNewest` with [`retainNewest`](../../cache/retain-newest.ts), the primitive the
-motion buffer's per-entity window shares. Staging on an idle lane
+motion buffer's per-entity window shares. Staging on a due lane, one that is idle or whose boundary has passed,
 opens an opportunity at once: the stage runs it itself after the staging returns, rather than waiting for an engine
 round, whose readiness probes include the durable lanes' storage reads, and hands it to the engine with
-`retainSettlingWork`, so a failure is reported and `stop` joins it. On a scheduled lane the value waits for that
-lane's boundary.
+`retainSettlingWork`, so a failure is reported and `stop` joins it. At most one such pass waits behind the one that
+runs. Before the boundary the value waits, for a later value staged past the boundary or for the engine round that
+finds the lane due. So a value with none staged after it past the boundary, a stream's last one or one the drain
+budget deferred, still waits for that round. On a page whose main thread is busy the round can outlast the default
+1 s lifetime of a live value, which then ends `expired` and is never sent (D1248).
 
 The stage registers one task on the session's `InboxOutboxEngine`; its `isWork` is "a lane is due" on the injected
 `Clock`, and its passes run one at a time whichever path started them. Each due lane of a pass runs one opportunity,
@@ -1820,8 +2053,15 @@ readiness-ordered scan is a later slice. The inbound owner's window is always op
 every batch whose page observed a reservation.
 
 One work batch releases every claim it collected in a single queue write, with a disposition
-per entry; `releaseDurationMs` measures exactly that one write, run once at the batch's end
-inside a `finally` so a throwing selection or claim cannot strand a reservation. A lost
+per entry, run once at the batch's end inside a `finally` so a throwing selection or claim
+cannot strand a reservation. A claim that answered `not-ready` keeps its row reserved until then, and while the batch
+still has a selected claim to run it runs again once due, one such run between two claims, ahead of the waiting turns
+or behind them; only its last answer is released (D1146). A claim its dequeue group ran does not run again in the
+batch. One case writes earlier (D1138): a finished claim that a renewal
+would let lapse, past its 60 s hold ceiling or refused for its row's end, is released by that
+renewal, those past the ceiling in one write and those refused in one more, and the batch's end
+does not write it again. `releaseDurationMs` measures the batch-end write and those earlier writes with the row
+reads before them, so it can overlap `runDurationMs`. A lost
 reservation inside that batch drops the affected entry and retries the rest as one write; a
 queue write conflict degrades the batch once to releasing each entry serially. A retained claim
 is different: it releases on its own settlement, independently of any batch, one claim at a
@@ -1858,6 +2098,11 @@ against its canonical reference.
 Transport adapters return an explicit result; a void return never establishes a send.
 RTC registration uses the existing native queue's `onSettled` callback. Its local
 attempt expires at the earlier of the message deadline and its durable claim lease.
+That lease end is the claim's, as last renewed while held, read as the carrier
+submits; it is never earlier than the claim's first lease end. The dequeue hold
+still ends at the first lease end. A copy the native queue holds keeps the lease end
+read at its submission; the default `reliable` channel queues none (`drop-new`), so a
+backpressured send is deferred and reads the lease again at its next attempt.
 An attempt lease ending before the message deadline permits another attempt with
 the same identity; it does not expire the logical message. Settlement carries factual
 per-message evidence of whether native submission was attempted. Closed or unavailable
@@ -1872,7 +2117,8 @@ queues on overflow keeps queueing), on WS a socket at or above
 `AL_WS_BACKPRESSURE_HIGH_WATERMARK_BYTES`, which holds every message, controls
 included. Each such deferral states a `congestion` `defer` diagnostic.
 
-Readiness uses the existing `RETRY` and future `nextTs`: release refunds only the
+A readiness wait that falls due inside its batch runs again there, uncharged, with no queue write (D1146). Otherwise
+readiness uses the existing `RETRY` and future `nextTs`: release refunds only the
 current reservation's attempt, preserving earlier failed attempts. It records neither
 adaptive success nor adaptive failure. Real attempt failures retain their normal
 retry budget. Readiness rechecks are bounded by the original message deadline, and
@@ -1900,7 +2146,8 @@ first, with one diagnostic; the exceptions follow. So a handle settles and its l
 `expired` at the deadline with nothing read. Every lane of a browser runtime keeps the watch,
 because one runtime of the session drains its durable work and a memory pair belongs to its runtime.
 Where the Locks API is missing, or its request fails, every connect owns the session's durable work:
-two tabs then drain one IndexedDB store, and a tab can state a row expired that the other tab sent.
+two tabs then drain one IndexedDB store, and a tab can state a row expired that the other tab sent,
+a row it released or one whose claim it lost (below) alike.
 A runtime whose durable rows another process claims too (`sharesDurableWork`, the WS server, whose
 instances share one PostgreSQL store) keeps no watch on its durable lane, because it cannot know
 what became of a row it released. The watch holds at most `AL_OUTBOUND_HELD_SEND_DEADLINE_LIMIT`
@@ -1912,19 +2159,20 @@ handle keeps the state it already had. A claim reserved just before the deadline
 starts just after the watch stated the message can state `expired` a second time, with no second
 diagnostic; so can each other copy's attempt that is in flight at the deadline. A copy the watch
 never held (its first attempt was running when the message was stated) that is then released
-`not-ready` or for a retry is held anew and stated again, with a second diagnostic. An attempt that
-outlives its 10 s work lease shares its row with the claim that takes the row next: when that claim
+`not-ready` or for a retry is held anew and stated again, with a second diagnostic. An attempt whose
+claim's 10 s work lease ran out unrenewed (its renewal missed or lost) shares its row with the claim
+that takes the row next: when that claim
 states the message `expired` and the stale attempt then throws or answers `not-ready`, its copy is
 held anew and stated again, with a second diagnostic; when the stale attempt answers for a retry
 and the next claim sends the copy before the deadline, the hold stays and the sent message is stated
 `expired`, with the diagnostic, at its deadline. The handle keeps
 the first statement and counts the others as late settlements, and nothing is sent after either. A
-page that turns hidden or freezes closes its server-clock session, and a page whose API is
-unreachable for about 30 s loses it; either shuts the connection down and disposes every lane, so
-that page states nothing. Until the lanes are disposed the watch's clock stands still, and each pass
+page that turns hidden or freezes closes its server-clock session, and a page whose API stays
+unreachable gives up reconnecting, as a rule after 2 to 4 minutes; either shuts the connection down
+and disposes every lane, so that page states nothing. Until the lanes are disposed the watch's clock stands still, and each pass
 that finds nothing due at the reading the last one found waits twice as long, up to a quarter second. Still
 stated by nobody: a row that lapses while no lane of a running page watches it (the page closed, was
-hidden or frozen, lost its API for about 30 s, or its lane never claimed the row), a hold past the
+hidden or frozen, lost its API until its connection ended, or its lane never claimed the row), a hold past the
 bound, and every row of the WS server's lane; for these, and for a sent message that is never
 answered, the handle reads `expired` only when it is read.
 
@@ -1955,7 +2203,21 @@ states none of its own. Either way, an attempt that already stated `attempt-star
 still terminates with its own `attempt-settled` (`outcome: 'cancelled'`, `willRetry:
 false`) -- stated directly when the abort lands before the carrier runs (inside the
 admission-store reads `writeAttemptedSend` makes first), or by the carrier's own
-settlement when it lands during or after the send. The page remembers the cancel for
+settlement when it lands during or after the send. The loss of the attempt's work claim (a renewal found the
+row taken over by another owner, ended or expired) aborts the same signal, and that attempt states `outcome:
+'cancelled'` with `willRetry: false` and a detail naming the lost claim, whether the abort lands before the carrier
+runs or the carrier answers `cancelled` to it: this owner does not run the row again, and whether another does is
+not known here. The lost claim releases nothing. A claim still held keeps its work across its renewals: a renewal
+moves its row's reservation stamp, so a commit that fences the claimed row itself (a dequeue's outbox row, a
+retained admission's replay) reads that row as the claim holds it at each commit attempt, once a renewal still
+running has answered (`ALWorkLoop.readClaimEntry`, `ALOutboundDispatchAdmission.Input.readClaimedRow`),
+while the attempt identity, and every send's effect id, keeps the first reservation's stamp (#1213, D1117). On a
+lane with the held-send watch its row is watched as any held row is (review round 3). Where only this runtime
+claims the row (a memory lane, or a browser lane whose connect
+holds the session's Web Lock), the row's next claim takes it from the watch and settles the message, and a row no
+claim takes by its deadline, or that has expired already, is stated `expired` by the watch, since an expired row is
+never claimed again. Where the Locks API is missing or its request fails, every tab owns the durable work, and the
+watch can state `expired` a message another tab took over and sent (see the two-tab sentence above). The page remembers the cancel for
 `DEFAULT_AL_REPOSITORY_TTL_MS` (60 minutes, D181), which is its own immediate guard, and the lane that holds
 the message ends it where it is stored, in a commit the cancel starts and `dispose` joins, so the next owner
 drains nothing for it (D752). `handOver(msgId)` aborts the same signal, ends the message the same way and
@@ -2343,8 +2605,9 @@ and that one upgrade transaction counts the records of every store, deletes the 
 creates the required ones (`rebuildIndexedDbWithValidatedStores` in
 [`rebuild-indexed-db-with-validated-stores.ts`](../../persistence/rebuild-indexed-db-with-validated-stores.ts)). A second open that asks for
 the same version finds the rebuild done and reports `existing`. A document that opened the
-database before throws `ALStorageSchemaMismatchError` and keeps it, so two builds cannot
-empty it in turn. An identity read that failed and a store schema that cannot be read throw
+database before throws `ALStorageSchemaMismatchError`, the storage failure `superseded`
+(D1116 Q4), and keeps it, so two builds cannot empty it in turn. An identity read that
+failed and a store schema that cannot be read throw
 `ALStorageUnavailableError` with the original Error cause and keep the database; so does an
 upgrade a connection not yet closed on `versionchange` blocks (`open-failed`, its upgrade
 aborted when the blocker closes), an upgrade that throws or rejects (`open-failed`, aborted),

@@ -35,16 +35,16 @@ export function syncRemoteAvatars(
     remotePlayers: ReadonlyMap<string, RemotePlayer>
 ): void {
     syncRemoteMotionSamples(runtime, remotePlayers);
-    const estimates = runtime.motionBuffer.sampleAll(runtime.clock.nowEpochMs());
+    const estimates = runtime.motionBuffer.sampleAll(runtime.clock.nowMonotonicMs());
 
     for (const [sessionId, remote] of remotePlayers) {
         const estimate = estimates.get(sessionId);
         const pose = estimate?.metadata ?? remote.pose;
         const position = estimate?.position ?? pose.position;
         const rotation = estimate?.rotation ?? pose.rotation;
-        const now = runtime.clock.nowEpochMs();
         const avatar = runtime.avatars.get(sessionId) ?? createPeer(runtime, sessionId, pose);
-        const elapsedSeconds = Math.max(0, (now - avatar.observedAtMs) / 1000);
+        const frameMonotonicMs = runtime.clock.nowMonotonicMs();
+        const elapsedSeconds = Math.max(0, (frameMonotonicMs - avatar.observedAtMs) / 1000);
         const previous = avatar.root.position;
         const { speed, direction } = computeModelTravel({
             deltaX: position[0] - previous.x,
@@ -55,7 +55,7 @@ export function syncRemoteAvatars(
         const wasAirborne = previous.y > 0.06;
         const height = Math.max(0, position[1] - 1.72);
         const airborne = height > 0.06;
-        const alive = (pose.vitals?.deadUntilEpochMs ?? 0) <= now;
+        const alive = pose.vitals === undefined || pose.vitals.health > 0;
         let action: Action | undefined;
         if (elapsedSeconds && airborne !== wasAirborne) {
             action = airborne ? 'Jump' : 'Land';
@@ -68,7 +68,7 @@ export function syncRemoteAvatars(
             action = 'Interact';
         }
         avatar.explorer.update({ elapsedSeconds, speed, direction, action });
-        avatar.observedAtMs = now;
+        avatar.observedAtMs = frameMonotonicMs;
         avatar.root.position.set(position[0], height, position[2]);
         avatar.root.rotation.y = rotation[1];
         avatar.root.setEnabled(alive);
@@ -96,14 +96,14 @@ function syncRemoteMotionSamples(
     remotePlayers: ReadonlyMap<string, RemotePlayer>
 ): void {
     for (const [sessionId, remote] of remotePlayers) {
-        const sampleKey = `${remote.pose.seq}:${remote.lastSeenEpochMs}`;
+        const sampleKey = `${remote.pose.seq}:${remote.lastSeenMonotonicMs}`;
         if (runtime.motionSampleKeys.get(sessionId) === sampleKey) {
             continue;
         }
 
         runtime.motionBuffer.push({
             entityId: sessionId,
-            observedAtEpochMs: remote.lastSeenEpochMs,
+            observedAtEpochMs: remote.lastSeenMonotonicMs,
             position: remote.pose.position,
             rotation: remote.pose.rotation,
             velocity: remote.pose.velocity,
@@ -114,7 +114,7 @@ function syncRemoteMotionSamples(
         runtime.motionSampleKeys.set(sessionId, sampleKey);
     }
 
-    runtime.motionBuffer.prune(runtime.clock.nowEpochMs());
+    runtime.motionBuffer.prune(runtime.clock.nowMonotonicMs());
 }
 
 export function syncRemoteShots(runtime: ArenaSceneRuntime, remoteShots: readonly RemoteShot[]): void {
@@ -124,15 +124,15 @@ export function syncRemoteShots(runtime: ArenaSceneRuntime, remoteShots: readonl
         }
 
         runtime.remoteShotIds.add(remoteShot.id);
-        const shot = remoteShot.accepted?.shot ?? remoteShot.shot;
+        const shot = remoteShot.accepted.shot;
         createTracer({
             runtime,
             origin: vector3(shot.origin),
             direction: vector3(shot.direction),
             color: shot.color,
-            hit: !!remoteShot.accepted?.hit
+            hit: remoteShot.accepted.hit
         });
-        if (remoteShot.accepted?.hit) {
+        if (remoteShot.accepted.hit) {
             createImpact({
                 runtime,
                 point: vector3(remoteShot.accepted.impact),
@@ -171,7 +171,7 @@ function createPeer(runtime: PeerAvatarScene, sessionId: string, pose: PlayerPos
         explorer,
         accentMaterial,
         ...status,
-        observedAtMs: runtime.clock.nowEpochMs(),
+        observedAtMs: runtime.clock.nowMonotonicMs(),
         greeted: false
     };
     runtime.avatars.set(sessionId, avatar);

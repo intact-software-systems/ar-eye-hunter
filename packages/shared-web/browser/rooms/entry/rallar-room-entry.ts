@@ -6,7 +6,6 @@ import { SingleFlight } from '@shared/resilience/single-flight.ts';
 import { SubscriptionScope } from '@shared/resilience/subscription-scope.ts';
 import { toError } from '@shared/resilience/to-error.ts';
 
-import { ApiHttpError } from '../../api/http-error.ts';
 import { toAuthSessionKey } from '../../auth/to-auth-session-key.ts';
 import type { RallarStateListener, RallarUnsubscribe } from '../../rallar-shared-contracts.ts';
 import type { RallarAuthFacade, RallarAuthState } from '../../session/rallar-auth-facade.ts';
@@ -22,6 +21,7 @@ import {
     decodeScopedDestination,
     invalidDestination
 } from './room-entry-validation.ts';
+import { toRoomEntryFailure } from './to-room-entry-failure.ts';
 
 const ENTRY_FRAGMENT = '#rallar-room?';
 const SESSION_FRAGMENT = '#rallar-session?';
@@ -52,6 +52,8 @@ export namespace RallarRoomEntry {
         readonly kind: 'invalid-destination' | 'storage' | 'denied' | 'transport' | 'partial' | 'account-mismatch';
         readonly message: string;
         readonly admittedRoom: GroupRef | null;
+        /** The error of the room operation, which can state a wait; null where none was made. */
+        readonly cause: Error | null;
     }
 
     export interface State {
@@ -206,7 +208,8 @@ export class RallarRoomEntry {
             return Either.ofLeft({
                 kind: 'account-mismatch',
                 message: 'Sign in with the account that visited this room.',
-                admittedRoom: null
+                admittedRoom: null,
+                cause: null
             });
         }
         return decodeScopedDestination(
@@ -254,7 +257,8 @@ export class RallarRoomEntry {
                 failure: {
                     kind: 'account-mismatch',
                     message: 'Sign in with the account that joined this room, or open a new invitation.',
-                    admittedRoom: null
+                    admittedRoom: null,
+                    cause: null
                 }
             }));
         }
@@ -363,7 +367,7 @@ export class RallarRoomEntry {
         }
         catch (error) {
             if (this.isCurrent(attempt)) {
-                const failure = toEntryFailure(toError(error), attempt.destination);
+                const failure = toRoomEntryFailure(toError(error), attempt.destination.roomRef);
                 const failed: RallarRoomEntry.State = {
                     status: 'failed',
                     destination: failure.admittedRoom
@@ -625,43 +629,7 @@ function storageFailure(admittedRoom: GroupRef | null): RallarRoomEntry.Failure 
     return {
         kind: 'storage',
         message: 'Could not save the room destination in this tab. Keep the invitation and retry.',
-        admittedRoom
-    };
-}
-
-function toEntryFailure(error: Error, destination: RallarRoomEntry.Destination): RallarRoomEntry.Failure {
-    if (
-        'joinedRoom' in error && error.joinedRoom && typeof error.joinedRoom === 'object' &&
-        'group' in error.joinedRoom
-    ) {
-        const admitted = decodeRoomEntryDestination({
-            intent: 'join',
-            roomRef: error.joinedRoom.group,
-            joinCode: null,
-            participation: 'preserve',
-            preserveCurrentMembership: destination.preserveCurrentMembership
-        })
-            .right;
-        if (admitted && isSameGroupRef(admitted.roomRef, destination.roomRef)) {
-            return {
-                kind: 'partial',
-                message: error.name === 'RallarRoomSwitchPartialFailureError'
-                    ? 'You entered this room, but leaving the previous room failed. Membership there may remain.'
-                    : 'Room admission succeeded, but finishing entry failed. Retry to reconnect.',
-                admittedRoom: admitted.roomRef
-            };
-        }
-    }
-    if (error instanceof ApiHttpError && error.status >= 400 && error.status < 500) {
-        return {
-            kind: 'denied',
-            message: 'Room entry was denied. Check that the room and invitation or code are still valid.',
-            admittedRoom: null
-        };
-    }
-    return {
-        kind: 'transport',
-        message: 'Could not enter the room. Check your connection and retry.',
-        admittedRoom: null
+        admittedRoom,
+        cause: null
     };
 }

@@ -4,7 +4,15 @@ Playwright configs are app-owned. Run suites through the app config so the
 right tests, dev server, ports, and browser options are selected. The ALM
 durable-send harness serves no app, so its config sits beside its suite. It
 measures two plans, the ledger's minimal send and a receipted command the server
-acknowledges; its CPU profile covers the minimal plan only.
+acknowledges; its CPU profile covers the minimal plan only. The network impairment relay proof,
+`tests/playwright/rallar-black-box/network-impairment-relays`, loads no app either: it sits in the
+Rallar Black Box suite because `npm run test:rallar` selects every spec under that folder, so the
+Release Gate runs it on a hosted runner. It connects two blank pages through the datagram relay,
+signalled as the product's answering side is, and one page's WebSocket through the stream relay,
+and proves the link names, latency, seeded loss and jitter, a bandwidth cap, a stall and the end of
+each when the impairment is replaced. Because it blocks every pull request, each lower bound it
+asserts is one the relay guarantees on any machine, its only upper bounds are times under which a
+replaced impairment could not have delivered, and each test states its own timeout.
 
 | App                                                           | Tests                                                    | Config                                                  | Command                                                                   | Ports                                                      |
 | ------------------------------------------------------------- | -------------------------------------------------------- | ------------------------------------------------------- | ------------------------------------------------------------------------- | ---------------------------------------------------------- |
@@ -15,6 +23,7 @@ acknowledges; its CPU profile covers the minimal plan only.
 | Relic Hunters full stack                                      | `tests/playwright/relic-hunters/full-stack-*.spec.ts`    | `apps/relic-hunters-v1/playwright.full-stack.config.ts` | `npm run test:playwright:relic:full-stack`                                | SPA `5175`, API `8090`                                     |
 | AR Eye Hunter                                                 | `tests/playwright/ar-eye-hunter`                         | `apps/ar-eye-hunter-v1/playwright.config.ts`            | `npx playwright test --config apps/ar-eye-hunter-v1/playwright.config.ts` | SPA `5186`                                                 |
 | Dropworks                                                     | `tests/playwright/dropworks`                             | `apps/dropworks/playwright.config.ts`                   | `npm run test:browser -w dropworks`                                       | SPA `4276`, API `18186`; env overrides both                |
+| Grumpy Town                                                   | `tests/playwright/grumpy-town`                           | `apps/grumpy-town/playwright.config.ts`                 | `npx playwright test --config apps/grumpy-town/playwright.config.ts`      | SPA `5182`, API `18084`                                    |
 | ALM durable-send harness, minimal and receipted-command plans | `tests/playwright/alm`                                   | `tests/playwright/alm/playwright.config.ts`             | `npm run perf:alm:durable-send`                                           | none: the page is served by a route                        |
 
 Avoid bare `npx playwright test` from the repository root. There is no root
@@ -116,11 +125,12 @@ software-renderer delay as production latency.
 
 ## Chromium room timing diagnostics
 
-Set `RALLAR_BROWSER_TIMING=1` to capture both players in cases using
-`roomBrowserTest` (the two-player AR Eye private entry and Quick Join cases, and
-Relic full-stack private entry cases). Each test attempt writes `browser-timing-host.jsonl`
+Set `RALLAR_BROWSER_TIMING=1` to capture every player of each case declared with
+`roomBrowserTest` from `room-browser-fixture.ts`. Each test attempt writes `browser-timing-host.jsonl`
 and, when a guest is used, `browser-timing-guest.jsonl` in its output directory.
-The flag is off by default; the hosted AR Eye room lane enables it. In that
+The flag is off by default; the hosted AR Eye room lane enables it, and so do the tournaments
+and the AR Eye room files that run as a second command of the `move-together` and
+`ar-eye-tournaments` lanes. In AR Eye's
 full-stack config it also retains native traces for successful cases, preserving
 the existing snapshot capture and disabled filmstrip screenshots. This lets a
 passing but stalled action be correlated with metrics. It does not
@@ -139,15 +149,16 @@ artifact is partial. The test outcome still comes from Playwright.
 Metrics include task/script/layout durations, JS heap and DOM counts. They do
 not identify JS hot functions, allocation sites, GC pauses or a GPU driver stall.
 
-The release lane also retains `runner-processes.log`: epoch milliseconds,
+The AR Eye room lane and those second commands also retain `runner-processes.log`: epoch milliseconds,
 `ps` PID/parent/cumulative CPU-percent/RSS-KiB/command-name rows, and Linux aggregate
 `/proc/stat` CPU counters. Command arguments and environment are excluded. Use
 CPU counter deltas for interval utilization; `ps` CPU percentage is a lifetime
 average. These system samples continue if a renderer stops responding. Match
 Chromium process IDs with the browser samples; unrelated runner processes are
 context, not attribution to the game. The timing artifact is uploaded on pass or
-failure before component tests clear the output directory. The same artifact includes
-the retained native `trace.zip` files; these are broader synthetic-account test
+failure before component tests clear the output directory. The same artifact,
+`ar-eye-browser-timing` or `browser-timing-<lane>`, includes the
+retained native `trace.zip` files of those cases; these are broader synthetic-account test
 evidence, not redacted numeric records.
 
 For a local diagnostic, use the normal app command with this extra flag and an

@@ -204,7 +204,9 @@ export class BrowserCrdtLiveSync<TValue extends RallarCrdtJsonValue, TPayload ex
                     await this.durable.applyAppendResponse(response);
                 },
                 onCatchUpResponse: async (response, transport) => {
-                    await this.durable.applyCatchUpResponse(response, transport);
+                    if (await this.durable.applyCatchUpResponse(response, transport)) {
+                        await this.durable.requestOverWs('next-page');
+                    }
                 }
             })
         ];

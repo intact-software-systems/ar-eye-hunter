@@ -1,6 +1,7 @@
 import type { ALMessage } from '../../al-contracts/al-contract.ts';
 import type { ALNackReason } from '../../al-contracts/al-control.ts';
 import type { ALMessageRejection } from '../../al-contracts/al-message-persistence-validation.ts';
+import type { ALOutboundAdmittedConnection } from '../../alm/outbound/admission/admitted-connections/al-outbound-admitted-connections.ts';
 import type { ALAccountViewAuthority } from '../../alm/outbound/admission/al-outbound-scope-authority.ts';
 import type { ALSessionInvalidationAuthority } from '../../alm/outbound/admission/al-session-invalidation-authority.ts';
 import type { StateScope } from '../../api/state-types.ts';
@@ -11,6 +12,11 @@ export interface WsServerInboundConnectionScopeProof {
     /** Present when the connection's authenticated principal is known. Required for principal publication. */
     readonly principalId?: string;
     readonly expiresAtEpochMs: number;
+    /**
+     * The number the connection's connect gave it, `ClientSession.generationVersion`: larger is newer. Absent on a
+     * server that numbers no connection, whose sockets no named connection refuses.
+     */
+    readonly generationVersion?: number;
 }
 
 export interface WsServerInboundConnectionScopeReader {
@@ -45,6 +51,8 @@ export interface WsServerLiveSendResult {
     readonly failures: readonly WsServerLiveSendFailure[];
     /** The recipients a later row of the message's track already reached: sent nothing, so outside its audience. */
     readonly belowPositionPeerIds: readonly string[];
+    /** The sessions whose open socket here is older than the connection the row names: sent nothing. */
+    readonly supersededPeerIds: readonly string[];
 }
 
 export interface WsServerLiveSendInputDto {
@@ -56,6 +64,8 @@ export interface WsServerLiveSendInputDto {
     readonly recipientSessionIds?: readonly string[];
     readonly roomSessionGenerations?: Readonly<Record<string, string>>;
     readonly admittedPeerIds?: readonly string[];
+    /** The connection the producer admitted each named session on; an older socket of that session is refused. */
+    readonly admittedConnections?: Readonly<Record<string, ALOutboundAdmittedConnection>>;
     /** The scope a producer proved for a unicast that names no group; a unicast naming a group takes its groupRef's. */
     readonly inboundScope?: StateScope | null;
     /** Rechecked at the final send for every fixed, scoped cluster notice audience. */
@@ -154,15 +164,10 @@ export type WsDeliveryDiagnosticsEvent =
         kind: 'live-send';
         topicId: string;
         recipientCount: number;
-        sentCount: number;
-        // Serialized message length in UTF-16 code units (exact bytes for ASCII JSON),
-        // measured once from the shared encoding; egress bytes = payloadBytes * sentCount.
-        payloadBytes: number;
     }>
     | Readonly<{
         kind: 'outbox-send';
         topicId: string;
-        payloadBytes: number;
     }>
     | Readonly<{
         kind: 'no-local-recipient';
@@ -173,6 +178,11 @@ export type WsDeliveryDiagnosticsEvent =
      * session but its sender's own.
      */
     | Readonly<{ kind: 'room-publication-no-recipient'; }>
+    /**
+     * A unicast for a session whose connection this process holds, not written to it because the process's own lease
+     * was not valid (D1254).
+     */
+    | Readonly<{ kind: 'unicast-refused-lease-lapsed'; }>
     | Readonly<{ kind: 'live-resend'; outcome: 'republished'; recipientCount: number; }>
     | Readonly<{ kind: 'live-resend'; outcome: 'failed' | 'held-pass' | 'late-resend' | 'dropped-at-deadline'; }>
     | Readonly<{

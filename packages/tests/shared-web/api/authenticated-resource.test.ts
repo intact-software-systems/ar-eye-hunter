@@ -22,7 +22,7 @@ interface ResourceBrowser {
         readonly change: Mock<AuthenticatedResource.Api<View, Request>['change']>;
     };
     readonly timers: Timers;
-    login(next: AuthSession | undefined): void;
+    login(next: AuthSession | undefined, reason?: RallarAuthState['reason']): void;
     invalidate(): void;
 }
 const alice: AuthSession = {
@@ -31,6 +31,12 @@ const alice: AuthSession = {
     sessionId: 'alice-session',
     accessToken: 'test',
     expiresAtEpochMs: 9999999999999
+};
+const guest: AuthSession = {
+    ...alice,
+    clientId: 'guest',
+    sessionId: 'guest-session',
+    guestRoom: { applicationId: 'game', workspaceId: 'default', groupId: 'lobby' }
 };
 const cleanups: (() => void)[] = [];
 afterEach(() => {
@@ -69,9 +75,9 @@ function browser(timers: Timers = createDefaultTimers()): ResourceBrowser {
         api,
         timers,
         invalidate: () => changes.publishLatest(undefined),
-        login(next: AuthSession | undefined) {
+        login(next: AuthSession | undefined, reason: RallarAuthState['reason'] = next ? 'login' : 'logout') {
             session = next;
-            auth.publishLatest({ authenticated: next !== undefined, reason: next ? 'login' : 'logout', session: next });
+            auth.publishLatest({ authenticated: next !== undefined, reason, session: next });
         }
     };
 }
@@ -143,13 +149,15 @@ describe('authenticated resource command lifetime', () => {
     });
 });
 
-it.each([401, 403])('clears private state and pending work immediately when an action loses authority (%s)', async (status) => {
+it.each([
+    [401, 'Your session has ended. Sign in to continue.'],
+    [403, 'API POST /private-command failed: 403 Refused']
+])('clears private state and pending work immediately when an action loses authority (%s)', async (status, error) => {
     const test = browser();
     await test.owner.start();
     test.api.change.mockRejectedValueOnce(new ApiHttpError('POST', '/private-command', status, 'Refused'));
     await test.owner.act({ name: 'change' });
-    expect(test.owner.getState()).toMatchObject({ view: null, busy: false, retryPending: false });
-    expect(test.owner.getState().error).toContain(String(status));
+    expect(test.owner.getState()).toEqual({ view: null, busy: false, retryPending: false, error });
 });
 
 it('discards an uncertain command when a subsequent read discovers revoked authority', async () => {
@@ -162,6 +170,147 @@ it('discards an uncertain command when a subsequent read discovers revoked autho
     await test.owner.refresh();
     expect(test.owner.getState()).toMatchObject({ view: null, busy: false, retryPending: false });
     expect(test.owner.getState().error).toContain('403');
+});
+
+describe('the end of a guest seat', () => {
+    async function startAsGuest(): Promise<ResourceBrowser> {
+        const test = browser();
+        test.login(guest);
+        await test.owner.start();
+        expect(test.owner.getState()).toMatchObject({ view: { name: 'guest' }, error: null });
+        return test;
+    }
+    const seatEnded = {
+        view: null,
+        busy: false,
+        retryPending: false,
+        error: 'Your seat has ended. Open a new invitation or sign in to continue.'
+    };
+
+    it.each(['expired', 'unauthorized'] as const)('is told by a running resource (%s)', async (reason) => {
+        const test = await startAsGuest();
+        test.login(undefined, reason);
+        expect(test.owner.getState()).toEqual(seatEnded);
+    });
+
+    it('is told in place of the refusal that a read met first', async () => {
+        const test = await startAsGuest();
+        test.api.read.mockRejectedValueOnce(new ApiHttpError('GET', '/private-event', 403, 'Refused'));
+        await test.owner.refresh();
+        expect(test.owner.getState().error).toContain('403');
+        test.login(undefined, 'expired');
+        expect(test.owner.getState()).toEqual(seatEnded);
+    });
+
+    it('is told by a resource that is started again after it, until another player signs in', async () => {
+        const test = await startAsGuest();
+        test.owner.stop();
+        test.login(undefined, 'expired');
+        for (let start = 0; start < 2; start++) {
+            await test.owner.start();
+            await test.owner.refresh();
+            expect(test.owner.getState()).toEqual(seatEnded);
+            test.owner.stop();
+        }
+        await test.owner.start();
+        test.login(alice);
+        await vi.waitFor(() => expect(test.owner.getState()).toMatchObject({ view: { name: 'alice' }, error: null }));
+        test.login(undefined);
+        test.owner.stop();
+        await test.owner.start();
+        expect(test.owner.getState()).toMatchObject({ view: null, error: null });
+    });
+
+    it('is told once, and a listener may stop the resource on it', async () => {
+        const test = await startAsGuest();
+        const errors: (string | null)[] = [];
+        test.owner.onChange(({ view, error }) => {
+            if (view === null) {
+                errors.push(error);
+                test.owner.stop();
+            }
+        });
+        test.login(undefined, 'expired');
+        expect(errors[0]).toBe(seatEnded.error);
+        expect(test.owner.getState()).toMatchObject({ view: null, error: null });
+        await expect(test.owner.start()).resolves.toBeUndefined();
+    });
+
+    it('is not told to a guest who left, nor by a resource that never had a session', async () => {
+        const left = await startAsGuest();
+        left.login(undefined, 'logout');
+        expect(left.owner.getState()).toMatchObject({ view: null, error: null });
+        const signedOut = browser();
+        signedOut.login(undefined);
+        await signedOut.owner.start();
+        expect(signedOut.owner.getState()).toMatchObject({ view: null, error: null });
+    });
+});
+
+describe('the end of a registered player\'s session', () => {
+    const sessionEnded = {
+        view: null,
+        busy: false,
+        retryPending: false,
+        error: 'Your session has ended. Sign in to continue.'
+    };
+
+    it.each(['expired', 'unauthorized'] as const)('is told until the next session, also after a restart (%s)', async (reason) => {
+        const test = browser();
+        await test.owner.start();
+        test.login(undefined, reason);
+        expect(test.owner.getState()).toEqual(sessionEnded);
+        test.owner.stop();
+        expect(test.owner.getState().error).toBeNull();
+        await test.owner.start();
+        await test.owner.refresh();
+        expect(test.owner.getState()).toEqual(sessionEnded);
+        test.login(alice);
+        await vi.waitFor(() => expect(test.owner.getState()).toMatchObject({ view: { name: 'alice' }, error: null }));
+    });
+
+    it('is told once', async () => {
+        const test = browser();
+        await test.owner.start();
+        const errors: (string | null)[] = [];
+        test.owner.onChange(({ error }) => errors.push(error));
+        test.login(undefined, 'expired');
+        test.login(undefined, 'unauthorized');
+        expect(errors).toEqual([null, sessionEnded.error]);
+    });
+
+    it.each(['logout', 'replaced'] as const)('is not told when the page left the session by itself (%s)', async (reason) => {
+        const test = browser();
+        await test.owner.start();
+        test.login(undefined, reason);
+        expect(test.owner.getState()).toMatchObject({ view: null, error: null });
+        test.owner.stop();
+        await test.owner.start();
+        expect(test.owner.getState()).toMatchObject({ view: null, error: null });
+    });
+});
+
+describe('a request refused with 401', () => {
+    const refusal = new ApiHttpError('GET', '/api/parties/game', 401, '{"type":"api-mutation-failure"}');
+
+    it.each([
+        ['tells a registered player that the session has ended', alice, 'Your session has ended. Sign in to continue.'],
+        ['does not tell a guest, whose seat may stand, that it has ended', guest, refusal.message]
+    ])('%s, for a read and for an action', async (_player, session, error) => {
+        const test = browser();
+        test.login(session);
+        await test.owner.start();
+        test.api.read.mockRejectedValueOnce(refusal);
+        await test.owner.refresh();
+        expect(test.owner.getState()).toMatchObject({ view: null, busy: false, error });
+        await test.owner.refresh();
+        expect(test.owner.getState()).toMatchObject({ view: { name: session.clientId }, error: null });
+        test.api.change.mockRejectedValueOnce(refusal);
+        await test.owner.act({ name: 'change' });
+        expect(test.owner.getState()).toMatchObject({ view: null, busy: false, retryPending: false, error });
+        test.login(undefined, 'logout');
+        expect(test.owner.getState()).toMatchObject({ view: null, error: null });
+    });
 });
 
 describe('authenticated resource refresh coverage', () => {

@@ -119,7 +119,11 @@ export interface AdminOperationsAlmReceiptDiagnostics {
     readonly messages: readonly AdminOperationsAlmReceiptEntry[];
 }
 
-/** The receipts the WS server's receipt aggregation lost in this process since it started; none is retried. */
+/**
+ * The receipts the WS server's receipt aggregation lost in this process since it started. The aggregation retries none
+ * of them. A failed `end`, `open` or count can still be made good later: by a later `end`, by a copy its sender sends
+ * again, or by the retry of the row that asked for the count.
+ */
 export interface AdminOperationsAlmReceiptLosses {
     /**
      * Confirmation count attempts the receipt record answered `conflict`, one per conflict, from every caller in this
@@ -140,6 +144,28 @@ export interface AdminOperationsAlmReceiptLosses {
      * on it, or a claim that ended non-retryable. A row that expires before a claim delivers it is not counted.
      */
     readonly abandonedEndedReceipts: number;
+    /**
+     * `end` calls of the receipt record that the aggregation made and that rejected, one per call, from every caller in
+     * this process; `conflict`, `head-absent` and `not-due` are answers and are not counted. The head stays as it
+     * stood and the failure still reaches the caller. A later `end` may still end the receipt: a re-sent copy or ACK
+     * that reads the set complete, the repair planning at a retry window, or the deadline work. It includes an `end` a
+     * work row started, which that row's retry may repeat, so one receipt can be counted more than once.
+     */
+    readonly failedEnds: number;
+    /**
+     * `open` calls of the receipt record that the aggregation made and that rejected, one per call, from every caller in
+     * this process; `conflict` and a refused opening are answers and are not counted. The failure still reaches the
+     * caller. A copy the sender sends again opens the receipt when it can; until then no terminal receipt can be made.
+     * It can over-count: an `open` that fails after its commit is counted.
+     */
+    readonly failedOpens: number;
+    /**
+     * Confirmation counts that rejected, one per attempt, from every caller in this process; an attempt that answered
+     * `conflict` is in `droppedCounts` instead. The failure still reaches the caller, and unless a later attempt writes
+     * that recipient the receipt can end `timed-out` without it. It can over-count: a count that fails after its commit
+     * is counted, and one recipient can be counted more than once.
+     */
+    readonly failedCounts: number;
 }
 
 /** What the WS server's inbound runtime lost in this process since it started. */
@@ -163,6 +189,47 @@ export interface AdminOperationsCacheSizes {
      */
     readonly groupAudienceMemberships: number;
 }
+
+/** One link of this API process to another: whether it is up, for how long, and why not when it is down. */
+export type AdminOperationsReplicaLink = Readonly<{
+    /** The other process's topology delivery stream id: new at every start of that process. */
+    peerStreamId: string;
+    status: 'up' | 'down';
+    /** How long the link has been in this status, or down for this reason. */
+    forMs: number;
+    /** Only while down. */
+    reason?: string;
+    /** Only while up, once a heartbeat has returned: its round trip. */
+    roundTripMs?: number;
+}>;
+
+/**
+ * This process's links to the other API processes. `mode` is `disabled` when the deployment configured no links;
+ * `links` is then empty. `refusals` counts the inbound connections this process closed without making them a
+ * link, by cause, since it started; a connection TLS refused is not seen and not counted. `proofRefusals` splits
+ * the `proof-refused` count by what was wrong with the certificate or the signature.
+ */
+export type AdminOperationsReplicaLinks = Readonly<{
+    mode: 'disabled' | 'mutual-tls';
+    links: readonly AdminOperationsReplicaLink[];
+    refusals: Readonly<
+        Record<
+            | 'busy'
+            | 'silent'
+            | 'hello-refused'
+            | 'unknown-peer'
+            | 'proof-refused'
+            | 'verifier-refused'
+            | 'out-of-turn'
+            | 'frame-too-large',
+            number
+        >
+    >;
+    proofRefusals: Readonly<
+        Record<'not-a-certificate' | 'wrong-authority' | 'not-yet-valid' | 'expired' | 'bad-signature', number>
+    >;
+    processLocal: boolean;
+}>;
 
 export type AdminOperationsRealtimeResponse =
     & AdminOperationBaseResponse
@@ -201,6 +268,7 @@ export type AdminOperationsRealtimeResponse =
          * is not counted. A restart resets it, and in a cluster each server counts only its own.
          */
         appOutbox: Readonly<{ exhaustedRowsByType: Readonly<Record<string, number>>; processLocal: boolean; }>;
+        replicaLinks: AdminOperationsReplicaLinks;
         /**
          * `deliveredMarkers`: the unexpired delivered markers the WS server's shared inbound store holds, read from the
          * store when asked; uncapped, each marker leaves at its expiry.

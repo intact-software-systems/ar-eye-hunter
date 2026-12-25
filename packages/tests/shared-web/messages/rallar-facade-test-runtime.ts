@@ -4,6 +4,7 @@ import { createRallarFacade } from '@shared-web/browser/composition/create-ralla
 import type { BrowserDeliverySettlements } from '@shared-web/browser/connection/browser-delivery-settlements.ts';
 import type * as MiddlewareModule from '@shared-web/browser/connection/initialise-browser-middleware.ts';
 import type { RallarFacade } from '@shared-web/browser/rallar-facade-contract.ts';
+import { browserTabSession } from '@shared-web/browser/session/browser-tab-session.ts';
 import type * as AuthModule from '@shared/api/auth.ts';
 import type { GroupSnapshot } from '@shared/api/group-types.ts';
 import type * as GroupStateSnapshotsRepositoryModule from '@shared/repository/group-state-snapshots-repository.ts';
@@ -11,12 +12,15 @@ import type * as GroupStateSnapshotsRepositoryModule from '@shared/repository/gr
 import { configureTestCacheRepositories } from '../../configure-test-cache-repositories.ts';
 import { createDefaultApiMiddlewareTestDouble } from '../api-middleware-test-double.ts';
 import { createDefaultBrowserServerClockFixture } from '../connection/browser-server-clock-fixture.ts';
+import { endTabSession } from '../session/end-page-tab-session.ts';
 
 const rallarFacadeMocks = await vi.hoisted(async () => {
     const { createDefaultApiMiddlewareTestDouble } = await import('../api-middleware-test-double.ts');
     const { createBrowserRtcCaptureReceiptFixture } = await import('../rtc/browser-rtc-capture-fixture.ts');
     return {
         apiMiddleware: createDefaultApiMiddlewareTestDouble(),
+        /** The time on the server, as the connected session's clock reads it. */
+        readServerEpochMs: Date.now,
         rtcCaptureReceipt: createBrowserRtcCaptureReceiptFixture(),
         findFirstGroupStateSnapshotRefSessionIdIsIn: vi.fn<typeof GroupStateSnapshotsRepositoryModule.findFirstGroupStateSnapshotRefSessionIdIsIn>(),
         findGroupStateSnapshotByRef: vi.fn<typeof GroupStateSnapshotsRepositoryModule.findGroupStateSnapshotByRef>(),
@@ -33,7 +37,7 @@ vi.mock(import('@shared-web/browser/connection/initialise-browser-middleware.ts'
         return {
             middleware: rallarFacadeMocks.apiMiddleware.middleware,
             rtcCaptureReceipt: rallarFacadeMocks.rtcCaptureReceipt,
-            serverClock: createDefaultBrowserServerClockFixture(),
+            serverClock: createDefaultBrowserServerClockFixture(() => rallarFacadeMocks.readServerEpochMs()),
             checkpoints: []
         };
     })
@@ -57,10 +61,15 @@ export function getRallarFacadeMocks(): typeof rallarFacadeMocks {
     return rallarFacadeMocks;
 }
 
-/** A fresh middleware double, fresh cache repositories and no cached room snapshot. */
+/**
+ * A fresh middleware double, fresh cache repositories and no cached room snapshot. Its session is a new page's, so the
+ * page's tab first ends the session it ran as (D1135).
+ */
 export function resetRallarFacadeTestRuntime(): void {
+    void endTabSession(browserTabSession);
     configureTestCacheRepositories();
     rallarFacadeMocks.apiMiddleware = createDefaultApiMiddlewareTestDouble();
+    rallarFacadeMocks.readServerEpochMs = Date.now;
     rallarFacadeMocks.deliverySettlements = undefined;
     setRallarFacadeRoomSnapshots([]);
 }

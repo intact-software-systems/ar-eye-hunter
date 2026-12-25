@@ -75,8 +75,10 @@ the instance that answers it.
 
 `almReceipts.losses` counts the receipts the WS server's receipt aggregation lost
 ([`WsQueueBoxServerReceiptLosses`](../packages/shared/services/ws-queue-box-server/ws-queue-box-server-receipt-losses.ts)).
-None of them is retried. Each is a stated limit, and every rise is a sender who saw a receipt that
-was wrong, late or missing. The definitions are in the WS server README's
+The aggregation retries none of them, but a failed `end`, `open` or count can be made good later
+(`failedEnds`, `failedOpens` and `failedCounts` below). Each is a stated limit, and a rise is a
+sender who saw a receipt that was wrong, late or missing; a rise of `failedEnds` alone is one who at
+most saw it late. The definitions are in the WS server README's
 [Receipt losses](../packages/shared/services/ws-queue-box-server/README.md#receipt-losses); the receipt
 record README's
 [The terminal receipt: two steps](../packages/shared/alm/receipt-record/README.md#the-terminal-receipt-two-steps)
@@ -124,6 +126,40 @@ Nothing here can be reset ([Where to read](#where-to-read)). Compare two reads o
   - Under-counting: an ended row that expires before any claim delivers it is not counted.
   - A rising rate means terminal receipt deliveries fail repeatedly. Check database availability
     and instance restarts.
+- **`failedEnds`**: an `end` of the receipt record that the WS server asked for and that failed
+  (its write rejected). An `end` that lost to another `end` is not counted.
+  - The user sees: usually nothing but a later terminal receipt. A re-sent copy or ACK, the repair
+    planning at a retry window, or the deadline work ends the receipt; when the deadline work does,
+    the receipt ends at its deadline instead of at the last confirmation.
+  - It counts more than D1147's condition names. The condition is "a failed `end` on an incoming
+    path is counted"; the counter takes every `end` the WS server's receipt aggregation asks for,
+    so also every entry a server work row starts (D1147 lists them), and one receipt can be
+    counted more than once. The deadline work's own `end` is not
+    counted here.
+  - A rising rate means the record's writes fail. Check database availability and latency.
+- **`failedOpens`**: an `open` of the receipt record that failed, so an accepted message may have no
+  receipt.
+  - The user sees: usually nothing. The sender gets no `admitted`, its runtime sends the message
+    again, and that copy opens the receipt. When no copy can, the sender reads no terminal receipt
+    for that send. No copy can for a message with no deadline, with one that ends before the first
+    resend (2 s by default) or more than 30 minutes away, or when each copy's `open` fails too.
+  - Over-counting: each failed copy of one message counts again, a server publication's `open` counts
+    too, and an `open` that fails after its commit is counted though the receipt is open.
+    Under-counting: a server lost before the `open` counts nothing.
+  - A rising rate means the record's writes fail, as for `failedEnds`. The maintainer allowed this
+    direct write on the measured cost of the alternative and an unknown failure rate (D1214), so a
+    rate that is not negligible is worth reporting.
+- **`failedCounts`**: a confirmation, or the server's own record of a recipient it did not send to,
+  whose count failed. A count answered `conflict` is in `droppedCounts` instead.
+  - The user sees: as for `droppedCounts`, unless a later attempt counts that recipient. A count on
+    another server's notice is usually tried again with the notice's row, until that row's attempts
+    are spent; on an ACK or on a socket opening it is not.
+  - Over-counting: one recipient can be counted more than once, and a count that fails after its
+    commit is counted though its row is written. Under-counting: when one notice or repair skips
+    several recipients, the first failed count stops the rest, which are neither attempted nor
+    counted here.
+  - A receipt that ends `timed-out` because of a lost count ends the exception this write stands on
+    (D1033, D1214). Report one.
 
 A loss counter that rises on one instance and not on the others points at that instance: its
 database connection, its clock, or its load. A rise on every instance at once points at the
@@ -412,7 +448,8 @@ A sender reads `timed-out`, naming recipients that did not confirm.
   `almReceipts.losses.droppedCounts`, and `wsLiveResend`.
 - Likely causes, from the WS server README's stated limits:
   - A recipient that really did not get it, or left the room or disconnected (limit 8).
-  - A recipient whose ACK was lost (limit 7) or dropped (`droppedCounts`): it has the message.
+  - A recipient whose ACK was lost (limit 7), dropped (`droppedCounts`) or failed to be counted
+    (`failedCounts`): it has the message.
   - The publishing instance stopped, so its resends died with it (limit 2).
   - No live publication on this API, so nothing is resent (limit 5).
   - A receipted send that names no deadline is never resent (limit 9).
@@ -507,6 +544,12 @@ On the server:
   `postgres` publishes live notices and counts them, and a room publication sent on the outbox is
   never counted. It is non-zero in normal use, as a member alone in a room sends to nobody else, so
   it explains a missing delivery after the fact and is no alarm.
+  `wsUnicastRefusedLeaseLapsedCount`, in the same metrics, counts the unicasts (RTC signals among
+  them) this process did not write to a connection it held because its own topology delivery lease
+  was not valid when it decided (D1254); where it was the one to publish such a unicast, it published
+  none. The process closes its sockets as it finds its lease lost, so the
+  count is expected to stay 0; a non-zero value means a unicast was read between a lapse and that
+  close and was dropped.
 - Always on, on a server with `database.pubSub` `postgres`: one line each time one of its three
   notification listeners makes its `LISTEN` again after a lost database session, with
   `{ channel, subscriptions }`
@@ -553,7 +596,9 @@ held, or for a retry, reached the message deadline, before the lane claimed it a
 attempt of that claim; the handle settles `expired`. A copy the lane never held, released after
 the statement, can state it a second time. Check what held it: the carrier that answered `not-ready`
 (an RTC channel not open, a WS socket not ready), the authority that was not ready (`effectKind`
-`admit-message` or `dequeue-message`), or, for a send waiting to retry, the attempts before it that
+`admit-message` or `dequeue-message`), on a relay the child whose channel stayed closed
+while its copy was kept (`effectKind` `send-prepared`, for a frame that lived longer than the first hold
+of 4 s; no handle of that page settles), or, for a send waiting to retry, the attempts before it that
 failed or threw (their `attempt-settled` facts with `willRetry`). The WS server's lane never states it.
 
 ## Deploys

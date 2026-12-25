@@ -12,6 +12,7 @@ import type { MiddlewareInitOptions } from '@shared-web/browser/connection/initi
 import type { RallarDiagnosticsPorts } from '@shared-web/browser/connection/rallar-diagnostics-ports.ts';
 import { checkRtcCaptureCompatibility } from '@shared-web/browser/connection/rallar-rtc-capture-connection-required-error.ts';
 import type { BrowserSessionDeliveries } from '@shared-web/browser/messages/browser-session-deliveries.ts';
+import type { BrowserMessageHandOvers } from '@shared-web/browser/messages/tab-inbound/browser-message-hand-overs.ts';
 import type { ApiMiddleware } from '@shared-web/browser/rallar-connection-facade.ts';
 import {
     toRallarCommandOptions,
@@ -26,6 +27,7 @@ import type { SessionPublicationCrypto } from '@shared-web/browser/session/sessi
 import type { ALQosInputProvider } from '@shared/al-contracts/al-policy.ts';
 import type { ALPublicationStageLimits } from '@shared/al-contracts/publication/al-publication-stage-limits.ts';
 import type { ALInboundResyncRequired } from '@shared/alm/inbound/al-inbound-resync-required.ts';
+import type { ALInboundOrderingSkip } from '@shared/alm/inbound/session-conversation/al-inbound-ordering-skip.ts';
 import type { ALOrderedTrackRateLimits } from '@shared/alm/outbound/admission/sequencing/al-ordered-track-rate.ts';
 import type { ALStorageEventSink } from '@shared/alm/storage/al-storage-event.ts';
 import type { ALVolatileSessionLimits } from '@shared/alm/volatile-budget/al-volatile-session-budget.ts';
@@ -62,7 +64,8 @@ export interface RallarSessionConnectionLifecycle {
 
 const RALLAR_SESSION_DISCONNECT: RallarConnectionEnd = { kind: 'disconnect' };
 const RALLAR_SESSION_REPLACED: RallarConnectionEnd = { kind: 'connection-replaced' };
-const RALLAR_SESSION_REPLACEMENT_CALLBACK_ID = 'rallar:session:connection-replaced';
+const RALLAR_SESSION_RECONNECT_EXHAUSTED: RallarConnectionEnd = { kind: 'reconnect-exhausted' };
+const RALLAR_SESSION_SOCKET_CALLBACK_ID = 'rallar:session:socket-end';
 
 interface PendingSessionConnection {
     readonly middlewareOptions: BrowserTransportInitOptions;
@@ -77,6 +80,8 @@ export namespace BrowserSessionConnectionLifecycle {
         readonly readOrderedTrackRateLimits: () => ALOrderedTrackRateLimits;
         readonly sessionDeliveries: BrowserSessionDeliveries;
         readonly onResyncRequired: (resync: ALInboundResyncRequired, storage: ALStorageEventSink) => void;
+        readonly onOrderingSkip: (skip: ALInboundOrderingSkip) => void;
+        readonly appHandOvers: BrowserMessageHandOvers;
         readonly connectionRuntime: RallarConnectionRuntimePort;
         readonly transportRuntime: BrowserTransportRuntimePort;
         readonly lifecycle: RallarLifecycleCoordinator;
@@ -96,11 +101,11 @@ export class BrowserSessionConnectionLifecycle implements RallarSessionConnectio
     private lifecycleIsDisconnected = false;
     private acceptingConnection = false;
     private stopClockObservation: (() => void) | undefined;
-    private stopReplacementObservation: (() => void) | undefined;
+    private stopSocketObservation: (() => void) | undefined;
     /** Set when a connect ends as replaced: an operation's connect would replace the page that replaced it. */
     private replacedUntilApplicationConnects = false;
     /**
-     * Counts the ends the lifecycle reported. A disconnect that a replaced or server-clock end overtook before it ran
+     * Counts the ends the lifecycle reported. A disconnect that another end overtook before it ran
      * ends nothing, so a connect ends once and the application hears the end that came first.
      */
     private connectionEnds = 0;
@@ -111,6 +116,7 @@ export class BrowserSessionConnectionLifecycle implements RallarSessionConnectio
     }
 
     public disconnect(): Promise<void> {
+        this.input.lifecycle.disconnectRequested();
         if (this.disconnectPromise) {
             return this.disconnectPromise;
         }
@@ -176,7 +182,9 @@ export class BrowserSessionConnectionLifecycle implements RallarSessionConnectio
             publicationCrypto: this.input.publicationCrypto.read(input.session.sessionId),
             publicationVerifier: this.input.publicationVerifier,
             topicSubscriptions: this.input.topicSubscriptions,
-            onResyncRequired: (resync: ALInboundResyncRequired) => this.input.onResyncRequired(resync, storage)
+            onResyncRequired: (resync: ALInboundResyncRequired) => this.input.onResyncRequired(resync, storage),
+            onOrderingSkip: this.input.onOrderingSkip,
+            appHandOvers: this.input.appHandOvers
         };
         const generation = this.connectionGeneration;
         this.lifecycleIsDisconnected = false;
@@ -249,7 +257,7 @@ export class BrowserSessionConnectionLifecycle implements RallarSessionConnectio
         this.acceptingConnection = true;
         try {
             connected.serverClock.signal.throwIfAborted();
-            this.observeReplacement(connected, generation);
+            this.observeSocketEnd(connected, generation);
             this.observeClockLifetime(connected, generation);
             this.input.connectionRuntime.setConnectState('connected');
             connected.serverClock.signal.throwIfAborted();
@@ -300,22 +308,24 @@ export class BrowserSessionConnectionLifecycle implements RallarSessionConnectio
      * connect before any participant attaches. The end waits for a microtask: the client reports a close to every
      * socket callback synchronously, and ending detaches participants and removes their callbacks, so waiting lets
      * every callback of that close run first, whatever order they were registered in, and the application hears the
-     * close before the disconnect.
+     * close before the disconnect. A client that gave up reconnecting ends its connect too, or `connect()` would keep
+     * returning a connection that never comes back.
      */
-    private observeReplacement(connected: BrowserTransportRuntime.Connection, generation: number): void {
+    private observeSocketEnd(connected: BrowserTransportRuntime.Connection, generation: number): void {
         const { webSocketQueueBox } = connected.middleware.middleware;
         if (webSocketQueueBox.readHealth().replaced) {
             throw new Error('Rallar connection was replaced by another page of the session.');
         }
-        webSocketQueueBox.socket.onWebsocketCallbacksDo(RALLAR_SESSION_REPLACEMENT_CALLBACK_ID, {
+        webSocketQueueBox.socket.onWebsocketCallbacksDo(RALLAR_SESSION_SOCKET_CALLBACK_ID, {
             onClose: (close) => {
                 if (isConnectionReplacedClose(close)) {
                     queueMicrotask(() => this.endConnection(connected, generation, RALLAR_SESSION_REPLACED));
                 }
-            }
+            },
+            onReconnectExhausted: () => this.endConnection(connected, generation, RALLAR_SESSION_RECONNECT_EXHAUSTED)
         });
-        this.stopReplacementObservation = () =>
-            webSocketQueueBox.socket.removeWebsocketCallbackById(RALLAR_SESSION_REPLACEMENT_CALLBACK_ID);
+        this.stopSocketObservation = () =>
+            webSocketQueueBox.socket.removeWebsocketCallbackById(RALLAR_SESSION_SOCKET_CALLBACK_ID);
     }
 
     private endConnection(
@@ -343,8 +353,8 @@ export class BrowserSessionConnectionLifecycle implements RallarSessionConnectio
         this.replacedUntilApplicationConnects = end.kind === 'connection-replaced';
         this.stopClockObservation?.();
         this.stopClockObservation = undefined;
-        this.stopReplacementObservation?.();
-        this.stopReplacementObservation = undefined;
+        this.stopSocketObservation?.();
+        this.stopSocketObservation = undefined;
         this.rtcCaptureConfiguration = undefined;
         let failure: Error | undefined;
         const attempt = (cleanup: () => void): void => {
@@ -385,6 +395,8 @@ function toMiddlewareOptions(
     | 'readPublicationStageLimits'
     | 'readOrderedTrackRateLimits'
     | 'onResyncRequired'
+    | 'onOrderingSkip'
+    | 'appHandOvers'
     | 'publicationCrypto'
     | 'publicationVerifier'
     | 'topicSubscriptions'

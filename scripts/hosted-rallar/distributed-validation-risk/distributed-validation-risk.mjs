@@ -16,7 +16,12 @@ const distributedProtocolControllerHeadlessRoots = [
     'packages/shared-test/rallar-bb-test'
 ];
 
-const deploymentWorkflowPaths = new Set(['.github/workflows/deploy-hetzner-controller.yml']);
+const deploymentWorkflowPaths = new Set([
+    '.github/workflows/deploy-hetzner-controller.yml',
+    '.github/actions/hetzner-ssh/action.yml',
+    '.github/actions/copy-hetzner-controller-scripts/action.yml',
+    '.github/actions/run-hetzner-controller-rollout/action.yml'
+]);
 
 const riskFamilies = [
     {
@@ -218,6 +223,8 @@ function isRealtimeRoutingTopologyPath(changedPath) {
             'packages/shared-web/browser/api/subscribe-view-invalidations.ts',
             'packages/shared-server/rallar-system/queue-pubsub',
             'packages/shared-server/rallar-system/websocket/outbox',
+            'packages/shared-server/rallar-system/websocket/router',
+            'packages/shared-server/rallar-system/websocket/targets',
             'packages/shared-server/rallar-system/view-watch',
             'packages/shared-server/rallar-system/topology',
             'packages/shared-server/postgres/rtc-topology',
@@ -235,9 +242,7 @@ function isRealtimeRoutingTopologyPath(changedPath) {
         matchesFileWithin(changedPath, 'packages/shared-server/rallar-system', [
             'rtc',
             'topology',
-            'state-sync-routing',
-            'websocket/router',
-            'websocket/targets'
+            'state-sync-routing'
         ]) ||
         matchesFileWithin(changedPath, 'apps/api-v1/src', [
             'rtc-topology',

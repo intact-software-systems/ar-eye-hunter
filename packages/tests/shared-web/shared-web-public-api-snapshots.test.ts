@@ -63,6 +63,28 @@ const PUBLIC_SURFACES: readonly PublicSurfaceSnapshot[] = [
         expected: { values: ['RallarRecentRooms'], types: [], starExports: [], namespaceExports: [] }
     },
     {
+        filePath: 'packages/shared-web/browser/connection/server-clock/rejoin-after-suspension.ts',
+        expected: {
+            values: ['startRejoinAfterSuspension'],
+            types: ['RejoinAfterSuspension', 'RejoinAfterSuspensionInput'],
+            starExports: [],
+            namespaceExports: []
+        }
+    },
+    {
+        filePath: 'packages/shared-web/browser/page-reload/page-reload-at-safe-point.ts',
+        expected: {
+            values: ['PageReloadAtSafePoint', 'startDefaultPageReloadAtSafePoint', 'startPageReloadAtSafePoint'],
+            types: [],
+            starExports: [],
+            namespaceExports: []
+        }
+    },
+    {
+        filePath: 'packages/shared-web/game/director/room-director-succession-runtime.ts',
+        expected: { values: ['PLAYER_HOSTED_ROOM_DIRECTOR_POLICY', 'RoomDirectorSuccessionRuntime'], types: [], starExports: [], namespaceExports: [] }
+    },
+    {
         filePath: 'packages/shared-web/browser/rallar.ts',
         expected: {
             values: [
@@ -97,9 +119,12 @@ const PUBLIC_SURFACES: readonly PublicSurfaceSnapshot[] = [
                 'ALDeliveryState',
                 'ALDurabilityAlgo',
                 'ALInboundOrderingCounters',
+                'ALInboundOrderingSkip',
+                'ALInboundOrderingSkipReason',
                 'ALInboundResyncCursor',
                 'ALOrderedTrackRateLimits',
                 'ALOutboundCongestionEpisodes',
+                'ALOutboundLinkEstimates',
                 'ALOutboundPublicationCounters',
                 'ALOutboundPublicationFigures',
                 'ALOutboundPublicationStageReport',
@@ -222,6 +247,10 @@ const PUBLIC_SURFACES: readonly PublicSurfaceSnapshot[] = [
                 'RallarOnChangeOptions',
                 'RallarOperationOptions',
                 'RallarOperationRetryPredicate',
+                'RallarPageReloadFacade',
+                'RallarPageReloadListener',
+                'RallarPageReloadSignal',
+                'RallarPageReloadState',
                 'RallarPeopleEventOptions',
                 'RallarPeopleState',
                 'RallarPerson',
@@ -413,9 +442,12 @@ const PUBLIC_SURFACES: readonly PublicSurfaceSnapshot[] = [
                 'ALDeliveryState',
                 'ALDurabilityAlgo',
                 'ALInboundOrderingCounters',
+                'ALInboundOrderingSkip',
+                'ALInboundOrderingSkipReason',
                 'ALInboundResyncCursor',
                 'ALOrderedTrackRateLimits',
                 'ALOutboundCongestionEpisodes',
+                'ALOutboundLinkEstimates',
                 'ALOutboundPublicationCounters',
                 'ALOutboundPublicationFigures',
                 'ALOutboundPublicationStageReport',
@@ -738,9 +770,12 @@ const PUBLIC_SURFACES: readonly PublicSurfaceSnapshot[] = [
                 'ALDeliveryState',
                 'ALDurabilityAlgo',
                 'ALInboundOrderingCounters',
+                'ALInboundOrderingSkip',
+                'ALInboundOrderingSkipReason',
                 'ALInboundResyncCursor',
                 'ALOrderedTrackRateLimits',
                 'ALOutboundCongestionEpisodes',
+                'ALOutboundLinkEstimates',
                 'ALOutboundPublicationCounters',
                 'ALOutboundPublicationFigures',
                 'ALOutboundPublicationStageReport',
@@ -809,6 +844,7 @@ const PUBLIC_SURFACES: readonly PublicSurfaceSnapshot[] = [
                 'createRallarGameEnvelope',
                 'createRallarGameLanePresets',
                 'createRallarGameMatch',
+                'createRallarGameMatchClock',
                 'createRallarGameSequenceTracker',
                 'deriveRallarGameDiagnostics',
                 'electRallarGameHost',
@@ -818,6 +854,7 @@ const PUBLIC_SURFACES: readonly PublicSurfaceSnapshot[] = [
                 'scoreRallarGameHostCapability'
             ],
             types: [
+                'CreateRallarGameMatchClockInput',
                 'RallarAuthorityBrowserMatchConfig',
                 'RallarAuthorityBrowserMatchDependencies',
                 'RallarAuthorityBrowserMatchHandle',
@@ -853,6 +890,7 @@ const PUBLIC_SURFACES: readonly PublicSurfaceSnapshot[] = [
                 'RallarGameLaneIds',
                 'RallarGameLanePresetConfig',
                 'RallarGameLaneReadyOptions',
+                'RallarGameMatchClock',
                 'RallarGameMatchConfig',
                 'RallarGameMatchHandle',
                 'RallarGameMatchPhase',
@@ -879,6 +917,7 @@ const PUBLIC_SURFACES: readonly PublicSurfaceSnapshot[] = [
                 './match.ts',
                 './match/diagnostics.ts',
                 './match/match-support.ts',
+                './match/rallar-game-match-clock.ts',
                 './match/rallar-game-match-contracts.ts',
                 './match/rallar-game-match-egress-contracts.ts',
                 './match/rallar-game-match-status.ts',

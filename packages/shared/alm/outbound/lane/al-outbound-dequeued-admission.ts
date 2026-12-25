@@ -23,6 +23,7 @@ import type {
     ALOutboundMessageRuntime,
     ALOutboundSettlementEmitter
 } from '../al-outbound-message-runtime.ts';
+import { toALOutboundQueueClaimIdentity } from '../attempt-identity/al-outbound-attempt-identity.ts';
 import type { ALOutboundComputedDto } from '../compute-al-outbound-dispatch.ts';
 import type { ALOutboundReceiptWorkEvidence } from './al-outbound-receipt-observation.ts';
 import {
@@ -132,8 +133,12 @@ export namespace ALOutboundDequeuedAdmission {
         readonly commitDispatchPlans: (
             dispatches: readonly ALOutboundDispatchAdmission.Input<TPrepared>[]
         ) => Promise<readonly PromiseSettledResult<ALOutboundComputedDto<TPrepared>>[]>;
-        /** Aborts with the runtime, so an aborted signal is exactly a disposed runtime. */
+        /** Aborts with the runtime; a dequeue wait also ends once its claim is lost (`getClaimSignal`). */
         readonly sendSignal: AbortSignal;
+        /** The signal that aborts once the work loop loses the claim of the row at `key` (`ALWorkLoop.getClaimSignal`). */
+        readonly getClaimSignal: (key: Key) => AbortSignal;
+        /** The claim's row as last renewed, or as first claimed once it is not held (`ALWorkLoop.readClaimEntry`). */
+        readonly readClaimedRow: (claim: ALWorkClaim) => Promise<ResourceEntry>;
         readonly settlements: ALOutboundSettlementEmitter;
         readonly timing: TimingSink | undefined;
     }
@@ -266,7 +271,10 @@ export class ALOutboundDequeuedAdmission<TPrepared> {
                 readAuthority: this.dependencies.runtime.readDequeuedAdmissionAuthority,
                 settlements: this.dependencies.settlements,
                 clock: this.dependencies.runtime.clock,
-                signal: this.dependencies.sendSignal
+                signal: AbortSignal.any([
+                    this.dependencies.sendSignal,
+                    this.dependencies.getClaimSignal(member.effect.entry.key)
+                ])
             });
             this.recordTiming(member, 'pending-authority-read-end', toALOutboundDequeueFrontOutcome(front));
             return front;
@@ -366,14 +374,15 @@ export class ALOutboundDequeuedAdmission<TPrepared> {
                 intent: 'dequeue',
                 phase: 'dequeue',
                 origin: 'drain',
+                readClaimedRow: () => this.dependencies.readClaimedRow(member.observation.claim),
                 options: {
                     observedOutboxEntry: effect.entry,
                     claimedOutboxEntry: effect.entry,
-                    attemptIdentity: JSON.stringify([
-                        'queue',
+                    // The first reservation names the attempt: a renewal moves its stamp, never its sends' identity.
+                    attemptIdentity: toALOutboundQueueClaimIdentity(
                         effect.attempts,
                         effect.entry.dequeueAudit.startTs?.toString() ?? null
-                    ])
+                    )
                 }
             }
         };

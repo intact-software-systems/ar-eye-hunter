@@ -13,6 +13,7 @@ import {
 import { GroupConnectTriggerLatchRepository } from '@shared-server/rallar-system/group-state/persistence/group-connect-trigger-latch-repository.ts';
 import type { RallarTimingSink } from '@shared-server/rallar-system/observability/timing.ts';
 import { installRtcRttSystemTopic } from '@shared-server/rallar-system/rtc-rtt/topic/install-rtc-rtt-system-topic.ts';
+import { installRtcDeadLinkReportTopic } from '@shared-server/rallar-system/topology/dead-link-report/install-rtc-dead-link-report-topic.ts';
 import {
     installTopologyAppOutbox,
     type InstallTopologyAppOutboxOptions
@@ -20,6 +21,7 @@ import {
 import type { RallarServerWsRouterOptions } from '@shared-server/rallar-system/websocket/router/rallar-server-ws-router-contracts.ts';
 import type { RallarServerWsRouter } from '@shared-server/rallar-system/websocket/router/rallar-server-ws-router.ts';
 import {
+    DEFAULT_STOPPED_SOCKET_CLOSE_DELAY_MS,
     initWsLifecycle,
     scheduleWsLifecycleRetry
 } from '@shared-server/rallar-system/websocket/ws-lifecycle-service.ts';
@@ -32,9 +34,12 @@ import type {
     ApiV1GrantedWsTopicConfiguration,
     ApiV1RoomScopedWsTopicConfiguration
 } from '../configuration/api-v1-configuration.ts';
+import {
+    createApiCrdtDocumentReadAuthorizer,
+    createApiCrdtLiveReadAuthorizer
+} from '../crdt/create-api-crdt-document-read-authorizer.ts';
 import { toAuthorisedWsClientDisconnectInput, toGroupPresenceSessionCleanupInput } from '../routes/ws-routes.ts';
 import {
-    createCurrentAuthorisedWsConnectionReader,
     hasAuthorisedWsCloseFacts,
     releaseAuthorisedWsCloseFacts
 } from '../runtime/rtc-topology/authorised-ws-connection-registry.ts';
@@ -81,16 +86,11 @@ function installApiV1SystemTopics(
     runtime: ApiV1Runtime,
     ws: RallarServerWsRouter
 ): void {
-    const appCrdtInboxService = runtime.appCrdtInboxService;
-    if (!appCrdtInboxService) {
-        throw new Error('CRDT websocket topics require AppInbox mutation ingress');
-    }
-
     installTopologyAppOutbox(createTopologyAppOutboxOptions(input, runtime));
     installRtcSignalingWsTopic({
         service: runtime.wsQBoxServerService,
         publication: input.livePublication,
-        readConnectionCurrentness: createCurrentAuthorisedWsConnectionReader(runtime.clientStateService),
+        decideDelivery: runtime.sessionRoutes.decideDelivery,
         queryTiming: input.rtcQueryTiming,
         nowEpochMs: input.nowEpochMs,
         timing: input.timing
@@ -98,13 +98,8 @@ function installApiV1SystemTopics(
     installRtcRttSystemTopic(runtime.wsQBoxServerService, {
         enqueueMutation: (enqueue) => runtime.rtcRttInboxService.enqueue(enqueue)
     });
-    installRallarCrdtWsTopics(ws, {
-        logRepository: input.crdtLogRepository,
-        mutationIngress: createCrdtWsMutationIngress(appCrdtInboxService),
-        allowPrincipalDocuments: true,
-        allowAppDocuments: true,
-        policies: input.crdtPolicies
-    });
+    installRtcDeadLinkReportTopic(runtime.wsQBoxServerService, runtime.rtcDeadLinkReports);
+    installApiV1CrdtTopics(input, runtime, ws);
     for (const topic of input.grantedWsTopics) {
         ws.defineTopic({ ...topic, scope: 'room', participation: 'granted' });
     }
@@ -112,6 +107,36 @@ function installApiV1SystemTopics(
         ws.defineTopic({ ...topic, scope: 'room', participation: 'members' });
     }
     ws.install();
+}
+
+function installApiV1CrdtTopics(
+    input: CreateApiV1SystemInstallersInput,
+    runtime: ApiV1Runtime,
+    ws: RallarServerWsRouter
+): void {
+    const appCrdtInboxService = runtime.appCrdtInboxService;
+    if (!appCrdtInboxService) {
+        throw new Error('CRDT websocket topics require AppInbox mutation ingress');
+    }
+
+    installRallarCrdtWsTopics(ws, {
+        logRepository: input.crdtLogRepository,
+        mutationIngress: createCrdtWsMutationIngress(appCrdtInboxService),
+        allowPrincipalDocuments: true,
+        allowAppDocuments: true,
+        policies: input.crdtPolicies,
+        readSenderPrincipalId: async ({ sessionId }) =>
+            (await runtime.authSessionRepository.findBySessionId(sessionId))?.clientId,
+        authorizeDocument: createApiCrdtLiveReadAuthorizer({
+            readSession: (sessionId) => runtime.authSessionRepository.findBySessionId(sessionId),
+            authorizeRead: createApiCrdtDocumentReadAuthorizer({
+                readGroupSnapshot: (ref) => runtime.groupsRepository.readSnapshot(ref),
+                readClientSnapshot: (ref) => runtime.clientsRepository.readSnapshot(ref),
+                nowEpochMs: input.nowEpochMs
+            }),
+            nowEpochMs: input.nowEpochMs
+        })
+    });
 }
 
 function createTopologyAppOutboxOptions(
@@ -205,14 +230,17 @@ function installApiV1WebSocketLifecycle(
         now: input.nowEpochMs,
         enqueueClientSessionDisconnect: async (close) => {
             await runtime.appClientInboxService.enqueueAuthorisedWsClientDisconnect(
-                toAuthorisedWsClientDisconnectInput(close)
+                toAuthorisedWsClientDisconnectInput(close),
+                close.dueAtEpochMs
             );
         },
         enqueueGroupSessionCleanup: async (close) => {
             await runtime.groupStateInboxService.enqueueGroupSessionCleanup(
-                toGroupPresenceSessionCleanupInput(close)
+                toGroupPresenceSessionCleanupInput(close),
+                close.dueAtEpochMs
             );
         },
+        stoppedSocketCloseDelayMs: DEFAULT_STOPPED_SOCKET_CLOSE_DELAY_MS,
         hasCloseFacts: hasAuthorisedWsCloseFacts,
         releaseCloseFacts: releaseAuthorisedWsCloseFacts,
         readHoldsLease: async () => {

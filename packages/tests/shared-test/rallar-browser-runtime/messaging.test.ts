@@ -8,9 +8,11 @@ import {
 
 import type {
     BlackBoxRallarConnectDiagnostics,
+    BlackBoxRallarEvent,
     BlackBoxRallarWsSendDiagnostics
 } from '@shared-test/black-box-runner/browser/rallar-browser-runtime/black-box-rallar-operation-contracts.ts';
 import type { BlackBoxRallarRuntime } from '@shared-test/black-box-runner/browser/rallar-browser-runtime/black-box-rallar-runtime-contract.ts';
+import { BLACK_BOX_RALLAR_TRACK_BREAK_TOPIC } from '@shared-test/black-box-runner/browser/rallar-browser-runtime/messaging/black-box-rallar-typed-channels.ts';
 import {
     decodeBlackBoxRallarSendCommand,
     decodeBlackBoxRallarSendInput,
@@ -18,6 +20,7 @@ import {
 } from '@shared-test/black-box-runner/browser/rallar-browser-runtime/messaging/decode-black-box-rallar-send-input.ts';
 import type { RallarMessage } from '@shared-web/browser/messages/rallar-message-contracts.ts';
 import { newALUnicastMessage, type ALMessage } from '@shared/al-contracts/al-contract.ts';
+import type { ALInboundOrderingSkip } from '@shared/alm/inbound/session-conversation/al-inbound-ordering-skip.ts';
 import { isSameGroupRef } from '@shared/api/api-type-utils.ts';
 import type { GroupRef } from '@shared/api/group-types.ts';
 
@@ -239,15 +242,18 @@ it('resolves a forged sender in the room, rejects missing principals and release
     await runtime.close();
 });
 
-it('closes and reopens the product socket of the connection and refuses any other product-socket action', async () => {
+it('closes and reopens the product socket of the connection, withholds what it receives, and refuses any other product-socket action', async () => {
     const { runtime } = await loadConnectedMessageRuntime('messages.ws');
 
     await runtime.injectFault({ faultId: 'drop-socket', carrier: 'product-socket', action: 'close' });
     await runtime.injectFault({ faultId: 'drop-socket', carrier: 'product-socket', action: 'reopen' });
 
-    expect(facade.records.productSocketActions).toEqual(['close', 'reopen']);
+    await runtime.injectFault({ faultId: 'lose', carrier: 'product-socket', action: { withholdReceived: 'lost-1' } });
+    await runtime.injectFault({ faultId: 'lose', carrier: 'product-socket', action: 'receive-all' });
+
+    expect(facade.records.productSocketActions).toEqual(['close', 'reopen', { withholdReceived: 'lost-1' }, 'receive-all']);
     await expect(runtime.injectFault({ faultId: 'drop-socket', carrier: 'product-socket', action: 'drop' })).rejects
-        .toThrow('fault.inject.action must be close or reopen on the product-socket carrier.');
+        .toThrow('fault.inject.action must be close, reopen, receive-all or an object naming withholdReceived on the product-socket carrier.');
     expect(facade.rallar.diagnostics.faults.getObservations()).toEqual([]);
     await runtime.close();
 });
@@ -471,6 +477,46 @@ it('emits received WebSocket payloads and releases their subscription on close',
     expect(facade.records.wsMessageUnsubscribeCount).toBe(1);
 });
 
+it('states each ordering skip its app is told of as a diagnostic when the connect records them, and stops listening on close', async () => {
+    const page = listenForTrackBreaks();
+    const runtime = await loadRuntime();
+    await runtime.connect({
+        connection: 'aliceRtc',
+        actor: 'alice',
+        roomId: 'bb-group',
+        roomRef,
+        rallar: {
+            ...account,
+            applicationId: 'app-1',
+            workspaceId: 'workspace-a',
+            scope: { applicationId: 'app-1', workspaceId: 'workspace-a' },
+            roomRef,
+            transport: 'messages.rtc',
+            typeId: 'chat.message',
+            topicId: 'chat',
+            trackBreakListener: 'record'
+        }
+    });
+
+    page.tell(GAVE_UP_SKIP);
+
+    expect(readTrackBreakDiagnostics()).toEqual([
+        expect.objectContaining({ kind: 'diagnostic', connection: 'aliceRtc', data: GAVE_UP_SKIP })
+    ]);
+    await runtime.close();
+    page.tell(GAVE_UP_SKIP);
+    expect(readTrackBreakDiagnostics()).toHaveLength(1);
+});
+
+it('states no ordering skip when the connect records none', async () => {
+    const page = listenForTrackBreaks();
+    await loadConnectedMessageRuntime('messages.rtc');
+
+    page.tell(GAVE_UP_SKIP);
+
+    expect(readTrackBreakDiagnostics()).toEqual([]);
+});
+
 it('emits typed channel deliveries once per selector, with the roster a room send carried, and releases their subscription on close', async () => {
     const { runtime } = await loadConnectedMessageRuntime();
 
@@ -538,6 +584,45 @@ it('emits typed channel deliveries once per selector, with the roster a room sen
     expect(facade.records.typedUnsubscribeCount).toBe(2);
 });
 
+it('states an ordered delivery\'s sequence on its message event, before the trace pair', async () => {
+    const { runtime } = await loadConnectedMessageRuntime();
+    await sendTypedMessage(runtime, 'handle-1');
+    const wsListener = facade.records.typedWsListeners[0];
+    if (wsListener === undefined) {
+        throw new Error('The typed channel subscription was not recorded.');
+    }
+    const delivered = typedInboundMessage();
+    const ordered = { ...delivered, raw: { ...delivered.raw, ordering: { orderingKey: 'chat', seq: 2 } } };
+
+    await wsListener(ordered.payload, ordered);
+
+    const data = events.find((event) => event.topic === 'rallar.browser.ws.message')?.data;
+    expect(JSON.stringify(data)).toContain(`"seq":2,"traceId":"${delivered.traceId}","corrId":"ws-message-1"}`);
+    await runtime.close();
+});
+
+it('states a delivery\'s own deadline on its message event, before the trace pair, and none for a message without one', async () => {
+    const { runtime } = await loadConnectedMessageRuntime();
+    await sendTypedMessage(runtime, 'handle-1');
+    const wsListener = facade.records.typedWsListeners[0];
+    if (wsListener === undefined) {
+        throw new Error('The typed channel subscription was not recorded.');
+    }
+    const delivered = typedInboundMessage();
+    const expiring = { ...delivered, raw: { ...delivered.raw, constraints: { ttlHops: 0, expiresAtMs: 1_900_000 } } };
+
+    await wsListener(expiring.payload, expiring);
+    await wsListener(delivered.payload, delivered);
+
+    const [withDeadline, without] = events.filter((event) => event.topic === 'rallar.browser.ws.message')
+        .map((event) => JSON.stringify(event.data));
+    expect(withDeadline).toContain(
+        `"expiresAtMs":1900000,"traceId":"${delivered.traceId}","corrId":"ws-message-1"}`
+    );
+    expect(without).not.toContain('expiresAtMs');
+    await runtime.close();
+});
+
 it.each(['messages.rtc', 'messages.ws'] as const)(
     'subscribes the typed inbound channel at connect over %s so a receiver never has to send',
     async (transport) => {
@@ -596,6 +681,39 @@ function mockGlobalReadyPeers(): void {
         activePeerIds: readyPeerIds,
         readyPeerIds
     });
+}
+
+/** A skip of 2 and 3 on bob's `chat` conversation, given up, as the page's track break listener is told it. */
+const GAVE_UP_SKIP: ALInboundOrderingSkip = {
+    orderingKey: 'chat',
+    senderId: 'bob-session',
+    epoch: 0,
+    fromSeq: 2,
+    throughSeq: 3,
+    reason: 'gave-up',
+    carrier: 'rtc'
+};
+
+/** The page's track break listeners, as the product keeps them: each one told every skip until it unsubscribes. */
+function listenForTrackBreaks(): { readonly tell: (skip: ALInboundOrderingSkip) => void; } {
+    const listeners = new Set<(skip: ALInboundOrderingSkip) => void>();
+    facade.behavior.onOrderingTrackBreak.mockImplementation((listener) => {
+        listeners.add(listener);
+        return () => {
+            listeners.delete(listener);
+        };
+    });
+    return {
+        tell: (skip) => {
+            for (const listener of [...listeners]) {
+                listener(skip);
+            }
+        }
+    };
+}
+
+function readTrackBreakDiagnostics(): readonly BlackBoxRallarEvent[] {
+    return events.filter((event) => event.topic === BLACK_BOX_RALLAR_TRACK_BREAK_TOPIC);
 }
 
 async function loadConnectedMessageRuntime(

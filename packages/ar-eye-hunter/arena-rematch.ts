@@ -8,7 +8,12 @@ import {
     type RallarGameRematch
 } from '@shared/rallar-game/rematch.ts';
 import { Either } from '@shared/resilience/Either.ts';
-import type { ArenaMatchDurationMs, ArenaMatchState, MatchStartedAccepted } from './arena-contracts.ts';
+import type {
+    ArenaMatchAwaitedBaseline,
+    ArenaMatchDurationMs,
+    ArenaMatchState,
+    MatchStartedAccepted
+} from './arena-contracts.ts';
 import { type ArenaSimulationState } from './arena-contracts.ts';
 import { startArenaMatch } from './arena-match.ts';
 
@@ -106,12 +111,6 @@ function startPreparedArenaMatch(
         participants: authority.participants
     }).flatMap<ArenaRematchRefusal, ArenaRematchResult>(Either.ofLeft, (participants) => {
         const players = state.players.filter((player) => participants.includes(player.sessionId));
-        if (players.length !== participants.length) {
-            return Either.ofLeft({
-                code: 'player-state-missing',
-                message: 'Waiting for every ready player to synchronize.'
-            });
-        }
         const result = startArenaMatch({ ...state, players }, {
             matchId: `match:${command.completedGameId}:${state.revision + 1}`,
             directorSessionId: command.sessionId,
@@ -121,12 +120,40 @@ function startPreparedArenaMatch(
         if (!result.accepted) {
             return Either.ofLeft({ code: result.reason, message: 'The next match could not start.' });
         }
-        const match = { ...result.acceptedMatch.match, enrollment: 'confirmed' as const };
+        const absent = participants.filter((sessionId) => !players.some((player) => player.sessionId === sessionId));
+        const match = {
+            ...result.acceptedMatch.match,
+            enrollment: 'confirmed' as const,
+            baseline: {
+                ...result.acceptedMatch.match.baseline,
+                ...toAwaitedBaselines(state, absent, players.length)
+            }
+        };
         return Either.ofRight({
             state: { ...result.state, match, players: state.players },
             acceptedMatch: { ...result.acceptedMatch, match }
         });
     });
+}
+
+/**
+ * A player who reloads or leaves the room for a moment is out of the arena until their page's next pose. The room
+ * already shows them present and ready, so the match starts without that pose and awaits their page's start values.
+ */
+function toAwaitedBaselines(
+    state: ArenaSimulationState,
+    sessionIds: readonly string[],
+    firstJoinedOrder: number
+): Readonly<Record<string, ArenaMatchAwaitedBaseline>> {
+    return Object.fromEntries(sessionIds.map((sessionId, index) => [sessionId, {
+        sessionId,
+        username: state.match?.results?.find((standing) => standing.sessionId === sessionId)?.username ?? sessionId,
+        score: 0,
+        kills: 0,
+        deaths: 0,
+        joinedOrder: firstJoinedOrder + index,
+        startValues: 'awaiting-page'
+    }]));
 }
 
 export function isArenaRematchCommand(value: unknown): value is ArenaRematchCommand {

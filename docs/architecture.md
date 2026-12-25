@@ -290,7 +290,8 @@ admission write. Room-wide movement is a separate selection choice, not an alter
 
 `RallarParty`, `RallarFriends` and `RallarMatchmaking` share `AuthenticatedResource` for private-view
 lifetime, active-browser refresh, single-flight reads, cancellation, immutable pending commands and
-exact retry. Their adapters own protocol/account/scope validation and refusal messages. Account
+exact retry. Their adapters own protocol/account/scope validation and refusal messages; the base alone
+says that the session has ended, also for a registered player's request refused with 401 (D1320). Account
 replacement or disposal fences late responses. `PartyPanel`, `MatchmakingPanel` and `RoomMovePanel`
 in `packages/shared-react` subscribe to one party owner per game UI; React never enters shared-web,
 shared-server or Bun dependencies. Existing entry and game owners retain admission and gameplay
@@ -344,9 +345,9 @@ or metadata update invalidates the stale archive; QueueBox redelivery rereads fr
 Immutable scoped command identity preserves exact replay and rejects changed request-ID reuse.
 
 Runtime maintenance visits at most 100 physical group keys per minute per API process, advances its
-cursor through expired and retired rows, submits active and archived temporary candidates, and drains
-on shutdown. Instances
-may overlap safely through optimistic writes; scanning and queue load may delay archival. Discovery
+cursor through expired and retired rows, submits active temporary rooms and archived ones whose
+retirement is due, and drains on shutdown. All processes name the same command for a room and scan interval, so the
+inbox keeps one; scanning and queue load may delay archival. Discovery
 and Quick Join hide empty temporary rooms even with `includeEmpty`, while direct entry still uses
 normal admission. After 604,800,000 ms from archival, retention deletes observed room children and
 room-owned AppData under the same group CAS. The exact group key retains a compact, non-expiring

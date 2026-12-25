@@ -2,11 +2,13 @@ import { Temporal } from '@js-temporal/polyfill';
 import React from 'react';
 import { createRoot } from 'react-dom/client';
 
+import { startDefaultPageReloadAtSafePoint } from '@shared-web/browser/page-reload/page-reload-at-safe-point.ts';
 import { rallar } from '@shared-web/browser/rallar.ts';
 import { configureAuthSessionStorage } from '@shared/api/auth.ts';
 
 import App from './app.tsx';
-import { GAME_COMBAT_LANE_ID } from './game/arena-contracts.ts';
+import { createDefaultArenaPageClock } from './game/arena-page-clock.ts';
+import { ARENA_RALLAR_DEFAULTS } from './game/arena-rallar-defaults.ts';
 import { ArenaTournamentsEnabled } from './game/tournament/arena-tournaments-enabled.ts';
 import './styles.css';
 
@@ -26,18 +28,12 @@ if (authStorage === 'session' || authStorage === 'local') {
 rallar.configure({
     apiBaseUrl: url
 });
-rallar.setDefaults({
-    applicationId: 'ar-eye-hunter',
-    workspaceId: 'default',
-    realtime: {
-        laneId: GAME_COMBAT_LANE_ID,
-        openTimeoutMs: 1000
-    },
-    rtc: {
-        waitTimeoutMs: 1000,
-        connectOnWait: true
-    }
-});
+rallar.setDefaults(ARENA_RALLAR_DEFAULTS);
+
+// Subscribed before the app can connect: a signal is not stated again to a later subscriber.
+const pageReload = startDefaultPageReloadAtSafePoint(rallar.pageReload);
+
+const clock = createDefaultArenaPageClock(rallar);
 
 const root = document.getElementById('root');
 if (!root) {
@@ -47,7 +43,7 @@ if (!root) {
 createRoot(root).render(
     <React.StrictMode>
         <ArenaTournamentsEnabled value={env['VITE_ARENA_TOURNAMENTS'] === 'true'}>
-            <App />
+            <App pageReload={pageReload} clock={clock} />
         </ArenaTournamentsEnabled>
     </React.StrictMode>
 );

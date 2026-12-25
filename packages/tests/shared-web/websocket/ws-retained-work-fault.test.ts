@@ -79,6 +79,7 @@ describe('WS retained-work faults', () => {
             cancel: () => {}
         });
         const connecting = createBrowserWebSocketQueueBox({
+            onOrderingSkip: () => {},
             nowEpochMs: Date.now,
             workNowEpochMs: Date.now,
             durableWorkOwnership: ALWAYS_OWNED_AL_DURABLE_WORK,
@@ -88,6 +89,7 @@ describe('WS retained-work faults', () => {
             newConnectionRequestId: undefined,
             qboxEngine: engine,
             socket,
+            ownWsConnectionGeneration: { readKnown: () => `ws-generation-${sessionId}` },
             clientData: { clientId: sessionId, sessionId, isOnline: true },
             serverPeerId: 'server',
             inboundStores: resolveBrowserSessionALInboundRuntimeStores(sessionId),
@@ -205,6 +207,7 @@ describe('WS retained-work faults', () => {
         const drain = captureOutboundWorkRunnable(engine);
         const settlements: ALDeliverySettlement[] = [];
         const connecting = createBrowserWebSocketQueueBox({
+            onOrderingSkip: () => {},
             nowEpochMs: Date.now,
             workNowEpochMs: Date.now,
             durableWorkOwnership: ALWAYS_OWNED_AL_DURABLE_WORK,
@@ -214,6 +217,7 @@ describe('WS retained-work faults', () => {
             newConnectionRequestId: undefined,
             qboxEngine: engine,
             socket,
+            ownWsConnectionGeneration: { readKnown: () => `ws-generation-${sessionId}` },
             clientData: { clientId: sessionId, sessionId, isOnline: true },
             serverPeerId: 'server',
             inboundStores: resolveBrowserSessionALInboundRuntimeStores(sessionId),

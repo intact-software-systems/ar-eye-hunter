@@ -13,6 +13,7 @@ import {
     it,
     vi
 } from 'vitest';
+import { compareTestDeadline } from '../shared-web/compare-test-deadline.ts';
 
 import { FALLBACK_ARENA_LAYOUT } from '@ar-eye-hunter/arena-layout.ts';
 import { createInitialArenaState, toArenaSnapshot } from '@ar-eye-hunter/simulation.ts';
@@ -62,7 +63,8 @@ class PreviewFixture {
             props: this.props,
             mobileSettings: createDefaultMobileControlSettings(),
             audioSettings: createDefaultArenaAudioSettings(),
-            clock: { nowEpochMs: () => this.now, nowMonotonicMs: () => this.now }
+            clock: { nowEpochMs: () => this.now, nowMonotonicMs: () => this.now, compareDeadline: compareTestDeadline(() => this.now) },
+            tabStorage: sessionStorage
         });
         // NullEngine has no shader compiler; browser coverage checks actual material readiness.
         vi.spyOn(this.runtime.scene, 'isReady').mockReturnValue(true);
@@ -83,6 +85,35 @@ class PreviewFixture {
         this.engine.dispose();
     }
 }
+
+it('draws no arena its page is disconnected from, and plays on once back in it', () => {
+    const fixture = new PreviewFixture();
+    try {
+        fixture.props.current = { ...fixture.props.current, roomId: 'room', roomReady: true };
+        fixture.runtime.refreshPresentation();
+        const playing = fixture.runtime.scene.getFrameId();
+        fixture.frames(3);
+        expect(fixture.runtime.scene.getFrameId()).toBe(playing + 3);
+
+        fixture.props.current = { ...fixture.props.current, roomReady: false, rejoining: true };
+        fixture.runtime.refreshPresentation();
+        fixture.frames(1);
+        const disconnected = fixture.runtime.scene.getFrameId();
+        window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyW' }));
+        fixture.frames(500);
+        expect(fixture.runtime.scene.getFrameId()).toBe(disconnected);
+
+        const position = fixture.runtime.localPlayer.position;
+        fixture.props.current = { ...fixture.props.current, roomReady: true, rejoining: false };
+        fixture.runtime.refreshPresentation();
+        fixture.frames(3);
+        expect(fixture.runtime.scene.getFrameId()).toBeGreaterThan(disconnected);
+        expect(fixture.runtime.localPlayer.position).toEqual(position);
+    }
+    finally {
+        fixture.dispose();
+    }
+});
 
 it('aims a native touch shot from the latest accepted targets before another frame renders', () => {
     const fixture = new PreviewFixture();
@@ -193,7 +224,7 @@ describe('untouched arena preview', () => {
             fixture.runtime.input.fire = true;
             fixture.frames(2);
             expect(fixture.runtime.shotSeqRef.current).toBeGreaterThan(0);
-            expect(fixture.runtime.simulation.canPublish(fixture.now)).toBe(false);
+            expect(fixture.runtime.simulation.canPublish()).toBe(false);
         }
         finally {
             fixture.dispose();
@@ -316,12 +347,14 @@ function cancelledTournament(): NonNullable<BabylonArenaProps['tournament']> {
 }
 
 function previewProps(): BabylonArenaProps {
+    const snapshot = toArenaSnapshot(createInitialArenaState(44, 1_000), undefined, 1_000);
     return {
         localSessionId: undefined,
         localUsername: 'local',
         localColor: '#00ff88',
         roomId: undefined,
         roomReady: false,
+        rejoining: false,
         networkEnabled: false,
         spectating: false,
         authority: { roomId: undefined, sessionId: undefined, epoch: undefined, local: false, fresh: false, freshUntilEpochMs: 0 },
@@ -331,7 +364,7 @@ function previewProps(): BabylonArenaProps {
         remoteShots: [],
         remotePlayerHits: [],
         remoteEvents: [],
-        arenaSnapshot: toArenaSnapshot(createInitialArenaState(44, 1_000), undefined, 1_000),
+        getArenaSnapshot: () => snapshot,
         onLocalPose: () => {},
         onLocalShot: () => {},
         onPlayerHitIntent: () => {},
@@ -501,6 +534,29 @@ it.each([
     }
     finally {
         engine.dispose();
+    }
+});
+
+it('loses only the frame that failed, reports it and draws the next', () => {
+    const reported = new Array<Error>();
+    vi.stubGlobal('reportError', (error: Error) => reported.push(error));
+    const fixture = new PreviewFixture();
+    try {
+        fixture.props.current = { ...fixture.props.current, roomId: 'room', roomReady: true };
+        fixture.runtime.refreshPresentation();
+        fixture.frames(3);
+        const drawn = fixture.runtime.scene.getFrameId();
+        const failure = new Error('graphics failure');
+        vi.spyOn(fixture.runtime.scene, 'render').mockImplementationOnce(() => {
+            throw failure;
+        });
+        fixture.frames(4);
+        expect(fixture.runtime.scene.getFrameId()).toBe(drawn + 3);
+        expect(reported).toEqual([failure]);
+    }
+    finally {
+        fixture.dispose();
+        vi.unstubAllGlobals();
     }
 });
 

@@ -63,37 +63,6 @@ describe('JsonWebSocketServer', () => {
         expect(server.connections.has('c1')).toBe(false);
     });
 
-    it('sends directly and broadcasts only to open filtered connections', () => {
-        vi.stubGlobal('WebSocket', TestWebSocket);
-
-        const server = new JsonWebSocketServer();
-        const first = new TestWebSocket('first');
-        const second = new TestWebSocket('second');
-        const closed = new TestWebSocket('closed');
-
-        first.readyState = TestWebSocket.OPEN;
-        second.readyState = TestWebSocket.OPEN;
-        closed.readyState = TestWebSocket.CLOSED;
-
-        attachTestWebSocket(server, new ConnectionContext({ id: 'one', socket: first }));
-        attachTestWebSocket(server, new ConnectionContext({ id: 'two', socket: second }));
-        attachTestWebSocket(server, new ConnectionContext({ id: 'three', socket: closed }));
-
-        server.send('one', { hello: true });
-
-        expect(first.sent).toEqual([JSON.stringify({ hello: true })]);
-        expect(() => server.send('three', { hello: true })).toThrow(
-            'JsonWebSocketServer: cannot send; connection not open: three'
-        );
-
-        const sent = server.broadcast({ ping: true }, (connection) => connection.id !== 'two');
-
-        expect(sent).toBe(1);
-        expect(first.sent).toEqual([JSON.stringify({ hello: true }), JSON.stringify({ ping: true })]);
-        expect(second.sent).toEqual([]);
-        expect(closed.sent).toEqual([]);
-    });
-
     it('reuses a pre-encoded payload for direct sends', () => {
         vi.stubGlobal('WebSocket', TestWebSocket);
 
@@ -107,12 +76,13 @@ describe('JsonWebSocketServer', () => {
         attachTestWebSocket(server, new ConnectionContext({ id: 'one', socket: first }));
         attachTestWebSocket(server, new ConnectionContext({ id: 'two', socket: second }));
 
-        const encoded = server.encode({ fanout: true });
+        const encoded = server.encode(toTopicFrame(1));
         server.sendEncoded('one', encoded);
         server.sendEncoded('two', encoded);
 
-        expect(first.sent).toEqual(['{"fanout":true}']);
-        expect(second.sent).toEqual(['{"fanout":true}']);
+        const text = JSON.stringify(toTopicFrame(1));
+        expect(first.sent).toEqual([text]);
+        expect(second.sent).toEqual([text]);
     });
 
     it('captures actual native invocation and return without changing send failures', () => {
@@ -121,7 +91,7 @@ describe('JsonWebSocketServer', () => {
         const socket = new TestWebSocket('native');
         const evidence: { nativeCall: 'not-called' | 'invoked' | 'returned'; } = { nativeCall: 'not-called' };
         attachTestWebSocket(server, new ConnectionContext({ id: 'one', socket }));
-        const encoded = server.encode({ receipt: true });
+        const encoded = server.encode(toTopicFrame(1));
         expect(() => server.sendEncoded('one', encoded, evidence)).toThrow('connection not open');
         expect(evidence.nativeCall).toBe('not-called');
         socket.readyState = TestWebSocket.OPEN;
@@ -170,7 +140,8 @@ describe('JsonWebSocketServer', () => {
             get text(): string {
                 order.push('argument');
                 throw original;
-            }
+            },
+            sentFrame: { topicId: 'room.frames', byteLength: 0 }
         };
         try {
             server.sendEncoded('one', encoded, evidence);
@@ -195,7 +166,7 @@ describe('JsonWebSocketServer', () => {
         const captured = new ConnectionContext({ id: 'session-1', socket: first, generationId: 'generation-1' });
         const current = new ConnectionContext({ id: 'session-1', socket: replacement, generationId: 'generation-2' });
         attachTestWebSocket(server, captured);
-        const encoded = server.encode({ topology: true });
+        const encoded = server.encode(toTopicFrame(1));
 
         attachTestWebSocket(server, current);
 
@@ -243,6 +214,68 @@ describe('JsonWebSocketServer', () => {
         expect(lifecycle).toEqual(['close:session-1:false', 'close:session-1:true']);
     });
 
+    it.each([
+        ['an older connection', 1],
+        ['another connection of the same version', 2]
+    ])('refuses %s that opens after the registered one, and closes it as replaced', (_name, generationVersion) => {
+        vi.stubGlobal('WebSocket', TestWebSocket);
+        const server = new JsonWebSocketServer();
+        const [current, late] = ['current', 'late'].map((name) => {
+            const socket = new TestWebSocket(name);
+            socket.readyState = TestWebSocket.OPEN;
+            return new ConnectionContext({ id: 'session-1', socket });
+        });
+        server.registerConnection(current!, 2);
+
+        const registered = server.registerConnection(late!, generationVersion);
+        server.dispatchConnectionClose(late!, 1000, 'connection-replaced');
+
+        expect(registered).toBe(false);
+        expect(late!.socket).toMatchObject({ closedWith: { code: 1000, reason: 'connection-replaced' } });
+        expect(current!.socket).toMatchObject({ closedWith: undefined });
+        expect(server.connections.get('session-1')).toBe(current);
+    });
+
+    it('closes the registered connection as replaced only for a newer version', () => {
+        vi.stubGlobal('WebSocket', TestWebSocket);
+        const server = new JsonWebSocketServer();
+        const socket = new TestWebSocket('current');
+        socket.open();
+        server.registerConnection(new ConnectionContext({ id: 'session-1', socket }), 2);
+
+        server.closeReplacedConnection('missing-session', { generationVersion: 3, isOpen: true });
+        server.closeReplacedConnection('session-1', { generationVersion: 2, isOpen: true });
+        expect(socket.closedWith).toBeUndefined();
+
+        server.closeReplacedConnection('session-1', { generationVersion: 3, isOpen: true });
+        expect(socket.closedWith).toEqual({ code: 1000, reason: 'connection-replaced' });
+    });
+
+    it('gives a connection replaced by one that is not open a close its browser reconnects after', () => {
+        vi.stubGlobal('WebSocket', TestWebSocket);
+        const server = new JsonWebSocketServer();
+        const socket = new TestWebSocket('current');
+        socket.open();
+        server.registerConnection(new ConnectionContext({ id: 'session-1', socket }), 2);
+        expect([...server.getGenerationVersions()]).toEqual([['session-1', 2]]);
+
+        server.closeReplacedConnection('session-1', { generationVersion: 3, isOpen: false });
+
+        expect(socket.closedWith).toEqual({ code: 1012, reason: 'replacement-not-open' });
+    });
+
+    it('registers any connection once the one before it has closed', () => {
+        vi.stubGlobal('WebSocket', TestWebSocket);
+        const server = new JsonWebSocketServer();
+        const first = new ConnectionContext({ id: 'session-1', socket: new TestWebSocket('first') });
+        const second = new ConnectionContext({ id: 'session-1', socket: new TestWebSocket('second') });
+        server.registerConnection(first, 2);
+        server.dispatchConnectionClose(first, 1000, 'done');
+
+        expect(server.registerConnection(second, 1)).toBe(true);
+        expect(server.connections.get('session-1')).toBe(second);
+    });
+
     it('runs the sends held for an expected generation when its socket opens, in order', () => {
         vi.stubGlobal('WebSocket', TestWebSocket);
 
@@ -252,8 +285,8 @@ describe('JsonWebSocketServer', () => {
         const holds = server.expectedConnections;
         holds.expect({ id: 'session-1', generationId: generation.generationId, expiresAtEpochMs: FAR_FUTURE_MS });
 
-        expect(holds.hold('session-1', { expiresAtEpochMs: FAR_FUTURE_MS, send: () => sent.push('first') })).toBe('held');
-        expect(holds.hold('session-1', { expiresAtEpochMs: FAR_FUTURE_MS, send: () => sent.push('second') })).toBe('held');
+        expect(holds.hold('session-1', { expiresAtEpochMs: FAR_FUTURE_MS, isRefused: () => false, send: () => sent.push('first') })).toBe('held');
+        expect(holds.hold('session-1', { expiresAtEpochMs: FAR_FUTURE_MS, isRefused: () => false, send: () => sent.push('second') })).toBe('held');
         const socket = new TestWebSocket('session-1');
         attachTestWebSocket(server, new ConnectionContext({ id: 'session-1', socket, ...generation }));
         expect(sent).toEqual([]);
@@ -272,7 +305,7 @@ describe('JsonWebSocketServer', () => {
         const generation = server.mintConnectionGeneration();
         const settled: string[] = [];
         server.expectedConnections.expect({ id: 'session-1', generationId: generation.generationId, expiresAtEpochMs: FAR_FUTURE_MS });
-        server.expectedConnections.hold('session-1', { expiresAtEpochMs: FAR_FUTURE_MS, send: () => settled.push('held') });
+        server.expectedConnections.hold('session-1', { expiresAtEpochMs: FAR_FUTURE_MS, isRefused: () => false, send: () => settled.push('held') });
         const socket = new TestWebSocket('session-1');
         attachTestWebSocket(server, new ConnectionContext({ id: 'session-1', socket, ...generation }));
 
@@ -314,12 +347,12 @@ describe('JsonWebSocketServer', () => {
         const server = new JsonWebSocketServer();
         const live = new TestWebSocket('live');
         live.readyState = TestWebSocket.OPEN;
-        server.registerConnection(new ConnectionContext({ id: 'live', socket: live }));
+        server.registerConnection(new ConnectionContext({ id: 'live', socket: live }), 1);
 
         server.stopAcceptingConnections(1001, 'server-shutting-down');
         const late = new TestWebSocket('late');
         late.readyState = TestWebSocket.OPEN;
-        const registered = server.registerConnection(new ConnectionContext({ id: 'late', socket: late }));
+        const registered = server.registerConnection(new ConnectionContext({ id: 'late', socket: late }), 1);
 
         expect({
             accepting: server.isAcceptingConnections,
@@ -336,18 +369,83 @@ describe('JsonWebSocketServer', () => {
         });
     });
 
+    describe('sent frame reports', () => {
+        it('reports the topic and the UTF-8 bytes of every frame a socket took, from either send', () => {
+            const server = new JsonWebSocketServer();
+            const direct = new ConnectionContext({ id: 'direct', socket: new SendOutcomeSocket(BACKPRESSURED) });
+            const bestEffort = new ConnectionContext({ id: 'best-effort', socket: new SendOutcomeSocket(24) });
+            server.registerConnection(direct, 1);
+            server.registerConnection(bestEffort, 1);
+            const reported: JsonWebSocketServer.SentFrame[] = [];
+            server.onWebsocketCallbacksDo('sent-frames', { onFrameSent: (frame) => reported.push(frame) });
+            const encoded = server.encode({ route: { topicId: 'room.å' } });
+
+            server.sendEncoded('direct', encoded);
+            server.trySendEncodedToContext(bestEffort, encoded);
+
+            const frame = { topicId: 'room.å', byteLength: Buffer.byteLength('{"route":{"topicId":"room.å"}}') };
+            expect(reported).toEqual([frame, frame]);
+        });
+
+        it('reports no frame a socket dropped, refused or threw on', () => {
+            vi.spyOn(console, 'error').mockImplementation(() => undefined);
+            const server = new JsonWebSocketServer();
+            const throwing = new ConnectionContext({
+                id: 'throwing',
+                socket: {
+                    readyState: 1,
+                    send: () => {
+                        throw new Error('send failed');
+                    },
+                    close: () => undefined
+                }
+            });
+            const refusing = new ConnectionContext({
+                id: 'refusing',
+                socket: { readyState: 1, acceptsOutbound: () => false, send: () => 1, close: () => undefined }
+            });
+            const dropping = new ConnectionContext({ id: 'dropping', socket: new SendOutcomeSocket(DROPPED) });
+            const reported: JsonWebSocketServer.SentFrame[] = [];
+            server.onWebsocketCallbacksDo('sent-frames', { onFrameSent: (frame) => reported.push(frame) });
+            const encoded = server.encode(toTopicFrame(1));
+
+            for (const context of [throwing, refusing, dropping]) {
+                server.registerConnection(context, 1);
+                expect(server.trySendEncodedToContext(context, encoded)).toBe(false);
+            }
+            expect(() => server.sendEncoded('dropping', encoded)).toThrow(JsonWebSocketDroppedFrameError);
+
+            expect(reported).toEqual([]);
+        });
+
+        it('keeps a send whose report throws', () => {
+            vi.spyOn(console, 'error').mockImplementation(() => undefined);
+            const server = new JsonWebSocketServer();
+            const socket = new SendOutcomeSocket(BACKPRESSURED);
+            server.registerConnection(new ConnectionContext({ id: 'busy', socket }), 1);
+            server.onWebsocketCallbacksDo('failing', {
+                onFrameSent: () => {
+                    throw new Error('report failed');
+                }
+            });
+
+            expect(() => server.sendEncoded('busy', server.encode(toTopicFrame(1)))).not.toThrow();
+            expect(socket.sent).toHaveLength(1);
+        });
+    });
+
     describe('Bun send outcomes', () => {
         it('fails a send whose frame the socket dropped and keeps the native call unreturned', () => {
             const server = new JsonWebSocketServer();
             const socket = new SendOutcomeSocket(DROPPED);
-            server.registerConnection(new ConnectionContext({ id: 'slow', socket }));
+            server.registerConnection(new ConnectionContext({ id: 'slow', socket }), 1);
             const evidence: JsonWebSocketServer.SendEvidence = { nativeCall: 'not-called' };
 
-            expect(() => server.sendEncoded('slow', server.encode({ frame: 1 }), evidence)).toThrow(
+            expect(() => server.sendEncoded('slow', server.encode(toTopicFrame(1)), evidence)).toThrow(
                 JsonWebSocketDroppedFrameError
             );
             expect({ sent: socket.sent, nativeCall: evidence.nativeCall }).toEqual({
-                sent: ['{"frame":1}'],
+                sent: [JSON.stringify(toTopicFrame(1))],
                 nativeCall: 'invoked'
             });
         });
@@ -355,39 +453,37 @@ describe('JsonWebSocketServer', () => {
         it('treats a frame queued behind backpressure as sent', () => {
             const server = new JsonWebSocketServer();
             const socket = new SendOutcomeSocket(BACKPRESSURED);
-            server.registerConnection(new ConnectionContext({ id: 'busy', socket }));
+            server.registerConnection(new ConnectionContext({ id: 'busy', socket }), 1);
             const evidence: JsonWebSocketServer.SendEvidence = { nativeCall: 'not-called' };
 
-            server.sendEncoded('busy', server.encode({ frame: 1 }), evidence);
+            server.sendEncoded('busy', server.encode(toTopicFrame(1)), evidence);
 
             expect(evidence.nativeCall).toBe('returned');
         });
 
-        it('reports a dropped frame as unsent from every best-effort send', () => {
+        it('reports a dropped frame as unsent from the best-effort send', () => {
             vi.spyOn(console, 'error').mockImplementation(() => undefined);
             const server = new JsonWebSocketServer();
             const dropped = new ConnectionContext({ id: 'dropped', socket: new SendOutcomeSocket(DROPPED) });
             const queued = new ConnectionContext({ id: 'queued', socket: new SendOutcomeSocket(BACKPRESSURED) });
-            server.registerConnection(dropped);
-            server.registerConnection(queued);
-            const encoded = server.encode({ frame: 2 });
+            server.registerConnection(dropped, 1);
+            server.registerConnection(queued, 1);
+            const encoded = server.encode(toTopicFrame(2));
 
             expect({
-                tryDropped: server.trySendEncoded('dropped', encoded),
-                tryQueued: server.trySendEncoded('queued', encoded),
                 contextDropped: server.trySendEncodedToContext(dropped, encoded),
-                contextQueued: server.trySendEncodedToContext(queued, encoded),
-                broadcastCount: server.broadcast({ frame: 3 })
+                contextQueued: server.trySendEncodedToContext(queued, encoded)
             }).toEqual({
-                tryDropped: false,
-                tryQueued: true,
                 contextDropped: false,
-                contextQueued: true,
-                broadcastCount: 1
+                contextQueued: true
             });
         });
     });
 });
+
+function toTopicFrame(frame: number) {
+    return { route: { topicId: 'room.frames' }, frame };
+}
 
 /** Bun's `ServerWebSocket.send` statuses. */
 const DROPPED = 0;

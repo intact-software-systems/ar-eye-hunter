@@ -56,9 +56,11 @@ const ISSUERS = [
     'disconnect-peer',
     'native-closed',
     'superseded-answer',
+    'replacement-unanswered',
     'lane-wait-cleanup',
     'unusable-peer-replacement',
     'establishment-timeout',
+    'local-offer-failed',
     'native-start-failure'
 ];
 

@@ -1,6 +1,4 @@
-import type { WebSocketServerCallbacks } from '@shared/websocket/json-web-socket-server.ts';
-
-import { compareWsSessionGeneration } from './ws-session-generation-computation.ts';
+import type { ConnectionContext, WebSocketServerCallbacks } from '@shared/websocket/json-web-socket-server.ts';
 
 export interface RallarWsLifecycleCloseInput {
     readonly sessionId: string;
@@ -8,6 +6,8 @@ export interface RallarWsLifecycleCloseInput {
     readonly generationStartedAtEpochMs: number;
     readonly disconnectedAtEpochMs: number;
     readonly reason: string;
+    /** When both commands of the close may run; absent for a close that runs at once. */
+    readonly dueAtEpochMs?: number;
 }
 
 export interface RallarWsLifecycleRetryConfig {
@@ -34,6 +34,8 @@ export interface RallarWsLifecycleDependencies {
     /** Called once per process, with the first close dropped because its lease read not live; later drops are silent. */
     onFirstCloseDroppedWithoutLease(input: RallarWsLifecycleCloseInput): void;
     readonly retry: RallarWsLifecycleRetryConfig;
+    /** How long the players of a process that stops have to come back before the closes of its sockets run. */
+    readonly stoppedSocketCloseDelayMs: number;
 }
 
 export interface RallarWsLifecycleRuntime {
@@ -46,6 +48,8 @@ export interface RallarWsLifecycleSocketService {
 }
 
 export interface RallarWsLifecycleSocket {
+    /** False once this process stops serving: from then on every socket it closes is one its own stop closes. */
+    readonly isAcceptingConnections: boolean;
     onWebsocketCallbacksDo(id: string, callbacks: WebSocketServerCallbacks): void;
     removeWebsocketCallbackById(id: string): boolean;
 }
@@ -56,6 +60,13 @@ interface PendingClose {
     readonly cancelScheduledRetry: (() => void) | null;
     readonly token: object;
 }
+
+/**
+ * Players came back within about 1 s when another process served. With none for 6 s they came back after 16 s: behind
+ * a proxy that answers, a page tries again after about 0.05, 0.6, 1.6, 3.7, 7.7 and 15.7 s. This covers all six. Until it ends, a player who does not
+ * come back holds a seat, a role and a place in the room list.
+ */
+export const DEFAULT_STOPPED_SOCKET_CLOSE_DELAY_MS = 20_000;
 
 const WS_LIFECYCLE_CALLBACK_ID = 'ws-lifecycle-service';
 
@@ -84,16 +95,7 @@ class WsLifecycleCloseRuntime implements RallarWsLifecycleRuntime {
         wsQBoxServerService.socket.onWebsocketCallbacksDo(WS_LIFECYCLE_CALLBACK_ID, {
             onClose: (socket) => {
                 console.log(`Websocket client disconnected: ${socket.id}`);
-                this.observeClose({
-                    sessionId: socket.id,
-                    generationId: socket.generationId,
-                    generationStartedAtEpochMs: socket.generationStartedAtEpochMs,
-                    disconnectedAtEpochMs: Math.max(
-                        dependencies.now(),
-                        socket.generationStartedAtEpochMs
-                    ),
-                    reason: 'socket-closed'
-                });
+                this.observeClose(this.toCloseInput(socket));
             }
         });
     }
@@ -120,23 +122,28 @@ class WsLifecycleCloseRuntime implements RallarWsLifecycleRuntime {
         }
     }
 
+    /**
+     * The players of a process that stops reconnect, each under a new generation, and a close ends only the generation
+     * it names. So a stop's closes run late: they end the sessions of those who did not come back.
+     */
+    private toCloseInput(socket: ConnectionContext): RallarWsLifecycleCloseInput {
+        const disconnectedAtEpochMs = Math.max(this.dependencies.now(), socket.generationStartedAtEpochMs);
+        const close: RallarWsLifecycleCloseInput = {
+            sessionId: socket.id,
+            generationId: socket.generationId,
+            generationStartedAtEpochMs: socket.generationStartedAtEpochMs,
+            disconnectedAtEpochMs,
+            reason: 'socket-closed'
+        };
+        return this.wsQBoxServerService.socket.isAcceptingConnections
+            ? close
+            : { ...close, dueAtEpochMs: disconnectedAtEpochMs + this.dependencies.stoppedSocketCloseDelayMs };
+    }
+
     private observeClose(input: RallarWsLifecycleCloseInput): void {
-        // A newer generation supersedes an older close only while that one waits for a scheduled retry. One in flight
-        // finishes: its disconnect is what releases its own holder record.
-        for (const existing of [...this.pending.values()]) {
-            if (
-                existing.input.sessionId === input.sessionId &&
-                compareWsSessionGeneration(existing.input, input) < 0 &&
-                isWaitingForRetry(existing)
-            ) {
-                this.release(existing.input);
-            }
-        }
-        const existing = this.pending.get(closeKey(input));
-        if (existing || this.hasNewerGeneration(input)) {
-            if (!existing) {
-                this.dependencies.releaseCloseFacts(input);
-            }
+        // Every generation's close is written, whatever other closes of its session wait: each ends only the generation
+        // it names and is what releases that generation's holder record.
+        if (this.pending.has(closeKey(input))) {
             return;
         }
         const entry: PendingClose = {
@@ -147,13 +154,6 @@ class WsLifecycleCloseRuntime implements RallarWsLifecycleRuntime {
         };
         this.pending.set(closeKey(input), entry);
         void this.startCloseWrite(input, entry.token);
-    }
-
-    private hasNewerGeneration(input: RallarWsLifecycleCloseInput): boolean {
-        return [...this.pending.values()].some((candidate) =>
-            candidate.input.sessionId === input.sessionId &&
-            compareWsSessionGeneration(candidate.input, input) > 0
-        );
     }
 
     private startCloseWrite(input: RallarWsLifecycleCloseInput, token: object): Promise<void> {

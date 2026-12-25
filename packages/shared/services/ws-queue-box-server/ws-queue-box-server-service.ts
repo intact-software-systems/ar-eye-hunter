@@ -35,6 +35,7 @@ import {
 import type { ALInboundRuntimeDiagnosticsSink } from '../../alm/inbound/al-inbound-runtime-diagnostics.ts';
 import { createDefaultALInboundRuntimeResources } from '../../alm/inbound/create-default-al-inbound-runtime-resources.ts';
 import { ALInboundParkLosses } from '../../alm/inbound/lane/al-inbound-park-losses.ts';
+import { AL_SESSION_NO_APP_HAND_OVERS } from '../../alm/inbound/session-conversation/al-session-app-hand-overs.ts';
 import type { ALOutboundPlanningAuthority } from '../../alm/outbound/admission/al-outbound-admission-store.ts';
 import type { ALOutboundCapturedPolicy } from '../../alm/outbound/admission/al-outbound-admission-validation.ts';
 import {
@@ -122,7 +123,7 @@ import {
 } from './ws-queue-box-server-dequeue-authority.ts';
 import { WsQueueBoxServerInboundAuthority } from './ws-queue-box-server-inbound-authority.ts';
 import { WsQueueBoxServerInboundDelivery } from './ws-queue-box-server-inbound-delivery.ts';
-import { WsQueueBoxServerLiveDelivery } from './ws-queue-box-server-live-delivery.ts';
+import { closeLoggedOutSessionSocket, WsQueueBoxServerLiveDelivery } from './ws-queue-box-server-live-delivery.ts';
 import {
     WsQueueBoxServerOutboundPlanning,
     type WsQueueBoxServerOutboundPhase,
@@ -682,7 +683,8 @@ export class WsQueueBoxServerService implements WsQueueBoxServerClusterPublicati
         return this.outboundPlanning.planRepairMessage(message, {
             ...narrowed,
             admittedAudience: audience.eligible,
-            audienceJudged: audience.judged
+            audienceJudged: audience.judged,
+            supersededPeerIds: this.liveDelivery.resolveSupersededPeerIds(narrowed)
         });
     }
 
@@ -711,6 +713,10 @@ export class WsQueueBoxServerService implements WsQueueBoxServerClusterPublicati
             hasClusterPublisher: this.clusterPublication.hasPublisher(),
             admittedAudience: authority?.admittedAudience,
             admittedConnectionGenerationIds: authority?.admittedConnectionGenerationIds,
+            admittedConnections: authority?.admittedConnections,
+            supersededPeerIds: this.liveDelivery.resolveSupersededPeerIds({
+                admittedConnections: authority?.admittedConnections
+            }),
             audienceJudged: authority?.audienceJudged === true,
             recipientScope: authority?.recipientScope,
             principalTargetId: authority?.principalTargetId,
@@ -727,6 +733,9 @@ export class WsQueueBoxServerService implements WsQueueBoxServerClusterPublicati
             ...dependencies.inboundRuntime,
             carrier: 'ws',
             orderingObserver: 'every-track',
+            appHandOvers: AL_SESSION_NO_APP_HAND_OVERS,
+            // Its `every-track` lanes never look at a conversation, so none tells a skip.
+            onOrderingSkip: () => undefined,
             receiptProofs: { kind: 'carrier-authenticated' },
             readPendingAdmissionAuthority: (message, source) =>
                 this.inboundAuthority.readPendingAdmissionAuthority(message, source),
@@ -989,6 +998,10 @@ export class WsQueueBoxServerService implements WsQueueBoxServerClusterPublicati
         return this.liveDelivery.sendToTargetsWithResult(input);
     }
 
+    resolveSupersededPeerIds(policy: Pick<ALOutboundCapturedPolicy, 'admittedConnections'>): readonly string[] {
+        return this.liveDelivery.resolveSupersededPeerIds(policy);
+    }
+
     /**
      * Without a cluster publisher the prepared sends reach only sockets already open, so a session whose upgrade
      * committed here but has not opened is held for; with one, the publisher's local send holds instead.
@@ -1005,6 +1018,8 @@ export class WsQueueBoxServerService implements WsQueueBoxServerClusterPublicati
         const sentPositions = await this.trackOrder.readSentPositions(message);
         const awaited = this.heldSends.holdForAudience(this.socket.expectedConnections, policy.admittedAudience ?? [], {
             expiresAtEpochMs: entry.audit.expiryTs.epochMilliseconds,
+            refusedIds: this.liveDelivery.resolveSupersededPeerIds(policy),
+            isRefused: (sessionId) => this.liveDelivery.resolveSupersededPeerIds(policy).includes(sessionId),
             send: (sessionId) =>
                 this.sendHeldRow({
                     message,
@@ -1157,21 +1172,7 @@ export class WsQueueBoxServerService implements WsQueueBoxServerClusterPublicati
             return { status: 'expired', submissionAttempted: false };
         }
         try {
-            const encoded = this.socket.encode(message);
-            if (!this.socket.connections.get(prepared.connectionId)?.isOpen) {
-                return {
-                    status: 'not-ready',
-                    submissionAttempted: false,
-                    retryAfterMs: WsQueueBoxServerService.READINESS_RETRY_AFTER_MS,
-                    reason: 'WS connection is not open before native submission'
-                };
-            }
-            if (!this.isCurrentPreparedRecipient(prepared, message, encoded)) {
-                return { status: 'no-targets', submissionAttempted: false };
-            }
-            this.socket.sendEncoded(prepared.connectionId, encoded, transport);
-            this.recordPreparedRecipientSent(message, encoded.text.length);
-            return { status: 'sent', submissionAttempted: true };
+            return this.writeRecipientFrame({ prepared, message, transport });
         }
         catch (error) {
             const runtimeError = toError(error);
@@ -1182,6 +1183,37 @@ export class WsQueueBoxServerService implements WsQueueBoxServerClusterPublicati
             });
             throw runtimeError;
         }
+        finally {
+            if (prepared.kind === 'invalidated-session') {
+                closeLoggedOutSessionSocket(this.socket, prepared.sessionInvalidation.sessionId);
+            }
+        }
+    }
+
+    /**
+     * A socket that is not open may yet open, so its copy waits; a logged-out session's socket is closed after this
+     * attempt whatever it did (D1141), so its frame has nothing to wait for and is no target instead.
+     */
+    private writeRecipientFrame(
+        { prepared, message, transport }: Omit<WsQueueBoxServerPreparedRecipientInput, 'lifecycle'>
+    ): ALOutboundSettledSendResult {
+        const encoded = this.socket.encode(message);
+        if (
+            prepared.kind !== 'invalidated-session' && !this.socket.connections.get(prepared.connectionId)?.isOpen
+        ) {
+            return {
+                status: 'not-ready',
+                submissionAttempted: false,
+                retryAfterMs: WsQueueBoxServerService.READINESS_RETRY_AFTER_MS,
+                reason: 'WS connection is not open before native submission'
+            };
+        }
+        if (!this.isCurrentPreparedRecipient(prepared, message, encoded)) {
+            return { status: 'no-targets', submissionAttempted: false };
+        }
+        this.socket.sendEncoded(prepared.connectionId, encoded, transport);
+        this.recordPreparedRecipientSent(message);
+        return { status: 'sent', submissionAttempted: true };
     }
 
     /** A recipient whose scope, session or socket no longer takes this copy is no target, not a failed send. */
@@ -1199,19 +1231,18 @@ export class WsQueueBoxServerService implements WsQueueBoxServerClusterPublicati
         if (
             prepared.kind === 'invalidated-session' &&
             (prepared.connectionId !== prepared.sessionInvalidation.sessionId ||
-                this.socket.connections.get(prepared.connectionId)?.generationId !== prepared.generationId)
+                !this.targetResolution.isOpenSessionGeneration(prepared.connectionId, prepared.generationId))
         ) {
             return false;
         }
         return this.socket.connections.get(prepared.connectionId)?.socket.acceptsOutbound?.(encoded.text) !== false;
     }
 
-    private recordPreparedRecipientSent(message: ALMessage, payloadBytes: number): void {
+    private recordPreparedRecipientSent(message: ALMessage): void {
         this.deliveryReporting.recordOutcome({ status: 'sent', messageId: message.id.msgId });
         this.deliveryReporting.recordDiagnostics({
             kind: 'outbox-send',
-            topicId: message.route.topicId,
-            payloadBytes
+            topicId: message.route.topicId
         });
     }
 

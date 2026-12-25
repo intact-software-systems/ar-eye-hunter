@@ -12,6 +12,11 @@ permissions:
   contents: read
   actions: read
 
+# A checkout that crawls below 1 MB/s for a minute fails, so that actions/checkout tries it again.
+env:
+  GIT_HTTP_LOW_SPEED_LIMIT: '1000000'
+  GIT_HTTP_LOW_SPEED_TIME: '60'
+
 jobs:
   checks-games:
     name: Game static checks and builds
@@ -114,7 +119,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        lane: ['fjordfall', 'dropworks', 'ar-eye', 'relic', 'relic-continuity', 'move-together', 'matchmaking', 'ar-eye-tournaments', 'relic-tournaments']
+        lane: ['fjordfall', 'dropworks', 'ar-eye', 'relic', 'relic-continuity', 'move-together', 'matchmaking', 'ar-eye-tournaments', 'relic-tournaments', 'grumpy-town']
     env:
       DATABASE_URL: postgresql://app:app@localhost:5432/appdb
       RALLAR_API_CONFIGURATION_PROFILE: prod-in-memory
@@ -133,7 +138,7 @@ jobs:
           playwright: 'true'
 
       - name: Record room journey source
-        if: ${{ matrix.lane != 'dropworks' && matrix.lane != 'fjordfall' }}
+        if: ${{ matrix.lane != 'dropworks' && matrix.lane != 'grumpy-town' && matrix.lane != 'fjordfall' }}
         run: echo "RALLAR_ROOM_JOURNEY_REVISION=$(git rev-parse HEAD)" >> "$GITHUB_ENV"
 
       - name: Type-check Fjordfall
@@ -151,29 +156,42 @@ jobs:
         if: ${{ matrix.lane == 'dropworks' }}
         run: npx playwright test --config apps/dropworks/playwright.config.ts --workers=1 --trace=retain-on-failure
 
+      - name: Run Grumpy Town shared round browser tests
+        if: ${{ matrix.lane == 'grumpy-town' }}
+        run: |
+          npx playwright test --config apps/grumpy-town/playwright.config.ts \
+            tests/playwright/grumpy-town/guest-entry.spec.ts \
+            tests/playwright/grumpy-town/guest-host-succession.spec.ts \
+            tests/playwright/grumpy-town/online-clock-skew.spec.ts \
+            tests/playwright/grumpy-town/online-player-colors.spec.ts \
+            tests/playwright/grumpy-town/online-presence.spec.ts --trace=retain-on-failure
+
+      # An observation (D1211): a failure here is reported on the run and its evidence uploaded, but it fails no lane.
+      - name: Observe Grumpy Town host loss and realtime (non-blocking)
+        id: grumpy-town-observation
+        if: ${{ !cancelled() && matrix.lane == 'grumpy-town' }}
+        continue-on-error: true
+        timeout-minutes: 10
+        run: |
+          npx playwright test --config apps/grumpy-town/playwright.config.ts \
+            tests/playwright/grumpy-town/online-host-loss.spec.ts \
+            tests/playwright/grumpy-town/online-realtime.spec.ts \
+            --output=tmp/grumpy-town-playwright-observation --trace=retain-on-failure
+
       - name: Run AR Eye room entry browser tests
         if: ${{ matrix.lane == 'ar-eye' }}
         env:
           RALLAR_ARENA_FULL_STACK: '1'
           RALLAR_BROWSER_TIMING: '1'
         run: |
-          mkdir -p tmp/perf/ar-eye-browser
-          (
-            while true; do
-              date -u +%s%3N
-              ps -eo pid,ppid,pcpu,rss,comm
-              head -1 /proc/stat
-              sleep 1
-            done
-          ) > tmp/perf/ar-eye-browser/runner-processes.log &
+          scripts/github-actions/sample-runner-processes.sh tmp/perf/ar-eye-browser/runner-processes.log &
           sampler_pid=$!
-          trap 'kill "$sampler_pid" 2>/dev/null || true; wait "$sampler_pid" 2>/dev/null || true' EXIT
+          trap 'kill "$sampler_pid" 2>/dev/null || true' EXIT
           npx playwright test --config apps/ar-eye-hunter-v1/playwright.config.ts \
             tests/playwright/ar-eye-hunter/director-capability-delivery.spec.ts \
+            tests/playwright/ar-eye-hunter/director-shot-delivery.spec.ts \
             tests/playwright/ar-eye-hunter/open-arena-directory.spec.ts \
             tests/playwright/ar-eye-hunter/private-room-entry.spec.ts \
-            tests/playwright/ar-eye-hunter/room-moderation.spec.ts \
-            tests/playwright/ar-eye-hunter/room-entry-recovery.spec.ts \
             tests/playwright/ar-eye-hunter/quick-join.spec.ts --project=desktop-delivery
 
       - name: Upload AR Eye browser timing
@@ -188,7 +206,7 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
-      - name: Run Relic room entry and spectating browser tests
+      - name: Run Relic room entry and scheduling browser tests
         if: ${{ matrix.lane == 'relic' }}
         env:
           RELIC_HUNTERS_FULL_STACK: '1'
@@ -196,21 +214,28 @@ jobs:
         run: |
           npx playwright test --config apps/relic-hunters-v1/playwright.full-stack.config.ts \
             tests/playwright/relic-hunters/full-stack-private-room-entry.spec.ts \
-            tests/playwright/relic-hunters/full-stack-room-moderation.spec.ts \
             tests/playwright/relic-hunters/full-stack-room-entry-recovery.spec.ts \
             tests/playwright/relic-hunters/full-stack-http.spec.ts \
-            tests/playwright/relic-hunters/full-stack-spectating.spec.ts --trace=retain-on-failure
+            tests/playwright/relic-hunters/full-stack-scheduled-sessions.spec.ts --trace=retain-on-failure
 
-      - name: Run Relic continuity browser tests
+      - name: Run Relic continuity, message delivery, moderation and spectating browser tests
         if: ${{ matrix.lane == 'relic-continuity' }}
         env:
           RELIC_HUNTERS_FULL_STACK: '1'
           RELIC_HUNTERS_BUILT_PREVIEW: '1'
         run: |
           npx playwright test --config apps/relic-hunters-v1/playwright.full-stack.config.ts \
-            tests/playwright/relic-hunters/full-stack-continuity.spec.ts --trace=retain-on-failure
+            tests/playwright/relic-hunters/full-stack-continuity.spec.ts \
+            tests/playwright/relic-hunters/full-stack-room-moderation.spec.ts \
+            tests/playwright/relic-hunters/full-stack-spectating.spec.ts \
+            tests/playwright/relic-hunters/full-stack-command-checkpoint.spec.ts \
+            tests/playwright/relic-hunters/full-stack-planning-companion.spec.ts \
+            tests/playwright/relic-hunters/full-stack-refused-hunter.spec.ts \
+            tests/playwright/relic-hunters/full-stack-snapshot-repair.spec.ts \
+            tests/playwright/relic-hunters/full-stack-device-clock.spec.ts \
+            tests/playwright/relic-hunters/full-stack-untouched-plan.spec.ts --trace=retain-on-failure
 
-      - name: Run Relic propagation and checkpoint replay browser tests
+      - name: Run Relic propagation browser tests
         if: ${{ matrix.lane == 'relic-continuity' }}
         env:
           RELIC_HUNTERS_FULL_STACK: '1'
@@ -221,23 +246,32 @@ jobs:
             tests/playwright/relic-hunters/full-stack-propagation.spec.ts \
             --output=apps/relic-hunters-v1/test-results/propagation --trace=retain-on-failure
 
-      - name: Run Move together, scheduling and friends browser tests in both games
+      # Relic's same journeys run in the 'relic' (scheduling) and 'relic-tournaments' (move together) lanes.
+      - name: Run AR Eye move together and scheduling browser tests
         if: ${{ matrix.lane == 'move-together' }}
         env:
           RALLAR_ARENA_FULL_STACK: '1'
-          RELIC_HUNTERS_FULL_STACK: '1'
-          RELIC_HUNTERS_BUILT_PREVIEW: '1'
         run: |
           npx playwright test --config apps/ar-eye-hunter-v1/playwright.config.ts \
             tests/playwright/ar-eye-hunter/move-together.spec.ts \
-            tests/playwright/ar-eye-hunter/scheduled-sessions.spec.ts \
-            tests/playwright/ar-eye-hunter/friends.spec.ts --project=desktop-delivery
-          npx playwright test --config apps/relic-hunters-v1/playwright.full-stack.config.ts \
-            tests/playwright/relic-hunters/full-stack-move-together.spec.ts \
-            tests/playwright/relic-hunters/full-stack-scheduled-sessions.spec.ts \
-            tests/playwright/relic-hunters/full-stack-friends.spec.ts --trace=retain-on-failure
+            tests/playwright/ar-eye-hunter/scheduled-sessions.spec.ts --project=desktop-delivery
 
-      - name: Run matchmaking browser tests in both games
+      # A Playwright command empties its output directory first, so a lane's second command writes to its own.
+      - name: Run AR Eye pickup and room entry recovery browser tests
+        if: ${{ !cancelled() && matrix.lane == 'move-together' }}
+        env:
+          RALLAR_ARENA_FULL_STACK: '1'
+          RALLAR_BROWSER_TIMING: '1'
+        run: |
+          scripts/github-actions/sample-runner-processes.sh tmp/perf/ar-eye-browser/runner-processes.log &
+          sampler_pid=$!
+          trap 'kill "$sampler_pid" 2>/dev/null || true' EXIT
+          npx playwright test --config apps/ar-eye-hunter-v1/playwright.config.ts \
+            tests/playwright/ar-eye-hunter/pickup-claim.spec.ts \
+            tests/playwright/ar-eye-hunter/room-entry-recovery.spec.ts --project=desktop-delivery \
+            --output=apps/ar-eye-hunter-v1/test-results/rooms
+
+      - name: Run matchmaking and friends browser tests in both games
         if: ${{ matrix.lane == 'matchmaking' }}
         env:
           RALLAR_ARENA_FULL_STACK: '1'
@@ -245,9 +279,11 @@ jobs:
           RELIC_HUNTERS_BUILT_PREVIEW: '1'
         run: |
           npx playwright test --config apps/ar-eye-hunter-v1/playwright.config.ts \
-            tests/playwright/ar-eye-hunter/matchmaking.spec.ts --project=desktop-delivery
+            tests/playwright/ar-eye-hunter/matchmaking.spec.ts \
+            tests/playwright/ar-eye-hunter/friends.spec.ts --project=desktop-delivery
           npx playwright test --config apps/relic-hunters-v1/playwright.full-stack.config.ts \
-            tests/playwright/relic-hunters/full-stack-matchmaking.spec.ts --trace=retain-on-failure
+            tests/playwright/relic-hunters/full-stack-matchmaking.spec.ts \
+            tests/playwright/relic-hunters/full-stack-friends.spec.ts --trace=retain-on-failure
 
       - name: Run native AR Eye tournament browser tests
         if: ${{ matrix.lane == 'ar-eye-tournaments' }}
@@ -257,6 +293,21 @@ jobs:
         run: |
           npx playwright test --config apps/ar-eye-hunter-v1/playwright.config.ts \
             tests/playwright/ar-eye-hunter/tournaments.spec.ts --project=desktop-delivery --trace=retain-on-failure
+
+      - name: Run AR Eye disconnected tab, device clock and moderation browser tests
+        if: ${{ !cancelled() && matrix.lane == 'ar-eye-tournaments' }}
+        env:
+          RALLAR_ARENA_FULL_STACK: '1'
+          RALLAR_BROWSER_TIMING: '1'
+        run: |
+          scripts/github-actions/sample-runner-processes.sh tmp/perf/ar-eye-browser/runner-processes.log &
+          sampler_pid=$!
+          trap 'kill "$sampler_pid" 2>/dev/null || true' EXIT
+          npx playwright test --config apps/ar-eye-hunter-v1/playwright.config.ts \
+            tests/playwright/ar-eye-hunter/disconnected-tab.spec.ts \
+            tests/playwright/ar-eye-hunter/device-clock.spec.ts \
+            tests/playwright/ar-eye-hunter/room-moderation.spec.ts --project=desktop-delivery \
+            --output=apps/ar-eye-hunter-v1/test-results/rooms
 
       - name: Run native Relic tournament browser tests
         if: ${{ matrix.lane == 'relic-tournaments' }}
@@ -268,26 +319,40 @@ jobs:
           npx playwright test --config apps/relic-hunters-v1/playwright.full-stack.config.ts \
             tests/playwright/relic-hunters/full-stack-tournaments.spec.ts --trace=retain-on-failure
 
-      - name: Upload tournament browser timing
-        if: ${{ always() && (matrix.lane == 'ar-eye-tournaments' || matrix.lane == 'relic-tournaments') }}
+      - name: Run Relic move together browser tests
+        if: ${{ !cancelled() && matrix.lane == 'relic-tournaments' }}
+        env:
+          RELIC_HUNTERS_FULL_STACK: '1'
+          RELIC_HUNTERS_BUILT_PREVIEW: '1'
+        run: |
+          npx playwright test --config apps/relic-hunters-v1/playwright.full-stack.config.ts \
+            tests/playwright/relic-hunters/full-stack-move-together.spec.ts \
+            --output=apps/relic-hunters-v1/test-results/together --trace=retain-on-failure
+
+      - name: Upload second-command and tournament browser timing
+        if: ${{ always() && contains(fromJSON('["move-together", "ar-eye-tournaments", "relic-tournaments"]'), matrix.lane) }}
         uses: actions/upload-artifact@v7
         with:
-          name: tournament-browser-timing-${{ matrix.lane }}
+          name: browser-timing-${{ matrix.lane }}
           path: |
             apps/ar-eye-hunter-v1/test-results/**/browser-timing-*.jsonl
+            apps/ar-eye-hunter-v1/test-results/rooms/**/trace.zip
+            tmp/perf/ar-eye-browser/runner-processes.log
             apps/relic-hunters-v1/test-results/**/browser-timing-*.jsonl
           if-no-files-found: warn
           retention-days: 7
 
       - name: Upload room journey observations
-        if: ${{ always() && matrix.lane != 'dropworks' && matrix.lane != 'fjordfall' }}
+        if: ${{ always() && matrix.lane != 'dropworks' && matrix.lane != 'grumpy-town' && matrix.lane != 'fjordfall' }}
         uses: actions/upload-artifact@v7
         with:
           name: game-room-journeys-${{ matrix.lane }}
           path: |
             apps/ar-eye-hunter-v1/test-results/room-journeys.json
+            apps/ar-eye-hunter-v1/test-results/rooms/room-journeys.json
             apps/relic-hunters-v1/test-results/room-journeys.json
             apps/relic-hunters-v1/test-results/propagation/room-journeys.json
+            apps/relic-hunters-v1/test-results/together/room-journeys.json
           if-no-files-found: error
           retention-days: 7
 
@@ -309,7 +374,7 @@ jobs:
             tests/playwright/relic-hunters/turn-reset.spec.ts --trace=retain-on-failure --workers=1
 
       - name: Upload game room failure evidence
-        if: ${{ failure() && matrix.lane != 'fjordfall' }}
+        if: ${{ (failure() || steps.grumpy-town-observation.outcome == 'failure') && matrix.lane != 'fjordfall' }}
         uses: actions/upload-artifact@v7
         with:
           name: game-room-browser-failures-${{ matrix.lane }}
@@ -317,5 +382,7 @@ jobs:
             apps/ar-eye-hunter-v1/test-results
             apps/relic-hunters-v1/test-results
             tmp/dropworks-playwright
+            tmp/grumpy-town-playwright
+            tmp/grumpy-town-playwright-observation
           if-no-files-found: warn
           retention-days: 7

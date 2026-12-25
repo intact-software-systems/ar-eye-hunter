@@ -16,9 +16,9 @@ import type { ArenaTransportDiagnostics } from '../arena-connection-contracts.ts
 const ARENA_RELIABLE_SNAPSHOT_MIN_INTERVAL_MS = 1_000;
 
 interface ArenaNetworkTransportSupportInput {
-    readonly nowMs: () => number;
+    readonly nowMonotonicMs: () => number;
     readonly arenaMatchRef: RefObject<ArenaRallarGameMatchHandle | undefined>;
-    readonly arenaSnapshotRef: RefObject<ArenaSnapshot | undefined>;
+    readonly arenaSnapshotRef: Readonly<RefObject<ArenaSnapshot | undefined>>;
     readonly directorStatusRef: RefObject<RallarDirectorStatus>;
     readonly isCurrentNetworkGeneration: (generation: number) => boolean;
     readonly networkGenerationRef: RefObject<number>;
@@ -140,7 +140,7 @@ function useSendReliableArenaSnapshot(
                 return;
             }
             input.reliableSnapshotLastSentRevisionRef.current = snapshot.revision;
-            input.reliableSnapshotLastSentAtRef.current = input.nowMs();
+            input.reliableSnapshotLastSentAtRef.current = input.nowMonotonicMs();
             runBestEffortNetworkTask(
                 () =>
                     match.publishSnapshot(snapshot, {
@@ -174,7 +174,7 @@ function useScheduleReliableArenaSnapshot(
                 return;
             }
 
-            const now = input.nowMs();
+            const now = input.nowMonotonicMs();
             const lastSentAt = input.reliableSnapshotLastSentAtRef.current;
             if (
                 lastSentAt === undefined ||

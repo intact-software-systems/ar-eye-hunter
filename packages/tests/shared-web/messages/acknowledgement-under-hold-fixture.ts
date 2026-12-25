@@ -360,6 +360,7 @@ function openRtcSenderOwners(runtime: HoldSenderRuntime, service: WebRtcConnecti
         selfPrincipalId: service.input.sessionId
     });
     const streamer = initialiseRtcRxStreamer({
+        onOrderingSkip: () => {},
         rttCreationNowEpochMs: Date.now,
         nowEpochMs: Date.now,
         workNowEpochMs: Date.now,
@@ -449,6 +450,7 @@ function toWsHeldMessage(input: Readonly<{ sessionId: string; resourceId: string
 
 async function connectWsQueueBox(runtime: HoldSenderRuntime, sessionId: string) {
     const connecting = createBrowserWebSocketQueueBox({
+        onOrderingSkip: () => {},
         nowEpochMs: Date.now,
         workNowEpochMs: Date.now,
         durableWorkOwnership: ALWAYS_OWNED_AL_DURABLE_WORK,
@@ -459,6 +461,7 @@ async function connectWsQueueBox(runtime: HoldSenderRuntime, sessionId: string) 
         newConnectionRequestId: undefined,
         qboxEngine: runtime.engine,
         socket: new JsonWebSocketClient('ws://test', runtime.faults),
+        ownWsConnectionGeneration: { readKnown: () => `ws-generation-${sessionId}` },
         clientData: { clientId: sessionId, sessionId, isOnline: true },
         serverPeerId: WS_SERVER_PEER_ID,
         inboundStores: resolveBrowserSessionALInboundRuntimeStores(sessionId),

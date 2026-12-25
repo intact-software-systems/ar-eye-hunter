@@ -50,7 +50,8 @@ root merely to make resolution work. Use
 matching files in `apps/relic-hunters-v1` as the current configuration evidence.
 
 Keep Vite aliases and TypeScript `paths` identical. Choose a port that is unique
-among current apps; this example uses `5180`. The `/api` proxy must support both
+among current apps; this example uses `5180`. `pageBundleAlias` names the packages every page build
+replaces; `packages/tests/shared-web/page-bundle/page-bundle-alias.test.ts` counts the page builds. The `/api` proxy must support both
 HTTP and WebSocket traffic:
 
 ```ts
@@ -59,10 +60,13 @@ import react from '@vitejs/plugin-react';
 import path from 'node:path';
 import { defineConfig } from 'vite';
 
+import { pageBundleAlias } from '../../packages/shared-web/page-bundle/page-bundle-alias.ts';
+
 export default defineConfig({
     plugins: [react()],
     resolve: {
         alias: {
+            ...pageBundleAlias,
             '@shared-web': path.resolve(__dirname, '../../packages/shared-web'),
             '@shared': path.resolve(__dirname, '../../packages/shared')
         }
@@ -107,7 +111,6 @@ export default defineConfig({
 Configure and start the facade once at the application boundary:
 
 ```ts
-import { DEFAULT_REALTIME_DATA_CHANNEL_LANE } from '@shared-web/browser/middleware.ts';
 import { rallar, type RallarStartOptions } from '@shared-web/browser/rallar.ts';
 
 const credentials = { username: 'alice', password: 'secret' } as const;
@@ -115,8 +118,7 @@ const credentials = { username: 'alice', password: 'secret' } as const;
 const appStartOptions = {
     connect: true,
     refreshRooms: true,
-    refreshPeople: true,
-    dataChannelLanes: [DEFAULT_REALTIME_DATA_CHANNEL_LANE]
+    refreshPeople: true
 } satisfies RallarStartOptions;
 
 let started = await rallar.setup({
@@ -146,12 +148,15 @@ facade, use `rallar.start(...)` to connect and refresh. Use
 
 Do not replace initial `rallar.setup(...)` with a `configure`/`start` sequence.
 Keep application and workspace defaults configured before connecting.
-Custom `dataChannelLanes` are start options, not `rtc` defaults. When an app
-needs them (raw-bytes traffic or custom per-peer targeting a typed channel
-cannot express — not a live pose channel, which rides the default lane), define
-one shared start-options value before initial setup, pass it as
-`setup({ ..., start: startOptions })`, and reuse it for post-login
-`rallar.start(startOptions)`. No connection may predate that configuration.
+The default data-channel lanes apply by themselves. Declare custom ones (raw-bytes
+traffic or custom per-peer targeting a typed channel cannot express — not a live
+pose channel, which rides the default lane) once, in `rtc.dataChannelLanes` of
+`rallar.setup(...)`, before the first connection, so that every connection
+carries them, on-demand ones too. Include `DEFAULT_REALTIME_DATA_CHANNEL_LANE`,
+because a declared list replaces the default. Lanes given only to `start(...)`
+are missing from the page when another operation reconnects it first.
+`setDefaults(...)` replaces the earlier defaults and does not merge, so a later
+call must name `rtc` again.
 
 ## Room-Bound Vertical Slice
 

@@ -855,7 +855,7 @@ describe('computeALMObservationRegime', () => {
     it('summarizes a cell in one line for the job log', () => {
         expect(toALMObservationRegimeSummary(readFixtureRegime(SLOW_FIXTURE, 'failed'))).toBe(
             'ALM observation rtc-smoke: regime=slow perOperation=39.44 ms/op over 8 commits outcome=failed ' +
-                'page=unclassified (unmeasured, 0 probes) order=declared seed=none rooms=family'
+                'page=unclassified (unmeasured, 0 probes) lapseReleases=unmeasured order=declared seed=none rooms=family'
         );
         expect(
             toALMObservationRegimeSummary(
@@ -869,7 +869,7 @@ describe('computeALMObservationRegime', () => {
             )
         ).toBe(
             'ALM observation ws-smoke: regime=unclassified (page) perOperation=unmeasured (0 commits) outcome=failed ' +
-                'page=unclassified (unmeasured, 0 probes) order=declared seed=none rooms=family'
+                'page=unclassified (unmeasured, 0 probes) lapseReleases=unmeasured order=declared seed=none rooms=family'
         );
     });
 

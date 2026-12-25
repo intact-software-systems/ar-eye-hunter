@@ -11,12 +11,12 @@ export const APP_INBOX_RESERVATION_LEASE_MS = 60_000;
 export const DEFAULT_APP_INBOX_ATTEMPT_DEADLINE_MARGIN_MS = 5_000;
 /**
  * The finished-retention contract, `finishedRetentionMs` (R) from this floor to `MAX_APP_INBOX_FINISHED_RETENTION_MS`.
- * A command's idempotency record and the rows it derives expire at its ingress plus R; its AppInbox fact and result
- * expire at its completion plus R. Until the fact expires a replay of the command's key returns the stored result,
- * even once the idempotency record has expired; after it the same key executes again, and its writes replace any
- * expired row still under their keys before the sweep removes it. Writers decide "expired" on the database clock,
- * readers on the process clock: skew between the two gives a bounded conflict retry or a stored-result replay just
- * past the window, never a second write.
+ * A command's idempotency record and the rows it derives expire at its ingress plus R, those of a room-retention
+ * command at its attempt plus R; its AppInbox fact and result expire at its completion plus R. Until the fact
+ * expires a replay of the command's key returns the stored result, even once the idempotency record has expired;
+ * after it the same key executes again, and its writes replace any expired row still under their keys before the
+ * sweep removes it. Writers decide "expired" on the database clock, readers on the process clock: skew between the
+ * two gives a bounded conflict retry or a stored-result replay just past the window, never a second write.
  *
  * The floor is the shortest window a command's derived rows may live. A formation timer is due up to the longest
  * formation deadline, stage-trigger delay or replan wait (600 000 ms each) after its ingress but expires at ingress

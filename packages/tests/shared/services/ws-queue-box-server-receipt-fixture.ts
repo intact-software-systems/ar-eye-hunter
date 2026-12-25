@@ -105,6 +105,12 @@ export interface ReceiptRoomView {
     inSync: boolean;
 }
 
+/** The sessions durable presence no longer holds, and the filters that drop them from a captured audience. */
+export interface LeavingSessions {
+    readonly left: Set<string>;
+    readonly filters: WsCapturedRecipientEligibilityFilters;
+}
+
 /** Message identity and clock of one room message, named by each caller. */
 export interface RoomMessageInput {
     readonly msgId: string;
@@ -191,6 +197,17 @@ interface CreateClusterInstanceInput {
     readonly roomPeerIds: readonly string[];
     /** The figures the instance's capacity gates judge by; the ruled defaults when absent. */
     readonly capacityLimits?: WsQueueBoxServerCapacityLimits;
+    /** The sessions the router admits every row to, as a producer that captures its audience does; none captured when absent. */
+    readonly routedAudience?: readonly string[];
+    /** Durable presence and its siblings; no filter when absent, so every captured session stays eligible. */
+    readonly capturedRecipientEligibilityFilters?: WsCapturedRecipientEligibilityFilters;
+    /**
+     * Whether the instance registers a cluster publisher and joins `bus`, as every default api-v1 composition does; it
+     * does when absent. One that does not holds a row itself for a session whose upgrade committed here.
+     */
+    readonly joinsCluster?: boolean;
+    /** Where the instance's end is registered: a concurrent case passes its own context's. The running case's when absent. */
+    readonly onTestFinished?: typeof onTestFinished;
 }
 
 /** A clock the test advances by hand; the test's end restores the real one. */
@@ -279,6 +296,20 @@ export async function createReceiptServer(input: CreateReceiptServerInput): Prom
     return { service, engine, sockets };
 }
 
+export function createLeavingSessions(): LeavingSessions {
+    const left = new Set<string>();
+    const keepAll = async ({ candidateSessionIds }: { readonly candidateSessionIds: readonly string[]; }) => candidateSessionIds;
+    return {
+        left,
+        filters: {
+            durable: async ({ candidateSessionIds }) => candidateSessionIds.filter((sessionId) => !left.has(sessionId)),
+            local: keepAll,
+            socket: keepAll,
+            roomAudience: keepAll
+        }
+    };
+}
+
 /** Runs the engine past every receipt row it could still send, so a test may assert one never comes. */
 export async function settleQueueEngine(engine: InboxOutboxEngine): Promise<void> {
     for (let pass = 0; pass < 4; pass += 1) {
@@ -299,9 +330,11 @@ export async function createClusterInstance(input: CreateClusterInstanceInput): 
             peerId: connection.id,
             connectionId: connection.id
         }));
-    const publisher = createQueueBoxPubSubOutboxPublisher({ bridge: input.bus, channel: 'ws', publisherId: input.publisherId });
+    const publisher = input.joinsCluster === false
+        ? undefined
+        : createQueueBoxPubSubOutboxPublisher({ bridge: input.bus, channel: 'ws', publisherId: input.publisherId });
     const service = createDefaultWsQueueBoxServerService({
-        clusterPublisher: publisher.publish,
+        clusterPublisher: publisher?.publish,
         inboundStores: input.inboundStores,
         inboundVolatileStores: input.inboundVolatileStores,
         receiptRecordStores: input.receiptRecordStores,
@@ -317,6 +350,7 @@ export async function createClusterInstance(input: CreateClusterInstanceInput): 
         queueEngine: engine,
         forwardsRoomScopedMessages: false,
         capacityCounts: input.capacityLimits === undefined ? undefined : new WsQueueBoxServerCapacityCounts(input.capacityLimits),
+        capturedRecipientEligibilityFilters: input.capturedRecipientEligibilityFilters,
         targetResolver: {
             requiresFrozenAudience: () => false,
             resolvePeerRecipients: (peerId) => openRecipients().filter((recipient) => recipient.peerId === peerId),
@@ -329,17 +363,24 @@ export async function createClusterInstance(input: CreateClusterInstanceInput): 
     });
     service.onAnyInboxMessageDo('router', {
         onMessage: async (message) => {
-            await service.enqueueOutboxIfAbsent(message);
+            await service.enqueueOutboxIfAbsent(
+                message,
+                input.routedAudience === undefined
+                    ? undefined
+                    : { admittedAudience: input.routedAudience, admittedConnectionGenerationIds: undefined, recipientScope: undefined }
+            );
         }
     });
-    onTestFinished(async () => {
+    (input.onTestFinished ?? onTestFinished)(async () => {
         const cleanup = await Promise.allSettled([service.dispose(), engine.stop()]);
         const failure = cleanup.find((outcome) => outcome.status === 'rejected');
         if (failure?.status === 'rejected') {
             throw failure.reason;
         }
     });
-    await installQueueBoxPubSubBridge({ publisher, wsQBoxServerService: service });
+    if (publisher !== undefined) {
+        await installQueueBoxPubSubBridge({ publisher, wsQBoxServerService: service });
+    }
     return { service, engine, server };
 }
 
@@ -387,6 +428,11 @@ export function roomMessage(input: RoomMessageInput): ALMessage {
         delivery: { reliability: 'at-least-once', ack: 'receiver' },
         payload: { typeId: 'message.v1', contentType: 'application/json', resource: '{}' }
     };
+}
+
+/** The room message at `seq` of its origin's one keyed track. */
+export function orderedRoomMessage(input: RoomMessageInput, seq: number): ALMessage {
+    return { ...roomMessage(input), ordering: { orderingKey: 'feed', seq } };
 }
 
 export function receiverAck(input: ReceiverAckInput): ALMessage {

@@ -1,8 +1,10 @@
+import type { PlatformBuild } from '@shared/api/api-config.ts';
 import { Command, CommandTimedOutError } from '@shared/cache/Command.ts';
 import { Either } from '@shared/resilience/Either.ts';
 import {
+    computeRemoteClockOverlap,
     computeRemoteClockRemainingAgeMs,
-    computeRemoteClockWindow,
+    type ComputeRemoteClockOverlapInput,
     type RemoteClockObservation,
     type RemoteClockPolicy,
     type RemoteClockWindow
@@ -14,6 +16,7 @@ import {
     readServerClockSample,
     TransientClockError,
     type ServerClockReadFailure,
+    type ServerClockSample,
     type ServerClockSampleDependencies
 } from './read-server-clock-sample.ts';
 
@@ -21,12 +24,14 @@ export namespace BrowserServerClock {
     export type Sample = (
         signal: AbortSignal,
         nowMonotonicMs: () => number
-    ) => Promise<Either<ServerClockReadFailure, RemoteClockObservation>>;
+    ) => Promise<Either<ServerClockReadFailure, ServerClockSample>>;
     export interface Config {
         readonly baseUrl: string;
         readonly expectedServerPeerId: string;
         readonly requestTimeoutMs: number;
         readonly policy: RemoteClockPolicy;
+        /** The widest window a first observation may give: a connection that starts near the policy's limit soon ends. */
+        readonly maxEntryUncertaintyMs: number;
     }
 
     export interface Failure {
@@ -42,20 +47,66 @@ export namespace BrowserServerClock {
         /** Only a sample that answered with an observation, which the clock then refused, measured a round trip. */
         readonly roundTripMs?: number;
     }
+
+    /** Hears the server's build from each observation the clock accepts, held or not. */
+    export type ServerBuildSink = (build: PlatformBuild | null) => void;
+
+    export interface Dependencies extends ServerClockSampleDependencies {
+        readonly serverBuildSink: ServerBuildSink;
+        /** The device's wall time, only to notice what monotonic time missed while the device slept. */
+        readonly nowDeviceEpochMs: () => number;
+    }
+}
+
+/**
+ * The time a device's monotonic clock missed since a request, as while it slept: the largest rise of its wall clock
+ * against it. Taken above the lowest offset seen, so that a wall clock set back does not hide a sleep after it. Never a
+ * sum of rises, which would add up rounding noise: of two sleeps with a set back between them, within one reading, only
+ * the larger rise counts.
+ */
+class UnmeasuredTime {
+    #lowestOffsetMs: number;
+    #elapsedMs = 0;
+
+    constructor(wallOffsetMs: number) {
+        this.#lowestOffsetMs = wallOffsetMs;
+    }
+
+    get elapsedMs(): number {
+        return this.#elapsedMs;
+    }
+
+    recordWallOffset(wallOffsetMs: number): void {
+        this.#lowestOffsetMs = Math.min(this.#lowestOffsetMs, wallOffsetMs);
+        this.#elapsedMs = Math.max(this.#elapsedMs, wallOffsetMs - this.#lowestOffsetMs);
+    }
+}
+
+interface ServerClockReading {
+    readonly observation: RemoteClockObservation;
+    readonly unmeasured: UnmeasuredTime;
+}
+
+/** The readings that give the window its bounds, often one for both. Both bounds of every reading age alike. */
+interface HeldReadings {
+    readonly earliest: ServerClockReading;
+    readonly latest: ServerClockReading;
 }
 
 export class BrowserServerClock {
     readonly #config: BrowserServerClock.Config;
-    readonly #dependencies: ServerClockSampleDependencies;
+    readonly #dependencies: BrowserServerClock.Dependencies;
     readonly #flights = new SingleFlight<number, Either<BrowserServerClock.Failure, RemoteClockWindow>>();
     #generation = 0;
     #closed = false;
-    #observation: RemoteClockObservation | undefined;
+    #held: HeldReadings | undefined;
+    /** Of the request in flight, which the device may sleep through. */
+    #requestUnmeasured: UnmeasuredTime | undefined;
     #fault: BrowserServerClock.Failure | undefined;
     #controller: AbortController | undefined;
     #lastMonotonicMs: number | undefined;
 
-    constructor(config: BrowserServerClock.Config, dependencies: ServerClockSampleDependencies) {
+    constructor(config: BrowserServerClock.Config, dependencies: BrowserServerClock.Dependencies) {
         if (!Number.isFinite(config.requestTimeoutMs) || config.requestTimeoutMs <= 0) {
             throw new RangeError('Server clock request timeout must be positive and finite.');
         }
@@ -69,15 +120,14 @@ export class BrowserServerClock {
 
     /** Zero when no observation is held: closing, invalidation and every fault drop it. */
     readRemainingAgeMs(): number {
-        const observation = this.#observation;
-        if (observation === undefined) {
+        const held = this.#held;
+        if (held === undefined) {
             return 0;
         }
         const nowMonotonicMs = this.#dependencies.nowMonotonicMs();
-        return Math.max(
-            0,
-            computeRemoteClockRemainingAgeMs({ observation, policy: this.#config.policy, nowMonotonicMs })
-        );
+        this.#recordUnmeasuredTime(nowMonotonicMs);
+        const input = this.#toOverlapInput([held.earliest, held.latest], nowMonotonicMs);
+        return Math.max(0, computeRemoteClockRemainingAgeMs(input));
     }
 
     refresh(sample?: BrowserServerClock.Sample): Promise<Either<BrowserServerClock.Failure, RemoteClockWindow>> {
@@ -92,7 +142,8 @@ export class BrowserServerClock {
     /** The connection owner must stop epoch-dependent work before reacquiring after suspension or discontinuity. */
     invalidate(): void {
         this.#generation += 1;
-        this.#observation = undefined;
+        this.#held = undefined;
+        this.#requestUnmeasured = undefined;
         this.#fault = undefined;
         this.#lastMonotonicMs = undefined;
         const controller = this.#controller;
@@ -112,6 +163,8 @@ export class BrowserServerClock {
     ): Promise<Either<BrowserServerClock.Failure, RemoteClockWindow>> {
         const controller = new AbortController();
         this.#controller = controller;
+        const unmeasured = new UnmeasuredTime(this.#readWallOffsetMs(this.#readMonotonicMs(generation)));
+        this.#requestUnmeasured = unmeasured;
         const command = this.#createSampleCommand(generation, sample, controller);
         try {
             const result = await command.run();
@@ -120,10 +173,10 @@ export class BrowserServerClock {
             }
             return result.fold<Either<BrowserServerClock.Failure, RemoteClockWindow>>(
                 (failure) => Either.ofLeft(failure),
-                (observation) =>
-                    this.#adoptObservation(observation).mapLeft((failure) => ({
+                (sample) =>
+                    this.#adoptSample(sample, unmeasured).mapLeft((failure) => ({
                         ...failure,
-                        roundTripMs: observation.responseReceivedAtMonotonicMs - observation.requestStartedAtMonotonicMs
+                        roundTripMs: sample.responseReceivedAtMonotonicMs - sample.requestStartedAtMonotonicMs
                     }))
             );
         }
@@ -139,6 +192,7 @@ export class BrowserServerClock {
         finally {
             if (this.#controller === controller) {
                 this.#controller = undefined;
+                this.#requestUnmeasured = undefined;
             }
         }
     }
@@ -147,7 +201,7 @@ export class BrowserServerClock {
         generation: number,
         sample: BrowserServerClock.Sample | undefined,
         controller: AbortController
-    ): Command<Either<ServerClockReadFailure, RemoteClockObservation>> {
+    ): Command<Either<ServerClockReadFailure, ServerClockSample>> {
         const nowMonotonicMs = () => this.#readMonotonicMs(generation);
         return new Command(
             (signal) =>
@@ -163,13 +217,21 @@ export class BrowserServerClock {
         );
     }
 
-    #adoptObservation(observation: RemoteClockObservation): Either<BrowserServerClock.Failure, RemoteClockWindow> {
+    #adoptSample(
+        sample: ServerClockSample,
+        unmeasured: UnmeasuredTime
+    ): Either<BrowserServerClock.Failure, RemoteClockWindow> {
         const nowMonotonicMs = this.#readMonotonicMs(this.#generation);
         const previous = this.#readCurrentWindow(nowMonotonicMs);
         if (previous.left !== undefined && previous.left.code !== 'unavailable') {
             return Either.ofLeft(previous.left);
         }
-        const candidate = computeRemoteClockWindow({ observation, policy: this.#config.policy, nowMonotonicMs });
+        const reading = { observation: sample, unmeasured };
+        const { policy, maxEntryUncertaintyMs } = this.#config;
+        const candidate = computeRemoteClockOverlap({
+            ...this.#toOverlapInput([reading], nowMonotonicMs),
+            policy: this.#held === undefined ? { ...policy, maxUncertaintyMs: maxEntryUncertaintyMs } : policy
+        });
         if (candidate.left !== undefined) {
             return Either.ofLeft({
                 code: 'invalid-observation',
@@ -177,15 +239,17 @@ export class BrowserServerClock {
             });
         }
         const next = candidate.right!;
-        if (
-            previous.right !== undefined &&
-            (next.earliestEpochMs > previous.right.latestEpochMs ||
-                next.latestEpochMs < previous.right.earliestEpochMs)
-        ) {
-            return this.#recordDiscontinuity('Server clock observations no longer overlap.');
+        const held = this.#held ?? { earliest: reading, latest: reading };
+        const current = previous.right ?? next;
+        this.#held = {
+            earliest: next.earliestEpochMs > current.earliestEpochMs ? reading : held.earliest,
+            latest: next.latestEpochMs < current.latestEpochMs ? reading : held.latest
+        };
+        const adopted = this.#readCurrentWindow(nowMonotonicMs);
+        if (adopted.right !== undefined) {
+            this.#dependencies.serverBuildSink(sample.serverBuild);
         }
-        this.#observation = observation;
-        return Either.ofRight(next);
+        return adopted;
     }
 
     #readCurrentWindow(nowMonotonicMs: number): Either<BrowserServerClock.Failure, RemoteClockWindow> {
@@ -193,18 +257,37 @@ export class BrowserServerClock {
         if (failure) {
             return Either.ofLeft(failure);
         }
-        if (this.#observation === undefined) {
+        if (this.#held === undefined) {
             return Either.ofLeft({ code: 'unavailable', cause: new Error('No server clock observation.') });
         }
-        const window = computeRemoteClockWindow({
-            observation: this.#observation,
-            policy: this.#config.policy,
-            nowMonotonicMs
-        });
+        const { earliest, latest } = this.#held;
+        const window = computeRemoteClockOverlap(this.#toOverlapInput([earliest, latest], nowMonotonicMs));
         if (window.left !== undefined) {
             return this.#recordDiscontinuity(window.left.join(' '));
         }
         return Either.ofRight(window.right!);
+    }
+
+    #toOverlapInput(readings: readonly ServerClockReading[], nowMonotonicMs: number): ComputeRemoteClockOverlapInput {
+        return {
+            readings: readings.map(({ observation, unmeasured }) => ({
+                observation,
+                unmeasuredElapsedMs: unmeasured.elapsedMs
+            })),
+            policy: this.#config.policy,
+            nowMonotonicMs
+        };
+    }
+
+    #recordUnmeasuredTime(nowMonotonicMs: number): void {
+        const wallOffsetMs = this.#readWallOffsetMs(nowMonotonicMs);
+        this.#held?.earliest.unmeasured.recordWallOffset(wallOffsetMs);
+        this.#held?.latest.unmeasured.recordWallOffset(wallOffsetMs);
+        this.#requestUnmeasured?.recordWallOffset(wallOffsetMs);
+    }
+
+    #readWallOffsetMs(nowMonotonicMs: number): number {
+        return this.#dependencies.nowDeviceEpochMs() - nowMonotonicMs;
     }
 
     #readMonotonicMs(generation: number): number {
@@ -219,12 +302,13 @@ export class BrowserServerClock {
             this.#recordDiscontinuity('Monotonic clock became invalid or moved backwards.');
         }
         this.#lastMonotonicMs = nowMonotonicMs;
+        this.#recordUnmeasuredTime(nowMonotonicMs);
         return nowMonotonicMs;
     }
 
     #recordDiscontinuity(message: string): Either<BrowserServerClock.Failure, RemoteClockWindow> {
         this.#fault = { code: 'discontinuity', cause: new Error(message) };
-        this.#observation = undefined;
+        this.#held = undefined;
         return Either.ofLeft(this.#fault);
     }
 

@@ -16,6 +16,8 @@ import { RALLAR_DEFAULT_MAX_MESSAGE_PAYLOAD_BYTES } from '@shared/api/rallar-val
 import { RepositoryManager } from '@shared/cache/RepositoryManager.ts';
 import {
     RALLAR_CRDT_APPEND_RESPONSE_TYPE_ID,
+    RALLAR_CRDT_CATCH_UP_REQUEST_TYPE_ID,
+    RALLAR_CRDT_CATCH_UP_RESPONSE_TYPE_ID,
     RALLAR_CRDT_OPERATION_VERSION,
     RALLAR_CRDT_PROTOCOL_VERSION,
     RALLAR_CRDT_UPDATE_TYPE_ID,
@@ -23,6 +25,7 @@ import {
     toRallarCrdtDocumentKey,
     type RallarCrdtAppendResponseEnvelope,
     type RallarCrdtAppendResult,
+    type RallarCrdtCatchUpRequestEnvelope,
     type RallarCrdtCatchUpResponseEnvelope,
     type RallarCrdtDocumentTypePolicy,
     type RallarCrdtEncryptionKeyring,
@@ -52,14 +55,23 @@ interface HttpCatchUpRequest {
     document: RallarCrdtUpdateEnvelope['document'];
 }
 
+/** `rejected` is final; an edit refused for any other reason may be accepted later. */
+type FakeCrdtAppendRefusal = 'rejected' | 'unauthorized' | 'rate-limited' | 'storage-failed';
+
 interface FakeCrdtTransportNetworkOptions {
     rtcStatuses?: readonly string[];
-    appendResponses?: 'accepted' | 'rejected';
+    appendResponses?: 'accepted' | FakeCrdtAppendRefusal;
+    /** Edits the server stored before this network's first append. */
+    storedBefore?: number;
+    /** Answers a durable catch-up request; absent, no answer comes. */
+    answerCatchUp?: (request: RallarCrdtCatchUpRequestEnvelope) => RallarCrdtCatchUpResponseEnvelope;
 }
 
 interface FakeCrdtSentMessage {
     transport: RallarCrdtTransportKind;
     typeId: string;
+    contextId: string | undefined;
+    catchUpPosition: number | undefined;
     scope: RallarCrdtTransportSendInput<never>['scope'];
 }
 
@@ -248,16 +260,52 @@ export function createHttpCatchUpResponse(
     };
 }
 
+/** One stored edit a page, the one after the requested position; edit `n` of `count` sets `edit-n`. */
+export function createOneEditCatchUpPage(
+    request: RallarCrdtCatchUpRequestEnvelope,
+    count: number
+): RallarCrdtCatchUpResponseEnvelope {
+    const response = createHttpCatchUpResponse(request);
+    const [record] = response.page.records;
+    const sequence = (request.afterSequence ?? 0) + 1;
+    if (record === undefined || sequence > count) {
+        return { ...response, page: { document: request.document, records: [], hasMore: false } };
+    }
+    return {
+        ...response,
+        page: {
+            ...response.page,
+            records: [{
+                ...record,
+                update: {
+                    ...record.update,
+                    updateId: `stored-${sequence}`,
+                    lamport: sequence,
+                    payload: rallarCrdtBatch([{ kind: 'map.set', path: [], key: `edit-${sequence}`, value: 'stored' }])
+                },
+                append: { ...record.append, appendSequence: sequence }
+            }],
+            firstSequence: sequence,
+            lastSequence: sequence,
+            hasMore: sequence < count
+        }
+    };
+}
+
 export class FakeCrdtTransportNetwork {
     private readonly endpoints = new Map<string, FakeCrdtTransportEndpoint>();
     private readonly sent: FakeCrdtSentMessage[] = [];
     private readonly rtcStatuses: string[];
-    private readonly appendResponses: 'accepted' | 'rejected' | undefined;
-    private appendSequence = 0;
+    /** How the server answers the next edits; a test changes it when the sender's rights change. */
+    public appendResponses: FakeCrdtTransportNetworkOptions['appendResponses'];
+    private readonly answerCatchUp: FakeCrdtTransportNetworkOptions['answerCatchUp'];
+    private appendSequence: number;
 
     public constructor(options: FakeCrdtTransportNetworkOptions = {}) {
         this.rtcStatuses = [...(options.rtcStatuses ?? [])];
         this.appendResponses = options.appendResponses;
+        this.answerCatchUp = options.answerCatchUp;
+        this.appendSequence = options.storedBefore ?? 0;
     }
 
     public createEndpoint(id: string): RallarCrdtMessageTransport {
@@ -274,6 +322,10 @@ export class FakeCrdtTransportNetwork {
         this.sent.push({
             transport,
             typeId: input.typeId,
+            contextId: input.contextId,
+            catchUpPosition: input.typeId === RALLAR_CRDT_CATCH_UP_REQUEST_TYPE_ID
+                ? (input as RallarCrdtTransportSendInput<RallarCrdtCatchUpRequestEnvelope>).payload.afterSequence
+                : undefined,
             scope: input.scope
         });
         const status = transport === 'rtc' ? (this.rtcStatuses.shift() ?? 'sent') : 'sent';
@@ -283,12 +335,19 @@ export class FakeCrdtTransportNetwork {
                     endpoint.deliver(transport, input);
                 }
             }
-            if (this.appendResponses && input.typeId === RALLAR_CRDT_UPDATE_TYPE_ID) {
+            if (input.typeId === RALLAR_CRDT_UPDATE_TYPE_ID) {
                 this.deliverAppendResponse(
                     fromEndpointId,
                     transport,
                     input as RallarCrdtTransportSendInput<RallarCrdtUpdateEnvelope>
                 );
+            }
+            if (this.answerCatchUp && input.typeId === RALLAR_CRDT_CATCH_UP_REQUEST_TYPE_ID) {
+                this.endpoints.get(fromEndpointId)?.deliver(transport, {
+                    ...input,
+                    typeId: RALLAR_CRDT_CATCH_UP_RESPONSE_TYPE_ID,
+                    payload: this.answerCatchUp((input as RallarCrdtTransportSendInput<RallarCrdtCatchUpRequestEnvelope>).payload)
+                });
             }
         }
 
@@ -305,6 +364,18 @@ export class FakeCrdtTransportNetwork {
     /** The audience scope of every message one carrier sent, in send order. */
     public sentScopes(transport: RallarCrdtTransportKind): RallarCrdtTransportSendInput<never>['scope'][] {
         return this.sent.filter((entry) => entry.transport === transport).map((entry) => entry.scope);
+    }
+
+    /** The route context of every message sent on a transport, in send order. */
+    public sentContextIds(transport: RallarCrdtTransportKind): (string | undefined)[] {
+        return this.sent.filter((entry) => entry.transport === transport).map((entry) => entry.contextId);
+    }
+
+    /** The sequence each durable catch-up request asked to read after, in send order. */
+    public sentCatchUpPositions(): (number | undefined)[] {
+        return this.sent
+            .filter((entry) => entry.typeId === RALLAR_CRDT_CATCH_UP_REQUEST_TYPE_ID)
+            .map((entry) => entry.catchUpPosition);
     }
 
     /** The audience scope of every message of one type, in send order. */
@@ -324,7 +395,7 @@ export class FakeCrdtTransportNetwork {
         input: RallarCrdtTransportSendInput<RallarCrdtUpdateEnvelope>
     ): void {
         const endpoint = this.endpoints.get(endpointId);
-        if (!endpoint) {
+        if (!endpoint || !this.appendResponses) {
             return;
         }
 
@@ -332,7 +403,7 @@ export class FakeCrdtTransportNetwork {
         this.appendSequence += 1;
         const result = this.appendResponses === 'accepted'
             ? createAcceptedAppendResult(update, this.appendSequence)
-            : createRejectedAppendResult(update);
+            : createRejectedAppendResult(update, this.appendResponses);
         const response: RallarCrdtAppendResponseEnvelope = {
             protocolVersion: RALLAR_CRDT_PROTOCOL_VERSION,
             requestId: update.updateId,
@@ -386,13 +457,18 @@ function createAcceptedAppendResult(
 }
 
 function createRejectedAppendResult(
-    update: RallarCrdtUpdateEnvelope
+    update: RallarCrdtUpdateEnvelope,
+    refusal: FakeCrdtAppendRefusal
 ): RallarCrdtAppendResult {
+    if (refusal === 'rate-limited' || refusal === 'storage-failed') {
+        return { status: 'rejected', update, code: refusal, reason: 'Not possible now.', retryable: true };
+    }
     return {
         status: 'rejected',
         update,
-        code: 'document-archived',
-        reason: 'Document is archived.',
+        ...(refusal === 'unauthorized'
+            ? { code: 'authorization-denied', reason: 'Not allowed now.' }
+            : { code: 'document-archived', reason: 'Document is archived.' }),
         retryable: false
     };
 }

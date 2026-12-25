@@ -29,7 +29,7 @@ export async function createPostgresWsReplica(input: PostgresWsReplicaInput): Pr
             url: requirePostgresDatabaseUrl(),
             schemaInitialization: 'disabled',
             pubSub: 'disabled',
-            applicationPool: { maxConnections: 4, idleTimeoutSeconds: 1 },
+            applicationPool: { maxConnections: 4, idleTimeoutSeconds: 1, statementTimeoutMs: 20_000, idleInTransactionTimeoutMs: 10_000 },
             listenerPool: { maxConnections: 1, idleTimeoutSeconds: 0 }
         },
         pgliteEvidence: { mode: 'disabled', pollIntervalMs: 1_000 },

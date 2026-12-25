@@ -12,7 +12,9 @@ import {
     removeAcceptedOverlayByGroupRef,
     removeAcceptedOverlayById,
     removeAcceptedOverlayByIdIfUnchanged,
+    removePlannedOverlayByGroupRef,
     removePlannedOverlayByIdIfReachedBy,
+    removePlannedOverlayByIdIfUnchanged,
     setAcceptedOverlayById,
     setCurrentAcceptedServerOverlayById,
     setPlannedOverlayById
@@ -181,13 +183,15 @@ describe('overlay repository layout transitions', () => {
         expect(readTransitions()?.map((transition) => transition.replaced.overlayVersion)).toEqual([3, 2]);
     });
 
-    it('drops a transition stamped after now', () => {
+    // The clock is the earliest the server's time can be, and a wider sample moves that back while true time runs on.
+    it('keeps the older transition when the clock reads back, and dates the new one no earlier than it', () => {
         promoteAt([1, 2], 20_000);
-        nowEpochMs = 10_000;
+        nowEpochMs = 19_700;
         setAcceptedOverlayById(OVERLAY_ID, overlay({ version: 3 }));
 
         expect(readTransitions()).toEqual([
-            { replaced: overlay({ version: 2 }), replacedBy: toOverlayLayoutIdentity(overlay({ version: 3 })), replacedAtEpochMs: 10_000 }
+            { replaced: overlay({ version: 2 }), replacedBy: toOverlayLayoutIdentity(overlay({ version: 3 })), replacedAtEpochMs: 20_000 },
+            { replaced: overlay({ version: 1 }), replacedBy: toOverlayLayoutIdentity(overlay({ version: 2 })), replacedAtEpochMs: 20_000 }
         ]);
     });
 
@@ -399,11 +403,100 @@ describe('overlay repository layout transitions when the group snapshot names th
         expect(readTransitions()).toBeUndefined();
     });
 
-    it('a different layout that takes the empty slot clears the transition', () => {
-        setAcceptedOverlayById(OVERLAY_ID, overlay({ version: 1 }));
-        reconcileAcceptedOverlayIdentity({ overlayId: OVERLAY_ID, roomRef: ROOM, acceptedIdentity: toOverlayLayoutIdentity(overlay({ version: 2 })) });
+    it('an older layout than the named one that takes the empty slot clears the transition', () => {
+        nameBeforeArrival(overlay({ version: 1 }), overlay({ version: 3 }), 5_000);
 
-        expect(setAcceptedOverlayById(OVERLAY_ID, overlay({ version: 3 }))).toBe('initial-set');
+        expect(setAcceptedOverlayById(OVERLAY_ID, overlay({ version: 2 }))).toBe('initial-set');
+
+        expect(readTransitions()).toBeUndefined();
+    });
+
+    it('a newer layout than the named one that arrives first keeps the transition, replaced by it from the removal instant', () => {
+        const held = overlay({ version: 1, nextHopSessionIds: ['held-peer'] });
+        const newer = overlay({ version: 3 });
+        nameBeforeArrival(held, overlay({ version: 2 }), 5_000);
+
+        nowEpochMs = 5_900;
+        expect(setAcceptedOverlayById(OVERLAY_ID, newer)).toBe('initial-set');
+
+        expect(readTransitions()).toEqual([
+            { replaced: held, replacedBy: toOverlayLayoutIdentity(newer), replacedAtEpochMs: 5_000 }
+        ]);
+    });
+
+    it('a later snapshot that names a newer layout keeps the transition, and that layout\'s arrival keeps it too', () => {
+        const held = overlay({ version: 1, nextHopSessionIds: ['held-peer'] });
+        const newer = overlay({ version: 3 });
+        nameBeforeArrival(held, overlay({ version: 2 }), 5_000);
+
+        nowEpochMs = 5_500;
+        reconcileAcceptedOverlayIdentity({ overlayId: OVERLAY_ID, roomRef: ROOM, acceptedIdentity: toOverlayLayoutIdentity(newer) });
+
+        const recorded = [{ replaced: held, replacedBy: toOverlayLayoutIdentity(newer), replacedAtEpochMs: 5_000 }];
+        expect(readTransitions()).toEqual(recorded);
+        nowEpochMs = 5_900;
+        expect(setAcceptedOverlayById(OVERLAY_ID, newer)).toBe('initial-set');
+        expect(readTransitions()).toEqual(recorded);
+    });
+
+    it('a newer layout that arrives first keeps the earlier entries of the chain as they were', () => {
+        promoteAt([1, 2], 2_000);
+        const older = readNewestTransition()!;
+        nameBeforeArrival(overlay({ version: 2 }), overlay({ version: 3 }), 3_000);
+
+        setAcceptedOverlayById(OVERLAY_ID, overlay({ version: 4 }));
+
+        expect(readTransitions()).toEqual([
+            { replaced: overlay({ version: 2 }), replacedBy: toOverlayLayoutIdentity(overlay({ version: 4 })), replacedAtEpochMs: 3_000 },
+            older
+        ]);
+    });
+
+    it('snapshots that keep naming newer layouts before any arrives add no entry past the 16 kept', () => {
+        setAcceptedOverlayById(OVERLAY_ID, overlay({ version: 1 }));
+        for (let version = 2; version <= 18; version += 1) {
+            nowEpochMs += 100;
+            setAcceptedOverlayById(OVERLAY_ID, overlay({ version }));
+        }
+        for (let version = 19; version <= 40; version += 1) {
+            nowEpochMs += 100;
+            reconcileAcceptedOverlayIdentity({
+                overlayId: OVERLAY_ID,
+                roomRef: ROOM,
+                acceptedIdentity: toOverlayLayoutIdentity(overlay({ version }))
+            });
+        }
+
+        const replacedVersions = readTransitions()?.map((transition) => transition.replaced.overlayVersion);
+        expect(replacedVersions).toHaveLength(MAX_RECORDED_LAYOUT_TRANSITIONS);
+        expect(replacedVersions).toEqual(Array.from({ length: 16 }, (_, index) => 18 - index));
+    });
+
+    it.each([
+        { taker: 'a layout incomparable with the named one', layout: overlay({ groupRevision: 7, presenceRevision: 5, version: 9 }) },
+        { taker: 'a newer layout of another room', layout: overlay({ version: 9, groupRef: OTHER_ROOM }) },
+        { taker: 'a newer bootstrap layout', layout: overlay({ version: 9, provenance: 'bootstrap' }) },
+        { taker: 'a newer removed layout', layout: { ...overlay({ version: 9 }), state: 'removed' as const } }
+    ])('$taker that takes the empty slot clears the transition', ({ layout }) => {
+        nameBeforeArrival(
+            overlay({ groupRevision: 3, presenceRevision: 5, version: 6 }),
+            overlay({ groupRevision: 5, presenceRevision: 7, version: 8 }),
+            5_000
+        );
+
+        expect(setAcceptedOverlayById(OVERLAY_ID, layout)).toBe('initial-set');
+
+        expect(readTransitions()).toBeUndefined();
+    });
+
+    it('a later snapshot that names a newer layout already removed clears the transition', () => {
+        nameBeforeArrival(overlay({ version: 1 }), overlay({ version: 2 }), 5_000);
+
+        reconcileAcceptedOverlayIdentity({
+            overlayId: OVERLAY_ID,
+            roomRef: ROOM,
+            acceptedIdentity: { ...toOverlayLayoutIdentity(overlay({ version: 3 })), state: 'removed' }
+        });
 
         expect(readTransitions()).toBeUndefined();
     });
@@ -418,14 +511,22 @@ describe('overlay repository layout transitions when the group snapshot names th
     });
 
     it.each([
-        { snapshot: 'another layout', acceptedIdentity: toOverlayLayoutIdentity(overlay({ version: 3 })) },
+        { snapshot: 'an older layout', acceptedIdentity: toOverlayLayoutIdentity(overlay({ version: 2 })) },
         { snapshot: 'no layout', acceptedIdentity: undefined }
     ])('a later snapshot that names $snapshot before the arrival clears the transition', ({ acceptedIdentity }) => {
-        setAcceptedOverlayById(OVERLAY_ID, overlay({ version: 1 }));
-        reconcileAcceptedOverlayIdentity({ overlayId: OVERLAY_ID, roomRef: ROOM, acceptedIdentity: toOverlayLayoutIdentity(overlay({ version: 2 })) });
+        nameBeforeArrival(overlay({ version: 1 }), overlay({ version: 3 }), 5_000);
 
         reconcileAcceptedOverlayIdentity({ overlayId: OVERLAY_ID, roomRef: ROOM, acceptedIdentity });
         expect(readTransitions()).toBeUndefined();
+        setAcceptedOverlayById(OVERLAY_ID, overlay({ version: 3 }));
+
+        expect(readTransitions()).toBeUndefined();
+    });
+
+    it('the layout named first clears the transition when it arrives after a later snapshot named a newer one', () => {
+        nameBeforeArrival(overlay({ version: 1 }), overlay({ version: 2 }), 5_000);
+        reconcileAcceptedOverlayIdentity({ overlayId: OVERLAY_ID, roomRef: ROOM, acceptedIdentity: toOverlayLayoutIdentity(overlay({ version: 3 })) });
+
         setAcceptedOverlayById(OVERLAY_ID, overlay({ version: 2 }));
 
         expect(readTransitions()).toBeUndefined();
@@ -467,6 +568,127 @@ describe('overlay repository layout transitions when the group snapshot names th
     });
 });
 
+describe('overlay repository planned layouts a newer one overtook before a snapshot named them', () => {
+    beforeEach(() => {
+        nowEpochMs = 1_000;
+        configureOverlayRepositories({
+            plannedOverlays: { ttlMs: 60_000 },
+            acceptedOverlays: { ttlMs: 60_000 },
+            nowEpochMs: () => nowEpochMs
+        });
+        setAcceptedOverlayById(OVERLAY_ID, overlay({ version: 1 }));
+    });
+
+    function planThrough(version: number): void {
+        for (let planned = 2; planned <= version; planned += 1) {
+            setPlannedOverlayById(OVERLAY_ID, overlay({ version: planned }));
+        }
+    }
+
+    function nameAccepted(named: OverlayInfo): void {
+        reconcileAcceptedOverlayIdentity({ overlayId: OVERLAY_ID, roomRef: ROOM, acceptedIdentity: toOverlayLayoutIdentity(named) });
+    }
+
+    it('accepts each layout as a snapshot names it, and keeps the newest one planned', () => {
+        planThrough(4);
+
+        for (const version of [2, 3]) {
+            nameAccepted(overlay({ version }));
+            expect(findAcceptedOverlayById(OVERLAY_ID)).toEqual(overlay({ version }));
+            expect(findPlannedOverlayById(OVERLAY_ID)).toEqual(overlay({ version: 4 }));
+        }
+        nameAccepted(overlay({ version: 4 }));
+
+        expect(findAcceptedOverlayById(OVERLAY_ID)).toEqual(overlay({ version: 4 }));
+        expect(findPlannedOverlayById(OVERLAY_ID)).toBeUndefined();
+        expect(readTransitions()?.map((transition) => transition.replaced.overlayVersion)).toEqual([3, 2, 1]);
+    });
+
+    it('keeps the four overtaken last and forgets the ones before', () => {
+        planThrough(7);
+
+        nameAccepted(overlay({ version: 2 }));
+        expect(findAcceptedOverlayById(OVERLAY_ID)).toBeUndefined();
+        nameAccepted(overlay({ version: 3 }));
+        expect(findAcceptedOverlayById(OVERLAY_ID)?.overlayVersion).toBe(3);
+    });
+
+    it('accepts one that arrived after the newer one, however often it is delivered', () => {
+        for (const version of [2, 6, 5, 4, 3, 3, 3]) {
+            setPlannedOverlayById(OVERLAY_ID, overlay({ version }));
+        }
+
+        for (const version of [2, 3, 4, 5, 6]) {
+            nameAccepted(overlay({ version }));
+            expect(findAcceptedOverlayById(OVERLAY_ID)?.overlayVersion).toBe(version);
+        }
+    });
+
+    it('accepts no layout but the exact one a snapshot names', () => {
+        planThrough(4);
+
+        nameAccepted(overlay({ version: 3, groupRevision: 8 }));
+
+        expect(findAcceptedOverlayById(OVERLAY_ID)).toBeUndefined();
+    });
+
+    it.each([
+        { layout: 'a bootstrap layout', overtaken: overlay({ version: 2, provenance: 'bootstrap' }) },
+        { layout: 'a layout of another room', overtaken: overlay({ version: 2, groupRef: OTHER_ROOM }) }
+    ])('does not keep $layout', ({ overtaken }) => {
+        setPlannedOverlayById(OVERLAY_ID, overtaken);
+        setPlannedOverlayById(OVERLAY_ID, overlay({ version: 3 }));
+
+        nameAccepted(overlay({ version: 2 }));
+
+        expect(findAcceptedOverlayById(OVERLAY_ID)).toBeUndefined();
+    });
+
+    it('forgets them when the server says the room has no planned layout', () => {
+        planThrough(3);
+        removePlannedOverlayByIdIfUnchanged(OVERLAY_ID, findPlannedOverlayById(OVERLAY_ID));
+        setPlannedOverlayById(OVERLAY_ID, overlay({ version: 4 }));
+
+        nameAccepted(overlay({ version: 2 }));
+
+        expect(findAcceptedOverlayById(OVERLAY_ID)).toBeUndefined();
+    });
+
+    it('keeps them when the planned layout changed since the server was asked', () => {
+        planThrough(3);
+        const observed = findPlannedOverlayById(OVERLAY_ID);
+        setPlannedOverlayById(OVERLAY_ID, overlay({ version: 4 }));
+
+        removePlannedOverlayByIdIfUnchanged(OVERLAY_ID, observed);
+        nameAccepted(overlay({ version: 2 }));
+
+        expect(findAcceptedOverlayById(OVERLAY_ID)?.overlayVersion).toBe(2);
+    });
+
+    it('accepted layouts that replace each other take none of their places', () => {
+        planThrough(7);
+        for (const version of [10, 11, 12, 13, 14]) {
+            setAcceptedOverlayById(OVERLAY_ID, overlay({ version }));
+        }
+        removeAcceptedOverlayByGroupRef(ROOM);
+
+        nameAccepted(overlay({ version: 3 }));
+
+        expect(findAcceptedOverlayById(OVERLAY_ID)?.overlayVersion).toBe(3);
+    });
+
+    it('forgets them when the session leaves the room', () => {
+        planThrough(3);
+        removePlannedOverlayByGroupRef(ROOM);
+        removeAcceptedOverlayByGroupRef(ROOM);
+        setPlannedOverlayById(OVERLAY_ID, overlay({ version: 4 }));
+
+        nameAccepted(overlay({ version: 2 }));
+
+        expect(findAcceptedOverlayById(OVERLAY_ID)).toBeUndefined();
+    });
+});
+
 describe('overlay repository planned layout the accepted identity has passed', () => {
     beforeEach(() => {
         configureOverlayRepositories({
@@ -487,6 +709,17 @@ describe('overlay repository planned layout the accepted identity has passed', (
         })).toBe(true);
 
         expect(findPlannedOverlayById(OVERLAY_ID)).toBeUndefined();
+        expect(findAcceptedOverlayById(OVERLAY_ID)).toBeUndefined();
+    });
+
+    it('a removed tombstone the snapshot names still refuses the layout it ended, when that arrives late', () => {
+        const ended = overlay({ version: 1 });
+        setAcceptedOverlayById(OVERLAY_ID, ended);
+        const tombstone: OverlayInfo = { ...overlay({ version: 2 }), state: 'removed' };
+        setPlannedOverlayById(OVERLAY_ID, tombstone);
+        reconcileAcceptedOverlayIdentity({ overlayId: OVERLAY_ID, roomRef: ROOM, acceptedIdentity: toOverlayLayoutIdentity(tombstone) });
+
+        expect(setAcceptedOverlayById(OVERLAY_ID, ended)).toBe('dominated-dropped');
         expect(findAcceptedOverlayById(OVERLAY_ID)).toBeUndefined();
     });
 
@@ -517,6 +750,15 @@ function promote(replaced: OverlayInfo, promoted: OverlayInfo): void {
     setAcceptedOverlayById(OVERLAY_ID, replaced);
     expect(setAcceptedOverlayById(OVERLAY_ID, promoted)).toBe('adopted');
     expect(readNewestTransition()?.replaced).toEqual(replaced);
+}
+
+/** `held` is accepted, then a group snapshot names `named` accepted at `atEpochMs`, before `named` arrives. */
+function nameBeforeArrival(held: OverlayInfo, named: OverlayInfo, atEpochMs: number): void {
+    setAcceptedOverlayById(OVERLAY_ID, held);
+    nowEpochMs = atEpochMs;
+    reconcileAcceptedOverlayIdentity({ overlayId: OVERLAY_ID, roomRef: ROOM, acceptedIdentity: toOverlayLayoutIdentity(named) });
+    expect(findAcceptedOverlayById(OVERLAY_ID)).toBeUndefined();
+    expect(readNewestTransition()).toEqual({ replaced: held, replacedBy: toOverlayLayoutIdentity(named), replacedAtEpochMs: atEpochMs });
 }
 
 /** The most recent transition. */

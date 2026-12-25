@@ -64,12 +64,16 @@ EOF
 
 # Writes a game server's systemd unit, mirroring the api-v1 unit shape (Bun entry point in the
 # app dir, env-file from /etc/rallar, rallar user, restart policy, the Bun sandbox, and a store-failure fence).
+# It states the checkout's build on every clock answer, as an api-v1 replica does.
 write_rallar_game_server_unit() {
 	local service="$1"
 	local app_dir="$2"
 	local env_file="$3"
 	local failure_file="$4"
 	local checkout_dir="$5"
+	local RALLAR_BUILD_ID RALLAR_BUILD_COMMITTED_AT_EPOCH_MS
+
+	read_rallar_checkout_build "${checkout_dir}" || return 1
 
 	cat >"${RALLAR_SYSTEMD_UNIT_DIR:-/etc/systemd/system}/${service}" <<EOF
 [Unit]
@@ -84,6 +88,8 @@ User=rallar
 Group=rallar
 WorkingDirectory=${checkout_dir}/${app_dir}
 EnvironmentFile=${env_file}
+Environment=RALLAR_BUILD_ID=${RALLAR_BUILD_ID}
+Environment=RALLAR_BUILD_COMMITTED_AT_EPOCH_MS=${RALLAR_BUILD_COMMITTED_AT_EPOCH_MS}
 ExecStart=/usr/local/bin/bun run src/main.ts
 Restart=always
 RestartSec=5
@@ -109,7 +115,8 @@ write_rallar_game_server_surface() {
 	local bindings_json="${10}"
 
 	local database_url auth_secret existing_auth operator_token_secret operator_client_ids
-	local existing_operator_token existing_operator_ids
+	local existing_operator_token existing_operator_ids ws_compression_assignment
+	ws_compression_assignment="$(read_rallar_ws_compression_assignment "${env_file}")"
 	if [[ -e "${env_file}" || -L "${env_file}" ]]; then
 		database_url="$(read_rallar_game_database_url "${env_file}" "${role}" "${name}" "${failure_file}")"
 		existing_auth="$(read_rallar_api_file_value "${env_file}" RALLAR_AUTH_CREDENTIAL_SECRET || true)"
@@ -129,6 +136,9 @@ write_rallar_game_server_surface() {
 	operator_token_secret="${existing_operator_token:-${RALLAR_GAME_OPERATOR_TOKEN_SECRET:-$(openssl rand -hex 32)}}"
 	operator_client_ids="${existing_operator_ids:-${RALLAR_GAME_OPERATOR_CLIENT_IDS:-hosted-operator-$(openssl rand -hex 8)}}"
 	write_rallar_game_server_env_file "${env_file}" "${host}" "${port}" "${cors_origins}" "${database_url}" "${auth_secret}" "${operator_token_secret}" "${operator_client_ids}" "${bindings_json}"
+	if [[ -n "${ws_compression_assignment}" ]]; then
+		printf '%s\n' "${ws_compression_assignment}" >>"${env_file}"
+	fi
 	write_rallar_game_server_unit "${service}" "${app_dir}" "${env_file}" "${failure_file}" "${RALLAR_CHECKOUT_DIR:-/opt/rallar/ar-eye-hunter}"
 }
 

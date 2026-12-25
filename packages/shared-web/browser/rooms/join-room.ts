@@ -83,7 +83,7 @@ async function joinAuthenticatedRoom(input: JoinRoomInput): Promise<GroupSnapsho
     const context = await input.connect(options);
     sessionFence.assertCurrent(context);
     const session = sessionFence.session;
-    const currentRoomRef = input.stateStore.resolveCurrentRoomRef();
+    const currentRoomRef = input.stateStore.departureRoom();
     const generationId = input.newPresenceGenerationId();
     const snapshot = await joinStateGroup({
         presenceOnly: target.options.presenceOnly,
@@ -202,7 +202,7 @@ async function activateAuthenticatedGroupMove(input: ActivateGroupMoveInput): Pr
     ) {
         throw new Error('Only an admitted participant can enter a committed move.');
     }
-    const current = input.stateStore.resolveCurrentRoomRef();
+    const current = input.stateStore.departureRoom();
     if (current && !isSameGroupRef(current, move.source) && !isSameGroupRef(current, move.destination)) {
         throw new Error(`Return to source room ${move.source.groupId} before retrying this move.`);
     }
@@ -336,10 +336,11 @@ async function disconnectRoomSession(
             });
         }
         catch (error) {
-            return tolerateStateWorkflowNotFound(error, undefined);
+            return tolerateStateWorkflowNotFound(toError(error), undefined);
         }
     }, toRallarCommandOptions(options)).run();
     fence.assertCurrent(context);
+    input.stateStore.departRoom(roomRef);
     if (source) {
         const minRevision = sourceBeforeDisconnect && sourceSession
             ? sourceBeforeDisconnect.causalRevision.presenceRevision + 1
@@ -380,7 +381,7 @@ async function quickJoinAuthenticatedRoom(input: QuickJoinRoomInput): Promise<Qu
     const sessionFence = captureRoomSession(input.requireSession, options.signal);
     const session = sessionFence.session;
     const context = await input.connect(options);
-    const currentRoomRef = input.stateStore.resolveCurrentRoomRef();
+    const currentRoomRef = input.stateStore.departureRoom();
     const scope = input.resolveOperationScope(input.options.scope);
     const assertCurrent = () => sessionFence.assertCurrent(context);
     assertCurrent();
@@ -481,6 +482,8 @@ async function leavePreviousRoomAfterJoin(input: LeavePreviousRoomAfterJoinInput
     if (!(input.leaveCurrent ?? true) || !currentRoomRef || joinsCurrentRoom) {
         return;
     }
+    // Even when the leave then fails, a replaced socket must not bring the page back to the room it switched from.
+    input.input.stateStore.departRoom(currentRoomRef);
     await leaveSwitchedFromRoom({
         operation: input.operation,
         joinedRoom: input.joinedRoom,

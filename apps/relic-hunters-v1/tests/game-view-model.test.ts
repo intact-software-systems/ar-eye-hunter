@@ -7,7 +7,8 @@ import {
     applyRelicCommand,
     createRelicGame,
     RELIC_PROTOCOL_VERSION,
-    toPublicRelicSnapshot
+    toPublicRelicSnapshot,
+    toRelicPlannedRound
 } from '@ar-eye-hunter/relic-hunters/mod.ts';
 import {
     describe,
@@ -35,6 +36,7 @@ describe('computeRelicGameViewModel', () => {
             revealedEvents: [],
             snapshot,
             localPlayerId: 'alice-session',
+            canCommand: true,
             draft: { kind: 'move', targetRoomId: 'hallway' },
             lang: 'en'
         });
@@ -66,6 +68,30 @@ describe('computeRelicGameViewModel', () => {
         expect(viewModel.objective).toContain('Find relics, then escape within 10 rounds.');
     });
 
+    it.each(
+        [
+            ['a move to the room the hunter stands in', { kind: 'move', targetRoomId: 'entrance' }],
+            ['a move without a room', { kind: 'move' }],
+            ['a steal from a hunter who is elsewhere', { kind: 'steal', targetPlayerId: 'carol-session' }],
+            ['an escape away from the exit', { kind: 'escape' }]
+        ] as const
+    )('selects a search instead of %s, and no other target', (_case, draft) => {
+        const viewModel = computeRelicGameViewModel({
+            revealedEvents: [],
+            snapshot: planningSnapshot(),
+            localPlayerId: 'alice-session',
+            canCommand: true,
+            draft,
+            lang: 'en'
+        });
+
+        expect(viewModel.moveTargets).not.toEqual([]);
+        expect(viewModel.stealTargets).not.toEqual([]);
+        expect(viewModel.selectedAction).toEqual({ kind: 'search' });
+        expect(viewModel.actionInfo.label).toBe('Search');
+        expect(viewModel.turnStatus.canSubmit).toBe(true);
+    });
+
     it('preserves banked history without offering controls to a withdrawn escaped hunter', () => {
         const base = planningSnapshot();
         const snapshot = {
@@ -79,6 +105,7 @@ describe('computeRelicGameViewModel', () => {
         const viewModel = computeRelicGameViewModel({
             snapshot,
             localPlayerId: 'alice-session',
+            canCommand: true,
             draft: { kind: 'search' },
             lang: 'en',
             revealedEvents: []
@@ -96,6 +123,7 @@ describe('computeRelicGameViewModel', () => {
             {
                 protocolVersion: RELIC_PROTOCOL_VERSION,
                 kind: 'submit-action',
+                ...toRelicPlannedRound(state),
                 gameId: 'game-1',
                 username: 'Alice',
                 action: { kind: 'move', targetRoomId: 'hallway' }
@@ -107,6 +135,7 @@ describe('computeRelicGameViewModel', () => {
             revealedEvents: [],
             snapshot: toPublicRelicSnapshot(state),
             localPlayerId: 'alice-session',
+            canCommand: true,
             draft: { kind: 'search' },
             lang: 'en'
         });
@@ -126,6 +155,7 @@ describe('computeRelicGameViewModel', () => {
             revealedEvents: [],
             snapshot: unassignedSnapshot,
             localPlayerId: 'alice-session',
+            canCommand: true,
             draft: { kind: 'search' },
             lang: 'en'
         });
@@ -138,6 +168,7 @@ describe('computeRelicGameViewModel', () => {
             revealedEvents: [],
             snapshot: toPublicRelicSnapshot(createRelicGame('game-1', 'room-1', NOW)),
             localPlayerId: 'alice-session',
+            canCommand: true,
             draft: { kind: 'search' },
             lang: 'en'
         });
@@ -166,7 +197,14 @@ describe('computeRelicGameViewModel', () => {
             ]
         };
 
-        const viewModel = computeRelicGameViewModel({ revealedEvents: [], snapshot, localPlayerId: 'alice-session', draft: { kind: 'search' }, lang: 'en' });
+        const viewModel = computeRelicGameViewModel({
+            revealedEvents: [],
+            snapshot,
+            localPlayerId: 'alice-session',
+            canCommand: true,
+            draft: { kind: 'search' },
+            lang: 'en'
+        });
 
         expect(viewModel.actionBriefDanger).toBe('Ceiling cracks widen overhead.');
         expect(viewModel.roundLimitWarning).toMatchObject({
@@ -183,14 +221,20 @@ describe('computeRelicGameViewModel', () => {
             players: base.players.map((player) => player.playerId === 'alice-session' ? { ...player, roomId: 'exit' } : player)
         };
 
-        const viewModel = computeRelicGameViewModel({ revealedEvents: [], snapshot, localPlayerId: 'alice-session', draft: { kind: 'escape' }, lang: 'en' });
+        const viewModel = computeRelicGameViewModel({
+            revealedEvents: [],
+            snapshot,
+            localPlayerId: 'alice-session',
+            canCommand: true,
+            draft: { kind: 'escape' },
+            lang: 'en'
+        });
 
         expect(viewModel.currentRoom?.kind).toBe('exit');
         expect(viewModel.actionOptions.escape).toMatchObject({
             legal: true,
             consequence: { text: 'exit door in reach', status: 'ok' }
         });
-        expect(viewModel.submitBlocker).toBeUndefined();
         expect(viewModel.turnStatus.canSubmit).toBe(true);
     });
 
@@ -205,9 +249,16 @@ describe('computeRelicGameViewModel', () => {
             )
         };
 
-        const viewModel = computeRelicGameViewModel({ revealedEvents: [], snapshot, localPlayerId: 'alice-session', draft: { kind: 'search' }, lang: 'en' });
+        const viewModel = computeRelicGameViewModel({
+            revealedEvents: [],
+            snapshot,
+            localPlayerId: 'alice-session',
+            canCommand: true,
+            draft: { kind: 'search' },
+            lang: 'en'
+        });
 
-        expect(viewModel.submitBlocker).toBe('You are down and cannot act this expedition.');
+        expect(viewModel.actionOptions.search.blocker).toBe('You are down and cannot act this expedition.');
         expect(viewModel.turnStatus).toMatchObject({
             activePlayerCount: 1,
             waitingPlayerCount: 1,
@@ -221,6 +272,7 @@ describe('computeRelicGameViewModel', () => {
             revealedEvents: [],
             snapshot: { ...planningSnapshot(), phase: 'review', submittedPlayerIds: [] },
             localPlayerId: 'alice-session',
+            canCommand: true,
             draft: { kind: 'search' },
             lang: 'en'
         });

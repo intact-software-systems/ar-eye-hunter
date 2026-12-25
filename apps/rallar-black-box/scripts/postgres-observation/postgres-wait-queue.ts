@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { RtcPoolReservation } from './rtc-pool-reservation.ts';
+import { RenewalPoolReservation, type RenewalReservationMode } from './renewal-pool-reservation.ts';
 
 interface Job {
     readonly lease?: boolean;
@@ -89,10 +89,10 @@ export function observePick({ arrival, head, connections, opening }: PickInput):
     };
 }
 
-let reserveReads = false;
+let reservationMode: RenewalReservationMode = 'shared';
 
-export function enableQueueObservation(reserve: boolean): void {
-    reserveReads = reserve;
+export function enableQueueObservation(mode: RenewalReservationMode): void {
+    reservationMode = mode;
     enabled = true;
 }
 
@@ -144,11 +144,11 @@ export function observeWaiting(waiting: Waiting): Waiting {
     return waiting;
 }
 
-export function createRtcReservation(
-    acquire: ConstructorParameters<typeof RtcPoolReservation>[0],
+export function createRenewalReservation(
+    acquire: ConstructorParameters<typeof RenewalPoolReservation>[0],
     max: number
-): RtcPoolReservation | undefined {
-    return enabled ? new RtcPoolReservation(acquire, max, reserveReads) : undefined;
+): RenewalPoolReservation | undefined {
+    return enabled ? new RenewalPoolReservation(acquire, max, reservationMode) : undefined;
 }
 
 export function recordAssignment(trace?: object): void {
@@ -189,17 +189,17 @@ export function installQueueObservation(): void {
                 }
                 replaceOnce(
                     '  return pool\n',
-                    '  const rtcReserve = createRtcReservation(() => lease(\'reserve\'),options.max)\n  return pool\n'
+                    '  const renewalReserve = createRenewalReservation(() => lease(\'reserve\'),options.max)\n  return pool\n'
                 );
                 replaceOnce(
                     'const free = !lease',
-                    'if (!lease && rtcReserve?.route(q,built.text)) return\n    const free = !lease'
+                    'if (!lease && renewalReserve?.route(q,built.text)) return\n    const free = !lease'
                 );
                 replaceOnce(
                     '    if (ending)\n      return ending',
-                    '    void rtcReserve?.release()\n    if (ending)\n      return ending'
+                    '    void renewalReserve?.release()\n    if (ending)\n      return ending'
                 );
-                replaceOnce('  function close() {', '  function close() {\n    void rtcReserve?.release()');
+                replaceOnce('  function close() {', '  function close() {\n    void renewalReserve?.release()');
                 replaceOnce('waiting = Queue()', 'waiting = observeWaiting(Queue())');
                 replaceOnce('job.q.connection = c', 'recordAssignment(job.q.trace)\n    job.q.connection = c');
                 replaceOnce('waiting.push(wait(job))\n    drain()', 'waiting.push(wait(job))\n    drain(job)');
@@ -220,7 +220,8 @@ export function installQueueObservation(): void {
         break
       }`
                 );
-                const hooks = 'import { createRtcReservation, observeWaiting, observePick, recordAssignment } from ' +
+                const hooks =
+                    'import { createRenewalReservation, observeWaiting, observePick, recordAssignment } from ' +
                     JSON.stringify(fileURLToPath(import.meta.url)) + '\n';
                 return { contents: hooks + source, loader: 'js' };
             });

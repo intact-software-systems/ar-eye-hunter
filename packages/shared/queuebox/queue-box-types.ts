@@ -31,8 +31,9 @@ export namespace ResourceInboxWorkPage {
      * earliest live rows in due order, due yet or not, as far as its bound of expired rows (`expiredBoundDueTs`), and
      * answers `nextCursor: null`; a `due` request that carries a cursor is a programmer error and is refused. Where a
      * row without a next time falls among dated rows is the store's own (`resource-inbox-claim-order.ts`): IndexedDB
-     * places a pending one at its creation instant (`compareResourceEntriesByDue`). A status whose rows carry no next
-     * time, such as RESERVED, reads in the store's own order.
+     * places a pending one at its creation instant (`compareResourceEntriesByDue`). RESERVED reads by reservation
+     * start, the order its leases end in for an owner whose leases are one length. Any other status, whose rows carry
+     * no next time, reads in the store's own order.
      */
     export type Order = 'key' | 'due';
 
@@ -466,6 +467,19 @@ export interface QueueBoxResourceEntryRepository
         EnqueueResourceEntryController,
         PersistenceProvider<Resource.Key, Resource.ResourceEntry> {
     readWorkPage(request: ResourceInboxWorkPage.Request): Promise<ResourceInboxWorkPage>;
+
+    /**
+     * Sets the reservation start of every observed row still RESERVED exactly as observed, and live past `outliveTs`
+     * from the renewal's start, to the store's own clock, the one its reservations stamp and its lease sweep compares
+     * against; nothing else in the row moves. The caller names that span: its new lease and any margin it keeps before
+     * the row's end. A row whose expiry is at or before that bound is left out, so a renewal never carries a lease to its
+     * row's end. Answers the renewed rows: a row left out is a claim lost to a sweep, a release, its removal, or its
+     * expiry by the bound.
+     */
+    renewReservations(
+        observed: readonly ResourceEntry[],
+        outliveTs: Temporal.Duration
+    ): Promise<Map<Key, ResourceEntry>>;
 
     /**
      * One storage read per queue naming the lanes a reservation could claim from now: NEW rows, due

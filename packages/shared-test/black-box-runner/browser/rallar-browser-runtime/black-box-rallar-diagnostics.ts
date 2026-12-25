@@ -1,10 +1,18 @@
 import { isRoutineBrowserDiagnostic } from '@shared-test/rallar-bb-test/browser/diagnostic-recording/is-routine-browser-diagnostic.ts';
+import type { RallarBlackBoxAlmDiagnostics } from '@shared-test/rallar-bb-test/browser/diagnostic-recording/rallar-black-box-alm-diagnostics.ts';
 import {
     toRallarDiagnosticsPorts,
     type RallarDiagnosticsPorts
 } from '@shared-web/browser/connection/rallar-diagnostics-ports.ts';
+import type {
+    RallarPageReloadFacade,
+    RallarPageReloadSignal
+} from '@shared-web/browser/page-reload/rallar-page-reload-facade.ts';
 import type { BrowserStateReadDiagnosticsSink } from '@shared-web/browser/state-read/diagnostics.ts';
-import type { ALInboundRuntimeDiagnosticsEvent } from '@shared/alm/inbound/al-inbound-runtime-diagnostics.ts';
+import type {
+    ALInboundRuntimeDiagnosticsEvent,
+    ALInboundRuntimeDiagnosticsSink
+} from '@shared/alm/inbound/al-inbound-runtime-diagnostics.ts';
 import { ALInboundAcknowledgementEvidence } from '@shared/alm/inbound/control/al-inbound-acknowledgement-evidence.ts';
 import type { ALOutboundRuntimeDiagnosticsEvent } from '@shared/alm/outbound/al-outbound-message-runtime.ts';
 import type { ALStorageEvent } from '@shared/alm/storage/al-storage-event.ts';
@@ -175,7 +183,7 @@ export class BlackBoxRallarRuntimeDiagnostics {
 export function createBlackBoxRallarDiagnosticsPorts(
     diagnostics: BlackBoxRallarRuntimeDiagnostics,
     effects: BlackBoxBrowserDiagnosticsDependency,
-    almDiagnostics = true
+    almDiagnostics: RallarBlackBoxAlmDiagnostics = true
 ): RallarDiagnosticsPorts {
     return toRallarDiagnosticsPorts({
         transportFaultPort: effects.faults,
@@ -188,7 +196,7 @@ export function createBlackBoxRallarDiagnosticsPorts(
         },
         outboundDiagnostics: (event) => {
             effects.congestion.observe(event);
-            if (almDiagnostics) {
+            if (almDiagnostics === true) {
                 diagnostics.emit({
                     kind: 'diagnostic',
                     topic: 'rallar.browser.alm.outbound_diagnostics',
@@ -197,19 +205,7 @@ export function createBlackBoxRallarDiagnosticsPorts(
                 });
             }
         },
-        inboundDiagnostics: almDiagnostics
-            ? Object.assign((event: ALInboundRuntimeDiagnosticsEvent) =>
-                diagnostics.emit({
-                    kind: 'diagnostic',
-                    topic: 'rallar.browser.alm.inbound_diagnostics',
-                    data: { ...event }
-                }), {
-                acknowledgementCapture: {
-                    evidence: ALInboundAcknowledgementEvidence,
-                    batchObservations: ALWorkBatchObservations
-                }
-            })
-            : undefined,
+        inboundDiagnostics: createInboundDiagnosticsSink(diagnostics, almDiagnostics),
         signalingDiagnostics: (event) => publishBlackBoxRallarSignalingDiagnostic(diagnostics, event),
         groupStateDiagnostics: (change) => {
             const revision = toGroupStateAppliedRevision(change);
@@ -230,11 +226,39 @@ export function createBlackBoxRallarDiagnosticsPorts(
             }),
         storage: (event) => {
             effects.inboundStoreCounts.observe(event);
-            if (almDiagnostics) {
+            if (almDiagnostics === true) {
                 publishBlackBoxRallarStorageDiagnostic(diagnostics, event);
             }
         }
     });
+}
+
+/** The acknowledgement capture adds diagnostics that only a page recording every one records. */
+function createInboundDiagnosticsSink(
+    diagnostics: BlackBoxRallarRuntimeDiagnostics,
+    almDiagnostics: RallarBlackBoxAlmDiagnostics
+): ALInboundRuntimeDiagnosticsSink | undefined {
+    const record = (event: ALInboundRuntimeDiagnosticsEvent): void =>
+        diagnostics.emit({
+            kind: 'diagnostic',
+            topic: 'rallar.browser.alm.inbound_diagnostics',
+            data: { ...event }
+        });
+    if (almDiagnostics === 'admissions') {
+        return (event) => {
+            if (event.kind === 'admission-outcome') {
+                record(event);
+            }
+        };
+    }
+    return almDiagnostics
+        ? Object.assign(record, {
+            acknowledgementCapture: {
+                evidence: ALInboundAcknowledgementEvidence,
+                batchObservations: ALWorkBatchObservations
+            }
+        })
+        : undefined;
 }
 
 /** The page's state-read sink is process-wide: one installer sets it, and close clears it. */
@@ -247,6 +271,30 @@ export function createBlackBoxRallarStateReadSink(
             topic: 'rallar.browser.state-read',
             data: { ...event }
         });
+}
+
+/**
+ * An agent page records each reload signal of its page in the run's evidence and never reloads: it holds the run's
+ * progress in memory, so it stays on its build until the run ends (D1116 Q6). A page already stale when the recording
+ * starts is recorded once from `state()`, since a signal is not stated again to a later subscriber. Subscribed for the
+ * page's life.
+ */
+export function startBlackBoxRallarPageReloadRecording(
+    pageReload: RallarPageReloadFacade,
+    diagnostics: BlackBoxRallarRuntimeDiagnostics
+): void {
+    const record = (signal: RallarPageReloadSignal): void =>
+        diagnostics.emit({
+            kind: 'diagnostic',
+            topic: 'rallar.browser.page_reload.signal',
+            severity: 'warning',
+            data: { ...signal }
+        });
+    const { stale } = pageReload.state();
+    if (stale !== null) {
+        record(stale);
+    }
+    pageReload.onSignal(record);
 }
 
 /** A live value the publication stage refused reads as a warning; others keep their topic's severity (D480). */

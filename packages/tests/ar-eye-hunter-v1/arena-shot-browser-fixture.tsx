@@ -16,6 +16,11 @@ import { createInitialArenaState, toArenaSnapshot } from '@ar-eye-hunter/simulat
 import { AR_EYE_TOURNAMENT_RULES_ID, createTournamentArena } from '@ar-eye-hunter/tournament-arena.ts';
 import { BabylonArena } from '../../../apps/ar-eye-hunter-v1/src/game/babylon-arena.tsx';
 import type { BabylonArenaProps } from '../../../apps/ar-eye-hunter-v1/src/game/scene/arena-scene-contracts.ts';
+import { compareTestDeadline } from '../shared-web/compare-test-deadline.ts';
+import { TRUE_DEVICE_CLOCK } from './page-clock-fixture.ts';
+
+/** The fixture has no server: its authority ends by the page's own clock. */
+const compareFixtureDeadline = compareTestDeadline(Date.now);
 
 interface FixtureSceneInput {
     readonly snapshot: ArenaSnapshot;
@@ -120,6 +125,8 @@ function NativeTournamentScene(props: BabylonArenaProps) {
             {mounted && (
                 <BabylonArena
                     {...toPreviewSceneProps(props, preview)}
+                    clock={TRUE_DEVICE_CLOCK}
+                    compareDeadline={compareFixtureDeadline}
                     spectating={spectating}
                     tournament={tournament && {
                         snapshot: tournament,
@@ -137,8 +144,9 @@ function toPreviewSceneProps(props: BabylonArenaProps, preview: boolean): Babylo
             ...props,
             roomId: undefined,
             roomReady: true,
+            rejoining: false,
             networkEnabled: false,
-            arenaSnapshot: undefined,
+            getArenaSnapshot: () => undefined,
             authority: { roomId: undefined, sessionId: undefined, epoch: undefined, local: false, fresh: false, freshUntilEpochMs: 0 }
         }
         : props;
@@ -218,6 +226,7 @@ function createFixtureSceneProps({ snapshot, sessionId, onShot, onSnapshot }: Fi
         localColor: '#00ff88',
         roomId: snapshot.roomId,
         roomReady: true,
+        rejoining: false,
         networkEnabled: sessionId !== undefined,
         spectating: false,
         authority: {
@@ -234,7 +243,7 @@ function createFixtureSceneProps({ snapshot, sessionId, onShot, onSnapshot }: Fi
         remoteShots: [],
         remotePlayerHits: [],
         remoteEvents: [],
-        arenaSnapshot: snapshot,
+        getArenaSnapshot: () => snapshot,
         onLocalPose: () => {},
         onPlayerHitIntent: () => {},
         onPickupIntent: () => {},

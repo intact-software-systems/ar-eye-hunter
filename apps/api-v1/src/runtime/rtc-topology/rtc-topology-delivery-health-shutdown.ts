@@ -1,14 +1,16 @@
 export type RtcTopologyDeliveryShutdownStep =
     | 'health-report'
-    | 'queue-workers'
+    | 'cluster-notices'
+    | 'http'
     | 'websockets'
-    | 'background-tasks'
-    | 'http';
+    | 'queue-workers'
+    | 'background-tasks';
 
 interface RtcTopologyDeliveryHealthShutdownOptions {
     readonly healthFailure: Promise<never>;
     readonly onHealthFailure: (error: Error) => void;
-    readonly stopQueueWorkers: () => void;
+    readonly stopReceivingClusterNotices: () => void;
+    readonly stopQueueWorkers: () => void | Promise<void>;
     readonly closeWebSockets: () => void;
     readonly stopBackgroundTasks: () => void | Promise<void>;
     readonly shutdownHttp: () => Promise<void>;
@@ -31,15 +33,33 @@ export async function stopApiOnRtcTopologyDeliveryHealthFailure(
             ? error
             : new Error('RTC topology delivery health failed', { cause: error });
     }
+    await stopApiAfterHealthFailure(options, healthError);
+}
 
+/**
+ * Stops receiving QueueBox cluster notices and closes the sockets before joining the queue work in flight, which may
+ * still commit but then finds no open socket. A process that lost its lease needs that order; every health failure
+ * gets it. A failed step is reported and the next one runs.
+ */
+async function stopApiAfterHealthFailure(
+    options: RtcTopologyDeliveryHealthShutdownOptions,
+    healthError: Error
+): Promise<void> {
     await runShutdownStep(
         'health-report',
         () => options.onHealthFailure(healthError),
         options.onShutdownStepFailure
     );
     await runShutdownStep(
-        'queue-workers',
-        options.stopQueueWorkers,
+        'cluster-notices',
+        options.stopReceivingClusterNotices,
+        options.onShutdownStepFailure
+    );
+    // Refuse new ticket requests before 1012 prompts reconnects. The HTTP
+    // drain also waits for open sockets, so join it only after closing them.
+    const drained = runShutdownStep(
+        'http',
+        options.shutdownHttp,
         options.onShutdownStepFailure
     );
     await runShutdownStep(
@@ -48,15 +68,16 @@ export async function stopApiOnRtcTopologyDeliveryHealthFailure(
         options.onShutdownStepFailure
     );
     await runShutdownStep(
+        'queue-workers',
+        options.stopQueueWorkers,
+        options.onShutdownStepFailure
+    );
+    await runShutdownStep(
         'background-tasks',
         options.stopBackgroundTasks,
         options.onShutdownStepFailure
     );
-    await runShutdownStep(
-        'http',
-        options.shutdownHttp,
-        options.onShutdownStepFailure
-    );
+    await drained;
 }
 
 async function runShutdownStep(

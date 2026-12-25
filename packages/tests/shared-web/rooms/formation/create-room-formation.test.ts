@@ -45,6 +45,7 @@ function topologyView(groupRef: GroupRef): GroupTopologyManagementView {
         snapshot: null,
         acceptedSnapshot: null,
         config: { serverDefaults: topologyConfig, durable: null, temporary: null, requestOptions: null, effective: topologyConfig },
+        kindFallback: null,
         pending: null
     };
 }
@@ -204,6 +205,7 @@ describe('room formation commands', () => {
                             requestOptions: null,
                             effective: { topologyKind: 'auto', degreeLimit: 5, treeMinSize: 3, meshMinSize: 8, meshParamK: 2 }
                         },
+                        kindFallback: null,
                         pending: null
                     }),
                     { status: 200, headers: { 'content-type': 'application/json' } }

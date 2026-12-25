@@ -182,8 +182,16 @@ async function createReadyPostgresPools(
     operations: ApiV1DatabaseLifecycleOperations
 ): Promise<ApiV1PostgresPools> {
     const connectionUrl = toPostgresJsConnectionUrl(configuration.url);
+    // postgres.js sends URL parameters at connection startup. Only the application pool owns these limits.
+    const applicationUrl = new URL(connectionUrl);
+    applicationUrl.searchParams.set('statement_timeout', String(configuration.applicationPool.statementTimeoutMs));
+    // A frozen process sends nothing: PostgreSQL ends its open transaction, which frees the rows it locked.
+    applicationUrl.searchParams.set(
+        'idle_in_transaction_session_timeout',
+        String(configuration.applicationPool.idleInTransactionTimeoutMs)
+    );
     const application = operations.createPostgresClient({
-        connectionUrl,
+        connectionUrl: applicationUrl.toString(),
         max: configuration.applicationPool.maxConnections,
         idleTimeoutSeconds: configuration.applicationPool.idleTimeoutSeconds,
         census

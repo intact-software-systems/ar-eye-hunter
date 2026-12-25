@@ -122,12 +122,13 @@ function stageAdmissions(
     return { status: 'admitted', mutations };
 }
 
-function replaceActiveMembers(
+/** The active members the next write of one transaction meets after this one changed some of them. */
+export function replaceActiveMembers(
     current: readonly GroupMember[] | null,
     changes: readonly GroupMember[]
 ): readonly GroupMember[] {
     if (current === null) {
-        throw new TypeError('Group cohort admission requires the destination roster');
+        throw new TypeError('Consecutive group writes require the active members');
     }
     const changed = new Set(changes.map((member) => member.principalId));
     return [...current.filter((member) => !changed.has(member.principalId)), ...changes]

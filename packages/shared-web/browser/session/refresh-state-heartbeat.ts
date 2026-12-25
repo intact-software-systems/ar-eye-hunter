@@ -1,34 +1,32 @@
 import type { AuthSession, ClientInfo } from '@shared/api/api-config.ts';
+import { isSameGroupRef } from '@shared/api/api-type-utils.ts';
 import {
     validateAuthoritativeClientSnapshot,
     validateAuthoritativeGroupSnapshot
 } from '@shared/api/authoritative-state-validation.ts';
-import { isSameGroupRef } from '@shared/api/api-type-utils.ts';
-import { readStateClientSnapshot } from '../state-read/point-read.ts';
 import type { ClientSnapshot } from '@shared/api/client-types.ts';
 import type { GroupPresencePublicationKey, GroupSnapshot } from '@shared/api/group-types.ts';
 import type { StateScope } from '@shared/api/state-types.ts';
-import { CommandsOrchestrator, type CommandsOrchestratorPolicies } from '@shared/cache/CommandsOrchestrator.ts';
+import { Command, CommandCancelledError } from '@shared/cache/Command.ts';
+import type { CommandsOrchestratorPolicies } from '@shared/cache/CommandsOrchestrator.ts';
+import { Either } from '@shared/resilience/Either.ts';
+import { toError } from '@shared/resilience/to-error.ts';
+import { readStateClientSnapshot } from '../state-read/point-read.ts';
 
-import {
-    isStateWorkflowNotFoundError,
-    requireStateWorkflowResult,
-    toApiMutationWorkflowRequestId,
-    tolerateStateWorkflowNotFound
-} from '@shared-web/browser/state-read/state-workflow-support.ts';
+import { toApiMutationWorkflowRequestId } from '@shared-web/browser/state-read/state-workflow-support.ts';
 
 import { ApiHttpError } from '../api/http-error.ts';
+import { isDefinitiveApiMutationFailure, shouldRetryApiMutation } from '../api/is-definitive-api-mutation-failure.ts';
 import { defaultStateScope } from '../api/state-http-path.ts';
 import { roomGroupStateHttpApi } from '../rooms/room-group-state-http-api.ts';
 import {
-    connectStateClientSession,
     heartbeatStateClientSession,
     type HeartbeatStateClientSessionHttpInput
 } from './client-session-http-api.ts';
 
 export const DEFAULT_STATE_HEARTBEAT_TTL_MSECS = 120000;
 
-export type StateHeartbeatWorkflowValue = ClientSnapshot | GroupSnapshot | undefined;
+export type StateHeartbeatWorkflowValue = ClientSnapshot | GroupSnapshot;
 
 export interface RefreshStateHeartbeatOptions {
     /** The browser's own generation; the group heartbeats fall back to it when a group snapshot lacks the session. */
@@ -47,23 +45,21 @@ export interface RefreshStateHeartbeatOptions {
     readonly policies?: CommandsOrchestratorPolicies<StateHeartbeatWorkflowValue>;
 }
 
-export interface RefreshStateHeartbeatResult {
-    readonly client: ClientSnapshot;
-    readonly groups: GroupSnapshot[];
-    readonly missingGroups: GroupSnapshot[];
-    readonly heartbeatAtEpochMs: number;
-    readonly expiresAtEpochMs: number;
+export interface RoomHeartbeatFailure {
+    readonly groupId: string;
+    readonly error: Error;
 }
 
-interface HeartbeatClientWithPresenceRepairInput {
-    readonly clientData: ClientInfo;
-    readonly request: HeartbeatStateClientSessionHttpInput['request'];
-    readonly requestId: string;
-    readonly repairRequestId: string;
-    readonly wsConnectionGenerationId: string | undefined;
-    readonly scope: StateScope;
-    readonly authSession: AuthSession | undefined;
-    readonly signal?: AbortSignal;
+export interface RefreshStateHeartbeatResult {
+    readonly client: ClientSnapshot;
+    /** The renewed rooms only. */
+    readonly groups: GroupSnapshot[];
+    /** The rooms the server will not renew, which are left to the page's next room list. */
+    readonly refusals: readonly RoomHeartbeatFailure[];
+    /** The first room failure that another attempt may cure. */
+    readonly retryableFailure: Error | undefined;
+    readonly heartbeatAtEpochMs: number;
+    readonly expiresAtEpochMs: number;
 }
 
 interface ClientHeartbeatRequestInput {
@@ -73,17 +69,7 @@ interface ClientHeartbeatRequestInput {
     readonly expiresAtEpochMs: number;
 }
 
-interface HeartbeatResultInput {
-    readonly results: ReadonlyMap<StateHeartbeatKey, StateHeartbeatWorkflowValue>;
-    readonly joinedGroups: readonly GroupSnapshot[];
-    readonly scope: StateScope;
-    readonly heartbeatAtEpochMs: number;
-    readonly expiresAtEpochMs: number;
-}
-
-type StateHeartbeatKey = 'client' | `group:${string}`;
 type HeartbeatCommandPolicy = CommandsOrchestratorPolicies<StateHeartbeatWorkflowValue>['command'];
-type HeartbeatRetryError = Parameters<NonNullable<NonNullable<HeartbeatCommandPolicy>['shouldRetry']>>[0];
 
 export async function refreshStateHeartbeat(
     clientData: ClientInfo,
@@ -92,72 +78,75 @@ export async function refreshStateHeartbeat(
 ): Promise<RefreshStateHeartbeatResult> {
     const scope = options.scope ?? defaultStateScope();
     const guest = options.authSession?.guestRoom;
-    const joinedGroups = guest ? observedGroups.filter(row => isSameGroupRef(row.group, guest)) : observedGroups;
+    const joinedGroups = guest ? observedGroups.filter((row) => isSameGroupRef(row.group, guest)) : observedGroups;
     const heartbeatAtEpochMs = options.heartbeatAtEpochMs;
     const expiresAtEpochMs = heartbeatAtEpochMs + (options.ttlMs ?? DEFAULT_STATE_HEARTBEAT_TTL_MSECS);
-    const clientRequestId = toApiMutationWorkflowRequestId();
-    const repairRequestId = toApiMutationWorkflowRequestId();
-    const flow = CommandsOrchestrator.withPolicies<StateHeartbeatKey, StateHeartbeatWorkflowValue>(
-        options.policies ?? {}
-    );
-    const commandPolicy = options.policies?.command;
-
-    const results = await flow
-        .sequential(
-            flow.commandStep(
-                'client',
-                async (signal) => guest
-                    ? options.clientSnapshot ?? (await readStateClientSnapshot(clientData.clientId, guest, {
-                        signal, authSession: options.authSession
-                    })).snapshot
-                    : await heartbeatClientWithPresenceRepair({
-                        clientData,
-                        request: clientHeartbeatRequest({
-                            clientData,
-                            generationId: options.wsConnectionGenerationId ??
-                                resolveClientSessionGenerationId(clientData, options),
-                            heartbeatAtEpochMs,
-                            expiresAtEpochMs
-                        }),
-                        requestId: clientRequestId,
-                        repairRequestId,
-                        wsConnectionGenerationId: options.wsConnectionGenerationId,
-                        scope,
-                        authSession: options.authSession,
-                        signal
-                    }),
-                { shouldRetry: (error, attempt) => shouldRetryHeartbeat(error, attempt, commandPolicy) }
-            )
-        )
-        .parallel(...joinedGroups.map((snapshot) =>
-            groupHeartbeatStep({
-                flow,
-                snapshot,
-                clientData,
-                generationId: options.generationId,
-                publicationKey: options.publicationKey,
-                heartbeatAtEpochMs,
-                expiresAtEpochMs: options.groupTtlMs === undefined
-                    ? expiresAtEpochMs
-                    : heartbeatAtEpochMs + options.groupTtlMs,
-                scope,
-                authSession: options.authSession,
-                commandPolicy
-            })
-        ))
-        .run();
-
-    return heartbeatResult({
-        results,
-        joinedGroups,
-        scope,
+    const client = await renewClient({ clientData, options, scope, expiresAtEpochMs });
+    const renewals = await Promise.all(joinedGroups.map((snapshot) =>
+        renewGroup({
+            snapshot,
+            clientData,
+            generationId: options.generationId,
+            publicationKey: options.publicationKey,
+            heartbeatAtEpochMs,
+            expiresAtEpochMs: options.groupTtlMs === undefined
+                ? expiresAtEpochMs
+                : heartbeatAtEpochMs + options.groupTtlMs,
+            scope,
+            authSession: options.authSession,
+            commandPolicy: options.policies?.command
+        })
+    ));
+    validateAuthoritativeClientSnapshot(client, scope);
+    const failures = renewals.flatMap((renewal) => renewal.left ?? []);
+    return {
+        client,
+        groups: renewals.flatMap((renewal) => renewal.right ?? []),
+        refusals: failures.filter(isRoomHeartbeatRefusal),
+        retryableFailure: failures.find((failure) => !isRoomHeartbeatRefusal(failure))?.error,
         heartbeatAtEpochMs,
         expiresAtEpochMs
-    });
+    };
 }
 
-interface GroupHeartbeatStepInput {
-    readonly flow: ReturnType<typeof CommandsOrchestrator.withPolicies<StateHeartbeatKey, StateHeartbeatWorkflowValue>>;
+interface RenewClientInput {
+    readonly clientData: ClientInfo;
+    readonly options: RefreshStateHeartbeatOptions;
+    readonly scope: StateScope;
+    readonly expiresAtEpochMs: number;
+}
+
+/** A guest's client session is renewed by its socket, so a guest only needs the snapshot. */
+async function renewClient(
+    { clientData, options, scope, expiresAtEpochMs }: RenewClientInput
+): Promise<StateHeartbeatWorkflowValue> {
+    const { authSession } = options;
+    const guest = authSession?.guestRoom;
+    const requestId = toApiMutationWorkflowRequestId();
+    return await new Command<StateHeartbeatWorkflowValue>(
+        async (signal) =>
+            guest
+                ? options.clientSnapshot ??
+                    (await readStateClientSnapshot(clientData.clientId, guest, { signal, authSession })).snapshot
+                : await heartbeatStateClientSession({
+                    principalId: clientData.clientId,
+                    clientInstanceId: clientData.clientId,
+                    sessionId: clientData.sessionId,
+                    request: clientHeartbeatRequest({
+                        clientData,
+                        generationId: options.wsConnectionGenerationId ??
+                            resolveClientSessionGenerationId(clientData, options),
+                        heartbeatAtEpochMs: options.heartbeatAtEpochMs,
+                        expiresAtEpochMs
+                    }),
+                    options: { requestId, signal, authSession },
+                    scope
+                }),
+        toHeartbeatCommandOptions(options.policies?.command)
+    ).run();
+}
+
+interface RenewGroupInput {
     readonly snapshot: GroupSnapshot;
     readonly clientData: ClientInfo;
     readonly generationId: string;
@@ -169,75 +158,45 @@ interface GroupHeartbeatStepInput {
     readonly commandPolicy: HeartbeatCommandPolicy;
 }
 
-function groupHeartbeatStep(input: GroupHeartbeatStepInput) {
+/**
+ * Each room settles on its own, so one that fails costs no other its renewal. A 401 is the session's and a
+ * cancellation is the caller's, so both reject.
+ */
+async function renewGroup(input: RenewGroupInput): Promise<Either<RoomHeartbeatFailure, GroupSnapshot>> {
     const groupId = input.snapshot.group.groupId;
     const requestId = toApiMutationWorkflowRequestId();
     const generationId = input.snapshot.activeSessions.find(
         (session) => session.sessionId === input.clientData.sessionId
     )?.generationId ?? input.generationId;
-    return input.flow.commandStep(
-        `group:${groupId}`,
-        (signal) =>
-            roomGroupStateHttpApi.heartbeatPresence({
-                groupId,
-                sessionId: input.clientData.sessionId,
-                request: {
-                    generationId,
-                    publicationKey: input.publicationKey,
-                    principalId: input.clientData.clientId,
-                    actorPrincipalId: input.clientData.clientId,
-                    actorSessionId: input.clientData.sessionId,
-                    lastHeartbeatAtEpochMs: input.heartbeatAtEpochMs,
-                    expiresAtEpochMs: input.expiresAtEpochMs
-                },
-                options: { requestId, signal, authSession: input.authSession },
-                scope: input.scope
-            }),
-        {
-            errorOnNull: false,
-            shouldRetry: (error, attempt) => shouldRetryHeartbeat(error, attempt, input.commandPolicy),
-            fallback: (error) => tolerateStateWorkflowNotFound(error, undefined)
-        }
-    );
-}
-
-async function heartbeatClientWithPresenceRepair(
-    input: HeartbeatClientWithPresenceRepairInput
-): Promise<ClientSnapshot> {
     try {
-        return await heartbeatStateClientSession({
-            principalId: input.clientData.clientId,
-            clientInstanceId: input.clientData.clientId,
-            sessionId: input.clientData.sessionId,
-            request: input.request,
-            options: { requestId: input.requestId, signal: input.signal, authSession: input.authSession },
-            scope: input.scope
-        });
+        const renewed = await new Command<StateHeartbeatWorkflowValue>(
+            (signal) =>
+                roomGroupStateHttpApi.heartbeatPresence({
+                    groupId,
+                    sessionId: input.clientData.sessionId,
+                    request: {
+                        generationId,
+                        publicationKey: input.publicationKey,
+                        principalId: input.clientData.clientId,
+                        actorPrincipalId: input.clientData.clientId,
+                        actorSessionId: input.clientData.sessionId,
+                        lastHeartbeatAtEpochMs: input.heartbeatAtEpochMs,
+                        expiresAtEpochMs: input.expiresAtEpochMs
+                    },
+                    options: { requestId, signal, authSession: input.authSession },
+                    scope: input.scope
+                }),
+            toHeartbeatCommandOptions(input.commandPolicy)
+        ).run();
+        validateAuthoritativeGroupSnapshot(renewed, input.scope);
+        return Either.ofRight(renewed);
     }
     catch (error) {
-        if (!isStateWorkflowNotFoundError(error)) {
+        if ((error instanceof ApiHttpError && error.status === 401) || error instanceof CommandCancelledError) {
             throw error;
         }
+        return Either.ofLeft({ groupId, error: toError(error) });
     }
-
-    return await connectStateClientSession({
-        principalId: input.clientData.clientId,
-        clientInstanceId: input.clientData.clientId,
-        sessionId: input.clientData.sessionId,
-        request: {
-            generationId: input.request.generationId,
-            actorPrincipalId: input.request.actorPrincipalId ?? input.clientData.clientId,
-            actorSessionId: input.request.actorSessionId ?? input.clientData.sessionId,
-            presenceState: input.request.presenceState ?? 'online',
-            transport: 'ws',
-            ...(input.wsConnectionGenerationId === undefined ? {} : { connectionId: input.wsConnectionGenerationId }),
-            connectedAtEpochMs: input.request.lastHeartbeatAtEpochMs,
-            lastHeartbeatAtEpochMs: input.request.lastHeartbeatAtEpochMs,
-            expiresAtEpochMs: input.request.expiresAtEpochMs
-        },
-        options: { requestId: input.repairRequestId, signal: input.signal, authSession: input.authSession },
-        scope: input.scope
-    });
 }
 
 function resolveClientSessionGenerationId(
@@ -262,40 +221,15 @@ function clientHeartbeatRequest(
     };
 }
 
-function heartbeatResult(input: HeartbeatResultInput): RefreshStateHeartbeatResult {
-    const client = requireStateWorkflowResult(input.results, 'client');
-    validateAuthoritativeClientSnapshot(client, input.scope);
-    const groups: GroupSnapshot[] = [];
-    const missingGroups: GroupSnapshot[] = [];
-    for (const snapshot of input.joinedGroups) {
-        const result = input.results.get(`group:${snapshot.group.groupId}`);
-        if (result === undefined) {
-            missingGroups.push(snapshot);
-        }
-        else {
-            validateAuthoritativeGroupSnapshot(result, input.scope);
-            groups.push(result);
-        }
-    }
+function toHeartbeatCommandOptions(policy: HeartbeatCommandPolicy): HeartbeatCommandPolicy {
     return {
-        client,
-        groups,
-        missingGroups,
-        heartbeatAtEpochMs: input.heartbeatAtEpochMs,
-        expiresAtEpochMs: input.expiresAtEpochMs
+        ...policy,
+        shouldRetry: (error, attempt) =>
+            shouldRetryApiMutation(error, attempt) && (policy?.shouldRetry?.(error, attempt) ?? true)
     };
 }
 
-function shouldRetryHeartbeat(
-    error: HeartbeatRetryError,
-    attempt: number,
-    commandPolicy: HeartbeatCommandPolicy
-): boolean {
-    if (isStateWorkflowNotFoundError(error)) {
-        return false;
-    }
-    if (error instanceof ApiHttpError && error.status === 401) {
-        return false;
-    }
-    return commandPolicy?.shouldRetry?.(error, attempt) ?? true;
+/** The server will not renew this room. An exhausted server attempt only ends its request; a new round may succeed. */
+function isRoomHeartbeatRefusal({ error }: RoomHeartbeatFailure): boolean {
+    return error instanceof ApiHttpError && error.status < 500 && isDefinitiveApiMutationFailure(error);
 }

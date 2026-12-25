@@ -26,6 +26,7 @@ export const MUTATION_ROUTE_OWNER_PATHS = {
     groupRetention: 'packages/shared-server/rallar-system/group-state/retention/group-retention-inbox.ts',
     topologyInbox: 'packages/shared-server/rallar-system/topology/inbox/topology-inbox-service.ts',
     rtcRttInbox: 'packages/shared-server/rallar-system/rtc-rtt/inbox/rtc-rtt-inbox-service.ts',
+    rtcDeadLinkReportInbox: 'packages/shared-server/rallar-system/topology/dead-link-report/rtc-dead-link-report-inbox-service.ts',
     groupContracts: 'packages/shared-server/rallar-system/group-state/inbox/group-state-inbox-contracts.ts',
     groupHandler: 'packages/shared-server/rallar-system/group-state/inbox/group-state-inbox-handler.ts',
     groupPresence: 'packages/shared-server/rallar-system/group-state/presence/group-presence-service.ts',
@@ -48,10 +49,12 @@ export const MUTATION_ROUTE_OWNER_DISPATCH_PATHS = {
     'AuthInboxHandler.writeQueuedAuthMutation': 'authInboxHandler.writeQueuedAuthMutation',
     'AppClientInboxService.writeQueuedAuthorisedWsConnect': 'writeQueuedAuthorisedWsConnect',
     'AppClientInboxService.writeQueuedAuthorisedWsDisconnect': 'writeQueuedAuthorisedWsDisconnect',
+    'AppClientInboxService.writeQueuedAuthorisedWsConnectAbandon': 'writeQueuedAuthorisedWsConnectAbandon',
     'AppClientInboxService.writeQueuedCommand': 'writeQueuedCommand',
     'AppClientInboxService.writeQueuedExpiredSessionCommands': 'writeQueuedExpiredSessionCommands',
     'ClientStateInboxHandler.writeQueuedAuthorisedWsConnect': 'handler.writeQueuedAuthorisedWsConnect',
     'ClientStateInboxHandler.writeQueuedAuthorisedWsDisconnect': 'handler.writeQueuedAuthorisedWsDisconnect',
+    'ClientStateInboxHandler.writeQueuedAuthorisedWsConnectAbandon': 'handler.writeQueuedAuthorisedWsConnectAbandon',
     'ClientStateInboxHandler.writeQueuedCommand': 'handler.writeQueuedCommand',
     'ClientStateInboxHandler.writeQueuedExpiredSessionCommands': 'handler.writeQueuedExpiredSessionCommands',
     'AppCrdtInboxService.writeQueuedCommand': 'writeQueuedCommand',
@@ -59,6 +62,7 @@ export const MUTATION_ROUTE_OWNER_DISPATCH_PATHS = {
     'GroupStateInboxService.writeQueuedQuickJoin': 'writeQueuedQuickJoin',
     writeQueuedGroupRetention: 'writeQueuedGroupRetention',
     'RtcRttAppInboxHandler.writeQueuedMutation': 'handler.writeQueuedMutation',
+    'RtcDeadLinkReportInboxService.writeQueuedReport': 'writeQueuedReport',
     'TopologyAppInboxHandler.writeQueuedMutation': 'handler.writeQueuedMutation',
     writeGroupSessionCleanup: 'writeGroupSessionCleanup'
 } as const;
@@ -185,6 +189,19 @@ export const MUTATION_ROUTE_INVENTORY_ROWS: readonly MutationRouteInventoryRow[]
         enqueueMarker: 'enqueueAuthorisedWsClientDisconnect',
         ownerSource: 'clientHandler',
         owner: 'ClientStateInboxHandler.writeQueuedAuthorisedWsDisconnect',
+        typeOwnerSource: 'clientInbox',
+        dispatchSource: 'clientInbox'
+    },
+    {
+        transport: 'HTTP',
+        entrypoint: 'GET /api/ws/:sessionId upgrade',
+        type: 'CLIENT_AUTHORISED_WS_CONNECT_ABANDON',
+        source: 'webSocketRoutes',
+        registrationMarker: '\'/api/ws/:sessionId\'',
+        enqueueSource: 'webSocketRoutes',
+        enqueueMarker: 'enqueueAuthorisedWsClientConnectAbandon',
+        ownerSource: 'clientHandler',
+        owner: 'ClientStateInboxHandler.writeQueuedAuthorisedWsConnectAbandon',
         typeOwnerSource: 'clientInbox',
         dispatchSource: 'clientInbox'
     },
@@ -1193,6 +1210,17 @@ export const MUTATION_ROUTE_INVENTORY_ROWS: readonly MutationRouteInventoryRow[]
         owner: 'RtcRttAppInboxHandler.writeQueuedMutation',
         typeOwnerSource: 'rtcRttInbox',
         dispatchSource: 'rtcRttInbox'
+    },
+    {
+        transport: 'WS_INBOX',
+        entrypoint: 'topic rallar/rtc-dead-link',
+        type: 'RTC_DEAD_LINK_REPORT',
+        source: 'rtcDeadLinkTopic',
+        registrationMarker: 'AppTopics.rtcDeadLink',
+        enqueueSource: 'rtcDeadLinkTopic',
+        enqueueMarker: 'reports.enqueue',
+        ownerSource: 'rtcDeadLinkReportInbox',
+        owner: 'RtcDeadLinkReportInboxService.writeQueuedReport'
     },
     {
         transport: 'WS_INBOX',

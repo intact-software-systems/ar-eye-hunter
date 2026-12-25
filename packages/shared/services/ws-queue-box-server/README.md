@@ -211,13 +211,16 @@ receipts the aggregation loses. It writes nothing. The service takes it as
 is given; API-v1 builds it at its composition root, and its admin realtime read
 reports it as `almReceipts.losses`, process-local. `metrics.reset` does not reset
 it: like the receipt diagnostics beside it, it has no reset category, and a loss
-is a stated limit an operator reads, not a rate to restart.
+is a stated limit an operator reads, not a rate to restart. Five of its counts
+are losses nothing retries; the other three, `failedEnds`, `failedOpens` and
+`failedCounts`, are writes the aggregation does not retry and a later attempt
+can still make good.
 
 - `droppedCounts`: dropped attempts, one per `count` or `countAhead` the record
   answers `conflict`, from every caller in the process, not only the
-  confirmation row exception's three paths: a session's ACK and the server's
+  confirmation row exception's paths: a session's ACK and the server's
   own `not-sent` (`acceptAck`, which the excluded not-sent callers reach too:
-  the dequeue, `sendPreparedRecipient`, the cluster notice and `sendHeldRow`),
+  the dequeue and `sendPreparedRecipient`),
   a recipient's outside-audience NACK of a server publication
   (`writeOutsideAudienceNack`), and a retry window's outside confirmations
   (`writeUnrecordedOutside`). An attempt is not retried (the maintainer's
@@ -260,6 +263,49 @@ client's send yields exactly one such row under its one control id
 record README's "The terminal receipt: two steps" states the invariant, its
 limits, its test and the measured cost of the second step. A row the ended work
 delivers again counts its loss again.
+
+- `failedEnds`: every `end` of the receipt record the aggregation asks for
+  (`endReceipt`) that rejects, one per call, from every caller in the process:
+  an ACK or an outside-audience NACK that completes the set (`acceptAck`,
+  `writeOutsideAudienceNack`), an opening or a re-sent copy that finds the set
+  complete (`answerOpened`, `writeOwnReceiptOpening`), and the repair planning
+  that finds an open head complete (`planRepairMessage`). The head stays as it
+  stood and the rejection still reaches the caller, as before the count. An
+  `end` that answers `conflict`, `head-absent` or `not-due` is an answer, not a
+  failure, and is not counted. What then ends the receipt is a later `end`: a
+  re-sent copy or ACK that reads the set complete, the repair planning at a
+  retry window, or the deadline work. The count includes an `end` a work row
+  started (a server publication's dequeue, an outbound row's repair claim),
+  which that row's retry may repeat, so one receipt can be counted more than
+  once. The deadline work's own `end` (`ALReceiptRecordWorker`) does not pass
+  through `endReceipt` and is not counted: its queue row retries it.
+
+That count is the one the maintainer's ruling of 2026-12-22 (D1147) asked for:
+"a failed `end` on an incoming path is counted like the other receipt losses".
+
+- `failedOpens`: every `open` of the receipt record the aggregation asks for
+  (`openReceipt`) that rejects, one per call, from every caller in the process:
+  an admitted message (`openAdmittedReceipt`), a copy sent again that finds no
+  head (`answerCopy`), and a server publication at its dequeue or at a retry
+  window (`openOwnReceipt`). The rejection still reaches the caller, so the
+  sender gets no `admitted`. `conflict` and an opening the record refuses are
+  answers and are not counted. A copy the sender sends again opens the receipt
+  when it can; when none can, the receipt is lost, and this count is all that
+  says so. An instance lost before its `open` counts nothing.
+- `failedCounts`: every attempt to count a confirmation that rejects
+  (`countOrRecordFailure`), its reads included, from every caller in the
+  process: `acceptAck`, `writeOutsideAudienceNack` and `writeUnrecordedOutside`.
+  An attempt the record answers `conflict` is in `droppedCounts` instead. A
+  cluster notice's failed count is usually asked for again with the notice's
+  row, until its attempts are spent; a failed one on an ACK or a socket opening
+  is not. When one notice or repair skips several recipients, the first failed
+  count stops the rest, which are not attempted and not counted. Unless a later attempt
+  writes that recipient, the receipt can end `timed-out` without it, and one
+  recipient can be counted more than once.
+
+Both can over-count: the record reads once more after its commit, and a failure
+there is counted though the row is written. They are the counts the maintainer's
+two rulings of 2026-12-23 (D1214) asked for.
 
 ## Capacity gates
 
@@ -350,7 +396,8 @@ Where each gate sits, and the state it keeps:
   one connection can be in flight together. The state leaves when its socket closes, through an `onClose`
   callback the service registers under its name and removes on `dispose`, which
   also drops both gates' states. A frame over 128 KiB is still dropped silently
-  before the callback, as ruled (see
+  before the callback, as ruled, and API-v1 closes a connection at its tenth
+  such frame within 10 seconds (see
   [the sizes a frame meets](#the-sizes-a-frame-meets)).
 - **The sender gate**
   ([`WsQueueBoxServerSenderCapacity`](./capacity/ws-queue-box-server-sender-capacity.ts))
@@ -444,8 +491,9 @@ latest; and the server admits 4 + 2t in any t seconds. So it admits every send
 of an honest track whose frames bunch by at most 1 s, `(4 - 2) / 2` seconds at
 the defaults. Past that, a queue held for more than 1 s and flushed at once, for
 example, the sends past the server's burst are refused `track-rate` with the
-`overloaded` NACK: an unreceipted one is repaired by the gap NACK its next
-sequence draws, and a receipted one is offered again at its first-hop deadline.
+`overloaded` NACK: an unreceipted one is asked for again by the gap NACK its next
+sequence draws, but after a connection loss that did not recover a waiting batch
+([limits page](../../../../docs/rallar-alm-limits.md#delivery-and-repeats)), and a receipted one is offered again at its first-hop deadline.
 A modified client still stores at most 4 + 2t sends of one track over WS in any
 t seconds: no more than 2 a second beyond that burst.
 
@@ -584,13 +632,16 @@ bound: it is the figures above times the sessions connected.
 
 The maintainer ruled "Keep dropping it silently, as today (Recommended)" for an
 oversized frame, and on 2026-11-30, asked whether that stands at the size `main`
-enforces, "Stands; trace the sizes (Recommended)". A frame a client builds meets
+enforces, "Stands; trace the sizes (Recommended)". On 2026-12-25 the maintainer ruled
+"Lower it to 1 MiB" for limit 1, which had been Bun's default of 16 MiB: a frame
+between the two, dropped silently until then, now closes the connection. A frame a client builds meets
 four size limits on the server. Limits 1 and 2 come before the connection gate,
 limit 3 is acted on after the connection gate judged the frame, and limit 4
 between the connection gate and the sender gate:
 
-1. **Bun's transport, 16 MiB.** The API sets no `maxPayloadLength`, so Bun's
-   default of 16,777,216 wire bytes applies: a larger frame closes the
+1. **Bun's transport, 1 MiB.** The API sets `maxPayloadLength` to 1,048,576
+   bytes, counted after decompression on a compressed connection, so a small
+   compressed frame cannot make the server unpack more: a larger frame closes the
    connection. The client sees close code 1009; the server's own close handler
    sees 1006.
 2. **The socket server, 128 KiB.** The service registers its callback with
@@ -600,6 +651,12 @@ between the connection gate and the sender gate:
    larger frame before it parses it, with no reply and no log, since the
    callback names no `onRejected`. This is the drop the ruling keeps. A guest
    socket applies the same limit earlier, in its own gate.
+
+   API-v1 also counts these frames per connection, before either gate. The tenth
+   within 10 seconds closes the connection with code 1009 and writes one warning
+   with the connection id (ruled 2026-12-25, "Build with all three"). Each may have
+   made the server unpack up to 1 MiB, and Bun unpacks no further frame of a closed
+   connection. The client may reconnect at once.
 
    The connection gate then judges every frame that passed limits 1 and 2,
    including one the decoder refuses, and holds each it admits.
@@ -909,15 +966,17 @@ their full text.
     timed-out receipt follows"). The maintainer ruled it a stated limit on
     2026-11-27.
 17. What the server application publishes itself and what a handler replies, on
-    the live-only fan-out, has no stored send, so no key can name it. A unicast is
-    written to its addressee's socket on the publishing process when that socket is
-    open and authorized there; when the socket written is the session's current
-    connection (the client snapshot's session entry names its generation, read from
-    the database, one query a reply), no notice is published and `publish` reads
-    `sent-live`. When it is not current, when that read fails, when the write
-    failed, or when the addressee has no socket here, the notice is published as for
-    any other audience. A composition that gives the router no currentness reader
-    publishes first and then writes here, for every audience. A notice of 8,000 bytes or more crosses as fragments:
+    the live-only fan-out, has no stored send, so no key can name it. For a unicast
+    the publishing process asks its session route, and reads nothing (D1254). When
+    it holds the addressee's connection, it writes the unicast there, publishes no
+    notice, and `publish` reads `sent-live`. When the addressee has no connection
+    here, when its socket here is not the session's newest connection, or when the
+    write reached nobody or failed, the notice is published as for any other
+    audience, and a socket here that is not the session's connection is written
+    nothing. While the process's own lease is not valid, a unicast for an addressee
+    whose connection it holds is neither written nor published, and `publish` reads
+    `no-recipients`; for an addressee whose socket it does not hold, it publishes
+    as above. A notice of 8,000 bytes or more crosses as fragments:
     one NOTIFY per 5,500 bytes to every process, 13 for a reply of 64 KiB of text,
     and about 16 for 64 KiB of JSON, which the notice escapes again. A lost fragment
     loses the message on that process, with no repair and no error line, as a lost

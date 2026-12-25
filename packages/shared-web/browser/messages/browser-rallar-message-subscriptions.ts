@@ -14,6 +14,7 @@ import {
     type RallarMessageSelectorInput
 } from '@shared-web/browser/messages/rallar-message-selectors.ts';
 import { toBrowserReplyDropDiagnostic } from '@shared-web/browser/messages/reply/to-browser-reply-drop-diagnostic.ts';
+import type { BrowserMessageHandOvers } from '@shared-web/browser/messages/tab-inbound/browser-message-hand-overs.ts';
 import {
     toEdgeOrderedRallarMessage,
     toRallarMessage,
@@ -33,6 +34,8 @@ import { readBrowserServerExpiryEpochMs } from '../connection/server-clock/brows
 
 interface BrowserRallarMessageSubscriptionsInput {
     readonly wsInbox: BrowserWebSocketInbox;
+    /** The tab's record of what it handed its app, which runs the app's listeners once per message. */
+    readonly handOvers: BrowserMessageHandOvers;
     readonly sendReply: RallarMessageReplySender;
     readMiddleware(): ApiMiddleware | undefined;
     readInboundDiagnostics(): ALInboundRuntimeDiagnosticsSink;
@@ -41,6 +44,8 @@ interface BrowserRallarMessageSubscriptionsInput {
     /** How long an edge-ordered channel waits when its declarations do not say. */
     readonly edgeOrderDefaultWaits: EdgeOrderStreamWaits;
     readonly timers: Pick<Timers, 'schedule'>;
+    /** The page's own monotonic clock, which edge order measures a listener's run time by. */
+    nowMonotonicMs(): number;
 }
 
 type RallarInboundMessageTransport = Extract<RallarMessageTransport, 'rtc' | 'ws'>;
@@ -64,6 +69,7 @@ export class BrowserRallarMessageSubscriptions {
             limits: input.edgeOrderLimits,
             defaultWaits: input.edgeOrderDefaultWaits,
             timers: { nowMs: () => this.readConnectExpiryEpochMs(), schedule: input.timers.schedule },
+            nowMonotonicMs: input.nowMonotonicMs,
             readInboundDiagnostics: input.readInboundDiagnostics,
             handOver: async (handOver) =>
                 await this.notifyListeners(
@@ -262,9 +268,21 @@ export class BrowserRallarMessageSubscriptions {
         }
     }
 
+    /**
+     * A message the listeners handled is not handed to them again, over either carrier, and its hand-over completes as
+     * delivered. A hand-over while they still handle it waits for them, so they never run it twice at once; it then
+     * finds the message notified and runs nothing, whether a listener failed or not.
+     */
     private async notifyListeners(listeners: Set<RallarMessageListener>, message: RallarMessage): Promise<void> {
-        await notifyConcurrentListeners(listeners, message, (error) => {
-            console.error('Error notifying Rallar message listener', error);
+        const { handOvers } = this.input;
+        // Without a connect no lane hands anything on; an edge-ordered copy released as one ends runs under no session.
+        const sessionId = this.input.readMiddleware()?.session.sessionId ?? '';
+        // Each listener is tried once and handles its own errors: one that throws is logged, and the message counts as
+        // notified. A later hand-over waits for this one, so an ordered lane never hands the next message beside it.
+        await handOvers.notifyOnce(sessionId, message.raw.id, async () => {
+            await notifyConcurrentListeners(listeners, message, (error) => {
+                console.error('Error notifying Rallar message listener', error);
+            });
         });
     }
 

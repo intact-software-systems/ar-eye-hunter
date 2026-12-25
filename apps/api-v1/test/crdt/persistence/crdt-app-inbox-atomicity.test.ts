@@ -104,6 +104,12 @@ interface FanoutFirstDequeueInput {
     readonly proofState: 'present' | 'missing';
 }
 
+interface ExpectedRefusalAnswer {
+    readonly scope: 'room' | 'principal' | 'app';
+    readonly workspaceId: string;
+    readonly recipients: readonly string[];
+}
+
 interface FanoutDequeueRecipient {
     readonly id: string;
     readonly native: TestWebSocket;
@@ -224,6 +230,71 @@ for (const scope of ['room', 'principal', 'app'] as const) {
     }
 }
 
+for (const scope of ['room', 'principal', 'app'] as const) {
+    test(`the answer to a refused CRDT ${scope} edit reaches the sending session only, in the document's scope`, async () => {
+        await verifyRefusalAnswer({ scope, workspaceId: 'workspace-1', recipients: ['session-1'] });
+        await verifyRefusalAnswer({ scope, workspaceId: 'workspace-2', recipients: [] });
+    });
+}
+
+/** Refuses one edit of session-1, which is connected in workspace-1, and dequeues what the refusal committed. */
+async function verifyRefusalAnswer(expected: ExpectedRefusalAnswer): Promise<void> {
+    const { scope, workspaceId } = expected;
+    await withPGliteSql(async (sql) => {
+        const repository = new PSqlCrdtMutationRepository({
+            sql,
+            authorize: () => Promise.resolve({ allowed: false, code: 'authorization-scope-denied', publicationAuthority: null })
+        }, { policies: [] });
+        const service = createCrdtMutationService({ repository, serviceId: 'producer' });
+        const input = await command({
+            commandId: 'refused-command',
+            updateId: 'refused-update',
+            capturedAtEpochMs: Date.now(),
+            document: {
+                applicationId: 'app-1',
+                workspaceId,
+                scope,
+                documentType: 'checklist',
+                documentId: 'document-1',
+                ...(scope === 'room' ? { roomRef: { applicationId: 'app-1', workspaceId, groupId: 'group-1' } } : {}),
+                ...(scope === 'principal' ? { principalId: 'principal-2' } : {})
+            }
+        });
+        const read = await service.read(input);
+        const computed = service.compute({ traceId: 'trace-refused', command: input, read });
+        await sql.begin(async (transaction) => await writePSqlCrdtMutation(transaction, computed));
+        const rows = await sql<ResourceInboxRow[]>`select * from resource_inbox where ri_type_id = 'WS_OUTBOX'`;
+        assert.equal(rows.length, 1);
+        const entry = toDomain(rows[0]!);
+        const { recipients, stores, engine, service: wsService } = createFanoutDequeueFixture(sql);
+        try {
+            await stores.workQueue.enqueue(entry);
+            assert.equal(await runToFinalStatus({ stores, engine, entry }), EntityStatus.COMPLETED);
+            assert.deepEqual(recipients.filter(({ native }) => native.sent.length > 0).map(({ id }) => id), expected.recipients);
+        }
+        finally {
+            await closeFanoutDequeueFixture({ service: wsService, engine, recipients }, undefined, (failure) => {
+                console.error('CRDT refusal cleanup failed', failure);
+            });
+        }
+    });
+}
+
+async function runToFinalStatus(
+    input: Pick<FanoutDequeueFixture, 'stores' | 'engine'> & { readonly entry: ResourceEntry; }
+): Promise<EntityStatus | undefined> {
+    const { stores, engine, entry } = input;
+    await engine.runOnce();
+    // runOnce submits tracked work; it does not await every task's completion.
+    const deadline = performance.now() + 10_000;
+    let status = (await stores.workQueue.getItem(entry.key))?.status;
+    while (status !== EntityStatus.COMPLETED && status !== EntityStatus.NON_RETRYABLE && performance.now() < deadline) {
+        await scheduler.yield();
+        status = (await stores.workQueue.getItem(entry.key))?.status;
+    }
+    return status;
+}
+
 async function assertFanoutFirstDequeue(
     input: FanoutFirstDequeueInput
 ): Promise<void> {
@@ -234,21 +305,8 @@ async function assertFanoutFirstDequeue(
     let primaryFailure: Error | undefined;
     try {
         await stores.workQueue.enqueue(entry);
-        await engine.runOnce();
-        // runOnce submits tracked work; it does not await every task's completion.
-        const deadline = performance.now() + 10_000;
-        while (performance.now() < deadline) {
-            const status = (await stores.workQueue.getItem(entry.key))?.status;
-            if (
-                status === EntityStatus.COMPLETED ||
-                status === EntityStatus.NON_RETRYABLE
-            ) {
-                break;
-            }
-            await scheduler.yield();
-        }
         assert.equal(
-            (await stores.workQueue.getItem(entry.key))?.status,
+            await runToFinalStatus({ stores, engine, entry }),
             proofState === 'present'
                 ? EntityStatus.COMPLETED
                 : EntityStatus.NON_RETRYABLE
@@ -324,7 +382,7 @@ function assertFanoutDelivery(
         proofState === 'missing'
             ? []
             : scope === 'principal'
-            ? ['session-1', 'recipient']
+            ? ['recipient']
             : scope === 'room'
             ? ['recipient', 'wrong-principal']
             : ['recipient', 'wrong-principal', 'late-joiner']

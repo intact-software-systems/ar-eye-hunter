@@ -16,22 +16,21 @@ import {
 import { decodePersistedALMessage } from '@shared/al-contracts/al-message-persistence-validation.ts';
 import type { ALDeliveryAdmissionVerdict } from '@shared/alm/delivery/al-delivery-lifecycle.ts';
 import { isPendingALOutboundWork } from '@shared/alm/outbound/al-outbound-work-entry.ts';
-import { InMemoryQueueBox } from '@shared/queuebox/in-memory-queue-box.ts';
-import { createDefaultWsQueueBoxClientService, type WsQueueBoxClientService } from '@shared/services/ws-queue-box-client-service.ts';
-import { createPassThroughTransportFaultPort } from '@shared/transport-faults/transport-fault-port.ts';
+import type { WsQueueBoxClientService } from '@shared/services/ws-queue-box-client-service.ts';
+import { createScriptedTransportFaultPort } from '@shared/transport-faults/transport-fault-port.ts';
 import {
     QRtcSignalingChannel,
     QRtcSignalingMsgType,
     QRtcSignalingType,
     type QRtcSignalingMessage,
-    type QRtcSignalingTransport,
     type QRtcSignalingTransportCallbacks
 } from '@shared/webrtc/qrtc-signaling-contracts.ts';
 import type { RtcSignalingDiagnostics } from '@shared/webrtc/rtc-signaling-diagnostics.ts';
 import { WsRtcSignalingTransportUsingWsQBox } from '@shared/webrtc/ws-rtc-signaling-transport-using-ws-q-box.ts';
-import { JsonWebSocketClient } from '@shared/websocket/json-web-socket-client.ts';
 
+import { runTurnsUntil } from '../run-turns-until.ts';
 import { TestWebSocket } from '../websocket/test-web-socket.ts';
+import { createSignalingQueueBox, openSignalingConnection } from './ws-rtc-signaling-fixture.ts';
 
 interface SignalingObservations {
     readonly lifecycle: string[];
@@ -45,6 +44,9 @@ afterEach(() => {
     vi.unstubAllGlobals();
     TestWebSocket.instances.length = 0;
 });
+
+/** How long the socket holds a frame back in the baseline that shows a send returning before its write. */
+const WRITE_HELD_MS = 60_000;
 
 describe('WsRtcSignalingTransportUsingWsQBox', () => {
     it('reports socket lifecycle and receives only matching messages through queue-box routing', async () => {
@@ -96,6 +98,57 @@ describe('WsRtcSignalingTransportUsingWsQBox', () => {
         expect(observations.messages).toEqual([message]);
     });
 
+    it('hands a signal that was sent twice to its receiver twice, and one frame that arrives twice once', async () => {
+        const sender = new WsRtcSignalingTransportUsingWsQBox(createSignalingQueueBox('peer-1'), 'rtc', Date.now);
+        const sending = await openSignalingConnection(sender, createSignalingObservations().callbacks, {
+            sessionId: 'peer-1'
+        });
+        const observations = createSignalingObservations();
+        const receiver = new WsRtcSignalingTransportUsingWsQBox(createSignalingQueueBox('peer-2'), 'rtc', Date.now);
+        const receiving = await openSignalingConnection(receiver, observations.callbacks, { sessionId: 'peer-2' });
+
+        await sender.send(createSignalingPayload());
+        await sender.send(createSignalingPayload());
+        await expect.poll(() => sending.sent).toHaveLength(2);
+        const [first, second] = sending.sent;
+        for (const frame of [first, first, second, second]) {
+            receiving.receive(frame);
+        }
+
+        await expect.poll(() => observations.messages).toHaveLength(2);
+        expect(observations.messages.map(({ payload }) => payload.resource)).toEqual([
+            JSON.stringify(createSignalingPayload()),
+            JSON.stringify(createSignalingPayload())
+        ]);
+    });
+
+    it('writes every copy of an offer that was sent while its socket was closed once the socket is open again', async () => {
+        vi.useFakeTimers();
+        onTestFinished(() => {
+            vi.useRealTimers();
+        });
+        const service = createSignalingQueueBox('peer-1');
+        const transport = new WsRtcSignalingTransportUsingWsQBox(service, 'rtc', Date.now);
+        const { callbacks } = createSignalingObservations();
+        const socket = await openSignalingConnection(transport, callbacks, { sessionId: 'peer-1' });
+        socket.disconnect(1006, 'network-lost');
+
+        await transport.send(createSignalingPayload());
+        for (const waitMs of [2_000, 4_000, 8_000]) {
+            await vi.advanceTimersByTimeAsync(waitMs);
+            await transport.send(createSignalingPayload());
+        }
+        const reopening = service.socket.connect();
+        await vi.advanceTimersByTimeAsync(0);
+        const reopened = TestWebSocket.instances.at(-1);
+        reopened?.open();
+        await reopening;
+        await vi.advanceTimersByTimeAsync(2_000);
+
+        expect(socket.sent).toEqual([]);
+        expect(reopened?.sent).toHaveLength(4);
+    });
+
     it('sends through an open socket without waking the outbox', async () => {
         const service = createSignalingQueueBox();
         let wakes = 0;
@@ -104,8 +157,7 @@ describe('WsRtcSignalingTransportUsingWsQBox', () => {
         });
         const events: RtcSignalingDiagnostics.Event[] = [];
         const socket = await openSignalingConnection(transport, createSignalingObservations().callbacks, {
-            nowEpochMs: Date.now,
-            record: (event) => events.push(event)
+            signalingDiagnostics: { nowEpochMs: Date.now, record: (event) => events.push(event) }
         });
         const payload: QRtcSignalingMessage = {
             channel: QRtcSignalingChannel.RtcSignal,
@@ -143,15 +195,82 @@ describe('WsRtcSignalingTransportUsingWsQBox', () => {
         expect(wakes).toBe(0);
     });
 
+    // Slice 2 step 2 of the live delivery plan sends a candidate straight to the socket and deletes this test.
+    it('baseline of the outbox path: a candidate\'s send stores three outbox rows and returns before its socket write, which happens before any timer', async () => {
+        // Timers are held until the last step: the first candidate below is written without one.
+        vi.useFakeTimers();
+        onTestFinished(() => {
+            vi.useRealTimers();
+        });
+        const faults = createScriptedTransportFaultPort();
+        const service = createSignalingQueueBox('session-1', faults);
+        const transport = new WsRtcSignalingTransportUsingWsQBox(service, 'rtc', Date.now);
+        const socket = await openSignalingConnection(transport, createSignalingObservations().callbacks);
+        const payloads = [createCandidateSignal('candidate-1'), createCandidateSignal('candidate-2')];
+        const readWritten = () => socket.sent.map((frame) => JSON.parse(decodePersistedALMessage(frame).payload.resource));
+
+        await transport.send(payloads[0]);
+
+        await runTurnsUntil(() => socket.sent.length === 1);
+        expect(readWritten()).toEqual([payloads[0]]);
+        // The send does not wait for the write: with the socket holding the next frame back, the send still returns.
+        faults.inject({
+            faultId: 'held-write',
+            carrier: 'ws',
+            match: { controlType: undefined, typeId: 'rtc', msgId: undefined },
+            action: { delayMs: WRITE_HELD_MS },
+            remaining: 1
+        });
+        await transport.send(payloads[1]);
+        await runTurnsUntil(() => faults.getObservations().length === 1);
+        expect(faults.getObservations()).toEqual([{ faultId: 'held-write', carrier: 'ws', decision: 'delay' }]);
+        expect(readWritten()).toEqual([payloads[0]]);
+        // Each candidate's admission stored three rows in the outbox.
+        expect(await readOutboxTopicIds(service)).toEqual([
+            'AL_OUTBOUND',
+            'AL_OUTBOUND',
+            'AL_OUTBOUND_IDENTITY',
+            'AL_OUTBOUND_IDENTITY',
+            'AL_OUTBOUND_MESSAGE',
+            'AL_OUTBOUND_MESSAGE'
+        ]);
+        await vi.advanceTimersByTimeAsync(WRITE_HELD_MS);
+        expect(readWritten()).toEqual(payloads);
+    });
+
+    // Slice 2 step 2 makes a candidate's send on a closed socket end `failed`, `no-route`, in the calling turn, and
+    // deletes this test.
+    it('baseline of the outbox path: a candidate sent after its socket closed is accepted, never written, and its outbox rows are gone when its 30 s end', async () => {
+        vi.useFakeTimers();
+        onTestFinished(() => {
+            vi.useRealTimers();
+        });
+        const service = createSignalingQueueBox();
+        const transport = new WsRtcSignalingTransportUsingWsQBox(service, 'rtc', Date.now);
+        const socket = await openSignalingConnection(transport, createSignalingObservations().callbacks);
+        socket.disconnect(1006, 'network-lost');
+
+        // The send returns as it does on an open socket: its caller is not told.
+        await transport.send(createCandidateSignal('candidate-1'));
+
+        await vi.advanceTimersByTimeAsync(29_999);
+        expect(await readOutboxTopicIds(service)).toEqual(['AL_OUTBOUND', 'AL_OUTBOUND_IDENTITY', 'AL_OUTBOUND_MESSAGE']);
+        await vi.advanceTimersByTimeAsync(1);
+        expect(await readOutboxTopicIds(service)).toEqual([]);
+        expect(TestWebSocket.instances.flatMap((instance) => instance.sent)).toEqual([]);
+    });
+
     it('preserves the original submission error without exposing it to diagnostics', async () => {
         const service = createSignalingQueueBox();
         const transport = new WsRtcSignalingTransportUsingWsQBox(service, 'rtc', Date.now);
         const events: RtcSignalingDiagnostics.Event[] = [];
         await openSignalingConnection(transport, createSignalingObservations().callbacks, {
-            nowEpochMs: Date.now,
-            record: (event) => {
-                events.push(event);
-                throw new Error('observer failure');
+            signalingDiagnostics: {
+                nowEpochMs: Date.now,
+                record: (event) => {
+                    events.push(event);
+                    throw new Error('observer failure');
+                }
             }
         });
         const failure = new Error('sensitive context');
@@ -289,17 +408,10 @@ describe('WsRtcSignalingTransportUsingWsQBox', () => {
     });
 });
 
-function createSignalingQueueBox(): WsQueueBoxClientService {
-    const service = createDefaultWsQueueBoxClientService({
-        qosProvider: {},
-        socket: new JsonWebSocketClient('ws://test', createPassThroughTransportFaultPort()),
-
-        outbox: new InMemoryQueueBox(new Map()),
-        sessionId: 'session-1',
-        serverPeerId: 'server'
-    }).enableDefaultCallbacks();
-    onTestFinished(() => service.close(1000, 'test-finished'));
-    return service;
+/** The topic of each row the page's outbox holds, sorted. */
+async function readOutboxTopicIds(service: WsQueueBoxClientService): Promise<readonly string[]> {
+    const rows = await Promise.all((await service.outbox.getAllKeys()).map((key) => service.outbox.getItem(key)));
+    return rows.map((row) => row?.key.topicId ?? '').sort();
 }
 
 function createSignalingObservations(): SignalingObservations {
@@ -325,22 +437,6 @@ function createSignalingObservations(): SignalingObservations {
     };
 }
 
-async function openSignalingConnection(
-    transport: QRtcSignalingTransport,
-    callbacks: QRtcSignalingTransportCallbacks,
-    signalingDiagnostics?: RtcSignalingDiagnostics
-): Promise<TestWebSocket> {
-    const connected = transport.connect({ sessionId: 'session-1', token: 'token-1', callbacks, signalingDiagnostics });
-    await Promise.resolve();
-    const socket = TestWebSocket.instances.at(-1);
-    if (!socket) {
-        throw new Error('Connecting signaling must create a WebSocket');
-    }
-    socket.open();
-    await connected;
-    return socket;
-}
-
 function createSignalingPayload(): QRtcSignalingMessage {
     return {
         channel: QRtcSignalingChannel.RtcSignal,
@@ -353,6 +449,20 @@ function createSignalingPayload(): QRtcSignalingMessage {
         offerId: 'offer-1',
         connectionGeneration: 1,
         payload: { description: { type: 'offer', sdp: 'offer' }, candidate: null }
+    };
+}
+
+function createCandidateSignal(candidate: string): QRtcSignalingMessage {
+    return {
+        channel: QRtcSignalingChannel.RtcSignal,
+        type: QRtcSignalingMsgType.Signal,
+        fromId: 'peer-1',
+        toId: 'peer-2',
+        sessionId: 'session-1',
+        token: 'token-1',
+        signalType: 'IceCandidate',
+        connectionGeneration: 1,
+        payload: { description: null, candidate: { candidate } }
     };
 }
 

@@ -135,8 +135,10 @@ its search; online re-entry waits for that cleanup. If the network stays unavail
 cancellation cannot be confirmed and the search status must be checked after reconnecting.
 Live movement uses Rallar's unordered RTC realtime room channel first, with
 WebSocket delivery to peers whose RTC channel cannot accept the frame. Controls
-and compact host poses are published at up to 20 Hz; poses do not wait for
-checkpoint acknowledgements. The host still decides all gameplay. Scores, town
+and compact host poses are published at up to 20 Hz, or at most 10 Hz while any
+recipient needs WebSocket, because the server drops a player's messages above 20 a second
+and the checkpoints need their share (D1237). A guest addresses its controls to the host
+only. Poses do not wait for checkpoint acknowledgements. The host still decides all gameplay. Scores, town
 interactions, results and recovery remain on acknowledged WS checkpoints.
 Receiver checks bind every frame to the full room, current host epoch, match and
 session. Pose sequences/ticks cannot rewind; stale poses expire after 250 ms.
@@ -160,8 +162,13 @@ The healthy shared-match flow and temporary checkpoint-loss pause/resume are imp
 If confirmation stops for 4.5 seconds, the game pauses while retrying checkpoints.
 Movement and dash pressed during that pause are discarded. With three players, closing
 the host can appoint an eligible survivor and continue the same confirmed round with
-a backup. Losing either member of a two-player match pauses play. It interrupts after at most
-14.5 seconds without a confirmed checkpoint. Confirmed points remain visible and every player can
+a backup. Losing either member of a two-player match pauses play. It interrupts
+about 29 to 30 seconds after the last confirmed checkpoint, or a little later when the
+page or its connection is slow. So a round can outlive a server restart: it did in every
+local run with an outage of 10 to 20 seconds, but after 20 seconds with little time left,
+so a longer one can end it. A player waits as long when the only partner has left for good,
+or comes back in a new session, which cannot confirm the round. **Back to solo** works
+meanwhile. Confirmed points remain visible and every player can
 leave. After agreement returns, the director can open a fresh ready cycle.
 A newcomer during play interrupts the round. In a continuing three-player round,
 an original player can close and reopen their browser and rejoin within a ten-second
@@ -180,6 +187,13 @@ abandoned proposals, from a briefly disconnected host, which must retransmit its
 exact outstanding proposal while its appointment and roster remain unchanged.
 Silent host connection loss and suspended host JavaScript now produce a shared
 interrupted outcome after the recovery deadline, including when the host resumes.
+If that host had confirmed a moment the other player never heard confirmed, it accepts
+the round as the other player ended it and gives up that last moment, at most 4.5 seconds
+of play with its points. A player who does not have to catch up keeps what it confirmed.
+This also holds for a round that had already finished on that host's screen: both screens end
+on "Round interrupted" and the winner shown there no longer counts (D1201, a stated limit).
+If the new host has meanwhile opened a new lobby, or is back in the lobby because it never saw the round
+start confirmed, the returning host drops its old round and joins that lobby (D1210).
 An old host can return as an observer after two survivors appoint a replacement;
 it cannot preempt the current host merely because its local heartbeat is stale.
 Real two-account browser trials now cover shared fruit/cleanup, a full three-minute
@@ -299,6 +313,11 @@ The browser suite covers visible controls, simultaneous touch movement/action,
 pinch zoom, desktop movement, responsive layouts, pause/reset and keyboard button
 activation, stall damage/cleanup, powder pickup, fountain/cart interactions and
 a full bonus/ten-police/freeze/recovery/return cycle, plus bomb warning/reset, fire dispatch/return and the finite café spectacle. It uses an isolated Chromium context and port 5182.
+
+The suite plays its own build, `vite build --mode coarse-picture`, which draws an eighth of the
+resolution so that a machine without a graphics card keeps up. Game rules, network and time limits are the
+deployed build's; the speed of the full-quality picture is not tested there. That build goes to
+`dist-coarse-picture`, and deployment publishes `dist`.
 
 See [gameplay trial results and limits](../../projects/grumpy-town/babylon-local-trial.md).
 Physical iPhone/iPad comfort, Safari behavior and sustained frame pacing still

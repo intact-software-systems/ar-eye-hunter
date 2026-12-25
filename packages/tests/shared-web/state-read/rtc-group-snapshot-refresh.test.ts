@@ -1,8 +1,14 @@
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 
 import { RtcGroupSnapshotRefresh } from '@shared-web/browser/state-read/rtc-group-snapshot-refresh.ts';
-import { newALMulticastMessage } from '@shared/al-contracts/al-contract.ts';
+import { newALMulticastMessage, type ALMessage } from '@shared/al-contracts/al-contract.ts';
+import type { ALInboundMessageRuntime } from '@shared/alm/inbound/al-inbound-message-runtime.ts';
 import { RTC_ROOM_LAYOUT_PROMOTION_AWAITED_REASON } from '@shared/multicast/room-authority/resolve-rtc-room-edge-denial.ts';
+import { setGroupStateSnapshot } from '@shared/repository/group-state-snapshots-repository.ts';
+import { createDefaultTimers } from '@shared/resilience/timers.ts';
+
+import { configureTestCacheRepositories } from '../../configure-test-cache-repositories.ts';
+import { createGroupSnapshotFixture } from '../authoritative-group-fixtures.ts';
 
 const roomRef = {
     applicationId: 'app-1',
@@ -10,34 +16,41 @@ const roomRef = {
     groupId: 'room-1'
 };
 
+/** What one neighbour may have waiting. */
+const PEER_FRAMES = 64;
+
+const SNAPSHOT_AWAITED = {
+    kind: 'not-admitted',
+    reason: 'not-yet-in-sync',
+    dropReasonCode: 'not-yet-in-sync'
+} as const;
+
 describe('RTC group-snapshot refresh', () => {
-    it('reports a synchronous read failure and permits a subsequent recovery attempt', async () => {
+    beforeEach(() => configureTestCacheRepositories());
+
+    it('reads the room again for a later frame after a synchronous read failure', async () => {
         let fail = true;
-        const refresh = new RtcGroupSnapshotRefresh({
-            refreshGroupSnapshot: () => {
-                if (fail) {
-                    throw new Error('read failed before returning a promise');
-                }
-                return Promise.resolve();
+        const refresh = createRefresh(() => {
+            if (fail) {
+                throw new Error('read failed before returning a promise');
             }
+            return adoptRoom();
         });
-        const acceptance = { kind: 'not-admitted' as const, reason: 'not-yet-in-sync' };
-        await expect(refresh.afterInboundAdmission(roomMessage(6), acceptance)).resolves.toBe(false);
+        const first = judge(refresh, roomMessage(6), SNAPSHOT_AWAITED, 'sender');
+        await settle();
+        expect(await readAnswer(first)).toBe('waiting');
         fail = false;
-        await expect(refresh.afterInboundAdmission(roomMessage(6), acceptance)).resolves.toBe(true);
+
+        await expect(judge(refresh, roomMessage(6), SNAPSHOT_AWAITED, 'sender')).resolves.toBe(true);
+        await expect(first).resolves.toBe(true);
     });
 
     it('requests authoritative refresh through the message snapshot floor', async () => {
         const refreshGroupSnapshot = vi.fn(async () => undefined);
-        const refresh = new RtcGroupSnapshotRefresh({
-            refreshGroupSnapshot
-        });
+        const refresh = createRefresh(refreshGroupSnapshot);
         const message = roomMessage(6);
 
-        await expect(refresh.afterInboundAdmission(
-            message,
-            { kind: 'not-admitted', reason: 'not-yet-in-sync' }
-        )).resolves.toBe(true);
+        await expect(judge(refresh, message, SNAPSHOT_AWAITED, 'sender')).resolves.toBe(true);
 
         expect(refreshGroupSnapshot).toHaveBeenCalledWith(
             roomRef,
@@ -48,11 +61,9 @@ describe('RTC group-snapshot refresh', () => {
 
     it('does not read authority after successful admission', async () => {
         const refreshGroupSnapshot = vi.fn(async () => undefined);
-        const refresh = new RtcGroupSnapshotRefresh({
-            refreshGroupSnapshot
-        });
+        const refresh = createRefresh(refreshGroupSnapshot);
 
-        await expect(refresh.afterInboundAdmission(roomMessage(6), { kind: 'admitted' })).resolves.toBe(false);
+        await expect(judge(refresh, roomMessage(6), { kind: 'admitted' }, 'sender')).resolves.toBe(false);
 
         expect(refreshGroupSnapshot).not.toHaveBeenCalled();
     });
@@ -60,14 +71,10 @@ describe('RTC group-snapshot refresh', () => {
     it('coalesces repeated recovery requests for the same group and snapshot floor', async () => {
         const response = Promise.withResolvers<void>();
         const refreshGroupSnapshot = vi.fn(() => response.promise);
-        const refresh = new RtcGroupSnapshotRefresh({
-            refreshGroupSnapshot
-        });
-        const message = roomMessage(6);
-        const acceptance = { kind: 'not-admitted' as const, reason: 'not-yet-in-sync' };
+        const refresh = createRefresh(refreshGroupSnapshot);
 
-        const first = refresh.afterInboundAdmission(message, acceptance);
-        const second = refresh.afterInboundAdmission(message, acceptance);
+        const first = judge(refresh, roomMessage(6), SNAPSHOT_AWAITED, 'sender');
+        const second = judge(refresh, roomMessage(6), SNAPSHOT_AWAITED, 'sender');
         response.resolve();
         expect(await Promise.all([first, second])).toEqual([true, true]);
 
@@ -77,15 +84,148 @@ describe('RTC group-snapshot refresh', () => {
     it('reports failure without re-entry and permits a later independent refresh', async () => {
         const refreshGroupSnapshot = vi.fn()
             .mockRejectedValueOnce(new Error('point read failed'))
-            .mockResolvedValueOnce(undefined);
-        const refresh = new RtcGroupSnapshotRefresh({ refreshGroupSnapshot });
-        const message = roomMessage(6);
-        const acceptance = { kind: 'not-admitted' as const, reason: 'not-yet-in-sync' };
+            .mockImplementationOnce(adoptRoom);
+        const refresh = createRefresh(refreshGroupSnapshot);
 
-        await expect(refresh.afterInboundAdmission(message, acceptance)).resolves.toBe(false);
-        await expect(refresh.afterInboundAdmission(message, acceptance)).resolves.toBe(true);
+        const first = judge(refresh, roomMessage(6), SNAPSHOT_AWAITED, 'sender');
+        await settle();
+        expect(await readAnswer(first)).toBe('waiting');
+        await expect(judge(refresh, roomMessage(6), SNAPSHOT_AWAITED, 'sender')).resolves.toBe(true);
 
+        await expect(first).resolves.toBe(true);
         expect(refreshGroupSnapshot).toHaveBeenCalledTimes(2);
+    });
+
+    it('reads the room once for a frame, which then waits when it is refused again', async () => {
+        const requestedSnapshotVersions: number[] = [];
+        const refresh = createRefresh(async (_roomRef, minSnapshotVersion) => {
+            requestedSnapshotVersions.push(minSnapshotVersion);
+        });
+        const message = roomMessage(6);
+
+        await expect(judge(refresh, message, SNAPSHOT_AWAITED, 'sender')).resolves.toBe(true);
+        const again = judge(refresh, message, SNAPSHOT_AWAITED, 'sender');
+        await settle();
+
+        expect(await readAnswer(again)).toBe('waiting');
+        expect(requestedSnapshotVersions).toEqual([6]);
+    });
+
+    it('answers at the end of its read a frame that was judged and refused again while the read ran', async () => {
+        const roomRead = Promise.withResolvers<void>();
+        const refresh = createRefresh(async () => await roomRead.promise);
+        const message = roomMessage(6);
+        const first = judge(refresh, message, SNAPSHOT_AWAITED, 'sender');
+
+        await adoptRoom();
+        await expect(first).resolves.toBe(true);
+        const again = judge(refresh, message, SNAPSHOT_AWAITED, 'sender');
+        roomRead.resolve();
+
+        expect(await readAnswer(again)).toBe(true);
+    });
+
+    it('reads a room once at a time, the second read at the highest floor the first left', async () => {
+        const reads: { readonly floor: number; readonly end: PromiseWithResolvers<void>; }[] = [];
+        const refresh = createRefresh(async (_roomRef, floor) => {
+            const end = Promise.withResolvers<void>();
+            reads.push({ floor, end });
+            await end.promise;
+        });
+        const answers = Array.from({ length: PEER_FRAMES }, (_, index) => judge(refresh, roomMessage(index + 1), SNAPSHOT_AWAITED, 'sender'));
+        await settle();
+        expect(reads.map(({ floor }) => floor)).toEqual([1]);
+
+        reads[0]!.end.resolve();
+        await settle();
+        expect(reads.map(({ floor }) => floor)).toEqual([1, PEER_FRAMES]);
+        expect(await Promise.all(answers.slice(0, 2).map(readAnswer))).toEqual([true, 'waiting']);
+        reads[1]!.end.resolve();
+
+        expect(await Promise.all(answers)).toEqual(answers.map(() => true));
+        expect(reads).toHaveLength(2);
+    });
+
+    it('reads for the frames that waited through a failed read, and for none that no longer waits', async () => {
+        const firstRead = Promise.withResolvers<void>();
+        const floors: number[] = [];
+        const refresh = createRefresh(async (_roomRef, floor) => {
+            floors.push(floor);
+            await (floors.length === 1 ? firstRead.promise : Promise.resolve());
+        });
+        const first = judge(refresh, roomMessage(9), SNAPSHOT_AWAITED, 'sender');
+        const lower = judge(refresh, roomMessage(6), SNAPSHOT_AWAITED, 'sender');
+        const gone = judge(refresh, roomMessage(12), SNAPSHOT_AWAITED, 'gone');
+        await settle();
+
+        refresh.removePeer('gone');
+        firstRead.reject(new Error('point read failed'));
+
+        await expect(lower).resolves.toBe(true);
+        await expect(gone).resolves.toBe(false);
+        expect(await readAnswer(first)).toBe('waiting');
+        expect(floors).toEqual([9, 6]);
+    });
+
+    it('starts no read once it is disposed', async () => {
+        const floors: number[] = [];
+        const refresh = createRefresh(async (_roomRef, floor, signal) => {
+            floors.push(floor);
+            await new Promise((_resolve, reject) => signal.addEventListener('abort', () => reject(signal.reason)));
+        });
+        const answers = [6, 7].map((floor) => judge(refresh, roomMessage(floor), SNAPSHOT_AWAITED, 'sender'));
+        await settle();
+
+        refresh.dispose();
+
+        expect(await Promise.all(answers)).toEqual([false, false]);
+        await settle();
+        expect(floors).toEqual([6]);
+    });
+
+    it('answers at the end of a read only the frames that waited for it', async () => {
+        const refresh = createRefresh(async () => undefined);
+        const message = roomMessage(6);
+        await judge(refresh, message, SNAPSHOT_AWAITED, 'sender');
+        const waiting = judge(refresh, message, SNAPSHOT_AWAITED, 'sender');
+
+        await expect(judge(refresh, roomMessage(6), SNAPSHOT_AWAITED, 'sender')).resolves.toBe(true);
+
+        expect(await readAnswer(waiting)).toBe('waiting');
+    });
+
+    it('answers a frame that comes in the moments after a read ended, whichever one it comes in', async () => {
+        for (let microtasks = 0; microtasks < 12; microtasks += 1) {
+            const firstRead = Promise.withResolvers<void>();
+            const reads = [firstRead.promise];
+            const refresh = createRefresh(async () => await reads.shift());
+            const first = judge(refresh, roomMessage(6), SNAPSHOT_AWAITED, 'sender');
+            await settle();
+            firstRead.resolve();
+            for (let passed = 0; passed < microtasks; passed += 1) {
+                await Promise.resolve();
+            }
+
+            expect(await readAnswer(judge(refresh, roomMessage(6), SNAPSHOT_AWAITED, 'sender'))).toBe(true);
+            await expect(first).resolves.toBe(true);
+        }
+    });
+
+    it('reads no room for a frame that does not get to wait', async () => {
+        const roomIds = Array.from({ length: PEER_FRAMES + 5 }, (_, index) => `room-${index}`);
+        const readRoomIds: string[] = [];
+        const refresh = createRefresh(async ({ groupId }) => {
+            readRoomIds.push(groupId);
+            throw new Error('The server is stopped.');
+        });
+
+        for (const groupId of roomIds) {
+            void judge(refresh, roomMessage(6, undefined, { ...roomRef, groupId }), SNAPSHOT_AWAITED, 'sender');
+        }
+        void judge(refresh, { ...roomMessage(6), constraints: undefined }, SNAPSHOT_AWAITED, 'other');
+        await settle();
+
+        expect(readRoomIds).toEqual(roomIds.slice(0, PEER_FRAMES));
     });
 
     it('aborts an active refresh and ignores later admissions after disposal', async () => {
@@ -104,15 +244,14 @@ describe('RTC group-snapshot refresh', () => {
             signal.throwIfAborted();
             authorityAdopted = true;
         };
-        const refresh = new RtcGroupSnapshotRefresh({ refreshGroupSnapshot });
-        const acceptance = { kind: 'not-admitted' as const, reason: 'not-yet-in-sync' };
+        const refresh = createRefresh(refreshGroupSnapshot);
 
-        const active = refresh.afterInboundAdmission(roomMessage(6), acceptance);
+        const active = judge(refresh, roomMessage(6), SNAPSHOT_AWAITED, 'sender');
         await vi.waitFor(() => expect(refreshSignal).toBeDefined());
         refresh.dispose();
         response.resolve();
         await expect(active).resolves.toBe(false);
-        await expect(refresh.afterInboundAdmission(roomMessage(7), acceptance)).resolves.toBe(false);
+        await expect(judge(refresh, roomMessage(7), SNAPSHOT_AWAITED, 'sender')).resolves.toBe(false);
 
         expect(refreshSignal?.aborted).toBe(true);
         expect(authorityAdopted).toBe(false);
@@ -121,73 +260,110 @@ describe('RTC group-snapshot refresh', () => {
 
     it('reads authority for a denial whose reason names the branch after the code', async () => {
         const refreshGroupSnapshot = vi.fn(async () => undefined);
-        const refresh = new RtcGroupSnapshotRefresh({ refreshGroupSnapshot });
+        const refresh = createRefresh(refreshGroupSnapshot);
 
-        await refresh.afterInboundAdmission(
-            roomMessage(6),
-            { kind: 'not-admitted', reason: 'not-yet-in-sync: Awaiting a room authority observation' }
-        );
+        await judge(refresh, roomMessage(6), {
+            kind: 'not-admitted',
+            reason: 'not-yet-in-sync: Awaiting a room authority observation',
+            dropReasonCode: 'not-yet-in-sync'
+        }, 'sender');
 
         expect(refreshGroupSnapshot).toHaveBeenCalledWith(roomRef, 6, expect.any(AbortSignal));
     });
 
     it('reads authority through the snapshot floor for a copy behind its stamped roster', async () => {
         const refreshGroupSnapshot = vi.fn(async () => undefined);
-        const refresh = new RtcGroupSnapshotRefresh({ refreshGroupSnapshot });
+        const refresh = createRefresh(refreshGroupSnapshot);
 
-        await expect(refresh.afterInboundAdmission(
-            roomMessage(6, 4),
-            { kind: 'not-admitted', reason: 'not-yet-in-sync: Awaiting the required room roster version' }
-        )).resolves.toBe(true);
+        await expect(
+            judge(refresh, roomMessage(6, 4), {
+                kind: 'not-admitted',
+                reason: 'not-yet-in-sync: Awaiting the required room roster version',
+                dropReasonCode: 'not-yet-in-sync'
+            }, 'sender')
+        ).resolves.toBe(true);
 
         expect(refreshGroupSnapshot).toHaveBeenCalledWith(roomRef, 6, expect.any(AbortSignal));
     });
 
     it('does not read authority after a denial the refresh cannot repair', async () => {
         const refreshGroupSnapshot = vi.fn(async () => undefined);
-        const refresh = new RtcGroupSnapshotRefresh({ refreshGroupSnapshot });
+        const refresh = createRefresh(refreshGroupSnapshot);
 
-        await refresh.afterInboundAdmission(roomMessage(6), { kind: 'not-admitted', reason: 'unauthorized' });
+        await judge(refresh, roomMessage(6), { kind: 'not-admitted', reason: 'unauthorized' }, 'sender');
 
         expect(refreshGroupSnapshot).not.toHaveBeenCalled();
     });
 
     it('does not read authority for a copy that awaits the promotion of a planned layout', async () => {
         const requestedSnapshotVersions: number[] = [];
-        const refresh = new RtcGroupSnapshotRefresh({
-            refreshGroupSnapshot: async (_roomRef, minSnapshotVersion) => {
-                requestedSnapshotVersions.push(minSnapshotVersion);
-            }
+        const refresh = createRefresh(async (_roomRef, minSnapshotVersion) => {
+            requestedSnapshotVersions.push(minSnapshotVersion);
         });
 
-        await expect(refresh.afterInboundAdmission(
-            roomMessage(6),
-            { kind: 'not-admitted', reason: `not-yet-in-sync: ${RTC_ROOM_LAYOUT_PROMOTION_AWAITED_REASON}` }
-        )).resolves.toBe(false);
+        const kept = judge(refresh, roomMessage(6), {
+            kind: 'not-admitted',
+            reason: `not-yet-in-sync: ${RTC_ROOM_LAYOUT_PROMOTION_AWAITED_REASON}`,
+            dropReasonCode: 'not-yet-in-sync'
+        }, 'relay');
+        await settle();
 
+        expect(await readAnswer(kept)).toBe('waiting');
         expect(requestedSnapshotVersions).toEqual([]);
     });
 
     it('permits no re-entry for a membership-fenced denial although its refresh would succeed', async () => {
-        const refresh = new RtcGroupSnapshotRefresh({ refreshGroupSnapshot: async () => undefined });
+        const refresh = createRefresh(async () => undefined);
 
-        await expect(refresh.afterInboundAdmission(
-            roomMessage(6, 4),
-            { kind: 'not-admitted', reason: 'membership-fenced: Room sender has no live session in a roster beyond its stamp' }
-        )).resolves.toBe(false);
+        await expect(
+            judge(refresh, roomMessage(6, 4), {
+                kind: 'not-admitted',
+                reason: 'membership-fenced: Room sender has no live session in a roster beyond its stamp'
+            }, 'sender')
+        ).resolves.toBe(false);
     });
 });
 
-function roomMessage(minSnapshotVersion: number, rosterVersion?: number) {
+/** Hands over what an admission answered that began and ended with the room as it is now. */
+async function judge(
+    refresh: RtcGroupSnapshotRefresh,
+    message: ALMessage,
+    acceptance: ALInboundMessageRuntime.Acceptance,
+    fromPeerId: string
+): Promise<boolean> {
+    return await refresh.afterInboundAdmission({ message, acceptance, fromPeerId, authorityBefore: refresh.readRoomAuthority(message) });
+}
+
+async function adoptRoom(): Promise<void> {
+    setGroupStateSnapshot(createGroupSnapshotFixture({ ...roomRef, sessionIds: ['sender', 'receiver'] }));
+}
+
+function createRefresh(
+    refreshGroupSnapshot: RtcGroupSnapshotRefresh.Input['refreshGroupSnapshot']
+): RtcGroupSnapshotRefresh {
+    const refresh = new RtcGroupSnapshotRefresh({ refreshGroupSnapshot, timers: createDefaultTimers(), selfPrincipalId: 'receiver' });
+    onTestFinished(() => refresh.dispose());
+    return refresh;
+}
+
+async function readAnswer(answer: Promise<boolean>): Promise<boolean | 'waiting'> {
+    return await Promise.race([answer, settle().then(() => 'waiting' as const)]);
+}
+
+async function settle(): Promise<void> {
+    await new Promise<void>((resolve) => setImmediate(resolve));
+}
+
+function roomMessage(minSnapshotVersion: number, rosterVersion?: number, groupRef = roomRef) {
     return newALMulticastMessage(
         {
             createdAtEpochMs: Date.now(),
             senderId: 'sender',
-            route: { topicId: 'room.chat', resourceId: 'message-1', contextId: roomRef.groupId },
-            groupRef: roomRef,
+            route: { topicId: 'room.chat', resourceId: 'message-1', contextId: groupRef.groupId },
+            groupRef,
             typeId: 'chat.message',
             resource: { text: 'hello' },
-            options: { minSnapshotVersion, rosterVersion }
+            options: { ttlMs: 30_000, minSnapshotVersion, rosterVersion }
         }
     );
 }

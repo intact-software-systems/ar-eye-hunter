@@ -7,6 +7,7 @@ import { AppTopics, EnqueuedType } from '@shared/api/api-config.ts';
 import { isStateSnapshotTopic } from '@shared/api/state-snapshot-page.ts';
 import { hasServerPushedViewTopic } from '@shared/api/views/view-invalidation.ts';
 import { Either } from '@shared/resilience/Either.ts';
+import { createDefaultBackgroundTimers, type Timers } from '@shared/resilience/timers.ts';
 import type { InboxOutboxEngine } from '@shared/services/inbox-outbox-engine.ts';
 import { InboxQueueReader } from '@shared/services/inbox-queue-reader.ts';
 import { OutboxQueueReader } from '@shared/services/outbox-queue-reader.ts';
@@ -30,6 +31,7 @@ import {
     installQueueBoxPubSubBridge,
     type QueueBoxPubSubOutboxPublisher
 } from '../queue-pubsub/queue-box-pub-sub-bridge.ts';
+import { RoomSendReceivers } from '../queue-pubsub/room-send-receivers.ts';
 import { createWsServerTargetResolver } from '../websocket/targets/create-ws-server-target-resolver.ts';
 import { initialiseRallarServerCacheRepositories } from './cache-repositories.ts';
 import type {
@@ -93,7 +95,7 @@ export function createRallarMiddlewareInfrastructure(
             now: options.now,
             grantedTopics: options.grantedTopics
         });
-    const queuePubSub = createMiddlewareQueuePubSub(options);
+    const queuePubSub = createMiddlewareQueuePubSub(options, webSocketServer);
     const wsQBoxServerService = createMiddlewareWsQueueBoxServer({
         options,
         queueEngine,
@@ -125,26 +127,62 @@ export function createRallarMiddlewareInfrastructure(
         appOutboxResilience: options.resilience.appOutbox,
         queuePubSubBridgeReadiness,
         liveWsNoticeSubscriberReadiness,
+        stopReceivingClusterNotices: () => queuePubSub?.publisher.stopReceiving(),
         wakeQueueEngine: () => queueEngine.wakeAfterExternalWrite(APP_INBOX_PIPELINE_TYPES)
     };
 }
 
 /** The pub/sub bridge's publishing end, built before the WS service that publishes through it. */
-function createMiddlewareQueuePubSub(options: CreateRallarMiddlewareOptions): MiddlewareQueuePubSub | undefined {
+function createMiddlewareQueuePubSub(
+    options: CreateRallarMiddlewareOptions,
+    webSocketServer: JsonWebSocketServer
+): MiddlewareQueuePubSub | undefined {
     const bridgeOptions = options.queuePubSubBridge;
     if (bridgeOptions === undefined) {
         return undefined;
     }
+    const timers = bridgeOptions.timers ?? createDefaultBackgroundTimers();
     const publisher = createQueueBoxPubSubOutboxPublisher({
         bridge: bridgeOptions.bridge,
         channel: bridgeOptions.channel,
         publisherId: bridgeOptions.publisherId,
         timing: bridgeOptions.timing,
-        timers: bridgeOptions.timers,
+        timers,
         receiptObserver: options.wsReceiptObserver,
-        capturedRecipientEligibilityFilters: options.capturedRecipientEligibilityFilters
+        capturedRecipientEligibilityFilters: options.capturedRecipientEligibilityFilters,
+        roomSendReceivers: createMiddlewareRoomSendReceivers(options, webSocketServer, timers)
     });
     return { bridgeOptions, publisher };
+}
+
+/** Absent when the composition brings its own target resolver, which owns where its receivers come from. */
+function createMiddlewareRoomSendReceivers(
+    options: CreateRallarMiddlewareOptions,
+    socket: JsonWebSocketServer,
+    timers: Timers
+): RoomSendReceivers | undefined {
+    const { targetResolver, findGroupSnapshotByRef, readCurrentGroupSnapshot, now, grantedTopics } = options;
+    if (
+        targetResolver !== undefined || findGroupSnapshotByRef === undefined || readCurrentGroupSnapshot === undefined
+    ) {
+        return undefined;
+    }
+    return new RoomSendReceivers({
+        socket,
+        timers,
+        findRoomList: findGroupSnapshotByRef,
+        readCurrentRoom: readCurrentGroupSnapshot,
+        resolveReceivers: (message, room) =>
+            new WsQueueBoxServerTargetResolution({
+                socket,
+                targetResolver: createWsServerTargetResolver(socket, {
+                    findGroupSnapshotByRef: () => room,
+                    findClientSnapshotByRef: undefined,
+                    now,
+                    grantedTopics
+                })
+            }).resolveOutboundRecipients(message).map((recipient) => recipient.peerId)
+    });
 }
 
 function installMiddlewareQueuePubSubBridge(input: InstallMiddlewareQueuePubSubBridgeInput): Promise<void> {

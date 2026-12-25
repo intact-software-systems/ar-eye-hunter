@@ -1,28 +1,15 @@
 import { test } from 'bun:test';
 import assert from 'node:assert/strict';
 
-import { createDefaultApiV1DatabaseLifecycle } from '../../src/db/api-v1-database-lifecycle.ts';
+import { isRtcTopologyDeliveryStatementTimeout } from '@shared-server/rallar-system/topology/replay/delivery/rtc-topology-delivery-validation.ts';
+
+import { createDefaultApplicationPool } from './create-default-application-pool.ts';
 
 /** API requests must not pay compilation cost on any pooled connection, even when a plan estimate is high. */
 test.skipIf(process.env['RALLAR_POSTGRES_INTEGRATION'] !== '1')(
-    'API PostgreSQL executes short requests without JIT on every application connection',
+    'every API PostgreSQL application connection enforces a 20-second statement limit and a 10-second idle transaction limit with JIT off',
     async () => {
-        const url = process.env['DATABASE_URL'];
-        if (!url) {
-            throw new Error('DATABASE_URL is required for PostgreSQL integration tests');
-        }
-        const lifecycle = await createDefaultApiV1DatabaseLifecycle({
-            database: {
-                mode: 'postgres',
-                url,
-                schemaInitialization: 'disabled',
-                pubSub: 'postgres',
-                applicationPool: { maxConnections: 3, idleTimeoutSeconds: 20 },
-                listenerPool: { maxConnections: 1, idleTimeoutSeconds: 0 }
-            },
-            pgliteEvidence: { mode: 'disabled', pollIntervalMs: 25 },
-            statementCensus: undefined
-        });
+        const lifecycle = await createDefaultApplicationPool(3);
         const ready = Promise.withResolvers<void>();
         const acquisitionDeadline = setTimeout(() => {
             ready.reject(new Error('The application pool did not acquire three connections within five seconds'));
@@ -37,8 +24,9 @@ test.skipIf(process.env['RALLAR_POSTGRES_INTEGRATION'] !== '1')(
                         ready.resolve();
                     }
                     await ready.promise;
-                    const [connection] = await transaction<{ pid: number; jit: string; }[]>`
-                        select pg_backend_pid() as pid, current_setting('jit') as jit
+                    const [connection] = await transaction<{ pid: number; jit: string; timeout: string; idle: string; }[]>`
+                        select pg_backend_pid() as pid, current_setting('jit') as jit, current_setting('statement_timeout') as timeout,
+                            current_setting('idle_in_transaction_session_timeout') as idle
                     `;
                     await transaction`set local jit_above_cost = 0`;
                     const explanation = await transaction<{ 'QUERY PLAN': string; }[]>`
@@ -51,6 +39,8 @@ test.skipIf(process.env['RALLAR_POSTGRES_INTEGRATION'] !== '1')(
             assert.equal(new Set(connections.map((connection) => connection.pid)).size, 3);
             for (const connection of connections) {
                 assert.equal(connection.jit, 'off');
+                assert.equal(connection.timeout, '20s');
+                assert.equal(connection.idle, '10s');
                 assert.match(connection.plan, /Execution Time:/u);
                 assert.doesNotMatch(connection.plan, /^JIT:/mu);
             }
@@ -63,4 +53,34 @@ test.skipIf(process.env['RALLAR_POSTGRES_INTEGRATION'] !== '1')(
             await lifecycle.close();
         }
     }
+);
+
+test.skipIf(process.env['RALLAR_POSTGRES_INTEGRATION'] !== '1')(
+    'a timed-out write rolls back its transaction and leaves the same pooled connection usable',
+    async () => {
+        const lifecycle = await createDefaultApplicationPool(1);
+        const sql = lifecycle.database;
+        try {
+            const [before] = await sql<{ pid: number; }[]>`select pg_backend_pid() as pid`;
+            await sql`create temporary table timeout_probe (value integer)`;
+
+            await assert.rejects(
+                sql.begin(async (transaction) => {
+                    await transaction`insert into timeout_probe values (1)`;
+                    await transaction`insert into timeout_probe select 2 from pg_sleep(25)`;
+                }),
+                isRtcTopologyDeliveryStatementTimeout
+            );
+
+            await sql`insert into timeout_probe values (3)`;
+            const rows = await sql<{ pid: number; value: number; }[]>`
+                select pg_backend_pid() as pid, value from timeout_probe
+            `;
+            assert.deepEqual([...rows], [{ pid: before.pid, value: 3 }]);
+        }
+        finally {
+            await lifecycle.close();
+        }
+    },
+    35_000
 );

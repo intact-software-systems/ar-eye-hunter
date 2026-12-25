@@ -23,10 +23,13 @@ import {
     createBrowserSessionVolatileBound,
     type BrowserSessionVolatileBound
 } from '@shared-web/browser/connection/create-browser-session-volatile-bound.ts';
+import { BrowserOutboundLinkEstimatesSink } from '@shared-web/browser/connection/link-estimate/browser-outbound-link-estimates-sink.ts';
 import type { RallarDiagnosticsPorts } from '@shared-web/browser/connection/rallar-diagnostics-ports.ts';
+import type { BrowserMessageHandOvers } from '@shared-web/browser/messages/tab-inbound/browser-message-hand-overs.ts';
 import { createBrowserQueueBoxEngine } from '@shared-web/browser/queuebox/create-browser-queue-box-engine.ts';
 import type { RallarBrowserMiddleware } from '@shared-web/browser/rallar-connection-facade.ts';
 import { DEFAULT_REALTIME_DATA_CHANNEL_LANE } from '@shared-web/browser/rallar-realtime-facade.ts';
+import { startBrowserRtcDeadLinkReporter } from '@shared-web/browser/rtc/dead-link/start-browser-rtc-dead-link-reporter.ts';
 import * as rtcEngine from '@shared-web/browser/rtc/initialise-browser-rtc-runtime.ts';
 import * as heartbeat from '@shared-web/browser/session/browser-session-heartbeat.ts';
 import { initialiseBrowserCacheRepositories } from '@shared-web/browser/state-cache/initialise-browser-cache-repositories.ts';
@@ -57,6 +60,8 @@ import type {
     ALVolatileInboundRuntimeStores
 } from '@shared/alm/inbound/al-inbound-message-runtime.ts';
 import type { ALInboundResyncRequired } from '@shared/alm/inbound/al-inbound-resync-required.ts';
+import type { ALInboundOrderingSkip } from '@shared/alm/inbound/session-conversation/al-inbound-ordering-skip.ts';
+import type { ALSessionAppHandOvers } from '@shared/alm/inbound/session-conversation/al-session-app-hand-overs.ts';
 import {
     ALOrderedTrackRate,
     type ALOrderedTrackRateLimits
@@ -87,6 +92,7 @@ import type { WebRtcOverlayMulticastManager } from '@shared/multicast/web-rtc-ov
 import * as groupStateSnapshotsRepository from '@shared/repository/group-state-snapshots-repository.ts';
 import * as overlaysRepository from '@shared/repository/overlays-repository.ts';
 import { pairKey } from '@shared/repository/rtt-repository.ts';
+import { createDefaultTimers } from '@shared/resilience/timers.ts';
 import { toError } from '@shared/resilience/to-error.ts';
 import { resolveBootstrapDegree } from '@shared/rtc/bootstrap-peer-selection.ts';
 import {
@@ -123,6 +129,7 @@ import {
     readBrowserServerExpiryEpochMs,
     type BrowserServerClockSession
 } from './server-clock/browser-server-clock-session.ts';
+import type { BrowserServerClock } from './server-clock/browser-server-clock.ts';
 import { startDefaultBrowserServerClockSession } from './server-clock/start-default-browser-server-clock-session.ts';
 import { toBrowserHeartbeatOptions } from './to-browser-heartbeat-options.ts';
 
@@ -139,6 +146,9 @@ export interface MiddlewareInitOptions {
     readonly diagnosticsPorts: RallarDiagnosticsPorts;
     /** Where both carriers' inbound runtimes hand a message they can no longer order. */
     readonly onResyncRequired: (resync: ALInboundResyncRequired) => void;
+    readonly onOrderingSkip: (skip: ALInboundOrderingSkip) => void;
+    /** The tab's record of what it handed its consumers, kept apart per session. */
+    readonly appHandOvers: BrowserMessageHandOvers;
     /** The key pair of the session this connect connects, read for it by the session controller; awaited once. */
     readonly publicationCrypto: Promise<PublicationCrypto>;
     /** Built once per page over its WebCrypto; each connect's RTC overlay verifies granted frames with it. */
@@ -158,6 +168,8 @@ export interface MiddlewareInitOptions {
 /** One connect's options: the caller's, and the connect's claim on its session's durable work. */
 export interface BrowserConnectOptions extends MiddlewareInitOptions {
     readonly durableWorkOwnership: ALDurableWorkOwnership;
+    /** Hears the server build each of the connect's adopted clock observations states. */
+    readonly serverBuildSink: BrowserServerClock.ServerBuildSink;
     /** The ICE expiry is server-issued, so the connect judges it with its calibrated server time. */
     readIceCandidates(signal: AbortSignal | undefined, serverNowEpochMs: () => number): Promise<IceConfig>;
 }
@@ -174,7 +186,7 @@ export const BROWSER_RTT_HEARTBEAT_TTL_MS = 15_000;
 
 export type BrowserWebSocketCarrier = Pick<
     CreateBrowserWebSocketQueueBox.Input,
-    'qboxEngine' | 'socket' | 'serverPeerId'
+    'qboxEngine' | 'socket' | 'ownWsConnectionGeneration' | 'serverPeerId'
 >;
 
 export type BrowserRtcOverlayCarrier = Pick<
@@ -196,12 +208,17 @@ export interface BrowserRttEgressInput {
 
 export interface InitialiseBrowserTransportInput {
     readonly nowEpochMs: () => number;
+    readonly readServerExpiryEpochMs: rtcEngine.InitialiseRtcConnectionServiceInput['readServerExpiryEpochMs'];
     readonly rttCreationNowEpochMs: () => number;
     readonly workNowEpochMs: () => number;
+    /** The page's monotonic clock, which the connect's link estimates time receipts on. */
+    readonly nowMonotonicMs: () => number;
     readonly connectionId: RtcSignalingDiagnostics.Readout<string>;
     readonly creation: BrowserMiddlewareCreation;
     readonly session: AuthSession;
     readonly clientData: ClientInfo;
+    /** The tab's record of what it handed, as this connect's session notes and reads it. */
+    readonly appHandOvers: ALSessionAppHandOvers;
     readonly inboundStores: ALInboundRuntimeStores;
     readonly inboundVolatileStores: ALVolatileInboundRuntimeStores;
     readonly volatileBound: BrowserSessionVolatileBound;
@@ -215,6 +232,11 @@ export interface InitialiseBrowserTransportInput {
     /** Built once per connect over the session's port; both carriers' runtimes report through it. */
     readonly inboundOrderingCounters: BrowserInboundOrderingCountersSink;
     readonly congestionEpisodes: BrowserOutboundCongestionEpisodesSink;
+    /**
+     * Built once per connect in front of `congestionEpisodes`: both carriers' runtimes state their diagnostics and
+     * settlements to its ports, which hand each on to the episodes' and so to the connect's own sinks.
+     */
+    readonly linkEstimates: BrowserOutboundLinkEstimatesSink;
     readonly publicationStageLimits: ALPublicationStageLimits;
     readonly wsTopicPolicy: RallarServerWsTopicPolicy;
     /** Built once per connect, under its claim; the WS client and the RTC overlay each take their own. */
@@ -234,7 +256,9 @@ export type BrowserTransportDependencies = Pick<
     | 'publicationCrypto'
     | 'publicationVerifier'
     | 'nowEpochMs'
+    | 'readServerExpiryEpochMs'
     | 'workNowEpochMs'
+    | 'nowMonotonicMs'
     | 'rttCreationNowEpochMs'
     | 'wsTopicPolicy'
 >;
@@ -242,6 +266,7 @@ export type BrowserTransportDependencies = Pick<
 interface BrowserWebSocketTransport {
     readonly qboxEngine: InboxOutboxEngine;
     readonly webSocketQueueBox: WsQueueBoxClientService;
+    readonly ownWsConnectionGeneration: BrowserOwnWsConnectionGeneration;
 }
 
 interface BrowserRtcTransport {
@@ -279,6 +304,8 @@ interface InitialiseBrowserRtcTransportInput extends InitialiseBrowserTransportI
     readonly rtcSignalingTopicId: string;
     readonly webSocketTransport: BrowserWebSocketTransport;
     readonly replacedLayoutOverlapMs: number;
+    /** The peer that the server names itself by when it tells its time. */
+    readonly clockPeerId: string;
 }
 
 interface InitialiseBrowserStateTransportInput extends InitialiseBrowserTransportInput {
@@ -327,10 +354,12 @@ export async function initialiseMiddleware(
     let transports: BrowserTransports | undefined;
     const serverClock = await startDefaultBrowserServerClockSession({
         baseUrl: apiBaseUrl,
-        serverPeerId: apiConfig.clockPeerId ?? apiConfig.serverPeerId,
+        serverPeerId: toClockPeerId(apiConfig),
         readSocket: () => transports?.webSocketTransport.webSocketQueueBox.socket.ws,
+        dropSilentSocket: () => transports?.webSocketTransport.webSocketQueueBox.socket.dropSilentSocket(),
         signal: options.signal,
-        renewalDiagnostics: options.diagnosticsPorts.serverClockDiagnostics
+        renewalDiagnostics: options.diagnosticsPorts.serverClockDiagnostics,
+        serverBuildSink: options.serverBuildSink
     });
     const runtimeStorage = new ALRuntimeStorage();
     let presence: BrowserSessionPresence | undefined;
@@ -342,8 +371,10 @@ export async function initialiseMiddleware(
         );
         const transportInput = createBrowserTransportInput(session, { ...options, signal: serverClock.signal }, {
             nowEpochMs: () => readBrowserServerExpiryEpochMs(serverClock),
+            readServerExpiryEpochMs: () => serverClock.readWindow().right?.latestEpochMs,
             rttCreationNowEpochMs: () => readBrowserServerCreationEpochMs(serverClock),
             workNowEpochMs: () => serverClock.readWorkEpochMs(),
+            nowMonotonicMs: () => globalThis.performance.now(),
             publicationCrypto,
             publicationVerifier: options.publicationVerifier,
             wsTopicPolicy: apiConfig.wsTopicPolicy
@@ -381,6 +412,10 @@ export async function initialiseMiddleware(
     }
 }
 
+function toClockPeerId(apiConfig: ApiConfigResponse): string {
+    return apiConfig.clockPeerId ?? apiConfig.serverPeerId;
+}
+
 async function initialiseBrowserTransports(
     transportInput: InitialiseBrowserTransportInput,
     rtcSignalingTopicId: string,
@@ -392,7 +427,8 @@ async function initialiseBrowserTransports(
             ...transportInput,
             rtcSignalingTopicId,
             webSocketTransport,
-            replacedLayoutOverlapMs: apiConfig.rtcReplacedLayoutOverlapMs
+            replacedLayoutOverlapMs: apiConfig.rtcReplacedLayoutOverlapMs,
+            clockPeerId: toClockPeerId(apiConfig)
         });
         return { webSocketTransport, rtcTransport };
     }
@@ -418,10 +454,15 @@ export function createBrowserTransportInput(
         qosProvider: options.qosProvider,
         nowMs: dependencies.nowEpochMs
     });
+    const congestionEpisodes = new BrowserOutboundCongestionEpisodesSink({
+        diagnostics: options.diagnosticsPorts.outboundDiagnostics,
+        settlements: options.deliverySettlements
+    });
     return {
         connectionId: readBrowserConnectionIdentity(),
         session,
         clientData,
+        appHandOvers: options.appHandOvers.toSessionHandOvers(session.sessionId),
         inboundStores: resolveBrowserSessionALInboundRuntimeStores(clientData.sessionId),
         inboundVolatileStores: createBrowserALVolatileInboundRuntimeStores(
             toBrowserSessionALInboundRuntimeStoreId(clientData.sessionId),
@@ -439,9 +480,11 @@ export function createBrowserTransportInput(
         }),
         orderedTrackRate: new ALOrderedTrackRate(options.readOrderedTrackRateLimits()),
         inboundOrderingCounters: new BrowserInboundOrderingCountersSink(options.diagnosticsPorts.inboundDiagnostics),
-        congestionEpisodes: new BrowserOutboundCongestionEpisodesSink({
-            diagnostics: options.diagnosticsPorts.outboundDiagnostics,
-            settlements: options.deliverySettlements
+        congestionEpisodes,
+        linkEstimates: new BrowserOutboundLinkEstimatesSink({
+            diagnostics: congestionEpisodes.diagnostics,
+            settlements: congestionEpisodes.settlements,
+            nowMonotonicMs: dependencies.nowMonotonicMs
         }),
         publicationStageLimits: options.readPublicationStageLimits(),
         checkpointStores: resolveBrowserALCheckpointStores(clientData.sessionId, options.durableWorkOwnership),
@@ -471,10 +514,10 @@ export function registerBrowserRttEgress(
 function createBrowserOwnWsConnectionGeneration(
     session: AuthSession,
     socketScope: StateScope,
-    webSocketQueueBox: WsQueueBoxClientService
+    socket: JsonWebSocketClient
 ): BrowserOwnWsConnectionGeneration {
     return new BrowserOwnWsConnectionGeneration({
-        socket: webSocketQueueBox.socket,
+        socket,
         sessionId: session.sessionId,
         readOwnClientSnapshot: async (signal) =>
             (await readStateClientSnapshot(session.clientId, socketScope, { signal, authSession: session })).snapshot
@@ -492,11 +535,7 @@ async function initialiseBrowserSessionPresence(
         webRtcGroupManager: rtcTransport.webRtcGroupManager,
         bootstrapDegree: resolveBootstrapDegree(input.options)
     });
-    const ownWsConnectionGeneration = createBrowserOwnWsConnectionGeneration(
-        input.session,
-        input.options.scope ?? defaultStateScope(),
-        webSocketTransport.webSocketQueueBox
-    );
+    const { ownWsConnectionGeneration } = webSocketTransport;
     const heartbeatHandle = await heartbeat.initHeartbeat(
         input.clientData,
         toBrowserHeartbeatOptions(input, ownWsConnectionGeneration)
@@ -512,6 +551,7 @@ export function toBrowserMiddleware(
         | 'volatileBudget'
         | 'orderingCounters'
         | 'congestionEpisodes'
+        | 'linkEstimates'
         | 'publicationStageLimits'
         | 'orderedTrackRate'
         | 'wsTopicPolicy'
@@ -524,10 +564,11 @@ export function toBrowserMiddleware(
         volatileBudget: input.volatileBound.budget,
         orderingCounters: input.inboundOrderingCounters,
         congestionEpisodes: input.congestionEpisodes,
+        linkEstimates: input.linkEstimates,
         publicationStageLimits: input.publicationStageLimits,
         orderedTrackRate: input.orderedTrackRate,
         wsTopicPolicy: input.wsTopicPolicy,
-        outboundDiagnostics: input.congestionEpisodes.diagnostics,
+        outboundDiagnostics: input.linkEstimates.diagnostics,
         groupStateDiagnostics: input.options.diagnosticsPorts.groupStateDiagnostics
     };
 }
@@ -553,10 +594,12 @@ export function toBrowserWebSocketQueueBoxInput(
         connectTimeoutMs: input.options.timeoutMs ??
             DEFAULT_WS_QUEUE_BOX_CLIENT_RECONNECT_OPTIONS.connectTimeoutMsecs,
         newConnectionRequestId: input.creation.newConnectionRequestId,
-        outboundDiagnostics: input.congestionEpisodes.diagnostics,
-        outboundSettlements: input.congestionEpisodes.settlements.ws,
+        outboundDiagnostics: input.linkEstimates.diagnostics,
+        outboundSettlements: input.linkEstimates.settlements.ws,
         inboundDiagnostics: input.inboundOrderingCounters.sink,
-        onResyncRequired: input.options.onResyncRequired
+        onResyncRequired: input.options.onResyncRequired,
+        onOrderingSkip: input.options.onOrderingSkip,
+        appHandOvers: input.appHandOvers
     };
 }
 
@@ -576,8 +619,8 @@ export function toRtcOverlayMulticastManagerInput(
         // Every browser composition registers the delivery lifecycle, whose `resumed-fallback-sends` participant
         // watches the connect's resumed sends and so lets the durable and checkpoint lanes claim (P4).
         holdsResumedFallbacks: true,
-        outboundDiagnostics: input.congestionEpisodes.diagnostics,
-        outboundSettlements: input.congestionEpisodes.settlements.rtc,
+        outboundDiagnostics: input.linkEstimates.diagnostics,
+        outboundSettlements: input.linkEstimates.settlements.rtc,
         faultPort: input.options.diagnosticsPorts.transportFaultPort,
         // The advertised policy alone makes a topic granted, whether or not the frame names a room.
         grantedTopics: {
@@ -621,7 +664,11 @@ function initialiseBrowserRuntimeStores(
     storage: BrowserRuntimeStorageInput
 ): BrowserALStorageAvailability {
     const { diagnosticsPorts, runtimeStorage, serverClock } = storage;
-    initialiseBrowserCacheRepositories();
+    // The earliest server time it can be, so that an overlap never opens in the future of the clock that judges it. A
+    // layout can still arrive after the clock ended; the frozen work clock dates it, and no transport reads it then.
+    initialiseBrowserCacheRepositories(() =>
+        serverClock.readWindow().right?.earliestEpochMs ?? serverClock.readWorkEpochMs()
+    );
     const storageAvailability = configureBrowserALRuntimeStores(sessionId, {
         scope,
         diagnosticsPorts,
@@ -647,11 +694,21 @@ async function initialiseBrowserWebSocketTransport(
     apiConfig: ApiConfigResponse
 ): Promise<BrowserWebSocketTransport> {
     const socket = createBrowserWebSocketClient(input, apiConfig);
+    const ownWsConnectionGeneration = createBrowserOwnWsConnectionGeneration(
+        input.session,
+        input.options.scope ?? defaultStateScope(),
+        socket
+    );
     const qboxEngine = createBrowserQueueBoxEngine(input.workNowEpochMs);
     let webSocketQueueBox: WsQueueBoxClientService;
     try {
         webSocketQueueBox = await createBrowserWebSocketQueueBox(
-            toBrowserWebSocketQueueBoxInput(input, { qboxEngine, socket, serverPeerId: apiConfig.serverPeerId })
+            toBrowserWebSocketQueueBoxInput(input, {
+                qboxEngine,
+                socket,
+                ownWsConnectionGeneration,
+                serverPeerId: apiConfig.serverPeerId
+            })
         ).catch((caught) => {
             const error = toError(caught);
             try {
@@ -665,7 +722,7 @@ async function initialiseBrowserWebSocketTransport(
         await qboxEngine.stop().catch((failure) => reportBrowserConnectionCleanupFailure(toError(failure)));
         throw caught;
     }
-    return { qboxEngine, webSocketQueueBox };
+    return { qboxEngine, webSocketQueueBox, ownWsConnectionGeneration };
 }
 
 function createBrowserWebSocketClient(
@@ -735,7 +792,9 @@ async function initialiseBrowserRtcTransport(
                 durableWorkOwnership: input.options.durableWorkOwnership,
                 roomAuthorityRefresh: createBrowserRtcGroupSnapshotRefresh(input),
                 inboundDiagnostics: input.inboundOrderingCounters.sink,
-                onResyncRequired: input.options.onResyncRequired
+                onResyncRequired: input.options.onResyncRequired,
+                onOrderingSkip: input.options.onOrderingSkip,
+                appHandOvers: input.appHandOvers
             }
         );
         acquired.rtcRxStreamer = rtcRxStreamer;
@@ -767,7 +826,9 @@ function createBrowserRtcGroupSnapshotRefresh(
 ): RtcGroupSnapshotRefresh {
     return new RtcGroupSnapshotRefresh({
         refreshGroupSnapshot: async (roomRef, minSnapshotVersion, signal) =>
-            await refreshBrowserRtcGroupSnapshot(input, { roomRef, minSnapshotVersion, signal })
+            await refreshBrowserRtcGroupSnapshot(input, { roomRef, minSnapshotVersion, signal }),
+        timers: { ...createDefaultTimers(), nowMs: input.workNowEpochMs },
+        selfPrincipalId: input.clientData.clientId
     });
 }
 
@@ -846,6 +907,7 @@ async function initialiseBrowserRtcConnection(
     const groupPeerLedger = createBrowserGroupPeerLedger(input);
     const initialization = await rtcEngine.initialiseRtcConnectionService({
         creationEpochMs: input.rttCreationNowEpochMs,
+        readServerExpiryEpochMs: input.readServerExpiryEpochMs,
         rtcCaptureConfiguration: input.options.rtcCaptureConfiguration,
         connectionId: input.connectionId,
         webSocketQueueBox: input.webSocketTransport.webSocketQueueBox,
@@ -898,6 +960,20 @@ function initBrowserRtcGroupManager(
     rtcRxStreamer: WebRtcRxStreamerService
 ): WebRtcGroupManager {
     const { webRtcConnectionService, groupPeerLedger } = connection;
+    const deadLinkReporter = startBrowserRtcDeadLinkReporter({
+        session: input.session,
+        ledger: groupPeerLedger,
+        connections: webRtcConnectionService,
+        webSocketQueueBox: input.webSocketTransport.webSocketQueueBox,
+        serverPeerId: input.clockPeerId,
+        createMessage: input.creation.createMessage,
+        creationNowEpochMs: input.rttCreationNowEpochMs,
+        newReportId: crypto.randomUUID.bind(crypto),
+        nowMonotonicMs: () => performance.now(),
+        timers: createDefaultTimers(),
+        signal: input.options.signal
+    });
+    const heldOfferReleases = createBrowserRtcHeldOfferReleases(webRtcConnectionService);
     const webRtcGroupManager = new WebRtcGroupManager(
         webRtcConnectionService,
         groupPeerLedger,
@@ -905,7 +981,12 @@ function initBrowserRtcGroupManager(
             rttReportingDegreeLimit: input.options.rttReportingDegreeLimit,
             onDesiredPeerIdsChanged: ({ rttReportingPeerIds }) =>
                 rtcRxStreamer.setRttReportingPeerIds(rttReportingPeerIds),
-            ...createBrowserRtcHeldOfferReleases(webRtcConnectionService)
+            onOverlayAdopted: heldOfferReleases.onOverlayAdopted,
+            onReconcilePassEnded: () => {
+                heldOfferReleases.onReconcilePassEnded();
+                deadLinkReporter?.observeLinks();
+            },
+            timers: createDefaultTimers()
         }
     );
     webRtcGroupManager.startReconcileWakes();

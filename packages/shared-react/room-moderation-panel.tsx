@@ -1,3 +1,4 @@
+import type { RallarConnectionOperations } from '@shared-web/browser/rallar-connection-facade.ts';
 import type { BrowserRallarRooms } from '@shared-web/browser/rooms/browser-rallar-rooms.ts';
 import type { RallarRoomState } from '@shared-web/browser/rooms/rallar-room-contracts.ts';
 import { toScopedRoomKey } from '@shared/api/api-type-utils.ts';
@@ -16,6 +17,8 @@ export interface RoomModerationPanelProps extends RoomModerationStateInput {
     readonly rooms:
         & RoomModerationStateInput['rooms']
         & Pick<BrowserRallarRooms, 'removeMember' | 'banMember' | 'unbanMember'>;
+    /** Leases end by server time; the `rallar` facade reads it. */
+    readonly serverClock: Pick<RallarConnectionOperations, 'deadlineAfter'>;
 }
 
 export function RoomModerationPanel(props: RoomModerationPanelProps) {
@@ -23,7 +26,7 @@ export function RoomModerationPanel(props: RoomModerationPanelProps) {
 }
 
 function RoomModerationSession(props: RoomModerationPanelProps) {
-    const { session, rooms } = props;
+    const { session, rooms, serverClock } = props;
     const { state, notice } = useRoomModerationState(props);
     const snapshot = state?.currentRoom;
     const actor = snapshot?.members.find((member) => member.principalId === session.clientId);
@@ -38,6 +41,7 @@ function RoomModerationSession(props: RoomModerationPanelProps) {
                     snapshot={snapshot}
                     actor={actor}
                     state={state}
+                    serverClock={serverClock}
                 />
             )}
         </section>
@@ -49,9 +53,10 @@ interface RoomMemberControlsProps {
     readonly snapshot: GroupSnapshot;
     readonly actor: GroupMember;
     readonly state: RallarRoomState;
+    readonly serverClock: RoomModerationPanelProps['serverClock'];
 }
 
-function RoomMemberControls({ rooms, snapshot, actor, state }: RoomMemberControlsProps) {
+function RoomMemberControls({ rooms, snapshot, actor, state, serverClock }: RoomMemberControlsProps) {
     const { selection, busy, message, error, select, cancel, confirm } = useModerationCommand(rooms, snapshot);
     const targets = snapshot.members.filter((member) =>
         member.principalId !== actor.principalId && member.role !== 'owner' &&
@@ -66,6 +71,7 @@ function RoomMemberControls({ rooms, snapshot, actor, state }: RoomMemberControl
                         key={member.principalId}
                         member={member}
                         state={state}
+                        serverEpochMs={serverClock.deadlineAfter(0)}
                         busy={busy}
                         select={(action) => {
                             select({ action, principalId: member.principalId });
@@ -161,18 +167,18 @@ function moderationOutcome(selection: ModerationSelection): string {
 interface ModerationMemberProps {
     readonly member: GroupMember;
     readonly state: RallarRoomState;
+    /** Absent while the page holds no server time to judge a lease by. */
+    readonly serverEpochMs: number | undefined;
     readonly busy: boolean;
     readonly select: (action: ModerationAction) => void;
 }
 
-function ModerationMember({ member, state, busy, select }: ModerationMemberProps) {
+function ModerationMember({ member, state, serverEpochMs, busy, select }: ModerationMemberProps) {
     const name = state.members.find((entry) => entry.principalId === member.principalId)?.displayName ??
         member.principalId;
-    const present = state.currentRoom && computeGroupMemberPresence(state.currentRoom, Date.now())
-        .some((entry) => entry.member.principalId === member.principalId && entry.presence === 'present');
     return (
         <li>
-            <span>{name} · {member.status === 'active' ? present ? 'Present' : 'Away' : member.status}</span>
+            <span>{name} · {toMemberLabel(member, state.currentRoom, serverEpochMs)}</span>
             {member.status === 'active' && (
                 <button type="button" disabled={busy} onClick={() => select('remove')}>Remove {name}</button>
             )}
@@ -181,6 +187,22 @@ function ModerationMember({ member, state, busy, select }: ModerationMemberProps
                 : <button type="button" disabled={busy} onClick={() => select('ban')}>Ban {name}</button>}
         </li>
     );
+}
+
+function toMemberLabel(
+    member: GroupMember,
+    room: GroupSnapshot | undefined,
+    serverEpochMs: number | undefined
+): string {
+    if (member.status !== 'active') {
+        return member.status;
+    }
+    if (!room || serverEpochMs === undefined) {
+        return 'Presence unknown';
+    }
+    const present = computeGroupMemberPresence(room, serverEpochMs)
+        .some((entry) => entry.member.principalId === member.principalId && entry.presence === 'present');
+    return present ? 'Present' : 'Away';
 }
 
 interface ModerationConfirmationProps {

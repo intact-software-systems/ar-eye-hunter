@@ -14,6 +14,7 @@ import { ALAdmissionCorruptionError } from '@shared/alm/al-admission-decoder.ts'
 import { createDefaultInMemoryALOutboundRuntimeStores } from '@shared/alm/al-runtime-stores.ts';
 import { computeALOrderingObservation } from '@shared/alm/compute-al-ordering-observation.ts';
 import type { ALDeliverySettlement } from '@shared/alm/delivery/al-delivery-lifecycle.ts';
+import type { ALSessionConversation } from '@shared/alm/inbound/session-conversation/al-session-conversation.ts';
 import { toALOutboundOrderingMessageKey } from '@shared/alm/outbound/admission/al-outbound-ordering-track-keys.ts';
 import type { ALOutboundRuntimeDiagnosticsEvent, ALOutboundRuntimeStores } from '@shared/alm/outbound/al-outbound-message-runtime.ts';
 import { createInMemoryALReceiptRecordStores } from '@shared/alm/receipt-record/al-receipt-record-stores.ts';
@@ -86,11 +87,14 @@ interface OrderedServer {
 }
 
 interface ProducerRowOptions {
+    readonly admittedConnections?: WsOutboxProducerAuthority['admittedConnections'];
     /** Leaves the row's provenance unreadable (`corrupt`), or fails its dequeue for good (`non-retryable`). */
     readonly provenanceFailure?: 'corrupt' | 'non-retryable';
 }
 
 interface OrderedServerOptions {
+    /** The number every socket's connect gave it; absent, the server numbers none. */
+    readonly generationVersion?: number;
     /** Registers a cluster publisher, as every default api-v1 composition does. */
     readonly cluster?: boolean;
     /** Re-checks every frozen audience, and cannot read the one of this message the first time, so its row retries. */
@@ -269,6 +273,32 @@ describe('the WS server repairs its own ordered publication', () => {
         expect(readSeqs(server.sockets.c)).toEqual([]);
     });
 
+    // The shape of the RTC leak D1118 closed: the requester is admitted to the sequence its NACK names and to one sequence
+    // of its range, not to the other. Each sequence is served by its own row's captured audience.
+    it.each([
+        { track: 'a relayed browser-origin track', toMessage: (seq: number) => browserEvent(seq), toPeerId: 'a', trackKey: A_TRACK_KEY },
+        { track: 'its own publication', toMessage: (seq: number) => roundEvent(`event-${seq}`), toPeerId: SERVER_ID, trackKey: TRACK_KEY }
+    ])('serves a ranged repair on $track only the sequences whose captured audience holds the requester', async ({ toMessage, toPeerId, trackKey }) => {
+        const server = await createOrderedServer();
+        const audienceBySeq: Readonly<Record<number, readonly string[]>> = { 1: ['b', 'c'], 2: ['b'], 3: ['b', 'c'] };
+        for (const seq of [1, 2, 3]) {
+            await publishEvent(server, toMessage(seq), audienceBySeq[seq]!);
+        }
+        const revealing = toMessage(3).id.msgId;
+
+        const admitted = await server.service.acceptIncomingMessage(
+            toNack(server, { fromPeerId: 'c', msgId: revealing, reason: 'gap', missingRanges: [{ from: 1, to: 2 }], toPeerId, trackKey }),
+            'c'
+        );
+
+        expect(admitted.left).toBeUndefined();
+        await expect.poll(() => runEngine(server, () => readSeqs(server.sockets.c))).toEqual([1, 3, 1]);
+        await settle(server);
+        expect(server.controlAdmissions.map(({ targetMsgId, outcome }) => [targetMsgId, outcome])).toEqual([[revealing, 'committed']]);
+        expect(readSeqs(server.sockets.c)).toEqual([1, 3, 1]);
+        expect(readSeqs(server.sockets.b)).toEqual([1, 2, 3]);
+    });
+
     it('ends the whole receipt of a message one receiver NACKs resync-required, so no recipient is retried', async () => {
         const server = await createOrderedServer();
         await publishEvents(server, 3);
@@ -286,6 +316,64 @@ describe('the WS server repairs its own ordered publication', () => {
         expect(readSeqs(server.sockets.a)).toEqual([1, 2, 3, 1, 2]);
         expect(readSeqs(server.sockets.b)).toEqual([1, 2, 3, 1, 2]);
         expect(server.settlements).not.toContainEqual(expect.objectContaining({ kind: 'receipt-exhausted', msgId: 'event-3' }));
+    });
+
+    // The receipt opens at the row's dequeue; `a` confirms before the send the row prepared for `b` is claimed, so that
+    // send's skip is the count that reads the set complete, and its own claim ends the receipt.
+    it('ends a producer row\'s receipt when its claimed send skips the last unconfirmed recipient, already past the row', async () => {
+        const server = await createOrderedServer();
+        const ref = { originPeerId: SERVER_ID, msgId: 's-event-1' };
+        await writeProducerRow(server, producerEvent(2), ['b']);
+        await expect.poll(() => runEngineTicking(server, () => readMsgIds(server.sockets.b))).toEqual(['s-event-2']);
+
+        const preparedSends = holdPreparedSends(server);
+        await writeProducerRow(server, producerEvent(1), ['a', 'b']);
+        await expect.poll(() => runEngineTicking(server, async () => (await server.record.read(ref)).right?.head.phase)).toBe('open');
+        await server.service.acceptIncomingMessage(toReceiverAck(server, 's-event-1', 'a'), 'a');
+        expect((await server.record.read(ref)).right).toMatchObject({
+            head: { phase: 'open' },
+            tally: { confirmedRecipientPeerIds: ['a'], outsideAudienceRecipientPeerIds: [], complete: false }
+        });
+
+        preparedSends.release();
+        await expect.poll(() => runEngineTicking(server, async () => (await server.record.read(ref)).right?.head)).toMatchObject({
+            phase: 'complete',
+            confirmedRecipientPeerIds: ['a'],
+            outsideAudienceRecipientPeerIds: ['b']
+        });
+        expect(readFrames(server.sockets.b, 's-event-1')).toEqual([]);
+        await expect.poll(() => runEngine(server, () => server.stores.admissionStore.readPendingAck(ref))).toBeUndefined();
+    });
+
+    // A row held for a session whose upgrade committed here is sent when that session's socket opens; by then a later
+    // row of the track reached the session, so the held send skips it and records it outside.
+    it('ends a producer row\'s receipt when the socket of its last unconfirmed recipient opens past the row\'s sequence', async () => {
+        const server = await createOrderedServer();
+        const ref = { originPeerId: SERVER_ID, msgId: 's-event-1' };
+        await writeProducerRow(server, producerEvent(2), ['c']);
+        await expect.poll(() => runEngineTicking(server, () => readMsgIds(server.sockets.c))).toEqual(['s-event-2']);
+        await server.sockets.c.receiveClose(1001, 'reconnecting');
+        server.service.socket.expectedConnections.expect({ id: 'c', generationId: 'reconnected', expiresAtEpochMs: server.clock.nowMs + EVENT_TTL_MS });
+
+        await writeProducerRow(server, producerEvent(1), ['a', 'c']);
+        await expect.poll(() => runEngineTicking(server, () => readMsgIds(server.sockets.a))).toEqual(['s-event-1']);
+        await server.service.acceptIncomingMessage(toReceiverAck(server, 's-event-1', 'a'), 'a');
+        expect((await server.record.read(ref)).right).toMatchObject({
+            head: { phase: 'open' },
+            tally: { confirmedRecipientPeerIds: ['a'], outsideAudienceRecipientPeerIds: [], complete: false }
+        });
+
+        const reconnected = new SimulatedWebSocket('ws://c-reconnected');
+        attachTestWebSocket(server.service.socket, new ConnectionContext({ id: 'c', socket: reconnected, generationId: 'reconnected' }));
+        await reconnected.open();
+
+        await expect.poll(async () => (await server.record.read(ref)).right?.head).toMatchObject({
+            phase: 'complete',
+            confirmedRecipientPeerIds: ['a'],
+            outsideAudienceRecipientPeerIds: ['c']
+        });
+        expect(readMsgIds(reconnected)).toEqual([]);
+        await expect.poll(() => runEngine(server, () => server.stores.admissionStore.readPendingAck(ref))).toBeUndefined();
     });
 });
 
@@ -571,6 +659,37 @@ describe.each([
         expect(observeAtMember(replacement, 'b', 1).status).toBe('omitted');
     });
 
+    it.each([
+        ['nothing to a socket older than the connection the rows name', 10, []],
+        ['the copy again to a socket newer than it', 30, [1, 2, 1]]
+    ])('answers a gap NACK with %s', async (_case, generationVersion, seqs) => {
+        const server = await createOrderedServer({ cluster, generationVersion });
+        const admittedConnections = { b: { generationId: 'generation-named', generationVersion: 20 } };
+        await writeProducerRow(server, producerEvent(1), ['b'], { admittedConnections });
+        await settle(server);
+        await writeProducerRow(server, producerEvent(2), ['b'], { admittedConnections });
+        await settle(server);
+
+        await receiveNack(server, { msgId: 's-event-2', fromPeerId: 'b', reason: 'gap', missingRanges: [{ from: 1, to: 1 }] });
+        await settle(server);
+
+        expect(readSeqs(server.sockets.b)).toEqual(seqs);
+    });
+
+    it('retries an unconfirmed receipt past a socket older than the connection the row names', async () => {
+        const server = await createOrderedServer({ cluster, generationVersion: 10 });
+        const admittedConnections = { b: { generationId: 'generation-named', generationVersion: 20 } };
+        await writeProducerRow(server, producerEvent(1), ['b', 'c'], { admittedConnections });
+        await settle(server);
+
+        await expect.poll(() => runEngineAdvancing(server, () => readMsgIds(server.sockets.c)), { timeout: 4_000 })
+            .toEqual(['s-event-1', 's-event-1']);
+        await settle(server);
+
+        expect([...new Set(await readRetrySendPeerIds(server, 's-event-1'))]).toEqual(['c']);
+        expect(readFrames(server.sockets.b, 's-event-1')).toEqual([]);
+    });
+
     it('never waits for a sequence nobody wrote: 3 then 5 deliver in order with no hold on 4', async () => {
         const server = await createOrderedServer({ cluster });
         await writeProducerRow(server, producerEvent(3), ['b']);
@@ -640,7 +759,11 @@ async function createOrderedServer(options: OrderedServerOptions = {}): Promise<
         forwardsRoomScopedMessages: false,
         readAuthenticatedConnectionScope: (connection) =>
             socketServer.connections.get(connection.id) === connection
-                ? { scope: SCOPE, expiresAtEpochMs: Number.MAX_SAFE_INTEGER }
+                ? {
+                    scope: SCOPE,
+                    expiresAtEpochMs: Number.MAX_SAFE_INTEGER,
+                    ...(options.generationVersion === undefined ? {} : { generationVersion: options.generationVersion })
+                }
                 : undefined,
         outboundStores,
         receiptRecordStores,
@@ -717,7 +840,11 @@ async function writeProducerRow(
     }
     server.producerRows.set(
         message.id.msgId,
-        options.provenanceFailure ?? { admittedAudience: audience, recipientScope: undefined }
+        options.provenanceFailure ?? {
+            admittedAudience: audience,
+            recipientScope: undefined,
+            ...(options.admittedConnections === undefined ? {} : { admittedConnections: options.admittedConnections })
+        }
     );
     const createdAt = Temporal.Instant.fromEpochMilliseconds(server.clock.nowMs);
     await server.outbox.enqueueIfAbsent(QueueBoxUtilities.toResourceEntryFromMsg(message, EnqueuedType.WS_OUTBOX, createdAt));
@@ -725,6 +852,25 @@ async function writeProducerRow(
     const key = toALOutboundOrderingMessageKey(server.stores.admissionStore.namespace, trackKey, seq);
     await server.outboundBackend.write((tx) => tx.set(key, message.id.msgId, expiresAtMs));
     server.engine.wakeAfterExternalWrite(new Set([EnqueuedType.WS_OUTBOX]));
+}
+
+/**
+ * Claims only outbox rows for their dequeue until released, so the sends a dequeue prepared wait unclaimed while a
+ * test acts between a row's dequeue and its sends.
+ */
+function holdPreparedSends(server: OrderedServer): { release(): void; } {
+    let held = true;
+    const reserve = server.outbox.reserveEntries.bind(server.outbox);
+    vi.spyOn(server.outbox, 'reserveEntries').mockImplementation(async (request) =>
+        await reserve(
+            held ? { ...request, typeIds: new Set([...request.typeIds].filter((typeId) => typeId === EnqueuedType.WS_OUTBOX)) } : request
+        )
+    );
+    return {
+        release: () => {
+            held = false;
+        }
+    };
 }
 
 /** Waits until the row's failed attempt has handed it back to the queue for its retry. */
@@ -846,8 +992,20 @@ function readCopy(socket: SimulatedWebSocket, msgId: string): ALMessage {
 /** What a WS client holding `lastContiguousSeq` on the copy's track observes, by the inbound ordering rule. */
 function observeAtMember(message: ALMessage, selfPeerId: string, lastContiguousSeq: number) {
     const nowMs = Date.now();
+    // A session's record with no gap open.
+    const snapshot: ALSessionConversation = {
+        lastContiguousSeq,
+        bufferedSeqs: [],
+        updatedAtMs: nowMs,
+        gaps: [],
+        orderingKey: 'conversation',
+        senderId: 'sender',
+        epoch: 0,
+        arrived: [],
+        notices: []
+    };
     return computeALOrderingObservation({
-        snapshot: { lastContiguousSeq, bufferedSeqs: [], updatedAtMs: nowMs },
+        snapshot,
         msg: message,
         nowMs,
         trackTtlMs: 60_000,
@@ -856,6 +1014,8 @@ function observeAtMember(message: ALMessage, selfPeerId: string, lastContiguousS
         observer: 'addressed',
         selfPeerId,
         bufferedPriorSeqs: {},
+        liveHeldWaitedSeqs: {},
+        sessionCopy: { completedThrough: 0, broken: null, stored: false, expiresAtMs: Number.MAX_SAFE_INTEGER, carrier: 'ws' },
         evictedTrack: false,
         latestWins: false,
         repairsGaps: true

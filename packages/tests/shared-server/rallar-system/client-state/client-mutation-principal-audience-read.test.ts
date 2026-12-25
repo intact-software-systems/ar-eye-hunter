@@ -40,6 +40,7 @@ import {
     createTestClientStateRepository,
     createTestGroupStateRepository
 } from '@shared-test/shared-server/create-test-state-repositories.ts';
+import type { ALOutboundAdmittedConnection } from '@shared/alm/outbound/admission/admitted-connections/al-outbound-admitted-connections.ts';
 import type {
     ClientInstance,
     ClientPrincipal,
@@ -179,7 +180,11 @@ describe('client mutation principal audience read', () => {
             groupMemberships: read.audienceGroupMemberships,
             coMemberSessions: read.audienceCoMemberSessions,
             nowEpochMs: AUDIENCE_EPOCH_MS
-        })).toEqual({ ownSessionIds: ['alice-session'], coMemberSessionIds: ['bob-session', 'dave-session'] });
+        })).toEqual({
+            ownSessionIds: ['alice-session'],
+            coMemberSessionIds: ['bob-session', 'dave-session'],
+            admittedConnections: toExpectedConnections(['alice-session', 'bob-session', 'dave-session'])
+        });
     });
 
     it('reads co-members\' live sessions without the instances they accumulated', async () => {
@@ -203,7 +208,11 @@ describe('client mutation principal audience read', () => {
             groupMemberships: read.audienceGroupMemberships,
             coMemberSessions: read.audienceCoMemberSessions,
             nowEpochMs: AUDIENCE_EPOCH_MS
-        })).toEqual({ ownSessionIds: ['alice-session'], coMemberSessionIds: ['bob-session', 'carol-session', 'dave-session'] });
+        })).toEqual({
+            ownSessionIds: ['alice-session'],
+            coMemberSessionIds: ['bob-session', 'carol-session', 'dave-session'],
+            admittedConnections: toExpectedConnections(['alice-session', 'bob-session', 'carol-session', 'dave-session'])
+        });
         // The three co-members' three active sessions, from one statement and with no reread guard.
         expect(runtime.coMemberRowsPerBatch).toEqual([3]);
     });
@@ -296,7 +305,11 @@ describe('client mutation principal audience read', () => {
             groupMemberships: read.audienceGroupMemberships,
             coMemberSessions: read.audienceCoMemberSessions,
             nowEpochMs: AUDIENCE_EPOCH_MS
-        })).toEqual({ ownSessionIds: ['alice-session'], coMemberSessionIds: ['bob-session', 'mallory-session'] });
+        })).toEqual({
+            ownSessionIds: ['alice-session'],
+            coMemberSessionIds: ['bob-session', 'mallory-session'],
+            admittedConnections: toExpectedConnections(['alice-session', 'bob-session', 'mallory-session'])
+        });
     });
 
     it('keeps only live sessions of active co-members in the requested scope', async () => {
@@ -348,7 +361,11 @@ describe('client mutation principal audience read', () => {
             groupMemberships: read.audienceGroupMemberships,
             coMemberSessions: read.audienceCoMemberSessions,
             nowEpochMs: AUDIENCE_EPOCH_MS
-        })).toEqual({ ownSessionIds: ['alice-session'], coMemberSessionIds: ['bob-session'] });
+        })).toEqual({
+            ownSessionIds: ['alice-session'],
+            coMemberSessionIds: ['bob-session'],
+            admittedConnections: toExpectedConnections(['alice-session', 'bob-session'])
+        });
         expect(runtime.batches.flat().filter(isPresenceOrGrantSelector)).toEqual([]);
         expect(runtime.batches.flat().filter(isCoMemberPrincipalSelector)).toEqual([]);
     });
@@ -645,6 +662,7 @@ function disconnectCommandFor(generationId: string): ClientMutationCommand {
             wsOutboundAdmissionNamespace: TEST_WS_OUTBOUND_ADMISSION_NAMESPACE,
             eventId: `event:${requestId}`,
             attemptCount: 1,
+            inboxRowNumber: 1,
             expireAtEpochMs: 20_000,
             disconnectedSessionRetentionMs: TEST_DISCONNECTED_SESSION_RETENTION_MS
         },
@@ -688,6 +706,7 @@ function heartbeatCommandFor(generationId: string): ClientMutationCommand {
             wsOutboundAdmissionNamespace: TEST_WS_OUTBOUND_ADMISSION_NAMESPACE,
             eventId: `event:${requestId}`,
             attemptCount: 1,
+            inboxRowNumber: 1,
             expireAtEpochMs: 20_000,
             disconnectedSessionRetentionMs: TEST_DISCONNECTED_SESSION_RETENTION_MS
         },
@@ -851,7 +870,7 @@ function session({ principalId, sessionId, expiresAtEpochMs }: SessionInput): Cl
         status: 'active',
         presenceState: 'online',
         transport: 'ws',
-        connectionId: null,
+        connectionId: `${sessionId}-generation`,
         authenticatedAtEpochMs: 1,
         connectedAtEpochMs: 1,
         lastHeartbeatAtEpochMs: 1,
@@ -869,4 +888,9 @@ function audit(): AuditStamp {
         traceId: null,
         requestId: null
     };
+}
+
+/** The connection each fixture session's client row names. */
+function toExpectedConnections(sessionIds: readonly string[]): Readonly<Record<string, ALOutboundAdmittedConnection>> {
+    return Object.fromEntries(sessionIds.map((sessionId) => [sessionId, { generationId: `${sessionId}-generation`, generationVersion: 1 }]));
 }

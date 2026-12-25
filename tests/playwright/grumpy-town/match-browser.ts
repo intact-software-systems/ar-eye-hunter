@@ -1,7 +1,18 @@
 import { expect, type Page } from '@playwright/test';
 
+import {
+    TOWN_MATCH_MAX_COMMIT_SILENCE_MS,
+    TOWN_ROOM_REFRESH_TIMEOUT_MS
+} from '../../../apps/grumpy-town/src/match/agreement/town-match-recovery-window.ts';
 import { decodeTownMatchFrame, type TownMatchFrame } from '../../../apps/grumpy-town/src/match/match-protocol.ts';
+import type { ALMessage } from '../../../packages/shared/al-contracts/al-contract.ts';
 import { decodeALMessage } from '../../../packages/shared/al-contracts/al-message-persistence-validation.ts';
+
+/** On a busy machine up to 2.4 s passed between two checks of the deadline (D1294). */
+const LATE_CHECK_MS = 4_000;
+/** The longest silence the match allows, then a room refresh its loop may be waiting for. */
+export const INTERRUPTION_SHOWN_WITHIN_MS = TOWN_MATCH_MAX_COMMIT_SILENCE_MS + TOWN_ROOM_REFRESH_TIMEOUT_MS +
+    LATE_CHECK_MS;
 
 export async function registerPlayer(page: Page, username: string): Promise<void> {
     await page.goto('/');
@@ -41,9 +52,12 @@ export async function startTownMatch(
 }
 
 export function decodeMatchWire(message: string | Buffer): TownMatchFrame | undefined {
+    const envelope = decodeMatchEnvelope(message);
+    return envelope && decodeTownMatchFrame(JSON.parse(envelope.payload.resource)).right;
+}
+
+/** The ALM message that carries a match frame. */
+export function decodeMatchEnvelope(message: string | Buffer): ALMessage | undefined {
     const envelope = decodeALMessage(String(message)).right;
-    if (!envelope || envelope.payload.typeId !== 'grumpy-town.match.frame') {
-        return undefined;
-    }
-    return decodeTownMatchFrame(JSON.parse(envelope.payload.resource)).right;
+    return envelope?.payload.typeId === 'grumpy-town.match.frame' ? envelope : undefined;
 }

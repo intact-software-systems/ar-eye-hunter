@@ -7,9 +7,10 @@ import {
     vi
 } from 'vitest';
 
-import type { ALMessage } from '@shared/al-contracts/al-contract.ts';
+import { newALEventRoute, newALUnicastMessage, type ALMessage } from '@shared/al-contracts/al-contract.ts';
 import { AL_CONTROL_ACK_TYPE_ID } from '@shared/al-contracts/al-control-type-ids.ts';
 import { AL_MESSAGE_RESOURCE_LIMITS } from '@shared/al-contracts/al-message-resource-limits.ts';
+import { normalizeALQosPolicy } from '@shared/al-contracts/normalize-al-qos-policy.ts';
 import {
     createInMemoryALAdmissionState,
     InMemoryAdmissionBackend,
@@ -25,6 +26,7 @@ import {
     decodeALOutboundTransportMessage,
     type ALOutboundTransportMessage
 } from '@shared/alm/outbound/al-outbound-transport-message.ts';
+import { toALOutboundMessage } from '@shared/alm/outbound/to-al-outbound-message.ts';
 import { InMemoryQueueBox } from '@shared/queuebox/in-memory-queue-box.ts';
 import { InboxOutboxEngine } from '@shared/services/inbox-outbox-engine.ts';
 import { createDefaultWsQueueBoxClientService, type WsQueueBoxClientService } from '@shared/services/ws-queue-box-client-service.ts';
@@ -32,9 +34,14 @@ import { createPassThroughTransportFaultPort } from '@shared/transport-faults/tr
 import { JsonWebSocketClient, type OnWebSocketMessageCallback } from '@shared/websocket/json-web-socket-client.ts';
 
 import { peekOutboundWorkReadyAt } from '../alm/outbound-runtime-test-fixture.ts';
+import { runTurnsUntil } from '../run-turns-until.ts';
 import { waitForSettledALInboundWork } from '../wait-for-al-inbound-work.ts';
 import { waitForOwnedQueueWork } from '../wait-for-owned-queue-work.ts';
 import { TestWebSocket } from '../websocket/test-web-socket.ts';
+
+const APPLICATION_TYPE_ID = 'app.notes';
+/** Ample for a free inbound worker to hand on a received event, and to run again one whose claim was not renewed. */
+const INBOUND_WORKER_TURN_MS = 5_000;
 
 interface ClientIngressFixture {
     readonly service: WsQueueBoxClientService;
@@ -89,6 +96,7 @@ describe('WS client typed ingress and transport effects', () => {
         const engine = new InboxOutboxEngine();
         engine.start();
         const replay = createDefaultWsQueueBoxClientService({
+            onOrderingSkip: () => {},
             qosProvider: {},
             outbox: new InMemoryQueueBox(),
             socket: new JsonWebSocketClient('ws://configured-server', createPassThroughTransportFaultPort()),
@@ -164,6 +172,75 @@ describe('WS client typed ingress and transport effects', () => {
         expect(delivered).toEqual(offsetMs < 0 ? ['specific', 'wildcard'] : ['specific']);
         expect(fixture.delivered).toEqual(offsetMs < 0 ? [message] : []);
     });
+
+    // Slice 2 step 4 of the live delivery plan (the application event) deletes this test and the two rows after
+    // it, for an event its application sends as immediate.
+    it('baseline of the outbox path: writes an application event to an open socket after its admission has returned, before any timer', async () => {
+        // Timers are held and never advanced: whatever is written below was written without one.
+        vi.useFakeTimers();
+        const fixture = await createClientIngressFixture();
+        const event = createApplicationEvent('self', 'peer-2');
+
+        const admitting = fixture.service.enqueueOutboxIfAbsent(event);
+
+        expect(fixture.socket.sent).toEqual([]);
+        await admitting;
+        // Its admission stored three rows in the outbox.
+        const rows = await Promise.all((await fixture.outbox.getAllKeys()).map((key) => fixture.outbox.getItem(key)));
+        expect(rows.map((row) => row?.key.topicId).sort()).toEqual(['AL_OUTBOUND', 'AL_OUTBOUND_IDENTITY', 'AL_OUTBOUND_MESSAGE']);
+        await runTurnsUntil(() => fixture.socket.sent.length === 1);
+        expect(fixture.socket.sent).toEqual([JSON.stringify(event)]);
+    });
+
+    // A claim is renewed until its row is within 15 s of its end (a 10 s lease and half a lease): a message that lives
+    // 30 s and is still being handled 15 s after its receipt loses its claim and runs again once the handler returns.
+    // Delivery is at-least-once, a stated limit (the ALM limits page, "Delivery and repeats"; D1117 rulings 9
+    // and 10). `al-work-claim-leases.test.ts` pins the renewal; these rows record what the recipient sees.
+    it.each([
+        {
+            outcome:
+                'hands it on once the handler returns within its lifetime, and the earlier one, still with its handler within 15 s of its end, a second time',
+            waitMs: 20_000,
+            handedInAll: ['held', 'waiting', 'held']
+        },
+        { outcome: 'never hands it on when the handler returns after its lifetime', waitMs: 35_000, handedInAll: ['held'] }
+    ])(
+        'baseline of the inbound worker path: hands a received application event on before any timer, no later one while its handler has not returned, and $outcome',
+        async (
+            { waitMs, handedInAll }
+        ) => {
+            vi.useFakeTimers();
+            const fixture = await createClientIngressFixture();
+            // Each event lives 30 s from its creation.
+            const events = { held: createApplicationEvent('peer-1', 'self'), waiting: createApplicationEvent('peer-1', 'self') };
+            const returned = Promise.withResolvers<void>();
+            const handed: string[] = [];
+            fixture.service.onInboxMessageDo(APPLICATION_TYPE_ID, {
+                onMessage: async (message) => {
+                    const name = message.id.msgId === events.held.id.msgId ? 'held' : 'waiting';
+                    handed.push(name);
+                    if (name === 'held' && handed.length === 1) {
+                        await returned.promise;
+                    }
+                }
+            });
+
+            fixture.socket.receive(JSON.stringify(events.held));
+
+            expect(handed).toEqual([]);
+            // Timers are not advanced here: the event is handed on without one.
+            await runTurnsUntil(() => handed.length === 1);
+            expect(handed).toEqual(['held']);
+
+            fixture.socket.receive(JSON.stringify(events.waiting));
+            await vi.advanceTimersByTimeAsync(waitMs);
+
+            expect(handed).toEqual(['held']);
+            returned.resolve();
+            await vi.advanceTimersByTimeAsync(INBOUND_WORKER_TURN_MS);
+            expect(handed).toEqual(handedInAll);
+        }
+    );
 
     it('consumes malformed live socket input without throwing or poisoning the next message', async () => {
         const fixture = await createClientIngressFixture();
@@ -452,6 +529,7 @@ async function createClientIngressFixture(
         maxDeliveredMarkers: undefined
     });
     const service = createDefaultWsQueueBoxClientService({
+        onOrderingSkip: () => {},
         qosProvider: {},
         outbox,
         socket: client,
@@ -510,6 +588,19 @@ async function readControlWorkStatuses(fixture: ClientIngressFixture): Promise<r
         .filter((entry) => entry !== undefined)
         .filter((entry) => decodeALInboundWorkEntry(entry, fixture.admissionStore.namespace).payload.kind === 'send-control')
         .map((entry) => entry.status);
+}
+
+/** A best-effort application unicast event as its sender's WS carrier writes it. */
+function createApplicationEvent(senderId: string, toPeerId: string): ALMessage {
+    const message = newALUnicastMessage({
+        createdAtEpochMs: Date.now(),
+        senderId,
+        route: newALEventRoute(APPLICATION_TYPE_ID, toPeerId),
+        toPeerId,
+        typeId: APPLICATION_TYPE_ID,
+        resource: { text: 'note' }
+    });
+    return toALOutboundMessage(message, normalizeALQosPolicy(message).effective);
 }
 
 function createIncomingMessage(): ALMessage {

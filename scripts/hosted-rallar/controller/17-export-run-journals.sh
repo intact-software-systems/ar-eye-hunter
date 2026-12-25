@@ -5,14 +5,17 @@ set -Eeuo pipefail
 # AppInbox phase timing on, the API writes on the order of 10 000 journal lines per 50-agent run.
 JOURNAL_LINE_CAP=50000
 # The agents disconnect after the recipe reports its terminal state; the API journal is complete for
-# the run once every WS connect it logged since the run start has its disconnect. A retried or
+# the run once every WS connect it logged since the run start has its end. A retried or
 # rejected item logs one handler line per attempt, so connections count by distinct request id.
 # Only an instrumented API writes handler lines; an uninstrumented one gives no teardown signal.
 APP_INBOX_HANDLER='"component":"app-inbox-handler"'
 DEFAULT_TEARDOWN_TIMEOUT_SECONDS=120
 DEFAULT_TEARDOWN_POLL_SECONDS=5
 WS_CONNECT_HANDLER='"component":"app-inbox-handler","operation":"CLIENT_AUTHORISED_WS_CONNECT"'
-WS_DISCONNECT_HANDLER='"component":"app-inbox-handler","operation":"CLIENT_AUTHORISED_WS_DISCONNECT"'
+# A connection ends by its disconnect, or by the abandon the API sends for a connect whose outcome it never saw.
+# One fixed-string pattern a line.
+WS_END_HANDLER='"component":"app-inbox-handler","operation":"CLIENT_AUTHORISED_WS_DISCONNECT"
+"component":"app-inbox-handler","operation":"CLIENT_AUTHORISED_WS_CONNECT_ABANDON"'
 
 SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 
@@ -30,7 +33,7 @@ Writes api-journal.log and control-journal.log into <dir>: the redacted raw jour
 every API replica unit the api role installs, interleaved in one file, and of
 rallar-black-box-control.service since the run phase began, each file capped at its last
 50000 lines. The API journal is re-exported every poll until every
-WS connect it logged since the run start has its disconnect (the run's teardown), or the
+WS connect it logged since the run start has its end (the run's teardown), or the
 timeout passes (default 120 s, polled every 5 s). An API journal without AppInbox handler
 lines, an uninstrumented API, is exported once and reported as having no teardown balance.
 EOF_USAGE
@@ -111,38 +114,38 @@ export_journal() {
 }
 
 count_journal_request_ids() {
-	local pattern="$1"
+	local patterns="$1"
 	local journal_file="$2"
-	{ grep -F "${pattern}" "${journal_file}" || true; } |
+	{ grep -F "${patterns}" "${journal_file}" || true; } |
 		{ grep -o -E '"requestId":"[^"]*"' || true; } |
 		sort -u |
 		wc -l |
 		tr -d ' '
 }
 
-# Re-exports the API journal until its WS connects balance its disconnects or the timeout passes.
+# Re-exports the API journal until its WS connects balance their ends or the timeout passes.
 export_api_journal_after_teardown() {
 	local api_journal="$1"
 	local waited_seconds=0
-	local connects disconnects
+	local connects ends
 	export_journal api "${api_journal}"
 	if ! grep -q -F "${APP_INBOX_HANDLER}" "${api_journal}"; then
 		echo "API uninstrumented; teardown balance unavailable: exported without waiting for the WS teardown."
 		return 0
 	fi
 	connects="$(count_journal_request_ids "${WS_CONNECT_HANDLER}" "${api_journal}")"
-	disconnects="$(count_journal_request_ids "${WS_DISCONNECT_HANDLER}" "${api_journal}")"
-	while ((connects > disconnects && waited_seconds < teardown_timeout_seconds)); do
+	ends="$(count_journal_request_ids "${WS_END_HANDLER}" "${api_journal}")"
+	while ((connects > ends && waited_seconds < teardown_timeout_seconds)); do
 		sleep "${teardown_poll_seconds}"
 		waited_seconds=$((waited_seconds + teardown_poll_seconds))
 		export_journal api "${api_journal}"
 		connects="$(count_journal_request_ids "${WS_CONNECT_HANDLER}" "${api_journal}")"
-		disconnects="$(count_journal_request_ids "${WS_DISCONNECT_HANDLER}" "${api_journal}")"
+		ends="$(count_journal_request_ids "${WS_END_HANDLER}" "${api_journal}")"
 	done
-	if ((connects > disconnects)); then
-		echo "WS teardown incomplete: ${disconnects} of ${connects} connections disconnected after ${waited_seconds} s; exporting anyway."
+	if ((connects > ends)); then
+		echo "WS teardown incomplete: ${ends} of ${connects} connections ended after ${waited_seconds} s; exporting anyway."
 	else
-		echo "WS teardown complete: ${disconnects} of ${connects} connections disconnected after ${waited_seconds} s."
+		echo "WS teardown complete: ${ends} of ${connects} connections ended after ${waited_seconds} s."
 	fi
 }
 

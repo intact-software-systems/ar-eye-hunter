@@ -110,6 +110,8 @@ export interface AlmReceivedMessageIdentity {
     readonly traceId: string;
     readonly corrId: string;
     readonly transport: ALDeliveryCarrier;
+    /** The copy's sequence on its sender's track; absent for a message its sender did not order. */
+    readonly seq?: number;
 }
 
 export interface RallarBlackBoxTestMessagesReceivedResultValue {
@@ -151,6 +153,21 @@ export interface AlmReceivedSampleAge {
     readonly ageMs: BoundedHistogram;
     /** Copies with no finite number at `from`, or stamped after they arrived; none is clamped into `ageMs`. */
     readonly unrecordedSamples: number;
+    /**
+     * Present only when the command named `clockFrom`: absence says the two clocks were read as they are, so this field
+     * stays optional.
+     */
+    readonly clock?: AlmReceivedSampleAgeClock;
+}
+
+/** What the two agents' uncertainty did to the ages near zero once each was put on the API's clock. */
+export interface AlmReceivedSampleAgeClock {
+    /** This agent's uncertainty and the greatest a sender's offset can have. */
+    readonly toleranceMs: number;
+    /** Ages below zero by no more than `toleranceMs`: each stands in `ageMs` as 0. */
+    readonly zeroedSamples: number;
+    /** The lowest age before any was read as 0, an unrecorded one included; `null` when no copy held a stamp. */
+    readonly lowestAgeMs: number | null;
 }
 
 /**

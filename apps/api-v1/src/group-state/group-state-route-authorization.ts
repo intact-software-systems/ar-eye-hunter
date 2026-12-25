@@ -1,6 +1,6 @@
 import { availableGuestSnapshot } from '@shared-server/http/available-guest-snapshot.ts';
 import { authorizationDenied } from '@shared-server/http/request-auth-service.ts';
-import { readRoomGuestSession } from '@shared-server/http/room-guest-request.ts';
+import { requireGuestOrAccountSession } from '@shared-server/http/room-guest-request.ts';
 import { resolveGroupDirectorUpdate } from '@shared-server/rallar-system/group-state/mutation/aggregate/group-director-update.ts';
 import { canUpdateGroupSnapshot } from '@shared-server/rallar-system/group-state/policy/group-governance-policy.ts';
 import { GroupPolicyDeniedError } from '@shared-server/rallar-system/group-state/policy/group-policy-result.ts';
@@ -28,17 +28,22 @@ interface RequireRoomParticipantSessionInput {
 export async function requireRoomParticipantSession(
     { request, roomRef, dependencies, guestScope }: RequireRoomParticipantSessionInput
 ): Promise<GroupStateRouteAuthSession> {
-    const guest = await readRoomGuestSession({
+    return await requireGuestOrAccountSession({
         request,
         readSnapshot: async (room) => {
             const result = await dependencies.readGroupSnapshot(room, { strictMode: true });
-            return result.status === 'found' ? await availableGuestSnapshot(result.snapshot, dependencies.nowEpochMs(), dependencies.isTemporaryGroupAvailable) : undefined;
+            return result.status === 'found'
+                ? await availableGuestSnapshot(
+                    result.snapshot,
+                    dependencies.nowEpochMs(),
+                    dependencies.isTemporaryGroupAvailable
+                )
+                : undefined;
         },
         nowEpochMs: dependencies.nowEpochMs,
         temporaryRoomOnly: guestScope === 'temporary-room',
         roomRef
-    });
-    return guest ?? await dependencies.requireApiAuthSession(request);
+    }, () => dependencies.requireApiAuthSession(request));
 }
 
 export interface GroupStateRouteAuthorization {

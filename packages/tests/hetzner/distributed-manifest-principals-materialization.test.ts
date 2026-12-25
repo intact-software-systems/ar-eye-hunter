@@ -118,7 +118,7 @@ describe('materializing a hosted manifest that names its agents\' principals', (
             context,
             { sourceText: await readGrantingSourceText(['{principal:controller-02}', '{principal:controller-03}']) },
             'The manifest needs the principals of agents controller-02, controller-03 (--principals); ' +
-                'the runner\'s step that reads each agent\'s principal is not built yet.'
+                'write-hetzner-run-manifest-principals.ts writes that file.'
         );
     });
 

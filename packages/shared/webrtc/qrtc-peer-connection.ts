@@ -139,28 +139,30 @@ export namespace QRtcPeerConnection {
     }
 
     export interface StateCallbacks {
-        /** One local answer was created for an offer from a newer remote connection. */
-        onReplacementOfferAnswered?: () => void;
+        /** An offer of a remote connection that this peer has taken no offer of before is about to be answered. */
+        onRemoteConnectionOffered?: () => void;
         onConnected?: () => Promise<void>;
         onDisconnected?: () => Promise<void>;
         onFailed?: () => Promise<void>;
         /**
-         * The connection ended: its native connection closed, or it refused an answer from a remote connection older
-         * than one it applied, which it would refuse for the rest of its lifetime. Either way the owner removes this
-         * instance; `issuer` names which.
+         * The connection ended: its native connection closed; it refused an answer from a remote connection older than
+         * one it applied, which it would refuse for the rest of its lifetime; or it gave up its native connection for a
+         * newer remote connection and could not answer that one. The owner removes this instance; `issuer` names which.
          */
         onClosed?: (peerId: string, issuer: QRtcPeerConnection.CloseIssuer) => Promise<void>;
         /**
-         * A signal this peer could not hand to the transport. A terminal admission strands the
-         * peer -- an offer that never left leaves it in `have-local-offer`, where
-         * `onnegotiationneeded` cannot fire again -- so the hop that failed is reported rather
-         * than logged and dropped.
+         * A signal this peer could not hand to the transport: the hop that failed is reported rather
+         * than logged and dropped. Of an offer only the first send is reported; it is sent again until
+         * it is answered.
          */
         onSignalingFailed?: (failure: QRtcPeerConnection.SignalingFailure) => void;
     }
 
     /** One outbound signal that never reached the transport, named by the hop that produced it. */
-    export type CloseIssuer = Extract<RtcSignalingDiagnostics.TerminationIssuer, 'native-closed' | 'superseded-answer'>;
+    export type CloseIssuer = Extract<
+        RtcSignalingDiagnostics.TerminationIssuer,
+        'native-closed' | 'superseded-answer' | 'replacement-unanswered'
+    >;
 
     export interface SignalingFailure {
         readonly peerSessionId: string;
@@ -237,22 +239,43 @@ export namespace QRtcPeerConnection {
     }
 }
 
+/** How many fresh native connections one refused answer gets; in 15 of 15 measured refusals the first one took it. */
+const MAX_REFUSED_ANSWER_REPLACEMENTS = 3;
+
+interface AnswerOfferInput {
+    readonly capture: QRtcPeerConnection.NativeSignalCapture;
+    readonly signal: Extract<QRtcSignal, { signalType: 'Offer'; }>;
+    readonly heldCandidates: readonly QRtcIceCandidateSignal[];
+    readonly rollsBackOwnOffer: boolean;
+}
+
 export class QRtcPeerConnection extends RtcNativePeerObservation {
     private readonly MAX_RECONNECT_ATTEMPTS: number = 5;
-    private readonly RECONNECT_BASE_DELAY_MS: number = 2_000;
-    private readonly MAX_RECONNECT_DELAY_MS: number = 32_000;
+    /** The wait before the first ICE restart, and before an unanswered offer is sent again; it doubles each time. */
+    private readonly REPAIR_BASE_DELAY_MS: number = 2_000;
+    private readonly MAX_REPAIR_DELAY_MS: number = 32_000;
     private readonly DISCONNECT_TIMEOUT_MSECS: number = 5000;
 
     private signalingChain: Promise<void | RtcSignalingDiagnostics.CallerRelease> = Promise.resolve();
     private signalingLifetime = new AbortController();
     private outboundSignalingChain = Promise.resolve();
     private outstandingOfferId: string | undefined;
+    private offerResendTimer: ReturnType<typeof setTimeout> | undefined;
     /**
      * The newest remote connection generation whose Offer or Answer this connection applied. It is kept across
      * `reset()`, so a superseded remote connection's offer stays refused and its candidates dropped while this
      * connection lives.
      */
     private highestAppliedRemoteGeneration: number | undefined;
+    /**
+     * Whether this native connection had a local description. The peer knows nothing of one that had none, so a fresh
+     * connection can take its place unnoticed.
+     */
+    private hadLocalDescription = false;
+    /** Whether this page created a data channel on this native connection; a fresh connection would lose it. */
+    private hasLocalDataChannel = false;
+    /** The offers this native connection answered: a copy of one gets its answer again and is not applied twice. */
+    private readonly answeredOfferIds = new Set<string>();
 
     private readonly configuration: RTCConfiguration;
     public status: QRtcPeerConnection.Status;
@@ -298,7 +321,7 @@ export class QRtcPeerConnection extends RtcNativePeerObservation {
         this.signalingLifetime = new AbortController();
         this.signalingChain = Promise.resolve();
         this.outboundSignalingChain = Promise.resolve();
-        this.outstandingOfferId = undefined;
+        this.clearOutstandingOffer();
         // The callbacks belong to the session that just ended; a `connect()` this reset re-opens
         // installs its own, and one that never comes must not still reach the previous owner.
         this.stateCallbacks = {};
@@ -348,10 +371,12 @@ export class QRtcPeerConnection extends RtcNativePeerObservation {
             clearTimeout(retired.disconnectTimer);
             this.diagnostics.disconnectTimerClearedCount++;
         }
-        const pc = retired.pc;
-        if (!pc) {
-            return;
+        if (retired.pc) {
+            this.closeNativeConnection(retired.pc);
         }
+    }
+
+    private closeNativeConnection(pc: RTCPeerConnection): void {
         pc.onicecandidate = null;
         pc.onnegotiationneeded = null;
         pc.ondatachannel = null;
@@ -426,8 +451,14 @@ export class QRtcPeerConnection extends RtcNativePeerObservation {
         }
         this.status.state = QRtcSessionState.Connecting;
         this.stateCallbacks = callbacks;
-        const pc = new RTCPeerConnection(this.configuration);
+        this.startNativeConnection(new RTCPeerConnection(this.configuration));
+    }
+
+    private startNativeConnection(pc: RTCPeerConnection): void {
         this.status.pc = pc;
+        this.hadLocalDescription = false;
+        this.hasLocalDataChannel = false;
+        this.answeredOfferIds.clear();
         pc.onnegotiationneeded = () => {
             const run = this.signalingChain.then(() => this.sendLocalOffer(pc));
             this.signalingChain = run.catch((caught) => {
@@ -438,7 +469,7 @@ export class QRtcPeerConnection extends RtcNativePeerObservation {
         pc.onicecandidate = (event) => this.sendLocalIceCandidate(pc, event);
         pc.ondatachannel = (event) => this.notifyDataChannel(pc, event);
         pc.ontrack = (event) => this.notifyTrack(pc, event);
-        this.setupStateChangeCallbacks(pc, callbacks);
+        this.setupStateChangeCallbacks(pc, this.stateCallbacks);
         this.startNativeObservation(pc);
     }
 
@@ -478,22 +509,11 @@ export class QRtcPeerConnection extends RtcNativePeerObservation {
             if (this.status.pc !== pc) {
                 return;
             }
-            const description = pc.localDescription;
-            if (description?.type !== 'offer') {
-                throw new Error('Native RTC offer was not created');
-            }
+            this.hadLocalDescription = true;
             const offerId = this.dependencies.createOfferId();
             this.outstandingOfferId = offerId;
             this.diagnostics.offerCreatedCount++;
-            await this.sendSignal(pc, {
-                signalType: 'Offer',
-                offerId,
-                connectionGeneration: this.input.connectionGeneration,
-                payload: {
-                    description: { type: 'offer', sdp: description.sdp },
-                    candidate: null
-                }
-            });
+            await this.sendOffer(pc, offerId, 1);
         }
         catch (caught) {
             if (this.status.pc === pc) {
@@ -506,6 +526,38 @@ export class QRtcPeerConnection extends RtcNativePeerObservation {
             }
             this.endNativeObservationBatch(nativeBatch);
         }
+    }
+
+    /**
+     * Sends the offer, and sends it again until it is answered or taken back. Nothing else repairs a lost offer or
+     * answer: `onnegotiationneeded` cannot fire again while the offer is open. The wait for the next copy starts with
+     * the send, so exactly the outstanding offer has a timer. While the socket is closed the copies wait in the outbox:
+     * at most four, since a signal expires after 30 s. A copy carries the candidates gathered by then.
+     */
+    private async sendOffer(pc: RTCPeerConnection, offerId: string, attempt: number): Promise<void> {
+        const description = pc.localDescription;
+        if (description?.type !== 'offer') {
+            throw new Error('Native RTC offer was not created');
+        }
+        this.offerResendTimer = setTimeout(() => {
+            this.sendOffer(pc, offerId, attempt + 1)
+                .catch((caught) => console.warn('RTC offer was not sent again', toError(caught)));
+        }, this.toRepairDelayMs(attempt));
+        await this.sendSignal(pc, {
+            signalType: 'Offer',
+            offerId,
+            ...(attempt > 1 ? { repeated: true as const } : {}),
+            connectionGeneration: this.input.connectionGeneration,
+            payload: {
+                description: { type: 'offer', sdp: description.sdp },
+                candidate: null
+            }
+        });
+    }
+
+    private clearOutstandingOffer(): void {
+        clearTimeout(this.offerResendTimer);
+        this.outstandingOfferId = undefined;
     }
 
     private async sendLocalIceCandidate(pc: RTCPeerConnection, event: RTCPeerConnectionIceEvent): Promise<void> {
@@ -646,6 +698,7 @@ export class QRtcPeerConnection extends RtcNativePeerObservation {
             throw new Error('PeerConnection not initialized');
         }
 
+        this.hasLocalDataChannel = true;
         return dataChannelDict === undefined
             ? pc.createDataChannel(label)
             : pc.createDataChannel(label, dataChannelDict);
@@ -655,28 +708,30 @@ export class QRtcPeerConnection extends RtcNativePeerObservation {
         const lifetime = this.signalingLifetime.signal;
         const nativeBatch = this.createNativeOperationBatch();
         const pc = this.status.pc;
-        const binding = this.nativeBindingFor(pc);
         const capture: QRtcPeerConnection.SignalCapture = { pc, nativeIdentity: this.getNativeIdentity(), nativeBatch };
         const application = this.signalingChain
             .then(async () => {
-                if (!pc || this.status.pc !== pc) {
+                const current = lifetime.aborted ? undefined : this.toCurrentCapture(capture);
+                if (!current) {
                     this.observeNativeSignal(pc ? 'retired-before-application' : 'no-native-peer', capture, signal);
                     return;
                 }
-                this.observeNativeSignal('application-started', capture, signal);
-                if (this.status.pc !== pc || lifetime.aborted) {
-                    this.observeNativeSignal('retired-before-application', capture, signal);
+                this.observeNativeSignal('application-started', current, signal);
+                if (this.status.pc !== current.pc || lifetime.aborted) {
+                    this.observeNativeSignal('retired-before-application', current, signal);
                     return;
                 }
                 try {
-                    await this.applySignal({ ...capture, pc }, signal);
+                    await this.applySignal(current, signal);
+                    const applied = lifetime.aborted ? current : this.toCurrentCapture(capture) ?? current;
+                    const binding = this.nativeBindingFor(applied.pc);
                     if (binding && !binding.retired) {
                         this.observeNativeState(binding, 'transport-attached', nativeBatch);
                     }
-                    this.observeNativeSignal('application-returned', capture, signal);
+                    this.observeNativeSignal('application-returned', applied, signal);
                 }
                 catch (caught) {
-                    this.observeNativeSignal('application-threw', capture, signal);
+                    this.observeNativeSignal('application-threw', current, signal);
                     throw caught;
                 }
             });
@@ -702,6 +757,20 @@ export class QRtcPeerConnection extends RtcNativePeerObservation {
         finally {
             this.endNativeObservationBatch(nativeBatch);
         }
+    }
+
+    /**
+     * The native connection to apply a signal on. Within one signaling lifetime a refused answer (D1310) or the offer of a
+     * new remote connection (D1317) replaces it, and a signal that waited behind that offer belongs to the replacement.
+     */
+    private toCurrentCapture(
+        capture: QRtcPeerConnection.SignalCapture
+    ): QRtcPeerConnection.NativeSignalCapture | undefined {
+        const pc = this.status.pc;
+        if (!capture.pc || !pc) {
+            return undefined;
+        }
+        return { ...capture, pc, nativeIdentity: this.getNativeIdentity() };
     }
 
     private observeNativeSignal(
@@ -819,7 +888,7 @@ export class QRtcPeerConnection extends RtcNativePeerObservation {
             this.observeNativeSignal('retired-after-ice-flush', capture, signal);
             return;
         }
-        this.outstandingOfferId = undefined;
+        this.clearOutstandingOffer();
         this.status.makingOffer = false;
         this.status.ignoreOffer = false;
     }
@@ -828,13 +897,21 @@ export class QRtcPeerConnection extends RtcNativePeerObservation {
         capture: QRtcPeerConnection.NativeSignalCapture,
         signal: Extract<QRtcSignal, { signalType: 'Offer'; }>
     ): Promise<void> {
-        const pc = capture.pc;
         this.diagnostics.inboundOfferCount++;
         if (this.refuseSupersededDescription(capture, signal)) {
             return;
         }
+        if (this.answeredOfferIds.has(signal.offerId)) {
+            // Once an offer of this page was answered, the other page no longer waits for this answer.
+            if (capture.pc.currentLocalDescription?.type === 'answer') {
+                await this.sendAnswer(capture.pc, signal.offerId);
+            }
+            return;
+        }
         const priorGeneration = this.highestAppliedRemoteGeneration;
-        const collision = this.status.makingOffer || pc.signalingState !== 'stable';
+        const heldCandidates = this.status.iceCandidateQueue;
+        // Only an open offer of this page collides. An offer whose answer the browser refused is not one: its copy is taken.
+        const collision = this.status.makingOffer || capture.pc.signalingState === 'have-local-offer';
         if (collision) {
             this.diagnostics.offerCollisionCount++;
         }
@@ -845,8 +922,41 @@ export class QRtcPeerConnection extends RtcNativePeerObservation {
             return;
         }
         if (collision) {
+            this.clearOutstandingOffer();
+        }
+        const replacedRemote = priorGeneration !== undefined && signal.connectionGeneration > priorGeneration;
+        if (priorGeneration === undefined || replacedRemote) {
+            this.stateCallbacks.onRemoteConnectionOffered?.();
+        }
+        const current = this.toOfferCapture(capture, replacedRemote);
+        const answer: AnswerOfferInput = {
+            capture: current,
+            signal,
+            heldCandidates,
+            rollsBackOwnOffer: collision && current === capture
+        };
+        if (current === capture) {
+            await this.answerOffer(answer);
+            return;
+        }
+        const lifetime = this.signalingLifetime.signal;
+        try {
+            await this.answerOffer(answer);
+        }
+        catch (caught) {
+            if (!lifetime.aborted) {
+                // The connection this one replaced is gone, and an established peer has no timeout that would end it.
+                void this.stateCallbacks.onClosed?.(this.input.peerSessionId, 'replacement-unanswered');
+            }
+            throw caught;
+        }
+    }
+
+    private async answerOffer(input: AnswerOfferInput): Promise<void> {
+        const { capture, signal, heldCandidates, rollsBackOwnOffer } = input;
+        const pc = capture.pc;
+        if (rollsBackOwnOffer) {
             this.diagnostics.politeOfferRollbackCount++;
-            this.outstandingOfferId = undefined;
             await Promise.all([
                 this.applyDescription(pc, capture.nativeBatch, () => pc.setLocalDescription({ type: 'rollback' })),
                 this.applyDescription(
@@ -873,19 +983,123 @@ export class QRtcPeerConnection extends RtcNativePeerObservation {
             this.observeNativeSignal('retired-after-ice-flush', capture, signal);
             return;
         }
-        await this.applyDescription(pc, capture.nativeBatch, () => pc.setLocalDescription());
-        this.observeNativeSignal('local-answer-description-returned', capture, signal);
-        if (this.status.pc !== pc) {
-            this.observeNativeSignal('retired-after-local-description', capture, signal);
+        const answered = await this.applyLocalAnswer(capture, signal, heldCandidates);
+        this.observeNativeSignal('local-answer-description-returned', answered, signal);
+        if (this.status.pc !== answered.pc) {
+            this.observeNativeSignal('retired-after-local-description', answered, signal);
             return;
         }
         this.status.makingOffer = false;
         this.status.ignoreOffer = false;
-        await this.sendAnswer(
-            pc,
-            signal.offerId,
-            priorGeneration !== undefined && signal.connectionGeneration > priorGeneration
-        );
+        this.answeredOfferIds.add(signal.offerId);
+        await this.sendAnswer(answered.pc, signal.offerId);
+    }
+
+    /**
+     * The native connection to take an offer on. One that took the offer of another remote connection before can finish its
+     * ICE with the new one and never its DTLS, so the new remote connection gets a fresh one (D1317). An offer of the same
+     * remote connection, as for an ICE restart, stays on it.
+     */
+    private toOfferCapture(
+        capture: QRtcPeerConnection.NativeSignalCapture,
+        replacedRemote: boolean
+    ): QRtcPeerConnection.NativeSignalCapture {
+        const tookEarlierOffer = replacedRemote && capture.pc.remoteDescription !== null;
+        return tookEarlierOffer && !this.hasLocalDataChannel ? this.replaceNativeConnection(capture) : capture;
+    }
+
+    /**
+     * Chromium now and then refuses an answer because the native connection has no DTLS identity. That connection never
+     * gets one, while a fresh one takes the same offer at once (D1310). The offering page waits for the answer alone, so
+     * it notices nothing.
+     */
+    private async applyLocalAnswer(
+        capture: QRtcPeerConnection.NativeSignalCapture,
+        signal: Extract<QRtcSignal, { signalType: 'Offer'; }>,
+        heldCandidates: readonly QRtcIceCandidateSignal[]
+    ): Promise<QRtcPeerConnection.NativeSignalCapture> {
+        const lifetime = this.signalingLifetime.signal;
+        try {
+            const answered = await this.answerOnUsableConnection(capture, signal, heldCandidates);
+            if (this.status.pc === answered.pc) {
+                this.hadLocalDescription = true;
+            }
+            return answered;
+        }
+        catch (caught) {
+            if (!lifetime.aborted) {
+                this.notifySignalingFailure(QRtcSignalingType.Answer, toError(caught));
+            }
+            throw caught;
+        }
+    }
+
+    private async answerOnUsableConnection(
+        capture: QRtcPeerConnection.NativeSignalCapture,
+        signal: Extract<QRtcSignal, { signalType: 'Offer'; }>,
+        heldCandidates: readonly QRtcIceCandidateSignal[]
+    ): Promise<QRtcPeerConnection.NativeSignalCapture> {
+        let current = capture;
+        for (let replacements = 0;; replacements++) {
+            const { pc, nativeBatch } = current;
+            try {
+                await this.applyDescription(pc, nativeBatch, () => pc.setLocalDescription());
+                return current;
+            }
+            catch (caught) {
+                const isReplaceable = this.status.pc === pc && !this.hadLocalDescription && !this.hasLocalDataChannel;
+                if (!isReplaceable || replacements === MAX_REFUSED_ANSWER_REPLACEMENTS) {
+                    throw caught;
+                }
+            }
+            current = this.replaceNativeConnection(current);
+            await this.applyOfferAgain(current, signal, heldCandidates);
+        }
+    }
+
+    private replaceNativeConnection(
+        refused: QRtcPeerConnection.NativeSignalCapture
+    ): QRtcPeerConnection.NativeSignalCapture {
+        const pc = new RTCPeerConnection(this.configuration);
+        const { localStream } = this.status;
+        const sentTracks = [...this.status.localSenders.values()].flatMap(({ track }) => track ?? []);
+        const binding = this.nativeObservation;
+        const final = this.captureNativeRetirement(binding, 'replacement');
+        this.nativeObservation = undefined;
+        this.startNativeConnection(pc);
+        this.closeNativeConnection(refused.pc);
+        if (final && binding) {
+            this.publishNativeObservation(final, this.nativeObservationBatch, binding);
+        }
+        this.clearDisconnectTimer();
+        clearTimeout(this.status.reconnectTimer);
+        this.status.reconnectTimer = undefined;
+        this.status.reconnectAttempts = 0;
+        this.status.state = QRtcSessionState.Connecting;
+        this.status.makingOffer = false;
+        this.status.remoteStreams.clear();
+        this.status.localSenders.clear();
+        if (localStream) {
+            for (const track of sentTracks) {
+                this.addLocalTrack(pc, track, localStream);
+            }
+        }
+        if (this.status.mediaPolicy) {
+            this.applyMediaPolicy(this.status.mediaPolicy);
+        }
+        return { ...refused, pc, nativeIdentity: this.getNativeIdentity() };
+    }
+
+    private async applyOfferAgain(
+        capture: QRtcPeerConnection.NativeSignalCapture,
+        signal: Extract<QRtcSignal, { signalType: 'Offer'; }>,
+        heldCandidates: readonly QRtcIceCandidateSignal[]
+    ): Promise<void> {
+        const { pc, nativeBatch } = capture;
+        this.status.iceCandidateQueue = [...heldCandidates];
+        await this.applyDescription(pc, nativeBatch, () => pc.setRemoteDescription(signal.payload.description));
+        this.observeNativeSignal('remote-description-returned', capture, signal);
+        await this.adoptAppliedRemoteGeneration(capture, signal.connectionGeneration);
     }
 
     private refuseSupersededDescription(
@@ -965,18 +1179,15 @@ export class QRtcPeerConnection extends RtcNativePeerObservation {
     }
 
     /**
-     * The answer is the inbound chain's only outbound hop, and losing it strands the offerer in
-     * `have-local-offer` exactly as a lost offer does -- so it reports like one, and still rejects,
-     * because the inbound chain owns the log and the counter for what it could not complete.
+     * The answer is the inbound chain's only outbound hop. A failed one is reported as a failed offer
+     * is, and still rejects, because the inbound chain owns the log and the counter for what it could
+     * not complete.
      */
-    private async sendAnswer(pc: RTCPeerConnection, offerId: string, replacedRemote: boolean): Promise<void> {
+    private async sendAnswer(pc: RTCPeerConnection, offerId: string): Promise<void> {
         try {
-            const description = pc.localDescription;
+            const description = pc.currentLocalDescription;
             if (description?.type !== 'answer') {
                 throw new Error('Native RTC answer was not created');
-            }
-            if (replacedRemote) {
-                this.stateCallbacks.onReplacementOfferAnswered?.();
             }
             await this.sendSignal(pc, {
                 signalType: 'Answer',
@@ -1091,12 +1302,14 @@ export class QRtcPeerConnection extends RtcNativePeerObservation {
         }
         this.status.reconnectAttempts++;
         this.diagnostics.reconnectAttemptCount++;
-        const delay = toExponentialBackoffMs(
-            this.status.reconnectAttempts,
-            this.MAX_RECONNECT_DELAY_MS,
-            this.RECONNECT_BASE_DELAY_MS
+        this.status.reconnectTimer = setTimeout(
+            () => this.restartIceAfterBackoff(pc),
+            this.toRepairDelayMs(this.status.reconnectAttempts)
         );
-        this.status.reconnectTimer = setTimeout(() => this.restartIceAfterBackoff(pc), delay);
+    }
+
+    private toRepairDelayMs(attempt: number): number {
+        return toExponentialBackoffMs(attempt, this.MAX_REPAIR_DELAY_MS, this.REPAIR_BASE_DELAY_MS);
     }
 
     private restartIceAfterBackoff(pc: RTCPeerConnection): void {
@@ -1231,14 +1444,17 @@ export class QRtcPeerConnection extends RtcNativePeerObservation {
                 }
             }
             else {
-                const newSender = pc.addTrack(track, stream);
-                this.status.localSenders.set(key, newSender);
+                this.addLocalTrack(pc, track, stream);
             }
         }
 
         if (this.status.mediaPolicy) {
             this.applyMediaPolicy(this.status.mediaPolicy);
         }
+    }
+
+    private addLocalTrack(pc: RTCPeerConnection, track: MediaStreamTrack, stream: MediaStream): void {
+        this.status.localSenders.set(track.kind, pc.addTrack(track, stream));
     }
 
     setLocalAudioEnabled(enabled: boolean): void {

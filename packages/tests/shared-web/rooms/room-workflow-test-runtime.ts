@@ -1,6 +1,7 @@
-import { onTestFinished, vi } from 'vitest';
+import { afterEach, onTestFinished, vi } from 'vitest';
 
 import type { BrowserConnectedMiddleware } from '@shared-web/browser/connection/initialise-browser-middleware.ts';
+import type { BrowserServerClockSession } from '@shared-web/browser/connection/server-clock/browser-server-clock-session.ts';
 import type * as RoomGroupStateMutationWorkflowsModule from '@shared-web/browser/rooms/room-group-state-mutation-workflows.ts';
 import type * as RoomGroupStateWorkflowsModule from '@shared-web/browser/rooms/room-group-state-workflows.ts';
 import type * as RoomMembershipGroupStateWorkflowsModule from '@shared-web/browser/rooms/room-membership-group-state-workflows.ts';
@@ -21,6 +22,7 @@ import {
 
 import { createGroupSnapshotFixture } from '../authoritative-group-fixtures.ts';
 import { createDefaultBrowserServerClockFixture } from '../connection/browser-server-clock-fixture.ts';
+import { endPageTabSession } from '../session/end-page-tab-session.ts';
 
 interface RoomSnapshotScopeFixture {
     readonly applicationId?: string;
@@ -38,6 +40,8 @@ const roomWorkflowMocks = await vi.hoisted(async () => {
 
     return {
         operationLog,
+        /** The clock of each connect, oldest first; closing the last ends the page's connection. */
+        serverClocks: new Array<BrowserServerClockSession.Port>(),
         cacheListeners: new Set<StateCacheChangeListener>(),
         session: context.session,
         context,
@@ -76,12 +80,11 @@ vi.mock(import('@shared-web/browser/composition/create-default-publication-key-s
 
 const { createInitialiseMiddlewareDouble } = await vi.hoisted(async () => await import('../connection/create-initialise-middleware-double.ts'));
 vi.mock(import('@shared-web/browser/connection/initialise-browser-middleware.ts'), () => ({
-    initialiseMiddleware: createInitialiseMiddlewareDouble(async (): Promise<BrowserConnectedMiddleware> => ({
-        middleware: roomWorkflowMocks.context.middleware,
-        rtcCaptureReceipt,
-        serverClock: createDefaultBrowserServerClockFixture(),
-        checkpoints: []
-    }))
+    initialiseMiddleware: createInitialiseMiddlewareDouble(async (): Promise<BrowserConnectedMiddleware> => {
+        const serverClock = createDefaultBrowserServerClockFixture();
+        roomWorkflowMocks.serverClocks.push(serverClock);
+        return { middleware: roomWorkflowMocks.context.middleware, rtcCaptureReceipt, serverClock, checkpoints: [] };
+    })
 }));
 
 vi.mock(import('@shared-web/browser/rooms/room-group-state-workflows.ts'), async (importOriginal) => ({
@@ -168,10 +171,14 @@ export function getRoomWorkflowMocks(): typeof roomWorkflowMocks {
     return roomWorkflowMocks;
 }
 
+// The tests change the stored session between them, as new pages would; each starts as a fresh tab (D1135).
+afterEach(endPageTabSession);
+
 export function resetRoomWorkflowTestRuntime(): void {
     vi.clearAllMocks();
     vi.useRealTimers();
     roomWorkflowMocks.operationLog.length = 0;
+    roomWorkflowMocks.serverClocks.length = 0;
     configureGroupStateSnapshotRepository({ ttlMs: 60_000 });
     roomWorkflowMocks.cacheListeners.clear();
     roomWorkflowMocks.readSession.mockReturnValue(roomWorkflowMocks.session);
@@ -202,6 +209,19 @@ export function createRoomSnapshot(
             principalId: principal(row.principalId),
             expiresAtEpochMs: Date.now() + 60_000
         }))
+    };
+}
+
+/** The same room as the server lists it once it is archived: its members stay, and nobody is present. */
+export function toArchivedRoomSnapshot(snapshot: GroupSnapshot): GroupSnapshot {
+    const { status: _active, archived: _archived, deleted: _deleted, ...group } = snapshot.group;
+    const groupRevision = snapshot.causalRevision.groupRevision + 1;
+    return {
+        ...snapshot,
+        onlineMemberCount: 0,
+        activeSessions: [],
+        causalRevision: { ...snapshot.causalRevision, groupRevision },
+        group: { ...group, snapshotVersion: groupRevision, status: 'archived', archived: group.created, deleted: null }
     };
 }
 
@@ -346,7 +366,7 @@ function resetRoomWorkflowCacheMocks(): void {
     });
 }
 
-async function notifyCacheListeners(groups: readonly GroupSnapshot[]): Promise<void> {
+export async function notifyCacheListeners(groups: readonly GroupSnapshot[]): Promise<void> {
     await Promise.all(
         [...roomWorkflowMocks.cacheListeners].map(async (listener) =>
             await listener({

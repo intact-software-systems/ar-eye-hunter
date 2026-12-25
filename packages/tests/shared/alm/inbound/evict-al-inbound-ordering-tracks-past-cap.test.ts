@@ -196,7 +196,7 @@ describe('an inbound store without a cap', () => {
 });
 
 describe('the eviction pass after a committed admission', () => {
-    it('leaves a snapshot that does not decode to the next track, and the opening track is still admitted and delivered', async () => {
+    it('counts past a snapshot that does not decode, which it leaves, and the opening track is admitted and delivered', async () => {
         const stated: number[] = [];
         const fixture = await createOrderingCapFixture('memory', (tracks) => stated.push(tracks));
         await admitFirstSequences(fixture, 1);
@@ -208,7 +208,8 @@ describe('the eviction pass after a committed admission', () => {
         await admitAtNextMs(fixture, createTrackMessage(1, 1));
 
         await expect.poll(() => fixture.inbound.delivered.length).toBe(2);
-        expect(stated).toEqual([]);
+        expect(stated).toEqual([2]);
+        expect(await readHeldTracks(fixture.backend)).toContain('corrupt');
     });
 
     it('leaves the eviction to the next track when its removal write fails, and the opening track is still delivered', async () => {
@@ -311,6 +312,27 @@ describe('the ordering-track eviction pass\'s record of what it evicted', () => 
         expect(await readHeldTracks(backend)).toEqual(['a', 'c']);
         expect(await readEvictedTracks(backend)).toEqual([{ trackKey: 'b', untilMs: START_MS + ORDERING_TRACK_TTL_MS }]);
     });
+
+    // A record that does not decode is a session's to drop (`writeBrokenConversation`): the pass neither counts nor
+    // evicts it, and goes on past it.
+    it.each<InboundTestStorage>(['memory', 'indexeddb'])(
+        'on %s, evicts the snapshots past the cap that decode, and leaves one that does not',
+        async (storage) => {
+            const { backend } = await createOrderingCapFixture(storage);
+            await writeOrderingSnapshots(backend, ['a', 'b', 'c']);
+            await backend.write(async (transaction) => {
+                await transaction.set(`${ORDERING_PREFIX}corrupt`, { lastContiguousSeq: 'not a sequence' });
+            });
+
+            await evictPastCap(backend, 1);
+
+            expect(await readHeldTracks(backend)).toEqual(['c', 'corrupt']);
+            expect(await readEvictedTracks(backend)).toEqual([
+                { trackKey: 'a', untilMs: START_MS + ORDERING_TRACK_TTL_MS },
+                { trackKey: 'b', untilMs: START_MS + ORDERING_TRACK_TTL_MS }
+            ]);
+        }
+    );
 });
 
 describe('the inbound store\'s read of the tracks its cap evicted', () => {
@@ -472,7 +494,8 @@ async function evictPastCap(backend: ALAdmissionWorkBackend, maxTracks: number):
         maxTracks,
         orderingTrackTtlMs: ORDERING_TRACK_TTL_MS,
         nowMs: Date.now(),
-        report: undefined
+        report: undefined,
+        takeCommitNumber: () => 1
     });
 }
 

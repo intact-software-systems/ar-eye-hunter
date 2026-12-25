@@ -35,6 +35,11 @@ import {
 } from '../alm/inbound/al-inbound-runtime-diagnostics.ts';
 import { toALInboundSourcePeerId } from '../alm/inbound/al-inbound-source-validation.ts';
 import { createDefaultALInboundRuntimeResources } from '../alm/inbound/create-default-al-inbound-runtime-resources.ts';
+import type { ALInboundOrderingSkip } from '../alm/inbound/session-conversation/al-inbound-ordering-skip.ts';
+import {
+    AL_SESSION_NO_APP_HAND_OVERS,
+    type ALSessionAppHandOvers
+} from '../alm/inbound/session-conversation/al-session-app-hand-overs.ts';
 import type { ALOrderedTrackRate } from '../alm/outbound/admission/sequencing/al-ordered-track-rate.ts';
 import { toALOutboundMintingPlan } from '../alm/outbound/admission/sequencing/to-al-outbound-minting-plan.ts';
 import {
@@ -86,19 +91,33 @@ import { acceptWsQueueBoxClientControlMessage } from './ws-queue-box-client/ws-q
 export const AL_WS_BACKPRESSURE_HIGH_WATERMARK_BYTES = 256 * 1024;
 
 export const DEFAULT_WS_QUEUE_BOX_CLIENT_RECONNECT_OPTIONS: WsQueueBoxClientService.ReconnectOptions = {
-    maxAttempts: 12,
+    maxAttempts: 55,
     connectTimeoutMsecs: 10_000,
     retryIntervalMsecs: 500,
     maxRetryIntervalMsecs: 20_000,
+    maxUnansweredRetryIntervalMsecs: 2_500,
+    maxElapsedMsecs: 250_000,
+    // Clients that lost the same server come back spread out.
+    unansweredRetryJitterRatio: 0.5,
+    isUnanswered: () => false,
     canReconnect: () => true
 };
 
 export namespace WsQueueBoxClientService {
     export interface ReconnectOptions {
+        /** Reconnecting stops at this many tries or at `maxElapsedMsecs`, whichever comes first. */
         readonly maxAttempts: number;
+        readonly maxElapsedMsecs: number;
         readonly connectTimeoutMsecs: number;
         readonly retryIntervalMsecs: number;
+        /** The longest wait after a try the server answered, or that hung until its timeout. */
         readonly maxRetryIntervalMsecs: number;
+        /** The wait after a try `isUnanswered` names stops growing here, before its spread: such a try cost no server. */
+        readonly maxUnansweredRetryIntervalMsecs: number;
+        /** The share of each such wait, from 0 to 1, that is added or taken away at random. */
+        readonly unansweredRetryJitterRatio: number;
+        /** Whether a failed try ended at once without any answer, as with no network or no server there. */
+        readonly isUnanswered: (error: Error) => boolean;
         readonly canReconnect: () => boolean;
     }
 
@@ -167,6 +186,10 @@ export namespace WsQueueBoxClientService {
         readonly inboundDiagnostics?: ALInboundRuntimeDiagnosticsSink;
         /** Absent, no recovery owner is told of a track this client can no longer order. */
         readonly onResyncRequired?: (resync: ALInboundResyncRequired) => void;
+        /** Hears each range of a conversation this receiver skips. */
+        readonly onOrderingSkip: (skip: ALInboundOrderingSkip) => void;
+        /** Absent, this receiver's app was handed nothing, as far as its lanes can tell. */
+        readonly appHandOvers?: ALSessionAppHandOvers;
         readonly dequeueResilience?: ResourceInboxResilience;
         readonly newConnectionRequestId?: () => string;
         readonly reconnect?: ReconnectOptions;
@@ -190,6 +213,8 @@ export namespace WsQueueBoxClientService {
         readonly outboundSettlements: ALDeliverySettlementSink | undefined;
         readonly inboundDiagnostics: ALInboundRuntimeDiagnosticsSink | undefined;
         readonly onResyncRequired: ((resync: ALInboundResyncRequired) => void) | undefined;
+        readonly onOrderingSkip: (skip: ALInboundOrderingSkip) => void;
+        readonly appHandOvers: ALSessionAppHandOvers;
         readonly newConnectionRequestId: (() => string) | undefined;
         readonly reconnect: ReconnectOptions;
     }
@@ -307,6 +332,8 @@ export class WsQueueBoxClientService {
                         : undefined;
                 },
                 onResyncRequired: this.dependencies.onResyncRequired,
+                onOrderingSkip: this.dependencies.onOrderingSkip,
+                appHandOvers: this.dependencies.appHandOvers,
                 readUpstreamPeerId: () => undefined,
                 readGapNackRelayHops: () => AL_GAP_NACK_RELAY_HOP_LIMIT,
                 isRoutedPeerReady: () => false,
@@ -856,6 +883,8 @@ export function createDefaultWsQueueBoxClientService(input: WsQueueBoxClientServ
         outboundSettlements: input.outboundSettlements,
         inboundDiagnostics: input.inboundDiagnostics,
         onResyncRequired: input.onResyncRequired,
+        onOrderingSkip: input.onOrderingSkip,
+        appHandOvers: input.appHandOvers ?? AL_SESSION_NO_APP_HAND_OVERS,
         newConnectionRequestId: input.newConnectionRequestId,
         reconnect: input.reconnect ?? DEFAULT_WS_QUEUE_BOX_CLIENT_RECONNECT_OPTIONS
     });

@@ -33,6 +33,7 @@ import type {
     ApiV1PartiesConfiguration,
     ApiV1PGliteEvidenceConfiguration,
     ApiV1PublicApiConfiguration,
+    ApiV1ReplicaLinkConfiguration,
     ApiV1StateApiConfiguration,
     ApiV1TopologyConfiguration
 } from './api-v1-configuration.ts';
@@ -54,6 +55,15 @@ import { decodeApiV1WsCapacityLimits } from './decode-api-v1-ws-capacity-limits.
 import { validateApiV1ConfigurationInvariants } from './validate-api-v1-configuration-invariants.ts';
 
 const ALL_INTERFACES_HOSTNAME = '0.0.0.0';
+const MAX_TIMER_DELAY_MS = 2_147_483_647;
+const REPLICA_LINK_SETTING_PATHS = [
+    'replicaLink.listenHostname',
+    'replicaLink.listenPort',
+    'replicaLink.advertisedAddress',
+    'replicaLink.certificatePath',
+    'replicaLink.privateKeyPath',
+    'replicaLink.certificateAuthorityPath'
+] as const;
 
 export type { DecodeApiV1ConfigurationInput } from './decode-api-v1-configuration-source.ts';
 
@@ -107,7 +117,8 @@ export function decodeApiV1Configuration(
         roomScopedWsTopics: roomWsTopics.roomScopedWsTopics,
         wsCapacityLimits: decodeWsCapacityLimits(decoder),
         blackBox: decodeBlackBox(decoder, structuredValues, secrets),
-        observability: decodeObservability(decoder)
+        observability: decodeObservability(decoder),
+        replicaLink: decodeReplicaLink(decoder)
     };
     validateApiV1ConfigurationInvariants(decoder, {
         ...configuration,
@@ -151,7 +162,11 @@ function decodeHttp(
         replicaCount: decoder.replicaCount(),
         corsOrigins: structuredValues.originSet('http.corsOrigins'),
         preflightMaxAgeSeconds: decoder.integer('http.preflightMaxAgeSeconds', 0),
-        shutdownDeadlineMs: decodeShutdownDeadlineMs(decoder)
+        shutdownDeadlineMs: decodeShutdownDeadlineMs(decoder),
+        webSocketCompression: decoder.enumeration(
+            'http.webSocketCompression',
+            ['dedicated', 'shared', 'off'] as const
+        )
     };
 }
 
@@ -210,7 +225,15 @@ function decodeDatabase(
         'database.pubSub',
         ['postgres', 'local', 'disabled'] as const
     );
-    const applicationPool = decodeDatabasePool(decoder, 'database.applicationPool');
+    const applicationPool = {
+        ...decodeDatabasePool(decoder, 'database.applicationPool'),
+        statementTimeoutMs: decoder.integer('database.applicationPool.statementTimeoutMs', 0, 2_147_483_647),
+        idleInTransactionTimeoutMs: decoder.integer(
+            'database.applicationPool.idleInTransactionTimeoutMs',
+            0,
+            2_147_483_647
+        )
+    };
     const listenerPool = decodeDatabasePool(decoder, 'database.listenerPool');
 
     if (mode === 'postgres') {
@@ -227,7 +250,7 @@ function decodeDatabase(
 interface DatabaseConfigurationSources {
     readonly schemaInitialization: 'auto' | 'disabled';
     readonly pubSub: 'postgres' | 'local' | 'disabled';
-    readonly applicationPool: ApiV1DatabasePoolConfiguration;
+    readonly applicationPool: ApiV1DatabaseConfiguration['applicationPool'];
     readonly listenerPool: ApiV1DatabasePoolConfiguration;
 }
 
@@ -511,7 +534,7 @@ function decodeTopologyDelivery(decoder: ApiV1ConfigurationValueDecoder): ApiV1T
             'topology.delivery.heartbeatIntervalMs',
             1
         ),
-        leaseDurationMs: decoder.integer('topology.delivery.leaseDurationMs', 2),
+        leaseDurationMs: decoder.integer('topology.delivery.leaseDurationMs', 2, MAX_TIMER_DELAY_MS),
         antiEntropyIntervalMs: decoder.integer(
             'topology.delivery.antiEntropyIntervalMs',
             1
@@ -776,5 +799,39 @@ function decodeParties(decoder: ApiV1ConfigurationValueDecoder): ApiV1PartiesCon
             windowMs: decoder.integer('parties.rateLimit.windowMs', 1, 3600000),
             requests: decoder.replicaLimitShare('parties.rateLimit.requests', 1, 10000)
         }
+    };
+}
+
+/**
+ * None of the six settings leaves the links off. Any of them asks for the links, and then each one missing is an
+ * issue of its own: a process must not start half a link, and never one without its certificate.
+ */
+function decodeReplicaLink(decoder: ApiV1ConfigurationValueDecoder): ApiV1ReplicaLinkConfiguration {
+    const given = REPLICA_LINK_SETTING_PATHS.filter((path) => decoder.hasValue(path));
+    if (given.length === 0) {
+        return { mode: 'disabled' };
+    }
+    for (const path of REPLICA_LINK_SETTING_PATHS.filter((candidate) => !given.includes(candidate))) {
+        decoder.invariant(path, 'incomplete-replica-link', 'Replica links need all six of their settings, or none.');
+    }
+    if (given.length < REPLICA_LINK_SETTING_PATHS.length) {
+        return { mode: 'disabled' };
+    }
+    const advertisedAddress = decoder.nonEmptyString('replicaLink.advertisedAddress');
+    if (!URL.canParse(advertisedAddress) || new URL(advertisedAddress).protocol !== 'wss:') {
+        decoder.invariant(
+            'replicaLink.advertisedAddress',
+            'replica-link-address-not-wss',
+            'The advertised replica link address must be a wss: URL.'
+        );
+    }
+    return {
+        mode: 'mutual-tls',
+        listenHostname: decoder.nonEmptyString('replicaLink.listenHostname'),
+        listenPort: decoder.integer('replicaLink.listenPort', 1, 65_535),
+        advertisedAddress,
+        certificatePath: decoder.nonEmptyString('replicaLink.certificatePath'),
+        privateKeyPath: decoder.nonEmptyString('replicaLink.privateKeyPath'),
+        certificateAuthorityPath: decoder.nonEmptyString('replicaLink.certificateAuthorityPath')
     };
 }

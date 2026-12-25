@@ -224,7 +224,8 @@ describe('the boundaries in a publisher\'s figures', () => {
             loop: { passed: 2, childResultCount: 2, pacing: { completedIterations: 2, elapsedMs: 600, achievedRateHz: 1.6667 } },
             stats: decodeJsonValue({ rallar: { alm: { publication: toIdleALOutboundPublicationStageReport(AL_PUBLICATION_STAGE_LIMITS) } } }),
             lossRelease: undefined,
-            eventRows
+            eventRows,
+            clock: { before: undefined, after: undefined }
         };
     }
 

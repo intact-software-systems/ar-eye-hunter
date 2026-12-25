@@ -14,6 +14,7 @@ import { createPassThroughIndexedDbOperationObserver } from '@shared/persistence
 import { InMemoryQueueBox } from '@shared/queuebox/in-memory-queue-box.ts';
 
 import {
+    completeEveryWorkRow,
     createInboundTestBackendStores,
     createInboundTestMessage,
     createInboundTestRuntime,
@@ -162,10 +163,7 @@ describe('the inbound runtime and its recovery sink', () => {
         const second = createInboundTestMessage({ msgId: 'message-2', seq: 2 });
 
         await owned.admit(first);
-        const workQueue = owned.fixture.stores.workQueue;
-        for (const key of await workQueue.getAllKeys()) {
-            await workQueue.removeItem(key);
-        }
+        await completeEveryWorkRow(owned.fixture.stores.workQueue);
         dispatchable = true;
         await owned.admit(second);
 

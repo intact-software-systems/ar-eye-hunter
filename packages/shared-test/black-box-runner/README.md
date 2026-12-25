@@ -53,8 +53,13 @@ processes and release the run database.
   directory and records the committed message and admitted audience.
 - `npm --workspace @ar-eye-hunter/shared-test run bb:api-v1:postgres:auth-logout`
   runs [auth logout delivery](./cluster-proofs/api-v1-auth-logout-cluster-proof.mts#runLogoutClusterProof).
-  It writes `auth-logout-cluster-proof.json` beneath its artifact directory and
-  records the committed notice while the unrelated C socket stays open.
+  A logs the session out, and the proof requires that the session's socket on B
+  receives the committed notice and is then closed by the server with `1000` and
+  `auth-logout`, while the unrelated C socket stays open. The proof closes no
+  socket before that. It prints the two delays from the logout's `200`, to the
+  notice and to the close on B, and writes them with the committed notice and
+  the close into `auth-logout-cluster-proof.json` beneath its artifact
+  directory; it bounds neither delay below its 10 s socket timeout.
 
 - `npm run test:api-v1:black-box:postgres:view-push` runs
   [private view push and recovery](./cluster-proofs/api-v1-view-push-cluster-proof.mts).
@@ -67,6 +72,104 @@ processes and release the run database.
   Failures record the phase and socket diagnostics alongside managed process logs.
   The PostgreSQL Release Gate runs this proof and uploads its artifacts. Use
   `-- --artifact-dir=/absolute/path --run-id=label` for an explicit artifact location.
+
+- `npm run test:api-v1:black-box:postgres:replica-link` runs
+  [replica links](./cluster-proofs/replica-link/replica-link-cluster-scenario.mts): the three processes hold links
+  over mutual TLS, with certificates the proof issues itself. Each process lists the other two up within 2 s of the
+  newest one's registration, on the first start, on ten restarts of C and on a start after a kill; a killed C is
+  listed down at once and leaves the lists when its lease expires, so one run takes about three minutes. It writes
+  its measured times to `replica-link-cluster-result.json`. It runs in no lane. `RALLAR_BB_REPLICA_LINKS=1` gives
+  the other cluster proofs the same links.
+
+- `npm run test:api-v1:black-box:postgres:session-ownership` runs
+  [single session ownership](./cluster-proofs/session-ownership/session-ownership-cluster-scenario.mts), which states
+  what the live-delivery plan's route view must provide (`plans/active/live-delivery.md`, slice 1) while a sender
+  relays batches of RTC signals to a session. Its `lost-notices` scenario also states that a session's older
+  socket, open on a process nobody told, takes no client-state frame once the session has its newer connection
+  (D1154), and that what a sender connected to that process sends until the close arrives at most once, on the old
+  socket (D1254). One run takes about nine minutes: the three process faults (`pause-past-expiry`, `restart`,
+  `partition`) each wait out the 126 s after which a process's lease is provably lost. The PostgreSQL Release
+  Gate runs the nine others and uploads their artifacts, about two and a half minutes:
+
+  ```sh
+  npm run test:api-v1:black-box:postgres:session-ownership:short
+  ```
+
+  The three long ones run in no lane. Run them by hand before merging a change to the handover, the lease or the
+  fence:
+
+  ```sh
+  SESSION_OWNERSHIP_SCENARIOS=pause-past-expiry,restart,partition npm run test:api-v1:black-box:postgres:session-ownership
+  ```
+
+  `SESSION_OWNERSHIP_SCENARIOS` carries out only the scenarios it names, or with the one word `short` those that wait
+  out no lease; such a run prints `FILTERED RUN` and marks its evidence `filtered`. Unlike the other cluster proofs it
+  runs the queue workers on every process (`queueWorkers: 'every-process'`), so a faulted process holds the work a
+  production process holds. The scenarios, in four families:
+
+  - handover (`session-handover-scenarios.mts`): the session reconnects on another process while its earlier socket
+    is open, on two processes at once, and with a late disconnect of the earlier socket. Within a bound the server closes
+    each socket the session left, no signal arrives twice, and a batch sent after the handover arrives whole, once
+    each, on the one remaining socket within a bounded number of attempts; a signal sent during the handover may be
+    dropped. Before the session route handover, the server closed no socket the session left, and stale-socket and
+    simultaneous-reconnect failed. Delayed-close pauses A while the session connects on B and the proof closes the
+    socket on A, so A enqueues that socket's disconnect only after B owns the session; the holder record of A's
+    generation, read from the run's database, proves that the disconnect was withheld and that it then ran.
+  - revocation (`session-revocation-scenarios.mts`): the session is logged out on A holding one socket there, or a
+    stale socket on A and a current one on B, and the proof closes none of them, as a client that does not
+    cooperate would not. It states the logout ruling D1141, each part a named violation: the server closes each
+    socket (1000, `auth-logout`) within the bound, on A after the logout's 200 and without waiting for a logout frame, on B
+    after the socket's `auth.session.logout` frame (`close`); A delivers no signal after the 200
+    (`serving-process receipt`); B delivers none after the socket's logout frame, by the order of the socket's
+    frames (`peer receipt`); no signal is relayed that A's socket sends after the 200 or B's after its
+    logout frame (`relay after logout`). What B's socket takes or sends between the 200 and its logout frame is the
+    ruling's stated limit; what it takes is recorded as a reading. A stale socket the server closed at the handover
+    is recorded and the remaining sockets are judged. With every logged-out socket closed, none is open to send
+    from, and `relay after logout` is recorded as not exercised.
+  - process faults (`session-process-fault-scenarios.mts`): process B, holding the session's socket, is paused past
+    its lease and resumed, crashed and restarted, or partitioned from the database, and the session moves to C.
+    Signals arrive at most once, a batch sent once the loss bound has passed arrives whole on the new socket, and
+    the faulted process sends nothing more to the socket it held and closes it. Until the loss bound has passed,
+    in all three, the session's connect on C may be refused or held (it is made again until then) and a batch is
+    held only to at-most-once: a restart of B proves nothing about the lease of the process that was killed.
+    Pause-past-expiry guards the fenced resume: the socket paused B held must be open at the resume, durable
+    client-state frames of the new generation must have been committed during the pause, and the socket then
+    takes no frame. It was red before 6979daa (#1225), when resumed B wrote 7 frames to it (5 signals, the new
+    generation's snapshot and event) up to 65 ms after the resume and closed it after 101 to 116 ms; it is green
+    since, with no frame and a close within 25 ms. Partition guards at-most-once on a process that lost the
+    database: a signal from a sender on the cut-off process reaches the socket there once. It was red before
+    470e525 (#1236, D1142), when that socket took 34 to 45 frames for 5 signals; it is green since, with 5 frames
+    for 5. The partition is a TCP relay of the proof's own between B and PostgreSQL
+    (`proof-database-relay.mts`) that refuses B, so B's reads throw; a partition in which reads hang is not
+    covered. The managed `cut-database-sessions` fault ends the sessions once and does not stop the pool
+    reconnecting, so it sustains no partition.
+  - recovery without a notice (`session-recovery-scenarios.mts`): B, behind the same relay, holds the session's socket
+    and the session moves to C. The relay knows the connection B listens on by its `LISTEN` and refuses it, or holds
+    it back, while B's queries and lease renewals go on. Lost-notices: B hears nothing, closes the socket within 20 s
+    all the same, and C stops awaiting B within 10 s of that close. Meanwhile the session renames its principal six
+    times through B, and the socket B holds must take no client-state frame (D1154). B hears no notice, so only the
+    rows B takes from the queue itself could reach that socket. Any of the three processes takes a row, and with all
+    running B took between none and all of them, so A and C are paused (SIGSTOP) for the renames, about a second,
+    and B takes all 12 rows. The scenario reads the count from B's log (`outbox-direct-send` lines B published
+    itself) and is a setup failure when it is zero, or when a rename did not reach C's socket before B closed the
+    other. A rename B does not answer within 5 s is a setup failure too, and the cluster is given back with A and C
+    running again. How long B took to send the rows, and whether the 3 s it has ran out, are readings. It was red
+    with the refusal switched off: the socket took 12 frames of the 12 rows B sent.
+    Unclaimed-stale-socket: C is killed before B hears of it. Planned-restart: B answers nothing and is stopped with
+    SIGTERM; the session is served on C at once. B stores the disconnect of its socket to run 20 s later, so C stops
+    awaiting B within 30 s of the close, long before B's lease lapses. Late-notices: the session returns to B before
+    the claim of C reaches it, which must then close nothing. How long C awaits B is read from its claims on the
+    notice channel, which it repeats while it does: a live unicast is written to C meanwhile too. Lost-notices and
+    unclaimed-stale-socket were red before the claimant read holder records and each process compared its sockets
+    with the database: the socket was still open after 20 s, and claims went on.
+
+  Every scenario is carried out, a setup failure is recorded apart from a property violation, and
+  `session-ownership-cluster-proof.json` records the scenarios expected and, per scenario, its wall time, each
+  socket's closes and frames by topic, each batch's deliveries and refusals, the scenario's own readings
+  (generations, fault instants, frames after a resume, frames and closes around a logout frame) and any part of the property that
+  was not exercised, which is named and fails nothing. A scenario missing from the results fails the run. A
+  duplicated claim or release notice is not stated here; `packages/tests/shared-server/rallar-system/websocket/session-route/`
+  states it.
 
 All commands require an available PostgreSQL server. They use the runner's
 local default connection unless `DATABASE_URL` selects another server.

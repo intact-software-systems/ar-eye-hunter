@@ -1,0 +1,1266 @@
+# Immediate live delivery in Rallar and ALM
+
+An application should be able to send a time-sensitive event once, learn immediately whether
+its local transport accepted it, and move on. A game may instead want to keep its newest pose
+until the next tick. Both use the same delivery code once a value is released. Neither should
+wait for a worker, a session lookup or a reconnect.
+
+This is a design for implementation. Of it, slice 1 is built, in two parts. The session handover between API
+processes changes how every API-v1 cluster on PostgreSQL ends a session's old socket. A client can see that: a tab
+whose session connected again on another process is now disconnected, a socket can be closed with the new `1012`
+`replacement-not-open`, and an older connect that used to open can be refused with `409`. The unicast rule (#1229,
+D1254) changes which process writes a live unicast to a session that connected again, and makes no database read for
+it. Neither part changes a request or message format, a schema or a default; the admin realtime read gains one
+counter. Slice 1 is not declared done yet ("Two pull requests" says what is owed). Of slice 3, the links between API
+processes are built, off unless configured, and carry no traffic ("Slice 3: send between API processes"). Nothing else
+of the design runs.
+The binding decisions cover [delivery](../../docs/decisions/alm/d962-onwards.md#d1121),
+[ownership](../../docs/decisions/alm/d962-onwards.md#d1122),
+[replica transport](../../docs/decisions/alm/d962-onwards.md#d1123),
+[qualification](../../docs/decisions/alm/d962-onwards.md#d1124),
+[slice 1's lease reliance and reconnect bound](../../docs/decisions/alm/d962-onwards.md#d1132) and
+[what a signal does while a handover is unanswered](../../docs/decisions/alm/d962-onwards.md#d1254).
+[#1219](https://github.com/intact-software-systems/ar-eye-hunter/pull/1219) is the record of slice
+1's rulings and baseline. The implementation goes in two pull requests (slice 1, "Two pull requests"). [#1194](https://github.com/intact-software-systems/ar-eye-hunter/issues/1194)
+holds the investigation. The diagnostic work landed on `main` in
+[#1208](https://github.com/intact-software-systems/ar-eye-hunter/pull/1208) on 2026-12-19.
+Reproduce measurements with those instruments present on both sides of a comparison, so
+both revisions must include `d879dbef0d`.
+
+**Scope.** Ruled on 2026-12-19: this is its own track after ALM 1.0. It changes none of the exit
+criteria in [the readiness plan](alm-v1-production-readiness.md). Until a slice here lands, an RTC
+signal that expires in the server's queue under load stays a stated limit of 1.0. Each slice that
+ships adds its own rows to the carrier matrix, its cells to the conformance lane and its entries
+to the limits page and the developer guide. For slice 1: the takeover adds its limits and the two-tab paragraph of
+the API reference. It adds no matrix row, no lane cell and no guide entry: the carrier matrix and the lane cover
+capabilities whose send ends differently on each carrier, and the guide covers what an application calls. The
+takeover adds no send mode and no call; it closes the old socket a signal used to reach. #1229 changes a delivery, so
+the three were checked again for it on 2026-12-24, with the same result. No matrix row: the rule decides which API
+process writes a WS unicast, and no send ends differently on a carrier for it. No lane cell: a cell states what a
+send's application sees on a carrier, and the rule changes that only for a session that connected again on another
+API process, which the session ownership cluster proof exercises and no cell of the matrix names. No guide entry: no
+call, option or result changes. What it costs is on the limits page (Carriers) and in the WS server README's limit 17.
+
+## Why change this path
+
+[The current volatile lane](../../docs/decisions/alm/d1-d476.md#d219) already admits small,
+best-effort RTC signals in memory. A worker still claims and processes them. Before slice 1 the
+[relay](../../packages/shared-server/rallar-system/communication/install-rtc-signaling-ws-topic.ts)
+wrote to a local socket and then checked its generation through an uncached snapshot, so a
+successful socket write could reach an obsolete connection.
+[D860](../../docs/decisions/alm/d852-d961.md#d860) explains why a cache with only a TTL could not
+replace that check. Since #1229 the relay asks the session route first and reads nothing
+([D1254](../../docs/decisions/alm/d962-onwards.md#d1254)). The worker stays, and a recipient with
+no connection on the relay's process still goes through PostgreSQL publication.
+
+```text
+Before slice 1
+Browser outbox → WS ingress → volatile inbox → worker → relay
+  local  → socket write → durable currentness read → publish if stale
+  remote → PostgreSQL NOTIFY → receiving replica → socket
+
+Since slice 1 (#1229)
+Browser outbox → WS ingress → volatile inbox → worker → relay
+  local  → route decision in memory → socket write
+  remote → PostgreSQL NOTIFY → receiving replica → route decision in memory → socket
+
+Target
+Event ─────────────────┐
+Latest value → pacing ─┴→ immediate ALM admission → chosen carrier
+  WS  → ingress → local route and permission checks → socket
+                  or one replica handoff → destination checks → socket
+  RTC → established data channel → receiving endpoint checks
+Both → receiver ALM validation → invoke callback in this turn
+```
+
+### Evidence and limits
+
+Two natural 75-agent local PostgreSQL 17 recordings used three API processes, 25 Chromium
+processes with three contexts each, staggered logins and concurrent formation. Values below are
+means from the retained API journals for the failed and passing repeat in
+[the investigation](https://github.com/intact-software-systems/ar-eye-hunter/issues/1194#issuecomment-7865774100).
+These measurements cover signaling of all three kinds. They are neither ICE-only nor hosted.
+
+| Measurement                                        |           Failure | Passing repeat |
+| -------------------------------------------------- | ----------------: | -------------: |
+| Queue age at dequeue, excluding unclaimed messages |          9,452 ms |       3,835 ms |
+| Local relay, including the post-write check        |          311.1 ms |        84.6 ms |
+| Local generation check alone                       |          309.1 ms |        84.1 ms |
+| Cross-replica publisher relay                      |          178.3 ms |        75.0 ms |
+| Unclaimed expiries                                 |               301 |              0 |
+| Mean excess timer interval on A / B / C            | 162 / 151 / 75 ms |  7 / 7 / 10 ms |
+
+All 211 local and 569 remote relay records in the failure reported one query each. Local socket
+work averaged 2.1 ms. Remote publication averaged 177.4 ms. These are application durations,
+including driver and scheduling waits. They do not establish PostgreSQL execution time. Compute
+mean excess tick interval per process from complete windows between first and last relay,
+dividing total elapsed milliseconds by total samples and subtracting the 50 ms tick. Preserve
+individual lag distributions separately. Averages of window maxima cannot recover them.
+
+[Replay](https://github.com/intact-software-systems/ar-eye-hunter/issues/1194#issuecomment-7867140822)
+reproduced 117 unclaimed expiries and 27 readiness timeouts by holding dispatches to observed
+duration floors. That establishes a sufficient mechanism, not the root cause of every slow
+handler. The control delivered 294 directed messages twice but changed layout. Keep delivery,
+layout stability and reciprocal connectivity distinct. The [hosted authentication experiment](https://github.com/intact-software-systems/ar-eye-hunter/issues/1194#issuecomment-7867322014)
+lost ten logins at the browser deadline before RTC. Keep login capacity separate from relay results.
+
+## Application contract
+
+| Choice             | What happens                                                                                                                                                                                                                                          |
+| ------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Immediate event    | Each event has independent meaning. Attempt it now or terminate locally. Never replace one ICE candidate with another.                                                                                                                                |
+| Paced latest value | Keep the [existing live channel](../../examples/room-live-channel/README.md) cadence, per-stream identity, retention, supersedence, cancellation, expiry and drain budgets. Only the sender stages values. At release, use the same one-attempt path. |
+
+Expose explicit mode selection through existing Rallar channel APIs. Preserve existing paced
+semantics and handles. Do not reinterpret every best-effort envelope as an immediate event.
+The application requests a mode and the effective topic policy must permit it. Enforce the
+same rules independently at ingress and receipt. Reject conflicting guarantees such as ACK,
+durable delivery, ordered tracks, outbox fan-out or authoritative mutations before attempting.
+Retain ordinary commands, notifications and durable ALM paths for their independent purposes.
+
+An immediate send produces its local result without waiting for a queue, a worker, readiness or
+any answer from the network. Ruled on 2026-12-19: an immediate RTC room send stays signed, as
+every ordinary RTC room send is since #1005, and signing in the browser is asynchronous
+(`packages/shared/signature/ecdsa-p256-signature.ts`). So the send returns a promise on both
+carriers, as every send does today (`packages/shared-web/browser/messages/browser-rallar-message-sender.ts`).
+Over WebSocket it is decided in the calling turn. Over RTC it settles when the signed copy is
+handed to the data channel. Nothing else may sit between the call and that hand-over.
+
+Suggested result names describe semantics. Slice 2 starts with the fit check against the existing
+send results and handle. One vocabulary is kept; the maintainer is asked before a new public name
+is added (see "Still to be asked").
+
+| Local result | Meaning                                                                                    |
+| ------------ | ------------------------------------------------------------------------------------------ |
+| `accepted`   | Local carrier accepted this attempt. Neither server admission nor peer receipt is implied. |
+| `dropped`    | No usable route, uncertain authority or exhausted capacity.                                |
+| `expired`    | Original deadline already passed.                                                          |
+| `rejected`   | Invalid envelope, denied scope or topic, incompatible policy or size violation.            |
+
+A downstream drop is counted at its owner. Never send a delivery receipt, retry a failed
+attempt, wait for readiness, ask for retransmission or silently redirect to a queue.
+One attempt means at most one submission per selected hop and recipient. Preserve the message
+ID and original deadline across hops. No ordering guarantee. Deliver in arrival order without
+waiting for gaps. Use the existing [live ID rules](../../docs/decisions/alm/d852-d961.md#d902)
+where applicable. Scope bounded in-memory markers by authenticated sender and message identity
+within the correct tenant and recipient domain. Reject conflicting reuse. Suppress duplicates
+within the retained window. Do not promise exactly-once delivery across restarts. In the browser
+the retained window is the per-tab at-most-once record that
+the ordered delivery plan added in #1195 (`AtMostOnceRuns`, used by
+`BrowserMessageHandOvers`), on `main` since `e8f724671`: reuse it, and add no second record.
+
+Invoke the registered callback directly after validation. Reserve capacity before invoking,
+handle synchronous throws and observe asynchronous rejection without awaiting completion.
+Release capacity once on return, throw or settlement. At the limit drop new work. A synchronous
+handler can still block its thread. Applications must keep that work short. On the server, a
+topic's handler on a topic that allows immediate delivery runs after the write and is not awaited
+([D1251](../../docs/decisions/alm/d962-onwards.md#d1251)).
+
+### Boundaries and pressure
+
+Validate sender identity, application, workspace, topic, target, room scope where applicable,
+expiry, freshness and capacity without an asynchronous authority read. Derive identity from the
+authenticated endpoint. Enforce rate and byte budgets at the sender and per session at server
+ingress. Bound recipient count, fan-out work, per-link outstanding bytes, outbound socket
+buffers, duplicate memory and outstanding callbacks. Reuse existing ALM budgets and refusal
+reasons. Do not create a fresh unbounded map for each stream.
+
+Expose the effective maximum for a route. Apply the tightest topic and carrier limits to the
+complete encoded envelope, including relay overhead. Recheck at each hop. For PostgreSQL a
+notification must fit strictly below 8,000 UTF-8 bytes. Reject oversize before submission.
+No fragments, stored references, database spill or queued fallback. A route whose full limit
+cannot be known at the sender must enforce its own limit downstream.
+
+Immediate means no application-level inbox, outbox, scheduled worker, pending-send list or
+promise chain that serializes future events. Network I/O still runs through the runtime and OS.
+Bound native buffers and reserve headroom for the largest allowed frame. Observe each adapter's
+actual acceptance semantics. A buffered write already accepted by the runtime must never be
+sent twice. Refuse subsequent writes under pressure and discard expired frames on receipt.
+
+## Who owns what
+
+| Owner                                                          | Responsibility and reuse boundary                                                                                                                                           |
+| -------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `packages/shared` ALM and contracts                            | One policy decision and outcome vocabulary. Reuse envelope validation, topic policy, limits, identity and expiry. No database or replica technology in this layer.          |
+| Shared WS and RTC carriers                                     | Implement immediate admission using existing transport primitives. Expose availability, capacity and size. Keep RTC negotiation separate from generic routing.              |
+| `packages/shared-web`                                          | Expose the modes in the existing facade, reuse the sender's publication machinery and endpoint authority, invoke application handlers.                                      |
+| Rallar Server connection lifecycle in `packages/shared-server` | Own socket generations, handover, revocation of ownership and reconciliation. Reuse existing session and topology lifecycle owners.                                         |
+| Rallar Server authorization                                    | Project authoritative group membership, grants and revocations into scoped, versioned views. No transport selection.                                                        |
+| Rallar Server live routing                                     | Validate in-memory eligibility, choose local targets or group by replica and submit once. No lease management or independent permission cache.                              |
+| Rallar Server replica transport                                | General capability for authenticated peers, discovery, link health, bounded send and receive. No ICE, application or membership logic. Live delivery is its first consumer. |
+| `apps/api-v1`                                                  | Decode configuration and compose existing Bun, database, lifecycle and transport adapters. Keep business policy in shared libraries.                                        |
+| `packages/shared-test`                                         | Own reusable fixtures, distributed observations and comparative reports. The black-box app runs and presents them.                                                          |
+
+Use existing libraries first. No new package, alternate protocol stack or second implementation
+of the same policy. Extract shared synchronous decisions from current admission owners where
+needed. Never call an asynchronous authorizer without awaiting it and treat that as approval.
+If safe local evidence is unavailable, decline delivery. No new incoming database mutation
+is authorized. Existing authoritative changes remain subject to AppInbox.
+
+## Connection ownership and authorization
+
+PostgreSQL owns durable truth. The connection lifecycle maintains an in-memory route from
+scoped session to owner instance, incarnation and generation. The separate authorization view
+answers whether the sender and recipient may participate. A route is never a permission.
+Move all fresh socket currentness reads outside live delivery, including paced release, remote
+receipt and fan-out. Keep a cheap final local generation and eligibility check at the write.
+
+1. **Startup.** Discover peers and build each view from authoritative snapshots. Subscribe and
+   reconcile across the snapshot boundary so concurrent changes cannot be lost. Keep affected
+   routes unavailable until coverage is known. Apply committed changes monotonically using the
+   order of one session's connections (`generationVersion`, D1137) and authoritative revisions, never
+   lexical ID or arrival order. Room presence still orders its generations by process clocks.
+2. **Handover.** Serialize competing claims at the existing authority boundary. Mark the affected
+   route uncertain. The predecessor stops accepting and delivering for the old generation before
+   acknowledging that specific handover. A late close or stale acknowledgement cannot retire a
+   newer connection. The new owner activates only after that acknowledgement or safe expiry.
+   Built: the connect claims the session from every other process that holds a record of it, not only
+   from the direct predecessor; the predecessor closes that socket and then answers; an unanswered
+   claim is repeated with a growing delay, also after the new connection closed, until the old
+   connection's record is gone or the lease lapses. A process past its own lease deadline registers no
+   new connect and answers no claim. It writes no live unicast to a connection it holds and publishes
+   none for it; for a session whose socket it does not hold, it still publishes, as any process does.
+   The details stand in
+   [WebSocket connection holders](../../packages/shared-server/docs/persistence-and-replay.md#handover-between-api-processes).
+   Built in #1229 as ruled ([D1254](../../docs/decisions/alm/d962-onwards.md#d1254)): the four places
+   that write a live unicast ask the route and read nothing. They are the RTC signal relay, the
+   server's own unicast, the local copy of a client's unicast, and the subscriber of a published
+   unicast. A stored unicast sent from the outbox, the router's NACK, a view resync and topology
+   replay do not ask it. A process writes to the session's newest connection it holds, also while it
+   still awaits another holder's answer, and drops only a unicast for a connection it holds while its
+   own lease is not valid. Where it holds no such connection the sender's process publishes, and a
+   process that receives the publication writes only to a connection it holds. So for a signal the
+   new connection does not wait for the acknowledgement or the expiry.
+3. **Partition.** Safe expiry requires evidence that the old owner cannot still serve. Require a
+   local fail-closed deadline checked even on resume from a stalled process, and authoritative
+   expiry with the existing safety margin before takeover. If these cannot be established, keep
+   the successor inactive. A missed heartbeat, elapsed local guess or disconnected link is
+   insufficient. The reconnect delay this rule can cause is ruled: slice 1 measured on `main`,
+   with the old owner reachable, paused and gone, how soon the old owner is proven stopped (see
+   "Baseline, recorded"). The browser's wait is modelled from that, and the bound was ruled as
+   today's lease, about 2 minutes ([D1132](../../docs/decisions/alm/d962-onwards.md#d1132)).
+   [D1254](../../docs/decisions/alm/d962-onwards.md#d1254) amends it: a signal is not held back for that
+   time. Fencing still relies on the existing lease, and a process whose own lease is not valid
+   writes nothing to a connection it holds.
+4. **Delivery.** Stamp the intended generation and scope before routing. A stale route can only
+   drop. The destination verifies active ownership, authorization and deadline again. Never
+   broadcast on a cache miss or redirect a frame to a replacement session.
+5. **Recovery.** Invalidate affected views on a detected gap, loss of freshness or reconnect.
+   Reconcile at startup, after interruption and periodically. Reconcile without holding the
+   live call open. Discard delayed updates and never replay dropped events.
+   Built for connection ownership: every 15 s each process closes a socket whose session the
+   database names a newer WebSocket connection of, whether or not a claim was ever heard. Startup
+   needs none, since a new process holds no socket. The times are in the linked section above.
+
+A missed invalidation can be invisible until reconciliation. Prove a bounded validity mechanism
+and a revocation barrier before relying on cached permission. Disable affected access at all
+relevant enforcement points before reporting revocation effective, or wait until earlier grants
+are provably unusable. A stale or partitioned participant cannot extend its own authority.
+Keep membership revocation separate from socket replacement.
+
+Both endpoints validate direct WebRTC traffic with fresh local grants. Topic policy must
+explicitly permit peer delivery. A server cannot enforce cooperation by hostile peers or recall
+bytes already sent. Keep sensitive topics on server-mediated routes. Select a ready RTC channel
+or permitted WS fallback before the first attempt. Never wait for ICE or switch carriers after
+attempting a send.
+
+## Replica transport
+
+Use a global default and a capability-specific override. Proposed configuration names follow
+the existing API configuration owner. This table specifies behavior, not working environment
+variables in the current release.
+
+| Configuration                              | Effect                                                                                                                               |
+| ------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------ |
+| `RALLAR_REPLICA_TRANSPORT=postgres-notify` | Example global choice for capabilities inheriting the cluster default. Existing unrelated services keep their independent contracts. |
+| `RALLAR_LIVE_TRANSPORT=bun-ws` or absent   | Built-in live override. Immediate and released paced traffic use Bun links, even when the global default is PostgreSQL.              |
+| `RALLAR_LIVE_TRANSPORT=postgres-notify`    | Explicit exception allowing one remote notification publication. No local database work or ownership lookup.                         |
+
+Resolve once at startup. Reject unknown values, unusable identities, unsafe endpoints and
+inconsistent peer capabilities. Expose the effective choice without secrets. All participants
+must agree on the transport for a capability before carrying traffic. Changing an operator
+setting is a deliberate deployment, never automatic fallback. Future capabilities define
+their own failure policy independently.
+
+**Discovery and links.** Use PostgreSQL for automatic discovery outside delivery. Evaluate the
+existing lease owner for publishing an authenticated internal address and instance incarnation
+before adding any state. Reuse it if its identity, lifetime and scope fit. Do not widen a lease
+or add a direct write by assumption. One persistent, bidirectional native Bun WebSocket per
+unordered replica pair. Both ends derive the same dialer from stable identity order. Resolve
+simultaneous dials deterministically and reject superseded incarnations. Three replicas need
+three links. Browser count does not determine mesh size. Measure connection and fan-out costs as
+replica count grows.
+
+**Trust and health.** Use private endpoints isolated from public browser routes. Automate
+certificate issuance, renewal, overlapping trust rotation and retirement. Verify mutual TLS,
+trust chain and expected peer identity against discovery on both ends. Test wrong identities,
+expired credentials and live rotation against the deployed Bun version. No plaintext downgrade.
+Use configurable transport ping intervals, missed-heartbeat thresholds and bounded reconnect
+backoff with jitter. Measure RTT. Stop accepting live sends on unhealthy links. Restore service
+only after authentication and reconciliation. Link health cannot revoke a server lease or
+activate a replacement owner.
+
+**One handoff.** A remote delivery goes over every link that is up, and each receiving replica
+decides whether it holds the session's connection and writes
+([D1258](../../docs/decisions/alm/d962-onwards.md#d1258), "Every other server (Recommended)"): the
+route view knows whether a session is here, not which replica holds it elsewhere. Validate the authenticated
+peer, capability, scope, sender, intended generation and frame bounds at receipt. No forwarding
+loops. For explicit multicast and room broadcast resolve an authorized audience in memory,
+and submit one envelope per link where it fits: no replica knows which other replica holds a
+session, so the envelope goes to every other replica (D1258). Bound the work
+and reject an oversized group envelope without fragmentation. Isolate slow recipients and
+report partial outcomes independently. Use scoped room identity throughout.
+
+**PostgreSQL alternative.** Reuse the existing [notification adapter](../../apps/api-v1/src/db/api-v1-database-lifecycle.ts).
+Every listener sees the notice; the replica that holds the session's connection delivers it and
+the others drop it (D1254, D1258). Require immediately
+available, bounded publication capacity before submitting. Prove that driver pool acquisition
+cannot hide a pending queue. No waiting for a slot, retry or automatic carrier change. Local
+acceptance and later publication failure are different observations. If the adapter cannot
+meet this contract, block its qualification and resolve the discrepancy explicitly.
+
+## Ruled on review, and still to be asked
+
+Ruled by the maintainer on 2026-12-19, in a review of this plan. The answers are quoted in
+[D1121](../../docs/decisions/alm/d962-onwards.md#d1121) and
+[D1124](../../docs/decisions/alm/d962-onwards.md#d1124).
+
+| Question                                                                   | Answer                                               |
+| -------------------------------------------------------------------------- | ---------------------------------------------------- |
+| An immediate send over RTC: signed, and then not synchronous, or unsigned? | "Keep signing, result a moment later (Recommended)". |
+| Is immediate live delivery part of ALM 1.0?                                | "After 1.0, own track (Recommended)".                |
+
+Ruled on 2026-12-21 from slice 1's measurements, quoted in
+[D1132](../../docs/decisions/alm/d962-onwards.md#d1132):
+
+| Question                                                                        | Answer                                      |
+| ------------------------------------------------------------------------------- | ------------------------------------------- |
+| May fencing rely on the existing topology delivery stream lease?                | "Yes, rely on it (Recommended)".            |
+| How long may fencing hold back live messages when the old server froze or died? | "Today's lease, about 2 min (Recommended)". |
+
+Ruled on 2026-12-23 from an unmerged experiment, quoted in
+[D1254](../../docs/decisions/alm/d962-onwards.md#d1254) with its figures: a signal for a player who
+reconnected on another API process, while the new process does not know whether the old one stopped,
+goes to the newest connection, "yes, deliver to the newest connection, continue". A process drops it
+only when its own lease is not valid. This amends the second answer above: the hold of about 2 min
+becomes no hold. The first answer stands.
+
+Ruled on 2026-12-22 from prototypes, quoted in
+[D1149](../../docs/decisions/alm/d962-onwards.md#d1149): the view's claim and release notices between
+API processes go by PostgreSQL NOTIFY, "NOTIFY only (Recommended)". Lost and reordered notices are
+tested before the view is called done.
+
+Ruled on 2026-12-24 from browser runs, quoted in
+[D1255](../../docs/decisions/alm/d962-onwards.md#d1255) with its figures: a session whose second
+tab's API process is killed between the stored connect and the open socket is left with no connected
+tab until an application connects one again, "yes, state it as a limit, continue". It is a stated
+limit on [the limits page](../../docs/rallar-alm-limits.md), no longer "not ruled". Letting the
+older tab reconnect by itself is not ruled out; it needs evidence first that the older tab's process
+can tell a dead newer connection from a live one.
+
+Ruled on 2026-12-23 and 2026-12-24 for slice 3, each quoted in its entry with the question and
+every option:
+
+| Question                                                                              | Answer                                           | Entry                                                   |
+| ------------------------------------------------------------------------------------- | ------------------------------------------------ | ------------------------------------------------------- |
+| May the lease row carry the process's internal link address?                          | "yes, one column on the lease row, continue"     | [D1250](../../docs/decisions/alm/d962-onwards.md#d1250) |
+| Where does slice 2's path run before slice 3 links the processes?                     | "Build slice 3 first"                            | [D1257](../../docs/decisions/alm/d962-onwards.md#d1257) |
+| Which processes does a sender's process send to when the recipient is elsewhere?      | "Every other server (Recommended)"               | [D1258](../../docs/decisions/alm/d962-onwards.md#d1258) |
+| The link to another process is down: what happens to a message for a recipient there? | "Drop and count (Recommended)"                   | [D1259](../../docs/decisions/alm/d962-onwards.md#d1259) |
+| Which deployment are the links built for?                                             | "Separate hosts are coming"                      | [D1260](../../docs/decisions/alm/d962-onwards.md#d1260) |
+| Do old and new API processes run side by side during a rollout?                       | "Yes, one after another"                         | [D1261](../../docs/decisions/alm/d962-onwards.md#d1261) |
+| How long may a frozen process go unnoticed on a link?                                 | "1,000 ms for now, then measure"                 | [D1263](../../docs/decisions/alm/d962-onwards.md#d1263) |
+| Who issues and renews the link certificates?                                          | "Private CA in the deploy scripts"               | [D1264](../../docs/decisions/alm/d962-onwards.md#d1264) |
+| How does the rollout run that switches from database notices to links?                | "Stop all, start all, as today"                  | [D1265](../../docs/decisions/alm/d962-onwards.md#d1265) |
+| May the lease row carry the link address? Asked again with options                    | "Yes, one column on the lease row (Recommended)" | [D1267](../../docs/decisions/alm/d962-onwards.md#d1267) |
+
+Two choices of the same day are the orchestrating session's, on the maintainer's standing instruction
+("choose recommended option for me if it is based on evidence and clearly the correct way"). The
+maintainer has not ruled on them and can overrule them:
+
+| Question                                                                  | Choice                                                    | Entry                                                   |
+| ------------------------------------------------------------------------- | --------------------------------------------------------- | ------------------------------------------------------- |
+| How does the accepting end learn which certificate the dialing end holds? | A signed hello                                            | [D1268](../../docs/decisions/alm/d962-onwards.md#d1268) |
+| Are slice 3's traffic steps built on the queue box?                       | No: straight from arrival, in one sequence with slice 2's | [D1269](../../docs/decisions/alm/d962-onwards.md#d1269) |
+
+A third choice on that instruction, the cap of 500 ms on the redial wait of a link that was never up,
+is a tuning value and has no entry; it is under "Slice 3: send between API processes", with its figures.
+
+Two more answers of 2026-12-24 are one-off process rulings, which the decision record leaves in
+their pull request (slice 3, steps 1 to 3), quoted there with every option: where step 1 is merged,
+"Merge with step 2 together", and whether a hosted, paid measurement of a link is run now, "Not
+yet, ask again at step 3".
+
+D1257 answers the order of slices 2 and 3: slice 3's link is built first. D1250 answers whether the
+lease may carry an address; the incarnation needs no column, the row's key is one.
+
+Still to be asked, each when its slice has the evidence:
+
+1. Slice 2: the public result names, after the fit check against the existing send results.
+   Answered in part on 2026-12-23, under delegation
+   ([D1252](../../docs/decisions/alm/d962-onwards.md#d1252)): no new public result name; an
+   immediate send returns the `RallarMessageHandle` every send returns, read through states that
+   exist. Still to be asked: how an application asks for an immediate send (a new channel purpose,
+   an option on `live`, or nothing public yet).
+2. Slice 3: the questions listed under "Slice 3: send between API processes", "Still open".
+
+## Where this meets other work
+
+- **#1195, ordered delivery in the browser.** It rewrote the browser send path
+  (`packages/shared-web/browser/messages/browser-rallar-message-dispatch.ts`) and added the
+  at-most-once record. It is on `main` (`e8f724671`), so slice 2, which touches the same files, may start.
+  Slice 1 is server-side and does not wait for it.
+- **The sender's slow resend** (branch `claude/alm-sender-resend`). The ALM work loop runs its
+  claims one at a time (`packages/shared/alm/work/al-work-loop.ts`), which is the same shape as the
+  signaling worker here. The recorded baseline does not answer whether one cause serves both: it measured the incoming
+  lane only.
+- **The lane.** A page that sends only unstored, unordered traffic must make no admission-store
+  operation; the `volatile-default` cell checks it. Immediate delivery keeps that cell green.
+- **#1225, a fenced process's stale socket (D1136).** When topology delivery health fails, the
+  process now drops incoming QueueBox cluster notices and closes its sockets before it joins queue
+  work, so once the close succeeds a fenced process writes no frame to an old socket after its
+  fence. The send-time connection check, D1136's part (a), is two pull requests (the maintainer,
+  2026-12-22: "Split 1225", then "Readers first, two steps (Recommended)", D1140). First the
+  readers: the WS outbox producer proof and the captured outbound policy accept an optional
+  `admittedConnections` field that nothing writes (#1230). Then the writer, in three steps (the
+  maintainer, 2026-12-22, D1154: "Client rows now, room next (Recommended)" and "Hold it
+  (Recommended)"):
+  1. **Client rows (step 2).** Merged as #1291. Client-state and personal CRDT rows name each WebSocket session's
+     connection from the client rows their producers already read. The live send refuses a socket
+     whose id differs from the named one and whose number is smaller; a refused row waits for a
+     connection of that session still opening here. It merged after #1230 and after
+     slice 1's takeover, which closes a session's older socket on another process: without that, a
+     second tab there would stay open and miss these rows without being told.
+     Done when the send, producer and hold tests are green and the old socket takes no client-state
+     frame created after the reconnect. Measured on 2026-12-23 on three processes, 10 reconnects,
+     before the takeover was on this branch (its code as of `0a8f64327`): 1,036 before and 0 after,
+     with none missing on the new socket. With the takeover the old socket closes within
+     milliseconds, so that count cannot be measured that way again. The `lost-notices` scenario of the
+     session ownership proof stands for it: there the old socket stays open about 14 s because its
+     process is not told, and the session renames its principal six times through that process. Only
+     the rows that process takes from the queue itself can reach the old socket, so the two other
+     processes are paused for the renames and the scenario reads from its log how many rows it sent.
+     With the refusal switched off the old socket took a frame for each of the 12 rows; with it, none.
+     Every rename reached the new socket before the old one closed. Since #1229 the same scenario then
+     has a second sender on that process send until the close (D1254). The renames come first, because
+     those batches run until the close and the renames need the socket open.
+  2. **Room presence learns the number (step 3, first release).** Group presence accepts an optional
+     connection number on its session rows, and nothing writes it. It is not presence's own
+     `generationVersion`, which is a connect time. Done when old and new rows both decode.
+  3. **Room rows (step 3, second release).** Presence writes store the number, and room rows, room
+     CRDT rows among them, name connections from presence without an extra read; the repair request
+     `al-outbound-repair-admission.ts` builds for a room message then carries them too. A row written
+     before presence knows the new connection names none or the older one, so it is not refused (15
+     of 512 in a test with a 300 ms delay). Done when the same measurement counts only those.
+
+  Room chat and live notices carry no producer proof, and view-invalidation rows (friends, parties,
+  sessions) name no connection, so no step covers them. Until step 3 lands, room rows also still reach
+  a session's old socket while it stays open.
+- **#1236, a relay that fails after its local send (D1142).** A copy the lane hands again after a
+  failed currentness read or a failed publication is no longer written to the same connection
+  twice: the relay remembers the connection it wrote. Its tests are
+  `rtc-signaling-relay-copy-handed-again.test.ts`. Slice 1 removes the read after the send: it
+  moves the cases driven by a failing read to its own failure point or deletes them, and keeps the
+  publication cases and the case of a later handler that throws green. Slice 3 replaces the
+  publication and deletes its cases. The memory and the later-handler case stay for as long as the
+  lane can hand the relay a copy it already wrote.
+- **Decision numbers.** D1118 is #1207's, D1119 #1204's and D1120 #1195's. This plan holds D1121
+  to D1124, D1132, D1136, D1140, D1149, D1154, D1250 to D1252, D1254, D1255, D1257 to D1261, D1263
+  to D1265 and D1267 to D1269 (D1262 and D1266 hold no decision). D1253 is reserved for the record of the
+  maintainer's "Promise no order" ruling on inbound arrival order, which the ALM 1.0 track writes
+  (unmerged when this was written).
+  D1142 is #1236's.
+
+## First two implementation slices
+
+### 1. Prove single ownership without a per-message read
+
+**Baseline first, no product change.** When the baseline was taken the relay wrote to the local
+socket and then awaited the currentness read, which #1229 deletes, and awaited the publication for
+a recipient elsewhere, which it still does (`install-rtc-signaling-ws-topic.ts`,
+`relayRtcSignalingMessage`). Record, on three API processes
+with PostgreSQL, how long the worker is held per signal and how queue age follows from it. Then
+measure the same schedule with the worker's concurrency bounded above one, as an experiment that
+is not merged. The result does not reopen the decisions. It says how much of the queue age is the
+serial wait, and it is the comparison the replacement has to beat.
+
+**Baseline, recorded.** The description of
+[#1219](https://github.com/intact-software-systems/ar-eye-hunter/pull/1219) holds the protocol,
+every run and the run and summary scripts; the two queue-analysis scripts are not kept. None of it is in the repository. All runs were local, on one machine:
+three API processes, PostgreSQL 17, 75 agents. Nothing was hosted, and no run was repeated on
+another machine.
+
+- The serial worker is busy almost only with relays: 92 to 95 % of its signal batch time in nine
+  natural runs. The local send with its currentness read is 21 to 33 % of that time, 64 to 86 ms
+  mean per local signal. The cross-replica publication is 60 to 73 %. So slice 1's target is the
+  local relay alone, and queue age stays limited by the publication until slice 3.
+- Identical runs differ by −13 % to +24 % in mean queue age. Differences inside that range are not interpreted.
+- Worker concurrency of 4 (unmerged experiment): mean queue age 3,006 ± 360 ms against
+  4,421 ± 696 ms, three runs each, and each relay took about 2.3 times as long. Most of the serial
+  wait turned into waiting for the API's 5-connection database pool.
+- The currentness read removed without fencing (unsafe, unmerged experiment): queue age
+  3,528 ± 322 ms against 3,544 ± 788 ms, three runs each, not separable. The publication rose from
+  54 to 77 ms. The read's removal alone did not show up as queue age.
+- Queue age is one connect burst behind a serial worker, not sustained overload: about 108 signals
+  per process in the first 2 s against a service rate of about 13 per second.
+- Reconnect delay, measured on `main` with today's lease: 65 to 71 ms with the old process healthy;
+  its lease is seen lapsed 111.0 s after renewals are withheld, 113.5 to 121.0 s after a kill and
+  120.9 s after a freeze. Ruled in D1132; a signal does not wait for it (D1254).
+
+**What the view waits for.** Two findings of the design are separate work, and the
+ownership view is built on both rather than repeating either:
+
+- The order of one session's connections across processes
+  ([#1224](https://github.com/intact-software-systems/ar-eye-hunter/pull/1224), D1137). A client
+  session's connections are ordered by the number its ticket was issued with, not by a process's
+  clock. The view applies changes by that order. Group presence has the same misorder and gets its
+  own pull request.
+- A fenced process must be silent
+  ([#1225](https://github.com/intact-software-systems/ar-eye-hunter/pull/1225)). A process resumed
+  past its lease wrote frames to its old sockets after fencing itself. Safe expiry may activate a
+  successor only once that is closed.
+
+Ruled on 2026-12-22, the maintainer's words: "1219 option B2". Option B2, as it was put: #1219
+lands as the record it is (this plan, D1132 and the baseline), and the three-process proof
+scenarios start on a separate branch as the first commit of the implementation pull request, "so
+they exist and fail for the right reason when the view arrives". The question and all four options
+are in #1219's description. The view waited for the order of connections that #1224 adds and the
+close-before-queue-work sequence that #1225 adds. Both are on `main`, and the view is built on them.
+
+**Two pull requests.** The first, the takeover, holds the ownership view, the takeover between
+processes, its recovery without a notice, a lapsed lease read at each decision, and the proof
+scenarios. The second, #1229, holds what changes a delivery:
+
+- The relay's read of the session's current connection after its local send
+  (`install-rtc-signaling-ws-topic.ts`) becomes a question to the view, and the read is deleted.
+- So does the second read of that kind: a unicast the server itself publishes is written locally
+  first, and the session's row is read uncached to tell whether that socket was current
+  (`publishLocalFirstOrLiveWsNotice` in `publish-rallar-server-live-ws-notice.ts`, wired in
+  `create-api-v1-ws-live-publication.ts`).
+- The ruled rule at each place that writes such a message ([D1254](../../docs/decisions/alm/d962-onwards.md#d1254)):
+  a process writes to the session's newest connection it holds, also while another holder's answer
+  is awaited, and drops and counts a signal only for a connection it holds while its own lease is
+  not valid.
+
+Two more things were listed under #1229, and its diff holds neither:
+
+- The 75-agent comparison with the baseline. Owed. It needs PostgreSQL 17, three API processes,
+  75 agents in Chromium, and the protocol and the run and summary scripts that #1219's description
+  holds and the repository does not. The slice is not done until its result is recorded here.
+- An owner for "no unauthorized receipt" after a membership or a grant is revoked. This is an open
+  question with the maintainer, asked in the live delivery session. Slice 1 is not declared done by
+  merging #1229 while that row is open.
+
+Which of the two meets each condition of "Done when" below:
+
+| Condition                                                    | Met by                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
+| ------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Baseline recorded                                            | #1219.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
+| No overlapping active owners                                 | The takeover, for the view: it answers "here" on at most one process. #1229, for delivery: the four places that write a live unicast ask the view. A process that has not heard of a reconnect still writes its old socket, for 15 s at most: a sender on that process reaches the old socket alone, and a sender on a third process reaches both sockets, as on `main` before the rule (the limit D1254 states; `lost-notices` holds the bound, `rtc-signaling-cluster-delivery.test.ts` the third process). |
+| No send to an obsolete socket after fencing                  | #1225, on `main`. The evidence here is pause-past-expiry alone, which waits out the lease, is run by hand and is in no lane.                                                                                                                                                                                                                                                                                                                                                                                  |
+| No unauthorized receipt                                      | After a logout: #1234, on `main` (D1141). The takeover adds nothing to it. Both revocation scenarios pass, but "relay after logout" is not exercised: the server has closed every socket first. After a membership or a grant is revoked: no owner; an open question with the maintainer.                                                                                                                                                                                                                     |
+| No database lookup during resolution                         | #1229. The view answers from memory and both reads are deleted. `rtc-signaling-cluster-delivery.test.ts` ("follows a session that reconnects…") fails with any decision but the view's; the full-stack signaling spec expects no query from a local send, and the black-box pool harness lost its mode for the deleted read (both run by hand on a hosted fleet, not run here).                                                                                                                               |
+| Eventual recovery after reconciliation                       | The takeover (the four recovery scenarios).                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| Drops counted while uncertain                                | #1229. A unicast is dropped only where the process holds the session's connection and its own lease is not valid (D1254), counted as `wsUnicastRefusedLeaseLapsedCount` in the admin realtime read. No cluster run reaches it (the fence closes the sockets first); unit tests hold it at the view and at each place.                                                                                                                                                                                         |
+| Reconnect delay measured in the three cases, its bound ruled | #1219 and D1132. D1254 amends the bound: a signal is not held back for it.                                                                                                                                                                                                                                                                                                                                                                                                                                    |
+| #1224 and #1225 on `main`                                    | Both are.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
+| Medium-scale PostgreSQL gate and topology replay, unweakened | Each of the two, on its own final revision.                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+
+Slice 1 is not done by merging both. It is done when both are merged, the 75-agent comparison is
+recorded and the open row of "No unauthorized receipt" is answered.
+
+**What dropping while uncertain would cost.** Measured on 2026-12-23 at `86e8a0785`, on three API
+processes on one busy 4-core machine, the session's old connection on B and its new one on C:
+
+| B at the reconnect | The new connection opens             | 5 of 5 relayed signals on it, from its opening | C certain that B stopped                     |
+| ------------------ | ------------------------------------ | ---------------------------------------------- | -------------------------------------------- |
+| Healthy            | median 260 ms, at most 471 ms (n 20) | 75 to 131 ms (n 10)                            | median 7.5 ms after the claim, at most 23 ms |
+| Frozen             | at most 1.36 s (three runs of 20)    | 26 to 110 ms (n 10)                            | 113.6 to 119.1 s after the freeze            |
+| Killed             | at most 1.36 s (three runs of 20)    | 50 to 81 ms (n 10)                             | 113.6 to 118.4 s after the kill              |
+
+The signals were counted in a separate, quieter run; none reached the old connection. So a
+reconnected browser waits for no proof that its old server stopped, neither on `main` nor with the
+takeover. The step that drops while uncertain would make it wait: about 8 ms after a healthy server,
+nearly two minutes of dropped signals after one that froze or died. D1132's question did not say so.
+The maintainer weighed it on 2026-12-23 ([D1254](../../docs/decisions/alm/d962-onwards.md#d1254)): that
+step is not built. A process delivers to the newest connection it holds and drops only when its own
+lease is not valid. D1254 holds the figures of the three rules that were compared, and the one cost:
+a sender on a process that has not heard of the reconnect reaches only the old connection until
+that process notices, measured 3 to 8 s and bounded at about 15 s by the comparison with the
+database.
+
+Start with the [stale-socket regression](../../packages/tests/shared-server/rallar-system/communication/rtc-signaling-cluster-delivery.test.ts),
+the [authorized socket registry](../../apps/api-v1/src/runtime/rtc-topology/authorised-ws-connection-registry.ts)
+and the [durable snapshot boundary](../../packages/shared-server/rallar-system/client-state/snapshot/cached-client-state-service.ts).
+Map every current live caller, including receiver callbacks and paced publication. Identify
+existing lifecycle signals, generation comparison, recovery and grant boundaries before adding
+anything. Prove the stale-cache counterexample first. Leave existing production checks intact
+until the replacement proves the same safety property.
+
+Build and test the lifecycle-owned view and local eligibility decision against three real API
+processes sharing isolated PostgreSQL. Force simultaneous reconnects, stale sockets, delayed
+close, lost or reordered notices, partition, process pause past expiry, restart and revocation.
+Prove no overlapping active owners, no send to an obsolete socket after fencing, no unauthorized
+receipt, no database lookup during resolution and eventual recovery after reconciliation.
+Count drops; a signal is dropped only where the process's own lease is not valid (D1254). Stop if safe expiry or authority freshness cannot be established.
+
+Done when the baseline is recorded, the properties above hold in tests that fail without the
+view, the reconnect delay is measured in the three cases and its bound is ruled, #1224 and
+#1225 are on `main`, and the medium-scale PostgreSQL gate and topology replay pass unweakened.
+
+### 2. Prove immediate WebSocket unicast with ICE on one replica
+
+#1195 is on `main`, so this slice may start. The fit check of result names and handle is done
+(D1252); the question it leads to is in "Still to be asked".
+
+Trace one candidate from the [browser signaling adapter](../../packages/shared/webrtc/ws-rtc-signaling-transport-using-ws-q-box.ts)
+through [WS ingress](../../packages/shared/services/ws-queue-box-server/ingress/ws-queue-box-server-socket-ingress.ts)
+and the server relay to the receiving callback. Record actual work before changing it. Prove
+that a blocked worker delays the old path, then prove the replacement submits before the
+originating callback yields at each hop. Guard against hidden enqueue, async authorizer waits,
+retry timers and SQL. Include one application-defined event to prevent an ICE-only shortcut.
+
+Slice 3's link is built before this slice's product code
+([D1257](../../docs/decisions/alm/d962-onwards.md#d1257), "Build slice 3 first"). The steps of this
+slice keep their order and are merged with slice 3's traffic steps into one sequence
+([D1269](../../docs/decisions/alm/d962-onwards.md#d1269); the table is under "Traffic: one sequence
+for slices 2 and 3" in slice 3), and the question of where its first step runs is closed.
+Sender and recipient are on the same replica in this slice's own proofs. A recipient on another
+replica is reached over a link; where the link is down it is dropped and counted (D1259). Nothing
+falls back to the old path for it. Exercise unknown
+ownership, expiry, invalid scope, duplicate IDs, unauthorized topics, oversize envelopes, slow
+consumers, full buffers and thrown or rejected callbacks. A rejected send must produce zero later
+attempts. Test the composed browser and API, including the actual RTC state machine accepting a
+candidate. Keep protocol-required pending ICE handling for remote descriptions separate from ALM
+scheduling. Preserve offer and answer behavior until loss and renegotiation evidence supports
+changing it.
+
+Slice 2's own proofs are on one replica. The production signaling path on a cluster is replaced in
+the merged sequence: its first step sends over the links straight from arrival (D1269).
+
+Done when the paired 75-agent local run on one replica shows zero expired unclaimed immediate
+messages and zero database operations on the path, and the public API snapshot, the browser
+bundle check and the new lane cell are in the same change.
+
+#### What slice 1 left, and the steps of slice 2
+
+Read and run on #1229's code on 2026-12-24. #1229 removed the per-signal database read: for a
+recipient connected here the relay decides in memory and writes the socket without awaiting
+(`packages/shared-server/rallar-system/communication/install-rtc-signaling-ws-topic.ts`). It did
+not remove the queue or the worker. A client's application unicast still publishes its notice
+before it writes the addressee's connection here (`publishUnicastLiveWsNotice` in
+`packages/shared-server/rallar-system/websocket/router/publish-rallar-server-live-ws-notice.ts`).
+Such an event costs the queue box 23 SQL statements on the shared store and one notice. That count
+leaves out what API-v1 adds: its three room authorization probes and the notice's `NOTIFY`.
+
+What still queues or awaits, with what the baselines record. Each baseline names, in its file, the
+step that deletes it:
+
+| Hop               | What queues or awaits                                                              | Recorded today                                                                                                   | Deleted by step |
+| ----------------- | ---------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- | --------------- |
+| Browser sender    | `QRtcPeerConnection`'s one outbound chain                                          | A candidate waits out an offer's 250 ms admission retry pause                                                    | 2               |
+| Browser sender    | The signaling adapter's `send`, through the outbox admission                       | 3 outbox rows; the socket is written after the send has returned, before any timer                               | 2               |
+| Server ingress    | Socket admission, the inbound store, the receipt of the admission                  | Part of the next row                                                                                             | 1               |
+| Server worker     | One serial work loop, then the relay or the router                                 | A candidate is written after its ingress has returned, before any timer, and waits behind an unanswered notice   | 1               |
+| Server worker     | The same loop, for an offer behind a notice to another process                     | Written once the notice is published within the offer's 30 s, never after; offers keep this path through slice 2 | Open            |
+| Server, app event | The shared store, three room authorizations, the topic's handlers, then the notice | 23 SQL statements and one notice; waits behind a handler, dropped by the work queue at the end of its 30 s       | 4, 6            |
+| Recipient browser | Inbound admission and work loop, then the peer's signaling chain                   | Handed on after the socket's message turn, before any timer; a later message waits behind a running handler      | 3, 4            |
+
+The steps in the last column are those of the one sequence under "Traffic: one sequence for slices 2
+and 3" (D1269), which are not this slice's own numbers. "Open": where an offer to another process
+goes is not decided; the facts are listed there.
+
+No baseline records a number of microtask turns. The count differs from one message to the next on
+the same path (on the server it alternates between about 22 and about 50 after the ingress has
+returned; at the recipient between 110 and 144 from the socket's message), and it changes with
+where the count starts. The baselines assert the two things that hold: the call returns before the
+write, and the write happens before any timer runs. After slice 2 the claim is a different one and
+is asserted as such: the frame is in the socket when the call returns, with no `await` between.
+
+The statement baseline tells its statements apart by the start of their SQL
+(`toStatementKind` in
+`packages/tests/shared-server/rallar-system/middleware/rtc-signaling-relay-lane.test.ts`), so
+unrelated work on the store's statements can break it. This slice's step 5 (6 in the one sequence)
+deletes it once the comparison is recorded.
+
+A message still being handled within 15 s of its end is handed over a second time (the stated
+at-least-once limit, `docs/rallar-alm-limits.md`, "Delivery and repeats"). The browser baselines
+and the relay's notice baseline show it. The server's application event baseline does not: its
+handler runs once.
+
+Facts the build must respect:
+
+- With the socket closed, a send does not read `failed` today. A candidate's send is accepted,
+  nothing is written, its rows wait and are gone when its 30 s end
+  (`packages/tests/shared/webrtc/ws-rtc-signaling-transport.test.ts`). `no-route` is answered in
+  three places, none of which a closed socket reaches: a fresh dispatch that is not durable, does
+  not complete its receipt at admission and whose plan holds no prepared message; a repair with no
+  prepared recipient attempt; and a plan that carries `no-route` as its own drop reason
+  (`packages/shared/alm/outbound/compute-al-outbound-dispatch.ts`). An immediate send has no
+  fallback, so it must read the socket in the calling turn, as `sendLive` does
+  (`packages/shared/services/ws-queue-box-client-service.ts`), and end `failed` with `no-route`
+  there.
+- A room message is authorized by a read three times: at socket admission, again at dispatch and in
+  the router (`authorizeRallarServerWsIngress` in
+  `packages/shared-server/rallar-system/websocket/router/decode-rallar-server-ws-ingress.ts`). In
+  API-v1 each is a version probe of the current room snapshot, one statement at least
+  (`packages/shared-server/rallar-system/group-state/snapshot/group-state-current-snapshot-cache.ts`).
+  A message that names no room returns without it. The room list a process holds in memory answers
+  without a read and is what room fan-out resolves its receivers from, but it can lack a session
+  that joined and can name one that left until a lease ends (D1235, D1243). Whether an immediate
+  room event may be authorized from it is a question for the maintainer, not yet asked.
+- A candidate that overtakes its offer is kept when its peer is admitted: it creates the
+  connection, waits in it and is applied to the offer. From a peer the creation policy holds, the
+  hand-over answers `retry` for any signal and leaves it to its queue. An immediate hand-over has
+  no queue, so the recipient step must keep such a candidate itself or it is lost
+  (`packages/tests/shared/services/web-rtc-connection-service-held-signals.test.ts`).
+- Messages that wait behind a running claim are not handed on in arrival order. Observed on
+  2026-12-24 in the browser, on its memory store: eight events received 10 ms apart behind a held
+  handler were handed on close to the order of their message ids, which are random. Not observed
+  on PostgreSQL. No baseline asserts arrival order among queued messages.
+
+Steps, each its own pull request, a test red first:
+
+1. Server: an eligible ICE candidate whose recipient is connected here is written in the ingress
+   turn, with no stored admission and no work row. The checks socket admission makes today stay,
+   before the write: the origin (an open, authenticated connection whose peer is the sender), the
+   scope, the protocol authorization, the application's own authorization and the installed
+   authorizer (`readSocketAdmission` and `readScopedSocketOrigin` in
+   `packages/shared/services/ws-queue-box-server/ws-queue-box-server-inbound-authority.ts`). Two of
+   them are awaited today; the step's first red test shows which of them settle without a read for
+   a candidate, and the plan's rule ("without an asynchronous authority read") decides the rest.
+   The per-session rate and byte budget of "Boundaries and pressure" applies at this ingress. The
+   frame and send admissions that exist (`packages/shared/services/ws-queue-box-server/capacity/`)
+   are read first; whether they are that budget is not established. `not-here` goes over the links
+   of slice 3 (see "Where step 1 runs before slice 3" below).
+2. Browser sender: an ICE candidate goes straight to the socket, past the outbox and the outbound
+   chain. A closed socket reads `failed`, `no-route`, in the calling turn. Offers and answers keep
+   today's path.
+3. Recipient browser: an immediate frame is validated and handed to its callback in the socket's
+   turn. Duplicates are suppressed by the at-most-once record that exists. A candidate whose peer
+   is held is kept until the peer is admitted or the candidate ends.
+4. The application event, once its questions below are answered: on an immediate topic the
+   router writes first and runs the handler without awaiting it (D1251).
+5. The composed proof and the measurement. This step owns what "Done when" and Scope ask for in
+   the same change: the new lane cell, the public API snapshot, the browser bundle check, the
+   carrier matrix row, and the entries of the limits page and the developer guide. Steps 2 to 4 run
+   the snapshot and the bundle check whenever they touch `packages/shared-web`. The fault list
+   above (unknown ownership, expiry, invalid scope, duplicate IDs, unauthorized topics, oversize
+   envelopes, slow consumers, full buffers, thrown or rejected callbacks, a rejected send with zero
+   later attempts) is owned by the step whose hop meets the fault: ownership, scope, topics, size
+   and expiry at ingress by step 1; the sender's refusals and the rejected send by step 2;
+   duplicates, expiry at receipt, slow consumers and callbacks by step 3; the handler's throws and
+   rejections by step 4. Step 5 checks that none is left unowned.
+
+To be decided before code. Each is named here, not decided:
+
+- **Where step 1 runs before slice 3.** Closed on 2026-12-24 by
+  [D1257](../../docs/decisions/alm/d962-onwards.md#d1257), "Build slice 3 first". The three
+  readings put to the maintainer were "Merge now, production in slice 3", "Same server at once, else
+  old path" and "Build slice 3 first". Slice 3's link is built before step 1's product code, so
+  step 1 runs where a recipient on another process is reached over a link, and its `not-here` case
+  is sent over the links (D1258), or dropped and counted where a link is down (D1259).
+- **How a frame is known to be immediate.** By its topic and signal type, read from the envelope
+  that exists, or by a new envelope field. A new field is a message-format change and a question
+  for the maintainer.
+- **Where "dropped and counted" is read.** Slice 1 added its counter to the admin realtime read. A
+  new counter there changes a public read surface and is named in the step that adds it.
+- **D1251's premise, before step 4.** The question the maintainer answered said of the five
+  server-side handlers "None checks or changes the message". Three of them check it. D1251 records
+  the correction. Answered on 2026-12-24: put again against the corrected sentence, the maintainer
+  answered "Ruling stands (Recommended)"
+  ([D1251](../../docs/decisions/alm/d962-onwards.md#d1251)). Step 4 builds on it as recorded.
+- **How an application asks for an immediate send** (see "Still to be asked"), before step 4.
+- **Whether an immediate room event may be authorized from the room list a process holds in
+  memory**, before step 4.
+- **`dropped` for uncertain authority.** D1252's table maps `dropped` with no route and with no
+  capacity to the handle's states. It does not map `dropped` for uncertain authority. Since D1254 a
+  unicast is dropped for that reason only on the server, where the process's own lease is not
+  valid, so no sender's handle reads it in slice 2; the table is completed before one can.
+
+No step of slice 2 as listed adds, moves or widens a database write: steps 1 to 4 each remove
+writes from a path (the stored admission, the work row, the outbox rows) and add none. A step that
+finds it needs one stops and puts the question as the mutation doctrine requires.
+
+What slice 2 can be measured by here, without PostgreSQL 17 or the 75-agent rig: whether the frame
+is in the socket when the call returns, the statements of the application event (23 today), the
+outbox rows (3 today), the wait behind a blocked worker and behind the offer's pause, and repeated
+hand-overs. The queue age of the paired 75-agent runs is measured on three processes, where the
+publication is most of the worker's time, so slice 2 alone is not read against it. Queue age and
+time to connected on one replica need the rig.
+
+For every slice use strict red/green tests for fixes, observed baselines for new behavior,
+independent review and focused package tests and type checks before broad gates. Run the
+unweakened API medium-scale PostgreSQL gate for server changes, topology replay for lifecycle
+changes and the repository state-write comparison if mutation concurrency changes. Distinguish
+controlled failure reproductions from passing qualification. Never use an in-memory database
+for these experiments.
+
+## Slice 3: send between API processes
+
+Built before slice 2's product code ([D1257](../../docs/decisions/alm/d962-onwards.md#d1257)). The
+rulings are D1123, D1250, D1257 to D1261, D1263 to D1265 and D1267 to D1269, listed under "Ruled on
+review, and still to be asked".
+
+### What the code does today
+
+- A signal for a recipient on another API process waits in the serial worker for a database
+  notice: `relayRtcSignalingAttempt` awaits `publishRtcSignalingNotice`
+  ([relay](../../packages/shared-server/rallar-system/communication/install-rtc-signaling-ws-topic.ts)).
+  Other unicasts await the same publication
+  ([router](../../packages/shared-server/rallar-system/websocket/router/publish-rallar-server-live-ws-notice.ts)).
+- The notice is one `pg_notify` on the application pool, bounded at 8,000 bytes; a larger unicast
+  is stored and sent by key, and the receiver reads it from the database.
+- The receiver decides with the session route view whether it writes (D1254). The view knows
+  whether a session is here. It does not know which process holds a session elsewhere, which is
+  why D1258 sends to every other process.
+- Each process registers one lease row at start and renews it every 10 s; every process reads all
+  lease rows once a second.
+
+### Measured locally, 2026-12-24
+
+One machine with 4 cores, PostgreSQL 16, three API processes, sender on A. One ICE candidate per
+message, 1,450 bytes as a notice. Latency is from the sender's socket write to the recipient's frame.
+Every message arrived once. These figures do not reproduce the 75-agent baseline above: publication
+here takes 1 to 4 ms, there 54 to 77 ms.
+
+| Load on the machine | Path | Rate    | n per run | Runs | p50 (ms)     | p99 (ms)      | max (ms)      |
+| ------------------- | ---- | ------- | --------- | ---- | ------------ | ------------- | ------------- |
+| quiet               | A→B  | 1/s     | 200       | 3    | 5.02 to 6.42 | 7.75 to 13.37 | 9.85 to 13.50 |
+| quiet               | A→B  | 20/s    | 400       | 3    | 4.79 to 5.43 | 11.0 to 45.9  | 19.9 to 238   |
+| quiet               | A→A  | 20/s    | 400       | 3    | 3.35 to 3.72 | 6.47 to 8.92  | 10.1 to 26.7  |
+| quiet               | A→B  | 200/s   | 2,000     | 3    | 3.28 to 3.65 | 11.6 to 30.7  | 31.9 to 83.1  |
+| quiet               | A→A  | 200/s   | 2,000     | 3    | 2.17 to 2.42 | 9.65 to 13.7  | 13.8 to 37.2  |
+| 4 CPU hogs          | A→B  | 200/s   | 2,000     | 1    | 51.4         | 1,076         | 1,409         |
+| 4 CPU hogs          | A→A  | 200/s   | 2,000     | 1    | 6.67         | 71.6          | 145           |
+| quiet, burst        | A→B  | 2,000/s | 1,000     | 2    | 1,386, 1,641 | 2,349, 2,640  | 2,443, 2,716  |
+| quiet, burst        | A→A  | 2,000/s | 1,000     | 2    | 632, 790     | 1,329, 1,607  | 1,353, 1,626  |
+
+- The awaited notice took 0.93 to 1.97 ms on average when quiet and 3.59 ms under the hogs. The
+  worker relays one signal at a time, so under load the wait became queue age: 148 ms on average,
+  1,059 ms at p99.
+- Order across processes was not kept under load: 486 of 1,000 messages in the burst and 353 of
+  2,000 under the hogs arrived before the message sent just before them. On one process none did.
+- A fourth quiet run, with the server's timing logs switched off, is not in the table because its
+  setting differs; it gave the same picture (A→B p50 6.34 ms at 20/s and 3.05 ms at 200/s; A→A 3.65
+  and 2.14 ms; n as above).
+- Per cross-process signal the sender's process ran one `pg_notify` and about 12 reads of
+  `resource_inbox`; a local signal ran about 8 reads. No insert or update per signal.
+- None of those reads concerns the signal. This is the orchestrating session's read-only breakdown
+  of the same statement log, 2026-12-24 (recount at 5/s: 11.9 across processes, 7.9 on one); the
+  building session checked the code references and did not rerun the count:
+  - The signal is in memory from ingress to socket.
+  - Each read belongs to a pass of the shared queue engine: 3 page reads of the durable WebSocket
+    inbound lane (NEW, RETRY, RESERVED; `readinessMemoryMs: AL_WORK_PROBE_EVERY_ROUND` in
+    `packages/shared/alm/inbound/lane/al-inbound-store-lane.ts`) and 1 work probe of AppInbox and
+    AppOutbox. That is 4 statements per pass.
+  - A signal causes passes only through `commitWork` in that file, which wakes the engine
+    (`committed` in `packages/shared/alm/work/al-work-loop.ts`), and through the wake at the end of
+    a batch: 2 passes on one process, 3 across processes, because the awaited `pg_notify` keeps the
+    batch open across a timer turn (`install-rtc-signaling-ws-topic.ts`).
+  - The results cannot change what is delivered. They are inferred to be empty polls; that was not
+    observed row by row.
+  - The count depends on the rate. Estimated from the commit counts, not measured: about 23 and 18
+    reads per signal at 1/s (across, one process), 9.7 and 4.1 at 20/s, 4.3 and 3.5 at 200/s.
+  - A link removes the notice and at most the third pass. Only a signal that never enters the
+    volatile inbox removes the rest
+    ([D1269](../../docs/decisions/alm/d962-onwards.md#d1269)).
+
+A prototype outside the product code, two Bun processes on loopback, frames of 1,430 bytes:
+
+| Transport             | One way p50 (ms), 1 / 20 / 200 per s | p99 (ms) at 200/s | Open and first answer p50 (ms) |
+| --------------------- | ------------------------------------ | ----------------- | ------------------------------ |
+| WebSocket             | 0.26 / 0.25 / 0.16                   | 0.31              | 0.87                           |
+| WebSocket, mutual TLS | 0.30 / 0.27 / 0.17                   | 0.30              | 2.84                           |
+| TCP                   | 0.29 / 0.27 / 0.15                   | 0.28              | 0.59                           |
+| TCP, mutual TLS       | 0.30 / 0.30 / 0.18                   | 0.31              | 2.44                           |
+| fetch keep-alive      | 0.53 / 0.48 / 0.31                   | 0.55              | 1.31                           |
+| HTTP/2                | 0.72 / 0.55 / 0.30                   | 0.46              | 2.60                           |
+
+n is 200, 400 and 2,000 for the three rates, and 50 for the opens.
+
+- A killed peer was seen in 1.8 to 3.3 ms on every transport, with one frame lost.
+- A frozen peer gave no sign on a WebSocket or a TCP connection. At 200 frames a second, every one
+  of 1,000 sends to a peer stopped for 5 s was reported as written, and all arrived up to 5 s late.
+  The kernel took about 4 MB before Bun reported a queued frame, which is about 14 s at that rate.
+  Only a heartbeat finds a frozen peer there. The request transports differ: fetch and HTTP/2 saw
+  the stopped peer after about 1 s, when requests timed out, and lost frames (fetch delivered 514
+  of the 1,000, HTTP/2 201).
+
+### The write outside AppInbox
+
+Slice 3 as planned needs one database write, the one D1250 answers: the link address in a new
+nullable column of `rtc_topology_delivery_stream`, written by the insert that registers the stream
+at process start, and on no path a request, a WebSocket frame or a peer message can start. The
+address does not change while a process lives, so the lease renewal stays as it is. Writing the
+address at renewal, or a row that says which process holds a session, would each be a new write
+and a new question; neither is planned (D1258 needs no such row).
+
+`npm run check:direct-writes` passes on `main` with 199 surfaces. With the insert widened by one
+column in a trial that was not committed, it passed with no surface added, removed or changed. The
+check does not see the wider insert; a pass is not evidence that nothing is written outside
+AppInbox, so the pull request that adds the column carries the disclosure and D1250's wording.
+
+### Deployment and rollout, as the repository shows them
+
+- The three API processes run on one machine, bound to `127.0.0.1` ports 8080 to 8082, behind Caddy
+  ([role script](../../scripts/hosted-rallar/controller/rallar-controller-role.sh)). Separate hosts
+  are coming (D1260): the published address must be one another host reaches, and the links keep
+  mutual TLS.
+- The hosted scripts issue no certificate for anything but the public hosts, which Caddy obtains.
+  Nothing issues or rotates a certificate between API processes today.
+- The controlled rollout stops every API process, applies the migrations, starts them all and then
+  waits for their health ([rollout script](../../scripts/hosted-rallar/controller/08-rollout-controller.sh)).
+  Old and new processes do not run side by side in it today. In its two logged runs with three
+  processes, none served for about 9 s (2026-11-26) and about 98 s (2026-11-08, when one process
+  did not stop on SIGTERM and was killed after 90 s). A process took 3 to 4 s from start to
+  listening.
+- A rollout that restarts one process after another (D1261) does not exist in the scripts yet. Its
+  overlap would be the start time of a process, 3 to 4 s, times the processes restarted, plus
+  whatever the script waits between them. The rollout that switches from database notices to links
+  runs as the script does today, all stopped and then all started (D1265), so old and new processes
+  never meet in it. After it both sides of a rollout speak links, and a link refuses only a peer
+  that states another protocol version.
+- The link certificates come from a private authority in the deploy scripts, one certificate per
+  host (D1264). The tests make such an authority with `openssl`: a certificate names the addresses
+  its host is reached by and serves on both ends of a link. No deploy script is changed by this
+  slice's first pull request; that change goes to the maintainer first. Until a deployment has
+  certificates, its API processes start no links.
+
+### Steps
+
+| # | Behaviour                                                                                                                                                           | Deleted | Done when                                                                                                                     |
+| - | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| 1 | A link that carries nothing: listener, dialer, one link per pair, hello, heartbeat, redial, clean stop                                                              | nothing | A killed peer is down within 50 ms, a frozen peer within the heartbeat timeout, and the link is up again after the thaw.      |
+| 2 | The API starts the links: configuration, the address on the lease row at registration (D1250), peers read with the peer read, link state in the admin realtime read | nothing | A new process is linked within 2 s of its registration; the direct-write check passes; the disclosure is in the pull request. |
+| 3 | Mutual TLS; no certificate, a certificate of another authority, a certificate that does not name the host dialed, and a stream id with no valid lease are refused   | nothing | Each refusal is shown by a test, and those the service sees are counted; nothing is dialed or accepted in the clear.          |
+
+Steps 1 to 3 are the link, its discovery and mutual TLS; they carry no traffic and stand as built.
+The traffic steps this table held (a bounded send, the RTC signal over every link, other unicasts,
+the lease fence on the receive side, the cutover) are not built on top of the queue box. They are
+merged with slice 2's steps into one sequence, "Traffic: one sequence for slices 2 and 3" below
+([D1269](../../docs/decisions/alm/d962-onwards.md#d1269)).
+
+Steps 1 to 3 reach `main` in one pull request. Step 1 is not merged alone (the maintainer's "Merge
+with step 2 together", quoted in that pull request), and a listener the API starts before mutual TLS would let anything that reaches its
+port hold connections and, knowing two stream ids, take a peer's place, so step 3 comes with them:
+the API never starts a link in the clear.
+
+Built so far, steps 1 to 3: [the replica link](../../packages/shared-server/rallar-system/replica-link/replica-link-service.ts)
+with [its socket port for Bun](../../apps/api-v1/src/runtime/create-bun-replica-link-socket-port.ts),
+over mutual TLS only, and [its start in the API](../../apps/api-v1/src/runtime/start-api-replica-links.ts).
+The links carry no traffic.
+
+- **In the API.** Six settings turn the links on (`RALLAR_REPLICA_LINK_*` in
+  [the environment reference](../../docs/environment-variables.md)): the listener's host and port,
+  the advertised address, and the paths of the certificate, its key and the authority. With none,
+  the process starts no links and logs one line saying so; with some but not all, it does not
+  start. There is no setting for a link in the clear. A configured process that cannot hold links
+  does not start either: it checks its own identity once (below), and its listener must listen.
+  The order is listen, then register, then peers. The registration insert waits for the listener
+  and then writes the advertised address into the lease row (D1267); nothing updates it, and no
+  row names an address nobody listens on. Once registered, the process reads once a second the
+  other streams that hold a valid lease and an address, and keeps one link to each.
+- **An extra read, which the approved question did not say.** The question of D1250 and D1267 says
+  peers read the address with the read of the lease rows they already make every second. As built it
+  is a `select` of its own: one per process per second, and one more on each end of each handshake.
+  The existing read is the topology replay's `discoverPublishers`
+  (`packages/shared-server/rallar-system/topology/replay/postgres/p-sql-rtc-topology-replay-repository.ts`):
+  a transaction that writes the consumer's cursors, answers them joined to every stream row, expired
+  or not, and runs in the replay's own turn. Carrying the address there would make the links depend
+  on the replay, so it was not done. It is a read of at most one row per API process and writes
+  nothing. While it fails the links stay as they are, new handshakes are refused, and the first
+  failure and the recovery are logged, once each.
+  `GET /api/admin/operations/realtime` shows the links and the refused connections under
+  `replicaLinks`.
+- **Handshake, protocol version 2 ([D1268](../../docs/decisions/alm/d962-onwards.md#d1268)).** The
+  end whose stream id sorts first dials. Its hello names both ends and the protocol version. The
+  accepting end answers a known peer with a nonce. The dialing end sends its certificate and a
+  signature, by the certificate's key, over the protocol version, both stream ids and the nonce.
+  The accepting end checks them, asks its verifier, then answers with its own hello; the dialing
+  end asks its verifier and the link is up. The whole exchange shares one bound, the heartbeat
+  timeout. A frame out of turn, a frame over 1 KiB and a frame that is not of the protocol end the
+  connection; a second challenge on one connection is out of turn, so the dialing end signs one
+  proof per connection. An unknown frame kind is a frame that is not of the protocol, so a step that
+  adds a kind raises the protocol version, and two processes of different versions do not link. A
+  hello that claims a stream id the accepting end was not told about is refused without a challenge
+  and without a database read.
+- **What each end knows of the other.** Both ends require a certificate of the link authority. The
+  dialing end has TLS check that the accepting end's certificate names the host it dialed.
+  `Bun.serve` does not show a client's certificate to its handlers (observed on Bun 1.4.5), so the
+  accepting end learns the dialing end's certificate from the signed hello. On both ends the
+  verifier reads the peer's lease row at that moment: no valid lease is refused, and so is a
+  certificate that does not name the host of the row's address.
+- **Checked at start.** A process proves its identity to itself once, with the check a peer makes,
+  and does not start otherwise: the key is the certificate's and can sign, the certificate is of a
+  configured authority, within its dates, and fits one frame, names the host of the process's own
+  advertised address, and may be used on both ends of a TLS connection. The message names which.
+  The name check is one function for the start, the dialing end's TLS and the verifier: DNS names
+  compare without regard to letter case, IPv6 addresses by value, and neither a wildcard name nor
+  the common name counts. A certificate whose key usage excludes signatures cannot listen on Bun at
+  all. What only another host can show is not checked: that the address reaches the listener, that
+  the others trust the same authority, that the clocks agree.
+- **A listener that dies later goes unnoticed.** After the start the code never looks at it again
+  (`listen` answers only a `stop`): the process stays up and keeps its lease, and its peers list the
+  link as down once it is lost. No such death was seen and no check was built.
+- **Limits of that identity (D1268).**
+  - The proof is not bound to the TLS session, because the native WebSocket exports no keying
+    material on either end. What remains, as the review worded it: whoever holds the certificate
+    and key of the host a dialer's lease row names can relay that dialer's proof to the real
+    accepting end inside the 1 s bound, and such a holder can already claim any stream id of that
+    host.
+  - Processes on one host share a certificate (D1264), so one can claim the stream id of another
+    on the same host, and by opening connections for a link that is up it can take that link down
+    and up again and again: the review counted 217 state changes in 10 s.
+  - Host certificates must be `CA:FALSE`. A certificate that a host's certificate issued is
+    refused, also when that certificate says `CA:TRUE` (a test shows it); the host holding it is
+    admitted like any other.
+  - The code compares the certificate's dates with the process's clock, inclusive at both ends,
+    because Bun's `X509Certificate` compares none.
+  - What must fit one 1,024-byte frame is the certificate in DER, as base64: at most 738 bytes of
+    DER. Measured with one IP address as the name: EC P-256 422 bytes and EC P-384 453; RSA 2,048
+    bits signed by an EC authority 626 (the review: 619), which fits; signed by an RSA authority
+    819 (the review: 809), and RSA 3,072 bits 755, which do not.
+  - Key types, by test: EC P-256, EC P-384 and RSA 2,048 bits are taken. An Ed25519 key cannot sign
+    the proof, and a process with one does not start.
+  - The dialing end cannot bound a frame before delivery: Bun's client `WebSocket` has no option
+    for it. A 64 MiB frame from the accepting end was delivered whole, with resident memory from 23
+    MB to 156 to 159 MB (5 runs); the link ends the connection at that first frame.
+- **Renewing the authority.** The authority file may hold several certificates, and a certificate
+  of any of them is taken. One rollout gives every host the old and the new authority; a host that
+  trusts the new one alone refuses every host of the old (tests show both, in both orders).
+- **A stopped process stays a peer until its lease expires.** A process that is killed leaves its
+  lease row valid for up to the lease's 120 s. The others see its link down at once, keep dialing
+  it with the backoff (at most 2 s between tries) and list it as down until the row expires. A
+  process that restarts has a new stream id and is linked as a new peer; the old row is one more
+  down entry until then.
+- **A second connection for a link that is up replaces it.** The dialing end opens a new
+  connection when it lost the old one, and the accepting end may not have noticed. The link is
+  reported down as superseded and up again.
+- **Refusals** are counted by cause where the service sees them. A refused proof is also counted
+  by what was wrong with it (`proofRefusals`: no certificate, wrong authority, not yet valid,
+  expired, bad signature) and logged once on the accepting end, so the operator of a host with an
+  expired certificate reads why on its peers. A connection TLS refuses never reaches the service.
+
+Measured with two real processes on loopback, before the handshake was reworked and before TLS,
+while other work held the machine at a load of 6 to 8:
+
+| Event                                    | This end dials (ms)       | This end accepts (ms)     | n per end |
+| ---------------------------------------- | ------------------------- | ------------------------- | --------- |
+| Peer killed, until the link is down      | 0.13 to 6.25, median 0.26 | 0.15 to 4.43, median 1.92 | 20        |
+| Peer frozen, until the link is down      | 772 to 983, median 820    | 799 to 998, median 899    | 10        |
+| Peer thawed, until the link is up        | 1.3 to 5.3, median 1.9    | 53 to 98, median 84       | 10        |
+| Peer listens again, until the link is up | 42 to 86, median 63       | 1.2 to 3.2, median 1.8    | 20        |
+
+The heartbeat's round trip was 0.04 to 1.6 ms (n = 20). The process test keeps the bounds over
+mutual TLS: a killed peer is reported as closed by the peer within 50 ms, a frozen one at the
+heartbeat timeout.
+
+Three managed API processes on PostgreSQL with links configured, one machine, 2026-12-24
+(`npm run test:api-v1:black-box:postgres:replica-link`), read through the admin realtime read every
+25 ms. Twelve runs in a row on the tree that has no read on an unknown stream id, at a load average
+of 1.5 to 12.7:
+
+| Event                                                             | Measured                       | n   | Bound in the test |
+| ----------------------------------------------------------------- | ------------------------------ | --- | ----------------- |
+| Newest process registered, until every process lists two links up | 210 to 1,767 ms, median 793 ms | 144 | 2,000 ms          |
+| One process killed, until the two others list its link down       | 2 to 8 ms                      | 12  | 2,000 ms          |
+| One process killed, until it leaves the two others' lists         | 119.1 to 120.1 s               | 12  | 130 s             |
+
+- The n of the first row is, per run, the first start, ten restarts of one process in order, and
+  one start after a kill. The longest of each run: 1,353, 1,417, 1,327, 965, 1,155, 1,362, 1,767,
+  1,168, 1,443, 1,423, 1,234 and 1,466 ms. All twelve runs passed; the smallest margin to the
+  bound was 233 ms.
+- These twelve runs were made before the redial cap below. The longest wait between two dials was
+  then 1,600 ms within the bound, and a link could come up about 2,600 ms after the registration.
+- **The 2,000 ms bound is held by construction since the cap.** While a link has never been up, the
+  wait between its dials grows to 500 ms at most, of which half to all is taken; a link that was up
+  keeps the backoff to 2 s. A process that starts dials at once the peers that sort after it, and
+  each refuses it until it has read the new row. The peer has read it after at most two reads and
+  the 1,000 ms between them. The next dial follows within 500 ms, and its handshake holds one read
+  per end. That is 1,500 ms, four database answers and the handshake itself (a few ms): 1,520 ms
+  with answers of 5 ms, 1,700 ms with 50 ms, and under 2,000 ms while an answer takes less than
+  about 120 ms. A process that must be dialed is dialed at the others' next read, which is sooner.
+  The bound does not hold while a process's peer read fails or its event loop stands still.
+- Simulated by the review, 6,000 starts each, for answers of 5 and 50 ms: at worst 2,555 and 2,790
+  ms without the cap, 1,505 and 1,665 ms with it. A second model, written apart from it, gave 2,556
+  and 2,709 ms, 1,466 and 1,626 ms, and no start over 2,000 ms with the cap (51 and 77 of 6,000
+  without).
+- Measured again with the cap, twelve runs in a row at a load average of 1.9 to 5.8: 58 to 1,373 ms,
+  median 657 ms (n = 144). The longest of each run: 1,044, 1,232, 1,085, 1,268, 1,208, 1,173, 1,373,
+  1,117, 1,154, 1,133, 1,258 and 977 ms. All passed; the smallest margin to the bound was 627 ms. A
+  killed process was listed down after 2 to 15 ms and gone after 118.9 to 120.1 s (n = 12). The only
+  refusals were of a stream id the refusing process had not read yet.
+- Its cost: a row whose process died before this one was ever linked to it is dialed about 318 times
+  in its 120 s, against 84 (the second model: 322). A refused connect costs under 1 ms.
+- Who chose it: the orchestrating session, on the maintainer's standing instruction ("choose
+  recommended option for me if it is based on evidence and clearly the correct way"). The maintainer
+  can overrule it. The other options were a peer read every 500 ms, for twice the reads, and a longer
+  bound. The bound in the test was not changed.
+- Until it was deleted in review, an accepting end that refused an unknown stream id read the peers
+  at once, which let any holder of a certificate cause database reads. With it the same proof
+  measured 124 to 980 ms (n = 24 in two runs).
+- A process that must be dialed is found at the others' next read, up to 1 s later.
+- The killed process stays listed, down, for the rest of its lease: 120 s by default, nothing
+  shortens it here.
+- The session-ownership short set passes 9 of 9 with the links configured
+  (`RALLAR_BB_REPLICA_LINKS=1`).
+
+False "down" reports, counted as D1263 asks, locally, at an earlier commit and over links in the
+clear (before mutual TLS and the signed hello): two healthy processes per timeout, their link
+idle but for its pings, 10 minutes per cell, the three timeouts side by side. The hogs are busy
+loops at the same priority as the link processes, on 4 cores; other work loaded the machine as well
+(load average 4.6 to 9.1).
+
+| CPU hogs | 500 ms | 1,000 ms | 2,000 ms | Longest event-loop delay in a link process | Longest heartbeat round trip |
+| -------- | ------ | -------- | -------- | ------------------------------------------ | ---------------------------- |
+| 0        | 0      | 0        | 0        | 32 ms                                      | 11 ms                        |
+| 4        | 0      | 0        | 0        | 32 ms                                      | 20 ms                        |
+| 8        | 0      | 0        | 0        | 36 ms                                      | 28 ms                        |
+
+The table counts heartbeat timeouts: 0 in every cell (18 link ends, 10 minutes each). The result
+file (`false-down/results.jsonl` of the run) also shows one "down" with the reason `closed-by-peer`
+on 7 of the 18 ends. Those are the ends of the cells: both processes of a pair exit after their 10
+minutes, and the one that exits second sees the other close first. The cell with 0 hogs was not
+quiet: it began at a load average of 4.62 from other work. The link processes do nothing else, so
+this bounds the scheduler's part and not an API process's own long turns; those and a real network
+are not measured.
+
+### Traffic: one sequence for slices 2 and 3
+
+The maintainer, 2026-12-24: "The point of the live lightweight plan is to not go through an inbox".
+The reads per signal measured above come from the queue engine's passes, which a signal starts by
+entering the volatile inbox. So no traffic step puts a live message on a link from the worker. The
+orchestrating session chose this order on the maintainer's standing instruction
+([D1269](../../docs/decisions/alm/d962-onwards.md#d1269)); the maintainer can overrule it. D1257
+("Build slice 3 first") stays true for the link.
+
+| # | Behaviour                                                                                                                                                                                                                                                                                                              | From                               | Deleted                                                                                                     | Done when                                                                                                                                                                                                                                               |
+| - | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------- | ----------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1 | An eligible ICE candidate is sent straight from its arrival on the sending process: to the socket when the recipient is here, else over every link (D1258) with a bounded send that never waits and drops and counts (D1259). The receiving process writes it straight to the socket. No `commitWork`, no engine wake. | slice 2 step 1; slice 3 steps 4, 5 | for candidates: the stored admission, the work row, and the awaited publication in the relay with its cases | A local run of three processes carries real signals from ingress over the link and is compared with today's figures above: statements per signal (zero database operations on the path), latency, order. A frozen peer never holds more than the bound. |
+| 2 | Browser sender: an ICE candidate goes straight to the socket                                                                                                                                                                                                                                                           | slice 2 step 2                     | as slice 2 says                                                                                             | as slice 2 says                                                                                                                                                                                                                                         |
+| 3 | Recipient browser: an immediate frame is handed to its callback in the socket's turn                                                                                                                                                                                                                                   | slice 2 step 3                     | as slice 2 says                                                                                             | as slice 2 says                                                                                                                                                                                                                                         |
+| 4 | The application event on an immediate topic (D1251); other unicasts for a recipient elsewhere over the links, large ones without a stored copy                                                                                                                                                                         | slice 2 step 4; slice 3 step 6     | the stored-key path for unicasts on links                                                                   | No `pg_notify` and no receiver read per unicast in the statement log.                                                                                                                                                                                   |
+| 5 | The lease fence and D1254 on the link's receive side; failed links in the cluster proofs                                                                                                                                                                                                                               | slice 3 step 7                     | nothing                                                                                                     | The session-ownership scenarios pass with traffic on the links.                                                                                                                                                                                         |
+| 6 | The composed proof and the measurement                                                                                                                                                                                                                                                                                 | slice 2 step 5                     | as slice 2 says                                                                                             | Slice 2's "Done when".                                                                                                                                                                                                                                  |
+| 7 | Cutover: defaults, documents, and what is no longer reachable                                                                                                                                                                                                                                                          | slice 3 step 8                     | as the cutover rule says                                                                                    | The objectives are met on the agreed measurement.                                                                                                                                                                                                       |
+
+- **To settle in step 1: a message in the first moments of a link breaks it.** The accepting end is
+  up when it sends its hello (`acceptSocket` in
+  `packages/shared-server/rallar-system/replica-link/replica-link.ts`), while the dialing end still
+  asks its verifier. Until that answer the dialing end takes a ping or a pong, and ends the link as
+  `protocol-error` on any other frame (`readFrame`). Today only pings are sent then. A message the
+  accepting end sent in that window would take the link down, so step 1 must close the window: for
+  example, the accepting end carries traffic only once it has heard from the dialing end, or the
+  dialing end keeps such frames until its verifier answers.
+- Step 1's measurement replaces two of the old table's criteria, which stay its targets: at 200/s
+  under 4 CPU hogs, A→B p99 within twice A→A (measured before: 1,076 ms against 72 ms), and none
+  out of order in the 1,000 burst (486 before).
+- **Open, not decided here:** where offers and answers for a recipient on another process go. The
+  facts, as the review of slice 3's first pull request found them in this document:
+  - The old step 5 of slice 3 moved every RTC signal to the links.
+  - Step 1 of this table names ICE candidates only.
+  - The hop table in slice 2 says of an offer behind a notice to another process: "offers keep
+    this path through slice 2", and names no step that deletes it.
+  - Slice 2 says "Preserve offer and answer behavior until loss and renegotiation evidence supports
+    changing it", and the roadmap says "Preserve the existing one-time admission retry for offers
+    and answers until recovery is proven."
+  - So after step 1, candidates would cross processes over the links and offers and answers by
+    the stored notice: two paths between the same two processes, with no order between them.
+    It is to be decided before step 1 is built.
+- The questions slice 2 lists under "To be decided before code" stand, each before the step it
+  names.
+
+### Still open
+
+1. Peers come from the lease rows, with the address column (D1250, confirmed by
+   [D1267](../../docs/decisions/alm/d962-onwards.md#d1267) in the form the direct-write register
+   asks for). They cannot come from configuration: a process's stream id is new at every start, and
+   only its lease row names it.
+2. What binds the dialing process to its stream id on the accepting end is the signed hello
+   ([D1268](../../docs/decisions/alm/d962-onwards.md#d1268)). The orchestrating session chose it on
+   the maintainer's standing instruction; the maintainer has not ruled on it and can overrule it.
+3. The heartbeat timeout is 1,000 ms for now (D1263). False "down" reports over a real network, and
+   in an API process under its own load, are not counted yet.
+4. The measurement over a real network: "Not yet, ask again at step 3" (a process ruling, quoted
+   in this slice's first pull request). Step 3 is now in that pull request, so the question is due
+   again. No hosted run is authorized by this document.
+5. Whether "the API starts no links without the six settings" is a temporary switch in the cutover
+   rule's sense ("No migration, compatibility shim, temporary switch or parallel live
+   implementation"). As built, the settings select no behaviour between two delivery paths: no
+   traffic goes over a link in steps 1 to 3. From the first traffic step a process without links could not reach a
+   recipient on another process, so the settings must be required then, or the absence must stay a
+   single-process deployment's case; that is to be decided before that step. The hosted deployment
+   gets its certificates only when the deploy scripts change (D1264).
+6. The deploy scripts must issue host certificates that are `CA:FALSE`, serve on both ends, and
+   are at most 738 bytes of DER: an EC key, or an RSA key of 2,048 bits signed by an EC authority
+   (D1264, D1268). A process with another certificate does not start.
+
+## Roadmap and qualification
+
+Slice 3's link comes first (D1257): authenticated links between the API processes, with failed links
+and peer identity faults exercised, and no traffic. After it, slice 2 and slice 3's traffic are one
+sequence (D1269; "Traffic: one sequence for slices 2 and 3"), whose first step sends a candidate
+straight from its arrival, locally and over the links. The
+measurement of that step tells the gain of the local path from the gain of the links: it is compared
+with today's figures for one process and for two. The direct replacement of the production signaling path is in that sequence. The explicit
+PostgreSQL publication stays the separately selected transport.
+Beyond it the outcomes are shared paced release, bounded multicast and room fan-out, authorized
+direct RTC (signed, as ruled), independently proven offer and answer recovery, and operational
+qualification. Demonstrate the same contract in a non-RTC application. Preserve
+the existing one-time admission retry for offers and answers until recovery is proven.
+Do not let that retry apply to immediate ICE. Prioritize correctness over increasing reach.
+
+| Stage                             | Required evidence                                                                                                                                              |
+| --------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 2 local PostgreSQL agents         | Correct delivery, local outcome and zero queued work.                                                                                                          |
+| 15 agents across three APIs       | Directed handoff, restart, fencing, partition, pressure, reconciliation and revocation.                                                                        |
+| 75 local PostgreSQL agents        | Paired before/after runs, both transport selections, identical schedules, hardware and diagnostics.                                                            |
+| 75 GitHub agents against Hetzner  | Verify deployment and compare staggered and synchronized authentication separately.                                                                            |
+| 100 GitHub agents against Hetzner | Verify sustained convergence and delivery at scale.                                                                                                            |
+| 50 GitHub plus 50 Cloudflare      | Verify placement from observed regions, direct versus TURN routes, bidirectional receipts and RTT. Provider labels alone do not demonstrate geographic spread. |
+
+Require repeated passes before promotion. Declare repeat count, measurement window, traffic,
+timeout policy and budget before dispatch. Stop on a failed prerequisite. Hosted deployment
+and paid runs need separate authorization and a verified restoration procedure. No spend or
+deployment is authorized by this document.
+
+For each run retain the environment, revision, effective limits, agent placement, authentication
+schedule and phase timings. Verify each agent's results and close acknowledgement, including
+partial failures. At each checkpoint compare messages received by the intended peers against
+the independently expected edge set. Record selected direct or TURN routes and round-trip times.
+Missing evidence invalidates the comparison. Compare baseline and candidate in alternating
+order on the same hosts. Repeat without detailed traces to estimate their overhead.
+
+**Mandatory.** Require correct fencing and authorization, bounded work and memory, no delayed
+retry or worker scheduling on immediate delivery, zero per-message ownership reads and zero
+database operations for Bun live traffic. For PostgreSQL allow only explicit remote publication.
+In healthy qualification require all expected participants, reciprocal connected topology,
+verified directed receipts at both checkpoints, zero expired unclaimed immediate messages and
+complete results and teardown. Verify unchanged layout separately when the recipe requires it.
+Count attempted, admitted and received messages so dropping more traffic cannot masquerade as
+speed. Under injected faults require the specified drops, isolation and recovery.
+
+**Measurement.** Always maintain cheap bounded counters for acceptance, local delivery,
+forwarding, bytes, drop reasons, capacity, connections and reconnects. Opt in separately to
+latency distributions, event-loop lag and RTT, sampled per-message traces, ownership and
+permission changes, and pressure. Never log payloads, credentials or high-cardinality metric
+labels. Report missing evidence and instrumentation cost. Report mean, median, p95 and p99
+using actual observations. Separate queue residence, publisher submission, peer receipt,
+callback invocation and end-to-end receipt. Never equate a fast submission with delivery.
+
+**Objectives.** Require measured improvement against an equivalent prior revision. Initial
+targets are mean local server relay below 1 ms, mean same-host cross-replica Bun relay below
+5 ms and mean API timer lag below 20 ms. Define matching boundaries before comparison and
+measure both sides of asynchronous handoff. These numbers are objectives, not release gates.
+For 75 agents require 75 connected under the healthy qualification workload.
+
+**Cutover.** Compare separate Git revisions. Replace each superseded path directly once
+proven. Delete dead code, configuration, tests and documentation. Keep independent durable
+contracts and both operator-selectable replica transports. No migration, compatibility shim,
+temporary switch or parallel live implementation. Verify peer compatibility before activation: a
+rollout may restart the API processes one after another (D1261), and a link refuses a peer that
+states another protocol version.
+Use coordinated deployment and restore the previous revision as a unit if necessary. The
+reconnect delay under a frozen or dead owner is ruled (D1132, amended by D1254); cutover does not reopen it. Delete this plan in the PR completing its
+outcomes, retaining the decisions in the permanent record.

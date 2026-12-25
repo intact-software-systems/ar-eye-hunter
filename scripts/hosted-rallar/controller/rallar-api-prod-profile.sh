@@ -8,6 +8,9 @@ RALLAR_API_DATABASE_ROLE="rallar"
 RALLAR_API_DATABASE_NAME="rallar_api_v1"
 RALLAR_API_STORE_FAILURE_FILE="${RALLAR_API_STORE_FAILURE_FILE:-/etc/rallar/api-v1.store-failure}"
 RALLAR_API_SECRET_FILE="${RALLAR_API_SECRET_FILE:-/etc/rallar/api-v1.secrets.env}"
+# The publication workload's topic, for hosted manifest 25. The declaration narrows this one topic: undeclared, any
+# member of a room can publish on it to the whole room; declared, only a principal the room's owner granted can.
+RALLAR_API_GRANTED_WS_TOPICS_JSON='[{"topicId":"room.publication-workload.granted","fanout":"live-only","serverProducerIds":[]}]'
 RALLAR_CONTROL_ENV_FILE="${RALLAR_CONTROL_ENV_FILE:-/etc/rallar/control-server.env}"
 RALLAR_API_DATABASE_URL_PATTERN="^postgres://${RALLAR_API_DATABASE_ROLE}:([0-9a-f]{64})@127\.0\.0\.1:5432/${RALLAR_API_DATABASE_NAME}$"
 

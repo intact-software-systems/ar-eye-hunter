@@ -2,69 +2,28 @@ import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 
-import { validateRallarBlackBoxTestCommand } from '@shared-test/rallar-bb-test/control/validate-rallar-black-box-test-command.ts';
-import { distributedRecipePreflight } from '@shared-test/rallar-bb-test/distributed-recipe-preflight/distributed-recipe-preflight.ts';
-import { decodeDistributedRunManifest, toDistributedRunManifestValidationText } from '@shared-test/rallar-bb-test/distributed-run-validation.ts';
-import type { RallarBlackBoxDistributedRunManifest } from '@shared-test/rallar-bb-test/distributed-run.ts';
-import { RALLAR_BLACK_BOX_TEST_RECIPE_SCHEMA } from '@shared-test/rallar-bb-test/schema.ts';
-import { validateJsonSchema } from '@shared-test/rallar-bb-test/schema/json-schema-validation.ts';
-
 import { HETZNER_DISTRIBUTED_MANIFEST_EXTENDED_ORDER } from '../../../apps/rallar-black-box/src/hetzner/hetzner-manifest-entry.ts';
-import { materializeHetznerRunManifest } from '../../../scripts/hosted-rallar/actions/materialize-hetzner-run-manifest.mjs';
 import { toHetznerRunManifestPrincipalAgentIds } from '../../../scripts/hosted-rallar/actions/resolve-hetzner-run-manifest-principals.mjs';
-import { toNestedCommands } from '../shared-test/to-nested-commands.ts';
-
-interface Materialization {
-    readonly outcome: Awaited<ReturnType<typeof materializeHetznerRunManifest>>;
-    /** The text written to each path, the manifest's and the record's, once each write is renamed into place. */
-    readonly writtenTextByPath: ReadonlyMap<string, string>;
-}
+import { expectAdmittedRecipe } from '../shared-test/alm-publication-workload/publication-workload-test-point.ts';
+import {
+    materializeCommittedHetznerManifest,
+    MATERIALIZED_MANIFEST_PATH,
+    toDecodedHetznerManifest,
+    type HetznerManifestTestMaterialization
+} from './hetzner-manifest-test-materialization.ts';
 
 const repoRoot = path.resolve(__dirname, '../../..');
 const MANIFEST_PATH = HETZNER_DISTRIBUTED_MANIFEST_EXTENDED_ORDER.find((filePath) => filePath.includes('/25-publication-workload-'))!;
-const PRINCIPALS_PATH = 'principals.json';
 
 /** The committed manifest materialized for a hosted run of its own, as the runner workflow asks for one. */
-async function materialize(principalsText: string | undefined): Promise<Materialization> {
-    const sourceText = await readFile(path.join(repoRoot, MANIFEST_PATH), 'utf8');
-    const temporaryText = new Map<string, string>();
-    const writtenTextByPath = new Map<string, string>();
-    const outcome = await materializeHetznerRunManifest({
-        sourcePath: MANIFEST_PATH,
-        outputPath: 'out/manifest.json',
-        recordOutputPath: 'out/record.json',
+function materialize(principalsText: string | undefined): Promise<HetznerManifestTestMaterialization> {
+    return materializeCommittedHetznerManifest({
+        filePath: MANIFEST_PATH,
         agentSource: 'hetzner',
         operatorPhase: 'run',
-        controlRunId: 'publication-workload-control',
-        distributedRunId: 'publication-workload-distributed',
-        repository: 'intact-software-systems/ar-eye-hunter',
-        workflowRunId: 'publication-workload-workflow',
-        workflowRunAttempt: '1',
-        applicationId: '',
-        workspaceId: '',
         roomId: '',
-        principalsPath: principalsText === undefined ? undefined : PRINCIPALS_PATH
-    }, {
-        readSourceText: async (filePath) => filePath === PRINCIPALS_PATH ? principalsText! : sourceText,
-        output: {
-            mkdir: async () => {},
-            writeFile: async (filePath, contents) => {
-                temporaryText.set(filePath, contents);
-            },
-            rename: async (source, destination) => {
-                writtenTextByPath.set(destination, temporaryText.get(source)!);
-            },
-            removeTemporary: async () => {},
-            temporaryIdentity: () => 'test'
-        }
+        principalsText
     });
-    return { outcome, writtenTextByPath };
-}
-
-function toDecodedManifest(text: string): RallarBlackBoxDistributedRunManifest {
-    return decodeDistributedRunManifest(JSON.parse(text)).fold((issues) => {
-        throw new Error(toDistributedRunManifestValidationText(issues));
-    }, (manifest) => manifest);
 }
 
 describe('the hosted publication workload manifest', () => {
@@ -76,8 +35,8 @@ describe('the hosted publication workload manifest', () => {
         );
 
         const { outcome, writtenTextByPath } = await materialize(JSON.stringify(principalIdsByAgentId));
-        const manifestText = writtenTextByPath.get('out/manifest.json')!;
-        const manifest = toDecodedManifest(manifestText);
+        const manifestText = writtenTextByPath.get(MATERIALIZED_MANIFEST_PATH)!;
+        const manifest = toDecodedHetznerManifest(manifestText);
         const recipes = manifest.recipes.flatMap((selection) => selection.recipe === undefined ? [] : [selection.recipe]);
 
         expect(outcome.left).toBeUndefined();
@@ -86,10 +45,7 @@ describe('the hosted publication workload manifest', () => {
         expect(Object.values(principalIdsByAgentId).every((principalId) => manifestText.includes(`/${principalId}/`))).toBe(true);
         expect(recipes).toHaveLength(manifest.recipes.length);
         for (const recipe of recipes) {
-            expect(validateJsonSchema(RALLAR_BLACK_BOX_TEST_RECIPE_SCHEMA, recipe), recipe.recipeId).toEqual({ ok: true, errors: [] });
-            expect(toNestedCommands(recipe.commands).map((command) => validateRallarBlackBoxTestCommand(command)), recipe.recipeId)
-                .toEqual(toNestedCommands(recipe.commands).map(() => ({ ok: true })));
-            expect(distributedRecipePreflight(recipe).errors, recipe.recipeId).toEqual([]);
+            expectAdmittedRecipe(recipe);
         }
     });
 
@@ -99,7 +55,7 @@ describe('the hosted publication workload manifest', () => {
         expect(outcome.left).toEqual({
             kind: 'validation',
             message: 'The manifest needs the principals of agents controller-02, controller-03, controller-04 (--principals); ' +
-                'the runner\'s step that reads each agent\'s principal is not built yet.'
+                'write-hetzner-run-manifest-principals.ts writes that file.'
         });
         expect([...writtenTextByPath.keys()]).toEqual([]);
     });

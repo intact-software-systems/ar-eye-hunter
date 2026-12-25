@@ -25,6 +25,8 @@ import {
     RALLAR_CRDT_OPERATION_VERSION,
     RALLAR_CRDT_PROTOCOL_VERSION,
     RALLAR_CRDT_ROOM_TOPIC_ID,
+    RALLAR_CRDT_SYNC_REQUEST_TYPE_ID,
+    RALLAR_CRDT_SYNC_RESPONSE_TYPE_ID,
     RALLAR_CRDT_UPDATE_TYPE_ID,
     type ALMessage,
     type EncodedJsonWebSocketMessage,
@@ -51,6 +53,14 @@ const roomDocumentRef: RallarCrdtDocumentRef = {
     documentType: 'checklist',
     documentId: 'room-1',
     roomRef
+};
+
+const appDocumentRef: RallarCrdtDocumentRef = {
+    applicationId: 'rallar-test',
+    workspaceId: 'main',
+    scope: 'app',
+    documentType: 'checklist',
+    documentId: 'app-doc'
 };
 
 const principalDocumentRef: RallarCrdtDocumentRef = {
@@ -502,12 +512,12 @@ describe('installRallarCrdtWsTopics', () => {
     });
 
     it.each([{ size: 'below the notice limit', title: 'Inspect north entrance' }, { size: 'of 8,000 bytes or more', title: 'x'.repeat(9_000) }])(
-        'writes a durable catch-up response $size to its requester\'s current connection here and publishes no notice on a server with a live publication',
+        'writes a durable catch-up response $size to its requester\'s connection here and publishes no notice on a server with a live publication',
         async ({ title }) => {
-            const { responses, notices, currentnessReads } = await requestDurableCatchUp(title);
+            const { responses, notices, routeDecisions } = await requestDurableCatchUp(title);
 
             expect(responses.map((entry) => entry.connectionId)).toEqual([REQUESTER_SESSION_ID]);
-            expect(currentnessReads).toEqual([REQUESTER_SESSION_ID]);
+            expect(routeDecisions).toEqual([REQUESTER_SESSION_ID]);
             expect(notices).toEqual([]);
         }
     );
@@ -549,6 +559,69 @@ describe('installRallarCrdtWsTopics', () => {
         expect(accepted[0]).toMatchObject({ kind: 'update', envelope: update });
         expect(socket.sent).toHaveLength(0);
         expect((await logRepository.readDocumentMetadata(principalDocumentRef))?.updateCount).toBeUndefined();
+    });
+
+    it.each([RALLAR_CRDT_SYNC_REQUEST_TYPE_ID, RALLAR_CRDT_SYNC_RESPONSE_TYPE_ID, RALLAR_CRDT_CATCH_UP_RESPONSE_TYPE_ID])(
+        'relays a %s frame of a principal document to the other sessions of its principal and of an app document to the application',
+        async (typeId) => {
+            const recording = createRecordingLiveWsPublication();
+            const { router } = createRouter({
+                livePublication: {
+                    ...recording.livePublication,
+                    readPrincipalSessionIds: (ref) => Promise.resolve([`${ref.principalId}-session`, 'peer-1'])
+                }
+            });
+            installRallarCrdtWsTopics(router, {
+                allowPrincipalDocuments: true,
+                allowAppDocuments: true,
+                mutationIngress: { enqueueUpdate: () => Promise.resolve() },
+                authorizeDocument: () => true,
+                readSenderPrincipalId: () => Promise.resolve('principal-1')
+            });
+
+            await router.route(createPeerFrame(typeId, principalDocumentRef), PEER_SOURCE);
+            await router.route(createPeerFrame(typeId, appDocumentRef), PEER_SOURCE);
+
+            expect(recording.notices.map((notice) => 'audience' in notice && notice.audience)).toEqual([
+                {
+                    mode: 'principal',
+                    principalRef: { applicationId: 'rallar-test', workspaceId: 'main', principalId: 'principal-1' },
+                    recipientSessionIds: ['principal-1-session']
+                },
+                { mode: 'broad', targetMode: 'world' }
+            ]);
+        }
+    );
+
+    it('relays no peer frame of a principal document whose principal is not the sender, whatever authorizeDocument answers', async () => {
+        const recording = createRecordingLiveWsPublication();
+        const { router, socket } = createRouter({
+            livePublication: { ...recording.livePublication, readPrincipalSessionIds: () => Promise.resolve(['any-session']) }
+        });
+        installRallarCrdtWsTopics(router, {
+            allowPrincipalDocuments: true,
+            mutationIngress: { enqueueUpdate: () => Promise.resolve() },
+            authorizeDocument: () => true,
+            readSenderPrincipalId: () => Promise.resolve('principal-2')
+        });
+
+        await router.route(createPeerFrame(RALLAR_CRDT_SYNC_REQUEST_TYPE_ID, principalDocumentRef), PEER_SOURCE);
+
+        expect(socket.sent.map((sent) => JSON.parse(sent.data.payload.resource))).toMatchObject([{ reason: 'unauthorized' }]);
+        expect(recording.notices).toEqual([]);
+    });
+
+    it('refuses a peer frame of a principal document when no document authorization is configured', async () => {
+        const recording = createRecordingLiveWsPublication();
+        const { router } = createRouter({ livePublication: recording.livePublication });
+        installRallarCrdtWsTopics(router, {
+            allowPrincipalDocuments: true,
+            mutationIngress: { enqueueUpdate: () => Promise.resolve() }
+        });
+
+        await router.route(createPeerFrame(RALLAR_CRDT_SYNC_REQUEST_TYPE_ID, principalDocumentRef), PEER_SOURCE);
+
+        expect(recording.notices).toEqual([]);
     });
 
     it('does not run lifecycle rejection or fanout before AppInbox processing', async () => {
@@ -595,23 +668,54 @@ describe('installRallarCrdtWsTopics', () => {
     });
 });
 
+const PEER_SOURCE = {
+    kind: 'ws-client' as const,
+    peerId: 'peer-1',
+    authenticatedScope: { applicationId: 'rallar-test', workspaceId: 'main' }
+};
+
+const PEER_FRAME_FIELDS: Readonly<Record<string, object>> = {
+    [RALLAR_CRDT_SYNC_REQUEST_TYPE_ID]: { replicaId: 'replica-a', knownUpdateIds: [] },
+    [RALLAR_CRDT_SYNC_RESPONSE_TYPE_ID]: { replicaId: 'replica-a', responseId: 'response-1', updates: [] },
+    [RALLAR_CRDT_CATCH_UP_RESPONSE_TYPE_ID]: {}
+};
+
+function createPeerFrame(typeId: string, document: RallarCrdtDocumentRef): ALMessage {
+    const resource = {
+        ...PEER_FRAME_FIELDS[typeId],
+        protocolVersion: RALLAR_CRDT_PROTOCOL_VERSION,
+        document,
+        requestId: 'request-1',
+        createdAtEpochMs: 1_000,
+        ...(typeId === RALLAR_CRDT_CATCH_UP_RESPONSE_TYPE_ID ? { page: { document, records: [], hasMore: false } } : {})
+    };
+    return newALBroadcastMessage({
+        createdAtEpochMs: Date.now(),
+        senderId: 'peer-1',
+        route: newALRoute(RALLAR_CRDT_APP_TOPIC_ID, 'rallar-test', 'request-1'),
+        scope: 'world',
+        typeId,
+        resource
+    });
+}
+
 /** A session's id is its connection's id, as on api-v1; a live publication's local write resolves it no other way. */
 const REQUESTER_SESSION_ID = 'conn-1';
 
 /**
  * One stored update whose title is `title`, then the requester's durable catch-up request for it on a live publication
- * that reads the requester's socket here as its current connection.
+ * whose session route holds the requester's connection here.
  */
 async function requestDurableCatchUp(title: string) {
     const recording = createRecordingLiveWsPublication();
-    const currentnessReads: string[] = [];
+    const routeDecisions: (string | undefined)[] = [];
     const { router, socket } = createRouter({
         authorizeRoomMessage: () => true,
         livePublication: {
             ...recording.livePublication,
-            readConnectionCurrentness: async (connection) => {
-                currentnessReads.push(connection.id);
-                return true;
+            decideDelivery: (connection) => {
+                routeDecisions.push(connection?.id);
+                return 'write';
             }
         }
     });
@@ -650,7 +754,7 @@ async function requestDurableCatchUp(title: string) {
     return {
         responses: socket.sent.filter((entry) => entry.data.payload.typeId === RALLAR_CRDT_CATCH_UP_RESPONSE_TYPE_ID),
         notices: recording.notices,
-        currentnessReads
+        routeDecisions
     };
 }
 

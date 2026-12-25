@@ -24,8 +24,9 @@ export interface AppliedHeadWaitInput {
      * family shares, a connect writes the page's presence session, but the room's `presenceRevision` advances only when
      * its presence-summary work runs, so the head's floor can equal the revisions of a `held` event an earlier cell
      * left, which matches even when the page's cache dropped the room since: an open window of D647. A `removed` event,
-     * which the page emits when its cache drops the group, is not matched. `cell` reads from the cell's own first event
-     * on the page, as every other wait of the cell does.
+     * which the page emits when its cache drops the group, is not matched. A re-settle's wait needs it too on a page
+     * the cell reloaded, which holds no earlier cell's event. `cell` reads from the cell's own first event on the page,
+     * as every other wait of the cell does.
      */
     readonly historyFrom: AlmWaitHistory;
 }

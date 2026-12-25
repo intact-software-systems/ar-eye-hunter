@@ -1,6 +1,6 @@
 import type { ApiJsonObject } from './api-json-value.ts';
 import type { GroupRef, GroupStateCausalRevision } from './group-types.ts';
-import type { RallarOverlayTopologySnapshot } from './overlay-topology.ts';
+import type { RallarOverlayTopologySnapshot, RallarRtcTopologyKind } from './overlay-topology.ts';
 
 export type SerializedWeightedGraphNode = Readonly<{
     key: string;
@@ -146,6 +146,15 @@ export type GroupTopologyConfigView = Readonly<{
     effective: EffectiveGroupTopologyConfig;
 }>;
 
+/**
+ * The configuration asks for a star, by name or by the room's size, and the layout is another kind because a star
+ * would give every member more links than the degree limit.
+ */
+export interface GroupTopologyKindFallback {
+    readonly reason: 'star-exceeds-degree-limit';
+    readonly plannedKind: Exclude<RallarRtcTopologyKind, 'star'>;
+}
+
 export type GroupTopologyManagementView = Readonly<{
     groupRef: GroupRef;
     overlayId: string;
@@ -157,6 +166,8 @@ export type GroupTopologyManagementView = Readonly<{
      */
     acceptedSnapshot: RallarOverlayTopologySnapshot | null;
     config: GroupTopologyConfigView;
+    /** Of the planned `snapshot`; null says only that the degree limit is not why the layout is no star. */
+    kindFallback: GroupTopologyKindFallback | null;
     pending: PendingTopologyReplan | null;
 }>;
 

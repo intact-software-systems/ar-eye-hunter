@@ -8,8 +8,10 @@ import { ThrottledFlush } from '@shared/resilience/timing/throttled-flush.ts';
 import { toError } from '@shared/resilience/to-error.ts';
 
 import { toAuthSessionKey } from '../auth/to-auth-session-key.ts';
+import { toRequestFailureMessage, toSessionEndMessage, toSessionEndNotice } from '../auth/to-session-end-message.ts';
 import type { BrowserActivity } from '../browser-activity.ts';
 import type { RallarRoomEntry } from '../rooms/entry/rallar-room-entry.ts';
+import type { RallarAuthState } from '../session/rallar-auth-facade.ts';
 import { ApiHttpError } from './http-error.ts';
 import { isDefinitiveApiMutationFailure } from './is-definitive-api-mutation-failure.ts';
 import { isRetryableApiViewFailure } from './read-api-view.ts';
@@ -77,7 +79,10 @@ export class AuthenticatedResource<View, Request> {
     private subscriptions: SubscriptionScope | null = null;
     private controller = new AbortController();
     private revision = 0;
-    private sessionKey: string | null = null;
+    /** The session of the last start or auth change. */
+    private session: AuthSession | undefined;
+    /** Kept until another sign-in, so a resource started again without a session still says why it has no view. */
+    private sessionEndNotice: string | null = null;
     private pending: AuthenticatedResource.Pending<Request> | null = null;
     private state: AuthenticatedResource.State<View> = { view: null, busy: false, retryPending: false, error: null };
     /** A later read clears only a failed read's error; an operation's error stays until the next operation. */
@@ -105,9 +110,9 @@ export class AuthenticatedResource<View, Request> {
     start(): Promise<void> {
         if (this.subscriptions === null) {
             this.subscriptions = new SubscriptionScope();
-            this.sessionKey = this.authKey();
+            this.observeStartSession();
             this.subscriptions.add(
-                this.dependencies.auth.onChange(() => this.authenticationChanged(), { emitCurrent: false })
+                this.dependencies.auth.onChange((state) => this.authenticationChanged(state), { emitCurrent: false })
             );
             this.subscriptions.add(this.dependencies.activity.onChange(() => {
                 if (this.dependencies.activity.isActive()) {
@@ -119,6 +124,9 @@ export class AuthenticatedResource<View, Request> {
                     this.dependencies.activity.isActive() ? this.readLatest() : Promise.resolve()
                 )
             );
+            if (this.sessionEndNotice !== null) {
+                this.publishEmpty();
+            }
         }
         return this.dependencies.activity.isActive() ? this.readLatest() : Promise.resolve();
     }
@@ -248,7 +256,11 @@ export class AuthenticatedResource<View, Request> {
                 const retryable = shouldRetryRead(failure);
                 const superseded = previousView !== this.state.view && retryable;
                 this.errorFromRead = true;
-                this.publish({ ...this.state, view: superseded ? this.state.view : null, error: failure.message });
+                this.publish({
+                    ...this.state,
+                    view: superseded ? this.state.view : null,
+                    error: toRequestFailureMessage(failure, attempt.session)
+                });
                 this.updateReadRecovery(retryable);
             }
         }
@@ -292,7 +304,7 @@ export class AuthenticatedResource<View, Request> {
                 this.setError(
                     error instanceof ApiHttpError && error.mutationFailure?.retry?.kind === 'exhausted'
                         ? 'The request could not complete. Refresh and try the action again.'
-                        : error.message
+                        : toRequestFailureMessage(error, attempt.session)
                 );
             }
         }
@@ -307,12 +319,29 @@ export class AuthenticatedResource<View, Request> {
         }
     }
 
-    private authenticationChanged(): void {
-        const key = this.authKey();
-        if (key === this.sessionKey) {
+    /**
+     * A stopped resource hears no auth change. The guest session it knew is gone, so the seat is; a registered session
+     * may have ended by a logout, which is not told.
+     */
+    private observeStartSession(): void {
+        const previous = this.session;
+        this.session = this.dependencies.auth.session();
+        if (this.session !== undefined) {
+            this.sessionEndNotice = null;
+        }
+        else if (previous?.guestRoom !== undefined) {
+            this.sessionEndNotice = toSessionEndMessage(previous);
+        }
+    }
+
+    private authenticationChanged(state: RallarAuthState): void {
+        const previous = this.session;
+        const next = this.dependencies.auth.session();
+        if (toSessionKey(next) === toSessionKey(previous)) {
             return;
         }
-        this.sessionKey = key;
+        this.session = next;
+        this.sessionEndNotice = toSessionEndNotice(previous, state);
         this.invalidate();
         if (this.dependencies.activity.isActive()) {
             void this.readLatest();
@@ -346,12 +375,18 @@ export class AuthenticatedResource<View, Request> {
         this.reads = null;
         void reads?.stop();
         this.pending = null;
-        this.publish({ view: null, busy: false, retryPending: false, error: null });
+        this.publishEmpty();
+    }
+
+    /** The session's end stands as a read's error, which a requested refresh does not dismiss. */
+    private publishEmpty(): void {
+        const error = this.subscriptions === null ? null : this.sessionEndNotice;
+        this.errorFromRead ||= error !== null;
+        this.publish({ view: null, busy: false, retryPending: false, error });
     }
 
     private authKey(): string | null {
-        const session = this.dependencies.auth.session();
-        return session === undefined ? null : toAuthSessionKey(session);
+        return toSessionKey(this.dependencies.auth.session());
     }
 
     protected attempt(): AuthenticatedResource.ReadInput | null {
@@ -365,4 +400,8 @@ export class AuthenticatedResource<View, Request> {
         this.state = state;
         this.notifications.publishLatest(state);
     }
+}
+
+function toSessionKey(session: AuthSession | undefined): string | null {
+    return session === undefined ? null : toAuthSessionKey(session);
 }

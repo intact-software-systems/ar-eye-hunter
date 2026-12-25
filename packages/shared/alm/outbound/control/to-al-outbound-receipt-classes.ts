@@ -1,5 +1,8 @@
+import type { ALNackPayload } from '../../../al-contracts/al-control.ts';
+import { isALLogicalReceiptMode } from '../../../al-contracts/validate-al-ack-support.ts';
 import type { ALOutboundPendingAckSnapshot } from '../../al-runtime-state-snapshots.ts';
 import type { ALDeliveryReceiptRefusal } from '../../delivery/al-delivery-failure.ts';
+import { isALTerminalNackReason } from '../../delivery/is-al-terminal-nack-reason.ts';
 
 /** Every expected peer of a receipt row in exactly one class; together they are its expected peers. */
 export interface ALOutboundReceiptClasses {
@@ -55,6 +58,31 @@ export function toALOutboundStandingRefusals(
         !receipt.outsideAudiencePeerIds.includes(refusal.peerId) &&
         receipt.refusedPeers.findIndex((entry) => entry.peerId === refusal.peerId) === index
     );
+}
+
+/**
+ * The peers a repair of the message routes nothing through: the row's standing refusals and, under `hop` and `subtree`,
+ * whose row expects only the origin's own hops, every recipient the message's NACK history holds a terminal NACK for
+ * that the row never counts acked, such as a recipient below a relay (D1126). A NACK names its recipient in
+ * `logicalRecipientPeerId`: a relay that forwards it rewrites `fromPeerId` to itself, the hop the repair must still use.
+ */
+export function toALOutboundStandingRefusedPeerIds(
+    receipt: ALOutboundPendingAckSnapshot | undefined,
+    nacks: readonly ALNackPayload[]
+): readonly string[] {
+    if (receipt === undefined) {
+        return [];
+    }
+    const refusedPeerIds = toALOutboundReceiptClasses(receipt).refusedPeerIds;
+    if (isALLogicalReceiptMode(receipt.mode)) {
+        return refusedPeerIds;
+    }
+    const historyRefusedPeerIds = nacks
+        .filter((nack) =>
+            isALTerminalNackReason(nack.reason) && !receipt.ackedPeerIds.includes(nack.logicalRecipientPeerId)
+        )
+        .map((nack) => nack.logicalRecipientPeerId);
+    return [...new Set([...refusedPeerIds, ...historyRefusedPeerIds])];
 }
 
 /** The receipt owes nobody and somebody refused it: it ends, unconfirmed, as `hop-refused`. */

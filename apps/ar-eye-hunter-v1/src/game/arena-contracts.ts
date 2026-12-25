@@ -1,5 +1,7 @@
 import type {
     ArenaEvent,
+    ArenaRecentTotals,
+    ArenaSnapshot,
     EyeAttackAccepted,
     GAME_PROTOCOL,
     MatchEndedAccepted,
@@ -76,13 +78,10 @@ export type GameRealtimeMessage =
     }>
     | Readonly<{
         protocol: typeof GAME_PROTOCOL;
-        kind: 'player-shot-intent';
-        shot: ShotIntent;
-    }>
-    | Readonly<{
-        protocol: typeof GAME_PROTOCOL;
         kind: 'player-pose-intent';
         pose: PlayerPose;
+        /** For the host alone, and present only while its running match awaits this player's start values. */
+        recentTotals?: readonly ArenaRecentTotals[];
     }>
     | Readonly<{
         protocol: typeof GAME_PROTOCOL;
@@ -93,11 +92,6 @@ export type GameRealtimeMessage =
         protocol: typeof GAME_PROTOCOL;
         kind: 'player-hit-intent';
         intent: PlayerHitIntent;
-    }>
-    | Readonly<{
-        protocol: typeof GAME_PROTOCOL;
-        kind: 'director-player-hit-accepted';
-        accepted: PlayerHitAccepted;
     }>
     | Readonly<{
         protocol: typeof GAME_PROTOCOL;
@@ -147,15 +141,38 @@ export type GameRealtimeMessage =
         poses: readonly PlayerPose[];
     }>
     | Readonly<{
+        /** The shots and judged hits a director collected in one tick (`ArenaCombatTick`), hits in the order judged. */
         protocol: typeof GAME_PROTOCOL;
-        kind: 'director-shot-event';
-        shot: ShotIntent;
+        kind: 'director-combat-tick';
+        shots: readonly ShotAccepted[];
+        hits: readonly PlayerHitAccepted[];
     }>
     | Readonly<{
         protocol: typeof GAME_PROTOCOL;
         kind: 'arena-event';
         event: ArenaEvent;
+    }>
+    | Readonly<{
+        /**
+         * A director's call for the arena each player page holds (D1116 Q9): before it hands its room over, and once
+         * it becomes the room's director.
+         */
+        protocol: typeof GAME_PROTOCOL;
+        kind: 'director-hand-over-offer';
+        offerId: string;
+    }>
+    | Readonly<{
+        /** A player page's answer to the offer: the arena it holds, `null` when it holds none of the room's. */
+        protocol: typeof GAME_PROTOCOL;
+        kind: 'player-hand-over-answer';
+        sessionId: string;
+        offerId: string;
+        snapshot: ArenaSnapshot | null;
     }>;
+
+export type ArenaCombatTickMessage = Extract<GameRealtimeMessage, Readonly<{ kind: 'director-combat-tick'; }>>;
+
+export type ArenaHandOverAnswer = Extract<GameRealtimeMessage, Readonly<{ kind: 'player-hand-over-answer'; }>>;
 
 export type ArenaMatchLifecycleMessage = Extract<
     GameRealtimeMessage,
@@ -166,12 +183,12 @@ export type ArenaDirectorPoseFrame = Extract<GameRealtimeMessage, Readonly<{ kin
 
 export interface RemotePlayer {
     readonly pose: PlayerPose;
-    readonly lastSeenEpochMs: number;
+    /** On this page's elapsed time, for how long ago it was and to draw the player by. */
+    readonly lastSeenMonotonicMs: number;
 }
 
 export interface RemoteShot {
     readonly id: string;
-    readonly accepted?: ShotAccepted;
-    readonly shot: ShotIntent;
+    readonly accepted: ShotAccepted;
     readonly receivedAtEpochMs: number;
 }

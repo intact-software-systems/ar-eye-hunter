@@ -37,12 +37,16 @@ import {
 } from '../../src/runtime/rtc-topology/authorised-ws-connection-registry.ts';
 import { filterEligibleDurableWsSessionIds } from '../../src/services/filter-eligible-live-ws-session-ids.ts';
 import { withPGliteSql } from '../db/pglite-auth-test-harness.ts';
+import { waitUntil } from '../wait-for.ts';
 
 interface SnapshotRecipient {
     readonly sessionId: string;
     readonly now: number;
     readonly scope: StateScope;
 }
+
+/** The number of the connect whose commit wrote the snapshot. */
+const CONNECT_GENERATION_VERSION = 7;
 
 /**
  * `after-commit`: the upgrade route registers the socket only after its connect commits, so the row can be
@@ -74,7 +78,8 @@ for (
             });
             assert.deepEqual(await reader.readProducerProvenance(decodePersistedALMessage(entry.resource), entry), {
                 admittedAudience: [recipient.sessionId],
-                recipientScope: recipient.scope
+                recipientScope: recipient.scope,
+                admittedConnections: { [recipient.sessionId]: { generationId: 'generation', generationVersion: CONNECT_GENERATION_VERSION } }
             });
             const native = new TestWebSocket('ws://recipient');
             const recipientSocket = new JsonWebSocketServer();
@@ -126,19 +131,17 @@ for (
                 }
                 await stores.workQueue.enqueue(entry);
                 await publisherEngine.runOnce();
-                for (let attempt = 0; attempt < 100 && (await stores.workQueue.getItem(entry.key))?.status !== EntityStatus.COMPLETED; attempt++) {
-                    await new Promise((resolve) => setTimeout(resolve, 10));
-                }
-                assert.equal((await stores.workQueue.getItem(entry.key))?.status, EntityStatus.COMPLETED);
+                await waitUntil(
+                    'the completed snapshot row',
+                    async () => (await stores.workQueue.getItem(entry.key))?.status === EntityStatus.COMPLETED
+                );
                 assert.equal(bridge.published.length, placement === 'unbridged' ? 0 : 1);
                 if (registration === 'after-commit') {
                     assert.equal(native.sent.length, 0);
                     registerRecipientConnection(recipientSocket, recipient, native);
                     native.open();
                     // The held send re-checks its session through the asynchronous eligibility port first (D498).
-                    for (let attempt = 0; attempt < 100 && native.sent.length === 0; attempt++) {
-                        await new Promise((resolve) => setTimeout(resolve, 5));
-                    }
+                    await waitUntil('the held send', () => native.sent.length > 0);
                 }
                 assert.equal(native.sent.length, 1);
             }
@@ -192,12 +195,15 @@ async function commitClientSnapshot(sql: PSqlSql, recipient: SnapshotRecipient):
         trace: createPostgresAppInboxWorkerTrace()
     });
     await runtime.authSessions.putSession(authSession);
-    const ticketDigest = await putAuthorisedWsTestTicket(runtime.authSessions, authSession);
+    const presentedTicket = await putAuthorisedWsTestTicket(runtime.authSessions, {
+        session: authSession,
+        generationVersion: CONNECT_GENERATION_VERSION
+    });
     const result = await runtime.runUntilCompletion(() =>
         runtime.client.writeAuthorisedWsClientConnect({
             authSession,
             generationId: 'generation',
-            ticketDigest,
+            ...presentedTicket,
             holderId: TEST_WS_CONNECTION_HOLDER_ID,
             traceId: 'trace-client-snapshot-cluster-bridge',
             input: {
@@ -223,23 +229,26 @@ function registerRecipientConnection(socket: JsonWebSocketServer, recipient: Sna
         new ConnectionContext({ id: recipient.sessionId, socket: native, generationId: 'generation', generationStartedAtEpochMs: recipient.now })
     );
     rememberAuthorisedWsConnection(recipient.sessionId, 'generation', {
-        authSession: {
-            clientId: recipient.sessionId,
-            username: recipient.sessionId,
-            sessionId: recipient.sessionId,
-            issuedAtEpochMs: recipient.now - 1_000,
+        connection: {
+            authSession: {
+                clientId: recipient.sessionId,
+                username: recipient.sessionId,
+                sessionId: recipient.sessionId,
+                issuedAtEpochMs: recipient.now - 1_000,
+                expiresAtEpochMs: recipient.now + 60_000
+            },
+            generationId: 'generation',
+            generationStartedAtEpochMs: recipient.now,
+            scope: recipient.scope,
+            principalId: recipient.sessionId,
+            clientInstanceId: 'browser',
+            displayName: recipient.sessionId,
+            userAgent: null,
+            platform: 'web',
+            capabilities: [],
             expiresAtEpochMs: recipient.now + 60_000
         },
-        generationId: 'generation',
-        generationStartedAtEpochMs: recipient.now,
-        scope: recipient.scope,
-        principalId: recipient.sessionId,
-        clientInstanceId: 'browser',
-        displayName: recipient.sessionId,
-        userAgent: null,
-        platform: 'web',
-        capabilities: [],
-        expiresAtEpochMs: recipient.now + 60_000
+        generationVersion: 1
     });
 }
 

@@ -2,12 +2,18 @@ import type { ApiJsonValue } from '../api/api-json-value.ts';
 import { validateJsonMessageSize } from '../api/json-message-validation.ts';
 import { createDefaultTimers, type Timers } from '../resilience/timers.ts';
 import { scheduleAtDeadline } from '../resilience/timing/schedule-at-deadline.ts';
+import { waitForNextTask } from '../resilience/timing/wait-for-next-task.ts';
 import { toError } from '../resilience/to-error.ts';
 import type { TransportFaultPort } from '../transport-faults/transport-fault-port.ts';
 
 import { OnQRtcMessageCallback, QRtcClientCallbacks } from './qrtc-client-callbacks.ts';
 import { QRtcPeerConnection } from './qrtc-peer-connection.ts';
-import { isRtcQueuedSendExpired, RtcDataChannelSendQueue } from './rtc-data-channel-send-queue.ts';
+import {
+    computeRtcDeadlineRejection,
+    readRtcQueuedSendRejection,
+    RtcDataChannelSendQueue,
+    type RtcSendRejection
+} from './rtc-data-channel-send-queue.ts';
 import { toRtcRetiredNativeSnapshot } from './rtc-native-observation-boundary.ts';
 import {
     readRtcNativeEventError,
@@ -38,9 +44,11 @@ export interface RtcDataChannelFlowControlPolicy {
 
 export interface RtcDataChannelSendOptions {
     readonly key?: string;
+    /** The longest wait in the queue, elapsed on the device's clock since `now` answered. */
     readonly maxAgeMs?: number;
-    /** Absolute deadline, independent of time spent preparing or queueing this send. */
+    /** Absolute deadline on the server's clock, independent of time spent preparing or queueing this send. */
     readonly expiresAtEpochMs?: number;
+    /** The device time `maxAgeMs` counts from. Absent, the time of the call. */
     readonly now?: () => number;
     /** Stops local queued work only; submission to the native channel cannot be undone. */
     readonly signal?: AbortSignal;
@@ -137,11 +145,6 @@ type RtcFaultedSend =
     | Readonly<{ kind: 'send-rewritten'; data: string; }>
     | Readonly<{ kind: 'pass'; }>;
 
-interface RtcSendRejection {
-    readonly status: 'cancelled' | 'expired' | 'closed';
-    readonly reason: string;
-}
-
 const DEFAULT_FLOW_CONTROL: Required<RtcDataChannelFlowControlPolicy> = {
     highWatermarkBytes: 64 * 1024,
     lowWatermarkBytes: 16 * 1024,
@@ -164,6 +167,9 @@ const createInitialCounters = (): Record<keyof RtcDataChannelCounters, number> =
     receivedString: 0,
     receivedBinary: 0
 });
+
+/** How long an accepted channel may still read `connecting`; a browser that settles it does so within milliseconds. */
+const ACCEPTED_CHANNEL_SETTLE_MS = 1_000;
 
 export namespace QRtcDataChannel {
     export interface NativeCapture {
@@ -193,10 +199,21 @@ export namespace QRtcDataChannel {
         readonly bufferedAmount: number;
     }
 
+    export interface Clocks {
+        /**
+         * The latest time it can be on the server, which every send deadline is judged by; undefined while no calibrated
+         * server time is held. Read only for a send that has a deadline.
+         */
+        readonly readServerExpiryEpochMs: () => number | undefined;
+        /** This device's wall clock, which measures only how long a send has waited (`maxAgeMs`). */
+        readonly readDeviceEpochMs: () => number;
+    }
+
     export interface InputDto {
         readonly peerId: string;
         readonly dataChannelName: string;
         readonly faultPort: TransportFaultPort;
+        readonly clocks: Clocks;
         readonly dataChannelInit?: RTCDataChannelInit;
         readonly binaryType?: BinaryType;
         readonly flowControl?: RtcDataChannelFlowControlPolicy;
@@ -229,18 +246,15 @@ export class QRtcDataChannel {
 
     public readonly peerConnection: QRtcPeerConnection;
     public readonly input: QRtcDataChannel.InputDto;
-    private readonly now: () => number;
     private readonly timers: Timers;
 
     constructor(
         peerConnection: QRtcPeerConnection,
-        input: QRtcDataChannel.InputDto,
-        now: () => number = Date.now
+        input: QRtcDataChannel.InputDto
     ) {
         this.peerConnection = peerConnection;
         this.input = input;
-        this.now = now;
-        this.timers = { ...createDefaultTimers(), nowMs: now };
+        this.timers = { ...createDefaultTimers(), nowMs: input.clocks.readDeviceEpochMs };
         this.flowControlPolicy = { ...DEFAULT_FLOW_CONTROL, ...input.flowControl };
         this.status = {
             state: RtcSessionState.Idle,
@@ -336,16 +350,12 @@ export class QRtcDataChannel {
         data: RtcDataChannelPayload,
         options: RtcDataChannelSendOptions = {}
     ): RtcDataChannelSendResult {
-        const initialRejection = computeRtcSendRejection(
-            options.signal?.aborted === true,
-            options.expiresAtEpochMs,
-            this.now()
-        );
+        const initialRejection = this.readSendRejection(options);
         if (initialRejection) {
             return this.rejectSend(initialRejection, options);
         }
         const dc = this.status.dc;
-        if (!dc || dc.readyState !== 'open') {
+        if (!dc || this.getLaneReadyState() !== 'open') {
             this.settleSend(options.onSettled, {
                 status: 'closed',
                 reason: 'Data channel not open',
@@ -363,11 +373,7 @@ export class QRtcDataChannel {
 
         this.flushQueuedSends();
 
-        const submissionRejection = computeRtcSendRejection(
-            options.signal?.aborted === true,
-            options.expiresAtEpochMs,
-            this.now()
-        );
+        const submissionRejection = this.readSendRejection(options);
         if (submissionRejection) {
             return this.rejectSend(submissionRejection, options);
         }
@@ -383,6 +389,15 @@ export class QRtcDataChannel {
         }
 
         return this.submitNativeSend(dc, sent, options);
+    }
+
+    private readSendRejection(options: RtcDataChannelSendOptions): RtcSendRejection | undefined {
+        if (options.signal?.aborted === true) {
+            return { status: 'cancelled', reason: 'Send cancelled before native submission' };
+        }
+        return options.expiresAtEpochMs === undefined
+            ? undefined
+            : computeRtcDeadlineRejection(options.expiresAtEpochMs, this.input.clocks.readServerExpiryEpochMs());
     }
 
     private submitNativeSend(
@@ -447,9 +462,9 @@ export class QRtcDataChannel {
         return {
             peerId: this.input.peerId,
             label: this.input.dataChannelName,
-            state: this.status.state,
+            state: this.getLaneState(),
             role: this.status.role,
-            readyState: dc?.readyState,
+            readyState: this.getLaneReadyState(),
             binaryType: dc?.binaryType,
             bufferedAmount: dc?.bufferedAmount ?? 0,
             bufferedAmountLowThreshold: dc?.bufferedAmountLowThreshold ??
@@ -470,8 +485,7 @@ export class QRtcDataChannel {
         if (signal?.aborted) {
             return Promise.resolve(false);
         }
-        if (this.status.dc?.readyState === 'open') {
-            this.status.state = RtcSessionState.Open;
+        if (this.getLaneReadyState() === 'open') {
             return Promise.resolve(true);
         }
 
@@ -523,7 +537,7 @@ export class QRtcDataChannel {
                 this.input.dataChannelName,
                 this.input.dataChannelInit
             );
-            this.setupDataChannelCallbacks(this.status.dc);
+            this.setupDataChannelCallbacks(this.status.dc, (created) => this.openDataChannel(created));
         }
     }
 
@@ -541,13 +555,50 @@ export class QRtcDataChannel {
             this.publishNativeCapture(final);
         }
         this.status.dc = event.channel;
-        this.setupDataChannelCallbacks(event.channel);
+        this.status.state = RtcSessionState.Connecting;
+        this.setupDataChannelCallbacks(event.channel, (accepted) => this.openAcceptedDataChannel(accepted));
+        this.timers.schedule(() => this.closeUnsettledDataChannel(event.channel), ACCEPTED_CHANNEL_SETTLE_MS);
         return Promise.resolve();
     }
 
-    private setupDataChannelCallbacks(dataChannel: RTCDataChannel): void {
+    /**
+     * Chromium can report an accepted channel open, let it fall back to `connecting` about a millisecond later without an
+     * event, and leave it there. The peer's messages still arrive, but every send throws. Closing the channel ends it at
+     * the peer too, which then creates another one (D1304).
+     */
+    private closeUnsettledDataChannel(dataChannel: RTCDataChannel): void {
+        if (this.status.dc !== dataChannel || dataChannel.readyState !== 'connecting') {
+            return;
+        }
+        dataChannel.close();
+        // The browser lost this channel's `open`, so its `close` event is not waited for.
+        void this.closeDataChannel(dataChannel);
+    }
+
+    /**
+     * Chromium starts to report what leaves an accepted channel's buffer only after the task of its `datachannel` and
+     * `open` events. Bytes sent inside that task stay in `bufferedAmount` until a later send, and at the high watermark
+     * this lane makes none, so the lane opens to its senders one task later (D1162).
+     */
+    private async openAcceptedDataChannel(dataChannel: RTCDataChannel): Promise<void> {
+        await waitForNextTask();
+        if (dataChannel.readyState !== 'open' || this.status.dc !== dataChannel) {
+            return;
+        }
+        if (this.status.state === RtcSessionState.Open) {
+            // The channel fell back and is open again: the lane opened before, only later waiters are to be told.
+            this.resolveOpenWaiters(true);
+            return;
+        }
+        await this.openDataChannel(dataChannel);
+    }
+
+    private setupDataChannelCallbacks(
+        dataChannel: RTCDataChannel,
+        onOpen: (dataChannel: RTCDataChannel) => Promise<void>
+    ): void {
         this.configureDataChannel(dataChannel);
-        dataChannel.onopen = () => this.openDataChannel(dataChannel);
+        dataChannel.onopen = () => onOpen(dataChannel);
         dataChannel.onmessage = (event) => this.dispatchDataChannelMessage(dataChannel, event);
         dataChannel.onclose = () => this.closeDataChannel(dataChannel);
         dataChannel.onerror = (event) => this.failDataChannel(dataChannel, event);
@@ -703,6 +754,10 @@ export class QRtcDataChannel {
     ): Promise<void> {
         if (this.status.dc !== dataChannel) {
             return;
+        }
+        if (this.status.state !== RtcSessionState.Open) {
+            // A message is a task of its own, so the lane need not wait for the one its open event posted.
+            void this.openDataChannel(dataChannel);
         }
         const isRawDelivered = await this.dispatchRawMessage(event);
         this.countReceived(event);
@@ -865,8 +920,24 @@ export class QRtcDataChannel {
         this.publishNativeCapture(capture);
     }
 
-    isOpen() {
-        return this.status.state === RtcSessionState.Open;
+    isOpen(): boolean {
+        return this.getLaneReadyState() === 'open';
+    }
+
+    /** The native state as senders may use it: an open channel reads `connecting` until this lane has opened. */
+    private getLaneReadyState(): RTCDataChannelState | undefined {
+        const readyState = this.status.dc?.readyState;
+        return readyState === 'open' && this.status.state !== RtcSessionState.Open ? 'connecting' : readyState;
+    }
+
+    /** An opened lane whose channel fell back to `connecting` is not open to anyone who reads its health. */
+    private getLaneState(): RtcSessionState {
+        return this.hasFallenBack() ? RtcSessionState.Connecting : this.status.state;
+    }
+
+    /** Whether the lane opened and its channel then fell back to `connecting`, without an event. */
+    hasFallenBack(): boolean {
+        return this.status.state === RtcSessionState.Open && this.status.dc?.readyState === 'connecting';
     }
 
     isReadyToConnect() {
@@ -993,7 +1064,7 @@ export class QRtcDataChannel {
         options: RtcDataChannelSendOptions
     ): RtcDataChannelSendResult {
         const policy = this.flowControlPolicy;
-        const createdAtEpochMs = (options.now ?? this.now)();
+        const createdAtEpochMs = (options.now ?? this.input.clocks.readDeviceEpochMs)();
         const queued: RtcDataChannelSendQueue.QueuedSend<RtcQueuedPayload> = {
             payload: { data: payload, onSettled: options.onSettled },
             key: options.key,
@@ -1048,13 +1119,9 @@ export class QRtcDataChannel {
             if (!next) {
                 break;
             }
-            if (isRtcQueuedSendExpired(next, this.now())) {
-                this.counters.droppedStale += 1;
-                this.settleQueuedSend(next, {
-                    status: 'expired',
-                    reason: 'Queued payload expired',
-                    submissionAttempted: false
-                });
+            const rejection = readRtcQueuedSendRejection(next, this.input.clocks);
+            if (rejection) {
+                this.settleRejectedQueuedSend(next, rejection);
                 continue;
             }
             try {
@@ -1098,24 +1165,29 @@ export class QRtcDataChannel {
     }
 
     private expireQueuedSends(): void {
-        for (const expired of this.sendQueue.removeExpired(this.now())) {
-            this.counters.droppedStale += 1;
-            this.settleQueuedSend(expired, {
-                status: 'expired',
-                reason: 'Queued payload expired',
-                submissionAttempted: false
-            });
+        for (const { queued, rejection } of this.sendQueue.removeRejected(this.input.clocks)) {
+            this.settleRejectedQueuedSend(queued, rejection);
         }
+    }
+
+    private settleRejectedQueuedSend(
+        queued: RtcDataChannelSendQueue.QueuedSend<RtcQueuedPayload>,
+        rejection: RtcSendRejection
+    ): void {
+        if (rejection.status === 'expired') {
+            this.counters.droppedStale += 1;
+        }
+        this.settleQueuedSend(queued, { ...rejection, submissionAttempted: false });
     }
 
     private scheduleQueueExpiry(): void {
         this.cancelQueueExpiry?.();
         this.cancelQueueExpiry = undefined;
-        const expiryAtMs = this.sendQueue.nextExpiryAtMs();
-        if (expiryAtMs === undefined) {
+        const expiryDelayMs = this.sendQueue.readNextExpiryDelayMs(this.input.clocks);
+        if (expiryDelayMs === undefined) {
             return;
         }
-        this.cancelQueueExpiry = scheduleAtDeadline(this.timers, expiryAtMs, () => {
+        this.cancelQueueExpiry = scheduleAtDeadline(this.timers, this.timers.nowMs() + expiryDelayMs, () => {
             this.cancelQueueExpiry = undefined;
             this.expireQueuedSends();
             this.scheduleQueueExpiry();
@@ -1212,19 +1284,6 @@ export class QRtcDataChannel {
 
         this.counters.receivedBinary += 1;
     }
-}
-
-function computeRtcSendRejection(
-    aborted: boolean,
-    expiresAtEpochMs: number | undefined,
-    nowMs: number
-): RtcSendRejection | undefined {
-    if (aborted) {
-        return { status: 'cancelled', reason: 'Send cancelled before native submission' };
-    }
-    return expiresAtEpochMs !== undefined && expiresAtEpochMs <= nowMs
-        ? { status: 'expired', reason: 'Send deadline elapsed before native submission' }
-        : undefined;
 }
 
 function parentSnapshotUnavailable(): RtcSignalingDiagnostics.CaptureStatus {

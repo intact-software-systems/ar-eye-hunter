@@ -43,7 +43,7 @@ describe('producer provenance through WS dequeue', () => {
         async (recipient) => {
             const fixture = await createFixture();
             fixture.authentication.principalId = recipient === 'same-principal' ? 'principal' : 'other';
-            const message = newALUnicastMessage(
+            const unicast = newALUnicastMessage(
                 {
                     createdAtEpochMs: Date.now(),
                     senderId: 'server',
@@ -61,6 +61,7 @@ describe('producer provenance through WS dequeue', () => {
                     }
                 }
             );
+            const message: ALMessage = { ...unicast, targets: { mode: 'broadcast', scope: 'principal', principalRef: { ...SCOPE, principalId: 'principal' } } };
             const entry = QueueBoxUtilities.toResourceEntryFromMsg(message, EnqueuedType.WS_OUTBOX, Temporal.Now.instant());
             const facts: Omit<WsOutboxProvenance, 'digest'> = {
                 version: 1,
@@ -71,8 +72,7 @@ describe('producer provenance through WS dequeue', () => {
                 senderId: message.id.senderId,
                 expiresAtMs: entry.audit.expiryTs.epochMilliseconds,
                 target: {
-                    kind: 'scoped-principal-unicast',
-                    peerId: 'principal',
+                    kind: 'scoped-principal-broadcast',
                     principalRef: { ...SCOPE, principalId: 'principal' },
                     admittedAudience: ['peer']
                 }
@@ -246,6 +246,27 @@ describe('producer provenance through WS dequeue', () => {
             });
         }
     );
+
+    it('captures the admitted connections of a proof and sends the frame of a proof without them', async () => {
+        const admittedConnections = { peer: { generationId: 'generation-1', generationVersion: 2 } };
+        const plain = await createFixture();
+        const carrying = await createFixture({ message: plain.message, admittedConnections });
+        for (const fixture of [plain, carrying]) {
+            await fixture.stores.workQueue.enqueue(fixture.entry);
+            await fixture.engine.runOnce();
+            await expect.poll(() => fixture.settled).toEqual(['sent']);
+        }
+
+        const policy = await plain.service.readCapturedPolicy(plain.message, plain.entry, undefined);
+        expect(policy).toMatchObject({ admittedAudience: ['peer'], recipientScope: SCOPE });
+        expect(Object.keys(policy!)).not.toContain('admittedConnections');
+        expect(await carrying.service.readCapturedPolicy(carrying.message, carrying.entry, undefined))
+            .toStrictEqual({ ...policy, admittedConnections });
+        expect((await carrying.stores.admissionStore.readStoredMessage(carrying.message.id.msgId))?.policy)
+            .toStrictEqual({ ...policy, admittedConnections });
+        expect(plain.native.sent).toHaveLength(1);
+        expect(carrying.native.sent).toEqual(plain.native.sent);
+    });
 });
 
 interface ProvenanceDequeueFixture {
@@ -263,8 +284,14 @@ interface ProvenanceDequeueFixture {
     readonly service: WsQueueBoxServerService;
 }
 
-async function createFixture(): Promise<ProvenanceDequeueFixture> {
-    const message = newALUnicastMessage({
+interface ProvenanceDequeueFixtureInput {
+    /** The row's message, shared by fixtures whose frames are compared. */
+    readonly message: ALMessage;
+    readonly admittedConnections: WsOutboxProvenance['admittedConnections'];
+}
+
+async function createFixture(input?: ProvenanceDequeueFixtureInput): Promise<ProvenanceDequeueFixture> {
+    const message = input?.message ?? newALUnicastMessage({
         createdAtEpochMs: Date.now(),
         senderId: 'server',
         route: { topicId: 'snapshot', resourceId: 'page', contextId: 'request' },
@@ -277,7 +304,7 @@ async function createFixture(): Promise<ProvenanceDequeueFixture> {
         }
     });
     const entry = QueueBoxUtilities.toResourceEntryFromMsg(message, EnqueuedType.WS_OUTBOX, Temporal.Now.instant());
-    const proof = createProof(message.id.msgId, entry);
+    const proof = createProof(message.id.msgId, entry, input?.admittedConnections);
     const repository = new FakeRuntimeStateRepository();
     const key = toWsOutboxProvenanceKey(entry.key);
     await repository.upsert({ namespace: WS_OUTBOX_PROVENANCE_NAMESPACE, key, value: JSON.stringify(proof), expireAtTimestamp: proof.expiresAtMs });
@@ -320,7 +347,11 @@ async function createFixture(): Promise<ProvenanceDequeueFixture> {
     return { message, entry, proof, repository, key, socket, native, authentication, engine, stores, settled, service };
 }
 
-function createProof(messageId: string, entry: ResourceEntry): WsOutboxProvenance {
+function createProof(
+    messageId: string,
+    entry: ResourceEntry,
+    admittedConnections: WsOutboxProvenance['admittedConnections']
+): WsOutboxProvenance {
     const facts: Omit<WsOutboxProvenance, 'digest'> = {
         version: 1,
         producerKind: 'state-sync',
@@ -329,7 +360,8 @@ function createProof(messageId: string, entry: ResourceEntry): WsOutboxProvenanc
         messageId,
         senderId: 'server',
         expiresAtMs: entry.audit.expiryTs.epochMilliseconds,
-        target: { kind: 'scoped-unicast', peerId: 'peer', scope: SCOPE, admittedAudience: ['peer'] }
+        target: { kind: 'scoped-unicast', peerId: 'peer', scope: SCOPE, admittedAudience: ['peer'] },
+        ...(admittedConnections === undefined ? {} : { admittedConnections })
     };
     return { ...facts, digest: computeWsOutboxProvenanceDigest(entry, facts) };
 }

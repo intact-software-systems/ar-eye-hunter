@@ -9,12 +9,16 @@ import { Either } from '../../../../../shared/resilience/Either.ts';
 import { decodeALCongestionCounters } from '../../../alm/decode-al-congestion-counters.ts';
 import { decodeRallarBlackBoxTestAlmUsage } from '../../../alm/decode-rallar-black-box-test-alm-usage.ts';
 import type { RallarBlackBoxTestRecord } from '../../../rallar-black-box-test-contracts.ts';
+import { STATS_TOPIC } from '../../../runtime/stats-topics.ts';
+import {
+    decodeALMObservationLapseRelease,
+    type ALMObservationLapseReleaseReading
+} from './alm-observation-lapse-releases.ts';
 
 const OUTBOUND_DIAGNOSTICS_TOPIC = 'rallar.browser.alm.outbound_diagnostics';
 const INBOUND_DIAGNOSTICS_TOPIC = 'rallar.browser.alm.inbound_diagnostics';
 const RTC_LIFECYCLE_TOPIC = 'rallar.browser.rtc.lifecycle';
 const STORAGE_COUNTERS_TOPIC = 'rallar.bb.storage.counters';
-const STATS_TOPIC = 'rallar.bb.stats';
 const COMMIT_PHASES_DIAGNOSTIC_KIND = 'commit-phases';
 const READINESS_PROBE_DIAGNOSTIC_KIND = 'readiness-probe';
 const ADMISSION_OUTCOME_DIAGNOSTIC_KIND = 'admission-outcome';
@@ -52,8 +56,8 @@ export interface ALMObservationStorageCounters {
 }
 
 /**
- * One `stats` reading of an agent's session ledger (D180). The control client's periodic stats read no page and
- * carry no ledger, so only the `stats` command's readings appear.
+ * One `stats` reading of an agent's session ledger (D180), by a `stats` command or by the control client's periodic
+ * stats while a recipe runs.
  */
 export interface ALMObservationLedgerReading {
     readonly atEpochMs: number;
@@ -163,6 +167,7 @@ export interface ALMObservationSnapshot {
     readonly inboundDrains: readonly ALMObservationInboundDrain[];
     readonly inboundClaims: readonly ALMObservationInboundClaim[];
     readonly readinessProbes: readonly ALMObservationReadinessProbe[];
+    readonly lapseReleaseReadings: readonly ALMObservationLapseReleaseReading[];
     readonly ledgerReadings: readonly ALMObservationLedgerReading[];
     readonly congestionReadings: readonly ALMObservationCongestionReading[];
 }
@@ -223,6 +228,8 @@ export function decodeALMObservationSnapshot(
         readinessProbes: toTopicDiagnostics(diagnostics, OUTBOUND_DIAGNOSTICS_TOPIC).map(toReadinessProbe).filter(
             isPresent
         ),
+        lapseReleaseReadings: toTopicDiagnostics(diagnostics, OUTBOUND_DIAGNOSTICS_TOPIC)
+            .map(decodeALMObservationLapseRelease).filter(isPresent),
         ledgerReadings: statsEvents.map(toLedgerReading).filter(isPresent),
         congestionReadings: statsEvents.map(toCongestionReading).filter(isPresent)
     });
@@ -416,7 +423,7 @@ function toStatsEvent(event: RallarBlackBoxTestRecord): ALMObservationStatsEvent
         : { atEpochMs, agentId, rallar };
 }
 
-/** A `stats` event with no ledger, as the control client's periodic stats, decodes to a left and is skipped. */
+/** A `stats` event with no ledger, as one sent before the page connects, decodes to a left and is skipped. */
 function toLedgerReading(stats: ALMObservationStatsEvent): ALMObservationLedgerReading | undefined {
     const { atEpochMs, agentId } = stats;
     return decodeRallarBlackBoxTestAlmUsage(stats.rallar.alm).fold(

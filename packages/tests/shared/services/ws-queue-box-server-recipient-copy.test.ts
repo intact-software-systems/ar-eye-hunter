@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { newALMulticastMessage, newALRoute, type ALMessage } from '@shared/al-contracts/al-contract.ts';
 import { toALOriginUnstatedMessage } from '@shared/al-contracts/al-runtime.ts';
 import { computeALOrderingObservation } from '@shared/alm/compute-al-ordering-observation.ts';
+import type { ALSessionConversation } from '@shared/alm/inbound/session-conversation/al-session-conversation.ts';
 import {
     resolveALOutboundSentPriorSeqs,
     toALOutboundOriginOrdering
@@ -178,7 +179,7 @@ describe('a handed-over sequenced room send its origin signed (#1005)', () => {
                     recordingSeqs: [2],
                     carrierSeqs: [1],
                     carrierOriginRecords: {},
-                    carrierPriorWalk: { sends: [{ seq: 1, servable: true, confirmed: false }], capped: false }
+                    carrierPriorSeq: 1
                 })
             };
             const restamped: ALMessage = { ...handedOver, ordering: { ...handedOver.ordering!, carrierPriorSeq: 0 } };
@@ -225,8 +226,20 @@ function wsLegFrame(seq: number, originPriorSeqByRecipient: Readonly<Record<stri
 /** What `recipientPeerId`, holding `lastContiguousSeq` on the track, reads from the copy. */
 function observeAt(recipientPeerId: string, lastContiguousSeq: number, copy: ALMessage) {
     const nowMs = Date.now();
+    // A session's record with no gap open.
+    const snapshot: ALSessionConversation = {
+        lastContiguousSeq,
+        bufferedSeqs: [],
+        updatedAtMs: nowMs,
+        gaps: [],
+        orderingKey: 'conversation',
+        senderId: 'sender',
+        epoch: 0,
+        arrived: [],
+        notices: []
+    };
     return computeALOrderingObservation({
-        snapshot: { lastContiguousSeq, bufferedSeqs: [], updatedAtMs: nowMs },
+        snapshot,
         msg: copy,
         nowMs,
         trackTtlMs: 60_000,
@@ -235,6 +248,8 @@ function observeAt(recipientPeerId: string, lastContiguousSeq: number, copy: ALM
         observer: 'addressed',
         selfPeerId: recipientPeerId,
         bufferedPriorSeqs: {},
+        liveHeldWaitedSeqs: {},
+        sessionCopy: { completedThrough: 0, broken: null, stored: false, expiresAtMs: Number.MAX_SAFE_INTEGER, carrier: 'ws' },
         evictedTrack: false,
         latestWins: false,
         repairsGaps: true

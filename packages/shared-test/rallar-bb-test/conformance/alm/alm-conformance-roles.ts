@@ -37,6 +37,11 @@ export function toAlmConformancePrincipalRole(role: AlmConformanceRole): AlmConf
     return role === 'successor' || role === 'sibling' ? 'sender' : role;
 }
 
+/** The roles whose pages receive a cell's track: only their connects install the lane's recording owner and listener. */
+export function isAlmRecipientRole(role: AlmConformanceRole): boolean {
+    return role === 'receiver' || role === 'recipient-b';
+}
+
 export function isAlmConformanceRole(value: string): value is AlmConformanceRole {
     return (ALM_CONFORMANCE_ROLES as readonly string[]).includes(value);
 }

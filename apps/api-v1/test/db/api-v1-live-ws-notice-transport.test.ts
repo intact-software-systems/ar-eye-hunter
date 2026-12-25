@@ -7,6 +7,7 @@ import { installLiveWsNoticeSubscriber, sendReceivedLiveWsNotice } from '@shared
 import type { LiveWsNotice } from '@shared-server/rallar-system/queue-pubsub/live-ws-notice.ts';
 import { ConnectionContext, JsonWebSocketServer } from '@shared/websocket/json-web-socket-server.ts';
 
+import { deliverToOpenSocket } from '@shared-test/shared-server/deliver-to-open-socket.ts';
 import { createApiV1LiveWsNoticeTransport } from '../../src/db/api-v1-live-ws-notice-transport.ts';
 import { createApiV1QueuePubSubBridge } from '../../src/db/api-v1-queue-pubsub-bridge.ts';
 import { createLocalQueuePubSubBus } from '../../src/db/local-queue-pubsub-bridge.ts';
@@ -132,23 +133,26 @@ test('a separate local receiver sends only to its currently authenticated addres
         })
     );
     rememberAuthorisedWsConnection('remote-session', 'generation', {
-        authSession: {
-            clientId: 'client',
-            username: 'user',
-            sessionId: 'remote-session',
-            issuedAtEpochMs: 1,
+        connection: {
+            authSession: {
+                clientId: 'client',
+                username: 'user',
+                sessionId: 'remote-session',
+                issuedAtEpochMs: 1,
+                expiresAtEpochMs: 1_800_000_000_000
+            },
+            generationId: 'generation',
+            generationStartedAtEpochMs: 100,
+            scope: notice.scope,
+            principalId: 'principal',
+            clientInstanceId: 'instance',
+            displayName: 'User',
+            userAgent: null,
+            platform: 'web',
+            capabilities: [],
             expiresAtEpochMs: 1_800_000_000_000
         },
-        generationId: 'generation',
-        generationStartedAtEpochMs: 100,
-        scope: notice.scope,
-        principalId: 'principal',
-        clientInstanceId: 'instance',
-        displayName: 'User',
-        userAgent: null,
-        platform: 'web',
-        capabilities: [],
-        expiresAtEpochMs: 1_800_000_000_000
+        generationVersion: 1
     });
     const sent: string[] = [];
     await installLiveWsNoticeSubscriber({
@@ -163,7 +167,8 @@ test('a separate local receiver sends only to its currently authenticated addres
                 socketServer,
                 candidateSessionIds: ids,
                 notice: incoming,
-                nowMs: 1
+                nowMs: 1,
+                decideDelivery: deliverToOpenSocket
             }),
         sendToTargetsWithResult: ({ recipientSessionIds }) => {
             sent.push(...recipientSessionIds);
@@ -230,7 +235,8 @@ test('RTC subscriber distinguishes expired, ineligible, absent, failed and sent 
                         sentCount: success ? 1 : 0,
                         failedCount: success ? 0 : 1,
                         failures: success ? [] : [{ peerId: id, connectionId: id, reason: 'socket failure' }],
-                        belowPositionPeerIds: []
+                        belowPositionPeerIds: [],
+                        supersededPeerIds: []
                     };
                 }
             }, delivery)

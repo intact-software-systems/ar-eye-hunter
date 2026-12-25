@@ -97,6 +97,18 @@ describe('Rallar Game Authority browser client', () => {
         client.stop();
     });
 
+    it('answers not-ready and enqueues nothing while the page holds no server time', async () => {
+        const fake = createFakeRallar();
+        fake.rallar.deadlineAfter = () => undefined;
+        const client = createClient(fake, { peerAssist: { enabled: true, snapshotRepair: true } });
+        await client.start();
+
+        expect((await client.sendCommand({ action: 'start' })).status).toBe('not-ready');
+        expect((await client.publishPresence({ x: 1 })).status).toBe('not-ready');
+        expect(client.status().pendingCommandCount).toBe(0);
+        client.stop();
+    });
+
     it.each(['queued', 'rejected', 'superseded', 'timeout'] as const)('waits for command admission and cleans pending commands on %s', async (state) => {
         vi.useFakeTimers();
         const delivery = createMessageDelivery('ws', undefined);
@@ -502,6 +514,7 @@ function createFakeRallar(sendHandle?: RallarMessageHandle): FakeAuthorityRallar
     const lifecycle = createFakeAuthorityLifecycle();
     const messages = createFakeAuthorityMessages(sendHandle);
     const rallar = toAuthorityFacadeTestDouble({
+        deadlineAfter: (durationMs: number) => Date.now() + durationMs,
         session: () => lifecycle.session,
         subscriptions: createSubscriptionScope,
         rooms: lifecycle.rooms,

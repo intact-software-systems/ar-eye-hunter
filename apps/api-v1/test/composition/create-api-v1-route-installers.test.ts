@@ -12,7 +12,7 @@ import type { RuntimeStateReadBatchSelection, RuntimeStateReadBatchSelector } fr
 import type { RuntimeStateRepositoryLike } from '@shared-server/runtime-state/runtime-state-repository.ts';
 import type { PlatformBuild } from '@shared/api/api-config.ts';
 import { Either } from '@shared/resilience/Either.ts';
-import { JsonWebSocketServer, type ConnectionContext } from '@shared/websocket/json-web-socket-server.ts';
+import { ConnectionContext, JsonWebSocketServer } from '@shared/websocket/json-web-socket-server.ts';
 import { SOCKET_CLOCK_REPLY_PREFIX, socketClockRequest } from '@shared/websocket/socket-clock.ts';
 
 import { toRoomGuestCredential } from '@shared-server/rallar-system/auth/credentials/room-guest-credential.ts';
@@ -28,7 +28,8 @@ import {
 } from '../../src/composition/create-api-v1-route-installers.ts';
 import { releaseAuthorisedWsCloseFacts } from '../../src/runtime/rtc-topology/authorised-ws-connection-registry.ts';
 import { authenticationRequired } from '../../src/services/request-auth-service.ts';
-import { createClientSnapshot } from '../client-state/client-state-route-test-runtime.ts';
+import { createActiveClientSession, createClientSnapshot } from '../client-state/client-state-route-test-runtime.ts';
+import { createTestSessionRouteHandover } from '../create-test-session-route-handover.ts';
 import { createGroupStateRouteSnapshotWithMember, TEST_GROUP_SCOPE } from '../group-state/group-state-route-test-runtime.ts';
 import { createTracedApiTestApp } from '../services/create-traced-api-test-app.ts';
 
@@ -189,7 +190,17 @@ test('the installed websocket route answers a socket clock request with the inst
         rtcTopologyDelivery: { publisherStreamId: INSTALLED_HOLDER_ID },
         appClientInboxService: {
             ...input.runtime.appClientInboxService,
-            writeAuthorisedWsClientConnect: async () => Either.ofRight({ status: 'ok', result: { snapshot: createClientSnapshot('player'), event: null } })
+            writeAuthorisedWsClientConnect: async (connect) =>
+                Either.ofRight({
+                    status: 'ok',
+                    result: {
+                        snapshot: {
+                            ...createClientSnapshot('player'),
+                            activeSessions: [createActiveClientSession(connect.authSession.sessionId, connect.generationId)]
+                        },
+                        event: null
+                    }
+                })
         }
     };
     const app = createTracedApiTestApp();
@@ -225,6 +236,46 @@ test('the installed websocket route answers a socket clock request with the inst
     releaseAuthorisedWsCloseFacts({ ...connection, sessionId: connection.id, disconnectedAtEpochMs: 2, reason: 'test-finished' });
 });
 
+test('the installed logout route closes the open socket of that session alone, with no queue worker running', async () => {
+    const input = createInput();
+    const socketServer = new JsonWebSocketServer();
+    const [loggedOut, other] = ['session-1', 'session-2'].map((id) => {
+        const socket = new TestWebSocket(`ws://${id}`);
+        socket.open();
+        socketServer.registerConnection(new ConnectionContext({ id, socket }), 1);
+        return socket;
+    });
+    const runtime: ApiV1RouteInstallerRuntime = {
+        ...input.runtime,
+        wsQBoxServerService: { ...input.runtime.wsQBoxServerService, socket: socketServer },
+        appAuthInboxService: {
+            ...input.runtime.appAuthInboxService,
+            logoutSession: async () => Either.ofRight({ loggedOut: true })
+        }
+    };
+    const app = createTracedApiTestApp();
+    const installers = constructApiV1RouteInstallers({ ...input, runtime }, {
+        ...TEST_OPERATIONS,
+        requireApiAuthSession: async () => ({
+            clientId: 'player',
+            username: 'player',
+            accessToken: 'access-token',
+            sessionId: 'session-1',
+            issuedAtEpochMs: 1,
+            expiresAtEpochMs: Number.MAX_SAFE_INTEGER
+        })
+    });
+    for (const install of installers.rest) {
+        install(app, { getTopicPolicy: () => NO_DECLARATIONS });
+    }
+
+    const response = await app.request('/api/auth/logout/requests/InstalledLogoutRequest_0123', { method: 'POST', body: '{}' });
+
+    assert.equal(response.status, 200);
+    assert.deepEqual(loggedOut?.closedWith, { code: 1000, reason: 'auth-logout' });
+    assert.equal(other?.closedWith, undefined);
+});
+
 const INSTALLED_HOLDER_ID = '00000000-0000-4000-8000-0000000000b2';
 const INSTALLED_BUILD: PlatformBuild = { id: 'b'.repeat(40), committedAtEpochMs: 1_800_000_000_000 };
 
@@ -244,7 +295,8 @@ const TICKETED_WS_OPERATIONS: ApiV1RouteInstallerOperations<ApiV1RouteInstallerR
         sessionId: 'session-1',
         clientId: 'player',
         issuedAtEpochMs: 1,
-        expiresAtEpochMs: Number.MAX_SAFE_INTEGER
+        expiresAtEpochMs: Number.MAX_SAFE_INTEGER,
+        generationVersion: 1
     }),
     readWsConnectSession: async (sessionId) => ({
         clientId: 'player',
@@ -369,8 +421,10 @@ function createAuthentication(): CreateApiV1RouteInstallersInput['authentication
 }
 
 function createRuntime(): ApiV1RouteInstallerRuntime {
+    const socketServer = new JsonWebSocketServer();
     return {
-        wsQBoxServerService: { socket: new JsonWebSocketServer(), sessionViewObservers: new SessionViewObservers() },
+        sessionRoutes: createTestSessionRouteHandover(socketServer, undefined).sessionRoutes,
+        wsQBoxServerService: { socket: socketServer, sessionViewObservers: new SessionViewObservers() },
         rtcTopologyDelivery: { publisherStreamId: TEST_WS_CONNECTION_HOLDER_ID },
         readiness: Promise.resolve(),
         viewWatches: { mutate: { submit: rejectUnusedOperation } },
@@ -411,6 +465,7 @@ function createInboxRuntime(): Pick<ApiV1RouteInstallerRuntime, 'appClientInboxS
         appClientInboxService: {
             writeAuthorisedWsClientConnect: rejectUnusedOperation,
             enqueueAuthorisedWsClientDisconnect: rejectUnusedOperation,
+            enqueueAuthorisedWsClientConnectAbandon: rejectUnusedOperation,
             writeAuthenticatedEntryUntilCompletion: rejectUnusedOperation
         },
         groupStateInboxService: {

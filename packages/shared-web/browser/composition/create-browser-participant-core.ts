@@ -1,7 +1,7 @@
 import {
     createBrowserMessagingComposition,
     createBrowserRealtimeCoreComposition,
-    createBrowserResyncRecoveryComposition,
+    createBrowserTabInboundComposition,
     createDefaultBrowserTopicSubscriptions,
     createDefaultRtcPublicationProofVerifier,
     readBrowserSessionInboundDiagnostics,
@@ -43,7 +43,8 @@ export function createBrowserParticipantCore(input: CreateBrowserParticipantCore
     const { foundation } = input;
     const state = createBrowserStateComposition({
         runtime: foundation.runtime,
-        stateRuntime: foundation.stateRuntime
+        stateRuntime: foundation.stateRuntime,
+        tabSession: foundation.tabSession
     });
     const { session, stateEvents, messaging } = createBrowserParticipantSessionMessaging({ ...input, state });
     const realtime = createBrowserRealtimeCoreComposition({
@@ -60,7 +61,7 @@ function createBrowserParticipantSessionMessaging(
 ): Pick<BrowserParticipantCore, 'session' | 'stateEvents' | 'messaging'> {
     const { foundation, state, delivery } = input;
     const { nowMs, publicationStages, deliveries, sessionDeliveries } = delivery;
-    const recovery = createBrowserResyncRecoveryComposition({ nowMs });
+    const tabInbound = createBrowserTabInboundComposition({ nowMs });
     const topicSubscriptions = createDefaultBrowserTopicSubscriptions();
     const publicationVerifier = createDefaultRtcPublicationProofVerifier(foundation, state);
     const session = createBrowserSessionCoreComposition({
@@ -73,7 +74,9 @@ function createBrowserParticipantSessionMessaging(
         readVolatileSessionLimits: input.readVolatileSessionLimits,
         readPublicationStageLimits: input.readPublicationStageLimits,
         readOrderedTrackRateLimits: input.readOrderedTrackRateLimits,
-        onResyncRequired: (resync, storage) => recovery.resyncRecovery.onResyncRequired(resync, storage)
+        onResyncRequired: (resync, storage) => tabInbound.resyncRecovery.onResyncRequired(resync, storage),
+        onOrderingSkip: (skip) => tabInbound.orderingTrackBreaks.capture([skip]).publish(),
+        appHandOvers: tabInbound.handOvers
     });
     const sessionPort = session.session;
     const stateEvents = createBrowserStateEventComposition({
@@ -85,8 +88,7 @@ function createBrowserParticipantSessionMessaging(
         deliveries,
         sessionDeliveries,
         publicationStages,
-        nowMs,
-        recoveryOwners: recovery.recoveryOwners,
+        tabInbound,
         state,
         session: sessionPort,
         topicSubscriptions,

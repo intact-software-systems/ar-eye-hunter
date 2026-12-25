@@ -26,10 +26,10 @@ import {
     computeReservedQueueEntry,
     isStoredQueueEntryExpired,
     isStoredQueueEntryReservable,
-    isStoredQueueEntryTimedOut
+    isStoredQueueEntryTimedOut,
+    type IndexedDbQueueComputedWrite
 } from './indexed-db-queue-box-entry.ts';
 import {
-    INDEXED_DB_QUEUE_FAIRNESS_INDEX_NAME,
     readDeletableCompletedStoredQueueEntries,
     readExpiredStoredQueueEntries,
     readStoredQueueEntries,
@@ -68,6 +68,7 @@ import {
     resolveResourceEntryObservation,
     resolveResourceInboxWorkPageRequest
 } from './resource-entry-observations.ts';
+import { toValidatedResourceInboxRenewals } from './resource-inbox/compute-resource-inbox-renewal.ts';
 import {
     resolveResourceInboxClaimOrder,
     toCreationOrderedEntries
@@ -85,6 +86,7 @@ import {
 } from './ResourceEntry.ts';
 import { DEFAULT_RESOURCE_INBOX_RETRY_POLICY } from './ResourceInboxRetryPolicy.ts';
 import { writeComputedIndexedDbQueueMutations } from './write-computed-indexed-db-queue-mutations.ts';
+import { writeRenewedIndexedDbQueueReservations } from './write-renewed-indexed-db-queue-reservations.ts';
 
 export { IndexedDbQueueWriteConflictError } from './indexed-db-queue-write-conflict-error.ts';
 
@@ -115,11 +117,6 @@ const INDEXED_DB_QUEUE_CLEANUP_MAX_COMPLETED_TO_DELETE = 256;
 const INDEXED_DB_QUEUE_CLEANUP_MAX_COMPLETED_PAGES = 8;
 /** Per-type row budget for advertisement probes, and the least a lease sweep reads per page. */
 const INDEXED_DB_QUEUE_PROBE_MAX_TO_READ = 64;
-
-interface IndexedDbQueueComputedWrite<Result> {
-    readonly mutations: readonly ComputedIndexedDbQueueMutation[];
-    readonly result: Result;
-}
 
 export type IndexedDbQueueBoxOptions =
     | Readonly<{
@@ -392,6 +389,33 @@ export class IndexedDbQueueBox implements QueueBoxResourceEntryRepository {
         }
     }
 
+    async renewReservations(
+        observed: readonly ResourceEntry[],
+        outliveTs: Temporal.Duration
+    ): Promise<Map<Key, ResourceEntry>> {
+        const validated = toValidatedResourceInboxRenewals(observed);
+        if (validated.length === 0) {
+            return new Map<Key, ResourceEntry>();
+        }
+        const operation = this.#connection.beginOperation();
+        try {
+            const decision = this.#observer.observe({ owner: 'al-work', kind: 'work-write' });
+            if (decision instanceof Promise) {
+                await decision;
+            }
+            const db = await operation.open();
+            return await writeRenewedIndexedDbQueueReservations({
+                db,
+                storeName: this.#storeName,
+                observed: validated,
+                renewal: { renewedAt: this.#now(), outliveTs }
+            });
+        }
+        finally {
+            operation.release();
+        }
+    }
+
     /** An observed claim reads exactly the rows it observed; an unobserved one reads type/status pages. */
     async #readReservationCandidates(
         input: IndexedDbReservationCandidateRead
@@ -445,7 +469,6 @@ export class IndexedDbQueueBox implements QueueBoxResourceEntryRepository {
             statusIds: input.statusIds,
             maxToReadPerCombination: input.maxToReadPerCombination,
             storeName: this.#storeName,
-            indexName: INDEXED_DB_QUEUE_FAIRNESS_INDEX_NAME,
             now,
             maxAttempts: input.maxAttempts,
             allowedTopicIds: input.allowedTopicIds
@@ -606,7 +629,6 @@ export class IndexedDbQueueBox implements QueueBoxResourceEntryRepository {
             const entriesByType = await readIndexedDbFairnessEntries({
                 db,
                 storeName: this.#storeName,
-                indexName: INDEXED_DB_QUEUE_FAIRNESS_INDEX_NAME,
                 typeIds: requestedTypes,
                 overdueBeforeEpochMs: Number(now.subtract({ milliseconds: staleDueThresholdMs }).epochMilliseconds),
                 maxToScan,
@@ -741,7 +763,6 @@ export class IndexedDbQueueBox implements QueueBoxResourceEntryRepository {
         const dueByType = await readIndexedDbFairnessEntries({
             db,
             storeName: this.#storeName,
-            indexName: INDEXED_DB_QUEUE_FAIRNESS_INDEX_NAME,
             typeIds: [...selection.typeIds],
             allowedTopicIds: selection.allowedTopicIds,
             overdueBeforeEpochMs: Number(now.epochMilliseconds),

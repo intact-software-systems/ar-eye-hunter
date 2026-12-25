@@ -48,6 +48,8 @@ export namespace BrowserCrdtDurableCatchUp {
 /** Owns durable WS/HTTP catch-up and append acknowledgements. */
 export class BrowserCrdtDurableCatchUp<TValue extends RallarCrdtJsonValue, TPayload extends RallarCrdtOperationBatch> {
     private readonly options: BrowserCrdtDurableCatchUp.Options<TValue, TPayload>;
+    /** Every stored update up to here is applied; an own acknowledged edit after a gap does not move it. */
+    private readThroughSequence: number | undefined;
 
     public constructor(
         options: BrowserCrdtDurableCatchUp.Options<TValue, TPayload>
@@ -87,12 +89,11 @@ export class BrowserCrdtDurableCatchUp<TValue extends RallarCrdtJsonValue, TPayl
         }
 
         try {
-            await this.applyCatchUpResponse(
-                await this.options.durableCatchUp(
-                    this.createRequest('http-catch-up-request')
-                ),
-                undefined
-            );
+            let hasNextPage = true;
+            while (hasNextPage) {
+                const response = await this.options.durableCatchUp(this.createRequest('http-catch-up-request'));
+                hasNextPage = await this.applyCatchUpResponse(response, undefined);
+            }
             this.options.diagnostics.setSyncError(undefined);
             return true;
         }
@@ -105,13 +106,15 @@ export class BrowserCrdtDurableCatchUp<TValue extends RallarCrdtJsonValue, TPayl
         }
     }
 
+    /** Whether a next page is worth asking for: the server holds more, and this page moved the position. */
     public async applyCatchUpResponse(
         response: RallarCrdtCatchUpResponseEnvelope,
         transport: RallarCrdtTransportKind | undefined
-    ): Promise<void> {
+    ): Promise<boolean> {
         if (toRallarCrdtDocumentKey(response.document) !== this.options.documentKey) {
-            return;
+            return false;
         }
+        const positionBefore = this.readThroughSequence;
 
         if (response.snapshot) {
             this.options.engine.importSnapshot(
@@ -128,15 +131,12 @@ export class BrowserCrdtDurableCatchUp<TValue extends RallarCrdtJsonValue, TPayl
                 normalizeBrowserCrdtUpdate<TPayload>(record.update),
                 transport
             );
-            this.options.diagnostics.rememberServerAppendSequence(
-                record.append.appendSequence
-            );
+            this.rememberReadThrough(record.append.appendSequence);
         }
         if (response.page.lastSequence !== undefined) {
-            this.options.diagnostics.rememberServerAppendSequence(
-                response.page.lastSequence
-            );
+            this.rememberReadThrough(response.page.lastSequence);
         }
+        return response.page.hasMore && this.readThroughSequence !== positionBefore;
     }
 
     public async applyAppendResponse(
@@ -151,31 +151,43 @@ export class BrowserCrdtDurableCatchUp<TValue extends RallarCrdtJsonValue, TPayl
         );
         for (const result of response.results) {
             if (result.status === 'accepted' || result.status === 'duplicate') {
-                this.options.diagnostics.rememberServerAppendSequence(
-                    result.append.appendSequence
-                );
-                await this.options.persistence.removePendingUpdate(
-                    result.update.updateId
-                );
+                const { appendSequence } = result.append;
+                this.options.diagnostics.rememberServerAppendSequence(appendSequence);
+                if (appendSequence === (this.readThroughSequence ?? 0) + 1) {
+                    this.readThroughSequence = appendSequence;
+                }
+                await this.options.persistence.settleAcceptedUpdate(result.update.updateId);
                 continue;
             }
             if (!result.update) {
                 continue;
             }
 
+            // The same update may be accepted later, so it stays pending and the next sync sends it again. The page's
+            // later updates depend on it: a page that gets them from the server alone can't apply them without it.
+            const mayPassLater = result.retryable || result.code === 'authorization-denied';
+            if (mayPassLater && !this.options.persistence.isPending(result.update.updateId)) {
+                continue;
+            }
             // Listed before it leaves pending, so no reader between the two writes finds the update in neither.
             await this.options.persistence.rememberFailedUpdate({
                 update: result.update,
-                retryable: result.retryable,
+                retryable: mayPassLater,
                 reason: result.reason
             });
-            await this.options.persistence.removePendingUpdate(result.update.updateId);
+            if (!mayPassLater) {
+                await this.options.persistence.removePendingUpdate(result.update.updateId);
+            }
         }
     }
 
+    private rememberReadThrough(sequence: number): void {
+        this.readThroughSequence = Math.max(this.readThroughSequence ?? 0, sequence);
+        this.options.diagnostics.rememberServerAppendSequence(sequence);
+    }
+
     private createRequest(prefix: string): RallarCrdtCatchUpRequestEnvelope {
-        const afterSequence = this.options.diagnostics.health()
-            .lastServerAppendSequence;
+        const afterSequence = this.readThroughSequence;
         return {
             protocolVersion: RALLAR_CRDT_PROTOCOL_VERSION,
             document: this.options.ref,

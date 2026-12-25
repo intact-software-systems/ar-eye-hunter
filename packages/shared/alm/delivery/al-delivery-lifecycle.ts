@@ -199,7 +199,10 @@ type ALDeliverySettlementStatement =
         outcome: ALDeliveryAttemptOutcome;
         submissionAttempted: boolean;
         detail: string | undefined;
-        /** The owner keeps the row and will attempt again; a settled attempt that ends the message says false. */
+        /**
+         * The owner keeps the row and will attempt again; a settled attempt that ends the message says false, as does
+         * one whose owner lost the row's claim, which does not end the message.
+         */
         willRetry: boolean;
     }>
     | Readonly<{

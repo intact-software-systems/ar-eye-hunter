@@ -90,6 +90,7 @@ export function computeALInboundHeldTrackEntry(input: ComputeALInboundHeldTrackE
         bundle: prepareALInboundCommitBundle({
             read: entered,
             facts: input.facts,
+            orderingObserver: entered.orderingObserver,
             mutations: [{ kind: 'set-ordering', trackKey: entry.trackKey, snapshot: entry.nextSnapshot }],
             effects: toALInboundBufferedReleaseEffects(entered)
         }),

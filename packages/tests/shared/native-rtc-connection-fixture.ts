@@ -1,6 +1,7 @@
 import { vi } from 'vitest';
 
 import { newALEventRoute, newALUnicastMessage, type ALMessage } from '@shared/al-contracts/al-contract.ts';
+import { createDefaultTimers } from '@shared/resilience/timers.ts';
 import { WebRtcConnectionService } from '@shared/services/web-rtc-connection-service.ts';
 import type { TransportFaultPort } from '@shared/transport-faults/transport-fault-port.ts';
 import type {
@@ -101,6 +102,8 @@ export interface NativeRtcConnectionPorts {
     readonly signalingDiagnostics?: RtcSignalingDiagnostics;
     readonly faultPort: TransportFaultPort;
     readonly peerAdmission: WebRtcConnectionService.PeerAdmission;
+    /** Absent, the device's clock agrees with the server's. */
+    readonly readServerExpiryEpochMs?: WebRtcConnectionService.Dependencies['readServerExpiryEpochMs'];
 }
 
 export function createNativeRtcConnectionFixture(
@@ -115,6 +118,9 @@ export function createNativeRtcConnectionFixture(
         faultPort: ports.faultPort,
         createOfferId: new DeterministicRtcOfferIds().createOfferId,
         nowEpochMs: () => Date.now(),
+        timers: createDefaultTimers(),
+        readServerExpiryEpochMs: ports.readServerExpiryEpochMs ?? (() => Date.now()),
+        firstConnectionGeneration: Date.now(),
         writeRetainedSignalsDueNow: async (envelopes: readonly ALMessage[]) => {
             broughtDueSenderIds.push(...envelopes.map((envelope) => envelope.id.senderId));
             return [];
@@ -191,11 +197,13 @@ export class SimulatedNativeRtcDataChannel extends EventTarget implements RTCDat
         await this.onopen?.call(this, new Event('open'));
     }
 
+    /** As in a browser, the close event comes after `close()` has returned. */
     async close(): Promise<void> {
         if (this.readyState === 'closed') {
             return;
         }
         this.readyState = 'closed';
+        await Promise.resolve();
         await this.onclose?.call(this, new Event('close'));
     }
 
@@ -286,13 +294,13 @@ class NativeSctpTransport extends EventTarget implements RTCSctpTransport {
 export class SimulatedNativeRtcPeerConnection extends EventTarget implements RTCPeerConnection {
     readonly canTrickleIceCandidates = true;
     sctp: NativeSctpTransport | null = null;
-    readonly pendingLocalDescription = null;
     readonly pendingRemoteDescription = null;
     connectionState: RTCPeerConnectionState = 'new';
     iceConnectionState: RTCIceConnectionState = 'new';
     iceGatheringState: RTCIceGatheringState = 'new';
     signalingState: RTCSignalingState = 'stable';
-    localDescription: RTCSessionDescription | null = null;
+    pendingLocalDescription: RTCSessionDescription | null = null;
+    currentLocalDescription: RTCSessionDescription | null = null;
     remoteDescription: RTCSessionDescription | null = null;
     onconnectionstatechange: RTCPeerConnection['onconnectionstatechange'] = null;
     ondatachannel: RTCPeerConnection['ondatachannel'] = null;
@@ -313,8 +321,8 @@ export class SimulatedNativeRtcPeerConnection extends EventTarget implements RTC
         this.configuration = configuration;
     }
 
-    get currentLocalDescription(): RTCSessionDescription | null {
-        return this.localDescription;
+    get localDescription(): RTCSessionDescription | null {
+        return this.pendingLocalDescription ?? this.currentLocalDescription;
     }
     get currentRemoteDescription(): RTCSessionDescription | null {
         return this.remoteDescription;
@@ -324,6 +332,12 @@ export class SimulatedNativeRtcPeerConnection extends EventTarget implements RTC
         this.connectionState = 'connected';
         this.sctp = new NativeSctpTransport();
         this.onconnectionstatechange?.call(this, new Event('connectionstatechange'));
+    }
+
+    /** The native connection ends on its own, as when the other end goes away. */
+    async closeRemotely(): Promise<void> {
+        this.connectionState = 'closed';
+        await this.onconnectionstatechange?.call(this, new Event('connectionstatechange'));
     }
 
     /** What the remote side closing its peer leaves behind: a connection that still reports connected. */
@@ -350,12 +364,20 @@ export class SimulatedNativeRtcPeerConnection extends EventTarget implements RTC
     async setRemoteDescription(description: RTCSessionDescriptionInit): Promise<void> {
         this.receivedDescriptions.push(description);
         this.remoteDescription = new NativeSessionDescription(description);
+        if (description.type === 'answer') {
+            this.currentLocalDescription = this.pendingLocalDescription;
+            this.pendingLocalDescription = null;
+        }
         this.signalingState = description.type === 'offer' ? 'have-remote-offer' : 'stable';
     }
 
     async setLocalDescription(description?: RTCLocalSessionDescriptionInit): Promise<void> {
         const type = description?.type ?? (this.signalingState === 'have-remote-offer' ? 'answer' : 'offer');
-        this.localDescription = new NativeSessionDescription({ type, sdp: description?.sdp ?? `${type}-sdp` });
+        const applied = new NativeSessionDescription({ type, sdp: description?.sdp ?? `${type}-sdp` });
+        this.pendingLocalDescription = type === 'offer' ? applied : null;
+        if (type === 'answer') {
+            this.currentLocalDescription = applied;
+        }
         this.signalingState = type === 'offer' ? 'have-local-offer' : 'stable';
     }
 

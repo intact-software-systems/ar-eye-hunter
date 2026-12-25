@@ -13,6 +13,7 @@ import {
     cancelPlayingTournament,
     recoverTournamentFromHistory,
     registerTournament,
+    startFirstTournamentMatch,
     startTournamentMatch,
     tournamentMatch
 } from '../tournament-journey.ts';
@@ -29,6 +30,7 @@ tournamentBrowserTest(
             'Requires the native game server and built SPA.'
         );
         tournamentBrowserTest.setTimeout(600000);
+        await Promise.all(players.map((player) => player.addInitScript(installAnimationFrameGate)));
         const spectatorConnection = await RoomSocketInterruption.install(players[2]);
         const observers = new Map(players.map((player) => [player, new TournamentFrameObserver(player)]));
         const title = await registerTournament(players, 'arena');
@@ -41,7 +43,9 @@ tournamentBrowserTest(
                 ['final', players[0], players[2], entrants[0]]
             ] as const
         ) {
-            await startTournamentMatch(page, [winner, opponent], slot);
+            await (slot === 'semifinal-1'
+                ? startFirstTournamentMatch(players)
+                : startTournamentMatch(page, [winner, opponent], slot));
             if (slot === 'semifinal-1') {
                 const watcher = players[2];
                 await tournamentMatch(watcher, slot).getByRole('button', {

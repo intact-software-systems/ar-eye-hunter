@@ -21,12 +21,15 @@ import type { GroupStateMembershipCache } from '@shared-server/rallar-system/gro
 import type { RallarMiddlewareRuntime } from '@shared-server/rallar-system/middleware/rallar-middleware-runtime.ts';
 import type { RallarAlmReceiptDiagnosticsRecorder } from '@shared-server/rallar-system/observability/alm-receipt-diagnostics.ts';
 import type { RallarGroupFormationMetricsRecorder } from '@shared-server/rallar-system/observability/formation-metrics.ts';
+import type { RtcDeadLinkReportInboxService } from '@shared-server/rallar-system/topology/dead-link-report/rtc-dead-link-report-inbox-service.ts';
 import type {
     RtcTopologyExecutionRepository
 } from '@shared-server/rallar-system/topology/persistence/rtc-topology-execution-repository.ts';
 import { type RtcTopologyPublicationRepository } from '@shared-server/rallar-system/topology/publication/rtc-topology-publication-repository.ts';
 import type { ViewWatchService } from '@shared-server/rallar-system/view-watch/view-watch-service.ts';
+import type { SessionRouteHandover } from '@shared-server/rallar-system/websocket/session-route/session-route-handover.ts';
 import type { ALInboundParkLosses } from '@shared/alm/inbound/lane/al-inbound-park-losses.ts';
+import type { AdminOperationsReplicaLinks } from '@shared/api/admin-operations-types.ts';
 import type { WsQueueBoxServerCapacityCounts } from '@shared/services/ws-queue-box-server/capacity/ws-queue-box-server-capacity-counts.ts';
 import type { WsQueueBoxServerReceiptLosses } from '@shared/services/ws-queue-box-server/ws-queue-box-server-receipt-losses.ts';
 
@@ -53,6 +56,8 @@ export interface ApiV1Runtime extends
     readonly appAuthInboxService: AppAuthInboxService;
     readonly appInbox: RallarServerAppInbox;
     readonly viewWatches: ViewWatchService;
+    /** Moves each session's socket between API processes: its claims, releases and the view of who serves whom. */
+    readonly sessionRoutes: SessionRouteHandover;
     readonly authSessionRepository: AuthSessionRepository;
     readonly passwordDerivationAdmission: AuthPasswordDerivationAdmission;
     readonly clientRestSnapshotReadSelector: ClientRestSnapshotReadSelector;
@@ -67,16 +72,20 @@ export interface ApiV1Runtime extends
     readonly almParkLosses: ALInboundParkLosses;
     /** The unexpired delivered markers the WS server's shared inbound store holds, read from the store. */
     readonly readAlmDeliveredMarkers: () => Promise<number>;
+    /** This process's links to the other API processes, and what it refused, which its admin read reports. */
+    readonly readReplicaLinks: () => AdminOperationsReplicaLinks;
     readonly groupCurrentSnapshotCache: GroupStateCurrentSnapshotCache;
     readonly groupMembershipCache: GroupStateMembershipCache;
     readonly backgroundTasks: ApiV1BackgroundTaskLifecycle;
     readonly topologyServices: ApiV1TopologyServices;
+    readonly rtcDeadLinkReports: RtcDeadLinkReportInboxService;
 }
 
 export interface RequireApiV1RuntimeInput {
     readonly runtime: RallarMiddlewareRuntime;
     readonly appInbox: RallarServerAppInbox;
     readonly viewWatches: ViewWatchService;
+    readonly sessionRoutes: SessionRouteHandover;
     readonly authSessionRepository: AuthSessionRepository;
     readonly passwordDerivationAdmission: AuthPasswordDerivationAdmission;
     readonly clientRestSnapshotReadSelector: ClientRestSnapshotReadSelector;
@@ -87,10 +96,12 @@ export interface RequireApiV1RuntimeInput {
     readonly almCapacityCounts: WsQueueBoxServerCapacityCounts;
     readonly almParkLosses: ALInboundParkLosses;
     readonly readAlmDeliveredMarkers: () => Promise<number>;
+    readonly readReplicaLinks: () => AdminOperationsReplicaLinks;
     readonly groupCurrentSnapshotCache: GroupStateCurrentSnapshotCache;
     readonly groupMembershipCache: GroupStateMembershipCache;
     readonly backgroundTasks: ApiV1BackgroundTaskLifecycle;
     readonly topologyServices: ApiV1TopologyServices;
+    readonly rtcDeadLinkReports: RtcDeadLinkReportInboxService;
 }
 
 export function requireApiV1Runtime(input: RequireApiV1RuntimeInput): ApiV1Runtime {
@@ -121,6 +132,11 @@ export function requireApiV1Runtime(input: RequireApiV1RuntimeInput): ApiV1Runti
         ...runtime,
         appInbox: input.appInbox,
         viewWatches: input.viewWatches,
+        sessionRoutes: input.sessionRoutes,
+        stopReceivingClusterNotices: () => {
+            runtime.stopReceivingClusterNotices();
+            input.sessionRoutes.stopReceivingNotices();
+        },
         clientStateService: runtime.clientStateService,
         groupStateService: runtime.groupStateService,
         rtcTopologyPublicationRepository: runtime.rtcTopologyPublicationRepository,
@@ -138,10 +154,12 @@ export function requireApiV1Runtime(input: RequireApiV1RuntimeInput): ApiV1Runti
         almCapacityCounts: input.almCapacityCounts,
         almParkLosses: input.almParkLosses,
         readAlmDeliveredMarkers: input.readAlmDeliveredMarkers,
+        readReplicaLinks: input.readReplicaLinks,
         groupCurrentSnapshotCache: input.groupCurrentSnapshotCache,
         groupMembershipCache: input.groupMembershipCache,
         backgroundTasks: input.backgroundTasks,
-        topologyServices: input.topologyServices
+        topologyServices: input.topologyServices,
+        rtcDeadLinkReports: input.rtcDeadLinkReports
     };
 }
 

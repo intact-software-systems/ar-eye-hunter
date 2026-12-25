@@ -13,7 +13,6 @@ import {
     type ALDeliveryRelayRejection,
     type ALDeliveryState
 } from '@shared/alm/delivery/al-delivery-lifecycle.ts';
-import { Either } from '@shared/resilience/Either.ts';
 
 import type {
     RallarBlackBoxTestMessagesCarrier,
@@ -28,7 +27,6 @@ import {
 } from './decode-alm-delivery-failure.ts';
 import { ALM_ADMISSION_VERDICTS, decodeAlmRuntimeRecord } from './decode-alm-runtime-record.ts';
 import type {
-    AlmReceivedMessageIdentity,
     RallarBlackBoxTestMessagesAwaitReplyResultValue,
     RallarBlackBoxTestMessagesControlResultValue,
     RallarBlackBoxTestMessagesObserveResultValue,
@@ -106,33 +104,6 @@ export function decodeAlmMessagesSendResultValue(
         traceId: requireAlmTraceIdField(record, path),
         corrId: requireAlmStringField(record, path, 'corrId')
     };
-}
-
-/**
- * One matched copy's identity, decoded alike from the page's event `data` and from a recorded `received` entry; the
- * left side names the first unusable field.
- */
-export function decodeAlmReceivedMessageIdentity(
-    value: unknown
-): Either<keyof AlmReceivedMessageIdentity, AlmReceivedMessageIdentity> {
-    const record = decodeAlmRuntimeRecord(value);
-    const { msgId, corrId } = record;
-    const traceId = decodeALTraceId(record.traceId).foldRight((id) => id);
-    const transport = RALLAR_BLACK_BOX_COMMAND_FIELD_VALUES.messagesCarrierLeg.find((candidate) =>
-        candidate === record.transport
-    );
-    if (typeof msgId !== 'string') {
-        return Either.ofLeft('msgId');
-    }
-    if (traceId === undefined) {
-        return Either.ofLeft('traceId');
-    }
-    if (typeof corrId !== 'string') {
-        return Either.ofLeft('corrId');
-    }
-    return transport === undefined
-        ? Either.ofLeft('transport')
-        : Either.ofRight({ msgId, traceId, corrId, transport });
 }
 
 export function decodeAlmMessagesReplayResultValue(value: unknown): RallarBlackBoxTestMessagesReplayResultValue {

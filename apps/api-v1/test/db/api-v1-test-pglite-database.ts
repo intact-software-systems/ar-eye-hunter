@@ -17,7 +17,9 @@ export async function createApiV1TestPGliteDatabaseLifecycle(): Promise<ApiV1Tes
             pubSub: 'local',
             applicationPool: {
                 maxConnections: 5,
-                idleTimeoutSeconds: 20
+                idleTimeoutSeconds: 20,
+                statementTimeoutMs: 20_000,
+                idleInTransactionTimeoutMs: 10_000
             },
             listenerPool: {
                 maxConnections: 1,

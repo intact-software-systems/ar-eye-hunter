@@ -1,4 +1,6 @@
+import type { RallarBlackBoxAlmDiagnostics } from '@shared-test/rallar-bb-test/browser/diagnostic-recording/rallar-black-box-alm-diagnostics.ts';
 import type { RallarDiagnosticsPorts } from '@shared-web/browser/connection/rallar-diagnostics-ports.ts';
+import type { RejoinAfterSuspension } from '@shared-web/browser/connection/server-clock/rejoin-after-suspension.ts';
 import type { RallarDefaults } from '@shared-web/browser/rallar-connection-facade.ts';
 import type { AuthSession, LoginResponse } from '@shared/api/api-config.ts';
 import type {
@@ -22,7 +24,7 @@ export namespace BlackBoxRallarConnectionState {
     export interface Configuration {
         readonly defaults: RallarDefaults | undefined;
         readonly config: BlackBoxRallarConnectionConfig;
-        readonly almDiagnostics: boolean;
+        readonly almDiagnostics: RallarBlackBoxAlmDiagnostics;
         readonly diagnosticsPorts: RallarDiagnosticsPorts | undefined;
     }
 
@@ -35,6 +37,8 @@ export namespace BlackBoxRallarConnectionState {
         readonly unsubscribeRtcLifecycle?: () => void;
         readonly unsubscribeFormationDiagnostics?: () => void;
         readonly unsubscribeConsoleDiagnostics?: () => void;
+        /** Present only when the connect states `rejoin: 'after-suspension'`. */
+        readonly rejoin?: RejoinAfterSuspension;
     }
 }
 
@@ -53,7 +57,9 @@ export class BlackBoxRallarConnectionState {
     }
 
     /** Verify consumed publication ports and current ownership before binding the originating middleware. */
-    bindConfiguration(completion: BlackBoxBrowserRallarRuntimeDependency.ConnectCompletion): boolean | undefined {
+    bindConfiguration(
+        completion: BlackBoxBrowserRallarRuntimeDependency.ConnectCompletion
+    ): RallarBlackBoxAlmDiagnostics | undefined {
         const configuration = this.#configuration;
         if (
             !configuration || completion.captureOwnershipFailure() !== undefined ||

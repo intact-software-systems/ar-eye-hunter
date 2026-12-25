@@ -15,6 +15,7 @@ import {
 import { ALAdmissionCorruptionError } from '@shared/alm/al-admission-decoder.ts';
 import { decodeALAdmissionControlValue } from '@shared/alm/al-admission-value-validation.ts';
 import { normalizeALRuntimeStoreRetention } from '@shared/alm/ALStoreRetention.ts';
+import type { ALOrderingObserver } from '@shared/alm/inbound/admission/resolve-al-ordering-observer-role.ts';
 import {
     createALInboundAdmissionStore,
     type ALInboundAdmissionObservations,
@@ -124,10 +125,10 @@ function readOwner(
     });
 }
 
-function readIncoming(store: ALInboundAdmissionStore, candidate: ALMessage) {
+function readIncoming(store: ALInboundAdmissionStore, candidate: ALMessage, orderingObserver: ALOrderingObserver = 'addressed') {
     const source = { kind: 'ws-client' as const, peerId: candidate.id.senderId, authenticatedScope: { applicationId: 'app', workspaceId: 'workspace' } };
     const nowMs = Date.now();
-    return store.readIncomingMessage({ selfPeerId: 'receiver', orderingObserver: 'addressed', msg: candidate, source, nowMs, prePlan: planMessage(candidate) });
+    return store.readIncomingMessage({ selfPeerId: 'receiver', orderingObserver, msg: candidate, source, nowMs, prePlan: planMessage(candidate) });
 }
 
 function createBufferedSnapshot(): ALStoredInboundBufferedSnapshot {
@@ -487,13 +488,15 @@ describe('inbound admission persisted values', () => {
         { lastContiguousSeq: 1, bufferedSeqs: [2, 2], updatedAtMs: 1 },
         { lastContiguousSeq: 1, bufferedSeqs: [1], updatedAtMs: 1 },
         { lastContiguousSeq: 1, bufferedSeqs: [2], updatedAtMs: Number.NaN }
-    ])('rejects malformed ordering snapshots instead of treating them as expired', async (value) => {
+    ])('rejects malformed ordering snapshots at the WS server instead of treating them as expired', async (value) => {
         const { backend, store } = createFixture();
         await backend.write(async (transaction) => {
             await transaction.set(`inbound:ordering:${toALOrderingTrackKey(message)}`, value);
         });
 
-        await expect(readIncoming(store, message)).rejects.toBeInstanceOf(ALAdmissionCorruptionError);
+        await expect(readIncoming(store, message, 'every-track')).rejects.toBeInstanceOf(ALAdmissionCorruptionError);
+        const read = await readIncoming(store, message, 'addressed');
+        expect(read.observations.ordering).toMatchObject({ snapshot: undefined, unreadable: true });
     });
 
     it('rejects malformed pending acknowledgement state', async () => {
@@ -697,7 +700,7 @@ describe('inbound admission persisted values', () => {
         const snapshot = createBufferedSnapshot();
         await backend.write(async (transaction) => {
             await transaction.set(`inbound:delivered:${snapshot.trackKey}`, { completedThrough: 1, expireAtTimestamp: Date.now() + 60_000 });
-            await transaction.set(`inbound:buffered:${snapshot.trackKey}:2`, { ...snapshot, delivery: { effectId: 'owner' } });
+            await transaction.set(`inbound:buffered:${snapshot.trackKey}:2`, { ...snapshot, delivery: { effectId: 'owner', untilMs: Date.now() + 60_000 } });
         });
 
         await expect(store.readOrderedDelivery(snapshot.trackKey, 4, 'addressed')).rejects.toBeInstanceOf(ALAdmissionCorruptionError);
@@ -790,7 +793,10 @@ describe('inbound admission persisted values', () => {
             await backend.write(async (transaction) => {
                 await writeCanonicalMessage(transaction);
                 await transaction.set(`inbound:delivered:${snapshot.trackKey}`, { completedThrough: 1, expireAtTimestamp: Date.now() + 60_000 });
-                await transaction.set(`inbound:buffered:${snapshot.trackKey}:2`, { ...snapshot, delivery: { effectId: 'owner' } });
+                await transaction.set(`inbound:buffered:${snapshot.trackKey}:2`, {
+                    ...snapshot,
+                    delivery: { effectId: 'owner', untilMs: Date.now() + 60_000 }
+                });
             });
 
             await workQueue.enqueue(createWork('owner', payload).entry);
@@ -804,7 +810,7 @@ describe('inbound admission persisted values', () => {
         await backend.write(async (transaction) => {
             await writeCanonicalMessage(transaction);
             await transaction.set(`inbound:delivered:${snapshot.trackKey}`, { completedThrough: 1, expireAtTimestamp: Date.now() + 60_000 });
-            await transaction.set(`inbound:buffered:${snapshot.trackKey}:2`, { ...snapshot, delivery: { effectId: 'owner' } });
+            await transaction.set(`inbound:buffered:${snapshot.trackKey}:2`, { ...snapshot, delivery: { effectId: 'owner', untilMs: Date.now() + 60_000 } });
         });
         const work = createWork('owner', { kind: 'release-buffered', trackKey: snapshot.trackKey, seq: 2 });
         await workQueue.enqueue(work.entry);
@@ -812,7 +818,9 @@ describe('inbound admission persisted values', () => {
         const [reservation] = await claimWork(port, store.namespace);
         await workQueue.releaseEntries([{ entry: reservation!.entry, disposition: { status: EntityStatus.COMPLETED, delayMs: null } }]);
         await workQueue.removeItem(work.entry.key);
-        expect(await store.readOrderedDelivery(snapshot.trackKey, 3, 'addressed')).toEqual({ completedThrough: 1, predecessor: { kind: 'resync-required' } });
+        // A session waits while the slot lives, and tells its copy once the slot ends; the WS server resynchronizes.
+        expect(await store.readOrderedDelivery(snapshot.trackKey, 3, 'addressed')).toEqual({ completedThrough: 1, predecessor: { kind: 'effect' } });
+        expect(await store.readOrderedDelivery(snapshot.trackKey, 3, 'every-track')).toEqual({ completedThrough: 1, predecessor: { kind: 'resync-required' } });
         await backend.write((transaction) =>
             transaction.set(`inbound:delivered:${snapshot.trackKey}`, { completedThrough: 2, expireAtTimestamp: Date.now() + 60_000 })
         );

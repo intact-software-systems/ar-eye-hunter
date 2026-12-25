@@ -1,9 +1,18 @@
 import { readALTargetGroupRef, type ALMessage } from '@shared/al-contracts/al-contract.ts';
-import type { ALInboundMessageRuntime } from '@shared/alm/inbound/al-inbound-message-runtime.ts';
-import { toScopedGroupKey } from '@shared/api/api-type-utils.ts';
+import { toScopedOverlayId } from '@shared/api/api-type-utils.ts';
 import type { GroupRef } from '@shared/api/group-types.ts';
 import { isRtcRoomSnapshotRefreshReason } from '@shared/multicast/room-authority/is-rtc-room-snapshot-refresh-reason.ts';
-import { SingleFlight } from '@shared/resilience/single-flight.ts';
+import { resolveRtcRoomOwnDepartureDenial } from '@shared/multicast/room-authority/resolve-rtc-room-peer-denial.ts';
+import {
+    findGroupStateSnapshotByRef,
+    onGroupStateSnapshotChange
+} from '@shared/repository/group-state-snapshots-repository.ts';
+import { isAcceptedRoomLayoutOverlay } from '@shared/repository/is-accepted-room-layout-overlay.ts';
+import { findAcceptedOverlayById, onAcceptedOverlayChange } from '@shared/repository/overlays-repository.ts';
+import type { Timers } from '@shared/resilience/timers.ts';
+import type { WebRtcRxStreamerService } from '@shared/services/web-rtc-rx-streamer-service.ts';
+
+import { RtcRoomFrameWaits } from './rtc-room-frame-waits.ts';
 
 export namespace RtcGroupSnapshotRefresh {
     export interface Input {
@@ -13,52 +22,144 @@ export namespace RtcGroupSnapshotRefresh {
             minSnapshotVersion: number,
             signal: AbortSignal
         ) => Promise<void>;
+        /** On the clock the frames' expiry is judged by. */
+        readonly timers: Timers;
+        /** Whose departure keeps a room's frames waiting: judged then, they are refused for good. */
+        readonly selfPrincipalId: string;
     }
 }
 
-export class RtcGroupSnapshotRefresh {
-    readonly #refreshes = new SingleFlight<string, boolean>();
+/**
+ * Keeps a room frame this session refused as not yet in sync, and has it judged again at each accepted layout of the
+ * room and at each changed snapshot that names no layout or the one the page holds, however either arrives. The room is
+ * read for the frame as well, one read of a room at a time, and the frame is judged again when that read succeeds.
+ */
+export class RtcGroupSnapshotRefresh implements WebRtcRxStreamerService.RoomAuthorityRefresh {
+    readonly #roomsBeingRead = new Set<string>();
     readonly #controller = new AbortController();
+    readonly #readFor = new WeakSet<ALMessage>();
     readonly #input: RtcGroupSnapshotRefresh.Input;
+    readonly #waits: RtcRoomFrameWaits;
+    readonly #unsubscribes: readonly (() => void)[];
 
     constructor(input: RtcGroupSnapshotRefresh.Input) {
         this.#input = input;
+        this.#waits = new RtcRoomFrameWaits(input.timers);
+        this.#unsubscribes = [
+            onAcceptedOverlayChange(({ overlayId, overlay }) => {
+                // A newer snapshot removes the layout it replaced; the layout that replaces it is the change.
+                if (overlay) {
+                    this.#admitRoomAgain(overlayId);
+                }
+            }),
+            onGroupStateSnapshotChange(({ groupRef, snapshot, previous }) => {
+                // A read that finds the snapshot this session holds renews that same one.
+                if (snapshot === previous) {
+                    return;
+                }
+                const overlayId = toScopedOverlayId(groupRef);
+                // The layout the snapshot names, when the page lacks it, is a change of its own.
+                if (
+                    snapshot && !resolveRtcRoomOwnDepartureDenial(groupRef, snapshot, input.selfPrincipalId) &&
+                    (snapshot.group.acceptedLayoutIdentity === null ||
+                        isAcceptedRoomLayoutOverlay(findAcceptedOverlayById(overlayId), snapshot.group))
+                ) {
+                    this.#admitRoomAgain(overlayId);
+                }
+            })
+        ];
+    }
+
+    readRoomAuthority(message: ALMessage): WebRtcRxStreamerService.RoomAuthority {
+        const roomRef = readALTargetGroupRef(message);
+        return {
+            snapshot: roomRef && findGroupStateSnapshotByRef(roomRef),
+            acceptedLayout: roomRef && findAcceptedOverlayById(toScopedOverlayId(roomRef))
+        };
+    }
+
+    beforeInboundAdmission(message: ALMessage, fromPeerId: string): Promise<boolean> | undefined {
+        const roomRef = readALTargetGroupRef(message);
+        if (roomRef === undefined || message.targets?.mode === 'unicast') {
+            return undefined;
+        }
+        return this.#waits.joinTurn({ message, overlayId: toScopedOverlayId(roomRef), fromPeerId, awaitsRead: false });
     }
 
     async afterInboundAdmission(
-        message: ALMessage,
-        acceptance: ALInboundMessageRuntime.Acceptance
+        { message, acceptance, fromPeerId, authorityBefore }: WebRtcRxStreamerService.JudgedRoomCopy
     ): Promise<boolean> {
+        const roomRef = readALTargetGroupRef(message);
+        const awaitsRoom = acceptance?.kind === 'not-admitted' && acceptance.dropReasonCode === 'not-yet-in-sync';
         if (
-            this.#controller.signal.aborted || acceptance.kind !== 'not-admitted' ||
-            !isRtcRoomSnapshotRefreshReason(acceptance.reason)
+            this.#controller.signal.aborted || (acceptance && !awaitsRoom) || roomRef === undefined ||
+            message.targets?.mode === 'unicast'
         ) {
             return false;
         }
-        const targets = message.targets;
-        const roomRef = readALTargetGroupRef(message);
-        if (roomRef === undefined || (targets?.mode !== 'multicast' && targets?.mode !== 'broadcast')) {
+        // Read from the caches: the change itself is told to this class only after every earlier one was heard.
+        const authority = this.readRoomAuthority(message);
+        if (
+            authority.snapshot !== authorityBefore.snapshot ||
+            authority.acceptedLayout !== authorityBefore.acceptedLayout
+        ) {
+            return true;
+        }
+        if (!awaitsRoom) {
             return false;
         }
-        const refreshed = await this.#refreshes.run(
-            toScopedGroupKey(roomRef),
-            () => this.refreshGroupSnapshot(roomRef, targets.minSnapshotVersion ?? 0)
-        );
-        return refreshed && !this.#controller.signal.aborted;
+        const overlayId = toScopedOverlayId(roomRef);
+        const awaitsRead = isRtcRoomSnapshotRefreshReason(acceptance.reason);
+        const settled = this.#waits.hold({ message, overlayId, fromPeerId, awaitsRead });
+        void this.#readRoom(roomRef, overlayId);
+        return await settled ?? false;
+    }
+
+    removePeer(peerId: string): void {
+        this.#waits.giveUp((frame) => frame.fromPeerId === peerId);
     }
 
     dispose(): void {
         this.#controller.abort();
-        this.#refreshes.clear();
+        this.#unsubscribes.forEach((unsubscribe) => unsubscribe());
+        this.#waits.dispose();
     }
 
-    private async refreshGroupSnapshot(roomRef: GroupRef, minSnapshotVersion: number): Promise<boolean> {
-        try {
-            await this.#input.refreshGroupSnapshot(roomRef, minSnapshotVersion, this.#controller.signal);
-            return !this.#controller.signal.aborted;
+    /** Reads the room, one read at a time, until each frame that waits for a read had one. */
+    async #readRoom(roomRef: GroupRef, overlayId: string): Promise<void> {
+        if (this.#roomsBeingRead.has(overlayId)) {
+            return;
         }
-        catch {
-            return false;
+        this.#roomsBeingRead.add(overlayId);
+        for (let unread = this.#selectUnread(overlayId); unread.length > 0; unread = this.#selectUnread(overlayId)) {
+            const floor = Math.max(...unread.map(toSnapshotFloor));
+            unread.forEach((message) => this.#readFor.add(message));
+            try {
+                await this.#input.refreshGroupSnapshot(roomRef, floor, this.#controller.signal);
+                // The read serves the frames that came while it ran too, up to its floor.
+                const joined = this.#selectUnread(overlayId).filter((message) => toSnapshotFloor(message) <= floor);
+                joined.forEach((message) => this.#readFor.add(message));
+                const served = new Set([...unread, ...joined]);
+                this.#waits.judgeAgain((frame) => served.has(frame.message));
+            }
+            catch {
+                // Its frames wait on for a change of the room.
+            }
         }
+        this.#roomsBeingRead.delete(overlayId);
     }
+
+    #selectUnread(overlayId: string): readonly ALMessage[] {
+        return this.#waits.select((frame) =>
+            frame.overlayId === overlayId && frame.awaitsRead && !this.#readFor.has(frame.message)
+        ).map((frame) => frame.message);
+    }
+
+    #admitRoomAgain(overlayId: string): void {
+        this.#waits.judgeAgain((frame) => frame.overlayId === overlayId);
+    }
+}
+
+function toSnapshotFloor({ targets }: ALMessage): number {
+    return targets && targets.mode !== 'unicast' ? targets.minSnapshotVersion ?? 0 : 0;
 }

@@ -544,7 +544,7 @@ describe('a WS client\'s first-hop wait once a newer message superseded its own'
         const fixture = createFirstHopFixture(store);
         const superseded = await sendOne(fixture, 'room broadcast', 'receiver', LATEST_WINS);
         await sendOne(fixture, 'room broadcast', 'receiver', LATEST_WINS);
-        expect(await fixture.stores.admissionStore.readSendGuards(superseded)).toEqual({ kind: 'superseded' });
+        expect(await fixture.stores.admissionStore.readSendGuards(superseded, 'receipted')).toEqual({ kind: 'superseded' });
         const before = await readFirstHopState(fixture, superseded);
 
         for (let deadline = 0; deadline < 5; deadline += 1) {
@@ -675,7 +675,7 @@ function admitBetweenResendCommits(fixture: FirstHopFixture, receipt: ALMessage)
     vi.spyOn(fixture.stores.admissionStore, 'commitBundle').mockImplementation(async (bundle, observation) => {
         const status = await commitBundle(bundle, observation);
         if (status === 'committed' && bundle.mutations.some((mutation) => mutation.kind === 'set-first-hop-wait')) {
-            expect(await otherRuntime.admit(receipt)).toEqual({ kind: 'committed' });
+            expect(await otherRuntime.admit(receipt, Date.now())).toEqual({ kind: 'committed' });
         }
         return status;
     });

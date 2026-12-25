@@ -27,7 +27,7 @@ import type {
     RallarBlackBoxTestConnectionFacts
 } from './runtime/event-history.ts';
 import type { RuntimeResultHistory } from './runtime/runtime-result-history.ts';
-import type { RallarBlackBoxTestStatsSnapshot } from './runtime/runtime-stats-contracts.ts';
+import type { RallarBlackBoxRecipeStats, RallarBlackBoxTestStatsSnapshot } from './runtime/runtime-stats-contracts.ts';
 
 import type {
     BlackBoxRallarCrdtConnectionInput,
@@ -70,6 +70,7 @@ export const RALLAR_BLACK_BOX_TEST_COMMAND_KINDS = [
     'ws.send',
     'ws.close',
     'http.request',
+    'clock.offset',
     'crdt.open',
     'crdt.apply',
     'crdt.read',
@@ -242,6 +243,11 @@ export type RallarBlackBoxTestLoopCommand =
         backoffMultiplier?: number;
         maxCommands?: number;
         thresholds?: RallarBlackBoxTestLoopThresholds;
+        /**
+         * Without it, `{loop.atEpochMs}` is the agent's own clock. With it, the id of an earlier `clock.offset`, whose
+         * offset puts that placeholder on the API's clock; the loop's elapsed time and pacing stay on the agent's.
+         */
+        clockFrom?: string;
     }>;
 
 export interface RallarBlackBoxTestParallelGroup {
@@ -286,7 +292,16 @@ export type RallarBlackBoxTestWaitCommand =
         absent?: true;
         /** A `{resultCache…}` epoch the timeout counts from when it precedes the wait's start. */
         timeoutFrom?: string;
+        /**
+         * Without it, the wait ends at its first match. With it, the wait holds its whole window and then passes only
+         * if the matching events number `count` exactly, or fall in its `{min,max}` range: the WS and RTC waits' form.
+         * An absence claim takes none.
+         */
+        count?: RallarBlackBoxTestWaitCount;
     }>;
+
+/** An exact non-negative number of matching events, or a range with either end. */
+export type RallarBlackBoxTestWaitCount = number | Readonly<{ min?: number; max?: number; }>;
 
 /**
  * Reports this agent's arrival at `barrierId` to the control server and completes when every participant of the
@@ -471,6 +486,11 @@ export type RallarBlackBoxTestMessagesReceivedCommand =
          * claim takes none.
          */
         ageFrom?: string;
+        /**
+         * Without it, an age is this agent's clock less the stamp as it stands. With it, beside `ageFrom`, the id of an
+         * earlier `clock.offset`: the stamps are on the API's clock, and each arrival is put on it before the age is taken.
+         */
+        clockFrom?: string;
         windowMs: number;
     }>;
 
@@ -541,10 +561,20 @@ export type RallarBlackBoxTestStorageFaultInjectCommand =
         remaining: ScriptedStorageFault['remaining'];
     }>;
 
-/** `close` drops the page's product socket with reconnect disabled; `reopen` opens a new authorised one. */
+/**
+ * `close` drops the page's product socket with reconnect disabled; `reopen` opens a new authorised one.
+ * `withholdReceived` keeps each frame the socket receives that contains the text from the page, every later copy
+ * included, until `receive-all`.
+ */
 export type RallarBlackBoxTestProductSocketFaultInjectCommand =
     & RallarBlackBoxTestCommandBase<'fault.inject'>
-    & Readonly<{ faultId: string; carrier: 'product-socket'; action: 'close' | 'reopen'; }>;
+    & Readonly<{ faultId: string; carrier: 'product-socket'; action: BlackBoxProductSocketAction; }>;
+
+export type BlackBoxProductSocketAction =
+    | 'close'
+    | 'reopen'
+    | 'receive-all'
+    | Readonly<{ withholdReceived: string; }>;
 
 export type RallarBlackBoxTestStorageCountersCommand =
     & RallarBlackBoxTestCommandBase<'storage.counters'>
@@ -613,6 +643,9 @@ export type RallarBlackBoxTestWsCloseCommand =
         code?: number;
         reason?: string;
     }>;
+
+/** Measures the agent's clock against the API's (`GET /api/time`); `timeoutMs` bounds the whole measurement. */
+export type RallarBlackBoxTestClockOffsetCommand = RallarBlackBoxTestCommandBase<'clock.offset'>;
 
 export type RallarBlackBoxTestHttpRequestCommand =
     & RallarBlackBoxTestCommandBase<'http.request'>
@@ -886,6 +919,7 @@ export type RallarBlackBoxTestCommand =
     | RallarBlackBoxTestWsSendCommand
     | RallarBlackBoxTestWsCloseCommand
     | RallarBlackBoxTestHttpRequestCommand
+    | RallarBlackBoxTestClockOffsetCommand
     | RallarBlackBoxTestCrdtCommand
     | RallarBlackBoxTestDirectorCommand
     | RallarBlackBoxTestFormationCommand
@@ -1045,6 +1079,8 @@ export interface RallarBlackBoxTestParallelResultValue {
 
 export interface RallarBlackBoxTestWaitResultValue {
     readonly matched: boolean;
+    /** The matching events a counting wait found when its window closed. */
+    readonly count?: number;
     readonly absent?: true;
     readonly timedOut?: boolean;
     readonly cancelled?: boolean;
@@ -1192,6 +1228,11 @@ export interface RallarBlackBoxTestRuntime {
     releaseResults(request: ResultReleaseRequest): Promise<ResultReleaseOutcome>;
     releaseRecipeExecution(rootCommandId: string, controlIdentity?: ControlClientIdentity): void;
     state(): RallarBlackBoxTestState;
+    /**
+     * The runtime's stats, recorded nowhere, with the page's own readings while a recipe runs. Outside a recipe it reads
+     * no page. A reading that fails or does not settle in time is left out and named.
+     */
+    readRecipeStats(): Promise<RallarBlackBoxRecipeStats>;
     beginEventCapture(identity: ControlClientIdentity): void;
     recordEventCaptureGap(reason: string): void;
     recordEvent(event: RallarBlackBoxTestRuntimeEventInput): void;

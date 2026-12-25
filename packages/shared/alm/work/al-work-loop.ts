@@ -1,5 +1,5 @@
 import { NonRetryableException } from '../../queuebox/resource-inbox/create-default-resource-inbox-dequeuer.ts';
-import { toKeyAsString, type Key } from '../../queuebox/ResourceEntry.ts';
+import { toKeyAsString, type Key, type ResourceEntry } from '../../queuebox/ResourceEntry.ts';
 import { BoundedTurnQueue } from '../../resilience/bounded-turn-queue.ts';
 import type { Timers } from '../../resilience/timers.ts';
 import { toError } from '../../resilience/to-error.ts';
@@ -10,6 +10,7 @@ import { toALStorageUnavailable } from '../storage/al-storage-unavailable.ts';
 import type { ALDurableWorkLaneOwnership } from './al-durable-work-ownership.ts';
 import type { ALWorkBatchObservations } from './al-work-batch-observations.ts';
 import { ALWorkBatchReport, computeALWorkElapsedMs } from './al-work-batch-report.ts';
+import { ALWorkClaimLeases } from './al-work-claim-leases.ts';
 import { ALWorkEngineMembership } from './al-work-engine-membership.ts';
 import type {
     ALWorkClaim,
@@ -68,7 +69,8 @@ export interface ALWorkSuccessorClaim<TSuccession> {
     /**
      * A batch whose age is this or more asks for no successor. The age runs from the batch's start, the instant its
      * `durationMs` is counted from, which comes before the batch reserves any row: every claim the batch holds keeps
-     * its row reserved until the batch's end releases it, and a row it completed early is exposed for that long.
+     * its row reserved until the batch's end releases it, or until the renewal that would let a finished claim lapse
+     * releases it (`ALWorkClaimLeases`), and a row it completed early is exposed for that long.
      */
     readonly untilBatchAgeMs: number;
 }
@@ -111,7 +113,10 @@ export interface ALWorkLoopDependencies<TSuccession = never> {
     readonly queueEngine: InboxOutboxEngine;
     readonly ownsQueueEngine: boolean;
     readonly clock: { nowMs(): number; };
-    /** Runs the bound on how long one step of a batch holds the turns waiting (`AL_WORK_TURN_MAX_WAIT_MS`). */
+    /**
+     * Runs the bound on how long one step of a batch holds the turns waiting (`AL_WORK_TURN_MAX_WAIT_MS`), and the
+     * renewal of the claims the loop holds.
+     */
     readonly timers: Pick<Timers, 'schedule'>;
     readonly pageSize: number;
     /**
@@ -229,10 +234,25 @@ export interface ALWorkBatchDiagnostics {
     readonly claimDurationMs: number;
     /** Every claim's own work, summed. A retained claim contributes only the part that ran in the batch. */
     readonly runDurationMs: number;
-    /** The one flush that released this batch, the exhaustion sweep's claims included. A retained claim releases after the batch and contributes nothing. */
+    /**
+     * The one flush that released this batch, the exhaustion sweep's claims included, and any release a renewal wrote
+     * for a finished claim of it that would have lapsed, which may run while a claim does. A retained claim releases
+     * after the batch and contributes nothing.
+     */
     readonly releaseDurationMs: number;
     /** How long the earliest claimed row had been due when the batch started; zero when it claimed none. */
     readonly queueWaitMs: number;
+    /**
+     * The claims this loop's renewals found lost since its previous `work-batch`, a retained claim's among them: each
+     * skipped its release and aborted its signal.
+     */
+    readonly lostClaimCount: number;
+    /**
+     * The finished claims whose release, written by this loop's renewals where they would have lapsed (D1138), the
+     * store answered since its previous `work-batch`; each keeps its outcome and is in that outcome's count too. A row
+     * taken over before the write is among them: the store refuses it without an answer of its own.
+     */
+    readonly lapseReleasedCount: number;
     /**
      * The instant the run loop started, after the selection and the reservation: what every claim of
      * this batch receives as `batchStartedAtMs`. `durationMs` and `queueWaitMs` run from the batch's
@@ -268,7 +288,10 @@ export const AL_WORK_READINESS_MEMORY_MS = INBOX_OUTBOX_ENGINE_MAX_IDLE_MS;
  */
 export const AL_WORK_PROBE_EVERY_ROUND = 0;
 
-/** How a claim's run came to run: whether `expedite()` claimed it, and which of its runs in the batch it is (from 1). */
+/**
+ * How a claim's run came to run: whether `expedite()` claimed it, and which of its runs in the batch it is (from 1),
+ * the runs a `not-ready` answer that fell due gave it among them.
+ */
 export interface ALWorkClaimRun {
     readonly expedited: boolean;
     readonly run: number;
@@ -278,6 +301,10 @@ export interface ALWorkClaimRun {
 interface ALWorkBatchQueue {
     readonly expedited: ALWorkClaim[];
     readonly selected: ALWorkClaim[];
+    /** The claims the batch's claim group started: that attempt is each one's only run in the batch. */
+    readonly grouped: ReadonlySet<ALWorkClaim>;
+    /** Whether a claim that answered `not-ready` ran again since the batch last took a claim to run. */
+    rerunInGap: boolean;
 }
 
 /** A row `expedite()` named, and how many runs the batch that claims it gives it. */
@@ -340,10 +367,13 @@ export class ALWorkLoop<TSuccession = never> {
     private readonly expeditedRunsLeft = new Map<string, number>();
     /** The running batch's expedited claims, by queue key: the runs each has started. */
     private readonly expeditedRunsStarted = new Map<string, number>();
+    /** The running batch's other claims that ran again once their `not-ready` answer fell due, by queue key: those runs. */
+    private readonly dueRerunsStarted = new Map<string, number>();
     /** Tasks handed to the running batch, which it runs between two of its claims; open only while a batch runs. */
     private readonly turns: BoundedTurnQueue;
     private readonly shutdown = new AbortController();
     private readonly engine: ALWorkEngineMembership;
+    private readonly leases: ALWorkClaimLeases;
 
     constructor(dependencies: ALWorkLoopDependencies<TSuccession>) {
         this.dependencies = dependencies;
@@ -352,6 +382,12 @@ export class ALWorkLoop<TSuccession = never> {
             maxWaiting: dependencies.pageSize,
             maxWaitMs: AL_WORK_TURN_MAX_WAIT_MS,
             timers: dependencies.timers
+        });
+        this.leases = new ALWorkClaimLeases({
+            port: dependencies.port,
+            clock: dependencies.clock,
+            timers: dependencies.timers,
+            reportFailure: (error) => this.reportBatchFailure(error)
         });
         this.engine = new ALWorkEngineMembership({
             queueEngine: dependencies.queueEngine,
@@ -382,7 +418,10 @@ export class ALWorkLoop<TSuccession = never> {
         this.engine.startOwnedEngine();
     }
 
-    /** Cancels synchronously; completion joins the owned engine, running batch and retained releases. */
+    /**
+     * Cancels synchronously; completion joins the owned engine, running batch and retained releases. Each of them
+     * releases or drops the claims it holds, so no renewal, and no renewal timer, outlives the completion.
+     */
     async dispose(): Promise<void> {
         this.shutdown.abort();
         this.turns.close();
@@ -424,9 +463,9 @@ export class ALWorkLoop<TSuccession = never> {
      * Called before `committed()` for rows of that commit that must not wait for the running batch's remaining claims:
      * the batch claims each one still pending before its next claim and runs the expedited rows oldest first, so such
      * a row waits at most for the claim in flight and the expedited rows named before it. It runs again in its place
-     * while it answers `retry`, `maxRuns` runs in all; past them its retry waits for the batch's release as any claim's
-     * does. With no batch running, the batch `committed()` starts claims them as it
-     * claims any due row. A row named again before the batch read it is read once.
+     * while it answers `retry`, `maxRuns` runs in all, a run its `not-ready` answer that fell due gave it among them;
+     * past them its retry waits for the batch's release as any claim's does. With no batch running, the batch
+     * `committed()` starts claims them as it claims any due row. A row named again before the batch read it is read once.
      */
     expedite(keys: readonly Key[], maxRuns: number): void {
         assertALWorkExpeditedRuns(maxRuns);
@@ -437,7 +476,8 @@ export class ALWorkLoop<TSuccession = never> {
 
     /**
      * Runs the task in the running batch's turn, between two of its claims: after the claim in flight and the expedited
-     * claims it took, before its next claim, oldest first among the turns waiting. One handed after the batch's last
+     * claims it took, before its next claim, oldest first among the turns waiting; one due `not-ready` claim may run again
+     * ahead of them. One handed after the batch's last
      * turns runs in the batch a commit owes, or at once when none is owed. The task runs at once, possibly ahead of
      * older waiting turns, when no batch takes it -- none runs, a page of turns already waits, or the loop is
      * disposed -- and when any one step of the batch (a claim with its successor, an expedited claim, the finalize sweep
@@ -450,12 +490,50 @@ export class ALWorkLoop<TSuccession = never> {
     }
 
     /**
-     * The run the claim of the row at `key` is in while it runs: one the batch claimed runs once, an expedited one up
-     * to its runs.
+     * The run the claim of the row at `key` is in while it runs: an expedited one runs up to its runs, and one the
+     * batch claimed once, and once more each time its `not-ready` answer fell due inside the batch.
      */
     getClaimRun(key: Key): ALWorkClaimRun {
         const started = this.expeditedRunsStarted.get(toKeyAsString(key));
-        return started === undefined ? { expedited: false, run: 1 } : { expedited: true, run: started };
+        return started === undefined
+            ? { expedited: false, run: 1 + (this.dueRerunsStarted.get(toKeyAsString(key)) ?? 0) }
+            : { expedited: true, run: started };
+    }
+
+    /**
+     * Aborts once this loop loses the claim of the row at `key`, to a renewal that found it taken over, ended or
+     * expired: work that waits on the claim stops, and its outcome is discarded. Already aborted for a row the loop
+     * holds no claim on, one whose finished claim it released among them.
+     */
+    getClaimSignal(key: Key): AbortSignal {
+        return this.leases.getSignal(key);
+    }
+
+    /**
+     * The claim's lease end as last renewed, on the store's clock; 0 once the claim is not held (lost, lapsed, replaced
+     * or released). `getClaimRenewedLeaseUntilMs` reads it.
+     */
+    getClaimLeaseUntilMs(claim: ALWorkClaim): number {
+        return this.leases.getLeaseUntilMs(claim);
+    }
+
+    /**
+     * The claim's lease end as last renewed while it was held, on the store's clock, and never earlier than the lease
+     * end it was claimed with: that first end once the claim is not held. The inbound lane reads it for a session's
+     * delivery end (`ALInboundHeldClaim.getLeaseUntilMs`), the outbound lane for an RTC attempt's lease as the carrier
+     * submits.
+     */
+    getClaimRenewedLeaseUntilMs(claim: ALWorkClaim): number {
+        return Math.max(claim.leaseUntilMs, this.getClaimLeaseUntilMs(claim));
+    }
+
+    /**
+     * The claim's row, on which a write that fences the claim's own row compares, once any renewal running has
+     * answered: as last renewed while the claim is held (a renewal moves the row's reservation stamp), or as claimed
+     * once it is not (lost, lapsed, replaced or released), which that fence refuses once the row has moved.
+     */
+    async readClaimEntry(claim: ALWorkClaim): Promise<ResourceEntry> {
+        return await this.leases.readEntry(claim) ?? claim.entry;
     }
 
     /**
@@ -533,7 +611,8 @@ export class ALWorkLoop<TSuccession = never> {
         const deferObservation = this.dependencies.batchObservations === undefined
             ? undefined
             : observations?.defer ?? this.dependencies.batchObservations.discard;
-        const report = new ALWorkBatchReport(this.dependencies);
+        const { clock, workerId, diagnostics } = this.dependencies;
+        const report = new ALWorkBatchReport({ clock, workerId, diagnostics, claimLeases: this.leases });
         this.turns.open();
         this.batch = this.runSelectedWork(deferObservation, report)
             .then((ended) => this.endBatch(ended))
@@ -555,6 +634,7 @@ export class ALWorkLoop<TSuccession = never> {
         this.expedited.clear();
         this.expeditedRunsLeft.clear();
         this.expeditedRunsStarted.clear();
+        this.dueRerunsStarted.clear();
         let following: Promise<void> | undefined;
         try {
             following = this.runOwedBatch();
@@ -679,26 +759,34 @@ export class ALWorkLoop<TSuccession = never> {
         const { releases, progress, deferObservation, batchStartedAtMs } = input;
         const { clock, port, pageSize, selectReady } = this.dependencies;
         const selection = await selectReady(port, pageSize, batchStartedAtMs);
-        const queued: ALWorkBatchQueue = { expedited: [], selected: [...selection.claims] };
-        progress.claimedCount = queued.selected.length;
+        this.leases.hold(selection.claims);
+        const selected = [...selection.claims];
+        progress.claimedCount = selected.length;
         const runStartedAtMs = clock.nowMs();
         const run = { selection, runStartedAtMs, deferObservation };
         input.report.start({ batchStartedAtMs, selection, runStartedAtMs, progress });
-        const grouped = this.shutdown.signal.aborted
-            ? undefined
-            : this.dependencies.runClaimGroup?.(queued.selected, runStartedAtMs, deferObservation);
-        // Groups start together; a later rejection must be observed while an earlier attempt settles.
-        grouped?.forEach((attempt) => void attempt.catch(() => undefined));
+        const grouped = this.startClaimGroup(selected, run);
+        const queued: ALWorkBatchQueue = {
+            expedited: [],
+            selected,
+            grouped: new Set(grouped.keys()),
+            rerunInGap: false
+        };
         for (
-            let claim = await this.shiftClaim(queued, progress);
+            let claim = await this.shiftClaim(queued, input);
             claim !== undefined;
-            claim = await this.shiftClaim(queued, progress)
+            claim = await this.shiftClaim(queued, input)
         ) {
-            const attempt = grouped?.get(claim);
+            const attempt = grouped.get(claim);
+            await this.leases.renewIfDue();
+            if (!this.leases.isHeld(claim) && attempt === undefined) {
+                // Its renewal found the claim lost: running it could run the row twice, or run an ended row.
+                continue;
+            }
             if (this.shutdown.signal.aborted && attempt === undefined) {
                 // Selection or successor reservation may finish after disposal. Release unstarted
                 // work without spending an attempt; already started group members still settle below.
-                releases.push({ claim, outcome: { status: 'not-ready', readyAtMs: clock.nowMs() } });
+                this.oweRelease(releases, { claim, outcome: { status: 'not-ready', readyAtMs: clock.nowMs() } });
                 progress.rescheduledCount += 1;
                 continue;
             }
@@ -706,10 +794,47 @@ export class ALWorkLoop<TSuccession = never> {
             if (ran === undefined || this.rerunsExpedited(ran.release, queued, progress)) {
                 continue;
             }
-            releases.push(ran.release);
+            this.oweRelease(releases, ran.release);
             await this.queueSuccessors(ran, queued, input);
         }
         return this.shutdown.signal.aborted ? undefined : run;
+    }
+
+    /** Starts the attempts of the selection's claim group, unless disposed, and owes each one's release as it settles. */
+    private startClaimGroup(
+        selected: readonly ALWorkClaim[],
+        run: ALWorkClaimedRun
+    ): ReadonlyMap<ALWorkClaim, Promise<ALWorkAttemptResult<TSuccession>>> {
+        const grouped = this.shutdown.signal.aborted
+            ? undefined
+            : this.dependencies.runClaimGroup?.(selected, run.runStartedAtMs, run.deferObservation);
+        grouped?.forEach((attempt, claim) => this.oweGroupedRelease(claim, attempt));
+        return grouped ?? new Map();
+    }
+
+    /**
+     * Keeps a release for the batch's one release write, and states it to the leases: a renewal that would let the
+     * claim lapse before that write releases it there instead.
+     */
+    private oweRelease(releases: ALWorkRelease[], release: ALWorkRelease): void {
+        releases.push(release);
+        this.leases.owe(release);
+    }
+
+    /**
+     * A grouped claim's attempt settles before its turn, so the leases are owed its release from then, not from its
+     * turn behind a slower claim; its turn still counts it and keeps its release. Groups start together: a later
+     * rejection is observed here while an earlier attempt settles, and is owed the outcome its turn gives it.
+     */
+    private oweGroupedRelease(claim: ALWorkClaim, attempt: Promise<ALWorkAttemptResult<TSuccession>>): void {
+        void attempt.then(
+            (result) => {
+                if (result.status !== 'retained') {
+                    this.leases.owe({ claim, outcome: toALWorkOutcome(result) });
+                }
+            },
+            (error) => this.leases.owe({ claim, outcome: toALWorkFailureOutcome(toError(error)) })
+        );
     }
 
     /** Queues the successor a completed claim hands its place to behind every claim the batch holds, unless disposed. */
@@ -731,17 +856,69 @@ export class ALWorkLoop<TSuccession = never> {
      * The batch's next claim: an expedited row still pending goes before every claim the batch selected, behind the
      * expedited rows named before it, so expedited rows run oldest first. With no expedited claim held, the turns
      * waiting run first, and a row one of them named is claimed ahead of the selection. The turns run are those
-     * waiting when the batch reached them, so a stream of arrivals never holds the batch's own claims back.
+     * waiting when the batch reached them, so a stream of arrivals never holds the batch's own claims back. A claim
+     * whose `not-ready` answer fell due runs again behind the expedited claims and ahead of the selection: it is looked
+     * for ahead of the waiting turns and again behind them, which take time of their own, and one runs again at most
+     * before the batch takes its next claim.
      */
-    private async shiftClaim(
-        queued: ALWorkBatchQueue,
-        progress: ALWorkBatchReport.Progress
-    ): Promise<ALWorkClaim | undefined> {
-        await this.queueExpedited(queued, progress);
-        if (queued.expedited.length === 0 && await this.turns.runWaiting()) {
-            await this.queueExpedited(queued, progress);
+    private async shiftClaim(queued: ALWorkBatchQueue, input: ALWorkClaimedRunInput): Promise<ALWorkClaim | undefined> {
+        await this.queueExpedited(queued, input.progress);
+        let rerun = this.takeDueRerun(queued, input);
+        if (rerun === undefined && queued.expedited.length === 0 && await this.turns.runWaiting()) {
+            await this.queueExpedited(queued, input.progress);
+            rerun = this.takeDueRerun(queued, input);
         }
-        return queued.expedited.shift() ?? queued.selected.shift();
+        queued.rerunInGap = rerun !== undefined;
+        return rerun ?? queued.expedited.shift() ?? queued.selected.shift();
+    }
+
+    /**
+     * The claim whose `not-ready` answer fell due earliest, taken back from the batch's releases to run again in the
+     * batch: its row stays reserved, so the queue is asked nothing, and the batch's end releases its last answer as it
+     * releases any. Only while the batch still has a selected claim to run, so a batch never outlasts its own claims
+     * running a row again, and one such run between two of its claims, so a row that keeps answering `not-ready` holds
+     * them back by one run each. A disposed loop runs none again.
+     */
+    private takeDueRerun(queued: ALWorkBatchQueue, input: ALWorkClaimedRunInput): ALWorkClaim | undefined {
+        const { releases, progress } = input;
+        if (
+            queued.rerunInGap || queued.expedited.length > 0 || queued.selected.length === 0 ||
+            this.shutdown.signal.aborted
+        ) {
+            return undefined;
+        }
+        const nowMs = this.dependencies.clock.nowMs();
+        const due = releases
+            .filter((release) => computeALWorkRerunAtMs(release) <= nowMs && this.isRerunnable(release.claim, queued))
+            .reduce<ALWorkRelease | undefined>(resolveALWorkEarlierRerun, undefined);
+        if (due === undefined || !this.leases.disown(due.claim)) {
+            return undefined;
+        }
+        releases.splice(releases.indexOf(due), 1);
+        progress.rescheduledCount -= 1;
+        this.countDueRerun(due.claim);
+        return due.claim;
+    }
+
+    /**
+     * Whether the batch may run a claim that answered `not-ready` again: it is still held, its attempt was not its
+     * claim group's, which is one run, and an expedited claim has a run left.
+     */
+    private isRerunnable(claim: ALWorkClaim, queued: ALWorkBatchQueue): boolean {
+        return this.leases.isHeld(claim) && !queued.grouped.has(claim) &&
+            this.expeditedRunsLeft.get(toKeyAsString(claim.entry.key)) !== 0;
+    }
+
+    /** An expedited claim spends one of its runs on the run its due `not-ready` answer gives it; any other counts it. */
+    private countDueRerun(claim: ALWorkClaim): void {
+        const key = toKeyAsString(claim.entry.key);
+        const runsLeft = this.expeditedRunsLeft.get(key);
+        if (runsLeft === undefined) {
+            this.dueRerunsStarted.set(key, (this.dueRerunsStarted.get(key) ?? 0) + 1);
+        }
+        else {
+            this.expeditedRunsLeft.set(key, runsLeft - 1);
+        }
     }
 
     private async queueExpedited(queued: ALWorkBatchQueue, progress: ALWorkBatchReport.Progress): Promise<void> {
@@ -787,6 +964,7 @@ export class ALWorkLoop<TSuccession = never> {
             const entries = await Promise.all(rows.map((row) => port.readEntry(row.key)));
             const observed = entries.filter((entry) => entry !== undefined);
             const claims = observed.length === 0 ? [] : await port.claimObserved(observed);
+            this.leases.hold(claims);
             const maxRuns = new Map(rows.map((row) => [toKeyAsString(row.key), row.maxRuns]));
             for (const claim of claims) {
                 const key = toKeyAsString(claim.entry.key);
@@ -820,7 +998,9 @@ export class ALWorkLoop<TSuccession = never> {
         }
         try {
             const successor = await claimSuccessor.claim(port, handOn.succession);
-            return successor === undefined ? [] : [successor];
+            const successors = successor === undefined ? [] : [successor];
+            this.leases.hold(successors);
+            return successors;
         }
         catch (error) {
             this.reportBatchFailure(toError(error));
@@ -833,9 +1013,11 @@ export class ALWorkLoop<TSuccession = never> {
     ): Promise<readonly ALWorkRelease[]> {
         const { port, pageSize } = this.dependencies;
         const releases: ALWorkRelease[] = [];
-        for (const claim of await port.finalizeExhausted(pageSize)) {
+        const claims = await port.finalizeExhausted(pageSize);
+        this.leases.hold(claims);
+        for (const claim of claims) {
             // These rows were already reserved for finalization, even if disposal began during the read.
-            releases.push({ claim, outcome: { status: 'non-retryable' } });
+            this.oweRelease(releases, { claim, outcome: { status: 'non-retryable' } });
             progress.rejectedCount += 1;
         }
         return releases;
@@ -895,29 +1077,52 @@ export class ALWorkLoop<TSuccession = never> {
         }
     }
 
+    /**
+     * Releases what the batch owes: a claim found lost releases nothing, and leaves the counts, so its batch completed
+     * fewer claims than it claimed and restores no readiness answer. A claim a renewal already released where it would
+     * have lapsed is written no second time and keeps its count.
+     */
     private async flushReleases(
         releases: readonly ALWorkRelease[],
         progress: ALWorkBatchReport.Progress
     ): Promise<void> {
         const { clock, port, storageHealth } = this.dependencies;
+        const { owed, lost } = await this.leases.takeReleases(releases);
+        // Taken before the batch's write: one the store rejects would leave it to the next batch's count.
+        progress.releaseDurationMs = this.leases.takeLapseReleaseDurationMs();
+        // Read once any release a renewal had in flight was answered: its time is in the count above already.
         const startedAtMs = clock.nowMs();
-        await port.releaseAll(releases);
+        subtractALWorkLostOutcomes(progress, lost);
+        // Every claim still held that is not retained is one this batch threw past: renewing it would hold its row for
+        // the process's life.
+        this.leases.dropUnretained();
+        await port.releaseAll(owed);
         const endedAtMs = clock.nowMs();
-        progress.releaseDurationMs = computeALWorkElapsedMs(startedAtMs, endedAtMs);
+        progress.releaseDurationMs += computeALWorkElapsedMs(startedAtMs, endedAtMs);
         if (releases.length > 0) {
             storageHealth?.recordRecoveryPoint(endedAtMs);
         }
     }
 
     /**
-     * A rejected `settled` only logs here: the release never runs, so the claim is recovered solely by
-     * lease expiry (the port's timeout-reservation path), and it is never added to the batch's counts
-     * on this path or on the eventual release.
+     * A rejected `settled` only logs here: the release never runs and renewal stops, so the claim is recovered solely
+     * by lease expiry (the port's timeout-reservation path), and it is never added to the batch's counts on this path
+     * or on the eventual release. Its renewal goes on until its release, which names the renewed row; a lost claim
+     * releases nothing.
      */
     private releaseRetainedClaim(claim: ALWorkClaim, settled: Promise<ALWorkOutcome>): void {
+        this.leases.retain(claim);
         const release = settled
-            .then((outcome) => this.dependencies.port.releaseAll([{ claim, outcome }]))
-            .catch((error) => console.error('Retained ALM work failed', error))
+            .then(async (outcome) => {
+                const { owed } = await this.leases.takeReleases([{ claim, outcome }]);
+                if (owed.length > 0) {
+                    await this.dependencies.port.releaseAll(owed);
+                }
+            })
+            .catch((error) => {
+                this.leases.drop(claim);
+                console.error('Retained ALM work failed', error);
+            })
             .finally(() => {
                 // This release lands after its batch ended, so it is the one row change no batch
                 // boundary covers: the remembered answer still describes the row as reserved.
@@ -947,6 +1152,35 @@ function assertALWorkExpeditedRuns(maxRuns: number): void {
     if (!Number.isSafeInteger(maxRuns) || maxRuns < 1) {
         throw new RangeError('An expedited row is given at least one run');
     }
+}
+
+/** Each outcome leaves the count `runOne` and the release paths added it to. */
+function subtractALWorkLostOutcomes(progress: ALWorkBatchReport.Progress, lost: readonly ALWorkRelease[]): void {
+    for (const { outcome } of lost) {
+        switch (outcome.status) {
+            case 'completed':
+                progress.completedCount -= 1;
+                break;
+            case 'non-retryable':
+                progress.rejectedCount -= 1;
+                break;
+            case 'retry':
+            case 'not-ready':
+                progress.rescheduledCount -= 1;
+                break;
+        }
+    }
+}
+
+/** When the claim of a release asked to run again: never, unless it answered `not-ready`. */
+function computeALWorkRerunAtMs(release: ALWorkRelease): number {
+    return release.outcome.status === 'not-ready' ? release.outcome.readyAtMs : Infinity;
+}
+
+function resolveALWorkEarlierRerun(earliest: ALWorkRelease | undefined, release: ALWorkRelease): ALWorkRelease {
+    return earliest !== undefined && computeALWorkRerunAtMs(earliest) <= computeALWorkRerunAtMs(release)
+        ? earliest
+        : release;
 }
 
 function toALWorkCompletedKeys(releases: readonly ALWorkRelease[]): ReadonlySet<string> {

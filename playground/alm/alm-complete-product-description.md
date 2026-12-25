@@ -534,7 +534,7 @@ snapshot, a room that is not `flowing`, no accepted layout or a `bootstrap` one,
 there is no overlay, an overlay other than the accepted layout) means RTC cannot carry the send now, never
 that the send is unauthorized. The send's strategy decides what the gap does: `rtc-with-ws-fallback` hands
 it to WS at admission (`no-route`) or, for a copy already prepared, after three `not-ready` attempts; `rtc`,
-and the RTC leg of `ws-then-rtc`, hold a durable send (a volatile one reads `no-route`, as before): it reads
+and the RTC leg of `ws-then-rtc`, hold a durable send (a volatile one reads `no-route`, unless it can go over the layout just replaced, D1352): it reads
 `accepted`, states one `not-ready` attempt per claim, has no receipt row until copies are planned, and ends
 `expired` at its deadline unless the accepted overlay returns first. A peer unicast keeps its ordinary
 admission (`deferred` while there is no room snapshot); only its dispatch sees the gap, as `not-ready`. Relays plan a forward only over the exact accepted
@@ -553,9 +553,9 @@ after the new one still waits for that timeout.
 under `packages/shared-test/rallar-bb-test/conformance/alm/scenarios/` over `ws`, `rtc` and
 `rtc-with-ws-fallback` and asserts the same logical outcome on every carrier a scenario names. It
 runs its `smoke` scope as the required `alm-smoke` lane of the Release Gate, and its `full` scope on
-the PostgreSQL API in `.github/workflows/alm-conformance-observation.yml`, an observation nothing
-waits for, which starts itself on `main` pushes, on ready pull requests that can change the lane,
-and on dispatch.
+the PostgreSQL API as the required `alm-full` lane, on every pull request that can change the lane.
+`.github/workflows/alm-conformance-observation.yml` runs the `full` scope again on `main` pushes and on
+dispatch, an observation nothing waits for.
 
 ## QoS negotiation
 
@@ -1602,11 +1602,11 @@ a typed room channel whose recovery owner re-reads the game over REST, and the
 UI's live round cues follow that stream in order while the snapshot stays the
 game's state (D152). A browser that joins during a round sees that round's state
 from the snapshot and its cues from the next round (D155). **CURRENT — A1, AI
-suggestions on a principal audience:** a hunter's planning suggestion, generated
-in the browser, shows in the asking browser at once and is sent as a principal
-broadcast in the room over WS (`ai.broadcastJson` with `scope: 'principal'` and
-the hunter's principal id), so the hunter's other sessions in the room receive
-it and no other hunter does; the receiver keeps its room and revision checks
+suggestions on a principal audience:** a hunter's planning suggestion comes
+from the server, which answers the asking session and shows the same suggestion
+to the hunter's other sessions in the room with a live-only principal broadcast
+over WS, so no other hunter receives it (D1198);
+the receiver keeps its room and revision checks
 (D162). **CURRENT — A2a, the hunter's private event:** the server publishes
 `relic.hunter.v1` on `room.relic.hunter` as a principal broadcast to the acting
 hunter's sessions in the room (`newALPrincipalBroadcastMessage` with the room's
@@ -1632,10 +1632,9 @@ The conformance lane (roadmap F1) is the acceptance authority for carrier
 conformance: one scenario catalog run over `ws`, `rtc` and
 `rtc-with-ws-fallback`. Its `smoke` scope is the required `alm-smoke` lane of
 the Release Gate, on the in-memory API. Its `full` scope runs on the PostgreSQL
-API: over `ws` as the Release Gate's `alm-full` lane, which every pull request
-the lane selects waits for (D794), and over `rtc` and `rtc-with-ws-fallback` as
-an observation nothing waits for (D702). Hosted runs are guidance, not
-acceptance (D434); the
+API over all three carriers as the Release Gate's `alm-full` lane, which every
+pull request the lane selects waits for (D794, D1236). Hosted runs are guidance,
+not acceptance (D434); the
 [first hosted campaign targets](./alm-first-hosted-campaign-targets.md) state
 what the first hosted campaign must show (D643).
 
@@ -1657,10 +1656,9 @@ by release.
    **Partial.** Evidenced: one scenario catalog runs over `ws`, `rtc` and
    `rtc-with-ws-fallback` and asserts the same logical outcome on every carrier a scenario names
    (`tests/playwright/rallar-black-box/full-stack-alm-conformance.spec.ts`), and its `smoke`
-   scope is required (D702). Not evidenced: 3 proofs of the carrier matrix are `unproven`, each for a sender that left before it sent
-   (`packages/shared-test/rallar-bb-test/conformance/alm/carrier-matrix/alm-carrier-matrix.ts`),
-   and the `full` scope gates only `ws` (D794); over `rtc` and
-   `rtc-with-ws-fallback` it is an observation (D702).
+   and `full` scopes are required over every carrier (D702, D794, D1236). Not evidenced: 3 proofs of
+   the carrier matrix are `unproven`, each for a sender that left before it sent
+   (`packages/shared-test/rallar-bb-test/conformance/alm/carrier-matrix/alm-carrier-matrix.ts`).
 2. Every live/persisted envelope and control message is bounded, decoded, and
    identity-bound before admitted-state mutation. Pure compute/validate and
    immutable write/send candidates preserve the same decisions across carriers.
@@ -1748,18 +1746,24 @@ by release.
    #604; I1b-i), and reply correlation on the handle (I1a). Since T1, a handed-over message keeps
    one ordering and supersedence track across both carriers (#1006), and a resumed `local-outbox`
    message with a WS fallback hands over after a reload (#1122), as does a resumed
-   `local-checkpoint` one (#1142). Not evidenced: a recipient the WS dequeue drops from a
-   handed-over send reads a gap, as read from the code (T1 slice 5b); and replies travel over WS
-   only (D441 to D446).
+   `local-checkpoint` one (#1142). A recipient the WS dequeue drops from a handed-over send reads
+   the omission on the next RTC send once the report lands within that send's 1 s wait (T1 slice
+   5b, #1204, D1119; T1 is closed by #1204). Not evidenced: that
+   recipient, when the report is later than 1 s, lost or absent, still reads a gap; and replies
+   travel over WS only (D441 to D446).
 10. Runtime disposal, multi-tab claims, quota/eviction, blocked upgrades, and
     restart are deterministic and externally observable. Recovery reports its
     outcome and freshness, and no tier degrades without a typed outcome or a
     note on the handle.
 
-    **Partial.** Evidenced: one durable owner per session, typed storage outcomes and one
+    **Met.** Evidenced: one durable owner per session, typed storage outcomes and one
     recovery outcome per store per connect (I2a, #629 and #630), and the checkpoint restore
-    (I2b, #640). Not evidenced: a browser store whose schema differs is refused and kept, and
-    nothing reclaims it (D663).
+    (I2b, #640). A browser store whose schema differs is emptied at a page's first open, which
+    states the count on the `storage` port's `reset` (C2-a, #1146), and the reclaim is checked
+    across two pages of one real browser (C2-b, #1197). A typed residual remains: on a database
+    with other store names, a closing write on a store other than the admission store is still
+    refused as `open-failed` on Chromium and WebKit, and a retry reclaims; CI runs the real-browser
+    spec on Chromium only.
 
 ## Complete-product summary
 

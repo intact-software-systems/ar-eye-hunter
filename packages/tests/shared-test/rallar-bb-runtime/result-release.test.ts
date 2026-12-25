@@ -171,6 +171,28 @@ it('defers active work and owned recipe leases, rejects reset receipts, and fail
     expect((await runtime.releaseResults(request)).status).toBe('rejected');
 });
 
+it.each(
+    [
+        ['loop', { kind: 'loop', count: 1, commands: [{ kind: 'health' }] }],
+        ['messages.received', {
+            kind: 'messages.received',
+            typeId: 'chat',
+            count: 1,
+            windowMs: 0,
+            ageFrom: 'sentAtEpochMs'
+        }]
+    ] as const
+)('fails a %s whose clockFrom names a released clock as released, not as never measured', async (_kind, command) => {
+    const runtime = createDefaultRallarBlackBoxTestRuntime();
+    const clock = await runtime.run({ kind: 'clock.offset', commandId: 'agent-clock' }, identity);
+    const receipt = (await computeResultCaptureReceipt(clock, identity))!;
+    expect((await runtime.releaseResults({ ...identity, requestId: 'release-clock', receipts: [receipt] })).status).toBe('released');
+
+    const result = await runtime.run({ ...command, commandId: 'uses-clock', clockFrom: 'agent-clock' }, identity);
+
+    expect(result.error?.code).toBe('RALLAR_BLACK_BOX_RESULT_RELEASED');
+});
+
 it('fails a messages.control whose recipient names a released result explicitly', async () => {
     const runtime = createDefaultRallarBlackBoxTestRuntime({
         commandRunner: async () => undefined

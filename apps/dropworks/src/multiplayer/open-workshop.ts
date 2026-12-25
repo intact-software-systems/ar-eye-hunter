@@ -1,14 +1,15 @@
 import { renderSVG } from 'uqr';
 
+import type { PageReloadAtSafePoint } from '@shared-web/browser/page-reload/page-reload-at-safe-point.ts';
 import { Either } from '@shared/resilience/Either.ts';
-import { createDefaultTimers } from '@shared/resilience/timers.ts';
+import { createDefaultElapsedTimers } from '@shared/resilience/timers.ts';
 
 import type { DropworksBoard } from '../board/dropworks-board.ts';
 import { toDrawingInk } from '../drawing/ink.ts';
 import { enterWorkshop } from './enter-workshop.ts';
 import type { WorkshopAdmission } from './enter-workshop.ts';
 import { WorkshopConnection } from './workshop-connection.ts';
-import { WorkshopDraft } from './workshop-draft.ts';
+import { WorkshopDrafts } from './workshop-drafts.ts';
 import { WorkshopPlay } from './workshop-play.ts';
 import { WorkshopTransport } from './workshop-transport.ts';
 import { WorkshopView } from './workshop-view.ts';
@@ -19,6 +20,8 @@ export interface OpenWorkshopInput {
     readonly localOnly: boolean;
     /** The page's lifetime: its end leaves the room. */
     readonly signal: AbortSignal;
+    /** The page's one reload at a safe point, subscribed before the seat connects. */
+    readonly pageReload: PageReloadAtSafePoint;
 }
 
 /**
@@ -32,17 +35,23 @@ export async function openWorkshop(input: OpenWorkshopInput): Promise<Either<Wor
     return await entered.fold(
         (refusal) => Promise.resolve(Either.ofLeft<WorkshopAdmission.Refusal, null>(refusal)),
         async (admission) => {
-            await startWorkshop(admission, input, !invitation.has('room'));
+            await startWorkshop({ ...input, admission, creating: !invitation.has('room') });
             return Either.ofRight<WorkshopAdmission.Refusal, null>(null);
         }
     );
 }
 
-async function startWorkshop(admission: WorkshopAdmission, input: OpenWorkshopInput, creating: boolean): Promise<void> {
-    const { board, localOnly, signal } = input;
+interface StartWorkshopInput extends OpenWorkshopInput {
+    readonly admission: WorkshopAdmission;
+    /** This seat opens the room, so it offers its invitation at once. */
+    readonly creating: boolean;
+}
+
+async function startWorkshop(input: StartWorkshopInput): Promise<void> {
+    const { admission, board, localOnly, signal, pageReload, creating } = input;
     const { session, own, principalId, rallar } = admission;
     board.player.pause();
-    const drafts = await WorkshopDraft.open(rallar.data, session.roomRef);
+    const drafts = await WorkshopDrafts.open(rallar.data, session.roomRef);
     const transport = new WorkshopTransport({
         roomRef: session.roomRef,
         own,
@@ -53,7 +62,7 @@ async function startWorkshop(admission: WorkshopAdmission, input: OpenWorkshopIn
             openTimeoutMs: 0
         })
     });
-    const view = new WorkshopView({ board, localOnly });
+    const view = new WorkshopView({ board, localOnly, pageReload });
     const connection = new WorkshopConnection({
         session,
         own,
@@ -62,7 +71,7 @@ async function startWorkshop(admission: WorkshopAdmission, input: OpenWorkshopIn
         transport,
         drafts,
         // The host's silence is measured on the page's monotonic clock, which a wall-clock change cannot move.
-        timers: { ...createDefaultTimers(), nowMs: () => performance.now() },
+        timers: createDefaultElapsedTimers(),
         isOnline: () => navigator.onLine,
         initialBoard: board.boardKey,
         initialInk: board.getStrokes().map((stroke) => toDrawingInk(stroke)),

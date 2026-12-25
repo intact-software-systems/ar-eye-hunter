@@ -42,6 +42,8 @@ import { ROOM_PUBLICATION_CRYPTO, ROOM_PUBLICATION_KEY, UNAVAILABLE_PUBLICATION_
 import { toTestALAckPayload, verifyTestALReceiptControl } from '../al-control-test-payloads.ts';
 import { UNGATED_TEST_PEER_ADMISSION } from './ungated-test-peer-admission.ts';
 
+const ROOM_NOT_READ: shared.WebRtcRxStreamerService.RoomAuthority = { snapshot: undefined, acceptedLayout: undefined };
+
 const roomRef = { applicationId: 'app-1', workspaceId: 'workspace-1', groupId: 'group-1' };
 
 describe('WebRtcRxStreamerService channel receive pipeline', () => {
@@ -263,7 +265,10 @@ describe('WebRtcRxStreamerService channel receive pipeline', () => {
 
     it('requests current room authority when durable admission waits for a newer snapshot', async () => {
         const roomAuthorityRefresh = {
+            readRoomAuthority: () => ROOM_NOT_READ,
+            beforeInboundAdmission: () => undefined,
             afterInboundAdmission: vi.fn(async () => false),
+            removePeer: vi.fn(),
             dispose: vi.fn()
         };
         const fixture = new RtcReceiveFixture(
@@ -278,14 +283,16 @@ describe('WebRtcRxStreamerService channel receive pipeline', () => {
 
         await fixture.receive(message, 'peer-1');
 
-        expect(roomAuthorityRefresh.afterInboundAdmission).toHaveBeenCalledWith(
+        expect(roomAuthorityRefresh.afterInboundAdmission).toHaveBeenCalledWith({
             message,
-            {
+            acceptance: {
                 kind: 'not-admitted',
                 reason: 'not-yet-in-sync: Awaiting the required room snapshot version',
                 dropReasonCode: 'not-yet-in-sync'
-            }
-        );
+            },
+            fromPeerId: 'peer-1',
+            authorityBefore: ROOM_NOT_READ
+        });
     });
 
     it('disposes the owned room-authority refresh with the receive runtime', async () => {
@@ -293,7 +300,10 @@ describe('WebRtcRxStreamerService channel receive pipeline', () => {
         const fixture = new RtcReceiveFixture(
             shared.createDefaultInMemoryALInboundRuntimeStores(),
             {
+                readRoomAuthority: () => ROOM_NOT_READ,
+                beforeInboundAdmission: () => undefined,
                 afterInboundAdmission: async () => false,
+                removePeer: () => {},
                 dispose: () => {
                     disposed = true;
                 }
@@ -678,6 +688,7 @@ class RtcReceiveFixture {
             acknowledgementCapture: { evidence: ALInboundAcknowledgementEvidence, batchObservations: this.inboundBatches.batchObservations }
         });
         this.service = shared.createDefaultWebRtcRxStreamerService({
+            onOrderingSkip: () => {},
             multicast: this.multicast,
             publicationCrypto: ROOM_PUBLICATION_CRYPTO,
             sessionId: 'self',

@@ -1420,6 +1420,32 @@
       "description": "A reconnection that misses the floor at its deadline lands back in ACTIVE rather than parking the series, because the attempt budget is not spent, and the accepted layout the match runs on is byte-identical afterwards."
     },
     {
+      "id": "api-v1-rtc-dead-link-report",
+      "recipe": "tests/api-v1/api-v1-rtc-dead-link-report.json",
+      "category": "api-v1-black-box",
+      "mode": "run",
+      "tier": 1,
+      "profiles": [
+        "api-v1-black-box",
+        "api-v1-black-box-recipes"
+      ],
+      "expectedExitCode": 0,
+      "artifactName": "api-v1-rtc-dead-link-report",
+      "requires": {
+        "livePreflight": {
+          "timeoutMs": 10000
+        },
+        "httpServices": [
+          {
+            "name": "Rallar API",
+            "env": "RALLAR_API_BASE_URL",
+            "default": "http://127.0.0.1:18080"
+          }
+        ]
+      },
+      "description": "A page's report that its own link is dead: accepted once, unchanged by a copy, refused with the matching reason for a session that is no neighbour and for a user's fourth report, and ignored when another session sends it."
+    },
+    {
       "id": "api-v1-commanded-replanning",
       "recipe": "tests/api-v1/api-v1-commanded-replanning.json",
       "category": "api-v1-black-box",
@@ -1731,6 +1757,32 @@
         ]
       },
       "description": "Pins the preActivationAppData gate: under blocked-until-active a room-scoped WS app-data send is NACKed unauthorized before activation and never reaches other members, then flows end to end once the manager activates the group."
+    },
+    {
+      "id": "api-v1-crdt-live-read-access",
+      "recipe": "tests/api-v1/api-v1-crdt-live-read-access.json",
+      "category": "api-v1-black-box",
+      "mode": "run",
+      "tier": 1,
+      "profiles": [
+        "api-v1-black-box",
+        "api-v1-black-box-recipes"
+      ],
+      "expectedExitCode": 0,
+      "artifactName": "api-v1-crdt-live-read-access",
+      "requires": {
+        "livePreflight": {
+          "timeoutMs": 10000
+        },
+        "httpServices": [
+          {
+            "name": "Rallar API",
+            "env": "RALLAR_API_BASE_URL",
+            "default": "http://127.0.0.1:18080"
+          }
+        ]
+      },
+      "description": "Pins the read rule for shared documents, the same over the live connection and over HTTP: an account reads its own principal document from each signed-in device, app documents of its own application and documents of its rooms; its principal document's peer frames reach only its own sessions."
     },
     {
       "id": "api-v1-rtc-topology-convergence",
@@ -2521,6 +2573,58 @@
       "description": "No-browser API-v1 durable CRDT catch-up authorization: non-member room denial, non-owner principal denial, and unauthenticated denial."
     },
     {
+      "id": "api-v1-crdt-room-self-registered",
+      "recipe": "tests/api-v1/api-v1-crdt-room-self-registered.json",
+      "category": "api-v1-black-box",
+      "mode": "run",
+      "tier": 1,
+      "profiles": [
+        "api-v1-black-box",
+        "api-v1-black-box-recipes"
+      ],
+      "expectedExitCode": 0,
+      "artifactName": "api-v1-crdt-room-self-registered",
+      "requires": {
+        "livePreflight": {
+          "timeoutMs": 10000
+        },
+        "httpServices": [
+          {
+            "name": "Rallar API",
+            "env": "RALLAR_API_BASE_URL",
+            "default": "http://127.0.0.1:18080"
+          }
+        ]
+      },
+      "description": "Pins shared-document edits in a room for self-registered accounts, whose username differs from their client id: a member's edit is stored under the member and reaches another member live and on catch-up, while a member of another room, a non-member whose username is the member's client id, and a removed member are refused."
+    },
+    {
+      "id": "api-v1-crdt-client-scopes-self-registered",
+      "recipe": "tests/api-v1/api-v1-crdt-client-scopes-self-registered.json",
+      "category": "api-v1-black-box",
+      "mode": "run",
+      "tier": 1,
+      "profiles": [
+        "api-v1-black-box",
+        "api-v1-black-box-recipes"
+      ],
+      "expectedExitCode": 0,
+      "artifactName": "api-v1-crdt-client-scopes-self-registered",
+      "requires": {
+        "livePreflight": {
+          "timeoutMs": 10000
+        },
+        "httpServices": [
+          {
+            "name": "Rallar API",
+            "env": "RALLAR_API_BASE_URL",
+            "default": "http://127.0.0.1:18080"
+          }
+        ]
+      },
+      "description": "Stores and reads a self-registered account's edits of an app document and of its own principal document, delivers them to the application and to its second device as a principal broadcast, and keeps out another account and another application."
+    },
+    {
       "id": "api-v1-presence-lease-bound",
       "recipe": "tests/api-v1/api-v1-presence-lease-bound.json",
       "category": "api-v1-black-box",
@@ -2564,7 +2668,7 @@
           }
         ]
       },
-      "description": "No-browser API-v1 WebSocket ticket replay: the connect consumes its ticket, the live socket receives its own connect snapshot after registration, a replayed ticket is refused with 401 before any upgrade, and a fresh ticket still upgrades."
+      "description": "No-browser API-v1 WebSocket ticket replay: the connect consumes its ticket, the live socket receives its own connect snapshot after registration, a replayed ticket is refused with 401 before any upgrade, and a fresh ticket still upgrades. Then connection order: with two tickets issued and the newer one connected, the older ticket's connect is refused with 409, is spent and leaves the newer connection current and receiving; a later ticket replaces it, and an HTTP connect replaces that and refuses a ticket issued before it."
     },
     {
       "id": "api-v1-cross-application-ws-isolation",
@@ -2736,6 +2840,29 @@
       "description": "No-browser API-v1 late-joiner overlay read-through: after formation, a member who joins without a presence transition reads the current server overlay from GET topology immediately, with the served version equal to the pre-join publication (no new publication awaited)."
     },
     {
+      "id": "api-v1-group-topology-star-limit",
+      "recipe": "tests/api-v1/api-v1-group-topology-star-limit.json",
+      "category": "api-v1-black-box",
+      "mode": "run",
+      "tier": 1,
+      "profiles": [
+        "api-v1-black-box",
+        "api-v1-black-box-recipes"
+      ],
+      "expectedExitCode": 0,
+      "artifactName": "api-v1-group-topology-star-limit",
+      "requires": {
+        "httpServices": [
+          {
+            "name": "Rallar API",
+            "env": "RALLAR_API_BASE_URL",
+            "default": "http://127.0.0.1:18080"
+          }
+        ]
+      },
+      "description": "No-browser API-v1 star room past its degree limit: a room set to a star of two links is planned as a star for three players, and gets a tree with all four players when the fourth joins; GET topology names the reason in kindFallback."
+    },
+    {
       "id": "api-v1-group-state-reconnect-resync",
       "recipe": "tests/api-v1/api-v1-group-state-reconnect-resync.json",
       "category": "api-v1-black-box",
@@ -2781,7 +2908,7 @@
           }
         ]
       },
-      "description": "No-browser API-v1 join-admission limiting: one probe principal fires 70 rapid upsert-self join attempts at a single open group so the per-principal window (60/min) actually engages, then an over-limit request, resent until the drained per-principal bucket refuses it (the bucket refills continuously, so a single probe sent after the storm can be admitted), must answer 429 with Retry-After: 60 while the founder still joins the same group successfully (per-principal isolation, no group-wide collateral)."
+      "description": "No-browser API-v1 join-admission limiting: one probe principal fires 70 rapid upsert-self join attempts at a single open group so the per-principal window (60/min) actually engages, then an over-limit request, resent until the drained per-principal bucket refuses it (the bucket refills continuously, so a single probe sent after the storm can be admitted), must answer 429 with Retry-After: 1, the real wait of a bucket that returns one join a second, while the founder still joins the same group successfully (per-principal isolation, no group-wide collateral)."
     },
     {
       "id": "api-v1-group-ban-governance",
@@ -3018,7 +3145,7 @@
           }
         ]
       },
-      "description": "No-browser API-v1 business status: group-archived and group-deleted are returned by no recipe in the corpus. An archived group refuses new joins while its own members can still read, and is terminal at the route -- assertCanUpdateGroup denies the owner and a plain member alike, so the lifecycle refusal is raised ahead of the role check and the group can be neither revived nor deleted. Deletion is reachable only from active, each transition stamps its own audit entry and clears the other, and a deleted group refuses the read path and the mutation path with the message and the envelope that separate them."
+      "description": "No-browser API-v1 business status: group-archived and group-deleted are returned by no recipe in the corpus. An archived group refuses new joins while its own members can still read, and is terminal at the route -- assertCanUpdateGroup denies the owner and a plain member alike, so the lifecycle refusal is raised ahead of the role check and the group can be neither revived nor deleted. Deletion is reachable only from active, each transition stamps its own audit entry and clears the other, and a deleted group refuses the read path and the mutation path with the message and the envelope that separate them. Every active member connected by WebSocket is told to read their access again when the group is archived and when it is deleted."
     },
     {
       "id": "api-v1-group-limits",
@@ -3413,7 +3540,7 @@
           }
         ]
       },
-      "description": "No-browser API-v1 loss of a subscriber's server on the three-server cluster; api-v1-cluster-subscriber-server-stop is its graceful reference. Alice's socket is on the primary, Bob's on the secondary and Carol's on the tertiary, and each declares room presence under its own socket's generation, read from its client snapshot, as a browser does. A presence connect is listed in the roster, and so in a send's audience, only once its queued summary has run, which is after the connect has answered; each roster read polls for it, and the step after it runs only once the read has passed. The primary's roster lists all three before the secondary is crashed, so the kill never lands on unapplied summary work. The secondary is crashed, and the roster the primary reads still lists Bob. Alice sends an at-least-once room broadcast with a receiver receipt. Its admitted receipt expects Bob and Carol: the audience is frozen from the room's presence, which still holds Bob. Carol receives and acknowledges; the receipt ends timed-out within 15 s, before the secondary's holder lease lapses 20 to 30 s after the crash, with Carol alone confirmed and Bob expected and unconfirmed, and no complete receipt arrives. A surviving server then closes Bob's socket, dated at the lapse: the roster the primary reads drops Bob within 90 s of the poll's start. The secondary is restarted. Dave registers, joins, opens his socket on it and declares presence under that socket's generation, and the roster then lists Dave and not Bob; broadcast two is sent only after that read, so its audience holds Dave. Broadcast two's admitted receipt expects Carol and Dave and not Bob; both receive and acknowledge, the receipt completes with both expected and confirmed and Bob neither, and no timed-out receipt arrives."
+      "description": "No-browser API-v1 loss of a subscriber's server on the three-server cluster; api-v1-cluster-subscriber-server-stop reads the same roster after a graceful stop. Alice's socket is on the primary, Bob's on the secondary and Carol's on the tertiary, and each declares room presence under its own socket's generation, read from its client snapshot, as a browser does. A presence connect is listed in the roster, and so in a send's audience, only once its queued summary has run, which is after the connect has answered; each roster read polls for it, and the step after it runs only once the read has passed. The primary's roster lists all three before the secondary is crashed, so the kill never lands on unapplied summary work. The secondary is crashed, and the roster the primary reads still lists Bob. Alice sends an at-least-once room broadcast with a receiver receipt. Its admitted receipt expects Bob and Carol: the audience is frozen from the room's presence, which still holds Bob. Carol receives and acknowledges; the receipt ends timed-out within 15 s, before the secondary's holder lease lapses 20 to 30 s after the crash, with Carol alone confirmed and Bob expected and unconfirmed, and no complete receipt arrives. A surviving server then closes Bob's socket, dated at the lapse: the roster the primary reads drops Bob within 126 s of the poll's start. The secondary is restarted. Dave registers, joins, opens his socket on it and declares presence under that socket's generation, and the roster then lists Dave and not Bob; broadcast two is sent only after that read, so its audience holds Dave. Broadcast two's admitted receipt expects Carol and Dave and not Bob; both receive and acknowledge, the receipt completes with both expected and confirmed and Bob neither, and no timed-out receipt arrives."
     },
     {
       "id": "api-v1-cluster-lost-server-presence-bound",
@@ -3448,7 +3575,7 @@
           }
         ]
       },
-      "description": "No-browser API-v1 bound on a lost server's presence on the three-server cluster. Alice's socket is on the primary, Bob's and Erin's on the secondary and Carol's on the tertiary, and each declares room presence under its own socket's generation; the primary's roster lists all four. The recipe captures the loss start and crashes the secondary. In parallel, Erin takes a new ticket, opens a socket on the tertiary, reads her new socket generation from her client snapshot and re-declares presence under it, while the roster the primary reads is polled until it lists Alice, Carol and Erin and not Bob, for at most 90 s; the poll's pollElapsedMs is recorded and Bob's close is observed within 90 s of the loss start. The roster then holds Erin on her new socket for 10 s: the survivor's close of her old generation ends nothing. Bob's client snapshot holds no session, and his client events hold one session-disconnected for his session with reason server-lost. The group events hold exactly one session-disconnected, the survivor's cleanup naming Bob's session and not Erin's. Erin's client snapshot holds her session active on the new generation, and her client events hold no session-disconnected."
+      "description": "No-browser API-v1 bound on a lost server's presence on the three-server cluster. Alice's socket is on the primary, Bob's and Erin's on the secondary and Carol's on the tertiary, and each declares room presence under its own socket's generation; the primary's roster lists all four. The recipe captures the loss start and crashes the secondary. In parallel, Erin takes a new ticket, opens a socket on the tertiary, reads her new socket generation from her client snapshot and re-declares presence under it, while the roster the primary reads is polled until it lists Alice, Carol and Erin and not Bob, for at most 126 s; the poll's pollElapsedMs is recorded and Bob's close is observed within 126 s of the loss start. The roster then holds Erin on her new socket for 10 s: the survivor's close of her old generation ends nothing. Bob's client snapshot holds no session, and his client events hold one session-disconnected for his session with reason server-lost. The group events hold exactly one session-disconnected, the survivor's cleanup naming Bob's session and not Erin's. Erin's client snapshot holds her session active on the new generation, and her client events hold no session-disconnected."
     },
     {
       "id": "api-v1-cluster-suspended-server-fenced",
@@ -3483,7 +3610,7 @@
           }
         ]
       },
-      "description": "No-browser API-v1 false positive of a lost server on the three-server cluster: a server suspended past its liveness lease, slow and not dead. Alice's socket is on the primary, Bob's on the secondary and Carol's on the tertiary, and each declares room presence under its own socket's generation; the primary's roster lists all three. The recipe captures the suspension start and suspends the secondary. A survivor finds its lease lapsed and closes Bob's socket: the roster the primary reads drops Bob within 90 s of the suspension's start, and Bob's client events hold one session-disconnected with reason server-lost. The secondary is resumed past its lease and fences itself as a whole, at its local lease deadline or its refused renewal, whichever runs first, so Bob's socket on it closes with code 1012 and reason rtc-topology-delivery-lease-lost within 30 s. Bob, as a browser does, takes a new ticket on the primary, opens a socket there, reads his new socket generation from his client snapshot and declares presence under it; the roster then lists Alice, Carol and Bob on his new socket and holds it for 10 s, and Bob's client events still hold the one server-lost disconnect. The fenced secondary is crashed and restarted so the next recipe starts on a whole cluster."
+      "description": "No-browser API-v1 false positive of a lost server on the three-server cluster: a server suspended past its liveness lease, slow and not dead. Alice's socket is on the primary, Bob's on the secondary and Carol's on the tertiary, and each declares room presence under its own socket's generation; the primary's roster lists all three. The recipe captures the suspension start and suspends the secondary. A survivor finds its lease lapsed and closes Bob's socket: the roster the primary reads drops Bob within 126 s of the suspension's start, and Bob's client events hold one session-disconnected with reason server-lost. The secondary is resumed past its lease and fences itself as a whole, at its local lease deadline or its refused renewal, whichever runs first, so Bob's socket on it closes with code 1012 and reason rtc-topology-delivery-lease-lost within 30 s. Bob, as a browser does, takes a new ticket on the primary, opens a socket there, reads his new socket generation from his client snapshot and declares presence under it; the roster then lists Alice, Carol and Bob on his new socket and holds it for 10 s, and Bob's client events still hold the one server-lost disconnect. The fenced secondary is crashed and restarted so the next recipe starts on a whole cluster."
     },
     {
       "id": "api-v1-cluster-subscriber-server-stop",
@@ -3518,7 +3645,7 @@
           }
         ]
       },
-      "description": "No-browser API-v1 graceful stop of a subscriber's server on the three-server cluster: the reference for what api-v1-cluster-subscriber-instance-loss reads after a crash. Alice's socket is on the primary, Bob's on the secondary and Carol's on the tertiary, and each declares room presence under its own socket's generation, read from its client snapshot. The primary's roster lists all three. The secondary is stopped gracefully, so its socket closes are stored and Bob leaves the roster the primary reads within 15 s. Alice's at-least-once room broadcast with a receiver receipt is then admitted expecting Carol alone; Carol receives and acknowledges, the receipt completes with Carol confirmed and Bob neither expected nor confirmed, and no timed-out receipt arrives."
+      "description": "No-browser API-v1 graceful stop of a subscriber's server on the three-server cluster: a stop gives its players 20 s to come back. Alice's socket is on the primary, Bob's on the secondary and Carol's on the tertiary, and each declares room presence under its own socket's generation, read from its client snapshot. The primary's roster lists all three. The secondary is stopped gracefully; it stores the closes of its sockets to run 20 s later, so the roster the primary reads still lists Bob and holds all three for 10 s. Bob does not return, so a survivor runs the close when it is due: the roster drops him within 40 s after that hold, far sooner than after a crash, and his client events hold one session-disconnected with reason socket-closed. Alice's receipted room unicast to Bob right after the stop is admitted and ends timed-out, since nobody holds a socket of his; the one after his close is refused as unauthorized. Alice's at-least-once room broadcast with a receiver receipt is then admitted expecting Carol alone; Carol receives and acknowledges, the receipt completes with Carol confirmed and Bob neither expected nor confirmed, and no timed-out receipt arrives."
     },
     {
       "id": "api-v1-cluster-publisher-instance-loss",

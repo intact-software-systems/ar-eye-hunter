@@ -7,6 +7,7 @@ import {
     validateAppInboxCompletion
 } from '../../app-inbox/handler/app-inbox-completion-computation.ts';
 import type { AppInboxMutationTransactionWriter } from '../../app-inbox/handler/app-inbox-transaction-writer.ts';
+import { toAppInboxRowNumber } from '../../app-inbox/to-app-inbox-row-number.ts';
 import type { AuthMutationService } from '../auth-mutation-service.ts';
 import type { AuthCredentialIssuer } from '../credentials/auth-credential-issuer.ts';
 import type { AuthMutationIntent, AuthMutationResult } from '../mutation/auth-mutation-contracts.ts';
@@ -18,6 +19,8 @@ export interface AuthInboxHandlerDependencies {
     readonly credentialIssuer: AuthCredentialIssuer;
     readonly transactionWriter: AppInboxMutationTransactionWriter;
     readonly nowEpochMs: () => number;
+    /** Announces a committed outbound row to this process's queue workers. */
+    readonly wakeQueue: (() => void) | undefined;
 }
 
 export class AuthInboxHandler {
@@ -32,7 +35,11 @@ export class AuthInboxHandler {
         context: AppInboxMessageContext<AuthMutationResult>
     ): Promise<AuthMutationResult> {
         assertAuthInboxIdentity(intent, context);
-        const read = await readAuthMutationAttempt(intent, context.message.id.traceId, {
+        const attempt = {
+            traceId: context.message.id.traceId,
+            inboxRowNumber: toAppInboxRowNumber(context.entry)
+        };
+        const read = await readAuthMutationAttempt(intent, attempt, {
             credentialIssuer: this.dependencies.credentialIssuer,
             mutationService: this.dependencies.mutationService,
             nowEpochMs: this.dependencies.nowEpochMs
@@ -70,13 +77,17 @@ export class AuthInboxHandler {
         if (completionIssues[0] !== undefined) {
             throw completionIssues[0].cause;
         }
-        return await this.dependencies.transactionWriter.writeComputedMutation(
+        const result = await this.dependencies.transactionWriter.writeComputedMutation(
             context,
             computedCompletion,
             async (transaction) => {
                 await this.dependencies.mutationService.write(transaction, computedMutation);
             }
         );
+        if (computedMutation.persistence.logoutOutbox !== null) {
+            this.dependencies.wakeQueue?.();
+        }
+        return result;
     }
 }
 

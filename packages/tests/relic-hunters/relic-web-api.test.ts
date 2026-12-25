@@ -6,6 +6,7 @@ import {
     toPublicRelicSnapshot,
     type RelicCommand
 } from '@relic-hunters/mod.ts';
+import { rallar } from '@shared-web/browser/rallar.ts';
 import { validateALTraceId } from '@shared/al-contracts/trace/al-trace-id.ts';
 import type { AuthSession } from '@shared/api/api-config.ts';
 import { clearSession, writeSession } from '@shared/api/auth.ts';
@@ -31,7 +32,10 @@ describe('Relic Hunters web API client', () => {
         clearSession();
     });
 
-    afterEach(() => vi.unstubAllGlobals());
+    afterEach(() => {
+        vi.restoreAllMocks();
+        vi.unstubAllGlobals();
+    });
 
     it('does not call relic endpoints without a browser auth session', async () => {
         const fetch = vi.fn();
@@ -113,6 +117,31 @@ describe('Relic Hunters web API client', () => {
         await expect(fetchRelicSnapshot('room-1')).rejects.toThrow('Failed to load expedition: not a Relic snapshot');
     });
 
+    it.each([
+        ['a command the server cannot read', 400, 'Invalid relic command', 'The game is being updated. Wait a minute, then reload the page.'],
+        ['another bad request', 400, 'Invalid x-request-id', 'Failed to send expedition command: 400 {"error":"Invalid x-request-id"}'],
+        ['a rate limit', 429, 'Too many requests', 'Failed to send expedition command: 429 {"error":"Too many requests"}']
+    ])('names %s', async (_case, status, error, message) => {
+        writeSession(session());
+        vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ error }), { status })));
+
+        await expect(
+            sendRelicCommand({ gameId: 'room-1', command: joinCommand(), requestId: '11111111-1111-4111-8111-111111111111', sessionId: 'alice-session' })
+        ).rejects.toThrow(new Error(message));
+    });
+
+    it('sends a guest back to the booking link, because a reload ends a guest session', async () => {
+        vi.spyOn(rallar, 'session').mockReturnValue({
+            ...session(),
+            guestRoom: { applicationId: 'relic-hunters', workspaceId: 'default', groupId: 'room-1' }
+        });
+        vi.stubGlobal('fetch', vi.fn(async () => new Response('{"error":"Invalid relic command"}', { status: 400 })));
+
+        await expect(
+            sendRelicCommand({ gameId: 'room-1', command: joinCommand(), requestId: 'guest-request', sessionId: 'alice-session' })
+        ).rejects.toThrow(new Error('The game is being updated. Wait a minute, then open your booking link again.'));
+    });
+
     it('distinguishes a durable refusal from an uncertain transport failure', async () => {
         writeSession(session());
         const responses = [
@@ -160,6 +189,25 @@ describe('Relic Hunters web API client', () => {
         ).rejects.toThrow(
             /^Failed to send expedition command: 400 $/
         );
+    });
+
+    // Last in the file: the page's tab stops here, as it would when another tab of the origin logs in (D1135).
+    it('sends no Relic request once another tab stored its session over this tab\'s', async () => {
+        writeSession(session());
+        const sent: string[] = [];
+        vi.stubGlobal('fetch', async (url: string) => {
+            sent.push(url);
+            return new Response(JSON.stringify(toPublicRelicSnapshot(createRelicGame('room-1', 'room-1', 1))), { status: 200 });
+        });
+        await fetchRelicSnapshot('room-1');
+        writeSession({ ...session(), clientId: 'client-2', sessionId: 'bob-session', accessToken: 'token-2', username: 'bob' });
+
+        await expect(fetchRelicSnapshot('room-1')).resolves.toBeUndefined();
+        await expect(resetRelicGame('room-1')).resolves.toBeUndefined();
+        await expect(
+            sendRelicCommand({ gameId: 'room-1', command: joinCommand(), requestId: '11111111-1111-4111-8111-111111111111', sessionId: 'bob-session' })
+        ).resolves.toBeUndefined();
+        expect(sent).toHaveLength(1);
     });
 });
 

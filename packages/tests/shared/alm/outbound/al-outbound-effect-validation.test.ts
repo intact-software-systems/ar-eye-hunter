@@ -48,6 +48,22 @@ describe('the recipients a stored send row serves', () => {
     });
 });
 
+describe('the past-end marker of a stored send row (D1126)', () => {
+    it('decodes a relay\'s retried-forward copy past its message\'s end with its marker', () => {
+        expect(decodeSendRow({ servedRecipientPeerIds: null, pastEnd: true })).toMatchObject({ pastEnd: true });
+    });
+
+    it.each([false, 'true', 1, null])('refuses a send row whose marker is %j', (pastEnd) => {
+        expect(() => decodeSendRow({ servedRecipientPeerIds: null, pastEnd })).toThrow(
+            new TypeError('Persisted AL past-end send marker must be true')
+        );
+    });
+
+    it('decodes a send row written without the marker as a receipted send', () => {
+        expect(decodeSendRow({ servedRecipientPeerIds: null })).not.toHaveProperty('pastEnd');
+    });
+});
+
 describe('the recipients a pending admission row records for its copies', () => {
     it.each([
         { label: 'one set for each copy its plan prepared', served: [['b'], ['c', 'd']] },
@@ -114,9 +130,9 @@ function decodePendingRow(
     );
 }
 
-/** A stored send row keeping the given served recipients, or none when the field is left out. */
+/** A stored send row keeping the given served recipients and past-end marker, or none when a field is left out. */
 function decodeSendRow(
-    served: { readonly servedRecipientPeerIds?: readonly string[] | null; }
+    served: { readonly servedRecipientPeerIds?: readonly string[] | null; readonly pastEnd?: boolean | string | number | null; }
 ): ALOutboundDurableEffect<typeof PREPARED> {
     return decodeALOutboundEffectPayload(
         {

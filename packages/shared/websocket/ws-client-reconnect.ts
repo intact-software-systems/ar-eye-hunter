@@ -1,4 +1,5 @@
 import { Command } from '../cache/Command.ts';
+import { toError } from '../resilience/to-error.ts';
 import {
     TryWithExhaustedError,
     TryWithPolicy,
@@ -6,6 +7,7 @@ import {
 } from '../resilience/try-with-policy.ts';
 import type { WsQueueBoxClientService } from '../services/ws-queue-box-client-service.ts';
 import { isConnectionReplacedClose } from './is-connection-replaced-close.ts';
+import { isSessionInvalidationClose } from './is-session-invalidation-close.ts';
 import type { JsonWebSocketClient } from './json-web-socket-client.ts';
 
 export namespace WsClientReconnect {
@@ -69,6 +71,10 @@ export class WsClientReconnect {
                     onClose: (event) => {
                         if (isConnectionReplacedClose(event)) {
                             this.reconnectStatus.replaced = true;
+                            this.disable();
+                            return;
+                        }
+                        if (isSessionInvalidationClose(event)) {
                             this.disable();
                             return;
                         }
@@ -160,12 +166,27 @@ export class WsClientReconnect {
     }
 
     private toReconnectPolicy(reconnectGeneration: number): TryWithPolicy {
+        const reconnect = this.dependencies.reconnect;
+        let unansweredCount = 0;
         return TryWithPolicy.defaults()
             .label(`ws-reconnect:${this.sessionId}`)
-            .maxAttempts(this.dependencies.reconnect.maxAttempts)
-            .retryIntervalMsecs(this.dependencies.reconnect.retryIntervalMsecs)
-            .maxRetryIntervalMsecs(this.dependencies.reconnect.maxRetryIntervalMsecs)
-            .jitterRatio(0)
+            .maxAttempts(reconnect.maxAttempts)
+            .retryIntervalMsecs(reconnect.retryIntervalMsecs)
+            .maxElapsedMsecs(reconnect.maxElapsedMsecs)
+            .selectBackoff(({ attempt, error }) => {
+                if (reconnect.isUnanswered(toError(error))) {
+                    return {
+                        attempt: ++unansweredCount,
+                        maxRetryIntervalMsecs: reconnect.maxUnansweredRetryIntervalMsecs,
+                        jitterRatio: reconnect.unansweredRetryJitterRatio
+                    };
+                }
+                return {
+                    attempt: attempt - unansweredCount,
+                    maxRetryIntervalMsecs: reconnect.maxRetryIntervalMsecs,
+                    jitterRatio: 0
+                };
+            })
             .retryIf(() => this.isReconnectCurrent(reconnectGeneration));
     }
 
@@ -187,6 +208,7 @@ export class WsClientReconnect {
                 `WebSocket reconnect exhausted after ${this.reconnectStatus.attempts} attempts for ${this.sessionId}`,
                 error
             );
+            this.socket.notifyReconnectExhausted();
             return;
         }
 

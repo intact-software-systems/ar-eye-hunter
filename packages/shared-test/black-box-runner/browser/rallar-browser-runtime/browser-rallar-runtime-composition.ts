@@ -1,4 +1,5 @@
 import { resolveBrowserRtcOverlayALOutboundRuntimeStores } from '@shared-web/browser/al-runtime/browser-al-runtime-stores.ts';
+import { readBrowserPageLifecycle } from '@shared-web/browser/al-runtime/browser-page-lifecycle-flush.ts';
 import {
     type BrowserMessagingComposition,
     type BrowserRealtimeCoreComposition
@@ -38,6 +39,7 @@ import type { BrowserRallarDeliveryRegistry } from '@shared-web/browser/messages
 import type { BrowserSessionDeliveries } from '@shared-web/browser/messages/browser-session-deliveries.ts';
 import type { RallarMessagePayload } from '@shared-web/browser/messages/rallar-message-contracts.ts';
 import type { RallarMessagesOperations } from '@shared-web/browser/messages/rallar-message-operations.ts';
+import type { RallarPageReloadFacade } from '@shared-web/browser/page-reload/rallar-page-reload-facade.ts';
 import type {
     RallarConnectionOperations
 } from '@shared-web/browser/rallar-connection-facade.ts';
@@ -80,6 +82,10 @@ import type {
     BlackBoxRallarControlSubmitInput,
     BlackBoxRallarDirectorOutputRecord
 } from './black-box-rallar-operation-contracts.ts';
+import {
+    createProductSocketReceiveFault,
+    type ProductSocketReceiveFault
+} from './connection/product-socket-receive-fault.ts';
 import {
     replayBlackBoxCapturedMessage,
     type BlackBoxCapturedMessageReplay
@@ -125,16 +131,18 @@ export interface BlackBoxBrowserRallarRuntimeDependency
     readonly crdt: BlackBoxBrowserCrdtDependency;
     readonly director: BlackBoxBrowserDirectorDependency;
     readonly diagnostics: BlackBoxBrowserDiagnosticsDependency;
+    /** The page's reload state: an agent records it and never reloads (D1116 Q6). */
+    readonly pageReload: RallarPageReloadFacade;
     readonly deliveries: BlackBoxBrowserDeliveriesDependency;
     readonly peers: BlackBoxBrowserPeersDependency;
     readonly productSocket: BlackBoxBrowserProductSocketDependency;
 }
 
 /**
- * The connected session's own product socket, which a harness fault drops and reopens as a network would. Each action
- * throws while the page holds no connected session.
+ * The connected session's own product socket, which a harness fault drops, reopens or keeps frames from as a network
+ * would. `close` and `reopen` throw while the page holds no connected session; the receive fault can be set without one.
  */
-export interface BlackBoxBrowserProductSocketDependency {
+export interface BlackBoxBrowserProductSocketDependency extends ProductSocketReceiveFault {
     /** Disables reconnect first, so the closed socket stays closed until `reopen`. */
     close(): void;
     /** A new authorised connect under a request id of its own, which the server stamps with a new connection generation. */
@@ -158,7 +166,11 @@ export interface BlackBoxBrowserRoomsDependency {
 }
 
 export interface BlackBoxBrowserMessagesDependency
-    extends Pick<RallarMessagesOperations, 'room' | 'rtc' | 'ws' | 'readUsage'> {}
+    extends
+        Pick<
+            RallarMessagesOperations,
+            'room' | 'rtc' | 'ws' | 'readUsage' | 'readLinkEstimateDiagnostics' | 'onOrderingTrackBreak'
+        > {}
 
 /** The session registry that the facade senders open handles in, so the ledger holds none of its own. */
 export interface BlackBoxBrowserDeliveriesDependency extends Pick<BrowserRallarDeliveryRegistry, 'getHandle'> {
@@ -246,25 +258,27 @@ export function createBlackBoxBrowserRallarRuntimeDependency(
         readPublicationStageLimits: input.readPublicationStageLimits,
         readOrderedTrackRateLimits: input.readOrderedTrackRateLimits
     });
-    const rooms = createBrowserRoomsComposition({
-        state,
-        stateEvents,
-        messaging,
-        realtime,
-        session: session.session
-    });
     const director = createBrowserDirectorComposition({
         state,
         messaging,
         session: session.session
+    });
+    const rooms = createBrowserRoomsComposition({
+        lifecycle: foundation.lifecycle,
+        page: readBrowserPageLifecycle(),
+        state,
+        stateEvents,
+        messaging,
+        realtime,
+        session: session.session,
+        directorRelays: director.directorRelays
     });
     registerBlackBoxBrowserRallarLifecycle({
         foundation,
         state,
         stateEvents,
         messaging,
-        realtime,
-        director
+        realtime
     });
     const crdt = createBrowserCrdtComposition({
         session,
@@ -279,6 +293,7 @@ export function createBlackBoxBrowserRallarRuntimeDependency(
         crdt,
         director,
         diagnostics: { faults, storage, storageFaults, congestion, inboundStoreCounts },
+        pageReload: foundation.pageReload,
         ...toBlackBoxBrowserMessagingPorts({ session, state }),
         productSocket: createBlackBoxBrowserProductSocket(session)
     });
@@ -297,7 +312,11 @@ function createBlackBoxBrowserProductSocket(
         }
         return middleware.webSocketQueueBox;
     };
+    const receiveFault = createProductSocketReceiveFault((socket) =>
+        session.session.readMiddleware()?.middleware.webSocketQueueBox.socket.ws === socket
+    );
     return {
+        ...receiveFault,
         close: () => {
             const queueBox = requireQueueBox();
             queueBox.disableReconnect();
@@ -387,7 +406,6 @@ interface RegisterBlackBoxBrowserRallarLifecycleInput {
     readonly stateEvents: BrowserStateEventComposition;
     readonly messaging: BrowserMessagingComposition;
     readonly realtime: BrowserRealtimeCoreComposition;
-    readonly director: BrowserDirectorComposition;
 }
 
 function registerBlackBoxBrowserRallarLifecycle(
@@ -395,7 +413,6 @@ function registerBlackBoxBrowserRallarLifecycle(
 ): void {
     registerBrowserStateLifecycle({
         lifecycle: input.foundation.lifecycle,
-        directorRelays: input.director.directorRelays,
         stateStore: input.state.stateStore
     });
     registerBrowserTransportLifecycle({
@@ -422,6 +439,7 @@ interface BlackBoxBrowserRuntimeComponents {
     readonly crdt: BrowserCrdtComposition;
     readonly director: BrowserDirectorComposition;
     readonly diagnostics: BlackBoxBrowserDiagnosticsDependency;
+    readonly pageReload: BlackBoxBrowserRallarRuntimeDependency['pageReload'];
     readonly deliveries: BlackBoxBrowserDeliveriesDependency;
     readonly peers: BlackBoxBrowserPeersDependency;
     readonly productSocket: BlackBoxBrowserProductSocketDependency;
@@ -430,8 +448,19 @@ interface BlackBoxBrowserRuntimeComponents {
 function toBlackBoxBrowserRuntimeDependency(
     components: BlackBoxBrowserRuntimeComponents
 ): BlackBoxBrowserRallarRuntimeDependency {
-    const { session, rooms, messaging, realtime, crdt, director, diagnostics, deliveries, peers, productSocket } =
-        components;
+    const {
+        session,
+        rooms,
+        messaging,
+        realtime,
+        crdt,
+        director,
+        diagnostics,
+        pageReload,
+        deliveries,
+        peers,
+        productSocket
+    } = components;
     return {
         ...session.connection,
         connect: async (options) => {
@@ -471,6 +500,7 @@ function toBlackBoxBrowserRuntimeDependency(
         crdt: crdt.crdt,
         director: director.director,
         diagnostics,
+        pageReload,
         deliveries,
         peers,
         productSocket

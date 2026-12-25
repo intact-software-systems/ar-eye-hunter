@@ -12,6 +12,8 @@ import { constants } from 'node:os';
 import path from 'node:path';
 import { StringDecoder } from 'node:string_decoder';
 
+import { observedHealthShutdown } from './postgres-observation/topology-health/observed-health-shutdown.ts';
+import { readRestartC } from './postgres-observation/topology-health/renewal-hold.ts';
 import { toSafeApiTimingRecord } from './to-safe-api-timing-record.ts';
 
 const MAX_LINE_BYTES = 65_536;
@@ -39,7 +41,7 @@ namespace FullStackApiTimingCapture {
         childErrorCode: string | null;
         requestedSignal: NodeJS.Signals | null;
         cleanup: 'not-started' | 'running' | 'reaped' | 'killed-and-reaped';
-        captureFailure: 'record-write' | 'summary-write' | 'stdout-read' | 'stderr-read' | null;
+        captureFailure: 'record-write' | 'summary-write' | 'stdout-read' | 'stderr-read' | 'restart-write' | null;
         observation: 'missing' | 'partial' | 'stream-complete';
     }
 }
@@ -91,15 +93,25 @@ class FullStackApiTimingCapture {
         writeFileSync(this.recordsPath, '', { flag: 'wx', mode: 0o600 });
     }
 
-    async start(apiArguments: readonly string[]): Promise<number> {
+    async start(apiArguments: readonly string[], previousCloseAtEpochMs?: number): Promise<number> {
         const [executable, ...argumentsToApi] = apiArguments;
-        const child = spawn(executable, argumentsToApi, { stdio: ['ignore', 'pipe', 'pipe'] });
+        const env = { ...process.env };
+        const directory = path.dirname(this.recordsPath);
+        if (previousCloseAtEpochMs !== undefined) {
+            delete env.RALLAR_BLACK_BOX_RESTART_C;
+            env.RALLAR_BLACK_BOX_STORAGE_DIR = path.dirname(directory);
+            env.RALLAR_BLACK_BOX_POOL_DIR = directory;
+        }
+        const child = spawn(executable, argumentsToApi, { env, stdio: ['ignore', 'pipe', 'pipe'] });
         this.child = child;
         const onSigint = () => this.stop('SIGINT');
         const onSigterm = () => this.stop('SIGTERM');
         process.on('SIGINT', onSigint);
         process.on('SIGTERM', onSigterm);
         child.once('spawn', () => {
+            if (previousCloseAtEpochMs !== undefined) {
+                this.recordRestart(directory, previousCloseAtEpochMs);
+            }
             this.summary.cleanup = 'running';
             this.writeSummary();
         });
@@ -127,6 +139,27 @@ class FullStackApiTimingCapture {
                 resolve(this.finish(code, signal));
             });
         });
+    }
+
+    private recordRestart(directory: string, previousCloseAtEpochMs: number): void {
+        try {
+            writeFileSync(
+                path.join(directory, 'restart.json'),
+                JSON.stringify({
+                    previousCloseAtEpochMs,
+                    spawnAtEpochMs: Date.now()
+                }),
+                { flag: 'wx', mode: 0o600 }
+            );
+        }
+        catch {
+            this.recordCaptureFailure('restart-write');
+            this.stop('SIGTERM');
+        }
+    }
+
+    get stoppedByParent(): boolean {
+        return this.summary.requestedSignal !== null;
     }
 
     private stop(signal: NodeJS.Signals): void {
@@ -244,11 +277,24 @@ async function startFullStackApiWithTiming(): Promise<void> {
         return;
     }
     try {
-        const capture = new FullStackApiTimingCapture(directory, apiArguments, {
+        const restart = readRestartC(process.env) &&
+            process.env.RALLAR_API_BASE_URL === process.env.VITE_RALLAR_API_BASE_URL_C;
+        const flags = {
             timingLogs: timingLogs === 'true',
             appInboxPhaseTiming: appInboxPhaseTiming === 'true'
-        });
-        process.exitCode = await capture.start(apiArguments);
+        };
+        const capture = new FullStackApiTimingCapture(directory, apiArguments, flags);
+        const startedAt = Date.now();
+        const exit = await capture.start(apiArguments);
+        const closedAt = Date.now();
+        process.exitCode = exit;
+        if (
+            restart && exit === 0 && !capture.stoppedByParent && observedHealthShutdown(directory, startedAt, closedAt)
+        ) {
+            const next = path.join(path.dirname(directory), 'restart', path.basename(directory));
+            const replacement = new FullStackApiTimingCapture(next, apiArguments, flags);
+            process.exitCode = await replacement.start(apiArguments, closedAt);
+        }
     }
     catch {
         process.stderr.write('API timing capture failed: initialization\n');

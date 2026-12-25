@@ -15,7 +15,6 @@ import type {
     RegisterRequest,
     RegisterResponse
 } from '@shared/api/api-config.ts';
-import { isLoggedIn } from '@shared/api/auth.ts';
 import { Command } from '@shared/cache/Command.ts';
 
 import type { RallarSessionAuthLifecycle } from './session-auth-lifecycle.ts';
@@ -35,8 +34,13 @@ export class BrowserSessionAuthOperations implements RallarAuthFacade {
         this.input = input;
     }
 
-    public async activateGuest({ room, access, username }: RallarGuestSessionInput): Promise<void> {
-        await this.input.authLifecycle.activateLoginSession({ ...access, guestRoom: room, username });
+    public async activateGuest({ room, access, username, eventLobby }: RallarGuestSessionInput): Promise<void> {
+        await this.input.authLifecycle.activateLoginSession({
+            ...access,
+            guestRoom: room,
+            username,
+            ...(eventLobby && { eventLobby })
+        });
     }
 
     public async login(
@@ -88,12 +92,21 @@ export class BrowserSessionAuthOperations implements RallarAuthFacade {
         });
     }
 
+    public async activateSession(session: AuthSession): Promise<void> {
+        await this.input.authLifecycle.activateLoginSession(session);
+    }
+
+    public async endLocalSession(): Promise<void> {
+        await this.input.authLifecycle.endAuthSession('logout', { revoke: false });
+    }
+
     public restore(): AuthSession | undefined {
         return this.input.authLifecycle.restoreSession();
     }
 
+    /** False once another tab stored another session over this tab's (D1135). */
     public isLoggedIn(): boolean {
-        return isLoggedIn();
+        return this.input.authLifecycle.readSession() !== undefined;
     }
 
     public onChange(

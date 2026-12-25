@@ -35,6 +35,8 @@ import {
 } from './read-resource-inbox-work-presences.ts';
 import {
     releaseObservedResourceInboxEntries,
+    renewObservedResourceInboxReservations,
+    type ResourceInboxObservation,
     type ResourceInboxObservedRelease
 } from './replace-observed-resource-inbox-entry.ts';
 import { requeueObservedResourceInboxDeliveryFailure } from './requeue-observed-resource-inbox-delivery-failure.ts';
@@ -153,14 +155,22 @@ export class PSqlResourceInboxReservationRepository {
         };
     }
 
+    /**
+     * A reserved page reads by reservation start, in the order of `resource_inbox_reserved_timeout_ix`; any other
+     * status by next time.
+     */
     private async readDueWorkPage(request: ResourceInboxWorkPage.Request): Promise<ResourceInboxWorkPage> {
-        const rows = await this.sql<ResourceInboxRow[]>`
+        const orderBy = request.status === EntityStatus.RESERVED
+            ? PSqlFragment.of`start_ts asc, expire_ts asc, ri_row_id asc`
+            : PSqlFragment.of`next_ts asc nulls first, ri_row_id asc`;
+        const statement = PSqlFragment.of`
             select * from resource_inbox
             where ri_type_id = ${request.typeId} and ri_status = ${request.status}
               and expire_ts > (now() at time zone 'UTC')
-            order by next_ts asc nulls first, ri_row_id asc
+            order by ${orderBy}
             limit ${request.maxToRead}
         `;
+        const rows = await this.sql<ResourceInboxRow[]>(...statement.toStatement());
         return { entries: rows.map(toDomain), nextCursor: null, expiredBoundDueTs: null };
     }
 
@@ -385,6 +395,21 @@ export class PSqlResourceInboxReservationRepository {
                 ? released.get(release.expectedRowId) ?? null
                 : null
         );
+    }
+
+    /**
+     * The renewed rows, in one statement; a row still reserved as observed, and live past `outliveMs` from now, is
+     * renewed, every other is left out.
+     */
+    async renewReserved(
+        observations: readonly ResourceInboxObservation[],
+        outliveMs: number
+    ): Promise<readonly ResourceEntry[]> {
+        if (observations.length === 0) {
+            return [];
+        }
+        const rows = await renewObservedResourceInboxReservations(this.sql, observations, outliveMs);
+        return rows.map(toDomain);
     }
 
     async requeueObservedDeliveryFailure(

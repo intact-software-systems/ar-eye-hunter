@@ -40,6 +40,13 @@ import {
 import { computeALOutboundFirstHopWaitWrites } from './first-hop/compute-al-outbound-first-hop-wait.ts';
 import { toALCapacityRefusedVerdict } from './lane/admit-al-outbound-volatile-budget.ts';
 import {
+    isALOutboundEndedByCommit,
+    isALOutboundEndedForDispatch,
+    isALOutboundPastEndRetriedForward,
+    isALOutboundSentRowEnded,
+    toALOutboundPastEndMarker
+} from './message-end/is-al-outbound-ended-for-dispatch.ts';
+import {
     isALOutboundEmptyAudienceReceipt,
     toALOutboundEmptyAudienceReceipt
 } from './message-end/to-al-outbound-empty-audience-receipt.ts';
@@ -71,6 +78,8 @@ export interface ALOutboundCommitDispatchOptions {
     readonly claimedOutboxEntry?: ResourceEntry;
     readonly attemptIdentity?: string;
     readonly repairBudget?: ALOutboundRepairBudget;
+    /** Set only by a relay's retransmission of a copy it admitted from its parent (`retransmitAdmittedMessage`). */
+    readonly retriedForward?: true;
 }
 
 export interface ALOutboundComputedDto<TPrepared> {
@@ -258,9 +267,9 @@ function computeReceiptWrites<TPrepared>(
     if (input.completesReceiptAtAdmission) {
         return RECEIPT_COMPLETE_AT_ADMISSION;
     }
-    return input.dispatch.read.plan.preparedMessages.length > 0
-        ? computeAckTrackingWrites(input.dispatch, messageExpiresAtMs)
-        : NO_RECEIPT_WRITES;
+    return isALOutboundPastEndRetriedForward(input.dispatch)
+        ? NO_RECEIPT_WRITES
+        : computeAckTrackingWrites(input.dispatch, messageExpiresAtMs);
 }
 
 function toALOutboundComputedResult<TPrepared>(
@@ -319,6 +328,7 @@ function computePreparedEffects<TPrepared>(
     const sentPositions = toALOutboundRecordedSentPositions(read);
     const { servedRecipientPeerIds, preparedMessages } = read.plan;
     const sends = toALOutboundAttemptSends({ msgId: read.msg.id.msgId, phase, attemptIdentity, preparedMessages });
+    const pastEnd = toALOutboundPastEndMarker(input);
     return sends.map(({ effectId, prepared, preparedFingerprint }, index) => ({
         effectId,
         expireAtTimestamp: reference.expiresAtMs,
@@ -330,7 +340,8 @@ function computePreparedEffects<TPrepared>(
             attemptIdentity,
             phase,
             sentPositions,
-            servedRecipientPeerIds: servedRecipientPeerIds?.[index] ?? null
+            servedRecipientPeerIds: servedRecipientPeerIds?.[index] ?? null,
+            ...pastEnd
         }
     }));
 }
@@ -343,7 +354,7 @@ function toEarlyDispatchResult<TPrepared>(
         const detail = 'Message expired or is too stale';
         return toALOutboundComputedResult({ kind: 'expired', detail }, detail);
     }
-    if (input.intent !== 'enqueue' && read.storedMessage?.ended) {
+    if (input.intent !== 'enqueue' && isALOutboundEndedForDispatch(input)) {
         const detail = `Message ${read.msg.id.msgId} has ended: nothing more is sent for it.`;
         return toALOutboundComputedResult({ kind: 'skipped', reason: 'message-ended', detail }, detail);
     }
@@ -471,8 +482,9 @@ export interface ALOutboundCommitSettlementsInput<TPrepared> {
 
 /**
  * What a committed dispatch states at once: each message it superseded, and the receipt it completed -- only when
- * this commit itself completed it, which its sent row's end marker states. A commit that ends a message for another
- * reason states its own fact.
+ * this commit itself completed it, which its sent row's end marker on a row not ended before states. A commit that
+ * ends a message for another reason states its own fact, and the past-end retried forward of an ended message
+ * keeps the marker and states none (D1126).
  */
 export function toALOutboundCommitSettlements<TPrepared>(
     input: ALOutboundCommitSettlementsInput<TPrepared>
@@ -484,10 +496,9 @@ export function toALOutboundCommitSettlements<TPrepared>(
         replacementMsgId: input.msg.id.msgId,
         detail: 'A newer message replaced this one at its admission.'
     }));
-    const completesReceipt = input.bundle.mutations.some((mutation) =>
-        mutation.kind === 'set-sent-message' && mutation.ended
-    );
-    const completion = completesReceipt ? toCompletedReceiptFact(input.read) : undefined;
+    const completion = isALOutboundEndedByCommit(input.read.storedMessage, input.bundle.mutations)
+        ? toCompletedReceiptFact(input.read)
+        : undefined;
     const refusal = resolveALOutboundReplanRefusalSettlement(
         input.msg,
         toALOutboundAdmissionVerdict(input.read.plan),
@@ -555,7 +566,10 @@ function computeAckTrackingWrites<TPrepared>(
 ): ALOutboundReceiptWrites<TPrepared> {
     const { read } = input;
     const tracking = read.plan.ackTracking;
-    if (tracking === undefined || !isALOutboundAckTrackingWritable(tracking)) {
+    if (
+        tracking === undefined || !isALOutboundAckTrackingWritable(tracking) ||
+        read.plan.preparedMessages.length === 0
+    ) {
         return NO_RECEIPT_WRITES;
     }
 
@@ -639,6 +653,6 @@ function toSentMessageMutation<TPrepared>(
             outboxKey: canonicalEntry.key,
             supersedenceKey: read.plan.supersedenceTracking?.key ?? null
         } satisfies ALOutboundSentMessageSnapshot,
-        ended: sent.completesReceipt
+        ended: isALOutboundSentRowEnded(read.storedMessage, sent.completesReceipt)
     };
 }

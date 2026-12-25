@@ -6,6 +6,7 @@ import type {
 } from '@shared/api/client-types.ts';
 import { DEFAULT_STATE_WORKSPACE_ID } from '@shared/api/state-types.ts';
 
+import { CRDT_DOCUMENT_ACCESS_DENIED_CODE } from '@shared-server/rallar-system/crdt/mutation/crdt-append-rejection.ts';
 import type {
     CrdtMutationAuthorityDecision,
     CrdtMutationPublicationAuthority,
@@ -19,6 +20,11 @@ import {
     isClientSnapshotSessionLive,
     isGroupSnapshotSessionLive
 } from '@shared-server/rallar-system/presence/snapshot-presence.ts';
+
+import {
+    toClientSessionAdmittedConnections,
+    type ClientSessionConnectionFacts
+} from '@shared-server/rallar-system/websocket/outbox/to-client-session-admitted-connections.ts';
 
 import type {
     CurrentMutationAuthority
@@ -50,8 +56,7 @@ export interface ApiCrdtClientAuthorizationPrincipal {
     readonly status: ClientPrincipalStatus;
 }
 
-export interface ApiCrdtClientAuthorizationSession {
-    readonly sessionId: string;
+export interface ApiCrdtClientAuthorizationSession extends ClientSessionConnectionFacts {
     readonly status: ClientSessionStatus;
     readonly expiresAtEpochMs: number;
 }
@@ -209,23 +214,17 @@ async function authorizeCurrentClientDocument(
         return denied();
     }
     const nowEpochMs = dependencies.nowEpochMs();
-    const activeSession = snapshot.activeSessions.find((candidate) =>
-        candidate.sessionId === sessionId && candidate.status === 'active'
+    const liveSessions = snapshot.activeSessions.filter((candidate) =>
+        isClientSnapshotSessionLive(candidate, nowEpochMs)
     );
-    const active = activeSession !== undefined && isClientSnapshotSessionLive(activeSession, nowEpochMs);
-    return active
+    return liveSessions.some((candidate) => candidate.sessionId === sessionId)
         ? allowed({
             recipientScope: {
                 applicationId: snapshot.principal.applicationId,
                 workspaceId: snapshot.principal.workspaceId
             },
-            admittedAudience: [
-                ...new Set(
-                    snapshot.activeSessions
-                        .filter((candidate) => isClientSnapshotSessionLive(candidate, nowEpochMs))
-                        .map((candidate) => candidate.sessionId)
-                )
-            ].sort()
+            admittedAudience: [...new Set(liveSessions.map((candidate) => candidate.sessionId))].sort(),
+            admittedConnections: toClientSessionAdmittedConnections(liveSessions)
         })
         : denied();
 }
@@ -285,5 +284,5 @@ function allowed(publicationAuthority: CrdtMutationPublicationAuthority): CrdtMu
 }
 
 function denied(): CrdtMutationAuthorityDecision {
-    return { allowed: false, code: 'authorization-scope-denied', publicationAuthority: null };
+    return { allowed: false, code: CRDT_DOCUMENT_ACCESS_DENIED_CODE, publicationAuthority: null };
 }

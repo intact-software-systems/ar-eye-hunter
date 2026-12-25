@@ -3,6 +3,7 @@ import { IceConfig, PeerId } from '../api/api-config.ts';
 import { AsyncCommand, type AsyncCommandTimeoutEvent } from '../cache/AsyncCommand.ts';
 import { PullPushCommand } from '../cache/PullPushCommand.ts';
 import { Either } from '../resilience/Either.ts';
+import type { Timers } from '../resilience/timers.ts';
 import { toError } from '../resilience/to-error.ts';
 import type { TransportFaultPort } from '../transport-faults/transport-fault-port.ts';
 import {
@@ -11,6 +12,7 @@ import {
 } from '../webrtc/decode-rtc-signaling-message.ts';
 import { HeldInboundRtcSignals } from '../webrtc/held-inbound-rtc-signals.ts';
 import {
+    DEFAULT_RTC_DATA_CHANNEL_OPEN_TIMEOUT_MS,
     QRtcDataChannel,
     type RtcDataChannelFlowControlPolicy,
     type RtcDataChannelHealth
@@ -20,16 +22,25 @@ import { QRtcPeerConnection } from '../webrtc/qrtc-peer-connection.ts';
 import {
     QRtcSignalingMessage,
     QRtcSignalingTransport,
-    QRtcSignalingTransportCallbacks
+    QRtcSignalingTransportCallbacks,
+    QRtcSignalingType
 } from '../webrtc/qrtc-signaling-contracts.ts';
 import {
     recordRtcSignalTransport,
     type RtcSignalingDiagnostics
 } from '../webrtc/rtc-signaling-diagnostics.ts';
-import { toPeerLaneOpenResultFromError, waitForRtcPeerLane } from '../webrtc/wait-for-rtc-peer-lane.ts';
+import {
+    toPeerLaneOpenResultFromError,
+    waitForRtcPeerLane,
+    type OpenPeerLane
+} from '../webrtc/wait-for-rtc-peer-lane.ts';
+import { RtcFailedOfferRelease } from './rtc-connection/rtc-failed-offer-release.ts';
 import { RtcPeerAdmission } from './rtc-connection/rtc-peer-admission.ts';
 import { RtcServiceObservations, type PeerEntry } from './rtc-connection/rtc-service-observations.ts';
-import { RtcPeerConnectionAttemptBudget } from './rtc-peer-connection-attempt-budget.ts';
+import {
+    RTC_CONNECT_ATTEMPT_BUDGET_EXHAUSTED_REASON,
+    RtcPeerConnectionAttemptBudget
+} from './rtc-peer-connection-attempt-budget.ts';
 
 export const DEFAULT_WEB_RTC_PEER_ESTABLISHMENT_TIMEOUT_POLICY: WebRtcConnectionService.PeerEstablishmentTimeoutPolicy =
     {
@@ -45,8 +56,9 @@ export const DEFAULT_WEB_RTC_PEER_CONNECTION_ATTEMPT_BUDGET_POLICY:
         cooldownMs: 30_000
     };
 
+/** A refused offer's setup is released at once, a further one for the same peer after 1, 2, then 4 s. */
+const FAILED_OFFER_RELEASE_BACKOFF = { baseMs: 1_000, maxMs: 4_000 } as const;
 export const DEFAULT_WEB_RTC_MAX_PEER_CONNECTIONS = 10;
-export const RTC_CONNECT_ATTEMPT_BUDGET_EXHAUSTED_REASON = 'rtc-connect-attempt-budget-exhausted';
 
 export interface RtcDataChannelLaneConfig {
     readonly id: string;
@@ -104,6 +116,15 @@ export namespace WebRtcConnectionService {
     export interface Dependencies extends QRtcPeerConnection.Dependencies {
         readonly faultPort: TransportFaultPort;
         readonly nowEpochMs: () => number;
+        /** The time its data channels judge a send's deadline by (`QRtcDataChannel.Clocks`). */
+        readonly readServerExpiryEpochMs: QRtcDataChannel.Clocks['readServerExpiryEpochMs'];
+        /**
+         * The generation of its first connection; each later one is one higher. A later service of the same session must
+         * start above every generation this one gives, or the session's peers refuse its connections as older ones.
+         */
+        readonly firstConnectionGeneration: number;
+        /** Times the backed-off release of a setup whose offer failed (decision RTC2), on the clock of `nowEpochMs`. */
+        readonly timers: Timers;
         /** Brings the transport's retained delivery of each held signal due now; answers the envelopes it brought due. */
         readonly writeRetainedSignalsDueNow: (envelopes: readonly ALMessage[]) => Promise<readonly ALMessage[]>;
         readonly peerAdmission: PeerAdmission;
@@ -301,6 +322,9 @@ export namespace WebRtcConnectionService {
             setup: PeerSetupEstablished
         ): void;
 
+        /** The native connection of an established peer reports connected: a lane opened first, or a failed link is back. */
+        onConnectedAfterEstablished?(peer: WebRtcConnectionService.Peer): void;
+
         onConnectTimeout?(
             peer: WebRtcConnectionService.Peer,
             event: PeerEstablishmentTimeoutEvent
@@ -310,7 +334,7 @@ export namespace WebRtcConnectionService {
             event: PeerConnectionAttemptExhaustedEvent
         ): void;
 
-        /** A signal the peer could not hand to the transport; a lost offer strands that peer. */
+        /** A signal the peer could not hand to the transport; a lost setup offer then removes that peer. */
         onSignalingFailed?(peer: WebRtcConnectionService.Peer, failure: QRtcPeerConnection.SignalingFailure): void;
     }
 
@@ -354,7 +378,10 @@ export class WebRtcConnectionService {
     private readonly heldInboundSignals: HeldInboundRtcSignals;
     private readonly peerEstablishmentWatchdog: AsyncCommand<PeerId, WebRtcConnectionService.Peer>;
     private readonly attemptBudget: RtcPeerConnectionAttemptBudget;
-    private lastConnectionGeneration = 0;
+    private readonly failedOfferRelease: RtcFailedOfferRelease;
+    /** Peers a caller disconnected, whose waiting lanes do not dial them again. */
+    private readonly disconnectedPeers = new WeakSet<WebRtcConnectionService.Peer>();
+    private nextConnectionGeneration: number;
 
     public readonly signaler: QRtcSignalingTransport;
     public readonly input: WebRtcConnectionService.InputDto;
@@ -368,6 +395,7 @@ export class WebRtcConnectionService {
         this.signaler = signaler;
         this.input = input;
         this.dependencies = dependencies;
+        this.nextConnectionGeneration = dependencies.firstConnectionGeneration;
         this.peerEstablishmentWatchdog = new AsyncCommand<PeerId, WebRtcConnectionService.Peer>();
         this.heldInboundSignals = new HeldInboundRtcSignals({
             nowEpochMs: dependencies.nowEpochMs,
@@ -378,6 +406,10 @@ export class WebRtcConnectionService {
             readPolicy: () => this.peerConnectionAttemptBudgetPolicy(),
             onExhausted: (event) =>
                 this.notifyPeerLifecycle('onConnectExhausted', (callback) => callback.onConnectExhausted?.(event))
+        });
+        this.failedOfferRelease = new RtcFailedOfferRelease({
+            timers: dependencies.timers,
+            backoff: FAILED_OFFER_RELEASE_BACKOFF
         });
         this.observations = new RtcServiceObservations(input.sessionId, dependencies);
         this.admission = new RtcPeerAdmission({
@@ -413,6 +445,7 @@ export class WebRtcConnectionService {
         peerId: string,
         options: WebRtcConnectionService.RemovePeerOptions = {}
     ): boolean {
+        this.recordDisconnectedPeer(peerId);
         return this.removePeer(peerId, options, 'explicit-remove');
     }
 
@@ -423,18 +456,12 @@ export class WebRtcConnectionService {
     ): boolean {
         this.observations.beginBatch();
         try {
-            const entry = this.peerEntryByPeerId.get(peerId);
-            if (entry === undefined) {
-                if (options.resetAttemptBudget !== false) {
-                    this.attemptBudget.clear(peerId, 'removal');
-                }
-                return false;
-            }
-
             if (options.resetAttemptBudget !== false) {
                 this.attemptBudget.clear(peerId, 'removal');
+                this.failedOfferRelease.reset(peerId);
             }
-            if (!this.releasePeer(entry, issuer)) {
+            const entry = this.peerEntryByPeerId.get(peerId);
+            if (entry === undefined || !this.releasePeer(entry, issuer)) {
                 return false;
             }
 
@@ -455,6 +482,7 @@ export class WebRtcConnectionService {
         }
 
         this.clearPeerEstablishmentTimeout(peer.peerId);
+        this.failedOfferRelease.stopWaitingRelease(peer.peerId);
         this.peerEntryByPeerId.delete(peer.peerId);
         peer.media.reset();
         for (const channel of peer.channels.values()) {
@@ -551,7 +579,15 @@ export class WebRtcConnectionService {
     }
 
     disconnectPeer(peerId: string, options: WebRtcConnectionService.RemovePeerOptions = {}): boolean {
+        this.recordDisconnectedPeer(peerId);
         return this.removePeer(peerId, options, 'disconnect-peer');
+    }
+
+    private recordDisconnectedPeer(peerId: string): void {
+        const peer = this.readPeer(peerId);
+        if (peer) {
+            this.disconnectedPeers.add(peer);
+        }
     }
 
     private toSignalingProtocol(): QRtcSignalingTransportCallbacks {
@@ -623,6 +659,13 @@ export class WebRtcConnectionService {
             accepted.left?.kind ?? accepted.right?.outcome
         );
         if (accepted.left) {
+            // The offering page waits a full window for an answer, so its offer is kept for the peer that starts when
+            // the cooldown ends (D1321).
+            if (accepted.left.kind === 'connect-exhausted' && this.admission.isAnsweringSide(peerId)) {
+                const reason = RTC_CONNECT_ATTEMPT_BUDGET_EXHAUSTED_REASON;
+                this.heldInboundSignals.hold({ envelope, signal: message, reason });
+                return 'retry';
+            }
             this.logPeerConnectionLeft(peerId, accepted.left);
         }
     }
@@ -666,7 +709,7 @@ export class WebRtcConnectionService {
 
     ensurePeerConnectionStarted(
         peerId: string,
-        isInitiator: boolean = !this.isPolite(peerId)
+        isInitiator: boolean = !this.admission.isAnsweringSide(peerId)
     ): WebRtcConnectionService.PeerConnectionResult {
         this.observations.beginBatch();
         try {
@@ -742,20 +785,26 @@ export class WebRtcConnectionService {
 
     private startPeerConnection(peer: WebRtcConnectionService.Peer): void {
         this.watchPeerEstablishmentIfEnabled(peer);
-        // An accepted replacement offer can arrive just before the original timeout.
-        // Give its answer one full window without opening an unbounded renewal path.
-        let renewed = false;
         peer.connection.connect({
-            onReplacementOfferAnswered: () => {
+            // The two pages' windows run in step, so an offer often arrives just before this one ends. It gets a full
+            // window until the total duration of this page's own attempt budget has passed (D1321).
+            onRemoteConnectionOffered: () => {
                 if (
-                    renewed || this.readPeer(peer.peerId) !== peer || !this.peerEstablishmentWatchdog.has(peer.peerId)
+                    this.readPeer(peer.peerId) === peer &&
+                    this.peerEstablishmentWatchdog.has(peer.peerId) &&
+                    this.attemptBudget.hasTimeLeft(peer.peerId)
                 ) {
-                    return;
+                    this.watchPeerEstablishmentIfEnabled(peer);
                 }
-                renewed = true;
-                this.watchPeerEstablishmentIfEnabled(peer);
             },
             onConnected: async () => {
+                if (this.peerEntryByPeerId.get(peer.peerId)?.setup.phase === 'established') {
+                    this.notifyPeerLifecycle(
+                        'onConnectedAfterEstablished',
+                        (listener) => listener.onConnectedAfterEstablished?.(peer)
+                    );
+                    return;
+                }
                 this.markPeerEstablished(peer);
             },
             onClosed: async (_peerId, issuer) => {
@@ -763,9 +812,38 @@ export class WebRtcConnectionService {
                 // Churn must not refund the consumed establishment attempts.
                 this.removePeer(peer.peerId, { resetAttemptBudget: false }, issuer);
             },
-            onSignalingFailed: (failure) =>
-                this.notifyPeerLifecycle('onSignalingFailed', (listener) => listener.onSignalingFailed?.(peer, failure))
+            onSignalingFailed: (failure) => {
+                this.notifyPeerLifecycle(
+                    'onSignalingFailed',
+                    (listener) => listener.onSignalingFailed?.(peer, failure)
+                );
+                if (
+                    failure.signalType === QRtcSignalingType.Offer && failure.admission.outcome === 'never-admitted'
+                ) {
+                    this.releaseSetupWithoutOffer(peer);
+                }
+            }
         });
+    }
+
+    /**
+     * A setup whose offer never reached admission -- the browser refused it, or the send failed before the
+     * transport gave a verdict -- has no offer outstanding and makes no other: `onnegotiationneeded` does not fire
+     * again. An offer whose admission the transport rejected stays open, and its connection sends it again
+     * (decisions RTC2 and RTC3). The setup is released, as its establishment timeout would
+     * release it later, without refunding the attempt it spent, so the dialer starts the peer again on a fresh
+     * native connection under the same attempt budget: the first such release at once, a later one after the
+     * peer's backoff. An established peer keeps its connection.
+     */
+    private releaseSetupWithoutOffer(peer: WebRtcConnectionService.Peer): void {
+        const entry = this.peerEntryByPeerId.get(peer.peerId);
+        if (entry?.peer !== peer || entry.setup.phase !== 'in-flight') {
+            return;
+        }
+        this.failedOfferRelease.startRelease(
+            peer.peerId,
+            () => this.removePeer(peer.peerId, { resetAttemptBudget: false }, 'local-offer-failed')
+        );
     }
 
     private startPeerChannels(peer: WebRtcConnectionService.Peer, isInitiator: boolean): void {
@@ -781,23 +859,33 @@ export class WebRtcConnectionService {
         options: WebRtcConnectionService.PeerLaneOpenOptions = {}
     ): Promise<WebRtcConnectionService.PeerLaneOpenResult> {
         const lane = { peerId, laneId };
+        const timeoutMs = options.timeoutMs ?? DEFAULT_RTC_DATA_CHANNEL_OPEN_TIMEOUT_MS;
         let started:
             | WebRtcConnectionService.PeerConnectionResult
             | undefined;
         try {
-            const result = await new PullPushCommand<WebRtcConnectionService.PeerConnectionResult, QRtcDataChannel>(
+            const result = await new PullPushCommand<WebRtcConnectionService.PeerConnectionResult, OpenPeerLane>(
                 () => this.ensurePeerConnectionStarted(peerId, options.isInitiator),
                 (connected, signal) =>
                     waitForRtcPeerLane({
                         ...lane,
                         connected,
-                        existingPeer: this.readPeer(peerId),
-                        timeoutMs: options.timeoutMs,
-                        signal
+                        timeoutMs,
+                        signal,
+                        continueAfter: (ended) => {
+                            if (this.readPeer(peerId) === undefined && this.disconnectedPeers.has(ended)) {
+                                return undefined;
+                            }
+                            const continued = this.ensurePeerConnectionStarted(peerId, options.isInitiator);
+                            if (continued.right?.outcome === 'setup-started') {
+                                started = continued;
+                            }
+                            return continued;
+                        }
                     }),
                 {
                     signal: options.signal,
-                    timeoutMs: options.timeoutMs,
+                    timeoutMs,
                     hooks: {
                         onPullSuccess: (value) => {
                             started = value;
@@ -805,7 +893,7 @@ export class WebRtcConnectionService {
                     }
                 }
             ).run();
-            return { status: 'open', ...lane, peer: result.pulled.right?.peer, channel: result.pushed };
+            return { status: 'open', ...lane, ...result.pushed };
         }
         catch (caught) {
             const error = toError(caught);
@@ -912,15 +1000,17 @@ export class WebRtcConnectionService {
         if (started) {
             this.observations.enqueue(started);
         }
+        void this.heldInboundSignals.writeDueNow(
+            RTC_CONNECT_ATTEMPT_BUDGET_EXHAUSTED_REASON,
+            (signal) => signal.fromId === peerId
+        );
 
         return peer;
     }
 
     private createPeerHandle(peerId: PeerId): WebRtcConnectionService.Peer {
-        this.lastConnectionGeneration = computeNextConnectionGeneration(
-            this.dependencies.nowEpochMs(),
-            this.lastConnectionGeneration
-        );
+        const connectionGeneration = this.nextConnectionGeneration;
+        this.nextConnectionGeneration += 1;
         const connection = new QRtcPeerConnection(
             this.signaler,
             {
@@ -928,8 +1018,8 @@ export class WebRtcConnectionService {
                 token: this.input.token,
                 peerSessionId: peerId,
                 iceCandidates: this.input.iceCandidates,
-                isPolite: this.isPolite(peerId),
-                connectionGeneration: this.lastConnectionGeneration
+                isPolite: this.admission.isAnsweringSide(peerId),
+                connectionGeneration
             },
             this.dependencies
         );
@@ -1013,6 +1103,7 @@ export class WebRtcConnectionService {
         }
         this.clearPeerEstablishmentTimeout(peer.peerId);
         this.attemptBudget.clear(peer.peerId, 'established');
+        this.failedOfferRelease.reset(peer.peerId);
 
         const established: WebRtcConnectionService.PeerSetupEstablished = {
             ...entry.setup,
@@ -1143,6 +1234,10 @@ export class WebRtcConnectionService {
                         peerId,
                         dataChannelName: lane.label,
                         faultPort: this.dependencies.faultPort,
+                        clocks: {
+                            readServerExpiryEpochMs: this.dependencies.readServerExpiryEpochMs,
+                            readDeviceEpochMs: this.dependencies.nowEpochMs
+                        },
                         dataChannelInit: lane.init,
                         binaryType: lane.binaryType,
                         flowControl: lane.flowControl
@@ -1169,10 +1264,6 @@ export class WebRtcConnectionService {
             },
             ...explicit
         ];
-    }
-
-    private isPolite(peerId: string) {
-        return this.input.sessionId < peerId;
     }
 
     private logPeerConnectionLeft(
@@ -1212,12 +1303,4 @@ function resolveSetupOutcome(
     setup: WebRtcConnectionService.PeerSetup
 ): WebRtcConnectionService.PeerConnectionEnsureOutcome {
     return setup.phase === 'in-flight' ? 'setup-in-flight' : 'setup-established';
-}
-
-/**
- * Epoch-based, so a rebuilt runtime's connections also outrank the ones it replaced; the increment
- * keeps successive connections rising when the clock repeats or steps back.
- */
-function computeNextConnectionGeneration(nowEpochMs: number, lastConnectionGeneration: number): number {
-    return Math.max(Math.floor(nowEpochMs), lastConnectionGeneration + 1);
 }

@@ -5,47 +5,37 @@ import {
     vi
 } from 'vitest';
 
-import type { ClientAuthorisedWsSessionConnectAppInboxPayload } from '@shared-server/rallar-system/client-state/inbox/app-client-inbox-contracts.ts';
-import {
-    createCachedClientStateService,
-    type CachedClientStateService
-} from '@shared-server/rallar-system/client-state/snapshot/cached-client-state-service.ts';
-import { ClientStateSnapshotReadThroughCache } from '@shared-server/rallar-system/client-state/snapshot/client-state-snapshot-read-through-cache.ts';
 import { installRtcSignalingWsTopic } from '@shared-server/rallar-system/communication/install-rtc-signaling-ws-topic.ts';
 import { createRtcSignalingQueueTiming } from '@shared-server/rallar-system/observability/create-rtc-signaling-queue-timing.ts';
 import type { RallarTimingEvent } from '@shared-server/rallar-system/observability/timing.ts';
-import { installLiveWsNoticeSubscriber } from '@shared-server/rallar-system/queue-pubsub/live-ws-notice-subscriber.ts';
-import type { LiveWsNotice, LiveWsNoticeTransport } from '@shared-server/rallar-system/queue-pubsub/live-ws-notice.ts';
-import { newALEventRoute, newALUnicastMessage, type ALMessage } from '@shared/al-contracts/al-contract.ts';
+import type { LiveWsNotice } from '@shared-server/rallar-system/queue-pubsub/live-ws-notice.ts';
+import { newALEventRoute, newALUnicastMessage } from '@shared/al-contracts/al-contract.ts';
 import { createVolatileALInboundRuntimeStores } from '@shared/alm/al-runtime-stores.ts';
-import { AppTopics } from '@shared/api/api-config.ts';
-import type { ClientSession, ClientSnapshot } from '@shared/api/client-types.ts';
-import { RepositoryManager } from '@shared/cache/RepositoryManager.ts';
-import { configureClientStateSnapshotRepository } from '@shared/repository/client-state-snapshots-repository.ts';
-import { ConnectionContext } from '@shared/websocket/json-web-socket-server.ts';
 
 import { createApiV1WsReceiptObserver } from '../../../../../apps/api-v1/src/composition/create-api-v1-ws-receipt-observer.ts';
-import {
-    createCurrentAuthorisedWsConnectionReader,
-    rememberAuthorisedWsConnection
-} from '../../../../../apps/api-v1/src/runtime/rtc-topology/authorised-ws-connection-registry.ts';
 import { toSafeApiTimingRecord } from '../../../../../apps/rallar-black-box/scripts/to-safe-api-timing-record.ts';
 
-import { SimulatedWebSocket } from '../../../shared/native-websocket-fixture.ts';
+import { deliverToOpenSocket } from '@shared-test/shared-server/deliver-to-open-socket.ts';
 import {
     createServerIngressFixture,
     type ServerIngressFixture
 } from '../../../shared/services/ws-queue-box-server-ingress-fixture.ts';
-import { attachTestWebSocket } from '../../../shared/websocket/attach-test-web-socket.ts';
-import { createClientStateServiceFixture } from '../client-state/create-client-state-service-fixture.ts';
+import { TestWebSocket } from '../../../shared/websocket/test-web-socket.ts';
+import { SESSION, TestCluster, TestProcess } from '../websocket/session-route/session-route-test-cluster.ts';
+import {
+    connectRtcSignalingReceiver,
+    createLiveWsNoticeBus,
+    createRtcSignalingMessage,
+    installLiveWsNoticeBusSubscriber,
+    RTC_SIGNALING_NOTICE_CHANNEL
+} from './rtc-signaling-relay-fixture.ts';
 
 const scope = { applicationId: 'app', workspaceId: 'workspace' };
-const CHANNEL = 'ws-channel';
 
 describe('the RTC signaling relay', () => {
     it('sends a signal to a recipient connected here without awaiting or publishing a notice', async () => {
         const fixture = await createServerIngressFixture(undefined, 'sender');
-        const receiver = await connectReceiver(fixture);
+        const receiver = await connectRtcSignalingReceiver(fixture);
         const notices: LiveWsNotice[] = [];
         let release: () => void = () => undefined;
         const unreleased = new Promise<void>((resolve) => {
@@ -62,14 +52,14 @@ describe('the RTC signaling relay', () => {
                     },
                     subscribe: async () => {}
                 },
-                channel: CHANNEL,
+                channel: RTC_SIGNALING_NOTICE_CHANNEL,
                 publisherId: 'publisher-a'
             },
-            readConnectionCurrentness: async () => true,
+            decideDelivery: deliverToOpenSocket,
             nowEpochMs: Date.now,
             timing: undefined
         });
-        const message = signalingMessage('offer-1');
+        const message = createRtcSignalingMessage('offer-1');
 
         expect((await fixture.service.acceptIncomingMessage(message, 'sender')).right?.kind).toBe('admitted');
 
@@ -82,17 +72,17 @@ describe('the RTC signaling relay', () => {
         const bus = createLiveWsNoticeBus();
         const serverA = await createServerIngressFixture(undefined, 'sender');
         const serverB = await createServerIngressFixture(undefined, 'peer-b');
-        const receiver = await connectReceiver(serverB);
-        await installSubscriber(serverA, bus, 'publisher-a');
-        await installSubscriber(serverB, bus, 'publisher-b');
+        const receiver = await connectRtcSignalingReceiver(serverB);
+        await installLiveWsNoticeBusSubscriber(serverA, bus, 'publisher-a');
+        await installLiveWsNoticeBusSubscriber(serverB, bus, 'publisher-b');
         installRtcSignalingWsTopic({
             service: serverA.service,
-            publication: { transport: bus, channel: CHANNEL, publisherId: 'publisher-a' },
-            readConnectionCurrentness: async () => true,
+            publication: { transport: bus, channel: RTC_SIGNALING_NOTICE_CHANNEL, publisherId: 'publisher-a' },
+            decideDelivery: deliverToOpenSocket,
             nowEpochMs: Date.now,
             timing: undefined
         });
-        const message = signalingMessage('offer-1');
+        const message = createRtcSignalingMessage('offer-1');
 
         expect((await serverA.service.acceptIncomingMessage(message, 'sender')).right?.kind).toBe('admitted');
 
@@ -106,61 +96,158 @@ describe('the RTC signaling relay', () => {
         expect(receiver.sent).toEqual([JSON.stringify(message)]);
     });
 
-    it('publishes a signal a stale socket here took, and the live socket on another server receives it', async () => {
+    it('publishes a signal for a session whose socket here is not its connection, and writes that socket nothing', async () => {
         const bus = createLiveWsNoticeBus();
         const serverA = await createServerIngressFixture(undefined, 'sender');
         const serverB = await createServerIngressFixture(undefined, 'peer-b');
-        // The recipient reconnected to server B; its old socket here is not yet reaped.
-        const staleReceiver = await connectReceiver(serverA);
-        const liveReceiver = await connectReceiver(serverB);
-        await installSubscriber(serverA, bus, 'publisher-a');
-        await installSubscriber(serverB, bus, 'publisher-b');
+        // The recipient reconnected to server B; its old socket here is not yet closed.
+        const staleReceiver = await connectRtcSignalingReceiver(serverA);
+        const liveReceiver = await connectRtcSignalingReceiver(serverB);
+        await installLiveWsNoticeBusSubscriber(serverA, bus, 'publisher-a', () => 'not-here');
+        await installLiveWsNoticeBusSubscriber(serverB, bus, 'publisher-b');
         installRtcSignalingWsTopic({
             service: serverA.service,
-            publication: { transport: bus, channel: CHANNEL, publisherId: 'publisher-a' },
-            readConnectionCurrentness: async () => false,
+            publication: { transport: bus, channel: RTC_SIGNALING_NOTICE_CHANNEL, publisherId: 'publisher-a' },
+            decideDelivery: () => 'not-here',
             nowEpochMs: Date.now,
             timing: undefined
         });
-        const message = signalingMessage('offer-1');
+        const message = createRtcSignalingMessage('offer-1');
 
         expect((await serverA.service.acceptIncomingMessage(message, 'sender')).right?.kind).toBe('admitted');
 
         await expect.poll(() => liveReceiver.sent, { timeout: 2_000 }).toEqual([JSON.stringify(message)]);
-        expect(staleReceiver.sent).toEqual([JSON.stringify(message)]);
+        expect(staleReceiver.sent).toEqual([]);
         expect(bus.published).toHaveLength(1);
     });
 
-    it('publishes a signal a socket here took after its session reconnected on another server, read uncached', async () => {
-        const durable = createSharedClientSnapshotRow(snapshotNaming('generation-old'));
-        const clientStatesA = createProcessClientStates(durable);
+    it('neither writes nor publishes a signal for a connection here while this process\'s lease is not valid', async () => {
+        const bus = createLiveWsNoticeBus();
+        const fixture = await createServerIngressFixture(undefined, 'sender');
+        const receiver = await connectRtcSignalingReceiver(fixture);
+        const asked: (string | undefined)[] = [];
+        const timing: RallarTimingEvent[] = [];
+        installRtcSignalingWsTopic({
+            service: fixture.service,
+            publication: { transport: bus, channel: RTC_SIGNALING_NOTICE_CHANNEL, publisherId: 'publisher-a' },
+            decideDelivery: (connection) => {
+                asked.push(connection?.id);
+                return 'refuse';
+            },
+            nowEpochMs: Date.now,
+            timing: (event) => timing.push(event)
+        });
+        const message = createRtcSignalingMessage('offer-1');
+
+        expect((await fixture.service.acceptIncomingMessage(message, 'sender')).right?.kind).toBe('admitted');
+
+        await expect.poll(() => fixture.delivered).toEqual([message]);
+        expect(asked).toEqual(['receiver']);
+        expect(receiver.sent).toEqual([]);
+        expect(bus.published).toEqual([]);
+        expect(timing.map((event) => [event.operation, event.status, event.details?.sentCount])).toEqual([
+            ['undelivered', 'ok', 0]
+        ]);
+        expect(toSafeApiTimingRecord(JSON.stringify(timing[0]))).toMatchObject({ operation: 'undelivered', status: 'ok' });
+    });
+
+    it('follows a session that reconnects on another server by each process\'s own view, and reads nothing', async () => {
         const bus = createLiveWsNoticeBus();
         const serverA = await createServerIngressFixture(undefined, 'sender');
-        const serverB = await createServerIngressFixture(undefined, 'peer-b');
-        const staleReceiver = await connectAuthorisedReceiver(serverA, 'generation-old');
-        // Server A's cache holds the old generation as current, as an earlier signal or REST read leaves it.
-        expect(await clientStatesA.readSnapshot(snapshotNaming('generation-old').principal)).toEqual(
-            snapshotNaming('generation-old')
-        );
-        // The session reconnects to server B, whose connect commits the new generation; nothing tells server A.
-        durable.row = snapshotNaming('generation-new');
-        const liveReceiver = await connectAuthorisedReceiver(serverB, 'generation-new');
-        await installSubscriber(serverA, bus, 'publisher-a');
-        await installSubscriber(serverB, bus, 'publisher-b');
-        installRtcSignalingWsTopic({
-            service: serverA.service,
-            publication: { transport: bus, channel: CHANNEL, publisherId: 'publisher-a' },
-            readConnectionCurrentness: createCurrentAuthorisedWsConnectionReader(clientStatesA),
-            nowEpochMs: Date.now,
-            timing: undefined
-        });
-        const message = signalingMessage('offer-1');
+        const serverB = await createServerIngressFixture(undefined, 'sender');
+        const cluster = new TestCluster();
+        const a = new TestProcess(cluster, 'a', serverA.server);
+        const b = new TestProcess(cluster, 'b', serverB.server);
+        await installLiveWsNoticeBusSubscriber(serverA, bus, 'publisher-a', a.handover.decideDelivery);
+        await installLiveWsNoticeBusSubscriber(serverB, bus, 'publisher-b', b.handover.decideDelivery);
+        for (const [fixture, process, publisherId] of [[serverA, a, 'publisher-a'], [serverB, b, 'publisher-b']] as const) {
+            installRtcSignalingWsTopic({
+                service: fixture.service,
+                publication: { transport: bus, channel: RTC_SIGNALING_NOTICE_CHANNEL, publisherId },
+                decideDelivery: process.handover.decideDelivery,
+                nowEpochMs: Date.now,
+                timing: undefined
+            });
+        }
+        const send = async (fixture: ServerIngressFixture, offerId: string): Promise<string> => {
+            const message = createRtcSignalingMessage(offerId, { toId: SESSION });
+            expect((await fixture.service.acceptIncomingMessage(message, 'sender')).right?.kind).toBe('admitted');
+            await expect.poll(() => fixture.delivered.at(-1)).toEqual(message);
+            return JSON.stringify(message);
+        };
+        const older = await a.connect(1);
+        const newer = await b.connect(2);
+        expect(b.route(2)).toBe('awaiting-holders');
 
-        expect((await serverA.service.acceptIncomingMessage(message, 'sender')).right?.kind).toBe('admitted');
+        // The new connection takes a signal while its process still awaits the old one's answer; nothing is published.
+        const whileAwaiting = await send(serverB, 'while-awaiting');
+        expect([older!.sent, newer!.sent, bus.published.length]).toEqual([[], [whileAwaiting], 0]);
 
-        await expect.poll(() => liveReceiver.socket.sent, { timeout: 2_000 }).toEqual([JSON.stringify(message)]);
-        expect(staleReceiver.socket.sent).toEqual([JSON.stringify(message)]);
+        // The stated limit: a sender on the process that has not heard of the reconnect reaches the old socket alone.
+        const unheard = await send(serverA, 'unheard');
+        expect([older!.sent, newer!.sent, bus.published.length]).toEqual([[unheard], [whileAwaiting], 0]);
+
+        // Once it heard, it closed that socket: its signal is published and reaches the new connection, once.
+        await cluster.deliverAll();
+        expect(older!.readyState).toBe(TestWebSocket.CLOSED);
+        const heard = await send(serverA, 'heard');
+        await expect.poll(() => newer!.sent).toEqual([whileAwaiting, heard]);
+        expect([older!.sent, bus.published.length]).toEqual([[unheard], 1]);
+        expect([a.refusedDeliveries, b.refusedDeliveries, cluster.heldReads.length]).toEqual([0, 0, 0]);
+
+        // The holder's lease lapses: it writes its own open socket nothing and publishes nothing, and counts the drop.
+        b.isOwnLeaseValid = false;
+        const refused = createRtcSignalingMessage('refused', { toId: SESSION });
+        expect((await serverB.service.acceptIncomingMessage(refused, 'sender')).right?.kind).toBe('admitted');
+        await expect.poll(() => serverB.delivered.at(-1)).toEqual(refused);
+        expect([newer!.readyState, newer!.sent, bus.published.length]).toEqual([TestWebSocket.OPEN, [whileAwaiting, heard], 1]);
+        expect([b.refusedDeliveries, cluster.heldReads.length]).toEqual([1, 0]);
+    });
+
+    it('reaches both sockets from a third process while the old holder has not heard of the reconnect, and publishes from a lapsed process that holds no socket of the addressee', async () => {
+        const bus = createLiveWsNoticeBus();
+        const cluster = new TestCluster();
+        const fixtures = await Promise.all(['a', 'b', 'c'].map(async (holderId) => {
+            const server = await createServerIngressFixture(undefined, 'sender');
+            const process = new TestProcess(cluster, holderId, server.server);
+            const publisherId = `publisher-${holderId}`;
+            await installLiveWsNoticeBusSubscriber(server, bus, publisherId, process.handover.decideDelivery);
+            installRtcSignalingWsTopic({
+                service: server.service,
+                publication: { transport: bus, channel: RTC_SIGNALING_NOTICE_CHANNEL, publisherId },
+                decideDelivery: process.handover.decideDelivery,
+                nowEpochMs: Date.now,
+                timing: undefined
+            });
+            return { server, process };
+        }));
+        const [a, b, c] = fixtures.map((fixture) => fixture.process);
+        const sendFromThird = async (offerId: string): Promise<string> => {
+            const message = createRtcSignalingMessage(offerId, { toId: SESSION });
+            const { server } = fixtures[2];
+            expect((await server.service.acceptIncomingMessage(message, 'sender')).right?.kind).toBe('admitted');
+            await expect.poll(() => server.delivered.at(-1)).toEqual(message);
+            return JSON.stringify(message);
+        };
+        const older = await a.connect(1);
+        const newer = await b.connect(2);
+
+        // The stated limit: the third process publishes, and the old holder, which has not heard, writes its socket too.
+        const unheard = await sendFromThird('unheard');
+        await expect.poll(() => [older!.sent, newer!.sent]).toEqual([[unheard], [unheard]]);
         expect(bus.published).toHaveLength(1);
+
+        // Once the old holder heard, the newest connection alone takes a signal.
+        await cluster.deliverAll();
+        const heard = await sendFromThird('heard');
+        await expect.poll(() => newer!.sent).toEqual([unheard, heard]);
+        expect([older!.sent, bus.published.length]).toEqual([[unheard], 2]);
+
+        // A lapsed process that holds no socket of the addressee has nothing to refuse: it publishes, and counts no drop.
+        c.isOwnLeaseValid = false;
+        const fromLapsed = await sendFromThird('from-lapsed');
+        await expect.poll(() => newer!.sent).toEqual([unheard, heard, fromLapsed]);
+        expect([bus.published.length, c.refusedDeliveries, cluster.heldReads.length]).toEqual([3, 0, 0]);
     });
 
     it('publishes a signal whose local recipient is not current for its scope', async () => {
@@ -174,17 +261,17 @@ describe('the RTC signaling relay', () => {
                 })
             }
         );
-        const receiver = await connectReceiver(fixture);
+        const receiver = await connectRtcSignalingReceiver(fixture);
         const bus = createLiveWsNoticeBus();
         installRtcSignalingWsTopic({
             service: fixture.service,
-            publication: { transport: bus, channel: CHANNEL, publisherId: 'publisher-a' },
-            readConnectionCurrentness: async () => true,
+            publication: { transport: bus, channel: RTC_SIGNALING_NOTICE_CHANNEL, publisherId: 'publisher-a' },
+            decideDelivery: deliverToOpenSocket,
             nowEpochMs: Date.now,
             timing: undefined
         });
 
-        expect((await fixture.service.acceptIncomingMessage(signalingMessage('offer-1'), 'sender')).right?.kind)
+        expect((await fixture.service.acceptIncomingMessage(createRtcSignalingMessage('offer-1'), 'sender')).right?.kind)
             .toBe('admitted');
 
         await expect.poll(() => bus.published.length).toBe(1);
@@ -196,12 +283,12 @@ describe('the RTC signaling relay', () => {
         const bus = createLiveWsNoticeBus();
         installRtcSignalingWsTopic({
             service: fixture.service,
-            publication: { transport: bus, channel: CHANNEL, publisherId: 'publisher-a' },
-            readConnectionCurrentness: async () => true,
+            publication: { transport: bus, channel: RTC_SIGNALING_NOTICE_CHANNEL, publisherId: 'publisher-a' },
+            decideDelivery: deliverToOpenSocket,
             nowEpochMs: Date.now,
             timing: undefined
         });
-        const message = signalingMessage('offer-1', { sdp: 'v=0\r\n'.repeat(2_000) });
+        const message = createRtcSignalingMessage('offer-1', { sdp: 'v=0\r\n'.repeat(2_000) });
 
         expect((await fixture.service.acceptIncomingMessage(message, 'sender')).right?.kind).toBe('admitted');
 
@@ -215,21 +302,31 @@ describe('the RTC signaling relay', () => {
         });
     });
 
-    it.each([
-        { outcome: 'current', operation: 'local-send', status: 'ok', durationMs: 10, phases: { socketSendMs: 3, currentnessMs: 7 } },
-        { outcome: 'stale', operation: 'cluster-notice', status: 'ok', durationMs: 21, phases: { socketSendMs: 3, currentnessMs: 7, publicationMs: 11 } },
-        { outcome: 'send failure', operation: 'undelivered', status: 'error', durationMs: 3, phases: { socketSendMs: 3 } },
-        { outcome: 'read failure', operation: 'local-send', status: 'error', durationMs: 10, phases: { socketSendMs: 3, currentnessMs: 7 } },
-        {
-            outcome: 'publish failure',
-            operation: 'cluster-notice',
-            status: 'error',
-            durationMs: 21,
-            phases: { socketSendMs: 3, currentnessMs: 7, publicationMs: 11 }
-        }
-    ])('attributes only the relay stages attempted through $outcome', async ({ outcome, operation, status, durationMs, phases }) => {
+    it.each(
+        [
+            { outcome: 'here', delivery: 'write', operation: 'local-send', status: 'ok', durationMs: 3, phases: { socketSendMs: 3 } },
+            {
+                outcome: 'not here',
+                delivery: 'not-here',
+                operation: 'cluster-notice',
+                status: 'ok',
+                durationMs: 11,
+                phases: { socketSendMs: 0, publicationMs: 11 }
+            },
+            { outcome: 'refused', delivery: 'refuse', operation: 'undelivered', status: 'ok', durationMs: 0, phases: { socketSendMs: 0 } },
+            { outcome: 'send failure', delivery: 'write', operation: 'undelivered', status: 'error', durationMs: 3, phases: { socketSendMs: 3 } },
+            {
+                outcome: 'publish failure',
+                delivery: 'not-here',
+                operation: 'cluster-notice',
+                status: 'error',
+                durationMs: 11,
+                phases: { socketSendMs: 0, publicationMs: 11 }
+            }
+        ] as const
+    )('attributes only the relay stages attempted through $outcome', async ({ outcome, delivery, operation, status, durationMs, phases }) => {
         const fixture = await createServerIngressFixture(undefined, 'sender');
-        await connectReceiver(fixture);
+        await connectRtcSignalingReceiver(fixture);
         const timing: RallarTimingEvent[] = [];
         const query = { queryCount: 1, queryPreSendMs: 2, queryResponseMs: 3, queryCompletionMs: 1 };
         let scoped = false;
@@ -254,16 +351,10 @@ describe('the RTC signaling relay', () => {
                     },
                     subscribe: async () => {}
                 },
-                channel: CHANNEL,
+                channel: RTC_SIGNALING_NOTICE_CHANNEL,
                 publisherId: 'publisher-a'
             },
-            readConnectionCurrentness: async () => {
-                now += 7;
-                if (outcome === 'read failure') {
-                    throw new Error(outcome);
-                }
-                return outcome === 'current';
-            },
+            decideDelivery: () => delivery,
             nowEpochMs: () => now,
             queryTiming: {
                 run: async (action) => {
@@ -279,11 +370,11 @@ describe('the RTC signaling relay', () => {
             },
             timing: (event) => timing.push(event)
         });
-        const message = signalingMessage('timed');
+        const message = createRtcSignalingMessage('timed');
         await fixture.service.acceptIncomingMessage(message, 'sender');
         await expect.poll(() => timing.length).toBeGreaterThan(0);
         expect(timing[0]).toMatchObject({ component: 'rtc-signaling-relay', operation, status, durationMs });
-        const count = outcome === 'send failure' ? 0 : 1;
+        const count = outcome === 'here' ? 1 : 0;
         expect(timing[0].details).toStrictEqual({
             msgId: message.id.msgId,
             senderId: 'sender',
@@ -297,14 +388,31 @@ describe('the RTC signaling relay', () => {
         }
     });
 
-    it('records a successful local relay even if the query observer cannot report its measurements', async () => {
+    it('reports a signal undelivered when the addressee has no connection here and the process has no publication', async () => {
         const fixture = await createServerIngressFixture(undefined, 'sender');
-        const receiver = await connectReceiver(fixture);
         const timing: RallarTimingEvent[] = [];
         installRtcSignalingWsTopic({
             service: fixture.service,
             publication: undefined,
-            readConnectionCurrentness: async () => true,
+            decideDelivery: () => 'not-here',
+            nowEpochMs: () => 0,
+            timing: (event) => timing.push(event)
+        });
+
+        await fixture.service.acceptIncomingMessage(createRtcSignalingMessage('nowhere'), 'sender');
+
+        await expect.poll(() => timing.length).toBe(1);
+        expect(timing[0]).toMatchObject({ operation: 'undelivered', status: 'ok' });
+    });
+
+    it('records a successful local relay even if the query observer cannot report its measurements', async () => {
+        const fixture = await createServerIngressFixture(undefined, 'sender');
+        const receiver = await connectRtcSignalingReceiver(fixture);
+        const timing: RallarTimingEvent[] = [];
+        installRtcSignalingWsTopic({
+            service: fixture.service,
+            publication: undefined,
+            decideDelivery: deliverToOpenSocket,
             nowEpochMs: () => 0,
             timing: (event) => timing.push(event),
             queryTiming: {
@@ -314,7 +422,7 @@ describe('the RTC signaling relay', () => {
                 }
             }
         });
-        const message = signalingMessage('observer-failure');
+        const message = createRtcSignalingMessage('observer-failure');
         await fixture.service.acceptIncomingMessage(message, 'sender');
         await expect.poll(() => timing.length).toBe(1);
         expect(timing[0]).toMatchObject({ operation: 'local-send', status: 'ok', durationMs: 0 });
@@ -343,16 +451,16 @@ describe('the RTC signaling relay', () => {
             inboundVolatileStores: stores,
             inboundDiagnostics: createRtcSignalingQueueTiming({ sink: record, publisherId: 'publisher-a', stores, nowMs: Date.now })
         });
-        await connectReceiver(fixture);
+        await connectRtcSignalingReceiver(fixture);
         installRtcSignalingWsTopic({
             service: fixture.service,
-            publication: { transport: createLiveWsNoticeBus(), channel: CHANNEL, publisherId: 'publisher-a' },
-            readConnectionCurrentness: async () => true,
+            publication: { transport: createLiveWsNoticeBus(), channel: RTC_SIGNALING_NOTICE_CHANNEL, publisherId: 'publisher-a' },
+            decideDelivery: deliverToOpenSocket,
             nowEpochMs: Date.now,
             timing: record
         });
-        const local = signalingMessage('offer-1');
-        const remote = signalingMessage('offer-2', { toId: 'remote' });
+        const local = createRtcSignalingMessage('offer-1');
+        const remote = createRtcSignalingMessage('offer-2', { toId: 'remote' });
 
         await fixture.service.acceptIncomingMessage(local, 'sender');
         await fixture.service.acceptIncomingMessage(remote, 'sender');
@@ -411,8 +519,7 @@ describe('the RTC signaling relay', () => {
                     senderId: 'sender',
                     recipientCount: 1,
                     sentCount: 1,
-                    socketSendMs: expect.any(Number),
-                    currentnessMs: expect.any(Number)
+                    socketSendMs: expect.any(Number)
                 }
             }),
             expect.objectContaining({
@@ -442,7 +549,7 @@ describe('the RTC signaling relay', () => {
             inboundDiagnostics: createRtcSignalingQueueTiming({ sink: (event) => timing.push(event), publisherId: 'publisher-a', stores, nowMs: () => now })
         });
         await fixture.engine.stop();
-        const local = signalingMessage('unclaimed');
+        const local = createRtcSignalingMessage('unclaimed');
         expect((await fixture.service.acceptIncomingMessage(local, 'sender')).right?.kind).toBe('admitted');
         stores.evictExpired();
         expect(timing.map((event) => event.operation)).toEqual(['queued']);
@@ -456,16 +563,16 @@ describe('the RTC signaling relay', () => {
     it('reports the expired relay without publishing or delivering it', async () => {
         const timing: RallarTimingEvent[] = [];
         const fixture = await createServerIngressFixture(undefined, 'sender');
-        const receiver = await connectReceiver(fixture);
+        const receiver = await connectRtcSignalingReceiver(fixture);
         const bus = createLiveWsNoticeBus();
         installRtcSignalingWsTopic({
             service: fixture.service,
-            publication: { transport: bus, channel: CHANNEL, publisherId: 'publisher-a' },
-            readConnectionCurrentness: async () => true,
+            publication: { transport: bus, channel: RTC_SIGNALING_NOTICE_CHANNEL, publisherId: 'publisher-a' },
+            decideDelivery: deliverToOpenSocket,
             nowEpochMs: () => Number.MAX_SAFE_INTEGER,
             timing: (event) => timing.push(event)
         });
-        const local = signalingMessage('expired');
+        const local = createRtcSignalingMessage('expired');
         expect((await fixture.service.acceptIncomingMessage(local, 'sender')).right?.kind).toBe('admitted');
         await expect.poll(() => timing).toMatchObject([{
             component: 'rtc-signaling-relay',
@@ -479,12 +586,12 @@ describe('the RTC signaling relay', () => {
 
     it('keeps non-RTC unicast on the ordinary forwarding path', async () => {
         const fixture = await createServerIngressFixture(undefined, 'sender');
-        const receiver = await connectReceiver(fixture);
+        const receiver = await connectRtcSignalingReceiver(fixture);
         const bus = createLiveWsNoticeBus();
         installRtcSignalingWsTopic({
             service: fixture.service,
-            publication: { transport: bus, channel: CHANNEL, publisherId: 'publisher-a' },
-            readConnectionCurrentness: async () => true,
+            publication: { transport: bus, channel: RTC_SIGNALING_NOTICE_CHANNEL, publisherId: 'publisher-a' },
+            decideDelivery: deliverToOpenSocket,
             nowEpochMs: Date.now,
             timing: undefined
         });
@@ -506,199 +613,3 @@ describe('the RTC signaling relay', () => {
         expect(fixture.delivered).toEqual([]);
     });
 });
-
-interface LiveWsNoticeBus extends LiveWsNoticeTransport {
-    readonly published: LiveWsNotice[];
-}
-
-/** Every subscriber receives every notice, its own publisher's included, as PostgreSQL LISTEN does. */
-function createLiveWsNoticeBus(): LiveWsNoticeBus {
-    const subscribers: ((notice: LiveWsNotice) => Promise<void> | void)[] = [];
-    const published: LiveWsNotice[] = [];
-    return {
-        published,
-        publish: async (notice) => {
-            published.push(notice);
-            for (const subscriber of subscribers) {
-                await subscriber(notice);
-            }
-        },
-        subscribe: async (_channel, onNotice) => {
-            subscribers.push(onNotice);
-        }
-    };
-}
-
-async function installSubscriber(
-    fixture: ServerIngressFixture,
-    bus: LiveWsNoticeBus,
-    publisherId: string
-): Promise<void> {
-    await installLiveWsNoticeSubscriber({
-        transport: bus,
-        channel: CHANNEL,
-        publisherId,
-        nowMs: Date.now,
-        inboundStores: [fixture.admissionStore],
-        resolveBroadRecipientSessionIds: () => [],
-        filterEligibleRecipientSessionIds: (ids) => ids,
-        sendToTargetsWithResult: ({ message, recipientSessionIds, notice }) => {
-            fixture.service.sendToTargetsWithResult({
-                message,
-                sentPositions: null,
-                expiresAtMs: notice.expiresAtMs,
-                recipientSessionIds,
-                inboundScope: notice.scope,
-                recipientScope: notice.scope,
-                requireAuthenticatedRecipient: true
-            });
-        }
-    });
-}
-
-async function connectReceiver(fixture: ServerIngressFixture): Promise<SimulatedWebSocket> {
-    const receiver = new SimulatedWebSocket('ws://receiver');
-    await receiver.open();
-    attachTestWebSocket(fixture.server, new ConnectionContext({ id: 'receiver', socket: receiver }));
-    return receiver;
-}
-
-interface SharedClientSnapshotRow {
-    row: ClientSnapshot;
-}
-
-/** The one durable client row every server reads, as PostgreSQL is. */
-function createSharedClientSnapshotRow(row: ClientSnapshot): SharedClientSnapshotRow {
-    return { row };
-}
-
-/** One server's client states: the durable row behind that server's own read-through cache. */
-function createProcessClientStates(durable: SharedClientSnapshotRow): CachedClientStateService {
-    const manager = new RepositoryManager();
-    configureClientStateSnapshotRepository({ ttlMs: 120_000 }, manager);
-    const readSnapshot = async (): Promise<ClientSnapshot> => durable.row;
-    return createCachedClientStateService({
-        durable: { ...createClientStateServiceFixture(), readSnapshot },
-        cache: new ClientStateSnapshotReadThroughCache({ clientsRepository: { readSnapshot }, manager })
-    });
-}
-
-interface AuthorisedReceiver {
-    readonly socket: SimulatedWebSocket;
-    readonly connection: ConnectionContext;
-}
-
-async function connectAuthorisedReceiver(
-    fixture: ServerIngressFixture,
-    generationId: string
-): Promise<AuthorisedReceiver> {
-    const socket = new SimulatedWebSocket('ws://receiver');
-    await socket.open();
-    rememberAuthorisedWsConnection('receiver', generationId, authorisedConnectFacts(generationId));
-    const connection = new ConnectionContext({ id: 'receiver', socket, generationId, generationStartedAtEpochMs: 100 });
-    attachTestWebSocket(fixture.server, connection);
-    return { socket, connection };
-}
-
-function authorisedConnectFacts(generationId: string): ClientAuthorisedWsSessionConnectAppInboxPayload {
-    return {
-        authSession: {
-            clientId: 'client',
-            username: 'alice',
-            sessionId: 'receiver',
-            issuedAtEpochMs: 1,
-            expiresAtEpochMs: 1_800_000_000_000
-        },
-        generationId,
-        generationStartedAtEpochMs: 100,
-        scope,
-        principalId: 'alice',
-        clientInstanceId: 'instance-1',
-        displayName: 'Alice',
-        userAgent: null,
-        platform: 'web',
-        capabilities: [],
-        expiresAtEpochMs: 1_800_000_000_000
-    };
-}
-
-function snapshotNaming(generationId: string): ClientSnapshot {
-    const audit = { atEpochMs: 1, actor: { kind: 'service', serviceId: 'test' }, reason: null, traceId: null, requestId: null } as const;
-    return {
-        stateRevision: generationId === 'generation-old' ? 1 : 2,
-        principal: {
-            ...scope,
-            principalId: 'alice',
-            username: 'alice',
-            displayName: 'Alice',
-            avatarUrl: null,
-            authProvider: null,
-            externalSubjectId: null,
-            status: 'active',
-            disabled: null,
-            deleted: null,
-            roles: [],
-            metadata: {},
-            snapshotVersion: 1,
-            profileVersion: 1,
-            presenceVersion: 1,
-            created: audit,
-            updated: audit,
-            lastSeenAtEpochMs: null
-        },
-        instances: [],
-        activeSessions: [receiverSession(generationId)],
-        isOnline: true,
-        activeSessionCount: 1,
-        lastSeenAtEpochMs: null
-    };
-}
-
-function receiverSession(generationId: string): ClientSession {
-    return {
-        ...scope,
-        principalId: 'alice',
-        clientInstanceId: 'instance-1',
-        sessionId: 'receiver',
-        generationId,
-        generationVersion: 1,
-        presenceState: 'online',
-        transport: 'ws',
-        connectionId: null,
-        authenticatedAtEpochMs: 1,
-        connectedAtEpochMs: 1,
-        lastHeartbeatAtEpochMs: 1,
-        expiresAtEpochMs: 1_800_000_000_000,
-        status: 'active',
-        disconnectedAtEpochMs: null,
-        disconnectReason: null
-    };
-}
-
-function signalingMessage(
-    offerId: string,
-    { sdp = 'sdp', toId = 'receiver', traceId = `trace-${offerId}` } = {}
-): ALMessage {
-    return newALUnicastMessage(
-        {
-            createdAtEpochMs: Date.now(),
-            senderId: 'sender',
-            route: newALEventRoute(AppTopics.rtcSignaling, toId, 'offer'),
-            toPeerId: toId,
-            typeId: AppTopics.rtcSignaling,
-            resource: {
-                channel: 'RtcSignal',
-                type: 'Signal',
-                fromId: 'sender',
-                toId,
-                sessionId: 'sender',
-                token: 'fixture-ticket',
-                signalType: 'Offer',
-                offerId,
-                connectionGeneration: 1,
-                payload: { description: { type: 'offer', sdp }, candidate: null }
-            },
-            options: { traceId, ttlMs: 30000 }
-        }
-    );
-}

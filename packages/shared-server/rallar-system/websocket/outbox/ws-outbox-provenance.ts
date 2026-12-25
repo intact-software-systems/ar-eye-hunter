@@ -7,6 +7,10 @@ import {
     decodeALAdmissionString
 } from '@shared/alm/al-admission-value-validation.ts';
 import { decodeALAdmissionResourceEntryKey } from '@shared/alm/decode-al-admission-resource-entry-key.ts';
+import {
+    decodeALOutboundAdmittedConnections,
+    type ALOutboundAdmittedConnection
+} from '@shared/alm/outbound/admission/admitted-connections/al-outbound-admitted-connections.ts';
 import { decodeALOutboundRecipientScope } from '@shared/alm/outbound/admission/al-outbound-admission-validation.ts';
 import {
     decodeALAccountViewAuthority,
@@ -31,6 +35,19 @@ import { validateWsOutboxProvenance } from './validate-ws-outbox-provenance.ts';
 
 export const WS_OUTBOX_PROVENANCE_NAMESPACE = 'ws-outbox-provenance';
 
+/** Every stored proof names exactly these fields, and `admittedConnections` beside them when its producer named any. */
+const WS_OUTBOX_PROVENANCE_REQUIRED_FIELDS = [
+    'version',
+    'producerKind',
+    'queueKey',
+    'typeId',
+    'messageId',
+    'senderId',
+    'expiresAtMs',
+    'target',
+    'digest'
+] as const;
+
 export interface WsOutboxProvenance {
     readonly version: 1;
     readonly producerKind:
@@ -52,8 +69,12 @@ export interface WsOutboxProvenance {
         | WsOutboxInvalidatedSessionTarget
         | WsOutboxScopedRoomBroadcastTarget
         | WsOutboxScopedPrincipalBroadcastTarget
-        | WsOutboxScopedPrincipalUnicastTarget
         | WsOutboxScopedWorldBroadcastTarget;
+    /**
+     * The connection of each audience session the producer admitted; absent when the producer named none. Only a
+     * target that freezes an audience carries it.
+     */
+    readonly admittedConnections?: Readonly<Record<string, ALOutboundAdmittedConnection>>;
     readonly digest: string;
 }
 
@@ -63,6 +84,8 @@ export interface WsOutboxProvenanceFacts {
     readonly producerKind: WsOutboxProvenance['producerKind'];
     readonly target: WsOutboxProvenance['target'];
     readonly expiresAtMs: number;
+    /** Absent when the producer read no client row that names the audience's connections. */
+    readonly admittedConnections?: WsOutboxProvenance['admittedConnections'];
 }
 
 export interface WsOutboxProvenanceRecord {
@@ -78,7 +101,7 @@ export interface ComputeWsOutboxProvenanceRecordInput extends WsOutboxProvenance
 
 /** Serializes row-bound proof facts after the producer has validated its publication authority. */
 export function computeWsOutboxProvenanceRecord(input: ComputeWsOutboxProvenanceRecordInput): WsOutboxProvenanceRecord {
-    const { entry, message, producerKind, target, expiresAtMs } = input;
+    const { entry, message, producerKind, target, expiresAtMs, admittedConnections } = input;
     const facts: Omit<WsOutboxProvenance, 'digest'> = {
         version: 1,
         producerKind,
@@ -87,7 +110,8 @@ export function computeWsOutboxProvenanceRecord(input: ComputeWsOutboxProvenance
         messageId: message.id.msgId,
         senderId: message.id.senderId,
         expiresAtMs,
-        target
+        target,
+        ...(admittedConnections === undefined ? {} : { admittedConnections })
     };
     return {
         namespace: WS_OUTBOX_PROVENANCE_NAMESPACE,
@@ -132,13 +156,6 @@ export interface WsOutboxScopedPrincipalBroadcastTarget {
     readonly admittedAudience: readonly string[];
 }
 
-export interface WsOutboxScopedPrincipalUnicastTarget {
-    readonly kind: 'scoped-principal-unicast';
-    readonly peerId: string;
-    readonly principalRef: ClientPrincipalRef;
-    readonly admittedAudience: readonly string[];
-}
-
 export interface WsOutboxScopedWorldBroadcastTarget {
     readonly kind: 'scoped-world-broadcast';
     readonly scope: StateScope;
@@ -173,7 +190,10 @@ export class WsOutboxProvenanceReader {
     async readProducerProvenance(message: ALMessage, entry: ResourceEntry): Promise<WsOutboxProducerAuthority> {
         const proof = await this.readVerifiedProvenance(message, entry);
         if (proof.target.kind !== 'scoped-account-view') {
-            return toProducerAuthority(proof.target, message);
+            const authority = toProducerAuthority(proof.target, proof.producerKind, message);
+            return proof.admittedConnections === undefined
+                ? authority
+                : { ...authority, admittedConnections: proof.admittedConnections };
         }
         const admittedAudience = await this.dependencies.readPrincipalSessionIds(proof.target.principalRef) ?? [];
         return {
@@ -218,6 +238,7 @@ export class WsOutboxProvenanceReader {
 /** Converts already verified durable authority into the dequeue contract. */
 function toProducerAuthority(
     target: Exclude<WsOutboxProvenance['target'], WsOutboxAccountViewTarget>,
+    producerKind: WsOutboxProvenance['producerKind'],
     message: ALMessage
 ): WsOutboxProducerAuthority {
     if (target.kind === 'account-view') {
@@ -237,16 +258,6 @@ function toProducerAuthority(
             broadWorld: true
         };
     }
-    if (target.kind === 'scoped-principal-unicast') {
-        return {
-            admittedAudience: target.admittedAudience,
-            recipientScope: {
-                applicationId: target.principalRef.applicationId,
-                workspaceId: target.principalRef.workspaceId
-            },
-            principalTargetId: target.peerId
-        };
-    }
     if (
         target.kind === 'scoped-room-broadcast' ||
         (target.kind === 'scoped-principal-broadcast' && readALTargetGroupRef(message) !== undefined)
@@ -254,10 +265,14 @@ function toProducerAuthority(
         return { admittedAudience: target.admittedAudience, recipientScope: undefined };
     }
     const scope = target.kind === 'scoped-unicast' ? target.scope : target.principalRef;
-    return {
+    const authority = {
         admittedAudience: target.admittedAudience,
         recipientScope: { applicationId: scope.applicationId, workspaceId: scope.workspaceId }
     };
+    // A client-state broadcast also carries an account's view to its co-members; a shared document is the account's own.
+    return target.kind === 'scoped-principal-broadcast' && producerKind === 'crdt'
+        ? { ...authority, principalTargetId: target.principalRef.principalId }
+        : authority;
 }
 
 export function toWsOutboxProvenanceKey(key: Key): string {
@@ -278,6 +293,7 @@ export function computeWsOutboxProvenanceDigest(
         senderId: proof.senderId,
         expiresAtMs: proof.expiresAtMs,
         target: proof.target,
+        ...(proof.admittedConnections === undefined ? {} : { admittedConnections: proof.admittedConnections }),
         row: {
             key: entry.key,
             typeId: entry.typeId,
@@ -293,17 +309,7 @@ export function computeWsOutboxProvenanceDigest(
 }
 
 export function decodeWsOutboxProvenance(value: unknown): WsOutboxProvenance {
-    const proof = decodeALAdmissionRecord(value, [
-        'version',
-        'producerKind',
-        'queueKey',
-        'typeId',
-        'messageId',
-        'senderId',
-        'expiresAtMs',
-        'target',
-        'digest'
-    ]);
+    const proof = decodeALAdmissionRecord(value, WS_OUTBOX_PROVENANCE_REQUIRED_FIELDS, ['admittedConnections']);
     if (
         proof.version !== 1 ||
         (proof.producerKind !== 'view-invalidation' && proof.producerKind !== 'state-sync' &&
@@ -317,6 +323,8 @@ export function decodeWsOutboxProvenance(value: unknown): WsOutboxProvenance {
     if (!/^[0-9a-f]{64}$/u.test(digest)) {
         throw new TypeError('WS producer provenance digest is malformed');
     }
+    const target = decodeWsOutboxProvenanceTarget(proof.target);
+    const admittedAudience = 'admittedAudience' in target ? target.admittedAudience : undefined;
     return {
         version: 1,
         producerKind: proof.producerKind,
@@ -325,7 +333,12 @@ export function decodeWsOutboxProvenance(value: unknown): WsOutboxProvenance {
         messageId: decodeALAdmissionString(proof.messageId),
         senderId: decodeALAdmissionString(proof.senderId),
         expiresAtMs: decodeALAdmissionNumber(proof.expiresAtMs),
-        target: decodeWsOutboxProvenanceTarget(proof.target),
+        target,
+        ...(proof.admittedConnections === undefined
+            ? {}
+            : {
+                admittedConnections: decodeALOutboundAdmittedConnections(proof.admittedConnections, admittedAudience)
+            }),
         digest
     };
 }
@@ -381,23 +394,7 @@ function decodeWsOutboxProvenanceTarget(value: unknown): WsOutboxProvenance['tar
             admittedAudience
         };
     }
-    if (target.kind === 'scoped-principal-unicast') {
-        return decodeScopedPrincipalUnicastTarget(value, admittedAudience);
-    }
     throw new TypeError('WS producer provenance target kind is unsupported');
-}
-
-function decodeScopedPrincipalUnicastTarget(
-    value: unknown,
-    admittedAudience: readonly string[]
-): WsOutboxScopedPrincipalUnicastTarget {
-    const target = decodeALAdmissionRecord(value, ['kind', 'peerId', 'principalRef', 'admittedAudience']);
-    const peerId = decodeALAdmissionString(target.peerId);
-    const principalRef = decodePrincipalRef(target.principalRef);
-    if (peerId !== principalRef.principalId) {
-        throw new TypeError('CRDT principal target differs from its scoped principal');
-    }
-    return { kind: 'scoped-principal-unicast', peerId, principalRef, admittedAudience };
 }
 
 function decodeInvalidatedSessionTarget(

@@ -1,0 +1,99 @@
+import { installLiveWsNoticeSubscriber } from '@shared-server/rallar-system/queue-pubsub/live-ws-notice-subscriber.ts';
+import type { LiveWsNotice, LiveWsNoticeTransport } from '@shared-server/rallar-system/queue-pubsub/live-ws-notice.ts';
+import type { DecideSessionRouteDelivery } from '@shared-server/rallar-system/websocket/session-route/session-route-delivery.ts';
+import { newALEventRoute, newALUnicastMessage, type ALMessage } from '@shared/al-contracts/al-contract.ts';
+import { AppTopics } from '@shared/api/api-config.ts';
+import { ConnectionContext } from '@shared/websocket/json-web-socket-server.ts';
+
+import { deliverToOpenSocket } from '@shared-test/shared-server/deliver-to-open-socket.ts';
+import { SimulatedWebSocket } from '../../../shared/native-websocket-fixture.ts';
+import type { ServerIngressFixture } from '../../../shared/services/ws-queue-box-server-ingress-fixture.ts';
+import { attachTestWebSocket } from '../../../shared/websocket/attach-test-web-socket.ts';
+
+export const RTC_SIGNALING_NOTICE_CHANNEL = 'ws-channel';
+
+export interface LiveWsNoticeBus extends LiveWsNoticeTransport {
+    readonly published: LiveWsNotice[];
+}
+
+/** Every subscriber receives every notice, its own publisher's included, as PostgreSQL LISTEN does. */
+export function createLiveWsNoticeBus(): LiveWsNoticeBus {
+    const subscribers: ((notice: LiveWsNotice) => Promise<void> | void)[] = [];
+    const published: LiveWsNotice[] = [];
+    return {
+        published,
+        publish: async (notice) => {
+            published.push(notice);
+            for (const subscriber of subscribers) {
+                await subscriber(notice);
+            }
+        },
+        subscribe: async (_channel, onNotice) => {
+            subscribers.push(onNotice);
+        }
+    };
+}
+
+/** A receiving process writes a signal only to a socket its own decision lets it write, as the API's subscriber does. */
+export async function installLiveWsNoticeBusSubscriber(
+    fixture: ServerIngressFixture,
+    bus: LiveWsNoticeBus,
+    publisherId: string,
+    decideDelivery: DecideSessionRouteDelivery = deliverToOpenSocket
+): Promise<void> {
+    await installLiveWsNoticeSubscriber({
+        transport: bus,
+        channel: RTC_SIGNALING_NOTICE_CHANNEL,
+        publisherId,
+        nowMs: Date.now,
+        inboundStores: [fixture.admissionStore],
+        resolveBroadRecipientSessionIds: () => [],
+        filterEligibleRecipientSessionIds: (ids) => ids.filter((id) => decideDelivery(fixture.server.connections.get(id)) === 'write'),
+        sendToTargetsWithResult: ({ message, recipientSessionIds, notice }) => {
+            fixture.service.sendToTargetsWithResult({
+                message,
+                sentPositions: null,
+                expiresAtMs: notice.expiresAtMs,
+                recipientSessionIds,
+                inboundScope: notice.scope,
+                recipientScope: notice.scope,
+                requireAuthenticatedRecipient: true
+            });
+        }
+    });
+}
+
+export async function connectRtcSignalingReceiver(fixture: ServerIngressFixture): Promise<SimulatedWebSocket> {
+    const receiver = new SimulatedWebSocket('ws://receiver');
+    await receiver.open();
+    attachTestWebSocket(fixture.server, new ConnectionContext({ id: 'receiver', socket: receiver }));
+    return receiver;
+}
+
+export function createRtcSignalingMessage(
+    offerId: string,
+    { sdp = 'sdp', toId = 'receiver', traceId = `trace-${offerId}` } = {}
+): ALMessage {
+    return newALUnicastMessage(
+        {
+            createdAtEpochMs: Date.now(),
+            senderId: 'sender',
+            route: newALEventRoute(AppTopics.rtcSignaling, toId, 'offer'),
+            toPeerId: toId,
+            typeId: AppTopics.rtcSignaling,
+            resource: {
+                channel: 'RtcSignal',
+                type: 'Signal',
+                fromId: 'sender',
+                toId,
+                sessionId: 'sender',
+                token: 'fixture-ticket',
+                signalType: 'Offer',
+                offerId,
+                connectionGeneration: 1,
+                payload: { description: { type: 'offer', sdp }, candidate: null }
+            },
+            options: { traceId, ttlMs: 30000 }
+        }
+    );
+}

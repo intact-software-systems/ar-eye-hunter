@@ -20,6 +20,7 @@ import {
 } from '@shared-web/game/envelopes.ts';
 import { resolveRallarGameTypeIds } from '@shared-web/game/match.ts';
 import type { ALMessage } from '@shared/al-contracts/al-contract.ts';
+import { RALLAR_DEFAULT_MAX_MESSAGE_PAYLOAD_BYTES } from '@shared/api/rallar-validation.ts';
 import { computeUtf8ByteLength } from '@shared/encoding/compute-utf8-byte-length.ts';
 import { estimateRallarMotionVelocity } from '@shared/rallar-motion/kinematics.ts';
 import { InboxOutboxEngine } from '@shared/services/inbox-outbox-engine.ts';
@@ -52,10 +53,12 @@ import {
 } from '@ar-eye-hunter/simulation.ts';
 import {
     GAME_DIRECTOR_TOPIC_ID,
+    type ArenaCombatTickMessage,
     type ArenaDirectorPoseFrame,
     type GameRealtimeMessage,
     type PlayerPose
 } from '../../../apps/ar-eye-hunter-v1/src/game/arena-contracts.ts';
+import { ArenaCombatTick } from '../../../apps/ar-eye-hunter-v1/src/game/arena-runtime/match/arena-combat-tick.ts';
 import {
     toArenaDirectorPoseFrame,
     type ArenaAcceptedPose
@@ -210,6 +213,7 @@ class DirectorRelayFixture {
     public readonly capture: RoomEnvelopeCapture;
     private readonly transport: BrowserDirectorRelayTransport;
     private readonly outputs: RallarTypedMessageChannel<RallarDirectorRelayEnvelope<RallarGameEnvelope<GameRealtimeMessage>>>;
+    private readonly snapshots: RallarTypedMessageChannel<RallarDirectorRelayEnvelope<RallarGameEnvelope<ArenaSnapshot>>>;
 
     public constructor(sessionId: string, memberCount: number) {
         this.capture = new RoomEnvelopeCapture({
@@ -226,11 +230,17 @@ class DirectorRelayFixture {
         });
         this.outputs = new BrowserDirectorOutputChannels({ messages: this.capture.facade.messages })
             .open({ topicId: GAME_DIRECTOR_TOPIC_ID, typeId: TYPE_IDS.event });
+        this.snapshots = this.capture.facade.messages.room({
+            topicId: GAME_DIRECTOR_TOPIC_ID,
+            typeId: TYPE_IDS.snapshot,
+            purpose: 'notification',
+            access: 'members'
+        });
     }
 
     /** `publishEvent` without an ack: best effort on the relay's edge-ordered output, RTC first. */
     public async sendEvent(message: GameRealtimeMessage): Promise<ALMessage> {
-        await this.transport.sendOutputEnvelope({
+        await this.transport.sendRoomEnvelope({
             current: DIRECTOR_STATUS,
             topicId: GAME_DIRECTOR_TOPIC_ID,
             typeId: TYPE_IDS.event,
@@ -280,11 +290,10 @@ class DirectorRelayFixture {
 
     /** The relay session's heartbeat payload (browser-director-relay-session.ts), WS first, best effort. */
     public async sendHeartbeat(): Promise<ALMessage> {
-        await this.transport.sendBestEffortRoomEnvelope({
+        await this.transport.sendHeartbeat({
             current: DIRECTOR_STATUS,
             topicId: GAME_DIRECTOR_TOPIC_ID,
             typeId: TYPE_IDS.heartbeat,
-            bestEffortFirst: 'ws',
             payload: { sessionId: APPOINTMENT.sessionId, epoch: APPOINTMENT.epoch }
         });
         return this.capture.ws.at(-1)!;
@@ -292,10 +301,12 @@ class DirectorRelayFixture {
 
     /** A reliable match snapshot, which `publishSnapshot` hands to the relay: best effort, RTC first. */
     public async sendSnapshot(snapshot: ArenaSnapshot): Promise<ALMessage> {
-        await this.transport.sendBestEffortRoomEnvelope({
+        await this.transport.sendRoomEnvelope({
             current: DIRECTOR_STATUS,
             topicId: GAME_DIRECTOR_TOPIC_ID,
             typeId: TYPE_IDS.snapshot,
+            channel: this.snapshots,
+            ack: undefined,
             payload: toGameEnvelope('snapshot', snapshot, DIRECTOR)
         });
         return this.capture.rtc.at(-1)!;
@@ -307,7 +318,7 @@ function toAcceptedPoses(playerCount: number): ReadonlyMap<string, ArenaAccepted
     return new Map(
         Array.from({ length: playerCount }, (_, index) => {
             const pose = toPlayerPose(index, toMovingPose(index * 0.731));
-            return [pose.sessionId, { pose, acceptedAtEpochMs: NOW }] as const;
+            return [pose.sessionId, { pose, acceptedAtMonotonicMs: NOW }] as const;
         })
     );
 }
@@ -367,6 +378,15 @@ function toAcceptedHit(): Extract<ReturnType<typeof resolvePlayerHitIntent>, { a
         throw new Error(`The duel's hit was refused: ${resolution.reason}`);
     }
     return resolution;
+}
+
+function toCombatTick(shotCount: number, hitCount: number): ArenaCombatTickMessage {
+    return {
+        protocol: GAME_PROTOCOL,
+        kind: 'director-combat-tick',
+        shots: Array.from({ length: shotCount }, () => toAcceptedShot().accepted),
+        hits: Array.from({ length: hitCount }, () => toAcceptedHit().acceptedHit)
+    };
 }
 
 function toAcceptedPickup(): GameRealtimeMessage {
@@ -449,17 +469,35 @@ describe('AR Eye Hunter live frame bytes', () => {
         expect(computeRoomEnvelopeSize(claimed)).toEqual(FIGURES.pickupIntent);
     });
 
-    it('publishes each accepted intent as a director event', async () => {
+    it('publishes accepted shots and hits in a combat tick, and an accepted pickup alone', async () => {
         const director = new DirectorRelayFixture(DIRECTOR, 8);
-        const hit = toAcceptedHit().acceptedHit;
-
-        const shot = await director.sendEvent(toAcceptedShot());
-        const hitEvent = await director.sendEvent({ protocol: GAME_PROTOCOL, kind: 'director-player-hit-accepted', accepted: hit });
+        const shot = await director.sendEvent(toCombatTick(1, 0));
+        const hitEvent = await director.sendEvent(toCombatTick(0, 1));
         const pickup = await director.sendEvent(toAcceptedPickup());
 
-        expect(computeRoomEnvelopeSize(shot)).toEqual(FIGURES.shotEvent);
-        expect(computeRoomEnvelopeSize(hitEvent)).toEqual(FIGURES.hitEvent);
+        expect(computeRoomEnvelopeSize(shot)).toEqual(FIGURES.combatTickOfOneShot);
+        expect(computeRoomEnvelopeSize(hitEvent)).toEqual(FIGURES.combatTickOfOneHit);
         expect(computeRoomEnvelopeSize(pickup)).toEqual(FIGURES.pickupEvent);
+    });
+
+    it('divides the largest tick of sixteen players, two hitting shots each, into messages a room may carry', async () => {
+        const director = new DirectorRelayFixture(DIRECTOR, 8);
+        const { shots, hits } = toCombatTick(32, 32);
+        const ticks: ArenaCombatTickMessage[] = [];
+        const tick = new ArenaCombatTick({ timers: { nowMs: () => 0, schedule: () => () => {} }, publish: (message) => ticks.push(message) });
+        shots.forEach((shot, index) => {
+            tick.addShot(shot);
+            tick.addHit(hits[index]!);
+        });
+        tick.publishOpen();
+
+        const sizes: number[] = [];
+        for (const message of ticks) {
+            sizes.push(computeRoomEnvelopeSize(await director.sendEvent(message)).payloadBytes);
+        }
+        expect(ticks.flatMap((message) => message.hits)).toEqual(hits);
+        expect(sizes).toEqual([49_603, 9_805]);
+        expect(Math.max(...sizes)).toBeLessThan(RALLAR_DEFAULT_MAX_MESSAGE_PAYLOAD_BYTES);
     });
 
     it('publishes six players\' poses as one director pose frame a tick on the live channel, larger on each RTC copy', async () => {
@@ -499,18 +537,18 @@ describe('AR Eye Hunter live frame bytes', () => {
         }
 
         expect(sizes).toEqual({
-            '2 empty': [6_710, 6_939, 8_752],
-            '2 full': [17_321, 17_550, 20_509],
-            '4 empty': [7_558, 7_787, 9_692],
-            '4 full': [18_490, 18_719, 21_804],
-            '8 empty': [9_252, 9_481, 11_570],
+            '2 empty': [6_710, 6_939, 8_793],
+            '2 full': [17_347, 17_576, 20_576],
+            '4 empty': [7_558, 7_787, 9_733],
+            '4 full': [18_516, 18_745, 21_871],
+            '8 empty': [9_252, 9_481, 11_611],
             '8 full': [
                 FIGURES.laneSnapshot.payloadBytes,
                 FIGURES.directorSnapshot.payloadBytes,
                 FIGURES.directorSnapshot.envelopeBytes
             ],
-            '16 empty': [12_627, 12_856, 15_313],
-            '16 full': [25_553, 25_782, 29_635]
+            '16 empty': [12_627, 12_856, 15_354],
+            '16 full': [25_579, 25_808, 29_702]
         });
     });
 

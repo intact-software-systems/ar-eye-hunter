@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "distributedRunId": "hetzner-diagnostic-rtc-convergence-75-agent",
   "controlRunId": "hetzner-manifest-template-control-run",
-  "displayName": "RTC convergence 75 agents",
+  "displayName": "RTC convergence after synchronized login 75 agents",
   "group": {
     "applicationId": "rallar-server",
     "workspaceId": "default",
@@ -10,13 +10,44 @@
   },
   "recipes": [
     {
-      "recipeId": "rtc-convergence",
+      "recipeId": "login-wave-1",
       "recipe": {
         "schemaVersion": 1,
-        "recipeId": "rtc-convergence",
-        "name": "RTC convergence",
+        "recipeId": "login-wave-1",
+        "name": "Login wave 1",
         "continueOnFailure": false,
         "commands": [
+          {
+            "kind": "wait",
+            "commandId": "before-login",
+            "absent": true,
+            "timeoutMs": 1000,
+            "match": {
+              "kind": "diagnostic",
+              "topic": "rallar.browser.auth.login_started"
+            }
+          },
+          {
+            "kind": "http.request",
+            "commandId": "login",
+            "timeoutMs": 35000,
+            "request": {
+              "method": "GET",
+              "path": "/api/config"
+            },
+            "response": {
+              "body": "none",
+              "acceptedStatusCodes": [
+                200
+              ]
+            }
+          },
+          {
+            "kind": "barrier",
+            "commandId": "authenticated",
+            "barrierId": "authenticated",
+            "timeoutMs": 120000
+          },
           {
             "kind": "http.request",
             "commandId": "convergence-ensure-group",
@@ -76,6 +107,12 @@
                 201
               ]
             }
+          },
+          {
+            "kind": "barrier",
+            "commandId": "members-ready",
+            "barrierId": "members-ready",
+            "timeoutMs": 180000
           },
           {
             "kind": "rtc.connect",
@@ -330,12 +367,1548 @@
           }
         ]
       },
+      "role": "login-wave-1",
+      "profile": "rtc",
+      "variables": {}
+    },
+    {
+      "recipeId": "login-wave-2",
+      "recipe": {
+        "schemaVersion": 1,
+        "recipeId": "login-wave-2",
+        "name": "Login wave 2",
+        "continueOnFailure": false,
+        "commands": [
+          {
+            "kind": "wait",
+            "commandId": "before-login",
+            "absent": true,
+            "timeoutMs": 1000,
+            "match": {
+              "kind": "diagnostic",
+              "topic": "rallar.browser.auth.login_started"
+            }
+          },
+          {
+            "kind": "http.request",
+            "commandId": "login",
+            "timeoutMs": 35000,
+            "request": {
+              "method": "GET",
+              "path": "/api/config"
+            },
+            "response": {
+              "body": "none",
+              "acceptedStatusCodes": [
+                200
+              ]
+            }
+          },
+          {
+            "kind": "barrier",
+            "commandId": "authenticated",
+            "barrierId": "authenticated",
+            "timeoutMs": 120000
+          },
+          {
+            "kind": "http.request",
+            "commandId": "convergence-ensure-group",
+            "timeoutMs": 35000,
+            "metadata": {
+              "purpose": "Ensure the backend group exists before RTC room join.",
+              "idempotent": true,
+              "group": {
+                "applicationId": "rallar-server",
+                "workspaceId": "default",
+                "groupId": "hetzner-headless-room"
+              }
+            },
+            "request": {
+              "method": "POST",
+              "path": "/api/state/apps/rallar-server/workspaces/default/groups/requests/convergence-group-{runtimeIdentity}",
+              "body": {
+                "groupId": "hetzner-headless-room",
+                "displayName": "hetzner-headless-room",
+                "kind": "room",
+                "joinMode": "open"
+              }
+            },
+            "response": {
+              "body": "json",
+              "acceptedStatusCodes": [
+                200,
+                201,
+                409
+              ]
+            }
+          },
+          {
+            "kind": "http.request",
+            "commandId": "convergence-ensure-member",
+            "timeoutMs": 35000,
+            "metadata": {
+              "purpose": "Ensure the logged-in browser client is an active group member before RTC room join.",
+              "idempotent": true,
+              "group": {
+                "applicationId": "rallar-server",
+                "workspaceId": "default",
+                "groupId": "hetzner-headless-room"
+              }
+            },
+            "request": {
+              "method": "PUT",
+              "path": "/api/state/apps/rallar-server/workspaces/default/groups/hetzner-headless-room/members/{auth.clientId}/requests/convergence-member-{runtimeIdentity}",
+              "body": {
+                "status": "active"
+              }
+            },
+            "response": {
+              "body": "json",
+              "acceptedStatusCodes": [
+                200,
+                201
+              ]
+            }
+          },
+          {
+            "kind": "barrier",
+            "commandId": "members-ready",
+            "barrierId": "members-ready",
+            "timeoutMs": 180000
+          },
+          {
+            "kind": "rtc.connect",
+            "commandId": "convergence-connect",
+            "connection": "convergenceRtc",
+            "actor": "{auth.clientId}",
+            "roomId": "hetzner-headless-room",
+            "applicationId": "rallar-server",
+            "workspaceId": "default",
+            "roomRef": {
+              "applicationId": "rallar-server",
+              "workspaceId": "default",
+              "groupId": "hetzner-headless-room"
+            },
+            "transport": "realtime",
+            "timeoutMs": 135000,
+            "rallar": {
+              "timeoutMs": 65000
+            },
+            "readiness": {
+              "minReadyPeers": 1,
+              "timeoutMs": 45000,
+              "intervalMs": 100
+            }
+          },
+          {
+            "kind": "barrier",
+            "commandId": "connected",
+            "barrierId": "connected",
+            "timeoutMs": 180000
+          },
+          {
+            "kind": "loop",
+            "commandId": "opening-layout-stable",
+            "count": 240,
+            "intervalMs": 500,
+            "timeoutMs": 120000,
+            "until": "first-success",
+            "commands": [
+              {
+                "kind": "formation.readiness",
+                "commandId": "opening-layout-readiness",
+                "roomRef": {
+                  "applicationId": "rallar-server",
+                  "workspaceId": "default",
+                  "groupId": "hetzner-headless-room"
+                },
+                "timeoutMs": 5000
+              },
+              {
+                "kind": "assert",
+                "commandId": "opening-assert-no-pending-layout",
+                "operator": "equals",
+                "source": "resultCache.opening-layout-stable:i{loop.iteration}:c1:opening-layout-readiness.value.hasPendingLayout",
+                "expected": false
+              },
+              {
+                "kind": "assert",
+                "commandId": "opening-assert-layout-stable",
+                "operator": "gte",
+                "source": "resultCache.opening-layout-stable:i{loop.iteration}:c1:opening-layout-readiness.value.acceptedHeldForMs",
+                "expected": 3500
+              },
+              {
+                "kind": "assert",
+                "commandId": "opening-assert-no-held-reshape",
+                "operator": "equals",
+                "source": "resultCache.opening-layout-stable:i{loop.iteration}:c1:opening-layout-readiness.value.heldReshape.reading",
+                "expected": "none"
+              }
+            ]
+          },
+          {
+            "kind": "barrier",
+            "commandId": "opening-settled",
+            "barrierId": "opening-settled",
+            "timeoutMs": 180000
+          },
+          {
+            "kind": "rtc.send",
+            "commandId": "opening-send-control",
+            "connection": "convergenceRtc",
+            "applicationId": "rallar-server",
+            "workspaceId": "default",
+            "roomRef": {
+              "applicationId": "rallar-server",
+              "workspaceId": "default",
+              "groupId": "hetzner-headless-room"
+            },
+            "transport": "realtime",
+            "send": {
+              "roomId": "hetzner-headless-room",
+              "roomRef": {
+                "applicationId": "rallar-server",
+                "workspaceId": "default",
+                "groupId": "hetzner-headless-room"
+              },
+              "waitForReadyPeersMs": 15000,
+              "layoutBarrierId": "opening-layout",
+              "data": {
+                "topic": "black-box.convergence.opening",
+                "marker": "same-room-positive-control",
+                "actor": "{auth.clientId}"
+              }
+            },
+            "timeoutMs": 18000
+          },
+          {
+            "kind": "wait",
+            "commandId": "opening-positive-control",
+            "timeoutMs": 10000,
+            "match": {
+              "kind": "message",
+              "connection": "convergenceRtc",
+              "topic": "rallar.browser.realtime.message",
+              "payloadPath": "data.topic",
+              "equals": "black-box.convergence.opening"
+            }
+          },
+          {
+            "kind": "assert",
+            "commandId": "opening-sent",
+            "operator": "equals",
+            "source": "resultCache.opening-send-control.value.results.0.result.status",
+            "expected": "sent"
+          },
+          {
+            "kind": "wait",
+            "commandId": "observe-send-failures",
+            "absent": true,
+            "timeoutMs": 30000,
+            "match": {
+              "kind": "diagnostic",
+              "topic": "rallar.bb.rtc.send_failed"
+            }
+          },
+          {
+            "kind": "loop",
+            "commandId": "closing-layout-stable",
+            "count": 240,
+            "intervalMs": 500,
+            "timeoutMs": 120000,
+            "until": "first-success",
+            "commands": [
+              {
+                "kind": "formation.readiness",
+                "commandId": "closing-layout-readiness",
+                "roomRef": {
+                  "applicationId": "rallar-server",
+                  "workspaceId": "default",
+                  "groupId": "hetzner-headless-room"
+                },
+                "timeoutMs": 5000
+              },
+              {
+                "kind": "assert",
+                "commandId": "closing-assert-no-pending-layout",
+                "operator": "equals",
+                "source": "resultCache.closing-layout-stable:i{loop.iteration}:c1:closing-layout-readiness.value.hasPendingLayout",
+                "expected": false
+              },
+              {
+                "kind": "assert",
+                "commandId": "closing-assert-layout-stable",
+                "operator": "gte",
+                "source": "resultCache.closing-layout-stable:i{loop.iteration}:c1:closing-layout-readiness.value.acceptedHeldForMs",
+                "expected": 3500
+              },
+              {
+                "kind": "assert",
+                "commandId": "closing-assert-no-held-reshape",
+                "operator": "equals",
+                "source": "resultCache.closing-layout-stable:i{loop.iteration}:c1:closing-layout-readiness.value.heldReshape.reading",
+                "expected": "none"
+              }
+            ]
+          },
+          {
+            "kind": "barrier",
+            "commandId": "closing-settled",
+            "barrierId": "closing-settled",
+            "timeoutMs": 180000
+          },
+          {
+            "kind": "rtc.send",
+            "commandId": "closing-send-control",
+            "connection": "convergenceRtc",
+            "applicationId": "rallar-server",
+            "workspaceId": "default",
+            "roomRef": {
+              "applicationId": "rallar-server",
+              "workspaceId": "default",
+              "groupId": "hetzner-headless-room"
+            },
+            "transport": "realtime",
+            "send": {
+              "roomId": "hetzner-headless-room",
+              "roomRef": {
+                "applicationId": "rallar-server",
+                "workspaceId": "default",
+                "groupId": "hetzner-headless-room"
+              },
+              "waitForReadyPeersMs": 15000,
+              "layoutBarrierId": "closing-layout",
+              "data": {
+                "topic": "black-box.convergence.closing",
+                "marker": "same-room-positive-control",
+                "actor": "{auth.clientId}"
+              }
+            },
+            "timeoutMs": 18000
+          },
+          {
+            "kind": "wait",
+            "commandId": "closing-positive-control",
+            "timeoutMs": 10000,
+            "match": {
+              "kind": "message",
+              "connection": "convergenceRtc",
+              "topic": "rallar.browser.realtime.message",
+              "payloadPath": "data.topic",
+              "equals": "black-box.convergence.closing"
+            }
+          },
+          {
+            "kind": "assert",
+            "commandId": "closing-sent",
+            "operator": "equals",
+            "source": "resultCache.closing-send-control.value.results.0.result.status",
+            "expected": "sent"
+          },
+          {
+            "kind": "assert",
+            "commandId": "same-layout",
+            "operator": "equals",
+            "source": "resultCache.closing-send-control.value.selection.room.acceptedLayoutIdentity",
+            "comparisonSource": "resultCache.opening-send-control.value.selection.room.acceptedLayoutIdentity"
+          },
+          {
+            "kind": "assert",
+            "commandId": "same-peers",
+            "operator": "sameUniqueStringSet",
+            "source": "resultCache.closing-send-control.value.peerIds",
+            "comparisonSource": "resultCache.opening-send-control.value.peerIds"
+          },
+          {
+            "kind": "barrier",
+            "commandId": "outcomes-collected",
+            "barrierId": "outcomes-collected",
+            "timeoutMs": 30000,
+            "runOnFailure": true
+          }
+        ]
+      },
+      "role": "login-wave-2",
+      "profile": "rtc",
+      "variables": {}
+    },
+    {
+      "recipeId": "login-wave-3",
+      "recipe": {
+        "schemaVersion": 1,
+        "recipeId": "login-wave-3",
+        "name": "Login wave 3",
+        "continueOnFailure": false,
+        "commands": [
+          {
+            "kind": "wait",
+            "commandId": "before-login",
+            "absent": true,
+            "timeoutMs": 1000,
+            "match": {
+              "kind": "diagnostic",
+              "topic": "rallar.browser.auth.login_started"
+            }
+          },
+          {
+            "kind": "http.request",
+            "commandId": "login",
+            "timeoutMs": 35000,
+            "request": {
+              "method": "GET",
+              "path": "/api/config"
+            },
+            "response": {
+              "body": "none",
+              "acceptedStatusCodes": [
+                200
+              ]
+            }
+          },
+          {
+            "kind": "barrier",
+            "commandId": "authenticated",
+            "barrierId": "authenticated",
+            "timeoutMs": 120000
+          },
+          {
+            "kind": "http.request",
+            "commandId": "convergence-ensure-group",
+            "timeoutMs": 35000,
+            "metadata": {
+              "purpose": "Ensure the backend group exists before RTC room join.",
+              "idempotent": true,
+              "group": {
+                "applicationId": "rallar-server",
+                "workspaceId": "default",
+                "groupId": "hetzner-headless-room"
+              }
+            },
+            "request": {
+              "method": "POST",
+              "path": "/api/state/apps/rallar-server/workspaces/default/groups/requests/convergence-group-{runtimeIdentity}",
+              "body": {
+                "groupId": "hetzner-headless-room",
+                "displayName": "hetzner-headless-room",
+                "kind": "room",
+                "joinMode": "open"
+              }
+            },
+            "response": {
+              "body": "json",
+              "acceptedStatusCodes": [
+                200,
+                201,
+                409
+              ]
+            }
+          },
+          {
+            "kind": "http.request",
+            "commandId": "convergence-ensure-member",
+            "timeoutMs": 35000,
+            "metadata": {
+              "purpose": "Ensure the logged-in browser client is an active group member before RTC room join.",
+              "idempotent": true,
+              "group": {
+                "applicationId": "rallar-server",
+                "workspaceId": "default",
+                "groupId": "hetzner-headless-room"
+              }
+            },
+            "request": {
+              "method": "PUT",
+              "path": "/api/state/apps/rallar-server/workspaces/default/groups/hetzner-headless-room/members/{auth.clientId}/requests/convergence-member-{runtimeIdentity}",
+              "body": {
+                "status": "active"
+              }
+            },
+            "response": {
+              "body": "json",
+              "acceptedStatusCodes": [
+                200,
+                201
+              ]
+            }
+          },
+          {
+            "kind": "barrier",
+            "commandId": "members-ready",
+            "barrierId": "members-ready",
+            "timeoutMs": 180000
+          },
+          {
+            "kind": "rtc.connect",
+            "commandId": "convergence-connect",
+            "connection": "convergenceRtc",
+            "actor": "{auth.clientId}",
+            "roomId": "hetzner-headless-room",
+            "applicationId": "rallar-server",
+            "workspaceId": "default",
+            "roomRef": {
+              "applicationId": "rallar-server",
+              "workspaceId": "default",
+              "groupId": "hetzner-headless-room"
+            },
+            "transport": "realtime",
+            "timeoutMs": 135000,
+            "rallar": {
+              "timeoutMs": 65000
+            },
+            "readiness": {
+              "minReadyPeers": 1,
+              "timeoutMs": 45000,
+              "intervalMs": 100
+            }
+          },
+          {
+            "kind": "barrier",
+            "commandId": "connected",
+            "barrierId": "connected",
+            "timeoutMs": 180000
+          },
+          {
+            "kind": "loop",
+            "commandId": "opening-layout-stable",
+            "count": 240,
+            "intervalMs": 500,
+            "timeoutMs": 120000,
+            "until": "first-success",
+            "commands": [
+              {
+                "kind": "formation.readiness",
+                "commandId": "opening-layout-readiness",
+                "roomRef": {
+                  "applicationId": "rallar-server",
+                  "workspaceId": "default",
+                  "groupId": "hetzner-headless-room"
+                },
+                "timeoutMs": 5000
+              },
+              {
+                "kind": "assert",
+                "commandId": "opening-assert-no-pending-layout",
+                "operator": "equals",
+                "source": "resultCache.opening-layout-stable:i{loop.iteration}:c1:opening-layout-readiness.value.hasPendingLayout",
+                "expected": false
+              },
+              {
+                "kind": "assert",
+                "commandId": "opening-assert-layout-stable",
+                "operator": "gte",
+                "source": "resultCache.opening-layout-stable:i{loop.iteration}:c1:opening-layout-readiness.value.acceptedHeldForMs",
+                "expected": 3500
+              },
+              {
+                "kind": "assert",
+                "commandId": "opening-assert-no-held-reshape",
+                "operator": "equals",
+                "source": "resultCache.opening-layout-stable:i{loop.iteration}:c1:opening-layout-readiness.value.heldReshape.reading",
+                "expected": "none"
+              }
+            ]
+          },
+          {
+            "kind": "barrier",
+            "commandId": "opening-settled",
+            "barrierId": "opening-settled",
+            "timeoutMs": 180000
+          },
+          {
+            "kind": "rtc.send",
+            "commandId": "opening-send-control",
+            "connection": "convergenceRtc",
+            "applicationId": "rallar-server",
+            "workspaceId": "default",
+            "roomRef": {
+              "applicationId": "rallar-server",
+              "workspaceId": "default",
+              "groupId": "hetzner-headless-room"
+            },
+            "transport": "realtime",
+            "send": {
+              "roomId": "hetzner-headless-room",
+              "roomRef": {
+                "applicationId": "rallar-server",
+                "workspaceId": "default",
+                "groupId": "hetzner-headless-room"
+              },
+              "waitForReadyPeersMs": 15000,
+              "layoutBarrierId": "opening-layout",
+              "data": {
+                "topic": "black-box.convergence.opening",
+                "marker": "same-room-positive-control",
+                "actor": "{auth.clientId}"
+              }
+            },
+            "timeoutMs": 18000
+          },
+          {
+            "kind": "wait",
+            "commandId": "opening-positive-control",
+            "timeoutMs": 10000,
+            "match": {
+              "kind": "message",
+              "connection": "convergenceRtc",
+              "topic": "rallar.browser.realtime.message",
+              "payloadPath": "data.topic",
+              "equals": "black-box.convergence.opening"
+            }
+          },
+          {
+            "kind": "assert",
+            "commandId": "opening-sent",
+            "operator": "equals",
+            "source": "resultCache.opening-send-control.value.results.0.result.status",
+            "expected": "sent"
+          },
+          {
+            "kind": "wait",
+            "commandId": "observe-send-failures",
+            "absent": true,
+            "timeoutMs": 30000,
+            "match": {
+              "kind": "diagnostic",
+              "topic": "rallar.bb.rtc.send_failed"
+            }
+          },
+          {
+            "kind": "loop",
+            "commandId": "closing-layout-stable",
+            "count": 240,
+            "intervalMs": 500,
+            "timeoutMs": 120000,
+            "until": "first-success",
+            "commands": [
+              {
+                "kind": "formation.readiness",
+                "commandId": "closing-layout-readiness",
+                "roomRef": {
+                  "applicationId": "rallar-server",
+                  "workspaceId": "default",
+                  "groupId": "hetzner-headless-room"
+                },
+                "timeoutMs": 5000
+              },
+              {
+                "kind": "assert",
+                "commandId": "closing-assert-no-pending-layout",
+                "operator": "equals",
+                "source": "resultCache.closing-layout-stable:i{loop.iteration}:c1:closing-layout-readiness.value.hasPendingLayout",
+                "expected": false
+              },
+              {
+                "kind": "assert",
+                "commandId": "closing-assert-layout-stable",
+                "operator": "gte",
+                "source": "resultCache.closing-layout-stable:i{loop.iteration}:c1:closing-layout-readiness.value.acceptedHeldForMs",
+                "expected": 3500
+              },
+              {
+                "kind": "assert",
+                "commandId": "closing-assert-no-held-reshape",
+                "operator": "equals",
+                "source": "resultCache.closing-layout-stable:i{loop.iteration}:c1:closing-layout-readiness.value.heldReshape.reading",
+                "expected": "none"
+              }
+            ]
+          },
+          {
+            "kind": "barrier",
+            "commandId": "closing-settled",
+            "barrierId": "closing-settled",
+            "timeoutMs": 180000
+          },
+          {
+            "kind": "rtc.send",
+            "commandId": "closing-send-control",
+            "connection": "convergenceRtc",
+            "applicationId": "rallar-server",
+            "workspaceId": "default",
+            "roomRef": {
+              "applicationId": "rallar-server",
+              "workspaceId": "default",
+              "groupId": "hetzner-headless-room"
+            },
+            "transport": "realtime",
+            "send": {
+              "roomId": "hetzner-headless-room",
+              "roomRef": {
+                "applicationId": "rallar-server",
+                "workspaceId": "default",
+                "groupId": "hetzner-headless-room"
+              },
+              "waitForReadyPeersMs": 15000,
+              "layoutBarrierId": "closing-layout",
+              "data": {
+                "topic": "black-box.convergence.closing",
+                "marker": "same-room-positive-control",
+                "actor": "{auth.clientId}"
+              }
+            },
+            "timeoutMs": 18000
+          },
+          {
+            "kind": "wait",
+            "commandId": "closing-positive-control",
+            "timeoutMs": 10000,
+            "match": {
+              "kind": "message",
+              "connection": "convergenceRtc",
+              "topic": "rallar.browser.realtime.message",
+              "payloadPath": "data.topic",
+              "equals": "black-box.convergence.closing"
+            }
+          },
+          {
+            "kind": "assert",
+            "commandId": "closing-sent",
+            "operator": "equals",
+            "source": "resultCache.closing-send-control.value.results.0.result.status",
+            "expected": "sent"
+          },
+          {
+            "kind": "assert",
+            "commandId": "same-layout",
+            "operator": "equals",
+            "source": "resultCache.closing-send-control.value.selection.room.acceptedLayoutIdentity",
+            "comparisonSource": "resultCache.opening-send-control.value.selection.room.acceptedLayoutIdentity"
+          },
+          {
+            "kind": "assert",
+            "commandId": "same-peers",
+            "operator": "sameUniqueStringSet",
+            "source": "resultCache.closing-send-control.value.peerIds",
+            "comparisonSource": "resultCache.opening-send-control.value.peerIds"
+          },
+          {
+            "kind": "barrier",
+            "commandId": "outcomes-collected",
+            "barrierId": "outcomes-collected",
+            "timeoutMs": 30000,
+            "runOnFailure": true
+          }
+        ]
+      },
+      "role": "login-wave-3",
+      "profile": "rtc",
+      "variables": {}
+    },
+    {
+      "recipeId": "login-wave-4",
+      "recipe": {
+        "schemaVersion": 1,
+        "recipeId": "login-wave-4",
+        "name": "Login wave 4",
+        "continueOnFailure": false,
+        "commands": [
+          {
+            "kind": "wait",
+            "commandId": "before-login",
+            "absent": true,
+            "timeoutMs": 1000,
+            "match": {
+              "kind": "diagnostic",
+              "topic": "rallar.browser.auth.login_started"
+            }
+          },
+          {
+            "kind": "http.request",
+            "commandId": "login",
+            "timeoutMs": 35000,
+            "request": {
+              "method": "GET",
+              "path": "/api/config"
+            },
+            "response": {
+              "body": "none",
+              "acceptedStatusCodes": [
+                200
+              ]
+            }
+          },
+          {
+            "kind": "barrier",
+            "commandId": "authenticated",
+            "barrierId": "authenticated",
+            "timeoutMs": 120000
+          },
+          {
+            "kind": "http.request",
+            "commandId": "convergence-ensure-group",
+            "timeoutMs": 35000,
+            "metadata": {
+              "purpose": "Ensure the backend group exists before RTC room join.",
+              "idempotent": true,
+              "group": {
+                "applicationId": "rallar-server",
+                "workspaceId": "default",
+                "groupId": "hetzner-headless-room"
+              }
+            },
+            "request": {
+              "method": "POST",
+              "path": "/api/state/apps/rallar-server/workspaces/default/groups/requests/convergence-group-{runtimeIdentity}",
+              "body": {
+                "groupId": "hetzner-headless-room",
+                "displayName": "hetzner-headless-room",
+                "kind": "room",
+                "joinMode": "open"
+              }
+            },
+            "response": {
+              "body": "json",
+              "acceptedStatusCodes": [
+                200,
+                201,
+                409
+              ]
+            }
+          },
+          {
+            "kind": "http.request",
+            "commandId": "convergence-ensure-member",
+            "timeoutMs": 35000,
+            "metadata": {
+              "purpose": "Ensure the logged-in browser client is an active group member before RTC room join.",
+              "idempotent": true,
+              "group": {
+                "applicationId": "rallar-server",
+                "workspaceId": "default",
+                "groupId": "hetzner-headless-room"
+              }
+            },
+            "request": {
+              "method": "PUT",
+              "path": "/api/state/apps/rallar-server/workspaces/default/groups/hetzner-headless-room/members/{auth.clientId}/requests/convergence-member-{runtimeIdentity}",
+              "body": {
+                "status": "active"
+              }
+            },
+            "response": {
+              "body": "json",
+              "acceptedStatusCodes": [
+                200,
+                201
+              ]
+            }
+          },
+          {
+            "kind": "barrier",
+            "commandId": "members-ready",
+            "barrierId": "members-ready",
+            "timeoutMs": 180000
+          },
+          {
+            "kind": "rtc.connect",
+            "commandId": "convergence-connect",
+            "connection": "convergenceRtc",
+            "actor": "{auth.clientId}",
+            "roomId": "hetzner-headless-room",
+            "applicationId": "rallar-server",
+            "workspaceId": "default",
+            "roomRef": {
+              "applicationId": "rallar-server",
+              "workspaceId": "default",
+              "groupId": "hetzner-headless-room"
+            },
+            "transport": "realtime",
+            "timeoutMs": 135000,
+            "rallar": {
+              "timeoutMs": 65000
+            },
+            "readiness": {
+              "minReadyPeers": 1,
+              "timeoutMs": 45000,
+              "intervalMs": 100
+            }
+          },
+          {
+            "kind": "barrier",
+            "commandId": "connected",
+            "barrierId": "connected",
+            "timeoutMs": 180000
+          },
+          {
+            "kind": "loop",
+            "commandId": "opening-layout-stable",
+            "count": 240,
+            "intervalMs": 500,
+            "timeoutMs": 120000,
+            "until": "first-success",
+            "commands": [
+              {
+                "kind": "formation.readiness",
+                "commandId": "opening-layout-readiness",
+                "roomRef": {
+                  "applicationId": "rallar-server",
+                  "workspaceId": "default",
+                  "groupId": "hetzner-headless-room"
+                },
+                "timeoutMs": 5000
+              },
+              {
+                "kind": "assert",
+                "commandId": "opening-assert-no-pending-layout",
+                "operator": "equals",
+                "source": "resultCache.opening-layout-stable:i{loop.iteration}:c1:opening-layout-readiness.value.hasPendingLayout",
+                "expected": false
+              },
+              {
+                "kind": "assert",
+                "commandId": "opening-assert-layout-stable",
+                "operator": "gte",
+                "source": "resultCache.opening-layout-stable:i{loop.iteration}:c1:opening-layout-readiness.value.acceptedHeldForMs",
+                "expected": 3500
+              },
+              {
+                "kind": "assert",
+                "commandId": "opening-assert-no-held-reshape",
+                "operator": "equals",
+                "source": "resultCache.opening-layout-stable:i{loop.iteration}:c1:opening-layout-readiness.value.heldReshape.reading",
+                "expected": "none"
+              }
+            ]
+          },
+          {
+            "kind": "barrier",
+            "commandId": "opening-settled",
+            "barrierId": "opening-settled",
+            "timeoutMs": 180000
+          },
+          {
+            "kind": "rtc.send",
+            "commandId": "opening-send-control",
+            "connection": "convergenceRtc",
+            "applicationId": "rallar-server",
+            "workspaceId": "default",
+            "roomRef": {
+              "applicationId": "rallar-server",
+              "workspaceId": "default",
+              "groupId": "hetzner-headless-room"
+            },
+            "transport": "realtime",
+            "send": {
+              "roomId": "hetzner-headless-room",
+              "roomRef": {
+                "applicationId": "rallar-server",
+                "workspaceId": "default",
+                "groupId": "hetzner-headless-room"
+              },
+              "waitForReadyPeersMs": 15000,
+              "layoutBarrierId": "opening-layout",
+              "data": {
+                "topic": "black-box.convergence.opening",
+                "marker": "same-room-positive-control",
+                "actor": "{auth.clientId}"
+              }
+            },
+            "timeoutMs": 18000
+          },
+          {
+            "kind": "wait",
+            "commandId": "opening-positive-control",
+            "timeoutMs": 10000,
+            "match": {
+              "kind": "message",
+              "connection": "convergenceRtc",
+              "topic": "rallar.browser.realtime.message",
+              "payloadPath": "data.topic",
+              "equals": "black-box.convergence.opening"
+            }
+          },
+          {
+            "kind": "assert",
+            "commandId": "opening-sent",
+            "operator": "equals",
+            "source": "resultCache.opening-send-control.value.results.0.result.status",
+            "expected": "sent"
+          },
+          {
+            "kind": "wait",
+            "commandId": "observe-send-failures",
+            "absent": true,
+            "timeoutMs": 30000,
+            "match": {
+              "kind": "diagnostic",
+              "topic": "rallar.bb.rtc.send_failed"
+            }
+          },
+          {
+            "kind": "loop",
+            "commandId": "closing-layout-stable",
+            "count": 240,
+            "intervalMs": 500,
+            "timeoutMs": 120000,
+            "until": "first-success",
+            "commands": [
+              {
+                "kind": "formation.readiness",
+                "commandId": "closing-layout-readiness",
+                "roomRef": {
+                  "applicationId": "rallar-server",
+                  "workspaceId": "default",
+                  "groupId": "hetzner-headless-room"
+                },
+                "timeoutMs": 5000
+              },
+              {
+                "kind": "assert",
+                "commandId": "closing-assert-no-pending-layout",
+                "operator": "equals",
+                "source": "resultCache.closing-layout-stable:i{loop.iteration}:c1:closing-layout-readiness.value.hasPendingLayout",
+                "expected": false
+              },
+              {
+                "kind": "assert",
+                "commandId": "closing-assert-layout-stable",
+                "operator": "gte",
+                "source": "resultCache.closing-layout-stable:i{loop.iteration}:c1:closing-layout-readiness.value.acceptedHeldForMs",
+                "expected": 3500
+              },
+              {
+                "kind": "assert",
+                "commandId": "closing-assert-no-held-reshape",
+                "operator": "equals",
+                "source": "resultCache.closing-layout-stable:i{loop.iteration}:c1:closing-layout-readiness.value.heldReshape.reading",
+                "expected": "none"
+              }
+            ]
+          },
+          {
+            "kind": "barrier",
+            "commandId": "closing-settled",
+            "barrierId": "closing-settled",
+            "timeoutMs": 180000
+          },
+          {
+            "kind": "rtc.send",
+            "commandId": "closing-send-control",
+            "connection": "convergenceRtc",
+            "applicationId": "rallar-server",
+            "workspaceId": "default",
+            "roomRef": {
+              "applicationId": "rallar-server",
+              "workspaceId": "default",
+              "groupId": "hetzner-headless-room"
+            },
+            "transport": "realtime",
+            "send": {
+              "roomId": "hetzner-headless-room",
+              "roomRef": {
+                "applicationId": "rallar-server",
+                "workspaceId": "default",
+                "groupId": "hetzner-headless-room"
+              },
+              "waitForReadyPeersMs": 15000,
+              "layoutBarrierId": "closing-layout",
+              "data": {
+                "topic": "black-box.convergence.closing",
+                "marker": "same-room-positive-control",
+                "actor": "{auth.clientId}"
+              }
+            },
+            "timeoutMs": 18000
+          },
+          {
+            "kind": "wait",
+            "commandId": "closing-positive-control",
+            "timeoutMs": 10000,
+            "match": {
+              "kind": "message",
+              "connection": "convergenceRtc",
+              "topic": "rallar.browser.realtime.message",
+              "payloadPath": "data.topic",
+              "equals": "black-box.convergence.closing"
+            }
+          },
+          {
+            "kind": "assert",
+            "commandId": "closing-sent",
+            "operator": "equals",
+            "source": "resultCache.closing-send-control.value.results.0.result.status",
+            "expected": "sent"
+          },
+          {
+            "kind": "assert",
+            "commandId": "same-layout",
+            "operator": "equals",
+            "source": "resultCache.closing-send-control.value.selection.room.acceptedLayoutIdentity",
+            "comparisonSource": "resultCache.opening-send-control.value.selection.room.acceptedLayoutIdentity"
+          },
+          {
+            "kind": "assert",
+            "commandId": "same-peers",
+            "operator": "sameUniqueStringSet",
+            "source": "resultCache.closing-send-control.value.peerIds",
+            "comparisonSource": "resultCache.opening-send-control.value.peerIds"
+          },
+          {
+            "kind": "barrier",
+            "commandId": "outcomes-collected",
+            "barrierId": "outcomes-collected",
+            "timeoutMs": 30000,
+            "runOnFailure": true
+          }
+        ]
+      },
+      "role": "login-wave-4",
+      "profile": "rtc",
+      "variables": {}
+    },
+    {
+      "recipeId": "login-wave-5",
+      "recipe": {
+        "schemaVersion": 1,
+        "recipeId": "login-wave-5",
+        "name": "Login wave 5",
+        "continueOnFailure": false,
+        "commands": [
+          {
+            "kind": "wait",
+            "commandId": "before-login",
+            "absent": true,
+            "timeoutMs": 1000,
+            "match": {
+              "kind": "diagnostic",
+              "topic": "rallar.browser.auth.login_started"
+            }
+          },
+          {
+            "kind": "http.request",
+            "commandId": "login",
+            "timeoutMs": 35000,
+            "request": {
+              "method": "GET",
+              "path": "/api/config"
+            },
+            "response": {
+              "body": "none",
+              "acceptedStatusCodes": [
+                200
+              ]
+            }
+          },
+          {
+            "kind": "barrier",
+            "commandId": "authenticated",
+            "barrierId": "authenticated",
+            "timeoutMs": 120000
+          },
+          {
+            "kind": "http.request",
+            "commandId": "convergence-ensure-group",
+            "timeoutMs": 35000,
+            "metadata": {
+              "purpose": "Ensure the backend group exists before RTC room join.",
+              "idempotent": true,
+              "group": {
+                "applicationId": "rallar-server",
+                "workspaceId": "default",
+                "groupId": "hetzner-headless-room"
+              }
+            },
+            "request": {
+              "method": "POST",
+              "path": "/api/state/apps/rallar-server/workspaces/default/groups/requests/convergence-group-{runtimeIdentity}",
+              "body": {
+                "groupId": "hetzner-headless-room",
+                "displayName": "hetzner-headless-room",
+                "kind": "room",
+                "joinMode": "open"
+              }
+            },
+            "response": {
+              "body": "json",
+              "acceptedStatusCodes": [
+                200,
+                201,
+                409
+              ]
+            }
+          },
+          {
+            "kind": "http.request",
+            "commandId": "convergence-ensure-member",
+            "timeoutMs": 35000,
+            "metadata": {
+              "purpose": "Ensure the logged-in browser client is an active group member before RTC room join.",
+              "idempotent": true,
+              "group": {
+                "applicationId": "rallar-server",
+                "workspaceId": "default",
+                "groupId": "hetzner-headless-room"
+              }
+            },
+            "request": {
+              "method": "PUT",
+              "path": "/api/state/apps/rallar-server/workspaces/default/groups/hetzner-headless-room/members/{auth.clientId}/requests/convergence-member-{runtimeIdentity}",
+              "body": {
+                "status": "active"
+              }
+            },
+            "response": {
+              "body": "json",
+              "acceptedStatusCodes": [
+                200,
+                201
+              ]
+            }
+          },
+          {
+            "kind": "barrier",
+            "commandId": "members-ready",
+            "barrierId": "members-ready",
+            "timeoutMs": 180000
+          },
+          {
+            "kind": "rtc.connect",
+            "commandId": "convergence-connect",
+            "connection": "convergenceRtc",
+            "actor": "{auth.clientId}",
+            "roomId": "hetzner-headless-room",
+            "applicationId": "rallar-server",
+            "workspaceId": "default",
+            "roomRef": {
+              "applicationId": "rallar-server",
+              "workspaceId": "default",
+              "groupId": "hetzner-headless-room"
+            },
+            "transport": "realtime",
+            "timeoutMs": 135000,
+            "rallar": {
+              "timeoutMs": 65000
+            },
+            "readiness": {
+              "minReadyPeers": 1,
+              "timeoutMs": 45000,
+              "intervalMs": 100
+            }
+          },
+          {
+            "kind": "barrier",
+            "commandId": "connected",
+            "barrierId": "connected",
+            "timeoutMs": 180000
+          },
+          {
+            "kind": "loop",
+            "commandId": "opening-layout-stable",
+            "count": 240,
+            "intervalMs": 500,
+            "timeoutMs": 120000,
+            "until": "first-success",
+            "commands": [
+              {
+                "kind": "formation.readiness",
+                "commandId": "opening-layout-readiness",
+                "roomRef": {
+                  "applicationId": "rallar-server",
+                  "workspaceId": "default",
+                  "groupId": "hetzner-headless-room"
+                },
+                "timeoutMs": 5000
+              },
+              {
+                "kind": "assert",
+                "commandId": "opening-assert-no-pending-layout",
+                "operator": "equals",
+                "source": "resultCache.opening-layout-stable:i{loop.iteration}:c1:opening-layout-readiness.value.hasPendingLayout",
+                "expected": false
+              },
+              {
+                "kind": "assert",
+                "commandId": "opening-assert-layout-stable",
+                "operator": "gte",
+                "source": "resultCache.opening-layout-stable:i{loop.iteration}:c1:opening-layout-readiness.value.acceptedHeldForMs",
+                "expected": 3500
+              },
+              {
+                "kind": "assert",
+                "commandId": "opening-assert-no-held-reshape",
+                "operator": "equals",
+                "source": "resultCache.opening-layout-stable:i{loop.iteration}:c1:opening-layout-readiness.value.heldReshape.reading",
+                "expected": "none"
+              }
+            ]
+          },
+          {
+            "kind": "barrier",
+            "commandId": "opening-settled",
+            "barrierId": "opening-settled",
+            "timeoutMs": 180000
+          },
+          {
+            "kind": "rtc.send",
+            "commandId": "opening-send-control",
+            "connection": "convergenceRtc",
+            "applicationId": "rallar-server",
+            "workspaceId": "default",
+            "roomRef": {
+              "applicationId": "rallar-server",
+              "workspaceId": "default",
+              "groupId": "hetzner-headless-room"
+            },
+            "transport": "realtime",
+            "send": {
+              "roomId": "hetzner-headless-room",
+              "roomRef": {
+                "applicationId": "rallar-server",
+                "workspaceId": "default",
+                "groupId": "hetzner-headless-room"
+              },
+              "waitForReadyPeersMs": 15000,
+              "layoutBarrierId": "opening-layout",
+              "data": {
+                "topic": "black-box.convergence.opening",
+                "marker": "same-room-positive-control",
+                "actor": "{auth.clientId}"
+              }
+            },
+            "timeoutMs": 18000
+          },
+          {
+            "kind": "wait",
+            "commandId": "opening-positive-control",
+            "timeoutMs": 10000,
+            "match": {
+              "kind": "message",
+              "connection": "convergenceRtc",
+              "topic": "rallar.browser.realtime.message",
+              "payloadPath": "data.topic",
+              "equals": "black-box.convergence.opening"
+            }
+          },
+          {
+            "kind": "assert",
+            "commandId": "opening-sent",
+            "operator": "equals",
+            "source": "resultCache.opening-send-control.value.results.0.result.status",
+            "expected": "sent"
+          },
+          {
+            "kind": "wait",
+            "commandId": "observe-send-failures",
+            "absent": true,
+            "timeoutMs": 30000,
+            "match": {
+              "kind": "diagnostic",
+              "topic": "rallar.bb.rtc.send_failed"
+            }
+          },
+          {
+            "kind": "loop",
+            "commandId": "closing-layout-stable",
+            "count": 240,
+            "intervalMs": 500,
+            "timeoutMs": 120000,
+            "until": "first-success",
+            "commands": [
+              {
+                "kind": "formation.readiness",
+                "commandId": "closing-layout-readiness",
+                "roomRef": {
+                  "applicationId": "rallar-server",
+                  "workspaceId": "default",
+                  "groupId": "hetzner-headless-room"
+                },
+                "timeoutMs": 5000
+              },
+              {
+                "kind": "assert",
+                "commandId": "closing-assert-no-pending-layout",
+                "operator": "equals",
+                "source": "resultCache.closing-layout-stable:i{loop.iteration}:c1:closing-layout-readiness.value.hasPendingLayout",
+                "expected": false
+              },
+              {
+                "kind": "assert",
+                "commandId": "closing-assert-layout-stable",
+                "operator": "gte",
+                "source": "resultCache.closing-layout-stable:i{loop.iteration}:c1:closing-layout-readiness.value.acceptedHeldForMs",
+                "expected": 3500
+              },
+              {
+                "kind": "assert",
+                "commandId": "closing-assert-no-held-reshape",
+                "operator": "equals",
+                "source": "resultCache.closing-layout-stable:i{loop.iteration}:c1:closing-layout-readiness.value.heldReshape.reading",
+                "expected": "none"
+              }
+            ]
+          },
+          {
+            "kind": "barrier",
+            "commandId": "closing-settled",
+            "barrierId": "closing-settled",
+            "timeoutMs": 180000
+          },
+          {
+            "kind": "rtc.send",
+            "commandId": "closing-send-control",
+            "connection": "convergenceRtc",
+            "applicationId": "rallar-server",
+            "workspaceId": "default",
+            "roomRef": {
+              "applicationId": "rallar-server",
+              "workspaceId": "default",
+              "groupId": "hetzner-headless-room"
+            },
+            "transport": "realtime",
+            "send": {
+              "roomId": "hetzner-headless-room",
+              "roomRef": {
+                "applicationId": "rallar-server",
+                "workspaceId": "default",
+                "groupId": "hetzner-headless-room"
+              },
+              "waitForReadyPeersMs": 15000,
+              "layoutBarrierId": "closing-layout",
+              "data": {
+                "topic": "black-box.convergence.closing",
+                "marker": "same-room-positive-control",
+                "actor": "{auth.clientId}"
+              }
+            },
+            "timeoutMs": 18000
+          },
+          {
+            "kind": "wait",
+            "commandId": "closing-positive-control",
+            "timeoutMs": 10000,
+            "match": {
+              "kind": "message",
+              "connection": "convergenceRtc",
+              "topic": "rallar.browser.realtime.message",
+              "payloadPath": "data.topic",
+              "equals": "black-box.convergence.closing"
+            }
+          },
+          {
+            "kind": "assert",
+            "commandId": "closing-sent",
+            "operator": "equals",
+            "source": "resultCache.closing-send-control.value.results.0.result.status",
+            "expected": "sent"
+          },
+          {
+            "kind": "assert",
+            "commandId": "same-layout",
+            "operator": "equals",
+            "source": "resultCache.closing-send-control.value.selection.room.acceptedLayoutIdentity",
+            "comparisonSource": "resultCache.opening-send-control.value.selection.room.acceptedLayoutIdentity"
+          },
+          {
+            "kind": "assert",
+            "commandId": "same-peers",
+            "operator": "sameUniqueStringSet",
+            "source": "resultCache.closing-send-control.value.peerIds",
+            "comparisonSource": "resultCache.opening-send-control.value.peerIds"
+          },
+          {
+            "kind": "barrier",
+            "commandId": "outcomes-collected",
+            "barrierId": "outcomes-collected",
+            "timeoutMs": 30000,
+            "runOnFailure": true
+          }
+        ]
+      },
+      "role": "login-wave-5",
       "profile": "rtc",
       "variables": {}
     }
   ],
   "targetPolicy": {
-    "mode": "all-online-group-members",
+    "mode": "role-map",
+    "roles": {
+      "login-wave-1": [
+        "controller-01",
+        "controller-02",
+        "controller-03",
+        "controller-04",
+        "controller-05",
+        "controller-06",
+        "controller-07",
+        "controller-08",
+        "controller-09",
+        "controller-10",
+        "controller-11",
+        "controller-12",
+        "controller-13",
+        "controller-14",
+        "controller-15"
+      ],
+      "login-wave-2": [
+        "controller-16",
+        "controller-17",
+        "controller-18",
+        "controller-19",
+        "controller-20",
+        "controller-21",
+        "controller-22",
+        "controller-23",
+        "controller-24",
+        "controller-25",
+        "controller-26",
+        "controller-27",
+        "controller-28",
+        "controller-29",
+        "controller-30"
+      ],
+      "login-wave-3": [
+        "controller-31",
+        "controller-32",
+        "controller-33",
+        "controller-34",
+        "controller-35",
+        "controller-36",
+        "controller-37",
+        "controller-38",
+        "controller-39",
+        "controller-40",
+        "controller-41",
+        "controller-42",
+        "controller-43",
+        "controller-44",
+        "controller-45"
+      ],
+      "login-wave-4": [
+        "controller-46",
+        "controller-47",
+        "controller-48",
+        "controller-49",
+        "controller-50",
+        "controller-51",
+        "controller-52",
+        "controller-53",
+        "controller-54",
+        "controller-55",
+        "controller-56",
+        "controller-57",
+        "controller-58",
+        "controller-59",
+        "controller-60"
+      ],
+      "login-wave-5": [
+        "controller-61",
+        "controller-62",
+        "controller-63",
+        "controller-64",
+        "controller-65",
+        "controller-66",
+        "controller-67",
+        "controller-68",
+        "controller-69",
+        "controller-70",
+        "controller-71",
+        "controller-72",
+        "controller-73",
+        "controller-74",
+        "controller-75"
+      ]
+    },
     "expectedParticipantCount": 75
   },
   "variables": {},
@@ -353,9 +1926,12 @@
     "manifestSuite": "hetzner-distributed",
     "diagnostic": true,
     "expectedFailure": false,
+    "family": "authentication",
+    "schedule": "synchronized",
+    "intervalMs": 0,
     "participantCount": 75,
     "transport": "realtime",
-    "recommendedTerminalTimeoutSeconds": 1236
+    "recommendedTerminalTimeoutSeconds": 1572
   },
-  "description": "Require the same reciprocal layout and peers at two checkpoints 30 seconds apart. Every agent must send and receive a fresh control at each checkpoint."
+  "description": "Require all 75 agents to authenticate and join before starting RTC convergence."
 }

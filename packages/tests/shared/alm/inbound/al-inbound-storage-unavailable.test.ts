@@ -47,7 +47,7 @@ describe('inbound storage unavailability', () => {
         expect(refused.right).toEqual({ kind: 'not-admitted', reason: 'storage-unavailable' });
         expect(admitted.right).toEqual({ kind: 'admitted' });
         await vi.waitFor(() =>
-            expect(events.map((event) => event.kind === 'health' ? event.status : event.kind))
+            expect(events.flatMap((event) => event.kind === 'health' ? [event.status] : []))
                 .toEqual(['failing', 'healthy'])
         );
     });

@@ -3,6 +3,7 @@ import { BrowserRallarMessageSubscriptions } from '@shared-web/browser/messages/
 import { EDGE_ORDER_RECEIVER_DEFAULT_LIMITS } from '@shared-web/browser/messages/edge-order/edge-order-receiver-limits.ts';
 import { EDGE_ORDER_DEFAULT_STREAM_WAITS } from '@shared-web/browser/messages/edge-order/edge-order-stream-waits.ts';
 import type { RallarMessage } from '@shared-web/browser/messages/rallar-message-contracts.ts';
+import { BROWSER_MESSAGE_HAND_OVERS_MAX_MESSAGES, BrowserMessageHandOvers } from '@shared-web/browser/messages/tab-inbound/browser-message-hand-overs.ts';
 import type { RallarMessageReplySender } from '@shared-web/browser/messages/to-rallar-message.ts';
 import { createRallarFacade } from '@shared-web/browser/rallar.ts';
 import type {
@@ -13,8 +14,9 @@ import type { ALMessage } from '@shared/al-contracts/al-contract.ts';
 import type { ALInboundRuntimeDiagnosticsEvent } from '@shared/alm/inbound/al-inbound-runtime-diagnostics.ts';
 import { toResourceEntry } from '@shared/queuebox/ResourceEntry.ts';
 import { createDefaultTimers } from '@shared/resilience/timers.ts';
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, onTestFinished, vi } from 'vitest';
 import { createDefaultApiMiddlewareTestDouble } from '../api-middleware-test-double.ts';
+import { createSubscriptionsFixture } from './browser-rallar-message-subscriptions-fixture.ts';
 
 describe('browser Rallar message subscriptions', () => {
     it('cleans subscription scopes once and immediately cleans late additions', () => {
@@ -172,70 +174,186 @@ describe('browser Rallar message subscriptions', () => {
     });
 });
 
-interface SubscriptionsFixture {
-    readonly subscriptions: BrowserRallarMessageSubscriptions;
-    readonly sendReply: ReturnType<typeof vi.fn<RallarMessageReplySender>>;
-    readonly diagnostics: ALInboundRuntimeDiagnosticsEvent[];
-    deliver(message: ALMessage): Promise<void>;
-    deliverRtc(message: ALMessage): Promise<void>;
-}
+// The inbound runtime hands a message over again after its handler returned: a retry the delivery path asks for once
+// the carrier closed or a later consumer failed, a completion whose writes were all lost, or a second claim after the
+// first one's lease lapsed. Each hand-over below is one the runtime makes; the tab processes each message once.
+describe('a tab processing each message it hands its app at most once', () => {
+    it.each(['ws', 'rtc'] as const)('does not hand a %s message the path hands again to its listener a second time', async (transport) => {
+        const fixture = createSubscriptionsFixture();
+        const received: string[] = [];
+        fixture.subscriptions.subscribe(transport, 'app.ask.v1', (message) => {
+            received.push(message.raw.id.msgId);
+        });
+        const message = toWsMessage('message-1', undefined);
 
-function createSubscriptionsFixture(): SubscriptionsFixture {
-    const subscribers = new Map<string, BrowserWebSocketInboxSubscriber>();
-    const wsInbox: BrowserWebSocketInbox = {
-        subscribe: (subscriber) => {
-            subscribers.set(subscriber.id, subscriber);
-            return () => subscribers.delete(subscriber.id);
-        },
-        attach: () => {},
-        detach: () => {},
-        isAttached: () => true
-    };
-    const registry = new BrowserRallarDeliveryRegistry({
-        timers: createDefaultTimers(),
-        nowMs: Date.now,
-        retainTerminalMs: 60_000,
-        maxEntries: 512,
-        cancel: () => {}
+        await fixture.deliverOn(transport, message);
+        await fixture.deliverOn(transport, message);
+
+        expect(received).toEqual(['message-1']);
     });
-    const sendReply = vi.fn<RallarMessageReplySender>(async (request) =>
-        await Promise.resolve(registry.open({ message: request, carrier: 'ws', readDeadlineEpochMs: Date.now }))
-    );
-    const middleware = createDefaultApiMiddlewareTestDouble();
-    const rtcCallbacks = new Map<string, Parameters<typeof middleware.middleware.rtcRxStreamer.onInboxMessageDo>[1]>();
-    vi.mocked(middleware.middleware.rtcRxStreamer.onInboxMessageDo).mockImplementation((typeId, callback) => {
-        rtcCallbacks.set(typeId, callback);
-        return middleware.middleware.rtcRxStreamer;
+
+    it('lets a second hand-over wait for the first, still running, and end with it, never running the listener beside it', async () => {
+        const fixture = createSubscriptionsFixture();
+        const steps: string[] = [];
+        const first = Promise.withResolvers<void>();
+        fixture.subscriptions.subscribe('ws', 'app.ask.v1', async () => {
+            steps.push('listener started');
+            await first.promise;
+            steps.push('listener ended');
+        });
+        const message = toWsMessage('message-1', undefined);
+
+        const firstHandOver = fixture.deliver(message).then(() => steps.push('first hand-over ended'));
+        const secondHandOver = fixture.deliver(message).then(() => steps.push('second hand-over ended'));
+        await new Promise((resolve) => setTimeout(resolve, 0));
+        expect(steps).toEqual(['listener started']);
+
+        first.resolve();
+        await Promise.all([firstHandOver, secondHandOver]);
+
+        expect(steps).toEqual(['listener started', 'listener ended', 'first hand-over ended', 'second hand-over ended']);
     });
-    vi.mocked(middleware.middleware.rtcRxStreamer.removeInboxMessageCallback).mockImplementation((typeId) => {
-        return rtcCallbacks.delete(typeId);
+
+    it('hands a message that arrives over WS and again over RTC to its listeners once', async () => {
+        const fixture = createSubscriptionsFixture();
+        const received: string[] = [];
+        fixture.subscriptions.subscribe('ws', 'app.ask.v1', (message) => {
+            received.push(`ws ${message.raw.id.msgId}`);
+        });
+        fixture.subscriptions.subscribe('rtc', 'app.ask.v1', (message) => {
+            received.push(`rtc ${message.raw.id.msgId}`);
+        });
+        const message = toWsMessage('message-1', undefined);
+
+        await fixture.deliver(message);
+        await fixture.deliverRtc(message);
+
+        expect(received).toEqual(['ws message-1']);
     });
-    const diagnostics: ALInboundRuntimeDiagnosticsEvent[] = [];
-    const subscriptions = new BrowserRallarMessageSubscriptions({
-        wsInbox,
-        sendReply,
-        readMiddleware: () => middleware,
-        readInboundDiagnostics: () => (event) => diagnostics.push(event),
-        edgeOrderLimits: EDGE_ORDER_RECEIVER_DEFAULT_LIMITS,
-        edgeOrderDefaultWaits: EDGE_ORDER_DEFAULT_STREAM_WAITS,
-        timers: createDefaultTimers()
+
+    it('tries each listener once: a listener that failed counts as notified, and no later copy runs any listener again', async () => {
+        const fixture = createSubscriptionsFixture();
+        const attempts: string[] = [];
+        fixture.subscriptions.subscribe('ws', 'app.ask.v1', () => {
+            attempts.push('failing');
+            throw new Error('The app failed on this message');
+        });
+        fixture.subscriptions.subscribe('ws', 'app.ask.v1', async () => {
+            attempts.push('succeeding');
+            await Promise.reject(new Error('The app rejected this message'));
+        });
+        fixture.subscriptions.subscribe('ws', 'app.ask.v1', () => {
+            attempts.push('sibling');
+        });
+        const message = toWsMessage('message-1', undefined);
+        const reported = vi.spyOn(console, 'error').mockImplementation(() => {});
+        onTestFinished(() => reported.mockRestore());
+
+        await fixture.deliver(message);
+        await fixture.deliver(message);
+        await fixture.deliverRtc(message);
+
+        expect(attempts).toEqual(['failing', 'succeeding', 'sibling']);
     });
-    return {
-        subscriptions,
-        sendReply,
-        diagnostics,
-        deliver: async (message) => {
-            for (const subscriber of subscribers.values()) {
-                await subscriber.onMessage(message);
+
+    it('ends a second hand-over that waited on a failing first run without running any listener', async () => {
+        const fixture = createSubscriptionsFixture();
+        const steps: string[] = [];
+        const first = Promise.withResolvers<void>();
+        fixture.subscriptions.subscribe('ws', 'app.ask.v1', async () => {
+            steps.push('listener started');
+            await first.promise;
+            throw new Error('The app failed on this message');
+        });
+        const message = toWsMessage('message-1', undefined);
+        onTestFinished(vi.spyOn(console, 'error').mockImplementation(() => {}).mockRestore);
+
+        const firstHandOver = fixture.deliver(message);
+        const secondHandOver = fixture.deliver(message).then(() => steps.push('second hand-over ended'));
+        await new Promise((resolve) => setTimeout(resolve, 0));
+        expect(steps).toEqual(['listener started']);
+        first.resolve();
+        await Promise.all([firstHandOver, secondHandOver]);
+
+        expect(steps).toEqual(['listener started', 'second hand-over ended']);
+    });
+
+    it('ends a second hand-over that waited, so a lane\'s dispose does not hang, though the tab handed more messages than it remembers meanwhile', async () => {
+        const fixture = createSubscriptionsFixture();
+        const first = Promise.withResolvers<void>();
+        fixture.subscriptions.subscribe('ws', 'app.ask.v1', async (message) => {
+            if (message.raw.id.msgId === 'message-held') {
+                await first.promise;
             }
-        },
-        deliverRtc: async (message) => {
-            for (const callback of rtcCallbacks.values()) {
-                await callback.onMessage(message, toResourceEntry(message.payload.typeId, {}));
-            }
+        });
+        const held = toWsMessage('message-held', undefined);
+        const firstHandOver = fixture.deliver(held);
+        const steps: string[] = [];
+        const secondHandOver = fixture.deliver(held).then(() => steps.push('second hand-over ended'));
+        for (let index = 0; index <= BROWSER_MESSAGE_HAND_OVERS_MAX_MESSAGES; index++) {
+            await fixture.deliver(toWsMessage(`message-${index}`, undefined));
         }
-    };
-}
+
+        first.resolve();
+        await firstHandOver;
+        await secondHandOver;
+
+        expect(steps).toEqual(['second hand-over ended']);
+    });
+
+    it('runs a message for the next user of the tab, which the user before handled, and does not read it handed for them', async () => {
+        const fixture = createSubscriptionsFixture();
+        const received: string[] = [];
+        fixture.subscriptions.subscribe('ws', 'app.ask.v1', (message) => {
+            received.push(`${fixture.readSessionId()} ${message.raw.id.msgId}`);
+        });
+        const message = toWsMessage('message-1', undefined);
+        await fixture.deliver(message);
+        const before = fixture.readSessionId();
+
+        fixture.connectAs('session-next');
+        expect(fixture.handOvers.toSessionHandOvers('session-next').isHanded(message.id)).toBe(false);
+        await fixture.deliver(message);
+
+        expect(received).toEqual([`${before} message-1`, 'session-next message-1']);
+        expect(fixture.handOvers.toSessionHandOvers(before).isHanded(message.id)).toBe(true);
+    });
+
+    it('takes one message id from two senders as two messages', async () => {
+        const fixture = createSubscriptionsFixture();
+        const received: string[] = [];
+        fixture.subscriptions.subscribe('ws', 'app.ask.v1', (message) => {
+            received.push(`${message.raw.id.senderId} ${message.raw.id.msgId}`);
+        });
+        const message = toWsMessage('message-1', undefined);
+
+        await fixture.deliver(message);
+        await fixture.deliver({ ...message, id: { ...message.id, senderId: 'peer-2' } });
+
+        expect(received).toEqual(['peer-1 message-1', 'peer-2 message-1']);
+    });
+
+    it('tells the session a message is handed once its listeners were handed it, whatever came of it', async () => {
+        const fixture = createSubscriptionsFixture();
+        onTestFinished(vi.spyOn(console, 'error').mockImplementation(() => undefined).mockRestore);
+        fixture.subscriptions.subscribe('ws', 'app.ask.v1', (message) => {
+            if (message.raw.id.msgId === 'message-2') {
+                throw new Error('The app failed on this message');
+            }
+        });
+        const handled = toWsMessage('message-1', undefined);
+        const failed = toWsMessage('message-2', undefined);
+        const unheard = { ...toWsMessage('message-3', undefined), payload: { typeId: 'app.other.v1', resource: '{}' } };
+
+        await fixture.deliver(handled);
+        await fixture.deliver(failed);
+        await fixture.deliver(unheard);
+
+        const lanes = fixture.handOvers.toSessionHandOvers('session-1');
+        expect([handled, failed, unheard, toWsMessage('message-4', undefined)].map((message) => lanes.isHanded(message.id)))
+            .toEqual([true, true, false, false]);
+    });
+});
 
 function toWsMessage(msgId: string, replyToMsgId: string | undefined): ALMessage {
     return {

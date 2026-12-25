@@ -287,11 +287,11 @@ async function createSupersededReceiptFixture(
         await releaseOutboundTestWork(stores, send.entry, { status: 'completed' });
     }
     if (relayPeerId !== undefined) {
-        expect((await repair.acceptControlMessage(toLateChildNack(message, relayPeerId), 'peer')).kind)
+        expect((await repair.acceptControlMessage(toLateChildNack(message, relayPeerId), 'peer', Date.now())).kind)
             .toBe('committed');
     }
     await admitLatestWins(stores, 'superseding-receipt');
-    expect(await stores.admissionStore.readSendGuards(message)).toEqual({ kind: 'superseded' });
+    expect(await stores.admissionStore.readSendGuards(message, 'receipted')).toEqual({ kind: 'superseded' });
     return { stores, message, repair, facts };
 }
 

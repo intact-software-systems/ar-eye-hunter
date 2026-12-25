@@ -57,7 +57,7 @@ describe('auth inbox mutation phase order', () => {
             expiredBySessionEntry: null
         };
         const command = (
-            await readAuthMutationAttempt(intent, 'trace-auth-inbox-phase-order', {
+            await readAuthMutationAttempt(intent, { traceId: 'trace-auth-inbox-phase-order', inboxRowNumber: 1 }, {
                 credentialIssuer: createCredentialIssuer([]),
                 mutationService: {
                     serviceId: 'auth-service',
@@ -96,7 +96,8 @@ describe('auth inbox mutation phase order', () => {
             nowEpochMs: () => {
                 actions.push('clock');
                 return 1_000;
-            }
+            },
+            wakeQueue: undefined
         });
 
         await expect(handler.writeQueuedAuthMutation(intent, createContext(intent))).resolves.toBe(result);
@@ -154,7 +155,8 @@ describe('auth inbox mutation phase order', () => {
             nowEpochMs: () => {
                 actions.push('clock');
                 return 1_000;
-            }
+            },
+            wakeQueue: undefined
         });
 
         await expect(
@@ -184,7 +186,8 @@ describe('auth inbox routing rejection', () => {
             nowEpochMs: () => {
                 actions.push('unexpected-clock');
                 return 1_000;
-            }
+            },
+            wakeQueue: undefined
         });
 
         expect(() => decodeAuthMutationIntent({})).toThrow(
@@ -325,7 +328,8 @@ function createContext(
             expiryTs: Temporal.Instant.from('2026-08-07T13:00:00Z')
         },
         status: EntityStatus.RESERVED,
-        dequeueAudit: { attempts: 1 }
+        dequeueAudit: { attempts: 1 },
+        db: { id: '1' }
     };
     return {
         enqueue,

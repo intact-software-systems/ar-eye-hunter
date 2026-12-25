@@ -8,6 +8,7 @@ import {
 } from 'vitest';
 
 import { newALEventRoute, newALUnicastMessage } from '@shared/al-contracts/al-contract.ts';
+import { createDefaultTimers } from '@shared/resilience/timers.ts';
 import { WebRtcConnectionService } from '@shared/services/web-rtc-connection-service.ts';
 import { createPassThroughTransportFaultPort } from '@shared/transport-faults/transport-fault-port.ts';
 import { QRtcPeerConnection } from '@shared/webrtc/qrtc-peer-connection.ts';
@@ -214,15 +215,21 @@ describe('owned RTC signaling observations', () => {
             { ...UNGATED_TEST_PEER_ADMISSION, decideInbound: () => inboundDecision }
         );
         await service.connectSignaler();
-        expect(await receive({ resource: JSON.stringify(offer()), senderId: 'peer', sessionId: 'self', recipientId: 'self' })).toBe('retry');
+        const answeringSideDelivery = {
+            resource: JSON.stringify({ ...offer(), fromId: 'z-peer', sessionId: 'z-peer' }),
+            senderId: 'z-peer',
+            sessionId: 'self',
+            recipientId: 'self'
+        };
+        expect(await receive(answeringSideDelivery)).toBe('retry');
         expect(runtime.createdConnections).toHaveLength(0);
         expect(events).toContainEqual(expect.objectContaining({ kind: 'service-signal-route', disposition: 'policy-retry' }));
         inboundDecision = true;
-        await receive({ resource: JSON.stringify(offer()), senderId: 'peer', sessionId: 'self', recipientId: 'self' });
+        await receive(answeringSideDelivery);
         expect(runtime.createdConnections[0].receivedDescriptions).toHaveLength(1);
         expect(sent).toMatchObject([{ signalType: 'Answer', offerId: 'remote' }]);
         inboundDecision = false;
-        await receive({ resource: JSON.stringify(offer()), senderId: 'peer', sessionId: 'self', recipientId: 'self' });
+        await receive(answeringSideDelivery);
         expect(runtime.createdConnections).toHaveLength(1);
         expect(events).toContainEqual(expect.objectContaining({ disposition: 'reuse-selected' }));
         expect(JSON.stringify(events)).not.toContain('private-');
@@ -478,7 +485,10 @@ function createObservedService(
         faultPort: createPassThroughTransportFaultPort(),
         createOfferId: new DeterministicRtcOfferIds().createOfferId,
         nowEpochMs,
+        timers: { ...createDefaultTimers(), nowMs: nowEpochMs },
         signalingDiagnostics: { nowEpochMs, record },
+        readServerExpiryEpochMs: () => Date.now(),
+        firstConnectionGeneration: Date.now(),
         writeRetainedSignalsDueNow: async () => [],
         peerAdmission
     };

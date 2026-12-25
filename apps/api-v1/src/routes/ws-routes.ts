@@ -2,7 +2,9 @@ import type { AppInboxFailure } from '@shared-server/rallar-system/app-inbox/app
 import { hashAuthSecret } from '@shared-server/rallar-system/auth/credentials/hash-auth-secret.ts';
 import type { PersistedAuthSession } from '@shared-server/rallar-system/auth/persistence/persisted-auth-session.ts';
 import type { PersistedWebSocketTicket } from '@shared-server/rallar-system/auth/persistence/persisted-auth-ticket.ts';
+import type { PresentedWsTicket } from '@shared-server/rallar-system/auth/ws-ticket/auth-ws-ticket-consumption.ts';
 import { type RegisterAuthorisedWsClientInput } from '@shared-server/rallar-system/client-state/client-state-service-contracts.ts';
+import type { WsSessionHolderRecord } from '@shared-server/rallar-system/client-state/connection-holder/ws-session-holder-reader.ts';
 import type {
     AppClientInboxService
 } from '@shared-server/rallar-system/client-state/inbox/app-client-inbox-service.ts';
@@ -12,18 +14,23 @@ import {
     type ToAuthorisedWsClientDisconnectEnqueueInput
 } from '@shared-server/rallar-system/client-state/inbox/authorised-ws-client-app-inbox.ts';
 import type { AuthorisedWsClientMutationResult } from '@shared-server/rallar-system/client-state/inbox/client-state-inbox-result-codec.ts';
+import { resolveAuthorisedWsConnectGenerationVersion } from '@shared-server/rallar-system/client-state/inbox/resolve-authorised-ws-connect-generation-version.ts';
 import { type GroupPresenceSessionCleanupAppInboxPayload } from '@shared-server/rallar-system/group-state/presence/group-presence-session-cleanup-app-inbox-payload.ts';
+import type { SessionRouteHandover } from '@shared-server/rallar-system/websocket/session-route/session-route-handover.ts';
+import type { SessionRouteClaim } from '@shared-server/rallar-system/websocket/session-route/session-route-notice.ts';
 import type { RallarWsLifecycleCloseInput } from '@shared-server/rallar-system/websocket/ws-lifecycle-service.ts';
 import type { PlatformBuild } from '@shared/api/api-config.ts';
 import type { GroupRef, GroupSnapshot } from '@shared/api/group-types.ts';
 import type { Either } from '@shared/resilience/Either.ts';
 import type { ExpectedConnectionHolds } from '@shared/websocket/expected-connection-holds.ts';
+import { CONNECTION_REPLACED_CLOSE } from '@shared/websocket/is-connection-replaced-close.ts';
 import type { ConnectionContext, JsonWebSocketServer } from '@shared/websocket/json-web-socket-server.ts';
 import type { Context, Hono } from 'hono';
 import type { WSEvents } from 'hono/ws';
 import { createJsonWebSocketEvents } from '../runtime/create-json-web-socket-events.ts';
 import { RoomGuestSocket } from '../runtime/room-guest-socket.ts';
 import {
+    forgetAuthorisedWsConnection,
     readAuthorisedWsConnection,
     rememberAuthorisedWsConnection
 } from '../runtime/rtc-topology/authorised-ws-connection-registry.ts';
@@ -44,7 +51,18 @@ export interface RegisterWsRoutesInput {
     readonly socketServer: JsonWebSocketServer;
     readonly appClientInboxService: Pick<
         AppClientInboxService,
-        'writeAuthorisedWsClientConnect' | 'enqueueAuthorisedWsClientDisconnect'
+        | 'writeAuthorisedWsClientConnect'
+        | 'enqueueAuthorisedWsClientDisconnect'
+        | 'enqueueAuthorisedWsClientConnectAbandon'
+    >;
+    /** Which process serves each session: a committed connect registers there and claims the session from the others. */
+    readonly sessionRoutes: Pick<
+        SessionRouteHandover,
+        | 'readConnectStartMs'
+        | 'rememberCommittedAndReadPredecessors'
+        | 'registerConnect'
+        | 'publishClaim'
+        | 'closeGeneration'
     >;
     readonly readGuestRoom?: (ref: GroupRef) => Promise<GroupSnapshot | undefined>;
     readonly readWsConnectTicket: (ticketDigest: string) => Promise<PersistedWebSocketTicket | undefined>;
@@ -61,6 +79,7 @@ interface AuthorisedWsConnect {
     readonly enqueue: ToAuthorisedWsClientConnectEnqueueInput;
     readonly generation: JsonWebSocketServer.ConnectionGeneration;
     readonly expected: ExpectedConnectionHolds.Expectation;
+    readonly startedAtMs: number;
 }
 
 export function registerWsRoutes(app: Hono, input: RegisterWsRoutesInput): void {
@@ -82,26 +101,30 @@ async function upgradeAuthorisedWebSocket(
     const requestUrl = new URL(context.req.url);
     const ticket = requestUrl.searchParams.get('ticket');
     const ticketDigest = ticket ? await hashAuthSecret(ticket) : undefined;
-    const session = ticketDigest ? await readTicketedWsSession(input, { sessionId, ticketDigest }) : undefined;
-    if (!ticketDigest || session === undefined) {
+    const ticketed = ticketDigest ? await readTicketedWsSession(input, { sessionId, ticketDigest }) : undefined;
+    if (ticketed === undefined) {
         return toWsTicketRejectionResponse(context, { sessionId, generationId: null });
     }
-    const guest = await authorizeGuestSocket(input, { session, requestUrl });
+    const guest = await authorizeGuestSocket(input, { session: ticketed.session, requestUrl });
     if (guest.status === 'rejected') {
         return toWsTicketRejectionResponse(context, { sessionId, generationId: null });
     }
     await input.readiness;
     const connect = createAuthorisedWsConnect(input, {
-        session,
-        ticketDigest,
+        ...ticketed,
         traceId: readApiRequestTraceId(context),
         requestUrl,
         userAgent: context.req.header('user-agent')
     });
     input.socketServer.expectedConnections.expect(connect.expected);
     const written = await writeAuthorisedWsConnect(input, connect);
-    if (written?.right?.status === 'ok') {
-        return await registerAuthorisedWebSocket(context, input, { connect, guestSocket: guest.guestSocket });
+    const generationVersion = resolveWrittenGenerationVersion(connect, written);
+    if (generationVersion !== undefined) {
+        return await registerAuthorisedWebSocket(context, input, {
+            connect,
+            generationVersion,
+            guestSocket: guest.guestSocket
+        });
     }
     input.socketServer.expectedConnections.release(connect.expected);
     return await writeUnwrittenConnectResponse(context, input, { connect, written });
@@ -147,6 +170,11 @@ interface TicketedWsSessionRead {
     readonly ticketDigest: string;
 }
 
+/** The session an upgrade's live ticket names, and that ticket as it was read. */
+interface TicketedWsSession extends PresentedWsTicket {
+    readonly session: PersistedAuthSession;
+}
+
 /**
  * Session ids are visible to every room peer, so only a live ticket bound to the path's session reaches the
  * session read and the session's lane; the connect's guarded delete still decides whether the ticket is spent.
@@ -154,7 +182,7 @@ interface TicketedWsSessionRead {
 async function readTicketedWsSession(
     input: RegisterWsRoutesInput,
     request: TicketedWsSessionRead
-): Promise<PersistedAuthSession | undefined> {
+): Promise<TicketedWsSession | undefined> {
     const ticket = await input.readWsConnectTicket(request.ticketDigest);
     if (
         ticket === undefined || ticket.sessionId !== request.sessionId ||
@@ -163,12 +191,12 @@ async function readTicketedWsSession(
         return undefined;
     }
     const session = await input.readWsConnectSession(request.sessionId);
-    return session?.sessionId === ticket.sessionId && session.clientId === ticket.clientId ? session : undefined;
+    return session?.sessionId === ticket.sessionId && session.clientId === ticket.clientId
+        ? { session, ticketDigest: ticket.ticketDigest, ticketIssuedAtEpochMs: ticket.issuedAtEpochMs }
+        : undefined;
 }
 
-interface CreateAuthorisedWsConnectInput {
-    readonly session: PersistedAuthSession;
-    readonly ticketDigest: string;
+interface CreateAuthorisedWsConnectInput extends TicketedWsSession {
     readonly traceId: string;
     readonly requestUrl: URL;
     readonly userAgent: string | undefined;
@@ -184,6 +212,7 @@ function createAuthorisedWsConnect(
             authSession: request.session,
             generationId: generation.generationId,
             ticketDigest: request.ticketDigest,
+            ticketIssuedAtEpochMs: request.ticketIssuedAtEpochMs,
             holderId: input.holderId,
             traceId: request.traceId,
             input: toAuthorisedWsClientInput(
@@ -197,7 +226,8 @@ function createAuthorisedWsConnect(
             id: request.session.sessionId,
             generationId: generation.generationId,
             expiresAtEpochMs: generation.generationStartedAtEpochMs + EXPECTED_CONNECTION_TTL_MS
-        }
+        },
+        startedAtMs: input.sessionRoutes.readConnectStartMs()
     };
 }
 
@@ -214,60 +244,182 @@ async function writeAuthorisedWsConnect(
     }
 }
 
+/**
+ * The version a written connect gave this connection; undefined for every connect that must register no socket. The
+ * inbox answers a superseded connect `inactive`, so a written result names this generation. The result is read back
+ * from its stored row, so the version is taken only from a row that does name it.
+ */
+function resolveWrittenGenerationVersion(
+    connect: AuthorisedWsConnect,
+    written: Either<AppInboxFailure, AuthorisedWsClientMutationResult> | undefined
+): number | undefined {
+    const result = written?.right;
+    return result?.status === 'ok'
+        ? resolveAuthorisedWsConnectGenerationVersion(result, {
+            sessionId: connect.expected.id,
+            generationId: connect.generation.generationId
+        })
+        : undefined;
+}
+
 interface RegisterSocketConnection {
     readonly connect: AuthorisedWsConnect;
+    /** The version the committed connect gave this generation, kept with the socket's generation facts. */
+    readonly generationVersion: number;
     readonly guestSocket?: RoomGuestSocket;
 }
 
+/** Nothing is awaited between the registration and the upgrade: a claim closes only a socket it finds open. */
 async function registerAuthorisedWebSocket(
     context: Context,
     input: RegisterWsRoutesInput,
-    { connect, guestSocket }: RegisterSocketConnection
+    registering: RegisterSocketConnection
 ): Promise<Response> {
-    if (context.req.raw.signal.aborted) {
-        return await writeClosedGenerationResponse(context, input, { connect, reason: 'websocket-upgrade-abandoned' });
+    const { connect, generationVersion } = registering;
+    const refuse = async (reason: string) =>
+        await writeClosedGenerationResponse(context, input, { connect, generationVersion, reason });
+    const predecessors = await rememberCommittedAndReadPredecessors(input, connect.expected.id, generationVersion);
+    if (predecessors === undefined) {
+        return await refuse('websocket-predecessors-unread');
     }
     if (!input.socketServer.isAcceptingConnections) {
-        return await writeClosedGenerationResponse(context, input, { connect, reason: 'server-shutting-down' });
+        return await refuse('server-shutting-down');
     }
+    const registered = input.sessionRoutes.registerConnect({
+        sessionId: connect.expected.id,
+        generationId: connect.generation.generationId,
+        generationVersion,
+        predecessors,
+        startedAtMs: connect.startedAtMs
+    });
+    if (registered.status === 'lease-lapsed') {
+        return await refuse('server-lease-lapsed');
+    }
+    if (registered.status !== 'registered') {
+        await writeInactiveGeneration(input, registering, registered.status);
+        return toInactiveGenerationResponse(context);
+    }
+    // Only now: a connect whose client went away replaced the older connections too, and a registered one claims them.
+    if (context.req.raw.signal.aborted) {
+        return await refuse('websocket-upgrade-abandoned');
+    }
+    return await openRegisteredWebSocket(context, input, { ...registering, claim: registered.claim });
+}
+
+/** For a committed connect the view refused as no longer the session's newest, or as begun too long ago. */
+async function writeInactiveGeneration(
+    input: RegisterWsRoutesInput,
+    { connect, generationVersion }: RegisterSocketConnection,
+    status: 'superseded' | 'too-late'
+): Promise<void> {
+    if (status === 'superseded') {
+        // What told this process of the newer connection closes the older socket here: a claim or the comparison
+        // with the database has done so, and a newer connect of this process does it by whether its own socket opens.
+        await writeGenerationDisconnect(input, connect, CONNECTION_REPLACED_CLOSE.reason);
+        return;
+    }
+    await writeClosedGeneration(input, { connect, generationVersion, reason: 'websocket-connect-too-late' });
+}
+
+/** Undefined when the read failed: the connection could not tell which processes may still serve an older one. */
+async function rememberCommittedAndReadPredecessors(
+    input: RegisterWsRoutesInput,
+    sessionId: string,
+    generationVersion: number
+): Promise<readonly WsSessionHolderRecord[] | undefined> {
+    try {
+        return await input.sessionRoutes.rememberCommittedAndReadPredecessors(sessionId, generationVersion);
+    }
+    catch (error) {
+        console.error('WebSocket predecessor holders could not be read after the connect committed', error);
+        return undefined;
+    }
+}
+
+interface OpenRegisteredSocket extends RegisterSocketConnection {
+    readonly claim: SessionRouteClaim | undefined;
+}
+
+async function openRegisteredWebSocket(
+    context: Context,
+    input: RegisterWsRoutesInput,
+    { connect, generationVersion, guestSocket, claim }: OpenRegisteredSocket
+): Promise<Response> {
+    // Bun opens the socket inside the upgrade call, and a row held for it re-checks whose socket it is, and which one.
+    rememberAuthorisedWsConnection(connect.expected.id, connect.generation.generationId, {
+        connection: toAuthorisedWsClientConnection(connect.enqueue),
+        generationVersion
+    });
     try {
         await input.upgradeWebSocket(
             context,
-            createJsonWebSocketEvents(input.socketServer, { id: connect.expected.id, ...connect.generation }, {
+            createJsonWebSocketEvents(input.socketServer, {
+                id: connect.expected.id,
+                ...connect.generation,
+                generationVersion
+            }, {
                 serverPeerId: input.serverPeerId,
                 build: input.build,
                 nowEpochMs: input.nowEpochMs,
                 guestSocket
             })
         );
-        rememberAuthorisedWsConnection(
-            connect.expected.id,
-            connect.generation.generationId,
-            toAuthorisedWsClientConnection(connect.enqueue)
-        );
-        // Bun answers the upgrade itself; the 101 keeps the request's timing and trace on the upgrade path.
-        return new Response(null, { status: 101 });
     }
     catch (error) {
         console.error('WebSocket upgrade failed after its connect committed', error);
-        return await writeClosedGenerationResponse(context, input, { connect, reason: 'websocket-upgrade-failed' });
+        forgetAuthorisedWsConnection(connect.expected.id, connect.generation.generationId);
+        return await writeClosedGenerationResponse(context, input, {
+            connect,
+            generationVersion,
+            reason: 'websocket-upgrade-failed'
+        });
     }
+    if (claim !== undefined) {
+        input.sessionRoutes.publishClaim(claim);
+    }
+    // Bun answers the upgrade itself; the 101 keeps the request's timing and trace on the upgrade path.
+    return new Response(null, { status: 101 });
 }
 
 interface ClosedGeneration {
     readonly connect: AuthorisedWsConnect;
+    readonly generationVersion: number;
     readonly reason: string;
 }
 
-/** A committed connect whose socket never registers costs its disconnect, never a lingering session. */
 async function writeClosedGenerationResponse(
     context: Context,
     input: RegisterWsRoutesInput,
-    { connect, reason }: ClosedGeneration
+    closed: ClosedGeneration
 ): Promise<Response> {
-    input.socketServer.expectedConnections.release(connect.expected);
-    await enqueueGenerationDisconnect(input, connect, reason);
+    await writeClosedGeneration(input, closed);
     return context.json({ error: 'WebSocket setup failed' }, 500);
+}
+
+/** A committed connect whose socket never registers costs its disconnect, never a lingering session. */
+async function writeClosedGeneration(
+    input: RegisterWsRoutesInput,
+    { connect, generationVersion, reason }: ClosedGeneration
+): Promise<void> {
+    input.sessionRoutes.closeGeneration(connect.expected.id, connect.generation.generationId, generationVersion);
+    await writeGenerationDisconnect(input, connect, reason);
+}
+
+async function writeGenerationDisconnect(
+    input: RegisterWsRoutesInput,
+    connect: AuthorisedWsConnect,
+    reason: string
+): Promise<void> {
+    input.socketServer.expectedConnections.release(connect.expected);
+    await enqueueGenerationEnd('disconnect', async () => {
+        await input.appClientInboxService.enqueueAuthorisedWsClientDisconnect(
+            toGenerationDisconnect(input, connect, reason)
+        );
+    });
+}
+
+function toInactiveGenerationResponse(context: Context): Response {
+    return context.json({ error: 'WebSocket generation is no longer active' }, 409);
 }
 
 interface UnwrittenConnect {
@@ -275,7 +427,7 @@ interface UnwrittenConnect {
     readonly written: Either<AppInboxFailure, AuthorisedWsClientMutationResult> | undefined;
 }
 
-/** A connect whose outcome the route did not see may still commit, so its generation is closed behind it. */
+/** A connect whose outcome the route did not see may still commit, so the abandon names its ticket too. */
 async function writeUnwrittenConnectResponse(
     context: Context,
     input: RegisterWsRoutesInput,
@@ -286,9 +438,15 @@ async function writeUnwrittenConnectResponse(
         return toWsTicketRejectionResponse(context, generation);
     }
     if (written?.right?.status === 'inactive') {
-        return context.json({ error: 'WebSocket generation is no longer active' }, 409);
+        return toInactiveGenerationResponse(context);
     }
-    await enqueueGenerationDisconnect(input, connect, 'websocket-connect-failed');
+    await enqueueGenerationEnd('connect abandon', async () => {
+        await input.appClientInboxService.enqueueAuthorisedWsClientConnectAbandon({
+            ...toGenerationDisconnect(input, connect, 'websocket-connect-failed'),
+            ticketDigest: connect.enqueue.ticketDigest,
+            ticketIssuedAtEpochMs: connect.enqueue.ticketIssuedAtEpochMs
+        });
+    });
     const failure = written?.left;
     return Response.json(
         { error: failure?.message ?? 'WebSocket connect failed' },
@@ -296,20 +454,27 @@ async function writeUnwrittenConnectResponse(
     );
 }
 
-async function enqueueGenerationDisconnect(
+function toGenerationDisconnect(
     input: RegisterWsRoutesInput,
     connect: AuthorisedWsConnect,
     reason: string
+): ToAuthorisedWsClientDisconnectEnqueueInput {
+    return {
+        connection: toAuthorisedWsClientConnection(connect.enqueue),
+        disconnectedAtEpochMs: Math.max(input.nowEpochMs(), connect.generation.generationStartedAtEpochMs),
+        reason
+    };
+}
+
+async function enqueueGenerationEnd(
+    command: 'disconnect' | 'connect abandon',
+    enqueue: () => Promise<void>
 ): Promise<void> {
     try {
-        await input.appClientInboxService.enqueueAuthorisedWsClientDisconnect({
-            connection: toAuthorisedWsClientConnection(connect.enqueue),
-            disconnectedAtEpochMs: Math.max(input.nowEpochMs(), connect.generation.generationStartedAtEpochMs),
-            reason
-        });
+        await enqueue();
     }
     catch (error) {
-        console.error('WebSocket generation disconnect could not be enqueued', error);
+        console.error(`WebSocket generation ${command} could not be enqueued`, error);
     }
 }
 

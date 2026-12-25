@@ -13,12 +13,14 @@ describe('distributed validation risk classification', () => {
     it.each([
         'packages/shared-server/rallar-system/queue-pubsub/queue-box-pub-sub-bridge.ts',
         'packages/shared-server/rallar-system/websocket/outbox/compute-view-invalidation-publication.ts',
+        'packages/shared-server/rallar-system/websocket/router/publish-rallar-server-ws-fanout.ts',
+        'packages/shared-server/rallar-system/websocket/targets/create-ws-server-target-resolver.ts',
         'packages/shared-server/rallar-system/view-watch/view-watch-service.ts',
         'packages/shared/services/ws-queue-box-server/ws-queue-box-server-live-delivery.ts',
         'packages/shared/services/ws-queue-box-client-service.ts',
         'packages/shared/api/views/view-invalidation.ts',
         'packages/shared-web/browser/api/subscribe-view-invalidations.ts'
-    ])('requires distributed validation when only WS view delivery changes: %s', (changedPath) => {
+    ])('requires distributed validation when only WS delivery changes: %s', (changedPath) => {
         const result = classifyDistributedValidationRisk({
             eventName: 'push',
             changedPathRecords: [{ status: 'M', paths: [changedPath] }]
@@ -191,6 +193,18 @@ describe('distributed validation risk classification', () => {
         {
             family: 'deployment-runner',
             path: '.github/workflows/deploy-hetzner-controller.yml'
+        },
+        {
+            family: 'deployment-runner',
+            path: '.github/actions/hetzner-ssh/action.yml'
+        },
+        {
+            family: 'deployment-runner',
+            path: '.github/actions/copy-hetzner-controller-scripts/action.yml'
+        },
+        {
+            family: 'deployment-runner',
+            path: '.github/actions/run-hetzner-controller-rollout/action.yml'
         },
         {
             family: 'deployment-runner',

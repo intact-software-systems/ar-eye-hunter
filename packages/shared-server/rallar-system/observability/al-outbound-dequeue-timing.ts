@@ -155,7 +155,7 @@ export function toALOutboundDequeueTimingEvents(
     if (observation.kind === 'attempt-settled') {
         const { settlement } = observation;
         return [{
-            ...toClaimTimingEvent(settlement.claim, settlement.batchIndex, observation.kind),
+            ...toClaimTimingEvent(settlement.observed.claim, settlement.batchIndex, observation.kind),
             outcome: observation.outcome,
             verdict: settlement.observed.verdict,
             reason: settlement.observed.terminalReason

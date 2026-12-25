@@ -1,6 +1,7 @@
 import { validateJsonMessageSize, type JsonMessageRejection } from '../api/json-message-validation.ts';
+import { computeUtf8ByteLength } from '../encoding/compute-utf8-byte-length.ts';
 import { ExpectedConnectionHolds } from './expected-connection-holds.ts';
-import { CONNECTION_REPLACED_CLOSE } from './is-connection-replaced-close.ts';
+import { CONNECTION_REPLACED_CLOSE, REPLACEMENT_NOT_OPEN_CLOSE } from './is-connection-replaced-close.ts';
 
 export interface WebSocketServerCallbacks {
     onConnection?: (ctx: ConnectionContext) => void;
@@ -11,6 +12,9 @@ export interface WebSocketServerCallbacks {
      * You can omit this if you want to ignore parse errors.
      */
     onParseError?: (ctx: ConnectionContext, rawText: string, error: unknown) => void;
+
+    /** Called once per frame a socket wrote or queued, whichever delivery path sent it. */
+    onFrameSent?: (frame: JsonWebSocketServer.SentFrame) => void;
 }
 
 export interface WebSocketServerOnMessageCallback {
@@ -19,8 +23,14 @@ export interface WebSocketServerOnMessageCallback {
     onMessage: (ctx: ConnectionContext, data: unknown, ev: MessageEvent) => Promise<void>;
 }
 
+/** What the server needs of a message to send it: any AL message has it. */
+export interface TopicWebSocketMessage {
+    readonly route: { readonly topicId: string; };
+}
+
 export interface EncodedJsonWebSocketMessage {
     readonly text: string;
+    readonly sentFrame: JsonWebSocketServer.SentFrame;
 }
 
 export namespace ConnectionContext {
@@ -46,7 +56,7 @@ export namespace ConnectionContext {
 }
 
 /** Bun's `send` status for a frame the socket dropped instead of writing or queueing. */
-const DROPPED_FRAME = 0;
+export const DROPPED_FRAME = 0;
 
 /** A frame the socket refused: the send fails exactly as a throwing native send does. */
 export class JsonWebSocketDroppedFrameError extends Error {
@@ -83,6 +93,13 @@ export namespace JsonWebSocketServer {
         nativeCall: 'not-called' | 'invoked' | 'returned';
     }
 
+    export interface SentFrame {
+        /** The message's topic, or the name of a frame that is no AL message, such as a clock reply. */
+        readonly topicId: string;
+        /** The UTF-8 bytes of the frame's text, before compression and without the frame header. */
+        readonly byteLength: number;
+    }
+
     export interface CreateConnectionInput extends MintGenerationInput {
         readonly id: string;
         readonly socket: ConnectionContext.Socket;
@@ -91,6 +108,13 @@ export namespace JsonWebSocketServer {
     export interface MintGenerationInput {
         readonly generationId?: string;
         readonly observedAtEpochMs?: number;
+    }
+
+    /** A newer connection of an id, registered here or held by another process. */
+    export interface Replacement {
+        readonly generationVersion: number;
+        /** Whether its socket is open: only then may the page of the connection it replaces stay away. */
+        readonly isOpen: boolean;
     }
 
     export interface ConnectionGeneration {
@@ -103,6 +127,8 @@ export class JsonWebSocketServer {
     private readonly webSocketServerCallbacks = new Map<string, WebSocketServerCallbacks>();
     private readonly onMessageCallbacks = new Map<string, WebSocketServerOnMessageCallback>();
     private lastGenerationStartedAtEpochMs = -1;
+    /** The generation version each registered connection came with, by connection id. */
+    private readonly generationVersions = new Map<string, number>();
     private refusal: { readonly code: number; readonly reason: string; } | undefined;
 
     public readonly connections = new Map<string, ConnectionContext>();
@@ -179,15 +205,31 @@ export class JsonWebSocketServer {
         }
     }
 
-    /** Returns false, after closing the socket, once shutdown has begun. */
-    registerConnection(ctx: ConnectionContext): boolean {
+    /** Whether the connection registered under this id is as new as this generation version, or newer. */
+    private isOvertaken(id: string, generationVersion: number): boolean {
+        const registered = this.generationVersions.get(id);
+        return registered !== undefined && generationVersion <= registered;
+    }
+
+    /**
+     * Keeps the newest connection of an id, whichever socket opens last: a greater `generationVersion` is newer.
+     * The caller numbers the connections; a connection that is alone under its id may carry any number. Returns
+     * false, after closing the socket, for a connection that is not newer than the registered one and once shutdown
+     * has begun.
+     */
+    registerConnection(ctx: ConnectionContext, generationVersion: number): boolean {
         if (this.refusal !== undefined) {
             this.closeContext(ctx, this.refusal.code, this.refusal.reason);
             return false;
         }
+        if (this.isOvertaken(ctx.id, generationVersion)) {
+            this.closeContext(ctx, CONNECTION_REPLACED_CLOSE.code, CONNECTION_REPLACED_CLOSE.reason);
+            return false;
+        }
         const existing = this.connections.get(ctx.id);
         this.connections.set(ctx.id, ctx);
-        if (existing && existing !== ctx) {
+        this.generationVersions.set(ctx.id, generationVersion);
+        if (existing) {
             this.closeContext(existing, CONNECTION_REPLACED_CLOSE.code, CONNECTION_REPLACED_CLOSE.reason);
         }
         return true;
@@ -216,6 +258,7 @@ export class JsonWebSocketServer {
     private dispatchCloseEvent(ctx: ConnectionContext, ev: CloseEvent): void {
         if (this.connections.get(ctx.id) === ctx) {
             this.connections.delete(ctx.id);
+            this.generationVersions.delete(ctx.id);
         }
         this.expectedConnections.release({ id: ctx.id, generationId: ctx.generationId });
 
@@ -298,6 +341,20 @@ export class JsonWebSocketServer {
         return true;
     }
 
+    /** Closes the connection registered under this id as replaced, unless it is as new as the replacement, or newer. */
+    closeReplacedConnection(connectionId: string, replacement: JsonWebSocketServer.Replacement): void {
+        const ctx = this.connections.get(connectionId);
+        if (ctx !== undefined && !this.isOvertaken(connectionId, replacement.generationVersion)) {
+            const close = replacement.isOpen ? CONNECTION_REPLACED_CLOSE : REPLACEMENT_NOT_OPEN_CLOSE;
+            this.closeContext(ctx, close.code, close.reason);
+        }
+    }
+
+    /** The version each registered connection came with, by connection id, as it stands now. */
+    getGenerationVersions(): ReadonlyMap<string, number> {
+        return new Map(this.generationVersions);
+    }
+
     private closeContext(ctx: ConnectionContext, code?: number, reason?: string): void {
         if (ctx.socket.readyState === WebSocket.CLOSING || ctx.socket.readyState === WebSocket.CLOSED) {
             return;
@@ -310,13 +367,11 @@ export class JsonWebSocketServer {
     // Send API
     // --------------------
 
-    send(connectionId: string, data: unknown): void {
-        this.sendEncoded(connectionId, this.encode(data));
-    }
-
-    encode(data: unknown): EncodedJsonWebSocketMessage {
+    encode(message: TopicWebSocketMessage): EncodedJsonWebSocketMessage {
+        const text = JSON.stringify(message);
         return {
-            text: JSON.stringify(data)
+            text,
+            sentFrame: { topicId: message.route.topicId, byteLength: computeUtf8ByteLength(text) }
         };
     }
 
@@ -344,15 +399,7 @@ export class JsonWebSocketServer {
         if (evidence !== undefined) {
             evidence.nativeCall = 'returned';
         }
-    }
-
-    trySendEncoded(connectionId: string, encoded: EncodedJsonWebSocketMessage): boolean {
-        const ctx = this.connections.get(connectionId);
-        if (!ctx?.isOpen) {
-            return false;
-        }
-
-        return this.trySendText(ctx, encoded.text);
+        this.reportFrameSent(encoded.sentFrame);
     }
 
     trySendEncodedToContext(
@@ -363,40 +410,32 @@ export class JsonWebSocketServer {
             return false;
         }
 
-        return this.trySendText(context, encoded.text);
-    }
-
-    broadcast(data: unknown, filter?: (ctx: ConnectionContext) => boolean): number {
-        const encoded = this.encode(data);
-
-        let count = 0;
-        for (const ctx of this.connections.values()) {
-            if (!ctx.isOpen) {
-                continue;
-            }
-            if (filter && !filter(ctx)) {
-                continue;
-            }
-
-            if (this.trySendText(ctx, encoded.text)) {
-                count += 1;
-            }
-        }
-        return count;
-    }
-
-    private trySendText(ctx: ConnectionContext, text: string): boolean {
         try {
-            if (ctx.socket.acceptsOutbound?.(text) === false) return false;
-            if (ctx.socket.send(text) === DROPPED_FRAME) {
-                console.error(`WebSocket frame dropped for ${ctx.id}`);
+            if (context.socket.acceptsOutbound?.(encoded.text) === false) {
                 return false;
             }
-            return true;
+            if (context.socket.send(encoded.text) === DROPPED_FRAME) {
+                console.error(`WebSocket frame dropped for ${context.id}`);
+                return false;
+            }
         }
         catch (error) {
-            console.error(`WebSocket send failed for ${ctx.id}`, error);
+            console.error(`WebSocket send failed for ${context.id}`, error);
             return false;
+        }
+        this.reportFrameSent(encoded.sentFrame);
+        return true;
+    }
+
+    /** Every send here reports its own frame; a caller that writes to a socket itself reports it here. */
+    reportFrameSent(frame: JsonWebSocketServer.SentFrame): void {
+        for (const callback of this.webSocketServerCallbacks.values()) {
+            try {
+                callback.onFrameSent?.(frame);
+            }
+            catch (error) {
+                console.error('Callback onFrameSent failed:', error);
+            }
         }
     }
 }

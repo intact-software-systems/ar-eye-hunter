@@ -223,21 +223,20 @@ describe('group formation metrics recorder', () => {
         recorder.wsDelivery({
             kind: 'live-send',
             topicId: AppTopics.overlayTopology,
-            recipientCount: 5,
-            sentCount: 4,
-            payloadBytes: 100
+            recipientCount: 5
         });
         recorder.wsDelivery({
             kind: 'outbox-send',
-            topicId: AppTopics.groupStateSnapshot,
-            payloadBytes: 250
+            topicId: AppTopics.groupStateSnapshot
         });
         recorder.wsDelivery({
             kind: 'outbox-send',
-            topicId: AppTopics.groupStateSnapshot,
-            payloadBytes: 250
+            topicId: AppTopics.groupStateSnapshot
         });
         recorder.wsDelivery({ kind: 'no-local-recipient', topicId: AppTopics.groupStateEvent });
+        recorder.wsFrameSent({ topicId: 'al-control', byteLength: 100 });
+        recorder.wsFrameSent({ topicId: 'al-control', byteLength: 250 });
+        recorder.wsFrameSent({ topicId: AppTopics.overlayTopology, byteLength: 400 });
 
         const metrics = recorder.readMetrics();
         expect(metrics.wsOutboxSendCountByTopicId).toEqual({
@@ -249,8 +248,8 @@ describe('group formation metrics recorder', () => {
             [AppTopics.groupStateSnapshot]: 2
         });
         expect(metrics.wsEgressBytesByTopicId).toEqual({
-            [AppTopics.overlayTopology]: 400,
-            [AppTopics.groupStateSnapshot]: 500
+            'al-control': 350,
+            [AppTopics.overlayTopology]: 400
         });
         expect(metrics.wsOutboxNoLocalRecipientCount).toBe(1);
 
@@ -266,6 +265,8 @@ describe('group formation metrics recorder', () => {
             claimDurationMs: 1,
             runDurationMs: 2,
             releaseDurationMs: 1,
+            lostClaimCount: 0,
+            lapseReleasedCount: 0,
             startedAtMs: 1,
             claims: [{
                 payloadKind: 'send-prepared',
@@ -273,10 +274,16 @@ describe('group formation metrics recorder', () => {
                 expedited: false,
                 run: 1,
                 startedAtMs: 1,
-                durationMs: 2
+                durationMs: 2,
+                outcome: 'completed',
+                retryReason: 'none',
+                thrownMessage: 'none',
+                commitConflicts: [],
+                readyAtMs: null
             }],
             expeditedCount: 0,
-            end: 'drained'
+            end: 'drained',
+            commitConflicts: []
         } as const;
         recorder.outboundWork(drain);
         // A batch disposal or a failure ended counts no rows as settled.
@@ -284,6 +291,19 @@ describe('group formation metrics recorder', () => {
         recorder.outboundWork({ ...drain, end: 'failed' });
 
         expect(recorder.readMetrics().wsOutboundRejectedWorkCount).toBe(1);
+    });
+
+    it('counts each unicast refused because the process\'s lease is not valid, and a reset clears the count', () => {
+        const recorder = createGroupFormationMetricsRecorder();
+        expect(emptyGroupFormationMetrics().wsUnicastRefusedLeaseLapsedCount).toBe(0);
+
+        recorder.wsDelivery({ kind: 'unicast-refused-lease-lapsed' });
+        recorder.wsDelivery({ kind: 'unicast-refused-lease-lapsed' });
+        expect(recorder.readMetrics().wsUnicastRefusedLeaseLapsedCount).toBe(2);
+        expect(recorder.readMetrics().wsRoomPublicationNoRecipientCount).toBe(0);
+
+        recorder.resetMetrics();
+        expect(recorder.readMetrics().wsUnicastRefusedLeaseLapsedCount).toBe(0);
     });
 
     it('counts each room publication admitted to no recipient, and a reset clears the count', () => {
@@ -338,15 +358,16 @@ describe('group formation metrics recorder', () => {
         for (let index = 0; index < 60; index += 1) {
             recorder.wsDelivery({
                 kind: 'outbox-send',
-                topicId: `unexpected-topic-${index}`,
-                payloadBytes: 1
+                topicId: `unexpected-topic-${index}`
             });
+            recorder.wsFrameSent({ topicId: `unexpected-topic-${index}`, byteLength: 1 });
         }
 
         const metrics = recorder.readMetrics();
         const keys = Object.keys(metrics.wsOutboxSendCountByTopicId);
         expect(keys.length).toBeLessThanOrEqual(51);
         expect(metrics.wsOutboxSendCountByTopicId['untracked-topic-overflow']).toBe(10);
+        expect(metrics.wsEgressBytesByTopicId['untracked-topic-overflow']).toBe(10);
     });
 
     it('never throws on malformed sink input', () => {
@@ -374,8 +395,7 @@ describe('group formation metrics recorder', () => {
         recorder.topologyOutboxWritten();
         recorder.wsDelivery({
             kind: 'outbox-send',
-            topicId: AppTopics.groupStateEvent,
-            payloadBytes: 42
+            topicId: AppTopics.groupStateEvent
         });
         recorder.wsDelivery({ kind: 'live-resend', outcome: 'republished', recipientCount: 2 });
         recorder.wsDelivery({ kind: 'live-resend', outcome: 'not-scheduled', reason: 'owner-full' });

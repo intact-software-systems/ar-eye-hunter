@@ -76,6 +76,23 @@ Where a send is handed to WS (`at`):
 A cell may list several proofs. An `unproven` proof beside others says which part is still open.
 Since #1173 no cell holds one, and the test's `UNPROVEN_CELLS` is empty.
 
+Over `rtc-with-ws-fallback`, the lane cells `ordering-gap-repair` and `fenced-catch-up` prove order
+across either path, not which carrier delivered (T1 slice 5). In
+`ordering-gap-repair` the track stays on RTC only while the release comes before the held frame's
+third `not-ready` attempt, about 100 ms after the send (D56); a forced hand-over's WS copy states
+the origin's record, so the server delivers it at once and the receiver releases seq 3 behind it
+all the same. The cell asserts the receiver's order and its release on either path, and not which
+carrier delivered seq 2, which no lane hold can pin; one probe run observed the RTC path but failed
+at its own probe assertion, so that path is observed, not proven by a green run. In
+`fenced-catch-up` the receiver refuses the floored copy `not-yet-in-sync` and the send is
+delivered once after the move, on whichever carrier; the sender asserts no handle state over the
+strategy, as over `rtc`, since a receipt whose frozen recipient left would run out and hand over as
+`receipt-exhausted`, an end no cell observes.
+
+Over `ws`, `ordering-gap-repair` and `server-ordered-gap-repair` prove the two directions of
+`ordered-gap-repair`: in the first the server asks the page that sent, in the second a page asks the
+server for an event the server sent.
+
 ## How the catalogue reads the matrix
 
 - **Carriers.** A scenario that a cell names as a lane proof states no carriers of its own. Its
@@ -180,7 +197,8 @@ promoted with its capability, not here.
 
    [`docs/environment-variables.md`](../../../../docs/environment-variables.md) describes these
    variables. The lane's two scripts start the API with an RTT re-plan age of 120 s
-   (`RALLAR_RTC_TOPOLOGY_RTT_REPLAN_MINIMUM_LAYOUT_AGE_MS=120000`) unless the caller sets it. The
+   (`RALLAR_RTC_TOPOLOGY_RTT_REPLAN_MINIMUM_LAYOUT_AGE_MS=120000`) unless the caller sets it, and open the
+   page's production build (`RALLAR_BLACK_BOX_PAGE_BUILD=production`, D1196). The
    memory API has no live publication, so a `full` cell that expects the WS server's live resend
    (`missing-recipient-retry` over `ws`) fails there; run it with
    `test:rallar:full-stack:postgres:alm`.

@@ -105,6 +105,7 @@ async function openOrderedSender(leaseMs: number): Promise<OrderedSender> {
     engine.start();
     const budget = createDefaultVolatileSessionBudget();
     const connecting = createBrowserWebSocketQueueBox({
+        onOrderingSkip: () => {},
         nowEpochMs: Date.now,
         workNowEpochMs: Date.now,
         durableWorkOwnership: ALWAYS_OWNED_AL_DURABLE_WORK,
@@ -114,6 +115,7 @@ async function openOrderedSender(leaseMs: number): Promise<OrderedSender> {
         newConnectionRequestId: undefined,
         qboxEngine: engine,
         socket,
+        ownWsConnectionGeneration: { readKnown: () => `ws-generation-${sessionId}` },
         clientData: { clientId: sessionId, sessionId, isOnline: true },
         serverPeerId: 'server',
         inboundStores: resolveBrowserSessionALInboundRuntimeStores(sessionId),

@@ -16,8 +16,13 @@ import type {
 import type { ArenaConnection } from '../game/arena-runtime/arena-connection-contracts.ts';
 import { ArenaRoomSharing, isCurrentArenaSession } from './arena-room-sharing.tsx';
 
+const CODE_NOT_ROTATED = 'Could not rotate the room code. No new code is available; try again.';
+
 interface ArenaRoomHostingProps {
-    readonly arena: Pick<ArenaConnection, 'connectionState' | 'session' | 'rooms' | 'roomId' | 'createArenaRoom'>;
+    readonly arena: Pick<
+        ArenaConnection,
+        'connectionState' | 'session' | 'rooms' | 'roomId' | 'leaving' | 'createArenaRoom'
+    >;
 }
 
 interface ArenaHostingOperation
@@ -34,7 +39,7 @@ export function ArenaRoomHosting({ arena }: ArenaRoomHostingProps) {
         roomId: arena.roomId,
         snapshot
     });
-    const creationDisabled = busy || arena.connectionState !== 'connected';
+    const creationDisabled = busy || arena.leaving || arena.connectionState !== 'connected';
     const actions = { arena, snapshot, pendingOperation, setPending, setError, setCode };
     const create = (joinMode: GroupJoinMode, directoryListing?: GroupDirectoryListing) =>
         createArena(actions, joinMode, directoryListing);
@@ -50,13 +55,19 @@ export function ArenaRoomHosting({ arena }: ArenaRoomHostingProps) {
                 <RoomModerationPanel
                     session={arena.session}
                     rooms={rallar.rooms}
+                    serverClock={rallar}
                 />
             )}
             <div className="room-actions">
+                <button type="button" disabled={creationDisabled} onClick={() => void create('open')}>
+                    New Arena
+                </button>
                 <button type="button" disabled={creationDisabled} onClick={() => void create('open', 'unlisted')}>
                     New unlisted arena
                 </button>
-                <button type="button" disabled={creationDisabled} onClick={() => void create('code')}>New code arena</button>
+                <button type="button" disabled={creationDisabled} onClick={() => void create('code')}>
+                    New code arena
+                </button>
                 <button type="button" disabled={creationDisabled} onClick={() => void create('invite-only')}>
                     New invite-only arena
                 </button>
@@ -104,13 +115,12 @@ async function createArena(
             }
         }
     }
-    catch (error) {
-        if (pendingOperation.current === pending && isCurrentArenaSession(session)) {
-            setError(
-                error instanceof Error && error.name === 'RallarRoomJoinPartialFailureError'
-                    ? 'The arena was created, but connecting failed. Refresh your rooms and select it to retry.'
-                    : 'Could not create the arena. Check your connection and try again.'
-            );
+    catch {
+        // Why an arena was not created is said where every refused entry is; the arena itself stands here.
+        if (
+            pending.kind === 'rotating' && pendingOperation.current === pending && isCurrentArenaSession(session)
+        ) {
+            setError(CODE_NOT_ROTATED);
         }
     }
     finally {
@@ -145,7 +155,7 @@ async function rotateArenaCode(
     }
     catch {
         if (pendingOperation.current === pending && isCurrentArenaSession(session)) {
-            setError('Could not rotate the room code. No new code is available; try again.');
+            setError(CODE_NOT_ROTATED);
         }
     }
     finally {

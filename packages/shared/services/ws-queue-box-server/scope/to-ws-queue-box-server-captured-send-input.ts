@@ -1,5 +1,6 @@
 import type { ALMessage } from '../../../al-contracts/al-contract.ts';
 import { isALWorldBroadcast } from '../../../al-contracts/is-al-world-broadcast.ts';
+import { toALOutboundAdmittedConnectionsWithin } from '../../../alm/outbound/admission/admitted-connections/al-outbound-admitted-connections.ts';
 import type { ALOutboundCapturedPolicy } from '../../../alm/outbound/admission/al-outbound-admission-validation.ts';
 import type { Key } from '../../../queuebox/ResourceEntry.ts';
 import type { WsServerLiveSendInputDto } from '../ws-queue-box-server-contracts.ts';
@@ -34,9 +35,10 @@ export function toWsQueueBoxServerCapturedSendInput(
         sentPositions: input.sentPositions,
         recipientSessionIds: input.eligibleSessionIds,
         admittedPeerIds: policy?.admittedAudience,
+        admittedConnections: policy?.admittedConnections,
         inboundScope: message.targets?.mode === 'unicast' ? recipientScope : undefined,
         recipientPrincipalId: policy?.principalTargetId,
-        recipientScope: directBroadcast || isALWorldBroadcast(message) || policy?.principalTargetId !== undefined
+        recipientScope: directBroadcast || isALWorldBroadcast(message)
             ? recipientScope
             : undefined
     };
@@ -47,15 +49,17 @@ export function isWsQueueBoxServerCapturedSessionRow(message: ALMessage, key: Ke
     return message.targets?.mode === 'unicast' || isWsQueueBoxServerDirectScopedBroadcastRow(message, key);
 }
 
-/** A held row's policy for the one session it waits for: that session's audience and generation alone. */
+/** A held row's policy for the one session it waits for: that session's audience, generation and connection alone. */
 export function toWsQueueBoxServerHeldSessionPolicy(
     policy: ALOutboundCapturedPolicy,
     sessionId: string
 ): ALOutboundCapturedPolicy {
+    const { admittedConnections, ...captured } = policy;
     const generations = policy.admittedConnectionGenerationIds;
     return {
-        ...policy,
+        ...captured,
         admittedAudience: [sessionId],
+        ...toALOutboundAdmittedConnectionsWithin(admittedConnections, [sessionId]),
         ...(generations === undefined ? {} : {
             admittedConnectionGenerationIds: Object.hasOwn(generations, sessionId)
                 ? { [sessionId]: generations[sessionId] }

@@ -1,5 +1,15 @@
 // @vitest-environment happy-dom
-import { arenaRoomRef, ArenaRuntimeTestHarness, arenaSnapshot, emitAuthState, mockRallar, session, waitForState } from './arena-runtime-test-harness.ts';
+import {
+    arenaRoomRef,
+    ArenaRuntimeTestHarness,
+    arenaSnapshot,
+    emitAuthState,
+    mockRallar,
+    renderArenaOperations,
+    requireButton,
+    session,
+    waitForState
+} from './arena-runtime-test-harness.ts';
 
 import type { RallarRoomState } from '@shared-web/browser/rooms/rallar-room-contracts.ts';
 import { createRallarGameEnvelope } from '@shared-web/game/mod.ts';
@@ -9,9 +19,10 @@ import { act, createElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { ArenaOperations } from '../../../apps/ar-eye-hunter-v1/src/arena-ui/arena-operations.tsx';
 import { createArenaRallarGameMatch } from '../../../apps/ar-eye-hunter-v1/src/game/rallar-game-match-adapter.ts';
 import { createGroupSnapshotFixture } from '../shared-web/authoritative-group-fixtures.ts';
+
+const PREVIOUS_ARENA_KEPT = 'You are in the arena, but leaving the previous arena failed. Your membership there may remain.';
 
 describe('AR Eye Quick Join action and controls', () => {
     const arena = new ArenaRuntimeTestHarness();
@@ -61,6 +72,7 @@ describe('AR Eye Quick Join action and controls', () => {
         expect(button('Joining…').disabled).toBe(true);
         expect(button('New Arena')).toBeDefined();
         await act(async () => result.resolve({ status: 'unavailable' }));
+        await renderOperations();
 
         expect(container.textContent).toContain('No available arena. Try again or create one.');
         expect(button('Quick Join').disabled).toBe(false);
@@ -72,8 +84,9 @@ describe('AR Eye Quick Join action and controls', () => {
         await renderOperations();
 
         await act(async () => button('Quick Join').click());
+        await renderOperations();
 
-        expect(container.textContent).toContain('Admission service unavailable');
+        expect(container.textContent).toContain('Could not enter the room. Check your connection and retry.');
         expect(container.textContent).not.toContain('No available arena.');
         expect(button('Quick Join').disabled).toBe(false);
         expect(arena.current?.roomId).toBe('arena-1');
@@ -117,7 +130,32 @@ describe('AR Eye Quick Join action and controls', () => {
         expect(arena.current?.roomId).toBe('selected');
         expect(arena.current?.arenaSnapshot).toBeUndefined();
         expect(vi.mocked(createArenaRallarGameMatch).mock.calls.at(-1)?.[0].readSnapshot?.()).toBeUndefined();
-        expect(container.textContent).toContain(failure.message);
+        expect(container.textContent).toContain('Joined arena.');
+        expect(container.textContent).not.toContain(failure.message);
+        expect(arena.current?.error).toBe(PREVIOUS_ARENA_KEPT);
+    });
+
+    it('enters an arena from its row and says so when only leaving the previous one failed', async () => {
+        const snapshot = createGroupSnapshotFixture({
+            applicationId: 'ar-eye-hunter',
+            workspaceId: 'players',
+            groupId: 'selected',
+            sessionIds: ['session-1']
+        });
+        mockRallar.rooms.enter.mockRejectedValue(Object.assign(new Error('API PUT failed: 403'), {
+            name: 'RallarRoomSwitchPartialFailureError',
+            operation: 'join',
+            joinedRoom: snapshot,
+            previousRoomRef: arenaRoomRef,
+            leaveError: new Error('leave failed')
+        }));
+        mockRallar.rooms.state.mockReturnValue({ rooms: [], currentRoomId: 'selected', currentRoomRef: snapshot.group });
+        mockRallar.rooms.refresh.mockResolvedValue({ rooms: [], currentRoomId: 'selected' });
+
+        await act(async () => await arena.current?.joinRoom('selected'));
+
+        expect(arena.current?.roomId).toBe('selected');
+        expect(arena.current?.error).toBe(PREVIOUS_ARENA_KEPT);
     });
 
     it('adopts the joined room when previous-room cleanup fails before the cache observes the host in it', async () => {
@@ -203,7 +241,7 @@ describe('AR Eye Quick Join action and controls', () => {
     it('discards a completion from the old session after authentication changes', async () => {
         const result = Promise.withResolvers<QuickJoinGroupResult>();
         mockRallar.rooms.quickJoin.mockReturnValue(result.promise);
-        let pending: Promise<'joined' | 'unavailable' | undefined> | undefined;
+        let pending: Promise<boolean> | undefined;
         await act(async () => {
             pending = arena.current?.quickJoinArenaRoom();
         });
@@ -226,24 +264,10 @@ describe('AR Eye Quick Join action and controls', () => {
     });
 
     async function renderOperations(): Promise<void> {
-        const current = arena.current;
-        if (!current) {
-            throw new Error('Arena hook is not mounted');
-        }
-        await act(async () =>
-            root.render(createElement(ArenaOperations, {
-                arena: current,
-                localColor: '#00ffff',
-                matchRemainingMs: 0
-            }))
-        );
+        await renderArenaOperations(arena, root);
     }
 
     function button(label: string): HTMLButtonElement {
-        const found = [...container.querySelectorAll('button')].find((element) => element.textContent === label);
-        if (!found) {
-            throw new Error(`Missing button: ${label}`);
-        }
-        return found;
+        return requireButton(container, label);
     }
 });

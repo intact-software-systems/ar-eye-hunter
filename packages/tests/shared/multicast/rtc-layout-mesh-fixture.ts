@@ -2,7 +2,9 @@ import { expect, vi } from 'vitest';
 
 import type { ALMessage } from '@shared/al-contracts/al-contract.ts';
 import { parseALControlMessage } from '@shared/al-contracts/al-control.ts';
+import type { ALInboundRuntimeStores } from '@shared/alm/inbound/al-inbound-message-runtime.ts';
 import type { OverlayInfo } from '@shared/api/api-config.ts';
+import { toScopedOverlayId } from '@shared/api/api-type-utils.ts';
 import type { GroupSnapshot } from '@shared/api/group-types.ts';
 
 import { createOriginOverlay, createRtcOriginOverlayFixture, type RtcOriginOverlayFixture } from './rtc-origin-overlay-fixture.ts';
@@ -34,8 +36,12 @@ export interface LayoutMeshInput {
     readonly sessionIds: readonly string[];
     /** The neighbours whose edge is open at `sessionId`. */
     openEdgePeerIds(sessionId: string): readonly string[];
+    /** The neighbours of a relay session whose edge is still opening, until `openMeshEdge`; absent, none. */
+    openingEdgePeerIds?(sessionId: string): readonly string[];
     /** Every copy one exchange may carry before the test fails: a loop that does not stop exceeds it. */
     readonly copyBudget: number;
+    /** The durable inbound pair of each relay session it names; absent, every relay keeps an in-memory pair. */
+    readonly inboundStoresBySessionId?: Readonly<Record<string, ALInboundRuntimeStores>>;
 }
 
 export interface LayoutMesh {
@@ -99,12 +105,31 @@ export function createLayoutMesh(input: LayoutMeshInput): LayoutMesh {
     const edges = new Map<string, readonly string[]>([['a', origin.ready.peerIds]]);
     const peers = new Map<string, RtcRelayOverlayFixture>();
     for (const sessionId of input.sessionIds.filter((peerId) => peerId !== 'a')) {
-        const neighbourPeerIds = input.openEdgePeerIds(sessionId);
+        const openingPeerIds = input.openingEdgePeerIds?.(sessionId) ?? [];
+        const neighbourPeerIds = [...new Set([...input.openEdgePeerIds(sessionId), ...openingPeerIds])];
         const initialOverlay = createOriginOverlay(initialTree[sessionId] ?? [], initialTree);
-        peers.set(sessionId, createRtcRelayOverlayFixture({ selfPeerId: sessionId, snapshot, neighbourPeerIds, initialOverlay }));
+        const inboundStores = input.inboundStoresBySessionId?.[sessionId];
+        peers.set(
+            sessionId,
+            createRtcRelayOverlayFixture({
+                selfPeerId: sessionId,
+                snapshot,
+                neighbourPeerIds,
+                openingPeerIds,
+                initialOverlay,
+                inboundStores,
+                overlayIds: ['room', toScopedOverlayId(snapshot.group)]
+            })
+        );
         edges.set(sessionId, neighbourPeerIds);
     }
     return { snapshot, origin, peers, edges, carriedCounts: new Map(), copyBudget: input.copyBudget };
+}
+
+/** Opens the edge between two relay sessions at both ends. */
+export async function openMeshEdge(mesh: LayoutMesh, leftPeerId: string, rightPeerId: string): Promise<void> {
+    await mesh.peers.get(leftPeerId)!.openEdge(rightPeerId);
+    await mesh.peers.get(rightPeerId)!.openEdge(leftPeerId);
 }
 
 /** `sessionId` takes the snapshot naming `layout` accepted, then `layout` itself. */
@@ -147,14 +172,76 @@ export async function exchangeUntilQuiet(mesh: LayoutMesh): Promise<readonly Tra
     return carried;
 }
 
-/** Exchanges, then lets `totalMs` pass in steps, exchanging after each, and returns everything carried. */
+/** How long an exchange lets pass, the clock step between its rounds, and where it appends what it carries. */
+export interface MeshExchangeInput {
+    readonly totalMs: number;
+    readonly stepMs: number;
+    readonly carried: TransportCopy[];
+}
+
+/** Exchanges, then lets `totalMs` pass in 500 ms steps, exchanging after each, and returns everything carried. */
 export async function exchangeOver(mesh: LayoutMesh, totalMs: number): Promise<readonly TransportCopy[]> {
-    const carried = [...await exchangeUntilQuiet(mesh)];
-    for (let elapsedMs = 0; elapsedMs < totalMs; elapsedMs += 500) {
-        await vi.advanceTimersByTimeAsync(500);
-        carried.push(...await exchangeUntilQuiet(mesh));
-    }
+    const carried: TransportCopy[] = [];
+    await exchangeInto(mesh, { totalMs, stepMs: 500, carried });
     return carried;
+}
+
+/** Exchanges, then lets `totalMs` pass in steps of `stepMs`, exchanging after each, and appends everything carried. */
+export async function exchangeInto(mesh: LayoutMesh, input: MeshExchangeInput): Promise<void> {
+    input.carried.push(...await exchangeUntilQuiet(mesh));
+    for (let elapsedMs = 0; elapsedMs < input.totalMs; elapsedMs += input.stepMs) {
+        await vi.advanceTimersByTimeAsync(input.stepMs);
+        input.carried.push(...await exchangeUntilQuiet(mesh));
+    }
+}
+
+/** The clock window a read of carried copies looks in: from `fromMs`, up to and not including `untilMs`. */
+export interface CarriedWindow {
+    readonly fromMs: number;
+    readonly untilMs: number;
+}
+
+export const WHOLE_EXCHANGE: CarriedWindow = { fromMs: Number.NEGATIVE_INFINITY, untilMs: Number.POSITIVE_INFINITY };
+
+/** The edges that carried `message`'s copies inside `window`, each once, in carrying order. */
+export function readCarryingEdges(
+    carried: readonly TransportCopy[],
+    message: ALMessage,
+    window: CarriedWindow
+): readonly string[] {
+    const edges = carried
+        .filter((copy) => copy.message.id.msgId === message.id.msgId && copy.carriedAtMs >= window.fromMs && copy.carriedAtMs < window.untilMs)
+        .map((copy) => `${copy.fromPeerId}>${copy.toPeerId}`);
+    return [...new Set(edges)];
+}
+
+/** How many copies of `messages` the exchange carried to `peerId`. */
+export function readCopyCountTo(carried: readonly TransportCopy[], peerId: string, messages: readonly ALMessage[]): number {
+    const msgIds = new Set(messages.map((message) => message.id.msgId));
+    return carried.filter((copy) => copy.toPeerId === peerId && msgIds.has(copy.message.id.msgId)).length;
+}
+
+/** The relay `b` with the leaves `c` and `d`; the room session `u` has no row, so no layout places it. */
+export const UNPLACED_U: SessionNextHops = { a: ['b'], b: ['a', 'c', 'd'], c: ['b'], d: ['b'] };
+
+/** The newer layout: `u` a leaf of the relay `b` beside `c` and `d`. */
+export const U_BELOW_B: SessionNextHops = { a: ['b'], b: ['a', 'c', 'd', 'u'], c: ['b'], d: ['b'], u: ['b'] };
+
+export const LATE_PLACED_U_SESSION_IDS = ['a', 'b', 'c', 'd', 'u'];
+
+/** The mesh of `snapshot` on `UNPLACED_U`, with every edge of `U_BELOW_B` open too. */
+export function createLatePlacedUMesh(
+    snapshot: GroupSnapshot,
+    inboundStoresBySessionId?: LayoutMeshInput['inboundStoresBySessionId']
+): LayoutMesh {
+    return createLayoutMesh({
+        snapshot,
+        initialTree: UNPLACED_U,
+        sessionIds: LATE_PLACED_U_SESSION_IDS,
+        openEdgePeerIds: (sessionId) => toOpenEdgePeerIds(sessionId, [UNPLACED_U, U_BELOW_B]),
+        copyBudget: 400,
+        inboundStoresBySessionId
+    });
 }
 
 async function readEdge(mesh: LayoutMesh, fromPeerId: string, toPeerId: string): Promise<readonly ALMessage[]> {

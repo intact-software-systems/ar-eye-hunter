@@ -1,4 +1,5 @@
-import type { BrowserDirectorRelayRuntime } from '@shared-web/browser/director/browser-director-relay-runtime.ts';
+import type { BrowserPageLifecycleFlush } from '@shared-web/browser/al-runtime/browser-page-lifecycle-flush.ts';
+import { listenForPageSuspension } from '@shared-web/browser/connection/server-clock/listen-for-page-suspension.ts';
 import type { BrowserLocalMediaSourceRuntime } from '@shared-web/browser/media/browser-local-media-source-runtime.ts';
 import type { BrowserRemoteMediaStreamRuntime } from '@shared-web/browser/media/browser-remote-media-stream-runtime.ts';
 import type { BrowserRallarDeliveryRegistry } from '@shared-web/browser/messages/browser-rallar-delivery-registry.ts';
@@ -6,6 +7,7 @@ import type { BrowserRallarMessageSubscriptions } from '@shared-web/browser/mess
 import type { BrowserRallarMessagesController } from '@shared-web/browser/messages/browser-rallar-messages-controller.ts';
 import type { BrowserTopicSubscriptions } from '@shared-web/browser/messages/topic-subscription/browser-topic-subscriptions.ts';
 import type { BrowserRealtimeReceiveRuntime } from '@shared-web/browser/realtime/browser-realtime-receive-runtime.ts';
+import type { EnteredRoomRecovery } from '@shared-web/browser/rooms/entry/entered-room-recovery.ts';
 import type { BrowserRtcLifecycleRuntime } from '@shared-web/browser/rtc/browser-rtc-lifecycle-runtime.ts';
 import type { RallarLifecycleCoordinator } from '@shared-web/browser/session/rallar-lifecycle-coordinator.ts';
 import type { RallarStatePort } from '@shared-web/browser/state-cache/rallar-state-store.ts';
@@ -14,7 +16,6 @@ import type { BrowserWebSocketInbox } from '@shared-web/browser/websocket/browse
 
 export interface RegisterBrowserStateLifecycleInput {
     readonly lifecycle: RallarLifecycleCoordinator;
-    readonly directorRelays: BrowserDirectorRelayRuntime;
     readonly stateStore: RallarStatePort;
 }
 
@@ -34,6 +35,12 @@ export interface RegisterBrowserDeliveryLifecycleInput {
     readonly resumedSends: Pick<BrowserRallarMessagesController, 'watchResumedSends'>;
 }
 
+export interface RegisterBrowserRoomsLifecycleInput {
+    readonly lifecycle: RallarLifecycleCoordinator;
+    readonly page: BrowserPageLifecycleFlush.Page;
+    readonly enteredRoomRecovery: Pick<EnteredRoomRecovery, 'onConnectionEnd' | 'leaveEveryRoom'>;
+}
+
 export interface RegisterBrowserMediaLifecycleInput {
     readonly lifecycle: RallarLifecycleCoordinator;
     readonly localMediaSources: BrowserLocalMediaSourceRuntime;
@@ -41,11 +48,6 @@ export interface RegisterBrowserMediaLifecycleInput {
 }
 
 export function registerBrowserStateLifecycle(input: RegisterBrowserStateLifecycleInput): void {
-    input.lifecycle.register({
-        id: 'director-relays',
-        order: 10,
-        detach: () => input.directorRelays.stopAll()
-    });
     input.lifecycle.register({
         id: 'state-cache',
         order: 20,
@@ -109,9 +111,9 @@ export function registerBrowserTransportLifecycle(
 
 /**
  * A connect another page of the session replaced can no longer hear how its open sends end, so each handle ends
- * `unobservable` at once, before `rallar.ws.onLifecycle` delivers `disconnected`. A disconnect and a lost server clock
- * leave the handles as they are. Each connect watches the RTC sends with a WS fallback a reload resumed (P4), once its
- * page owns the session's durable work.
+ * `unobservable` at once, before `rallar.ws.onLifecycle` delivers `disconnected`. Every other end leaves the handles as
+ * they are. Each connect watches the RTC sends with a WS fallback a reload resumed (P4), once its page owns the
+ * session's durable work.
  */
 export function registerBrowserDeliveryLifecycle(input: RegisterBrowserDeliveryLifecycleInput): void {
     input.lifecycle.register({
@@ -128,6 +130,17 @@ export function registerBrowserDeliveryLifecycle(input: RegisterBrowserDeliveryL
         order: 46,
         attach: (context) => input.resumedSends.watchResumedSends(context)
     });
+}
+
+/** The page's own events are heard for as long as the page lives: it can hide while it has no connection. */
+export function registerBrowserRoomsLifecycle(input: RegisterBrowserRoomsLifecycleInput): void {
+    input.lifecycle.register({
+        id: 'entered-room-recovery',
+        order: 55,
+        disconnected: (end) => input.enteredRoomRecovery.onConnectionEnd(end),
+        disconnectRequested: () => input.enteredRoomRecovery.leaveEveryRoom()
+    });
+    listenForPageSuspension(input.page, () => input.enteredRoomRecovery.leaveEveryRoom(), {});
 }
 
 export function registerBrowserMediaLifecycle(

@@ -1,7 +1,10 @@
 import { describe, expect, it } from 'vitest';
 
 import { readSocketClockSample } from '@shared-web/browser/connection/server-clock/read-socket-clock-sample.ts';
+import type { PlatformBuild } from '@shared/api/api-config.ts';
 import { replyToSocketClockRequest } from '@shared/websocket/socket-clock.ts';
+
+const BUILD: PlatformBuild = { id: 'a'.repeat(40), committedAtEpochMs: 1_799_999_000_000 };
 
 class ClockSocket extends EventTarget {
     readonly readyState = 1;
@@ -11,8 +14,8 @@ class ClockSocket extends EventTarget {
         this.request = text;
     }
 
-    reply(request: string, peerId: string): void {
-        const data = replyToSocketClockRequest(request, { serverPeerId: peerId, build: null }, () => 10_000);
+    reply(request: string, peerId: string, build: PlatformBuild | null = BUILD): void {
+        const data = replyToSocketClockRequest(request, { serverPeerId: peerId, build }, () => 10_000);
         this.dispatchEvent(new MessageEvent('message', { data }));
     }
 }
@@ -33,9 +36,24 @@ describe('connection-local server clock sample', () => {
         socket.reply(socket.request, 'node');
         expect((await pending).right).toEqual({
             remoteEpochMs: 10_000,
+            serverBuild: BUILD,
             requestStartedAtMonotonicMs: 20,
             responseReceivedAtMonotonicMs: 57
         });
+    });
+
+    it('refuses a reply whose build the build rule refuses', async () => {
+        const socket = new ClockSocket();
+        const pending = readSocketClockSample({
+            readSocket: () => socket,
+            expectedServerPeerId: 'node',
+            nowMonotonicMs: () => 0,
+            signal: AbortSignal.timeout(1_000)
+        });
+        socket.reply(socket.request, 'node', { ...BUILD, id: 'abc123' });
+        expect((await pending).left?.cause.message).toBe(
+            'Socket clock response has an invalid time, build, peer or connection.'
+        );
     });
 
     it.each(['wrong peer', 'replacement', 'cancellation', 'closed'] as const)('rejects %s during renewal', async (failure) => {

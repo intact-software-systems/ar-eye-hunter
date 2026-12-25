@@ -183,6 +183,7 @@ describe('browser RTC runtime composition', () => {
         const socket = new JsonWebSocketClient('ws://rtc-fixture.invalid', createPassThroughTransportFaultPort());
         vi.spyOn(socket, 'connect').mockRejectedValue(failure);
         const queueBox = createDefaultWsQueueBoxClientService({
+            onOrderingSkip: () => {},
             qosProvider: {},
             outbox: new InMemoryQueueBox(),
             socket,
@@ -192,6 +193,7 @@ describe('browser RTC runtime composition', () => {
         onTestFinished(() => queueBox.close());
         await expect(initialiseRtcConnectionService({
             creationEpochMs: Date.now,
+            readServerExpiryEpochMs: Date.now,
             webSocketQueueBox: queueBox,
             qboxEngine: new InboxOutboxEngine(),
             clientData: { clientId: 'self', sessionId: 'self', isOnline: true },
@@ -439,7 +441,7 @@ describe('browser RTC runtime composition', () => {
             toScopedOverlayId(group.group),
             createAcceptedOverlayFixture(group, 1, ['accepted-peer'])
         );
-        const fixture = openConnectedPeer('accepted-peer');
+        const fixture = openConnectedPeer('accepted-peer', () => serverNow);
         const engine = new InboxOutboxEngine();
         const drain = captureOutboundWorkRunnable(engine);
         onTestFinished(() => engine.stop());
@@ -492,6 +494,7 @@ describe('browser RTC runtime composition', () => {
         const received: string[] = [];
         const events: ALInboundRuntimeDiagnosticsEvent[] = [];
         const receiver = initialiseRtcRxStreamer({
+            onOrderingSkip: () => {},
             rttCreationNowEpochMs: () => serverNow,
             nowEpochMs: () => serverNow,
             workNowEpochMs: () => serverNow,
@@ -761,6 +764,7 @@ async function startRtcRuntimeWithStartupOffer(mode: RtcSignalingDiagnostics.Cap
         return networkConnect.promise;
     });
     const queueBox = createDefaultWsQueueBoxClientService({
+        onOrderingSkip: () => {},
         qosProvider: {},
         outbox: new InMemoryQueueBox(),
         socket,
@@ -771,6 +775,7 @@ async function startRtcRuntimeWithStartupOffer(mode: RtcSignalingDiagnostics.Cap
     const groupPeerLedger = createStartupGroupPeerLedger();
     const initializing = initialiseRtcConnectionService({
         creationEpochMs: Date.now,
+        readServerExpiryEpochMs: Date.now,
         webSocketQueueBox: queueBox,
         qboxEngine: new InboxOutboxEngine(),
         clientData: { clientId: 'self', sessionId: 'self', isOnline: true },
@@ -842,7 +847,7 @@ async function joinStartupRoom(
     const manager = new WebRtcGroupManager(
         startup.initialized.webRtcConnectionService,
         startup.groupPeerLedger,
-        heldOfferReleases
+        { ...heldOfferReleases, timers: createDefaultTimers() }
     );
     await startup.groupPeerLedger.getOrCreate(startup.room.group).acceptGroupUpdate(startup.room);
     return manager;
@@ -860,7 +865,10 @@ async function nameStartupPeerInRoom(startup: StartupRtcRuntime): Promise<void> 
 }
 
 /** A native peer connection to `peerId` whose channels are open, torn down with the test. */
-function openConnectedPeer(peerId: string): ReturnType<typeof createNativeRtcConnectionFixture> {
+function openConnectedPeer(
+    peerId: string,
+    readServerExpiryEpochMs: () => number = () => Date.now()
+): ReturnType<typeof createNativeRtcConnectionFixture> {
     const nativeRuntime = installNativeRtcRuntime();
     const fixture = createNativeRtcConnectionFixture(
         {
@@ -871,7 +879,7 @@ function openConnectedPeer(peerId: string): ReturnType<typeof createNativeRtcCon
             rtcSignalingTopicId: 'rtc'
         },
         nativeRuntime,
-        { faultPort: createPassThroughTransportFaultPort(), peerAdmission: UNGATED_TEST_PEER_ADMISSION }
+        { faultPort: createPassThroughTransportFaultPort(), peerAdmission: UNGATED_TEST_PEER_ADMISSION, readServerExpiryEpochMs }
     );
     onTestFinished(() => {
         try {

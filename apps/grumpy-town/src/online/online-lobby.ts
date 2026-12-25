@@ -3,10 +3,11 @@ import './online.css';
 import { rallar } from '@shared-web/browser/rallar.ts';
 
 import { requirePracticeElement } from '../practice-controls.ts';
+import { townPageReload } from '../town-page-reload.ts';
 import { OnlineMatch } from './online-match.ts';
 import { renderFriends, renderMatchmaking } from './online-panels.ts';
-import { renderRoom } from './render-room.ts';
 import { OnlineSession } from './online-session.ts';
+import { renderRoom } from './render-room.ts';
 import { townApiBaseUrl } from './town-server.ts';
 
 export class OnlineLobby {
@@ -27,6 +28,7 @@ export class OnlineLobby {
         this.match = new OnlineMatch({
             root,
             browser: rallar,
+            pageReload: townPageReload,
             onLeave: () => {
                 void this.session.leaveTown();
             },
@@ -51,8 +53,10 @@ export class OnlineLobby {
             : state.busy
             ? 'Connecting to Rallar…'
             : 'Solo needs no account. Sign in here to play together.';
-        requirePracticeElement(this.root, '#online-error').textContent = state.error || state.entry.failure?.message ||
-            '';
+        // The panels are hidden while signed out; their resources say when the session ended by itself.
+        const sessionEnd = signedIn ? null : state.matchmaking.error;
+        requirePracticeElement(this.root, '#online-error').textContent = state.error || sessionEnd ||
+            state.entry.failure?.message || '';
         const account = requirePracticeElement(this.root, '#account');
         if (signedIn !== this.signedIn || !account.childElementCount) {
             this.signedIn = signedIn;

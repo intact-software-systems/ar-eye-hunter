@@ -60,6 +60,7 @@ import { FakeRuntimeStateRepository } from '../../runtime-state/test-support/fak
 import { TestResourceInbox, TestResourceInboxResults } from '../app-inbox/test-support/app-inbox-resource-fixtures.ts';
 import { createAppInboxTestDatabase, type AppInboxTestDatabase } from '../app-inbox/test-support/app-inbox-test-database.ts';
 import { TEST_APP_INBOX_FINISHED_RETENTION_MS } from '../app-inbox/test-support/test-app-inbox-finished-retention.ts';
+import { TEST_APP_INBOX_RESULT_WAIT } from '../app-inbox/test-support/test-app-inbox-result-wait.ts';
 import {
     createAutoAuthorizingClientStateService,
     requireRightSnapshot,
@@ -475,7 +476,7 @@ describe('client snapshot provenance computation', () => {
             command,
             read: emptyRead(command),
             completionFacts: { entry: completionEntry, completedAtEpochMs: 8_000, finishedRetentionMs: TEST_APP_INBOX_FINISHED_RETENTION_MS },
-            lifecycle: undefined
+            holderRead: null
         });
 
         // Every page build re-serializes the whole principal snapshot; one build per compute is the cost contract.
@@ -596,6 +597,7 @@ function createProducer(options: { readonly collideOnRequestId?: string; readonl
     }, {
         finishedRetentionMs: TEST_APP_INBOX_FINISHED_RETENTION_MS,
         serviceId: 'producer-server',
+        options: TEST_APP_INBOX_RESULT_WAIT,
         wsOutboundAdmissionNamespace: TEST_WS_OUTBOUND_ADMISSION_NAMESPACE,
         disconnectedSessionRetentionMs: TEST_DISCONNECTED_SESSION_RETENTION_MS
     });

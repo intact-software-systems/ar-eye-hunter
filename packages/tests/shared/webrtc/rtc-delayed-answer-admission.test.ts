@@ -11,6 +11,7 @@ import { createDefaultInMemoryALInboundRuntimeStores, createDefaultInMemoryALOut
 import type { ALInboundRuntimeDiagnosticsEvent } from '@shared/alm/inbound/al-inbound-runtime-diagnostics.ts';
 import { decodeALOutboundTransportMessage } from '@shared/alm/outbound/al-outbound-transport-message.ts';
 import { InMemoryQueueBox } from '@shared/queuebox/in-memory-queue-box.ts';
+import { createDefaultTimers } from '@shared/resilience/timers.ts';
 import { InboxOutboxEngine } from '@shared/services/inbox-outbox-engine.ts';
 import { WebRtcConnectionService } from '@shared/services/web-rtc-connection-service.ts';
 import { createDefaultWsQueueBoxClientService } from '@shared/services/ws-queue-box-client-service.ts';
@@ -44,6 +45,7 @@ it('settles an answer delayed by admission conflict without applying it to a rep
     const signals: RtcSignalingDiagnostics.Event[] = [];
     const socketClient = new JsonWebSocketClient('ws://signaling-test', createPassThroughTransportFaultPort());
     const queueBoxClient = createDefaultWsQueueBoxClientService({
+        onOrderingSkip: () => {},
         qosProvider: {},
         queueEngine,
         socket: socketClient,
@@ -66,6 +68,9 @@ it('settles an answer delayed by admission conflict without applying it to a rep
         createOfferId: new DeterministicRtcOfferIds().createOfferId,
         signalingDiagnostics: { nowEpochMs: Date.now, record: (event) => signals.push(event) },
         nowEpochMs: () => Date.now(),
+        timers: createDefaultTimers(),
+        readServerExpiryEpochMs: () => Date.now(),
+        firstConnectionGeneration: Date.now(),
         writeRetainedSignalsDueNow: async () => [],
         peerAdmission: UNGATED_TEST_PEER_ADMISSION
     });

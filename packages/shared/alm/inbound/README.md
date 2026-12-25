@@ -124,7 +124,9 @@ WS server and Node keep the always-owned default.
   that same turn can also release a canonical envelope whose direct work has completed
   ([`evictTerminalVolatileInboundMessages`](./admission/evict-terminal-volatile-inbound-messages.ts)) and
   which no buffered slot or owed child-forwarding receipt still needs, and the owner row of an
-  unreceipted message that no control fact names. Its dedup and control facts keep their
+  unreceipted message that no control fact names. A resend after that
+  release has no copy to pass on, so the relay row gains no owed hop from it: a member a newer layout places late is then
+  not served (D1161). Its dedup and control facts keep their
   original retention, and so does its live-id marker (below). A pending or queued admission write prevents
   this early release; the durable and checkpoint pairs keep their existing policy.
 - **The age limit bounds counted admissions, not tracks.** Every pair keeps an ordering
@@ -238,7 +240,7 @@ claim. [`toALInboundWorkType`](./al-inbound-work-entry.ts) types a work row
 WS — reserves only its own carrier's type and re-plans, delivers, sends
 control, and forwards only on its own carrier. One data-admission commit
 bundle carries one carrier — the arriving message's own — on every ordinary
-effect it writes (dispatch, forward, ack, nack, repair, and the `renew-gap` timer, which takes its gap NACK's
+effect it writes (dispatch, forward, ack, nack, repair, and at the WS server the `renew-gap` timer, which takes its gap NACK's
 carrier). The one exception is
 a buffered release: the buffered slot records the carrier the buffered
 message itself arrived on, and its `release-buffered` row is written under
@@ -309,8 +311,13 @@ wait: a lower delivery handed back once, for an absent consumer, would be passed
 completed with no dispatch, its message never delivered. The lookup of an owed delivery skips a held slot below a
 released one: it holds no delivery row, and the position let go of it. The slot above shares the lower delivery's end: where the lower copy can never be
 delivered, because it arrived naming a sequence a newer message of a key had already deleted, which only a record that
-contradicts itself does, its delivery ends `NON_RETRYABLE` and the slot above ends with it, both sent
-`resync-required`; before, the slot above was delivered. The strict gate is D1103.
+contradicts itself does, its delivery ends `NON_RETRYABLE`, and at the WS server the slot above ends with it, both
+sent `resync-required`; before, the slot above was delivered. The strict gate is D1103. A session given a record that
+contradicts itself this way tells the deleted copy `held-message-replaced` once, delivers the copies that name it, and
+asks nothing of the sender (`al-session-conversation-notices.test.ts`, "a session on a record that contradicts
+itself"); in none of those orders does the lower copy's delivery end `NON_RETRYABLE`. Where one does at a session,
+`resolveALInboundRowPredecessor` answers `unfinished`, so the session would tell that copy `delivery-unfinished` and
+deliver the slot above; no test or probe has reached that order, so that answer is read from the code only.
 
 The WS server releases a held copy once its position reaches or passes a position the owner offers it at; a session
 releases one only at a position the owner names exactly
@@ -320,17 +327,129 @@ Example: the server confirms 4, which waits on 3; 3 is lost and ends; the origin
 arrives, 4 is released, then 5. No stored row changes: 4's slot still waits on 3, and delivery decides. At the WS server
 a delivery whose waited sequence has no stored slot and that the position passed waits on it no longer, only on each
 delivery still owed below it (`readOrderingPredecessor`, `isALInboundDeliveryOwedBelow`), so 4 goes before 5 in any
-claim order. A session keeps `main`'s answer, `resync-required`. At the WS server such a skip is not announced, and it
-includes a copy that is next in order whose consumer fails until its lifetime ends: 1 delivered, 2 fails until it
-expires, then 3 and 4 are delivered where `main` answers them `resync-required`
-([limits page](../../../../docs/rallar-alm-limits.md#delivery-and-repeats)).
+claim order. At the WS server such a skip is not announced, and it includes a copy that is next in order whose consumer
+fails until its lifetime ends: 1 delivered, 2 fails until it expires, then 3 and 4 are delivered where `main` answers
+them `resync-required` ([limits page](../../../../docs/rallar-alm-limits.md#delivery-and-repeats)). A session no longer
+answers `resync-required` for a sequence its delivery passes: it tells the app of that sequence once, in its place, and
+delivers the copies after it. The reason is `held-message-expired` for a copy whose lifetime ended, `held-message-lost`
+for a copy whose stored rows the page's retention ended before its lifetime, and `delivery-unfinished` for a copy whose
+delivery row ended `FAILED` or `NON_RETRYABLE`, told by the delivery after it. With no delivery after it, such a copy is
+told when its slot ends, as any copy whose slot ended (limits page). In the example, a session delivers 1, tells 2
+`held-message-expired`, and delivers 3 and 4. A sequence is told once: every step that adds a notice to the record
+stores it through `toALSessionNoticesAdded`, which adds nothing for a sequence a stored notice already holds, whatever
+either reason, and keeps the notices apart as the record's decoder reads them. A copy whose end comes after a notice that
+already holds it, such as the start a conversation tells once a capped store evicted its record, is told by that notice.
+
+A session drops a record of a conversation it cannot read, damaged or written by a later version, with the copies held
+under it, and tells the app once that the conversation broke (ruled 2026-12-18: "Drop it and tell the app"). One read
+decides: the store decodes the record to an `Either` (`decodeALInboundOrderingRecord`), and the session's reads observe
+a record that does not decode as `unreadable` and no record. The look drops each track its list could not read at its
+next turn; an arriving copy that finds one drops it and enters again as a lost write would
+(`writeALSessionBrokenConversation` in
+[`al-session-conversation-read.ts`](./session-conversation/al-session-conversation-read.ts), called from
+[`al-inbound-message-admission.ts`](./al-inbound-message-admission.ts) and the look). The drop is one write: it deletes
+every held slot and stores a broken record in the conversation's place. Its position is the highest of the delivery
+progress and the copies already released, which are still delivered unless the progress was unreadable too: the drop
+deletes that progress, so their deliveries find none and each is told `delivery-unfinished` once, delivered nowhere; it
+also names the highest sequence whose held copy it deleted (`droppedThrough`). The drop decodes nothing it deletes: a
+slot that does not decode is deleted by its key as a held copy, and a delivery progress that does not decode is deleted
+and read as none, as one that ended is. A drop whose write conflicts writes nothing, and the next list or attempt finds
+the row again; it writes with no deadline, so it cannot expire.
+
+The broken record is no conversation, so the next copy enters as a first contact at its own sequence and asks for
+nothing below it, unless it is at or below the broken position: that copy is refused as `stale` or `duplicate`, as the
+record it replaced would have refused it, and the sender gets the same answer. The entering copy's own admission commit
+stores the notice `conversation-broken` from the broken position plus one through the sequence before it, and a second
+from the sequence after it through `droppedThrough`, whose position it then takes; none where nothing lies between. So
+every sequence the drop deleted is told once, whichever copy comes next: a gap fill that arrives first is delivered, and
+the copies held above it are told before the next delivery. The record replaces the broken record, and no healthy
+admission reads or writes more. The rows a dropped copy left beside its slot (its message, owner and dedup rows, and on
+the volatile lane its live-id marker) stay until their own ends: deleting them would be more writes, and a resend of the
+copy is then answered as a duplicate of its dedup row and delivered nowhere, where without them it would be refused as
+stale; either way it is not delivered after it was told. The sender got a gap request for each missing sequence below a
+held copy, and no receipt for the held copies; it gets none after the drop, so its receipt runs out of retries as for a
+peer that never answers. A witnessed copy (a frozen copy the app does not take) leaves the broken record as it is, so
+the next copy entered while the broken record lives tells the range over it too.
+
+The notice is stored and told as any notice, so two tabs tell it once and a page reloaded before the telling was stored
+tells it again. It is the only notice: a `started-here` after it would tell the same sequences again, and both say the
+app may lack them. Where the delivery progress ended, or does not decode, and no released copy remains, the broken
+position is 0 and the notice starts at 1, over sequences the app may already have received; the store keeps no other row
+that says how far it delivered. The notices the dropped record still held untold are lost with it. If no copy of the
+conversation comes again, nothing is told, and the broken record ends one ordering-track TTL after the drop (an hour by
+default, `DEFAULT_AL_REPOSITORY_TTL_MS`); the next copy after that is a first contact again, told `started-here`. The
+same holds where only witnessed copies come until it ends: a witness neither tells the break nor extends the record, so
+the break is never told. The list reports such a record once, as `listed-row`, and the eviction pass leaves it for the
+look and goes on. Both browser backends decode a row before they check its end. IndexedDB removes an ended row only
+where a read decodes it, so a decoder that threw kept such a record past its end there; the memory backend's own sweep
+(`evictExpired`, which its lane runs) removes ended rows without decoding them. Read as an `Either`, a session's record
+whose row ended reads as no record. The WS server reads its record with the decoder that throws, so it keeps a record it
+cannot read and refuses each copy on that track with `ALAdmissionCorruptionError`, past the row's end too, as before
+#1195, and a record carrying a session's broken fields is corrupt there as well; its track read by key and its commit
+guard read the same way, by the observer role they carry. Its stores have no track cap, so the eviction pass never runs
+there (`maxOrderingTracks` is set only by
+[`browser-al-runtime-stores.ts`](../../../shared-web/browser/al-runtime/browser-al-runtime-stores.ts)).
+
+A session's copy is RESERVED while a claim holds it, as AppInbox holds a message (ruled 2026-12-18: "a message should be
+"RESERVED", exactly like in Appinbox while being handled" and "Let's do keep rows 10 seconds longer"). AppInbox's rule
+is rows that outlive the claim: a reservation lasts 60 s (`APP_INBOX_RESERVATION_LEASE_MS`, `app-inbox-options.ts:6`)
+and a row at least an hour past its ingress or completion (`app-inbox-options.ts:13-25`), and its sweep removes rows by
+expiry, not status. A session does the same in the writes that already store a copy: the delivery row of a copy whose
+delivery is next (`dispatch-local` or `release-buffered`) is written to end one claim's lease
+(`AL_INBOUND_WORK_LEASE_MS`, 10 s) after the copy's deliverable end, its lifetime or, with none, the page's retention of
+it (`toALSessionDeliveryWork`). The row keeps that end as `deliverableUntilMs`; its slot, message row, owner row,
+delivery progress and record follow the row's longer end. A copy held in a gap is stored with that end already: its
+admission writes the held slot, and so its owner row, message row and record, one claim past its lifetime
+(`computeALInboundSlotExpiryMs`), since the release that later hands it on writes its slot and progress but not its
+owner row, which only the copy's own admission writes. Past its lifetime such a copy is only waiting to be told: no
+newer copy of its key replaces it (`toALInboundReplacedHeldSlots`), so it is told `held-message-expired` as when its
+slot ended at the lifetime. It still counts against the buffer's 256 copies and its bytes for those 10 s, unlike then:
+the copy that closes its gap releases every live slot in one commit, which holds at most 256 effects, so the cap guards
+that commit. A full buffer of such copies refuses that copy `resync-required` up to 10 s longer than before
+(`al-session-expired-held-copy.test.ts`). No row is kept past that end, so no claim outlives the rows it holds. The
+work loop renews a held claim every half lease (D1117), never to within half a lease of the rows' end, which renewal
+never moves: the claim lapses at the renewal the store refuses, its last lease ends 5 to 10 s before the rows do, and the
+live tab tells `delivery-unfinished` (ruled 2026-12-18: "Renewal stops at the rows' end"; "Rows follow the renewed
+lease" was turned down; ruled 2026-12-19: "Stop half a lease earlier"). A claim whose first lease already ends within
+half a lease of the rows' end is never renewed and keeps that lease. A handler's return is judged against the claim's
+lease as last renewed, and never before its first lease ends (`ALInboundHeldClaim.getLeaseUntilMs`,
+`al-session-renewed-claim.test.ts`).
+
+The lifetime is read from the row wherever a decision needs it (`resolve-al-session-delivery-end.ts`), and one function
+chooses the reason (`resolveALSessionUndeliveredReason`). A claim made at or after it hands the copy to no one. A copy
+the app may already have is told `delivery-unfinished` where the lane deciding knows it was handed: one whose claim took
+the row over from an ended claim, and one this tab handed its app before, whatever came of it: its handler failed or
+asked for it again, or its completion's writes were lost. No row records that a copy was handed (the attempt count also
+counts claims that handed nothing), so the lanes read the tab's own record of what its app was handed
+(`ALSessionAppHandOvers`, kept in shared-web by `BrowserMessageHandOvers` right before the app's listeners, which also
+runs each message there at most once). It spans the tab's carriers, lanes and connects, and holds the last 4,096
+messages handed: a copy it no longer holds is told as if never handed, `held-message-expired` (or `held-message-lost`)
+where its claim did not take over a lapsed one. Any other claim tells `held-message-expired`, or `held-message-lost`
+with no lifetime, each in the completion it would have written. While a claim lasts nothing is told of the copy,
+another tab hands nothing after it, and the handler's return commits as usual, late or not. A handler that returns
+after its claim ended, or that fails after the lifetime or with its retry due after it, has the copy told
+`delivery-unfinished`; one that fails with its retry due before the lifetime has the copy handed again. Told
+unfinished, the copy after it is delivered; nothing is handed to anyone again and no row ends `FAILED`. A tab alone
+whose handler returned after the copy's rows ended finds nothing to complete: it tells the copy `delivery-unfinished`
+from the same record, so an app can hear `handled 2` and then `delivery-unfinished 2-2`. That is true: the delivery
+was not recorded in time. A tab that dies holding a copy is told `delivery-unfinished` by another tab when its claim
+ends. The record is the tab's own: the same tab connected again tells a copy it handed before unfinished, while another
+tab, or a reload, that claims a copy handed before and not taken over from a claim tells it `held-message-expired`: so
+does another tab that claims, after the lifetime, a copy this tab's handler failed with its retry due before the
+lifetime (`al-session-handed-copy-end.test.ts`). The claim does not read the row's attempt count
+instead, since that count also counts claims that handed nothing (a claim that found the app gone, or a plan or the
+order asking it to wait, retries without handing). Where no tab runs until the copy's rows end, the next one finds the copy gone and tells it
+`held-message-expired` (`held-message-lost` with no lifetime), as a copy no claim held ([limits page](../../../../docs/rallar-alm-limits.md#delivery-and-repeats)). A copy no claim holds when its lifetime ends is told
+when its slot ends, up to 10 s after the lifetime: until then a claim may still find it, and a claim's completion tells
+it only while its slot is stored (`computeALInboundDeliveryCompletionMutations`), so the look tells only a copy whose
+slot is gone. The WS server hands a claimed copy on as before, with no turn added, and writes no longer row.
 
 The rewrite of another message's slot is the `set-buffered` row of a slot on the observed track, in the commit that
 deletes the older slot and under its observation fence over the track's buffered slots, ruled on 2026-12-09 ("Approve,
 in store entry (Recommended)", recorded in the store's entry in
 [`app-inbox-direct-write-registry.md`](../../../../docs/app-inbox-direct-write-registry.md)). Its expiry is restated by
 the recorded-copy rule (`computeALInboundSlotExpiryMs`): its message's deadline, or this commit's clock plus
-`bufferedMessageTtlMs` when it names none, never past its own owner row's retention. The bundle counts that expiry among
+`bufferedMessageTtlMs` when it names none, one claim later at a session, never past its own owner row's retention. The bundle counts that expiry among
 its owned work, as it counts a released slot's in a gap-closing commit, so the newer message's owner row and canonical
 message row are kept at least as long, never longer than the other message's owner row. Before item 17 slice C the
 deleted sequence's release and the newer message's both ended `NON_RETRYABLE`, the track stayed below the deleted
@@ -532,13 +651,20 @@ message is answered from it
   them. The cut is not a flood effect only: an honest room at the RTC room
   limit, 256 recipients below one relay, re-forwards 256 statements beside the
   relay's own effects, so one forwarded word is cut, own words being kept
-  first; before S8-ii that retried copy was refused whole;
+  first; before S8-ii that retried copy was refused whole. Under a `receiver`
+  or `leader` receipt the relay first widens the row to the next hops its
+  current layout names for the copy that the row never waited on, and indexes
+  their controls under the message's sender, so the copy goes on to a session
+  a newer layout placed below it and its answers reach the row (D1126,
+  [`toALInboundWidenedHopsRow`](./control/to-al-inbound-widened-hops-row.ts));
 - from the origin, or from any sender that is not one of its child hops once
   the recorded parent left (no longer a member of the room, or no longer
   reachable), the relay writes that sender as the parent of its row and
   answers it as it would its recorded parent: every forwarded control again,
   the copy onward to the child hops it still waits on, and its terminal ACK only
-  once its subtree completed (R-S2c-ii-12). The origin is nobody's child, so
+  once its subtree completed (R-S2c-ii-12). Under a `receiver`
+  or `leader` receipt the row is widened to the late-placed next hops first, as
+  for the recorded parent's copy (D1161). The origin is nobody's child, so
   its copy never comes from a sibling; a retried copy is forwarded as planned
   against the peer that sent it, not the first arrival. A former parent that
   is still present gets the sibling answer at once: it no longer waits on this
@@ -550,7 +676,12 @@ message is answered from it
   (R-S2c-ii-8c). The real terminal still reaches the recorded parent;
 - a peer with no relay row sends its own ACK again, unless its track still holds the copy's sequence buffered
   behind a gap: it has delivered nothing yet, so it answers nothing, and its `delivered` goes out on the release, as
-  for the first copy. A relay row's answer needs its own readiness already.
+  for the first copy. Under a `receiver` or `leader` receipt, it opens a row on the copy of the peer it first admitted
+  the message from, or of the origin, when its current layout names next hops for it, whether or not the receipt counts
+  it. A recipient the receipt counts that delivered the message then repeats `accepted` while the row waits, so its parent keeps waiting on the
+  hop; any other peer sends its own ACK again, and the row ends with that status (D1126, D1161,
+  [`toALInboundOpenedHopsRow`](./control/to-al-inbound-widened-hops-row.ts)). A relay row's answer needs its own
+  readiness already.
 
 A copy on the other carrier than the message's first admission is answered as
 well, whatever next hops it names: a sender that hands a message from RTC to
@@ -658,20 +789,33 @@ Every RTC transport copy names only its one addressee in
 `forwarding.nextHopPeerIds`, and ingress refuses anything wider, so the
 sender's forwarding set rides on `diagnostics.visitedPeerIds`: each group copy
 carries the visited set plus its sender plus the dispatch's next hops, and a
-relay never forwards to a visited peer. In a star a recipient therefore owns no
+relay never forwards to a visited peer. A resent overlap copy leaves unvisited
+only the unsent hops it carries toward a recipient it is sent for, never a
+refused one (D1126). In a star a recipient therefore owns no
 children and acknowledges itself `delivered`; in a tree a relay still owns its
 descendants, and a peer that is both sibling and descendant is not owned. A
 multicast frozen to its recipients (a `group-leader` send, a narrowed audience)
 keeps only the children whose subtree over the accepted layout's adjacency
-(`OverlayInfo.nextHopsBySessionId`) holds a recipient, at the origin, at every
-relay and at the origin's missing-recipient retry; without that adjacency, or
-with a recipient it does not place, every child stays. A peer that is the only
-recipient keeps no child. A relay that is no recipient and whose adjacency leads
-none of its children to one holds a layout that disagrees with its sender's, so
-it keeps every child, as the flood did. That fallback cascades: once one peer
-keeps every child (no adjacency, an unplaced recipient, or a path child its
-room, hint or visited set removes), each relay below it with a consistent layout
-sees every recipient behind its sender and keeps every child too, so one
+(`OverlayInfo.nextHopsBySessionId`) holds a recipient that adjacency places, at
+the origin, at every relay and at the origin's missing-recipient retry. The
+adjacency places a session that has a row with at least one edge; a recipient it
+does not place, with no row or a row without edges, keeps no child for itself, so
+a peer whose adjacency places none of the recipients keeps none (D1118). A
+validated server layout of two or more sessions has no edgeless row, so that
+check is defensive. A layout
+without an adjacency keeps every child. A peer that is the only recipient keeps no
+child. A child of the accepted layout whose channel to the relay is still closed is owned too, for a relayed
+frame whose fan-out is `all`: the relay keeps its copy until the channel opens, does not name the child in
+`visitedPeerIds`, and does not confirm the subtree before the child has. Past 128 kept copies the child is
+left out, and the receipt does not expect it
+([the outbound README](../outbound/README.md#a-relays-copies-for-a-late-child)) (D1353).
+A relay that is no recipient, whose adjacency places a recipient and leads
+none of its children to one, reads its layout as disagreeing with its sender's (the
+recipient is behind its sender, or outside its tree), so it keeps every neighbour,
+as the flood did. That fallback cascades: once one peer keeps every child (no adjacency,
+or a path child its room, hint or visited set removes), each relay below it with a
+consistent layout sees every recipient its adjacency places behind its sender and
+keeps every child too, so one
 disagreement floods that whole subtree at the cost of the flood before the
 adjacency was kept, still at least once. A receiver admits a replaced layout's
 authorized neighbours for the session's whole overlap after a layout promotion,
@@ -682,19 +826,34 @@ A copy is then not refused when two browsers applied the promotion up to that
 half apart. In that first half a relay and an origin also own that layout's
 authorized neighbours, after the accepted layout's children and without
 repeats, a frozen multicast pruned over that layout's own adjacency. The fallback is narrower in that
-half: when every recipient has a neighbour that leads to it and only the visited set removes (a path child the
+half: when every recipient some layout in force places has a neighbour that leads to it and only the visited
+set removes (a path child the
 other layout may have addressed), a relay keeps only the neighbours whose subtree holds a recipient over the
-edges of both layouts, not every neighbour. A recipient behind the sender in every layout in force, a layout
-with no adjacency and an unplaced recipient still keep every child, as does a path child the room, hint or
-broadcast list removes, and the relays below a flooding peer flood too. A layout whose own adjacency finds
+edges of both layouts, not every neighbour. A recipient behind the sender in every layout in force and a
+layout with no adjacency still keep every child, as does a path child the room, hint or broadcast list
+removes, and the relays below a flooding peer flood too; a recipient no layout's adjacency places keeps no child for itself.
+A layout whose own adjacency finds
 no route keeps only the neighbours that the union of both layouts' edges leads to a recipient; a layout whose
 adjacency finds one prunes over its own. The missing-recipient retry and the failed-peer
 repair keep the accepted layout's adjacency, but a failed-peer repair's re-plan
 is an ordinary dispatch, so its copy can also reach a replaced-layout child. The
 same exclusion governs the forward of a retried copy and the relay row's
 expected set. A targeted repair copy inherits the repaired dispatch's own copy
-for its peer, so a requester never owns its siblings. Unicast copies carry no
-visited list.
+for its peer, so a requester owns no sibling but the hops that copy carries
+(D1126). Unicast copies carry no visited list.
+
+A group snapshot can name the new layout before it arrives: the session then
+drops the layout it holds and records it as replaced from that instant. The
+record stays, from the same instant, when a newer layout of the room arrives in
+the named one's place; an older or incomparable layout, another room's, a removal
+and a tombstone clear it
+([`computeAcceptedLayoutTransitions`](../../repository/compute-accepted-layout-transitions.ts)).
+A newer layout can also arrive before the snapshot that names the one before it.
+Beside the planned layout, the session therefore keeps up to four that newer ones
+overtook, whichever arrived first, and accepts one of them when a snapshot names it
+([`readReceivedLayout`](../../repository/overlays-repository.ts)). It
+awaits no neighbour of an overtaken layout, so a relayed copy that only such a
+layout allows is refused until that snapshot arrives, and one refused is not kept.
 
 **The termination guarantee.** Termination never depends on that exclusion:
 the duplicate answer to a sender that is not the recorded parent completes an
@@ -711,7 +870,7 @@ peer that owns no children never asks: the retry of a recipient the origin
 already counted is the origin's decision from its receipt (see the outbound
 README for the origin's `no-route` verdict when it owns no child).
 
-The schema identity is `AL_ADMISSION_SCHEMA_ID = 'rallar-alm-2026-10-roster-fence'`. An
+The schema identity is `AL_ADMISSION_SCHEMA_ID = 'rallar-alm-2026-12-lease-order'`. An
 existing browser database at a different schema identity is refused without deletion or
 rewriting, as described under
 ["Selection, failure, and cleanup"](#selection-failure-and-cleanup) below.
@@ -863,7 +1022,7 @@ Web and API deploy together.
 | Control ingress                 | [`ALInboundControlAdmission`](./control/al-inbound-control-admission.ts) reads the tracked message and expected control peer, then [`computeALInboundControlAdmission`](./control/compute-al-inbound-control-admission.ts) and [`validateALInboundControlAdmission`](./control/validate-al-inbound-control-admission.ts) decide the candidate before a conditional commit of its state and effects. Unknown controls cannot create a pending data message.                                                                                                                                                                                       | A commit that wrote work announces it, and the configured control callback receives the acceptance. A commit conflict retains `admit-control` work, answers `pending-admission`, and the worker's replay reports the acceptance through the same callback.                             |
 | Admitted delivery               | `ALInboundAdmittedDelivery` decides on the surface its eligibility read carried, and reads that surface itself — the retained message and its stored planning state, from one session — for a claim that carries none. It then re-checks expiry and ordering before it dispatches locally or forwards through the supplied port.                                                                                                                                                                                                                                                                                                                 | The worker completes or reschedules the claimed QueueBox entry.                                                                                                                                                                                                                        |
 | Buffered release                | [`ALInboundOrderedDelivery`](./al-inbound-ordered-delivery.ts) reads progress and buffered work, computes a permitted release or resynchronization result, and commits the observed transition. A held copy is released after a layout change or its relay's departure too ("Room authority and the membership fence"). A release whose write is lost reads the slot and the progress and decides again in the same claim, three attempts in all with no wait; only when all three lose does it hand its work back (`retry`).                                                                                                                    | Local dispatch occurs only after the required release decision; the batch that completes it hands on the track's next delivery, a release or a dispatch (D190, D785), and later work becomes eligible through the same worker.                                                         |
-| Gap renewal                     | A `renew-gap` row comes due: [`ALInboundGapRenewal`](./gap-renewal/al-inbound-gap-renewal.ts) reads the track's ordering snapshot and, while part of its range is still missing, retains the gap NACK and `missing-seq` request for that part under the row's number and the next number's timer.                                                                                                                                                                                                                                                                                                                                                | The claim completes; the retained controls are sent as any `send-control` row is, and the next timer comes due later.                                                                                                                                                                  |
+| Gap renewal                     | At the WS server, a `renew-gap` row comes due: [`ALInboundGapRenewal`](./gap-renewal/al-inbound-gap-renewal.ts) reads the track's ordering snapshot and, while part of its range is still missing, retains the gap NACK and `missing-seq` request for that part under the row's number and the next number's timer.                                                                                                                                                                                                                                                                                                                              | The claim completes; the retained controls are sent as any `send-control` row is, and the next timer comes due later.                                                                                                                                                                  |
 
 **A delivery's completion.** After the application is handed an ordered message, its completion moves the track's
 delivery progress and deletes the slot in one write guarded on its position and its slot alone
@@ -988,7 +1147,8 @@ message completes before its sender's next one arrives. When one does not, in th
 completed, but while its sender kept its rate its lag climbed (the worst of each loaded run 1.3, 5.1 and 7.7 s, before
 the batch-age bound; 13.1, 3.1 and 3.4 s with it, three runs each, not told apart), falling once the sends ended.
 
-A claim's work row stays reserved until its batch ends, so a batch that runs longer than its 10 s lease lets another
+A claim's work row stays reserved until its batch ends, or until the renewal that would let the finished claim lapse
+releases it (D1138), so a batch that runs longer than its 10 s lease lets another
 instance claim the rows it completed early: an ordered one reads `completed` and is not dispatched again, an unordered
 one is handed to the application a second time. Before the batch-age bound, at +10 ms a statement 21 of the 33 inbound
 drains of two runs held 16 claims and the five longest of each run took 7.3 to 8.0 s. With it, in three runs, no batch
@@ -1029,7 +1189,7 @@ buffered set; the planner's NACK (`al.control.nack.v5`) and repair request
 held across a layout change and the departure of the relay it arrived through: its release and the end of a bounded
 hold judge its sender and its room again, not the hop it arrived over ("Room authority and the membership fence"). A
 release whose plan hands the application nothing completes the slot and states a `dispatch-decision` (`plan-dropped`
-or `local-disabled`) naming the message it read. A receiver asks again while a gap stands. The admission that reveals a newly missing range writes one `renew-gap` timer row for it
+or `local-disabled`) naming the message it read. A receiver asks again while a gap stands. At the WS server (the `every-track` observer) the admission that reveals a newly missing range writes one `renew-gap` timer row for it
 ([`ALInboundGapRenewal`](./gap-renewal/al-inbound-gap-renewal.ts)), keyed by the track, the range, the next request
 number and the revealing message (`toALInboundGapRenewalEffectId`) and due when the range went missing plus an
 interval ([`toALInboundWorkEntryDueAt`](./gap-renewal/compute-al-inbound-gap-renewal.ts) moves the planned row's due
@@ -1187,7 +1347,37 @@ earlier WS-leg sends have landed, since a late joiner is outside every earlier a
 for a pending report, and only past that bound does the record raise the joiner to the room's WS-leg floor (outbound
 README, "Sent positions"), so it asks a range the RTC origin cannot serve and enters when its bounded hold ends.
 
-**Bounded hold.** A track opened at `0` that has delivered nothing (its position still `0`) waits for its start at
+**A session's gaps.** A browser session writes no `renew-gap` row (`toALInboundGapRenewalEffects` returns none for
+it). The admission that reveals a gap stores it in the conversation's own record, with its terms: the copy that
+revealed it, its carrier, the peer its gap NACK went to and whether it signs, and its times, the same intervals and
+stretch as above, the last being the give-up (`toALSessionGapTerms` in
+[`al-session-conversation.ts`](./session-conversation/al-session-conversation.ts)); a copy that allows no repair stores
+the give-up alone. Such a gap takes the terms of the first copy that allows repair held above it, whose own gap NACK
+asks for it, in the record that copy's admission writes (`toALSessionAskedGap`): the copy's own ask times moved so its
+give-up meets the gap's, those still ahead, and its give-up unchanged. Each ask lands at opened + I·s_copy +
+G·(s_gap − s_copy), I its interval sum and G the give-up's, s the two lanes' stretches; on one stretch these are the
+times a gap opened with repair would hold, and since I < G every ask stays before the give-up. A later copy above it,
+on any lane, changes nothing; a gap already given up is not asked for. One pure rule says what is due at a look (`computeALSessionDue` in
+[`compute-al-session-conversation.ts`](./session-conversation/compute-al-session-conversation.ts)): each gap of the
+looking lane's carrier whose ask times passed asks once, however many passed, and the lowest gap past its give-up is
+given up, above the position too, and the position passes everything below the next open gap, releasing the live
+held copies it passes. A record whose position passed nothing yet tells that skip `started-here` from 1; any other gap given
+up is told `gave-up`. Either lane may skip; only the lane of the gap's carrier asks. A skip waits while the app has no
+consumer for the lowest held copy or its plan answers "try again", and is looked at again after
+`AL_SESSION_BLOCKED_LOOK_DELAY_MS` (1 s). The lane's look
+([`ALSessionConversationLook`](./session-conversation/al-session-conversation-look.ts)) commits each step under a guard
+on the record, the held copies and the progress, so two lanes or two tabs send one ask and one skip. Its memory of when
+to look ([`ALSessionLookMemory`](./session-conversation/al-session-look-memory.ts)) follows every record a commit on
+its store object writes, which the store tells each lane over it (`onConversationsChanged`: the page's two carriers'
+lanes, and its memory pair), and is replaced by a list of every record at the first probe, after another tab announces
+a commit, after the clock moved back, and after a read of a row that does not decode. An idle lane reads nothing. Only
+where another tab may own the work too and announce nothing (the Locks API missing, or its request failed) does a
+durable lane list again every `AL_SESSION_CONVERSATION_LIST_INTERVAL_MS` (3 s), so there a memory that is wrong costs
+at most one list interval. Time asleep
+counts: a page that looks past a give-up skips at once. The WS server's lane holds a look that never looks; its gaps
+keep the timers this section describes until slice 6 of the ordered-delivery plan.
+
+**Bounded hold.** At the WS server, a track opened at `0` that has delivered nothing (its position still `0`) waits for its start at
 most until its renewal schedule ends. The admission that opens it arms the start range's timer (`1` to `p`,
 [`isALOrderingHeldStartRange`](./gap-renewal/compute-al-ordering-held-entry.ts)) to live at least as long as the
 track's ordering snapshot does from the reveal (`orderingTrackTtlMs`), whatever the copy's own lifetime, so the last
@@ -1289,14 +1479,16 @@ A store built with `maxOrderingTracks` keeps at most that many ordering snapshot
 session and volatile stores pass `AL_INBOUND_MAX_ORDERING_TRACKS` (256); the WS server's Postgres stores, the
 Node runtime's and the default factories' pass `undefined`, run no pass and state no count, since one server
 store holds every relayed client's tracks and a cap there would evict live ones. A commit that opens
-a track lists the store's ordering prefix right after it commits and, past the cap, removes the least
-recently updated snapshots in a write of its own, each only while it is still the very snapshot read (a
+a track lists the store's ordering prefix right after it commits and, past the cap, removes the snapshots
+that end first in a write of its own, each only while it is still the very snapshot read (a
 track updated again in the same millisecond survives). Between the two writes the store may hold 257. A
 snapshot whose removal finds it changed, or whose write conflicts, is left to the next new track and counts
 as still held until then, while one that a rival pass already removed counts as gone. The pass is
-best-effort: the admission has committed, so a snapshot that does not decode, a failed removal write or a
-throwing reporter ends the pass without a count, the commit still answers `committed`, and the next new
-track evicts. The evicted track's next arrival is read as a new track's: a recorded copy enters it again, an
+best-effort: the admission has committed, so a failed removal write or a throwing reporter ends the pass without a
+count, the commit still answers `committed`, and the next new track evicts. A snapshot that does not decode is neither
+counted nor evicted: a session's look drops it. The snapshots removed are those that end first
+([`computeALOrderingRecordEndMs`](./session-conversation/is-al-ordering-record-live.ts)): the WS server's one TTL after
+its update, a session's record no sooner than the last copy it owes can be delivered. The evicted track's next arrival is read as a new track's: a recorded copy enters it again, an
 unrecorded one reads from sequence 1, and
 the release of a message buffered on a track evicted beyond its delivered head reads `resync-required`. Only
 the snapshot leaves: the track's `delivered` marker has its own cap. A store that
@@ -1309,7 +1501,7 @@ arrival reads as a gap from sequence 1 and goes to repair or resynchronization.
 its volatile memory pair alike, keeps at most `AL_INBOUND_MAX_DELIVERED_MARKERS` (256) delivered markers
 ([`evict-al-inbound-delivered-markers-past-cap.ts`](./admission/evict-al-inbound-delivered-markers-past-cap.ts)).
 The store keeps an in-memory index of its markers in the order their expiry last moved forward
-([`al-inbound-delivered-marker-index.ts`](./admission/al-inbound-delivered-marker-index.ts)), fed by every
+([`al-inbound-store-caps.ts`](./admission/al-inbound-store-caps.ts)), fed by every
 committed marker write; a track's first marker past the cap evicts the index's head, the least recently admitted
 track's marker, in one guarded write that rereads it, without reading the store's other markers. The first pass
 of a store lists its markers once so the index also holds the rows written before it existed. The index drops
@@ -1328,7 +1520,7 @@ snapshot it holds before planning it
 verdicts in [`resolve-rtc-room-peer-denial.ts`](../../multicast/room-authority/resolve-rtc-room-peer-denial.ts)). Behind the
 send's `minSnapshotVersion` or its `rosterVersion` the verdict is `pending`: the message is dropped
 `not-yet-in-sync`, its hop is NACKed with that reason, and the receiver refreshes the room once and
-re-admits the message once. At or beyond both, a sender whose member is absent or not `active` is
+judges the message again ("A frame waits for its room's authority" below). At or beyond both, a sender whose member is absent or not `active` is
 `membership-fenced`: the message is dropped with that code and its hop is NACKed with that reason,
 with no ordering hints, no repair request and no refresh. A sender whose session is absent while its
 member is present stays `pending` at its own roster, since presence is not the roster, and is fenced
@@ -1360,6 +1552,61 @@ write in the runtime's `parkLosses` (the WS server README's "Parked messages"). 
 the refusal sends one (see
 "Replay authority and deadlines"); a message still kept at its deadline is answered nothing, and the handle reads
 `expired` (outbound README, "Server receipts on WS").
+
+**A frame waits for its room's authority.** An RTC receiver that refuses a room copy `not-yet-in-sync` keeps it and
+judges it again in full after a change of its room, however the change arrives
+([`rtc-group-snapshot-refresh.ts`](../../../shared-web/browser/state-read/rtc-group-snapshot-refresh.ts)). Every accepted
+layout lets the room's copies in, also one newer than the layout the page's snapshot names. A changed snapshot lets them
+in when it names no accepted layout or exactly the one the page holds; one that names a layout the page does not hold
+lets no copy in, and that layout does when it is accepted.
+
+The receiver also has the room read for the copy, up to the snapshot version the copy asks for, and judges it again when
+that read succeeds, whatever the read left missing. It runs one read of a room at a time. A read that succeeds serves
+the copies refused while it ran too, if they ask for no higher version; when copies are left that no read served or was
+begun for, one more read follows, up to the highest version they ask for. A copy that no longer waits causes no read. A
+read can bring the layout as well as the snapshot, since a snapshot that names a layout the page holds planned promotes
+it. Only a copy whose relay a planned layout names causes no read; the promotion is on its way.
+
+A copy refused again waits again, and nothing but such a change or its own read has it judged again: no timer, no poll,
+no read that failed. A change that comes while a copy is being judged is not missed: the receiver compares the snapshot
+and the accepted layout its caches hold for the copy's room before and after the admission, and judges the copy again at
+once when either is another, also when that admission was rejected because the room changed under it.
+
+Each refusal NACKs the hop, so a copy that lacks both the snapshot and the layout is NACKed at its arrival and again
+when its own read leaves it without the layout; a copy that waits sends nothing, however often leases are renewed or
+sessions come and go before the layout is there. A sender that re-sends on its receipt schedule meanwhile hands over
+copies that wait too; the first is admitted and the others are duplicates of it, each acknowledged. An ordered lane
+delivers its messages in the order of their sequence, those that waited before those that came after the layout.
+
+The copies are let in in the order they were first refused, one in each browser task, so the page draws and takes input
+between them, and each is judged by the room as it is at its turn. A copy of the room that arrives before the last of
+them is let in takes its turn behind them, whichever neighbour it comes from, and takes no share of the bounds below;
+one that states no expiry is judged at once. A copy that queued at its arrival and expires before its turn is judged at
+its expiry and refused as `expired`; one that had waited for its room is given up at its expiry without a judgement.
+
+Under a steady load above the rate the page judges at, the turns do not run out. Judged all at once, such copies wait in
+the browser's own queue instead; in turns they wait here, and the page keeps drawing. No bound applies to them: their
+number grows by the arrival rate less the judging rate, up to the arrival rate times the copies' time to live.
+
+A copy waits ([`rtc-room-frame-waits.ts`](../../../shared-web/browser/state-read/rtc-room-frame-waits.ts)) until its own
+expiry at most, and one that states none does not wait. The copies of a peer that still wait for their room when its
+connection ends or is replaced are given up with it; those whose room is there are still judged, each in its turn. All
+of them are given up when the session ends. A room that the page removes, or whose snapshot says that this
+session's principal left it, neither lets its copies in nor gives them up, because their own read or a later change can
+bring the room back; without either they stay to their expiry. A copy that arrives after this page left the room waits
+until its expiry at most.
+
+One neighbour's waiting copies are at most 64 and 1 MiB of envelopes, one room's 128 and 2 MiB, and all of a page's 256
+and 4 MiB. A leaf's one neighbour carries the whole room's traffic to it: 14
+publishers at two frames a second of up to 12 KiB each make 48 copies and 576 KiB in 1.7 s, the longest absence of a
+page's WebSocket in the local runs with one stopped API process. The bound holds 2.3 s of those copies, and an absence
+longer than that loses the copies past it.
+
+A copy that arrives past a bound is dropped, causes no read, and leaves those already waiting where they are, so an
+ordered lane keeps the unbroken run it already holds. The room's bound leaves a second neighbour its whole share. A copy
+that is judged again gives up its share of the bounds, though not its place in the order, and takes a share anew if it
+is refused again, so after a change a copy that arrived later can hold that share, and the earlier one is then the one
+dropped.
 
 **Room-bounded audiences.** A principal or fixed-list send is a room send whose audience is narrowed
 to the principal's sessions or the listed sessions in the room (D156, D159). Over RTC the origin
@@ -1510,6 +1757,17 @@ outlive the owned work the same bundle writes; a bundle whose provenance expires
 rejected. For the fresh volatile pair alone, `retainUntilMs` is an upper bound: its existing
 maintenance turn can remove the full envelope earlier once no live direct work, buffered
 slot or owed child-forwarding receipt requires it. Owner and receipt facts remain held.
+
+Four more kinds of row have keys that the store builds inline
+([`al-inbound-admission-store.ts`](./al-inbound-admission-store.ts)):
+
+- `<namespace>:dedup:<dedupKey>`: a message admitted under that dedup key, kept as "Dedup retention" says.
+- `<namespace>:claim:<claimKey>`: the holder of an exclusive claim, until its message's deadline.
+- `<namespace>:ordering:<trackKey>`: an ordered track's position.
+- `<namespace>:delivered:<trackKey>`: an ordered track's delivery progress, its delivered marker.
+
+A store with a cap on ordered tracks also keeps one row `<namespace>:ordering-evicted`, naming the tracks the cap
+evicted. The browser's stores set that cap; the WS server's PostgreSQL store sets none and never writes the row.
 
 A latest-wins message keys its supersedence rows by its sender
 ([`compute-al-supersedence-observation.ts`](../compute-al-supersedence-observation.ts), the one pair of key builders
@@ -1704,9 +1962,9 @@ acts on) and the three instants a delivery's wait splits at — `dueAtMs`, when 
 due; `batchStartedAtMs`, when its batch's run loop started, after that batch's selection and
 reservation; and `startedAtMs`, when the claim itself started — so the reservation half
 (`batchStartedAtMs − dueAtMs`) and the intra-batch half (`startedAtMs − batchStartedAtMs`, the
-serialization behind earlier claims of the run loop alone) are each named rather than left for
-a reader to subtract. `effect-drain` carries the matching `startedAtMs`, names the effects it
-ran in run order (`claimedEffectIds`, recorded by this owner as it runs them) and counts the
+serialization behind earlier claims of the run loop, and, for a claim run again in its batch (D1146), its own
+earlier run and the wait it asked for) are each named rather than left for a reader to subtract. `effect-drain` carries the matching `startedAtMs`, names the effects it
+ran in run order (`claimedEffectIds`, recorded by this owner as it runs them, one entry per run) and counts the
 deliveries it ran by hand-on (`promoted`, D190, D785). The due rows a page
 saw and did not run ride on the events that already exist, never on one of their own: a
 batch that ran claims lists them in its `effect-drain.deferred`, and every completed rotation
@@ -1760,7 +2018,8 @@ Unrelated work is preserved.
 
 A browser database whose stores or recorded schema identity do not match is emptied and
 recreated at this document's first open of it, and refused with
-`ALStorageSchemaMismatchError` and kept by a document that opened it before. An identity
+`ALStorageSchemaMismatchError`, the storage failure `superseded` (D1116 Q4), and kept by a
+document that opened it before. An identity
 that cannot be read is a storage failure and keeps the database; acquired handles close
 on failure. Genuine absence still creates the current stores. The required
 `onStorageReset` callback reports that reclaim (`schema-mismatch`, with the schema id found

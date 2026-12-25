@@ -10,6 +10,7 @@ import { decodeApiV1Configuration } from '../../src/configuration/decode-api-v1-
 import { registerWsRoutes } from '../../src/routes/ws-routes.ts';
 import { installApiHttpMiddleware } from '../../src/services/install-api-http-middleware.ts';
 import { validDecodeApiV1ConfigurationInput } from '../configuration/api-v1-configuration-test-fixture.ts';
+import { createTestSessionRouteHandover } from '../create-test-session-route-handover.ts';
 
 const ALLOWED_ORIGIN = 'http://localhost:5176';
 
@@ -56,15 +57,18 @@ function createTimedApp(events: RallarTimingEvent[]): Hono {
         timing: (event) => events.push(event)
     });
     app.post('/api/auth/login/requests/:requestId', (c) => c.json({ ok: true }));
+    const socketServer = new JsonWebSocketServer();
     registerWsRoutes(app, {
         serverPeerId: 'test-server',
         build: null,
         holderId: TEST_WS_CONNECTION_HOLDER_ID,
         readiness: Promise.resolve(),
-        socketServer: new JsonWebSocketServer(),
+        socketServer,
+        sessionRoutes: createTestSessionRouteHandover(socketServer, undefined).sessionRoutes,
         appClientInboxService: {
             writeAuthorisedWsClientConnect: rejectUnusedDependency,
-            enqueueAuthorisedWsClientDisconnect: rejectUnusedDependency
+            enqueueAuthorisedWsClientDisconnect: rejectUnusedDependency,
+            enqueueAuthorisedWsClientConnectAbandon: rejectUnusedDependency
         },
         readWsConnectTicket: rejectUnusedDependency,
         readWsConnectSession: rejectUnusedDependency,

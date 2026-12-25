@@ -13,7 +13,7 @@ on:
         default: ''
         type: string
       alm_full_scope:
-        description: 'Run the ALM conformance lane full scope over its required carriers'
+        description: 'Run the ALM conformance lane full scope over every carrier'
         required: false
         default: false
         type: boolean
@@ -21,6 +21,11 @@ on:
 permissions:
   contents: read
   actions: read
+
+# A checkout that crawls below 1 MB/s for a minute fails, so that actions/checkout tries it again.
+env:
+  GIT_HTTP_LOW_SPEED_LIMIT: '1000000'
+  GIT_HTTP_LOW_SPEED_TIME: '60'
 
 jobs:
   # Every lane runs in parallel on its own runner. A caller waits for all lanes, and any failed lane
@@ -237,11 +242,11 @@ jobs:
           carrier: ${{ matrix.carrier }}
           scope: smoke
 
-  # The full scope over the carriers that are required (G1: `ws`, ruled by the maintainer on 2026-12-08), against the
-  # PostgreSQL API with a fresh database per leg. It runs only when the caller asks: the Branch Release Gate does for a
-  # pull request whose changes can change the lane; the main-push deploy does not, so no deployment waits for it, and
-  # alm-conformance-observation.yml observes these carriers on main pushes instead. ws runs as two legs split by family,
-  # as it did in the observation: it took 31.6 minutes as one job in run 45055329614.
+  # The full scope over every carrier (D794, D1236), against the PostgreSQL API with a fresh database per leg. It runs
+  # only when the caller asks: the Branch Release Gate does for a pull request whose changes can change the lane; the
+  # main-push deploy does not, so no deployment waits for it, and alm-conformance-observation.yml runs the same legs on
+  # main pushes instead. Each carrier runs as two legs split by family: as one job ws took 31.6 minutes (run
+  # 45055329614), rtc 36.5 (run 45009025510) and rtc-with-ws-fallback about 34 (runs 51319012272 and 51320319546).
   alm-full:
     name: ALM conformance full scope (${{ matrix.carrier }}, ${{ matrix.families }})
     if: ${{ inputs.alm_full_scope }}
@@ -252,9 +257,17 @@ jobs:
       matrix:
         include:
           - carrier: ws
-            families: two-agent,addressed,same-context
+            families: two-agent
           - carrier: ws
-            families: three-agent,same-principal,four-role
+            families: addressed,three-agent,same-context,same-principal,four-role
+          - carrier: rtc
+            families: two-agent
+          - carrier: rtc
+            families: addressed,three-agent,same-context,same-principal,four-role
+          - carrier: rtc-with-ws-fallback
+            families: two-agent
+          - carrier: rtc-with-ws-fallback
+            families: addressed,three-agent,same-context,same-principal,four-role
     services:
       postgres:
         image: postgres:16
@@ -536,11 +549,11 @@ jobs:
           RALLAR_POSTGRES_INTEGRATION: '1'
         run: bun test test/arena-tournament-cluster.test.ts
 
-      - name: Run native API PostgreSQL query planning test
+      - name: Run native API PostgreSQL query planning and suspended transaction tests
         working-directory: apps/api-v1
         env:
           RALLAR_POSTGRES_INTEGRATION: '1'
-        run: bun test test/db/api-v1-query-planning.test.ts
+        run: bun test test/db/api-v1-query-planning.test.ts test/db/suspended-transaction.test.ts
 
       # Run twice to prove retained outbox rows cannot contaminate a later invocation.
       # Keep this last because other outbox workers would see those fixed-ID rows.
@@ -552,7 +565,7 @@ jobs:
   postgres-proofs:
     name: Postgres proofs
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 28
     services:
       postgres:
         image: postgres:16
@@ -699,6 +712,22 @@ jobs:
         with:
           name: api-v1-auth-logout-${{ github.sha }}
           path: .artifacts/api-v1-black-box/auth-logout
+          if-no-files-found: error
+
+      - name: Run session ownership proof without the scenarios that wait out a lease
+        id: session_ownership
+        run: |
+          mkdir -p .artifacts/api-v1-black-box/session-ownership
+          git rev-parse HEAD > .artifacts/api-v1-black-box/session-ownership/validated-sha.txt
+          git write-tree > .artifacts/api-v1-black-box/session-ownership/validated-tree.txt
+          npm run test:api-v1:black-box:postgres:session-ownership:short -- --artifact-dir=../../.artifacts/api-v1-black-box/session-ownership --run-id=${{ github.run_id }}-${{ github.run_attempt }}-session-ownership
+
+      - name: Upload session ownership proof artifacts
+        if: ${{ !cancelled() && steps.session_ownership.outcome != 'skipped' }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: api-v1-session-ownership-${{ github.sha }}
+          path: .artifacts/api-v1-black-box/session-ownership
           if-no-files-found: error
 
       - name: Run Postgres full-stack smoke tests

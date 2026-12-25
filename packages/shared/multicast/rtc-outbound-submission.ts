@@ -145,7 +145,7 @@ export class RtcOutboundSubmission {
             observedSettlement = value;
             resolveSettlement(value);
         });
-        const expiresAtEpochMs = Math.min(lifecycle.expiresAtMs ?? Infinity, lifecycle.leaseUntilMs ?? Infinity);
+        const expiresAtEpochMs = Math.min(lifecycle.expiresAtMs ?? Infinity, lifecycle.getLeaseUntilMs());
         let disposition: QRtcDataChannel.SendDisposition;
         try {
             const result = hop.channel.sendJson(msg, {

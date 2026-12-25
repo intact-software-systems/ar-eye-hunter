@@ -11,7 +11,8 @@ import { subscribeViewRecovery, type SubscribeViewRecovery } from './subscribe-v
 
 export namespace SubscribeViewInvalidations {
     export interface Input extends SubscribeViewRecovery.Input {
-        readonly scope: StateScope;
+        /** Absent for a listener whose rooms can be in any scope. */
+        readonly scope?: StateScope;
         readonly resource: ViewInvalidation['resource'] | readonly ViewInvalidation['resource'][];
         readonly changed: (notice?: ViewInvalidation) => void;
     }
@@ -35,7 +36,7 @@ export function subscribeViewInvalidations(input: SubscribeViewInvalidations.Inp
         const session = input.browser.session();
         if (
             resources.includes(notice.resource) &&
-            (notice.scope === null || isSameGroupScope(notice.scope, input.scope)) &&
+            (notice.scope === null || !input.scope || isSameGroupScope(notice.scope, input.scope)) &&
             session !== undefined &&
             (notice.principalId === null || notice.principalId === session.clientId)
         ) {

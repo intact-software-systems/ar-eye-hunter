@@ -176,7 +176,8 @@ export class ALOutboundStoreLane<TPrepared> {
             workPort,
             nowMs: () => runtime.workClock.nowMs(),
             announce: (rows) => this.work.committed(rows),
-            diagnostics: input.storedEndDiagnostics
+            diagnostics: input.storedEndDiagnostics,
+            sendControls: input.sendControls
         });
         this.removeForeignCommitListener = input.durableWorkOwnership?.onForeignCommit(
             workType,
@@ -196,13 +197,16 @@ export class ALOutboundStoreLane<TPrepared> {
             admissionStore: stores.admissionStore,
             dispatchAdmission: this.dispatchAdmission,
             sendSignal: input.sendControls.signal,
-            settlements
+            settlements,
+            readClaimedRow: (claim) => this.work.readClaimEntry(claim)
         });
         this.dequeuedAdmission = new ALOutboundDequeuedAdmission({
             runtime,
             admissionStore: stores.admissionStore,
             commitDispatchPlans: (dispatches) => this.commitAllSettled(dispatches),
             sendSignal: input.sendControls.signal,
+            getClaimSignal: (key) => this.work.getClaimSignal(key),
+            readClaimedRow: (claim) => this.work.readClaimEntry(claim),
             settlements,
             timing: runtime.dequeueTiming
         });
@@ -348,20 +352,23 @@ export class ALOutboundStoreLane<TPrepared> {
         msg: ALMessage,
         source: ALOutboundControlSource
     ): Promise<ALOutboundControlAdmissionResult> {
-        return await this.work.runInTurn(() => this.admitControlMessage(msg, source));
+        const arrivedAtMs = this.input.runtime.clock.nowMs();
+        return await this.work.runInTurn(() => this.admitControlMessage(msg, source, arrivedAtMs));
     }
 
     /** A receipt or an ordering report of the trusted server; it writes rows, never work unless its commit keeps losing. */
     async acceptServerControl(control: ALMessage): Promise<ALOutboundControlAdmissionResult> {
-        return await this.work.runInTurn(() => this.admitServerControl(control));
+        const arrivedAtMs = this.input.runtime.clock.nowMs();
+        return await this.work.runInTurn(() => this.admitServerControl(control, arrivedAtMs));
     }
 
     private async admitControlMessage(
         msg: ALMessage,
-        source: ALOutboundControlSource
+        source: ALOutboundControlSource,
+        arrivedAtMs: number
     ): Promise<ALOutboundControlAdmissionResult> {
         const admitted = await this.readiness.runStoreOperation(
-            () => this.repairAdmission.acceptControlMessage(msg, source),
+            () => this.repairAdmission.acceptControlMessage(msg, source, arrivedAtMs),
             (unavailable): ALOutboundControlAdmissionResult => ({ kind: 'storage-unavailable', ...unavailable })
         );
         // A foreign control and a rejected one write nothing, so they owe no batch.
@@ -374,9 +381,12 @@ export class ALOutboundStoreLane<TPrepared> {
         return admitted;
     }
 
-    private async admitServerControl(control: ALMessage): Promise<ALOutboundControlAdmissionResult> {
+    private async admitServerControl(
+        control: ALMessage,
+        arrivedAtMs: number
+    ): Promise<ALOutboundControlAdmissionResult> {
         const admitted = await this.readiness.runStoreOperation(
-            () => this.serverControlAdmission.admit(control),
+            () => this.serverControlAdmission.admit(control, arrivedAtMs),
             (unavailable): ALOutboundControlAdmissionResult => ({ kind: 'storage-unavailable', ...unavailable })
         );
         if (admitted.kind === 'pending-control') {
@@ -512,7 +522,7 @@ export class ALOutboundStoreLane<TPrepared> {
             }
             return await this.runDurableEffect(work, observed, deferObservation);
         })();
-        return await this.settleOutboundClaim({ attempt, observed, claim, batchIndex: 0 });
+        return await this.settleOutboundClaim({ attempt, observed, batchIndex: 0 });
     }
 
     /** A selection's dequeued rows admit as one group; every other claim runs alone through `runOutboundClaim`. */
@@ -548,30 +558,32 @@ export class ALOutboundStoreLane<TPrepared> {
 
     /**
      * A watched row stays watched through its claim's attempt; a row released held or for a retry is watched anew,
-     * including one whose attempt threw, which the work loop releases as a retry.
+     * including one whose attempt threw, which the work loop releases as a retry. A claim the work loop lost is
+     * watched the same way, though its release is discarded: the row's next claim takes it from the watch, and a row
+     * no claim takes by its deadline is stated expired.
      */
     private async settleOutboundClaim(settlement: ALOutboundClaimAttemptSettlement): Promise<ALWorkAttemptResult> {
         const { heldSendDeadlines } = this.input;
-        const workKey = toKeyAsString(settlement.claim.entry.key);
-        heldSendDeadlines?.startAttempt(workKey);
+        const { key } = settlement.observed.claim.entry;
+        const heldAttempt = heldSendDeadlines?.startAttempt(toKeyAsString(key));
         try {
             const settled = await settleALOutboundClaim({
                 ...settlement,
-                claimRun: this.work.getClaimRun(settlement.claim.entry.key),
+                claimRun: this.work.getClaimRun(key),
                 capture: this.input.runtime.receiptWorkCapture,
                 readNowMs: () => this.input.runtime.workClock.nowMs(),
-                timed: this.input.runtime.diagnostics !== undefined
+                timed: this.input.runtime.diagnostics !== undefined,
+                readCommitConflicts: () => this.input.stores.admissionStore.getCommitConflictCounts()
             });
             this.claimRuns.push(...settled.runs);
-            heldSendDeadlines?.settleAttempt(workKey, settlement.observed.heldSend, settled.outcome);
-            return settled.outcome;
+            if (settled.kind === 'threw') {
+                throw settled.error;
+            }
+            heldAttempt?.settle(settlement.observed.heldSend, settled.result);
+            return settled.result;
         }
         catch (error) {
-            heldSendDeadlines?.settleAttempt(
-                workKey,
-                settlement.observed.heldSend,
-                toALWorkFailureOutcome(toError(error))
-            );
+            heldAttempt?.settle(settlement.observed.heldSend, toALWorkFailureOutcome(toError(error)));
             throw error;
         }
     }
@@ -624,7 +636,7 @@ export class ALOutboundStoreLane<TPrepared> {
             case 'admit-message':
                 return await this.messageEnd.runAdmissionUnlessEnding(
                     effect.payload.message.msgId,
-                    () => this.effects.admitPendingMessage(effect, evidence)
+                    () => this.effects.admitPendingMessage(effect, observed.claim, evidence)
                 );
             case 'dequeue-message':
                 return await this.dequeuedAdmission.admitDequeuedMessage(effect, evidence, observed);
@@ -632,7 +644,12 @@ export class ALOutboundStoreLane<TPrepared> {
                 return await this.replayControlAdmission(effect, effect.payload);
             case 'send-prepared':
                 evidence?.recordStage('send');
-                return await this.runPreparedSend(effect, effect.payload, deferObservation);
+                return await this.runPreparedSend({
+                    effect,
+                    payload: effect.payload,
+                    claim: observed.claim,
+                    deferReceiptObservation: deferObservation
+                });
             case 'ack-timeout':
                 await this.repairAdmission.retryPendingAck(effect.payload.msgId);
                 return { status: 'completed' };
@@ -675,6 +692,7 @@ export class ALOutboundStoreLane<TPrepared> {
         const msgId = resolveALOutboundEffectMsgId(effect);
         const endedReason = msgId === undefined ? undefined : this.input.sendControls.readEndedReason(msgId);
         if (endedReason !== undefined) {
+            this.input.sendControls.recordEndedBeforeEffect(effect);
             recordALOutboundClaimTerminalReason(observed, endedReason);
             observed.evidence?.recordStage('ended');
             return { status: 'completed' };
@@ -688,12 +706,13 @@ export class ALOutboundStoreLane<TPrepared> {
         return undefined;
     }
 
-    /** One attempt on one prepared copy: the attempt is stated before its carrier can settle it. */
-    private async runPreparedSend(
-        effect: ALOutboundEffectSnapshot<TPrepared>,
-        payload: Extract<ALOutboundDurableEffect<TPrepared>, { kind: 'send-prepared'; }>,
-        deferReceiptObservation: ALWorkObservationDeferral | undefined
-    ): Promise<ALWorkAttemptResult> {
+    /**
+     * One attempt on one prepared copy: the attempt is stated before its carrier can settle it. The carrier reads the
+     * claim's lease end as it submits, so an attempt that reaches its carrier after its first lease end still runs
+     * while the work loop holds the renewed claim.
+     */
+    private async runPreparedSend(send: ALOutboundPreparedSendAttempt<TPrepared>): Promise<ALWorkAttemptResult> {
+        const { effect, payload, claim, deferReceiptObservation } = send;
         const canonicalMessage = effect.canonicalMessage;
         if (!canonicalMessage) {
             throw new NonRetryableException('Prepared work has no canonical message');
@@ -715,9 +734,9 @@ export class ALOutboundStoreLane<TPrepared> {
                     canonicalMessage,
                     sentPositions: payload.sentPositions,
                     deferReceiptObservation,
-                    signal,
+                    signal: AbortSignal.any([signal, this.work.getClaimSignal(effect.entry.key)]),
                     expiresAtMs: effect.expireAtTimestamp,
-                    leaseUntilMs: effect.leaseUntilMs
+                    getLeaseUntilMs: () => this.work.getClaimRenewedLeaseUntilMs(claim)
                 },
                 attempts: effect.attempts
             });
@@ -750,7 +769,13 @@ export class ALOutboundStoreLane<TPrepared> {
         if (event.kind === 'work-batch' && event.end === 'drained') {
             this.recordDrainedBatch(event);
         }
-        this.input.runtime.diagnostics?.(toALOutboundWorkDiagnostic(event, this.input.lane, this.claimRuns));
+        this.input.runtime.diagnostics?.(
+            toALOutboundWorkDiagnostic(event, {
+                lane: this.input.lane,
+                claimRuns: this.claimRuns,
+                commitConflicts: this.input.stores.admissionStore.getCommitConflictCounts()
+            })
+        );
     }
 
     private recordDrainedBatch(event: ALWorkBatchDiagnostics): void {
@@ -795,6 +820,14 @@ export class ALOutboundStoreLane<TPrepared> {
     private readNowMs(): number {
         return this.input.runtime.clock.nowMs();
     }
+}
+
+/** One prepared send's attempt: its work, the claim it runs under, and how its receipt observation is deferred. */
+interface ALOutboundPreparedSendAttempt<TPrepared> {
+    readonly effect: ALOutboundEffectSnapshot<TPrepared>;
+    readonly payload: Extract<ALOutboundDurableEffect<TPrepared>, { kind: 'send-prepared'; }>;
+    readonly claim: ALWorkClaim;
+    readonly deferReceiptObservation: ALWorkObservationDeferral | undefined;
 }
 
 /** The admissions one lane runs over its own store pair and work port. */

@@ -2,11 +2,13 @@ import type { ALMessage } from '../../al-contracts/al-contract.ts';
 import type { ALDeliveryCarrier } from '../../al-contracts/al-control-value-codec.ts';
 import { toALOriginUnstatedMessage } from '../../al-contracts/al-runtime.ts';
 import { NonRetryableException } from '../../queuebox/resource-inbox/create-default-resource-inbox-dequeuer.ts';
+import type { ResourceEntry } from '../../queuebox/ResourceEntry.ts';
 import { DEFAULT_RESOURCE_INBOX_RETRY_POLICY, retryAfterAttempt } from '../../queuebox/ResourceInboxRetryPolicy.ts';
 import { toError } from '../../resilience/to-error.ts';
 import type { ALDeliveryAdmissionVerdict } from '../delivery/al-delivery-lifecycle.ts';
+import { isALWorkClaimLost } from '../work/al-work-claim-leases.ts';
 import type { ALWorkAttemptResult } from '../work/al-work-loop.ts';
-import type { ALWorkOutcome } from '../work/al-work-queue-port.ts';
+import type { ALWorkClaim, ALWorkOutcome } from '../work/al-work-queue-port.ts';
 import type {
     ALOutboundAdmissionStore,
     ALOutboundDurableEffect,
@@ -40,6 +42,8 @@ export namespace ALOutboundMessageEffects {
         /** Aborts with the runtime, so an aborted signal is exactly a disposed runtime. */
         readonly sendSignal: AbortSignal;
         readonly settlements: ALOutboundSettlementEmitter;
+        /** The claim's row as last renewed, or as first claimed once it is not held (`ALWorkLoop.readClaimEntry`). */
+        readonly readClaimedRow: (claim: ALWorkClaim) => Promise<ResourceEntry>;
     }
 
     /** One claimed attempt on one prepared copy, with the identity its settlements carry. */
@@ -61,6 +65,7 @@ export class ALOutboundMessageEffects<TPrepared> {
 
     async admitPendingMessage(
         effect: ALOutboundEffectSnapshot<TPrepared>,
+        claim: ALWorkClaim,
         evidence?: ALOutboundReceiptWorkEvidence
     ): Promise<ALWorkOutcome> {
         const pending = effect.payload;
@@ -86,7 +91,7 @@ export class ALOutboundMessageEffects<TPrepared> {
             this.settleSkippedAdmission(skip, msg);
             return skip.outcome;
         }
-        await this.commitPendingMessage(effect.entry, { msg, pending }, evidence);
+        await this.commitPendingMessage({ effect, claim }, { msg, pending }, evidence);
         return { status: 'completed' };
     }
 
@@ -101,7 +106,7 @@ export class ALOutboundMessageEffects<TPrepared> {
     }
 
     private async commitPendingMessage(
-        entry: ALOutboundEffectSnapshot<TPrepared>['entry'],
+        claimed: Readonly<{ effect: ALOutboundEffectSnapshot<TPrepared>; claim: ALWorkClaim; }>,
         retained: Readonly<{ msg: ALMessage; pending: ALOutboundPendingAdmission<TPrepared>; }>,
         evidence: ALOutboundReceiptWorkEvidence | undefined
     ): Promise<void> {
@@ -114,7 +119,8 @@ export class ALOutboundMessageEffects<TPrepared> {
             intent: 'enqueue',
             phase: 'immediate',
             origin: 'drain',
-            options: { pendingAdmission: entry }
+            options: { pendingAdmission: claimed.effect.entry },
+            readClaimedRow: () => this.dependencies.readClaimedRow(claimed.claim)
         });
         evidence?.recordAdmission(result.computed.verdict.kind, result.committed);
         evidence?.recordStage('pending-settlement');
@@ -169,7 +175,10 @@ export class ALOutboundMessageEffects<TPrepared> {
         const { lifecycle } = send;
         const msgId = send.payload.message.msgId;
         const traceId = lifecycle.canonicalMessage.id.traceId;
-        const guards = await this.dependencies.admissionStore.readSendGuards(lifecycle.canonicalMessage);
+        const guards = await this.dependencies.admissionStore.readSendGuards(
+            lifecycle.canonicalMessage,
+            send.payload.pastEnd ? 'past-end' : 'receipted'
+        );
         if (guards.kind === 'superseded') {
             return this.writeSupersededBeforeTransport(send, msgId, traceId);
         }
@@ -240,6 +249,9 @@ export class ALOutboundMessageEffects<TPrepared> {
         send: ALOutboundMessageEffects.PreparedSend<TPrepared>,
         msgId: string
     ): ALWorkOutcome {
+        if (isALWorkClaimLost(send.lifecycle.signal)) {
+            return this.writeLostClaimAttempt(send, false);
+        }
         this.dependencies.settlements({
             kind: 'attempt-settled',
             msgId,
@@ -253,12 +265,38 @@ export class ALOutboundMessageEffects<TPrepared> {
         return { status: 'completed' };
     }
 
+    /**
+     * An attempt its lost claim cancelled. The claim may have been taken over, ended or expired, so whether anyone runs
+     * the row again is not known here: this owner does not, and the outcome is discarded with the release the lost
+     * claim skips. The attempt does not end the message either; the row's state decides that.
+     */
+    private writeLostClaimAttempt(
+        send: ALOutboundMessageEffects.PreparedSend<TPrepared>,
+        submissionAttempted: boolean
+    ): ALWorkOutcome {
+        this.dependencies.settlements({
+            kind: 'attempt-settled',
+            msgId: send.payload.message.msgId,
+            traceId: send.lifecycle.canonicalMessage.id.traceId,
+            attemptId: send.attemptId,
+            outcome: 'cancelled',
+            submissionAttempted,
+            detail:
+                'The claim of its work row was lost (taken over, ended or expired): this owner does not run it again.',
+            willRetry: false
+        });
+        return { status: 'not-ready', readyAtMs: this.readNowMs() };
+    }
+
     /** The carrier settled one attempt: its outcome is stated, then the deadline that may end the message. */
     private writeSettledSend(
         send: ALOutboundMessageEffects.PreparedSend<TPrepared>,
         settled: ALOutboundSettledSendResult,
         timing: ALOutboundSettlementTiming
     ): ALWorkOutcome {
+        if (settled.status === 'cancelled' && isALWorkClaimLost(send.lifecycle.signal)) {
+            return this.writeLostClaimAttempt(send, settled.submissionAttempted);
+        }
         const disposition = computeALOutboundSendDisposition(settled, timing);
         const msgId = send.payload.message.msgId;
         const traceId = send.lifecycle.canonicalMessage.id.traceId;
@@ -417,6 +455,7 @@ function toALOutboundRetainedDispatchPlan<TPrepared>(
         recordsSentPositions: pending.policy.recordsSentPositions,
         admittedAudience: pending.policy.admittedAudience,
         admittedConnectionGenerationIds: pending.policy.admittedConnectionGenerationIds,
+        admittedConnections: pending.policy.admittedConnections,
         receiptProofKeys: pending.policy.receiptProofKeys,
         recipientScope: pending.policy.recipientScope,
         principalTargetId: pending.policy.principalTargetId,

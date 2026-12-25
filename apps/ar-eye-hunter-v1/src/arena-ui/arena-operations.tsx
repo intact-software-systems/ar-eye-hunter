@@ -14,15 +14,11 @@ import { ARENA_ROOM_SCOPE, arenaRoomEntry } from '../game/arena-runtime/arena-ro
 import { ArenaRoomMove } from './arena-room-move.tsx';
 
 import type { ArenaConnection } from '../game/arena-runtime/arena-connection-contracts.ts';
+import { canStartArenaMatch, toArenaMatchLabel, toArenaMatchStartRefusal } from './arena-match-start.ts';
 import { ArenaRoomEntry } from './arena-room-entry.tsx';
 import { ArenaRoomHosting } from './arena-room-hosting.tsx';
 import { ArenaRoomList } from './arena-room-list.tsx';
-import {
-    toDirectorAttemptLabel,
-    toDirectorLabel,
-    toMatchLabel,
-    toShortId
-} from './to-arena-labels.ts';
+import { toDirectorAttemptLabel, toDirectorLabel, toShortId } from './to-arena-labels.ts';
 
 interface ArenaOperationsProps {
     readonly arena: ArenaConnection;
@@ -62,7 +58,7 @@ export function ArenaOperations(props: ArenaOperationsProps) {
                     />
                 )
                 : <ArenaSessionPanel key={arena.session.sessionId} {...props} />}
-            {arena.error && <div className="panel error-panel">{arena.error}</div>}
+            {arena.error && <div className="panel error-panel" role="alert">{arena.error}</div>}
             <ArenaControlHints spectating={arena.spectating} />
         </section>
     );
@@ -217,9 +213,6 @@ function ArenaSessionPanel({ arena, localColor, matchRemainingMs }: ArenaOperati
             </label>
             <ArenaQuickJoin arena={arena} />
             <div className="room-actions">
-                <button type="button" disabled={arena.connectionState !== 'connected'} onClick={() => void arena.createArenaRoom()}>
-                    New Arena
-                </button>
                 <button type="button" onClick={arena.refreshRooms}>Refresh</button>
                 <button type="button" onClick={arena.logout}>Logout</button>
             </div>
@@ -257,57 +250,42 @@ function ArenaSessionPanel({ arena, localColor, matchRemainingMs }: ArenaOperati
 }
 
 function ArenaQuickJoin({ arena }: Pick<ArenaOperationsProps, 'arena'>) {
-    const [status, setStatus] = useState<'idle' | 'joining' | 'joined' | 'unavailable' | 'error'>('idle');
-    const [error, setError] = useState<string | undefined>();
+    const [status, setStatus] = useState<'idle' | 'joining' | 'joined'>('idle');
     const join = async () => {
         setStatus('joining');
-        setError(undefined);
-        try {
-            const result = await arena.quickJoinArenaRoom();
-            setStatus(result ?? 'idle');
-        }
-        catch (error) {
-            setError(error instanceof Error ? error.message : String(error));
-            setStatus('error');
-        }
+        setStatus(await arena.quickJoinArenaRoom() ? 'joined' : 'idle');
     };
     return (
         <div className="stack">
-            <button type="button" className="primary" onClick={join} disabled={status === 'joining'}>
+            <button type="button" className="primary" onClick={join} disabled={arena.leaving || status === 'joining'}>
                 {status === 'joining' ? 'Joining…' : 'Quick Join'}
             </button>
-            <p className="muted" role="status">
-                {status === 'unavailable' && 'No available arena. Try again or create one.'}
-                {status === 'joined' && 'Joined arena.'}
-                {status === 'error' && error}
-            </p>
+            <p className="muted" role="status">{status === 'joined' && 'Joined arena.'}</p>
         </div>
     );
 }
 
 function ArenaMatchControls({ arena, matchRemainingMs }: Pick<ArenaOperationsProps, 'arena' | 'matchRemainingMs'>) {
-    const match = arena.arenaSnapshot?.match;
+    const refusal = toArenaMatchStartRefusal(arena);
     return (
         <div className="match-panel">
             <div>
                 <span>Match</span>
-                <strong>{toMatchLabel(match, matchRemainingMs, arena.tournament.mode === 'tournament')}</strong>
+                <strong>{toArenaMatchLabel(arena, matchRemainingMs)}</strong>
             </div>
             <div className="match-buttons">
                 {([60_000, 180_000, 300_000] as const).map((duration) => (
                     <button
                         type="button"
                         key={duration}
-                        disabled={arena.tournament.mode !== 'casual' || arena.spectating ||
-                            !arena.directorStatus.isDirector ||
-                            !arena.directorStatus.isFresh ||
-                            match !== undefined}
+                        disabled={!canStartArenaMatch(arena)}
                         onClick={() => void arena.startArenaMatch(duration)}
                     >
                         {duration / 60_000}m
                     </button>
                 ))}
             </div>
+            {refusal && <p className="error-panel" role="alert">{refusal}</p>}
         </div>
     );
 }

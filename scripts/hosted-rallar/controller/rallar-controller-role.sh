@@ -25,6 +25,10 @@ RALLAR_API_REPLICA_PORTS_DEFAULT=(8080 8081 8082)
 RALLAR_API_REPLICA_HOSTNAME="127.0.0.1"
 RALLAR_API_REPLICA_SERVICES_DEFAULT=(rallar-api-v1.service rallar-api-v1-2.service rallar-api-v1-3.service)
 
+# The longest time a fault may hold one api replica down: 18-fault-api-replica.sh stops it, and
+# 20-fault-api-replica-in-window.sh refuses a manifest that asks for more before its run is created.
+RALLAR_API_REPLICA_FAULT_MAX_HOLD_SECONDS=300
+
 RALLAR_API_STORE_FAILURE_FILE_DEFAULT="/etc/rallar/api-v1.store-failure"
 
 RALLAR_RELIC_HOST_DEFAULT="relic.rallar.intactss.com"
@@ -142,15 +146,24 @@ rallar_controller_role_url_origin() {
 	printf '%s://%s' "${scheme}" "${host}"
 }
 
+# Sets RALLAR_BUILD_ID and RALLAR_BUILD_COMMITTED_AT_EPOCH_MS to the build a checkout states: its commit id and
+# that commit's committer time in epoch milliseconds. The API replicas, the game servers and the SPA builds carry the
+# same two values; a caller declares both local. Fails when the checkout's commit cannot be read.
+read_rallar_checkout_build() {
+	local checkout_dir="$1" committed_at_seconds
+	RALLAR_BUILD_ID="$(git -C "${checkout_dir}" rev-parse HEAD)" || return 1
+	committed_at_seconds="$(git -C "${checkout_dir}" show -s --format=%ct HEAD)" || return 1
+	RALLAR_BUILD_COMMITTED_AT_EPOCH_MS=$((committed_at_seconds * 1000))
+}
+
 # Writes the api role's api-v1 replica systemd units and removes those the list no longer names.
 # Every replica learns the replica count, so it enforces its share of each per-client limit the env file names.
 # Each replica binds its own loopback port (from RALLAR_API_REPLICA_PORTS) and shares the one Postgres
 # store in the env file. Each states the checkout's commit and its commit time as its build on every clock answer.
 write_rallar_api_replica_units() {
-	local api_replica_index=0 api_replica_port build_id build_committed_at_seconds
+	local api_replica_index=0 api_replica_port RALLAR_BUILD_ID RALLAR_BUILD_COMMITTED_AT_EPOCH_MS
 	local unit_dir="${RALLAR_SYSTEMD_UNIT_DIR:-/etc/systemd/system}"
-	build_id="$(git -C "${RALLAR_CHECKOUT_DIR}" rev-parse HEAD)"
-	build_committed_at_seconds="$(git -C "${RALLAR_CHECKOUT_DIR}" show -s --format=%ct HEAD)"
+	read_rallar_checkout_build "${RALLAR_CHECKOUT_DIR}" || return 1
 	for api_replica_service in "${RALLAR_ROLE_APP_SERVICES[@]}"; do
 		api_replica_port="${RALLAR_API_REPLICA_PORTS[${api_replica_index}]}"
 		cat >"${unit_dir}/${api_replica_service}" <<EOF
@@ -169,8 +182,8 @@ EnvironmentFile=/etc/rallar/api-v1.env
 EnvironmentFile=-/etc/rallar/api-v1.secrets.env
 Environment=RALLAR_HTTP_HOSTNAME=${RALLAR_API_REPLICA_HOSTNAME}
 Environment=RALLAR_API_REPLICA_COUNT=${#RALLAR_ROLE_APP_SERVICES[@]}
-Environment=RALLAR_BUILD_ID=${build_id}
-Environment=RALLAR_BUILD_COMMITTED_AT_EPOCH_MS=$((build_committed_at_seconds * 1000))
+Environment=RALLAR_BUILD_ID=${RALLAR_BUILD_ID}
+Environment=RALLAR_BUILD_COMMITTED_AT_EPOCH_MS=${RALLAR_BUILD_COMMITTED_AT_EPOCH_MS}
 ExecStart=/usr/bin/env PORT=${api_replica_port} /usr/local/bin/bun run src/main.ts
 SyslogIdentifier=${api_replica_service%.service}
 Restart=always
@@ -285,6 +298,24 @@ EOF
 	rm -f "${tmp_file}"
 }
 
+# Whether a name is an api-v1 replica unit: the first replica, or one numbered after it.
+is_rallar_api_replica_unit() {
+	[[ "$1" =~ ^rallar-api-v1(-[0-9]+)?\.service$ ]]
+}
+
+# Prints the loopback port of one of the api role's replica units: the one at the unit's position, as
+# write_rallar_api_replica_units pairs them; nothing when none is configured there. Fails for a unit the role does not list.
+print_rallar_api_replica_port() {
+	local replica_index
+	for replica_index in "${!RALLAR_ROLE_APP_SERVICES[@]}"; do
+		if [[ "${RALLAR_ROLE_APP_SERVICES[${replica_index}]}" == "$1" ]]; then
+			printf '%s' "${RALLAR_API_REPLICA_PORTS[${replica_index}]:-}"
+			return 0
+		fi
+	done
+	return 1
+}
+
 # The app directory each of the role's services runs, once each.
 rallar_role_app_dirs() {
 	local service
@@ -300,6 +331,39 @@ rallar_role_app_dirs() {
 			;;
 		esac
 	done | sort -u
+}
+
+# Not date +%s%3N: the date of Ubuntu 26.04 prints the milliseconds without their leading zeros. EPOCHREALTIME always
+# has six digits after the separator, which is the locale's.
+epoch_ms_now() {
+	local epoch_us="${EPOCHREALTIME//[!0-9]/}"
+	echo "${epoch_us%???}"
+}
+
+# Polls a URL until it answers: the given number of tries, one second apart. Arguments after the URL go to curl.
+wait_for_url_attempts() {
+	local attempts="$1"
+	local label="$2"
+	local url="$3"
+	shift 3
+	local delay_seconds=1
+
+	echo "Waiting for ${label}: ${url}"
+	for _ in $(seq 1 "${attempts}"); do
+		if curl -fsS "$@" "${url}" >/dev/null; then
+			echo "  ok"
+			return 0
+		fi
+		sleep "${delay_seconds}"
+	done
+
+	echo "Timed out waiting for ${label}." >&2
+	return 1
+}
+
+# The start and rollout scripts' wait for a service they have just started: 30 tries.
+wait_for_url() {
+	wait_for_url_attempts 30 "$@"
 }
 
 run_rallar_controller_role_self_test() {

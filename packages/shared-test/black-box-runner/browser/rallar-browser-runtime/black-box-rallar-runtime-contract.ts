@@ -1,11 +1,13 @@
 import type { WaitForLayout } from '@shared-test/rallar-bb-test/barrier/wait-for-layout.ts';
 import type { RallarBlackBoxTestAlmUsage } from '@shared-test/rallar-bb-test/rallar-black-box-test-contracts.ts';
+import type { RallarBlackBoxRtcPaths } from '@shared-test/rallar-bb-test/runtime/runtime-stats-contracts.ts';
 import type { RallarMessagePayload } from '@shared-web/browser/messages/rallar-message-contracts.ts';
 import type { RallarOperationOptions } from '@shared-web/browser/rallar-operation-options.ts';
 import type { RallarRoomTransportStatus } from '@shared-web/browser/rallar-rtc-facade.ts';
 import type { ALAckMode } from '@shared/al-contracts/al-contract.ts';
 import type { ALNackPayload } from '@shared/al-contracts/al-control.ts';
 import type { ALCongestionCounters } from '@shared/alm/outbound/al-outbound-message-runtime.ts';
+import type { ALOutboundLinkEstimates } from '@shared/alm/outbound/link-estimate/al-outbound-link-estimates.ts';
 import type { IndexedDbOperationCounts } from '@shared/persistence/indexed-db-operation-observer.ts';
 import type { TransportFaultActedCounts } from '@shared/transport-faults/to-transport-fault-acted-counts.ts';
 
@@ -116,9 +118,19 @@ export interface BlackBoxRallarRuntime {
     readAlmUsage(): Promise<RallarBlackBoxTestAlmUsage | undefined>;
     /** The congestion decisions the page counted since its last `close`; `undefined` until the facade's connect completes. */
     readCongestionCounters(): Promise<ALCongestionCounters | undefined>;
+    /** How the page reaches each RTC peer it knows, without any address; `undefined` until the facade's connect completes. */
+    readRtcPaths(): Promise<RallarBlackBoxRtcPaths | undefined>;
+    /** The facade's `rallar.messages.readLinkEstimateDiagnostics()`; `undefined` while the facade is not connected. */
+    readLinkEstimates(): Promise<ALOutboundLinkEstimates.Figures | undefined>;
     refreshRoom(options: BlackBoxRallarRoomRefreshOptions): Promise<void>;
     /** `rooms.leave`: the page leaves the room its connection names through its own `rallar.rooms.leave`. */
     leaveRoom(): Promise<BlackBoxRallarRoomLeaveDiagnostics>;
+    /**
+     * The rejoin's `resume`, for a caller outside the page whose recipe is still running: the page tries at once, also
+     * after it gave up. It resolves once asked, not once back; `rallar.browser.rejoin.*` states what follows. It
+     * rejects when the page holds no connect that states `rallar.rejoin: 'after-suspension'`.
+     */
+    resumeConnection(): Promise<void>;
     waitForRoom(
         options: BlackBoxRallarRoomWaitOptions
     ): Promise<RallarRoomTransportStatus>;

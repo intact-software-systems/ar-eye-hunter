@@ -36,11 +36,15 @@ export function ArenaRoomMove({ arena, party }: ArenaRoomMoveProps) {
             destinations={arena.openRooms}
             connected={arena.connectionState === 'connected'}
             blockedReason={toMoveBlocker(arena)}
+            serverClock={rallar}
         />
     );
 }
 
 function toMoveBlocker(arena: ArenaConnection): string | null {
+    if (arena.leaving) {
+        return 'Wait until you have left the arena before moving together.';
+    }
     if (arena.spectating) {
         return 'Spectators stay. Join as player before proposing or confirming a move.';
     }

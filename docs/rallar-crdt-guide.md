@@ -232,12 +232,50 @@ The bridge validates document refs, operation paths, payload shape, payload
 size, room target `groupRef`, and document type/version policy. Room messages
 also go through the existing room authorizer.
 
+`authorizeDocument` decides who may read a document over the live connection, and
+`readSenderPrincipalId` tells the bridge which client id a session is signed in as.
+API-v1 passes the rule its HTTP catch-up uses: the session is signed in, and live in
+the document's application and workspace, or in its room. A principal document is read
+by its own principal, a room document by the room's active members. Principal
+documents need both options for every frame but an update, which the mutation path
+authorizes. A principal document's peer frames go to the other live sessions of its
+principal.
+
 When configured with the durable mutation ingress, the bridge enqueues an
 accepted update through `AppCrdtInboxService`; the committed mutation produces
-the append response and permitted fanout as final outbox work. Rejected updates
-are acknowledged as rejected and are not fanned out. `PSqlCrdtLogRepository`
-is the bridge's read-only source for durable catch-up from snapshots plus
-append-log pages rather than peer state.
+the append response and permitted fanout as final outbox work. A rejected update
+is not fanned out. It is answered as rejected, to the sending session only.
+
+An edit its sender may not make is answered `authorization-denied`. The answer
+is the same whether or not the room or the document exists, and carries no fact
+of either. The page lists the edit in `failedPendingUpdates()` as retryable and
+keeps it pending, so a later `sync()` sends it again. Three refusals have no such answer: one whose sender has no current
+session, one from a page connected in another application or workspace than the
+document's, and a room edit the room authorizer refuses before the bridge
+(a non-member, a removed member, a spectator), which gets a delivery refusal
+that the document does not list.
+
+An edit over the document's rate limit (`maxUpdatesPerMinutePerActor`, unset by
+default) is answered `rate-limited`. The page lists it as retryable and keeps it
+pending as well. The page's later edits depend on it, so a page that gets them from
+the server alone shows them only once it is stored. Each `sync()` sends every
+pending edit, and the server stores at most the limit a minute, so a backlog
+larger than the limit takes several.
+
+An edit names the account that sends it, or nobody: another name in `actorId`,
+or in the `actorId` of its undo or redo, is refused for good as
+`invalid-update`. A document opened with `actorId` therefore passes the signed-in
+client id. Without one, an undo or redo names the signed-in client id, and the
+page's replica id while nobody is signed in; the server refuses the latter if it
+is sent after a sign-in, like one an earlier page version left pending. The
+server does not compare the edit's `sessionId` and `replicaId` with the sender;
+it stores the authenticated session beside each edit.
+
+The server checks none of this for an update that one page sends another over
+RTC: the receiving page applies it with the names it carries, and the server
+refuses it only when it arrives there. An undo or redo name inside an encrypted
+payload is not visible to the server. `PSqlCrdtLogRepository` is the bridge's read-only source for
+durable catch-up from snapshots plus append-log pages rather than peer state.
 
 ## Durable Log
 
@@ -318,8 +356,9 @@ Implemented now:
 - local IndexedDB persistence through internal `rallar.data` stores
 - same-origin tab sync
 - room WS/RTC live sync
-- principal durable-append fanout to the principal's live sessions, through the
-  WS target resolver's `findClientSnapshotByRef`
+- principal durable-append fanout as a principal broadcast, which the
+  principal's other open pages apply live; only sessions signed in as that
+  principal receive it
 - server topic validation/authorization/fanout
 - durable append log contracts and Postgres/PGlite repository
 - durable WS and HTTP catch-up from snapshot plus append-log pages

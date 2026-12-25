@@ -22,6 +22,7 @@ import {
     decodeALOutboundTransportMessage,
     type ALOutboundTransportMessage
 } from '@shared/alm/outbound/al-outbound-transport-message.ts';
+import { AL_OUTBOUND_WORK_LEASE_MS } from '@shared/alm/outbound/al-outbound-work-entry.ts';
 import {
     createDefaultALOutboundDequeueResilience,
     createDefaultALOutboundRuntimeResources
@@ -57,6 +58,7 @@ import { KEYLESS_PUBLICATION_VERIFIER } from './rtc-publication-proof-verifier-f
 import { NO_RTC_TOPIC_SUBSCRIPTIONS } from './rtc-topic-subscription-reader-fixtures.ts';
 
 import { toTestALAckPayload } from '../../al-control-test-payloads.ts';
+import { createAgreeingRtcSendClocks } from '../webrtc/rtc-send-clocks-fixture.ts';
 
 interface RtcTransportManagerOptions {
     readonly qosProvider?: ALQosInputProvider;
@@ -105,6 +107,7 @@ describe('RTC outbound transport results', () => {
         socket.ws = nativeWs;
         const ws = createOutboundRuntimeWithWorkTask(() =>
             createDefaultWsQueueBoxClientService({
+                onOrderingSkip: () => {},
                 outbox: backend.workQueue,
                 socket,
                 sessionId: 'self',
@@ -230,6 +233,29 @@ describe('RTC outbound transport results', () => {
         expect(native.sent).toHaveLength(1);
         expect(JSON.parse(String(native.sent[0]))).toMatchObject({ id: message.id, constraints: message.constraints });
         expect(await peekOutboundWorkReadyAt(resources.workQueue, resources.admissionStore.namespace)).toBeUndefined();
+    });
+
+    it('submits a send that reaches its open channel after its first lease end, while its batch still holds the claim', async () => {
+        const channel = createChannel();
+        const native = nativeRuntime.createdConnections[0].channels[0];
+        await native.open();
+        const resources = createDefaultALOutboundRuntimeResources({ decodePrepared: decodeALOutboundTransportMessage });
+        const manager = createManager([channel], resources);
+        const message = createMessage('late-attempt', 'peer-1', 60_000);
+        const readSendGuards = resources.admissionStore.readSendGuards.bind(resources.admissionStore);
+        vi.spyOn(resources.admissionStore, 'readSendGuards').mockImplementation(async (read, receipt) => {
+            await new Promise((resolve) => setTimeout(resolve, AL_OUTBOUND_WORK_LEASE_MS + 1_000));
+            return await readSendGuards(read, receipt);
+        });
+        await manager.enqueueIfAbsent(message);
+
+        const batch = runOutboundWorkTask(manager);
+        await vi.advanceTimersByTimeAsync(AL_OUTBOUND_WORK_LEASE_MS + 1_000);
+        await batch;
+
+        expect(channel.readHealth().readyState).toBe('open');
+        expect(attemptSettlements()).toMatchObject([{ carrier: 'rtc', outcome: 'sent', submissionAttempted: true }]);
+        expect(native.sent).toHaveLength(1);
     });
 
     it('releases native queued work when the ALM owner is disposed', async () => {
@@ -446,7 +472,7 @@ describe('RTC outbound transport results', () => {
             await submission.send(message, {
                 signal,
                 expiresAtMs: message.constraints?.expiresAtMs,
-                leaseUntilMs: Date.now() + 10_000,
+                getLeaseUntilMs: () => Date.now() + 10_000,
                 canonicalMessage: message,
                 sentPositions: null
             });
@@ -567,7 +593,7 @@ function createChannel(
         peer.reset();
     });
     peer.connect();
-    const channel = new QRtcDataChannel(peer, { faultPort, peerId, dataChannelName: 'alm', flowControl });
+    const channel = new QRtcDataChannel(peer, { faultPort, clocks: createAgreeingRtcSendClocks(), peerId, dataChannelName: 'alm', flowControl });
     onTestFinished(() => channel.reset());
     channel.connect(true);
     return channel;

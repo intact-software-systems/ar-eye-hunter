@@ -79,7 +79,7 @@ test('ALM reload waits for actual successful results and a later resumed connect
     expect(takeAgentDispatchableCommands(service, 'run-1', 'agent-1')).toEqual([]);
 });
 
-test('ALM reload rejects a failed prefix without dispatching reload', () => {
+test('ALM reload rejects a failed prefix without dispatching reload and names its error as the cause', () => {
     const service = createRallarBlackBoxControlService(toControlServiceInput({ now: () => 1_000 }));
     service.receiveClientEnvelope(toRegisterEnvelope());
     assertRight(service.enqueueCommand({ runId: 'run-1', agentId: 'agent-1', commandId: 'root', command: { kind: 'recipe.run', recipe: RELOAD_RECIPE } }));
@@ -91,7 +91,13 @@ test('ALM reload rejects a failed prefix without dispatching reload', () => {
         result: { ...success.result!, ok: false, status: 'failed', error: { code: 'SEND_REJECTED', message: 'denied' } }
     });
     expect(takeAgentDispatchableCommands(service, 'run-1', 'agent-1')).toEqual([]);
-    expect(service.snapshotRun('run-1')?.results.find((result) => result.commandId === 'root')?.ok).toEqual(false);
+    const root = service.snapshotRun('run-1')?.results.find((result) => result.commandId === 'root');
+    expect(root?.ok).toEqual(false);
+    expect(root?.error).toEqual({
+        code: 'RALLAR_BLACK_BOX_RECIPE_FAILED',
+        message: 'ALM reload recipe stopped before successful completion.',
+        details: { code: 'SEND_REJECTED', message: 'denied' }
+    });
 });
 
 test('pending reload evidence survives low runtime and persistence bounds and restore', () => {
@@ -159,7 +165,7 @@ test('reload readiness and parent deadlines are not renewed by restore or refres
     now = 1_081;
     restored.receiveClientEnvelope(toRegisterEnvelope({ completedCommandIds: [reload.commandId] }));
     expect(takeAgentDispatchableCommands(restored, 'run-1', 'agent-1')).toEqual([]);
-    expect(restored.snapshotRun('run-1')?.results.find((result) => result.commandId === 'root')?.result?.error?.code).toEqual(
+    expect(restored.snapshotRun('run-1')?.results.find((result) => result.commandId === 'root')?.error?.code).toEqual(
         'RALLAR_BLACK_BOX_RECIPE_TIMEOUT'
     );
 });

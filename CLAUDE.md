@@ -21,7 +21,7 @@ Detailed workflows live in `.agents/skills/**` (a repo-local skill tree, also pa
 | `rallar-platform`                                                | Package boundaries and public surfaces under `packages/**`.                                                                           |
 | `rallar-realtime`                                                | Rooms, `GroupRef`/scoped identity, WS/RTC, presence, state sync, topology.                                                            |
 | `rallar-games`                                                   | AR Eye Hunter, Relic Hunters, Rallar Game, Rallar Motion.                                                                             |
-| `rallar-3d-assets`                                               | Blender authoring, game asset preparation, Asset Studio and runtime model integration.                                                 |
+| `rallar-3d-assets`                                               | Blender authoring, game asset preparation, Asset Studio and runtime model integration.                                                |
 | `building-rallar-apps`                                           | Greenfield apps and React/3D architecture.                                                                                            |
 | `rallar-ai`                                                      | RallarAI providers, schemas, deterministic helpers.                                                                                   |
 | `rallar-hetzner-ops`                                             | Hetzner distributed recipes, headless agents, fleet artifacts.                                                                        |
@@ -76,14 +76,14 @@ inspect it with `gh run view <run-id>`. Match its revision and event to the curr
 
 Use `npm run pr:delivery -- status` to select the next action:
 
-| Action                        | Next step                                                                                                                  |
-| ----------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
-| `WORK`                        | Continue in draft with focused validation; inspect any actual governance/typecheck failure.                                |
-| `REPAIR_CONFLICT`             | Repair the real source conflict before broad validation.                                                                   |
-| `WAIT_CI` / `WAIT_GITHUB`     | Keep monitoring with bounded waits; do not end with a completion claim.                                                    |
-| `REPAIR_CHECK`                | Diagnose the latest handoff run. Retry only failed jobs for a confirmed transient failure; return to draft for code fixes. |
-| `AWAIT_REVIEW_OR_ADMIN_MERGE` | Verification is complete; await native review or an authorized administrator merge.                                        |
-| `DONE`                        | Stop; do not create post-merge governance work.                                                                            |
+| Action                        | Next step                                                                                                                                                                                                      |
+| ----------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `WORK`                        | Continue in draft with focused validation; inspect any actual governance/typecheck failure.                                                                                                                    |
+| `REPAIR_CONFLICT`             | Repair the real source conflict before broad validation.                                                                                                                                                       |
+| `WAIT_CI` / `WAIT_GITHUB`     | Keep monitoring with bounded waits; do not end with a completion claim.                                                                                                                                        |
+| `REPAIR_CHECK`                | Diagnose the latest handoff run. Retry only failed jobs for a confirmed transient failure, an `alm-full` job only once its cause is written down (`publishing-plan-progress`); return to draft for code fixes. |
+| `AWAIT_REVIEW_OR_ADMIN_MERGE` | Verification is complete; await native review or an authorized administrator merge.                                                                                                                            |
+| `DONE`                        | Stop; do not create post-merge governance work.                                                                                                                                                                |
 
 For the remaining terminal and approved auto-merge states, follow
 `scripts/pull-request-delivery/README.md` and the `publishing-plan-progress` skill. Review and merge
@@ -102,6 +102,11 @@ This monorepo runs **two runtimes** and you must know which one owns the file yo
 - **Node + npm workspaces** — `packages/**`, browser apps (`apps/ar-eye-hunter-v1`,
   `apps/relic-hunters-v1`, `apps/rallar-black-box`, `apps/rallar-black-box-headless`). Vite + React;
   tested with Vitest and Playwright.
+  Needs Node 26 or later: `.nvmrc` names the major, the root `package.json` `engines` field and every
+  workflow step that sets up Node repeat it, and `packages/tests/repo/node-version-declaration.test.ts` fails
+  when they disagree. Below 26 there is no native `Temporal` and tests that call `vi.useFakeTimers()`
+  fail with `Cannot redefine property: Now`, so each Vitest configuration that loads the test setup stops
+  there with `This repository needs Node >=26 (.nvmrc), running v<version>` (TOOL1). npm only warns at install.
 - **Bun** — `apps/api-v1`, `apps/rallar-black-box-control-server`, `apps/relic-hunter-server-v1`,
   `apps/ar-eye-hunter-server-v1`, and the `packages/shared-test/black-box-runner` `.mts` entry
   points. Tested with `bun test`; typechecked with `bunx tsc -p tsconfig.json --noEmit`.
@@ -121,10 +126,17 @@ Formatting (dprint owns every tree; see "Runtime split"):
 ```sh
 npm run format          # dprint fmt
 npm run format:check    # dprint check
+npm run format:changed  # dprint fmt, uncommitted files only
+npm run check:changed-format   # files changed since the merge base with origin/main; a Governance Gate phase
+npm run check:changed-format -- --fix   # format exactly the files that check fails on
 ```
 
-`dprint` shells out to `shfmt` for `*.sh` and `*.bash`. Without it on `PATH`, both commands abort
-with `Cannot start formatter process`, so any CI job running them needs a `shfmt` setup step.
+`dprint` shells out to `shfmt` for `*.sh` and `*.bash`. Without it on `PATH`, these commands fail
+on such a file with `Cannot start formatter process`, so any CI job running them needs a `shfmt` setup step.
+`check:changed-format` fails on a file that is new, or was formatted at the merge base, and is not formatted
+now; `-- --fix` formats exactly those files. The merge base's versions are judged by the merge base's own
+`dprint.json`. A file that was already unformatted is only listed (TOOL4). It runs on draft and ready pull
+requests, never on the main-push deploy.
 
 Broad local suite, selected when change risk or investigation requires it; not a per-commit
 requirement. Ordinary iteration uses focused tests, with broad release verification at handoff:
@@ -362,6 +374,8 @@ Highest-frequency rules:
 `AGENTS.md` requires explicit, per-operation human approval before **any** commit to or push of
 `main` — including amend, merge, revert, cherry-pick, rebase, and squash. Commit approval and push
 approval are separate. Read the exact disclosure requirements in `AGENTS.md` before asking.
+The one exception is the merge of a green, settled pull request through GitHub by a session the
+maintainer has given that go-ahead; `AGENTS.md` defines its conditions.
 
 Branch CI (`branch-release-gate.yml` → `release-gate.yml` and `games-release-gate.yml`) runs on pull
 requests (`opened`, `synchronize`, `reopened`, `ready_for_review`, `converted_to_draft`, `labeled`,
@@ -371,32 +385,32 @@ selection policy; converting back to draft cancels superseded broad work. The ma
 calls only `release-gate.yml`. For a broad ready run, the platform gate's blocking lanes run in
 parallel:
 
-| Lane                   | Runs                                                                                                                                                                                                                                                         |
-| ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `checks`               | changed style and coupling (PR only), test reachability, `typecheck`, `rallar` build, Bun checks (shared-test, api-v1, control-server)                                                                                                                       |
-| `unit`                 | `test:unit:main` (Vitest project `unit`)                                                                                                                                                                                                                     |
-| `unit-tooling`         | `test:unit:tooling` (Vitest project `tooling`)                                                                                                                                                                                                               |
-| `bun`                  | `test:bun:platform` (api-v1 + control-server + shared-test)                                                                                                                                                                                                  |
-| `e2e-app`              | `test:rallar`, `test:full-stack:memory`                                                                                                                                                                                                                      |
-| `e2e-recipe-console`   | `test:rallar:recipe-console`, as two Playwright shards (`--shard=1/2`, `2/2`)                                                                                                                                                                                |
-| `black-box`            | API-v1 black-box recipes on Postgres: the standard profile as two balanced shards, plus the cluster profile, each on its own runner with all three servers                                                                                                   |
-| `e2e-live-recipes`     | `test:rallar:full-stack:postgres:distributed` on a Postgres API, one worker and no retries, then a check that every listed live case ran                                                                                                                     |
-| `postgres-integration` | migrations, Postgres integration, two native Bun tests on PostgreSQL (tournament fanout, query planning), presence expiry last                                                                                                                               |
-| `postgres-proofs`      | migrations, nine API-v1 proofs in this order (topology replay, view push, ordering, room deadlines, seat deadline, room lobbies, room events, group delta, auth logout) with the first-time guest vacancy proof after room events, Postgres full-stack smoke |
-| `alm-smoke`            | `test:rallar:full-stack:memory:alm`: the ALM conformance lane's `smoke` scope on the in-memory API, one runner per carrier                                                                                                                                   |
-| `alm-full`             | `test:rallar:full-stack:postgres:alm`: the ALM lane's `full` scope over its required carrier, `ws`, on the PostgreSQL API, two runners split by family; only when the Branch Release Gate's `alm-changes` selects the lane, never on the deploy path         |
+| Lane                   | Runs                                                                                                                                                                                                                                                                                               |
+| ---------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `checks`               | changed style and coupling (PR only), test reachability, `typecheck`, `rallar` build, Bun checks (shared-test, api-v1, control-server)                                                                                                                                                             |
+| `unit`                 | `test:unit:main` (Vitest project `unit`)                                                                                                                                                                                                                                                           |
+| `unit-tooling`         | `test:unit:tooling` (Vitest project `tooling`)                                                                                                                                                                                                                                                     |
+| `bun`                  | `test:bun:platform` (api-v1 + control-server + shared-test)                                                                                                                                                                                                                                        |
+| `e2e-app`              | `test:rallar`, `test:full-stack:memory`                                                                                                                                                                                                                                                            |
+| `e2e-recipe-console`   | `test:rallar:recipe-console`, as two Playwright shards (`--shard=1/2`, `2/2`)                                                                                                                                                                                                                      |
+| `black-box`            | API-v1 black-box recipes on Postgres: the standard profile as two balanced shards, plus the cluster profile, each on its own runner with all three servers                                                                                                                                         |
+| `e2e-live-recipes`     | `test:rallar:full-stack:postgres:distributed` on a Postgres API, one worker and no retries, then a check that every listed live case ran                                                                                                                                                           |
+| `postgres-integration` | migrations, Postgres integration, three native Bun tests on PostgreSQL (tournament fanout, query planning, suspended transaction), presence expiry last                                                                                                                                            |
+| `postgres-proofs`      | migrations, ten API-v1 proofs in this order (topology replay, view push, ordering, room deadlines, seat deadline, room lobbies, room events, group delta, auth logout, the short session ownership scenarios) with the first-time guest vacancy proof after room events, Postgres full-stack smoke |
+| `alm-smoke`            | `test:rallar:full-stack:memory:alm`: the ALM conformance lane's `smoke` scope on the in-memory API, one runner per carrier                                                                                                                                                                         |
+| `alm-full`             | `test:rallar:full-stack:postgres:alm`: the ALM lane's `full` scope over every carrier on the PostgreSQL API, two runners each, split by family; only when the Branch Release Gate's `alm-changes` selects the lane, never on the deploy path                                                       |
 
-The games (`ar-eye-hunter-v1` and `relic-hunters-v1` with their Bun servers, and `dropworks`)
+The games (`ar-eye-hunter-v1` and `relic-hunters-v1` with their Bun servers, `dropworks` and `grumpy-town`)
 validate in `games-release-gate.yml`: required for broad ready-PR validation when game/shared
 changes select it, skipped in draft or when the diff is exclusively platform, and never run on the
 deploy path.
 Its lanes run in parallel:
 
-| Lane             | Runs                                                                                                                                                             |
-| ---------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `checks-games`   | game app builds and game Bun server checks                                                                                                                       |
-| `bun-games`      | `test:bun:games` (relic-hunter-server-v1 + ar-eye-hunter-server-v1)                                                                                              |
-| `e2e-game-rooms` | the eight game-room browser lanes: `dropworks`, `ar-eye`, `relic`, `relic-continuity`, `move-together`, `matchmaking`, `ar-eye-tournaments`, `relic-tournaments` |
+| Lane             | Runs                                                                                                                                                                                                                              |
+| ---------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `checks-games`   | game app builds and game Bun server checks                                                                                                                                                                                        |
+| `bun-games`      | `test:bun:games` (relic-hunter-server-v1 + ar-eye-hunter-server-v1)                                                                                                                                                               |
+| `e2e-game-rooms` | the nine game-room browser lanes: `dropworks`, `ar-eye`, `relic`, `relic-continuity`, `move-together`, `matchmaking`, `ar-eye-tournaments`, `relic-tournaments`, `grumpy-town` (five shared-round files; two more, observed only) |
 
 `npm run check:test-reachability` fails when a tracked test file is run by no CI workflow and is not
 owned by an entry (owner, command, reason) in `tests/manual-suites.json`.
@@ -406,34 +420,35 @@ what `npm run test:ci` runs;
 `packages/tests/repo/release-gate-lanes.test.ts` (and its `games-release-gate-lanes.test.ts` sibling)
 fails if a lane drops a suite or a Vitest project.
 
-The ALM conformance lane's `full` scope is required over `ws` on a pull request that can change the
-lane, and an observation everywhere else. `branch-release-gate.yml`'s `alm-changes` job runs
-`scripts/alm-lane-selection.mjs` on the pull request's changed paths since the merge base and sets
-`alm_full_scope` for `release-gate.yml`: true unless every changed path is one that cannot change
-the lane. When it is true, the `alm-full` lane runs `ws`'s full scope at the pull request's head, so
-`Branch Release Gate result` waits for it (a failed detection runs it; a pull request the lane does
-not select skips the lane, which counts as success). `deploy.yml` passes no `alm_full_scope`, so no
-deployment waits for it. The full scope is also observed in `alm-conformance-observation.yml`, which
-runs it on the PostgreSQL API, one runner per carrier (`ws` and `rtc` on two each, split by family),
-at the event's own commit (on a pull request, the merge commit), and which nothing waits for. That
-workflow starts itself: on every `main` push except one that changes only
-`performance-observations/**`, where it observes all three carriers; on a ready pull request whose
-changed paths can change the lane (its own `alm-changes` job, the same selection), where it observes
-`rtc` and `rtc-with-ws-fallback` only; and on dispatch on any branch, all three carriers. The same
-workflow has one more job, `alm-replan-exposure` (`ALM re-plan exposure (rtc, three-agent)`), which
+The ALM conformance lane's `full` scope is required over all three carriers (`ws`, `rtc`,
+`rtc-with-ws-fallback`) on a pull request that can change the lane. `branch-release-gate.yml`'s
+`alm-changes` job runs `scripts/alm-lane-selection.mjs` on the pull request's changed paths since the
+merge base and sets `alm_full_scope` for `release-gate.yml`: true unless every changed path is one
+that cannot change the lane. When it is true, the `alm-full` lane runs every carrier's full scope at
+the pull request's head, so `Branch Release Gate result` waits for it (a failed detection runs it; a
+pull request the lane does not select skips the lane, which counts as success). `deploy.yml` passes
+no `alm_full_scope`, so no deployment waits for it. On `main` the full scope is an observation:
+`alm-conformance-observation.yml` runs the same six legs on the PostgreSQL API at the event's own
+commit, and nothing waits for it. That workflow starts itself on every `main` push except one that
+changes only `performance-observations/**`, and on dispatch on any branch, never on a pull request.
+It has one more job, `alm-replan-exposure` (`ALM re-plan exposure (rtc, three-agent)`), which
 runs the `three-agent` family over `rtc` again with the API at the server's default RTT re-plan age
-of 15 s, where the lane's own scripts start it at 120 s; it runs on `main` pushes and on dispatch,
-never on a pull request, nothing waits for it, the lane ledger counts it nowhere, and its log is read
-for two things only: a layout change named under a relayed gap cell's hold, and a failed track step.
+of 15 s, where the lane's own scripts start it at 120 s; nothing waits for it, the lane ledger counts
+it nowhere, and its log is read for two things only: a layout change named under a relayed gap cell's
+hold, and a failed track step.
 The IDE navigation report (`npm run check:repo-style:navigation-details`, which always exits 0) runs the
 same way in `navigation-report-observation.yml`, started beside the gate by
 `branch-release-gate.yml` and by `deploy.yml` on a `main` push.
+`alm-severe-environment-observation.yml` runs the ALM severe-environment profile and publishes its summary; it
+starts on dispatch only, and nothing waits for it (`packages/shared-test/rallar-bb-test/docs/alm-publication-workload.md`,
+"The severe-environment run on GitHub").
 
 The two changed-range checks — `check-changed-repo-style.mjs` and `check-test-structure-coupling.mjs
 --changed` — run only when `release-gate.yml` receives a non-empty `changed_repo_style_base`. The
 main-push deploy path already omits it. On a pull request, the `skip-changed-gates` label passes the
 empty base instead. A repository-wide reformat re-keys every changed-scope finding at once and is
-the only thing that earns the label; nothing else in `release-gate.yml` is skipped.
+the only thing that earns the label; nothing else in `release-gate.yml` is skipped. The label does not
+reach `check:changed-format`, and a full reformat does not need it to: its files end up formatted.
 
 Formatting-only commits belong in `.git-blame-ignore-revs`. GitHub honours it automatically; locally
 run `git config blame.ignoreRevsFile .git-blame-ignore-revs` once per clone.

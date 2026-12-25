@@ -5,6 +5,7 @@ import {
     type RelicCommand,
     type RelicPublicSnapshot
 } from '@relic-hunters/mod.ts';
+import { RELIC_EXPEDITION_CAPACITY } from '@relic-hunters/src/model.ts';
 import { hasRelicRematchParticipation } from '@relic-hunters/src/relic-rematch.ts';
 import { relicPlayerId } from '@relic-hunters/src/relic-tournament-participation.ts';
 import type { RallarDataFacade } from '@shared-web/browser/rallar-data.ts';
@@ -12,6 +13,9 @@ import type { AuthSession } from '@shared/api/api-config.ts';
 import { BoundedConcurrencyAdmission } from '@shared/resilience/bounded-concurrency-admission.ts';
 
 import { RelicCommandRefusedError, type RelicCommandRequest } from '../api.ts';
+import type { RelicHuntersRuntime } from '../relic-hunters-runtime.ts';
+import { isRelicDisconnected } from './is-relic-disconnected.ts';
+import type { RelicCommandDraft } from './relic-command-draft.ts';
 
 interface PendingAdmission {
     readonly requestId: string;
@@ -42,6 +46,20 @@ export namespace RelicExpeditionParticipation {
     }
 }
 
+/** Players enter between expeditions, while the lobby has a place; an unknown expedition is left to the server. */
+export function acceptsRelicPlayer(snapshot: RelicPublicSnapshot | undefined): boolean {
+    return !snapshot || snapshot.phase === 'finished' ||
+        snapshot.phase === 'lobby' && snapshot.players.length < RELIC_EXPEDITION_CAPACITY;
+}
+
+/** A Join sent now is not dropped; whether the expedition has a place is the lobby's question. */
+export function canJoinRelicExpedition(
+    { roomId, participation, connectionState, diagnostics }: RelicHuntersRuntime.Connection
+): boolean {
+    return !!roomId && participation === 'player' && !isRelicDisconnected(connectionState) &&
+        diagnostics.commandInFlight === undefined;
+}
+
 /** Owns durable expedition admission and withdrawal; uncertain admission is reconciled before departure. */
 export class RelicExpeditionParticipation {
     private readonly dependencies: RelicExpeditionParticipation.Dependencies;
@@ -54,6 +72,18 @@ export class RelicExpeditionParticipation {
 
     hasPending(roomId: string | undefined, sessionId: string | undefined): boolean {
         return !!roomId && !!sessionId && this.pending.get(JSON.stringify([roomId, sessionId])) !== false;
+    }
+
+    accepts(kind: RelicCommandDraft['kind'], connection: RelicHuntersRuntime.Connection): boolean {
+        return kind === 'join-expedition' ? canJoinRelicExpedition(connection) : this.canCommand(connection);
+    }
+
+    /** An unconfirmed Join holds back every command but another Join until a snapshot shows the hunter. */
+    canCommand(connection: RelicHuntersRuntime.Connection): boolean {
+        const { roomId, session, playerId, snapshot, diagnostics } = connection;
+        return canJoinRelicExpedition(connection) && diagnostics.gameRead &&
+            (!this.hasPending(roomId, session?.sessionId) ||
+                !!snapshot?.players.some((player) => player.playerId === playerId));
     }
 
     blocksDeparture(
@@ -195,7 +225,7 @@ function decodeAdmissionRecord(value: unknown, roomId: string): AdmissionRecord 
     if (value === undefined || isAdmissionRecord(value, roomId)) {
         return value;
     }
-    throw new TypeError('Invalid saved expedition admission');
+    throw new Error('Invalid saved expedition admission');
 }
 
 function isAdmissionRecord(value: unknown, roomId: string): value is AdmissionRecord {

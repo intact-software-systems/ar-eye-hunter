@@ -13,6 +13,8 @@ import type {
 } from '@shared/alm/inbound/al-inbound-message-runtime.ts';
 import type { ALInboundResyncRequired } from '@shared/alm/inbound/al-inbound-resync-required.ts';
 import type { ALInboundRuntimeDiagnosticsSink } from '@shared/alm/inbound/al-inbound-runtime-diagnostics.ts';
+import type { ALInboundOrderingSkip } from '@shared/alm/inbound/session-conversation/al-inbound-ordering-skip.ts';
+import type { ALSessionAppHandOvers } from '@shared/alm/inbound/session-conversation/al-session-app-hand-overs.ts';
 import type { ALOrderedTrackRate } from '@shared/alm/outbound/admission/sequencing/al-ordered-track-rate.ts';
 import type {
     ALCheckpointOutboundRuntimeStores,
@@ -169,6 +171,10 @@ export interface InitialiseRtcRxStreamerInput {
     readonly inboundDiagnostics?: ALInboundRuntimeDiagnosticsSink;
     /** Absent, no recovery owner is told of a track this receiver can no longer order: a transport built without the messaging composition. */
     readonly onResyncRequired?: (resync: ALInboundResyncRequired) => void;
+    /** Hears each range of a conversation this receiver skips. */
+    readonly onOrderingSkip: (skip: ALInboundOrderingSkip) => void;
+    /** Absent, this receiver's app was handed nothing, as far as its lanes can tell. */
+    readonly appHandOvers?: ALSessionAppHandOvers;
 }
 
 export function initialiseRtcRxStreamer(
@@ -189,12 +195,15 @@ export function initialiseRtcRxStreamer(
         roomAuthorityRefresh: input.roomAuthorityRefresh,
         inboundDiagnostics: input.inboundDiagnostics,
         onResyncRequired: input.onResyncRequired,
+        onOrderingSkip: input.onOrderingSkip,
+        appHandOvers: input.appHandOvers,
         durableWorkOwnership: input.durableWorkOwnership
     });
 }
 
 export interface InitialiseRtcConnectionServiceInput {
     readonly creationEpochMs: () => number;
+    readonly readServerExpiryEpochMs: WebRtcConnectionService.Dependencies['readServerExpiryEpochMs'];
     readonly webSocketQueueBox: WsQueueBoxClientService;
     readonly qboxEngine: InboxOutboxEngine;
     readonly clientData: ClientInfo;
@@ -224,6 +233,9 @@ export async function initialiseRtcConnectionService(
         input.creationEpochMs,
         () => input.qboxEngine.wake()
     );
+    // The server's time, not the device's: a page's next connect must number above this one after the device's clock went
+    // back. The earliest that time can be, so that a slow answer to this connect's reading cannot put it above the next.
+    const firstConnectionGeneration = Math.floor(input.creationEpochMs());
     const nowEpochMs = Date.now;
     const capture = createBrowserRtcCapture({
         configuration: input.rtcCaptureConfiguration,
@@ -235,6 +247,9 @@ export async function initialiseRtcConnectionService(
         faultPort: input.faultPort,
         createOfferId: () => crypto.randomUUID(),
         nowEpochMs,
+        readServerExpiryEpochMs: input.readServerExpiryEpochMs,
+        firstConnectionGeneration,
+        timers: createDefaultTimers(),
         signalingDiagnostics: capture.diagnostics,
         writeRetainedSignalsDueNow: (envelopes) => input.webSocketQueueBox.writeRetainedInboxMessagesDueNow(envelopes),
         peerAdmission: input.peerAdmission

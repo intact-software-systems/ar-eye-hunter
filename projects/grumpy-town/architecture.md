@@ -18,13 +18,13 @@ Its browser runs the authoritative fixed-step game simulation while also renderi
 its own player. Other clients send input and reconcile from its accepted state.
 Rallar Server authorizes the appointment and traffic; it does not run Grumpy Town rules.
 
-| Owner                           | Responsibility                                                                        |
-| ------------------------------- | ------------------------------------------------------------------------------------- |
+| Owner                                       | Responsibility                                                                                |
+| ------------------------------------------- | --------------------------------------------------------------------------------------------- |
 | `apps/grumpy-town/src/town` and match rules | Current pure movement, collision, prank rules, timer, scoring and transport-neutral contracts |
-| `apps/grumpy-town` runtime           | Host simulation lifecycle, Rallar adapters, input, recovery and accepted state        |
-| `apps/grumpy-town` renderer          | Babylon camera, cutout scene, animation, effects and resource disposal                |
-| App DOM UI                      | Room, settings, controls, HUD and results; no per-frame entity state                  |
-| Existing shared Rallar packages | Reusable appointment, membership, transport and authority improvements                |
+| `apps/grumpy-town` runtime                  | Host simulation lifecycle, Rallar adapters, input, recovery and accepted state                |
+| `apps/grumpy-town` renderer                 | Babylon camera, cutout scene, animation, effects and resource disposal                        |
+| App DOM UI                                  | Room, settings, controls, HUD and results; no per-frame entity state                          |
+| Existing shared Rallar packages             | Reusable appointment, membership, transport and authority improvements                        |
 
 Keep pure rules reusable and independent of Babylon, Rallar and wall-clock APIs.
 The standard Rallar Server handles room services. The appointed player runs the match simulation.
@@ -58,19 +58,19 @@ or certify their behavior.
 
 | Evidence                                                                                                                            | Provides                                             | Still to prove                                                   |
 | ----------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------- | ---------------------------------------------------------------- |
-| [Director relay](../../examples/director-relay/README.md)                                                                           | Appointment-aware low-rate intents, outputs and sync | Grumpy Town high-rate movement and continuous recovery                   |
+| [Director relay](../../examples/director-relay/README.md)                                                                           | Appointment-aware low-rate intents, outputs and sync | Grumpy Town high-rate movement and continuous recovery           |
 | [Host election](../../packages/shared-web/game/director/rallar-game-host-election-runtime.ts)                                       | Capability reporting and candidate selection         | Suitable phone choice, stable eligibility and handover           |
 | [Appointment runtime](../../packages/shared-web/game/director/rallar-game-director-appointment-runtime.ts)                          | Eligibility checks and server appointment            | Replacement while an owner remains online but suspended          |
-| [Server appointment](../../packages/shared-server/rallar-system/group-state/mutation/aggregate/compute-group-aggregate-mutation.ts) | Server-side eligibility and appointment creation     | A Grumpy Town-specific recovery protocol                                 |
+| [Server appointment](../../packages/shared-server/rallar-system/group-state/mutation/aggregate/compute-group-aggregate-mutation.ts) | Server-side eligibility and appointment creation     | A Grumpy Town-specific recovery protocol                         |
 | [Relay tests](../../packages/tests/shared-web/director/browser-director-relay-runtime.test.ts)                                      | Defined stale-director refusal and snapshot cases    | End-to-end game state continuity on host loss                    |
 | [Live room messages](../../examples/room-live-channel/README.md)                                                                    | Paced, replaceable publication semantics             | WS workload, complete-envelope cost and bounded recovery traffic |
-| [Room startup](../../examples/browser-startup-room/README.md)                                                                       | Scoped authentication/room lifecycle                 | Grumpy Town entry UX and real device qualification                       |
+| [Room startup](../../examples/browser-startup-room/README.md)                                                                       | Scoped authentication/room lifecycle                 | Grumpy Town entry UX and real device qualification               |
 
-Current default appointment policy permits active owners/admins to appoint.
-Ordinary-member fallback requires no online owner/admin and no active director.
-An application heartbeat timeout is not permission to bypass this policy.
-The server currently appoints the authenticated requesting session; do not assume
-the UI can assign an arbitrary peer through a nonexistent API.
+Only an owner or admin appoints the first host of a town (D1164). Once an appointed host's loss is
+recorded and its 500 ms reconnect window has passed, any present non-spectator may claim the role,
+the returning host included, whether or not an owner is online; the match continues under whoever
+claims it (D1156). An application heartbeat timeout is not permission to bypass this policy.
+A claim appoints the requesting session; an owner or admin may also appoint another present member.
 
 Candidate scoring cannot grant authority. A selected eligible candidate must
 successfully appoint through Rallar, and peers must observe that appointment.
@@ -88,7 +88,8 @@ recovery on WS. Rallar Server remains the only backend; RTC peer traffic needs n
 separate game service. The director relay is for low-rate authority coordination.
 
 Current rates: fixed 30 Hz host rules, at most 20 Hz fresh movement input and live
-host poses, and 10 Hz bounded checkpoint proposals. Live poses reach presentation
+host poses (at most 10 Hz while a recipient needs WS, D1237), and 10 Hz bounded
+checkpoint proposals. Live poses reach presentation
 without waiting for checkpoint agreement; they never commit gameplay outcomes.
 Refresh held state, send neutral on release, and expire input after 250 ms without
 fresh evidence. Idle clients still provide bounded control liveness for proximity interactions.
@@ -184,7 +185,7 @@ public Rallar storage with proper authorization/retention, not a second service.
 | -------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
 | Non-host hides or loses network  | Neutralize/expire input; ten-second seat grace; continue only with another valid backup, otherwise pause recovery |
 | Reconnect within grace           | Revalidate membership/controller and current host; receive fresh state; discard stale input                       |
-| Grace expires or voluntary leave | Preserve committed score; cancel active input/rescue; observer until rematch                                     |
+| Grace expires or voluntary leave | Preserve committed score; cancel active input/rescue; observer until rematch                                      |
 | Host phone locks or backgrounds  | Recover or interrupt through the protocol above; no fictitious continuing clock                                   |
 | Rallar connection disappears     | No local self-appointment; gate multiplayer until current appointment can be verified                             |
 | Two candidates race              | Only server-confirmed appointment authorizes output; old epochs cannot overwrite current state                    |
@@ -220,7 +221,7 @@ draw calls, transparent overdraw, checkpoint memory and network envelopes separa
 
 Start with two real authenticated clients, then four mixed devices. Test
 150 ms RTT/30 ms jitter/1% loss, stale input, duplicate dash/rescue, host close,
-phone background, simultaneous candidates, online-owner eligibility blockage,
+phone background, simultaneous candidates, a claim while an owner stays online,
 stale old-host outputs, checkpoint gaps, rescue during handover, timer pause,
 multiple winners and rematch. Confirm independent clients agree after recovery.
 

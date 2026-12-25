@@ -7,6 +7,7 @@ import {
     vi
 } from 'vitest';
 
+import { createDefaultTimers } from '@shared/resilience/timers.ts';
 import { isPeerSetupStarted, WebRtcConnectionService } from '@shared/services/web-rtc-connection-service.ts';
 import { createPassThroughTransportFaultPort } from '@shared/transport-faults/transport-fault-port.ts';
 import {
@@ -25,6 +26,8 @@ import {
 } from './native-rtc-connection-fixture.ts';
 import { UNGATED_TEST_PEER_ADMISSION } from './ungated-test-peer-admission.ts';
 import { DeterministicRtcOfferIds } from './webrtc/deterministic-rtc-offer-ids.ts';
+
+const FIRST_CONNECTION_GENERATION = 500;
 
 let runtime: NativeRtcRuntime;
 const fixtures: NativeRtcConnectionFixture[] = [];
@@ -62,7 +65,7 @@ function createFixture(
     return fixture;
 }
 
-function offer(peerId = 'z-peer'): QRtcSignalingMessage {
+function offer(peerId = 'z-peer', offerId = 'offer-1'): QRtcSignalingMessage {
     return {
         channel: QRtcSignalingChannel.RtcSignal,
         type: QRtcSignalingMsgType.Signal,
@@ -71,7 +74,7 @@ function offer(peerId = 'z-peer'): QRtcSignalingMessage {
         sessionId: peerId,
         token: 'private-peer-token',
         signalType: QRtcSignalingType.Offer,
-        offerId: 'offer-1',
+        offerId,
         connectionGeneration: 1,
         payload: { description: { type: 'offer', sdp: 'private-offer-sdp' }, candidate: null }
     };
@@ -431,7 +434,7 @@ describe('WebRtcConnectionService signaling and creation', () => {
         await fixture.service.connectSignaler();
         await fixture.receive(offer());
         await fixture.receive(offer('another-peer'));
-        await fixture.receive(offer());
+        await fixture.receive(offer('z-peer', 'offer-2'));
         expect(runtime.createdConnections).toHaveLength(1);
         expect(fixture.nativePeer('z-peer').receivedDescriptions).toHaveLength(2);
     });
@@ -683,7 +686,7 @@ describe('WebRtcConnectionService peer and lane lifecycle', () => {
         native.setConnected();
         const channel = native.channels[0];
         channel.open();
-        channel.close();
+        await channel.close();
         creationAllowed = false;
         expect(fixture.service.peerIdsWithNoReconnectableLanes()).toEqual([]);
         fixture.service.ensurePeerConnectionStarted('z-peer', true);
@@ -728,7 +731,7 @@ describe('WebRtcConnectionService peer and lane lifecycle', () => {
         expect(staleNative.channels).toHaveLength(2);
     });
 
-    it('separates known, active, reconciled and ready lanes with reliable and realtime configuration', () => {
+    it('separates known, active, reconciled and ready lanes with reliable and realtime configuration', async () => {
         const fixture = createFixture({
             ...createInput(),
             dataChannelLanes: [{
@@ -747,7 +750,7 @@ describe('WebRtcConnectionService peer and lane lifecycle', () => {
         expect(fixture.service.activePeerIds()).toEqual(['z-peer']);
         expect(fixture.service.readyPeerIdsForLane()).toEqual([]);
         native.channels[0].open();
-        native.channels[1].close();
+        await native.channels[1].close();
         expect(fixture.service.readyPeerIdsForLane()).toEqual(['z-peer']);
         expect(fixture.service.readyPeerIdsForLane('realtime')).toEqual([]);
         expect(fixture.service.peerIdsWithNoReconnectableLanes()).toEqual([]);
@@ -806,10 +809,10 @@ describe('WebRtcConnectionService peer and lane lifecycle', () => {
         fixture.service.removePeerIfPresent('z-peer', { resetAttemptBudget: false });
         const replacement = fixture.service.ensurePeerConnectionStarted('z-peer', true).right?.peer;
         const replacementNative = fixture.nativePeer('z-peer');
+        await vi.advanceTimersByTimeAsync(25);
         const result = await pending;
 
-        expect(result.status).not.toBe('open');
-        expect(result).toMatchObject({ peerId: 'z-peer', laneId: 'reliable' });
+        expect(result).toMatchObject({ status: 'timeout', peerId: 'z-peer', laneId: 'reliable' });
         expect(result.peer).toBe(original);
         expect(originalNative.connectionState).toBe('closed');
         expect(fixture.service.knownPeerIds()).toContain('z-peer');
@@ -820,6 +823,94 @@ describe('WebRtcConnectionService peer and lane lifecycle', () => {
             consumedCount: 2,
             resetOnRemovalCount: 0
         });
+    });
+
+    it('goes on with the replacement when the connection it waits on closes', async () => {
+        vi.useFakeTimers();
+        const fixture = createFixture();
+        const pending = fixture.service.ensurePeerLaneOpen('z-peer', 'reliable', { isInitiator: true, timeoutMs: 100 });
+        await vi.advanceTimersByTimeAsync(40);
+        const original = fixture.nativePeer('z-peer');
+        await original.closeRemotely();
+        await vi.advanceTimersByTimeAsync(40);
+        const replacement = fixture.nativePeer('z-peer');
+        expect(replacement).not.toBe(original);
+        await replacement.channels[0].open();
+
+        expect(await pending).toMatchObject({
+            status: 'open',
+            peer: fixture.service.readPeer('z-peer'),
+            channel: fixture.service.readPeerChannel('z-peer')
+        });
+    });
+
+    it('spends one budget over the connection and its replacement, and only then reports a timeout', async () => {
+        vi.useFakeTimers();
+        const fixture = createFixture();
+        let settledAtMs: number | undefined;
+        const startedAtMs = Date.now();
+        const pending = fixture.service.ensurePeerLaneOpen('z-peer', 'reliable', { isInitiator: true, timeoutMs: 100 });
+        void pending.then(() => {
+            settledAtMs = Date.now() - startedAtMs;
+        });
+        await vi.advanceTimersByTimeAsync(60);
+        await fixture.nativePeer('z-peer').closeRemotely();
+        await vi.advanceTimersByTimeAsync(200);
+
+        expect(await pending).toMatchObject({ status: 'timeout' });
+        expect(settledAtMs).toBe(100);
+        expect(runtime.createdConnections).toHaveLength(2);
+    });
+
+    it('ends as closed, and dials nothing, when the peer is disconnected on purpose', async () => {
+        vi.useFakeTimers();
+        const fixture = createFixture();
+        const pending = fixture.service.ensurePeerLaneOpen('z-peer', 'reliable', { isInitiator: true, timeoutMs: 100 });
+        await vi.advanceTimersByTimeAsync(40);
+        fixture.service.disconnectPeer('z-peer');
+
+        expect(await pending).toMatchObject({ status: 'closed' });
+        expect(fixture.service.knownPeerIds()).toEqual([]);
+        expect(runtime.createdConnections).toHaveLength(1);
+    });
+
+    it('ends when no room wants the peer any more once its connection closes', async () => {
+        vi.useFakeTimers();
+        let decision: 'allow' | 'deny' = 'allow';
+        const fixture = createFixture(createInput(), { ...UNGATED_TEST_PEER_ADMISSION, decideOutbound: () => decision });
+        const pending = fixture.service.ensurePeerLaneOpen('z-peer', 'reliable', { isInitiator: true, timeoutMs: 100 });
+        await vi.advanceTimersByTimeAsync(40);
+        decision = 'deny';
+        await fixture.nativePeer('z-peer').closeRemotely();
+
+        expect(await pending).toMatchObject({ status: 'connect-failed' });
+        expect(runtime.createdConnections).toHaveLength(1);
+    });
+
+    it('ends when the connection attempts are used up within its budget', async () => {
+        vi.useFakeTimers();
+        const fixture = createFixture(budgetInput());
+        const pending = fixture.service.ensurePeerLaneOpen('z-peer', 'reliable', { isInitiator: true, timeoutMs: 1_000 });
+        await vi.advanceTimersByTimeAsync(10);
+        await fixture.nativePeer('z-peer').closeRemotely();
+        await vi.advanceTimersByTimeAsync(10);
+        await fixture.nativePeer('z-peer').closeRemotely();
+
+        expect(await pending).toMatchObject({ status: 'exhausted' });
+        expect(runtime.createdConnections).toHaveLength(2);
+    });
+
+    it('cleans up the connection it dialled in place of one that closed', async () => {
+        vi.useFakeTimers();
+        const fixture = createFixture();
+        const pending = fixture.service.ensurePeerLaneOpen('z-peer', 'reliable', { timeoutMs: 25, cleanupOnFailure: true });
+        await vi.advanceTimersByTimeAsync(5);
+        await fixture.nativePeer('z-peer').closeRemotely();
+        await vi.advanceTimersByTimeAsync(25);
+
+        expect(await pending).toMatchObject({ status: 'timeout' });
+        expect(runtime.createdConnections).toHaveLength(2);
+        expect(fixture.service.knownPeerIds()).toEqual([]);
     });
 
     it('cancels an actual lane wait and prevents creation when already aborted', async () => {
@@ -1138,7 +1229,7 @@ describe('WebRtcConnectionService injected epoch clock', () => {
         );
     });
 
-    it('stamps each new connection to a peer with a rising connection generation, even when the clock steps back', async () => {
+    it('stamps each new connection to a peer with a rising connection generation, whatever the clock does', async () => {
         let selectedEpochMs = 0;
         await withClockService(createInput(), () => selectedEpochMs, async (service, sentSignals) => {
             for (const epochMs of [5_000, 4_000, 4_000, 6_000.5]) {
@@ -1160,11 +1251,11 @@ describe('WebRtcConnectionService injected epoch clock', () => {
             await current.onnegotiationneeded?.call(current, new Event('negotiationneeded'));
 
             expect(sentOffers(sentSignals).map((sent) => [sent.offerId, sent.connectionGeneration])).toEqual([
-                ['offer-1', 5_000],
-                ['offer-2', 5_001],
-                ['offer-3', 5_002],
-                ['offer-4', 6_000],
-                ['offer-5', 6_000]
+                ['offer-1', FIRST_CONNECTION_GENERATION],
+                ['offer-2', FIRST_CONNECTION_GENERATION + 1],
+                ['offer-3', FIRST_CONNECTION_GENERATION + 2],
+                ['offer-4', FIRST_CONNECTION_GENERATION + 3],
+                ['offer-5', FIRST_CONNECTION_GENERATION + 3]
             ]);
         });
     });
@@ -1192,8 +1283,11 @@ async function withClockService(
     };
     const dependencies = {
         nowEpochMs,
+        timers: { ...createDefaultTimers(), nowMs: nowEpochMs },
         faultPort: createPassThroughTransportFaultPort(),
         createOfferId: new DeterministicRtcOfferIds().createOfferId,
+        readServerExpiryEpochMs: () => Date.now(),
+        firstConnectionGeneration: FIRST_CONNECTION_GENERATION,
         writeRetainedSignalsDueNow: async () => [],
         peerAdmission: UNGATED_TEST_PEER_ADMISSION
     };

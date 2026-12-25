@@ -699,6 +699,7 @@ function createRouteTopologyQuery(
                     snapshot: null,
                     acceptedSnapshot: null,
                     config: createTopologyConfigView(),
+                    kindFallback: null,
                     pending: null
                 })),
         readConfig: options.topologyQuery?.readConfig ??
@@ -720,6 +721,8 @@ const readDefaultPlanningAuthority: graphTopologyRoutes.GraphTopologyRoutePlanni
     kindHysteresisWidths: { meshExitWidth: 0, treeExitWidth: 0 },
     rttReportingDegreeLimit: 5,
     rttMeasurements: [],
+    deadLinkReports: [],
+    deadLinkEndSessionIds: [],
     rttReplanMinimumLayoutAgeMs: 15_000,
     replanning: 'auto',
     reshapeBounds: toTopologyReshapeBounds({ status: 'absent' }),
@@ -1012,6 +1015,8 @@ function planningAuthorityWith(
                 kindHysteresisWidths: { meshExitWidth: 0, treeExitWidth: 0 },
                 rttReportingDegreeLimit: 5,
                 rttMeasurements,
+                deadLinkReports: [],
+                deadLinkEndSessionIds: [],
                 rttReplanMinimumLayoutAgeMs: 15_000,
                 replanning: 'auto' as const,
                 reshapeBounds: toTopologyReshapeBounds({ status: 'absent' }),
@@ -1032,6 +1037,7 @@ function topologyQueryWith(
                 snapshot: planned,
                 acceptedSnapshot,
                 config: createTopologyConfigView(),
+                kindFallback: null,
                 pending: null
             })
     };
@@ -1046,6 +1052,7 @@ function topologyQueryWithPlanned(version: number, pending: PendingTopologyRepla
                 snapshot: plannedLayout(groupRef, version),
                 acceptedSnapshot: null,
                 config: createTopologyConfigView(),
+                kindFallback: null,
                 pending
             })
     };
@@ -1056,7 +1063,8 @@ function authorityFingerprintFor(group: GroupSnapshot): string {
         group,
         effectiveConfig: createTopologyConfigView().effective,
         kindHysteresisWidths: { meshExitWidth: 0, treeExitWidth: 0 },
-        rttReportingDegreeLimit: 5
+        rttReportingDegreeLimit: 5,
+        deadLinkReports: []
     });
 }
 
@@ -1374,6 +1382,8 @@ test('formation view states the causal revision of the planning snapshot, not th
                     kindHysteresisWidths: { meshExitWidth: 0, treeExitWidth: 0 },
                     rttReportingDegreeLimit: 5,
                     rttMeasurements: [],
+                    deadLinkReports: [],
+                    deadLinkEndSessionIds: [],
                     rttReplanMinimumLayoutAgeMs: 15_000,
                     replanning: 'auto' as const,
                     reshapeBounds: toTopologyReshapeBounds({ status: 'absent' }),
@@ -1543,6 +1553,8 @@ test('formation view opens the gate by the bounds the planning authority read', 
                     kindHysteresisWidths: { meshExitWidth: 0, treeExitWidth: 0 },
                     rttReportingDegreeLimit: 5,
                     rttMeasurements: [],
+                    deadLinkReports: [],
+                    deadLinkEndSessionIds: [],
                     rttReplanMinimumLayoutAgeMs: 15_000,
                     replanning: 'auto' as const,
                     reshapeBounds: { minIntervalMs: 20_000, maxIntervalMs: 40_000 },

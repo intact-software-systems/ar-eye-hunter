@@ -43,13 +43,17 @@ import type {
     ALInboundRuntimeDiagnosticsEvent,
     ALInboundRuntimeDiagnosticsSink
 } from '@shared/alm/inbound/al-inbound-runtime-diagnostics.ts';
+import { AL_SESSION_NO_APP_HAND_OVERS } from '@shared/alm/inbound/session-conversation/al-session-app-hand-overs.ts';
+import { toALOutboundEffectId } from '@shared/alm/outbound/to-al-outbound-effect-id.ts';
 import { AL_VOLATILE_SESSION_LIMITS } from '@shared/alm/volatile-budget/al-volatile-session-budget.ts';
-import type { AuthSession } from '@shared/api/api-config.ts';
+import { AppTopics, type AuthSession } from '@shared/api/api-config.ts';
 import { toScopedOverlayId } from '@shared/api/api-type-utils.ts';
 import type { RallarServerWsTopicPolicy } from '@shared/api/ws-topic-policy/rallar-server-ws-topic-policy.ts';
 import { InMemoryQueueBox } from '@shared/queuebox/in-memory-queue-box.ts';
 import * as groupStateSnapshotsRepository from '@shared/repository/group-state-snapshots-repository.ts';
 import * as overlaysRepository from '@shared/repository/overlays-repository.ts';
+import { createDefaultTimers } from '@shared/resilience/timers.ts';
+import { decodeRtcDeadLinkReportRequest } from '@shared/rtc/rtc-dead-link-report-request.ts';
 import { InboxOutboxEngine } from '@shared/services/inbox-outbox-engine.ts';
 import { WebRtcConnectionService } from '@shared/services/web-rtc-connection-service.ts';
 import { WebRtcGroupManager } from '@shared/services/web-rtc-group-manager.ts';
@@ -60,19 +64,22 @@ import type { RtcSignalingDiagnostics } from '@shared/webrtc/rtc-signaling-diagn
 import { JsonWebSocketClient } from '@shared/websocket/json-web-socket-client.ts';
 
 import '../../setup-browser-indexeddb.ts';
+import { BrowserMessageHandOvers } from '@shared-web/browser/messages/tab-inbound/browser-message-hand-overs.ts';
 import { configureTestCacheRepositories } from '../../configure-test-cache-repositories.ts';
 import { NO_DECLARATIONS } from '../../shared/api/ws-topic-policy/ws-topic-policy-messages.ts';
 import { KEYLESS_PUBLICATION_VERIFIER } from '../../shared/multicast/rtc-publication-proof-verifier-fixtures.ts';
 import { NO_RTC_TOPIC_SUBSCRIPTIONS } from '../../shared/multicast/rtc-topic-subscription-reader-fixtures.ts';
-import { installNativeRtcRuntime } from '../../shared/native-rtc-connection-fixture.ts';
+import { installNativeRtcRuntime, type SimulatedNativeRtcDataChannel } from '../../shared/native-rtc-connection-fixture.ts';
 import {
     createAvailablePublicationCryptoFixture,
     UNAVAILABLE_PUBLICATION_CRYPTO
 } from '../../shared/signature/publication-crypto-fixtures.ts';
 import { UNGATED_TEST_PEER_ADMISSION } from '../../shared/ungated-test-peer-admission.ts';
 import { DeterministicRtcOfferIds } from '../../shared/webrtc/deterministic-rtc-offer-ids.ts';
+import { TestWebSocket } from '../../shared/websocket/test-web-socket.ts';
 import { createDefaultApiMiddlewareTestDouble } from '../api-middleware-test-double.ts';
 import { createAcceptedGroupSnapshotFixture, createAcceptedOverlayFixture } from '../authoritative-group-fixtures.ts';
+import { AnsweringServerDouble } from '../rtc/dead-link/answering-server-double.ts';
 
 const SESSION: AuthSession = {
     clientId: 'client-1',
@@ -85,7 +92,9 @@ const SESSION: AuthSession = {
 const TRANSPORT_DEPENDENCIES: BrowserTransportDependencies = {
     rttCreationNowEpochMs: Date.now,
     nowEpochMs: Date.now,
+    readServerExpiryEpochMs: Date.now,
     workNowEpochMs: Date.now,
+    nowMonotonicMs: () => 0,
     publicationCrypto: UNAVAILABLE_PUBLICATION_CRYPTO,
     publicationVerifier: KEYLESS_PUBLICATION_VERIFIER,
     wsTopicPolicy: NO_DECLARATIONS
@@ -99,9 +108,12 @@ const OPTIONS: BrowserConnectOptions = {
     deliverySettlements: { ws: () => {}, rtc: () => {} },
     diagnosticsPorts: toRallarDiagnosticsPorts(undefined),
     onResyncRequired: () => {},
+    onOrderingSkip: () => {},
+    appHandOvers: new BrowserMessageHandOvers(),
     publicationCrypto: Promise.resolve(UNAVAILABLE_PUBLICATION_CRYPTO),
     publicationVerifier: KEYLESS_PUBLICATION_VERIFIER,
     topicSubscriptions: NO_RTC_TOPIC_SUBSCRIPTIONS,
+    serverBuildSink: () => {},
     durableWorkOwnership: new BrowserALDurableWorkClaim({
         scope: defaultStateScope(),
         sessionId: SESSION.sessionId,
@@ -119,7 +131,7 @@ const OPTIONS: BrowserConnectOptions = {
 beforeEach(() => {
     vi.stubGlobal('fetch', async (url: RequestInfo | URL) => {
         if (String(url).endsWith('/api/time')) {
-            return Response.json({ serverPeerId: 'server', serverNowEpochMs: Date.now() });
+            return Response.json({ serverPeerId: 'server', serverNowEpochMs: Date.now(), build: null });
         }
         throw new Error(`Unexpected HTTP request: ${url}`);
     });
@@ -138,7 +150,7 @@ describe('server clock startup gate', () => {
         });
         vi.spyOn(Date, 'now').mockReturnValue(10_020_000);
         vi.spyOn(performance, 'now').mockImplementation(() => monotonicNow);
-        vi.stubGlobal('fetch', async () => Response.json({ serverPeerId: 'server', serverNowEpochMs: 10_000_000 }));
+        vi.stubGlobal('fetch', async () => Response.json({ serverPeerId: 'server', serverNowEpochMs: 10_000_000, build: null }));
         vi.spyOn(connectionHttp, 'readApiConfig').mockResolvedValue({
             serverPeerId: 'server',
             apiBaseUrl: 'http://test',
@@ -151,7 +163,7 @@ describe('server clock startup gate', () => {
             observed.push(input.nowEpochMs());
             monotonicNow = 50;
             observed.push(input.nowEpochMs());
-            monotonicNow = 31_000;
+            monotonicNow = 1_000_000;
             expect(() => input.nowEpochMs()).toThrow('Remote clock observation has expired.');
             throw finished;
         });
@@ -198,7 +210,7 @@ describe('server clock startup gate', () => {
         let timeReads = 0;
         vi.stubGlobal('fetch', async () =>
             ++timeReads === 1
-                ? Response.json({ serverPeerId: 'server', serverNowEpochMs: Date.now() })
+                ? Response.json({ serverPeerId: 'server', serverNowEpochMs: Date.now(), build: null })
                 : new Response('', { status: 503 }));
         vi.spyOn(connectionHttp, 'readApiConfig').mockResolvedValue({
             serverPeerId: 'server',
@@ -209,7 +221,7 @@ describe('server clock startup gate', () => {
             wsTopicPolicy: NO_DECLARATIONS
         });
         vi.spyOn(websocketFactory, 'createBrowserWebSocketQueueBox').mockImplementation(async () => {
-            // The first renewal is due at half the 30 s maximum age.
+            // The first renewal is due after 15 s.
             await vi.advanceTimersByTimeAsync(15_100);
             throw finished;
         });
@@ -221,7 +233,26 @@ describe('server clock startup gate', () => {
         await expect(initialiseMiddleware(SESSION, 'rtc', options)).rejects.toBe(finished);
 
         expect(failures).toEqual([expect.objectContaining({ code: 'http', roundTripMs: undefined })]);
-        expect(failures[0]!.remainingAgeMs).toBeGreaterThan(14_000);
+        expect(failures[0]!.remainingAgeMs).toBeGreaterThan(400_000);
+    });
+
+    it('drops the socket of the connection once its clock requests meet only silence', async () => {
+        vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout', 'performance'] });
+        onTestFinished(() => {
+            vi.useRealTimers();
+        });
+        const { connected } = await connectWithCarrierDoubles(OPTIONS, NO_DECLARATIONS);
+        const { socket } = connected.middleware.webSocketQueueBox;
+        const silent = new TestWebSocket('ws://test');
+        silent.open();
+        socket.ws = silent;
+        const closes: string[] = [];
+        socket.onWebsocketCallbacksDo('test', { onClose: ({ reason }) => closes.push(reason) });
+
+        await vi.advanceTimersByTimeAsync(27_000);
+
+        expect(closes).toEqual(['silent-socket']);
+        expect(socket.ws).toBeUndefined();
     });
 
     it('refuses an unavailable server clock before starting transports', async () => {
@@ -247,6 +278,57 @@ describe('server clock startup gate', () => {
     });
 });
 
+describe('the server time bounds a connect hands its RTC channels and its layout history (D1166)', () => {
+    const SERVER_EPOCH_MS = 10_000_000;
+    const EARLIEST_EPOCH_MS = SERVER_EPOCH_MS - 1;
+    const LATEST_EPOCH_MS = SERVER_EPOCH_MS + 6;
+    let monotonicNowMs: number;
+
+    beforeEach(() => {
+        monotonicNowMs = 0;
+        // The device is 20 s ahead, so a time read from its clock shows.
+        vi.spyOn(Date, 'now').mockReturnValue(SERVER_EPOCH_MS + 20_000);
+        vi.spyOn(performance, 'now').mockImplementation(() => monotonicNowMs);
+        vi.stubGlobal('fetch', async () => Response.json({ serverPeerId: 'server', serverNowEpochMs: SERVER_EPOCH_MS, build: null }));
+    });
+
+    it('judges a send deadline by the latest bound, and refuses it as closed without throwing once the clock ended', async () => {
+        const nativeRuntime = installNativeRtcRuntime();
+        onTestFinished(() => nativeRuntime.dispose());
+        const { connected } = await connectWithCarrierDoubles(OPTIONS, NO_DECLARATIONS);
+        const { webRtcConnectionService, webRtcGroupManager } = connected.middleware;
+        const room = createAcceptedGroupSnapshotFixture([SESSION.sessionId, 'peer']);
+        groupStateSnapshotsRepository.setGroupStateSnapshot(room);
+        await webRtcGroupManager.acceptGroupUpdate(room);
+        overlaysRepository.setAcceptedOverlayById(toScopedOverlayId(room.group), createAcceptedOverlayFixture(room, 1, ['peer']));
+        await webRtcGroupManager.notifyOverlayTopologyChanged();
+        expect(webRtcConnectionService.ensurePeerConnectionStarted('peer', true).left).toBeUndefined();
+        await Promise.all(nativeRuntime.createdConnections[0]!.channels.map((native) => native.open()));
+        const channel = webRtcConnectionService.readPeerChannel('peer')!;
+
+        expect(channel.sendRaw('elapsed', { expiresAtEpochMs: LATEST_EPOCH_MS }).status).toBe('expired');
+        expect(channel.sendRaw('live', { expiresAtEpochMs: LATEST_EPOCH_MS + 1 }).status).toBe('sent');
+        monotonicNowMs = 1_000_000;
+        expect(channel.sendRaw('unjudged', { expiresAtEpochMs: Number.MAX_SAFE_INTEGER }).status).toBe('closed');
+    });
+
+    it('dates a replaced layout by the earliest bound, and by the last work time once the clock ended', async () => {
+        await connectWithCarrierDoubles(OPTIONS, NO_DECLARATIONS);
+        const room = createAcceptedGroupSnapshotFixture([SESSION.sessionId, 'peer']);
+        const overlayId = toScopedOverlayId(room.group);
+        const acceptLayout = (version: number) =>
+            overlaysRepository.setCurrentAcceptedServerOverlayById(overlayId, createAcceptedOverlayFixture(room, version, ['peer']));
+
+        acceptLayout(1);
+        acceptLayout(2);
+        monotonicNowMs = 1_000_000;
+        acceptLayout(3);
+
+        const transitions = overlaysRepository.readableLayoutTransitionsCache().read(overlayId);
+        expect(transitions?.map(({ replacedAtEpochMs }) => replacedAtEpochMs)).toEqual([LATEST_EPOCH_MS, EARLIEST_EPOCH_MS]);
+    });
+});
+
 describe('native observation handoff cleanup', () => {
     it.each(['rtc-transport', 'middleware'] as const)('disposes the original diagnostic scope on %s handoff failure', async (boundary) => {
         onTestFinished(() => {
@@ -267,9 +349,12 @@ describe('native observation handoff cleanup', () => {
             iceCandidates: { iceServers: [], expiresAtEpochMs: 1000 }
         }, {
             nowEpochMs: () => 1,
+            timers: { ...createDefaultTimers(), nowMs: () => 1 },
             createOfferId: () => 'offer',
             faultPort: createPassThroughTransportFaultPort(),
             signalingDiagnostics: capture.diagnostics,
+            readServerExpiryEpochMs: () => Date.now(),
+            firstConnectionGeneration: Date.now(),
             writeRetainedSignalsDueNow: async () => [],
             peerAdmission: UNGATED_TEST_PEER_ADMISSION
         });
@@ -327,8 +412,11 @@ describe('the inbound stores a connect hands its two carriers', () => {
             iceCandidates: { iceServers: [], expiresAtEpochMs: 1000 }
         }, {
             nowEpochMs: () => 1,
+            timers: { ...createDefaultTimers(), nowMs: () => 1 },
             createOfferId: () => 'offer',
             faultPort: createPassThroughTransportFaultPort(),
+            readServerExpiryEpochMs: () => Date.now(),
+            firstConnectionGeneration: Date.now(),
             writeRetainedSignalsDueNow: async () => [],
             peerAdmission: UNGATED_TEST_PEER_ADMISSION
         });
@@ -337,7 +425,7 @@ describe('the inbound stores a connect hands its two carriers', () => {
         });
         vi.spyOn(Date, 'now').mockReturnValue(10_020_000);
         vi.spyOn(performance, 'now').mockReturnValue(0);
-        vi.stubGlobal('fetch', async () => Response.json({ serverPeerId: 'server', serverNowEpochMs: 10_000_000 }));
+        vi.stubGlobal('fetch', async () => Response.json({ serverPeerId: 'server', serverNowEpochMs: 10_000_000, build: null }));
         const epochs: number[] = [];
         const carriers: Partial<Record<'ws' | 'rtc', readonly [ALInboundRuntimeStores, ALVolatileInboundRuntimeStores]>> = {};
         const sinks: Partial<Record<'ws' | 'rtc', ALInboundRuntimeDiagnosticsSink | undefined>> = {};
@@ -356,7 +444,10 @@ describe('the inbound stores a connect hands its two carriers', () => {
             sinks.ws = input.inboundDiagnostics;
             return middleware.middleware.webSocketQueueBox;
         });
-        vi.spyOn(rtcEngine, 'initialiseRtcConnectionService').mockResolvedValue({ webRtcConnectionService: service, rtcCaptureReceipt: capture.receipt });
+        vi.spyOn(rtcEngine, 'initialiseRtcConnectionService').mockImplementation(async (input) => {
+            epochs.push(input.creationEpochMs());
+            return { webRtcConnectionService: service, rtcCaptureReceipt: capture.receipt };
+        });
         vi.spyOn(rtcEngine, 'initialiseRtcOverlayMulticastManager').mockReturnValue(middleware.middleware.webRtcOverlayMulticastManager);
         vi.spyOn(rtcEngine, 'initialiseRtcRxStreamer').mockImplementation((input) => {
             epochs.push(input.rttCreationNowEpochMs(), input.nowEpochMs());
@@ -367,7 +458,7 @@ describe('the inbound stores a connect hands its two carriers', () => {
 
         await expect(initialiseMiddleware(SESSION, 'rtc', OPTIONS)).rejects.toBe(stop);
 
-        expect(epochs).toEqual([9_999_999, 10_000_006]);
+        expect(epochs).toEqual([9_999_999, 9_999_999, 10_000_006]);
         expect(carriers.ws).toHaveLength(2);
         expect(carriers.rtc?.[0]).toBe(carriers.ws?.[0]);
         expect(carriers.rtc?.[1]).toBe(carriers.ws?.[1]);
@@ -375,6 +466,14 @@ describe('the inbound stores a connect hands its two carriers', () => {
         expect(sinks.ws).toBeDefined();
         expect(sinks.ws).not.toBe(OPTIONS.diagnosticsPorts.inboundDiagnostics);
         expect(sinks.rtc).toBe(sinks.ws);
+    });
+});
+
+describe('the connection generation a room send waits for', () => {
+    it('is the one the connect\'s room presence reads, so a restored presence releases the send', async () => {
+        const { connected, queueBoxInput } = await connectWithCarrierDoubles(OPTIONS, NO_DECLARATIONS);
+
+        expect(queueBoxInput.ownWsConnectionGeneration).toBe(connected.middleware.ownWsConnectionGeneration);
     });
 });
 
@@ -410,6 +509,46 @@ describe('browser RTC layout adoption composition', () => {
     });
 });
 
+describe('browser dead-link report composition', () => {
+    it('reports a neighbour whose lane closed, until the session ends', async () => {
+        const page = await connectWithNeighbours(['peer-1', 'peer-2']);
+        await page.lane('peer-1').open();
+        await page.lane('peer-2').open();
+
+        await page.lane('peer-1').close();
+        await vi.advanceTimersByTimeAsync(1_499);
+        expect(page.reportedPeerIds).toEqual([]);
+        await vi.advanceTimersByTimeAsync(1);
+        expect(page.reportedPeerIds).toEqual(['peer-1']);
+
+        await page.lane('peer-2').close();
+        await page.connected.serverClock.close();
+
+        // Nothing is left that could report the second one.
+        expect(vi.getTimerCount()).toBe(0);
+        expect(page.reportedPeerIds).toEqual(['peer-1']);
+    });
+
+    it('does not report sooner when the device\'s clock is set forward', async () => {
+        const page = await connectWithNeighbours(['peer-1']);
+
+        vi.setSystemTime(Date.now() + 60_000);
+        await page.connected.middleware.webRtcGroupManager.ensureAllGroupsConnected();
+
+        expect(page.reportedPeerIds).toEqual([]);
+    });
+
+    it('reports a neighbour whose lane never opens', async () => {
+        const page = await connectWithNeighbours(['peer-1']);
+
+        await vi.advanceTimersByTimeAsync(9_999);
+        expect(page.reportedPeerIds).toEqual([]);
+        await vi.advanceTimersByTimeAsync(1);
+
+        expect(page.reportedPeerIds).toEqual(['peer-1']);
+    });
+});
+
 describe('browser connection construction identity', () => {
     it('captures a fresh opaque identity independently of the signaling request source', () => {
         configureBrowserALRuntimeStores(SESSION.sessionId, { scope: defaultStateScope(), diagnosticsPorts: OPTIONS.diagnosticsPorts });
@@ -431,6 +570,19 @@ describe('browser connection construction identity', () => {
         expect(constructed.clientData).toEqual({ clientId: 'client-1', sessionId: 'session-1', isOnline: true });
         expect(constructed.options).toBe(OPTIONS);
     });
+
+    it('gives the connect\'s lanes the tab\'s record of what it handed as this session alone reads it', () => {
+        configureBrowserALRuntimeStores(SESSION.sessionId, { scope: defaultStateScope(), diagnosticsPorts: OPTIONS.diagnosticsPorts });
+        const handOvers = new BrowserMessageHandOvers();
+        const handed = { senderId: 'peer-1', msgId: 'message-1' };
+        handOvers.toSessionHandOvers('session-before').noteHanded(handed);
+
+        const constructed = createBrowserTransportInput(SESSION, { ...OPTIONS, appHandOvers: handOvers }, TRANSPORT_DEPENDENCIES);
+        constructed.appHandOvers.noteHanded({ senderId: 'peer-1', msgId: 'message-2' });
+
+        expect(constructed.appHandOvers.isHanded(handed)).toBe(false);
+        expect(handOvers.toSessionHandOvers(SESSION.sessionId).isHanded({ senderId: 'peer-1', msgId: 'message-2' })).toBe(true);
+    });
 });
 
 describe('the one volatile bound a browser session hands its carriers (D74)', () => {
@@ -443,6 +595,7 @@ describe('the one volatile bound a browser session hands its carriers (D74)', ()
         const ws = toBrowserWebSocketQueueBoxInput(input, {
             qboxEngine,
             socket: new JsonWebSocketClient('ws://test', createPassThroughTransportFaultPort()),
+            ownWsConnectionGeneration: { readKnown: () => undefined },
             serverPeerId: 'server'
         });
         const rtc = toRtcOverlayMulticastManagerInput(input, {
@@ -494,6 +647,7 @@ describe('the one ordered-track ledger a browser session hands its carriers (R1)
         const ws = toBrowserWebSocketQueueBoxInput(input, {
             qboxEngine,
             socket: new JsonWebSocketClient('ws://test', createPassThroughTransportFaultPort()),
+            ownWsConnectionGeneration: { readKnown: () => undefined },
             serverPeerId: 'server'
         });
         const rtc = toRtcOverlayMulticastManagerInput(input, {
@@ -524,6 +678,7 @@ describe('the ordering counters a connect keeps beside its inbound diagnostics p
         const ws = toBrowserWebSocketQueueBoxInput(input, {
             qboxEngine,
             socket: new JsonWebSocketClient('ws://test', createPassThroughTransportFaultPort()),
+            ownWsConnectionGeneration: { readKnown: () => undefined },
             serverPeerId: 'server'
         });
         const middleware = toBrowserMiddleware(input, createDefaultApiMiddlewareTestDouble().middleware);
@@ -570,6 +725,7 @@ describe('the congestion episodes a connect measures across its diagnostics and 
         const ws = toBrowserWebSocketQueueBoxInput(input, {
             qboxEngine,
             socket: new JsonWebSocketClient('ws://test', createPassThroughTransportFaultPort()),
+            ownWsConnectionGeneration: { readKnown: () => undefined },
             serverPeerId: 'server'
         });
         const middleware = toBrowserMiddleware(input, createDefaultApiMiddlewareTestDouble().middleware);
@@ -611,6 +767,92 @@ describe('the congestion episodes a connect measures across its diagnostics and 
     });
 });
 
+describe('the link estimates a connect measures in front of its congestion episodes', () => {
+    it('times a receipt on the connect\'s monotonic clock and hands every event on to the episodes and the session', () => {
+        configureBrowserALRuntimeStores(SESSION.sessionId, { scope: defaultStateScope(), diagnosticsPorts: OPTIONS.diagnosticsPorts });
+        const qboxEngine = new InboxOutboxEngine();
+        onTestFinished(() => qboxEngine.stop());
+        const forwarded: string[] = [];
+        let monotonicMs = 0;
+        const input = createBrowserTransportInput(
+            SESSION,
+            {
+                ...OPTIONS,
+                diagnosticsPorts: toRallarDiagnosticsPorts({
+                    outboundDiagnostics: (event) => forwarded.push(`diagnostic ${event.kind}`)
+                }),
+                deliverySettlements: {
+                    ws: (settlement) => forwarded.push(`ws ${settlement.kind}`),
+                    rtc: (settlement) => forwarded.push(`rtc ${settlement.kind}`)
+                }
+            },
+            { ...TRANSPORT_DEPENDENCIES, nowMonotonicMs: () => monotonicMs }
+        );
+        const ws = toBrowserWebSocketQueueBoxInput(input, {
+            qboxEngine,
+            socket: new JsonWebSocketClient('ws://test', createPassThroughTransportFaultPort()),
+            ownWsConnectionGeneration: { readKnown: () => undefined },
+            serverPeerId: 'server'
+        });
+        const middleware = toBrowserMiddleware(input, createDefaultApiMiddlewareTestDouble().middleware);
+        const stamp = { msgId: 'm1', traceId: 'trace-1', carrier: 'ws' as const, lane: 'volatile' as const };
+        const attemptId = toALOutboundEffectId(['send', 'm1', 'immediate', 'initial', 0, 'fingerprint']);
+
+        ws.outboundSettlements?.({ kind: 'attempt-started', ...stamp, atMs: 5_000, attemptId });
+        middleware.outboundDiagnostics({
+            kind: 'congestion',
+            carrier: 'ws',
+            cause: 'backpressured',
+            action: 'defer',
+            priority: 5,
+            msgId: 'm1',
+            atMs: 5_000,
+            traceId: 'trace-1',
+            corrId: 'corr-1'
+        });
+        monotonicMs = 100;
+        ws.outboundSettlements?.({
+            kind: 'attempt-settled',
+            ...stamp,
+            atMs: 5_040,
+            attemptId,
+            outcome: 'sent',
+            submissionAttempted: true,
+            detail: undefined,
+            willRetry: false
+        });
+        monotonicMs = 180;
+        ws.outboundSettlements?.({
+            kind: 'acknowledgement',
+            ...stamp,
+            // The server-clock stamp stepped back across a renewal; the estimate reads the monotonic clock alone.
+            atMs: 4_900,
+            mode: 'receiver',
+            confirmedHopPeerIds: [],
+            unconfirmedHopPeerIds: [],
+            expectedRecipientPeerIds: ['peer-a'],
+            confirmedRecipientPeerIds: ['peer-a'],
+            unconfirmedRecipientPeerIds: [],
+            refusedRecipientPeerIds: [],
+            outsideAudienceRecipientPeerIds: [],
+            complete: true
+        });
+        monotonicMs = 200;
+
+        expect(forwarded).toEqual(['ws attempt-started', 'diagnostic congestion', 'ws attempt-settled', 'ws acknowledgement']);
+        expect(middleware.congestionEpisodes.readReport()).toMatchObject({ openEpisodes: 0, durationMs: { count: 1, sum: 40 } });
+        expect(middleware.linkEstimates.readReport()).toMatchObject({
+            ws: {
+                receiptLatency: { receiver: { meanMs: 80, sampleCount: 1, lastSampleAgeMs: 20 }, hop: undefined },
+                backpressure: { firstSends: 1, deferredFirstSends: 1 }
+            },
+            rtc: { receiptLatency: [] },
+            openMessages: 0,
+            unrecordedSamples: 0
+        });
+    });
+});
+
 describe('the durable work claim a connect hands its carriers', () => {
     it('gives the WS client and the RTC overlay the connect\'s claim', () => {
         configureBrowserALRuntimeStores(SESSION.sessionId, { scope: defaultStateScope(), diagnosticsPorts: OPTIONS.diagnosticsPorts });
@@ -621,6 +863,7 @@ describe('the durable work claim a connect hands its carriers', () => {
         const ws = toBrowserWebSocketQueueBoxInput(input, {
             qboxEngine,
             socket: new JsonWebSocketClient('ws://test', createPassThroughTransportFaultPort()),
+            ownWsConnectionGeneration: { readKnown: () => undefined },
             serverPeerId: 'server'
         });
         const rtc = toRtcOverlayMulticastManagerInput(input, {
@@ -700,6 +943,7 @@ describe('the checkpoint stores a connect hands its carriers', () => {
         const ws = toBrowserWebSocketQueueBoxInput(input, {
             qboxEngine,
             socket: new JsonWebSocketClient('ws://test', createPassThroughTransportFaultPort()),
+            ownWsConnectionGeneration: { readKnown: () => undefined },
             serverPeerId: 'server'
         });
         const rtc = toRtcOverlayMulticastManagerInput(input, {
@@ -760,6 +1004,9 @@ function createConnectionService(): WebRtcConnectionService {
         faultPort: createPassThroughTransportFaultPort(),
         createOfferId: new DeterministicRtcOfferIds().createOfferId,
         nowEpochMs: () => Date.now(),
+        timers: createDefaultTimers(),
+        readServerExpiryEpochMs: () => Date.now(),
+        firstConnectionGeneration: Date.now(),
         writeRetainedSignalsDueNow: async () => [],
         peerAdmission: UNGATED_TEST_PEER_ADMISSION
     });
@@ -890,6 +1137,7 @@ describe('failed browser startup owns acquired transport completion', () => {
             const socketClosed = vi.fn();
             vi.spyOn(websocketFactory, 'createBrowserWebSocketQueueBox').mockImplementation(async (input) => {
                 const service = createDefaultWsQueueBoxClientService({
+                    onOrderingSkip: () => {},
                     qosProvider: {},
                     sessionId: input.clientData.sessionId,
                     serverPeerId: input.serverPeerId,
@@ -1020,9 +1268,50 @@ interface ConnectedOverCarrierDoubles {
     readonly connected: BrowserConnectedMiddleware;
     /** What the connect built its RTC overlay from. */
     readonly overlayInput: rtcEngine.InitialiseRtcOverlayMulticastManagerInput;
+    readonly queueBoxInput: websocketFactory.CreateBrowserWebSocketQueueBox.Input;
 }
 
 /** A connect that succeeds over carrier doubles and the given advertised policy; the test's end closes it. */
+interface ConnectedWithNeighbours {
+    readonly connected: Awaited<ReturnType<typeof initialiseMiddleware>>;
+    /** The neighbours that the page has reported as dead, in order. */
+    readonly reportedPeerIds: readonly string[];
+    /** The first native channel of the lane that the page judges a link by. */
+    lane(peerId: string): SimulatedNativeRtcDataChannel;
+}
+
+/** A connected page, on fake time, that has dialled these neighbours of its layout; none of their lanes is open yet. */
+async function connectWithNeighbours(peerIds: readonly string[]): Promise<ConnectedWithNeighbours> {
+    vi.useFakeTimers({ toFake: ['Date', 'performance', 'setTimeout', 'clearTimeout'] });
+    onTestFinished(() => {
+        vi.useRealTimers();
+    });
+    const nativeRuntime = installNativeRtcRuntime();
+    onTestFinished(() => nativeRuntime.dispose());
+    const { connected } = await connectWithCarrierDoubles(OPTIONS, NO_DECLARATIONS);
+    const { webRtcConnectionService, webRtcGroupManager, webSocketQueueBox } = connected.middleware;
+    const reportedPeerIds: string[] = [];
+    webSocketQueueBox.socket.ws = new AnsweringServerDouble().openSocket();
+    vi.spyOn(webSocketQueueBox, 'sendLive').mockImplementation((message) => {
+        if (message.route.topicId === AppTopics.rtcDeadLink) {
+            reportedPeerIds.push(decodeRtcDeadLinkReportRequest(JSON.parse(message.payload.resource)).reportedSessionId);
+        }
+        return 'sent';
+    });
+    const room = createAcceptedGroupSnapshotFixture([SESSION.sessionId, ...peerIds]);
+    groupStateSnapshotsRepository.setGroupStateSnapshot(room);
+    overlaysRepository.setAcceptedOverlayById(toScopedOverlayId(room.group), createAcceptedOverlayFixture(room, 1, peerIds));
+    await webRtcGroupManager.acceptGroupUpdate(room);
+    return {
+        connected,
+        reportedPeerIds,
+        lane: (peerId) => {
+            const connection = webRtcConnectionService.readPeer(peerId)!.connection.status.pc;
+            return nativeRuntime.createdConnections.find((native) => native === connection)!.channels[0]!;
+        }
+    };
+}
+
 async function connectWithCarrierDoubles(
     options: BrowserConnectOptions,
     wsTopicPolicy: RallarServerWsTopicPolicy
@@ -1048,8 +1337,9 @@ async function connectWithCarrierDoubles(
     });
     vi.spyOn(connectionHttp, 'readIceCandidates').mockResolvedValue({ iceServers: [], expiresAtEpochMs: Date.now() + 600_000 });
     vi.spyOn(JsonWebSocketClient.prototype, 'connect').mockResolvedValue();
-    vi.spyOn(websocketFactory, 'createBrowserWebSocketQueueBox').mockImplementation(async (input) => {
+    const queueBoxFactory = vi.spyOn(websocketFactory, 'createBrowserWebSocketQueueBox').mockImplementation(async (input) => {
         const queueBox = createDefaultWsQueueBoxClientService({
+            onOrderingSkip: () => {},
             qosProvider: {},
             sessionId: input.clientData.sessionId,
             serverPeerId: input.serverPeerId,
@@ -1074,5 +1364,5 @@ async function connectWithCarrierDoubles(
 
     const connected = await initialiseMiddleware(SESSION, 'rtc', options);
     onTestFinished(() => connected.serverClock.close());
-    return { connected, overlayInput: overlay.mock.calls[0][0] };
+    return { connected, overlayInput: overlay.mock.calls[0][0], queueBoxInput: queueBoxFactory.mock.calls[0][0] };
 }

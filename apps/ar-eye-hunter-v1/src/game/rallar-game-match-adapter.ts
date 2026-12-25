@@ -62,6 +62,8 @@ export type ArenaRallarGameMatchHandle = RallarGameMatchHandle<
 
 export interface ArenaRallarGameMatchConfig {
     readonly rallar: RallarGameRallarFacade;
+    /** The match clock: the election of a director reads the time every page of the arena shares. */
+    readonly nowEpochMs: () => number;
     readonly roomId?: string;
     readonly readSnapshot: () => ArenaSnapshot | undefined;
     readonly onPresence?: RallarGameEnvelopeListener<GameRealtimeMessage>;
@@ -85,6 +87,7 @@ export function createArenaRallarGameMatch(
         ArenaDirectorPoseFrame
     >({
         rallar: config.rallar,
+        nowEpochMs: config.nowEpochMs,
         protocol: GAME_PROTOCOL,
         topicId: GAME_DIRECTOR_TOPIC_ID,
         roomId: config.roomId,
@@ -111,15 +114,6 @@ export function isArenaPoseIntentFromSender(
     return message.protocol === GAME_PROTOCOL &&
         message.kind === 'player-pose-intent' &&
         message.pose.sessionId === senderId;
-}
-
-export function isArenaShotIntentFromSender(
-    message: GameRealtimeMessage,
-    senderId: string
-): message is Extract<GameRealtimeMessage, { kind: 'player-shot-intent'; }> {
-    return message.protocol === GAME_PROTOCOL &&
-        message.kind === 'player-shot-intent' &&
-        message.shot.sessionId === senderId;
 }
 
 export function isArenaAcceptedShotFromSender(

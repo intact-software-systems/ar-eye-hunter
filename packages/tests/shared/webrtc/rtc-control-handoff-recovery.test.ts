@@ -30,6 +30,7 @@ import { ALWorkBatchTestObserver } from '../alm/work/al-work-batch-test-observer
 import { RtcEndpointFixture } from '../rtc-endpoint-fixture.ts';
 
 import { AL_GAP_NACK_RELAY_HOP_LIMIT } from '@shared/al-contracts/al-message-resource-limits.ts';
+import { AL_SESSION_NO_APP_HAND_OVERS } from '@shared/alm/inbound/session-conversation/al-session-app-hand-overs.ts';
 import { toTestALAckPayload } from '../../al-control-test-payloads.ts';
 
 const CONTROL_RECOVERY_STARTED_AT_MS = 1791883286866;
@@ -228,6 +229,8 @@ function createControlRecoveryRuntime(
         acknowledgementCapture: { evidence: ALInboundAcknowledgementEvidence, batchObservations: batches.batchObservations }
     });
     const runtime = new ALInboundMessageRuntime({
+        onOrderingSkip: () => {},
+        appHandOvers: AL_SESSION_NO_APP_HAND_OVERS,
         readUpstreamPeerId: () => undefined,
         readGapNackRelayHops: () => AL_GAP_NACK_RELAY_HOP_LIMIT,
         isRoutedPeerReady: () => false,

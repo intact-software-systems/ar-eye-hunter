@@ -16,11 +16,13 @@ const roomRef: GroupRef = {
 const otherRoomRef: GroupRef = { ...roomRef, groupId: 'room-2' };
 
 describe('room transport target observation', () => {
-    it('wakes for the bound room snapshot and accepted slot only, then unsubscribes both sources', async () => {
+    it('wakes for the bound room snapshot and accepted slot only and for a departure, then unsubscribes every source', async () => {
         let onCacheChange: StateCacheChangeListener = () => undefined;
         let onAcceptedChange: OverlayRepositoryChangeListener = () => undefined;
         let stateSubscribed = true;
         let acceptedSubscribed = true;
+        let onRoomLeft: () => void = () => undefined;
+        let leftSubscribed = true;
         let wakeCount = 0;
         const unsubscribe = subscribeRoomTransportTarget(
             {
@@ -32,6 +34,12 @@ describe('room transport target observation', () => {
                             stateSubscribed = false;
                         };
                     }),
+                    onRoomLeft: (next) => {
+                        onRoomLeft = next;
+                        return () => {
+                            leftSubscribed = false;
+                        };
+                    },
                     resolveRoomRef: vi.fn(() => roomRef)
                 },
                 slots: {
@@ -76,9 +84,11 @@ describe('room transport target observation', () => {
             overlayId: toScopedOverlayId(roomRef),
             version: 1
         });
+        onRoomLeft();
         unsubscribe();
 
-        expect(wakeCount).toBe(2);
+        expect(wakeCount).toBe(3);
+        expect(leftSubscribed).toBe(false);
         expect(acceptedSubscribed).toBe(false);
         expect(stateSubscribed).toBe(false);
     });

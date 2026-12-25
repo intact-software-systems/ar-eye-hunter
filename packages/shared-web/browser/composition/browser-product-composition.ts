@@ -12,10 +12,11 @@ import { createBrowserRallarRooms, type BrowserRallarRooms } from '@shared-web/b
 import type { RallarSessionController } from '@shared-web/browser/session/rallar-session-controller.ts';
 import { BrowserRallarStatsRuntime } from '@shared-web/browser/stats/browser-rallar-stats-runtime.ts';
 import type { RallarStatsOperations } from '@shared-web/browser/stats/rallar-stats-operations.ts';
-import { readSession } from '@shared/api/auth.ts';
+import { readConfiguredValue } from '@shared/cache/RepositoryManager.ts';
 import { createDefaultTimers } from '@shared/resilience/timers.ts';
 
-import { SelectedRoomRecovery } from '../rooms/entry/selected-room-recovery.ts';
+import { subscribeViewInvalidations } from '../api/subscribe-view-invalidations.ts';
+import { EnteredRoomRecovery } from '../rooms/entry/entered-room-recovery.ts';
 
 import type { RallarTargetedChannelDefinition } from '../rallar-facade-contract.ts';
 import type {
@@ -23,6 +24,10 @@ import type {
     BrowserMessagingComposition,
     BrowserRealtimeCoreComposition
 } from './browser-communication-composition.ts';
+import {
+    registerBrowserRoomsLifecycle,
+    type RegisterBrowserRoomsLifecycleInput
+} from './browser-lifecycle-composition.ts';
 import type { BrowserStateComposition, BrowserStateEventComposition } from './browser-runtime-composition.ts';
 
 export interface BrowserRoomsComposition {
@@ -44,12 +49,15 @@ export interface BrowserDirectorComposition {
     readonly director: RallarDirectorFacade;
 }
 
-export interface CreateBrowserRoomsCompositionInput {
+export interface CreateBrowserRoomsCompositionInput
+    extends Pick<RegisterBrowserRoomsLifecycleInput, 'lifecycle' | 'page'> {
     readonly state: BrowserStateComposition;
     readonly stateEvents: BrowserStateEventComposition;
     readonly messaging: BrowserMessagingComposition;
     readonly realtime: BrowserRealtimeCoreComposition;
     readonly session: RallarSessionController;
+    /** The page's relays act in its rooms, so they stop when it leaves them all and outlast what the rooms outlast. */
+    readonly directorRelays: Pick<BrowserDirectorRelayRuntime, 'stopAll'>;
 }
 
 export interface CreateBrowserPeopleStatsCompositionInput {
@@ -72,28 +80,74 @@ export interface CreateBrowserDirectorCompositionInput {
     readonly session: RallarSessionController;
 }
 
+/** The room is lost already, so a state that cannot be read or told, as with blocked storage, does not undo that. */
+function publishRoomLoss(state: Pick<BrowserStateComposition, 'stateStore'>, selectedRoomLost: boolean): void {
+    if (!selectedRoomLost) {
+        return;
+    }
+    try {
+        state.stateStore.emit();
+    }
+    catch (error) {
+        console.error('Error publishing the Rallar state after a room was lost', error);
+    }
+}
+
 export function createBrowserRoomsComposition(
     input: CreateBrowserRoomsCompositionInput
 ): BrowserRoomsComposition {
-    const recovery = new SelectedRoomRecovery({
-        selected: input.state.selectedForRecovery,
+    const recovery = new EnteredRoomRecovery({
+        leaving: () =>
+            [
+                input.state.resolveDefaultRoomRef(),
+                // The first room call of a page connects it, and only then is there a cache to read.
+                readConfiguredValue(() => input.state.roomStateStore.departureRoom())
+            ].filter((room) => room !== undefined),
+        entered: () => input.state.roomStateStore.enteredRooms(),
+        depart: (room) => {
+            input.state.roomStateStore.refuseReturn(room);
+            publishRoomLoss(input.state, input.state.roomStateStore.departRoom(room));
+        },
+        refuse: (room) => publishRoomLoss(input.state, input.state.roomStateStore.refuseReturn(room)),
+        departEveryRoom: () => {
+            input.directorRelays.stopAll();
+            publishRoomLoss(input.state, input.state.roomStateStore.departEveryRoom());
+        },
+        findSnapshot: (room) => input.state.roomStateStore.findGroupSnapshot(room),
         timers: createDefaultTimers(),
         newPresenceGenerationId: () => crypto.randomUUID(),
         requireSession: input.session.requireSession,
         connect: input.session.acquireConnection,
         readPublicationKey: input.session.readPublicationKey,
-        acceptSnapshots: (snapshots) => input.state.stateStore.acceptSnapshots(snapshots)
+        acceptSnapshots: async (restored) => {
+            restored.groups.forEach((snapshot) => input.state.roomStateStore.resumeSelection(snapshot));
+            await input.state.stateStore.acceptSnapshots(restored);
+        }
     });
+    registerBrowserRoomsLifecycle({ lifecycle: input.lifecycle, page: input.page, enteredRoomRecovery: recovery });
     input.realtime.wsController.facade.onLifecycle((event) => recovery.onSocket(event.kind), { emitCurrent: false });
+    subscribeViewInvalidations({
+        browser: { messages: input.messaging.messages, session: input.session.readSession },
+        resource: 'room-access',
+        changed: (notice) =>
+            recovery.observeAccessNotice(
+                notice?.resource === 'room-access' ? { ...notice.scope, groupId: notice.groupId } : undefined
+            )
+    });
     input.state.stateStore.onAfterEmit(() => {
+        input.state.roomStateStore.forgetEndedAbsences();
         const context = input.session.readMiddleware();
-        if (context?.middleware.heartbeat.groupPresence) {
-            const snapshot = input.state.roomStateStore.findGroupSnapshot(input.state.selectedForRecovery());
-            recovery.observePresence(snapshot, context);
+        if (!context) {
+            return;
+        }
+        recovery.observeRooms(context.session);
+        if (context.middleware.heartbeat.groupPresence) {
+            recovery.observePresence(context);
         }
     });
     const rooms = createBrowserRallarRooms({
-        changeRoom: (operation) => recovery.changeRoom(operation),
+        changeRoom: (groupIds, operation) => recovery.changeRoom(groupIds, operation),
+        onPresenceRestore: (listener) => recovery.onRestore(listener),
         stateStore: input.state.roomStateStore,
         roomEvents: input.stateEvents.roomEvents,
         ws: input.realtime.wsController.facade,
@@ -105,12 +159,15 @@ export function createBrowserRoomsComposition(
         readEarliestServerEpochMs: () => input.session.readMiddleware()?.serverTime.readWindow().right?.earliestEpochMs,
         requireSession: input.session.requireSession,
         readPublicationKey: input.session.readPublicationKey,
-        readSession,
+        readSession: input.session.readSession,
         resolveOperationOptions: input.session.resolveOperationOptions,
         resolveOperationScope: input.session.resolveOperationScope,
         resolveDefaultRoom: input.state.resolveDefaultRoom,
         resolveDefaultRoomRef: input.state.resolveDefaultRoomRef,
         runAuthAwareOperation: input.session.runAuthAwareOperation,
+        runRoomLeave: input.session.runRoomLeave,
+        departKeptRoom: (room, clearCurrent) =>
+            publishRoomLoss(input.state, input.state.roomStateStore.departKeptRoom(room, clearCurrent)),
         acceptSnapshots: async (snapshotInput) => await input.state.stateStore.acceptSnapshots(snapshotInput)
     });
     return { rooms };
@@ -159,7 +216,7 @@ export function createBrowserCallsComposition(
         connect: async () => {
             await input.session.acquireConnection();
         },
-        readSession,
+        readSession: input.session.readSession,
         requireSession: input.session.requireSession,
         resolveRoomRef: (room) => input.state.roomStateStore.resolveRoomRef(room),
         resolveTargetPeerIds: (target) => input.realtime.realtimeTargeted.resolvePeerIds(target),
@@ -182,7 +239,7 @@ export function createBrowserDirectorComposition(
     const directorStatus = new BrowserDirectorStatusRuntime({
         readWindow: () => input.session.readMiddleware()?.serverTime.readWindow().right,
         roomStateStore: input.state.roomStateStore,
-        readSession,
+        readSession: input.session.readSession,
         resolveDefaultRoom: input.state.resolveDefaultRoom
     });
     const directorAppointments = new BrowserDirectorAppointmentRuntime({
@@ -197,7 +254,7 @@ export function createBrowserDirectorComposition(
     });
     const relayTransport = new BrowserDirectorRelayTransport({
         messages: input.messaging.messages,
-        readSession,
+        readSession: input.session.readSession,
         isWebSocketDown: () =>
             input.session.readMiddleware()?.middleware.webSocketQueueBox.readHealth().isOpen === false
     });
@@ -206,7 +263,8 @@ export function createBrowserDirectorComposition(
         transport: relayTransport,
         messages: input.messaging.messages,
         timers: createDefaultTimers(),
-        readSession
+        readSession: input.session.readSession,
+        isConnected: () => input.session.readMiddleware() !== undefined
     });
     const director: RallarDirectorFacade = {
         appoint: async (room, options) => await directorAppointments.appoint(room, options),

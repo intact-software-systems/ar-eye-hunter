@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import type { RallarMessageHandle, RallarTypedWsSendOptions } from '@shared-web/browser/rallar-core.ts';
 import type { RallarRoomRealtimeSendResult } from '@shared-web/browser/rallar-realtime.ts';
 
+import { computeRemoteClockWindow } from '@shared/resilience/remote-clock.ts';
 import { TOWN_MATCH_BUILD, TOWN_MATCH_PROTOCOL, type TownMatchFrame } from '../../../apps/grumpy-town/src/match/match-protocol.ts';
 import { TownMatchTransport } from '../../../apps/grumpy-town/src/match/realtime/town-match-transport.ts';
 import { createMessageDelivery } from '../shared-web/messages/test-message-delivery.ts';
@@ -16,6 +17,7 @@ const frame: TownMatchFrame = {
     sequence: 5,
     action: { kind: 'controls', x: 1, z: 0, dash: 1 }
 };
+const poses: TownMatchFrame = { ...frame, action: { kind: 'poses', tick: 1, players: [] } };
 const ack: TownMatchFrame = { ...frame, action: { kind: 'ack', digest: 'a'.repeat(64), proposalSequence: 4 } };
 const sent: RallarRoomRealtimeSendResult = {
     transport: 'rtc',
@@ -56,8 +58,9 @@ describe('RTC-first game transport with scoped WS fallback', () => {
     it('gives live frames to RTC and tops up the rest over WS as the same short-lived wire frame, reporting the carriers used', async () => {
         const attempts: WsAttempt[] = [];
         const results: RallarRoomRealtimeSendResult[] = [sent, { ...sent, status: 'partial', desiredPeerIds: ['bob', 'carol'] }];
+        let nowMs = 0;
         const transport = new TownMatchTransport({
-            timers: { nowMs: () => 0 },
+            timers: { nowMs: () => nowMs },
             messages: recordWs(attempts, admittedWs),
             realtime: {
                 on: () => () => {},
@@ -74,14 +77,92 @@ describe('RTC-first game transport with scoped WS fallback', () => {
         expect(transport.getLiveSend()).toBe('rtc');
         await transport.write(frame, ['bob', 'carol']);
         expect(transport.getLiveSend()).toBe('mixed');
+        nowMs = 100;
         await transport.write(frame, ['bob']);
         expect(transport.getLiveSend()).toBe('ws');
         expect(attempts).toEqual([
-            { wire: JSON.stringify(frame), options: { scope: 'room', recipientPeerIds: ['carol'], ttlMs: 250, reliability: 'best-effort', ack: 'none' } },
-            { wire: JSON.stringify(frame), options: { scope: 'room', recipientPeerIds: ['bob'], ttlMs: 250, reliability: 'best-effort', ack: 'none' } }
+            { wire: JSON.stringify(frame), options: { scope: 'room', recipientPeerIds: ['carol'], ttlMs: 1000, reliability: 'best-effort', ack: 'none' } },
+            { wire: JSON.stringify(frame), options: { scope: 'room', recipientPeerIds: ['bob'], ttlMs: 1000, reliability: 'best-effort', ack: 'none' } }
         ]);
         transport.stop();
     });
+
+    it.each([{ live: frame }, { live: poses }])(
+        'sends $live.action.kind over WS at most ten times a second, and every one again once RTC carries them',
+        async ({ live }) => {
+            const attempts: WsAttempt[] = [];
+            let nowMs = 0;
+            let rtcSends = 0;
+            let rtcOpen = false;
+            const transport = new TownMatchTransport({
+                timers: { nowMs: () => nowMs },
+                messages: recordWs(attempts, admittedWs),
+                realtime: {
+                    on: () => () => {},
+                    send: async () => {
+                        rtcSends += 1;
+                        if (!rtcOpen) {
+                            throw new Error('RTC closed');
+                        }
+                        return sent;
+                    }
+                }
+            });
+            for (; nowMs < 1_000; nowMs += 50) {
+                await transport.write(live, ['bob']);
+            }
+            expect(attempts).toHaveLength(10);
+
+            rtcOpen = true;
+            rtcSends = 0;
+            for (; nowMs < 2_000; nowMs += 50) {
+                await transport.write(live, ['bob']);
+            }
+            expect(rtcSends).toBe(20);
+            expect(attempts).toHaveLength(10);
+            transport.stop();
+        }
+    );
+
+    it('sends an acknowledgement over WS at once while live frames wait for their next turn', async () => {
+        const attempts: WsAttempt[] = [];
+        const transport = new TownMatchTransport({
+            timers: { nowMs: () => 0 },
+            messages: recordWs(attempts, admittedWs),
+            realtime: { on: () => () => {}, send: () => Promise.reject(new Error('RTC closed')) }
+        });
+        await transport.write(poses, ['bob']);
+        await transport.write(poses, ['bob']);
+        await transport.write(ack, ['bob']);
+        expect(attempts.map(({ wire }) => wire)).toEqual([JSON.stringify(poses), JSON.stringify(ack)]);
+        transport.stop();
+    });
+
+    it.each([3, 125, 275, 495, 900].flatMap((roundTripMs) => [{ roundTripMs, live: frame }, { roundTripMs, live: poses }]))(
+        'keeps live $live.action.kind sent over WS alive in transit when both ends share a $roundTripMs ms clock sample',
+        async ({ roundTripMs, live }) => {
+            const attempts: WsAttempt[] = [];
+            const transport = new TownMatchTransport({
+                timers: { nowMs: () => 0 },
+                messages: recordWs(attempts, admittedWs),
+                realtime: { on: () => () => {}, send: () => Promise.reject(new Error('RTC closed')) }
+            });
+            await transport.write(live, ['bob']);
+            // A sample's round trip widens the window: a lifetime starts and ends at its latest instant.
+            const readClock = (nowMonotonicMs: number) =>
+                computeRemoteClockWindow({
+                    observation: { remoteEpochMs: 1_000_000, requestStartedAtMonotonicMs: 0, responseReceivedAtMonotonicMs: roundTripMs },
+                    policy: { maxUncertaintyMs: 1_000, maxRelativeDriftPpm: 1_000, maxMonotonicErrorMs: 2 },
+                    nowMonotonicMs,
+                    unmeasuredElapsedMs: 0
+                }).right!;
+            const sentAt = 5_000;
+            const measuredTransitMs = 155;
+            const expiresAt = readClock(sentAt).latestEpochMs + attempts[0].options!.ttlMs!;
+            expect(expiresAt).toBeGreaterThan(readClock(sentAt + measuredTransitMs).latestEpochMs);
+            transport.stop();
+        }
+    );
 
     it.each(['throw', 'failed'] as const)('surfaces a live frame whose WS copy %s', async (failure) => {
         const transport = new TownMatchTransport({

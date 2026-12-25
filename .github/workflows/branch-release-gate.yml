@@ -19,6 +19,11 @@ permissions:
   contents: read
   actions: read
 
+# A checkout that crawls below 1 MB/s for a minute fails, so that actions/checkout tries it again.
+env:
+  GIT_HTTP_LOW_SPEED_LIMIT: '1000000'
+  GIT_HTTP_LOW_SPEED_TIME: '60'
+
 jobs:
   governance-gate:
     name: Governance Gate
@@ -50,7 +55,7 @@ jobs:
     needs: governance-gate
     if: ${{ !cancelled() && github.event.pull_request.draft == false && needs.governance-gate.result == 'success' }}
     runs-on: ubuntu-latest
-    timeout-minutes: 2
+    timeout-minutes: 5
     outputs:
       mode: ${{ steps.resolution.outputs.mode }}
       reuse: ${{ steps.resolution.outputs.reuse }}
@@ -123,7 +128,7 @@ jobs:
     name: Detect game changes
     if: ${{ !cancelled() && github.event.pull_request.draft == false }}
     runs-on: ubuntu-latest
-    timeout-minutes: 2
+    timeout-minutes: 5
     outputs:
       run_games: ${{ steps.detect.outputs.run_games }}
     steps:
@@ -170,8 +175,8 @@ jobs:
     uses: ./.github/workflows/release-gate.yml
     with:
       candidate_ref: ${{ github.event.pull_request.head.sha }}
-      # The ALM lane's full scope over its required carriers runs unless every changed path is one that cannot change
-      # the lane; a failed detection leaves the output empty, which runs it.
+      # The ALM lane's full scope over every carrier runs unless every changed path is one that cannot change the
+      # lane; a failed detection leaves the output empty, which runs it.
       alm_full_scope: ${{ needs.alm-changes.outputs.run_full_scope != 'false' }}
       # A repository-wide reformat re-keys every changed-scope finding at once, so the two
       # changed-range checks cannot pass on that one commit. The label passes an empty base,
@@ -237,7 +242,7 @@ jobs:
       - games-release-result
     if: ${{ !cancelled() && github.event.pull_request.draft == false && needs.release-gate.result == 'success' && needs.games-release-result.outputs.result != 'failure' && needs.validation-evidence.outputs.mode == 'broad' }}
     runs-on: ubuntu-latest
-    timeout-minutes: 2
+    timeout-minutes: 5
     steps:
       - uses: actions/checkout@v7
         with:
@@ -342,7 +347,7 @@ jobs:
       - rtc-observation-integrity
     if: ${{ always() }}
     runs-on: ubuntu-latest
-    timeout-minutes: 2
+    timeout-minutes: 5
     steps:
       - uses: actions/checkout@v7
         if: ${{ github.event.pull_request.draft == false }}

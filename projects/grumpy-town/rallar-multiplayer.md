@@ -110,7 +110,7 @@ account upgrades are separate decisions. This proposal adds no runtime behavior.
 - Only a server-appointed current director may advance simulation and outcomes.
   Never appoint by writing metadata or trust a host identity claimed in a payload.
 - Use Rallar RTC realtime room channels first for bounded 20 Hz controls and
-  compact host poses, with WS fallback for unavailable peer channels. Keep 30 Hz
+  compact host poses, with WS fallback at no more than 10 Hz for unavailable peer channels. Keep 30 Hz
   simulation and acknowledged 10 Hz checkpoint proposals for scores and recovery;
   live pose presentation must not wait for checkpoint agreement.
 - Input expires after 250 ms; neutral input replaces held controls on pause/blur.
@@ -439,10 +439,9 @@ identities do not rewind during a temporary pause. An authority generation chang
 instead rebases the dash counter to the restored checkpoint, discarding unconfirmed
 pre-loss actions. `TownMatchControls` owns that translation independently of rendering.
 
-Static inspection also found that the browser's default room-presence lease is
-120 seconds. The appointment policy refuses fallback while an owner/admin session
-remains active. A socket-close cleanup may remove that presence sooner; a suspended
-page with a live socket is a different failure. Do not substitute the four-second
+Grumpy Town renews an 11-second room-presence lease every second. The server records a host's loss when
+its socket closes or that lease ends; 500 ms later any present non-spectator may claim the role, even
+while an owner is online. A suspended page with a live socket is a different failure. Do not substitute the four-second
 director heartbeat timeout for server authorization, shorten leases through an
 app-local heartbeat loop, or claim background-host recovery from the temporary
 message-loss test. The socket-close path is now verified below; the live-socket
@@ -454,7 +453,7 @@ background path still needs a real lifecycle trial.
 It uses Rallar's existing server eligibility policy and bounded operation options;
 it never appoints by local election alone or grants room-admin privileges. A room
 read has a one-second timeout so a hung request cannot indefinitely hold the local
-ten-second recovery deadline.
+recovery deadline (30 seconds since D1360).
 
 The match snapshot now retains original participants separately from currently
 active controller sessions. Departed players stop moving and interacting while
@@ -654,7 +653,8 @@ eight seconds.
 The organizer configures a 500 ms host reconnect reservation before its first
 appointment. A silent loss leaves room for a surviving player to claim at 11.5
 seconds after the last lease began. The game’s existing three-browser trial
-allows 14.5 seconds for takeover and resumed play. Its silent-partition fixture drops
+requires that neither survivor sees the round interrupted before play resumes, and
+prints how long that took (D1294). Its silent-partition fixture drops
 all HTTP and gameplay frames while forwarding connection-local clock samples.
 A total outage through clock expiry retires the transport and selected room.
 Grumpy Town opens a fresh clocked connection when visible and asks Rallar to
@@ -788,9 +788,9 @@ Fixed offsets do not cover clock jumps or drift.
 A bounded wire probe confirmed fresh, active director status in both browsers.
 The clock-behind host sent one hundred observed match frames whose absolute
 expiry was already four to eight milliseconds before the test machine observed
-them; the peer received no match frames. Grumpy Town currently gives agreement messages
+them; the peer received no match frames. At that time Grumpy Town gave agreement messages
 a two-second transport lifetime and controls 250 milliseconds, while the message
-builder stamps absolute expiry from the sender's wall clock. This evidence
+builder stamped absolute expiry from the sender's wall clock. This evidence
 identifies cross-clock expiry as the next investigation boundary. Temporary
 instrumentation was removed; runtime deadlines were not widened.
 
@@ -801,6 +801,12 @@ cases and normal-clock recovery suite. Do not merely increase transport lifetime
 or narrow the skew test to hide the failure. The probe also emitted an RTC RTT
 measurement-guard error; its relationship to skew needs separate classification
 before claiming that all realtime timing paths are qualified.
+
+Expiry is now stamped from the estimated server clock. Live controls and live
+positions sent over WS last one second by the maintainer's ruling D1167, because
+the error of the receiver's clock sample comes out of that lifetime; agreement
+messages still last two seconds. A receiver whose clock is uncertain by nearly 1 s
+can still use up the second until a better sample arrives (D1199).
 
 ### Server clock foundation
 
@@ -897,9 +903,10 @@ for that notification to unwind before cleanup, preventing later participants
 from attaching after an earlier cleanup. The original caller abort reason is
 preserved.
 
-The default policy uses a two-second request deadline, a 500 ms maximum observed
-round trip, 30-second sample age, 1,000 ppm relative drift and 2 ms monotonic timer
-error, with refresh every five seconds. These are explicit operational assumptions,
+The default policy uses a two-second request deadline, a limit of 1 s on the total
+uncertainty (round trip, drift since and unmeasured sleep), 875 ms for the first
+reading of a new connection, 1,000 ppm relative drift
+and 2 ms monotonic timer error, with refresh every 15 seconds. These are explicit operational assumptions,
 not physical-device qualification. New browser connections require the updated
 server's `/api/time` endpoint; they do not fall back to device wall time when it
 is absent. Calibration and carrier retirement bring the full Rallar entry to about 307.1 KiB
@@ -1004,8 +1011,9 @@ The combined 21-scenario match/recovery browser run passes, including the full
 three-minute round with committed-state observations and a clean rematch. All
 128 Grumpy Town domain tests, focused typecheck and production build pass. Review corrected
 both premature test observation of commit messages and names lost during recovery;
-regressions protect those cases. Grumpy Town browser tests are explicitly owned as manual
-trials in `tests/manual-suites.json`; test reachability passes. These results do
+regressions protect those cases. The `grumpy-town` lane of the games release gate runs five
+shared-round files; the other Grumpy Town browser tests are explicitly owned as manual trials in
+`tests/manual-suites.json`; test reachability passes. These results do
 not by themselves close human-rescue, multiple-qualifier or physical-phone checks.
 
 A further real two-account browser trial now proves human freeze/rescue and two

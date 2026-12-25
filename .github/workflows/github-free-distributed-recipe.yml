@@ -505,6 +505,7 @@ jobs:
       agent_prefix: ${{ inputs.agent_prefix }}
       control_url: ${{ inputs.control_url }}
       control_http_url: ${{ inputs.control_http_url }}
+      api_base_url: ${{ inputs.api_base_url }}
       manifest_path: ${{ inputs.manifest_path }}
       rtc_capture_mode: ${{ inputs.rtc_capture_mode }}
       application_id: ${{ inputs.application_id }}
@@ -733,6 +734,7 @@ jobs:
       agent_prefix: ${{ inputs.agent_prefix }}
       control_url: ${{ inputs.control_url }}
       control_http_url: ${{ inputs.control_http_url }}
+      api_base_url: ${{ inputs.api_base_url }}
       manifest_path: ${{ inputs.manifest_path }}
       rtc_capture_mode: ${{ inputs.rtc_capture_mode }}
       application_id: ${{ inputs.application_id }}

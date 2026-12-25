@@ -4,6 +4,7 @@ import {
     RELIC_PROTOCOL_VERSION,
     RELIC_TOPICS,
     RELIC_TYPES,
+    toRelicPlannedRound,
     type RelicCommand,
     type RelicHunterEvent
 } from '@relic-hunters/mod.ts';
@@ -41,11 +42,12 @@ describe('committed Relic private browser notifications', () => {
         try {
             await connectGameSession(fixture, owner);
             const base = { protocolVersion: RELIC_PROTOCOL_VERSION, gameId: fixture.ref.groupId, username: owner.username };
+            const initial = createRelicGame(fixture.ref.groupId, fixture.ref.groupId, fixture.nowEpochMs);
             const commands: readonly RelicCommand[] = [
                 { ...base, kind: 'join-expedition' },
-                { ...base, kind: 'submit-action', action: { kind: 'search' } },
+                { ...base, kind: 'submit-action', ...toRelicPlannedRound(initial), action: { kind: 'search' } },
                 { ...base, kind: 'start-expedition' },
-                { ...base, kind: 'submit-action', action: { kind: 'search' } }
+                { ...base, kind: 'submit-action', ...toRelicPlannedRound(initial), action: { kind: 'search' } }
             ];
             for (const [index, move] of commands.entries()) {
                 fixture.nowEpochMs += 1;
@@ -54,7 +56,7 @@ describe('committed Relic private browser notifications', () => {
                     operation: 'command',
                     move,
                     requestId: `browser-guard-${index}`
-                }, async () => createRelicGame(fixture.ref.groupId, fixture.ref.groupId, fixture.nowEpochMs));
+                }, async () => initial);
                 await fixture.reader.dequeueInbox(InboxQueueReader.INBOX_DEQUEUE_TYPES, createAppInboxTestResilience(0));
                 expect((await fixture.inbox.wait(queued)).status).toBe(index === 1 ? 'refused' : 'applied');
             }
@@ -102,7 +104,15 @@ function createFacadeDouble() {
     }
     const unusedLane = { send: unusedByTheChannel, onMessage: unusedByTheChannel };
     const facade: RelicHunterEventFacade = {
-        messages: { rtc: unusedLane, ws: unusedLane, channel: unusedByTheChannel, room, readUsage: unusedByTheChannel }
+        messages: {
+            rtc: unusedLane,
+            ws: unusedLane,
+            channel: unusedByTheChannel,
+            room,
+            onOrderingTrackBreak: unusedByTheChannel,
+            readUsage: unusedByTheChannel,
+            readLinkEstimateDiagnostics: unusedByTheChannel
+        }
     };
     const deliver = async (payload: RelicHunterEvent, message: RallarMessage<RelicHunterEvent>) => {
         for (const listener of listeners) {

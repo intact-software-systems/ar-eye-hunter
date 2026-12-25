@@ -13,6 +13,7 @@ import type {
     WsDeliveryDiagnosticsEvent,
     WsDeliveryDiagnosticsSink
 } from '@shared/services/ws-queue-box-server/ws-queue-box-server-contracts.ts';
+import type { JsonWebSocketServer } from '@shared/websocket/json-web-socket-server.ts';
 
 import { isGroupLifecycleTransitionOperationName } from '../group-state/mutation/group-mutation-contracts.ts';
 import { APP_OUTBOX_RTC_TOPOLOGY_TOPIC } from '../topology/mutation/rtc-topology-outbox-entry.ts';
@@ -41,6 +42,7 @@ export interface RallarGroupFormationMetricsRecorder {
     readonly presenceSummary: GroupFormationPresenceSummarySink;
     readonly rttMutation: GroupFormationRttMutationSink;
     readonly wsDelivery: WsDeliveryDiagnosticsSink;
+    readonly wsFrameSent: (frame: JsonWebSocketServer.SentFrame) => void;
     /** The server's outbound work owner reports every batch here; a silent owner hides a stuck outbox. */
     readonly outboundWork: ALOutboundRuntimeDiagnosticsSink;
     readonly topologyOutboxWritten: () => void;
@@ -86,6 +88,7 @@ interface MutableGroupFormationMetrics {
     wsOutboundRejectedWorkCount: number;
     wsOutboxNoLocalRecipientCount: number;
     wsRoomPublicationNoRecipientCount: number;
+    wsUnicastRefusedLeaseLapsedCount: number;
     rttAcceptedWriteCount: number;
     rttTopologyEffectCount: number;
     wsLiveResend: MutableWsLiveResendCounts;
@@ -135,6 +138,7 @@ export function createGroupFormationMetricsRecorder(): RallarGroupFormationMetri
         presenceSummary: (event) => recordWithoutFailing(() => recordPresenceSummary(metrics, event)),
         rttMutation: (event) => recordWithoutFailing(() => recordRttMutation(metrics, event)),
         wsDelivery: (event) => recordWithoutFailing(() => recordWsDelivery(metrics, event)),
+        wsFrameSent: (frame) => incrementByTopic(metrics.wsEgressBytesByTopicId, frame.topicId, frame.byteLength),
         outboundWork: (event) => recordWithoutFailing(() => recordOutboundWork(metrics, event)),
         topologyOutboxWritten: () => {
             metrics.topologyRecomputeTriggeredCount += 1;
@@ -168,6 +172,7 @@ function createMutableGroupFormationMetrics(): MutableGroupFormationMetrics {
         wsOutboundRejectedWorkCount: 0,
         wsOutboxNoLocalRecipientCount: 0,
         wsRoomPublicationNoRecipientCount: 0,
+        wsUnicastRefusedLeaseLapsedCount: 0,
         rttAcceptedWriteCount: 0,
         rttTopologyEffectCount: 0,
         wsLiveResend: {
@@ -236,18 +241,19 @@ function recordWsDelivery(metrics: MutableGroupFormationMetrics, event: WsDelive
         case 'live-send':
             incrementByTopic(metrics.wsOutboxSendCountByTopicId, event.topicId, 1);
             incrementByTopic(metrics.wsOutboxRecipientCountByTopicId, event.topicId, event.recipientCount);
-            incrementByTopic(metrics.wsEgressBytesByTopicId, event.topicId, event.payloadBytes * event.sentCount);
             return;
         case 'outbox-send':
             incrementByTopic(metrics.wsOutboxSendCountByTopicId, event.topicId, 1);
             incrementByTopic(metrics.wsOutboxRecipientCountByTopicId, event.topicId, 1);
-            incrementByTopic(metrics.wsEgressBytesByTopicId, event.topicId, event.payloadBytes);
             return;
         case 'no-local-recipient':
             metrics.wsOutboxNoLocalRecipientCount += 1;
             return;
         case 'room-publication-no-recipient':
             metrics.wsRoomPublicationNoRecipientCount += 1;
+            return;
+        case 'unicast-refused-lease-lapsed':
+            metrics.wsUnicastRefusedLeaseLapsedCount += 1;
             return;
         case 'live-resend':
             recordWsLiveResend(metrics.wsLiveResend, event);

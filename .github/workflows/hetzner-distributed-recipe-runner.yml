@@ -52,6 +52,11 @@ on:
         required: false
         type: string
         default: https://control.rallar.intactss.com
+      api_base_url:
+        description: Public API-v1 base URL; needed only for a manifest whose recipes name agents' principals
+        required: false
+        type: string
+        default: ''
       rtc_capture_mode:
         description: Optional RUN RTC capture mode (off, signaling or native); blank preserves the authored manifest
         required: false
@@ -124,6 +129,11 @@ on:
 permissions:
   contents: read
 
+# A checkout that crawls below 1 MB/s for a minute fails, so that actions/checkout tries it again.
+env:
+  GIT_HTTP_LOW_SPEED_LIMIT: '1000000'
+  GIT_HTTP_LOW_SPEED_TIME: '60'
+
 jobs:
   run:
     name: Run distributed recipe on Hetzner
@@ -135,6 +145,14 @@ jobs:
         uses: actions/checkout@v7
         with:
           ref: ${{ inputs.ref }}
+
+      # The requested ref can be older than this workflow, as in a rollback, so the rule by which the run restarts the API
+      # comes from this workflow's own commit.
+      - name: Checkout the restart rule
+        uses: actions/checkout@v7
+        with:
+          path: .rallar-workflow
+          sparse-checkout: scripts/hosted-rallar/controller
 
       - name: Resolve run identifiers
         id: ids
@@ -290,10 +308,42 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
+      # A manifest that names no principal ends this step without a request, a principals file or an output. The script is the
+      # checked-out revision's, as the manifest and the materializer are. A revision without it reads no principals: its
+      # materializer refuses manifest 25, where it has that manifest, and takes every other one as before.
+      - name: Read agent principals
+        id: agent_principals
+        shell: bash
+        env:
+          SOURCE_MANIFEST_PATH: ${{ inputs.manifest_path }}
+          INPUT_AGENT_SOURCE: ${{ inputs.agent_source }}
+          INPUT_ROOM_ID: ${{ inputs.room_id }}
+          RALLAR_API_BASE_URL: ${{ inputs.api_base_url }}
+          RALLAR_BLACK_BOX_PASSWORD: ${{ secrets.RALLAR_BLACK_BOX_PASSWORD }}
+        run: |
+          set -euo pipefail
+          operation_log="${RUNNER_TEMP}/hetzner-operation.log"
+          principals_path="${RUNNER_TEMP}/rallar-run-principals.json"
+          principals_script="scripts/hosted-rallar/actions/write-hetzner-run-manifest-principals.ts"
+          echo "RALLAR_OPERATION_STAGE=manifest-materialization" | tee "${operation_log}"
+          if [[ ! -f "${principals_script}" ]]; then
+            exit 0
+          fi
+          node --import tsx "${principals_script}" \
+            --source "${SOURCE_MANIFEST_PATH}" \
+            --output "${principals_path}" \
+            --agent-source "${INPUT_AGENT_SOURCE}" \
+            --room-id "${INPUT_ROOM_ID}" \
+            --api-base-url "${RALLAR_API_BASE_URL}" 2>&1 | tee -a "${operation_log}"
+          if [[ -f "${principals_path}" ]]; then
+            printf 'principals_path=%s\n' "${principals_path}" >> "${GITHUB_OUTPUT}"
+          fi
+
       - name: Materialize run manifest
         id: manifest_materialization
         shell: bash
         env:
+          PRINCIPALS_PATH: ${{ steps.agent_principals.outputs.principals_path }}
           SOURCE_MANIFEST_PATH: ${{ inputs.manifest_path }}
           INPUT_RTC_CAPTURE_MODE: ${{ inputs.rtc_capture_mode }}
           INPUT_AGENT_SOURCE: ${{ inputs.agent_source }}
@@ -308,6 +358,10 @@ jobs:
           operation_log="${RUNNER_TEMP}/hetzner-operation.log"
           manifest_path="${RUNNER_TEMP}/rallar-distributed-manifest.json"
           record_path="${RUNNER_TEMP}/rallar-manifest-materialization.json"
+          principals_option=()
+          if [[ -n "${PRINCIPALS_PATH:-}" ]]; then
+            principals_option=(--principals "${PRINCIPALS_PATH}")
+          fi
           echo "RALLAR_OPERATION_STAGE=manifest-materialization" | tee "${operation_log}"
           node --import tsx scripts/hosted-rallar/actions/materialize-hetzner-run-manifest.mjs \
             --source "${SOURCE_MANIFEST_PATH}" \
@@ -323,9 +377,15 @@ jobs:
             --application-id "${EFFECTIVE_APPLICATION_ID}" \
             --workspace-id "${EFFECTIVE_WORKSPACE_ID}" \
             --room-id "${INPUT_ROOM_ID}" \
+            "${principals_option[@]}" \
             --rtc-capture-mode "${INPUT_RTC_CAPTURE_MODE:-}" 2>&1 | tee -a "${operation_log}"
           printf 'manifest_path=%s\n' "${manifest_path}" >> "${GITHUB_OUTPUT}"
           printf 'record_path=%s\n' "${record_path}" >> "${GITHUB_OUTPUT}"
+          # Assigned first: a jq that fails inside another command's arguments does not stop the step.
+          manifest_family="$(jq -r '.metadata.family // empty' "${manifest_path}")"
+          printf 'manifest_family=%s\n' "${manifest_family}" >> "${GITHUB_OUTPUT}"
+          has_api_replica_fault="$(jq -r '(.metadata // {}) | has("apiReplicaFault")' "${manifest_path}")"
+          printf 'has_api_replica_fault=%s\n' "${has_api_replica_fault}" >> "${GITHUB_OUTPUT}"
           printf 'application_id=%s\n' \
             "$(jq -r '.effectiveGroupRef.applicationId' "${record_path}")" >> "${GITHUB_OUTPUT}"
           printf 'workspace_id=%s\n' \
@@ -400,6 +460,8 @@ jobs:
           mkdir -p "${rallar_script_dir}"
           REMOTE
           scp -i ~/.ssh/hetzner -r scripts/hosted-rallar/controller/. \
+            "${HETZNER_USER}@${HETZNER_HOST}:~/rallar-controller/"
+          scp -i ~/.ssh/hetzner .rallar-workflow/scripts/hosted-rallar/controller/rallar-api-rollout-cause.sh \
             "${HETZNER_USER}@${HETZNER_HOST}:~/rallar-controller/"
           ssh -i ~/.ssh/hetzner "${HETZNER_USER}@${HETZNER_HOST}" \
             bash -s <<'REMOTE'
@@ -553,6 +615,7 @@ jobs:
           source /tmp/rallar-distributed-recipe.env
           set +a
           source ./rallar-deployment-readiness.sh
+          source ./rallar-api-rollout-cause.sh
 
           bool_enabled() {
             local value="${1:-0}"
@@ -577,21 +640,6 @@ jobs:
 
           requested_api_server_timing() {
             if bool_enabled "${RALLAR_API_SERVER_TIMING:-0}"; then echo true; else echo false; fi
-          }
-
-          # The API's timing lines default on, so an env file without the key runs instrumented.
-          applied_api_server_timing() {
-            local env_file="${RALLAR_API_ENV_FILE:-/etc/rallar/api-v1.env}"
-            local value
-            if [[ ! -r "${env_file}" ]]; then
-              echo unknown
-              return 0
-            fi
-            value="$(grep -E '^RALLAR_TIMING_LOGS=' "${env_file}" | tail -n 1 | cut -d= -f2- || true)"
-            case "${value}" in
-              0 | false) echo false ;;
-              *) echo true ;;
-            esac
           }
 
           validate_prepare_server_timing() {
@@ -675,13 +723,18 @@ jobs:
             fi
           }
 
-          if [[ "${RALLAR_HETZNER_OPERATOR_PHASE}" == "run" ]]; then
+          rollout_cause="$(
+            resolve_rallar_api_rollout_cause \
+              "${RALLAR_HETZNER_OPERATOR_PHASE}" \
+              "${RALLAR_ROLLOUT_BEFORE_RUN:-0}" \
+              "$(requested_api_server_timing)" \
+              "$(read_rallar_api_server_timing)"
+          )"
+          if [[ -n "${rollout_cause}" ]]; then
+            echo "Rolling the controller out: ${rollout_cause}."
+            rollout_controller
+          elif [[ "${RALLAR_HETZNER_OPERATOR_PHASE}" == "run" ]]; then
             echo "Run phase skips API/control rollout; prepare phase must already be complete when required."
-          elif bool_enabled "${RALLAR_ROLLOUT_BEFORE_RUN:-0}"; then
-            rollout_controller
-          elif [[ "$(applied_api_server_timing)" != "$(requested_api_server_timing)" ]]; then
-            echo "The API runs with server timing $(applied_api_server_timing), but server_timing is $(requested_api_server_timing); rolling the controller out to apply it."
-            rollout_controller
           fi
 
           if [[ "${RALLAR_HETZNER_OPERATOR_PHASE}" == "prepare" ]]; then
@@ -746,6 +799,19 @@ jobs:
           printf 'exit_code=%s\n' "${operation_exit_code}" >> "${GITHUB_OUTPUT}"
           printf 'started_at=%s\n' "${operation_started_at}" >> "${GITHUB_OUTPUT}"
           printf 'finished_at=%s\n' "${operation_finished_at}" >> "${GITHUB_OUTPUT}"
+
+      # A fault stops one API replica for a while and starts it again itself, unless it was killed. The first step after the
+      # run, because a cancelled job has only minutes left and the players miss the replica until then.
+      - name: Start every API replica
+        if: always() && inputs.operator_phase != 'prepare' && steps.run_recipe.outcome != 'skipped' && steps.manifest_materialization.outputs.has_api_replica_fault == 'true'
+        shell: bash
+        env:
+          HETZNER_HOST: ${{ secrets.HETZNER_HOST }}
+          HETZNER_USER: ${{ secrets.HETZNER_USER }}
+        run: |
+          set -euo pipefail
+          ssh -i ~/.ssh/hetzner "${HETZNER_USER}@${HETZNER_HOST}" \
+            'cd "${HOME}/rallar-controller" && ./21-start-api-replicas.sh'
 
       - name: Copy run journals
         if: always() && inputs.operator_phase != 'prepare' && steps.manifest_materialization.outcome == 'success'
@@ -861,6 +927,41 @@ jobs:
             printf '\n' >> "${GITHUB_STEP_SUMMARY}"
             cat "${artifact_dir}/analysis/performance.md" >> "${GITHUB_STEP_SUMMARY}"
           fi
+
+      # Runs without artifacts too: a rung run that left none is not a pass.
+      - name: Judge publication workload run
+        if: always() && inputs.operator_phase != 'prepare' && steps.manifest_materialization.outputs.manifest_family == 'publication-workload'
+        shell: bash
+        env:
+          DISTRIBUTED_RUN_ID: ${{ steps.ids.outputs.distributed_run_id }}
+          MANIFEST_PATH: ${{ steps.manifest_materialization.outputs.manifest_path }}
+        run: |
+          set -euo pipefail
+          artifact_dir=".artifacts/hetzner-distributed/${DISTRIBUTED_RUN_ID}"
+          # A verdict already there is of another command: publishing it would answer for this run.
+          rm -f "${artifact_dir}/analysis/publication-workload-verdict.md" \
+            "${artifact_dir}/analysis/publication-workload-verdict.json" \
+            "${artifact_dir}/analysis/publication-workload-figures.json"
+          verdict_exit_code=0
+          npx tsx apps/rallar-black-box/scripts/publication-workload-verdict/write-publication-workload-verdict.ts \
+            --artifact-dir "${artifact_dir}" \
+            --manifest "${MANIFEST_PATH}" \
+            --out-dir "${artifact_dir}/analysis" || verdict_exit_code="$?"
+          summary="${artifact_dir}/analysis/publication-workload-verdict.md"
+          if [[ -s "${summary}" ]]; then
+            cat "${summary}" >> "${GITHUB_STEP_SUMMARY}"
+            detail="see publication-workload-verdict.json"
+          else
+            # No verdict was reached, whatever the command exited with: neither a pass nor a failure.
+            verdict_exit_code=2
+            detail="no verdict was written, see this step's log"
+          fi
+          case "${verdict_exit_code}" in
+            0) ;;
+            1) echo "::error title=Publication workload failed::The run does not meet every condition of a pass; ${detail}." ;;
+            *) echo "::error title=Publication workload neither passed nor failed::The run has to be judged again or run again; ${detail}." ;;
+          esac
+          exit "${verdict_exit_code}"
 
       - name: Upload distributed analysis
         if: always() && inputs.operator_phase != 'prepare'

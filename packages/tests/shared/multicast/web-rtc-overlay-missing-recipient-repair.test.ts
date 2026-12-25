@@ -18,15 +18,20 @@ import { toALFrozenMulticastMessage } from '@shared/al-contracts/al-frozen-multi
 import type { ALReceiptMode } from '@shared/al-contracts/al-policy.ts';
 import { normalizeALQosPolicy } from '@shared/al-contracts/normalize-al-qos-policy.ts';
 import { createVolatileALOutboundMemory, createVolatileALOutboundRuntimeStores } from '@shared/alm/al-runtime-stores.ts';
+import type { ALOutboundDispatchPlan } from '@shared/alm/outbound/al-outbound-message-runtime.ts';
 import {
     decodeALOutboundTransportMessage,
-    toALOutboundTransportMessage
+    toALOutboundTransportMessage,
+    type ALOutboundTransportMessage
 } from '@shared/alm/outbound/al-outbound-transport-message.ts';
+import type { RtcLayoutsInForce } from '@shared/multicast/dispatch-plan/to-rtc-served-recipient-peer-ids.ts';
 import {
     computeMissingRecipientRepair,
-    planRtcFailedPeerRepair
+    planRtcFailedPeerRepair,
+    toRtcTargetedRepairCopy
 } from '@shared/multicast/web-rtc-overlay-missing-recipient-repair.ts';
 
+import type { SessionNextHops } from './rtc-layout-mesh-fixture.ts';
 import {
     acknowledgeAtOrigin,
     createOriginOverlay,
@@ -49,7 +54,11 @@ import {
     toTestALNackPayload,
     verifyTestALReceiptControl
 } from '../../al-control-test-payloads.ts';
-import { ROOM_PUBLICATION_CRYPTO, type AvailablePublicationCrypto } from '../signature/publication-crypto-fixtures.ts';
+import {
+    ROOM_PUBLICATION_CRYPTO,
+    toPublicationCryptoSigningWith,
+    type AvailablePublicationCrypto
+} from '../signature/publication-crypto-fixtures.ts';
 
 const ACK_TIMEOUT_MS = 2_000;
 /** The default `at-least-once` retry budget of a receipt, read from the policy the origin plans with. */
@@ -61,15 +70,17 @@ describe('computeMissingRecipientRepair', () => {
             frozen: ['r', 'b', 'c', 'e'],
             confirmed: ['c'],
             tree: { nextHopPeerIds: ['r', 'c', 'e'], completedHopPeerIds: ['c'] },
+            refusedHopPeerIds: [],
             adjacency: undefined
         })).toEqual({ nextHopPeerIds: ['r', 'e'] });
     });
 
-    it('never addresses a complete hop, so a leaf whose ACK counted gets no copy', () => {
+    it('addresses no complete hop while another hop still owes, so a leaf whose ACK counted gets no copy', () => {
         expect(computeMissingRecipientRepair({
             frozen: ['r', 'b', 'c'],
             confirmed: ['r', 'c'],
             tree: { nextHopPeerIds: ['r', 'c'], completedHopPeerIds: ['c'] },
+            refusedHopPeerIds: [],
             adjacency: undefined
         })).toEqual({ nextHopPeerIds: ['r'] });
     });
@@ -79,6 +90,7 @@ describe('computeMissingRecipientRepair', () => {
             frozen: ['r', 'b', 'c'],
             confirmed: ['c'],
             tree: { nextHopPeerIds: ['r', 'x'], completedHopPeerIds: [] },
+            refusedHopPeerIds: [],
             adjacency: {
                 selfPeerId: 'a',
                 nextHopsBySessionId: { a: ['r', 'x'], r: ['a', 'b'], b: ['r'], x: ['a', 'c'], c: ['x'] }
@@ -86,11 +98,60 @@ describe('computeMissingRecipientRepair', () => {
         })).toEqual({ nextHopPeerIds: ['r'] });
     });
 
+    // D587: a completed relay answers a repeated copy with the child ACKs it stored, so a recipient only its subtree
+    // holds is re-forwarded through it, while a hop that still owes another recipient keeps its copy.
+    it.each([
+        { shape: 'alone', frozen: ['x', 'r', 'c'], expected: ['r'] },
+        { shape: 'beside an open hop that owes another', frozen: ['x', 'd', 'r', 'c'], expected: ['x', 'r'] }
+    ])('addresses a complete hop whose subtree alone holds a missing recipient, $shape', ({ frozen, expected }) => {
+        expect(computeMissingRecipientRepair({
+            frozen,
+            confirmed: ['x', 'r'],
+            tree: { nextHopPeerIds: ['x', 'r'], completedHopPeerIds: ['r'] },
+            refusedHopPeerIds: [],
+            adjacency: {
+                selfPeerId: 'a',
+                nextHopsBySessionId: { a: ['x', 'r'], x: ['a', 'd'], d: ['x'], r: ['a', 'c'], c: ['r'] }
+            }
+        })).toEqual({ nextHopPeerIds: expected });
+    });
+
+    // Without an adjacency nothing says which completed hop leads to the missing recipient, so every one gets a copy:
+    // a bounded over-approximation, each completed hop answers with what it stored.
+    it('addresses every complete hop over a bootstrap overlay when no hop still owes the missing recipient', () => {
+        expect(computeMissingRecipientRepair({
+            frozen: ['r', 'x', 'c'],
+            confirmed: ['r', 'x'],
+            tree: { nextHopPeerIds: ['r', 'x'], completedHopPeerIds: ['r', 'x'] },
+            refusedHopPeerIds: [],
+            adjacency: undefined
+        })).toEqual({ nextHopPeerIds: ['r', 'x'] });
+    });
+
+    // D1118: a layout whose adjacency does not place the missing recipient proves no hop leads to it, so the retry
+    // waits for a layout that places it instead of copying every completed hop.
+    it.each<{ layout: string; below: Readonly<Record<string, readonly string[]>>; expected: readonly string[]; }>([
+        { layout: 'does not place c', below: {}, expected: [] },
+        { layout: 'puts c below x', below: { x: ['a', 'c'], c: ['x'] }, expected: ['x'] }
+    ])('over a layout that $layout, addresses the completed hops toward c alone when no hop still owes', ({
+        below,
+        expected
+    }) => {
+        expect(computeMissingRecipientRepair({
+            frozen: ['r', 'x', 'c'],
+            confirmed: ['r', 'x'],
+            tree: { nextHopPeerIds: ['r', 'x'], completedHopPeerIds: ['r', 'x'] },
+            refusedHopPeerIds: [],
+            adjacency: { selfPeerId: 'a', nextHopsBySessionId: { a: ['r', 'x'], r: ['a'], x: ['a'], ...below } }
+        })).toEqual({ nextHopPeerIds: expected });
+    });
+
     it('addresses nobody once every frozen recipient is confirmed', () => {
         expect(computeMissingRecipientRepair({
             frozen: ['r', 'b'],
             confirmed: ['b', 'r'],
             tree: { nextHopPeerIds: ['r', 'x'], completedHopPeerIds: [] },
+            refusedHopPeerIds: [],
             adjacency: undefined
         })).toEqual({ nextHopPeerIds: [] });
     });
@@ -98,18 +159,185 @@ describe('computeMissingRecipientRepair', () => {
 
 describe('the RTC retry of a receipt a recipient refused for good', () => {
     it('sends a refused direct recipient no copy without an accepted layout, and retries the silent one', () => {
-        expect(planRefusedRetry({ mode: 'receiver', nextHopPeerIds: ['b', 'c'], failedPeerIds: ['b'], refusedPeerIds: ['c'] }))
+        expect(planRefusedRetry({ mode: 'receiver', nextHopPeerIds: ['b', 'c'], failedPeerIds: ['b'], refusedPeerIds: ['c'] }).nextHopPeerIds)
             .toEqual(['b']);
     });
 
     it('plans no copy when the only route to an owed recipient runs through the refused hop', () => {
-        expect(planRefusedRetry({ mode: 'receiver', nextHopPeerIds: ['c'], failedPeerIds: ['b'], refusedPeerIds: ['c'] }))
+        expect(planRefusedRetry({ mode: 'receiver', nextHopPeerIds: ['c'], failedPeerIds: ['b'], refusedPeerIds: ['c'] }).nextHopPeerIds)
             .toEqual([]);
     });
 
     it('re-plans a hop retry around the refused hop as around the silent one', () => {
-        expect(planRefusedRetry({ mode: 'hop', nextHopPeerIds: ['p1', 'p2', 'p3'], failedPeerIds: ['p2'], refusedPeerIds: ['p1'] }))
+        expect(planRefusedRetry({ mode: 'hop', nextHopPeerIds: ['p1', 'p2', 'p3'], failedPeerIds: ['p2'], refusedPeerIds: ['p1'] }).nextHopPeerIds)
             .toEqual(['p3']);
+    });
+
+    it.each([{ mode: 'receiver', reads: 1 }, { mode: 'hop', reads: 0 }] as const)(
+        'reads the layouts in force $reads times for a $mode retry: only the missing-recipient retry routes over them',
+        ({ mode, reads }) => {
+            expect(planRefusedRetry({ mode, nextHopPeerIds: ['b', 'c'], failedPeerIds: ['b'], refusedPeerIds: [] }).routingReads)
+                .toBe(reads);
+        }
+    );
+});
+
+/** The layout `a`'s send went out on: `x` and the relay `r` its leaves. */
+const X_AND_R_LEAVES: SessionNextHops = { a: ['x', 'r'], x: ['a'], r: ['a'] };
+
+/** The newer layout: `x` below the relay `r`, and the frozen recipient `c` below `x`. */
+const C_BELOW_X_BELOW_RELAY_R: SessionNextHops = { a: ['r'], r: ['a', 'x'], x: ['r', 'c'], c: ['x'] };
+
+/** A retry for `c`, which the accepted layout puts below `y`, outside the frozen audience, below the relay `r`. */
+const OUTSIDE_Y_ABOVE_C: OverlapRetryInput = {
+    dispatchHopPeerIds: ['y', 'r'],
+    frozen: ['r', 'c'],
+    refusedPeerIds: [],
+    completedHopPeerIds: ['y'],
+    accepted: { a: ['r'], r: ['a', 'y'], y: ['r', 'c'], c: ['y'] },
+    replaced: { a: ['y', 'r'], y: ['a'], r: ['a'] },
+    servedByHop: { y: [], r: ['r', 'c'] }
+};
+
+describe('the RTC origin\'s receiver retry through a relay during a layout overlap (D1118)', () => {
+    it('keeps a refused hop the relay carries visited in its copy, so the retry routes nothing through it', () => {
+        expect(
+            planOverlapRetry({
+                dispatchHopPeerIds: ['x', 'r'],
+                frozen: ['r', 'x', 'c'],
+                refusedPeerIds: ['x'],
+                completedHopPeerIds: [],
+                accepted: C_BELOW_X_BELOW_RELAY_R,
+                replaced: X_AND_R_LEAVES,
+                servedByHop: { x: ['x', 'c'], r: ['r', 'x', 'c'] }
+            }).copies
+        ).toEqual([{ hopPeerId: 'r', visitedPeerIds: ['a', 'x', 'r'] }]);
+    });
+
+    it('keeps a hop outside the frozen audience visited when no recipient sits below it in the layout the relay carries it in', () => {
+        expect(
+            planOverlapRetry({
+                dispatchHopPeerIds: ['y', 'r'],
+                frozen: ['r', 'c'],
+                refusedPeerIds: [],
+                completedHopPeerIds: ['y'],
+                accepted: { a: ['r'], r: ['a', 'y', 'c'], y: ['r'], c: ['r'] },
+                replaced: { a: ['y', 'r'], y: ['a'], r: ['a'] },
+                servedByHop: { y: [], r: ['r', 'c'] }
+            }).copies
+        ).toEqual([{ hopPeerId: 'r', visitedPeerIds: ['a', 'y', 'r'] }]);
+    });
+
+    it('leaves a hop outside the frozen audience unvisited when the frozen recipient sits below it in the layout the relay carries it in', () => {
+        expect(planOverlapRetry(OUTSIDE_Y_ABOVE_C).copies).toEqual([{ hopPeerId: 'r', visitedPeerIds: ['a', 'r'] }]);
+    });
+
+    it('leaves a hop two relays carry unvisited in the first relay\'s copy alone, so it gets one copy', () => {
+        expect(
+            planOverlapRetry({
+                dispatchHopPeerIds: ['x', 'r1', 'r2'],
+                frozen: ['x', 'r1', 'r2', 'c'],
+                refusedPeerIds: [],
+                completedHopPeerIds: ['x'],
+                accepted: { a: ['r1', 'r2'], r1: ['a', 'x'], r2: ['a', 'x'], x: ['r1', 'r2', 'c'], c: ['x'] },
+                replaced: { a: ['x', 'r1', 'r2'], x: ['a'], r1: ['a'], r2: ['a'] },
+                servedByHop: { x: ['x'], r1: ['x', 'r1', 'r2', 'c'], r2: ['x', 'r1', 'r2', 'c'] }
+            }).copies
+        ).toEqual([
+            { hopPeerId: 'r1', visitedPeerIds: ['a', 'r1', 'r2'] },
+            { hopPeerId: 'r2', visitedPeerIds: ['a', 'x', 'r1', 'r2'] }
+        ]);
+    });
+
+    it('keeps a completed hop that confirmed as a recipient visited in the relay\'s copy when it leads to no missing recipient', () => {
+        expect(
+            planOverlapRetry({
+                dispatchHopPeerIds: ['x', 'r'],
+                frozen: ['r', 'x', 'c'],
+                refusedPeerIds: [],
+                completedHopPeerIds: ['x'],
+                accepted: { a: ['r'], r: ['a', 'x', 'c'], x: ['r'], c: ['r'] },
+                replaced: X_AND_R_LEAVES,
+                servedByHop: { x: ['x'], r: ['r', 'x', 'c'] }
+            }).copies
+        ).toEqual([{ hopPeerId: 'r', visitedPeerIds: ['a', 'x', 'r'] }]);
+    });
+
+    it('states for each kept copy the recipients the re-plan states it serves', () => {
+        expect(
+            planOverlapRetry({
+                dispatchHopPeerIds: ['x', 'r'],
+                frozen: ['r', 'x', 'c'],
+                refusedPeerIds: [],
+                completedHopPeerIds: ['x'],
+                accepted: C_BELOW_X_BELOW_RELAY_R,
+                replaced: X_AND_R_LEAVES,
+                servedByHop: { x: ['x'], r: ['r', 'c'] }
+            }).servedRecipientPeerIds
+        ).toEqual([['r', 'c']]);
+    });
+
+    // A re-routed retry sends no copy to a hop the repair refuses as a target, so it routes nothing through it either.
+    it('keeps a hop a re-routed retry refuses as a target visited in the relay\'s copy, though the relay carries it toward the missing recipient', () => {
+        const plan = planRtcFailedPeerRepair({
+            msg: { ...createOriginReceiverMulticast('re-routed-retry'), targets: toOriginFrozenTargets(OUTSIDE_Y_ABOVE_C.frozen, 1) },
+            request: {
+                trigger: 'nack',
+                repair: { enabled: true, algo: 'retransmit', maxAttempts: RETRY_BUDGET },
+                failedPeerIds: ['c'],
+                refusedPeerIds: [],
+                completedHopPeerIds: [],
+                missingRanges: []
+            },
+            selfPeerId: 'a',
+            readRepairRouting: () => {
+                throw new Error('a re-routed retry reads no layouts in force');
+            },
+            planOutgoingMessage: (msg) => toOverlapReplan(msg, OUTSIDE_Y_ABOVE_C),
+            isRepairTargetAdmitted: (peerId) => peerId !== 'y'
+        });
+
+        expect(plan?.preparedMessages.map((prepared) => prepared.diagnostics?.visitedPeerIds)).toEqual([['a', 'y', 'r']]);
+    });
+
+    it('resends the relay\'s copy as planned while the replaced layout in force has no adjacency', () => {
+        expect(
+            planOverlapRetry({
+                dispatchHopPeerIds: ['x', 'r'],
+                frozen: ['r', 'x', 'c'],
+                refusedPeerIds: [],
+                completedHopPeerIds: ['x'],
+                accepted: C_BELOW_X_BELOW_RELAY_R,
+                replaced: undefined,
+                servedByHop: { x: ['x'], r: ['r', 'x', 'c'] }
+            }).copies
+        ).toEqual([{ hopPeerId: 'r', visitedPeerIds: ['a', 'x', 'r'] }]);
+    });
+});
+
+describe('the RTC origin\'s targeted repair copy to a relay during a layout overlap (D1126)', () => {
+    it('keeps a hop whose terminal NACK refused the message visited in the relay\'s copy, though the relay carries it toward the frozen audience', () => {
+        const repaired: OverlapRetryInput = {
+            dispatchHopPeerIds: ['x', 'r'],
+            frozen: ['x', 'c'],
+            refusedPeerIds: ['x'],
+            completedHopPeerIds: [],
+            accepted: C_BELOW_X_BELOW_RELAY_R,
+            replaced: X_AND_R_LEAVES,
+            servedByHop: { x: ['x'], r: ['x', 'c'] }
+        };
+        const msg = { ...createOriginReceiverMulticast('targeted-refused'), targets: toOriginFrozenTargets(repaired.frozen, 1) };
+
+        const copy = toRtcTargetedRepairCopy({
+            dispatch: toOverlapReplan(msg, repaired),
+            msg,
+            peerId: 'r',
+            selfPeerId: 'a',
+            layouts: toOverlapLayouts(repaired),
+            refusedPeerIds: repaired.refusedPeerIds
+        });
+
+        expect(copy.diagnostics?.visitedPeerIds).toEqual(['a', 'x', 'r']);
     });
 });
 
@@ -222,6 +450,84 @@ describe('the RTC origin retry of a receiver receipt', () => {
             unconfirmedRecipientPeerIds: []
         });
     });
+
+    // The lost forwarded hop-end (S8-i, D587): the relay's own terminal ACK completes its hop at the origin, so the
+    // origin's view of the tree calls `r` done while `c`, behind it, is still unrecorded. `c`'s hop-end is either its
+    // confirming `delivered` ACK or, for a recipient outside the audience whose `not-subscribed` NACK never reached its
+    // relay, the `subtree-complete-not-subscribed` hop-end that alone records it outside. D587 has a retried copy
+    // re-forward the stored child ACKs from the relay's `acks` history; the retry has to reach the completed relay for
+    // that to happen, over a bootstrap overlay that carries no adjacency and over an accepted layout that places `c`.
+    it.each(
+        [
+            {
+                hopEnd: 'delivered' as const,
+                settled: { confirmedRecipientPeerIds: ['r', 'c'], outsideAudienceRecipientPeerIds: [] }
+            },
+            {
+                hopEnd: 'subtree-complete-not-subscribed' as const,
+                settled: { confirmedRecipientPeerIds: ['r'], outsideAudienceRecipientPeerIds: ['c'] }
+            }
+        ].flatMap((loss) => [
+            { ...loss, layout: 'a bootstrap overlay', nextHopsBySessionId: undefined },
+            { ...loss, layout: 'an accepted layout', nextHopsBySessionId: { a: ['r'], r: ['a', 'c'], c: ['r'] } }
+        ])
+    )(
+        're-forwards a `$hopEnd` hop-end lost beside the relay\'s terminal ACK on the retry over $layout',
+        async ({ hopEnd, settled, nextHopsBySessionId }) => {
+            const chain = await createRelayChain(['a', 'r', 'c'], {});
+            const fixture = createRtcOriginOverlayFixture({
+                snapshot: chain.snapshot,
+                nextHopPeerIds: ['r'],
+                nextHopsBySessionId,
+                publicationCrypto: chain.keys.a
+            });
+            const relay = createRtcRelayOverlayFixture({
+                selfPeerId: 'r',
+                snapshot: chain.snapshot,
+                neighbourPeerIds: ['a', 'c'],
+                publicationCrypto: chain.keys.r
+            });
+            const message = createOriginReceiverMulticast(`lost-forwarded-${hopEnd}-${nextHopsBySessionId ? 'layout' : 'bootstrap'}`);
+            await enqueueAndDrain(fixture.manager, message);
+            await relay.receive(fixture.channels.r!.sent[0]!, 'a');
+            expect(await relay.readSent('c')).toHaveLength(1);
+            const signed = await signTestALReceiptControl(chain.keys.c!, {
+                type: 'ack',
+                payload: toLeafAckPayload(message.id.msgId, hopEnd)
+            });
+            await relay.receive(toLeafControlMessage(signed), 'c');
+            // `r` confirms itself, forwards `c`'s hop-end and ends its own hop; the r -> a leg loses only the forwarded one.
+            const first = (await relay.readSent('a')).filter(isAck);
+            expect(readAckTuples(first)).toEqual([['r', 'accepted'], ['c', hopEnd], ['r', 'subtree-complete']]);
+            for (const ack of first.filter((candidate) => toControlSubject(candidate) === 'r')) {
+                await fixture.manager.acceptControlMessage(ack);
+            }
+            expect(fixture.settlements.filter((settlement) => settlement.kind === 'acknowledgement').at(-1)).toMatchObject({
+                confirmedHopPeerIds: ['r'],
+                unconfirmedRecipientPeerIds: ['c'],
+                complete: false
+            });
+
+            await vi.advanceTimersByTimeAsync(ACK_TIMEOUT_MS + 100);
+
+            // The retry still owes `c`, and the only route to it runs through the relay whose hop already completed.
+            expect(fixture.channels.r!.sent).toHaveLength(2);
+            await relay.receive(fixture.channels.r!.sent[1]!, 'a');
+            const answer = (await relay.readSent('a')).filter(isAck).slice(first.length);
+            expect(readAckTuples(answer).toSorted()).toEqual([['c', hopEnd], ['r', 'subtree-complete']]);
+            for (const ack of answer) {
+                await fixture.manager.acceptControlMessage(ack);
+            }
+            expect(await fixture.resources.admissionStore.readPendingAck({ originPeerId: 'a', msgId: message.id.msgId }))
+                .toBeUndefined();
+            expect(fixture.settlements.filter((settlement) => settlement.kind === 'acknowledgement').at(-1)).toMatchObject({
+                mode: 'receiver',
+                complete: true,
+                ...settled,
+                unconfirmedRecipientPeerIds: []
+            });
+        }
+    );
 
     it('a recipient whose sign fails sends no control; the retry reaches it and its signed repeat completes the receipt', async () => {
         const chain = await createRelayChain(['a', 'r', 'c'], {});
@@ -793,16 +1099,7 @@ function toSignFailingOnCall(crypto: AvailablePublicationCrypto, call: number): 
         }
         return await crypto.subtle.sign(algorithm, key, data);
     };
-    const subtle = new Proxy(crypto.subtle, {
-        get(target, property) {
-            if (property === 'sign') {
-                return sign;
-            }
-            const member = Reflect.get(target, property);
-            return typeof member === 'function' ? member.bind(target) : member;
-        }
-    });
-    return { ...crypto, subtle };
+    return toPublicationCryptoSigningWith(crypto, sign);
 }
 
 interface RelayTerminalChain {
@@ -941,9 +1238,16 @@ interface RefusedRetryInput {
     readonly refusedPeerIds: readonly string[];
 }
 
+interface RefusedRetry {
+    readonly nextHopPeerIds: readonly (string | undefined)[];
+    /** How often the retry read the layouts in force. */
+    readonly routingReads: number;
+}
+
 /** The next hops an ACK-timeout retry of origin `a`'s frozen send addresses, with no accepted layout to route by. */
-function planRefusedRetry(input: RefusedRetryInput): readonly (string | undefined)[] {
+function planRefusedRetry(input: RefusedRetryInput): RefusedRetry {
     const frozen = ['b', 'c'];
+    let routingReads = 0;
     const plan = planRtcFailedPeerRepair({
         msg: { ...createOriginReceiverMulticast('refused-retry'), targets: toOriginFrozenTargets(frozen, 1) },
         request: {
@@ -955,7 +1259,10 @@ function planRefusedRetry(input: RefusedRetryInput): readonly (string | undefine
             missingRanges: []
         },
         selfPeerId: 'a',
-        adjacency: undefined,
+        readRepairRouting: () => {
+            routingReads += 1;
+            return { adjacency: undefined, layouts: { overlayNextHopsBySessionId: undefined } };
+        },
         planOutgoingMessage: (msg) => {
             const visited = msg.diagnostics?.visitedPeerIds ?? [];
             const hops = input.nextHopPeerIds.filter((peerId) => !visited.includes(peerId));
@@ -976,5 +1283,90 @@ function planRefusedRetry(input: RefusedRetryInput): readonly (string | undefine
         },
         isRepairTargetAdmitted: () => true
     });
-    return plan?.preparedMessages.map((prepared) => prepared.forwarding?.nextHopPeerIds?.[0]) ?? [];
+    return {
+        nextHopPeerIds: plan?.preparedMessages.map((prepared) => prepared.forwarding?.nextHopPeerIds?.[0]) ?? [],
+        routingReads
+    };
+}
+
+interface OverlapRetryInput {
+    /** The hops of the origin `a`'s re-plan; each copy names them all visited, as the planner stamps a dispatch. */
+    readonly dispatchHopPeerIds: readonly string[];
+    readonly frozen: readonly string[];
+    readonly refusedPeerIds: readonly string[];
+    readonly completedHopPeerIds: readonly string[];
+    readonly accepted: SessionNextHops;
+    /** The replaced layout in force; undefined when it carries no adjacency, its neighbours then read from `accepted`. */
+    readonly replaced: SessionNextHops | undefined;
+    /** The recipients the re-plan states each hop's copy serves. */
+    readonly servedByHop: SessionNextHops;
+}
+
+interface OverlapRetry {
+    readonly copies: readonly { readonly hopPeerId: string | undefined; readonly visitedPeerIds: readonly string[] | undefined; }[];
+    readonly servedRecipientPeerIds: readonly (readonly string[])[] | undefined;
+}
+
+/** The receiver retry of `a`'s frozen send for its one missing recipient `c`, over both layouts in force. */
+function planOverlapRetry(input: OverlapRetryInput): OverlapRetry {
+    const plan = planRtcFailedPeerRepair({
+        msg: { ...createOriginReceiverMulticast('overlap-retry'), targets: toOriginFrozenTargets(input.frozen, 1) },
+        request: {
+            trigger: 'ack-timeout',
+            repair: { enabled: true, algo: 'retransmit', maxAttempts: RETRY_BUDGET },
+            failedPeerIds: ['c'],
+            refusedPeerIds: input.refusedPeerIds,
+            completedHopPeerIds: input.completedHopPeerIds,
+            missingRanges: []
+        },
+        selfPeerId: 'a',
+        readRepairRouting: () => ({
+            adjacency: { selfPeerId: 'a', nextHopsBySessionId: input.accepted },
+            layouts: toOverlapLayouts(input)
+        }),
+        planOutgoingMessage: (msg) => toOverlapReplan(msg, input),
+        isRepairTargetAdmitted: () => true
+    });
+    return {
+        copies: plan?.preparedMessages.map((prepared) => ({
+            hopPeerId: prepared.forwarding?.nextHopPeerIds?.[0],
+            visitedPeerIds: prepared.diagnostics?.visitedPeerIds
+        })) ?? [],
+        servedRecipientPeerIds: plan?.servedRecipientPeerIds
+    };
+}
+
+function toOverlapLayouts(input: OverlapRetryInput): RtcLayoutsInForce {
+    return {
+        overlayNextHopsBySessionId: input.accepted,
+        previousOverlayLayout: {
+            neighborPeerIds: (input.replaced ?? input.accepted).a!,
+            nextHopsBySessionId: input.replaced
+        }
+    };
+}
+
+function toOverlapReplan(msg: ALMessage, input: OverlapRetryInput): ALOutboundDispatchPlan<ALOutboundTransportMessage> {
+    const hops = input.dispatchHopPeerIds;
+    return {
+        msg,
+        dropReasonCode: undefined,
+        lane: 'volatile',
+        preparedMessages: hops.map((peerId) =>
+            toALOutboundTransportMessage({
+                ...msg,
+                forwarding: { ...msg.forwarding, nextHopPeerIds: [peerId] },
+                diagnostics: { ...msg.diagnostics, visitedPeerIds: ['a', ...hops] }
+            })
+        ),
+        servedRecipientPeerIds: hops.map((peerId) => input.servedByHop[peerId] ?? []),
+        ackTracking: {
+            enabled: true,
+            timeoutMs: ACK_TIMEOUT_MS,
+            maxAttempts: RETRY_BUDGET,
+            expectedPeerIds: input.frozen,
+            nextHopPeerIds: hops,
+            mode: 'receiver'
+        }
+    };
 }

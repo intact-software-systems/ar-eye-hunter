@@ -128,12 +128,43 @@ function createInput(
         readGroupFormationMetrics: emptyGroupFormationMetrics,
         resetGroupFormationMetrics: () => {},
         readAlmReceipts: () => ({ capacity: 256, messages: [] }),
-        readAlmReceiptLosses: () => ({ droppedCounts: 0, expiredOpenReceipts: 0, unstoredTerminalReceipts: 0, absentEndedHeads: 0, abandonedEndedReceipts: 0 }),
+        readAlmReceiptLosses: () => ({
+            droppedCounts: 0,
+            expiredOpenReceipts: 0,
+            unstoredTerminalReceipts: 0,
+            absentEndedHeads: 0,
+            abandonedEndedReceipts: 0,
+            failedEnds: 0,
+            failedOpens: 0,
+            failedCounts: 0
+        }),
         readAlmCapacity: () => createDefaultWsQueueBoxServerCapacityCounts().getCounts(),
         readAlmInboundLosses: () => ({ lostParks: 0, droppedIdentityConflictNacks: 0 }),
         readCacheSizes: () => ({ groupAudienceSnapshots: 3, groupAudienceMemberships: 5 }),
         readAppOutboxExhaustedRows: () => ({}),
         readAlmDeliveredMarkers: () => Promise.resolve(0),
+        readReplicaLinks: () => ({
+            mode: 'disabled' as const,
+            links: [],
+            refusals: {
+                busy: 0,
+                silent: 0,
+                'hello-refused': 0,
+                'unknown-peer': 0,
+                'proof-refused': 0,
+                'verifier-refused': 0,
+                'out-of-turn': 0,
+                'frame-too-large': 0
+            },
+            proofRefusals: {
+                'not-a-certificate': 0,
+                'wrong-authority': 0,
+                'not-yet-valid': 0,
+                expired: 0,
+                'bad-signature': 0
+            },
+            processLocal: true
+        }),
         crdtAdminRepository: new InMemoryRallarCrdtLogRepository({
             now: () => NOW_EPOCH_MS
         }),

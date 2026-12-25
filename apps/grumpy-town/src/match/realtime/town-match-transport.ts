@@ -8,8 +8,23 @@ import { isALDeliveryAdmitted, isALDeliveryTerminal } from '@shared/alm/delivery
 import type { GroupRef } from '@shared/api/group-types.ts';
 import { SubscriptionScope } from '@shared/resilience/subscription-scope.ts';
 import type { Timers } from '@shared/resilience/timers.ts';
+import { computeCadenceBoundaryAtMs, isCadenceDue } from '@shared/resilience/timing/cadence.ts';
 
+import { TOWN_AGREEMENT_TTL_MS } from '../agreement/town-match-recovery-window.ts';
 import { decodeTownMatchFrame, type TownMatchFrame } from '../match-protocol.ts';
+
+/**
+ * The receiver judges expiry by the latest server time its own clock allows, so what that clock does not know (about its
+ * round trip, at most 1 s) comes out of this lifetime. The sender's own uncertainty does not (D1199).
+ * Receivers still refuse an older sequence and hold a frame for at most 250 ms (D1167).
+ */
+const LIVE_WS_TTL_MS = 1_000;
+/**
+ * The server takes about 20 sends a second from one player and drops the rest, whatever they carry. A host's agreement
+ * takes 9 to 12 of them and at most 15, so live frames that need WS leave it room (D1237). While any recipient needs
+ * WS, the RTC copy goes at this rate too.
+ */
+const LIVE_WS_CADENCE_MS = 100;
 
 export namespace TownMatchTransport {
     export interface Dependencies {
@@ -35,6 +50,8 @@ export class TownMatchTransport {
     private readonly lifetime = new AbortController();
     private readonly retryAfter = new Map<string, number>();
     private liveSend: TownMatchTransport.LiveSend = 'none';
+    /** When a live frame last needed WS; undefined while RTC carries them all. */
+    private lastLiveWsAtMs: number | undefined;
 
     constructor(dependencies: TownMatchTransport.Dependencies) {
         this.dependencies = dependencies;
@@ -76,19 +93,24 @@ export class TownMatchTransport {
             await this.writeAgreement(frame, wire, recipientPeerIds);
             return;
         }
+        const now = this.dependencies.timers.nowMs();
+        if (!this.isLiveFrameDue(now)) {
+            return;
+        }
         // The receiver deduplicates a frame that reaches it over both carriers.
         const sent = await sendRoomRealtimeWithWsTopUp(this.dependencies, {
             payload: wire,
             recipientPeerIds,
             rtcKey: JSON.stringify([frame.roomRef, frame.epoch, frame.matchId, frame.action.kind]),
             rtcMaxAgeMs: 100,
-            wsTtlMs: 250,
+            wsTtlMs: LIVE_WS_TTL_MS,
             signal: this.lifetime.signal
         });
         if (this.lifetime.signal.aborted) {
             return;
         }
         this.liveSend = sent.wsPeerIds.length === 0 ? 'rtc' : sent.rtcPeerIds.length > 0 ? 'mixed' : 'ws';
+        this.lastLiveWsAtMs = this.liveSend === 'rtc' ? undefined : now;
         const delivery = sent.ws?.lifecycle();
         if (delivery?.state === 'failed' || delivery?.state === 'rejected') {
             throw new Error('Match traffic could not reach Rallar. Waiting to reconnect.');
@@ -99,6 +121,15 @@ export class TownMatchTransport {
         this.retryAfter.clear();
         this.lifetime.abort();
         this.subscriptions.unsubscribe();
+    }
+
+    private isLiveFrameDue(nowMs: number): boolean {
+        const lastAtMs = this.lastLiveWsAtMs;
+        return lastAtMs === undefined || isCadenceDue({
+            boundaryAtMs: computeCadenceBoundaryAtMs({ lastAtMs, cadenceMs: LIVE_WS_CADENCE_MS }),
+            cadenceMs: LIVE_WS_CADENCE_MS,
+            nowMs
+        });
     }
 
     /** Repeat a lost agreement at most once a second per peer; failed admissions can retry immediately. */
@@ -162,7 +193,7 @@ export class TownMatchTransport {
     private sendAgreement(wire: string, recipientPeerIds: readonly string[]): Promise<RallarMessageHandle> {
         return this.dependencies.messages.sendWs(wire, {
             recipientPeerIds,
-            ttlMs: 2000,
+            ttlMs: TOWN_AGREEMENT_TTL_MS,
             reliability: 'best-effort',
             ack: 'none'
         });

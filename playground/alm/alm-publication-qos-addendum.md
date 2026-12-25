@@ -835,8 +835,8 @@ cross-instance record and outside class, and the server's record under
 for rows a producer writes straight to the outbox are Slice 5's. Slice 4 is
 complete.
 
-As amended (T1, `plans/active/alm-fallback-continuity.md`): the three residual
-windows are closed but for stated limits and the case slice 5b fixes, below. The WS server sends the origin a live
+As amended (T1, closed by #1204; its plan [`plans/active/alm-fallback-continuity.md`](https://github.com/intact-software-systems/ar-eye-hunter/blob/95b78b32bf6b284719222d53b9bb00bf4cd1ca83/plans/active/alm-fallback-continuity.md)): the three residual
+windows are closed but for stated limits, and slice 5b's case is built, below. The WS server sends the origin a live
 ordering report of each WS-leg sequence once its dequeue published it, naming
 the audience the route captured and the sessions it sent nothing; the origin
 records each audience member the report does not name dropped at that sequence,
@@ -849,8 +849,10 @@ server copy no longer reads as an omission while an RTC frame is in flight
 (#1006). Stated: a report that does not land within the wait or is lost, an
 audience past 256 sessions, and the cross-instance drop above (the limits
 page, Carriers). A recipient the dequeue drops from a send handed over from RTC
-would still read a gap on the next RTC send, as read from the code; T1 slice 5b
-reproduces it, then fixes it (ruled 2026-12-09). `ordering-gap-repair`, `repair-exhausted` and `fenced-catch-up`
+read a gap on the next RTC send; T1 slice 5b reproduced it (ruled 2026-12-09)
+and corrects it in #1204 (ruled 2026-12-19, D1119) when the report lands within
+the next RTC send's 1 s wait; a later, lost or absent report leaves the gap. T1
+is closed by #1204; what it leaves is stated on the limits page, Carriers. `ordering-gap-repair`, `repair-exhausted` and `fenced-catch-up`
 run over `rtc-with-ws-fallback` on the local lane since T1 slice 5.
 
 ### Slice 5: producer-row positions
@@ -1359,8 +1361,10 @@ dequeue judges it and ends it `rejected` (D585, D597). When a not-subscribed rec
 reaches the relay before its NACK, the relay forwards the hop-end and refuses
 the later NACK, so the child's reason never reaches the origin, which records
 the recipient outside in either order. A forwarded hop-end lost on the
-relay-to-origin hop while the relay's terminal ACK arrives strands that
-recipient until the deadline, as the relay-authored NACK could before. An honest
+relay-to-origin hop while the relay's terminal ACK arrived stranded that
+recipient until the deadline, as the relay-authored NACK could before; fixed in
+#1198, where the retry reaches the completed relay, which re-forwards it (D25,
+D587), with a narrower limit left (`plans/backlog.md`). An honest
 relay verifies nothing, and S8-i keyed "already forwarded" and "outside" by the
 recipient alone, so a child hop that named another recipient with a proof that
 does not verify pre-empted that recipient's true control at the relay; S8-ii

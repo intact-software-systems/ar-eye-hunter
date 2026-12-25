@@ -17,16 +17,22 @@ import {
     type MiddlewareInitOptions
 } from '@shared-web/browser/connection/initialise-browser-middleware.ts';
 import type { RallarDiagnosticsPorts } from '@shared-web/browser/connection/rallar-diagnostics-ports.ts';
+import {
+    createDefaultBrowserPageReload,
+    type BrowserPageReload
+} from '@shared-web/browser/page-reload/browser-page-reload.ts';
+import type { RallarPageReloadFacade } from '@shared-web/browser/page-reload/rallar-page-reload-facade.ts';
 import type { ApiMiddleware } from '@shared-web/browser/rallar-connection-facade.ts';
 import type { RallarRtcIceConfigRefreshOptions } from '@shared-web/browser/rallar-rtc-facade.ts';
+import { browserTabSession } from '@shared-web/browser/session/browser-tab-session.ts';
 import { readALBrowserLocks } from '@shared/alm/storage/al-browser-locks.ts';
+import type { ALStorageEvent } from '@shared/alm/storage/al-storage-event.ts';
 import {
     AppTopics,
     type AuthSession,
     type IceConfig
 } from '@shared/api/api-config.ts';
 import { toStateScope } from '@shared/api/api-type-utils.ts';
-import { readSession } from '@shared/api/auth.ts';
 import type { StateScope } from '@shared/api/state-types.ts';
 import type { RallarServerWsTopicPolicy } from '@shared/api/ws-topic-policy/rallar-server-ws-topic-policy.ts';
 import { Command } from '@shared/cache/Command.ts';
@@ -61,6 +67,11 @@ export interface BrowserTransportRuntimePort {
     isReady(): boolean;
     isInitializing(): boolean;
     init(options: BrowserTransportInitOptions): Promise<BrowserTransportRuntime.Connection>;
+    /**
+     * The ports this page's stores write to, a connect's or an ended session's purge: those supplied, whose `storage`
+     * the page's reload state reads first, so a port that throws cannot hide an event from it.
+     */
+    toPageDiagnosticsPorts(diagnosticsPorts: RallarDiagnosticsPorts): RallarDiagnosticsPorts;
     refreshIceConfig(options?: RallarRtcIceConfigRefreshOptions): Promise<void>;
     shutdown(reason?: string): void;
 }
@@ -81,7 +92,10 @@ export namespace BrowserTransportRuntime {
     export interface Connection {
         readonly serverClock: BrowserServerClockSession.Port;
         readonly middleware: ApiMiddleware;
-        /** Immutable ports supplied to this middleware's initializer, retained across cached reuse. */
+        /**
+         * Immutable ports supplied to this connect, retained across cached reuse. Its initializer is given them as
+         * `toPageDiagnosticsPorts` makes them, so its stores' `storage` events also reach the page's reload state.
+         */
         readonly diagnosticsPorts: RallarDiagnosticsPorts;
         readonly rtcCapture: RtcSignalingDiagnostics.Readout<RtcSignalingDiagnostics.CaptureReceipt>;
     }
@@ -89,6 +103,13 @@ export namespace BrowserTransportRuntime {
     export interface Input {
         /** Opens each connect's session channel to the session's other tabs. */
         readonly openSessionChannelPort: BrowserALSessionChannel.OpenPort;
+        /**
+         * The page's reload state: each connect's server clock, and the storage port of each connect and purge, feed it;
+         * the page's facades read it.
+         */
+        readonly pageReload: BrowserPageReload.Port;
+        /** The session the page's tab runs as, read at send time; the page's one reads it through its tab session. */
+        readonly readSession: () => AuthSession | undefined;
     }
 
     export interface IceAcquisition {
@@ -116,6 +137,8 @@ export namespace BrowserTransportRuntime {
 
 export class BrowserTransportRuntime implements BrowserTransportRuntimePort {
     readonly deliverySettlements = new BrowserDeliverySettlements();
+    /** The reload state this runtime's connects feed, which every facade composed over it exposes. */
+    readonly pageReload: RallarPageReloadFacade;
     private readonly input: BrowserTransportRuntime.Input;
     private activeConnection: BrowserTransportRuntime.Connection | undefined;
     private activeDurableWork: BrowserALDurableWorkClaim | undefined;
@@ -131,6 +154,7 @@ export class BrowserTransportRuntime implements BrowserTransportRuntimePort {
 
     constructor(input: BrowserTransportRuntime.Input) {
         this.input = input;
+        this.pageReload = input.pageReload.facade;
     }
 
     public readRtcCaptureConfiguration(): RtcSignalingDiagnostics.CaptureConfiguration | undefined {
@@ -171,8 +195,20 @@ export class BrowserTransportRuntime implements BrowserTransportRuntimePort {
         return this.pendingConnection !== undefined;
     }
 
+    public toPageDiagnosticsPorts(diagnosticsPorts: RallarDiagnosticsPorts): RallarDiagnosticsPorts {
+        const { storage } = diagnosticsPorts;
+        const { storageSink } = this.input.pageReload;
+        return Object.freeze({
+            ...diagnosticsPorts,
+            storage: (event: ALStorageEvent): void => {
+                storageSink(event);
+                storage(event);
+            }
+        });
+    }
+
     public async refreshIceConfig(options: RallarRtcIceConfigRefreshOptions = {}): Promise<void> {
-        const session = readSession();
+        const session = this.input.readSession();
         if (!session) {
             throw new Error('Cannot refresh ICE configuration: no auth session.');
         }
@@ -205,7 +241,7 @@ export class BrowserTransportRuntime implements BrowserTransportRuntimePort {
             return this.pendingConnection;
         }
 
-        const session = readSession();
+        const session = this.input.readSession();
         if (!session) {
             return Promise.reject(new Error('Cannot init middleware: no auth session.'));
         }
@@ -265,7 +301,8 @@ export class BrowserTransportRuntime implements BrowserTransportRuntimePort {
             readIceCandidates: (signal, serverNowEpochMs) =>
                 this.readConnectionIceCandidates(connection, serverNowEpochMs, signal),
             deliverySettlements: epoch.settlements,
-            durableWorkOwnership: durableWork
+            durableWorkOwnership: durableWork,
+            serverBuildSink: this.input.pageReload.serverBuildSink
         })
             .then((connected) => this.acceptConnection(connected, connection, releaseCallerSignal))
             .catch((error) => {
@@ -292,7 +329,7 @@ export class BrowserTransportRuntime implements BrowserTransportRuntimePort {
         connection: BrowserTransportRuntime.PendingConnection,
         releaseCallerSignal: () => void
     ): BrowserTransportRuntime.Connection {
-        const currentSession = readSession();
+        const currentSession = this.input.readSession();
         if (
             connection.generation !== this.generation || !currentSession ||
             toAuthSessionKey(currentSession) !== toAuthSessionKey(connection.session)
@@ -464,7 +501,7 @@ export class BrowserTransportRuntime implements BrowserTransportRuntimePort {
         signal?: AbortSignal
     ): void {
         signal?.throwIfAborted();
-        const currentSession = readSession();
+        const currentSession = this.input.readSession();
         if (
             acquisition.generation !== this.generation || !currentSession ||
             toAuthSessionKey(currentSession) !== toAuthSessionKey(acquisition.session)
@@ -506,10 +543,11 @@ export class BrowserTransportRuntime implements BrowserTransportRuntimePort {
         options: BrowserConnectOptions
     ): Promise<BrowserTransportRuntime.Construction> {
         const diagnosticsPorts = Object.freeze({ ...options.diagnosticsPorts });
+        // The connection keeps the ports as supplied: its consumers compare them by identity.
         const { middleware, checkpoints, rtcCaptureReceipt, serverClock } = await initialiseMiddleware(
             session,
             AppTopics.rtcSignaling,
-            { ...options, diagnosticsPorts }
+            { ...options, diagnosticsPorts: this.toPageDiagnosticsPorts(diagnosticsPorts) }
         );
 
         return {
@@ -541,6 +579,9 @@ export class BrowserTransportRuntime implements BrowserTransportRuntimePort {
     }
 }
 
+/** The page's one transport runtime, and with it the page's one reload state. */
 export const browserTransportRuntime = new BrowserTransportRuntime({
-    openSessionChannelPort: openBrowserALSessionChannelPort
+    openSessionChannelPort: openBrowserALSessionChannelPort,
+    pageReload: createDefaultBrowserPageReload(),
+    readSession: () => browserTabSession.read()
 });

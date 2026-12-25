@@ -815,8 +815,12 @@ function toCapturingMessagesOperations(
         room: () => {
             throw new Error('Not a room test');
         },
+        onOrderingTrackBreak: () => () => undefined,
         readUsage: () => {
             throw new Error('Not a ledger test');
+        },
+        readLinkEstimateDiagnostics: () => {
+            throw new Error('Not a link estimate test');
         }
     };
 }

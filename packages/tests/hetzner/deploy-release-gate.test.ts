@@ -1,17 +1,31 @@
 import { load } from 'js-yaml';
-import { readdir, readFile } from 'node:fs/promises';
+import { existsSync } from 'node:fs';
+import { chmod, readdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { describe, expect, it } from 'vitest';
+
+import { createBuildCheckout } from './create-build-checkout.ts';
+import { runOwnedTestProcess } from './owned-test-process.ts';
 
 interface DeployWorkflowStep {
     readonly name?: string;
     readonly run?: string;
+    readonly 'continue-on-error'?: boolean;
+    readonly 'timeout-minutes'?: number;
     readonly env?: Readonly<Record<string, string>>;
 }
 
 interface CloudflareWebTarget {
     readonly app: string;
     readonly worker: string;
+    readonly api_variable?: string;
+    readonly api_base_url?: string;
+}
+
+/** The part of an app's `cloudflare.config.ts` that names the Worker it deploys to. */
+interface CloudflareConfig {
+    readonly worker: { readonly name: string; };
 }
 
 interface DeployWorkflowJob {
@@ -54,13 +68,14 @@ describe('Deploy workflow release gate', () => {
         expect(getJobBlock(workflow, 'release-gate')).toContain(releaseGateEnabledCondition);
     });
 
-    it('contains only the release-gate, navigation-report observation, and Cloudflare web jobs', async () => {
+    it('contains only the release-gate, navigation-report observation, Cloudflare web and games server jobs', async () => {
         const workflow = load(
             await readFile(path.join(repoRoot, '.github/workflows/deploy.yml'), 'utf8')
         ) as DeployWorkflow;
 
         expect(Object.keys(workflow.jobs).sort()).toEqual([
             'cloudflare-web',
+            'games-server',
             'navigation-report-observation',
             'release-gate'
         ]);
@@ -80,18 +95,68 @@ describe('Deploy workflow release gate', () => {
         expect(cloudflareWeb.if).toContain('inputs.skip_release_gate == true');
     });
 
+    it('updates the games server to the deployed commit only after every page is live, and not while switched off', async () => {
+        const workflow = await readDeployWorkflow();
+
+        expect(workflow.jobs['games-server']).toEqual({
+            name: 'Games server',
+            needs: 'cloudflare-web',
+            if: '${{ !cancelled() && needs.cloudflare-web.result == \'success\' && vars.GAMES_SERVER_AUTOMATIC_UPDATE != \'off\' }}',
+            uses: './.github/workflows/deploy-hetzner-games.yml',
+            with: { commit: '${{ github.sha }}', only_when_server_changed: true },
+            // Without it, a called workflow's job does not get the secrets of its environment.
+            secrets: 'inherit'
+        });
+    });
+
     it('deploys every app that carries a Cloudflare configuration to its configured Worker', async () => {
         const workflow = await readDeployWorkflow();
         const targets = workflow.jobs['cloudflare-web'].strategy?.matrix.include ?? [];
         const configuredApps: CloudflareWebTarget[] = [];
         for (const app of await readdir(path.join(repoRoot, 'apps'))) {
-            const config = await readFile(path.join(repoRoot, 'apps', app, 'cloudflare.config.ts'), 'utf8').catch(() => null);
-            if (config !== null) {
-                configuredApps.push({ app, worker: /name: '([^']+)'/u.exec(config)?.[1] ?? '' });
+            const config = await readCloudflareConfig(app);
+            if (config !== undefined) {
+                configuredApps.push({ app, worker: config.worker.name });
             }
         }
 
         expect(targets.map(({ app, worker }) => ({ app, worker })).sort(byApp)).toEqual(configuredApps.sort(byApp));
+    });
+
+    // Each page states the commit it was built from, so a page can tell when a newer server build replaced its own.
+    it('builds every web app with the checkout\'s build baked in', async (context) => {
+        const workflow = await readDeployWorkflow();
+        const job = workflow.jobs['cloudflare-web'];
+        const build = (job.steps ?? []).find((step) => step.name === 'Build for production');
+        const checkout = await createBuildCheckout(context);
+        const npm = path.join(checkout.directory, 'npm');
+        await writeFile(npm, '#!/usr/bin/env bash\nprintf "%s %s %s\\n" "$RALLAR_BUILD_ID" "$RALLAR_BUILD_COMMITTED_AT_EPOCH_MS" "$*"\n');
+        await chmod(npm, 0o755);
+
+        for (const target of job.strategy?.matrix.include ?? []) {
+            const script = (build?.run ?? '').replace(
+                /\$\{\{ matrix\.([a-z_]+) \}\}/gu,
+                (_match, key: keyof CloudflareWebTarget) => target[key] ?? ''
+            );
+            const { stdout } = await runOwnedTestProcess(context, {
+                executable: 'bash',
+                args: ['-e', '-c', script],
+                options: { cwd: checkout.directory, env: { PATH: `${checkout.directory}:${process.env.PATH}` } }
+            });
+
+            expect(stdout).toBe(`${checkout.commitId} ${checkout.committedAtEpochMs} run build\n`);
+        }
+    });
+
+    it('adds the files of older builds before it deploys, and deploys without them when that fails', async () => {
+        const steps = (await readDeployWorkflow()).jobs['cloudflare-web'].steps ?? [];
+        const names = steps.map((step) => step.name);
+        const keep = steps[names.indexOf('Keep the files of older builds')];
+
+        expect(names.slice(-3)).toEqual(['Build for production', 'Keep the files of older builds', 'Deploy']);
+        expect(keep['continue-on-error']).toBe(true);
+        // Well inside the job's 20 minutes, so a hanging read cannot use up the deployment's time.
+        expect(keep['timeout-minutes']).toBeLessThanOrEqual(5);
     });
 
     it('hands Cloudflare credentials only to the deploy step', async () => {
@@ -138,6 +203,15 @@ describe('Deploy workflow release gate', () => {
 
 function byApp(left: CloudflareWebTarget, right: CloudflareWebTarget): number {
     return left.app.localeCompare(right.app);
+}
+
+async function readCloudflareConfig(app: string): Promise<CloudflareConfig | undefined> {
+    const file = path.join(repoRoot, 'apps', app, 'cloudflare.config.ts');
+    if (!existsSync(file)) {
+        return undefined;
+    }
+    const loaded = await import(pathToFileURL(file).href) as { readonly default: CloudflareConfig; };
+    return loaded.default;
 }
 
 async function readDeployWorkflow(): Promise<DeployWorkflow> {

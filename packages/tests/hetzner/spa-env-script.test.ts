@@ -17,6 +17,8 @@ import {
 } from 'vitest';
 import type { TestContext } from 'vitest';
 
+import { createBuildCheckout } from './create-build-checkout.ts';
+
 const repoRoot = path.resolve(__dirname, '../../..');
 const rolloutScript = path.join(repoRoot, 'scripts/hosted-rallar/controller/08-rollout-controller.sh');
 const spaHelper = path.join(repoRoot, 'scripts/hosted-rallar/controller/rallar-public-spa-env.sh');
@@ -50,6 +52,7 @@ async function runRolloutEnvironmentOperation(operation: string, envFile: string
 describe('Hetzner SPA public env wiring', () => {
     it('passes the configured public SPA values to both builds and adds its origin to API and control CORS', async (context) => {
         const fixture = await createEnvironmentFixture(context);
+        const checkout = await createBuildCheckout(context);
         const runuser = path.join(fixture, 'runuser');
         const buildLog = path.join(fixture, 'build.log');
         await writeFile(runuser, '#!/usr/bin/env bash\nprintf "%s\\n" "$*" >> "$BUILD_LOG"\n');
@@ -58,14 +61,15 @@ describe('Hetzner SPA public env wiring', () => {
         const result = await execFileAsync('bash', [
             '-c',
             [
+                `source '${roleHelper}'`,
                 `source '${spaHelper}'`,
                 'apply_rallar_public_cors_defaults',
-                'build_rallar_black_box_spa /fixture/checkout',
+                `build_rallar_black_box_spa '${checkout.directory}'`,
                 'printf "%s\\n%s\\n" "$RALLAR_API_CORS_ORIGINS" "$RALLAR_BLACK_BOX_ALLOWED_ORIGINS"'
             ].join('\n')
         ], {
             env: {
-                ...process.env,
+                ...toEnvironmentWithoutGit(fixture),
                 PATH: `${fixture}:${process.env.PATH}`,
                 BUILD_LOG: buildLog,
                 RALLAR_BLACK_BOX_SPA_URL: 'https://fixture.example.test/operator',
@@ -93,9 +97,28 @@ describe('Hetzner SPA public env wiring', () => {
             expect(build).toContain('VITE_RALLAR_ROOM_ID=fixture-room');
             expect(build).toContain('VITE_RALLAR_RUNNER_AGENT_PREFIX=fixture-agent');
             expect(build).toContain('VITE_RALLAR_RUNNER_AGENT_COUNT=3');
+            expect(build).toContain(`RALLAR_BUILD_ID=${checkout.commitId}`);
+            expect(build).toContain(`RALLAR_BUILD_COMMITTED_AT_EPOCH_MS=${checkout.committedAtEpochMs}`);
         }
         expect(builds[0]).toContain('--workspace rallar-black-box run build');
         expect(builds[1]).toContain('--workspace rallar-black-box-headless run build');
+    });
+
+    // A page that stated no build would never learn that a newer server replaced its own, so neither SPA is built without one.
+    it('builds neither SPA from a checkout whose commit it cannot read', async (context) => {
+        const fixture = await createEnvironmentFixture(context);
+        const runuser = path.join(fixture, 'runuser');
+        const buildLog = path.join(fixture, 'build.log');
+        await writeFile(runuser, '#!/usr/bin/env bash\nprintf "%s\\n" "$*" >> "$BUILD_LOG"\n');
+        await chmod(runuser, 0o755);
+
+        const build = execFileAsync('bash', [
+            '-c',
+            `set -euo pipefail; source '${roleHelper}'; source '${spaHelper}'; build_rallar_black_box_spa '${fixture}'`
+        ], { env: { ...toEnvironmentWithoutGit(fixture), PATH: `${fixture}:${process.env.PATH}`, BUILD_LOG: buildLog } });
+
+        await expect(build).rejects.toMatchObject({ stderr: expect.stringContaining('not a git repository') });
+        await expect(readFile(buildLog, 'utf8')).rejects.toMatchObject({ code: 'ENOENT' });
     });
 
     it.for([
@@ -235,6 +258,20 @@ ar-eye.example.test {
         ].join('\n'));
     });
 
+    it('keeps an operator\'s compression setting while normalizing the API environment', async (context) => {
+        const fixture = await createEnvironmentFixture(context);
+        const envFile = path.join(fixture, 'api-v1.env');
+        await writeFile(envFile, 'RALLAR_WS_COMPRESSION=shared\nPORT=8080\n');
+
+        await runRolloutEnvironmentOperation('normalize-api-environment', envFile);
+        expect(await readFile(envFile, 'utf8')).toBe([
+            'RALLAR_WS_COMPRESSION=shared',
+            'RALLAR_API_CONFIGURATION_PROFILE=prod',
+            'RALLAR_ICE_MODE=local',
+            ''
+        ].join('\n'));
+    });
+
     it('writes non-empty optional API overrides and removes them when rollout inputs are blank', async (context) => {
         const fixture = await createEnvironmentFixture(context);
         const envFile = path.join(fixture, 'api-v1.env');
@@ -262,3 +299,11 @@ ar-eye.example.test {
         expect((await stat(envFile)).mode & 0o777).toBe(0o600);
     });
 });
+
+/** The test's environment without the variables that point git elsewhere, so a build reads only the checkout it is given. */
+function toEnvironmentWithoutGit(fixture: string): NodeJS.ProcessEnv {
+    return {
+        ...Object.fromEntries(Object.entries(process.env).filter(([name]) => !name.startsWith('GIT_'))),
+        GIT_CEILING_DIRECTORIES: path.dirname(fixture)
+    };
+}

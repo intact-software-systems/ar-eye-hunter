@@ -154,7 +154,8 @@ function toLanePlan(carrier: AlmConformanceCarrier, scope: AlmConformanceTag): V
         seed: null,
         rooms: 'family',
         only: [],
-        skip: []
+        skip: [],
+        networkRelays: 'unrelayed'
     } as const;
     return {
         carrier,
@@ -480,6 +481,7 @@ const EXPECTED_CELL_CARRIERS: readonly (readonly [AlmCarrierMatrixScenarioKey, r
     ['claim-expires-reclaims', ['ws']],
     ['claim-refused-on-rtc', ['rtc']],
     ['world-routing', ['ws', 'rtc', 'rtc-with-ws-fallback']],
+    ['server-ordered-gap-repair', ['ws']],
     ['server-command', ['ws', 'rtc-with-ws-fallback']],
     ['server-command-refused-at-call', ['rtc']],
     ['ws-unicast-receipt', ['ws', 'rtc', 'rtc-with-ws-fallback']],

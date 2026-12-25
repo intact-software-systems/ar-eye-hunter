@@ -1,15 +1,20 @@
 import path from 'node:path';
 import { defineConfig } from 'vite';
 
+import { toPageBuildDefine } from '../../packages/shared-web/browser/page-reload/page-build.ts';
+import { pageBundleAlias } from '../../packages/shared-web/page-bundle/page-bundle-alias.ts';
+
 import { createBrowserClaimProbe } from '../rallar-black-box/scripts/postgres-observation/create-browser-claim-probe.ts';
 
 export default defineConfig({
+    define: toPageBuildDefine(process.env),
     base: '/headless/',
     plugins: process.env.RALLAR_BLACK_BOX_SIGNALING_SCHEDULE ? [createBrowserClaimProbe(process.env)] : [],
     envDir: path.resolve(__dirname, '../..'),
     envPrefix: ['VITE_'],
     resolve: {
         alias: {
+            ...pageBundleAlias,
             '@shared-test': path.resolve(__dirname, '../../packages/shared-test'),
             '@shared-web': path.resolve(__dirname, '../../packages/shared-web'),
             '@shared-server': path.resolve(__dirname, '../../packages/shared-server'),

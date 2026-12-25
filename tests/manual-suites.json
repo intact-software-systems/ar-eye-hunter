@@ -40,6 +40,14 @@
   },
   {
     "paths": [
+      "packages/tests/shared-server/integration/postgres/receipt-end-measurement"
+    ],
+    "owner": "Knut-Helge Vik",
+    "command": "DATABASE_URL=postgres://app:app@localhost:5432/<a migrated database nothing else is connected to> RECEIPT_OPERATIONS=<open, count or end, comma-separated; default end> RECEIPT_END_OUT=<results.jsonl> npm run perf:alm:receipt-end",
+    "reason": "Evidence for the maintainer's ruling on the receipt record's `end` (D831, \"Measure first, then decide (Recommended)\") and for the questions on its `open` and its server-made count, not a gate: each write as `main` makes it against a prototype of one AppInbox command per write, with PostgreSQL's JIT off as api-v1 runs it, on three instances over one PostgreSQL at +0 and +5 ms a round trip, paced at 2, 10, 50 and 200 messages a second, back to back at 1, 4, 16 and 64 callers, and beside a background of other AppInbox commands. The default three repetitions take about 50 minutes for each write (five, `RECEIPT_END_RUNS=5`, about 85) and clone the named database once each, and the figures compare only between repetitions on one quiet machine with no second load, so a lane would report noise."
+  },
+  {
+    "paths": [
       "tests/playwright/ar-eye-hunter/deployed-quick-join.spec.ts"
     ],
     "owner": "Knut-Helge Vik",
@@ -48,11 +56,24 @@
   },
   {
     "paths": [
-      "tests/playwright/grumpy-town"
+      "tests/playwright/grumpy-town/camera-pinch.spec.ts",
+      "tests/playwright/grumpy-town/guest-capacity.spec.ts",
+      "tests/playwright/grumpy-town/guest-diagnostics.spec.ts",
+      "tests/playwright/grumpy-town/online-build-mismatch.spec.ts",
+      "tests/playwright/grumpy-town/online-local-continuity.spec.ts",
+      "tests/playwright/grumpy-town/online-match.spec.ts",
+      "tests/playwright/grumpy-town/online-responsiveness.spec.ts",
+      "tests/playwright/grumpy-town/online-round.spec.ts",
+      "tests/playwright/grumpy-town/online.spec.ts",
+      "tests/playwright/grumpy-town/practice.spec.ts",
+      "tests/playwright/grumpy-town/temporary-room.spec.ts",
+      "tests/playwright/grumpy-town/town-crackdown.spec.ts",
+      "tests/playwright/grumpy-town/town-spectacles.spec.ts",
+      "tests/playwright/grumpy-town/webkit-pinch.spec.ts"
     ],
     "owner": "Knut-Helge Vik",
     "command": "npx playwright test --config apps/grumpy-town/playwright.config.ts",
-    "reason": "Local Babylon gameplay, Rallar social entry, shared rounds and recovery trials. Run these visible-control journeys against the isolated local Rallar server while the game is under evaluation; the current CI game lanes do not select Grumpy Town."
+    "reason": "Local Babylon gameplay, Rallar social entry, shared rounds and recovery trials. The grumpy-town game lane selects the five shared-round files (D1143) and observes two more (D1211). These stay manual: some have failing cases that are not explained yet, and the rest play no started round with a second player."
   },
   {
     "paths": [
@@ -61,5 +82,13 @@
     "owner": "Knut-Helge Vik",
     "command": "RALLAR_DIRECTOR_SEND_RATES_PLAYERS=<2|3|4|6|8> RALLAR_DIRECTOR_SEND_RATES_GPU=1 RALLAR_DIRECTOR_SEND_RATES_VIEWPORT=480x270 RALLAR_DIRECTOR_SEND_RATES_OUT=<figures.json> [RALLAR_DIRECTOR_SEND_RATES_SATURATOR=<sends a second>] npm run perf:ar-eye:director-send-rates",
     "reason": "Measurement, not a gate: what AR Eye's director offers the RTC carrier's rate limiter and the WS server's send caps over a 60 s match window with two to eight browsers, read at each page's sockets and from the admin capacity counts; the optional saturator has the director's page write a stream of its own on the director's topic at that rate through the window, beside the heartbeat. Software-rendered pages fall below the game's pose rate from four players, so the figures need hardware rendering (RALLAR_DIRECTOR_SEND_RATES_GPU=1, ANGLE on Metal, macOS only), which a hosted runner does not have; and they compare only between runs on one quiet machine, so a lane would report noise."
+  },
+  {
+    "paths": [
+      "tests/playwright/wire-meter"
+    ],
+    "owner": "Knut-Helge Vik",
+    "command": "npm run perf:wire",
+    "reason": "Measurement, not a gate: the bytes a member of a two-member room and of a Grumpy Town round receives and sends, by topic and type, over WebSocket and HTTP, with compression off and on, twice each. It takes about twenty minutes with the machine to itself, and the traffic budgets are provisional (RW9), so no figure may fail a run."
   }
 ]

@@ -104,7 +104,7 @@ async function createVolatileTwoCarrierReceiver(): Promise<VolatileTwoCarrierRec
 
 async function drainVolatile(receiver: VolatileTwoCarrierReceiver): Promise<void> {
     for (const fixture of [receiver.overRtc, receiver.overWs]) {
-        await runInboundWorkDueNow({ queueEngine: fixture.queueEngine, stores: receiver.volatileStores });
+        await runInboundWorkDueNow({ ...fixture, stores: receiver.volatileStores });
     }
 }
 

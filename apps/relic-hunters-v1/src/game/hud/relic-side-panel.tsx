@@ -58,6 +58,12 @@ export function RelicSidePanel({ game, turn, preferences, playback }: RelicSideP
             section.querySelector('.action-command-panel')?.scrollIntoView({ block: 'start' });
         }
     }, [game.snapshot?.gameId, turn.planning]);
+    const signedOutReason = game.session ? undefined : game.error;
+    useEffect(() => {
+        if (signedOutReason) {
+            panel.current?.querySelector('.error-panel')?.scrollIntoView({ block: 'nearest' });
+        }
+    }, [signedOutReason]);
     const [dismissedPartyChange, setDismissedPartyChange] = useState<string | undefined>();
     useEffect(() => setDismissedPartyChange(undefined), [game.snapshot?.gameId]);
     const reset = async () => {
@@ -90,7 +96,7 @@ export function RelicSidePanel({ game, turn, preferences, playback }: RelicSideP
                     </>
                 )}
                 {import.meta.env.DEV && game.session && <RallarDiagnosticsPanel diagnostics={game.diagnostics} />}
-                {game.error && <div className="panel error-panel">{game.error}</div>}
+                {game.error && <div className="panel error-panel" role="alert">{game.error}</div>}
             </section>
         </>
     );
@@ -155,7 +161,7 @@ function RelicSectionMenu({ game, planning, collapsed, toggle }: RelicSectionMen
     if (game.roomId) {
         items.push({ id: 'hud-plan', label: game.snapshot?.phase === 'planning' ? 'Plan' : 'Party' });
     }
-    if (planning) {
+    if (planning && !game.session?.guestRoom) {
         items.push({ id: 'hud-ai', label: 'AI' });
     }
     if (game.roomId && game.snapshot) {
@@ -194,11 +200,13 @@ interface RelicExpeditionPanelProps {
 }
 
 function RelicExpeditionPanel({ game, turn, preferences, reset }: RelicExpeditionPanelProps) {
+    const account = game.session && !game.session.guestRoom ? game.session : undefined;
     const planningAi = useRelicPlanningAi({
+        enabled: account !== undefined,
         snapshot: game.snapshot,
         localPlayerId: game.participation === 'player' ? game.playerId : undefined,
         localPrincipalId: game.session?.clientId,
-        draft: turn.selection.draft,
+        draft: turn.viewModel.selectedAction,
         lang: preferences.lang,
         viewModel: turn.viewModel,
         sceneObjective: turn.sceneObjective
@@ -207,22 +215,24 @@ function RelicExpeditionPanel({ game, turn, preferences, reset }: RelicExpeditio
         <div id="hud-plan" className="panel stack">
             <RelicPartyControls game={game} turn={turn} preferences={preferences} />
             <div className="button-grid">
-                <button
-                    type="button"
-                    disabled={game.participation !== 'player' || game.snapshot?.phase === 'finished' ||
-                        game.snapshot?.tournament != null}
-                    onClick={() => void reset()}
-                >
-                    {preferences.lang === 'no' ? 'Tilbakestill' : 'Reset'}
-                </button>
+                {account && (
+                    <button
+                        type="button"
+                        disabled={!game.canCommand || game.snapshot?.phase === 'finished' ||
+                            game.snapshot?.tournament != null}
+                        onClick={() => void reset()}
+                    >
+                        {preferences.lang === 'no' ? 'Tilbakestill' : 'Reset'}
+                    </button>
+                )}
                 <RelicPreferencesControls preferences={preferences} />
             </div>
             <RelicRoundPlan game={game} turn={turn} lang={preferences.lang} />
-            {game.snapshot && game.session && turn.planning && (
+            {game.snapshot && account && turn.planning && (
                 <RelicAiCompanionPanel
                     state={planningAi}
                     snapshot={game.snapshot}
-                    localPlayerId={game.playerId}
+                    hunterName={account.username}
                     onAsk={planningAi.ask}
                     onPrime={turn.selection.prime}
                 />
@@ -244,7 +254,7 @@ function RelicExplorationPanels({ game, turn, playback }: RelicSidePanelProps) {
             />
         );
     }
-    const coordination = computePartyCoordination(snapshot, game.playerId, turn.selection.draft.kind);
+    const coordination = computePartyCoordination(snapshot, game.playerId, turn.viewModel.selectedAction.kind);
     return (
         <>
             <EscapeDecisionPanel snapshot={snapshot} localPlayerId={game.playerId} />
@@ -303,7 +313,8 @@ function RelicPartyChange({ game, dismissed, dismiss, reset }: RelicPartyChangeP
             <PartyChangePrompt
                 expeditionPlayers={snapshot.players.length}
                 onlinePlayers={game.onlinePlayerCount}
-                onReset={reset}
+                canReset={game.canCommand}
+                onReset={game.session?.guestRoom ? null : reset}
                 onContinue={() => dismiss(key)}
             />
         );

@@ -18,6 +18,7 @@ import { toALInboundLocalDeliveryEffectId } from './al-inbound-effect-intent.ts'
 import type { ALInboundMessageRuntime } from './al-inbound-message-runtime.ts';
 import type { ALPersistedInboundEffect } from './al-inbound-work-entry.ts';
 import type { ALInboundAcknowledgementEvidence } from './control/al-inbound-acknowledgement-evidence.ts';
+import type { ALInboundOrderingSkip } from './session-conversation/al-inbound-ordering-skip.ts';
 
 /**
  * Where ingress stopped. Pending admission can retain replay work; an origin ACK bypasses inbound
@@ -112,6 +113,7 @@ export interface ALInboundQueueTiming {
     readonly msgId: string;
     /** Time since the current attempt became due. Zero for admission. */
     readonly queueAgeMs: number;
+    /** When the copy may last be handed on: its lifetime, though a session keeps its row one claim longer. */
     readonly expiresAtMs: number;
 }
 
@@ -143,7 +145,7 @@ export function recordALInboundQueueTiming(
         msgId,
         traceId,
         queueAgeMs: Math.max(0, (input.nowMs ?? input.clock.nowMs()) - effect.retryAtMs),
-        expiresAtMs: effect.expireAtTimestamp
+        expiresAtMs: effect.deliverableUntilMs
     });
 }
 
@@ -308,9 +310,9 @@ export type ALInboundRuntimeDiagnosticsEvent =
          */
         startedAtMs: number;
         /**
-         * The batch's run order. An id joins to `claim-settled.effectId` when that claim returns a
-         * reportable outcome and guarded diagnostic projection/publication succeeds. An absent
-         * settlement event establishes no claim outcome.
+         * The batch's run order, an id once per run: a claim run again in its batch (D1146) is in it again. An id
+         * joins to `claim-settled.effectId` when that run returns a reportable outcome and guarded diagnostic
+         * projection/publication succeeds. An absent settlement event establishes no claim outcome.
          */
         claimedEffectIds: readonly string[];
         /** Due rows this batch's page saw and did not run, oldest first. */
@@ -357,6 +359,26 @@ export type ALInboundRuntimeDiagnosticsEvent =
          */
         & ALMessageTraceOrNull
     )
+    | Readonly<{
+        /**
+         * A session lane's look at one conversation (`look`) or its list of them (`list`) failed, and runs again after a
+         * second; or the list left out one ordering row that does not decode (`listed-row`). Other conversations and the
+         * lane's rows go on.
+         */
+        kind: 'session-look-failed';
+        workerId: string;
+        stage: 'look' | 'list' | 'listed-row';
+        /** The conversation's track; null for a list that failed whole. */
+        trackKey: string | null;
+        error: string;
+    }>
+    | Readonly<{
+        /** The app's skip listener threw. The skip counts as told, and nothing else stops. */
+        kind: 'ordering-skip-listener-failed';
+        workerId: string;
+        skip: ALInboundOrderingSkip;
+        error: string;
+    }>
     | Readonly<{
         kind: 'rotation-alive';
         /** The store pair of the lane that states it; only the IndexedDB lane's timings describe the runner. */

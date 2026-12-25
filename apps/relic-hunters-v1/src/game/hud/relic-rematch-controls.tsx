@@ -1,10 +1,10 @@
 import { RELIC_CHARACTERS, type RelicCharacterId } from '@relic-hunters/mod.ts';
 import type { RelicRematch } from '@relic-hunters/src/model.ts';
 import { createRelicRematch } from '@relic-hunters/src/relic-rematch.ts';
-import { readRallarGameParticipants } from '@shared/rallar-game/read-rallar-game-participants.ts';
+import { useRallarGameParticipants } from '@shared-react/game-participants/use-rallar-game-participants.ts';
 import type { RallarGameParticipant } from '@shared/rallar-game/rematch.ts';
 import { evaluateRallarGameRematchStart } from '@shared/rallar-game/rematch.ts';
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import type { RelicHuntersRuntime } from '../relic-hunters-runtime.ts';
 
 interface RelicRematchControlsProps {
@@ -14,11 +14,10 @@ interface RelicRematchControlsProps {
 /** Results stay visible while the server collects consent for the next expedition. */
 export function RelicRematchControls({ game }: RelicRematchControlsProps) {
     const [characterId, setCharacterId] = useState<RelicCharacterId>(RELIC_CHARACTERS[0].id);
-    const [now, setNow] = useState(Date.now);
-    useEffect(() => {
-        const timer = setInterval(() => setNow(Date.now()), 1_000);
-        return () => clearInterval(timer);
-    }, []);
+    const participants = useRallarGameParticipants(
+        game.rooms.find((room) => room.roomId === game.roomId)?.snapshot,
+        game.serverClock
+    );
     const snapshot = game.snapshot;
     if (!snapshot || snapshot.phase !== 'finished' || !game.session || snapshot.tournament !== null) {
         return null;
@@ -27,10 +26,6 @@ export function RelicRematchControls({ game }: RelicRematchControlsProps) {
     if (!rematch) {
         return null;
     }
-    const participants = readRallarGameParticipants(
-        game.rooms.find((room) => room.roomId === game.roomId)?.snapshot,
-        now
-    );
     return (
         <RelicRematchPanel
             game={game}
@@ -41,6 +36,7 @@ export function RelicRematchControls({ game }: RelicRematchControlsProps) {
         />
     );
 }
+
 interface RelicRematchPanelProps {
     readonly game: RelicHuntersRuntime.Connection;
     readonly rematch: RelicRematch;
@@ -55,7 +51,7 @@ function RelicRematchPanel({ game, rematch, participants, characterId, onCharact
     const consent = rematch.preparation.players.find((player) => player.sessionId === sessionId);
     const ready = consent?.ready && consent.participationKey === membership?.participationKey;
     const hunter = rematch.hunters.find((candidate) => candidate.playerId === sessionId);
-    const pending = game.diagnostics.commandInFlight !== undefined;
+    const pending = !game.canCommand;
     return (
         <section className="panel stack" aria-label="Play again together">
             <h3>Play again together</h3>
@@ -123,7 +119,7 @@ interface RelicRematchLeaderProps extends RelicRematchRosterProps {
 }
 
 function RelicRematchLeader({ game, rematch, participants }: RelicRematchLeaderProps) {
-    const pending = game.diagnostics.commandInFlight !== undefined;
+    const pending = !game.canCommand;
     const start = evaluateRallarGameRematchStart(rematch.preparation, {
         ...rematch.preparation,
         participants,

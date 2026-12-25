@@ -6,7 +6,11 @@ import type { ALOrderingObservationStatus, ALOrderingTrackSnapshot } from '../..
 import { computeUtf8ByteLength } from '../../encoding/compute-utf8-byte-length.ts';
 import type { ALBufferedOrderedMessageSnapshot } from '../al-runtime-state-snapshots.ts';
 import type { NormalizedALRuntimeStoreRetentionConfig } from '../ALStoreRetention.ts';
-import { computeALOrderingObservation, type ALOrderingAcceptance } from '../compute-al-ordering-observation.ts';
+import {
+    computeALOrderingObservation,
+    type ALOrderingAcceptance,
+    type ComputeALOrderingObservationInput
+} from '../compute-al-ordering-observation.ts';
 import {
     acceptALSupersedenceObservation,
     computeALSupersedenceObservation,
@@ -33,13 +37,22 @@ import type {
 } from './al-inbound-admission-store.ts';
 import type { ALInboundStoredMessageRetention } from './al-inbound-canonical-message.ts';
 import type { ALInboundOrderedDeliveryRead } from './al-inbound-durable-effect-store.ts';
+import type { ALInboundMessageRuntime } from './al-inbound-message-runtime.ts';
 import type { ALInboundOrderedDelivery } from './al-inbound-ordered-delivery.ts';
 import type { ALInboundResolvedDeliverySnapshot } from './al-inbound-ordering-validation.ts';
-import { toALInboundSourcePeerId } from './al-inbound-source-validation.ts';
+import { toALDeliveryCarrier, toALInboundSourcePeerId } from './al-inbound-source-validation.ts';
 import { toALInboundFirstAdmission, type ALInboundLiveIdMarkerRead } from './lane/al-inbound-live-id-marker.ts';
+import { toALSessionLiveHeldWaitedSeqs } from './session-conversation/al-session-conversation-read.ts';
+import {
+    isALSessionBrokenConversation,
+    toALObservedOrderingSnapshot,
+    type ALSessionBrokenConversation
+} from './session-conversation/al-session-conversation.ts';
+import { toALSessionCopyExpiresAtMs } from './session-conversation/resolve-al-session-delivery-end.ts';
 
 export interface ALInboundPlannerSnapshot {
     readonly msg: ALMessage;
+    readonly source: ALInboundMessageRuntime.Source;
     readonly prePlan: ALMessageHandlingPlan;
     readonly nowMs: number;
     readonly selfPeerId: string;
@@ -48,7 +61,11 @@ export interface ALInboundPlannerSnapshot {
     readonly orderingSnapshot: ALOrderingTrackSnapshot | undefined;
     /** Whether the store evicted the track's snapshot at its cap; never true beside a live snapshot. */
     readonly orderingTrackEvicted: boolean;
+    /** At a session, the broken record its track holds (`ALSessionBrokenConversation`); else `null`. */
+    readonly orderingBroken: ALSessionBrokenConversation | null;
     readonly bufferedSnapshots: readonly ALBufferedOrderedMessageSnapshot[];
+    /** How far the track's deliveries completed; 0 with no progress row. */
+    readonly orderingCompletedThrough: number;
     readonly orderingTrackTtlMs: number;
     readonly dedupExpiresAt: number | undefined;
     /**
@@ -215,13 +232,16 @@ export function computeALInboundOrderingAcceptance(
         snapshot: read.orderingSnapshot,
         nowMs: read.nowMs,
         trackTtlMs: read.orderingTrackTtlMs,
-        bufferedPriorSeqs: toALInboundBufferedPriorSeqs({
-            buffered: read.bufferedSnapshots,
-            bufferedSeqs: read.orderingSnapshot?.bufferedSeqs ?? [],
-            selfPeerId: read.selfPeerId,
-            observer: read.orderingObserver,
-            lastContiguousSeq: read.orderingSnapshot?.lastContiguousSeq ?? 0
-        }),
+        ...toALInboundArrivalHeldCopies(read),
+        sessionCopy: read.orderingObserver === 'addressed'
+            ? {
+                completedThrough: read.orderingCompletedThrough,
+                broken: read.orderingBroken,
+                stored: read.prePlan.localDelivery.enabled,
+                expiresAtMs: toALSessionCopyExpiresAtMs(read.msg, read.prePlan.effective),
+                carrier: toALDeliveryCarrier(read.source)
+            }
+            : undefined,
         apply,
         role: resolveALOrderingObserverRole({
             msg: read.msg,
@@ -250,6 +270,34 @@ const RETAINED_ORDERING_STATUSES: ReadonlySet<ALOrderingObservationStatus> = new
     'omitted'
 ]);
 
+/**
+ * The held copies as an arrival's observer reads them: the WS server by the priors each names, a session by what each
+ * waits on. An arrival at a session never reads the priors.
+ */
+function toALInboundArrivalHeldCopies(
+    read: ALInboundPlannerSnapshot
+): Pick<ComputeALOrderingObservationInput, 'bufferedPriorSeqs' | 'liveHeldWaitedSeqs'> {
+    if (read.orderingObserver === 'addressed') {
+        return {
+            bufferedPriorSeqs: {},
+            liveHeldWaitedSeqs: toALSessionLiveHeldWaitedSeqs(read.bufferedSnapshots)
+        };
+    }
+    return {
+        bufferedPriorSeqs: toALInboundBufferedPriorSeqs({
+            buffered: read.bufferedSnapshots,
+            bufferedSeqs: read.orderingSnapshot?.bufferedSeqs ?? [],
+            selfPeerId: read.selfPeerId,
+            lastContiguousSeq: read.orderingSnapshot?.lastContiguousSeq ?? 0
+        }),
+        liveHeldWaitedSeqs: {}
+    };
+}
+
+/**
+ * Counts every live slot of the track, a copy past its lifetime that a session keeps a claim longer included: the copy
+ * that closes their gap releases each in its one commit, which holds at most `collectionEntries` effects.
+ */
 function canRetainOrderedMessage(read: ALInboundPlannerSnapshot): boolean {
     if (read.bufferedSnapshots.length >= AL_MESSAGE_RESOURCE_LIMITS.bufferedMessages) {
         return false;
@@ -282,6 +330,9 @@ export function computeALInboundPredecessorReadiness(
     }
     if (predecessor.kind === 'effect') {
         return { kind: 'waiting' };
+    }
+    if (predecessor.kind === 'unfinished') {
+        return predecessor;
     }
     return { kind: 'resync-required', completedThrough: orderedDelivery.completedThrough };
 }
@@ -329,13 +380,15 @@ export function toALInboundAdmissionRead(observed: ToALInboundAdmissionReadInput
         dedupExpiresAt,
         claimHolderPeerId: claim?.holderPeerId,
         orderingTrackKey: ordering.trackKey,
-        orderingSnapshot: ordering.snapshot,
+        orderingSnapshot: toALObservedOrderingSnapshot(ordering.snapshot, orderingObserver),
         orderingTrackEvicted: ordering.evicted,
+        orderingBroken: toALSessionBroken(ordering.snapshot, orderingObserver),
         orderingTrackTtlMs: observed.orderingTrackTtlMs,
         supersedenceTrackTtlMs: observed.supersedenceTrackTtlMs,
         retention: observed.retention,
         durability: observed.durability,
-        bufferedSnapshots: ordering.buffered
+        bufferedSnapshots: ordering.buffered,
+        orderingCompletedThrough: observed.deliveryProgress?.value?.completedThrough ?? 0
     };
 }
 
@@ -354,7 +407,9 @@ function toALInboundAdmissionObservations(observed: ToALInboundAdmissionReadInpu
                 trackKey: ordering.trackKey,
                 snapshot: ordering.snapshot,
                 buffered: ordering.buffered,
-                evicted: ordering.evicted
+                evicted: ordering.evicted,
+                orderingObserver: ordering.orderingObserver,
+                unreadable: ordering.unreadable
             },
         buffered: undefined,
         deliveryProgress: observed.deliveryProgress,
@@ -420,4 +475,12 @@ export function toALInboundBufferedReleaseReadDto(
         retention: observed.retention,
         durability: observed.durability
     };
+}
+
+/** A live broken record at a session (`ALSessionBrokenConversation`); `null` for any other read. */
+function toALSessionBroken(
+    snapshot: ALOrderingTrackSnapshot | undefined,
+    observer: ALOrderingObserver
+): ALSessionBrokenConversation | null {
+    return observer === 'addressed' && isALSessionBrokenConversation(snapshot) ? snapshot : null;
 }

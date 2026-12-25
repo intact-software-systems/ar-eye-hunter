@@ -7,6 +7,7 @@ import type { Timers } from '@shared/resilience/timers.ts';
 import { startRepeating } from '@shared/resilience/timing/start-repeating.ts';
 
 import type { BrowserServerClock } from './browser-server-clock.ts';
+import { listenForPageSuspension } from './listen-for-page-suspension.ts';
 
 export namespace BrowserServerClockSession {
     /** The acquired clock lifetime handed to transport and message consumers. */
@@ -26,6 +27,11 @@ export namespace BrowserServerClockSession {
         readonly remainingAgeMs: number;
     }
 
+    export interface FailedRenewal extends BrowserServerClock.Failure {
+        /** Why the lifetime ends with this failure, whatever reading the clock still holds; absent while it goes on. */
+        readonly endsLifetime?: Error;
+    }
+
     export type RenewalFailureSink = (failure: RenewalFailure) => void;
 
     export interface Input {
@@ -37,7 +43,7 @@ export namespace BrowserServerClockSession {
         readonly retryBackoff: FailureBackoff.Config;
         /** Counts the first sample: a busy browser can exceed the precision bound or time out on several. */
         readonly acquisitionAttempts: number;
-        readonly renewClock: () => ReturnType<BrowserServerClock['refresh']>;
+        readonly renewClock: () => Promise<Either<FailedRenewal, RemoteClockWindow>>;
         readonly renewalDiagnostics: RenewalFailureSink;
     }
 }
@@ -109,7 +115,11 @@ export class BrowserServerClockSession {
         if (this.signal.aborted || this.#stopRefresh !== undefined) {
             return this.readWindow();
         }
-        this.#listenForSuspension();
+        listenForPageSuspension(
+            this.#input.page,
+            () => void this.close(new Error('Browser page suspension invalidated its server clock.')),
+            { signal: this.signal }
+        );
         if (this.#input.page.document?.visibilityState === 'hidden') {
             await this.close(new Error('Cannot calibrate a hidden browser connection.'));
             return this.#input.clock.readWindow();
@@ -163,21 +173,6 @@ export class BrowserServerClockSession {
         });
     }
 
-    #listenForSuspension(): void {
-        const { document, window } = this.#input.page;
-        const options = { signal: this.signal };
-        const suspend = (): void => {
-            void this.close(new Error('Browser page suspension invalidated its server clock.'));
-        };
-        document?.addEventListener('visibilitychange', () => {
-            if (document.visibilityState === 'hidden') {
-                suspend();
-            }
-        }, options);
-        document?.addEventListener('freeze', suspend, options);
-        window?.addEventListener('pagehide', suspend, options);
-    }
-
     async #refresh(): Promise<void> {
         if (this.signal.aborted) {
             return;
@@ -190,8 +185,12 @@ export class BrowserServerClockSession {
         if (result.left === undefined) {
             return;
         }
-        const { code, roundTripMs } = result.left;
-        this.#input.renewalDiagnostics({ code, roundTripMs, remainingAgeMs: this.#input.clock.readRemainingAgeMs() });
+        const { code, roundTripMs, endsLifetime } = result.left;
+        const remainingAgeMs = this.#input.clock.readRemainingAgeMs();
+        if (endsLifetime !== undefined) {
+            void this.close(endsLifetime);
+        }
+        this.#input.renewalDiagnostics({ code, roundTripMs, remainingAgeMs });
         if (held) {
             throw result.left.cause;
         }
@@ -219,5 +218,22 @@ export function readBrowserServerCreationEpochMs(clock: Pick<BrowserServerClockS
             throw failure.cause;
         },
         (window) => window.earliestEpochMs
+    );
+}
+
+export interface BrowserServerMessageTimes {
+    readonly createdAtEpochMs: number;
+    readonly ttlStartsAtEpochMs: number;
+}
+
+/** One reading for both, so a message has its whole lifetime left under this page's own expiry decisions. */
+export function readBrowserServerMessageTimes(
+    clock: Pick<BrowserServerClockSession.Port, 'readWindow'>
+): BrowserServerMessageTimes {
+    return clock.readWindow().fold(
+        (failure) => {
+            throw failure.cause;
+        },
+        (window) => ({ createdAtEpochMs: window.earliestEpochMs, ttlStartsAtEpochMs: window.latestEpochMs })
     );
 }

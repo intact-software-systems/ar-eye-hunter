@@ -33,7 +33,7 @@ import type { ALStorageReadiness } from '../storage/al-storage-readiness.ts';
 import type { ALStorageRecoveryReporter } from '../storage/al-storage-recovery-reporter.ts';
 import type { ALVolatileSessionBudget, ALVolatileSessionLimit } from '../volatile-budget/al-volatile-session-budget.ts';
 import type { ALDurableWorkOwnership } from '../work/al-durable-work-ownership.ts';
-import type { ALWorkBatchEndKind, ALWorkObservationDeferral } from '../work/al-work-loop.ts';
+import type { ALWorkObservationDeferral } from '../work/al-work-loop.ts';
 import type { ALWorkReadinessProbeCause } from '../work/al-work-readiness-memory.ts';
 import type {
     ALOutboundAdmissionStore,
@@ -49,8 +49,10 @@ import type { ALOutboundDispatchAdmission } from './al-outbound-dispatch-admissi
 import { controlTargetMsgId, type ALOutboundControlSource } from './compute-al-outbound-control-admission.ts';
 import type { ALOutboundComputedDto } from './compute-al-outbound-dispatch.ts';
 import type { ALOutboundCongestionDrop } from './congestion/to-al-outbound-congestion-drop.ts';
-import type { ALOutboundControlAdmissionResult } from './control/read-al-outbound-recipient-proof.ts';
-import type { ALOutboundRecipientAuthentication } from './control/read-al-outbound-recipient-proof.ts';
+import type {
+    ALOutboundControlAdmissionResult,
+    ALOutboundRecipientAuthentication
+} from './control/read-al-outbound-recipient-proof.ts';
 import type { ALOutboundReceiptConfirmationDiagnostic } from './control/to-al-outbound-receipt-confirmation-diagnostic.ts';
 import { ALOutboundResumedFallbackWatch } from './fallback-carrier/al-outbound-resumed-fallback-watch.ts';
 import type { ALOutboundResumedSendDiagnostic } from './fallback-carrier/al-outbound-resumed-send-diagnostics.ts';
@@ -67,8 +69,9 @@ import {
 import type { ALOutboundStoreLane } from './lane/al-outbound-store-lane.ts';
 import type { ALOrderingBatchSequences } from './lane/compute-al-outbound-group-sent-positions.ts';
 import { createALOutboundStoreLanes } from './lane/create-al-outbound-store-lanes.ts';
-import type { ALOutboundClaimRun } from './lane/settle-al-outbound-claim.ts';
+import type { ALOutboundEffectDrainDiagnostic } from './lane/to-al-outbound-work-diagnostic.ts';
 import { ALOutboundPageMessageEnds } from './message-end/al-outbound-page-message-ends.ts';
+import type { ALOutboundRelayChildLeftOutDiagnostic } from './relay-forward/write-al-outbound-relay-child-left-out-diagnostics.ts';
 
 export type { ALOutboundControlAdmission } from './control/al-outbound-control-admission.ts';
 export type { ALOutboundControlAdmissionResult } from './control/read-al-outbound-recipient-proof.ts';
@@ -85,6 +88,7 @@ export interface ALOutboundDequeueAuthority {
     readonly audienceJudged: boolean;
     readonly recipientScope: StateScope | undefined;
     readonly principalTargetId?: string;
+    readonly admittedConnections?: ALOutboundCapturedPolicy['admittedConnections'];
 }
 
 /**
@@ -164,6 +168,8 @@ export interface ALOutboundRepairRequest {
     readonly admittedAudience?: readonly string[];
     /** The captured generation of each admitted session, carried beside the audience on a granted topic's row. */
     readonly admittedConnectionGenerationIds?: Readonly<Record<string, string>>;
+    /** The connection the producer admitted each named session on: an older socket of that session is sent nothing. */
+    readonly admittedConnections?: ALOutboundCapturedPolicy['admittedConnections'];
     readonly recipientScope?: StateScope;
     readonly principalTargetId?: string;
     readonly sessionInvalidation?: ALSessionInvalidationAuthority;
@@ -174,10 +180,7 @@ export interface ALOutboundRepairRequest {
     /** The recipient a relay asked the repair for, admitted in its place; absent, the requester is the recipient. */
     readonly logicalRecipientPeerId?: string;
     readonly failedPeerIds: readonly string[];
-    /**
-     * The peers whose terminal NACK refused the message for good: a retry sends them nothing and routes nothing
-     * through them. Empty for a repair no receipt timed out.
-     */
+    /** Peers a terminal NACK refused for good: a retry or repair sends them nothing and routes nothing through them. */
     readonly refusedPeerIds: readonly string[];
     /** The next hops whose subtree the receipt saw complete; empty for a retry no receipt timed out. */
     readonly completedHopPeerIds: readonly string[];
@@ -270,6 +273,7 @@ export interface ALOutboundDispatchPlan<TPrepared> {
     readonly admittedAudience?: readonly string[];
     /** On a granted topic's row, the connection generation each admitted session's subscription asserted at route. */
     readonly admittedConnectionGenerationIds?: Readonly<Record<string, string>>;
+    readonly admittedConnections?: ALOutboundCapturedPolicy['admittedConnections'];
     /** The registered key of each keyed counted recipient of the origin's own logically receipted RTC send; absent: none is known yet. */
     readonly receiptProofKeys?: ALReceiptProofKeys;
     readonly recipientScope?: StateScope;
@@ -472,37 +476,29 @@ export type ALOutboundRuntimeDiagnosticsEvent =
             admission: 'direct' | 'expedited' | 'replay';
             /** Which run of its claim the replay is, from 1; present exactly when the admission is not direct. */
             run?: number;
+            /** What the admission cost: from its start, after any turn it waited for, to its verdict. */
+            durationMs: number;
+            /**
+             * How long a direct admission waited from the control's arrival at its lane for the running batch's turn;
+             * present exactly when the admission is direct. A replay ran in a claim, not a turn.
+             */
+            turnWaitMs?: number;
+            /**
+             * The lowest sequence a NACK asks for; this and the next are present exactly when the NACK names missing
+             * sequences (a gap's). It may ask for several ranges, and every sequence it asks for lies between the two.
+             */
+            nackMissingFromSeq?: number;
+            /** The highest sequence the NACK asks for. */
+            nackMissingThroughSeq?: number;
         }>
         /** The control's own trace and correlation; a receipt and an ACK carry the trace of the message they answer. */
         & ALMessageTrace
     )
     | ALOutboundRelayForwardDiagnostic
+    | ALOutboundRelayChildLeftOutDiagnostic
     | ALOutboundHeldSendExpiredDiagnostic
     | ALOutboundResumedSendDiagnostic
-    | Readonly<{
-        kind: 'effect-drain';
-        lane: ALStoreDurability;
-        workerId: string;
-        durationMs: number;
-        claimedCount: number;
-        completedCount: number;
-        rescheduledCount: number;
-        rejectedCount: number;
-        /** The port's reservation of the batch's rows. */
-        claimDurationMs: number;
-        /** Every claim's own work, summed. */
-        runDurationMs: number;
-        /** The one release flush that ended the batch. */
-        releaseDurationMs: number;
-        /** When the batch's run loop started, after its selection and reservation. */
-        startedAtMs: number;
-        /** Each claim whose work decoded, in the order it settled: a slow drain names the claim that made it slow. */
-        claims: readonly ALOutboundClaimRun[];
-        /** The rows `expedite()` named that joined the batch after its selection; `claimedCount` counts them too. */
-        expeditedCount: number;
-        /** How the batch ended: only a `drained` batch reports its storage recovery and its dequeue timing. */
-        end: ALWorkBatchEndKind;
-    }>
+    | ALOutboundEffectDrainDiagnostic
     | Readonly<{
         /** A drain whose selection is reserved, before its first claim runs; its `effect-drain` states the same `startedAtMs`. */
         kind: 'effect-drain-started';
@@ -653,10 +649,11 @@ export namespace ALOutboundMessageRuntime {
         readonly canonicalMessage: ALMessage;
         /** The positions the message's recording read, from which each copy's entry is derived; `null`: none. */
         readonly sentPositions: Readonly<Record<string, number>> | null;
-        /** This message's own signal: `cancel(msgId, traceId)` aborts it directly; disposal aborts every live one. */
+        /** Aborted by `cancel(msgId, traceId)`, by disposal, and by its claim's loss (`isALWorkClaimLost`). */
         readonly signal: AbortSignal;
         readonly expiresAtMs: number | undefined;
-        readonly leaseUntilMs: number | undefined;
+        /** The claim's lease end as the carrier submits: as last renewed while held, never before its first. */
+        getLeaseUntilMs(): number;
     }
 
     export interface Clock {
@@ -782,12 +779,11 @@ export namespace ALOutboundMessageRuntime {
  * One carrier's outbound owner. It routes every admission to a store lane and keeps what spans them:
  * cancellation, the settlement guard and disposal.
  *
- * - An admission (`enqueueIfAbsent`, each member of `enqueueAllIfAbsent`) goes to the lane its plan's
- *   `lane` names: the durability decision (`resolveALOutboundStoreDurability`) on every browser planner.
- *   A runtime without a checkpoint pair sends a `checkpoint` plan to its volatile lane, and one without
- *   either to its only lane, the durable one (the server's planner never names `checkpoint`). The plan is
- *   computed once and handed to that lane's admission of the same message, so the admission never plans
- *   the message twice. The volatile lane states no admission durable; the
+ * - An admission (`enqueueIfAbsent`, each member of `enqueueAllIfAbsent`) goes to the lane its plan's `lane` names: the
+ *   durability decision (`resolveALOutboundStoreDurability`) on every browser planner. A runtime without a checkpoint
+ *   pair sends a `checkpoint` plan to its volatile lane, and one without either to its only lane, the durable one (the
+ *   server's planner never names `checkpoint`). The plan is computed once and handed to that lane's admission of the
+ *   same message, so the admission never plans the message twice. The volatile lane states no admission durable; the
  *   checkpoint lane states one durable only in the runtime that owns the session's work, which saves it.
  * - Members with different durability plans stay in one logical enqueue group but route to separate store lanes.
  *   Each lane may commit its members together or individually; there is no cross-store atomicity.
@@ -966,7 +962,10 @@ export class ALOutboundMessageRuntime<TPrepared> {
             intent: 'repair',
             phase: 'immediate',
             origin: 'repair',
-            options: { attemptIdentity: retransmission.attemptIdentity }
+            options: {
+                attemptIdentity: retransmission.attemptIdentity,
+                retriedForward: true
+            }
         });
         return ALOutboundMessageRuntime.toEnqueueResult(computed, retransmission.msg);
     }

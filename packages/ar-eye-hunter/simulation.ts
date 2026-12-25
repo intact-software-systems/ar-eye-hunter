@@ -2,7 +2,9 @@ import {
     ArenaSimulationState,
     GAME_PROTOCOL,
     type ArenaEvent,
+    type ArenaLayoutSpec,
     type ArenaPickupState,
+    type ArenaRecentTotals,
     type ArenaSnapshot,
     type EyeAttackAccepted,
     type EyeAttackCue,
@@ -21,7 +23,7 @@ import {
 } from './arena-contracts.ts';
 import { createSystemEvent } from './arena-events.ts';
 import { blocksShot, FALLBACK_ARENA_LAYOUT, pickPickupAnchor, pickSpawnPoint } from './arena-layout.ts';
-import { finishArenaMatchIfDue } from './arena-match.ts';
+import { finishArenaMatchIfDue, setAwaitedMatchBaseline } from './arena-match.ts';
 import {
     add3,
     distance3,
@@ -110,6 +112,11 @@ export function stepArenaDirectorState(
     state: ArenaSimulationState,
     nowEpochMs: number
 ): ArenaSimulationState {
+    return finishArenaMatchIfDue(stepArenaWorld(state, nowEpochMs), nowEpochMs);
+}
+
+/** Moves on all that the director decides but the end of the match. */
+export function stepArenaWorld(state: ArenaSimulationState, nowEpochMs: number): ArenaSimulationState {
     let next = advanceWaveState(
         respawnArenaPlayers(expirePickups(state, nowEpochMs), nowEpochMs),
         nowEpochMs
@@ -122,7 +129,7 @@ export function stepArenaDirectorState(
     ) {
         next = spawnWeaponPickup(next, nowEpochMs);
     }
-    return finishArenaMatchIfDue(next, nowEpochMs);
+    return next;
 }
 
 export type EyeAttackResolution =
@@ -239,6 +246,7 @@ export function upsertPlayerPose(
         loadout?: PlayerLoadoutState;
         seq: number;
         sentAtEpochMs: number;
+        recentTotals?: readonly ArenaRecentTotals[];
     }>,
     nowEpochMs: number
 ): ArenaSimulationState {
@@ -259,7 +267,7 @@ export function upsertPlayerPose(
         updatedAtEpochMs: nowEpochMs
     };
     return {
-        ...state,
+        ...setAwaitedMatchBaseline(state, player, pose.recentTotals ?? []),
         players: [
             ...state.players.filter((candidate) => candidate.sessionId !== pose.sessionId),
             player
@@ -272,7 +280,7 @@ export function spawnWeaponPickup(
     nowEpochMs: number,
     weaponKind = chooseWeaponKind(state.seed, state.nextPickupSeq)
 ): ArenaSimulationState {
-    const anchor = pickPickupAnchor(state.layout, state.nextPickupSeq);
+    const anchor = pickPickupAnchor(state.layout, state.seed, state.nextPickupSeq);
     const stats = getWeaponStats(weaponKind);
     const pickup: ArenaPickupState = {
         id: `pickup:${state.revision + 1}:${state.nextPickupSeq}`,
@@ -333,8 +341,10 @@ export function resolvePickupIntent(
     return collectArenaPickup({ state, intent, nowEpochMs, pickup, player });
 }
 
+export type PlayerHitRefusalReason = 'player-missing' | 'self-hit' | 'dead-player' | 'stale-hit' | 'missed-player';
+
 export type PlayerHitResolution =
-    | Readonly<{ accepted: false; state: ArenaSimulationState; reason: string; }>
+    | Readonly<{ accepted: false; state: ArenaSimulationState; reason: PlayerHitRefusalReason; }>
     | Readonly<{ accepted: true; state: ArenaSimulationState; acceptedHit: PlayerHitAccepted; }>;
 
 export function resolvePlayerHitIntent(
@@ -370,32 +380,18 @@ export function applyPlayerHitAccepted(
     state: ArenaSimulationState,
     accepted: PlayerHitAccepted
 ): ArenaSimulationState {
-    if (accepted.revision <= state.revision) {
-        const target = state.players.find((player) => player.sessionId === accepted.target.sessionId);
-        if (
-            target &&
-            target.vitals.health === accepted.target.vitals.health &&
-            target.vitals.lastDamagedAtEpochMs === accepted.target.vitals.lastDamagedAtEpochMs
-        ) {
-            return state;
-        }
+    const heldTarget = state.players.find((player) => player.sessionId === accepted.target.sessionId);
+    const heldAttacker = state.players.find((player) => player.sessionId === accepted.attacker.sessionId);
+    const holdsDamage = accepted.revision <= state.revision && heldTarget !== undefined &&
+        (heldTarget.vitals.lastDamagedAtEpochMs ?? 0) >= (accepted.target.vitals.lastDamagedAtEpochMs ?? 0);
+    const holdsKills = !heldAttacker || heldAttacker.vitals.kills >= accepted.attacker.vitals.kills;
+    if (holdsDamage && holdsKills) {
+        return state;
     }
 
-    const existingIds = new Set(state.players.map((player) => player.sessionId));
-    const players = state.players
-        .map((player) =>
-            player.sessionId === accepted.target.sessionId
-                ? accepted.target
-                : player.sessionId === accepted.attacker.sessionId
-                ? accepted.attacker
-                : player
-        );
-    if (!existingIds.has(accepted.target.sessionId)) {
-        players.push(accepted.target);
-    }
-    if (!existingIds.has(accepted.attacker.sessionId)) {
-        players.push(accepted.attacker);
-    }
+    const target = holdsDamage ? heldTarget : accepted.target;
+    const attacker = heldAttacker ? toAttackerWithKills(heldAttacker, accepted.attacker) : accepted.attacker;
+    const players = upsertPlayer(upsertPlayer(state.players, target), attacker);
 
     const event = createSystemEvent({
         kind: accepted.eliminated ? 'player-eliminated' : 'player-hit',
@@ -413,6 +409,17 @@ export function applyPlayerHitAccepted(
         events: [...state.events.filter((item) => item.id !== event.id).slice(-23), event],
         activeEvent: event
     };
+}
+
+/** A hit changes nothing of its attacker but the kills, so the rest of an accepted copy can only be older. */
+function toAttackerWithKills(held: PlayerArenaState, accepted: PlayerArenaState): PlayerArenaState {
+    return { ...held, vitals: { ...held.vitals, kills: Math.max(held.vitals.kills, accepted.vitals.kills) } };
+}
+
+function upsertPlayer(players: readonly PlayerArenaState[], next: PlayerArenaState): readonly PlayerArenaState[] {
+    return players.some((player) => player.sessionId === next.sessionId)
+        ? players.map((player) => player.sessionId === next.sessionId ? next : player)
+        : [...players, next];
 }
 
 export function applyPickupAccepted(
@@ -526,33 +533,39 @@ function expirePickups(
     return pickups.length === state.pickups.length ? state : { ...state, pickups };
 }
 
+/**
+ * The one rule by which an eliminated player comes back. The player's own page and the director each apply it, and the
+ * result depends on nothing but the elimination, so both place the player alike without waiting for the other.
+ */
+export function toRespawnedPlayer(
+    player: PlayerArenaState,
+    layout: ArenaLayoutSpec,
+    nowEpochMs: number
+): PlayerArenaState {
+    const { health, deadUntilEpochMs } = player.vitals;
+    if (health > 0 || !deadUntilEpochMs || deadUntilEpochMs > nowEpochMs) {
+        return player;
+    }
+    return {
+        ...player,
+        position: pickSpawnPoint(layout, player.sessionId, player.vitals.deaths),
+        vitals: {
+            ...player.vitals,
+            health: player.vitals.maxHealth,
+            deadUntilEpochMs: undefined,
+            respawnedAtEpochMs: deadUntilEpochMs
+        },
+        loadout: createInitialLoadoutState(),
+        updatedAtEpochMs: nowEpochMs
+    };
+}
+
 export function respawnArenaPlayers(
     state: ArenaSimulationState,
     nowEpochMs: number
 ): ArenaSimulationState {
-    let changed = false;
-    const players = state.players.map((player) => {
-        if (
-            player.vitals.health > 0 ||
-            !player.vitals.deadUntilEpochMs ||
-            player.vitals.deadUntilEpochMs > nowEpochMs
-        ) {
-            return player;
-        }
-        changed = true;
-        return {
-            ...player,
-            position: pickSpawnPoint(state.layout, player.sessionId, player.vitals.deaths),
-            vitals: {
-                ...player.vitals,
-                health: player.vitals.maxHealth,
-                deadUntilEpochMs: undefined,
-                respawnedAtEpochMs: nowEpochMs
-            },
-            loadout: createInitialLoadoutState(),
-            updatedAtEpochMs: nowEpochMs
-        };
-    });
+    const players = state.players.map((player) => toRespawnedPlayer(player, state.layout, nowEpochMs));
+    const changed = players.some((player, index) => player !== state.players[index]);
     if (!changed) {
         return state;
     }
@@ -579,7 +592,8 @@ function materializeEventPickup(
 ): readonly ArenaPickupState[] {
     const weaponKind = chooseWeaponKind(state.seed + event.revision, state.nextPickupSeq);
     const stats = getWeaponStats(weaponKind);
-    const anchor = pickPickupAnchor(state.layout, state.nextPickupSeq);
+    // Each page counts drops for itself, but all of them hold the same event.
+    const anchor = pickPickupAnchor(state.layout, state.seed, event.revision);
     const pickup: ArenaPickupState = {
         id: `ai-${event.id}:pickup`,
         weaponKind,

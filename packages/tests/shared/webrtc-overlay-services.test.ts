@@ -62,6 +62,7 @@ import {
 } from './signature/publication-crypto-fixtures.ts';
 import { UNGATED_TEST_PEER_ADMISSION } from './ungated-test-peer-admission.ts';
 import { DeterministicRtcOfferIds } from './webrtc/deterministic-rtc-offer-ids.ts';
+import { createAgreeingRtcSendClocks } from './webrtc/rtc-send-clocks-fixture.ts';
 
 interface CapturedRtcChannel extends QRtcDataChannel {
     readonly sendCalls: readonly object[][];
@@ -1328,6 +1329,9 @@ function createConnectionService(
         faultPort: createPassThroughTransportFaultPort(),
         createOfferId: new DeterministicRtcOfferIds().createOfferId,
         nowEpochMs: () => Date.now(),
+        timers: createDefaultTimers(),
+        readServerExpiryEpochMs: () => Date.now(),
+        firstConnectionGeneration: Date.now(),
         writeRetainedSignalsDueNow: async () => [],
         peerAdmission: UNGATED_TEST_PEER_ADMISSION
     });
@@ -1357,7 +1361,12 @@ function createOpenRtcChannel(): CapturedRtcChannel {
         isPolite: false,
         connectionGeneration: 1
     }, new DeterministicRtcOfferIds());
-    const channel = new QRtcDataChannel(peerConnection, { faultPort: createPassThroughTransportFaultPort(), peerId: 'peer-1', dataChannelName: 'test' });
+    const channel = new QRtcDataChannel(peerConnection, {
+        faultPort: createPassThroughTransportFaultPort(),
+        clocks: createAgreeingRtcSendClocks(),
+        peerId: 'peer-1',
+        dataChannelName: 'test'
+    });
     const health = channel.readHealth();
     const sendCalls: object[][] = [];
     vi.spyOn(channel, 'readHealth').mockReturnValue({ ...health, readyState: 'open' });

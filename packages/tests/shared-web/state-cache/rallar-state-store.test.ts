@@ -8,6 +8,7 @@ import {
     type RallarStateCacheReadPort
 } from '@shared-web/browser/state-cache/rallar-state-store.ts';
 import type { AuthSession } from '@shared/api/api-config.ts';
+import { readSession } from '@shared/api/auth.ts';
 import { toClientCoMemberView } from '@shared/api/client-types.ts';
 import { ObservableValueEventType } from '@shared/cache/RepositoryInterfaces.ts';
 import { setClientStateSnapshots } from '@shared/repository/client-state-snapshots-repository.ts';
@@ -28,6 +29,7 @@ import {
 import { configureTestCacheRepositories } from '../../configure-test-cache-repositories.ts';
 import { createDefaultTestSession } from '../api-middleware-test-double.ts';
 import { createClientSnapshotFixture, createGroupSnapshotFixture } from '../authoritative-group-fixtures.ts';
+import { QUIET_PAGE_RELOAD } from '../page-reload/page-reload-fixtures.ts';
 import { createWebRtcGroupManager } from './browser-state-cache-lifecycle-fixtures.ts';
 
 describe('Rallar state store', () => {
@@ -384,7 +386,9 @@ function createStateStoreFixture(
     cacheOverrides: Partial<RallarStateCacheReadPort> = {},
     readSession: () => AuthSession | undefined = () => undefined
 ): StateStoreFixture {
-    const runtime = new BrowserFacadeRuntimeState(new BrowserTransportRuntime({ openSessionChannelPort: () => undefined }));
+    const runtime = new BrowserFacadeRuntimeState(
+        new BrowserTransportRuntime({ openSessionChannelPort: () => undefined, pageReload: QUIET_PAGE_RELOAD, readSession })
+    );
     const stateCache: RallarStateCacheReadPort = {
         ...createRallarStateCacheReadPort(),
         ...cacheOverrides

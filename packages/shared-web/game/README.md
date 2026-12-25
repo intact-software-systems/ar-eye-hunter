@@ -9,6 +9,15 @@ are grouped by the owner that makes each runtime decision:
   and match standings.
 - `director/` elects, appoints, and tracks the peer that currently directs a
   match. Its relay runtime forwards director-owned traffic.
+  `director/room-director-succession-runtime.ts` (`RoomDirectorSuccessionRuntime`)
+  drives a room's epoch-fenced director succession for a browser seat: it claims
+  a lost seat by the shared succession rule, watches the room's director change,
+  and hands the room to another session (`appoint`), configuring succession first
+  in a room without it. A command the room refuses is answered as a value
+  (`Either`, with the room read back), not thrown. `PLAYER_HOSTED_ROOM_DIRECTOR_POLICY`
+  beside it is the policy a player-hosted room uses. Dropworks claims seats with
+  it; AR Eye hands its director over before a reload with it. It is imported by
+  path, outside `mod.ts` and the `rallar.ts` aggregate.
 - `match/` owns match lifecycle, public status, capability publication,
   diagnostics, and director-aware egress.
 - `transport/` owns game envelopes, RTC lane policy, presence egress, and the
@@ -23,9 +32,15 @@ are grouped by the owner that makes each runtime decision:
    subscriptions.
 3. `director/rallar-game-host-election-runtime.ts` records explicit capability
    reports and admitted remote reports. `election()` derives the current host
-   from that owned state.
+   from that owned state. Reports are dated and judged by the match's required
+   `nowEpochMs`, the time its pages share, so pages with wrong device clocks
+   elect the same host.
 4. `appointIfElected()` passes that election to the completed appointment
-   runtime, then refreshes status from the appointment result.
+   runtime, then refreshes status from the appointment result. `refused` says
+   that the server judged the room's members and the presence leases that had not
+   ended, and said no. Ask again once the room changed, and also slowly while it
+   did not: a lease can end with no new revision of the room. `failed` may be
+   tried again soon.
 5. `stop` marks the status stopped, releases the subscription scope, and stops
    the relay once through the lifecycle owner.
 
@@ -84,11 +99,25 @@ latest values, such as a frame of every player's pose, beside the events that mu
   sender is the envelope's, and it passes the fresh-director, epoch and sequence checks events and
   snapshots pass. The newest value wins: one no newer than a value already handed over is dropped.
 
+## Match time
+
+`createRallarGameMatchClock` (`match/rallar-game-match-clock.ts`) gives every page the same time to play
+and draw by, the server's. It runs on without a server reading and never backwards after its first one
+(D1233). Pass its reading to `createRallarGameMatch` as `nowEpochMs`. Presence, leases and deadlines are
+not judged by it, but as the next section says.
+
+This clock can stand still, for as long as a new reading puts the server behind it. So the length of a
+frame, a send limit, and any other duration on one page use elapsed time (`performance.now()`).
+
 ## Spectator authorization
 
-`match/rallar-game-participation.ts` reads the current scoped session role. Match egress and
-appointment exclude spectators; receive routing rejects their gameplay messages before application
-callbacks. Full `GroupRef` identity travels in game envelopes and is checked on WS and RTC input,
+`match/rallar-game-participation.ts` reads the current scoped session's participation: `present` with
+its role, `absent`, or `unknown`. Presence leases are server times, so it judges them by the latest
+server time the page can prove (`deadlineAfter(0)`), never by the device clock; without one, which
+the page has only while it is disconnected, the answer is `unknown`. Egress, receive routing, and
+appointment require a present non-spectator, so they wait or answer `not-ready`; a caller that holds
+state keeps it while the answer is `unknown`. Match egress and appointment exclude spectators;
+receive routing rejects their gameplay messages before application callbacks. Full `GroupRef` identity travels in game envelopes and is checked on WS and RTC input,
 so matching group IDs in different applications or workspaces cannot share authority.
 
 A watcher can request a browser-director snapshot using the reserved

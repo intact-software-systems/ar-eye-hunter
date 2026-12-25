@@ -60,6 +60,14 @@ const clientData: ClientInfo = {
     isOnline: true
 };
 
+const readableSession = {
+    clientId: clientData.clientId,
+    accessToken: 'token-1',
+    username: 'alice',
+    sessionId: clientData.sessionId,
+    expiresAtEpochMs: Number.MAX_SAFE_INTEGER
+};
+
 beforeEach(() => {
     vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'] });
     vi.stubGlobal('WebSocket', TestWebSocket);
@@ -190,6 +198,7 @@ describe('createBrowserWebSocketQueueBox', () => {
             factory.mockRestore();
         });
         await expect(createBrowserWebSocketQueueBox({
+            onOrderingSkip: () => {},
             nowEpochMs: Date.now,
             workNowEpochMs: Date.now,
             durableWorkOwnership: ALWAYS_OWNED_AL_DURABLE_WORK,
@@ -199,6 +208,7 @@ describe('createBrowserWebSocketQueueBox', () => {
             newConnectionRequestId: undefined,
             qboxEngine: engine,
             socket,
+            ownWsConnectionGeneration: { readKnown: () => `ws-generation-${clientData.sessionId}` },
             clientData,
             serverPeerId: 'server',
             inboundStores: resolveBrowserSessionALInboundRuntimeStores(clientData.sessionId),
@@ -231,6 +241,7 @@ describe('createBrowserWebSocketQueueBox', () => {
         onTestFinished(() => controller.abort());
 
         const initialized = createBrowserWebSocketQueueBox({
+            onOrderingSkip: () => {},
             nowEpochMs: Date.now,
             workNowEpochMs: Date.now,
             durableWorkOwnership: ALWAYS_OWNED_AL_DURABLE_WORK,
@@ -240,6 +251,7 @@ describe('createBrowserWebSocketQueueBox', () => {
             newConnectionRequestId: undefined,
             qboxEngine,
             socket,
+            ownWsConnectionGeneration: { readKnown: () => `ws-generation-${clientData.sessionId}` },
             clientData,
             serverPeerId: 'server',
             inboundStores: resolveBrowserSessionALInboundRuntimeStores(clientData.sessionId),
@@ -294,6 +306,7 @@ describe('createBrowserWebSocketQueueBox', () => {
         onTestFinished(() => controller.abort());
 
         const initialized = createBrowserWebSocketQueueBox({
+            onOrderingSkip: () => {},
             nowEpochMs: Date.now,
             workNowEpochMs: Date.now,
             durableWorkOwnership: ALWAYS_OWNED_AL_DURABLE_WORK,
@@ -303,6 +316,7 @@ describe('createBrowserWebSocketQueueBox', () => {
             newConnectionRequestId: undefined,
             qboxEngine,
             socket,
+            ownWsConnectionGeneration: { readKnown: () => `ws-generation-${clientData.sessionId}` },
             clientData,
             serverPeerId: 'server',
             inboundStores: resolveBrowserSessionALInboundRuntimeStores(clientData.sessionId),
@@ -337,6 +351,31 @@ describe('createBrowserWebSocketQueueBox', () => {
         expect(socket.ws).toBeUndefined();
     });
 
+    it('tries every few seconds after a drop while ticket requests get no answer', async () => {
+        vi.stubGlobal('localStorage', { getItem: () => JSON.stringify(readableSession) });
+        const random = vi.spyOn(Math, 'random').mockReturnValue(0.5);
+        onTestFinished(() => random.mockRestore());
+        const requestedAtMs: number[] = [];
+        const socket = new JsonWebSocketClient(() => {
+            requestedAtMs.push(Date.now());
+            if (requestedAtMs.length > 1) {
+                throw new TypeError('Failed to fetch');
+            }
+            return 'ws://test';
+        }, createPassThroughTransportFaultPort());
+        await openWsClient({
+            socket,
+            budget: createDefaultVolatileSessionBudget(),
+            checkpointStores: resolveWsClientCheckpointStores()
+        });
+
+        readCreatedSocket().disconnect(1006, 'network-lost');
+        const droppedAtMs = Date.now();
+        await vi.advanceTimersByTimeAsync(9_000);
+
+        expect(requestedAtMs.slice(1).map((atMs) => atMs - droppedAtMs)).toEqual([0, 500, 1_500, 3_500, 6_000, 8_500]);
+    });
+
     it('ignores incoming data before connect and delivers it after the service is ready', async () => {
         const socket = new JsonWebSocketClient('ws://test', createPassThroughTransportFaultPort());
         onTestFinished(() => socket.close(1000, 'test-finished'));
@@ -345,6 +384,7 @@ describe('createBrowserWebSocketQueueBox', () => {
         const controller = new AbortController();
         onTestFinished(() => controller.abort());
         const initialized = createBrowserWebSocketQueueBox({
+            onOrderingSkip: () => {},
             nowEpochMs: Date.now,
             workNowEpochMs: Date.now,
             durableWorkOwnership: ALWAYS_OWNED_AL_DURABLE_WORK,
@@ -354,6 +394,7 @@ describe('createBrowserWebSocketQueueBox', () => {
             newConnectionRequestId: undefined,
             qboxEngine,
             socket,
+            ownWsConnectionGeneration: { readKnown: () => `ws-generation-${clientData.sessionId}` },
             clientData,
             serverPeerId: 'server',
             inboundStores: resolveBrowserSessionALInboundRuntimeStores(clientData.sessionId),
@@ -413,6 +454,7 @@ describe('createBrowserWebSocketQueueBox', () => {
         const controller = new AbortController();
         onTestFinished(() => controller.abort());
         const initialized = createBrowserWebSocketQueueBox({
+            onOrderingSkip: () => {},
             nowEpochMs: Date.now,
             workNowEpochMs: Date.now,
             durableWorkOwnership: ALWAYS_OWNED_AL_DURABLE_WORK,
@@ -422,6 +464,7 @@ describe('createBrowserWebSocketQueueBox', () => {
             newConnectionRequestId: undefined,
             qboxEngine,
             socket,
+            ownWsConnectionGeneration: { readKnown: () => `ws-generation-${clientData.sessionId}` },
             clientData,
             serverPeerId: 'server',
             inboundStores: resolveBrowserSessionALInboundRuntimeStores(clientData.sessionId),
@@ -562,6 +605,8 @@ describe('the checkpoint lane on the WS client', () => {
 });
 
 interface OpenWsClientInput {
+    /** Absent, a socket whose address is always at hand. */
+    readonly socket?: JsonWebSocketClient;
     readonly nowEpochMs?: () => number;
     readonly workNowEpochMs?: () => number;
     readonly inboundVolatileStores?: ALVolatileInboundRuntimeStores;
@@ -572,11 +617,12 @@ interface OpenWsClientInput {
 }
 
 async function openWsClient(input: OpenWsClientInput): Promise<WsQueueBoxClientService> {
-    const socket = new JsonWebSocketClient('ws://test', createPassThroughTransportFaultPort());
+    const socket = input.socket ?? new JsonWebSocketClient('ws://test', createPassThroughTransportFaultPort());
     onTestFinished(() => socket.close(1000, 'test-finished'));
     const qboxEngine = new InboxOutboxEngine();
     onTestFinished(() => qboxEngine.stop());
     const initialized = createBrowserWebSocketQueueBox({
+        onOrderingSkip: () => {},
         nowEpochMs: input.nowEpochMs ?? Date.now,
         workNowEpochMs: input.workNowEpochMs ?? input.nowEpochMs ?? Date.now,
         durableWorkOwnership: ALWAYS_OWNED_AL_DURABLE_WORK,
@@ -586,6 +632,7 @@ async function openWsClient(input: OpenWsClientInput): Promise<WsQueueBoxClientS
         newConnectionRequestId: undefined,
         qboxEngine,
         socket,
+        ownWsConnectionGeneration: { readKnown: () => `ws-generation-${clientData.sessionId}` },
         clientData,
         serverPeerId: 'server',
         inboundStores: resolveBrowserSessionALInboundRuntimeStores(clientData.sessionId),

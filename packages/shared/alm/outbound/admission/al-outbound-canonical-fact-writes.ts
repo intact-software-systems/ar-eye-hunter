@@ -4,7 +4,6 @@ import { hasSameResourceEntryValue } from '../../../queuebox/resource-entry-obse
 import { EntityStatus, isKeysEqual, type ResourceEntry } from '../../../queuebox/ResourceEntry.ts';
 import { ALAdmissionCorruptionError } from '../../al-admission-decoder.ts';
 import type { ALAdmissionWorkWriteContext } from '../../al-admission-work-backend.ts';
-import { ALAdmissionBackendConflictError } from '../../ALAdmissionBackendConflictError.ts';
 import {
     decodeALOutboundCanonicalMessage,
     decodeALOutboundIdentityFact,
@@ -13,6 +12,7 @@ import {
     toALOutboundMessageReference
 } from '../al-outbound-canonical-message.ts';
 import { readALOutboundReferenceExpiredInStore } from '../al-outbound-canonical-storage.ts';
+import { ALOutboundFenceConflictError } from './commit-fences/al-outbound-commit-conflicts.ts';
 
 export interface ALOutboundCanonicalFactWrite {
     readonly entry: ResourceEntry;
@@ -121,7 +121,7 @@ export function writeALOutboundCanonicalFacts(
         return 'expired';
     }
     if (writes.some((write, index) => hasMovedALOutboundCanonicalSlot(slots[index], write.expected))) {
-        throw new ALAdmissionBackendConflictError('Outbound canonical fact observation changed');
+        throw new ALOutboundFenceConflictError('canonical-fact', 'Outbound canonical fact observation changed');
     }
     for (const [index, write] of writes.entries()) {
         if (!slots[index] || write.replaceExisting) {

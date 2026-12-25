@@ -1,4 +1,6 @@
 import { resolveBrowserWsClientALOutboundRuntimeStores } from '@shared-web/browser/al-runtime/browser-al-runtime-stores.ts';
+import { isUnansweredWebSocketTicketRequest } from '@shared-web/browser/auth/websocket-ticket-http-api.ts';
+import type { BrowserOwnWsConnectionGeneration } from '@shared-web/browser/connection/browser-own-ws-connection-generation.ts';
 import { reportBrowserConnectionCleanupFailure } from '@shared-web/browser/connection/close-browser-transport-resources.ts';
 import { readALTargetGroupRef } from '@shared/al-contracts/al-contract.ts';
 import type { ALQosInputProvider } from '@shared/al-contracts/al-policy.ts';
@@ -9,6 +11,8 @@ import type {
 } from '@shared/alm/inbound/al-inbound-message-runtime.ts';
 import type { ALInboundResyncRequired } from '@shared/alm/inbound/al-inbound-resync-required.ts';
 import type { ALInboundRuntimeDiagnosticsSink } from '@shared/alm/inbound/al-inbound-runtime-diagnostics.ts';
+import type { ALInboundOrderingSkip } from '@shared/alm/inbound/session-conversation/al-inbound-ordering-skip.ts';
+import type { ALSessionAppHandOvers } from '@shared/alm/inbound/session-conversation/al-session-app-hand-overs.ts';
 import type { ALOrderedTrackRate } from '@shared/alm/outbound/admission/sequencing/al-ordered-track-rate.ts';
 import type {
     ALCheckpointOutboundRuntimeStores,
@@ -44,6 +48,7 @@ export namespace CreateBrowserWebSocketQueueBox {
         readonly outboundSettlements: ALDeliverySettlementSink;
         readonly qboxEngine: InboxOutboxEngine;
         readonly socket: JsonWebSocketClient;
+        readonly ownWsConnectionGeneration: Pick<BrowserOwnWsConnectionGeneration, 'readKnown'>;
         readonly clientData: ClientInfo;
         /** The WS server's peer id from `/api/config`; undefined when the server names none. */
         readonly serverPeerId: string | undefined;
@@ -65,6 +70,10 @@ export namespace CreateBrowserWebSocketQueueBox {
         readonly inboundDiagnostics?: ALInboundRuntimeDiagnosticsSink;
         /** Absent, no recovery owner is told of a track this client can no longer order: a transport built without the messaging composition. */
         readonly onResyncRequired?: (resync: ALInboundResyncRequired) => void;
+        /** Hears each range of a conversation this receiver skips. */
+        readonly onOrderingSkip: (skip: ALInboundOrderingSkip) => void;
+        /** Absent, this receiver's app was handed nothing, as far as its lanes can tell. */
+        readonly appHandOvers?: ALSessionAppHandOvers;
     }
 }
 
@@ -111,6 +120,7 @@ function createBrowserWebSocketQueueBoxService(
                 client: clientData,
                 currentSession: readSession(),
                 snapshot: ref ? findGroupStateSnapshotByRef(ref) : undefined,
+                connectionGenerationId: input.ownWsConnectionGeneration.readKnown(),
                 nowMs: input.nowEpochMs()
             });
         },
@@ -131,10 +141,13 @@ function createBrowserWebSocketQueueBoxService(
         outboundSettlements: input.outboundSettlements,
         inboundDiagnostics: input.inboundDiagnostics,
         onResyncRequired: input.onResyncRequired,
+        onOrderingSkip: input.onOrderingSkip,
+        appHandOvers: input.appHandOvers,
         durableWorkOwnership: input.durableWorkOwnership,
         newConnectionRequestId: input.newConnectionRequestId,
         reconnect: {
             ...DEFAULT_WS_QUEUE_BOX_CLIENT_RECONNECT_OPTIONS,
+            isUnanswered: isUnansweredWebSocketTicketRequest,
             canReconnect: () => readSession()?.sessionId === clientData.sessionId
         }
     });

@@ -7,14 +7,7 @@ import {
     vi
 } from 'vitest';
 
-import { configureApiClient } from '@shared-web/browser/api-client-config.ts';
-import { RELAY_DRAIN_PROMOTION_CAP_MS } from '@shared-web/browser/rooms/leave-room.ts';
-import type { RallarAuthState } from '@shared-web/browser/session/rallar-auth-facade.ts';
-import { requireEpoch, requireRecord, requireString } from '@shared/api/exact-object-decoding.ts';
-import type { GroupRef, GroupSnapshot } from '@shared/api/group-types.ts';
-
-import { toDrainingGroupSnapshot } from '../../shared-server/rallar-system/topology/rtc-topology-test-fixtures.ts';
-import { installFakeBroadcastChannelPerTest } from '../data/rallar-data-test-runtime.ts';
+// First: its auth mock must be in place before a shared-web module binds the page's tab session (D1135).
 import {
     createRoomSnapshot,
     getRoomWorkflowMocks,
@@ -23,6 +16,16 @@ import {
     seedRoomSnapshots,
     toRoomLeaveStep
 } from './room-workflow-test-runtime.ts';
+
+import { configureApiClient } from '@shared-web/browser/api-client-config.ts';
+import { RELAY_DRAIN_PROMOTION_CAP_MS } from '@shared-web/browser/rooms/leave-room.ts';
+import type { RallarAuthState } from '@shared-web/browser/session/rallar-auth-facade.ts';
+import { requireEpoch, requireRecord, requireString } from '@shared/api/exact-object-decoding.ts';
+import type { GroupRef, GroupSnapshot } from '@shared/api/group-types.ts';
+import { findGroupStateSnapshotByRef } from '@shared/repository/group-state-snapshots-repository.ts';
+
+import { toDrainingGroupSnapshot } from '../../shared-server/rallar-system/topology/rtc-topology-test-fixtures.ts';
+import { installFakeBroadcastChannelPerTest } from '../data/rallar-data-test-runtime.ts';
 
 interface HttpRequest {
     readonly url: string;
@@ -129,6 +132,28 @@ describe('room entry through the browser facade and HTTP workflow', () => {
         }
     });
 
+    it('retries a rate limited join after the wait the server states, spread over a second, and not sooner', async () => {
+        const { createRallarFacade } = await import('@shared-web/browser/rallar.ts');
+        let connected = createRoomSnapshot('selected', ['session-1']);
+        const admissionsAtMs: number[] = [];
+        respond((request) => {
+            if (isAdmission(request)) {
+                admissionsAtMs.push(performance.now());
+                if (admissionsAtMs.length === 1) {
+                    return new Response('too many', { status: 429, headers: { 'Retry-After': '1' } });
+                }
+            }
+            connected = applyPresenceRequest(connected, request);
+            return createJsonResponse(connected);
+        });
+
+        await createRallarFacade().rooms.join('selected', { scope, maxAttempts: 2 });
+
+        const waitedMs = admissionsAtMs[1] - admissionsAtMs[0];
+        expect(waitedMs).toBeGreaterThanOrEqual(995);
+        expect(waitedMs).toBeLessThan(2_500);
+    });
+
     it('retains admitted membership when presence fails and preserves the previous current room', async () => {
         const { createRallarFacade } = await import('@shared-web/browser/rallar.ts');
         const previous = createRoomSnapshot('previous', ['session-1']);
@@ -217,6 +242,10 @@ describe('room entry through the browser facade and HTTP workflow', () => {
             seedRoomSnapshots([previous, cached]);
             const controller = new AbortController();
             const facade = createRallarFacade();
+            const authStates: RallarAuthState[] = [];
+            facade.auth.onChange((authState) => {
+                authStates.push(authState);
+            }, { emitCurrent: false });
             respond((request) => {
                 if (request.method === 'GET') {
                     if (interruption === 'cancelled') {
@@ -238,7 +267,11 @@ describe('room entry through the browser facade and HTTP workflow', () => {
                 joinedRoom: delayed
             });
 
-            expect(facade.rooms.current()).toBe(previous);
+            expect(findGroupStateSnapshotByRef(cached.group)?.causalRevision).toEqual(cached.causalRevision);
+            expect(findGroupStateSnapshotByRef(previous.group)).toBe(previous);
+            // Another account's session in the store stops the tab: it reads no session, so it shows no current room (D1135).
+            expect(facade.rooms.current()).toBe(interruption === 'cancelled' ? previous : undefined);
+            expect(authStates).toEqual(interruption === 'cancelled' ? [] : [{ authenticated: false, reason: 'replaced', session: undefined }]);
             expect(requests.filter(isAdmission)).toHaveLength(1);
             expect(requests.some((request) => request.url.includes('/previous/'))).toBe(false);
         }

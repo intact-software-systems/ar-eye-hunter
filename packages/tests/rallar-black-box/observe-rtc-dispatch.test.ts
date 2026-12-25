@@ -15,7 +15,10 @@ import {
     verifyAnswerDelay
 } from '../../../apps/rallar-black-box/scripts/postgres-observation/answer-delay.ts';
 import { readLocalFleetStorage } from '../../../apps/rallar-black-box/scripts/postgres-observation/delay-group-reads.ts';
-import { observeRtcDispatch } from '../../../apps/rallar-black-box/scripts/postgres-observation/observe-rtc-dispatch.ts';
+import {
+    observeRtcDispatch,
+    readRtcDispatchFloors
+} from '../../../apps/rallar-black-box/scripts/postgres-observation/observe-rtc-dispatch.ts';
 import { createInboundTestMessage } from '../shared/alm/inbound-runtime-test-fixture.ts';
 
 function createDelivery(typeId: string, resource = 'private'): Parameters<ALInboundAdmittedDelivery['deliver']> {
@@ -34,7 +37,7 @@ function createDelivery(typeId: string, resource = 'private'): Parameters<ALInbo
         msg,
         source: { kind: 'trusted-server' },
         plan: planALMessageHandling(msg, { selfPeerId: 'receiver', nowMs: 100 })
-    }];
+    }, { recovered: false, getLeaseUntilMs: () => Number.MAX_SAFE_INTEGER }];
 }
 
 it.each(['dispatch-control', 'sustained'] as const)('records %s occupancy without blocking, changing results, or tracing unrelated traffic', async (mode) => {
@@ -54,7 +57,9 @@ it.each(['dispatch-control', 'sustained'] as const)('records %s occupancy withou
             return 'retry';
         }
     };
-    observeRtcDispatch(worker, mode, (line) => records.push(line));
+    const url = 'http://127.0.0.1:18160';
+    const floors = readRtcDispatchFloors({ VITE_RALLAR_API_BASE_URL: url, RALLAR_BLACK_BOX_SCHEDULING_DELAY: mode }, url);
+    observeRtcDispatch(worker, floors, (line) => records.push(line));
     const unrelated = worker.deliver(...createDelivery('other'));
     await vi.advanceTimersByTimeAsync(20);
     expect(await unrelated).toBe('retry');
@@ -94,7 +99,7 @@ it.each(['return', 'throw'])('preserves the worker %s when the timing sink throw
             return 'retry';
         }
     };
-    observeRtcDispatch(worker, 'dispatch-control', () => {
+    observeRtcDispatch(worker, [], () => {
         throw new Error('timing failed');
     });
     const delivery = worker.deliver(...createDelivery('rtc-signaling'));
@@ -126,7 +131,7 @@ it.each(
             return 'retry';
         }
     };
-    observeRtcDispatch(worker, 'dispatch-control', (line) => records.push(line));
+    observeRtcDispatch(worker, [], (line) => records.push(line));
     delayFirstAnswer(worker, storage, mode);
     const answer = createDelivery(
         'rtc-signaling',

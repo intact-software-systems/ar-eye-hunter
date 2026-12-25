@@ -2,6 +2,7 @@ import {
     decodeRelicPlanningAiSuggestion,
     RELIC_TOPICS,
     RELIC_TYPES,
+    type RelicActionInput,
     type RelicPlanningAiContext,
     type RelicPlanningAiSuggestion,
     type RelicPublicSnapshot
@@ -16,7 +17,7 @@ import {
 } from '@shared/rallar-ai/mod.ts';
 import { toError } from '@shared/resilience/to-error.ts';
 import { useCallback, useEffect, useMemo, useRef, useState, type Dispatch, type SetStateAction } from 'react';
-import type { ActionDraft, RelicGameViewModel } from '../game-view-model.ts';
+import type { RelicGameViewModel } from '../game-view-model.ts';
 import type { Lang } from '../lang.ts';
 import type { SceneObjective } from '../scene/objectives.ts';
 import { createDefaultRelicPlanningAiProvider } from './create-default-relic-planning-ai-provider.ts';
@@ -42,14 +43,14 @@ export type UseRelicPlanningAiInput = Readonly<{
     localPlayerId?: string;
     /** The signed-in hunter's principal: a suggestion reaches that principal's sessions in the room only. */
     localPrincipalId?: string;
-    draft: ActionDraft;
+    draft: RelicActionInput;
     lang: Lang;
     viewModel: RelicGameViewModel;
     sceneObjective?: SceneObjective;
     provider?: RallarAiJsonProvider;
     enabled?: boolean;
     now?: () => number;
-    /** Local generation only: the server request and the proposal send to the hunter's sessions emit none. */
+    /** Local generation only: the server request emits none. */
     diagnostics?: (event: RallarAiDiagnosticEvent) => void;
 }>;
 
@@ -199,8 +200,7 @@ export function useRelicPlanningAi({
         const currentRevision = revisionRef.current;
         const currentRoomId = roomIdRef.current;
         if (
-            !enabled || !currentContext || !currentRevision || !dedupeKey || !snapshot || !currentRoomId ||
-            !localPrincipalId
+            !enabled || !currentContext || !currentRevision || !dedupeKey || !snapshot || !currentRoomId
         ) {
             setStatus('disabled');
             return;
@@ -244,7 +244,6 @@ export function useRelicPlanningAi({
             const proposed = transitionRallarAiResultLifecycle(suggestion.result, 'proposed');
             const proposal: RelicPlanningAiProposal = {
                 result: proposed,
-                senderId: localPlayerId,
                 receivedAtEpochMs: nowRef.current(),
                 local: true
             };
@@ -253,7 +252,6 @@ export function useRelicPlanningAi({
                 addRelicPlanningAiProposal({
                     proposals: current,
                     result: proposed,
-                    senderId: localPlayerId,
                     receivedAtEpochMs: proposal.receivedAtEpochMs,
                     local: true,
                     currentBaseStateRevision: currentRevision,
@@ -261,7 +259,6 @@ export function useRelicPlanningAi({
                 })
             );
             setStatus('ready');
-            await sendRelicPlanningProposalToOwnSessions(proposed, currentRoomId, localPrincipalId);
         }
         catch (err) {
             if (abort.signal.aborted) {
@@ -280,8 +277,6 @@ export function useRelicPlanningAi({
         defaultProvider,
         diagnostics,
         enabled,
-        localPlayerId,
-        localPrincipalId,
         snapshot
     ]);
 
@@ -316,7 +311,6 @@ function acceptRemoteProposal(
         addRelicPlanningAiProposal({
             proposals: current,
             result: message.payload,
-            senderId: message.senderId,
             receivedAtEpochMs: message.receivedAtEpochMs,
             local: false,
             messageRoomId: message.roomId,
@@ -387,22 +381,6 @@ async function readLocalRelicPlanningSuggestion(
     return suggestion.right === undefined
         ? { kind: 'invalid', reason: suggestion.left! }
         : { kind: 'suggested', result: { ...draftResult, value: suggestion.right } };
-}
-
-/** The hunter's other sessions in the room see the suggestion read-only; none of them may submit it. */
-async function sendRelicPlanningProposalToOwnSessions(
-    result: RallarAiJsonResult<RelicPlanningAiSuggestion>,
-    roomId: string,
-    principalId: string
-): Promise<void> {
-    await rallar.messages.ws.send({
-        topicId: RELIC_TOPICS.aiPlanning,
-        typeId: RELIC_TYPES.aiPlanningProposal,
-        payload: result,
-        roomId,
-        scope: 'principal',
-        principalId
-    });
 }
 
 function deriveVisibleStatus({

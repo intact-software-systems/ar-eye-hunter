@@ -8,6 +8,7 @@ import {
     it,
     vi
 } from 'vitest';
+import { compareTestDeadline } from '../shared-web/compare-test-deadline.ts';
 
 import { createInitialArenaState, spawnWeaponPickup } from '@ar-eye-hunter/simulation.ts';
 import { createRallarMotionBuffer } from '@shared/rallar-motion/mod.ts';
@@ -49,12 +50,12 @@ it.each(['targets', 'pickups', 'peers'] as const)('releases %s resources across 
         avatars: new Map<string, RemoteAvatar>(),
         motionBuffer: createRallarMotionBuffer<PlayerPose>({ interpolationDelayMs: 75, maxExtrapolationMs: 130 }),
         motionSampleKeys: new Map<string, string>(),
-        clock: { nowEpochMs: () => 1000, nowMonotonicMs: () => 1000 }
+        clock: { nowEpochMs: () => 1000, nowMonotonicMs: () => 1000, compareDeadline: compareTestDeadline(() => 1000) }
     };
     const populated = runtime.arenaState;
     const remote: RemotePlayer = {
         pose: { sessionId: 'peer', username: 'Peer', color: '#00ff00', position: [0, 0, 0], rotation: [0, 0, 0], score: 0, seq: 1, sentAtEpochMs: 1000 },
-        lastSeenEpochMs: 1000
+        lastSeenMonotonicMs: 1000
     };
     const baseline = resources(scene);
     try {
@@ -113,7 +114,7 @@ it.each(['ultra', 'low'] as const)('greets once on the first grounded peer strid
         avatars: new Map<string, RemoteAvatar>(),
         motionBuffer: createRallarMotionBuffer<PlayerPose>({ interpolationDelayMs: 75, maxExtrapolationMs: 130 }),
         motionSampleKeys: new Map<string, string>(),
-        clock: { nowEpochMs: () => now, nowMonotonicMs: () => now }
+        clock: { nowEpochMs: () => now, nowMonotonicMs: () => now, compareDeadline: compareTestDeadline(() => now) }
     };
     const pose: PlayerPose = {
         sessionId: 'peer',
@@ -129,7 +130,7 @@ it.each(['ultra', 'low'] as const)('greets once on the first grounded peer strid
     const observe = (x: number, height = 0, elapsedMs = 100) => {
         now += elapsedMs;
         const moved: PlayerPose = { ...pose, position: [x, 1.72 + height, 4], seq: ++seq, sentAtEpochMs: now };
-        syncRemoteAvatars(runtime, new Map([['peer', { pose: moved, lastSeenEpochMs: now }]]));
+        syncRemoteAvatars(runtime, new Map([['peer', { pose: moved, lastSeenMonotonicMs: now }]]));
         models.update(camera, elapsedMs / 1000);
         expect(moved.position).toEqual([x, 1.72 + height, 4]);
         return models.diagnostics().placements[0];

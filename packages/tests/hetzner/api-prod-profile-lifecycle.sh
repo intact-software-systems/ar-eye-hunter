@@ -15,6 +15,10 @@ if [[ "${1:-}" == --inspect-query ]]; then
 	psql -d rallar_api_v1 -qc "INSERT INTO runtime_state_store VALUES ('auth-users:by-username'), ('auth-users:by-username'), ('group-state:groups'), ('other'), ('other')"
 	psql -d rallar_api_v1 -qc 'CREATE TABLE _prisma_migrations (migration_name text NOT NULL, checksum text NOT NULL, finished_at timestamptz, rolled_back_at timestamptz)'
 	psql -d rallar_api_v1 -qc "INSERT INTO _prisma_migrations VALUES ('20261018000000_fixture', repeat('0', 64), now(), NULL)"
+	psql -d rallar_api_v1 -qc 'CREATE TABLE resource_inbox (ri_type_id text, ri_topic_id text, ri_status text, created_ts timestamp, expire_ts timestamp)'
+	psql -d rallar_api_v1 -qc "INSERT INTO resource_inbox SELECT type, 'private-topic', 'COMPLETED', '2026-10-20', '9999-12-31' FROM unnest(ARRAY['APP_INBOX', 'APP_INBOX', 'AL_OUTBOUND:32lar29n00kd5', 'another type']) AS type"
+	psql -d rallar_api_v1 -qc 'CREATE TABLE resource_inbox_results (ris_type_id text, ris_status text, created_ts timestamp, expire_ts timestamp)'
+	psql -d rallar_api_v1 -qc "INSERT INTO resource_inbox_results VALUES ('APP_INBOX', 'COMPLETED', '2026-10-20', '2026-10-21'), ('APP_INBOX', 'COMPLETED', '2026-10-20', '9998-10-21')"
 	psql "$@"
 	pg_ctl -D /tmp/inspect-pg -m immediate -w stop >/dev/null
 	exit 0
@@ -49,6 +53,9 @@ RALLAR_BLACK_BOX_OPERATOR_CLIENT_IDS=operations-admin
 EOF
 if [[ "${TEST_SCENARIO}" == rollout-success ]]; then
 	printf 'RALLAR_BLACK_BOX_OPERATOR_TOKEN_TTL_MS=3600000\n' >>/etc/rallar/api-v1.env
+fi
+if [[ "${TEST_SCENARIO}" == deploy-success || "${TEST_SCENARIO}" == rollout-success ]]; then
+	printf 'RALLAR_WS_COMPRESSION=shared\n' >>/etc/rallar/api-v1.env
 fi
 if [[ "${TEST_SCENARIO}" == rollout-metered-preserve ]]; then
 	printf 'RALLAR_BLACK_BOX_OPERATOR_TOKEN_TTL_MS=86400000\n' >>/etc/rallar/api-v1.env
@@ -99,6 +106,7 @@ case "${name}" in
 	git)
 		if [[ "$*" == *'rev-parse --short HEAD'* ]]; then printf 'abcdef0\n';
 		elif [[ "$*" == *'rev-parse HEAD'* || "$*" == *'rev-parse --verify'* ]]; then printf 'abcdef0123456789abcdef0123456789abcdef01\n';
+		elif [[ "$*" == *'show -s --format=%ct HEAD'* ]]; then printf '1799999000\n';
 		elif [[ "$*" == *'cat-file -e '*'/deno.json' ]]; then exit 1;
 		elif [[ "$*" == *'show '*':scripts/hosted-rallar/controller/rallar-bun-runtime.sh' ]]; then
 			grep -m 1 '^RALLAR_MIN_BUN_VERSION=' /repo/scripts/hosted-rallar/controller/rallar-bun-runtime.sh
@@ -216,7 +224,7 @@ rollout-public-preserve)
 		exit 1
 	fi
 	for workspace in rallar-black-box rallar-black-box-headless; do
-		grep -F "VITE_RALLAR_API_BASE_URL=https://api.example.test VITE_RALLAR_CONTROL_URL=wss://control.example.test/live VITE_RALLAR_ROOM_ID=public-room VITE_RALLAR_APPLICATION_ID=public-app VITE_RALLAR_WORKSPACE_ID=public-workspace VITE_RALLAR_RUNNER_AGENT_PREFIX=public-agent VITE_RALLAR_RUNNER_AGENT_COUNT=7 npm --prefix /fixture/checkout --workspace ${workspace} run build" /fixture/commands.log >/dev/null
+		grep -F "VITE_RALLAR_API_BASE_URL=https://api.example.test VITE_RALLAR_CONTROL_URL=wss://control.example.test/live VITE_RALLAR_ROOM_ID=public-room VITE_RALLAR_APPLICATION_ID=public-app VITE_RALLAR_WORKSPACE_ID=public-workspace VITE_RALLAR_RUNNER_AGENT_PREFIX=public-agent VITE_RALLAR_RUNNER_AGENT_COUNT=7 RALLAR_BUILD_ID=abcdef0123456789abcdef0123456789abcdef01 RALLAR_BUILD_COMMITTED_AT_EPOCH_MS=1799999000000 npm --prefix /fixture/checkout --workspace ${workspace} run build" /fixture/commands.log >/dev/null
 	done
 	[[ "${RALLAR_BLACK_BOX_ROOM_ID}" == worker-room && "${RALLAR_BLACK_BOX_AGENT_PREFIX}" == worker-agent && "${RALLAR_BLACK_BOX_AGENT_COUNT}" == 50 ]]
 	[[ "${RALLAR_BLACK_BOX_APPLICATION_ID}" == worker-app && "${RALLAR_BLACK_BOX_WORKSPACE_ID}" == worker-workspace ]]
@@ -251,9 +259,26 @@ rollout-success)
 	RALLAR_API_SERVER_TIMING=0 bash "${script}" >>/fixture/output.log 2>&1
 	grep -Fqx 'RALLAR_BLACK_BOX_OPERATOR_TOKEN_TTL_MS=3600000' /etc/rallar/api-v1.env
 	grep -Fqx 'RALLAR_TIMING_LOGS=0' /etc/rallar/api-v1.env
+	[[ "$(grep -c '^RALLAR_WS_COMPRESSION=shared$' /etc/rallar/api-v1.env)" == 1 ]]
 	;;
-deploy-success | deploy-initial | deploy-control-success | deploy-games-success)
+deploy-success)
 	bash "${script}" >/fixture/output.log 2>&1
+	[[ "$(grep -c '^RALLAR_WS_COMPRESSION=shared$' /etc/rallar/api-v1.env)" == 1 ]]
+	;;
+deploy-initial | deploy-control-success)
+	bash "${script}" >/fixture/output.log 2>&1
+	;;
+deploy-games-success)
+	bash "${script}" >/fixture/output.log 2>&1
+	cp /fixture/commands.log /fixture/first-deploy-commands.log
+	printf 'RALLAR_WS_COMPRESSION=shared\n' >>/etc/rallar/relic-hunter-server-v1.env
+	bash "${script}" >>/fixture/output.log 2>&1
+	[[ "$(grep -c '^RALLAR_WS_COMPRESSION=shared$' /etc/rallar/relic-hunter-server-v1.env)" == 1 ]]
+	if grep -q '^RALLAR_WS_COMPRESSION=' /etc/rallar/ar-eye-hunter-server-v1.env; then
+		echo 'One game server took the compression setting of the other.' >&2
+		exit 1
+	fi
+	mv /fixture/first-deploy-commands.log /fixture/commands.log
 	;;
 *)
 	if bash "${script}" >/fixture/output.log 2>&1; then

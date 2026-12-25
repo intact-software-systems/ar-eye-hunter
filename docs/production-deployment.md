@@ -3,8 +3,12 @@
 Production deployments run from `main`. Feature branches use **Branch Release
 Gate** for repository validation and deploy nothing.
 
-Server hosting is on Hetzner across three controller VMs; the API, control, and
-game servers are rolled out with the **Deploy Hetzner Controller** workflow.
+Server hosting is on Hetzner across three controller VMs. The API server is rolled
+out with the **Deploy Hetzner Controller** workflow. The game servers are updated
+by **Deploy Hetzner Games**, which **Deploy Web + API** calls after the pages are
+live and which can be started by hand. The
+[controller scripts](../scripts/hosted-rallar/controller/README.md) cover every
+server, the control server included.
 The browser apps are Cloudflare Workers that serve static assets, deployed by
 **Deploy Web + API**. Hetzner also serves the black-box SPA at
 `blackbox.rallar.intactss.com`.
@@ -38,6 +42,39 @@ which take effect at the next Hetzner rollout.
 Only the deploy step receives `CLOUDFLARE_ACCOUNT_ID` and
 `CLOUDFLARE_API_TOKEN`. The token needs **Workers Scripts: Edit** on the account.
 
+## Files of older builds
+
+A page that is still open from an older build can load its later parts after a
+deployment (D1291). `scripts/keep-older-page-files/main.ts` runs between the
+build and the deploy step:
+
+- The files are stored on the live site itself. Each site publishes
+  `older-page-files.json`: its files under `assets/`, their checksums, and since
+  when each older one is no longer part of the newest build. The next deployment
+  reads that list and those files from the live site, checks them and publishes
+  them again.
+- A file is kept for at least 7 days after the deployment that replaced it, and
+  until the next deployment after that. When a site
+  would hold more than 19,000 files, those replaced longest ago go first and the
+  job says how many. Cloudflare refuses more than 20,000.
+- A file of the new build is never replaced, and only files under `assets/` are
+  kept, so never `index.html`.
+- When the list or a file cannot be read back, the deployment goes on without it
+  and the job shows a warning. Each read is tried again for about 15 seconds
+  first, because such a file is gone; keeping goes on from the new build. The
+  first deployment with this step finds no list, so pages opened before it are
+  not helped.
+- Two deployments never run at the same time: `deploy.yml` has one concurrency
+  group and does not cancel a running deployment.
+- A rollback in the Cloudflare dashboard brings back that version's files and list,
+  also files removed with `drop_older_files`.
+  Pages opened on a newer build then need a reload, also after the next deployment.
+- To remove an older file at once, start **Deploy Web + API** by hand with
+  `drop_older_files` and, not to wait for the Release Gate, `skip_release_gate`.
+  It publishes the new build alone. Check that the run finished: a newer push
+  cancels a run that is still waiting, and then deploys the older files again.
+  Pages opened before it may need a reload.
+
 ## Cloudflare settings
 
 Cloudflare Git integration is off: no Worker has a Workers Builds connection, so
@@ -54,4 +91,6 @@ connection was added back; remove it in the Cloudflare dashboard.
 2. Confirm the resulting `main` commit runs **Deploy Web + API**, that each
    `Deploy <worker> to Cloudflare` job ran after its release gate, and that the
    Workers serve the new build.
-3. Roll the servers out on Hetzner from that exact commit SHA.
+3. Roll the API and control servers out on Hetzner from that exact commit SHA. The
+   game servers follow by themselves when their code changed: confirm that the
+   run's `Games server` jobs are green or skipped.

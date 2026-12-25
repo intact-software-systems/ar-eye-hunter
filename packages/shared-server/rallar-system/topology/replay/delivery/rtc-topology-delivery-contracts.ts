@@ -34,6 +34,11 @@ export interface RtcTopologyDeliveryLogEntry extends RtcTopologyDeliveryAppendIn
 export interface RtcTopologyDeliveryStreamRegistrationInput {
     readonly streamId: string;
     readonly leaseDurationMs: number;
+    /**
+     * The address other API processes dial for this process's replica link, from the process's own configuration.
+     * The registration is the only write of it (D1267): no later statement changes it.
+     */
+    readonly linkAddress?: string;
 }
 
 export type RtcTopologyDeliveryStreamRegistrationResult =
@@ -50,8 +55,8 @@ export type RtcTopologyDeliveryStreamLeaseRenewalResult =
     | Readonly<{ status: 'lease-lost'; }>;
 
 /**
- * A stream's lease, judged on the database clock by the statement that read it: `live` as its renewal judges it,
- * `lapsing` from its expiry until the lapse margin has passed, `lapsed` after that, `absent` with no stream row.
+ * The database clock determines expiry. An expired lease stays `lapsing` during the margin and until
+ * a reader can confirm the expiry under a row lock. Only then can it report `lapsed`.
  */
 export type RtcTopologyDeliveryStreamLease =
     | Readonly<{ streamId: string; state: 'live' | 'lapsing' | 'absent'; }>

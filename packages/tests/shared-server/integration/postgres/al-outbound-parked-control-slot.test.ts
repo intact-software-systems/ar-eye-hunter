@@ -40,7 +40,7 @@ describe('Postgres: a second, differing control for a parked control\'s slot (ga
         await withParkedAck(async ({ store, control, message, loseNextAdmission }) => {
             loseNextAdmission();
 
-            expect(await control.admit(toDeliveredAck(message, 2), 'peer')).toMatchObject({
+            expect(await control.admit(toDeliveredAck(message, 2), 'peer', undefined)).toMatchObject({
                 kind: 'rejected',
                 senderNack: 'identity-conflict'
             });
@@ -54,7 +54,7 @@ describe('Postgres: a second, differing control for a parked control\'s slot (ga
             const parked = await store.backend.workQueue.getItem(key);
             loseNextAdmission();
 
-            expect(await control.admit(toDeliveredAck(message, 1), 'peer')).toEqual({ kind: 'pending-control' });
+            expect(await control.admit(toDeliveredAck(message, 1), 'peer', undefined)).toEqual({ kind: 'pending-control' });
             expect((await store.backend.workQueue.getItem(key))?.resource).toBe(parked?.resource);
         });
     }, 60_000);
@@ -115,7 +115,7 @@ async function withParkedAck(run: (parked: ParkedAck) => Promise<void>): Promise
             }
         };
         loseNextAdmission();
-        expect(await control.admit(toDeliveredAck(message, 1), 'peer')).toEqual({ kind: 'pending-control' });
+        expect(await control.admit(toDeliveredAck(message, 1), 'peer', undefined)).toEqual({ kind: 'pending-control' });
         await run({ store, control, message, loseNextAdmission });
     }
     finally {

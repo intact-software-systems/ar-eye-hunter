@@ -33,7 +33,8 @@ const CONFIGURATION_DEFAULTS_SOURCE = {
             'http://localhost:5175',
             'http://localhost:5176'
         ],
-        preflightMaxAgeSeconds: 600
+        preflightMaxAgeSeconds: 600,
+        webSocketCompression: 'dedicated'
     },
     publicApi: {
         apiBaseUrl: 'http://localhost:8080',
@@ -47,7 +48,9 @@ const CONFIGURATION_DEFAULTS_SOURCE = {
         pubSub: 'local',
         applicationPool: {
             maxConnections: 5,
-            idleTimeoutSeconds: 20
+            idleTimeoutSeconds: 20,
+            statementTimeoutMs: 20_000,
+            idleInTransactionTimeoutMs: 10_000
         },
         listenerPool: {
             maxConnections: 1,
@@ -210,7 +213,8 @@ const CONFIGURATION_DEFAULTS_SOURCE = {
         timingLogs: true,
         heapSampleIntervalMs: 30_000,
         startupSummary: true
-    }
+    },
+    replicaLink: {}
 };
 
 export function validConfigurationDefaultsSource(): MutableApiV1ConfigurationSourceObject {

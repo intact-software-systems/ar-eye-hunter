@@ -1,3 +1,8 @@
+import type { PageReloadAtSafePoint } from '@shared-web/browser/page-reload/page-reload-at-safe-point.ts';
+
+import type { BoardPage } from '../board/board-page.ts';
+import type { DrawingInput } from '../board/drawing-input.ts';
+import type { DropSimulation } from '../board/drop-simulation.ts';
 import type { DropworksBoard } from '../board/dropworks-board.ts';
 import type { WorldMotion } from '../challenges/challenge-world.ts';
 import { toBoardStroke } from '../drawing/ink.ts';
@@ -7,11 +12,54 @@ import type { WorkshopRole } from './workshop-role.ts';
 import type { WorkshopRound } from './workshop-round.ts';
 
 export namespace WorkshopView {
+    /** What the view reads and changes of the board. */
+    export interface Board extends
+        Pick<
+            DropworksBoard,
+            | 'refresh'
+            | 'startDrop'
+            | 'showMotion'
+            | 'selectChallenge'
+            | 'replaceStrokes'
+            | 'showComicResult'
+            | 'getChallenge'
+        > {
+        readonly page: Pick<
+            BoardPage,
+            | 'roomStatus'
+            | 'challenge'
+            | 'shuffleRelay'
+            | 'previousBoard'
+            | 'nextBoard'
+            | 'difficulty'
+            | 'surprise'
+            | 'sharing'
+            | 'phase'
+            | 'outcome'
+            | 'status'
+        >;
+        readonly player: Pick<DropSimulation, 'world' | 'clear'>;
+        readonly input: Pick<
+            DrawingInput,
+            'pending' | 'paint' | 'reset' | 'getReservation' | 'clearPointer' | 'showPeer'
+        >;
+    }
+
     export interface Dependencies {
-        readonly board: DropworksBoard;
+        readonly board: Board;
         /** The room serves only this computer's loopback address. */
         readonly localOnly: boolean;
+        /**
+         * Told at each round shown, at each wait for one, and at a version the seat cannot join, whether it may reload;
+         * reloads a signalled seat at the attempt that follows a finished round.
+         */
+        readonly pageReload: PageReloadAtSafePoint;
     }
+}
+
+/** A problem about something tried again ends once a new round shows and nothing the seat drew waits to be saved. */
+interface ShownProblem extends Pick<WorkshopConnection.Problem, 'isRetried'> {
+    readonly text: string;
 }
 
 const PHASE_TEXT: Readonly<Record<WorkshopRound.Mode, string>> = {
@@ -22,23 +70,31 @@ const PHASE_TEXT: Readonly<Record<WorkshopRound.Mode, string>> = {
 
 /** What the board shows of a shared workshop: the room's round, the seat's problems and the other players' strokes. */
 export class WorkshopView implements WorkshopConnection.Events {
-    private readonly board: DropworksBoard;
+    private readonly board: WorkshopView.Board;
     private readonly localOnly: boolean;
+    private readonly pageReload: PageReloadAtSafePoint;
     private isHost = false;
     private shownMode: WorkshopRound.Mode | undefined = undefined;
     private shownEpoch: number | undefined = undefined;
     private inkSignature: string | undefined = undefined;
-    private drawingProblem: string | undefined = undefined;
+    private drawingProblem: ShownProblem | undefined = undefined;
     /** True until the round is shown again after a pause, a version mismatch or the first connection. */
     private waiting = true;
+    private seatEnded = false;
 
     constructor(dependencies: WorkshopView.Dependencies) {
         this.board = dependencies.board;
         this.localOnly = dependencies.localOnly;
+        this.pageReload = dependencies.pageReload;
     }
 
     isWaiting(): boolean {
         return this.waiting;
+    }
+
+    /** What a player who cannot act now reads on the drop button. */
+    getHostWaitText(): string {
+        return this.seatEnded ? 'Seat ended' : 'Waiting for host';
     }
 
     canShowDrawingHint(): boolean {
@@ -52,6 +108,8 @@ export class WorkshopView implements WorkshopConnection.Events {
 
     /** Shows the board while the seat waits for the room's first round. */
     showEntered(): void {
+        // A seat waiting for its round knows neither the strokes nor the drop a reload would drop.
+        this.pageReload.reloadIfSafe(false);
         const page = this.board.page;
         this.board.player.clear();
         page.roomStatus.textContent = 'Waiting for the shared board…';
@@ -68,31 +126,28 @@ export class WorkshopView implements WorkshopConnection.Events {
             return;
         }
         this.followRound(state);
-        this.dropConfirmedStrokes(state);
+        this.showKept(round);
         const changedInk = this.showInk(state);
         const world = this.board.player.world;
         if (state.mode === 'running' && this.isHost && (world === undefined || (recovered && world.result !== ''))) {
             this.board.startDrop();
         }
+        const leftResult = this.shownMode === 'finished' && this.shownEpoch !== state.epoch;
         this.shownMode = state.mode;
         this.shownEpoch = state.epoch;
         this.showPhase(round);
         this.board.refresh(changedInk);
-    }
-
-    /** A confirmed stroke leaves the overlay; the round is shown again once it holds the stroke. */
-    confirmStroke(strokeId: string, round: WorkshopConnection.Round | undefined): void {
-        const input = this.board.input;
-        if (!input.pending.delete(strokeId)) {
-            return;
-        }
-        input.paint();
-        if (!this.waiting && round !== undefined) {
-            this.showRound(round, true);
+        // A round holds the seat's unconfirmed strokes and ready vote, and its result stays until the seat leaves it
+        // (D1116 Q6, Q8). The seat leaves it when its host opens the next attempt, which holds neither yet.
+        this.pageReload.reloadIfSafe(false);
+        if (leftResult) {
+            this.pageReload.reloadIfSignalled();
         }
     }
 
     showAppointment(isHost: boolean): void {
+        // A seat restoring its round as host, or reaching the host, does not yet know the round a reload would drop.
+        this.pageReload.reloadIfSafe(false);
         const { board } = this;
         this.isHost = isHost;
         board.player.clear();
@@ -110,20 +165,23 @@ export class WorkshopView implements WorkshopConnection.Events {
         board.refresh(false);
     }
 
-    showProblem(message: string, strokeId: string | undefined): boolean {
+    showProblem({ message, strokeId, isRetried }: WorkshopConnection.Problem): boolean {
         const { board } = this;
-        this.drawingProblem = strokeId === undefined ? message : 'Shape not confirmed. ' + message;
+        const text = strokeId === undefined ? message : 'Shape not confirmed. ' + message;
+        this.drawingProblem = { text, isRetried };
         const dropped = strokeId !== undefined && board.input.getReservation()?.strokeId === strokeId;
         if (dropped) {
             board.input.clearPointer();
             board.input.paint();
         }
-        board.page.status.textContent = this.drawingProblem;
+        board.page.status.textContent = text;
         board.refresh(false);
         return dropped;
     }
 
     showIncompatible(): void {
+        // The seat cannot join this version and asks its player to reload.
+        this.pageReload.reloadIfSafe(true);
         this.waiting = true;
         this.board.page.roomStatus.textContent = 'Reload to join this workshop version.';
         this.board.refresh(false);
@@ -138,6 +196,8 @@ export class WorkshopView implements WorkshopConnection.Events {
     }
 
     showWaitingForHost(): void {
+        // The seat waits for its host to show the round again and to check the shape it last drew.
+        this.pageReload.reloadIfSafe(false);
         const { board } = this;
         this.waiting = true;
         board.page.challenge.disabled = true;
@@ -145,12 +205,22 @@ export class WorkshopView implements WorkshopConnection.Events {
         board.page.previousBoard.disabled = board.page.nextBoard.disabled = board.page.difficulty.disabled = true;
         board.page.surprise.disabled = true;
         if (board.input.pending.size > 0) {
-            this.drawingProblem = 'Drawing interrupted. Checking the board for your shape.';
-            board.page.status.textContent = this.drawingProblem;
-            board.input.pending.clear();
+            const text = 'Drawing interrupted. Checking the board for your shape.';
+            this.drawingProblem = { text, isRetried: true };
+            board.page.status.textContent = text;
         }
         board.input.reset();
         board.page.roomStatus.textContent = 'Waiting for the host to reconnect…';
+        board.refresh(false);
+    }
+
+    /** Follows the wait the seat's end began, whose controls stay off. */
+    showSeatEnded(): void {
+        const { board } = this;
+        this.seatEnded = true;
+        this.clearProblem();
+        board.page.roomStatus.textContent = 'Your seat in this workshop has ended.';
+        board.page.status.textContent = 'Go back to solo, or open a new invitation to join again.';
         board.refresh(false);
     }
 
@@ -196,15 +266,19 @@ export class WorkshopView implements WorkshopConnection.Events {
         }
     }
 
-    private dropConfirmedStrokes(state: WorkshopRole.State): void {
-        const input = this.board.input;
-        if (input.pending.size === 0) {
-            return;
+    /** The overlay holds the seat's own strokes the round does not hold yet; a problem about them ends with the last. */
+    private showKept({ state, kept }: WorkshopConnection.Round): void {
+        const { pending } = this.board.input;
+        pending.clear();
+        for (const edit of kept) {
+            if (edit.kind === 'finish' && !state.strokes.some((stroke) => stroke.strokeId === edit.strokeId)) {
+                pending.set(edit.strokeId, toBoardStroke(edit));
+            }
         }
-        for (const stroke of state.strokes) {
-            input.pending.delete(stroke.strokeId);
+        this.board.input.paint();
+        if (kept.length === 0 && this.drawingProblem?.isRetried) {
+            this.clearProblem();
         }
-        input.paint();
     }
 
     /** Shows the round's confirmed ink; answers whether it changed. */
@@ -240,7 +314,7 @@ export class WorkshopView implements WorkshopConnection.Events {
     private resolveDrawingStatus(undoing: boolean): string {
         const pending = this.board.input.pending.size;
         if (this.drawingProblem !== undefined) {
-            return this.drawingProblem;
+            return this.drawingProblem.text;
         }
         if (pending > 1) {
             return 'Confirming ' + pending + ' shapes…';

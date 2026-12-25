@@ -1,15 +1,22 @@
 import {
+    afterEach,
     beforeEach,
     describe,
     expect,
     it,
+    onTestFinished,
     vi
 } from 'vitest';
 
+import { endPageTabSession } from '../session/end-page-tab-session.ts';
+
 import type * as AuthApiModule from '@shared-web/browser/auth/session-http-api.ts';
 import type * as MiddlewareModule from '@shared-web/browser/connection/initialise-browser-middleware.ts';
+import type { BrowserServerClockSession } from '@shared-web/browser/connection/server-clock/browser-server-clock-session.ts';
 import type * as AppointRoomDirectorModule from '@shared-web/browser/director/appoint-room-director.ts';
+import type { RallarDirectorRelayHandle, RallarDirectorRelayMessage } from '@shared-web/browser/director/rallar-director-facade.ts';
 import type { RallarMessagePayload } from '@shared-web/browser/messages/rallar-message-contracts.ts';
+import type { RallarFacade } from '@shared-web/browser/rallar-facade-contract.ts';
 import type * as RoomMutationWorkflowsModule from '@shared-web/browser/rooms/room-group-state-mutation-workflows.ts';
 import type * as RoomGroupStateWorkflowsModule from '@shared-web/browser/rooms/room-group-state-workflows.ts';
 import type * as StateCacheLifecycleModule from '@shared-web/browser/state-cache/browser-state-cache-lifecycle.ts';
@@ -57,7 +64,7 @@ vi.mock(
         initialiseMiddleware: createInitialiseMiddlewareDouble(async (_session, _topic, options) => ({
             middleware: (await mocks.initialiseApiMiddleware(options)).middleware,
             rtcCaptureReceipt,
-            serverClock: createDefaultBrowserServerClockFixture(),
+            serverClock: openServerClock(),
             checkpoints: []
         }))
     })
@@ -138,6 +145,15 @@ vi.mock(
 );
 
 installFakeBroadcastChannelPerTest();
+
+/** The clock of each connection the page opened, in order. */
+const serverClocks: BrowserServerClockSession.Port[] = [];
+
+function openServerClock(): BrowserServerClockSession.Port {
+    const clock = createDefaultBrowserServerClockFixture();
+    serverClocks.push(clock);
+    return clock;
+}
 
 describe('Rallar director relay', () => {
     beforeEach(async () => {
@@ -580,7 +596,7 @@ describe('Rallar director relay', () => {
         expect(intents).toEqual([{ move: 'left' }]);
     });
 
-    it('hands a command that arrives on both lanes to the relay twice, leaving the duplicate to the application (at-least-once)', async () => {
+    it('hands a command that arrives on both lanes to the relay once, as the tab runs each message at most once', async () => {
         const { createRallarFacade } = await import(
             '@shared-web/browser/rallar.ts'
         );
@@ -612,7 +628,7 @@ describe('Rallar director relay', () => {
         await wsInbox.deliver(command);
         relay.stop();
 
-        expect(received).toEqual(['rtc:left', 'ws:left']);
+        expect(received).toEqual(['rtc:left']);
     });
 
     it('refuses a director intent to a stale appointment without putting it on either carrier', async () => {
@@ -884,6 +900,224 @@ describe('Rallar director relay', () => {
         }
     });
 
+    it('hears the room\'s director again after an outage ended the page\'s connection and it connected again', async () => {
+        const { createRallarFacade } = await import('@shared-web/browser/rallar.ts');
+        const wsInbox = captureWsInbox();
+        mockGroupSnapshot(createDirectorGroupSnapshot({
+            sessionId: 'session-2',
+            principalId: 'principal-2',
+            epoch: 4,
+            appointedAtEpochMs: Date.now() - 60_000,
+            heartbeatTtlMs: 5_000
+        }));
+        const facade = createRallarFacade();
+        await facade.connect();
+        const relay = facade.director.createRelay<DirectorMove, DirectorAcknowledgement>({
+            roomId: 'room-1',
+            topicId: 'app.game.director',
+            intentTypeId: 'game.intent',
+            outputTypeId: 'game.output',
+            heartbeatTypeId: 'game.heartbeat',
+            heartbeatIntervalMs: 60_000
+        });
+        await serverClocks.at(-1)?.close();
+        await facade.connect();
+        const staleBefore = relay.status().isFresh;
+
+        await wsInbox.deliver(toDirectorCommandAtEpoch('game.heartbeat', { sessionId: 'session-2', epoch: 4 }, 4));
+
+        expect(staleBefore).toBe(false);
+        expect(relay.status().isFresh).toBe(true);
+        relay.stop();
+    });
+
+    it('keeps a Rallar Game match hearing its director after an outage ended the page\'s connection', async () => {
+        const { createRallarFacade } = await import('@shared-web/browser/rallar.ts');
+        const { createRallarGameMatch } = await import('@shared-web/game/mod.ts');
+        const { configureClientCoMemberViewRepository } = await import('@shared-web/browser/state-cache/client-co-member-views-repository.ts');
+        configureClientCoMemberViewRepository({ ttlMs: 60_000 });
+        const wsInbox = captureWsInbox();
+        mockGroupSnapshot(createDirectorGroupSnapshot({
+            sessionId: 'session-2',
+            principalId: 'principal-2',
+            epoch: 4,
+            appointedAtEpochMs: Date.now() - 60_000,
+            heartbeatTtlMs: 5_000
+        }));
+        const facade = createRallarFacade();
+        await facade.connect();
+        const match = createRallarGameMatch({
+            rallar: facade,
+            nowEpochMs: Date.now,
+            protocol: 'test.game.v1',
+            topicId: 'app.game.director',
+            typeIds: { heartbeat: 'game.heartbeat' },
+            roomId: 'room-1'
+        });
+        onTestFinished(() => match.stop());
+        await match.start();
+        await serverClocks.at(-1)?.close();
+        await facade.connect();
+        const beforeHeartbeat = match.status().directorIsFresh;
+
+        await wsInbox.deliver(toDirectorCommandAtEpoch('game.heartbeat', { sessionId: 'session-2', epoch: 4 }, 4));
+
+        expect(beforeHeartbeat).toBe(false);
+        expect(match.status().directorIsFresh).toBe(true);
+    });
+
+    it('keeps a director\'s relay silent while an outage left the page no connection, and resumes on the next one', async () => {
+        vi.useFakeTimers();
+        const { createRallarFacade } = await import('@shared-web/browser/rallar.ts');
+        const wsMessages = captureWsOutbox();
+        mockGroupSnapshot(createDirectorGroupSnapshot({
+            sessionId: 'session-1',
+            principalId: 'principal-1',
+            epoch: 3,
+            appointedAtEpochMs: Date.now(),
+            heartbeatTtlMs: 60_000
+        }));
+        const facade = createRallarFacade();
+        await facade.connect();
+        mockWebSocketOpen(true);
+        const relay = facade.director.createRelay<DirectorMove, DirectorAcknowledgement>({
+            roomId: 'room-1',
+            topicId: 'app.game.director',
+            intentTypeId: 'game.intent',
+            outputTypeId: 'game.output',
+            heartbeatTypeId: 'game.heartbeat',
+            heartbeatIntervalMs: 1_000
+        });
+        const readHeartbeats = () => wsMessages.filter((message) => message.payload.typeId === 'game.heartbeat').length;
+        await serverClocks.at(-1)?.close();
+        const connectionsBefore = serverClocks.length;
+
+        await vi.advanceTimersByTimeAsync(3_500);
+        const whileOut = { connections: serverClocks.length - connectionsBefore, heartbeats: readHeartbeats() };
+        await facade.connect();
+        await vi.advanceTimersByTimeAsync(2_000);
+
+        expect(whileOut).toEqual({ connections: 0, heartbeats: 0 });
+        expect(readHeartbeats()).toBe(2);
+        relay.stop();
+    });
+
+    it.each([
+        { hides: 'while it is connected', outageFirst: false },
+        { hides: 'after an outage already ended its connection', outageFirst: true }
+    ])('sends nothing into the room a page left by hiding $hides', async ({ outageFirst }) => {
+        vi.useFakeTimers();
+        const page = Object.assign(new EventTarget(), { visibilityState: 'visible' });
+        vi.stubGlobal('document', page);
+        onTestFinished(() => {
+            vi.unstubAllGlobals();
+        });
+        const { createRallarFacade } = await import('@shared-web/browser/rallar.ts');
+        const wsMessages = captureWsOutbox();
+        mockLocalDirector();
+        const facade = createRallarFacade();
+        await facade.connect();
+        mockWebSocketOpen(true);
+        createMoveRelay(facade);
+        const hide = () => {
+            page.visibilityState = 'hidden';
+            page.dispatchEvent(new Event('visibilitychange'));
+        };
+
+        if (outageFirst) {
+            await serverClocks.at(-1)?.close();
+            hide();
+        }
+        else {
+            hide();
+            await serverClocks.at(-1)?.close();
+        }
+        page.visibilityState = 'visible';
+        await facade.connect();
+        await vi.advanceTimersByTimeAsync(5_000);
+
+        expect(wsMessages).toEqual([]);
+    });
+
+    it('stops a relay when the session disconnects after an outage already ended its connection', async () => {
+        const { createRallarFacade } = await import('@shared-web/browser/rallar.ts');
+        mockLocalDirector();
+        const facade = createRallarFacade();
+        await facade.connect();
+        const relay = createMoveRelay(facade);
+        await serverClocks.at(-1)?.close();
+
+        await facade.disconnect();
+
+        expect(await relay.sendOutput({ ok: true })).toEqual({ status: 'no-director', reason: 'Auth session ended.' });
+    });
+
+    it('does not carry a relay over an outage into another session\'s login', async () => {
+        const { createRallarFacade } = await import('@shared-web/browser/rallar.ts');
+        mockLocalDirector();
+        const facade = createRallarFacade();
+        await facade.connect();
+        const relay = createMoveRelay(facade);
+        await serverClocks.at(-1)?.close();
+        const next = { ...mocks.ctx.session, sessionId: 'session-9', accessToken: 'token-9' };
+        mocks.loginToApi.mockResolvedValue(next);
+        mocks.readSession.mockReturnValue(next);
+
+        await facade.auth.login({ username: 'principal-9', password: 'password-9' });
+
+        expect(await relay.sendIntent({ move: 'left' })).toEqual({ status: 'no-director', reason: 'Auth session ended.' });
+    });
+
+    it('hands another session that logged in after an outage nothing the relay of the earlier one hears', async () => {
+        const { createRallarFacade } = await import('@shared-web/browser/rallar.ts');
+        const wsInbox = captureWsInbox();
+        mockLocalDirector();
+        const facade = createRallarFacade();
+        await facade.connect();
+        const heard: DirectorMove[] = [];
+        createMoveRelay(facade, async (message) => {
+            heard.push(message.data);
+            return { ok: true };
+        });
+        await serverClocks.at(-1)?.close();
+        const next = { ...mocks.ctx.session, sessionId: 'session-9', accessToken: 'token-9' };
+        mocks.loginToApi.mockResolvedValue(next);
+        await facade.auth.login({ username: 'principal-9', password: 'password-9' });
+        mocks.readSession.mockReturnValue(next);
+        mocks.initialiseApiMiddleware.mockResolvedValue({ ...mocks.ctx, session: next });
+        mockGroupSnapshot(createDirectorGroupSnapshot({
+            sessionId: 'session-9',
+            principalId: 'principal-1',
+            epoch: 3,
+            appointedAtEpochMs: Date.now(),
+            heartbeatTtlMs: 60_000
+        }));
+        await facade.connect();
+
+        await wsInbox.deliver(toDirectorCommand('game.intent', { move: 'left' }));
+
+        expect(heard).toEqual([]);
+    });
+
+    it('opens no connection for the outputs of a command it was still handling when an outage ended the connection', async () => {
+        const { createRallarFacade } = await import('@shared-web/browser/rallar.ts');
+        const wsInbox = captureWsInbox();
+        mockLocalDirector();
+        const facade = createRallarFacade();
+        await facade.connect();
+        const answer = Promise.withResolvers<DirectorAcknowledgement>();
+        const relay = createMoveRelay(facade, () => answer.promise);
+        const command = wsInbox.deliver(toDirectorCommand('game.intent', { move: 'left' }));
+        await serverClocks.at(-1)?.close();
+        const connectionsBefore = serverClocks.length;
+
+        answer.resolve({ ok: true });
+        await command;
+
+        expect(serverClocks).toHaveLength(connectionsBefore);
+        relay.stop();
+    });
+
     it('stops director relay heartbeats when auth logs out', async () => {
         vi.useFakeTimers();
         vi.setSystemTime(Date.now());
@@ -1011,6 +1245,31 @@ describe('Rallar director relay', () => {
     });
 });
 
+/** The room whose director is the session the page runs as. */
+function mockLocalDirector(): void {
+    mockGroupSnapshot(createDirectorGroupSnapshot({
+        sessionId: 'session-1',
+        principalId: 'principal-1',
+        epoch: 3,
+        appointedAtEpochMs: Date.now(),
+        heartbeatTtlMs: 60_000
+    }));
+}
+
+function createMoveRelay(
+    facade: Pick<RallarFacade, 'director'>,
+    onIntent?: (message: RallarDirectorRelayMessage<DirectorMove>) => Promise<DirectorAcknowledgement>
+): RallarDirectorRelayHandle<DirectorMove, DirectorAcknowledgement> {
+    return facade.director.createRelay<DirectorMove, DirectorAcknowledgement>({
+        roomId: 'room-1',
+        topicId: 'app.game.director',
+        intentTypeId: 'game.intent',
+        outputTypeId: 'game.output',
+        heartbeatIntervalMs: 1_000,
+        onIntent
+    });
+}
+
 function resetDirectorTestDoubles(): void {
     vi.clearAllMocks();
     vi.useRealTimers();
@@ -1113,14 +1372,15 @@ function captureWsOutbox(): ALMessage[] {
 }
 
 function captureWsInbox(): WsInboxDouble {
-    const callbacks: Array<Parameters<typeof mocks.webSocketQueueBox.onAnyInboxMessageDo>[1]> = [];
-    mocks.webSocketQueueBox.onAnyInboxMessageDo.mockImplementation((_id, callback) => {
-        callbacks.push(callback);
+    const callbacks = new Map<string, Parameters<typeof mocks.webSocketQueueBox.onAnyInboxMessageDo>[1]>();
+    mocks.webSocketQueueBox.onAnyInboxMessageDo.mockImplementation((id, callback) => {
+        callbacks.set(id, callback);
         return mocks.ctx.middleware.webSocketQueueBox;
     });
+    mocks.webSocketQueueBox.removeAnyInboxMessageCallback.mockImplementation((id) => callbacks.delete(id));
     return {
         deliver: async (message) => {
-            for (const callback of callbacks) {
+            for (const callback of callbacks.values()) {
                 await callback.onMessage(message, toResourceEntry(message.payload.typeId, {}));
             }
         }
@@ -1251,3 +1511,6 @@ function mockGroupRepositoryMissing(): void {
     mocks.findGroupStateSnapshotByRef.mockReturnValue(undefined);
     mocks.findFirstGroupStateSnapshotRefSessionIdIsIn.mockReturnValue(undefined);
 }
+
+// Its tests change the stored session between them, as new pages would; each starts as a fresh tab (D1135).
+afterEach(endPageTabSession);

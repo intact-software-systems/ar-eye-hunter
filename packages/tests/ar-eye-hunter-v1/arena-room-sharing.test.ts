@@ -337,7 +337,12 @@ it('does not rotate a created room for a session that replaced the creator befor
     }
 });
 
-it.each(['creating', 'rotating'] as const)('reports a failure while %s before the room cache observes the host presence', async (phase) => {
+it.each(
+    [
+        { phase: 'creating', shown: undefined },
+        { phase: 'rotating', shown: 'Could not rotate the room code. No new code is available; try again.' }
+    ] as const
+)('leaves a failure while creating to the page and reports one while rotating: $phase', async ({ phase, shown }) => {
     const { session, snapshot, arena } = createHostFixture();
     const created = { ...snapshot, group: { ...snapshot.group, groupId: 'created-arena' } };
     facade.session.mockReturnValue(session);
@@ -362,7 +367,7 @@ it.each(['creating', 'rotating'] as const)('reports a failure while %s before th
         await act(async () => root.render(createElement(ArenaRoomHosting, { arena: creating })));
         const create = [...container.querySelectorAll('button')].find((button) => button.textContent === 'New code arena');
         await act(async () => create?.click());
-        expect(container.querySelector('[role="alert"]')?.textContent).toBe('Could not create the arena. Check your connection and try again.');
+        expect(container.querySelector('[role="alert"]')?.textContent).toBe(shown);
         expect(create?.disabled).toBe(false);
     }
     finally {
@@ -521,6 +526,7 @@ function createHostFixture() {
     const snapshot = { ...room, group: { ...room.group, joinMode: 'code' as const } };
     const arena: ComponentProps<typeof ArenaRoomHosting>['arena'] = {
         connectionState: 'connected',
+        leaving: false,
         session,
         roomId: 'private-arena',
         createArenaRoom: async () => snapshot,

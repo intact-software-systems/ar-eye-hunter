@@ -24,6 +24,12 @@ interface ControllerWorkflow {
     readonly jobs: { readonly deploy: { readonly steps: readonly { readonly name: string; readonly if?: string; readonly run?: string; }[]; }; };
 }
 
+const QUEUE_ANSWER = JSON.stringify({
+    resourceInbox: [{ type: 'APP_INBOX', status: 'COMPLETED', createdMonth: '2026-10', expiryYear: 9999, expired: false, rows: 7, topic: 'never-print-topic' }],
+    resourceInboxResults: [],
+    secret: 'never-print-queue-secret'
+});
+
 const repoRoot = path.resolve(__dirname, '../../..');
 const controllerDir = path.join(repoRoot, 'scripts/hosted-rallar/controller');
 
@@ -76,7 +82,8 @@ case "$(basename "$0")" in
   systemctl) if [[ "$1" == is-active ]]; then printf active; elif [[ "$1" == show ]]; then printf 123; fi ;;
   curl) printf 200 ;;
   git) if [[ "$*" == *rev-parse* ]]; then printf '%040d' 0; fi ;;
-  runuser) printf '%s\\n' '{"databaseOid":1,"roleOid":2,"runtimeStateTableOid":3,"totalRows":5,"authUserRows":2,"groupRows":1,"migrations":[{"name":"20261018000000_fixture","checksum":"${migrationChecksum}","applied":true,"failed":false}],"secret":"never-print-db-secret"}' ;;
+  runuser) if [[ "$*" == *resource_inbox* ]]; then printf '%s\\n' "\${INSPECT_QUEUE_ANSWER}"; exit; fi
+    printf '%s\\n' '{"databaseOid":1,"roleOid":2,"runtimeStateTableOid":3,"totalRows":5,"authUserRows":2,"groupRows":1,"migrations":[{"name":"20261018000000_fixture","checksum":"${migrationChecksum}","applied":true,"failed":false}],"secret":"never-print-db-secret"}' ;;
 esac
 `;
     for (const name of ['systemctl', 'curl', 'git', 'runuser', 'pgrep']) {
@@ -156,6 +163,7 @@ async function inspect(context: TestContext, overrides: Record<string, string> =
         LANG: 'C',
         LC_ALL: 'C',
         INSPECT_COMMANDS: commands,
+        INSPECT_QUEUE_ANSWER: QUEUE_ANSWER,
         INSPECT_REPO_ROOT: repoRoot,
         RALLAR_API_ENV_FILE: envFile,
         RALLAR_API_SECRET_FILE: secretFile,
@@ -205,6 +213,7 @@ describe('hosted operator inspect', () => {
             'packageLockSha256',
             'prismaSchemaSha256',
             'processes',
+            'queueRows',
             'readiness',
             'services',
             'sourceMigrations'
@@ -243,6 +252,10 @@ describe('hosted operator inspect', () => {
             authUserRows: 2,
             groupRows: 1,
             migrations: [{ name: '20261018000000_fixture', checksum: '0'.repeat(64), applied: true, failed: false }]
+        });
+        expect(evidence.queueRows).toEqual({
+            resourceInbox: [{ type: 'APP_INBOX', status: 'COMPLETED', createdMonth: '2026-10', expiryYear: 9999, expired: false, rows: 7 }],
+            resourceInboxResults: []
         });
         expect(evidence.sourceMigrations).toEqual([{
             name: '20261018000000_fixture',
@@ -320,6 +333,21 @@ describe('hosted operator inspect', () => {
         });
     });
 
+    it.for([
+        ['ERROR:  57014', 'the queue rows could not be counted: cut off after 20 s in the database server'],
+        ['ERROR:  55P03', 'the queue rows could not be counted: cut off after 2 s of waiting for a lock'],
+        ['ERROR:  42P01', 'the queue rows could not be counted: database error 42P01'],
+        ['', 'the queue rows could not be counted: no usable answer'],
+        [QUEUE_ANSWER.replace('COMPLETED', 'never-print-status'), 'the queue rows could not be counted: no usable answer']
+    ])('says why the queue rows are missing and keeps the rest of the evidence (%#)', async ([answer, notRecorded], context) => {
+        const fixture = await inspect(context, { INSPECT_QUEUE_ANSWER: answer });
+        const { stdout } = await fixture.run();
+        const evidence = JSON.parse(stdout);
+        expect(evidence.queueRows).toEqual({ notRecorded });
+        expect(evidence.database.totalRows).toBe(5);
+        expect(stdout).not.toContain('never-print');
+    });
+
     it('fails without partial output for missing or invalid database projection data', async (context) => {
         const fixture = await inspect(context);
         const runuser = path.join(fixture.bin, 'runuser');
@@ -353,7 +381,18 @@ describe('hosted operator inspect', () => {
             groupRows: 1,
             migrations: [{ name: '20261018000000_fixture', checksum: '0'.repeat(64), applied: true, failed: false }]
         });
-        expect(stdout).not.toMatch(/auth-users:by-username|group-state:groups|other/);
+        const row = { status: 'COMPLETED', createdMonth: '2026-10', expiryYear: 9999, expired: false, rows: 1 };
+        expect(evidence.queueRows.resourceInbox).toHaveLength(3);
+        expect(evidence.queueRows.resourceInbox).toEqual(expect.arrayContaining([
+            { ...row, type: 'APP_INBOX', rows: 2 },
+            { ...row, type: 'AL_OUTBOUND' },
+            { ...row, type: 'OTHER' }
+        ]));
+        expect(evidence.queueRows.resourceInboxResults).toEqual(expect.arrayContaining([
+            { ...row, type: 'APP_INBOX', expiryYear: 2026, expired: true },
+            { ...row, type: 'APP_INBOX', expiryYear: 9998 }
+        ]));
+        expect(stdout).not.toMatch(/auth-users:by-username|group-state:groups|other|private-topic/);
     }, 30_000);
 
     it('fails without output when persisted public settings disagree with live API or control configuration', async (context) => {
@@ -446,7 +485,7 @@ describe('hosted controller workflow restoration', () => {
         expect(steps.findIndex((step) => step.name === 'Configure SSH')).toBeLessThan(steps.indexOf(inspectStep!));
         expect(inspectStep?.run).toContain('cat scripts/hosted-rallar/controller/rallar-api-effective-env.sh');
         expect(inspectStep?.run).toContain('\'bash -s -- --inspect\'');
-        for (const name of ['Copy controller scripts', 'Sync optional Metered TURN secrets', 'Run controlled rollout']) {
+        for (const name of ['Copy controller scripts', 'Sync optional Metered TURN secrets', 'Write the rollout settings', 'Run controlled rollout']) {
             expect(steps.find((step) => step.name === name)?.if).toBe('inputs.action == \'rollout\'');
         }
         const fixture = await inspect(context);
@@ -479,30 +518,21 @@ describe('hosted controller workflow restoration', () => {
 
     it('transmits omitted topology by default and exact absent/set values for restoration', async (context) => {
         const workflow = await readControllerWorkflow();
-        const run = workflow.jobs.deploy.steps.find((step) => step.name === 'Run controlled rollout')?.run;
+        const run = workflow.jobs.deploy.steps.find((step) => step.name === 'Write the rollout settings')?.run;
         expect(run).toBeDefined();
         const fixture = await mkdtemp(path.join(tmpdir(), 'rallar-workflow-rollout-'));
         context.onTestFinished(() => rm(fixture, { recursive: true, force: true }));
         const script = path.join(fixture, 'rollout.sh');
-        const bin = path.join(fixture, 'bin');
-        await mkdir(bin);
         await writeFile(script, run!);
-        await writeFile(path.join(bin, 'scp'), '#!/usr/bin/env bash\ncp "$3" "$CAPTURED_ROLLOUT_ENV"\n');
-        await writeFile(path.join(bin, 'ssh'), '#!/usr/bin/env bash\ncat >/dev/null\n');
-        await chmod(path.join(bin, 'scp'), 0o755);
-        await chmod(path.join(bin, 'ssh'), 0o755);
-        const capturedEnv = path.join(fixture, 'captured.env');
+        const settingsFile = path.join(fixture, 'rallar-controller-rollout.env');
         const { stdout: commitOutput } = await runOwnedTestProcess(context, {
             executable: 'git',
             args: ['rev-parse', 'HEAD'],
             options: { cwd: repoRoot }
         });
         const baseEnvironment = {
-            PATH: `${bin}:${process.env.PATH}`,
+            PATH: process.env.PATH,
             RUNNER_TEMP: fixture,
-            CAPTURED_ROLLOUT_ENV: capturedEnv,
-            HETZNER_HOST: 'fixture',
-            HETZNER_USER: 'fixture',
             RALLAR_REPO_REF: commitOutput.trim(),
             RALLAR_INCLUDE_CADDY: 'false',
             RALLAR_INSTALL_PLAYWRIGHT: 'false',
@@ -531,7 +561,7 @@ describe('hosted controller workflow restoration', () => {
                     env: { ...baseEnvironment, RALLAR_APPLY_TOPOLOGY: applyTopology, ...values }
                 }
             });
-            return await readFile(capturedEnv, 'utf8');
+            return await readFile(settingsFile, 'utf8');
         }
         const normal = await execute('false', { RALLAR_REPO_REF: 'main' });
         expect(normal).toContain('RALLAR_API_SERVER_TIMING=0');

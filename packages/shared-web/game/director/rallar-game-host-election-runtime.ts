@@ -9,7 +9,7 @@ import {
 import type { RallarGameMatchConfig, RallarGameTypeIds } from '../match/rallar-game-match-contracts.ts';
 import type { RallarGameMatchRoutingRuntime } from '../match/rallar-game-match-routing-runtime.ts';
 import type { RallarGameMatchStatusRuntime } from '../match/rallar-game-match-status-runtime.ts';
-import { readRallarGameSessionRole } from '../match/rallar-game-participation.ts';
+import { isRallarGamePlayer, readRallarGameTargetParticipation } from '../match/rallar-game-participation.ts';
 import { RALLAR_GAME_STOPPED_SEND_RESULT } from '../transport/rallar-game-send-refusals.ts';
 import type { RallarGameSendResult } from '../transport/rallar-game-send-result.ts';
 import {
@@ -57,22 +57,26 @@ export class RallarGameHostElectionRuntime<TInput, TIntent, TSnapshot, TEvent, T
             : resolveDefaultRallarGamePeerIds(roomState, this.input.readLocalPeerId());
         const appointmentEligibility = this.input.appointment.eligibility();
         const capabilities = [...this.capabilitiesByPeerId.values()];
+        const nowEpochMs = this.input.config.nowEpochMs();
         if (!appointmentEligibility.allowed && appointmentEligibility.localPeerId) {
             const previous = this.capabilitiesByPeerId.get(appointmentEligibility.localPeerId);
             capabilities.push({
                 ...previous,
                 peerId: appointmentEligibility.localPeerId,
-                reportedAtEpochMs: Date.now(),
+                reportedAtEpochMs: nowEpochMs,
                 canHost: false
             });
         }
 
         return electRallarGameHost({
-            peerIds: peerIds.filter((peerId) => {
-                const role = readRallarGameSessionRole(roomState, peerId, this.input.readRoomTarget());
-                return role !== undefined && role !== 'spectator';
-            }),
+            // While the page holds no server time no peer is a proven player, so the election names no host.
+            peerIds: peerIds.filter((peerId) =>
+                isRallarGamePlayer(
+                    readRallarGameTargetParticipation(this.input.config.rallar, peerId, this.input.readRoomTarget())
+                )
+            ),
             capabilities,
+            nowEpochMs,
             capabilityTtlMs: this.capabilityTtlMs,
             scoreHost: this.input.config.scoreHost ?? scoreRallarGameHostCapability
         });
@@ -103,7 +107,7 @@ export class RallarGameHostElectionRuntime<TInput, TIntent, TSnapshot, TEvent, T
 
         const configuredCapability = this.input.config.readCapability?.() ?? {};
         const appointmentEligibility = this.input.appointment.eligibility();
-        const reportedAtEpochMs = Date.now();
+        const reportedAtEpochMs = this.input.config.nowEpochMs();
         const report: RallarGameHostCapability = {
             ...configuredCapability,
             ...capability,

@@ -1,15 +1,21 @@
 import { hasRelicRematchParticipation } from '@relic-hunters/src/relic-rematch.ts';
 import { RoomModerationPanel } from '@shared-react/room-moderation-panel.tsx';
 import { rallar } from '@shared-web/browser/rallar.ts';
+import {
+    isRallarGamePlayer,
+    readRallarGameSessionParticipation
+} from '@shared-web/game/match/rallar-game-participation.ts';
 import { useState, type FormEvent } from 'react';
 
 import { hasUnfinishedRelicParticipation } from '@relic-hunters/mod.ts';
 import { isSameGroupRef } from '@shared/api/api-type-utils.ts';
-import { readActiveGroupSessionRole, readGroupSpectatorCapacity } from '@shared/api/group-spectating.ts';
+import { readGroupSpectatorCapacity } from '@shared/api/group-spectating.ts';
 
 import { colorForId } from '../color.ts';
 import { shortId } from '../lang.ts';
 import type { RelicHuntersRuntime } from '../relic-hunters-runtime.ts';
+import { LEAVE_IN_FLIGHT } from '../relic-runtime-diagnostics.ts';
+import { isRelicDisconnected } from '../runtime/is-relic-disconnected.ts';
 import type { RelicPreferences } from '../use-relic-preferences.ts';
 import { RelicRoomHosting } from './relic-room-hosting.tsx';
 
@@ -51,6 +57,7 @@ export function RelicLobby({ game, preferences }: RelicLobbyProps) {
             <RoomModerationPanel
                 session={game.session}
                 rooms={rallar.rooms}
+                serverClock={game.serverClock}
             />
             <RelicRoomHosting game={game} />
             {game.roomId && <RelicCurrentRoomActions game={game} />}
@@ -190,16 +197,17 @@ export function RelicPreferencesControls({ preferences }: RelicPreferencesContro
 }
 
 function RelicCurrentRoomActions({ game }: RelicSessionProps) {
-    const mutationPending = game.diagnostics.commandInFlight !== undefined;
+    const leaving = game.diagnostics.commandInFlight === LEAVE_IN_FLIGHT;
+    const mutationPending = game.diagnostics.commandInFlight !== undefined ||
+        isRelicDisconnected(game.connectionState);
     const currentRoom = game.rooms.find((room) => room.roomId === game.roomId)?.snapshot;
     const unfinished = game.participation === 'player' &&
         hasUnfinishedRelicParticipation(game.snapshot, game.playerId);
     const preparing = game.participation === 'player' &&
         hasRelicRematchParticipation(game.snapshot, game.playerId);
-    const keeperRole = game.snapshot?.adminPlayerId
-        ? readActiveGroupSessionRole(currentRoom, game.snapshot.adminPlayerId, Date.now())
-        : undefined;
-    const keeperPresent = keeperRole !== undefined && keeperRole !== 'spectator';
+    const keeper = readRallarGameSessionParticipation(currentRoom, game.snapshot?.adminPlayerId, game.serverClock);
+    // Only a Keeper known to be away is taken over from.
+    const keeperMayBePresent = keeper.status === 'unknown' || isRallarGamePlayer(keeper);
     const playerCount =
         currentRoom?.members.filter((member) => member.status === 'active' && member.role !== 'spectator').length ?? 0;
     const full = currentRoom?.group.maxMembers !== null && currentRoom?.group.maxMembers !== undefined &&
@@ -223,7 +231,7 @@ function RelicCurrentRoomActions({ game }: RelicSessionProps) {
                     {game.snapshot?.adminPlayerId !== game.playerId && (
                         <button
                             type="button"
-                            disabled={keeperPresent}
+                            disabled={keeperMayBePresent || !game.canCommand}
                             onClick={() => void game.takeKeeper()}
                         >
                             Take over as Keeper
@@ -236,13 +244,14 @@ function RelicCurrentRoomActions({ game }: RelicSessionProps) {
             )}
             <button
                 type="button"
-                disabled={mutationPending}
+                disabled={leaving ||
+                    (isRelicDisconnected(game.connectionState) && game.connectionState !== 'rejoining')}
                 onClick={() => void game.leaveRoom()}
             >
                 Leave room
             </button>
             <small>
-                Leave room removes this account from the room in every tab. Leave expedition keeps room membership.
+                Leave room removes you from the room in every tab. Leave expedition keeps room membership.
             </small>
         </div>
     );

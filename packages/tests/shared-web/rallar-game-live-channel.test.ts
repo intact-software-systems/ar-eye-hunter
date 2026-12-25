@@ -111,6 +111,7 @@ function createLivePage(input: LivePageInput): LivePage {
     const received: LiveEnvelope[] = [];
     const match = createRallarGameMatch<never, never, never, never, never, Frame>({
         rallar: createLiveFacade(input, port),
+        nowEpochMs: Date.now,
         protocol: PROTOCOL,
         topicId: TOPIC_ID,
         roomRef: ROOM_REF,
@@ -185,6 +186,7 @@ function createLiveFacade(input: LivePageInput, port: LiveChannelPort): RallarGa
     const directorStatus = toDirectorStatus(input.director);
     const refuseRelaySend = () => Promise.reject(new Error('No test here sends on the director relay.'));
     return {
+        deadlineAfter: (durationMs) => Date.now() + durationMs,
         session: () => LOCAL_SESSION,
         subscriptions: base.subscriptions,
         rooms: {

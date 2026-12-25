@@ -6,11 +6,11 @@ import {
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { FULL_STACK_SPA_START_TIMEOUT_MS } from '../../packages/shared-test/rallar-bb-test/browser-test-budgets/full-stack-web-server-start-timeouts.ts';
 import { FULL_STACK_EXPECT_TIMEOUT_MS } from '../../packages/shared-test/rallar-bb-test/browser-test-budgets/playwright-expect-timeouts.ts';
 import { loadLiveRtcPerformanceAttempt } from '../../tests/playwright/rallar-black-box/live-rtc-performance-evidence.ts';
 import { readGovernedLiveRtcControlServer } from '../../tests/playwright/rallar-black-box/read-governed-live-rtc-control-server.ts';
 
+import { readFullStackRelayedApiPort } from './playwright-full-stack-api-listen-address.ts';
 import {
     createDefaultFullStackApiV1WebServer,
     portFromBaseUrl,
@@ -22,6 +22,7 @@ import {
     createFullStackControlWebServer,
     readFullStackControlBaseUrl
 } from './playwright-full-stack-control-server.ts';
+import { createFullStackPageServer, readFullStackPageBuild } from './playwright-full-stack-page-server.ts';
 import {
     createDefaultFullStackRtcProductionDependencies,
     createFullStackRtcPreviewServer,
@@ -40,7 +41,9 @@ const fullStackApiServerMode = fullStackEnabled
     : 'postgres';
 const localMixedRtc = process.env.RALLAR_BLACK_BOX_LOCAL_MIXED_RTC === '1';
 const signalingSchedule = process.env.RALLAR_BLACK_BOX_SIGNALING_SCHEDULE;
-const reuseExistingServer = !process.env.CI && !localMixedRtc && !signalingSchedule;
+// A record names the commit its servers were built from, and a server left running can be any other's.
+const severeEnvironmentRun = process.env.RALLAR_BLACK_BOX_ALM_SEVERE_CONDITION !== undefined;
+const reuseExistingServer = !process.env.CI && !localMixedRtc && !signalingSchedule && !severeEnvironmentRun;
 if (localMixedRtc) {
     // Playwright probes each configured server before entering the test body.
     const { RALLAR_SQL_BACKEND } = process.env;
@@ -82,7 +85,7 @@ const storage = process.env.RALLAR_BLACK_BOX_STORAGE_DIR;
 const apiOrigins = [fullStackApiBaseUrl, ...clusterApiBaseUrls];
 if (
     signalingSchedule && (
-        !['authored', 'concurrent', 'waves', 'aged-waves', 'shifted-waves'].includes(signalingSchedule) ||
+        !['synchronized', 'concurrent', 'waves', 'aged-waves', 'shifted-waves'].includes(signalingSchedule) ||
         !fullStackEnabled ||
         !headlessSpaEnabled ||
         !liveRtcClusterEnabled || !requireFreshPostgresApi || !storage ||
@@ -141,19 +144,13 @@ if (preparedProduction?.right) {
 }
 const spaWebServer = preparedProduction?.right
     ? createFullStackRtcPreviewServer(preparedProduction.right)
-    : {
-        command: signalingSchedule
-            ? `cd ../.. && npm --workspace rallar-black-box-headless run build && npm --workspace rallar-black-box-headless run preview -- --host 127.0.0.1 --strictPort --port ${
-                portFromBaseUrl(fullStackSpaBaseUrl)
-            }`
-            : `cd ../.. && npm --workspace ${
-                headlessSpaEnabled ? 'rallar-black-box-headless' : 'rallar-black-box'
-            } run dev -- --port ${portFromBaseUrl(fullStackSpaBaseUrl)} --force`,
-        env: { VITE_RALLAR_API_BASE_URL: fullStackApiBaseUrl },
-        url: headlessSpaEnabled ? `${fullStackSpaBaseUrl}/headless/` : fullStackSpaBaseUrl,
-        reuseExistingServer,
-        timeout: FULL_STACK_SPA_START_TIMEOUT_MS
-    };
+    : createFullStackPageServer({
+        workspace: headlessSpaEnabled ? 'rallar-black-box-headless' : 'rallar-black-box',
+        build: signalingSchedule ? 'production' : readFullStackPageBuild(),
+        spaBaseUrl: fullStackSpaBaseUrl,
+        apiBaseUrl: fullStackApiBaseUrl,
+        reuseExistingServer
+    });
 
 const webServer: NonNullable<PlaywrightTestConfig['webServer']> = [
     ...(fullStackEnabled
@@ -161,6 +158,7 @@ const webServer: NonNullable<PlaywrightTestConfig['webServer']> = [
             createDefaultFullStackApiV1WebServer({
                 mode: fullStackApiServerMode,
                 apiBaseUrl: fullStackApiBaseUrl,
+                apiListenPort: readFullStackRelayedApiPort(process.env),
                 spaBaseUrl: fullStackSpaBaseUrl,
                 reuseExistingServer,
                 requireFreshPostgres: requireFreshPostgresApi || admittedRtcAttempt?.locator.environmentId === 'E4-pg',

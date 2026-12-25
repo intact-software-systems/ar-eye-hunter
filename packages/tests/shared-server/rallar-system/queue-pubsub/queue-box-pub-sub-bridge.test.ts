@@ -1154,6 +1154,41 @@ describe('QueueBoxPubSubBridge', () => {
         ]);
     });
 
+    it('receives no notice once its publisher stops receiving, and loads no row for one', async () => {
+        const bridge = createBridge();
+        const entry = createWsOutboxEntry();
+        const outbox = new InMemoryQueueBox();
+        await persistCanonicalEntry(outbox, entry);
+        const loadedKeys: string[] = [];
+        const outboxLoads = Object.assign(Object.create(outbox) as InMemoryQueueBox, {
+            getItem: async (key: Parameters<InMemoryQueueBox['getItem']>[0]) => {
+                loadedKeys.push(key.resourceId);
+                return await outbox.getItem(key);
+            }
+        });
+        const delivered: ALMessage[] = [];
+        const wsQBoxServerService = createTestQueueBoxPubSubWsService({
+            outbox: outboxLoads,
+            sendToTargetsWithResult: (message) => {
+                delivered.push(message);
+                return sentLiveResult(message);
+            }
+        });
+        const { publisher } = installTestQueueBoxPubSubBridge({
+            wsQBoxServerService,
+            bridge,
+            channel: 'queuebox-events',
+            publisherId: 'publisher-1'
+        });
+
+        publisher.stopReceiving();
+        await bridge.subscriber?.(
+            toPubSubMessage({ channel: 'queuebox-events', publisherId: 'publisher-2', entry, droppedSessionIds: undefined })
+        );
+
+        expect({ loadedKeys, delivered }).toEqual({ loadedKeys: [], delivered: [] });
+    });
+
     it('announces a requeued row as an external write, because the requeue runs outside every runtime', async () => {
         const bridge = createBridge();
         // A remote process reserved the row; delivery on this one is what fails below.
@@ -1351,7 +1386,8 @@ describe('QueueBoxPubSubBridge', () => {
             payload: entry.resource
         });
 
-        expect(validatedOutboxEntries).toEqual([entry]);
+        // The bridge reports the row the outbox holds, under the number the outbox gave it.
+        expect(validatedOutboxEntries).toEqual([{ ...entry, db: { id: '1' } }]);
         expect(deliveredMessages).toEqual([
             decodePersistedALMessage(entry.resource)
         ]);
@@ -2048,6 +2084,7 @@ function createTestQueueBoxPubSubWsService(
         socket: new JsonWebSocketServer(),
         requiresFrozenAudience: (message) => input.requiresFrozenAudience?.(message) ?? false,
         readSentPositions: () => Promise.resolve(null),
+        resolveSupersededPeerIds: () => [],
         writeOutsideAudience: (message, sessionIds, judgement) => {
             input.outsideWrites?.push({ msgId: message.id.msgId, sessionIds, judgement });
             return Promise.resolve();
@@ -2103,7 +2140,8 @@ function sentLiveResult(message: ALMessage): WsServerLiveSendResult {
         sentCount: 1,
         failedCount: 0,
         failures: [],
-        belowPositionPeerIds: []
+        belowPositionPeerIds: [],
+        supersededPeerIds: []
     };
 }
 
@@ -2117,7 +2155,8 @@ function failedLiveSendResult(message: ALMessage): WsServerLiveSendResult {
         sentCount: 0,
         failedCount: 1,
         failures: [{ ...recipient, reason: 'connection closed before the frame left' }],
-        belowPositionPeerIds: []
+        belowPositionPeerIds: [],
+        supersededPeerIds: []
     };
 }
 
@@ -2130,7 +2169,8 @@ function noRecipientLiveSendResult(message: ALMessage): WsServerLiveSendResult {
         sentCount: 0,
         failedCount: 0,
         failures: [],
-        belowPositionPeerIds: []
+        belowPositionPeerIds: [],
+        supersededPeerIds: []
     };
 }
 

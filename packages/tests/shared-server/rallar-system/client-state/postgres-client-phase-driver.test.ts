@@ -19,6 +19,7 @@ describe('Postgres client phase driver', () => {
         const runtimeRepository = new PhaseRecordingBarrierRepository();
         const driver = createPostgresClientPhaseDriver({
             sql: null as never,
+            readInboxRowNumber: () => Promise.resolve(1),
             runtimeRepository,
             atEpochMs,
             serviceId: 'postgres-client-phase-driver-unit',
@@ -51,6 +52,7 @@ describe('Postgres client phase driver', () => {
         const attempts: number[] = [];
         const driver = createPostgresClientPhaseDriver({
             sql: null as never,
+            readInboxRowNumber: () => Promise.resolve(1),
             runtimeRepository: new FakeRuntimeStateRepository(),
             atEpochMs,
             serviceId: 'postgres-client-phase-driver-unit',

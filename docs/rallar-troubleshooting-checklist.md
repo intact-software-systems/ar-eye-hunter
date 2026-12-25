@@ -55,7 +55,7 @@ Use this checklist when Rallar behavior is surprising in a browser or server int
   `rallar-state-source`, and revision headers that agree with the body.
 - Browser point readers validate authoritative body and response metadata. A
   malformed success response is rejected and is not reconciled into caches.
-- Collection omission and heartbeat/point `404` cleanup is conditional on the
+- Collection omission and point-read `404` cleanup is conditional on the
   originally observed object identity. It is physical deletion, not a
   tombstone; delayed stale publication can reinsert the snapshot.
 - Browser diagnostics use `setBrowserStateReadDiagnosticsSink(...)`. Keep
@@ -123,9 +123,11 @@ Use this checklist when Rallar behavior is surprising in a browser or server int
   `rtc-connect-attempt-budget-exhausted`; `waitForRoomLane(...)` carries the
   reason on each `notReady[]` entry, not on the room-level result.
 - Inbound RTC offers from peers the local group cache does not yet allow are
-  not dropped: the browser's peer admission answers `retry` with reason
+  not dropped on the side that answers (the lower session id): the browser's peer admission answers `retry` with reason
   `stage-layout-mismatch`, the offer is held, and a layout adoption
-  releases the held offers it now admits (the transport's redelivery remains the fallback). Hard rejects still apply to malformed/self/wrong-target
+  releases the held offers it now admits (the transport's redelivery remains the fallback). The side that sends the
+  offers (the higher session id) drops such a signal and records `policy-deny`, or `peer-cap` at a full cap; its own
+  offer follows when it adopts the layout. Hard rejects still apply to malformed/self/wrong-target
   signals, answers for unknown peers, and exhausted or cap-blocked peers.
 
 ## Realtime Data Channels
@@ -194,8 +196,8 @@ Use this checklist when Rallar behavior is surprising in a browser or server int
   from the latest migration or in-memory schema.
 - Raw blobs are stored outside CRDT updates; operation values contain JSON
   metadata or attachment references only.
-- Principal live fanout is not expected to work; principal documents need the
-  durable append/catch-up path.
+- A principal document's live updates and peer frames reach only the principal's
+  own live sessions; the durable append/catch-up path repairs what they miss.
 
 ## Server Middleware
 

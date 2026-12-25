@@ -18,10 +18,13 @@ import type { GroupDirectoryEntry, GroupDirectoryOrder } from '@shared/api/group
 import type { GroupJoinMode, GroupSnapshot } from '@shared/api/group-types.ts';
 import type { ArenaSceneState } from '../scene/arena-scene-state.ts';
 import type { useArenaTournament } from '../tournament/use-arena-tournament.ts';
+import type { ArenaDirectorRelease } from './match/hand-over-arena-director.ts';
+import type { ArenaMatchStart } from './state/use-arena-match-start-state.ts';
 
 import type {
     ArenaEvent,
     ArenaMatchDurationMs,
+    ArenaRecentTotals,
     ArenaSnapshot,
     PickupAccepted,
     PickupIntent,
@@ -30,6 +33,7 @@ import type {
     ShotAccepted,
     ShotIntent
 } from '@ar-eye-hunter/arena-contracts.ts';
+import type { PlayerHitRefusalReason } from '@ar-eye-hunter/simulation.ts';
 import type {
     ArenaMatchLifecycleMessage,
     PlayerPose,
@@ -39,7 +43,16 @@ import type {
 } from '../arena-contracts.ts';
 import type { ArenaLinkState, ArenaPresenceNotice } from '../squad-link.ts';
 
-export type ArenaConnectionState = 'signed-out' | 'connecting' | 'connected' | 'error';
+/** The tab stays disconnected until its player reconnects it: another tab took the connection, or rejoining failed. */
+export type ArenaDisconnection = 'replaced' | 'rejoin-failed';
+/** `rejoining` keeps the arena on screen while the tab, hidden or offline until now, connects to it again. */
+export type ArenaConnectionState =
+    | 'signed-out'
+    | 'connecting'
+    | 'connected'
+    | 'error'
+    | 'rejoining'
+    | ArenaDisconnection;
 export type ArenaAiStatus =
     | 'idle'
     | 'generating'
@@ -92,7 +105,7 @@ interface PendingDirectorAttempt {
 }
 
 export interface FinishedDirectorAttempt {
-    readonly status: 'succeeded' | 'not-elected' | 'not-ready' | 'failed';
+    readonly status: 'succeeded' | 'not-elected' | 'not-ready' | 'refused' | 'failed';
     readonly source: DirectorAttemptSource;
     readonly startedAtEpochMs: number;
     readonly finishedAtEpochMs: number;
@@ -128,6 +141,9 @@ export interface ArenaHttpDiagnostics {
     readonly ice: HttpProbeDiagnostics;
 }
 
+/** How many player hits this page has refused while it directed the room, by reason; a reason without any is absent. */
+export type PlayerHitRefusals = Readonly<Partial<Record<PlayerHitRefusalReason, number>>>;
+
 export interface ArenaDiagnosticsRefreshOptions {
     readonly includeRtcStats?: boolean;
 }
@@ -138,6 +154,8 @@ export interface ArenaConnection {
     readonly connectionState: ArenaConnectionState;
     readonly error?: string;
     readonly roomId?: string;
+    /** A leave is running; the controls that enter or leave an arena at once are disabled meanwhile. */
+    readonly leaving: boolean;
     readonly rooms: readonly RallarRoomSummary[];
     readonly openRooms: readonly GroupDirectoryEntry[];
     readonly openRoomsStatus: 'idle' | 'loading' | 'ready' | 'error';
@@ -151,6 +169,7 @@ export interface ArenaConnection {
     readonly gameDiagnostics?: RallarGameDiagnostics;
     readonly transportDiagnostics: ArenaTransportDiagnostics;
     readonly httpDiagnostics: ArenaHttpDiagnostics;
+    readonly playerHitRefusals: PlayerHitRefusals;
     readonly linkState: ArenaLinkState;
     readonly presenceNotices: readonly ArenaPresenceNotice[];
     readonly authStorageKind: AuthSessionStorageKind;
@@ -162,6 +181,7 @@ export interface ArenaConnection {
     readonly aiError?: string;
     readonly activeEvent?: ArenaEvent;
     readonly arenaSnapshot?: ArenaSnapshot;
+    readonly matchStart: ArenaMatchStart;
     readonly remoteEvents: readonly ArenaEvent[];
     readonly remotePlayers: ReadonlyMap<string, RemotePlayer>;
     readonly remoteShots: readonly RemoteShot[];
@@ -174,22 +194,36 @@ export interface ArenaConnection {
         displayName?: string
     ): Promise<void>;
     logout(): Promise<void>;
+    /** The player's way out of a disconnection; it takes the connection from any other tab of the session. */
+    reconnect(): void;
     refreshRooms(): Promise<void>;
     changeDirectoryOrder(order: GroupDirectoryOrder): Promise<void>;
     createArenaRoom(
         joinMode?: GroupJoinMode,
         directoryListing?: GroupDirectoryListing
     ): Promise<GroupSnapshot | undefined>;
-    quickJoinArenaRoom(): Promise<'joined' | 'unavailable' | undefined>;
+    /** Whether the player is in an arena because of it; the page's error says why not. */
+    quickJoinArenaRoom(): Promise<boolean>;
     joinRoom(roomId: string): Promise<void>;
     watchRoom(roomId: string): Promise<void>;
     joinAsPlayer(): Promise<void>;
     leaveRoom(): Promise<void>;
+    /** Takes the results a guest still read after its seat had ended off the screen. */
+    closeResults(): void;
     appointSelfAsDirector(): Promise<void>;
+    /**
+     * The room's director hands the room over before its page reloads (`hand-over-arena-director.ts`); the signal's
+     * abort ends it with the abort's reason.
+     */
+    handOverDirector(signal: AbortSignal): Promise<ArenaDirectorRelease>;
     refreshDiagnostics(options?: ArenaDiagnosticsRefreshOptions): Promise<void>;
     requestArenaSync(): Promise<void>;
     dismissPresenceNotice(id: string): void;
-    sendPose(pose: Omit<PlayerPose, 'sessionId' | 'username' | 'color'>): void;
+    dismissMatchStartRefusal(): void;
+    sendPose(
+        pose: Omit<PlayerPose, 'sessionId' | 'username' | 'color'>,
+        recentTotals?: readonly ArenaRecentTotals[]
+    ): void;
     sendShot(
         shot: Omit<ShotIntent, 'sessionId' | 'username' | 'color'>,
         accepted: ShotAccepted
@@ -200,5 +234,6 @@ export interface ArenaConnection {
     startRematch(): Promise<void>;
     setRematchDuration(durationMs: ArenaMatchDurationMs): Promise<void>;
     startArenaMatch(durationMs: ArenaMatchDurationMs): Promise<void>;
+    readonly getArenaSnapshot: () => ArenaSnapshot | undefined;
     readonly publishArenaSnapshot: ArenaSceneState.PublishSnapshot;
 }

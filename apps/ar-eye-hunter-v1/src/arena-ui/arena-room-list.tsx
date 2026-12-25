@@ -44,10 +44,22 @@ export function ArenaRoomList({ arena }: ArenaRoomListProps) {
                     {arena.spectating && (
                         <>
                             <strong>Watching</strong>
-                            <button type="button" onClick={() => void arena.joinAsPlayer()}>Join as player</button>
+                            <button
+                                type="button"
+                                disabled={arena.leaving}
+                                onClick={() => void arena.joinAsPlayer()}
+                            >
+                                Join as player
+                            </button>
                         </>
                     )}
-                    <button type="button" onClick={() => void arena.leaveRoom()}>Leave arena</button>
+                    <button
+                        type="button"
+                        disabled={arena.leaving}
+                        onClick={() => void arena.leaveRoom()}
+                    >
+                        {arena.leaving ? 'Leaving…' : 'Leave arena'}
+                    </button>
                 </div>
             )}
             <ArenaLatencyPreference arena={arena} />
@@ -68,6 +80,7 @@ export function ArenaRoomList({ arena }: ArenaRoomListProps) {
                         key={room.roomId}
                         data-room-id={room.roomId}
                         className={room.roomId === arena.roomId ? 'room-row active' : 'room-row'}
+                        disabled={arena.leaving}
                         onClick={() => arena.joinRoom(room.roomId)}
                     >
                         <span>{room.name}</span>
@@ -98,7 +111,7 @@ function ArenaDirectoryRoom({ arena, room }: ArenaDirectoryRoomProps) {
                 key={room.groupRef.groupId}
                 data-room-id={room.groupRef.groupId}
                 className="room-row"
-                disabled={room.isFull}
+                disabled={arena.leaving || room.isFull}
                 onClick={() => arena.joinRoom(room.groupRef.groupId)}
             >
                 <span>{room.displayName}</span>
@@ -120,7 +133,7 @@ function ArenaDirectoryRoom({ arena, room }: ArenaDirectoryRoomProps) {
                 <button
                     type="button"
                     aria-label={`Watch ${room.displayName}`}
-                    disabled={room.spectatorCount >= room.maxSpectators}
+                    disabled={arena.leaving || room.spectatorCount >= room.maxSpectators}
                     onClick={() => void arena.watchRoom(room.groupRef.groupId)}
                 >
                     Watch · {room.spectatorCount}/{room.maxSpectators}

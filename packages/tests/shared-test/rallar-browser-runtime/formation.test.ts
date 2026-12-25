@@ -212,8 +212,16 @@ class FormationHarness {
         }
     }
 
-    updateRoomAndNotify(next: Partial<RallarRtcRoomTransportStatus>): void {
+    readRecordedRoomStatuses(): readonly Omit<BlackBoxRallarEvent, 'atEpochMs'>[] {
+        return this.emitted.filter((event) => event.topic === 'rallar.browser.formation.room-status');
+    }
+
+    updateRoom(next: Partial<RallarRtcRoomTransportStatus>): void {
         this.#room = { ...this.#room, ...next };
+    }
+
+    updateRoomAndNotify(next: Partial<RallarRtcRoomTransportStatus>): void {
+        this.updateRoom(next);
         for (const listener of [...this.#statusListeners]) {
             listener({
                 laneId: this.#room.laneId,
@@ -562,6 +570,46 @@ it('forwards changes, layout events and room status as diagnostics', () => {
     ]);
 });
 
+it('records the room status when a layout is accepted after its lanes opened, because no RTC change follows', () => {
+    const harness = new FormationHarness({ stage: 'active', formationEpoch: 1 });
+    onTestFinished(harness.controller.installDiagnostics(roomRef));
+    const layout = { role: 'planned', identity: PLANNED, overlay: createAcceptedOverlayFixture(harness.snapshot, 2, []) } as const;
+
+    harness.emitLayout({ kind: 'layoutPlanned', roomRef, layout });
+    harness.updateRoomAndNotify({ state: 'idle', desiredPeerIds: [], readyPeerIds: [] });
+    expect(harness.readRecordedRoomStatuses()).toEqual([
+        expect.objectContaining({ data: expect.objectContaining({ room: expect.objectContaining({ state: 'idle' }) }) })
+    ]);
+
+    harness.updateRoom({ state: 'open', desiredPeerIds: ['b', 'c'], readyPeerIds: ['b', 'c'] });
+    harness.emitLayout({ kind: 'layoutAccepted', roomRef, layout: { ...layout, role: 'accepted' } });
+
+    expect(harness.readRecordedRoomStatuses().slice(1)).toEqual([
+        expect.objectContaining({
+            roomId: roomRef.groupId,
+            applicationId: roomRef.applicationId,
+            workspaceId: roomRef.workspaceId,
+            data: expect.objectContaining({
+                room: expect.objectContaining({ state: 'open', desiredPeerIds: ['b', 'c'], readyPeerIds: ['b', 'c'] })
+            })
+        })
+    ]);
+});
+
+it('records no open room when the accepted layout gives this member no peers, so a wait for an open room keeps waiting', () => {
+    const harness = new FormationHarness({ stage: 'active', formationEpoch: 1 });
+    onTestFinished(harness.controller.installDiagnostics(roomRef));
+    harness.updateRoom({ state: 'open', desiredPeerIds: [], readyPeerIds: [] });
+
+    harness.emitLayout({
+        kind: 'layoutAccepted',
+        roomRef,
+        layout: { role: 'accepted', identity: PLANNED, overlay: createAcceptedOverlayFixture(harness.snapshot, 2, []) }
+    });
+
+    expect(harness.readRecordedRoomStatuses()).toEqual([]);
+});
+
 it('carries the held snapshot\'s active session count in every forwarded change, so a recipe waits for its audience on the page', () => {
     const harness = new FormationHarness({
         stage: 'planned',
@@ -800,6 +848,7 @@ function createCapturedRoomRuntime(harness: FormationHarness, accepted: boolean)
         }),
         subscribeRtcStatus: () => () => {},
         subscribeRoomTransportTarget: () => () => {},
+        isInRoom: () => true,
         resolveRoomTransportTarget: () => ({ acceptedLayoutCoversCurrentPresence: accepted, peerIds: ['b', 'c'] }),
         resolveRoomRef: () => roomRef,
         toRoomId: () => roomRef.groupId,

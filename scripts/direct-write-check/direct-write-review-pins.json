@@ -1,9 +1,9 @@
 {
-  "approvedStoreIds": ["alm-inbound-admission", "alm-outbound-admission"],
+  "approvedStoreIds": ["alm-inbound-admission", "alm-outbound-admission", "alm-receipt-record"],
   "stores": [
     { "id": "alm-inbound-admission", "state": "approved" },
     { "id": "alm-outbound-admission", "state": "approved" },
-    { "id": "alm-receipt-record", "state": "under-review" }
+    { "id": "alm-receipt-record", "state": "approved" }
   ],
   "exceptions": [
     {
@@ -112,6 +112,201 @@
           ],
           "selfCalls": [],
           "portCalls": {}
+        },
+        {
+          "owner": "packages/shared/services/ws-queue-box-server/ws-queue-box-server-service.ts#WsQueueBoxServerService.writeOutsideAudience",
+          "callers": [],
+          "selfCalls": [],
+          "portCalls": {}
+        },
+        {
+          "owner": "packages/shared/services/ws-queue-box-server/ws-queue-box-server-service.ts#WsQueueBoxServerService.sendHeldRow",
+          "callers": [
+            "packages/shared/services/ws-queue-box-server/ws-queue-box-server-service.ts#WsQueueBoxServerService.deferUnpublishedRowToAwaitedRecipients.send"
+          ],
+          "selfCalls": [],
+          "portCalls": {}
+        }
+      ]
+    },
+    {
+      "id": "alm-receipt-record/ended-head",
+      "store": "alm-receipt-record",
+      "state": "approved",
+      "openConditions": [],
+      "writes": [
+        {
+          "owner": "packages/shared/alm/receipt-record/al-receipt-record.ts#ALReceiptRecord.end",
+          "callers": [
+            "packages/shared/alm/receipt-record/al-receipt-record-worker.ts#ALReceiptRecordWorker.endAtDeadline",
+            "packages/shared/services/ws-queue-box-server/ws-queue-box-server-receipt-aggregation.ts#WsQueueBoxServerReceiptAggregation.endReceipt"
+          ],
+          "selfCalls": [
+            "listConfirmations",
+            "readHead",
+            "writeHead",
+            "writeUnlessConflict"
+          ],
+          "portCalls": {}
+        },
+        {
+          "owner": "packages/shared/services/ws-queue-box-server/ws-queue-box-server-receipt-aggregation.ts#WsQueueBoxServerReceiptAggregation.endReceipt",
+          "callers": [
+            "packages/shared/services/ws-queue-box-server/ws-queue-box-server-receipt-aggregation.ts#WsQueueBoxServerReceiptAggregation.acceptAck",
+            "packages/shared/services/ws-queue-box-server/ws-queue-box-server-receipt-aggregation.ts#WsQueueBoxServerReceiptAggregation.answerOpened",
+            "packages/shared/services/ws-queue-box-server/ws-queue-box-server-receipt-aggregation.ts#WsQueueBoxServerReceiptAggregation.writeOutsideAudienceNack",
+            "packages/shared/services/ws-queue-box-server/ws-queue-box-server-receipt-aggregation.ts#WsQueueBoxServerReceiptAggregation.writeOwnReceiptOpening",
+            "packages/shared/services/ws-queue-box-server/ws-queue-box-server-service.ts#WsQueueBoxServerService.planRepairMessage"
+          ],
+          "selfCalls": [],
+          "portCalls": {}
+        },
+        {
+          "owner": "packages/shared/services/ws-queue-box-server/ws-queue-box-server-receipt-aggregation.ts#WsQueueBoxServerReceiptAggregation.answerOpened",
+          "callers": [
+            "packages/shared/services/ws-queue-box-server/ws-queue-box-server-receipt-aggregation.ts#WsQueueBoxServerReceiptAggregation.answerCopy",
+            "packages/shared/services/ws-queue-box-server/ws-queue-box-server-receipt-aggregation.ts#WsQueueBoxServerReceiptAggregation.answerFromView",
+            "packages/shared/services/ws-queue-box-server/ws-queue-box-server-receipt-aggregation.ts#WsQueueBoxServerReceiptAggregation.openAdmittedReceipt"
+          ],
+          "selfCalls": [
+            "endReceipt",
+            "writeAnswer"
+          ],
+          "portCalls": {}
+        },
+        {
+          "owner": "packages/shared/services/ws-queue-box-server/ws-queue-box-server-receipt-aggregation.ts#WsQueueBoxServerReceiptAggregation.acceptControlMessage",
+          "callers": [
+            "packages/shared/services/ws-queue-box-server/ws-queue-box-server-service.ts#WsQueueBoxServerService.createInboundRuntime.onControlMessage",
+            "packages/shared/services/ws-queue-box-server/ws-queue-box-server-track-order.ts#WsQueueBoxServerTrackOrder.writeOutsideAudience"
+          ],
+          "selfCalls": [
+            "acceptAck",
+            "writeOutsideAudienceNack"
+          ],
+          "portCalls": {}
+        },
+        {
+          "owner": "packages/shared/services/ws-queue-box-server/ws-queue-box-server-receipt-aggregation.ts#WsQueueBoxServerReceiptAggregation.writeAdmittedReceipt",
+          "callers": [
+            "packages/shared/services/ws-queue-box-server/ingress/ws-queue-box-server-socket-ingress.ts#WsQueueBoxServerSocketIngress.admitAuthorizedMessage",
+            "packages/shared/services/ws-queue-box-server/ws-queue-box-server-service.ts#WsQueueBoxServerService.createInboundRuntime.onReplayAdmitted"
+          ],
+          "selfCalls": [
+            "answerCopy",
+            "nowMs",
+            "openAdmittedReceipt"
+          ],
+          "portCalls": {}
+        },
+        {
+          "owner": "packages/shared/services/ws-queue-box-server/ws-queue-box-server-track-order.ts#WsQueueBoxServerTrackOrder.writeOutsideAudience",
+          "callers": [
+            "packages/shared/services/ws-queue-box-server/ws-queue-box-server-service.ts#WsQueueBoxServerService.createOutboundRuntime.readDequeueAuthority",
+            "packages/shared/services/ws-queue-box-server/ws-queue-box-server-service.ts#WsQueueBoxServerService.planRepairMessage",
+            "packages/shared/services/ws-queue-box-server/ws-queue-box-server-service.ts#WsQueueBoxServerService.sendHeldRow",
+            "packages/shared/services/ws-queue-box-server/ws-queue-box-server-service.ts#WsQueueBoxServerService.sendPreparedRecipient",
+            "packages/shared/services/ws-queue-box-server/ws-queue-box-server-service.ts#WsQueueBoxServerService.writeOutsideAudience"
+          ],
+          "selfCalls": [],
+          "portCalls": {}
+        },
+        {
+          "owner": "packages/shared/services/ws-queue-box-server/ws-queue-box-server-service.ts#WsQueueBoxServerService.writeOutsideAudience",
+          "callers": [],
+          "selfCalls": [],
+          "portCalls": {}
+        },
+        {
+          "owner": "packages/shared/services/ws-queue-box-server/ws-queue-box-server-service.ts#WsQueueBoxServerService.sendHeldRow",
+          "callers": [
+            "packages/shared/services/ws-queue-box-server/ws-queue-box-server-service.ts#WsQueueBoxServerService.deferUnpublishedRowToAwaitedRecipients.send"
+          ],
+          "selfCalls": [],
+          "portCalls": {}
+        }
+      ]
+    },
+    {
+      "id": "alm-receipt-record/open-head",
+      "store": "alm-receipt-record",
+      "state": "approved",
+      "openConditions": [],
+      "writes": [
+        {
+          "owner": "packages/shared/alm/receipt-record/al-receipt-record.ts#ALReceiptRecord.open",
+          "callers": [
+            "packages/shared/services/ws-queue-box-server/ws-queue-box-server-receipt-aggregation.ts#WsQueueBoxServerReceiptAggregation.openReceipt"
+          ],
+          "selfCalls": [
+            "readHead",
+            "readView",
+            "writeHead",
+            "writeUnlessConflict"
+          ],
+          "portCalls": {}
+        },
+        {
+          "owner": "packages/shared/alm/receipt-record/al-receipt-record.ts#ALReceiptRecord.writeHead",
+          "callers": [
+            "packages/shared/alm/receipt-record/al-receipt-record.ts#ALReceiptRecord.end",
+            "packages/shared/alm/receipt-record/al-receipt-record.ts#ALReceiptRecord.open"
+          ],
+          "selfCalls": [],
+          "portCalls": {
+            "setFence": 1,
+            "writeWork": 1
+          }
+        },
+        {
+          "owner": "packages/shared/services/ws-queue-box-server/ws-queue-box-server-receipt-aggregation.ts#WsQueueBoxServerReceiptAggregation.openReceipt",
+          "callers": [
+            "packages/shared/services/ws-queue-box-server/ws-queue-box-server-receipt-aggregation.ts#WsQueueBoxServerReceiptAggregation.answerCopy",
+            "packages/shared/services/ws-queue-box-server/ws-queue-box-server-receipt-aggregation.ts#WsQueueBoxServerReceiptAggregation.openAdmittedReceipt",
+            "packages/shared/services/ws-queue-box-server/ws-queue-box-server-receipt-aggregation.ts#WsQueueBoxServerReceiptAggregation.openOwnReceipt"
+          ],
+          "selfCalls": [],
+          "portCalls": {}
+        },
+        {
+          "owner": "packages/shared/services/ws-queue-box-server/ws-queue-box-server-receipt-aggregation.ts#WsQueueBoxServerReceiptAggregation.openAdmittedReceipt",
+          "callers": [
+            "packages/shared/services/ws-queue-box-server/ws-queue-box-server-receipt-aggregation.ts#WsQueueBoxServerReceiptAggregation.writeAdmittedReceipt"
+          ],
+          "selfCalls": [
+            "answerOpened",
+            "isEncodable",
+            "openReceipt",
+            "writeAnswer"
+          ],
+          "portCalls": {}
+        },
+        {
+          "owner": "packages/shared/services/ws-queue-box-server/ws-queue-box-server-receipt-aggregation.ts#WsQueueBoxServerReceiptAggregation.answerCopy",
+          "callers": [
+            "packages/shared/services/ws-queue-box-server/ws-queue-box-server-receipt-aggregation.ts#WsQueueBoxServerReceiptAggregation.writeAdmittedReceipt"
+          ],
+          "selfCalls": [
+            "answerFromView",
+            "answerOpened",
+            "isEncodable",
+            "nowMs",
+            "openReceipt"
+          ],
+          "portCalls": {}
+        },
+        {
+          "owner": "packages/shared/services/ws-queue-box-server/ws-queue-box-server-receipt-aggregation.ts#WsQueueBoxServerReceiptAggregation.writeAdmittedReceipt",
+          "callers": [
+            "packages/shared/services/ws-queue-box-server/ingress/ws-queue-box-server-socket-ingress.ts#WsQueueBoxServerSocketIngress.admitAuthorizedMessage",
+            "packages/shared/services/ws-queue-box-server/ws-queue-box-server-service.ts#WsQueueBoxServerService.createInboundRuntime.onReplayAdmitted"
+          ],
+          "selfCalls": [
+            "answerCopy",
+            "nowMs",
+            "openAdmittedReceipt"
+          ],
+          "portCalls": {}
         }
       ]
     }
@@ -169,11 +364,6 @@
       "count": 1
     },
     "admissionBackendWrites packages/shared/alm/outbound/al-outbound-pending-admission.ts#retainALOutboundPendingAdmission": {
-      "class": "transport-direct",
-      "stores": ["alm-outbound-admission"],
-      "count": 1
-    },
-    "admissionBackendWrites packages/shared/alm/outbound/control/al-outbound-control-admission.ts#ALOutboundControlAdmission.commitRetrySchedule": {
       "class": "transport-direct",
       "stores": ["alm-outbound-admission"],
       "count": 1
@@ -342,6 +532,12 @@
     "queueWriteCallers packages/shared/alm/receipt-record/al-receipt-record-worker.ts#releaseALReceiptRecordWork": {
       "class": "downstream-work"
     },
+    "queueWriteCallers packages/shared/alm/work/al-work-claim-leases.ts#ALWorkClaimLeases.releaseLapsing": {
+      "class": "downstream-work"
+    },
+    "queueWriteCallers packages/shared/alm/work/al-work-claim-leases.ts#ALWorkClaimLeases.renew": {
+      "class": "downstream-work"
+    },
     "queueWriteCallers packages/shared/alm/work/al-work-loop.ts#ALWorkLoop.claimExpedited": {
       "class": "downstream-work"
     },
@@ -377,6 +573,12 @@
       "stores": ["alm-inbound-admission", "alm-outbound-admission", "alm-receipt-record"],
       "count": 1,
       "methods": ["releaseEntries"]
+    },
+    "queueWriteCallers packages/shared/alm/work/al-work-queue-port.ts#renewALWorkLeases": {
+      "class": "transport-direct",
+      "stores": ["alm-inbound-admission", "alm-outbound-admission", "alm-receipt-record"],
+      "count": 1,
+      "methods": ["renewReservations"]
     },
     "queueWriteCallers packages/shared/alm/work/al-work-queue-port.ts#reserveALWorkTimeouts": {
       "class": "transport-direct",
@@ -569,6 +771,14 @@
       "stores": ["alm-outbound-admission"]
     },
     "rowFamilies packages/shared/alm/outbound/admission/al-outbound-admission-keys.ts#toALOutboundVersionKey": {
+      "class": "transport-direct",
+      "stores": ["alm-outbound-admission"]
+    },
+    "rowFamilies packages/shared/alm/outbound/admission/al-outbound-ordering-track-keys.ts#toALOutboundDroppedPositionKey": {
+      "class": "transport-direct",
+      "stores": ["alm-outbound-admission"]
+    },
+    "rowFamilies packages/shared/alm/outbound/admission/al-outbound-ordering-track-keys.ts#toALOutboundDroppedPositionTrackPrefix": {
       "class": "transport-direct",
       "stores": ["alm-outbound-admission"]
     },

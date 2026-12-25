@@ -1,5 +1,10 @@
-import { expect, type Page } from '@playwright/test';
+import { randomUUID } from 'node:crypto';
+
+import { expect, type Page, type Request } from '@playwright/test';
 import { playTogetherInRoom, signInRoomPlayer, toGroupId } from './room-player-journey.ts';
+
+/** A page that is not told finds out when its room snapshot lapses, after 10 s at the earliest. */
+const ARCHIVE_NOTICED_WITHIN_MS = 8000;
 
 export async function roomModerationJourney(host: Page, guest: Page, game: 'arena' | 'relic'): Promise<void> {
     for (const page of [host, guest]) {
@@ -47,6 +52,7 @@ export async function roomModerationJourney(host: Page, guest: Page, game: 'aren
         .toHaveCount(0);
     await enterRoom(guest, roomId, game);
     await moderation.getByRole('button', { name: /^Remove / }).click();
+    const removing = host.waitForRequest((request) => request.url().includes(`/groups/${roomId}/members/`));
     await moderation.getByRole('button', { name: 'Confirm remove', exact: true }).click();
     await expect(guest.getByRole('region', { name: 'Room moderation', exact: true }).getByRole('alert')).toContainText(
         'You were removed'
@@ -58,6 +64,23 @@ export async function roomModerationJourney(host: Page, guest: Page, game: 'aren
     await expect(guest.getByLabel('Room link', { exact: true })).toHaveValue(/#rallar-room\?/);
     expect(toGroupId(await guest.getByLabel('Room link', { exact: true }).inputValue())).not.toBe(roomId);
     await expect(link).toHaveValue(new RegExp(roomId));
+    const roomCard = host.locator(`[data-room-id="${roomId}"]`);
+    await expect(roomCard).toHaveCount(1);
+    await archiveRoom(await removing);
+    await expect(host.getByRole('button', { name: game === 'arena' ? 'Leave arena' : 'Leave room', exact: true }))
+        .toHaveCount(0, { timeout: ARCHIVE_NOTICED_WITHIN_MS });
+    await expect(roomCard).toHaveCount(0);
+}
+
+/** The games have no control for it, so this repeats the owner's room address and credentials from an earlier request. */
+async function archiveRoom(ownerRequest: Request): Promise<void> {
+    const [room] = ownerRequest.url().split('/members/');
+    const { authorization, 'x-client-id': clientId } = await ownerRequest.allHeaders();
+    const answer = await ownerRequest.frame().page().request.put(`${room}/requests/${randomUUID()}`, {
+        headers: { authorization, 'x-client-id': clientId },
+        data: { status: 'archived' }
+    });
+    expect(answer.ok(), await answer.text()).toBe(true);
 }
 
 async function enterRoom(page: Page, roomId: string, game: 'arena' | 'relic'): Promise<void> {

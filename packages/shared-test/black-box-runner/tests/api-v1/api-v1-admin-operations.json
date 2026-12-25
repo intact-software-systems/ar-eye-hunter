@@ -254,6 +254,7 @@
             },
             "groupFormationMetrics": {
               "wsRoomPublicationNoRecipientCount": "integer",
+              "wsUnicastRefusedLeaseLapsedCount": "integer",
               "wsLiveResend": {
                 "republished": "integer",
                 "recipientsResent": "integer",
@@ -300,7 +301,10 @@
               "expiredOpenReceipts": "integer",
               "unstoredTerminalReceipts": "integer",
               "absentEndedHeads": "integer",
-              "abandonedEndedReceipts": "integer"
+              "abandonedEndedReceipts": "integer",
+              "failedEnds": "integer",
+              "failedOpens": "integer",
+              "failedCounts": "integer"
             }
           },
           "almCapacity": {
@@ -396,6 +400,28 @@
             "processLocal": true,
             "exhaustedRowsByType": {}
           },
+          "replicaLinks": {
+            "processLocal": true,
+            "mode": "disabled",
+            "links": [],
+            "refusals": {
+              "busy": 0,
+              "silent": 0,
+              "hello-refused": 0,
+              "unknown-peer": 0,
+              "proof-refused": 0,
+              "verifier-refused": 0,
+              "out-of-turn": 0,
+              "frame-too-large": 0
+            },
+            "proofRefusals": {
+              "not-a-certificate": 0,
+              "wrong-authority": 0,
+              "not-yet-valid": 0,
+              "expired": 0,
+              "bad-signature": 0
+            }
+          },
           "alm": {
             "processLocal": false,
             "deliveredMarkers": "integer"
@@ -485,6 +511,7 @@
             "processLocal": true,
             "metrics": {
               "wsRoomPublicationNoRecipientCount": "integer",
+              "wsUnicastRefusedLeaseLapsedCount": "integer",
               "wsLiveResend": {
                 "republished": "integer",
                 "recipientsResent": "integer",

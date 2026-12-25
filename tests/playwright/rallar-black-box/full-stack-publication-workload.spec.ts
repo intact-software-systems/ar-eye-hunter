@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { readFile, writeFile } from 'node:fs/promises';
+import { writeFile } from 'node:fs/promises';
 import path from 'node:path';
 
 import {
@@ -7,49 +7,35 @@ import {
     readFullStackSpaBaseUrl
 } from '../../../apps/rallar-black-box/playwright-full-stack-api-server.ts';
 import { readFullStackControlBaseUrl } from '../../../apps/rallar-black-box/playwright-full-stack-control-server.ts';
-import { HETZNER_DISTRIBUTED_MANIFEST_GROUP } from '../../../apps/rallar-black-box/src/hetzner/hetzner-manifest-entry.ts';
+import { readPublicationWorkloadEvidence } from '../../../apps/rallar-black-box/scripts/publication-workload-verdict/read-publication-workload-evidence.ts';
 import {
     createPublicationWorkloadManifestEntry,
-    PUBLICATION_WORKLOAD_GRANTED_ONE_ROOM_POINT,
     type PublicationWorkloadPoint
 } from '../../../apps/rallar-black-box/src/hetzner/publication-workload-manifest-entries.ts';
-import { decodeRallarBlackBoxTestResult } from '../../../packages/shared-test/rallar-bb-test/composite-results.ts';
-import { PUBLICATION_WORKLOAD_EXCLUDED_ROLES } from '../../../packages/shared-test/rallar-bb-test/conformance/alm/publication-workload/compute-publication-workload-excluded-figures.ts';
 import { computePublicationWorkloadMinimumCount } from '../../../packages/shared-test/rallar-bb-test/conformance/alm/publication-workload/compute-publication-workload-plan.ts';
-import { toPublicationWorkloadChurnerCycleCommandIds } from '../../../packages/shared-test/rallar-bb-test/conformance/alm/publication-workload/create-publication-workload-churner-commands.ts';
 import {
     createPublicationWorkloadRecipes,
-    toPublicationWorkloadCommandPrefix,
-    type PublicationWorkloadRecipeRole,
-    type PublicationWorkloadRecipes,
-    type PublicationWorkloadRoleKind,
-    type PublicationWorkloadRoomRecipes
+    type PublicationWorkloadRecipes
 } from '../../../packages/shared-test/rallar-bb-test/conformance/alm/publication-workload/create-publication-workload-recipes.ts';
-import { resolvePublicationWorkloadArrivalRows } from '../../../packages/shared-test/rallar-bb-test/conformance/alm/publication-workload/decode-publication-workload-arrivals.ts';
-import { PUBLICATION_WORKLOAD_GAME_FRAME_BYTES } from '../../../packages/shared-test/rallar-bb-test/conformance/alm/publication-workload/game-frames/publication-workload-game-frame-bytes.ts';
+import type { PublicationWorkloadFigures } from '../../../packages/shared-test/rallar-bb-test/conformance/alm/publication-workload/to-publication-workload-figures.ts';
+import { computePublicationWorkloadVerdict } from '../../../packages/shared-test/rallar-bb-test/conformance/alm/publication-workload/verdict/compute-publication-workload-verdict.ts';
 import {
-    toPublicationWorkloadFigures,
-    type PublicationWorkloadFigures,
-    type PublicationWorkloadRoomResults
-} from '../../../packages/shared-test/rallar-bb-test/conformance/alm/publication-workload/to-publication-workload-figures.ts';
-import type { PublicationWorkloadParameters } from '../../../packages/shared-test/rallar-bb-test/conformance/alm/publication-workload/validate-publication-workload-parameters.ts';
-import type { ControlDistributedRunCommandLink } from '../../../packages/shared-test/rallar-bb-test/control-snapshots.ts';
+    decodePublicationWorkloadAgentRuns,
+    resolvePublicationWorkloadResultValue,
+    type PublicationWorkloadAgentRun,
+    type PublicationWorkloadEvidence
+} from '../../../packages/shared-test/rallar-bb-test/conformance/alm/publication-workload/verdict/decode-publication-workload-agent-runs.ts';
+import { PUBLICATION_WORKLOAD_STATS_COMMAND_IDS } from '../../../packages/shared-test/rallar-bb-test/conformance/alm/publication-workload/verdict/to-publication-workload-run.ts';
 import {
     decodeDistributedRunManifest,
     toDistributedRunManifestValidationText
 } from '../../../packages/shared-test/rallar-bb-test/distributed-run-validation.ts';
 import type { RallarBlackBoxDistributedRunManifest } from '../../../packages/shared-test/rallar-bb-test/distributed-run.ts';
-import type { RallarBlackBoxTestResult } from '../../../packages/shared-test/rallar-bb-test/rallar-black-box-test-contracts.ts';
-import {
-    decodeJsonValue,
-    decodeNonBlankText,
-    decodeRecord
-} from '../../../packages/shared-test/rallar-bb-test/runtime/decode-runtime-result-values.ts';
-import type { ApiJsonValue } from '../../../packages/shared/api/api-json-value.ts';
 import {
     resolveHetznerRunManifestPrincipals,
     toHetznerRunManifestPrincipalAgentIds
 } from '../../../scripts/hosted-rallar/actions/resolve-hetzner-run-manifest-principals.mjs';
+import { readAgentPrincipal } from '../../../scripts/hosted-rallar/actions/write-hetzner-run-manifest-principals.ts';
 
 import { computeAllLocalAlmObservationDeadlines } from './compute-all-local-alm-observation-deadlines.ts';
 import { uniqueSuffix } from './full-stack-helpers.ts';
@@ -62,309 +48,13 @@ import {
     type OwnedHeadlessWorkerCredential,
     type OwnedHeadlessWorkerLaunch
 } from './owned-headless-worker.ts';
-import { readNativeDistributedRun, runOwnedWorkerManifest } from './run-owned-worker-manifest.ts';
-
-/** What one agent's recipe left behind: the history it ran under and the result of each of its commands. */
-interface AgentRecipeRun {
-    readonly agentId: string;
-    readonly recipeId: string | undefined;
-    readonly eventHistoryMode: ApiJsonValue | undefined;
-    readonly results: readonly RallarBlackBoxTestResult[];
-}
-
-const SECOND_ROOM_GROUP = { ...HETZNER_DISTRIBUTED_MANIFEST_GROUP, groupId: 'hetzner-headless-room-2' };
-
-/** One room of one publisher and two subscribers on rtc: 60 live frames 500 ms apart. */
-const ONE_ROOM_PARAMETERS: PublicationWorkloadParameters = {
-    groups: [HETZNER_DISTRIBUTED_MANIFEST_GROUP],
-    participantCount: 3,
-    publisherCount: 1,
-    carrier: 'rtc',
-    publishIntervalMs: 500,
-    windowMs: 30_000,
-    publication: { cadenceMs: 100, retainNewest: 1, drain: { messages: 8, bytes: 65_536 } },
-    payloadBytes: 256,
-    ttlMs: 5_000,
-    minReceiveRatio: 0.95,
-    minSendSuccessRatio: 0.95,
-    readyTimeoutMs: 45_000,
-    loss: { kind: 'none' },
-    churn: { kind: 'none' },
-    topic: { kind: 'room' },
-    lateness: { kind: 'not-measured' }
-};
-
-/** The one-room point with its publisher's lateness measured. */
-const ONE_ROOM_LATENESS_PARAMETERS: PublicationWorkloadParameters = {
-    ...ONE_ROOM_PARAMETERS,
-    lateness: { kind: 'measured' }
-};
-
-/** The payload of the per-pose director event AR Eye sent until #1078; the pose-frames point keeps its recipe. */
-const RETIRED_POSE_EVENT_PAYLOAD_BYTES = 1_867;
-
-/**
- * The family has no default, so every value is this proof's own choice. The second point's six agents are the most a
- * recorded 4-CPU run of the headless worker passed with (`docs/github-actions-black-box-headless-runbook.md`), and its
- * delivery level is the first hosted campaign's for several publishers
- * (`playground/alm/alm-first-hosted-campaign-targets.md`, section 2.3). The two loss points take the conformance lane's
- * seeded loss, a quarter from seed 7, whose first lost frames the lane already pins. The granted point is the one-room
- * point on the family's granted topic, in a room of five that holds one member of each kind the topic excludes. The
- * three lateness points are the one-room point with its lateness measured: at 500 ms, the cost of the diagnostics beside
- * `one-room`; at the 100 ms cadence; and at 50 ms, above it. The three game-frame points send payloads of the sizes the
- * games' own builders give: the per-pose event AR Eye's director sent until #1078, a Relic motion frame, and the AR Eye arena
- * snapshot of eight players at its once a second. The pose and the motion point take the game's rate as the cadence, 50
- * and 33 ms, and offer above it, 40 and 25 ms apart: a loop sleeps one interval after each send returns, so an offer at
- * the cadence's own interval would leave the lane idle between sends and no boundary would pace a frame. The motion
- * point runs on `rtc-with-ws-fallback`: the RTC carrier hands on 20 of a session's own sends a second, and over `rtc`
- * alone it refused the rest of the 28 a second this cadence admits, in three runs of three. The sizes are the games';
- * the carriage is the family's own live publication, which is not how a game sends a pose or a motion frame.
- */
-const LOCAL_POINTS: readonly PublicationWorkloadPoint[] = [
-    {
-        name: 'one-room',
-        description: 'One room of one publisher and two subscribers: 60 live frames 500 ms apart on rtc.',
-        parameters: ONE_ROOM_PARAMETERS
-    },
-    {
-        name: 'two-rooms',
-        description:
-            'Two rooms of two publishers and one subscriber each: 30 live frames a publisher 500 ms apart on rtc.',
-        parameters: {
-            groups: [HETZNER_DISTRIBUTED_MANIFEST_GROUP, SECOND_ROOM_GROUP],
-            participantCount: 3,
-            publisherCount: 2,
-            carrier: 'rtc',
-            publishIntervalMs: 500,
-            windowMs: 15_000,
-            publication: { cadenceMs: 100, retainNewest: 1, drain: { messages: 8, bytes: 65_536 } },
-            payloadBytes: 256,
-            ttlMs: 5_000,
-            minReceiveRatio: 0.9,
-            minSendSuccessRatio: 0.95,
-            readyTimeoutMs: 45_000,
-            loss: { kind: 'none' },
-            churn: { kind: 'none' },
-            topic: { kind: 'room' },
-            lateness: { kind: 'not-measured' }
-        }
-    },
-    {
-        name: 'one-room-ws-loss',
-        description: 'The one-room point on ws under a seeded quarter loss: seed 7 drops 18 of the 60 frames.',
-        parameters: {
-            groups: [HETZNER_DISTRIBUTED_MANIFEST_GROUP],
-            participantCount: 3,
-            publisherCount: 1,
-            carrier: 'ws',
-            publishIntervalMs: 500,
-            windowMs: 30_000,
-            publication: { cadenceMs: 100, retainNewest: 1, drain: { messages: 8, bytes: 65_536 } },
-            payloadBytes: 256,
-            ttlMs: 5_000,
-            // Over ws the seed decides which frames are lost, so the expectation is exact: every frame is admitted,
-            // and each subscriber gets exactly the 42 the loss lets pass.
-            minReceiveRatio: 1,
-            minSendSuccessRatio: 1,
-            readyTimeoutMs: 45_000,
-            loss: { kind: 'seeded', ratio: 0.25, seed: 7 },
-            churn: { kind: 'none' },
-            topic: { kind: 'room' },
-            lateness: { kind: 'not-measured' }
-        }
-    },
-    {
-        name: 'one-room-rtc-loss',
-        description: 'The one-room point on rtc under a seeded quarter loss: a refused send is sent again.',
-        parameters: {
-            groups: [HETZNER_DISTRIBUTED_MANIFEST_GROUP],
-            participantCount: 3,
-            publisherCount: 1,
-            carrier: 'rtc',
-            publishIntervalMs: 500,
-            windowMs: 30_000,
-            publication: { cadenceMs: 100, retainNewest: 1, drain: { messages: 8, bytes: 65_536 } },
-            payloadBytes: 256,
-            ttlMs: 5_000,
-            // The family's band for a loaded machine, not a loss allowance: a product that stopped resubmitting a
-            // refused frame would, by the seed's own draws, lose at least 18 of its 120 sends and fail it; no run has
-            // shown this.
-            minReceiveRatio: 0.95,
-            minSendSuccessRatio: 0.95,
-            readyTimeoutMs: 45_000,
-            loss: { kind: 'seeded', ratio: 0.25, seed: 7 },
-            churn: { kind: 'none' },
-            topic: { kind: 'room' },
-            lateness: { kind: 'not-measured' }
-        }
-    },
-    {
-        name: 'one-room-churn',
-        description: 'One room of three on rtc for 45 s: one subscriber leaves after 6 s and rejoins 3 s later, twice.',
-        parameters: {
-            groups: [HETZNER_DISTRIBUTED_MANIFEST_GROUP],
-            participantCount: 3,
-            publisherCount: 1,
-            carrier: 'rtc',
-            publishIntervalMs: 500,
-            windowMs: 45_000,
-            publication: { cadenceMs: 100, retainNewest: 1, drain: { messages: 8, bytes: 65_536 } },
-            payloadBytes: 256,
-            ttlMs: 5_000,
-            minReceiveRatio: 0.95,
-            minSendSuccessRatio: 0.95,
-            readyTimeoutMs: 45_000,
-            loss: { kind: 'none' },
-            churn: {
-                kind: 'cycles',
-                of: 'membership',
-                churnersPerRoom: 1,
-                cycleCount: 2,
-                presentMs: 6_000,
-                absentMs: 3_000
-            },
-            topic: { kind: 'room' },
-            lateness: { kind: 'not-measured' }
-        }
-    },
-    {
-        name: 'six-agent-churn',
-        description: 'One room of one publisher and five subscribers for 45 s, two of which leave and rejoin twice.',
-        parameters: {
-            groups: [HETZNER_DISTRIBUTED_MANIFEST_GROUP],
-            participantCount: 6,
-            publisherCount: 1,
-            carrier: 'rtc',
-            publishIntervalMs: 500,
-            windowMs: 45_000,
-            publication: { cadenceMs: 100, retainNewest: 1, drain: { messages: 8, bytes: 65_536 } },
-            payloadBytes: 256,
-            ttlMs: 5_000,
-            minReceiveRatio: 0.95,
-            minSendSuccessRatio: 0.95,
-            readyTimeoutMs: 45_000,
-            loss: { kind: 'none' },
-            churn: {
-                kind: 'cycles',
-                of: 'membership',
-                churnersPerRoom: 2,
-                cycleCount: 2,
-                presentMs: 6_000,
-                absentMs: 3_000
-            },
-            topic: { kind: 'room' },
-            lateness: { kind: 'not-measured' }
-        }
-    },
-    PUBLICATION_WORKLOAD_GRANTED_ONE_ROOM_POINT,
-    {
-        name: 'granted-subscription-churn',
-        description:
-            'The granted-one-room room on rtc for 45 s: one of its two subscribers unsubscribes after 6 s and ' +
-            'subscribes again 3 s later, twice.',
-        parameters: {
-            ...PUBLICATION_WORKLOAD_GRANTED_ONE_ROOM_POINT.parameters,
-            windowMs: 45_000,
-            churn: {
-                kind: 'cycles',
-                of: 'subscription',
-                churnersPerRoom: 1,
-                cycleCount: 2,
-                presentMs: 6_000,
-                absentMs: 3_000
-            }
-        }
-    },
-    {
-        name: 'granted-subscription-churn-ws',
-        description: 'The granted-subscription-churn point on ws.',
-        parameters: {
-            ...PUBLICATION_WORKLOAD_GRANTED_ONE_ROOM_POINT.parameters,
-            carrier: 'ws',
-            windowMs: 45_000,
-            churn: {
-                kind: 'cycles',
-                of: 'subscription',
-                churnersPerRoom: 1,
-                cycleCount: 2,
-                presentMs: 6_000,
-                absentMs: 3_000
-            }
-        }
-    },
-    {
-        name: 'one-room-lateness',
-        description: 'The one-room point with its publisher\'s lateness measured: 60 live frames 500 ms apart on rtc.',
-        parameters: ONE_ROOM_LATENESS_PARAMETERS
-    },
-    {
-        name: 'one-room-at-cadence',
-        description: 'The one-room point at its 100 ms cadence, its lateness measured: 300 live frames on rtc.',
-        parameters: { ...ONE_ROOM_LATENESS_PARAMETERS, publishIntervalMs: 100 }
-    },
-    {
-        name: 'one-room-above-cadence',
-        description: 'The one-room point above its 100 ms cadence, its lateness measured: 600 live frames 50 ms apart.',
-        parameters: { ...ONE_ROOM_LATENESS_PARAMETERS, publishIntervalMs: 50 }
-    },
-    {
-        name: 'one-room-pose-frames',
-        description:
-            'AR Eye pose events, 1,867 bytes as its director sent each until #1078, at the 20 Hz cadence it had: 750 live frames 40 ms apart on rtc.',
-        parameters: {
-            ...ONE_ROOM_LATENESS_PARAMETERS,
-            publishIntervalMs: 40,
-            publication: { cadenceMs: 50, retainNewest: 1, drain: { messages: 8, bytes: 65_536 } },
-            payloadBytes: RETIRED_POSE_EVENT_PAYLOAD_BYTES
-        }
-    },
-    {
-        name: 'one-room-motion-frames',
-        description:
-            'Relic motion frames, 464 bytes, at the game\'s 33 ms cadence: 1,200 live frames 25 ms apart, rtc then ws.',
-        parameters: {
-            ...ONE_ROOM_LATENESS_PARAMETERS,
-            carrier: 'rtc-with-ws-fallback',
-            publishIntervalMs: 25,
-            publication: { cadenceMs: 33, retainNewest: 1, drain: { messages: 8, bytes: 65_536 } },
-            payloadBytes: PUBLICATION_WORKLOAD_GAME_FRAME_BYTES.relicHunters.motion.payloadBytes
-        }
-    },
-    {
-        name: 'one-room-snapshot-frames',
-        description: 'AR Eye arena snapshots of eight players, 21,084 bytes, once a second: 30 live frames on rtc.',
-        parameters: {
-            ...ONE_ROOM_LATENESS_PARAMETERS,
-            publishIntervalMs: 1_000,
-            payloadBytes: PUBLICATION_WORKLOAD_GAME_FRAME_BYTES.arEyeHunter.directorSnapshot.payloadBytes
-        }
-    }
-];
-
-/** A subscriber's commands, a churner's among them, carry this prefix; its cycles' ids extend it. */
-const SUBSCRIBER_COMMAND_PREFIX = toPublicationWorkloadCommandPrefix('subscriber');
-const PUBLISHER_COMMAND_PREFIX = toPublicationWorkloadCommandPrefix('publisher');
-
-/** The commands whose result values the figures record is read from. */
-const RESULT_COMMAND_IDS = {
-    publisherConnect: `${PUBLISHER_COMMAND_PREFIX}-connect`,
-    publisherFrames: `${PUBLISHER_COMMAND_PREFIX}-frames`,
-    publisherStats: `${PUBLISHER_COMMAND_PREFIX}-stats`,
-    publisherLossRelease: `${PUBLISHER_COMMAND_PREFIX}-loss-release`,
-    subscriberReceived: `${SUBSCRIBER_COMMAND_PREFIX}-received`
-} as const;
-
-/** Each role's last `stats`, read after its window. */
-const STATS_COMMAND_IDS: Readonly<Record<PublicationWorkloadRoleKind, string>> = {
-    publisher: RESULT_COMMAND_IDS.publisherStats,
-    subscriber: `${SUBSCRIBER_COMMAND_PREFIX}-stats`,
-    excluded: `${toPublicationWorkloadCommandPrefix('excluded')}-stats`
-};
+import { PUBLICATION_WORKLOAD_LOCAL_POINTS } from './publication-workload-local-points.ts';
+import { runOwnedWorkerManifest } from './run-owned-worker-manifest.ts';
 
 test('is asked for a point it holds', () => {
     test.skip(!isHeadlessFullStackOptedIn(), 'Opt-in standalone headless full-stack observation required');
     expect(
-        LOCAL_POINTS.map(({ name }) => name),
+        PUBLICATION_WORKLOAD_LOCAL_POINTS.map(({ name }) => name),
         'RALLAR_BLACK_BOX_PUBLICATION_WORKLOAD_POINT names a point of this proof'
     ).toContain(process.env.RALLAR_BLACK_BOX_PUBLICATION_WORKLOAD_POINT);
 });
@@ -372,7 +62,7 @@ test('is asked for a point it holds', () => {
 // One point a Playwright run: every launch gives the same users, `controller-01` onward, a new password, so the API
 // must be new to the point. The terminal wait is the manifest's own terminal timeout, and the harness abort, the owned
 // worker's idle exit and the test's limit are derived from it.
-for (const point of LOCAL_POINTS) {
+for (const point of PUBLICATION_WORKLOAD_LOCAL_POINTS) {
     test(`runs the publication workload ${point.name} point and records its figures`, async ({}, testInfo) => {
         test.skip(!isHeadlessFullStackOptedIn(), 'Opt-in standalone headless full-stack observation required');
         test.skip(
@@ -424,39 +114,33 @@ for (const point of LOCAL_POINTS) {
                 }
             });
             expect(operation.left, 'The distributed run passes and exports its evidence').toBeUndefined();
-            const distributed = await readNativeDistributedRun(artifactDir);
-            expect(distributed.state, 'The run passed').toBe('passed');
-
-            const agentRuns = await readAgentRecipeRuns(
-                artifactDir,
-                distributed.commandLinks.filter((link) => link.phase === 'start')
-            );
-            const eventRows = await readEventRows(artifactDir);
-            const figures = toPublicationWorkloadFigures({
+            const evidence = (await readPublicationWorkloadEvidence(artifactDir)).fold(({ issues }) => {
+                throw new Error(`The run's evidence cannot be read: ${issues.join('; ')}`);
+            }, (read) => read);
+            const verdict = computePublicationWorkloadVerdict({
                 parameters: point.parameters,
-                rooms: recipes.rooms.map((room) =>
-                    toRoomResults({ room, agentRuns, eventRows, parameters: point.parameters })
-                )
+                rooms: recipes.rooms,
+                evidence
             });
+            const figures = verdict.outcome === 'unusable' || verdict.evidence === 'incomplete'
+                ? undefined
+                : verdict.figures;
             const figuresPath = testInfo.outputPath('publication-workload-figures.json');
-            await writeFile(figuresPath, `${JSON.stringify(figures.right ?? { issues: figures.left }, null, 2)}\n`);
+            await writeFile(figuresPath, `${JSON.stringify(figures ?? verdict, null, 2)}\n`);
             await testInfo.attach('publication-workload-figures.json', {
                 path: figuresPath,
                 contentType: 'application/json'
             });
 
             expect(
-                figures.right,
-                `The run gives a figures record; issues: ${(figures.left ?? []).join('; ')}; the agents ran ${
-                    agentRuns.map((run) => `${run.agentId}: ${run.recipeId}`).join(', ')
-                }`
-            ).toBeDefined();
-            expectPointFigures(figures.right!);
-            expectLossFigures(figures.right!);
-            expectChurnFigures(figures.right!);
-            expectExclusionFigures(figures.right!);
-            expectLatenessFigures(figures.right!);
-            expectAgentPages(recipes, agentRuns);
+                verdict.outcome === 'unusable' ? verdict.issues : verdict.failures,
+                'No stable subscriber lost a frame it was owed or logged one twice'
+            ).toEqual([]);
+            expectPointFigures(figures!);
+            expectChurnFigures(figures!);
+            expectExclusionFigures(figures!);
+            expectLatenessFigures(figures!);
+            expectAgentPages(recipes, evidence);
         }
         finally {
             clearTimeout(harnessTimer);
@@ -479,8 +163,8 @@ function isHeadlessFullStackOptedIn(): boolean {
 
 /**
  * Every room holds the figures of each of its agents; every publisher's stage handed enough frames to a carrier; every
- * subscriber received enough of its room's frames and no more than them, with an age for each; and each delivered
- * figure covers exactly its subscribers. No latency level, no percentile and no rate is asserted.
+ * message a subscriber received gave an age; and each delivered figure covers exactly its subscribers. What arrived is
+ * the family verdict's to judge. No latency level, no percentile and no rate is asserted.
  */
 function expectPointFigures(figures: PublicationWorkloadFigures): void {
     const { configured: { parameters, plan }, measured } = figures;
@@ -495,13 +179,7 @@ function expectPointFigures(figures: PublicationWorkloadFigures): void {
             expect(publicationStage.counters.admitted, `The stage of ${agentId} handed enough frames to a carrier`)
                 .toBeGreaterThanOrEqual(plan.minAcceptedSends);
         }
-        for (const { agentId, observed, unrecordedSamples, sampleAgeMs } of room.subscribers) {
-            expect(observed, `${agentId} received enough of the frames of ${roomName}`).toBeGreaterThanOrEqual(
-                plan.minExpectedInboundMessages
-            );
-            expect(observed, `${agentId} received no more messages than ${roomName} has frames`).toBeLessThanOrEqual(
-                plan.maxInboundMessages
-            );
+        for (const { agentId, unrecordedSamples, sampleAgeMs } of room.subscribers) {
             expect(unrecordedSamples, `Every message ${agentId} received gave an age`).toBe(0);
             // A stamp that is no send time reads as an age far above any window.
             expect(
@@ -526,36 +204,7 @@ function expectPointFigures(figures: PublicationWorkloadFigures): void {
 }
 
 /**
- * Under a seeded loss each publisher's fault dropped a send, and over `ws` each subscriber observed exactly what its
- * room's publishers admitted less what their faults dropped: two measured counts, so the proof holds whatever frames
- * the stage handed on. A point with no loss is held to nothing here.
- */
-function expectLossFigures(figures: PublicationWorkloadFigures): void {
-    const { configured: { parameters }, measured } = figures;
-    if (parameters.loss.kind !== 'seeded') {
-        return;
-    }
-    for (const [index, room] of measured.rooms.entries()) {
-        for (const { agentId, droppedSends } of room.publishers) {
-            expect(droppedSends, `The fault of ${agentId} dropped at least one send`).toBeGreaterThanOrEqual(1);
-        }
-        if (parameters.carrier === 'ws') {
-            const { admittedFrames, droppedSends } = room.published;
-            const passedFrames = droppedSends === null ? undefined : admittedFrames - droppedSends;
-            for (const { agentId, observed } of room.subscribers) {
-                expect(
-                    observed,
-                    `${agentId} observed what the publishers of room ${
-                        index + 1
-                    } admitted less what their faults dropped`
-                ).toBe(passedFrames);
-            }
-        }
-    }
-}
-
-/**
- * Every subscriber page, a churner's too, logged each frame once; a churner got enough of the frames it was owed: those
+ * Every churner's page logged each frame once, and a churner got enough of the frames it was owed: those
  * sent before its first leave and after each ready point. Every cycle was owed a frame after its ready point, so no
  * cycle passes having measured nothing after its rejoin. A subscription churner over `rtc` logged no copy between an
  * unsubscribe's return and the next subscribe's start: its page delivers a granted copy only under an active election.
@@ -567,7 +216,7 @@ function expectChurnFigures(figures: PublicationWorkloadFigures): void {
     const gatesAway = parameters.churn.kind === 'cycles' && parameters.churn.of === 'subscription' &&
         parameters.carrier === 'rtc';
     for (const room of measured.rooms) {
-        for (const { agentId, duplicateArrivals } of [...room.subscribers, ...room.churners]) {
+        for (const { agentId, duplicateArrivals } of room.churners) {
             expect(duplicateArrivals, `The page of ${agentId} logged no frame twice`).toBe(0);
         }
         for (const { agentId, churn } of gatesAway ? room.churners : []) {
@@ -608,9 +257,8 @@ function expectExclusionFigures(figures: PublicationWorkloadFigures): void {
 /**
  * A point that measures its lateness has each publisher's boundaries: its page logged an opportunity for every frame its
  * stage admitted, and no opportunity ran less than one cadence after the one before. At or above the cadence the stage
- * staged enough of its frames and settled every one it staged, and each subscriber observed enough of the frames its
- * room's stages admitted and no more: two measured counts, since what the stages admit there depends on lateness. No
- * lateness, no opportunity count against the grid, no percentile and no rate is asserted.
+ * staged enough of its frames and settled every one it staged. No lateness, no opportunity count against the grid, no
+ * percentile and no rate is asserted.
  */
 function expectLatenessFigures(figures: PublicationWorkloadFigures): void {
     const { configured: { parameters, plan }, measured } = figures;
@@ -633,20 +281,6 @@ function expectLatenessFigures(figures: PublicationWorkloadFigures): void {
                 ).toBe(counters.admitted + counters.superseded + counters.expired + counters.cancelled);
             }
         }
-        if (plan.offer === 'at-or-above-cadence') {
-            const { admittedFrames } = room.published;
-            for (const { agentId, observed } of room.subscribers) {
-                expect(
-                    observed,
-                    `${agentId} observed enough of the ${admittedFrames} frames its room's stages admitted`
-                )
-                    .toBeGreaterThanOrEqual(
-                        computePublicationWorkloadMinimumCount(admittedFrames, parameters.minReceiveRatio)
-                    );
-                expect(observed, `${agentId} observed no more than its room's stages admitted`)
-                    .toBeLessThanOrEqual(admittedFrames);
-            }
-        }
     }
 }
 
@@ -663,7 +297,10 @@ async function resolveLocalPointPrincipals(
     const agentIds = toHetznerRunManifestPrincipalAgentIds(manifest);
     const principalIdsByAgentId: Record<string, string> = {};
     for (const credential of credentials.filter(({ username }) => agentIds.includes(username))) {
-        principalIdsByAgentId[credential.username] = await registerAgentPrincipal(credential);
+        principalIdsByAgentId[credential.username] = (await readAgentPrincipal(readFullStackApiBaseUrl(), credential))
+            .fold((failure) => {
+                throw new Error(`${credential.username}: ${failure}`);
+            }, (principalId) => principalId);
     }
     const resolved = resolveHetznerRunManifestPrincipals(manifest, principalIdsByAgentId).fold((failure) => {
         throw new Error(`The point's manifest names principals no registered user gives: ${JSON.stringify(failure)}`);
@@ -673,95 +310,19 @@ async function resolveLocalPointPrincipals(
     }, (decoded) => decoded);
 }
 
-/** The principal of the credential's user, whom the API registers here. */
-async function registerAgentPrincipal(credential: OwnedHeadlessWorkerCredential): Promise<string> {
-    const response = await fetch(
-        `${readFullStackApiBaseUrl()}/api/auth/register/requests/publication-workload-register-${uniqueSuffix()}`,
-        {
-            method: 'POST',
-            headers: { 'content-type': 'application/json' },
-            body: JSON.stringify(credential)
-        }
-    );
-    expect(response.status, `The API registers ${credential.username}`).toBe(201);
-    const clientId = decodeNonBlankText(decodeRecord(await response.json()).clientId);
-    expect(clientId, `The API names the principal of ${credential.username}`).toBeDefined();
-    return clientId!;
-}
-
-/**
- * A page that dropped events would under-count, and a page the product held over its volatile budget would have refused
- * frames the point's level then blames on delivery.
- */
-function expectAgentPages(recipes: PublicationWorkloadRecipes, agentRuns: readonly AgentRecipeRun[]): void {
+/** A page the product held over its volatile budget would have refused frames the verdict then blames on delivery. */
+function expectAgentPages(recipes: PublicationWorkloadRecipes, evidence: PublicationWorkloadEvidence): void {
     const roles = recipes.rooms.flatMap((room) => room.roles);
+    const agentRuns = decodePublicationWorkloadAgentRuns(evidence)
+        .fold<readonly PublicationWorkloadAgentRun[]>(() => [], (runs) => runs);
+    expect(agentRuns, 'Every agent of the point left its results').toHaveLength(computeAgentCount(recipes));
     for (const run of agentRuns) {
         const role = roles.find(({ recipe }) => recipe.recipeId === run.recipeId);
-        expect(role, `${run.agentId} ran a recipe of the point, and ran ${run.recipeId}`).toBeDefined();
-        expect(run.eventHistoryMode, `${run.agentId} ran its recipe on a full event history`).toBe('full');
         expect(
-            readResultValue(run, STATS_COMMAND_IDS[role!.kind]),
-            `The page of ${run.agentId} kept every event, its event capture has no gap, and it was never overloaded`
-        ).toMatchObject({
-            eventHistory: { policy: { mode: 'full' }, evictedEvents: 0, capture: { status: 'continuous' } },
-            rallar: { alm: { overloaded: false } }
-        });
+            resolvePublicationWorkloadResultValue(run, PUBLICATION_WORKLOAD_STATS_COMMAND_IDS[role!.kind]),
+            `The page of ${run.agentId} was never overloaded`
+        ).toMatchObject({ rallar: { alm: { overloaded: false } } });
     }
-}
-
-interface RoomResultsInput {
-    readonly room: PublicationWorkloadRoomRecipes;
-    readonly agentRuns: readonly AgentRecipeRun[];
-    /** Every row of the recorder's `events.jsonl`. */
-    readonly eventRows: readonly ApiJsonValue[];
-    readonly parameters: PublicationWorkloadParameters;
-}
-
-/**
- * A room's results are those of the agents that ran one of the room's own recipes. A recipe's id holds its room, so no
- * agent's results reach two rooms. A subscriber's copies are its own rows of `events.jsonl`, and a churner's cycles
- * are its cycle results whole: their start and end time the cycle. A publisher of a point that measures its lateness
- * gives `events.jsonl` whole, from which the record reads its page's own diagnostics.
- */
-function toRoomResults(input: RoomResultsInput): PublicationWorkloadRoomResults {
-    const { room, agentRuns, eventRows, parameters } = input;
-    const runsOf = (roles: readonly PublicationWorkloadRecipeRole[]): readonly AgentRecipeRun[] =>
-        agentRuns.filter((run) =>
-            room.roles.some((role) => roles.includes(role.role) && role.recipe.recipeId === run.recipeId)
-        );
-    const toSubscriber = (run: AgentRecipeRun) => ({
-        agentId: run.agentId,
-        received: readResultValue(run, RESULT_COMMAND_IDS.subscriberReceived),
-        arrivals: resolvePublicationWorkloadArrivalRows(eventRows, run.agentId)
-    });
-    const cycleCount = parameters.churn.kind === 'cycles' ? parameters.churn.cycleCount : 0;
-    const churnOf = parameters.churn.kind === 'cycles' ? parameters.churn.of : 'membership';
-    return {
-        group: room.group,
-        publishers: runsOf(['publisher', 'joining-publisher']).map((run) => ({
-            agentId: run.agentId,
-            connect: readResultValue(run, RESULT_COMMAND_IDS.publisherConnect),
-            loop: readResultValue(run, RESULT_COMMAND_IDS.publisherFrames),
-            stats: readResultValue(run, RESULT_COMMAND_IDS.publisherStats),
-            lossRelease: readResultValue(run, RESULT_COMMAND_IDS.publisherLossRelease),
-            eventRows: parameters.lateness.kind === 'measured' ? eventRows : undefined
-        })),
-        subscribers: runsOf(['subscriber']).map(toSubscriber),
-        churners: runsOf(['churning-subscriber']).map((run) => ({
-            ...toSubscriber(run),
-            cycles: Array.from({ length: cycleCount }, (_, index) => {
-                const ids = toPublicationWorkloadChurnerCycleCommandIds(SUBSCRIBER_COMMAND_PREFIX, index + 1, churnOf);
-                return {
-                    leave: readResult(run, ids.leave),
-                    rejoin: readResult(run, ids.rejoin),
-                    ready: readResult(run, ids.ready)
-                };
-            })
-        })),
-        excluded: PUBLICATION_WORKLOAD_EXCLUDED_ROLES.flatMap((role) =>
-            runsOf([role]).map((run) => ({ agentId: run.agentId, role, eventRows }))
-        )
-    };
 }
 
 /**
@@ -779,6 +340,7 @@ function createLocalPointManifest(
         title: `Publication workload ${point.name} local point`,
         distributedRunId: `${runId}-${point.name}`,
         point,
+        apiReplicaFault: null,
         recipes
     });
     return { ...entry.manifest, controlRunId: runId };
@@ -791,47 +353,4 @@ function computeAgentCount(recipes: PublicationWorkloadRecipes): number {
 
 function computeSum(counts: readonly number[]): number {
     return counts.reduce((sum, count) => sum + count, 0);
-}
-
-/**
- * Read from the recorder's `results.jsonl`, where an agent's start row keeps the result of its recipe whole under
- * `fullResult`: the control run's own snapshot keeps a recipe's results without their values.
- */
-async function readAgentRecipeRuns(
-    artifactDir: string,
-    starts: readonly ControlDistributedRunCommandLink[]
-): Promise<readonly AgentRecipeRun[]> {
-    const rows = (await readFile(path.join(artifactDir, 'results.jsonl'), 'utf8')).split('\n').filter(Boolean)
-        .map((row) => decodeRecord(JSON.parse(row)));
-    return starts.map((start) => {
-        const row = rows.findLast((entry) => entry.agentId === start.agentId && entry.commandId === start.commandId);
-        const startRow = `the row of ${start.agentId} for its start command ${start.commandId}`;
-        expect(row, `results.jsonl holds ${startRow}`).toBeDefined();
-        expect(row?.fullResult, `A fullResult is on ${startRow}`).toBeTruthy();
-        const recipeRun = decodeRecord(decodeRecord(row?.fullResult).value);
-        return {
-            agentId: start.agentId,
-            recipeId: start.recipeId,
-            eventHistoryMode: decodeJsonValue(decodeRecord(decodeRecord(recipeRun.invocation).eventHistory).mode),
-            results: (Array.isArray(recipeRun.results) ? recipeRun.results : []).flatMap((result) =>
-                decodeRallarBlackBoxTestResult(result).fold(() => [], (decoded) => [decoded])
-            )
-        };
-    });
-}
-
-/** Absent when the agent's recipe ran no such command, or its result holds no value. */
-function readResultValue(run: AgentRecipeRun, commandId: string): ApiJsonValue | undefined {
-    return decodeJsonValue(run.results.find((result) => result.commandId === commandId)?.value);
-}
-
-/** The whole result, with its start and end; absent when the agent's recipe ran no such command. */
-function readResult(run: AgentRecipeRun, commandId: string): ApiJsonValue | undefined {
-    return decodeJsonValue(run.results.find((result) => result.commandId === commandId));
-}
-
-/** The recorder's `events.jsonl`: one JSON event a line, every agent's together. */
-async function readEventRows(artifactDir: string): Promise<readonly ApiJsonValue[]> {
-    return (await readFile(path.join(artifactDir, 'events.jsonl'), 'utf8')).split('\n').filter(Boolean)
-        .map((row) => decodeJsonValue(JSON.parse(row)) ?? null);
 }

@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 
 import { toRtcNativeObservationProjection } from '@shared-test/black-box-runner/browser/rallar-browser-runtime/rtc-native-observation-projection.ts';
 import { createBrowserRtcCapture } from '@shared-web/browser/rtc/create-browser-rtc-capture.ts';
+import { createDefaultTimers } from '@shared/resilience/timers.ts';
 import { WebRtcConnectionService } from '@shared/services/web-rtc-connection-service.ts';
 import { createPassThroughTransportFaultPort } from '@shared/transport-faults/transport-fault-port.ts';
 import { RtcNativeObservationScope } from '@shared/webrtc/rtc-native-observation-scope.ts';
@@ -1073,8 +1074,11 @@ describe('original native owner evidence', () => {
             iceCandidates: { iceServers: [], expiresAtEpochMs: 1000 }
         }, {
             nowEpochMs: () => 1,
+            timers: { ...createDefaultTimers(), nowMs: () => 1 },
             createOfferId: () => 'offer',
             faultPort: createPassThroughTransportFaultPort(),
+            readServerExpiryEpochMs: () => Date.now(),
+            firstConnectionGeneration: Date.now(),
             writeRetainedSignalsDueNow: async () => [],
             peerAdmission: UNGATED_TEST_PEER_ADMISSION
         });
@@ -1172,7 +1176,10 @@ function createService(events: RtcSignalingDiagnostics.Event[], diagnostics?: Rt
         createOfferId: () => 'offer',
         faultPort: createPassThroughTransportFaultPort(),
         nowEpochMs: () => 1,
+        timers: { ...createDefaultTimers(), nowMs: () => 1 },
         signalingDiagnostics: diagnostics ?? capture?.diagnostics,
+        readServerExpiryEpochMs: () => Date.now(),
+        firstConnectionGeneration: Date.now(),
         writeRetainedSignalsDueNow: async () => [],
         peerAdmission: UNGATED_TEST_PEER_ADMISSION
     });

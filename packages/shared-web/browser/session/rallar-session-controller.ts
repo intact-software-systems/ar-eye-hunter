@@ -8,6 +8,7 @@ import type {
     BrowserTransportRuntimePort
 } from '@shared-web/browser/connection/browser-transport-runtime.ts';
 import type { BrowserSessionDeliveries } from '@shared-web/browser/messages/browser-session-deliveries.ts';
+import type { BrowserMessageHandOvers } from '@shared-web/browser/messages/tab-inbound/browser-message-hand-overs.ts';
 import type {
     ApiMiddleware,
     RallarConnectionOperations,
@@ -16,6 +17,7 @@ import type {
 } from '@shared-web/browser/rallar-connection-facade.ts';
 import type { RallarOperationOptions } from '@shared-web/browser/rallar-operation-options.ts';
 import { BrowserSessionAuthOperations } from '@shared-web/browser/session/browser-session-auth-operations.ts';
+import type { BrowserTabSession } from '@shared-web/browser/session/browser-tab-session.ts';
 import type { RallarAuthFacade } from '@shared-web/browser/session/rallar-auth-facade.ts';
 import type { RallarLifecycleCoordinator } from '@shared-web/browser/session/rallar-lifecycle-coordinator.ts';
 import { BrowserSessionAuthLifecycle } from '@shared-web/browser/session/session-auth-lifecycle.ts';
@@ -25,6 +27,7 @@ import { SessionPublicationCrypto } from '@shared-web/browser/session/session-pu
 import type { ALQosInputProvider } from '@shared/al-contracts/al-policy.ts';
 import type { ALPublicationStageLimits } from '@shared/al-contracts/publication/al-publication-stage-limits.ts';
 import type { ALInboundResyncRequired } from '@shared/alm/inbound/al-inbound-resync-required.ts';
+import type { ALInboundOrderingSkip } from '@shared/alm/inbound/session-conversation/al-inbound-ordering-skip.ts';
 import type { ALOrderedTrackRateLimits } from '@shared/alm/outbound/admission/sequencing/al-ordered-track-rate.ts';
 import type { ALStorageEventSink } from '@shared/alm/storage/al-storage-event.ts';
 import type { ALVolatileSessionLimits } from '@shared/alm/volatile-budget/al-volatile-session-budget.ts';
@@ -44,6 +47,8 @@ export interface CreateRallarSessionControllerOptions {
     readonly readOrderedTrackRateLimits: () => ALOrderedTrackRateLimits;
     readonly sessionDeliveries: BrowserSessionDeliveries;
     readonly onResyncRequired: (resync: ALInboundResyncRequired, storage: ALStorageEventSink) => void;
+    readonly onOrderingSkip: (skip: ALInboundOrderingSkip) => void;
+    readonly appHandOvers: BrowserMessageHandOvers;
     readonly connectionRuntime: RallarConnectionRuntimePort;
     readonly transportRuntime: BrowserTransportRuntimePort;
     readonly authRuntime: RallarAuthRuntimePort;
@@ -57,6 +62,8 @@ export interface CreateRallarSessionControllerOptions {
     readonly topicSubscriptions: RtcTopicSubscriptionReader;
     readonly emitState: () => void;
     readonly closeDataScopes: (session: AuthSession) => Promise<void>;
+    /** The page's pin of the session its tab runs as. */
+    readonly tabSession: BrowserTabSession;
 }
 
 export interface RallarSessionController {
@@ -72,6 +79,11 @@ export interface RallarSessionController {
     readWsTopicPolicy(): RallarServerWsTopicPolicy | undefined;
     requireSession(): AuthSession;
     /**
+     * The session the tab runs as, read at send time: undefined once another tab stored another session (D1135), and
+     * while the browser blocks the storage.
+     */
+    readSession(): AuthSession | undefined;
+    /**
      * The public half of the session's key, which room entry registers on the presence row; `null` for a keyless page.
      */
     readPublicationKey(): Promise<GroupPresencePublicationKey | null>;
@@ -82,6 +94,7 @@ export interface RallarSessionController {
     ): T & RallarOperationOptions;
     resolveOperationScope(scope?: StateScope): StateScope | undefined;
     runAuthAwareOperation<T>(operation: () => T | Promise<T>): Promise<T>;
+    runRoomLeave: BrowserSessionAuthLifecycle['runRoomLeave'];
     waitForAuthEnd(): Promise<void>;
 }
 
@@ -99,6 +112,8 @@ export function createRallarSessionController(
         readOrderedTrackRateLimits: options.readOrderedTrackRateLimits,
         sessionDeliveries: options.sessionDeliveries,
         onResyncRequired: options.onResyncRequired,
+        onOrderingSkip: options.onOrderingSkip,
+        appHandOvers: options.appHandOvers,
         connectionRuntime: options.connectionRuntime,
         transportRuntime: options.transportRuntime,
         lifecycle: options.lifecycle,
@@ -118,7 +133,8 @@ export function createRallarSessionController(
         closeDataScopes: async (session) => {
             publicationCrypto.stop(session.sessionId);
             await options.closeDataScopes(session);
-        }
+        },
+        tabSession: options.tabSession
     });
     const connectionOperations = createRallarSessionConnectionOperations({
         connectionRuntime: options.connectionRuntime,
@@ -141,6 +157,7 @@ export function createRallarSessionController(
         requireMiddleware: () => options.connectionRuntime.requireMiddleware(),
         readWsTopicPolicy: () => options.transportRuntime.readWsTopicPolicy(),
         requireSession: () => authLifecycle.requireSession(),
+        readSession: () => options.tabSession.readUnlessBlocked(),
         readPublicationKey: async () =>
             toGroupPresencePublicationKey(await publicationCrypto.read(authLifecycle.requireSession().sessionId)),
         readDefaults: () => options.connectionRuntime.readDefaults(),
@@ -149,6 +166,7 @@ export function createRallarSessionController(
             options.connectionRuntime.resolveOperationOptions(operationOptions),
         resolveOperationScope: (scope) => options.connectionRuntime.resolveOperationScope(scope),
         runAuthAwareOperation: (operation) => authLifecycle.runAuthAwareOperation(operation),
+        runRoomLeave: (leave) => authLifecycle.runRoomLeave(leave),
         waitForAuthEnd: () => authLifecycle.waitForAuthEnd()
     };
 }

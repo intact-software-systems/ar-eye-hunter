@@ -1,15 +1,20 @@
 import { describe, expect, it } from 'vitest';
 
 import type { ALMessage } from '@shared/al-contracts/al-contract.ts';
+import { newALRepairControlMessage } from '@shared/al-contracts/al-control.ts';
 import { toALOutboundOriginMessageKey, toALOutboundVersionKey } from '@shared/alm/outbound/admission/al-outbound-admission-keys.ts';
 import type { ALReceiptRecordRef } from '@shared/alm/receipt-record/al-receipt-record-keys.ts';
 import { toWsQueueBoxServerEndedReceiptControlId } from '@shared/services/ws-queue-box-server/receipt/to-ws-queue-box-server-receipt-control.ts';
 import type { WsQueueBoxServerReceiptOutboxVerdict } from '@shared/services/ws-queue-box-server/ws-queue-box-server-receipt-observation.ts';
+import { ConnectionContext } from '@shared/websocket/json-web-socket-server.ts';
 
 import { createWorkerHold, type WorkerHold } from '../../../shared/alm/create-worker-hold.ts';
-import type { SimulatedWebSocket } from '../../../shared/native-websocket-fixture.ts';
+import { SimulatedWebSocket } from '../../../shared/native-websocket-fixture.ts';
 import {
     connect,
+    countCopies,
+    createLeavingSessions,
+    orderedRoomMessage,
     readOriginReceiptPhases,
     readOriginReceipts,
     readOriginTerminalReceipt,
@@ -22,6 +27,7 @@ import {
     type ClusterInstance,
     type ReceiptAggregationVerdict
 } from '../../../shared/services/ws-queue-box-server-receipt-fixture.ts';
+import { attachTestWebSocket } from '../../../shared/websocket/attach-test-web-socket.ts';
 import {
     countTogether,
     createReceiptCluster,
@@ -38,7 +44,7 @@ import {
     type ReceiptTrio,
     type StartAcceptance
 } from './test-support/create-receipt-cluster.ts';
-import { holdPostgresAfterCommit, holdPostgresCommit } from './test-support/hold-postgres-commit.ts';
+import { holdFirstPostgresCommit, holdPostgresAfterCommit, holdPostgresCommit } from './test-support/hold-postgres-commit.ts';
 import { awaitHoldArrival, racePastHeldCommit } from './test-support/race-past-held-commit.ts';
 import {
     toRecordedPostgresStatementShape,
@@ -54,6 +60,8 @@ const LIFETIME_MS = 30_000;
 /** A deadline the survivors' engines reach in real time: the PostgreSQL queue calls work due on the database clock. */
 const DEADLINE_LIFETIME_MS = 2_000;
 const CASE_TIMEOUT_MS = 60_000;
+/** The audience a producer froze for the later row of the track: `r2` alone. */
+const LATER_ROW_AUTHORITY = { admittedAudience: ['r2'], admittedConnectionGenerationIds: undefined, recipientScope: undefined };
 
 describe.skipIf(process.env.RALLAR_POSTGRES_INTEGRATION !== '1')('PostgreSQL WS receipt record across instances', () => {
     // Pins an instance that counts on a record of its own: the receipt never completes, and the shared record holds
@@ -124,6 +132,178 @@ describe.skipIf(process.env.RALLAR_POSTGRES_INTEGRATION !== '1')('PostgreSQL WS 
         expect(again!.controlId).not.toBe(ended!.controlId);
         expect(toReceiptSets(again!.receipt)).toEqual(toReceiptSets(ended!.receipt));
         await expectStoredEnd(cluster, toRef(msgId), { phase: 'complete', confirmedRecipientPeerIds: ['r1', 'r2'], outsideAudienceRecipientPeerIds: [] });
+    }, CASE_TIMEOUT_MS);
+
+    // The repair a recipient's request starts re-checks durable presence, records the session it drops as the
+    // server's own outside-audience ACK, and that count reads the set complete: the request's own call ends the head.
+    it('ends the receipt on the arrival of a recipient\'s repair request whose repair drops the session that left', async () => {
+        const cluster = await createReceiptCluster();
+        const leaving = createLeavingSessions();
+        const a = await startInstance(cluster, {
+            ...instanceInput('a', ROOM),
+            routedAudience: ['r1', 'r2'],
+            capturedRecipientEligibilityFilters: leaving.filters
+        });
+        const msgId = toMsgId(cluster, 'repair-drop');
+        await connectOrigin(cluster, a);
+        await connect(a, 'r1');
+        const r2 = await connect(a, 'r2');
+        expect((await a.service.acceptIncomingMessage(message(msgId, LIFETIME_MS), ORIGIN)).right?.kind).toBe('admitted');
+        await expect.poll(() => countCopies(r2, msgId), POLL).toBe(1);
+        expect((await a.service.acceptIncomingMessage(ackOf(msgId, 'r2'), 'r2')).left).toBeUndefined();
+        expect((await cluster.reader.read(toRef(msgId))).right).toMatchObject({ head: { phase: 'open' }, tally: { complete: false } });
+
+        leaving.left.add('r1');
+        expect((await a.service.acceptIncomingMessage(repairRequestOf(msgId, 'r2'), 'r2')).right?.kind).toBe('control');
+
+        expect((await cluster.reader.read(toRef(msgId))).right?.head.phase).toBe('complete');
+        await expect.poll(() => phases(cluster, msgId), POLL).toEqual(['admitted', 'complete']);
+        await expectStoredEnd(cluster, toRef(msgId), { phase: 'complete', confirmedRecipientPeerIds: ['r2'], outsideAudienceRecipientPeerIds: ['r1'] });
+    }, CASE_TIMEOUT_MS);
+
+    // The instance that holds r2's socket learns of the row from the cluster notice; a later row of the track reached
+    // r2 already, so its live send skips r2 and records it outside, after r1 confirmed: the notice's own call ends
+    // the head. No engine is started, so nothing dequeues the row before r1's ACK is counted.
+    it('ends the receipt when a cluster notice\'s send skips its last unconfirmed recipient, already past the row', async () => {
+        const cluster = await createReceiptCluster();
+        const a = await startInstance(cluster, { ...instanceInput('a', ROOM), starts: false, routedAudience: ['r1', 'r2'] });
+        const b = await startInstance(cluster, { ...instanceInput('b', ROOM), starts: false });
+        const msgId = toMsgId(cluster, 'notice-skip');
+        const laterMsgId = toMsgId(cluster, 'notice-skip-later');
+        await connectOrigin(cluster, a);
+        await connect(a, 'r1');
+        const r2 = await connect(b, 'r2');
+        await a.service.enqueueOutboxIfAbsent(orderedMessage(laterMsgId, 2), LATER_ROW_AUTHORITY);
+        await expect.poll(() => runEngines([a], () => countCopies(r2, laterMsgId)), POLL).toBe(1);
+
+        expect((await a.service.acceptIncomingMessage(orderedMessage(msgId, 1), ORIGIN)).right?.kind).toBe('admitted');
+        expect((await a.service.acceptIncomingMessage(ackOf(msgId, 'r1'), 'r1')).left).toBeUndefined();
+        expect((await cluster.reader.read(toRef(msgId))).right).toMatchObject({
+            head: { phase: 'open' },
+            tally: { confirmedRecipientPeerIds: ['r1'], outsideAudienceRecipientPeerIds: [], complete: false }
+        });
+
+        await expect.poll(
+            () => runEngines([a], async () => (await cluster.reader.read(toRef(msgId))).right?.tally.outsideAudienceRecipientPeerIds),
+            POLL
+        ).toEqual(['r2']);
+        // No engine pass runs between the notice's count and the head's end: at the row's first window, which the
+        // database clock reaches in real time, a receipt retry would end a head left open with a complete tally.
+        await expect.poll(async () => (await cluster.reader.read(toRef(msgId))).right?.head.phase, POLL).toBe('complete');
+        expect(countCopies(r2, msgId)).toBe(0);
+        await expect.poll(() => runEngines([a, b], () => phases(cluster, msgId)), POLL).toEqual(['admitted', 'complete']);
+        await expectStoredEnd(cluster, toRef(msgId), { phase: 'complete', confirmedRecipientPeerIds: ['r1'], outsideAudienceRecipientPeerIds: ['r2'] });
+    }, CASE_TIMEOUT_MS);
+
+    // A row is held for a session whose upgrade committed here and sent when that session's socket opens: by the
+    // cluster bridge in an instance that joins one, as every default api-v1 composition does, and by the service
+    // itself in an instance that does not. By then a later row of the track reached the session, so the held send
+    // skips it and records it outside, after r1 confirmed: the socket's opening ends the head.
+    it.each([
+        { holder: 'the cluster bridge', joinsCluster: true },
+        { holder: 'the service, with no cluster publisher,', joinsCluster: false }
+    ])('ends the receipt when the socket $holder holds the row for opens past the row\'s sequence', async ({ joinsCluster }) => {
+        const cluster = await createReceiptCluster();
+        const only = await startInstance(cluster, {
+            ...instanceInput('a', ROOM),
+            starts: false,
+            routedAudience: ['r1', 'r2'],
+            joinsCluster
+        });
+        const msgId = toMsgId(cluster, 'opening-skip');
+        const laterMsgId = toMsgId(cluster, 'opening-skip-later');
+        await connectOrigin(cluster, only);
+        const r1 = await connect(only, 'r1');
+        const r2 = await connect(only, 'r2');
+        await only.service.enqueueOutboxIfAbsent(orderedMessage(laterMsgId, 2), LATER_ROW_AUTHORITY);
+        await expect.poll(() => runEngines([only], () => countCopies(r2, laterMsgId)), POLL).toBe(1);
+        await r2.receiveClose(1001, 'reconnecting');
+        only.server.expectedConnections.expect({ id: 'r2', generationId: 'reconnected', expiresAtEpochMs: Date.now() + LIFETIME_MS });
+
+        expect((await only.service.acceptIncomingMessage(orderedMessage(msgId, 1), ORIGIN)).right?.kind).toBe('admitted');
+        await expect.poll(() => runEngines([only], () => countCopies(r1, msgId)), POLL).toBe(1);
+        expect((await only.service.acceptIncomingMessage(ackOf(msgId, 'r1'), 'r1')).left).toBeUndefined();
+        expect((await cluster.reader.read(toRef(msgId))).right).toMatchObject({
+            head: { phase: 'open' },
+            tally: { confirmedRecipientPeerIds: ['r1'], outsideAudienceRecipientPeerIds: [], complete: false }
+        });
+
+        const reconnected = new SimulatedWebSocket('ws://r2-reconnected');
+        attachTestWebSocket(only.server, new ConnectionContext({ id: 'r2', socket: reconnected, generationId: 'reconnected' }));
+        await reconnected.open();
+
+        // No engine pass runs between the opening and the head's end: the held send is the socket opening's own.
+        await expect.poll(async () => (await cluster.reader.read(toRef(msgId))).right?.head.phase, POLL).toBe('complete');
+        expect(countCopies(reconnected, msgId)).toBe(0);
+        await expect.poll(() => runEngines([only], () => phases(cluster, msgId)), POLL).toEqual(['admitted', 'complete']);
+        await expectStoredEnd(cluster, toRef(msgId), { phase: 'complete', confirmedRecipientPeerIds: ['r1'], outsideAudienceRecipientPeerIds: ['r2'] });
+    }, CASE_TIMEOUT_MS);
+
+    // The outbox row commits with the admission and the head opens in a later transaction, so a notice can record an
+    // unsent recipient before the head exists: the count is written ahead, and the head's open reads it.
+    it('keeps the record a cluster notice makes of an unsent recipient before the receipt is opened', async () => {
+        const cluster = await createReceiptCluster();
+        const hold = createWorkerHold();
+        const a = await startInstance(cluster, {
+            ...instanceInput('a', ROOM),
+            toRecordSql: (sql) => holdFirstPostgresCommit(sql, hold),
+            starts: false,
+            routedAudience: ['r1', 'r2']
+        });
+        const b = await startInstance(cluster, { ...instanceInput('b', ROOM), starts: false });
+        const msgId = toMsgId(cluster, 'notice-ahead');
+        const laterMsgId = toMsgId(cluster, 'notice-ahead-later');
+        await connectOrigin(cluster, a);
+        await connect(a, 'r1');
+        const r2 = await connect(b, 'r2');
+        await a.service.enqueueOutboxIfAbsent(orderedMessage(laterMsgId, 2), LATER_ROW_AUTHORITY);
+        await expect.poll(() => runEngines([a], () => countCopies(r2, laterMsgId)), POLL).toBe(1);
+
+        await admitPastHeldOpen(hold, () => a.service.acceptIncomingMessage(orderedMessage(msgId, 1), ORIGIN), async () => {
+            await expect.poll(() => runEngines([a], () => readCountOutcomes(cluster, msgId)), POLL).toEqual(['partial']);
+            expect((await cluster.reader.read(toRef(msgId))).left).toEqual({ kind: 'head-absent' });
+        });
+
+        expect(countCopies(r2, msgId)).toBe(0);
+        await expectAheadRecordKept(cluster, a, msgId);
+    }, CASE_TIMEOUT_MS);
+
+    // The same order from a socket opening: the row is held for the session, which opens before the head does.
+    it.each([
+        { holder: 'the cluster bridge', joinsCluster: true },
+        { holder: 'the service, with no cluster publisher,', joinsCluster: false }
+    ])('keeps the record a socket opening makes, from a row $holder holds, before the receipt is opened', async ({ joinsCluster }) => {
+        const cluster = await createReceiptCluster();
+        const hold = createWorkerHold();
+        const only = await startInstance(cluster, {
+            ...instanceInput('a', ROOM),
+            toRecordSql: (sql) => holdFirstPostgresCommit(sql, hold),
+            starts: false,
+            routedAudience: ['r1', 'r2'],
+            joinsCluster
+        });
+        const msgId = toMsgId(cluster, 'opening-ahead');
+        const laterMsgId = toMsgId(cluster, 'opening-ahead-later');
+        await connectOrigin(cluster, only);
+        const r1 = await connect(only, 'r1');
+        const r2 = await connect(only, 'r2');
+        await only.service.enqueueOutboxIfAbsent(orderedMessage(laterMsgId, 2), LATER_ROW_AUTHORITY);
+        await expect.poll(() => runEngines([only], () => countCopies(r2, laterMsgId)), POLL).toBe(1);
+        await r2.receiveClose(1001, 'reconnecting');
+        only.server.expectedConnections.expect({ id: 'r2', generationId: 'reconnected', expiresAtEpochMs: Date.now() + LIFETIME_MS });
+        const reconnected = new SimulatedWebSocket('ws://r2-reconnected');
+
+        await admitPastHeldOpen(hold, () => only.service.acceptIncomingMessage(orderedMessage(msgId, 1), ORIGIN), async () => {
+            await expect.poll(() => runEngines([only], () => countCopies(r1, msgId)), POLL).toBe(1);
+            expect(readCountOutcomes(cluster, msgId)).toEqual([]);
+            attachTestWebSocket(only.server, new ConnectionContext({ id: 'r2', socket: reconnected, generationId: 'reconnected' }));
+            await reconnected.open();
+            await expect.poll(() => readCountOutcomes(cluster, msgId), POLL).toEqual(['partial']);
+            expect((await cluster.reader.read(toRef(msgId))).left).toEqual({ kind: 'head-absent' });
+        });
+
+        expect(countCopies(reconnected, msgId)).toBe(0);
+        await expectAheadRecordKept(cluster, only, msgId);
     }, CASE_TIMEOUT_MS);
 
     // Pins a receipt never started when the admitting instance died between its admission's commit and its `open`, and
@@ -385,6 +565,31 @@ async function loseInsideHeldOpen(instance: ReceiptInstance, hold: WorkerHold, a
     }
 }
 
+/** Starts `admit`, runs `observe` while the `open` it makes is written and uncommitted, then lets the `open` commit. */
+async function admitPastHeldOpen(hold: WorkerHold, admit: StartAcceptance, observe: () => Promise<void>): Promise<void> {
+    const admitting = admit();
+    try {
+        await awaitHoldArrival(hold, admitting);
+        await observe();
+    }
+    finally {
+        hold.release();
+        await Promise.allSettled([admitting]);
+    }
+    expect((await admitting).right?.kind).toBe('admitted');
+}
+
+/** The opened head reads `r2`, recorded outside ahead of it, and `r1`'s ACK then completes the set. */
+async function expectAheadRecordKept(cluster: ReceiptCluster, instance: ClusterInstance, msgId: string): Promise<void> {
+    expect((await cluster.reader.read(toRef(msgId))).right).toMatchObject({
+        head: { phase: 'open' },
+        tally: { confirmedRecipientPeerIds: [], outsideAudienceRecipientPeerIds: ['r2'], complete: false }
+    });
+    expect((await instance.service.acceptIncomingMessage(ackOf(msgId, 'r1'), 'r1')).left).toBeUndefined();
+    await expect.poll(() => runEngines([instance], () => phases(cluster, msgId)), POLL).toEqual(['admitted', 'complete']);
+    await expectStoredEnd(cluster, toRef(msgId), { phase: 'complete', confirmedRecipientPeerIds: ['r1'], outsideAudienceRecipientPeerIds: ['r2'] });
+}
+
 /** The outbox verdict of each `complete` receipt the instances wrote for the message. */
 function readCompleteOutboxVerdicts(cluster: ReceiptCluster, msgId: string): readonly WsQueueBoxServerReceiptOutboxVerdict['kind'][] {
     return cluster.observations.flatMap((observation) =>
@@ -429,8 +634,30 @@ function message(msgId: string, lifetimeMs: number): ALMessage {
     return roomMessage({ msgId, originPeerId: ORIGIN, nowMs: Date.now(), lifetimeMs });
 }
 
+/** The origin's room send at `seq` of its one keyed track. */
+function orderedMessage(msgId: string, seq: number): ALMessage {
+    return orderedRoomMessage({ msgId, originPeerId: ORIGIN, nowMs: Date.now(), lifetimeMs: LIFETIME_MS }, seq);
+}
+
+/** One pass of each engine, then the observation: these instances' engines are not started, so only a pass runs work. */
+async function runEngines<T>(instances: readonly ClusterInstance[], observe: () => T): Promise<T> {
+    for (const { engine } of instances) {
+        await engine.runOnce();
+    }
+    return observe();
+}
+
 function ackOf(msgId: string, recipient: string): ALMessage {
     return receiverAck({ msgId, originPeerId: ORIGIN, recipient, nowMs: Date.now() });
+}
+
+/** The repair request `requester` sends the server about the origin's message. */
+function repairRequestOf(msgId: string, requester: string): ALMessage {
+    const nowMs = Date.now();
+    return newALRepairControlMessage(
+        { v: 4, msgId: `repair-${requester}-${msgId}`, senderId: requester, ts: nowMs, traceId: 'trace-ws-receipt-record-cluster' },
+        { msgId, fromPeerId: requester, toPeerId: ORIGIN, reason: 'retransmit', observedAtEpochMs: nowMs }
+    );
 }
 
 function phases(cluster: ReceiptCluster, msgId: string): ReturnType<typeof readOriginReceiptPhases> {

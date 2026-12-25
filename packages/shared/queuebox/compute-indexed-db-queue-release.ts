@@ -1,11 +1,15 @@
 import { Temporal } from '@js-temporal/polyfill';
 import { Either } from '../resilience/Either.ts';
 import { computeResourceInboxRelease } from './compute-resource-inbox-release.ts';
-import type { StoredResourceEntry } from './indexed-db-queue-box-entry-codec.ts';
+import {
+    decodeStoredResourceEntry,
+    type StoredResourceEntry
+} from './indexed-db-queue-box-entry-codec.ts';
 import {
     computeIndexedDbQueuePut,
     isStoredQueueEntryExpired,
-    type ComputedIndexedDbQueueMutation
+    type ComputedIndexedDbQueueMutation,
+    type IndexedDbQueueComputedWrite
 } from './indexed-db-queue-box-entry.ts';
 import {
     isIdempotentHandlerFinalizedRelease,
@@ -13,6 +17,10 @@ import {
     type ResourceInboxRelease
 } from './queue-box-types.ts';
 import { hasSameResourceEntryValue } from './resource-entry-observations.ts';
+import {
+    computeResourceInboxRenewals,
+    type ResourceInboxRenewalTerms
+} from './resource-inbox/compute-resource-inbox-renewal.ts';
 import {
     EntityStatus,
     toKeyAsString,
@@ -27,14 +35,9 @@ interface ComputeIndexedDbQueueReleaseInput {
     readonly storedEntries: ReadonlyMap<string, StoredResourceEntry>;
 }
 
-interface ComputedIndexedDbQueueRelease {
-    readonly mutations: readonly ComputedIndexedDbQueueMutation[];
-    readonly result: Map<Key, ResourceEntry>;
-}
-
 export function computeIndexedDbQueueRelease(
     input: ComputeIndexedDbQueueReleaseInput
-): Either<ResourceInboxLostReservationError, ComputedIndexedDbQueueRelease> {
+): Either<ResourceInboxLostReservationError, IndexedDbQueueComputedWrite<Map<Key, ResourceEntry>>> {
     const result = new Map<Key, ResourceEntry>();
     const mutations: ComputedIndexedDbQueueMutation[] = [];
     for (const release of input.releases) {
@@ -74,4 +77,25 @@ export function computeIndexedDbQueueRelease(
         mutations.push(computeIndexedDbQueuePut(stored, updated));
     }
     return Either.ofRight({ mutations, result });
+}
+
+interface ComputeIndexedDbQueueRenewalsInput {
+    readonly observed: readonly ResourceEntry[];
+    readonly renewal: ResourceInboxRenewalTerms;
+    readonly storedEntries: ReadonlyMap<string, StoredResourceEntry>;
+}
+
+/** Each observed row the read found still reserved as observed, renewed at its next revision; any other row is lost. */
+export function computeIndexedDbQueueRenewals(
+    input: ComputeIndexedDbQueueRenewalsInput
+): IndexedDbQueueComputedWrite<Map<Key, ResourceEntry>> {
+    const { storedEntries } = input;
+    const renewed = computeResourceInboxRenewals(input.observed, (key) => {
+        const stored = storedEntries.get(key);
+        return stored === undefined ? undefined : decodeStoredResourceEntry(stored);
+    }, input.renewal);
+    return {
+        mutations: renewed.map((entry) => computeIndexedDbQueuePut(storedEntries.get(toKeyAsString(entry.key)), entry)),
+        result: new Map(renewed.map((entry) => [entry.key, entry]))
+    };
 }

@@ -16,17 +16,35 @@ import {
 import type { RallarGameHostAppointResult } from '@shared-web/game/director/rallar-game-director-appointment-contracts.ts';
 import type { RallarGameDiagnostics } from '@shared-web/game/mod.ts';
 import type { ALDeliveryLifecycle } from '@shared/alm/delivery/al-delivery-lifecycle.ts';
+import type { GroupSnapshot } from '@shared/api/group-types.ts';
+import { readRoomDirectorSuccession } from '@shared/api/room-directors/room-director-succession-record.ts';
+import type { Timers } from '@shared/resilience/timers.ts';
+
+import type { ArenaSnapshot } from '@ar-eye-hunter/arena-contracts.ts';
 
 import type { ArenaRallarGameMatchHandle } from '../../rallar-game-match-adapter.ts';
 import type { DirectorAttemptSource, DirectorAttemptState } from '../arena-connection-contracts.ts';
 import { isCurrentArenaSpectator } from '../arena-participation.ts';
+import { ArenaAutomaticAppointmentRetry } from './arena-automatic-appointment-retry.ts';
+import { ArenaDirectorAwayWatch } from './arena-director-away-watch.ts';
+import type { ArenaDirectorOfferAnswers } from './arena-director-offer-answers.ts';
+import type { ArenaDirectorStateRecovery } from './arena-director-state-recovery.ts';
+import { ArenaDirectorSuccessionSeat, type ArenaAppointResult } from './arena-director-succession-seat.ts';
+import type { ArenaMatchHandle } from './create-arena-match-handle.ts';
+import { handOverArenaDirector, type ArenaDirectorRelease } from './hand-over-arena-director.ts';
 import { toCapabilityDelivery, toDirectorAttemptState } from './to-director-attempt-state.ts';
 
 interface ArenaDirectorAppointmentInput {
-    readonly arenaMatchRef: RefObject<ArenaRallarGameMatchHandle | undefined>;
+    readonly arenaMatchRef: RefObject<ArenaMatchHandle | undefined>;
+    readonly arenaSnapshotRef: Readonly<RefObject<ArenaSnapshot | undefined>>;
+    readonly offerAnswers: ArenaDirectorOfferAnswers;
+    readonly stateRecovery: Pick<ArenaDirectorStateRecovery, 'waitForRelease'>;
     readonly isCurrentNetworkGeneration: (generation: number) => boolean;
     readonly currentNetworkSignal: () => AbortSignal;
-    readonly nowMs: () => number;
+    /** Waits and ages on elapsed time, which a change of the device's clock does not move. */
+    readonly timers: Timers;
+    /** Dates an attempt for the diagnostics. */
+    readonly nowDeviceEpochMs: () => number;
     readonly networkGenerationRef: RefObject<number>;
     readonly roomIdRef: RefObject<string | undefined>;
     readonly setDirectorAttempt: Dispatch<SetStateAction<DirectorAttemptState>>;
@@ -36,6 +54,10 @@ interface ArenaDirectorAppointmentInput {
 
 interface ArenaDirectorAppointmentActions {
     attemptDirectorAppointment(source: DirectorAttemptSource): Promise<void>;
+    /** Whether the room has no director in its presence, or one silent past its grace (`ArenaDirectorAwayWatch`). */
+    isDirectorAway(roomId: string): boolean;
+    /** The director's hand-over before its page reloads; the signal's abort ends it with the abort's reason. */
+    handOverDirector(signal: AbortSignal): Promise<ArenaDirectorRelease>;
 }
 
 interface DirectorAppointmentAttempt {
@@ -43,6 +65,8 @@ interface DirectorAppointmentAttempt {
     readonly generation: number;
     readonly roomId: string | undefined;
     readonly match: ArenaRallarGameMatchHandle | undefined;
+    /** The room as the page held it when the attempt started. */
+    readonly room: GroupSnapshot | undefined;
     readonly startedAtEpochMs: number;
     readonly signal: AbortSignal;
 }
@@ -54,21 +78,34 @@ export function useArenaDirectorAppointment(input: ArenaDirectorAppointmentInput
         (source: DirectorAttemptSource) => appointment.appoint(source),
         [appointment]
     );
-    return { attemptDirectorAppointment };
+    const isDirectorAway = useCallback((roomId: string) => appointment.isDirectorAway(roomId), [appointment]);
+    const handOverDirector = useCallback((signal: AbortSignal) => appointment.handOver(signal), [appointment]);
+    return { attemptDirectorAppointment, isDirectorAway, handOverDirector };
 }
 
 class ArenaDirectorAppointment {
     private readonly input: ArenaDirectorAppointmentInput;
+    private readonly automaticRetry: ArenaAutomaticAppointmentRetry;
     private current: DirectorAppointmentAttempt | undefined;
     private unsubscribeDelivery: RallarUnsubscribe | undefined;
+    /** The last capability report and the match it went to; a new match runtime reports again. */
+    private capabilityReport: { readonly match: ArenaRallarGameMatchHandle; readonly atMs: number; } | undefined;
+    private readonly succession: ArenaDirectorSuccessionSeat;
+    private readonly away: ArenaDirectorAwayWatch;
     private readonly stopOnAbort = () => this.stop();
 
     constructor(input: ArenaDirectorAppointmentInput) {
         this.input = input;
+        this.automaticRetry = new ArenaAutomaticAppointmentRetry(input.timers);
+        this.succession = new ArenaDirectorSuccessionSeat(input);
+        this.away = new ArenaDirectorAwayWatch(input.timers);
     }
 
     async appoint(source: DirectorAttemptSource): Promise<void> {
         if (rallar.session()?.guestRoom || isCurrentArenaSpectator()) {
+            return;
+        }
+        if (source === 'auto' && !this.mayAttemptAutomatically()) {
             return;
         }
         const attempt = this.start(source);
@@ -82,18 +119,17 @@ class ArenaDirectorAppointment {
             return;
         }
         try {
-            const report = await attempt.match.reportCapability();
+            await this.reportCapabilityIfStale(attempt, attempt.match);
             if (!this.isCurrent(attempt)) {
                 return;
             }
-            this.observeDelivery(attempt, report.ws);
+            const result = source === 'auto' && !this.needsDirector(attempt.roomId)
+                ? { status: 'not-elected' as const, reason: 'The room\'s director is in its presence again.' }
+                : await this.appointInRoom(attempt, attempt.match);
             if (!this.isCurrent(attempt)) {
                 return;
             }
-            const result = await attempt.match.appointIfElected();
-            if (!this.isCurrent(attempt)) {
-                return;
-            }
+            this.recordAutomaticResult(attempt, result.status);
             const directorStatus = result.directorStatus ?? rallar.director.status(attempt.roomId);
             const diagnostics = attempt.match.diagnostics();
             this.input.setDirectorStatus((previous) => this.isCurrent(attempt) ? directorStatus : previous);
@@ -104,8 +140,33 @@ class ArenaDirectorAppointment {
             if (!this.isCurrent(attempt)) {
                 return;
             }
+            this.recordAutomaticResult(attempt, 'failed');
             this.finish(attempt, { status: 'failed', reason: error instanceof Error ? error.message : String(error) });
         }
+    }
+
+    isDirectorAway(roomId: string): boolean {
+        return this.away.isAway(roomId);
+    }
+
+    /** The director's hand-over before its page reloads; a page without its room's match keeps the room. */
+    async handOver(signal: AbortSignal): Promise<ArenaDirectorRelease> {
+        const match = this.input.arenaMatchRef.current;
+        const roomRef = rallar.rooms.state().currentRoomRef;
+        const session = rallar.session();
+        if (!match || !session || !roomRef || roomRef.groupId !== this.input.roomIdRef.current) {
+            return 'kept';
+        }
+        return await handOverArenaDirector({
+            match,
+            roomRef,
+            readSnapshot: () => this.input.arenaSnapshotRef.current,
+            answers: this.input.offerAnswers,
+            stateRecovery: this.input.stateRecovery,
+            succession: this.succession.read(roomRef, session),
+            timers: this.input.timers,
+            signal: AbortSignal.any([this.input.currentNetworkSignal(), signal])
+        });
     }
 
     stop(): void {
@@ -115,6 +176,87 @@ class ArenaDirectorAppointment {
         this.unsubscribeDelivery = undefined;
     }
 
+    /**
+     * An automatic attempt runs only for a casual room's match runtime, which a tournament room has none of, while
+     * the room needs a director and its retry is due (`ArenaAutomaticAppointmentRetry`).
+     */
+    private mayAttemptAutomatically(): boolean {
+        const roomId = this.input.roomIdRef.current;
+        const match = this.input.arenaMatchRef.current;
+        this.automaticRetry.startGeneration(this.input.networkGenerationRef.current);
+        if (!roomId || !match) {
+            return false;
+        }
+        if (!this.needsDirector(roomId)) {
+            this.automaticRetry.reset();
+            return false;
+        }
+        return this.automaticRetry.isDue();
+    }
+
+    /** The page's own appointment renews its seat; any other page attempts only while the room has no director. */
+    private needsDirector(roomId: string): boolean {
+        return rallar.director.status(roomId).isDirector || this.away.isAway(roomId);
+    }
+
+    /**
+     * The election counts a report for its TTL, so an automatic attempt reports again only once half of it has
+     * passed; the player's own attempt always reports.
+     */
+    private async reportCapabilityIfStale(
+        attempt: DirectorAppointmentAttempt,
+        match: ArenaRallarGameMatchHandle
+    ): Promise<void> {
+        const nowMs = this.input.timers.nowMs();
+        const last = this.capabilityReport;
+        if (
+            attempt.source === 'auto' && last?.match === match &&
+            nowMs - last.atMs < match.election().capabilityTtlMs / 2
+        ) {
+            return;
+        }
+        const report = await match.reportCapability();
+        if (!this.isCurrent(attempt)) {
+            return;
+        }
+        if (report.status === 'sent') {
+            this.capabilityReport = { match, atMs: nowMs };
+        }
+        this.observeDelivery(attempt, report.ws);
+    }
+
+    /**
+     * The room's own record picks the rule: a room on director succession, which refuses any other appointment, is
+     * claimed by its succession rule (D1116 Q10), and an owner's or admin's own appointment there appoints it; any
+     * other room by the elected appointment.
+     */
+    private async appointInRoom(
+        attempt: DirectorAppointmentAttempt,
+        match: ArenaRallarGameMatchHandle
+    ): Promise<ArenaAppointResult> {
+        const { currentRoom, currentRoomRef } = rallar.rooms.state();
+        const session = rallar.session();
+        if (
+            !session || !currentRoom || !currentRoomRef || currentRoomRef.groupId !== attempt.roomId ||
+            readRoomDirectorSuccession(currentRoom.group.metadata) === null
+        ) {
+            return await match.appointIfElected();
+        }
+        return await this.succession.attempt({
+            source: attempt.source,
+            room: currentRoom,
+            roomRef: currentRoomRef,
+            session,
+            signal: attempt.signal
+        });
+    }
+
+    private recordAutomaticResult(attempt: DirectorAppointmentAttempt, status: ArenaAppointResult['status']): void {
+        if (attempt.source === 'auto') {
+            this.automaticRetry.recordResult(status, attempt.room);
+        }
+    }
+
     private start(source: DirectorAttemptSource): DirectorAppointmentAttempt {
         this.stop();
         const attempt: DirectorAppointmentAttempt = {
@@ -122,7 +264,8 @@ class ArenaDirectorAppointment {
             generation: this.input.networkGenerationRef.current,
             roomId: this.input.roomIdRef.current,
             match: this.input.arenaMatchRef.current,
-            startedAtEpochMs: this.input.nowMs(),
+            room: rallar.rooms.state().currentRoom,
+            startedAtEpochMs: this.input.nowDeviceEpochMs(),
             signal: this.input.currentNetworkSignal()
         };
         this.current = attempt;
@@ -171,7 +314,7 @@ class ArenaDirectorAppointment {
         if (!this.isCurrent(attempt)) {
             return;
         }
-        const finishedAtEpochMs = this.input.nowMs();
+        const finishedAtEpochMs = this.input.nowDeviceEpochMs();
         this.input.setDirectorAttempt((previous) =>
             this.isCurrent(attempt)
                 ? toDirectorAttemptState({

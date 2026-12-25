@@ -406,7 +406,11 @@ paths:
         - $ref: '#/components/parameters/XRequestId'
       tags: [Auth]
       summary: Logout current session
-      description: Revokes the authenticated server-side auth session.
+      description: |
+        Revokes the authenticated server-side auth session and closes its
+        WebSocket with close code `1000` and reason `auth-logout`: at once on
+        the API process that answered, and after the attempt to deliver the
+        session's logout notice on any other process that holds the socket.
       security:
         - bearerAuth: []
           clientIdHeader: []
@@ -432,6 +436,9 @@ paths:
       description: |
         Creates a short-lived one-time ticket for `/api/ws/{sessionId}`. This
         avoids putting the long-lived access token in the websocket URL.
+        The ticket fixes the place of the connection it opens among the
+        session's connections: of two tickets of one session, the one issued
+        later wins, in whichever order they connect.
       security:
         - bearerAuth: []
           clientIdHeader: []
@@ -613,6 +620,12 @@ paths:
         authorised connect's own transaction, and the upgrade waits for that
         connect to commit: the socket registers only after it, so a consumed
         ticket is never upgraded.
+
+        A session has one current connection. Its connections are ordered by
+        when their tickets were issued, not by when they connect: a connect
+        replaces the session's current connection only if its ticket was
+        issued after the request that made that connection current, and is
+        refused `409` otherwise.
       security:
         - wsTicket: []
       parameters:
@@ -622,7 +635,9 @@ paths:
         '101':
           description: Websocket upgrade accepted after the connect committed.
         '401':
-          description: Missing or invalid authentication credentials.
+          description: |
+            Missing or invalid authentication credentials, or a ticket that was
+            spent, issued again or expired before the connect ran.
           content:
             application/json:
               schema:
@@ -640,9 +655,14 @@ paths:
                 $ref: '#/components/schemas/ErrorResponse'
         '409':
           description: |
-            The connect found its socket generation already closed, or the
-            server process that accepted the upgrade no longer holds its
-            liveness lease.
+            The connect's ticket was issued before the request that made the
+            session's latest connection current (another tab's ticket, or a
+            client session connect over HTTP), also when that connection has
+            closed since, or the server process that accepted the upgrade no
+            longer holds its liveness lease. A refused connect changes no
+            connection. Request a new ticket to connect: a later ticket replaces
+            the current connection. A browser cannot read this status; its
+            `WebSocket` reports `error`, then `close` with code 1006.
           content:
             application/json:
               schema:
@@ -887,6 +907,22 @@ paths:
     put:
       tags: [Client State]
       summary: Connect an authenticated client session
+      description: |
+        Makes `generationId` the session's current connection and answers the
+        client's snapshot. The connection takes its order from this request: it
+        replaces the session's current connection, an open websocket's
+        included, and a websocket ticket issued before it is then refused. A
+        connect that is not newer than the session's latest connection writes
+        nothing and answers `200` with the snapshot. Its `activeSessions` names
+        that latest connection, or none for this session if it has closed
+        since. The same holds for a `generationId` the session already stores
+        and has disconnected: it is not made current again, so connect with a
+        new one.
+
+        A websocket this connect replaces is not closed, and its later close
+        does not end the new connection. The new connection stays active until
+        a disconnect names it or it expires, by default 24 hours after its last
+        heartbeat when the request gives no expiry.
       security:
         - bearerAuth: []
           clientIdHeader: []
@@ -922,6 +958,10 @@ paths:
     post:
       tags: [Client State]
       summary: Heartbeat an authenticated client session
+      description: >
+        An unknown client is refused `400` `client-mutation-rejected`
+        ("Client principal not found"), and a session with no stored row `400`
+        `client-mutation-rejected` ("Client session not found").
       security:
         - bearerAuth: []
           clientIdHeader: []
@@ -949,11 +989,11 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ClientSnapshot'
+        '400':
+          $ref: '#/components/responses/ApiMutationFailure'
         '401':
           $ref: '#/components/responses/ApiMutationFailure'
         '403':
-          $ref: '#/components/responses/ApiMutationFailure'
-        '404':
           $ref: '#/components/responses/ApiMutationFailure'
   /api/state/apps/{applicationId}/workspaces/{workspaceId}/clients/{principalId}/instances/{clientInstanceId}/sessions/{sessionId}/disconnect/requests/{requestId}:
     post:
@@ -5518,7 +5558,7 @@ components:
         x-request-id:
           $ref: '#/components/headers/XRequestId'
         Retry-After:
-          description: Seconds to wait before retrying the rate-limited request.
+          description: Whole seconds, at least 1, to wait before retrying the rate-limited request.
           schema:
             type: integer
       content:
@@ -5585,7 +5625,7 @@ components:
         x-request-id:
           $ref: '#/components/headers/XRequestId'
         Retry-After:
-          description: Seconds to wait before retrying the rate-limited request.
+          description: Whole seconds, at least 1, to wait before retrying the rate-limited request.
           schema:
             type: integer
       content:
@@ -6777,6 +6817,84 @@ components:
                     retried.
                 processLocal:
                   type: boolean
+        - type: object
+          required: [replicaLinks]
+          properties:
+            replicaLinks:
+              type: object
+              description: >-
+                This API process's links to the other API processes. The links carry no traffic yet. Process-local:
+                each process answers for its own links only.
+              required: [mode, links, refusals, proofRefusals, processLocal]
+              properties:
+                mode:
+                  type: string
+                  enum: [disabled, mutual-tls]
+                  description: >-
+                    `disabled` when the deployment gave none of the `RALLAR_REPLICA_LINK_*` settings: the process
+                    then listens for no links, dials none, and `links` is empty.
+                links:
+                  type: array
+                  description: >-
+                    One entry per other API process that holds a valid delivery stream lease with a link address.
+                    A process that stopped without retiring its lease stays listed, `down`, until the lease expires.
+                  items:
+                    type: object
+                    required: [peerStreamId, status, forMs]
+                    properties:
+                      peerStreamId:
+                        type: string
+                        description: The other process's topology delivery stream id; new at every start of it.
+                      status:
+                        type: string
+                        enum: [up, down]
+                      forMs:
+                        type: integer
+                        minimum: 0
+                        description: How long the link has been in this status, or down for this reason.
+                      reason:
+                        type: string
+                        description: Only while down; why the last attempt or the last link ended.
+                      roundTripMs:
+                        type: number
+                        minimum: 0
+                        description: Only while up, once a heartbeat has returned; its round trip.
+                refusals:
+                  type: object
+                  description: >-
+                    The inbound connections this process closed without making them a link, by cause, since it
+                    started. A connection the TLS layer refused (no certificate, or one of another authority) is
+                    not seen by the process and not counted.
+                  required:
+                    - busy
+                    - silent
+                    - hello-refused
+                    - unknown-peer
+                    - proof-refused
+                    - verifier-refused
+                    - out-of-turn
+                    - frame-too-large
+                  additionalProperties:
+                    type: integer
+                    minimum: 0
+                proofRefusals:
+                  type: object
+                  description: >-
+                    The `proof-refused` count of `refusals`, by what was wrong: the frame held no certificate, the
+                    certificate is of no configured authority, it is not valid yet or expired by this process's
+                    clock, or its key did not sign this handshake. The process also logs one line per refused
+                    proof (`api-v1.replica-link-proof-refused`) with the stream id claimed and the cause.
+                  required:
+                    - not-a-certificate
+                    - wrong-authority
+                    - not-yet-valid
+                    - expired
+                    - bad-signature
+                  additionalProperties:
+                    type: integer
+                    minimum: 0
+                processLocal:
+                  type: boolean
 
     RtcTopologyAdminMetrics:
       type: object
@@ -7062,8 +7180,18 @@ components:
       type: object
       description: >-
         The receipts the WS server's receipt aggregation lost in this process since it started, counted in its memory
-        whether or not a receipt observer is wired. None is retried.
-      required: [droppedCounts, expiredOpenReceipts, unstoredTerminalReceipts, absentEndedHeads, abandonedEndedReceipts]
+        whether or not a receipt observer is wired. The aggregation retries none of them. A failed `end`, `open` or
+        count can still be made good later: by a later `end`, by a copy its sender sends again, or by the retry of the
+        row that asked for the count.
+      required:
+        - droppedCounts
+        - expiredOpenReceipts
+        - unstoredTerminalReceipts
+        - absentEndedHeads
+        - abandonedEndedReceipts
+        - failedEnds
+        - failedOpens
+        - failedCounts
       properties:
         droppedCounts:
           type: integer
@@ -7104,6 +7232,33 @@ components:
             failed on the row's last attempt (of 20), a lease that ran out on that attempt, or a claim that ended
             non-retryable. An ended row that expires before a claim delivers it, unclaimed or between two attempts, is
             seen by no process and is not counted.
+        failedEnds:
+          type: integer
+          minimum: 0
+          description: >-
+            `end` calls of the receipt record that the receipt aggregation made and that failed, one per call, from
+            every caller in this process: the head stays as it stood, and the failure still reaches the caller. An
+            `end` that answers `conflict`, `head-absent` or `not-due` is not counted. A later `end` may still end the
+            receipt: a re-sent copy or ACK that reads the set complete, the repair planning at a retry window, or the
+            deadline work. It includes an `end` a work row started, which that row's retry may repeat, so one receipt
+            can be counted more than once.
+        failedOpens:
+          type: integer
+          minimum: 0
+          description: >-
+            `open` calls of the receipt record that the receipt aggregation made and that failed, one per call, from
+            every caller in this process; the failure still reaches the caller. An `open` that answers `conflict`, and
+            an opening the record refuses, are not counted. A copy the sender sends again opens the receipt when it
+            can; until then no terminal receipt can be made for that message. It can over-count: an `open` that fails
+            after its commit is counted.
+        failedCounts:
+          type: integer
+          minimum: 0
+          description: >-
+            Confirmation counts that failed, one per attempt, from every caller in this process; the failure still
+            reaches the caller. An attempt the record answered `conflict` is in `droppedCounts` instead. Unless a later
+            attempt writes that recipient, the receipt can end `timed-out` without it. It can over-count: a count that
+            fails after its commit is counted, and one recipient can be counted more than once.
 
     AdminOperationsAlmCapacityCounts:
       type: object
@@ -7619,7 +7774,7 @@ components:
             - type: 'null'
         causes:
           type: array
-          items: { type: string, enum: [join, leave, leader-change, config, rtt] }
+          items: { type: string, enum: [join, leave, leader-change, config, rtt, dead-link, dead-link-end] }
         delta:
           $ref: '#/components/schemas/TopologyLayoutDelta'
         longestPathHops: { type: integer, minimum: 0 }
@@ -7849,6 +8004,7 @@ components:
         - wsEgressBytesByTopicId
         - wsOutboxNoLocalRecipientCount
         - wsRoomPublicationNoRecipientCount
+        - wsUnicastRefusedLeaseLapsedCount
         - wsOutboundRejectedWorkCount
         - rttAcceptedWriteCount
         - rttTopologyEffectCount
@@ -7996,6 +8152,12 @@ components:
             minimum: 0
         wsEgressBytesByTopicId:
           type: object
+          description: >-
+            The UTF-8 bytes of every frame this process's session WebSockets
+            took since the last reset, by topic. Counted once per recipient,
+            before compression and without the WebSocket frame headers. A clock
+            reply names no topic and counts under rallar.clock.reply.v1. The
+            notices of the guest booking watch are not counted.
           additionalProperties:
             type: integer
             minimum: 0
@@ -8012,6 +8174,15 @@ components:
             not an alarm. Counted only where the API publishes live notices (`database.pubSub` `postgres`); a room
             publication sent on the outbox is never counted. The admin metrics reset's `group-formation` category
             resets it.
+        wsUnicastRefusedLeaseLapsedCount:
+          type: integer
+          minimum: 0
+          description: >-
+            Unicasts (RTC signals, a server reply, a client's unicast) for a session whose connection this API process
+            held and did not write to it, because the process's own lease was not valid when one was to be written
+            (D1254). Where this process was to publish the unicast too, it published none; a process that received
+            another's publication counts the missing write alone. Zero in normal use: a process past its lease closes
+            its sockets before it reads another frame. The admin metrics reset's `group-formation` category resets it.
         wsOutboundRejectedWorkCount:
           type: integer
           minimum: 0
@@ -8981,6 +9152,10 @@ components:
         generationVersion:
           type: integer
           format: int64
+          description: |
+            The place of this connection among the session's connections: the
+            greater number is the later connection. Compare it only between
+            connections of one session; numbers are not consecutive.
         status:
           type: string
           enum: [active, disconnected, expired]
@@ -12071,6 +12246,9 @@ components:
               type: boolean
 
     GroupTopologyKindSetting:
+      description: >-
+        A star links every member to every other, so it is planned only while the room has at most degreeLimit + 1
+        active sessions; a larger room gets the kind auto selects for its size, a tree at least.
       type: string
       enum: [auto, star, tree, mesh]
 
@@ -12161,7 +12339,7 @@ components:
 
     GroupTopologyManagementView:
       type: object
-      required: [groupRef, overlayId, snapshot, acceptedSnapshot, config, pending]
+      required: [groupRef, overlayId, snapshot, acceptedSnapshot, config, kindFallback, pending]
       properties:
         groupRef:
           $ref: '#/components/schemas/GroupRef'
@@ -12177,10 +12355,27 @@ components:
             - { type: 'null' }
         config:
           $ref: '#/components/schemas/GroupTopologyConfigView'
+        kindFallback:
+          anyOf:
+            - { $ref: '#/components/schemas/GroupTopologyKindFallback' }
+            - { type: 'null' }
         pending:
           anyOf:
             - { $ref: '#/components/schemas/PendingTopologyReplan' }
             - { type: 'null' }
+
+    GroupTopologyKindFallback:
+      type: object
+      additionalProperties: false
+      description: >-
+        Why the planned snapshot is not the star its configuration asks for, by name or by the room's size: a star
+        gives every member a link to every other, which here is more than the degreeLimit. Null in every other case,
+        also when the snapshot is another kind for another reason. The options of a single reconfigure are not
+        stored, so they are not explained here.
+      required: [reason, plannedKind]
+      properties:
+        reason: { type: string, enum: [star-exceeds-degree-limit] }
+        plannedKind: { type: string, enum: [tree, mesh] }
 
     PendingTopologyReplan:
       type: object

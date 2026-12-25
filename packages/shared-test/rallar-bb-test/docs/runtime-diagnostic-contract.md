@@ -99,31 +99,58 @@ turn arbitrary console output into test evidence.
 ## WS Lifecycle Diagnostics
 
 `rallar.browser.ws.lifecycle` carries one public WS lifecycle event per emission. A `disconnected` event's `reason`
-says why the connection ended: `rallar-disconnect` for the session's own disconnect, and
+says why the connection ended: `rallar-disconnect` for the session's own disconnect, `connection-replaced` when another
+page of the session took the connection, `reconnect-exhausted` when the page gave up reconnecting its socket, and
 `server-clock-ended: <cause>` when the connection's server clock ended it outside any command, with the clock's own
-reason (`Browser page suspension invalidated its server clock.`, `Remote clock observation has expired.` and the
-like). A page that leaves its room with no command and no auth end therefore names the clock as the cause.
+reason (`Browser page suspension invalidated its server clock.`, `Remote clock observation has expired.`,
+`No good clock answer over the open socket in time.` and the like). A page that leaves its room with no command and no
+auth end therefore names its cause.
+
+## Page Reload Diagnostics
+
+`rallar.browser.page_reload.signal` carries each reload signal of the agent page's own Rallar runtime, as a `warning`;
+the event's `data` is the signal itself (`rallar.pageReload`,
+[API reference, Page Reload](../../../../docs/rallar-api-reference.md#page-reload)):
+
+- `reason`: `server-build-newer`, with `pageBuild` and `serverBuild`, each `{ id, committedAtEpochMs }`; or
+  `storage-reclaimed`, with `pageBuild`, `null` for a page built without one
+
+An agent page and a headless agent never reload on it (D1116 Q6): they hold the run's progress in memory, so a reload
+would lose or duplicate evidence. They stay on their build until the run ends; the event says the run met a server
+build newer than its agents, or a page of another build reclaimed an agent's ALM storage. The runtime records from its
+construction for the page's life: once for a page already stale then (`rallar.pageReload.state()`), since the
+black-box page installs the runtime only when a run first needs it, after its own facade may have connected and been
+signalled, and then once per signal. `state()` names one reason: a runtime constructed after the page met both
+records only `storage-reclaimed`, which `state()` names first, and records a later newer server build when it is
+signalled. The page signals each reason on its own rule, remembered in the tab, so an agent page records at most one
+signalled event per newer server build and one for reclaimed storage; a tab whose `sessionStorage` cannot remember a
+signal is not signalled, so only a page stale at the runtime's construction records there. The record from `state()`
+is per page life: an agent page reloaded onto the same stale bundle, which the tab does not signal again, records
+once more when its runtime is constructed after that page life met the newer server build or the reclaim, and
+nothing for that page life when its runtime was constructed before.
 
 ## Server Clock Renewal Diagnostics
 
-The connection's server clock renews its observation at half its 30 s maximum age and retries a failed renewal on a
-500 ms, 1 s, then 2 s backoff until the observation expires. The browser's
+The connection's server clock renews its observation every 15 s and retries a failed renewal on a 500 ms, 1 s,
+then 2 s backoff until the observation expires: once the round trip, the drift since and any time the device slept leave
+the server's time uncertain by more than 1 s. A renewal less certain than the held observation confirms it. The browser's
 `RallarDiagnosticsPorts.serverClockDiagnostics` port receives one record per failed renewal attempt, after the session
 has decided whether the clock's observation still holds (and, when it has expired, ended the connection), and the
 harness's bridge publishes it as a `warning` on `rallar.browser.server_clock.renewal_failed`. The event's `data` is the
 record:
 
-- `code`: the clock's failure code, such as `timeout`, `network`, `http`, `invalid-observation` (a sample outside the
-  500 ms round-trip bound) or `discontinuity` (the observation expired or no longer overlaps)
+- `code`: the clock's failure code, such as `timeout`, `network`, `http`, `invalid-observation` (a sample whose
+  round trip alone passes the 1 s limit) or `discontinuity` (the observation expired or no longer overlaps)
 - `roundTripMs`: the measured round trip, present only when the sample answered with an observation the clock then
   refused; a timeout, a network or HTTP failure and a closed clock measure none
-- `remainingAgeMs`: the validity the held observation had left when the attempt failed; zero once the clock holds no
+- `remainingAgeMs`: how long drift alone would have left the held observation valid when the attempt failed; zero once the clock holds no
   valid observation (expired, or dropped by a fault); the disconnect's reason names which
 
 The renewals that failed before a `server-clock-ended: Remote clock observation has expired.` disconnect are recorded
-before it; the attempt that found the expiry is recorded right after it. An expiry with no record means no renewal
-attempt completed: the renewal timer never ran, or its last attempt was still in flight when another read found the
-expiry. A throwing sink cannot keep an expired clock from ending the connection.
+before it; the attempt that found the expiry is recorded right after it. The same holds for
+`server-clock-ended: No good clock answer over the open socket in time.`, whose last record still has a `remainingAgeMs`
+above zero. An expiry with no record means no renewal attempt completed: the renewal timer never ran, or its last
+attempt was still in flight when another read found the expiry. A throwing sink cannot keep an expired clock from ending the connection.
 
 ## RTC Lifecycle Diagnostics
 
@@ -141,9 +168,8 @@ signal this browser could not hand to the transport:
   `{ "outcome": "never-admitted" }` when the hop failed before admission saw it
 - `reason` is the failure text the hop carried
 
-A lost offer strands its peer in `have-local-offer`, where
-`onnegotiationneeded` cannot fire again, so this event is the evidence that a
-handshake stopped rather than timed out.
+For an offer it names the first send alone. The connection sends an open offer
+again until it is answered, and a copy that fails is a console warning.
 
 ## Formation Diagnostics
 
@@ -158,7 +184,9 @@ bare room id resolves no ref and installs nothing.
 - `rallar.browser.formation.layout` carries `kind`, `role` and `identity` for
   each planned, accepted or removed layout event
 - `rallar.browser.formation.room-status` carries the room transport block and
-  the group revision it was read at, on every RTC status change
+  the group revision it was read at, on every RTC status change, and when a
+  layout that gives this member at least one peer is accepted while the observer
+  is installed; the state it reads then need not be `open`
 - `rallar.browser.formation.ready` carries the readiness diagnostic: its
   summary is captured in the tick `formation.readiness` resolved, before the
   formation view read, and the diagnostic is emitted after that read, with its
@@ -200,9 +228,8 @@ snapshot page, a point read, a heartbeat adoption, a reopen resync.
   is carried but never decides: a consistent server does not change it at an
   equal causal revision. A point read that replaces content at an equal revision
   states nothing for a roster-only change.
-- A `removed` event is stated for the explicit removals only: a heartbeat that
-  no longer returns the group (`missingGroups`), a collection reconciliation
-  that drops it, and a point read that finds the room missing.
+- A `removed` event is stated for the explicit removals only: a collection
+  reconciliation that drops the group, and a point read that finds the room missing.
 - A cache entry that lapses by its TTL states nothing; the RTC admission no
   longer reads it, and a write that restores it at the same revision and
   session count states nothing either.
@@ -356,8 +383,11 @@ the `receiver`, or names an arrival step. In a barriered cell (`toAlmCellResettl
 settle role then meets at `<name>-changed`; after a `replan` the `receiver` runs the formation poll
 (`<name>-formation-poll`, as above) and every role meets at `<name>-settled`; every page reads the
 room's head (`<name>-head-read`) and waits until it applied it (`<name>-head-applied`, the floor
-wait above, but from its own cell's history); every role meets at `<name>-applied` and only then
-runs its next step.
+wait above). A page that kept its document reads its own cell's history there: its prologue opened the
+mark before the change, and its page still holds earlier cells' events. A page the cell reloaded reads
+its whole history (`metadata.historyFrom: 'page'`), which holds nothing older than the reload: it can
+apply the head before its reconnect's first event, which opens the mark. Every role then meets at
+`<name>-applied` and only then runs its next step.
 
 The changing role arrives only once the server's snapshot holds its change, so the formation poll
 judges the room the change left and every head read after it is at or past the change, never the
@@ -385,8 +415,7 @@ re-settle, to the run budget of every role recipe of a barriered cell
 (`computeAlmCellResettlesBudgetMs`), a departed role's included: its recipe can go on after its
 departure, as a sibling whose socket reopens does, and then waits through the re-settle too. A cell whose timing must outlast the re-settle adds it too:
 `edge-order-reload` lengthens its held send's lifetime by it, and with it every role's run budget,
-whether or not the cell re-settles; `edge-order-late-join` its open send's, which it cancels, so
-no run grows for it; and `subscription-revoke-disconnected` its sibling's `rows-revoked` phase by
+whether or not the cell re-settles; and `subscription-revoke-disconnected` its sibling's `rows-revoked` phase by
 the `left` re-settle's budget and the leave's proof.
 
 **The two wait selectors.** Both are fields of a wait's `match`:
@@ -397,7 +426,8 @@ the `left` re-settle's budget and the leave's proof.
   prefix; that event can come before the command's result. If no event of the prefix exists yet, it opens at the next event recorded. A wait that names its own start must name
   a command of its own cell, or recipe creation throws. A wait for a fact of something that outlives
   a cell carries `metadata.historyFrom: 'page'` and keeps the page's whole history: the head wait
-  above, a store's recovery that a fresh document reports during its first connect, and
+  above, the same wait of a re-settle on a page its cell reloaded, a store's recovery that a fresh
+  document reports during its first connect, and
   `server-ordered-entry`'s `entered` with `priorSeq` 0 on the sender principal's track. A page states
   `entered` when a connect opens a new connection, at its first recorded copy on the track, since that
   connection's volatile inbound lane holds no position (`createBrowserALVolatileInboundRuntimeStores`;
@@ -457,7 +487,7 @@ the sink — independent of any connection, so it observes admission work for
 every session the page opens. The event's `data` is the event itself:
 
 - `kind`: `commit-phases`, `effect-drain-started`, `effect-drain`, `readiness-probe`, `control-admission`,
-  `relay-forward-not-enqueued`, `receipt-confirmation`, `congestion`, `rtc-ack-submission`,
+  `relay-forward-not-enqueued`, `relay-child-left-out`, `receipt-confirmation`, `congestion`, `rtc-ack-submission`,
   `rtc-handoff-refusal`, `rtc-queued-bytes-high-water`, `track-index-end`, `message-end-stored`,
   `held-send-expired`, `resumed-send-outcome`, `resumed-send-refused`, `publication-staging` or `publication-opportunity` (the last two are described under
   **Publication stage diagnostics** below). `track-index-end` is the WS server's: the
@@ -503,9 +533,9 @@ every session the page opens. The event's `data` is the event itself:
   carries `key` (the refused row's store key), `reason` (the decoder's message) and `atMs`, and no msgId, trace
   pair or payload: a row that does not decode names no message it can be trusted for
 - `durationMs`: how long that phase took, on every kind but `commit-phases`, `effect-drain-started`,
-  `control-admission`, `relay-forward-not-enqueued`, `receipt-confirmation`, `congestion`, the three `rtc-*` kinds, `track-index-end`, `message-end-stored`, `held-send-expired`, `resumed-send-outcome`, `resumed-send-refused` and the two
+  `relay-forward-not-enqueued`, `relay-child-left-out`, `receipt-confirmation`, `congestion`, the three `rtc-*` kinds, `track-index-end`, `message-end-stored`, `held-send-expired`, `resumed-send-outcome`, `resumed-send-refused` and the two
   `publication-*` kinds, which are outcomes, not phases: `commit-phases` splits its own into the two halves
-  below, and `control-admission` is a verdict, not a phase. On
+  below. `control-admission` is a verdict, not a phase, and states its own `durationMs` after its trace (below). On
   `readiness-probe` it is not a phase of a commit at all but what that owner's
   storage read cost
 - `origin`: which call path asked for the commit — `send` for a caller's own
@@ -517,6 +547,7 @@ every session the page opens. The event's `data` is the event itself:
   `control-admission` (after a receipt's `phase`, a NACK's or a repair's fields, any proof refusal, and `admission`
   with any `run`),
   `relay-forward-not-enqueued`,
+  `relay-child-left-out`,
   `receipt-confirmation`,
   `congestion`, `rtc-ack-submission`, `track-index-end`, `held-send-expired` and `resumed-send-outcome`. `publication-staging` is the one
   message-scoped kind without the pair: it carries the value's `traceId` before
@@ -530,8 +561,8 @@ every session the page opens. The event's `data` is the event itself:
   batch-scoped kinds (`effect-drain-started`, `effect-drain`, `readiness-probe`,
   `rtc-handoff-refusal` and `rtc-queued-bytes-high-water`) carry neither, nor does
   `message-end-stored`, which the end states from its msgId alone.
-  Because the pair is appended after every other field, a wait that matches
-  earlier fields in their emitted order still matches; match the trace itself
+  Because the pair is appended after every other field (only `control-admission` states its cost, and a gap NACK's missing sequences, after it), a wait
+  that matches earlier fields in their emitted order still matches; match the trace itself
   with a `payloadFields` entry on `data.traceId`, not a `contains` across it:
 
   ```json
@@ -560,18 +591,27 @@ every session the page opens. The event's `data` is the event itself:
   its end is how long that batch held the lane. A batch that disposal stopped before its selection, or whose selection
   threw, states neither
 - the outbound `effect-drain` also carries three of the inbound one's phases
-  below, `claimDurationMs`, `runDurationMs` and `releaseDurationMs`, and its
-  `startedAtMs`. It has no `selectionDurationMs` or `queueWaitMs`: the outbound
+  below, `claimDurationMs`, `runDurationMs` and `releaseDurationMs`, then
+  `lostClaimCount`, `lapseReleasedCount`, and its `startedAtMs`. `lostClaimCount` is the claims the
+  work loop's renewals found lost (taken over, ended or expired) since the drain it last stated, a claim
+  retained after its batch among them: each released nothing, and its outcome is
+  in none of the counts. `lapseReleasedCount` is the finished claims whose release, written by those
+  renewals where they would have lapsed, the store answered since that drain (D1138): each keeps its outcome and is in
+  its count too. A release the store rejected or has not answered is not in it; one it refused because the row was
+  taken over is, since the store does not say so. The ALM lane's `ALM observation` line prints their sum as
+  `lapseReleases`. The inbound `effect-drain` carries neither. It has no `selectionDurationMs` or `queueWaitMs`: the outbound
   owner reserves straight from the queue, so it reads no page and sees no row's
   due time. Then `claims`, one `{ payloadKind, effectId, expedited, run,
-  durationMs }` for each run of a claim whose row's work decoded, in the order
-  the runs settled. `effectId` is the claimed row's effect. `expedited` is true
+  durationMs, outcome, retryReason, thrownMessage, commitConflicts, readyAtMs }` for each run of a claim whose row's work
+  decoded, in the order the runs settled, a run that threw among them. `effectId` is the claimed row's effect. `expedited` is true
   for a row `expedite()` claimed ahead of the batch's remaining claims (a parked
   control's replay), and `run` counts that claim's runs in the batch from 1: a
-  replay the batch runs again appears once per run, up to three times, with
-  `run` 2 and 3 for its re-runs, so `claims` can be longer than `claimedCount`
+  replay the batch runs again appears once per run, up to three times (a bound
+  on expedited rows only), with `run` 2 and 3 for its re-runs, so `claims` can be longer than `claimedCount`
   by exactly the entries whose `run` exceeds 1. A claim the batch took from its
-  page states `expedited: false` and `run: 1`. `payloadKind` is the
+  page states `expedited: false` and `run: 1`, then `run` 2 and on for each time its
+  `not-ready` answer fell due and it ran again inside the batch (D1146), which can
+  be more than three. `payloadKind` is the
   effect the row held (`admit-message`, `dequeue-message`, `admit-control`, `send-prepared`,
   `ack-timeout`, `first-hop-timeout`, `repair-hint` or `nack-retry`) and
   `durationMs` what running it cost the batch, from the moment the batch awaited
@@ -584,6 +624,37 @@ every session the page opens. The event's `data` is the event itself:
   `startedAtMs`, between `run` and `durationMs`: when the batch began awaiting
   that run, so a run's wait behind the claims before it is its `startedAtMs`
   less the drain's own
+- after `durationMs` each claim entry states what the run answered and why it did not complete. `outcome` is the
+  work loop's status for it: `completed`, `completed-with-succession`, `retained` (a send its carrier queued),
+  `retry`, `not-ready` or `non-retryable`, and for a run that threw, the status the loop makes of the throw (`retry`,
+  or `non-retryable` for a corrupt row or a refusal). `retryReason` says why a `retry` or `not-ready` run did not
+  complete, and is `none` for every other outcome: `conflict` (it threw `RetryableConflictError`: a commit of it lost
+  a fence), `storage-unavailable` (its store failed), `awaiting-authority` (its planner threw not-ready: authority is
+  not established yet), `not-ready` (it answered `not-ready`: a send its carrier could not take, whose
+  `attempt-settled` settlement under the attempt id `effectId` names the carrier's reason, or a held row: a dequeued
+  row's hold, an admission an end waits for), `retry` (it answered `retry`: a send its carrier failed, or a parked
+  control whose replay parked again) or `error` (it threw anything else). `thrownMessage` is the thrown error's
+  message, `none` for a run that threw nothing; a `conflict` run's message names the commit that lost (`Outbound
+  repair follow-up hint commit conflict`, `Outbound ack timeout commit conflict`, `Outbound first-hop wait commit
+  conflict`, `Outbound message end commit conflict`, ...).
+  `commitConflicts` lists the conditional writes of the lane's store that lost while the run ran, each
+  `{ write, fence, count }`, and is empty when none did. `write` is `bundle` (a `commitBundle`: dispatch, repair, the
+  repair-hint follow-up, the ACK window, the first-hop wait, a message end, a receipt or an ordering report),
+  or `control-admission` (a peer control's admission, which retries in the call, with the not-yet-in-sync retry a NACK
+  commits beside it). `fence` is the fence that decided the loss: `sender-version` (the sender's version row),
+  `message-version` (the message's own version, and for a control its owner too), `pending-admission` (a retained
+  admission that changed), `observed-work` (a work row the write observed that moved), `guarded-row` (a guarded or
+  identity row), `canonical-fact` (a canonical message or identity fact the commit re-read inside its write had
+  moved since its read), `shared-write` (two bundles of one group writing one row) or `backend`. `backend` means the
+  fence is unknown, never that no sender fence lost: it is a conflict the store's own checks did not name, such as
+  the IndexedDB or in-memory backend's own commit-time conflict, which on the durable lane can hide a sender version
+  that moved. The counts are the store-wide delta over the run's window, not the run's own losses: any write of the
+  store that lost while the run ran lands in it, so a dequeue group's sibling runs, which overlap, each count a loss in
+  their shared window, and a control admitted in a turn beside the run counts in it too. Last, `readyAtMs` is when a
+  `not-ready` run asked to run again (a carrier's retry, capped at the message's expiry; an open breaker's backoff; a
+  deferred retained admission's or a planner's authority delay; an end's held admission), and `null` for every other
+  outcome. A dequeued row the lane holds answers `retained`, not `not-ready`, so the lease or release that ends such a
+  hold is not stated here. `readyAtMs` is the entry's last field
 - after `claims` the outbound `effect-drain` states `expeditedCount`, the rows
   `expedite()` named that joined the batch after its selection (they count in
   `claimedCount` too), then `end`: `drained` for a batch that ran its claims
@@ -591,7 +662,14 @@ every session the page opens. The event's `data` is the event itself:
   `not-ready`), or `failed` for one whose release flush, or a claim group's
   start, threw. Only a `drained` batch reports the store's first-batch recovery
   and the server's dequeue timing; the counts of the other two describe no rows
-  they settled. The inbound lanes relay drained batches only and state no start:
+  they settled. Last, `commitConflicts` states every lost `bundle` and `control-admission` write of
+  the lane's store since the store was built, in the claim entries' `{ write, fence, count }` shape and the order each
+  pair first lost: the only count of losses outside any claim, such as the lost in-call attempts of a control
+  admitted directly. Two conflicts are not counted: an ordering message end
+  (`commitOrderingMessageEnd`), which `track-index-end` reports, and a pending-admission retention that lost, which
+  reads the winning owner instead.
+  Two drains of a lane differ by the losses between them. The inbound lanes relay drained batches only and state no
+  start:
 
   ```json
   {
@@ -606,6 +684,8 @@ every session the page opens. The event's `data` is the event itself:
     "claimDurationMs": 6,
     "runDurationMs": 18200,
     "releaseDurationMs": 190,
+    "lostClaimCount": 0,
+    "lapseReleasedCount": 0,
     "startedAtMs": 1700000000006,
     "claims": [
       {
@@ -614,7 +694,12 @@ every session the page opens. The event's `data` is the event itself:
         "expedited": false,
         "run": 1,
         "startedAtMs": 1700000000006,
-        "durationMs": 18100
+        "durationMs": 18100,
+        "outcome": "completed",
+        "retryReason": "none",
+        "thrownMessage": "none",
+        "commitConflicts": [],
+        "readyAtMs": null
       },
       {
         "payloadKind": "admit-control",
@@ -622,7 +707,14 @@ every session the page opens. The event's `data` is the event itself:
         "expedited": true,
         "run": 1,
         "startedAtMs": 1700000018106,
-        "durationMs": 60
+        "durationMs": 60,
+        "outcome": "retry",
+        "retryReason": "retry",
+        "thrownMessage": "none",
+        "commitConflicts": [
+          { "write": "control-admission", "fence": "message-version", "count": 3 }
+        ],
+        "readyAtMs": null
       },
       {
         "payloadKind": "send-prepared",
@@ -630,11 +722,17 @@ every session the page opens. The event's `data` is the event itself:
         "expedited": false,
         "run": 1,
         "startedAtMs": 1700000018166,
-        "durationMs": 40
+        "durationMs": 40,
+        "outcome": "completed",
+        "retryReason": "none",
+        "thrownMessage": "none",
+        "commitConflicts": [],
+        "readyAtMs": null
       }
     ],
     "expeditedCount": 1,
-    "end": "drained"
+    "end": "drained",
+    "commitConflicts": [{ "write": "control-admission", "fence": "message-version", "count": 6 }]
   }
   ```
 - `commit-phases` also carries `msgId` and `typeId`, so one message -- an RTC
@@ -764,7 +862,7 @@ every session the page opens. The event's `data` is the event itself:
   reads `proofRefusal` rather than the reason's start. Its bounded
   dimensions are `outcome`, `phase`, `nackReason` and `admission`;
   `nackOrderingKey`, `nackGapRequestNumber`, `repairGapRequestNumber`, `run`,
-  the peer ids, `targetMsgId` and the free-text `reason` are not. A gap NACK a relay forwarded reads `nackReason: gap` at the
+  `nackMissingFromSeq`, `nackMissingThroughSeq`, the peer ids, `targetMsgId` and the free-text `reason` are not. A gap NACK a relay forwarded reads `nackReason: gap` at the
   origin, like the recipient's own, since it is the recipient's own; it reads the
   relay as `nackFromPeerId`, so a gap request a relay carried is the one whose
   `nackFromPeerId` differs from its `nackLogicalRecipientPeerId`. A lane wait
@@ -789,8 +887,20 @@ every session the page opens. The event's `data` is the event itself:
   the replay is, from 1, the same `run` its claim's `effect-drain` entry states.
   So a parked control's verdicts read `direct` with `pending-control`, then
   `expedited` with `run` 1, 2 and 3 while its replays in the running batch
-  conflict, and `replay` with `run` 1 once a later batch claims its row:
-  `{"kind":"control-admission","msgId":"repair-1","typeId":"al.control.repair.v3","targetMsgId":"msg-1","outcome":"committed","reason":"none","repairGapRequestNumber":2,"repairFromPeerId":"peer-c","admission":"expedited","run":1,"traceId":"trace-1","corrId":"repair-1"}`. The event describes a received control
+  conflict, and `replay` with `run` 1 once a later batch claims its row. After
+  the trace pair every event states what its admission cost: `durationMs`, from
+  the admission's start to its verdict (the repair-authority read, every
+  in-call attempt and any parking). A not-yet-in-sync NACK commits the retry
+  it owes in its own admission commit, so `durationMs` includes it. Then, present exactly when `admission` is `direct`,
+  `turnWaitMs`, how long the control waited from its arrival at its lane for the
+  running batch's turn (`runInTurn`) before the admission started; a replay ran
+  in a claim, which its `effect-drain` entry times. Last, present exactly when a
+  NACK names missing sequences (a gap NACK's), `nackMissingFromSeq` and
+  `nackMissingThroughSeq`, the lowest and the highest sequence it asks for; it may
+  ask for several ranges, and the event does not state the sequences between
+  them that it leaves out. Both are numbers, so a `payloadMinimums` floor reads
+  them. A repair, which names its own ranges, states neither:
+  `{"kind":"control-admission","msgId":"repair-1","typeId":"al.control.repair.v3","targetMsgId":"msg-1","outcome":"committed","reason":"none","repairGapRequestNumber":2,"repairFromPeerId":"peer-c","admission":"expedited","run":1,"traceId":"trace-1","corrId":"repair-1","durationMs":40}`. The event describes a received control
   decision and rides the page's batched diagnostics. Its presence does not
   guarantee a matching `admission-outcome`
 - A WS server receipt (`al.control.receipt.v1`) is decided by the origin's
@@ -804,15 +914,15 @@ every session the page opens. The event's `data` is the event itself:
   message the origin never sent reads `AL receipt names no retained outbound
   message of its origin`. It also carries the receipt's `phase` (`admitted`,
   `complete` or `timed-out`) straight after `reason`, followed only by
-  `admission` (and a replay's `run`) and the trailing `traceId` and `corrId`
-  every message-scoped kind ends with. No other
+  `admission` (and a replay's `run`), the `traceId` and `corrId` every
+  message-scoped kind carries, and the admission's cost. No other
   control has a phase, so the field is absent from every other
   `control-admission` event; it is optional only for that reason. Because the
   phase adds nothing before `reason` and follows it directly, a wait that
   matches `typeId`, `targetMsgId` and `outcome` in their emitted order still
   matches a receipt, and one that appends `"reason":"none","phase":"complete"`
   matches only the committed terminal receipt:
-  `{"kind":"control-admission","msgId":"receipt-1","typeId":"al.control.receipt.v1","targetMsgId":"msg-1","outcome":"committed","reason":"none","phase":"complete","admission":"direct","traceId":"trace-1","corrId":"receipt-1"}`. When its arrival also produces a captured inbound
+  `{"kind":"control-admission","msgId":"receipt-1","typeId":"al.control.receipt.v1","targetMsgId":"msg-1","outcome":"committed","reason":"none","phase":"complete","admission":"direct","traceId":"trace-1","corrId":"receipt-1","durationMs":3,"turnWaitMs":0}`. When its arrival also produces a captured inbound
   `admission-outcome`, that event carries the same `typeId`, carrier `ws` and
   `not-handled`/`control`, joined by `msgId`; a committed receipt is also
   the acknowledgement settlement on the send's handle (`messages.receipts`
@@ -839,6 +949,12 @@ every session the page opens. The event's `data` is the event itself:
   that is deferred again states nothing, nor does a retained forward the work
   queue sweeps at its deadline before any replay reads it:
   `{"kind":"relay-forward-not-enqueued","msgId":"frame-1","typeId":"chat.message.v1","outcome":"skipped","reason":"planner-drop","traceId":"trace-1","corrId":"frame-1"}`
+- `relay-child-left-out` carries `msgId`, `typeId`, `childPeerId` and `limit`: a relay forwarded a frame
+  without that child, whose channel is closed, because it already keeps `limit` unsent copies for the child
+  (128 over all streams). It is stated once per frame and child by the relay's own page. The other children get
+  the frame, the relay's receipt does not wait for the child left out, and nothing is retried or re-sent to it. A
+  newest-value frame is never left out, since a newer one replaces it:
+  `{"kind":"relay-child-left-out","msgId":"frame-1","typeId":"chat.message.v1","childPeerId":"peer-d","limit":128,"traceId":"trace-1","corrId":"frame-1"}`
 - `receipt-confirmation` is a separate closed observation for each receipt
   admission attempt that reaches a validation decision or actual commit
   return, including rejected, conflicted and expired attempts. Read/commit
@@ -1113,7 +1229,7 @@ publication succeed. The event's `data` is the event itself:
   opaque number: `selectionDurationMs` (the page read and every eligibility read
   it made), `claimDurationMs` (the port's reservation of the rows that read
   cleared), `runDurationMs` (every claim's own work, summed) and
-  `releaseDurationMs` (the one release flush that ended the batch, the exhaustion
+  `releaseDurationMs` (the one release flush that ended the batch, with any release a renewal wrote for a finished claim that would have lapsed and the row reads before it, which can overlap `runDurationMs`, the exhaustion
   sweep's finalizations included in it; a retained claim settles serially after the
   batch and is released outside this flush, so it adds nothing to the figure).
   `queueWaitMs` is the fifth, and it is not a phase: it is how
@@ -1133,7 +1249,8 @@ publication succeed. The event's `data` is the event itself:
   `batchStartedAtMs`. It is not the start `durationMs` and `queueWaitMs` are
   measured from: those run from the batch's own earlier start. `claimedEffectIds`
   is the batch's run order: the effect id of every claim the batch ran, in the
-  order it ran them, recorded by the inbound owner as it starts each claim. An
+  order it ran them, recorded by the inbound owner as it starts each claim; an id
+  whose claim ran again appears once per run. An
   id can be joined to `claim-settled.effectId` when that claim returns a reportable
   outcome and guarded diagnostic projection/publication succeeds. A claim whose
   row could not be decoded has no id and appears in neither. `deferred` lists the
@@ -1198,9 +1315,11 @@ publication succeed. The event's `data` is the event itself:
 - `claim-settled` reports nothing when the claim throws, or its work row could
   not be decoded at all: the generic work loop classifies those, and the
   batch still counts them in any captured `effect-drain`. Disabled or failed
-  diagnostics can also omit a `claim-settled` for a returning claim. Thus
-  `claimedCount` is a ceiling on the `claim-settled` events of one drain, never a
-  guarantee of the count, and silence establishes no claim outcome
+  diagnostics can also omit a `claim-settled` for a returning claim. A claim run
+  again in its batch (D1146) states one for each run, so a drain can have more of
+  them than its `claimedCount`. Their ceiling is the length of its
+  `claimedEffectIds`, one entry per run, never a guarantee of the count, and
+  silence establishes no claim outcome
 - `rotation-alive` carries `workerId`, `rotationCount`, `durationMs` and
   `longestRotationReadMs`, built from completed rotations, each one a walk from
   the head of NEW through RETRY and RESERVED back to it, whichever probes and
@@ -1320,7 +1439,8 @@ the reclaim). The event's `data` is the event itself:
   reclaim deleted, the old identity row included
 
 A document that opened the database before refuses another schema with
-`ALStorageSchemaMismatchError` and keeps it, with no reset event.
+`ALStorageSchemaMismatchError` and keeps it, with no reset event: each of its stores
+states `health` `failing` with cause `superseded` instead.
 
 ## Storage Diagnostics
 
@@ -1341,12 +1461,14 @@ are the sync points of a paired `agent.reload`.
   `ALStorageUnavailable`: `cause` and `detail`), `lastRecoveryPointAtMs`
   (the store's last recovery point, or `undefined` before its first) and
   `oldestUnsavedAgeMs` (a checkpoint store's oldest unsaved change). A store
-  starts `healthy` without an event and states only a change of status, never
-  one event per send: `failing` at its first storage failure, `healthy` at the
-  first recovery point after it. Every emitted event carries the failure that
-  made it `failing`, and the `healthy` that ends it keeps that failure. A later
-  failure while the store is already `failing` replaces `lastFailure` without
-  an event.
+  starts `healthy` without an event and states only a change of status or of
+  the failure's cause, never one event per send: `failing` at its first storage
+  failure, `failing` again at the first later failure of each other cause,
+  `healthy` at the first recovery point after it. Every emitted event carries the
+  failure that made it `failing`, and the `healthy` that ends it keeps the last
+  failure. A later failure of a cause already stated while the store is
+  `failing` replaces `lastFailure` without an event, so a store whose sends
+  alternate between two causes states each cause once until a recovery point.
 
   A durable lane records a storage failure of its open, of a send's commit, of a
   control, receipt or inbound admission, and of a work batch. A committed send,
@@ -1385,7 +1507,13 @@ are the sync points of a paired `agent.reload`.
   even when the owner throws; without an owner nothing is stated and the
   message is dropped as before. The harness's recording owner, installed by the
   lane-only `rtc.connect.rallar.recoveryOwner: 'record'`, states the same cursor
-  as a `rallar.browser.messages.recovery_owner_invoked` diagnostic.
+  as a `rallar.browser.messages.recovery_owner_invoked` diagnostic. A skip the
+  app is told is no storage event: a page whose connect carries the lane-only
+  `rallar.trackBreakListener: 'record'` states each one its
+  `rallar.messages.onOrderingTrackBreak` listener is told as a
+  `rallar.browser.messages.ordering_track_break` diagnostic whose `data` is the
+  skip (`orderingKey`, `senderId`, `epoch`, `fromSeq`, `throughSeq`, `reason`,
+  `carrier`).
 
 - `ordering-tracks`: `storeId` and `tracks`, the number of ordering snapshots an
   inbound store holds right after the eviction a newly opened track runs (D191):

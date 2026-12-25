@@ -6,12 +6,14 @@ import {
 
 import type {
     ArenaSnapshot,
+    PlayerArenaState,
     PlayerHitAccepted,
     PlayerInputState,
     ShotIntent,
     Vec3Tuple,
     WeaponKind
 } from '@ar-eye-hunter/arena-contracts.ts';
+import { isAwaitedBaseline } from '@ar-eye-hunter/arena-match.ts';
 import {
     clamp,
     forwardFromAngles,
@@ -28,6 +30,7 @@ import {
     applyPlayerHitAccepted,
     findPickupNearPlayer,
     toArenaSnapshot,
+    toRespawnedPlayer,
     upsertPlayerPose
 } from '@ar-eye-hunter/simulation.ts';
 import {
@@ -65,9 +68,10 @@ interface ArenaSceneStepInput extends BabylonArenaProps {
 export function runFrame(input: ArenaSceneStepInput): void {
     const { runtime } = input;
     const now = runtime.clock.nowEpochMs();
-    const rawDtMs = now - runtime.lastFrameEpochMs;
-    const dtMs = runtime.hitStopUntilEpochMs > now ? Math.min(rawDtMs, 8) : rawDtMs;
-    runtime.lastFrameEpochMs = now;
+    const frameMonotonicMs = runtime.clock.nowMonotonicMs();
+    const rawDtMs = frameMonotonicMs - runtime.lastFrameMonotonicMs;
+    const dtMs = runtime.hitStopUntilMonotonicMs > frameMonotonicMs ? Math.min(rawDtMs, 8) : rawDtMs;
+    runtime.lastFrameMonotonicMs = frameMonotonicMs;
     reconcileSceneObservations(input);
     if (input.tournament) {
         renderTournamentFrame(input, now);
@@ -83,6 +87,7 @@ export function runFrame(input: ArenaSceneStepInput): void {
         runtime.camera.setTarget(Vector3.Zero());
         return;
     }
+    recordLocalTotals(input, now);
     advancePlayerPrediction(input, dtMs, now);
     syncScenePresentation(input, now);
     maybeFireHeldShot(input, now);
@@ -91,7 +96,7 @@ export function runFrame(input: ArenaSceneStepInput): void {
     }
     input.onLocalPlayerChange({ vitals: runtime.localPlayer.vitals, loadout: runtime.localPlayer.loadout });
     if (
-        input.networkEnabled && runtime.simulation.canPublish(now) &&
+        input.networkEnabled && runtime.simulation.canPublish() &&
         runtime.lastSnapshotRevision !== runtime.arenaState.revision
     ) {
         const snapshot = toArenaSnapshot(runtime.arenaState, input.roomId, now);
@@ -130,7 +135,8 @@ function renderTournamentFrame(input: ArenaSceneStepInput, now: number): void {
 }
 
 function reconcileSceneObservations(input: ArenaSceneStepInput): void {
-    const { runtime, arenaSnapshot, authority, remoteEvents } = input;
+    const { runtime, authority, remoteEvents } = input;
+    const arenaSnapshot = input.getArenaSnapshot();
     if (runtime.simulation.reconcile({ snapshot: arenaSnapshot, authority }) && arenaSnapshot) {
         if (!input.spectating) {
             syncLocalPlayerFromSnapshot(runtime, input.localSessionId, arenaSnapshot);
@@ -196,7 +202,7 @@ function syncScenePresentation(input: ArenaSceneStepInput, now: number): void {
             if (!existing || existing.pose.seq <= player.seq) {
                 players.set(player.sessionId, {
                     pose: { ...player, score: player.score ?? 0, sentAtEpochMs: player.updatedAtEpochMs },
-                    lastSeenEpochMs: now
+                    lastSeenMonotonicMs: runtime.clock.nowMonotonicMs()
                 });
             }
         }
@@ -256,8 +262,10 @@ export function fireLocalShot(input: ArenaLocalShotInput): void {
         nowEpochMs: now
     });
     presentLocalShot(runtime, { shot, resolution, touchAssisted: input.touchAssisted ?? false });
+    // Before a pause no later frame would record the points at their own time.
+    recordLocalTotals(input, shot.sentAtEpochMs);
     sendPredictedPlayerHit(input, shot);
-    input.onLocalCombatChange(resolution.combat);
+    input.onLocalCombatChange(runtime.localPlayer.combat);
     if (!input.networkEnabled) {
         return;
     }
@@ -282,7 +290,7 @@ export function fireLocalShot(input: ArenaLocalShotInput): void {
         }
     );
 
-    if (runtime.simulation.canPublish(now)) {
+    if (runtime.simulation.canPublish()) {
         const snapshot = toArenaSnapshot(runtime.arenaState, roomId, now);
         runtime.simulation.publishSnapshot(snapshot, input.onArenaSnapshot);
     }
@@ -310,7 +318,6 @@ function createLocalShot(input: ArenaLocalShotInput, now: number): ArenaLocalSho
 }
 function presentLocalShot(runtime: ArenaSceneRuntime, presentation: ArenaShotPresentation): void {
     const { shot, resolution, touchAssisted } = presentation;
-    const now = shot.sentAtEpochMs;
     const weapon = getWeaponStats(shot.weaponKind);
     const origin = shot.origin;
     const direction = shot.direction;
@@ -321,7 +328,9 @@ function presentLocalShot(runtime: ArenaSceneRuntime, presentation: ArenaShotPre
         combat: resolution.combat
     };
     runtime.recoil = Math.min(1, runtime.recoil + (resolution.accepted.hit ? 0.38 : 0.22));
-    runtime.hitStopUntilEpochMs = resolution.accepted.hit ? now + 38 : runtime.hitStopUntilEpochMs;
+    runtime.hitStopUntilMonotonicMs = resolution.accepted.hit
+        ? runtime.clock.nowMonotonicMs() + 38
+        : runtime.hitStopUntilMonotonicMs;
     triggerHaptic(runtime, resolution.accepted.hit ? 24 : 9);
     runtime.audio.play({ kind: 'shot', weaponKind: weapon.kind });
     if (resolution.accepted.hit) {
@@ -371,8 +380,7 @@ function sendPredictedPlayerHit(input: ArenaLocalShotInput, shot: ArenaLocalShot
     createImpact({ runtime: input.runtime, point: vector3(playerHit.impact), color: ARENA_SCENE_THEME.cyan, combo: 1 });
 }
 
-function publishLocalPose(input: ArenaSceneStepInput, nowEpochMs: number): void {
-    const now = nowEpochMs;
+function publishLocalPose(input: ArenaSceneStepInput, now: number): void {
     const player = input.runtime.localPlayer;
     const { poseSeqRef, localPoseRef } = input.runtime;
     const position = player.position;
@@ -382,25 +390,16 @@ function publishLocalPose(input: ArenaSceneStepInput, nowEpochMs: number): void 
         0
     ];
     const current: LocalPoseHistory = {
-        observedAtEpochMs: now,
+        observedAtMonotonicMs: input.runtime.clock.nowMonotonicMs(),
         position,
         rotation
     };
     const previous = localPoseRef.current;
     const velocity = previous
-        ? estimateRallarMotionVelocity(previous, current)
+        ? estimateLocalVelocity(previous, current, 'position')
         : player.velocity;
     const angularVelocity = previous
-        ? estimateRallarMotionVelocity(
-            {
-                observedAtEpochMs: previous.observedAtEpochMs,
-                position: previous.rotation
-            },
-            {
-                observedAtEpochMs: current.observedAtEpochMs,
-                position: current.rotation
-            }
-        )
+        ? estimateLocalVelocity(previous, current, 'rotation')
         : undefined;
 
     localPoseRef.current = current;
@@ -417,13 +416,53 @@ function publishLocalPose(input: ArenaSceneStepInput, nowEpochMs: number): void 
         loadout: player.loadout,
         seq: poseSeqRef.current,
         sentAtEpochMs: now
-    });
+    }, isAwaitingLocalTotals(input) ? input.runtime.recentTotals.toRecentTotals(now) : undefined);
+}
+
+/** Only the time between the two poses counts, so it is the frames' time. */
+function estimateLocalVelocity(
+    previous: LocalPoseHistory,
+    current: LocalPoseHistory,
+    moved: 'position' | 'rotation'
+): Vec3Tuple | undefined {
+    const [from, to] = [previous, current].map((pose) => ({
+        observedAtEpochMs: pose.observedAtMonotonicMs,
+        position: pose[moved]
+    }));
+    return estimateRallarMotionVelocity(from, to);
+}
+
+function recordLocalTotals(input: ArenaSceneStepInput, now: number): void {
+    const { runtime, roomId, localSessionId: sessionId } = input;
+    if (!roomId || !sessionId) {
+        runtime.recentTotals.record(runtime.localPlayer, now);
+        return;
+    }
+    const place = { roomId, sessionId };
+    const { score } = runtime.localPlayer.combat;
+    runtime.localPlayer = runtime.matchTotals.count(runtime.localPlayer, place, now);
+    if (runtime.localPlayer.combat.score !== score) {
+        input.onLocalCombatChange(runtime.localPlayer.combat);
+    }
+    const match = input.getArenaSnapshot()?.match;
+    if (match?.status === 'active') {
+        runtime.matchTotals.store(match.matchId, place);
+    }
+    else if (match) {
+        runtime.matchTotals.forget(match.matchId);
+    }
+}
+
+function isAwaitingLocalTotals(input: ArenaSceneStepInput): boolean {
+    const match = input.getArenaSnapshot()?.match;
+    const baseline = match?.baseline[input.localSessionId ?? 'local'];
+    return match?.status === 'active' && baseline !== undefined && isAwaitedBaseline(baseline);
 }
 
 function syncCamera(runtime: ArenaSceneRuntime, nowEpochMs: number): void {
     const player = runtime.localPlayer;
     const speed = Math.hypot(player.velocity[0], player.velocity[2]);
-    const bob = player.grounded ? Math.sin(nowEpochMs / 82) * Math.min(0.045, speed * 0.004) : 0;
+    const bob = player.grounded ? Math.sin(runtime.clock.nowMonotonicMs() / 82) * Math.min(0.045, speed * 0.004) : 0;
     const slideDrop = player.slideUntilEpochMs && player.slideUntilEpochMs > nowEpochMs ? -0.28 : 0;
     runtime.camera.position = vector3([
         player.position[0],
@@ -480,6 +519,10 @@ function detectLocalPickup(input: ArenaSceneStepInput): void {
     triggerHaptic(runtime, 28);
 }
 
+/**
+ * The live arena can have lost a hit to a pose or snapshot sent before it, or hold a newer hit than React has rendered,
+ * so the local player takes what the arena holds after the hit, not the hit's own copy.
+ */
 function syncRemotePlayerHits(
     runtime: ArenaSceneRuntime,
     remotePlayerHits: readonly PlayerHitAccepted[],
@@ -494,22 +537,21 @@ function syncRemotePlayerHits(
         runtime.remoteHitIds.add(id);
         runtime.acceptedHitCount += 1;
         runtime.arenaState = applyPlayerHitAccepted(runtime.arenaState, accepted);
-        if (accepted.target.sessionId === localSessionId) {
-            runtime.localPlayer = {
-                ...runtime.localPlayer,
-                vitals: accepted.target.vitals,
-                loadout: accepted.target.loadout,
-                position: accepted.eliminated
-                    ? runtime.localPlayer.position
-                    : accepted.target.position
-            };
-            runtime.audio.play({ kind: 'damage' });
+        const heldPlayer = runtime.arenaState.players.find((player) => player.sessionId === localSessionId);
+        if (heldPlayer && accepted.attacker.sessionId === localSessionId) {
+            runtime.localPlayer = { ...runtime.localPlayer, vitals: heldPlayer.vitals };
         }
-        if (accepted.attacker.sessionId === localSessionId) {
+        if (heldPlayer && accepted.target.sessionId === localSessionId) {
+            // The snapshot sent beside the hit can have come first, and then its damage was heard already.
+            const heard = heldPlayer.vitals.lastDamagedAtEpochMs === runtime.localPlayer.vitals.lastDamagedAtEpochMs;
             runtime.localPlayer = {
                 ...runtime.localPlayer,
-                vitals: accepted.attacker.vitals
+                vitals: heldPlayer.vitals,
+                loadout: heldPlayer.loadout
             };
+            if (!heard) {
+                runtime.audio.play({ kind: 'damage' });
+            }
         }
         createImpact({
             runtime: runtime,
@@ -525,20 +567,14 @@ export function syncLocalPlayerFromSnapshot(
     localSessionId: string | undefined,
     snapshot: ArenaSnapshot
 ): void {
-    const player = localSessionId
+    const observed = localSessionId
         ? snapshot.players.find((candidate) => candidate.sessionId === localSessionId)
         : undefined;
-    if (!player) {
+    if (!observed) {
         return;
     }
-    if (
-        player.vitals.respawnedAtEpochMs &&
-        player.vitals.respawnedAtEpochMs !== runtime.localPlayer.vitals.respawnedAtEpochMs
-    ) {
-        runtime.respawnCount += 1;
-        runtime.audio.play({ kind: 'respawn' });
-        triggerHaptic(runtime, 30);
-    }
+    // A snapshot can still hold the elimination that this page's player has already come back from.
+    const player = respawnLocalPlayer(runtime, observed);
     if (
         player.vitals.lastDamagedAtEpochMs &&
         player.vitals.lastDamagedAtEpochMs !== runtime.localPlayer.vitals.lastDamagedAtEpochMs
@@ -556,25 +592,39 @@ export function syncLocalPlayerFromSnapshot(
 }
 
 function syncLocalPlayerFromArenaState(runtime: ArenaSceneRuntime, localSessionId: string): void {
-    const player = runtime.arenaState.players.find((candidate) => candidate.sessionId === localSessionId);
-    if (!player) {
+    const held = runtime.arenaState.players.find((candidate) => candidate.sessionId === localSessionId);
+    if (!held) {
         return;
     }
-    if (
-        player.vitals.respawnedAtEpochMs &&
-        player.vitals.respawnedAtEpochMs !== runtime.localPlayer.vitals.respawnedAtEpochMs
-    ) {
-        runtime.respawnCount += 1;
-        runtime.audio.play({ kind: 'respawn' });
-    }
+    // The director's step has respawned everyone by now; on any other page nobody has.
+    const player = respawnLocalPlayer(runtime, held);
     runtime.localPlayer = {
         ...runtime.localPlayer,
-        position: player.vitals.deadUntilEpochMs && player.vitals.deadUntilEpochMs > runtime.clock.nowEpochMs()
-            ? runtime.localPlayer.position
-            : player.position,
+        position: player.position,
         vitals: player.vitals,
         loadout: player.loadout
     };
+}
+
+/** The arena takes the return too, or a hit accepted late would bring the elimination back from it. */
+function respawnLocalPlayer(runtime: ArenaSceneRuntime, held: PlayerArenaState): PlayerArenaState {
+    const { arenaState } = runtime;
+    const player = toRespawnedPlayer(held, arenaState.layout, runtime.clock.nowEpochMs());
+    if (player !== held) {
+        runtime.arenaState = {
+            ...arenaState,
+            players: arenaState.players.map((entry) => entry.sessionId === player.sessionId ? player : entry)
+        };
+    }
+    const { respawnedAtEpochMs } = player.vitals;
+    if (respawnedAtEpochMs && respawnedAtEpochMs !== runtime.localPlayer.vitals.respawnedAtEpochMs) {
+        // The way to the spawn point is not movement, so the next pose measures its speed anew.
+        runtime.localPoseRef.current = undefined;
+        runtime.respawnCount += 1;
+        runtime.audio.play({ kind: 'respawn' });
+        triggerHaptic(runtime, 30);
+    }
+    return player;
 }
 
 function freezeInput(input: MutableInputState): PlayerInputState {

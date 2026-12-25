@@ -31,6 +31,7 @@ import {
     describeQueueDueOrderExpiredReadBoundCases,
     describeQueueDueOrderInjectedClockAndSpentAttemptCases,
     describeQueueDueOrderStoreCases,
+    describeQueueReservedDueOrderCases,
     DUE_CREATED_AT,
     DUE_NOW,
     DUE_TYPE_ID
@@ -440,6 +441,7 @@ describe('IndexedDbQueueBox indexed reads', () => {
 
 describeQueueDueOrderInjectedClockAndSpentAttemptCases('IndexedDB', async (queueName) => createQueueAt(queueName));
 describeQueueDueOrderStoreCases('IndexedDB', async (queueName) => createQueueAt(queueName));
+describeQueueReservedDueOrderCases('IndexedDB', async (queueName) => createQueueAt(queueName));
 describeQueueDueOrderExpiredReadBoundCases('IndexedDB', async (queueName, now) => createQueueAt(queueName, now));
 
 describe('IndexedDbQueueBox due order', () => {
@@ -523,7 +525,7 @@ describe('IndexedDbQueueBox due order', () => {
         });
     });
 
-    it('a due page of reserved rows, which carry no next time, holds them in key order', async () => {
+    it('a due page of reserved rows with no reservation start holds them at their creation instant, a tie in key order', async () => {
         const queue = createQueueAt('due-page-reserved');
         for (const id of ['b', 'a']) {
             await queue.enqueue(createDueEntry(id, { nextTs: undefined, status: EntityStatus.RESERVED }));

@@ -9,8 +9,10 @@ import { installAnimationFrameGate } from '../../../packages/shared-test/install
 import { observeBrowserWebGlContexts } from '../../../packages/shared-test/observe-browser-web-gl-contexts.ts';
 import type { GroupSnapshot } from '../../../packages/shared/api/group-types.ts';
 
+import { PAGE_STALL_MS } from '../delayed-room-heartbeat.ts';
+import { setGameWindow, WIDE_LOW_GAME_WINDOW } from '../game-window.ts';
 import { roomBrowserTest } from '../room-browser-fixture.ts';
-import { appointArenaDirector } from '../room-player-journey.ts';
+import { appointArenaDirector, clickArenaCanvas } from '../room-player-journey.ts';
 
 interface RendererFrameInspection {
     readonly frame: number;
@@ -35,15 +37,18 @@ roomBrowserTest(
             (route) => route.fulfill({ status: 404, contentType: 'text/plain', body: '404 Not Found' })
         );
         await bobOperations.getByRole('button', { name: 'Quick Join', exact: true }).click();
-        await expect(bobOperations.getByRole('status').filter({ hasText: '404 Not Found' })).toBeVisible();
+        await expect(
+            bobOperations.getByText(
+                'Room entry was denied. Check that the room and invitation or code are still valid.',
+                { exact: true }
+            )
+        ).toBeVisible();
         await expect(bobOperations.getByRole('button', { name: 'Quick Join', exact: true })).toBeEnabled();
         await expect(bobOperations.locator('.room-row.active')).toHaveCount(0);
         await bob.unroute('**/groups/quick-join/requests/*');
         await bobOperations.getByRole('button', { name: 'Quick Join', exact: true }).click();
         await expect(
-            bobOperations.getByRole('status').filter({
-                hasText: /^No available arena\. Try again or create one\.$/
-            })
+            bobOperations.getByText('No available arena. Try again or create one.', { exact: true })
         ).toBeVisible();
         await expect(bobOperations.getByRole('button', { name: 'New Arena', exact: true })).toBeEnabled();
         await bob.screenshot({ path: testInfo.outputPath('quick-join-unavailable.png'), fullPage: true });
@@ -100,12 +105,13 @@ roomBrowserTest(
     'Quick Joined peers keep the match countdown and results when the host renderer was paused',
     { annotation: { type: 'room-journey', description: 'repeat-play' } },
     async ({ page: alice, guest: bob }) => {
-        // Real one-minute play, paused-render setup and rematch recovery share this deadline.
+        // Real one-minute play, paused-render setup, the stalled click and rematch recovery share this deadline.
         // Automatic failure artifacts own screenshots; full-page success captures add substantial diagnostic overhead.
-        roomBrowserTest.setTimeout(180_000);
+        roomBrowserTest.setTimeout(180_000 + PAGE_STALL_MS);
         roomBrowserTest.skip(process.env.RALLAR_ARENA_FULL_STACK !== '1', 'Requires the local API-v1 memory fixture.');
+        await setGameWindow([alice, bob], WIDE_LOW_GAME_WINDOW);
         await alice.addInitScript(installAnimationFrameGate);
-        await bob.addInitScript(installRematchClockFault);
+        await bob.addInitScript(installRematchStall, PAGE_STALL_MS);
         const [aliceOperations, bobOperations] = await Promise.all([signIn(alice, 'alice'), signIn(bob, 'bob')]);
         const created = alice.waitForResponse((response) =>
             response.request().method() === 'POST' && /\/groups\/requests\//.test(response.url())
@@ -149,7 +155,7 @@ roomBrowserTest(
             await expect(startAgain).toBeDisabled();
             await aliceResults.getByRole('button', { name: 'Play again', exact: true }).click();
             await expect(startAgain).toBeDisabled();
-            await bob.evaluate(() => window.dispatchEvent(new Event('test-expire-next-click')));
+            await bob.evaluate(() => window.dispatchEvent(new Event('test-stall-next-click')));
             await bobResults.getByRole('button', { name: 'Play again', exact: true }).click();
             await expect(bobResults.getByRole('alert')).toContainText(/director|presence/i);
             await expect(startAgain).toBeDisabled();
@@ -192,12 +198,6 @@ roomBrowserTest(
     }
 );
 
-async function clickArenaCanvas(canvas: Locator, position?: { x: number; y: number; }): Promise<void> {
-    await canvas.click({ position });
-    // Synthetic Escape leaves headless Linux Chromium generating pointer moves under lock.
-    await canvas.page().evaluate(() => document.exitPointerLock());
-}
-
 async function signIn(page: Page, username: string) {
     await page.goto('http://127.0.0.1:5186/');
     await expect(page.getByRole('main')).toBeVisible();
@@ -223,23 +223,20 @@ async function assertRunningMatch(host: Locator, guest: Locator): Promise<void> 
     expect(await guest.locator('.match-panel strong').innerText()).not.toBe(initial);
 }
 
-function installRematchClockFault(): void {
-    const now = Date.now.bind(Date);
-    let expireNextClick = false;
-    let expired = false;
-    // The runtime captures this clock at construction. Only the armed human click sees stale
-    // presence/director time; native animation and heartbeat timers keep their normal behavior.
-    Date.now = () => now() + (expired ? 65_000 : 0);
-    window.addEventListener('test-expire-next-click', () => {
-        expireNextClick = true;
+/**
+ * The armed click finds presence and director out of date, because the page stands still from its press until past their
+ * lifetime. A stall in real time: a page whose date alone jumps ahead has slept, which ends its connection.
+ */
+function installRematchStall(stallMs: number): void {
+    let stallNextClick = false;
+    window.addEventListener('test-stall-next-click', () => {
+        stallNextClick = true;
     });
     window.addEventListener('click', () => {
-        if (expireNextClick) {
-            expireNextClick = false;
-            expired = true;
-            window.setTimeout(() => {
-                expired = false;
-            }, 0);
+        if (stallNextClick) {
+            stallNextClick = false;
+            const endsAtMs = performance.now() + stallMs;
+            while (performance.now() < endsAtMs);
         }
     }, { capture: true });
 }
