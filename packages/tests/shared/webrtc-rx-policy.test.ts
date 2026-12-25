@@ -266,6 +266,7 @@ describe('WebRtcRxStreamerService channel receive pipeline', () => {
     it('requests current room authority when durable admission waits for a newer snapshot', async () => {
         const roomAuthorityRefresh = {
             readRoomAuthority: () => ROOM_NOT_READ,
+            beforeInboundAdmission: () => undefined,
             afterInboundAdmission: vi.fn(async () => false),
             removePeer: vi.fn(),
             dispose: vi.fn()
@@ -300,6 +301,7 @@ describe('WebRtcRxStreamerService channel receive pipeline', () => {
             shared.createDefaultInMemoryALInboundRuntimeStores(),
             {
                 readRoomAuthority: () => ROOM_NOT_READ,
+                beforeInboundAdmission: () => undefined,
                 afterInboundAdmission: async () => false,
                 removePeer: () => {},
                 dispose: () => {

@@ -259,9 +259,17 @@ export function createTrackFrame(seq: number): ALMessage {
     return { ...frame, targets: { ...frame.targets, minSnapshotVersion: CURRENT.groupRevision } };
 }
 
+/** Fewer than the 20 frames that one relay fixture sends on. */
+const RELAY_FIXTURE_FRAMES = 16;
+
 /** The copies of the origin's `messages` that `relayPeerId` sends the page `y`. */
 export async function createRelayedFrames(relayPeerId: 'b' | 'g', messages: readonly ALMessage[]): Promise<readonly ALMessage[]> {
-    return await (await createRelayHolding(relayPeerId, messages)).readSent('y');
+    const copies: ALMessage[] = [];
+    for (let start = 0; start < messages.length; start += RELAY_FIXTURE_FRAMES) {
+        const relay = await createRelayHolding(relayPeerId, messages.slice(start, start + RELAY_FIXTURE_FRAMES));
+        copies.push(...await relay.readSent('y'));
+    }
+    return copies;
 }
 
 /** The relay `relayPeerId`, which is on the room's current state and has sent the page `y` its copies of `messages`. */
