@@ -16,6 +16,16 @@ export interface NetworkImpairment {
     readonly seed: number;
 }
 
+/** A network that adds nothing: every unit is passed on as it arrives. */
+export const UNIMPAIRED_NETWORK: NetworkImpairment = {
+    latencyMs: 0,
+    jitterMs: 0,
+    lossRatio: 0,
+    bytesPerSecond: 'uncapped',
+    queueLimitMs: 'unbounded',
+    seed: 0
+};
+
 /** An impairment as it arrives from outside the program: any field may be missing or hold another JSON value. */
 export type NetworkImpairmentCandidate = Partial<Record<keyof NetworkImpairment, ApiJsonValue>>;
 

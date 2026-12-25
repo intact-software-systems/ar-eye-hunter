@@ -11,6 +11,7 @@ import { BlackBoxRallarConnectionRuntime } from './connection/black-box-rallar-c
 import { BlackBoxRallarOrderedTrackRate } from './connection/black-box-rallar-ordered-track-rate.ts';
 import { BlackBoxRallarPublicationLimits } from './connection/black-box-rallar-publication-limits.ts';
 import { BlackBoxRallarVolatileLimits } from './connection/black-box-rallar-volatile-limits.ts';
+import { installProductSocketReceiveFault } from './connection/product-socket-receive-fault.ts';
 export type {
     BlackBoxRallarAuthenticateDiagnostics,
     BlackBoxRallarCloseDiagnostics,
@@ -78,12 +79,14 @@ export function installBlackBoxRallarRuntime(
     const volatileLimits = new BlackBoxRallarVolatileLimits();
     const publicationLimits = new BlackBoxRallarPublicationLimits();
     const orderedTrackRate = new BlackBoxRallarOrderedTrackRate();
+    const facade = createBlackBoxBrowserRallarRuntimeDependency({
+        readVolatileSessionLimits: volatileLimits.get,
+        readPublicationStageLimits: publicationLimits.get,
+        readOrderedTrackRateLimits: orderedTrackRate.get
+    });
+    installProductSocketReceiveFault(facade.productSocket);
     const installation = new BlackBoxRallarConnectionRuntime({
-        facade: createBlackBoxBrowserRallarRuntimeDependency({
-            readVolatileSessionLimits: volatileLimits.get,
-            readPublicationStageLimits: publicationLimits.get,
-            readOrderedTrackRateLimits: orderedTrackRate.get
-        }),
+        facade,
         volatileLimits,
         publicationLimits,
         orderedTrackRate,

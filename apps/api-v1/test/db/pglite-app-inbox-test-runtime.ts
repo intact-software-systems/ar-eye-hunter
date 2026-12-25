@@ -16,6 +16,10 @@ import {
 import { InboxQueueReader } from '@shared/services/inbox-queue-reader.ts';
 
 import type { PGliteSql } from '../../src/db/pglite-sql-adapter.ts';
+import { waitUntil } from '../wait-for.ts';
+
+/** Shorter than the time limit of the tests that wait here, so a missing row is named in the failure. */
+const QUEUE_ROW_TIMEOUT_MS = 5_000;
 
 interface EpochMillisecondsRow {
     readonly epoch_ms: string | number;
@@ -100,18 +104,14 @@ export async function waitForPGliteQueueRow(
     typeId: string,
     status: string
 ): Promise<void> {
-    for (let attempt = 0; attempt < 100; attempt += 1) {
+    await waitUntil(`${typeId} ${status} queue row`, async () => {
         const [row] = await sql<StringCountRow[]>`
       select count(*) as count
       from resource_inbox
       where ri_type_id = ${typeId} and ri_status = ${status}
     `;
-        if (Number(row?.count ?? 0) > 0) {
-            return;
-        }
-        await new Promise((resolve) => setTimeout(resolve, 0));
-    }
-    throw new Error(`Timed out waiting for ${typeId} ${status} queue row`);
+        return Number(row?.count ?? 0) > 0;
+    }, QUEUE_ROW_TIMEOUT_MS);
 }
 
 export async function waitForPGliteFirstRetryEligibility(sql: PGliteSql, key: Key): Promise<void> {
@@ -164,13 +164,9 @@ interface PGliteRetryEligibilityPoll {
 }
 
 async function pollPGliteRetryEligibility(poll: PGliteRetryEligibilityPoll): Promise<void> {
-    for (let attempt = 0; attempt < 100; attempt += 1) {
+    await waitUntil(`${poll.scheduledRetry} to become due`, async () => {
         const rows = await poll.readEligibility();
         assert.ok(rows.length > 0, `Expected ${poll.scheduledRetry}`);
-        if (rows.some((row) => row.eligible)) {
-            return;
-        }
-        await new Promise((resolve) => setTimeout(resolve, 0));
-    }
-    throw new Error(`Timed out waiting for ${poll.scheduledRetry} to become due`);
+        return rows.some((row) => row.eligible);
+    }, QUEUE_ROW_TIMEOUT_MS);
 }

@@ -227,6 +227,9 @@ and `payload`, and optionally `connection`, `topicId`, `purpose`, `publication`,
 `maxRepairs`, `supersedenceKey`, `toPeer` and `observe`. It returns `{ handleId, msgId, carrier, status, reason?, traceId, corrId }`:
 the handle's `traceId`, the trace the page minted for this send, and its `corrId`, the send's own `msgId` unless the
 send named one.
+The page's `rallar.browser.messages.send_completed` diagnostic also states `expiresAtMs`, the deadline of the send's
+handle, which the command's value does not. Both deadlines are on the sender's estimate of the server's clock, taken at
+the earliest server time it allows, so they err early; an event's `atEpochMs` is the page's own clock.
 `orderingKey` and `seq` pass to the product send: a room send that names `orderingKey` without `seq` is sequenced by
 the page's outbound from the track's head, which both carriers of the session share, and a stated `seq` at or below
 that head is refused `unsupported` before any carrier, so a recipe that states sequences states each one above the
@@ -514,7 +517,8 @@ same three agents, over `ws` and `rtc`, in the full scope. Every room send carri
 roster of its sender's cached room snapshot as `targets.rosterVersion`, beside
 `minSnapshotVersion`; a received message event's `data` states it as `rosterVersion`
 right after `typeId` (absent for a unicast, or for a room send whose sender cached no
-snapshot), and an ordered copy's `seq` after `payload`; `traceId` and `corrId` are its last two keys, so the serialized prefix a wait matches
+snapshot), an ordered copy's `seq` after `payload`, and then `expiresAtMs`, the message's own
+deadline (`constraints.expiresAtMs`, absent for a message without one); `traceId` and `corrId` are its last two keys, so the serialized prefix a wait matches
 on is unchanged. The roster moves by the self-service membership route the ensure step
 already uses: `leave-roster` writes `{ status: 'left' }` for the page's own principal,
 which advances the group's roster and snapshot versions, and the next scenario's
@@ -724,6 +728,13 @@ the result events of `messages.subscriptions` and of the subscription rows read,
   asks a producer for a repair: no gap NACK and no repair control reaches either producer.
 - `server-ordered-entry` (`ws`, same-principal, full): a principal's second session reads its first client-state event
   as `entered`, prior 0, on the server's producer track.
+- `server-ordered-gap-repair` (`ws`, same-principal, full): the page asks the server. The sender writes its
+  principal three times; the sibling's page loses every copy of the second write's client-state event
+  (`product-socket` `withholdReceived`) until the page admitted its own repair request for sending. The request
+  names the lost sequence alone, the application gets that event after the admission and before the third, and
+  exactly three events of these writes. These events ask for no receipt, so no receipt retry can fill the gap.
+  The page sends a gap NACK beside the request and the server answers either, so the cell does not tell which
+  of the two brought the event.
 
 `subscription-successor` runs in the `same-context` family over `ws` alone: the harness holds one RTC peer per
 session, so over `rtc` and `rtc-with-ws-fallback` its successor page would wait for RTC readiness while the owner page
@@ -1566,6 +1577,9 @@ product socket's connection generation, `null` while it is closed, and each held
 (code 4000, `black-box-socket-drop`), as a dropped network would; `reopen` enables reconnect and
 opens a new authorised socket, which the server stamps with a new connection generation, and
 the product re-asserts the page's elections under it. A recipe reopens every socket it closes.
+`{ withholdReceived: <text> }` keeps from the page every frame its product socket receives that contains
+the text, each later copy of the same message included, as if the network had lost them; the server is told
+nothing. `receive-all` ends it; a reconnect does not. No withheld frame is handed over afterwards.
 
 `fault.inject` with `carrier: 'storage'` faults the AL-owned IndexedDB
 operations instead: `match.owner` is `al-admission` or `al-work`, and
@@ -1744,6 +1758,34 @@ waits for none ends its cell with two absent waits of `timeoutMs` 0 after its cl
 and `none-told-on-key`: they read the cell's own history for a told skip whose `orderingKey` starts with the cell's
 `alm-<carrier>-<scenarioKey>` prefix or is the bare scenario key, and fail the cell on one. Absent, the page listens
 for none, and a skip the browser tells reaches no listener of the cell.
+
+### The lane-only `rallar.rejoin` connect field
+
+`rtc.connect.rallar.rejoin` is `'after-suspension'`, `'none'` or absent, which reads as `none`; any other value fails
+the connect. Like `recoveryOwner` it is validated in the page only. With `none` a page whose server clock ended its
+connection comes back only when something on the page connects, as a send does; a page that only receives stays away.
+`after-suspension` starts the product's `startRejoinAfterSuspension` once the connect is in its room, as the games do:
+the page connects and joins the connect's `roomId` again through the product, not through a second `rtc.connect`, which
+the page refuses. The page's subscriptions, connection name and event log stay as they are. The product makes six
+attempts, waiting 0, 0.5, 1, 2, 4 and 8 s before them and at most 30 s for each, waits while the page is hidden or
+offline, and gives up earlier on a 401, 403 or 404. The connect's `timeoutMs` does not bound an attempt, as the games
+state none. The page's `close` ends it.
+
+The page states each step as a `rallar.browser.rejoin.*` diagnostic, whose `atEpochMs` is the page's own clock:
+
+- `disconnected`: `reason`, the product's text, and `rejoins`, false for an end the page does not come back from by
+  itself (`connection-replaced`).
+- `attempt_started`: `attempt`, counted on through every disconnect of the connect, and `connectState`, the page's
+  state then. `attempt_failed` has the `attempt` and the `error`.
+- `connected`: `connectedBy`, `rejoin` when an attempt found the page idle and connected it, `operation` when something
+  else on the page had connected it or was connecting it. The room is not entered yet.
+- `completed`: an `attempt` is connected and in the room, with the last `connectedBy`; absent for a page that was
+  resumed without having been disconnected. An `operation` that connects a page after it gave up is followed by no
+  `completed`: the product restores the room of a page that an outage disconnected, not of one that was hidden.
+- `gave_up`: the last `attempt` and its `error`. Nothing more is attempted.
+- `resume_requested`: `window.__blackBoxRallar.resumeConnection()` was called, which a process outside the page can do
+  while the page's recipe is running. The page tries at once, with six attempts again. The call resolves once it asked,
+  and rejects on a page whose connect states no rejoin.
 
 ### The `rallar.messageSelector.access` connect field
 

@@ -20,10 +20,10 @@ import {
     createPGliteTracedRallarServer,
     issueTracedTestSession,
     preparePGliteTracedRallarServer,
-    waitFor,
     writeTracedRequest,
     type PGliteTracedRallarServer
 } from '../db/pglite-traced-rallar-test-runtime.ts';
+import { waitFor } from '../wait-for.ts';
 
 const DELTA_GROUP_REF: GroupRef = { applicationId: 'rallar-server', workspaceId: 'default', groupId: 'delta-sender-room' };
 const DELTA_GROUP_PATH = `/api/state/apps/${DELTA_GROUP_REF.applicationId}/workspaces/${DELTA_GROUP_REF.workspaceId}/groups`;

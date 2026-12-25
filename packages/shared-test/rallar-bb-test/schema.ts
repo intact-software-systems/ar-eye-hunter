@@ -583,7 +583,14 @@ const productSocketFaultSchema: JsonSchema = {
         ...commandBaseProperties('fault.inject'),
         faultId: stringSchema,
         carrier: { const: 'product-socket' },
-        action: { type: 'string', enum: RALLAR_BLACK_BOX_COMMAND_FIELD_VALUES.productSocketFaultAction }
+        action: {
+            oneOf: [
+                { type: 'string', enum: RALLAR_BLACK_BOX_COMMAND_FIELD_VALUES.productSocketFaultAction },
+                strictObjectSchema(RALLAR_BLACK_BOX_COMMAND_OBJECT_FIELDS.productSocketWithholdAction, {
+                    withholdReceived: nonEmptyStringSchema
+                })
+            ]
+        }
     },
     additionalProperties: false
 };
