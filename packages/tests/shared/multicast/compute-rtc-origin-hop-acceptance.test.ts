@@ -60,13 +60,12 @@ describe('the hop acceptance an RTC origin room send states at admission', () =>
         expect(handedOver.hopAcceptance).toEqual({ acceptedPeerIds: [], refusedPeerIds: ['b', 'c', 'd'] });
     });
 
-    // With no lane open the fan-out plans every owned child, so the refusal comes from lane readiness, not its drop.
-    it('refuses every owned child on a leg without a fallback carrier when no lane is open', async () => {
+    it('names every owned child refused on a leg without a fallback carrier when no lane is open, and keeps the send', async () => {
         const fixture = createHopFixture([]);
 
         const held = await fixture.manager.enqueueLegIfAbsent(createLiveFrame('held'), 'hold');
 
-        expect(held.verdict).toMatchObject({ kind: 'unroutable', reason: 'no-route' });
+        expect(held.verdict).toMatchObject({ kind: 'admitted' });
         expect(held.hopAcceptance).toEqual({ acceptedPeerIds: [], refusedPeerIds: ['b', 'c', 'd'] });
     });
 

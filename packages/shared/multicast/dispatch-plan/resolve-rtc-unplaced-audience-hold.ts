@@ -12,6 +12,8 @@ export interface ResolveRtcUnplacedAudienceHoldInput {
     /** The origin's own frozen room send. */
     readonly msg: ALMessage;
     readonly plan: OverlayMulticastDispatchPlan;
+    /** The hops of the plan whose channel is closed still. */
+    readonly awaitedPeerIds: readonly string[];
     /** The accepted layout; its adjacency is absent when it carries none. */
     readonly overlay: Pick<OverlayInfo, 'nextHopsBySessionId'>;
     readonly stage: RtcOutgoingPlanStage;
@@ -43,7 +45,8 @@ function isRtcUnplacedAudienceHeld(input: ResolveRtcUnplacedAudienceHoldInput): 
     const { dropReason, forwarding } = input.plan.handlingPlan;
     const { nextHopsBySessionId } = input.overlay;
     const recipientPeerIds = resolveALFrozenMulticastAudience(input.msg.targets)?.recipientPeerIds ?? [];
-    return !dropReason && forwarding.persist && forwarding.nextHopPeerIds.length === 0 &&
+    return !dropReason && forwarding.persist &&
+        forwarding.nextHopPeerIds.every((peerId) => input.awaitedPeerIds.includes(peerId)) &&
         nextHopsBySessionId !== undefined &&
         recipientPeerIds.some((peerId) => !isALSessionPlaced(nextHopsBySessionId, peerId));
 }

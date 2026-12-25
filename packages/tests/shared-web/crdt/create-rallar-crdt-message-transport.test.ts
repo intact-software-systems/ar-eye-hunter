@@ -1,13 +1,29 @@
-import type { RallarCrdtMessageTransport } from '@shared-web/browser/crdt/browser-crdt-transport.ts';
+import { sendRallarCrdtSyncRequest, type RallarCrdtMessageTransport } from '@shared-web/browser/crdt/browser-crdt-transport.ts';
 import { createRallarCrdtMessageTransport } from '@shared-web/browser/crdt/create-rallar-crdt-message-transport.ts';
 import type { RallarMessage, RallarMessageListener } from '@shared-web/browser/messages/rallar-message-contracts.ts';
 import type { RallarMessagesOperations } from '@shared-web/browser/messages/rallar-message-operations.ts';
 import type { ALDeliveryFailure } from '@shared/alm/delivery/al-delivery-failure.ts';
 import type { ALDeliveryAdmissionVerdict } from '@shared/alm/delivery/al-delivery-lifecycle.ts';
+import type { RallarCrdtSyncRequestEnvelope } from '@shared/crdt/crdt-types.ts';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createMessageDelivery, type MessageDeliveryFixture } from '../messages/test-message-delivery.ts';
 
 const payload = { operations: ['one'] };
+const SYNC_REQUEST: RallarCrdtSyncRequestEnvelope = {
+    protocolVersion: 1,
+    document: {
+        scope: 'room',
+        applicationId: 'app',
+        workspaceId: 'workspace',
+        roomRef: { applicationId: 'app', workspaceId: 'workspace', groupId: 'room' },
+        documentType: 'checklist',
+        documentId: 'main'
+    },
+    requestId: 'request',
+    replicaId: 'replica',
+    createdAtEpochMs: 1,
+    knownUpdateIds: []
+};
 const sendInput = { topicId: 'crdt', typeId: 'update', payload };
 
 function createTransport(delivery: MessageDeliveryFixture): RallarCrdtMessageTransport {
@@ -132,6 +148,28 @@ describe('built-in CRDT message admission', () => {
             expect(result).toEqual({ transport: carrier, status: 'failed', reason, failure });
             expect(result.failure).toEqual(failure);
         }
+    });
+
+    it.each([
+        { openPeerIds: [], results: [{ transport: 'rtc', status: 'failed' }, { transport: 'ws', status: 'sent' }] },
+        { openPeerIds: ['peer-1'], results: [{ transport: 'rtc', status: 'sent' }] }
+    ])('sends over WS too while the RTC message waits for a first neighbour, with $openPeerIds open', async ({ openPeerIds, results }) => {
+        const delivery = createMessageDelivery('rtc', undefined);
+        const settled = { carrier: 'rtc', msgId: delivery.handle.msgId, atMs: Date.now(), traceId: 'trace-create-rallar-crdt-message-transport' } as const;
+        delivery.registry.record({ ...settled, kind: 'hop-acceptance', acceptedPeerIds: openPeerIds, refusedPeerIds: ['peer-2'] });
+        delivery.registry.record({
+            ...settled,
+            kind: 'admission',
+            verdict: { kind: 'admitted', durable: false, queuedAttempts: 1 },
+            trackedReceiptAlgo: 'none'
+        });
+        const transport: RallarCrdtMessageTransport = {
+            rtc: createTransport(delivery).rtc,
+            ws: createTransport(createMessageDelivery('ws', { kind: 'admitted', durable: false, queuedAttempts: 1 })).ws
+        };
+        const outcome = await sendRallarCrdtSyncRequest({ request: SYNC_REQUEST, transport, strategy: 'rtc-with-ws-fallback' });
+
+        expect(outcome).toMatchObject({ status: 'sent', results });
     });
 
     it('bounds a missing admission without marking the message failed', async () => {

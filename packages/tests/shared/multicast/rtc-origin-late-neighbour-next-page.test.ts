@@ -291,6 +291,71 @@ describe.each(['hop', 'subtree'] as const)('a stored %s message the next page of
     });
 });
 
+/** The copies of each receipt's retries that `main` sends to `b` after the reload, per how late the page was held up. */
+const RETRIED_COPIES = { hop: { 0: 0, 200: 0, 2_000: 0 }, subtree: { 0: 3, 200: 3, 2_000: 2 } } as const;
+
+describe('a stored message a page that was held up sent late over channels that were open all the time', () => {
+    useStorageClock();
+
+    it.each(
+        (['hop', 'subtree'] as const).flatMap((ack) =>
+            (['local-checkpoint', 'local-outbox'] as const).flatMap((durability) =>
+                ([0, 200, 2_000] as const).map((heldUpMs) => ({ ack, durability, heldUpMs }))
+            )
+        )
+    )('is retried after a crash as if it had left at once ($ack, $durability, $heldUpMs ms)', async ({ ack, durability, heldUpMs }) => {
+        const answered = await sendHeldUp({ ack, durability, heldUpMs, answering: ['b'] });
+        const unanswered = await sendHeldUp({ ack, durability, heldUpMs, answering: [] });
+
+        expect(answered.copies).toEqual({ b: RETRIED_COPIES[ack][heldUpMs], d: 0 });
+        const isHopSentAtOnce = ack === 'hop' && heldUpMs === 0;
+        expect(answered.ends).toEqual(isHopSentAtOnce ? ['acknowledgement'] : ['receipt-exhausted']);
+        expect(unanswered.ends).toEqual(['receipt-exhausted']);
+        expect(isHopSentAtOnce || Math.abs(answered.endedAtMs! - unanswered.endedAtMs!) < STEP_MS).toBe(true);
+    });
+});
+
+interface HeldUpSend {
+    readonly ack: HopReceipt;
+    readonly durability: StoredDurability;
+    readonly heldUpMs: number;
+    readonly answering: readonly string[];
+}
+
+interface HeldUpEnd {
+    /** The copies the next page sent. */
+    readonly copies: Readonly<{ b: number; d: number; }>;
+    readonly ends: readonly string[];
+    readonly endedAtMs: number | undefined;
+}
+
+/** Sends a message whose copies leave `heldUpMs` after their planning, and goes on with it in the session's next page. */
+async function sendHeldUp({ ack, durability, heldUpMs, answering }: HeldUpSend): Promise<HeldUpEnd> {
+    const storage = createSessionStorage();
+    const before = openPage(storage, createTestDurableWorkOwnership(true));
+    before.ready.peerIds = ['b', 'd'];
+    const message = createFrame('message', { ack, durability });
+    const sentAtMs = Date.now();
+    await before.manager.enqueueLegIfAbsent(message, 'hold');
+    vi.setSystemTime(sentAtMs + heldUpMs);
+    await advance(CHECKPOINT_SAVED_MS);
+    expect([readSentCount(before, 'b'), readSentCount(before, 'd')]).toEqual([1, 1]);
+    before.crash();
+    const after = openPage(storage, createTestDurableWorkOwnership(true));
+    after.ready.peerIds = ['b', 'd'];
+    await join(after.manager.watchResumedFallbacks(() => {}));
+    for (const peerId of answering) {
+        await answerAsNeighbour(after, message, ack, peerId);
+    }
+    await advance(RECEIPT_ENDED_MS);
+    const end = after.settlements.find((settled) => settled.kind === 'receipt-exhausted');
+    return {
+        copies: { b: readSentCount(after, 'b'), d: readSentCount(after, 'd') },
+        ends: readReceiptEnds(after),
+        endedAtMs: end && end.atMs - sentAtMs
+    };
+}
+
 /** What the channels to `b` and `d` were at the planning of a message that waits because of what they became. */
 const PLANNED_CHANNELS = [
     { planned: 'with both channels open, the one to d closed just after', openAtPlanning: ['b', 'd'], openAfter: ['b'] },
@@ -329,5 +394,31 @@ describe.each(PLANNED_CHANNELS)('a stored message planned $planned', ({ openAtPl
         await advance(RECEIPT_ENDED_MS);
 
         expect(readReceiptEnds(after)).toEqual([end]);
+    });
+});
+
+describe('a stored hop message whose copy found the channel closed for a moment', () => {
+    useStorageClock();
+
+    // The rule that tells the late copy in its row is the shortest wait over a closed channel: a shorter one fails here.
+    it.each(['local-checkpoint', 'local-outbox'] as const)('is not confirmed after a crash without that neighbour (%s)', async (durability) => {
+        const storage = createSessionStorage();
+        const before = openPage(storage, createTestDurableWorkOwnership(true));
+        before.ready.peerIds = ['b', 'd'];
+        const message = createFrame('message', { ack: 'hop', durability });
+        await before.manager.enqueueLegIfAbsent(message, 'hold');
+        before.ready.peerIds = ['b'];
+        await vi.advanceTimersByTimeAsync(1);
+        before.ready.peerIds = ['b', 'd'];
+        await advance(CHECKPOINT_SAVED_MS);
+        expect(readSentCount(before, 'd')).toBe(1);
+        before.crash();
+        const after = openPage(storage, createTestDurableWorkOwnership(true));
+        after.ready.peerIds = ['b', 'd'];
+        await join(after.manager.watchResumedFallbacks(() => {}));
+        await answerAsNeighbour(after, message, 'hop');
+        await advance(RECEIPT_ENDED_MS);
+
+        expect(readReceiptEnds(after)).toEqual(['receipt-exhausted']);
     });
 });

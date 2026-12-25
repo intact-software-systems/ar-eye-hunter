@@ -146,16 +146,14 @@ function createVolatileStores(): ALVolatileOutboundRuntimeStores<ALOutboundTrans
 /** This page alone, with its neighbours of `TREE` and only the named channels open. */
 function createPage(
     readyPeerIds: readonly string[],
-    stores?: ALOutboundRuntimeStores<ALOutboundTransportMessage>,
-    onSettlement?: (settlement: ALDeliverySettlement) => void
+    stores?: ALOutboundRuntimeStores<ALOutboundTransportMessage>
 ): RtcOriginOverlayFixture {
     const page = createRtcOriginOverlayFixture({
         snapshot: createOriginSnapshot(SESSION_IDS, 4),
         nextHopPeerIds: TREE.a!,
         nextHopsBySessionId: TREE,
         stores,
-        volatileStores: createVolatileStores(),
-        onSettlement
+        volatileStores: createVolatileStores()
     });
     page.ready.peerIds = readyPeerIds;
     return page;
@@ -679,19 +677,18 @@ describe.each(CARRIER_GAPS)('a page\'s own send while the channel to one neighbo
 
     // The browser hands a message over once three runs of a copy answered not ready, which is between two of its holds.
     it('holds up no later message to the neighbour once a message that waited for it was handed over', async () => {
-        let notReadyCount = 0;
-        const page: RtcOriginOverlayFixture = createPage(['b'], undefined, (settled) => {
-            if (settled.kind === 'attempt-settled' && settled.outcome === 'not-ready' && ++notReadyCount === AL_FALLBACK_NOT_READY_ATTEMPTS) {
-                void page.manager.handOver(settled.msgId);
-            }
-        });
+        const page = createPage(['b']);
         await page.manager.enqueueLegIfAbsent(createFrame({ ...PLAIN_FRAME, name: 'handed-over' }), carrierGap);
-        await vi.advanceTimersByTimeAsync(HANDED_OVER_MS);
+        const readNotReady = () => page.settlements.filter((settled) => settled.kind === 'attempt-settled' && settled.outcome === 'not-ready');
+        for (let elapsedMs = 0; elapsedMs < HANDED_OVER_MS && readNotReady().length < AL_FALLBACK_NOT_READY_ATTEMPTS; elapsedMs += PROMPT_MS) {
+            await vi.advanceTimersByTimeAsync(PROMPT_MS);
+        }
+        await page.manager.handOver(readNotReady()[0]!.msgId);
         page.ready.peerIds = ['b', 'd'];
         await page.manager.enqueueLegIfAbsent(createFrame({ ...PLAIN_FRAME, name: 'later' }), carrierGap);
         await vi.advanceTimersByTimeAsync(PROMPT_MS);
 
-        expect(notReadyCount).toBe(AL_FALLBACK_NOT_READY_ATTEMPTS);
+        expect(readNotReady()).toHaveLength(AL_FALLBACK_NOT_READY_ATTEMPTS);
         expect(readSentNames(page, 'd')).toEqual(['later']);
     });
 
@@ -713,15 +710,16 @@ describe.each(CARRIER_GAPS)('a page\'s own send while the channel to one neighbo
         }
     );
 
-    it('answers no route at once when no channel is open, and keeps no copy for a later opening', async () => {
+    it('answers no route at once when no channel is open and another carrier can take the message, else keeps it for the opening', async () => {
         const page = createPage([]);
         const admitted = await page.manager.enqueueLegIfAbsent(createFrame({ ...PLAIN_FRAME, name: 'message' }), carrierGap);
         await vi.advanceTimersByTimeAsync(1_000);
         page.ready.peerIds = ['b', 'd'];
         await vi.advanceTimersByTimeAsync(SETTLE_MS);
 
-        expect(admitted.verdict).toMatchObject({ kind: 'unroutable', reason: 'no-route' });
-        expect([...readSentNames(page, 'b'), ...readSentNames(page, 'd')]).toEqual([]);
+        const isKept = carrierGap === 'hold';
+        expect(admitted.verdict).toMatchObject(isKept ? { kind: 'admitted' } : { kind: 'unroutable', reason: 'no-route' });
+        expect(['b', 'd'].map((peerId) => readSentNames(page, peerId))).toEqual(isKept ? [['message'], ['message']] : [[], []]);
     });
 });
 

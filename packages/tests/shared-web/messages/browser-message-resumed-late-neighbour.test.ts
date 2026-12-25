@@ -8,7 +8,6 @@ import {
     createDefaultInMemoryALOutboundRuntimeStores,
     createVolatileALOutboundMemory
 } from '@shared/alm/al-runtime-stores.ts';
-import type { ALDeliverySettlement } from '@shared/alm/delivery/al-delivery-lifecycle.ts';
 import { decodeALOutboundTransportMessage } from '@shared/alm/outbound/al-outbound-transport-message.ts';
 import { ALWAYS_OWNED_AL_DURABLE_WORK } from '@shared/alm/work/al-durable-work-ownership.ts';
 
@@ -55,6 +54,17 @@ async function advance(durationMs: number): Promise<void> {
     }
 }
 
+/** Advances, and tells the resumed sends every settlement of the page after each step, as its delivery feed does. */
+async function advanceSettling(page: RtcOriginOverlayFixture, resumed: ResumedFixture, durationMs: number): Promise<void> {
+    let settledCount = 0;
+    for (let elapsedMs = 0; elapsedMs < durationMs; elapsedMs += 100) {
+        const settlements = page.settlements.slice(settledCount);
+        settledCount += settlements.length;
+        settlements.forEach((settlement) => resumed.settle(settlement));
+        await advance(100);
+    }
+}
+
 /** The page's rows, which the page a reload opens reads again. */
 interface PageRows {
     readonly dbName: string;
@@ -66,7 +76,7 @@ function createPageRows(): PageRows {
     return { dbName: `resumed-late-neighbour-${crypto.randomUUID()}`, backend };
 }
 
-function openPage({ dbName, backend }: PageRows, onSettlement?: (settlement: ALDeliverySettlement) => void): RtcOriginOverlayFixture {
+function openPage({ dbName, backend }: PageRows): RtcOriginOverlayFixture {
     const page = createRtcOriginOverlayFixture({
         snapshot: createOriginSnapshot(Object.keys(TREE), 4),
         nextHopPeerIds: TREE.a,
@@ -84,8 +94,7 @@ function openPage({ dbName, backend }: PageRows, onSettlement?: (settlement: ALD
             ownership: ALWAYS_OWNED_AL_DURABLE_WORK,
             ...TEST_CHECKPOINT_SETTINGS,
             timers: GLOBAL_CHECKPOINT_TIMERS
-        }),
-        onSettlement
+        })
     });
     page.ready.peerIds = ['b'];
     return page;
@@ -112,13 +121,13 @@ describe('a stored send without a receipt that a reload resumed while a neighbou
         await advance(500);
         await before.manager.dispose();
 
+        const after = openPage(rows);
         const resumed: ResumedFixture = createResumedFixture({
             watchResumedFallbacks: async (watch) => await after.manager.watchResumedFallbacks(watch),
             handOverOutbox: async (msgId) => await after.manager.handOver(msgId)
         });
-        const after = openPage(rows, (settlement) => resumed.settle(settlement));
         await resumed.dispatch.watchResumedLegs(resumed.context);
-        await advance(HANDED_OVER_MS);
+        await advanceSettling(after, resumed, HANDED_OVER_MS);
         after.ready.peerIds = ['b', 'c'];
         await after.manager.enqueueLegIfAbsent(createRoomSend('later', 'volatile'), 'hand-over');
         await advance(200);
@@ -155,11 +164,11 @@ describe('a stored hop send with a WS fallback whose neighbour closed after its 
             expect(before.channels.c!.sent).toHaveLength(1);
             await before.manager.dispose();
 
+            const after = openPage(rows);
             const resumed: ResumedFixture = createResumedFixture({
                 watchResumedFallbacks: async (watch) => await after.manager.watchResumedFallbacks(watch),
                 handOverOutbox: async (msgId) => await after.manager.handOver(msgId)
             });
-            const after = openPage(rows, (settlement) => resumed.settle(settlement));
             await resumed.dispatch.watchResumedLegs(resumed.context);
             after.ready.peerIds = ['b', 'c'];
             await acknowledgeAtOrigin(after.manager, {
@@ -169,7 +178,7 @@ describe('a stored hop send with a WS fallback whose neighbour closed after its 
                 status: 'accepted',
                 key: ROOM_PUBLICATION_CRYPTO
             });
-            await advance(RECEIPT_ENDED_MS);
+            await advanceSettling(after, resumed, RECEIPT_ENDED_MS);
             const ends = after.settlements.flatMap((settled) =>
                 settled.kind === 'receipt-exhausted' || settled.kind === 'acknowledgement' && settled.complete ? [settled.kind] : []
             );

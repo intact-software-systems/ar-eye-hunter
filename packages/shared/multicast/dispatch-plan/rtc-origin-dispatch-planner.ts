@@ -71,6 +71,7 @@ interface ReadRtcOriginLateChildrenInput {
     readonly qos: ALQosNormalizationInput;
     /** Undefined for a dispatch that adds no wait. */
     readonly acceptance: ALDeliveryHopAcceptance | undefined;
+    readonly stage: RtcOutgoingPlanStage;
 }
 
 /** Plans the copies of this session's own message once the carrier takes it: over a layout, or to the peer it names. */
@@ -97,7 +98,10 @@ export class RtcOriginDispatchPlanner {
         const qos = this.readQosInput(msg, context);
         // A receipt's retry adds no wait: the copies its first dispatch waits with go on waiting.
         const acceptance = stage === 'replan' ? undefined : this.readHopAcceptance(msg, readCarrierAvailability(msg));
-        const { awaitedPeerIds, leftOutPeerIds } = this.readLateChildren({ msg, context, qos, acceptance });
+        const { awaitedPeerIds, leftOutPeerIds } = this.readLateChildren({ msg, context, qos, acceptance, stage });
+        if (leftOutPeerIds.length > 0 && awaitedPeerIds.length === 0 && isRtcOriginRouteUnavailable(acceptance)) {
+            return toRtcNoRouteDispatchPlan(msg, 'with every late child at the bound of its kept copies');
+        }
         const origination: OverlayMulticastOrigination = { awaitedChildPeerIds: awaitedPeerIds, qos };
         const plan = multicaster.createOriginatingPlan(msg, context, origination);
         if (stage === 'hand-over' && !plan.handlingPlan.dropReason && isRtcOriginRouteUnavailable(acceptance)) {
@@ -109,7 +113,13 @@ export class RtcOriginDispatchPlanner {
                 qos: { ...qos, live: { ...qos.live, backpressured: true } }
             })
             : plan;
-        const hold = resolveRtcUnplacedAudienceHold({ msg, plan: planned, overlay: context.overlay, stage });
+        const hold = resolveRtcUnplacedAudienceHold({
+            msg,
+            plan: planned,
+            awaitedPeerIds,
+            overlay: context.overlay,
+            stage
+        });
         if (hold.kind === 'waiting') {
             throw new NotReadyException(50, hold.reason);
         }
@@ -152,12 +162,12 @@ export class RtcOriginDispatchPlanner {
 
     /**
      * The owned children the send waits for: those of the layout it goes out over, accepted or just replaced, whose
-     * channel is closed, while another owned child's is open. With none open it waits for none.
+     * channel is closed. With none open, a send that the fallback carrier can take instead waits for none.
      */
     private readLateChildren(input: ReadRtcOriginLateChildrenInput): RtcLateChildren {
-        const { msg, context, qos, acceptance } = input;
+        const { msg, context, qos, acceptance, stage } = input;
         const { connectionService, lateChildCopies } = this.#dependencies;
-        if (acceptance === undefined || acceptance.acceptedPeerIds.length === 0) {
+        if (acceptance === undefined || stage === 'hand-over' && isRtcOriginRouteUnavailable(acceptance)) {
             return NO_RTC_LATE_CHILDREN;
         }
         return lateChildCopies.readLateChildren({

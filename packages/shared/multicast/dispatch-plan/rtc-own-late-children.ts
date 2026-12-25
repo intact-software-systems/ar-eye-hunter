@@ -20,11 +20,16 @@ import { computeALOutboundDefaultExpiresAtMs } from '../../alm/outbound/to-al-ou
 import { LatestRepository } from '../../cache/LatestRepository.ts';
 import { EntityStatus, type ResourceEntry } from '../../queuebox/ResourceEntry.ts';
 
+/** The shortest wait of a copy whose first run found its channel closed (`RtcOutboundSubmission`). */
+const RTC_CLOSED_CHANNEL_SHORTEST_WAIT_MS = AL_SUBMISSION_NOT_READY_RETRY_MS;
+
 /** What the stored row of one send tells. */
 interface RtcStoredSend {
     readonly childPeerId: string | undefined;
-    /** Whether the send waited for the channel to its child: planned while it was closed, or left only later. */
-    readonly isLate: boolean;
+    /** Whether the send was planned while the channel to its child was closed. */
+    readonly isPlannedLate: boolean;
+    /** Whether the send left no sooner than one that found the channel closed at its first run. */
+    readonly hasLeftLate: boolean;
     readonly isQueued: boolean;
 }
 
@@ -100,7 +105,9 @@ export class RtcOwnLateChildren {
     /**
      * The hops the stored receipt expects whose copy waited for their channel, left since or not, or which no carrier
      * was handed a copy for: every send to them is queued still, or there is none. With the row of a send gone, nobody
-     * can read whom it went to, and none proves nothing.
+     * can read whom it went to, and none proves nothing. A send that only left late counts for `hop` alone: its page may
+     * have been held up over an open channel. The retry of a `hop` receipt stops expecting an open child that did not
+     * answer, so there it only makes the end stricter; the retries of a `subtree` one go out as they do for that child.
      */
     async #readStoredPeerIds(msg: ALMessage): Promise<readonly string[]> {
         const storedSends = await this.#dependencies.readStoredSends(msg.id.msgId);
@@ -111,11 +118,13 @@ export class RtcOwnLateChildren {
         const sends = await Promise.all(
             storedMessage.sendEffectIds.map((effectId) => readStoredSend(storedSends, msg, effectId))
         );
+        const isHop = pendingAck.mode === 'hop';
         return pendingAck.expectedPeerIds.filter((peerId) => {
             const sendsToPeer = sends.filter((send) => send?.childPeerId === peerId);
             return sendsToPeer.length === 0
                 ? !sends.includes(undefined)
-                : sendsToPeer.some((send) => send?.isLate) || sendsToPeer.every((send) => send?.isQueued);
+                : sendsToPeer.some((send) => send?.isPlannedLate || isHop && send?.hasLeftLate) ||
+                    sendsToPeer.every((send) => send?.isQueued);
         });
     }
 
@@ -153,27 +162,27 @@ async function readStoredSend(
     const diagnostics = prepared?.diagnostics ?? undefined;
     return {
         childPeerId,
-        isLate: hasLeftLate(row) ||
-            childPeerId !== undefined && isRtcAwaitedOwnCopy({ targets: msg.targets, diagnostics }, childPeerId),
+        isPlannedLate: childPeerId !== undefined &&
+            isRtcAwaitedOwnCopy({ targets: msg.targets, diagnostics }, childPeerId),
+        hasLeftLate: hasLeftLate(row),
         isQueued: isPendingALOutboundWork(row)
     };
 }
 
 /**
  * Whether the copy of a completed row left late: its last run ended when it left. One planned to an open channel that
- * found it closed runs again after `AL_SUBMISSION_NOT_READY_RETRY_MS` at the earliest. A busy page sends as late without
- * a closed channel: its row tells no more, and the receipt then expects an open neighbour too.
+ * found it closed runs again after `RTC_CLOSED_CHANNEL_SHORTEST_WAIT_MS` at the earliest.
  */
 function hasLeftLate({ audit, dequeueAudit, status }: ResourceEntry): boolean {
     return status === EntityStatus.COMPLETED && dequeueAudit.endTs !== undefined &&
         dequeueAudit.endTs.epochMilliseconds - audit.createdTs.toZonedDateTime('UTC').epochMilliseconds >=
-            AL_SUBMISSION_NOT_READY_RETRY_MS;
+            RTC_CLOSED_CHANNEL_SHORTEST_WAIT_MS;
 }
 
 /**
  * Whether an own prepared copy was planned while its child's channel was closed. The stored copy says so itself: such a
  * child is no visited peer of any copy of its dispatch, and an open one is of every copy, a retry's and a repair's too.
- * Only a copy planned over a layout says it, and none planned while no channel at all was open: it lists every child.
+ * Only a copy planned over a layout says it. A retry planned while no channel at all is open lists every child.
  */
 export function isRtcAwaitedOwnCopy(
     { targets, diagnostics }: Pick<ALMessage, 'targets' | 'diagnostics'>,
