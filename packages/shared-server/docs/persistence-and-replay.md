@@ -116,8 +116,9 @@ authorised socket generation. Its owner is
   `next_ts` (D1225). A stop alone so changes no room list and no topology layout. A page
   reconnects through another process and declares its presence on its new socket.
   The commands name the old generation, so they end nothing of it. A room read between that declaration and the
-  room's queued summary can omit it for a moment, as after any new presence: 0.3 s
-  in one of three measured stops. A
+  room's queued summary lists the page as the summary does, with its old
+  generation and the lease of its new one (D1337). Only a first presence can still
+  be missing until the summary. A
   player who does not come back is removed by them when they are due, as
   `socket-closed` dated at the stop, by whichever process is alive then; so is one
   who logs out or closes the page between the stop and the reconnect. When no
@@ -126,7 +127,8 @@ authorised socket generation. Its owner is
   was killed meanwhile, had lost its lease or a store failed, the record stays and
   the socket ends as under "Lost holder". One presence they leave alone: one that
   its page renewed over HTTP after the stop without a new socket, which ends by its
-  own lease. A close that came before the stop is due at once.
+  own lease. Measured on pages that were closed at the stop: 3 of the 4 whose room
+  heartbeat began after the stop stayed listed, none of the 84 others. A close that came before the stop is due at once.
 - **Lost holder:** every API process polls each 5 s
   (`startLostWsConnectionHolderReconciliation`): it walks the holders that have
   records, reads their leases and its own in one statement, and, while its own

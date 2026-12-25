@@ -506,7 +506,6 @@ roomBrowserTest(
         );
         await hostOperations.getByRole('button', { name: 'New Arena', exact: true }).click();
         const created = await creation;
-        await setSpectatingArenaCapacity(host, created, 1);
         const link = hostOperations.getByLabel('Room link', { exact: true });
         await expect(link).toHaveValue(/#rallar-room\?/);
         const roomName = await hostOperations.locator('.room-row.active span').innerText();
@@ -522,13 +521,25 @@ roomBrowserTest(
         const watcherOperations = await openOperations(watcher, '/');
         await signIn(watcher, 'bob');
         await watcherOperations.getByRole('button', { name: 'Refresh', exact: true }).click();
-        await expect(watcherOperations.getByRole('button', { name: new RegExp(`${roomName}.*Full`) }))
-            .toBeDisabled();
+        const row = watcherOperations.locator('button.room-row').filter({ hasText: roomName });
+        await expect(row).toBeEnabled();
+        // The arena fills up while the watcher's list still offers it.
+        await setSpectatingArenaCapacity(host, created, 1);
+        const watcherErrors: string[] = [];
+        watcher.on('pageerror', (error) => void watcherErrors.push(error.message));
+        const full = watcherOperations.getByText('This arena is full. Choose another one or start your own.', {
+            exact: true
+        });
+        await row.click();
+        await expect(full).toBeVisible();
+        await expect(row).toContainText('Full');
+        await expect(row).toBeDisabled();
         await watcherOperations.getByRole('button', { name: `Watch ${roomName}`, exact: true }).click();
         const canvas = watcher.getByLabel('AR Eye Hunter gameplay canvas');
         await expect(canvas).toHaveAttribute('data-arena-participation', 'spectator');
         await expect(canvas).toHaveAttribute('data-arena-match-id', matchId);
         await expect(watcherOperations.getByText('Watching', { exact: true })).toBeVisible();
+        await expect(full).toHaveCount(0);
         await expect(canvas).toHaveAttribute('data-arena-shot-sequence', '0');
         await canvas.click({ position: { x: 400, y: 200 }, force: true });
         await expect(canvas).toHaveAttribute('data-arena-shot-sequence', '0');
@@ -540,7 +551,8 @@ roomBrowserTest(
         await expect(watcherOperations.getByRole('button', { name: 'Join as player', exact: true })).toBeVisible();
         await watcher.screenshot({ path: testInfo.outputPath('watching-arena.png'), fullPage: true });
         await watcherOperations.getByRole('button', { name: 'Join as player', exact: true }).click();
-        await expect(watcherOperations.locator('.error-panel')).toBeVisible();
+        await expect(full).toBeVisible();
+        expect(watcherErrors).toEqual([]);
         await expect(canvas).toHaveAttribute('data-arena-participation', 'spectator');
         await setSpectatingArenaCapacity(host, created, 2);
         await watcherOperations.getByRole('button', { name: 'Join as player', exact: true }).click();
