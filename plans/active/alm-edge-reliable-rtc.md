@@ -558,7 +558,7 @@ resend in today's path.
 - The ledger must also give what this plan had not listed: the `no-leader` answer, "not subscribed" apart from "missing", the ends that edge
   order reads, and `superseded`. Whether it can was not shown.
 - **Today's 8 s are four waits of 2 s.** In the main case the resends between them cannot help, as a relay whose row is complete forwards nothing.
-  Handing over to the server after one resend would end RTC's part at 4 s. It looks small. It is the comparison for this plan before a go.
+  Handing over to the server after one resend would end RTC's part at 4 s. It looks small. This plan is compared with it before a go ([D1374](../../docs/decisions/alm/d962-onwards.md#d1374)).
 
 A third check ([D1373](../../docs/decisions/alm/d962-onwards.md#d1373)) compares Rallar's default, B and C on a good, a mobile-like and
 a poor network, to find out whether the cache pays there and whether the other results hold with network delay.

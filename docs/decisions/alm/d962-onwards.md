@@ -15747,6 +15747,19 @@ Card G, a dead tab's message, asked on its own after the six:
 - Database writes outside AppInbox: none.
 - Source: the maintainer in person, 2026-12-25, in the session that ran the trial.
 
+### D1374
+
+- Date: 2026-12-25
+- Status: In force
+- Other entries: D1372 (the check that found the smaller change), D1373
+- Question, as put to the maintainer: "I'd compare the two before any go." The two are edge-owned delivery and a smaller change to today's
+  path: `rtc-with-ws-fallback` hands a message to the server after one resend over RTC, where today it waits for three.
+- Options: none were listed.
+- Decision: "Start the comparison with the cheaper fix as a sub-session". The smaller change is built on that session's branch for the measurement
+  only. This is not an approval to ship it, nor a go for slice 2.
+- Database writes outside AppInbox: none.
+- Source: the maintainer in person, 2026-12-25, in the session that ran the trial.
+
 ### D1350
 
 - Date: 2026-12-24

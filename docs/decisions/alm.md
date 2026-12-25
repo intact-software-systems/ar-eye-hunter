@@ -1364,6 +1364,7 @@ sentence, or the question); its status.
 - [D1371](alm/d962-onwards.md#d1371): Edge-owned RTC delivery: does a `local-checkpoint` send stay on RTC, and how is a recipient that left unconfirmed reported? It stays, and is sent again after a reload over the carrier the application asked for; leavers are reported apart. Status: In force.
 - [D1372](alm/d962-onwards.md#d1372): How does edge-owned RTC delivery go on after its trial? Two checks first: can the relay's receipt code go, and does a closed link in a real mesh room defeat a resend. Status: In force.
 - [D1373](alm/d962-onwards.md#d1373): Does the relay cache of edge-owned RTC delivery pay on a delayed, lossy network? Open; a check compares both designs on impaired networks. Status: In force.
+- [D1374](alm/d962-onwards.md#d1374): Is edge-owned RTC delivery better than handing over to the server after one resend? A comparison is run first; neither is approved to ship. Status: In force.
 - [D1350](alm/d962-onwards.md#d1350): Adaptive ALM slice 2: when does the severe-environment profile's bad network begin? After the players connect, with one point past the connection limit. Status: In force
 - [D1328](alm/d962-onwards.md#d1328): Adaptive ALM slice 2: what runs on the bad network? The steady stream of the publication workload, plus a few existing cells. Status: In force
 - [D1342](alm/d962-onwards.md#d1342): Adaptive ALM slice 2: which network conditions does the profile use? Five: good, mobile-like, poor, narrow and past the limit, with the baseline after #1268. Status: In force; amended by D1345
