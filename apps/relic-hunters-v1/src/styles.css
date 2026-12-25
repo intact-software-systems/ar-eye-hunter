@@ -1675,7 +1675,6 @@ label {
     padding-top: 7px;
 }
 
-.error-panel,
 .side-panel [role="alert"] {
     overflow-wrap: anywhere;
 }

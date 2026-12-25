@@ -10729,6 +10729,7 @@ Record, the question as it was put and the answer, word for word:
     "Connection error" and "Arena link shaky".
   - The error texts in the side panels of Relic Hunters and AR Eye Hunter break anywhere, so none widens its panel, as
     in Grumpy Town before. Relic Hunters scrolls to the text while nobody is signed in, as AR Eye Hunter does.
+  - The error panels of the two games are alerts, so a screen reader is told of a new error, once.
 - Reason: the page knew the reason and showed it in a form that a player cannot read. The 401 is told apart from D1320's
   by the request that got it, so the two are not one mapping.
 - Code and tests: `packages/shared-web/browser/auth/to-sign-in-failure.ts`,
@@ -10736,11 +10737,13 @@ Record, the question as it was put and the answer, word for word:
   `apps/relic-hunters-v1/src/game/relic-hunters-runtime.ts`,
   `apps/relic-hunters-v1/src/game/hud/relic-side-panel.tsx`,
   `apps/ar-eye-hunter-v1/src/game/arena-runtime/actions/use-arena-session-actions.ts`,
+  `apps/ar-eye-hunter-v1/src/arena-ui/arena-operations.tsx`,
   `apps/grumpy-town/src/online/online-session.ts`;
   `packages/tests/shared-web/auth/to-sign-in-failure.test.ts`,
   `packages/tests/relic-hunters/use-relic-hunters-auth-lifecycle.test.ts`,
   `packages/tests/relic-hunters/relic-web-app.browser.test.ts`,
   `packages/tests/ar-eye-hunter-v1/use-rallar-arena-auth-lifecycle.test.ts`,
+  `packages/tests/ar-eye-hunter-v1/app-diagnostics-lifecycle.test.ts`,
   `packages/tests/grumpy-town/online-session-end.test.ts`.
 - Database writes outside AppInbox: none.
 - Source: the orchestrating session's task of 2026-12-25.

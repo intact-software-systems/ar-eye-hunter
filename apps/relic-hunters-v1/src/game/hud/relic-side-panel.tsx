@@ -96,7 +96,7 @@ export function RelicSidePanel({ game, turn, preferences, playback }: RelicSideP
                     </>
                 )}
                 {import.meta.env.DEV && game.session && <RallarDiagnosticsPanel diagnostics={game.diagnostics} />}
-                {game.error && <div className="panel error-panel">{game.error}</div>}
+                {game.error && <div className="panel error-panel" role="alert">{game.error}</div>}
             </section>
         </>
     );

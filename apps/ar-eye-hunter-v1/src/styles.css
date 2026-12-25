@@ -745,7 +745,6 @@ label {
     font-size: 13px;
 }
 
-.error-panel,
 .hud--side [role="alert"] {
     overflow-wrap: anywhere;
 }

@@ -199,6 +199,29 @@ describe('AR Eye Hunter diagnostics lifecycle', () => {
         expect(isOpen()).toBe(false);
     });
 
+    it('announces an error once, and not again when the page draws again', async () => {
+        vi.stubGlobal('matchMedia', () => ({ matches: false }));
+        const page = createElement(App, { pageReload: startQuietPageReloadAtSafePoint(), clock: TRUE_DEVICE_CLOCK });
+        root = createRoot(container);
+        const draw = async () => {
+            mockArena.current = createArenaConnection({
+                connectionState: 'signed-out',
+                session: undefined,
+                error: 'Wrong username or password.'
+            });
+            await act(async () => root?.render(createElement(App, { ...page.props })));
+        };
+        await draw();
+        const alerts = [...container.querySelectorAll('[role="alert"]')];
+        expect(alerts.map((alert) => alert.textContent)).toEqual(['Wrong username or password.']);
+
+        const changes = new MutationObserver(() => {});
+        changes.observe(alerts[0]!, { childList: true, characterData: true, subtree: true });
+        await draw();
+        expect([...container.querySelectorAll('[role="alert"]')]).toEqual(alerts);
+        expect(changes.takeRecords()).toEqual([]);
+    });
+
     it('lets the host dismiss a refused start outside Ops', async () => {
         vi.stubGlobal('matchMedia', () => ({ matches: false }));
         let dismissed = false;

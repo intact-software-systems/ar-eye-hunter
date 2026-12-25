@@ -422,7 +422,7 @@ it('cues a phase banner from the room\'s ordered round transition, not from a sn
     expect(banner?.textContent).toContain('The Hunt Begins!');
 });
 
-it('brings the text of a refused sign-in into view below its form', async () => {
+it('brings the text of a refused sign-in into view below its form, and announces it once', async () => {
     const brought: (string | null)[] = [];
     const scrolling = vi.spyOn(Element.prototype, 'scrollIntoView').mockImplementation(function (this: Element) {
         brought.push(this.textContent);
@@ -439,6 +439,15 @@ it('brings the text of a refused sign-in into view below its form', async () => 
         expect(brought).toHaveLength(attempt);
     }
     expect(new Set(brought)).toEqual(new Set(['Could not reach the server. Try again in a moment.']));
+
+    const readAlerts = () => [...container.querySelectorAll('[role="alert"]')];
+    const alerts = readAlerts();
+    expect(alerts.map((alert) => alert.textContent)).toEqual(['Could not reach the server. Try again in a moment.']);
+    const changes = new MutationObserver(() => {});
+    changes.observe(alerts[0]!, { childList: true, characterData: true, subtree: true });
+    await act(async () => root?.render(createElement(App, { pageReload: startQuietPageReloadAtSafePoint() })));
+    expect(readAlerts()).toEqual(alerts);
+    expect(changes.takeRecords()).toEqual([]);
 });
 
 it('shows the rule text of a refused command where the command error shows', async () => {
