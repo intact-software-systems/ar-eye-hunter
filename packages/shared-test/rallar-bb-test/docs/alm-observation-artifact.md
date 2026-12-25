@@ -34,7 +34,7 @@ start the API with an RTT re-plan age of 120 s
 (`RALLAR_RTC_TOPOLOGY_RTT_REPLAN_MINIMUM_LAYOUT_AGE_MS=120000`) unless the caller sets it, far longer
 than any hold the lane's cells were measured to make, so an RTT re-plan is not expected to replace a
 cell's layout while it holds a send. In the `full` scope every carrier runs as two legs split by
-family, `two-agent,addressed,same-context` and `three-agent,same-principal,four-role`, because a
+family, `two-agent` and `addressed,three-agent,same-context,same-principal,four-role`, because a
 carrier whose job takes more than 30 minutes is split: as one job `rtc` took 36.5 minutes (run
 45009025510), `ws` 31.6 (run 45055329614) and `rtc-with-ws-fallback` about 34 (runs 51319012272 and
 51320319546). A leg passes its family list to both actions as the `families` input, which sets
@@ -48,7 +48,7 @@ or cancelled, each when it has files: the whole Playwright output root,
 `apps/rallar-black-box/test-results`, as `alm-conformance-lane-<carrier>-<scope>-<sha>` (kept seven
 days), and its `alm-lane-result/` directory alone as `alm-lane-result-<carrier>-<scope>-<sha>` (see
 "The lane result files" below). A split leg appends `-<families>` to both names, for example
-`alm-lane-result-rtc-full-<sha>-two-agent,addressed,same-context`, so the two legs of one carrier
+`alm-lane-result-rtc-full-<sha>-two-agent`, so the two legs of one carrier
 never upload under one name; the `smoke` lane passes no families and its names carry no suffix.
 `<sha>` is the workflow run's commit. On a Release Gate run of a pull request that is the merge
 commit, while the `alm-smoke` and `alm-full` lanes checked out the pull request's head.

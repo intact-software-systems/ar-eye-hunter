@@ -5,6 +5,7 @@ import { roomBrowserTest } from '../room-browser-fixture.ts';
 import { DirectorShotArrivals, type DirectorShotArrival } from './director-shot-arrivals.ts';
 import { enterDirectedArena } from './enter-directed-arena.ts';
 import { getArenaDiagnosticsValue } from './get-arena-diagnostics-value.ts';
+import { keepPointerFree } from './keep-pointer-free.ts';
 
 /**
  * How long a shot the test gave up on may still reach the guest's count: a shot lives 5 s, and the page needs a moment
@@ -37,6 +38,7 @@ roomBrowserTest(
         await alice.addInitScript(installLiveRtcFault, false);
         const arrivals = await DirectorShotArrivals.observe(bob);
         await enterDirectedArena(alice, bob);
+        await keepPointerFree(alice);
         await bob.getByRole('button', { name: 'Diag', exact: true }).click();
         // The software renderer draws a full-size arena too slowly for a shot that lives 5 s, or for the page's clock.
         await Promise.all([alice, bob].map((page) => page.setViewportSize({ width: 480, height: 270 })));
