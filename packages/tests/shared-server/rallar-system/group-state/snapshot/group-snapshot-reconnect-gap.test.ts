@@ -60,23 +60,26 @@ describe('a room GET between a reconnect and the presence summary that follows i
     });
 });
 
-type Ending = (room: ReconnectGapRoom) => Promise<unknown>;
+type Ending = (room: ReconnectGapRoom) => Promise<void>;
 
 const ENDINGS: readonly (readonly [string, Ending])[] = [
-    ['disconnected', async (room) => await disconnectBob(room)],
-    ['logged out', async (room) =>
+    ['disconnected', disconnectBob],
+    ['logged out', async (room) => {
         await createMaintenance(room.runtime, room.startedAtEpochMs + 3_000)
-            .disconnectPresenceSessionsBySessionId('session-bob', room.startedAtEpochMs + 3_000)],
-    ['kicked', async (room) => await room.serviceAt(3_000).removeGroupMember(SCOPE, groupId, 'bob', { actorPrincipalId: 'alice', requestId: 'kick-bob' })],
-    ['banned', async (room) => await room.serviceAt(3_000).banGroupMember(SCOPE, groupId, 'bob', { actorPrincipalId: 'alice', requestId: 'ban-bob' })],
-    [
-        'left',
-        async (room) => await room.serviceAt(3_000).upsertMember(SCOPE, groupId, 'bob', { status: 'left', actorPrincipalId: 'bob', requestId: 'leave-bob' })
-    ],
-    [
-        'closed room',
-        async (room) => await room.serviceAt(3_000).updateGroup(SCOPE, groupId, { status: 'archived', actorPrincipalId: 'alice', requestId: 'close' })
-    ]
+            .disconnectPresenceSessionsBySessionId('session-bob', room.startedAtEpochMs + 3_000);
+    }],
+    ['kicked', async (room) => {
+        await room.serviceAt(3_000).removeGroupMember(SCOPE, groupId, 'bob', { actorPrincipalId: 'alice', requestId: 'kick-bob' });
+    }],
+    ['banned', async (room) => {
+        await room.serviceAt(3_000).banGroupMember(SCOPE, groupId, 'bob', { actorPrincipalId: 'alice', requestId: 'ban-bob' });
+    }],
+    ['left', async (room) => {
+        await room.serviceAt(3_000).upsertMember(SCOPE, groupId, 'bob', { status: 'left', actorPrincipalId: 'bob', requestId: 'leave-bob' });
+    }],
+    ['closed room', async (room) => {
+        await room.serviceAt(3_000).updateGroup(SCOPE, groupId, { status: 'archived', actorPrincipalId: 'alice', requestId: 'close' });
+    }]
 ];
 
 describe('a session that ended after its reconnect, before the summary followed', () => {
