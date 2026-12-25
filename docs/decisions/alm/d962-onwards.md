@@ -16376,8 +16376,43 @@ Card G, a dead tab's message, asked on its own after the six:
   - No number, or one newer than all the host holds: where the target is now, as before.
   - Stored positions start anew when a player comes back and when the page becomes the director again. A position the
     host drops as older than the player's return is not stored. At most 16 are kept for each player.
-  - Health and elimination are judged as they are now, and cover on the way to the place that counts. The host's own shots and tournaments that the server
-    runs are judged where the target is now, as before.
+  - Health and elimination are judged as they are now, and cover on the way to the place that counts. The host's own
+    shots and tournaments that the server runs are judged where the target is now, as before.
+- Measured with two Chromium pages and scripted players in duels, the host and one guest, every message of the guest's
+  page delayed, 3 runs for each figure and 2 with the delay both ways. A shot is "right" when it hits on the page that
+  fired it.
+
+  | Delay            | Guest's right shots that counted | Host's right shots that counted |
+  | ---------------- | -------------------------------- | ------------------------------- |
+  | None             | 84.9 % before, 100 % after       | 99.6 % before, 100 % after      |
+  | 40 ms            | 66.3 % before, 100 % after       | 94.8 % before, 95.4 % after     |
+  | 100 ms           | 25.0 % before, 100 % after       | 99.7 % before, 95.6 % after     |
+  | 100 ms both ways | 12.4 % before, 52.5 % after      | 97.5 % before, 100 % after      |
+
+  Counted shots that pass the player who is hit on that player's own page, further from where the page has the player
+  at the verdict than the pulse rifle's hit radius:
+
+  | Delay            | The host is hit         | The guest is hit        |
+  | ---------------- | ----------------------- | ----------------------- |
+  | None             | 4 % before, 24 % after  | 13 % before, 21 % after |
+  | 40 ms            | 10 % before, 52 % after | 31 % before, 33 % after |
+  | 100 ms           | 26 % before, 62 % after | 77 % before, 62 % after |
+  | 100 ms both ways | 18 % before, 87 % after | 58 % before, 68 % after |
+
+- Positions that never reached the host, measured with three pages where the target's positions reach the host through
+  another page. A guest's right shots that counted:
+
+  | Delay  | The next position the host took | The point between the two around it |
+  | ------ | ------------------------------- | ----------------------------------- |
+  | None   | 346 of 413 (83.8 %)             | 348 of 399 (87.2 %)                 |
+  | 100 ms | 203 of 253 (80.2 %)             | 211 of 216 (97.7 %)                 |
+
+  Without a delay about a third of these shots name a position newer than all the host holds, which neither rule helps.
+  Counted shots that missed on both pages, without a delay: 5 of 355 (1.4 %) and 9 of 357 (2.5 %); at 100 ms none.
+- Limits of the figures: scripted players move and aim unlike people, and no message was lost. The 18 % rest on 22
+  counted shots, so they are rough. With 100 ms both ways many positions are older than the 150 ms, so those shots still
+  miss. A shot of the host's can miss when the target's newer position arrives between its page's check and the verdict,
+  before this rule as well.
 - Limit: a page draws other players about 75 ms behind the newest position it has, and checks a shot against that newest
   position. So the figure on the screen stands behind the place that counts, on the guest's page and on the host's.
 - Code and tests: `apps/ar-eye-hunter-v1/src/game/arena-runtime/match/arena-held-places.ts`;
