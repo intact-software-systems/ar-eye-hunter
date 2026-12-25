@@ -8967,6 +8967,34 @@ Record, the question as it was put and the answer, word for word:
   `refresh-state-heartbeat-http.test.ts`.
 - Source: the coordinating session, 2026-12-23, which gave the id; #1263.
 
+### D1205
+
+- Date: 2026-12-25
+- Status: In force; decided by the orchestrating session under the maintainer's delegation, not by the maintainer
+- Question: After a network outage of five minutes AR Eye Hunter shows "Reconnect this tab" and waits for a click. When may a
+  page that lost its connection give up?
+- Finding: The way back of D1158 gave up after six attempts. The browser says online also when no server can be reached,
+  so an outage used them up. D1158 gives no reason for six; its card offers the button for a takeover and for a rejoin that
+  fails.
+- Decision: The number of attempts no longer counts. A visible, online page keeps trying, at most 8 s apart, or as long as a
+  rate limit states, until the server answers 401, 403 or 404, or until 15 minutes have passed.
+- Why 15 minutes: the server keeps an empty temporary room that long by default and an absent player's seat in a full lobby
+  for 2 minutes. An entry after that is refused by the server, which the player is told. Other rooms can last longer; there
+  the player uses the button.
+- Unchanged: a page whose connection another tab took never returns by itself.
+- Evidence, AR Eye Hunter with two Chromium pages and the in-memory API, the guest alone without a server, one run each:
+
+  | Outage | `main` eba7e396e                                   | As decided                             |
+  | ------ | -------------------------------------------------- | -------------------------------------- |
+  | 50 s   | connected again 1.0 s after its end                | 4.6 s after its end                    |
+  | 120 s  | 5.0 s after its end                                | 2.7 s after its end                    |
+  | 300 s  | gave up after 192 s, and stayed away until a click | 5.7 s after its end, back in its arena |
+
+- Relic Hunters uses the same way back. Not run there yet.
+- Database writes outside AppInbox: none.
+- Code and tests: `packages/shared-web/browser/connection/server-clock/rejoin-after-suspension.ts`,
+  `packages/tests/shared-web/connection/rejoin-after-suspension.test.ts`.
+
 ### D1231
 
 - Date: 2026-12-23

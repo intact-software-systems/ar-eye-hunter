@@ -20,8 +20,8 @@ import { createRuntime, RelicRuntimeBackend, relicSnapshot } from './relic-runti
 
 const SUSPENDED = 'server-clock-ended: Browser page suspension invalidated its server clock.';
 const REPLACED = 'connection-replaced';
-/** Longer than every wait between the attempts to rejoin. */
-const ALL_ATTEMPTS_MS = 20_000;
+/** Longer than the 15 minutes a page keeps trying, by one wait between attempts. */
+const LONGER_THAN_ANY_RETURN_MS = 15 * 60_000 + 8_000;
 const INTERRUPTED_ROOM_CHANGE = 'Changing rooms was interrupted. Choose the room again if you are not in it.';
 const ROOM_SCOPE = { applicationId: 'rallar-server', workspaceId: 'default' };
 
@@ -187,11 +187,12 @@ describe('a Relic Hunters tab the platform disconnected', () => {
         const runtime = await startInExpedition();
         vi.useFakeTimers({ shouldAdvanceTime: true });
         const admitted = backend.enterRoom;
-        const attempts = failEntries(new Error('The network is unreachable.'));
+        failEntries(new Error('The network is unreachable.'));
         hidePage();
         setVisibility('visible');
-        await vi.advanceTimersByTimeAsync(ALL_ATTEMPTS_MS);
-        expect(attempts).toHaveLength(6);
+        await vi.advanceTimersByTimeAsync(5 * 60_000);
+        expect(runtime.getState().connectionState).toBe('rejoining');
+        await vi.advanceTimersByTimeAsync(LONGER_THAN_ANY_RETURN_MS - 5 * 60_000);
         expect(runtime.getState()).toMatchObject({
             connectionState: 'rejoin-failed',
             error: 'Could not enter the room. Check your connection and retry.'
@@ -215,7 +216,7 @@ describe('a Relic Hunters tab the platform disconnected', () => {
         backend.disconnect(REPLACED);
         setVisibility('hidden');
         setVisibility('visible');
-        await vi.advanceTimersByTimeAsync(ALL_ATTEMPTS_MS);
+        await vi.advanceTimersByTimeAsync(LONGER_THAN_ANY_RETURN_MS);
         expect(runtime.getState().connectionState).toBe('replaced');
         expect(entries).toEqual([]);
 
@@ -231,7 +232,7 @@ describe('a Relic Hunters tab the platform disconnected', () => {
         hidePage();
         backend.signOut();
         setVisibility('visible');
-        await vi.advanceTimersByTimeAsync(ALL_ATTEMPTS_MS);
+        await vi.advanceTimersByTimeAsync(LONGER_THAN_ANY_RETURN_MS);
         expect(runtime.getState()).toMatchObject({ connectionState: 'signed-out', error: undefined });
     });
 
@@ -669,7 +670,7 @@ describe('a Relic Hunters tab the platform disconnected', () => {
         setVisibility('visible');
         await vi.waitFor(() => expect(attempts).toHaveLength(1));
         backend.disconnect(REPLACED);
-        await vi.advanceTimersByTimeAsync(ALL_ATTEMPTS_MS);
+        await vi.advanceTimersByTimeAsync(LONGER_THAN_ANY_RETURN_MS);
         expect(attempts).toHaveLength(1);
         expect(runtime.getState().connectionState).toBe('replaced');
     });

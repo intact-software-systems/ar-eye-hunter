@@ -1,3 +1,4 @@
+import { FailureBackoff } from '@shared/resilience/failure-backoff.ts';
 import { sleepWithAbortReason } from '@shared/resilience/timing/sleep-with-abort-reason.ts';
 import { toError } from '@shared/resilience/to-error.ts';
 
@@ -7,8 +8,16 @@ import { BrowserActivity } from '../../browser-activity.ts';
 import type { RallarWsFacade } from '../../rallar-realtime-facade.ts';
 import { isLostConnectionEnd } from '../../session/is-lost-connection-end.ts';
 
-/** The waits before each attempt, longer where a rate limit states it; a page just shown can be ahead of its network. */
-const ATTEMPT_DELAYS_MS = [0, 500, 1_000, 2_000, 4_000, 8_000] as const;
+/** The waits after failed attempts, longer where a rate limit states it; a page just shown can be ahead of its network. */
+const RETRY_BACKOFF: FailureBackoff.Config = { baseMs: 500, maxMs: 8_000 };
+/**
+ * How long a visible, online page keeps trying. The browser says online also when no server can be reached, so a count of
+ * attempts would end within seconds of an outage. The server keeps an empty temporary room for 15 minutes by default and
+ * a seat in a full lobby for 2, and an entry after that is told so.
+ */
+const LONGEST_RETURN_MS = 15 * 60_000;
+/** The random part of a rate limit's wait doubles with every failure up to this one. */
+const LAST_SPREAD_FAILURE = 6;
 /** Longer than a connect takes on a slow device; a request stalled by a network change would otherwise never end. */
 const ATTEMPT_TIMEOUT_MS = 30_000;
 /** Answers another attempt cannot change: signed out, refused, or no such room. */
@@ -101,25 +110,34 @@ async function rejoinWhileActive(run: RejoinRun, signal: AbortSignal): Promise<v
     }
 }
 
-/** Answers the last failure, or undefined once back; an attempt that fails while the page is away is not counted. */
+/** Answers the last failure, or undefined once back; a failure while the page is away starts neither wait nor limit. */
 async function attemptRejoins({ input, activity, wait }: RejoinRun, signal: AbortSignal): Promise<Error | undefined> {
-    let failure: Error | undefined;
-    for (const [index, delayMs] of ATTEMPT_DELAYS_MS.entries()) {
-        let waitMs: number = delayMs;
-        do {
-            await sleepWithAbortReason(Math.max(waitMs, wait.untilMs - performance.now()), signal, () => signal.reason);
+    const backoff = new FailureBackoff(RETRY_BACKOFF);
+    let retryAtMs = 0;
+    let givesUpAtMs: number | undefined;
+    while (true) {
+        const waitMs = Math.max(0, retryAtMs - performance.now(), wait.untilMs - performance.now());
+        await sleepWithAbortReason(waitMs, signal, () => signal.reason);
+        if (!activity.isActive()) {
+            givesUpAtMs = undefined;
             await waitUntilActive(activity, signal);
-            failure = await attemptRejoin(input, signal);
-            signal.throwIfAborted();
-            wait.untilMs = failure ? performance.now() + computeStatedWaitMs(failure, index + 1) : 0;
-            waitMs = 0;
         }
-        while (failure && !activity.isActive());
+        givesUpAtMs ??= performance.now() + LONGEST_RETURN_MS;
+        const failure = await attemptRejoin(input, signal);
+        signal.throwIfAborted();
+        const nowMs = performance.now();
+        const failures = Math.min(backoff.getConsecutiveFailures() + 1, LAST_SPREAD_FAILURE);
+        wait.untilMs = failure ? nowMs + computeStatedWaitMs(failure, failures) : 0;
         if (!failure || (failure instanceof ApiHttpError && FINAL_STATUSES.includes(failure.status))) {
             return failure;
         }
+        if (activity.isActive()) {
+            if (nowMs >= givesUpAtMs) {
+                return failure;
+            }
+            retryAtMs = backoff.recordFailure(nowMs);
+        }
     }
-    return failure;
 }
 
 /** An app's own error can name the refusal as its cause. */

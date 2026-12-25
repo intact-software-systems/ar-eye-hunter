@@ -21,8 +21,8 @@ const SUSPENDED = {
     kind: 'disconnected',
     reason: 'server-clock-ended: Browser page suspension invalidated its server clock.'
 } as const;
-/** Longer than every wait between the attempts to rejoin. */
-const ALL_ATTEMPTS_MS = 20_000;
+/** Longer than the 15 minutes a page keeps trying, by one wait between attempts. */
+const LONGER_THAN_ANY_RETURN_MS = 15 * 60_000 + 8_000;
 const LEAVE_LIMIT_MS = 20_000;
 
 describe('an arena tab the platform disconnected', () => {
@@ -137,14 +137,14 @@ describe('an arena tab the platform disconnected', () => {
         ]);
     });
 
-    it('asks its player once every attempt failed, and lets them try again', async () => {
+    it('asks its player once it stops trying, and lets them try again', async () => {
         await renderInArena();
         await hidePage();
         vi.useFakeTimers();
         const connects = mockRallar.start.getMockImplementation();
         mockRallar.start.mockRejectedValue(new Error('Server unreachable'));
         await setVisibility('visible');
-        await act(async () => vi.advanceTimersByTimeAsync(ALL_ATTEMPTS_MS));
+        await act(async () => vi.advanceTimersByTimeAsync(LONGER_THAN_ANY_RETURN_MS));
         expect(arena.current?.connectionState).toBe('rejoin-failed');
         expect(arena.current?.error).toBe('Server unreachable');
         expect(arena.current?.roomId).toBeUndefined();
@@ -468,7 +468,7 @@ describe('an arena tab the platform disconnected', () => {
 
         vi.useFakeTimers();
         await act(async () => leaving.reject(new Error('Refused')));
-        await act(async () => vi.advanceTimersByTimeAsync(ALL_ATTEMPTS_MS));
+        await act(async () => vi.advanceTimersByTimeAsync(LONGER_THAN_ANY_RETURN_MS));
 
         expect(arena.current?.connectionState).toBe('rejoining');
         expect(entered).toEqual(['arena-1']);
