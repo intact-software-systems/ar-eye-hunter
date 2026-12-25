@@ -958,7 +958,7 @@ sentence, or the question); its status.
 - [D900](alm/d852-d961.md#d900): How does the live-id rule hold on the in-memory (volatile) lane, where an unreceipted owner row is reclaimed … Status: Superseded by D902.
 - [D901](alm/d852-d961.md#d901): What does the receipt record write for a copy that is a duplicate only by its live id? Status: In force.
 - [D902](alm/d852-d961.md#d902): What does the volatile lane keep for the live-id rule, given the memory the kept owner rows cost? Status: In force.
-- [D903](alm/d852-d961.md#d903): Is held-send charging (a retry charged at each 2 s deadline for a not-ready recipient) fixed before 1.0? Status: In force.
+- [D903](alm/d852-d961.md#d903): Is held-send charging (a retry charged at each 2 s deadline for a not-ready recipient) fixed before 1.0? Status: In force; confirmed by D1336.
 - [D904](alm/d852-d961.md#d904): Queue claims and lease recovery: what is fixed? Status: In force.
 - [D905](alm/d852-d961.md#d905): When does an outbound commit take the sender's version fence? Status: In force.
 - [D906](alm/d852-d961.md#d906): How are the granted-topic preview's leftovers placed? Status: In force.
@@ -1334,3 +1334,5 @@ sentence, or the question); its status.
 - [D1330](alm/d962-onwards.md#d1330): Adaptive ALM slice 2: when does the profile call a room online? While every player is connected, listed by the server and receiving `command` messages before their deadline. Status: In force
 - [D1333](alm/d962-onwards.md#d1333): Adaptive ALM slice 2: which API mode does the severe-environment profile use? PostgreSQL in its own process for all three carriers. Status: In force
 - [D1334](alm/d962-onwards.md#d1334): Adaptive ALM slice 2: when is a room back to normal? While a second's median age is at most the settled median plus 50 ms, ten seconds in a row. Status: In force; taken by the orchestrating session, to be confirmed by the maintainer
+- [D1335](alm/d962-onwards.md#d1335): Adaptive ALM slice 2: how long is the network bad in the condition past the connection limit? 150 s, so that every page gives up before it returns. Status: In force
+- [D1336](alm/d962-onwards.md#d1336): Does the limit of D903 stand for ALM 1.0, though a receipted send to a recipient whose connection is not ready can be lost? Yes, with its sentence corrected. Status: In force

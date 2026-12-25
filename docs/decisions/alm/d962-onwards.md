@@ -14355,3 +14355,51 @@ Card G, a dead tab's message, asked on its own after the six:
   `packages/shared-test/rallar-bb-test/conformance/alm/severe-environment/`.
 - Database writes outside AppInbox: none.
 - Source: the orchestrator's answers of 2026-12-25 to this slice's session, under the same instruction as D1333. #1358.
+
+### D1335
+
+- Date: 2026-12-25
+- Status: In force
+- Other entries: amends D1332, whose condition past the limit lasted 120 s
+- Question to the maintainer: "should the bad period in the "past the limit" condition last 150 seconds instead of 120?"
+- Options, word for word, in the order shown:
+  - "A (recommended): 150 seconds. This should cover the whole sequence: cut off, failed attempts, giving up, and the
+    player reconnecting. The expected margin is about 13 seconds, from one trial per connection type, and confirming runs
+    at 150 seconds are queued. It adds about 8 minutes of machine time to a full set."
+  - "B: keep 120 seconds. No extra time, but giving up and being reconnected by the player are never measured."
+- Ruling, the maintainer, 2026-12-25: "A".
+- Reason: not recorded beyond the option's text.
+- What was measured, on `main` 655ce6862 with PostgreSQL, a round trip of 1.3 s, one run each over `ws` and `rtc`:
+  - At 120 s the pages were cut off after 60.6 to 61.3 s, five attempts to return failed, and the network returned as the
+    sixth was starting or about to. No page gave up.
+  - At 150 s all three pages gave up before the network returned: the two publishers 27.6 to 28.1 s before it, the page
+    that only receives 13.1 s. The room was online 2 and 3 s after the return.
+- Code and tests: `create-alm-severe-conditions.ts` in
+  `packages/shared-test/rallar-bb-test/conformance/alm/severe-environment/`. No product code changes.
+- Database writes outside AppInbox: none.
+- Source: the maintainer's question, options and answer as the orchestrator relayed them, word for word. #1358.
+
+### D1336
+
+- Date: 2026-12-25
+- Status: In force
+- Other entries: amends D903, whose limit it keeps
+- Question to the maintainer: "should the limit you accepted on 2 December still stand for ALM 1.0?" It was put with these
+  facts: the question of D903 said "No message is lost", which turned out to be wrong; 11 and 7 of 236 copies never
+  arrived in two runs on a poor network over direct connections; the sender is told "failed" (all 7 in the run that
+  recorded it, nothing wrongly reported as delivered); 67 of 78 and 50 of 57 commands reported failed had reached both
+  players; in the one trial with fallback every command arrived.
+- Options, word for word, in the order shown:
+  - "A (recommended): keep the limit and correct the sentence. The fix becomes a candidate for slice 3. Until then, games
+    using only direct connections can lose a few commands on a poor network."
+  - "B: fix it before 1.0. This removes this cause of loss, but the original question called it a large piece of work of
+    its own, and 1.0 would wait for it."
+- Ruling, the maintainer, 2026-12-25: "keep the limit and correct the sentence".
+- Reason: not recorded beyond the option's text.
+- What was measured: the condition "poor" of the severe-environment profile over `rtc`, seed 1, one machine, commit
+  db0d1825b on `main` 655ce6862. In three runs 11, 7 and 11 of 236 `command` copies never reached a receiver. In the first
+  no copy for that receiver left the sender's page: its channel held 64 KiB unsent, each held copy was charged as a try,
+  and the message ended after 8 to 10 s of its 30 s. The channel took frames again 0.07 to 4.8 s later.
+- Code and tests: the [limits page](../../rallar-alm-limits.md) states the case. No product code changes.
+- Database writes outside AppInbox: none.
+- Source: the maintainer's question, options and answer as the orchestrator relayed them, word for word. #1358.

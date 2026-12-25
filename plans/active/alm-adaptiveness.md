@@ -148,7 +148,7 @@ Asked on 2026-12-24 by the plan's orchestrator, as slice 2 started. Recorded as 
 
 Asked on 2026-12-24 by the plan's orchestrator, as the severe-environment profile was designed. The questions
 are quoted as the slice's session wrote them; the orchestrator put the options in this order in condensed wording and relayed the answer word for word.
-Recorded as D1331, D1328, D1332, D1330. Two choices the orchestrator took later are D1333 and D1334.
+Recorded as D1331, D1328, D1332, D1330. Later rulings of the maintainer are D1333 and D1335; D1334 is the orchestrator's.
 
 8. **When the bad network begins.** "Adaptive ALM slice 2: when should the severe-environment
    profile's bad network begin: before the players connect, or after? It matters because a browser
@@ -559,7 +559,7 @@ twice, delivered age, time to recover after the impairment ends.
   | Mobile-like, bad for 150 s    | 40 to 150 ms                           | 0.5 to 2 s, about every 30 s | 2%               | chosen, in #1268; the 150 s by the orchestrator and the session, so that a run holds about five stalls                                               |
   | Poor                          | 100 to 400 ms                          | 1 to 5 s, about every 15 s   | 5%               | chosen, in #1268                                                                                                                                     |
   | Narrow                        | 50 ms, 240 kbit/s                      | none                         | none             | 50 ms published (RFC 8868, read in a search extract); 240 kbit/s from a third-party copy of Apple's EDGE preset; the load, slightly above it, chosen |
-  | Past the limit, bad for 120 s | half of 1.5 times the connection limit | none                         | none             | computed from the build; the 1.5 and the 120 s chosen                                                                                                |
+  | Past the limit, bad for 150 s | half of 1.5 times the connection limit | none                         | none             | computed from the build; the 1.5 chosen, the 150 s ruled (D1335)                                                                                     |
 
   The profile refuses to run a condition meant to be under the connection limit that is not. Loss is an
   `rtc` figure. A stall delays bytes on `ws` and drops packets on `rtc`. Nothing was measured on real
@@ -645,6 +645,16 @@ three do not exercise the dead-link repair (slice 2).
   work.
 - **QoS levels, the shed order and the floor.** The level of section 5.1 is derived and stated;
   shedding follows the order of ruling 2; a send shed at the call is refused with a typed value.
+- **Two candidates from the trials of slice 2.** Hypotheses from few runs of "poor" over `rtc`, one seed;
+  the baseline decides.
+  - **`live` that will be too old does not fill the shared queue** (one run). Messages, resends and
+    receipts share one ordered channel. It held 64 KiB after 5 to 6 s, and 96 of 1,108 `live` copies
+    arrived: 548 were dropped at the full channel and 287 arrived expired. Stalls and the 3.5 s after them
+    explain about a third of the loss.
+  - **A try is charged only for a copy that left the page** (three runs). A `command` to a recipient whose
+    channel is full ends after 8 to 10 s of its 30 s; 11, 7 and 11 of 236 copies never arrived. This is the
+    hold per recipient that the [limits page](../../docs/rallar-alm-limits.md) names, and the maintainer
+    kept the limit for 1.0 (D1336).
 - **Deadline-aware carrier choice.** A hand-over happens while the other carrier can still meet
   the deadline, and a send that cannot arrive in time ends at the sender. It follows the fallback
   continuity design (#1006).
