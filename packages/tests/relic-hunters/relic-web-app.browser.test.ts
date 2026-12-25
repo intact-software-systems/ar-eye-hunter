@@ -39,6 +39,7 @@ import {
 } from '@shared-web/browser/page-reload/page-reload-at-safe-point.ts';
 import { createRallarDataFacade, type RallarDataFacade } from '@shared-web/browser/rallar-data.ts';
 import type { RallarWsFacade } from '@shared-web/browser/rallar-realtime-facade.ts';
+import { rallar } from '@shared-web/browser/rallar.ts';
 import type { RallarRoomState } from '@shared-web/browser/rallar.ts';
 import type { RallarAuthFacade } from '@shared-web/browser/session/rallar-auth-facade.ts';
 import {
@@ -455,6 +456,58 @@ it('cues a phase banner from the room\'s ordered round transition, not from a sn
 
     const banner = container.querySelector('.phase-banner.phase-banner-start');
     expect(banner?.textContent).toContain('The Hunt Begins!');
+});
+
+it('brings the text of a refused sign-in into view below its form, and announces it once', async () => {
+    const brought: (string | null)[] = [];
+    const scrolling = vi.spyOn(Element.prototype, 'scrollIntoView').mockImplementation(function (this: Element) {
+        brought.push(this.textContent);
+    });
+    onTestFinished(() => scrolling.mockRestore());
+    rallarMock.session = undefined;
+    const unanswered = new TypeError('Failed to fetch');
+    vi.mocked(rallar.auth.login).mockRejectedValueOnce(unanswered).mockRejectedValueOnce(unanswered);
+    await renderApp();
+    await waitFor(() => container.querySelector('input[type="password"]') !== null);
+    const form = container.querySelector('form:has(input[type="password"])')!;
+    for (const attempt of [1, 2]) {
+        await act(async () => form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })));
+        expect(brought).toHaveLength(attempt);
+    }
+    expect(new Set(brought)).toEqual(new Set(['Could not reach the server. Try again in a moment.']));
+
+    const readAlerts = () => [...container.querySelectorAll('[role="alert"]')];
+    const alerts = readAlerts();
+    expect(alerts.map((alert) => alert.textContent)).toEqual(['Could not reach the server. Try again in a moment.']);
+    const changes = new MutationObserver(() => {});
+    changes.observe(alerts[0]!, { childList: true, characterData: true, subtree: true });
+    await act(async () => root?.render(createElement(App, { pageReload: startQuietPageReloadAtSafePoint() })));
+    expect(readAlerts()).toEqual(alerts);
+    expect(changes.takeRecords()).toEqual([]);
+});
+
+it('announces once why the expedition state could not be checked before a room change', async () => {
+    writeSession(session());
+    vi.stubGlobal('fetch', vi.fn(async () => new Response('{}', { status: 503 })));
+
+    await renderApp();
+    await waitFor(() => container.querySelector('.error-panel') !== null);
+    const reference = container.querySelector<HTMLInputElement>('[aria-label="Shared room entry"] form input');
+    await act(async () => {
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set?.call(reference, 'another-expedition');
+        reference?.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    await act(async () => {
+        reference?.form?.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+    });
+    await waitFor(() => container.textContent?.includes('Expedition state could not be checked.') === true);
+
+    const alerts = Array.from(container.querySelectorAll('[role="alert"]'), (alert) => alert.textContent);
+    expect(alerts.filter((text) => text?.includes('Failed to load expedition'))).toEqual(['Failed to load expedition: 503']);
+    // The reason also stands beside the button, as the panel can be out of sight below it.
+    expect(container.querySelector('[aria-label="Shared room entry"]')?.textContent).toContain(
+        'Expedition state could not be checked. Failed to load expedition: 503Retry expedition state'
+    );
 });
 
 it('shows the rule text of a refused command where the command error shows', async () => {

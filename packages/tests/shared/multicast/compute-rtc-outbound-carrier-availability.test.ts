@@ -235,7 +235,9 @@ function computeFor(input: ComputeForInput) {
             nowMs: NOW_MS
         },
         selfPeerId: 'a',
-        selfPrincipalId: 'a'
+        selfPrincipalId: 'a',
+        carrierGap: 'hold',
+        qosProvider: {}
     });
 }
 
