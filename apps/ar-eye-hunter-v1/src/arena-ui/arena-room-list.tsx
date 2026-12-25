@@ -55,7 +55,7 @@ export function ArenaRoomList({ arena }: ArenaRoomListProps) {
                     )}
                     <button
                         type="button"
-                        disabled={arena.leaving || arena.connectionState === 'rejoining'}
+                        disabled={arena.leaving}
                         onClick={() => void arena.leaveRoom()}
                     >
                         {arena.leaving ? 'Leaving…' : 'Leave arena'}

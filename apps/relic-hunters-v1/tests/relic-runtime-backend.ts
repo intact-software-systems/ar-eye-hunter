@@ -187,6 +187,7 @@ export class RelicRuntimeBackend implements RelicHuntersRuntime.Dependencies {
         }, { scope: { applicationId: 'rallar-server', workspaceId: 'default' } });
     }
 
+    public isSocketOpen = (): boolean => true;
     public onSocketLifecycle(listener: (event: RallarWsLifecycleEvent) => void) {
         return this.socketListeners.subscribe(listener).unsubscribe;
     }

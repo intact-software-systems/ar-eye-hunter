@@ -1368,6 +1368,21 @@ describe('RelicHuntersRuntime', () => {
         expect(backend.roomState().currentRoomId).toBe('room-1');
     });
 
+    it('stays in the room and says why when the saved Join cannot be read at the leave', async () => {
+        const backend = new RelicRuntimeBackend();
+        const runtime = createRuntime(backend);
+        await runtime.start();
+        const store = await backend.data.open('relic-expedition-admission', {
+            scope: `session:${backend.session!.sessionId}`,
+            durability: 'write-through',
+            hydrate: 'lazy'
+        });
+        await store.set('room-1', { pending: 'of an older version' });
+        await store.close();
+        await runtime.getState().leaveRoom();
+        expect(runtime.getState()).toMatchObject({ roomId: 'room-1', error: 'Invalid saved expedition admission' });
+    });
+
     it('reconciles a persisted uncertain Join when a replacement runtime starts', async () => {
         const backend = new RelicRuntimeBackend();
         const requests: string[] = [];

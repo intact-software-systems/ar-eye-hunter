@@ -237,6 +237,11 @@ export interface ALMessagePlanningContext extends ALMessagePlanningObservations 
     readonly authenticatedRecipientId?: string;
     readonly fromPeerId?: string;
     readonly connectedPeerIds?: readonly string[];
+    /**
+     * The accepted layout's children a relayed RTC copy is planned to while their channel is still closed; the relay
+     * sends it once the channel opens. Absent for every other plan, and always on the WS carrier.
+     */
+    readonly awaitedChildPeerIds?: readonly string[];
     readonly groupMemberPeerIds?: readonly string[];
     readonly overlayNeighborPeerIds?: readonly string[];
     /** The accepted layout's whole adjacency; absent when the carrier holds no accepted layout. */
@@ -739,7 +744,8 @@ function resolveNextHopPeerIds(
 ): readonly string[] {
     const connectedPeerIds = new Set(context.connectedPeerIds ?? []);
     const reachablePeerIds = resolveALOwnedChildPeerIds(msg, context).filter((peerId) =>
-        connectedPeerIds.size === 0 || connectedPeerIds.has(peerId)
+        connectedPeerIds.size === 0 || connectedPeerIds.has(peerId) ||
+        context.awaitedChildPeerIds?.includes(peerId) === true
     );
     return msg.targets?.mode === 'unicast'
         ? reachablePeerIds
@@ -754,8 +760,8 @@ function resolveNextHopPeerIds(
 }
 
 /**
- * The ready children one copy may go to: the accepted layout's first, then a replaced layout's during the first half
- * of the overlap.
+ * The ready and awaited children one copy may go to: the accepted layout's first, then a replaced layout's during the
+ * first half of the overlap.
  */
 interface ALFanoutCandidates {
     readonly msgId: string;

@@ -9203,6 +9203,73 @@ Record, the question as it was put and the answer, word for word:
   `refresh-state-heartbeat-http.test.ts`.
 - Source: the coordinating session, 2026-12-23, which gave the id; #1263.
 
+### D1205
+
+- Date: 2026-12-25
+- Status: In force; decided by the orchestrating session under the maintainer's delegation, not by the maintainer
+- Other entries: corrects D1158, whose way back gave up after six attempts
+- Question: After a network outage of five minutes AR Eye Hunter shows "Reconnect this tab" and waits for a click. When may a
+  page that lost its connection give up?
+- Finding: The way back of D1158 gave up after six attempts. The browser says online also when no server can be reached,
+  so an outage used them up. D1158 gives no reason for six; its card offers the button for a takeover and for a rejoin that
+  fails.
+- Decision: The number of attempts no longer counts. A visible, online page keeps trying until the server answers 401, 403
+  or 404, or until it has tried for 15 minutes. Its waits double from 0.5 s to 8 s; a rate limit's stated wait applies when
+  it is longer, plus a random part of its own.
+- What counts as trying: attempts and planned waits, not the clock, which runs on while a device sleeps. A page that is
+  shown or comes online starts afresh.
+- Why 15 minutes: it is the longest of the server's default times for a return. An absent player's seat in a full lobby is
+  kept for 2 minutes, an empty temporary room for 10, and one a guest created for 15. Both games ask for 10. A later entry
+  is refused by the server, which the player is told.
+- Each wait is shortened at random by up to half. A server outage cuts every page off in the same moment. Counted with 100
+  waiting pages and simulated time, for outages of 10, 60 and 300 s: without the random part all asked in the same second,
+  with it 22 to 29 in the busiest second on average and 35 at most in 120 runs.
+- Unchanged: a page whose connection another tab took never returns by itself.
+- Leaving: a player who leaves the room while the page has no connection is out of it at once, and stays out. The page
+  connects again without the room and tells the server of the leave before it enters anything. A server that gives no
+  answer, or cannot serve the request just now, is told again with the next attempt. Only a refusal, as for the last owner
+  or a tournament match, shows the room again, with the reason. A leave that was running when the connection was lost is
+  kept in the same way as soon as its request fails; before this entry it was dropped. So is one
+  whose request failed on the network while the socket still counted as open. It also stands when the connection is lost
+  again before the server was told.
+- A leave that was not told yet is forgotten when another tab takes the connection, since that tab shows the room and its
+  player can leave it there, when the player chooses the same room again, and at a sign-out.
+- Limits of leaving: a page closed or loaded again before the server was told forgets the leave. The presence then ends by
+  the server's own time, and a page loaded again within it can show the room. A running leave whose request neither fails
+  nor is answered holds the page: AR Eye Hunter waits for it up to 20 s, and Relic Hunters can come back before it ends
+  and show the room. In Relic Hunters a leave asked for while another command has no answer is not taken: the page says to
+  wait, and its player asks again.
+- Known limit: of two visible windows of one session, a tab that is still trying takes the connection from a newer one
+  that connected first, once. It is so on `main`: in 3 of 3 runs in Relic Hunters where the newer one connected first,
+  after 60 s without a server; with the change 2 of 2 after 300 s. A hidden older tab does not try: 0 of 10 runs, the new
+  tab opened during the outage or right after it.
+- Known limit, on `main` too: a page opened for the first time during an outage shows "Failed to fetch" and does not
+  connect by itself afterwards.
+- Evidence, two Chromium pages and the in-memory API, the guest alone without a server for 300 s:
+
+  | Game          | `main` eba7e396e                                     | As decided                                               |
+  | ------------- | ---------------------------------------------------- | -------------------------------------------------------- |
+  | AR Eye Hunter | 0 of 3 returned; gave up after 175 to 184 s          | 3 of 3 returned to the arena, 3.3 to 4.1 s after its end |
+  | Relic Hunters | 0 of 2 returned; gave up 143 to 151 s after the loss | 3 of 3 returned to the round, 1.8 to 5.5 s after its end |
+
+- A tunnel that takes each connection and closes it at once without a byte, for 220 s, is like no server: AR Eye Hunter
+  was in its arena again 0.8 and 6.2 s after it forwarded again, in 2 of 2 runs, and Relic Hunters in its round after 2.3 s,
+  in 1 of 1.
+- A server that answers with an error, such as 503, is asked less often than one that gives no answer. For the first 250 s
+  the platform's own reconnecting waits up to 20 s between two requests. After that this way back waits up to 8 s, and the
+  socket ticket's circuit breaker holds a request up to 10 s after a refused one. So a page can be back 20 s after such a
+  server serves again, plus the connecting. One browser run of each game with 503 to everything for 220 s: AR Eye Hunter
+  had its socket back after 7.3 s and its arena live after 8.7 s, Relic Hunters its round after 11.9 s. This way back
+  alone, 1000 simulated outages: 6.4 s in the median, 16.6 s at most.
+- Evidence, leaving 20 s into an outage of 60 s, with the server's first answer to the leave a 503, and with 503 for 5 s;
+  one browser run of each for each game: the player was out at once and stayed out in all four, and the server took the
+  leave 5 to 10 s after the outage. On `main` AR Eye Hunter put the player back.
+- Database writes outside AppInbox: none.
+- Code and tests: `packages/shared-web/browser/connection/server-clock/rejoin-after-suspension.ts`,
+  `packages/tests/shared-web/connection/rejoin-after-suspension.test.ts`. Leaving:
+  `apps/ar-eye-hunter-v1/src/game/arena-runtime/arena-room-entry.ts` with `arena-disconnection.test.ts`, and
+  `apps/relic-hunters-v1/src/game/runtime/untold-relic-leave.ts` and `relic-departure.ts` with `relic-tab-return.test.ts`.
+
 ### D1231
 
 - Date: 2026-12-23
@@ -11075,7 +11142,8 @@ Record, the question as it was put and the answer, word for word:
   code stays on branch `claude/rtc-replaced-layout-overlap`.
 - Not tried: letting every session keep its accepted layout until the named one arrives, as a draining one does. That
   might also help relays, but it would forward other sessions' copies while no accepted layout is held, which D648 forbids.
-- What stays open: a relay without a layout and a new connection that opens late can still lose an update, so a fault
+- What stays open: a relay without a layout and a new connection that opens late can still lose an update (the second is
+  repaired for a relay by D1353 and is to be for a page's own sends by D1359), so a fault
   run that allows no loss can still fail. The local fault runs are repeated once, before the question for the hosted
   runs, on `main` with both of these repaired too. A copy relayed over the first of two layouts that are both there,
   before the room state that names the first, is refused for good; by the code it was so before. Not run: a gap longer
@@ -12751,7 +12819,7 @@ Record, the question as it was put and the answer, word for word:
 ### D1158
 
 - Date: 2026-12-22
-- Status: In force
+- Status: In force. How long the page keeps trying was changed by D1205
 - Question: as the coordinating session put it on a question card: "If a player duplicates their AR
   Eye Hunter tab, the new tab takes over the connection. The old tab keeps showing its arena, score
   and Quick Join as if nothing happened, with no notice at the top. In a browser run, New Arena in
@@ -15271,12 +15339,84 @@ Card G, a dead tab's message, asked on its own after the six:
 - Database writes outside AppInbox: none.
 - Source: the maintainer's answer of 2026-12-24 to the orchestrator's question, relayed by it word for word; #1289.
 
+### D1353
+
+- Date: 2026-12-25
+- Status: In force
+- Other entries: D1326 (a frame waits for its room; the same bounds idea on the receiving side), D1352 (the layout
+  changes that open such links), D1346 (a sender's own copies over a full link, which this entry does not change)
+- Question: an RTC relay takes a room message while the link to one of its children in the new layout is still opening.
+  It passed the message on to its other children and left that one out, silently, so the child and every page behind it
+  missed it. What should the relay do?
+- Decision: it keeps the copy until that child's link opens, and sends the kept copies in the order it took them. Decided
+  by the orchestrating session under delegation. A message without a receipt was meant for that child, the relay is the
+  only page that can still serve it, and the copy has an expiry that ends the wait.
+- What is kept, and for how long:
+  - at most 128 copies per child, each until its own expiry; a later one leaves that child out, and the page logs
+    `relay-child-left-out`;
+  - of a stream that promises its newest value only, only the newest copy leaves; the older ones are replaced, as before;
+  - order holds per child and stream (room, sender, topic and type), so one room or sender does not hold up another;
+  - a copy whose send keeps failing gives up its place after 100 ms and is tried on until its expiry, as before;
+  - the child's membership and the accepted layout are read again when a copy leaves: a member that left, was removed or
+    whose stay is over gets nothing.
+- Why 128: measured in Chromium with a link shut for 10 s, copies in memory, at full and at a quarter of the processor's
+  speed. 64 copies took 4 and 13 % of the page's time, 128 took 8 and 25 %, 256 took 16 and 42 %. In the stored runs of the
+  15-player recipe such a link opened after 2.2 s at the latest, with at most 5 copies waiting for one child; 128 are
+  4.3 s of a room of 15 at two messages a second each.
+- Evidence, 15 pages on one machine, two layouts 0.5 s apart on purpose and the new links held shut until 2.5 s after the
+  second, `main` with D1352 (0999df569) against this change (fe33e462d). Counted are links with a relay as the new
+  parent, and whether the newest update the relay took before the opening reached the child:
+
+  | Stream                    | `main`   | This change |
+  | ------------------------- | -------- | ----------- |
+  | newest value              | 1 of 5   | 39 of 40    |
+  | without receipts          | 1 of 14  | 12 of 12    |
+  | with receipts             | 2 of 3   | 16 of 16    |
+  | newest value, last update | 0 of 12  | 7 of 7      |
+  | without receipts, last    | 0 of 10  | 6 of 6      |
+  | with receipts, last       | 11 of 16 | 20 of 20    |
+  | `subtree` receipts, last  | 1 of 19  | 22 of 22    |
+
+  "Last" is the update after which its sender fell silent. At the one link in 40 a still newer update came first. No
+  message came twice. Without receipts the order held; with receipts messages of one neighbour can still arrive out of
+  order after a late link, on both. Two runs were repeated: in one every link was open in time, in the other the layout
+  changed once more by itself and led to the case left below. A first round with an earlier commit gave the same picture.
+- A `subtree` receipt of the last update confirmed falsely in 10 of 12 cases on `main`, in 8 of them only for pages below
+  a relay's closed link. With this change it did in 5 of 12, each below the sender's own closed link (D1359).
+- What waiting costs: nothing for the first 4 s. Every 4 s each copy lets go of its claim and is checked once more, about
+  2 ms in memory and 6 ms in IndexedDB. The first version tried every copy again every 100 to 250 ms: 256 copies took
+  half of the page's time, and with IndexedDB most had not left 15 s after the opening.
+- At the opening the copies leave in portions of 8 ms, so that the page goes on drawing: with 128 copies the longest
+  standstill was 8 ms at full speed and mostly 10 to 21 ms, once 28 ms, at a quarter of it.
+- A `subtree` receipt now waits for a child whose link opens late. If the link opens after the receipt's budget, or
+  never, it ends `receipt-exhausted` after about 8 s; before, it confirmed at once although the child had nothing.
+- Known and left: several copies in a row whose send keeps failing hold up their own stream 100 ms each, and a stream can
+  lose its order when its first send fails and the link closes once more. An ordered stream without receipts then loses
+  the late message, because its receiver drops one that a newer one overtook.
+- The 15-player recipe with one of three API processes stopped, on one machine, the final code against `main` with D1352:
+  8 of 8 runs passed (four each of manifests 32 and 33) against 3 of 4. In the failed one a message sent while the
+  sender held no accepted layout, and so handed to the server, reached nobody; this change does not touch that way.
+- Not covered: a page's own sends over a link that is still opening. In the forced runs the newest update reached the
+  child at none of 15 links whose new parent was the sender itself, and without receipts none of 24 updates did. D1359,
+  ruled by the maintainer on 2026-12-25, repairs it for 1.0. Also not covered: a sender's or relay's receipted copies
+  that outlast their receipt (D1346). The limits page states both.
+- Also not covered: a child of the replaced layout alone (D1352) whose link is still closed. With both repairs, 150 random
+  orders of two layout changes within 0.8 s, six sends each, gave three such misses and no duplicate.
+- Also not covered: a relay that waits with its old layout for the links of the next one, while its new child already
+  holds the next. The child is not yet the relay's when the message comes, so nothing is kept for it. Seen at 1 link in
+  the browser runs of this change: 5 updates and 7 pages, 35 deliveries. The cause is read from the page logs, not proved.
+- Database writes outside AppInbox: none.
+- Code: `rtc-relay-late-child-copies.ts`, `rtc-relay-held-copies.ts`, `rtc-relay-copy-order.ts`.
+- Tests: `rtc-relay-late-child-delivery.test.ts`, `rtc-relay-late-child-receipt.test.ts`, `rtc-relay-held-copies.test.ts`,
+  `rtc-layout-late-link-delivery.test.ts`, `rtc-layout-second-promotion-delivery.test.ts`.
+- Source: the orchestrating session's answers of 2026-12-25, and #1384.
+
 ### D1326
 
 - Date: 2026-12-25
 - Status: In force
 - Other entries: none amended. D1144 (the fault runs that found it); D1230 (losses when the layout changes twice within a
-  second: not covered, and seen in one of these runs); D1328 (below)
+  second: not covered, and seen in one of these runs); D1354 (below)
 - Question: What happens to a room frame that reaches a page over RTC before the page holds the room state or layout to
   judge it by? The page read the room once, tried once more and then gave the frame up. In 1 of 8 local runs with one
   stopped API process 2 of 8,400 deliveries were lost that way: the read took away the old layout, and the new one came
@@ -15306,7 +15446,7 @@ Card G, a dead tab's message, asked on its own after the six:
   - 560 random orders with 3,100 frames: 1,108 frames delivered that `main` loses, 15 the other way. Of those 15, 8 were
     still waiting when their neighbour was removed and 7 waited for a layout after their room was removed. No duplicate, no
     broken order.
-- Not covered: D1328. A page without a layout shows a frame that comes straight from its author and does not pass it on.
+- Not covered: D1354. A page without a layout shows a frame that comes straight from its author and does not pass it on.
 - Code and tests: `rtc-group-snapshot-refresh.ts` and `rtc-room-frame-waits.ts` in
   `packages/shared-web/browser/state-read/`; `rtc-frame-between-layouts.test.ts` and `rtc-frame-during-room-read.test.ts`;
   `packages/shared/alm/inbound/README.md`, "A frame waits for its room's authority".
