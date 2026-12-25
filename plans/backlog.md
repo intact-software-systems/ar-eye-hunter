@@ -1623,6 +1623,10 @@ and it has no status list.
   runs. Read from the code, not run; on `main` before the C2-a reclaim, which
   handles only its own `schema-mismatch` reset this way. It needs a red test
   before any change.
+- AR Eye Hunter's top bar does not fit a phone held upright. At 390x844 and 360x640 "Diag" lies outside the right
+  edge, so diagnostics and "Request sync" cannot be reached, and "Ops" covers part of the audio button. Held
+  sideways (844x390) all are free (2026-12-25). The scene asks the player to rotate the phone, so decide first
+  whether upright use of the menus is meant.
 - AR Eye Hunter: an arena link opened while a leave is in flight joins at once,
   and when the leave lands last the player is left outside with no message.
   Page and server agree, so no wrong state is shown. Five browser runs on the
@@ -1817,6 +1821,10 @@ and it has no status list.
 - The plan record's cause `dead-link-end`, the fields that feed it and the ten
   minutes an ended report's row stays serve only to name that cause. Removing
   them changes the stored record and the published list of causes.
+- 30 test files under `packages/tests/shared-server` wait on the product's 500 ms AppInbox poll, because their
+  services have no completion notifications: 99 s idle in unit shard 2 and 15 s in shard 1, spread over the
+  workers (2026-12-25). `TEST_APP_INBOX_RESULT_WAIT` removes the wait. It does not shorten the gate today, since
+  the unit jobs end 9 to 13 minutes before the last test job.
 - Six cases of `packages/tests/shared/services/ws-queue-box-server-ws-leg-carrier-prior-passed.test.ts`
   ("delivers the copies released after one that expires before its dispatch") let chat-2 reach the server
   4 to 20 ms before chat-4 expires. On a loaded machine it arrives after the expiry: 439 of 1,152 cases

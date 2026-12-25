@@ -1,9 +1,11 @@
 import { expect, type Page } from '@playwright/test';
 
+import { COMPACT_GAME_WINDOW, setGameWindow } from '../game-window.ts';
 import { roomBrowserTest } from '../room-browser-fixture.ts';
 import { ArenaPickupWalk } from './arena-pickup-walk.ts';
 import { findInFrame } from './director-frame-capture.ts';
 import { enterDirectedArena } from './enter-directed-arena.ts';
+import { keepPointerFree } from './keep-pointer-free.ts';
 
 /** One pickup intent as the WebSocket frame that carried it states it. */
 interface PickupIntentSend {
@@ -35,12 +37,10 @@ roomBrowserTest(
         await bob.getByText('Stats', { exact: true }).click();
         await expect(weapon).toHaveText('Pulse Rifle');
         // Movement keys act once the canvas, not a control, holds the focus.
+        await keepPointerFree(bob);
         await bob.getByLabel('AR Eye Hunter gameplay canvas').click({ position: { x: 400, y: 200 } });
-        await bob.evaluate(() => document.exitPointerLock());
-        for (const page of [alice, bob]) {
-            // A step covers at most 50 ms however long the frame took, so a slowly drawn page walks slowly.
-            await page.setViewportSize({ width: 480, height: 270 });
-        }
+        // A step covers at most 50 ms however long the frame took, so a slowly drawn page walks slowly.
+        await setGameWindow([alice, bob], COMPACT_GAME_WINDOW);
         await walk.walkUntil(async () => await weapon.innerText() !== 'Pulse Rifle', 200_000);
 
         expect(pickupIntentSends, 'bob took a pickup, so its intent left his page on the WebSocket')
