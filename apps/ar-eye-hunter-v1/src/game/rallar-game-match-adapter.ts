@@ -116,15 +116,6 @@ export function isArenaPoseIntentFromSender(
         message.pose.sessionId === senderId;
 }
 
-export function isArenaShotIntentFromSender(
-    message: GameRealtimeMessage,
-    senderId: string
-): message is Extract<GameRealtimeMessage, { kind: 'player-shot-intent'; }> {
-    return message.protocol === GAME_PROTOCOL &&
-        message.kind === 'player-shot-intent' &&
-        message.shot.sessionId === senderId;
-}
-
 export function isArenaAcceptedShotFromSender(
     message: GameRealtimeMessage,
     senderId: string
