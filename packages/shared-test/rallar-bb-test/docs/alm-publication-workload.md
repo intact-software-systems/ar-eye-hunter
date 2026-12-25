@@ -612,7 +612,8 @@ leaves its page before the network can change; `delivery-lifecycle`, which also 
 - **When the network changes.** The pages connect and the room settles on a good network. The condition starts
   as the last page reports that its role passed the cell's `armed` barrier, which the harness reads from the
   page's own browser: in the runs so far 3 ms before to 72 ms after the cell's first send, and
-  `changedAfterFirstSendMs` states it for each cell. So a cell's first few sends may still leave on a good network.
+  `changedAfterFirstSendMs` states it for each cell. So a cell's first few sends may still leave on a good network. `sends` counts those that began while the
+  network was bad, and how many of them began during a stall; one that a stall met on its way is not counted there.
 - **How bad, and for how long.** The changes are those of the stream's bad phase from its start, made by the
   same code from the same condition and seed. They last until the cell ends, and at the longest 240 s, which is
   the lane's own longest cell: 180 s for its recipes and twice 30 s to end them. A cell that outlived that would

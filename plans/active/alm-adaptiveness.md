@@ -148,7 +148,7 @@ Asked on 2026-12-24 by the plan's orchestrator, as slice 2 started. Recorded as 
 
 Asked on 2026-12-24 by the plan's orchestrator, as the severe-environment profile was designed. The questions
 are quoted as the slice's session wrote them; the orchestrator put the options in this order in condensed wording and relayed the answer word for word.
-Recorded as D1341, D1328, D1342, D1330. Later rulings of the maintainer are D1343, D1344, D1345, D1347 and D1348.
+Recorded as D1341, D1328, D1342, D1330. Later rulings of the maintainer are D1343, D1344, D1345, D1347, D1348 and D1349.
 
 8. **When the bad network begins.** "Adaptive ALM slice 2: when should the severe-environment
    profile's bad network begin: before the players connect, or after? It matters because a browser
@@ -590,7 +590,8 @@ twice, delivered age, time to recover after the impairment ends.
 - **The noise of the baseline.** The baseline runs each seed once (D1347), and "mobile-like" twice over
   all three carriers (D1348), which gives the run-to-run spread of each measure for that condition. The
   two identical runs also test the method of section 7: where they differ clearly on any measure, that
-  is reported before any comparison is run.
+  is reported before any comparison is run. The whole set, lane cells included, is about 10.5
+  runner-hours by calculation (D1349); its report states how many sends of each cell met a stall.
 - **PostgreSQL in its own process, for all three carriers** (D1343, ruled by the maintainer on 2026-12-25). The in-memory API runs its database in the one thread that also passes
   messages on. On a healthy network that blocks the thread for 50 to 53 ms at the worst of a median
   second, against 2 ms with PostgreSQL 16, and the settled 95th percentile of `live` over `ws` is 72 to

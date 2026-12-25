@@ -32,7 +32,7 @@ export async function runAlmSevereCell(input: RunAlmSevereCellInput): Promise<Al
     const failedChecks = await input.runCell(() => impairment.end('page-reload'))
         .finally(() => impairment.end('cell-end'));
     const durationMs = Math.round(timers.nowMs() - startedAtMs);
-    const network = await impairment.readNetwork(await readFirstSendAtEpochMs(input));
+    const network = await impairment.readNetwork(await readSendTimes(input));
     if (network === 'never-started') {
         return { ...createNotRunAlmSevereCellRecord(cell, carrier, toNeverArmedReason(failedChecks)), durationMs };
     }
@@ -47,11 +47,11 @@ export async function runAlmSevereCell(input: RunAlmSevereCellInput): Promise<Al
     };
 }
 
-async function readFirstSendAtEpochMs(
-    { readEvents }: Pick<RunAlmSevereCellInput, 'readEvents'>
-): Promise<number | undefined> {
-    const sends = (await readEvents()).filter(({ topic }) => topic === ALM_SEVERE_SEND_STARTED_TOPIC);
-    return sends.length === 0 ? undefined : Math.min(...sends.map(({ atEpochMs }) => atEpochMs));
+/** When each send of the cell's pages began, in epoch milliseconds. */
+async function readSendTimes({ readEvents }: Pick<RunAlmSevereCellInput, 'readEvents'>): Promise<readonly number[]> {
+    return (await readEvents())
+        .filter(({ topic }) => topic === ALM_SEVERE_SEND_STARTED_TOPIC)
+        .map(({ atEpochMs }) => atEpochMs);
 }
 
 function toNeverArmedReason(failedChecks: readonly string[]): string {

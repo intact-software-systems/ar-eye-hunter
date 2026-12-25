@@ -1341,3 +1341,4 @@ sentence, or the question); its status.
 - [D1346](alm/d962-onwards.md#d1346): Does the limit of D903 stand for ALM 1.0, though a receipted send to a recipient whose connection is not ready can be lost? Yes, with its sentence corrected. Status: In force
 - [D1347](alm/d962-onwards.md#d1347): Adaptive ALM slice 2: how many runs does each seed of the severe-environment profile get? One, and a second only where a comparison is close. Status: In force; amended by D1348
 - [D1348](alm/d962-onwards.md#d1348): Adaptive ALM slice 2: does the baseline run "mobile-like" twice? Yes, over all three carriers, 15 more runs. Status: In force
+- [D1349](alm/d962-onwards.md#d1349): Adaptive ALM slice 2: does the whole baseline run, at about 10.5 runner-hours? Yes, as planned. Status: In force

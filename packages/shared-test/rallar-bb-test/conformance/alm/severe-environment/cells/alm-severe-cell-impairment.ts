@@ -3,6 +3,8 @@ import type { Timers } from '@shared/resilience/timers.ts';
 import type { AlmLaneNetworkRelays } from '../../lane-network-relays/alm-lane-network-relays.ts';
 import { AlmSevereImpairmentRun } from '../alm-severe-impairment-run.ts';
 import { computeAlmSevereImpairmentTimeline } from '../compute-alm-severe-impairment-timeline.ts';
+import type { AlmSevereTimeSpan } from '../measures/alm-severe-run-record.ts';
+import { isInAlmSevereSpan } from '../measures/compute-alm-severe-slots.ts';
 import {
     toAlmSevereImpairedSpan,
     toAlmSevereImpairedTraffic,
@@ -67,7 +69,7 @@ export class AlmSevereCellImpairment {
     }
 
     /** What the cell met, once the impairment is over; throws what a relay refused. */
-    async readNetwork(firstSendAtEpochMs: number | undefined): Promise<AlmSevereCellNetwork | 'never-started'> {
+    async readNetwork(sentAtEpochMs: readonly number[]): Promise<AlmSevereCellNetwork | 'never-started'> {
         if (this.#run === undefined) {
             return 'never-started';
         }
@@ -79,16 +81,23 @@ export class AlmSevereCellImpairment {
         if (applied.length === 0) {
             return { kind: 'not-changed' };
         }
-        const { startsAtEpochMs, endsAtEpochMs } = toAlmSevereImpairedSpan(applied);
+        const bad = toAlmSevereImpairedSpan(applied);
+        const stalls = toAlmSevereStalls(applied);
+        const countSentIn = (span: AlmSevereTimeSpan): number =>
+            sentAtEpochMs.filter((atEpochMs) => isInAlmSevereSpan(atEpochMs, span)).length;
         return {
             kind: 'changed',
-            changedAtEpochMs: startsAtEpochMs,
-            changedAfterFirstSendMs: firstSendAtEpochMs === undefined
+            changedAtEpochMs: bad.startsAtEpochMs,
+            changedAfterFirstSendMs: sentAtEpochMs.length === 0
                 ? 'no-send'
-                : startsAtEpochMs - firstSendAtEpochMs,
-            restoredAtEpochMs: endsAtEpochMs,
+                : bad.startsAtEpochMs - Math.min(...sentAtEpochMs),
+            restoredAtEpochMs: bad.endsAtEpochMs,
             restoredBy: outcome.kind === 'completed' ? 'longest-bad-period' : this.#end ?? 'cell-end',
-            stalls: toAlmSevereStalls(applied),
+            stalls,
+            sends: {
+                whileBad: countSentIn(bad),
+                duringStall: stalls.reduce((sum, stall) => sum + countSentIn(stall), 0)
+            },
             relayTraffic: toAlmSeverePhaseTraffic('bad', toAlmSevereImpairedTraffic(applied))
         };
     }

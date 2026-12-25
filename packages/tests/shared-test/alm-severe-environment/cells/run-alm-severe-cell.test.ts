@@ -95,6 +95,7 @@ describe('one of the lane\'s cells in a severe-environment run', () => {
                 restoredAtEpochMs: STARTED_AT + 10_000,
                 restoredBy: 'cell-end',
                 stalls: [],
+                sends: { whileBad: 1, duringStall: 0 },
                 relayTraffic: { stream: { offered: { units: 7000 } } }
             }
         });
@@ -155,7 +156,12 @@ describe('one of the lane\'s cells in a severe-environment run', () => {
     it('meets the stalls the stream\'s bad phase begins with, the one its end cuts short up to there', async () => {
         const { changes } = await runCell({ condition: 'poor', armedAfterMs: 0, runCell: endAfter(120_000) });
         const [firstStallMs] = changes.find(([, state]) => state === 'stalled') ?? [0];
-        const cut = await runCell({ condition: 'poor', armedAfterMs: 0, runCell: endAfter(firstStallMs + 300) });
+        const cut = await runCell({
+            condition: 'poor',
+            armedAfterMs: 0,
+            sendsAfterMs: [0, firstStallMs - 1, firstStallMs, firstStallMs + 200],
+            runCell: endAfter(firstStallMs + 300)
+        });
 
         expect(firstStallMs).toBeGreaterThanOrEqual(7500);
         expect(firstStallMs).toBeLessThanOrEqual(22_500);
@@ -163,7 +169,8 @@ describe('one of the lane\'s cells in a severe-environment run', () => {
             stalls: [{
                 startsAtEpochMs: STARTED_AT + firstStallMs,
                 endsAtEpochMs: STARTED_AT + firstStallMs + 300
-            }]
+            }],
+            sends: { whileBad: 4, duringStall: 2 }
         });
     });
 

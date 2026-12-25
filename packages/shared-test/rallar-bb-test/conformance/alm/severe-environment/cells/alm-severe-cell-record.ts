@@ -33,6 +33,8 @@ export interface AlmSevereChangedCellNetwork {
     readonly restoredBy: AlmSevereCellRestoredBy;
     /** The stalls the cell met; one that the cell's end cut short ends there. */
     readonly stalls: readonly AlmSevereTimeSpan[];
+    /** Of the cell's pages together. `duringStall` leaves out a send that a stall met on its way. */
+    readonly sends: Readonly<{ whileBad: number; duringStall: number; }>;
     /** What the relays carried from the change to the return. */
     readonly relayTraffic: AlmSeverePhaseTraffic;
 }

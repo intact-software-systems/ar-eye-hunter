@@ -14594,3 +14594,25 @@ Card G, a dead tab's message, asked on its own after the six:
 - Code and tests: none of its own; the workflow's inputs `conditions` and `repeats`.
 - Database writes outside AppInbox: none.
 - Source: the maintainer's question, options and answer as the orchestrator relayed them. #1358.
+
+### D1349
+
+- Date: 2026-12-25
+- Status: In force
+- Other entries: D1347 and D1348 (the runs of the baseline)
+- Question to the maintainer: "the full baseline comes to about 10.5 hours of machine time. Should it run as planned?"
+- Options, as the orchestrator put them:
+  - "A (recommended): yes, run it as planned."
+  - "B: run the extra tests with only one of the five network patterns, about 8.5 hours. Failures that only happen
+    sometimes could easily be missed."
+- Ruling, the maintainer, 2026-12-25: "yes, run the full baseline as planned".
+- Reason: not recorded beyond the options' text.
+- What follows, set by the orchestrator: the set is started once #1358 is merged and a small hosted trial has passed.
+  The hosted times of the trial are multiplied out first, and a set above about 12 runner-hours goes back to the
+  orchestrator before it is started. The baseline's report states for each lane cell how many of its sends met a stall.
+- What was measured: the lane cells' time on one development machine, 80 to 91 s a run over `ws` and `rtc` and 122 to
+  125 s over `rtc-with-ws-fallback`. The total is by calculation.
+- Code and tests: the workflow's inputs; `sends` in a cell's record, in
+  `packages/shared-test/rallar-bb-test/conformance/alm/severe-environment/cells/`.
+- Database writes outside AppInbox: none.
+- Source: the maintainer's question, options and answer as the orchestrator relayed them. #1358.
