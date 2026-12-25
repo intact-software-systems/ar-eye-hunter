@@ -13881,3 +13881,48 @@ Card G, a dead tab's message, asked on its own after the six:
 - Database writes outside AppInbox: none.
 - Source: the orchestrating session's order of 2026-12-24, and the maintainer's answer of that day, relayed by it word
   for word. The scripts that ran the figures are not in the repository.
+
+### D1329
+
+- Date: 2026-12-25
+- Status: In force; decided by the session under the orchestrating session's order, not by the maintainer
+- Other entries: adds a second limit beside the statement limit of D1114
+- Question: A server that is suspended inside a database transaction keeps its row locks. How does the room go on?
+- Finding: A suspended process (SIGSTOP, a paused virtual machine) sends nothing, and PostgreSQL keeps its connection and
+  its open transaction. Every other server's write to the locked row waits, is refused by its 20 s statement limit, and
+  is tried again to the same end until the process runs again. The CI recipe `api-v1-cluster-suspended-server-fenced`
+  met it by chance: its secondary was suspended inside a `GROUP_TOPOLOGY_PUBLICATION` transaction, and the room's roster
+  still listed the lost player after 126 s.
+- Options: PostgreSQL's `idle_in_transaction_session_timeout` beside `statement_timeout`; its `transaction_timeout`, which
+  needs PostgreSQL 17, where this repository tests with 16; or no limit.
+- Decision: `idle_in_transaction_session_timeout`, by a new setting `database.applicationPool.idleInTransactionTimeoutMs`,
+  10,000 ms by default. It has to be below the statement limit, so that a statement waiting for the row gets it before
+  its own limit, and far above what a healthy transaction needs.
+- As built: The API and the game servers open their application connections through one lifecycle, which passes the
+  setting at connection startup as it does the statement limit. The listener, migrations and PGlite are unchanged.
+- Measured with PostgreSQL 16 on one machine with 4 cores:
+  - Two processes: a row held by a suspended process was refused to the other at 20, 40 and 60 s and came free when the
+    first one ran again at 65 s. With the limit it came free after 10 s.
+  - Three API servers, the secondary made to suspend itself inside a publication's transaction, one run each.
+    On main the publication's next three attempts were refused after 20 s each, and it was stored 126 s after the freeze,
+    when the secondary ran again; the recipe failed. With the limit it was stored at the second attempt, 60 s after the
+    freeze, in 6 ms, and the whole recipe passed, the fence of the resumed server included.
+  - A healthy transaction: 0.53 s at most between two statements, over about 15,400 pauses seen in one run of the
+    medium-scale recipe on main, sampled about every 20 ms.
+  - A process that is gone and not suspended holds nothing: after SIGTERM and after SIGKILL the other process's write
+    took 5 ms. A hosted stop with `systemctl stop` is that case.
+  - Dead-link reports (D1225) did not make these transactions more frequent: 390 publications in one medium-scale CI run
+    before them, 418 on their branch and 372 after.
+- What the suspended process does when it runs again: its transaction fails with SQLSTATE `25P03`, which AppInbox treats
+  as retryable; a statement its handler still sends is refused with `CONNECTION_CLOSED` and not stored, also when the
+  pool has reopened the connection by then. It fences itself as before.
+- Known limit: The publication's queue row stays claimed by the suspended server until its lease lapses, so the next
+  attempt comes after that and not after 10 s. Other writes of the room go on after 10 s.
+- Known limit: The limit counts from a transaction's last statement. A process that keeps sending statements, however
+  slowly, is not ended by it.
+- Code and tests: `apps/api-v1/src/db/api-v1-database-lifecycle.ts`,
+  `apps/api-v1/resources/configuration/defaults-config.json`; `apps/api-v1/test/db/suspended-transaction.test.ts`, which
+  suspends a real process and fails without the limit, and `apps/api-v1/test/db/api-v1-query-planning.test.ts`.
+- Database writes outside AppInbox: none.
+- Source: the orchestrating session's order of 2026-12-25, after the failed check on
+  [PR #1350](https://github.com/intact-software-systems/ar-eye-hunter/pull/1350#issuecomment-8051266911).
