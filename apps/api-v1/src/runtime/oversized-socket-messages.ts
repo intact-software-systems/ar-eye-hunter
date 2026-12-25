@@ -1,7 +1,5 @@
-import { AL_MESSAGE_RESOURCE_LIMITS } from '@shared/al-contracts/al-message-resource-limits.ts';
-import { validateJsonMessageSize } from '@shared/api/json-message-validation.ts';
+import type { JsonMessageRejection } from '@shared/api/json-message-validation.ts';
 import { SlidingWindowLog } from '@shared/resilience/timing/sliding-window-log.ts';
-import type { WSMessageReceive } from 'hono/ws';
 
 const CLOSING_RUN: SlidingWindowLog.Config = { windowMs: 10_000, threshold: 10 };
 
@@ -13,9 +11,8 @@ const CLOSING_RUN: SlidingWindowLog.Config = { windowMs: 10_000, threshold: 10 }
 export class OversizedSocketMessages {
     private readonly arrivals = new SlidingWindowLog(CLOSING_RUN);
 
-    /** Whether this message is the one that closes the connection. */
-    recordAt(message: WSMessageReceive, nowEpochMs: number): boolean {
-        const { left: rejection } = validateJsonMessageSize(message, AL_MESSAGE_RESOURCE_LIMITS.envelopeBytes);
+    /** Whether the message the socket server rejected, if it did, is the one that closes the connection. */
+    recordAt(rejection: JsonMessageRejection | undefined, nowEpochMs: number): boolean {
         return rejection?.code === 'oversized' && this.arrivals.recordAt(nowEpochMs);
     }
 }

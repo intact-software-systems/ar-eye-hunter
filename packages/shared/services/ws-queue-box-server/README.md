@@ -7,7 +7,7 @@ and dequeue authority, then the outbound runtime, receipt aggregation, control
 delivery, the [live resend](./live-resend/ws-queue-box-server-live-resend.ts) (which
 includes its one task in the engine), track order, inbound authority and delivery,
 the inbound runtime, and the [socket ingress](./ingress/ws-queue-box-server-socket-ingress.ts),
-which takes each decoded frame from the authority's decision to the inbound runtime
+which takes each frame from the connection gate through the authority's decision to the inbound runtime
 and records the socket decision for an attached receipt observer; its two capacity
 gates refuse a frame or message past a limit, and the sender is answered with at
 most one `overloaded` NACK ("Capacity gates", below).
@@ -326,13 +326,26 @@ entry and holds no track; it increments `refused` for the one limit it names
 (the first it fails). So a later copy of the same message id is judged afresh,
 and is counted again if it is refused again. The gates judge in this order:
 
-- **The connection gate** judges the frame before the inbound authority reads
-  anything. A frame it refuses reaches no authority read, no sender gate and no
-  store. Nothing has proved its sender yet, so it is answered with a NACK only
-  when it decoded to a data message whose claimed sender is the peer the
-  connection resolves to (`resolvePeerIdForConnection(connection.id, message)`
-  equals `message.id.senderId`). A control, an undecodable frame or a frame that
-  claims another sender is refused with no NACK.
+- **The connection gate** judges the frame before it is parsed. A frame it
+  refuses reaches no authority read, no sender gate and no store. Nothing has
+  proved its sender yet, so it is answered with a NACK only when it decoded to a
+  data message whose claimed sender is the peer the connection resolves to
+  (`resolvePeerIdForConnection(connection.id, message)` equals
+  `message.id.senderId`). A control, an undecodable frame or a frame that claims
+  another sender is refused with no NACK.
+- **The read allowance** decides whether a frame that gate refused is parsed at
+  all, which its NACK needs. Besides what the gate admits, a connection has as
+  much again as `connection.frameBytes` for refused frames: 1 MiB a second,
+  burst 2 MiB, in a bucket of its own that an admitted frame never spends. A
+  refused frame past it is dropped unparsed, with no NACK, and counted as
+  `withheld`; the connection stays open. An attached receipt observer records
+  nothing for it. The allowance bounds what a flood costs, since the parse and
+  the decode are most of a refused frame's cost.
+- **A guest socket's restriction** (`acceptsInbound` on the connection's socket,
+  API-v1's `RoomGuestSocket`) then judges the message, on a guest's connection
+  only. A message outside the guest's room goes on as one that did not decode: it
+  is dropped silently, and a refusal of its frame counts as `unaddressed`. Guests
+  and accounts meet the same connection gate and the same read allowance.
 - **The inbound authority** then decides the message as before: its refusals
   (`unauthorized`, `unsupported` and the rest) come before the sender gate.
 - **The sender gate** judges a data message before the inbound runtime writes
@@ -371,7 +384,7 @@ no control delivery and no store, so it writes no row, no `WS_OUTBOX` row and
 nothing outside AppInbox. A sender with no open socket on this server is not
 answered, and neither is a connection that is no longer open, whose budget state
 is not started again. Each connection generation has a budget of refusal NACKs,
-`connection.refusalNackRate` (10 a second, burst 10), a third bucket in the
+`connection.refusalNackRate` (10 a second, burst 10), a bucket in the
 connection gate's state, dropped with that state on close and on `dispose`. A
 refusal past the budget is still a refusal, answered with no NACK. A token is
 spent only for a NACK written: one the control limits refuse to build (an id
@@ -387,12 +400,11 @@ Where each gate sits, and the state it keeps:
   ([`WsQueueBoxServerConnectionCapacity`](./capacity/ws-queue-box-server-connection-capacity.ts))
   sits in the socket callback the service registers in `registerSocketIngress`:
   the ingress's `acceptIncomingFrame` judges the raw frame's size (the socket
-  event's `data`) once the socket has parsed it and the callback has decoded the
-  message, whether or not it decoded, before any authority reads it. One state
+  event's `data`) before it asks the callback's `decode` to parse it. One state
   per connection, keyed by its generation, since a replaced connection keeps its
   id: the frame-rate and frame-bytes buckets, the frames and bytes in flight,
-  and the refusal NACK budget. An admitted frame is held in flight until `acceptIncomingMessage` has
-  resolved for it, or until the sender gate refuses its message; Bun fires message events without awaiting, so many frames of
+  the read allowance for refused frames, and the refusal NACK budget. An admitted
+  frame is held in flight until its handling has resolved, or until the sender gate refuses its message; Bun fires message events without awaiting, so many frames of
   one connection can be in flight together. The state leaves when its socket closes, through an `onClose`
   callback the service registers under its name and removes on `dispose`, which
   also drops both gates' states. A frame over 128 KiB is still dropped silently
@@ -569,7 +581,9 @@ They hold:
   drew from the session buckets alone.
 - `refusalNacks`: what became of each refusal's one NACK, so the three sum to
   the `refused` total. `sent`: written to a socket of the refused sender.
-  `withheld`: held back by the connection's refusal NACK budget. `unaddressed`:
+  `withheld`: refused without a reply because the connection had spent a budget,
+  either its refusal NACK budget or its read allowance for refused frames; a frame
+  past that allowance counts here whatever it held, since nothing parsed it. `unaddressed`:
   not sendable (a control, an undecodable frame, a foreign claimed sender, a
   closed connection, no open socket of the sender here, or a NACK envelope the
   control limits refuse).
@@ -636,7 +650,7 @@ enforces, "Stands; trace the sizes (Recommended)". On 2026-12-25 the maintainer 
 "Lower it to 1 MiB" for limit 1, which had been Bun's default of 16 MiB: a frame
 between the two, dropped silently until then, now closes the connection. A frame a client builds meets
 four size limits on the server. Limits 1 and 2 come before the connection gate,
-limit 3 is acted on after the connection gate judged the frame, and limit 4
+limit 3 after the connection gate judged the frame, and limit 4
 between the connection gate and the sender gate:
 
 1. **Bun's transport, 1 MiB.** The API sets `maxPayloadLength` to 1,048,576
@@ -648,22 +662,22 @@ between the connection gate and the sender gate:
    `maxMessageBytes` of `AL_MESSAGE_RESOURCE_LIMITS.envelopeBytes`, 131,072
    bytes, measured as the UTF-8 length of the raw frame text, whitespace
    included (a binary frame by its byte length). `JsonWebSocketServer` drops a
-   larger frame before it parses it, with no reply and no log, since the
-   callback names no `onRejected`. This is the drop the ruling keeps. A guest
-   socket applies the same limit earlier, in its own gate.
+   larger frame before it parses it, with no reply and no log. This is the drop
+   the ruling keeps, for a guest's socket too.
 
-   API-v1 also counts these frames per connection, before either gate. The tenth
+   `dispatchConnectionMessage` resolves to that rejection, so the frame is measured
+   once, and API-v1 counts these frames per connection. The tenth
    within 10 seconds closes the connection with code 1009 and writes one warning
    with the connection id (ruled 2026-12-25, "Build with all three"). Each may have
    made the server unpack up to 1 MiB, and Bun unpacks no further frame of a closed
    connection. The client may reconnect at once.
 
    The connection gate then judges every frame that passed limits 1 and 2,
-   including one the decoder refuses, and holds each it admits.
-3. **The AL decoder, 64 KiB of payload and 128 KiB of envelope.** The callback
-   decodes the frame before the connection gate judges it, but the ingress acts
-   on a refusal only after the gate judged the frame; a frame the gate refuses
-   is answered as its refusal, with no NACK. `decodeALMessageValue`
+   including one the decoder would refuse, and holds each it admits.
+3. **The AL decoder, 64 KiB of payload and 128 KiB of envelope.** The ingress
+   decodes a frame the connection gate admitted, and one it refused while the
+   read allowance holds the frame's bytes. An undecodable frame the gate refuses
+   is counted as its refusal, with no NACK. `decodeALMessageValue`
    refuses a payload whose `payload.resource` is over 65,536 UTF-8 bytes, and an
    envelope whose compact JSON, counted in UTF-8 bytes after the parse, is over
    131,072. On the socket path the raw frame already carries a payload's

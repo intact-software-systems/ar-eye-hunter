@@ -73,32 +73,27 @@ describe('JSON websocket subscription wire limits', () => {
         vi.stubGlobal('WebSocket', TestWebSocket);
         const server = new JsonWebSocketServer();
         const socket = new TestWebSocket('server');
-        attachTestWebSocket(server, new ConnectionContext({ id: 'self', socket }));
-        const rejected: string[] = [];
+        const connection = new ConnectionContext({ id: 'self', socket });
+        attachTestWebSocket(server, connection);
         const delivered: unknown[] = [];
         server.onMessageDo('alm', {
             maxMessageBytes: 4,
-            onRejected: async (_context, reason) => {
-                rejected.push(reason.code);
-            },
-            onMessage: async (_context, value) => {
-                delivered.push(value);
+            onMessage: async (_context, decode) => {
+                delivered.push(decode());
             }
         });
         const parse = vi.spyOn(JSON, 'parse');
-        socket.receive('"éé"');
+        expect((await server.dispatchConnectionMessage(connection, '"éé"'))?.code).toBe('oversized');
         expect(parse).not.toHaveBeenCalled();
-        expect(rejected).toEqual(['oversized']);
         expect(delivered).toEqual([]);
 
-        await Promise.resolve();
         const generic: unknown[] = [];
         server.onMessageDo('generic', {
-            onMessage: async (_context, value) => {
-                generic.push(value);
+            onMessage: async (_context, decode) => {
+                generic.push(decode());
             }
         });
-        socket.receive('"éé"');
+        expect((await server.dispatchConnectionMessage(connection, '"éé"'))?.code).toBe('oversized');
         await vi.waitFor(() => expect(generic).toEqual(['éé']));
         socket.receive('"é"');
         await vi.waitFor(() => expect(delivered).toEqual(['é']));
@@ -108,25 +103,21 @@ describe('JSON websocket subscription wire limits', () => {
         vi.stubGlobal('WebSocket', TestWebSocket);
         const server = new JsonWebSocketServer();
         const socket = new TestWebSocket('server');
-        attachTestWebSocket(server, new ConnectionContext({ id: 'self', socket }));
-        const rejected: string[] = [];
+        const connection = new ConnectionContext({ id: 'self', socket });
+        attachTestWebSocket(server, connection);
         const delivered: unknown[] = [];
         server.onMessageDo('alm', {
             maxMessageBytes: 4,
-            onRejected: async (_context, reason) => {
-                rejected.push(reason.code);
-            },
-            onMessage: async (_context, value) => {
-                delivered.push(value);
+            onMessage: async (_context, decode) => {
+                delivered.push(decode());
             }
         });
         const blob = new Blob(['oversized']);
         const text = vi.spyOn(blob, 'text');
         const parse = vi.spyOn(JSON, 'parse');
         for (const data of [blob, new ArrayBuffer(5), new Uint8Array(5)]) {
-            socket.dispatchEvent(new MessageEvent('message', { data }));
+            expect((await server.dispatchConnectionMessage(connection, data))?.code).toBe('oversized');
         }
-        expect(rejected).toEqual(['oversized', 'oversized', 'oversized']);
         expect(delivered).toEqual([]);
         expect(text).not.toHaveBeenCalled();
         expect(parse).not.toHaveBeenCalled();
