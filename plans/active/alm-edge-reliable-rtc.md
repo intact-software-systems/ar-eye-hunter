@@ -550,6 +550,16 @@ from the code as it is, and the run of item 4 with a link that stays closed, in 
 has to stay, the advice is to stop this plan. If both turn out well, the design is next compared with a smaller change, an improved
 resend in today's path.
 
+**First check, done: the relay's receipt code can go, on conditions** ([result](alm-edge-reliable-rtc-relay-code-check.md)).
+
+- `receiver`, `group-leader` and `subtree` share one stored row, so the three have to leave it together. `group-leader` is live in AR Eye Hunter; it
+  would run on the ledger as an audience of one. No application asks for `subtree` or `hop`.
+- About 2,000 lines of about 50,000 go, with four stored rows. That is a simpler relay, not a simpler ALM.
+- The ledger must also give what this plan had not listed: the `no-leader` answer, "not subscribed" apart from "missing", the ends that edge
+  order reads, and `superseded`. Whether it can was not shown.
+- **Today's 8 s are four waits of 2 s.** In the main case the resends between them cannot help, as a relay whose row is complete forwards nothing.
+  Handing over to the server after one resend would end RTC's part at 4 s. It looks small. It is the comparison for this plan before a go.
+
 A third check ([D1373](../../docs/decisions/alm/d962-onwards.md#d1373)) compares Rallar's default, B and C on a good, a mobile-like and
 a poor network, to find out whether the cache pays there and whether the other results hold with network delay.
 
