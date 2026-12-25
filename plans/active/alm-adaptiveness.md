@@ -148,7 +148,7 @@ Asked on 2026-12-24 by the plan's orchestrator, as slice 2 started. Recorded as 
 
 Asked on 2026-12-24 by the plan's orchestrator, as the severe-environment profile was designed. The questions
 are quoted as the slice's session wrote them; the orchestrator put the options in this order in condensed wording and relayed the answer word for word.
-Recorded as D1331, D1328, D1332, D1330. Later rulings of the maintainer are D1333, D1334 and D1335.
+Recorded as D1331, D1328, D1332, D1330. Later rulings of the maintainer are D1333, D1334, D1335 and D1337.
 
 8. **When the bad network begins.** "Adaptive ALM slice 2: when should the severe-environment
    profile's bad network begin: before the players connect, or after? It matters because a browser
@@ -681,7 +681,21 @@ three do not exercise the dead-link repair (slice 2).
   online) and regresses none on the nominal profile, in an A-B-B-A comparison as D262 used. A
   mechanism that fails the gate is not merged as a default, and the finding is recorded.
   - A difference counts as an improvement or a regression only when it is larger than the
-    baseline's run-to-run spread for that measure, which slice 2 records.
+    run-to-run spread for that measure, judged as the next point says.
+  - **One run for each seed, a second only where it is close** (D1337). Set before any comparison:
+    - The mechanism names one measure, and the conditions and carriers it is for, before its runs. The
+      other measures are watched for a regression. Recovery over `ws` is neither (D1334).
+    - Each condition and carrier is judged alone. The two builds are compared seed by seed, which gives
+      five differences. Their mean is clear when it is further from zero than 2.78 times their
+      standard deviation divided by the square root of 5, the 95% interval of five pairs. Otherwise it
+      is close.
+    - The spread is that of the five differences themselves, from the runners the comparison ran on. No
+      spread is carried over from another condition, carrier or machine.
+    - A second run of each seed, on both builds, follows where the named measure is close or a watched
+      measure is clearly worse. The first runs are A then B and the second B then A, so together they
+      are the A-B-B-A. Each seed then counts with the mean of its two runs.
+    - That second judgement is final. A difference that is still close is reported as not shown, and is
+      not an improvement.
   - The improvement holds on every severe operating point of the profile, or the points where it
     does not are stated with the mechanism's bounds.
   - A mechanism that ends a send early also reports sends ended that would have arrived, counted

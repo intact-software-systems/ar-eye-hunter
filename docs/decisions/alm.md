@@ -1336,3 +1336,4 @@ sentence, or the question); its status.
 - [D1334](alm/d962-onwards.md#d1334): Adaptive ALM slice 2: when is a room back to normal? While a second's median age is at most the settled median plus 50 ms, ten seconds in a row. Used to judge a mechanism over `rtc` and `rtc-with-ws-fallback` only. Status: In force
 - [D1335](alm/d962-onwards.md#d1335): Adaptive ALM slice 2: how long is the network bad in the condition past the connection limit? 150 s, so that every page gives up before it returns. Status: In force
 - [D1336](alm/d962-onwards.md#d1336): Does the limit of D903 stand for ALM 1.0, though a receipted send to a recipient whose connection is not ready can be lost? Yes, with its sentence corrected. Status: In force
+- [D1337](alm/d962-onwards.md#d1337): Adaptive ALM slice 2: how many runs does each seed of the severe-environment profile get? One, and a second only where a comparison is close. Status: In force

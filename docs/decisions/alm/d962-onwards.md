@@ -14416,3 +14416,24 @@ Card G, a dead tab's message, asked on its own after the six:
 - Code and tests: the [limits page](../../rallar-alm-limits.md) states the case. No product code changes.
 - Database writes outside AppInbox: none.
 - Source: the maintainer's question, options and answer as the orchestrator relayed them, word for word. #1358.
+
+### D1337
+
+- Date: 2026-12-25
+- Status: In force
+- Other entries: D1332 (the conditions and five seeds), D1334 (where recovery may judge)
+- Question to the maintainer: how many times is each seed of the severe-environment profile run? The orchestrator put it
+  before the lane cells were timed, with the totals by calculation, about 5.9 runner-hours for one run of each seed and
+  about 11.8 for two, both without the cells, and with this slice's leaning towards one. The options' wording was not
+  relayed.
+- Ruling, the maintainer, 2026-12-25: "one run each, a second only where it's close".
+- Reason: not recorded.
+- What it gives up: one run of each seed does not show how much two identical runs differ on a hosted runner.
+- What "close" means is not part of the ruling. This plan sets it before any comparison is run, in section 7 of
+  [its plan](../../../plans/active/alm-adaptiveness.md).
+- What was measured for it: "mobile-like" over `rtc`, two runs of one build for each of five seeds on one development
+  machine, in memory. The five differences within a seed average 3 ms for the worst pair's 95th percentile of `command`,
+  with a 95% interval of 377 ms to each side, and -0.001 for `live` arrived per offered, with 0.011.
+- Code and tests: the input `repeats` of `.github/workflows/alm-severe-environment-observation.yml`, by default 1.
+- Database writes outside AppInbox: none.
+- Source: the maintainer's answer as the orchestrator relayed it, word for word. #1358.
