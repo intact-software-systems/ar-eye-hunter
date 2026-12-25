@@ -5594,8 +5594,15 @@ The question and its options, word for word as put to the maintainer:
     the session route refuses, and the relay's timing row reads `undelivered`. No counter and no result name is added.
   - A browser names the first room of its connection's application and workspace that allows dialing the peer. It
     neither dials nor signals a peer no such room allows dialing: the same rooms give the permission and the name. An
-    offer from a peer it already has waits until such a room exists, as an offer from a new peer does, because the
-    answer names a room too: it is held under `stage-layout-mismatch`, and the adoption of a layout releases it.
+    offer from a peer it already has is not answered until such a room exists, because the answer names a room too.
+    The page that sends no offers itself holds it under `stage-layout-mismatch`, as it holds one from a new peer, and
+    the adoption of a layout releases it. The page that sends the offers holds none (D1334): the copy of the offer
+    (RTC3) brings it back.
+  - A copy of an unanswered offer (RTC3) and the answer to it are signals of their own: each names the room that allows
+    dialing the peer when it is sent, and each is checked with a room read of its own. An offer that gets no answer
+    costs one read when it is sent and one after 2, 6, 14, 30 and 62 s, then one every 32 s. The copy repairs what the
+    relay refused for a moment: an offer in a room one side was leaving, when the two share another, and an offer that
+    came before the recipient's presence in the room.
   - A guest's frames are held to the guest's room by the guest frame policy as well
     (`apps/api-v1/src/runtime/room-guest-frame-policy.ts`), which also holds the frames written to a guest. Both
     rules hold for a guest's signal.
@@ -5628,8 +5635,8 @@ The question and its options, word for word as put to the maintainer:
   - A signal handed again can arrive after a later one of the same pair, as one can after a failed read or a failed
     notice. A browser holds an ICE candidate that comes before its description, the newest 64 for each connection.
 - Limit: a signal that names a room one of the two sessions is just leaving is not relayed, also when they share another
-  room. A page names the room until it hears of the leave. The limits page has the case of a media change at that
-  moment.
+  room. A page names the room until it hears of the leave. Its offer is sent again (RTC3), and a copy sent after that
+  names the other room.
 - Decided by the orchestrating session under delegation, 2026-12-25: a page does not dial a peer it shares only rooms of
   another application or workspace with. A signal for that peer can name no room its connection may name, so a dial
   only uses up the peer's attempt budget: in a local run 11 signals of such a dial failed, and then the budget was
@@ -5655,7 +5662,8 @@ The question and its options, word for word as put to the maintainer:
   `packages/shared/webrtc/ws-rtc-signaling-transport-using-ws-q-box.ts`;
   `packages/shared/services/group-dial/web-rtc-group-peer-ledger.ts`;
   `packages/tests/shared-server/rallar-system/communication/rtc-signaling-room-membership.test.ts`,
-  `rtc-signaling-room-read-deadline.test.ts`, `decode-rtc-signaling-route.test.ts`;
+  `rtc-signaling-room-read-deadline.test.ts`, `rtc-signaling-repeated-offer.test.ts`,
+  `decode-rtc-signaling-route.test.ts`; `packages/tests/shared/webrtc/rtc-unanswered-offer.test.ts`;
   `packages/tests/shared/webrtc/ws-rtc-signaling-transport.test.ts`;
   `packages/tests/shared/webrtc-group-manager.test.ts`;
   `packages/tests/shared-web/rtc/dead-link/rtc-dead-link-reporter.test.ts`;
