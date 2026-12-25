@@ -68,7 +68,7 @@ it('deflates a repeated message to almost nothing with one context and to the sa
 
 it('undoes the platform\'s level of JSON text apart from the app\'s own', async () => {
     const { platformUnnested, fullyUnnested } = await computeReceived([NOTE]);
-    const toUnnestedLength = (resource: unknown) =>
+    const toUnnestedLength = (resource: object | string) =>
         Buffer.byteLength(JSON.stringify({ route: { topicId: 'room.note' }, payload: { typeId: 'note', resource } }));
 
     expect(platformUnnested.plain).toBe(toUnnestedLength(JSON.stringify({ text: 'å' })));
@@ -76,9 +76,9 @@ it('undoes the platform\'s level of JSON text apart from the app\'s own', async 
 });
 
 it('counts the snapshot inside a whole page as a platform level, and leaves a part of one alone', async () => {
-    const toPage = (count: number, chunk: unknown) => ({ kind: 'state-snapshot-page', count, chunk });
-    const toText = (resource: unknown) => toFrameText('client-state.snapshot', 'client-state.snapshot', JSON.stringify(resource));
-    const toUnnestedLength = (resource: unknown) =>
+    const toPage = (count: number, chunk: object | string) => ({ kind: 'state-snapshot-page', count, chunk });
+    const toText = (resource: object | string) => toFrameText('client-state.snapshot', 'client-state.snapshot', JSON.stringify(resource));
+    const toUnnestedLength = (resource: object | string) =>
         Buffer.byteLength(
             JSON.stringify({
                 route: { topicId: 'client-state.snapshot' },

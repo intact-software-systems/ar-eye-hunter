@@ -6,7 +6,7 @@ import { WireByteProxy } from '@shared-test/wire-meter/wire-byte-proxy.ts';
 
 const UPGRADE = 'GET /ws/one?ticket=a HTTP/1.1\r\nHost: api\r\nUpgrade: websocket\r\n\r\n';
 const ANSWER = 'HTTP/1.1 101 Switching Protocols\r\n\r\n';
-const closers: (() => unknown)[] = [];
+const closers: (() => object | Promise<void>)[] = [];
 
 afterEach(async () => {
     for (const close of closers.splice(0).toReversed()) {
