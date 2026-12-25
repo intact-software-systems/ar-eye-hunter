@@ -1,5 +1,6 @@
 import type { Browser, BrowserContext, ConsoleMessage, LaunchOptions, Page, Request } from '@playwright/test';
 import type { InlineConfig, ViteDevServer } from 'vite';
+import { pageBundleAlias } from '../../../shared-web/page-bundle/page-bundle-alias.ts';
 import type { ApiJsonValue } from '../../../shared/api/api-json-value.ts';
 import { Either } from '../../../shared/resilience/Either.ts';
 import type {
@@ -647,6 +648,7 @@ function toBrowserHarnessServerConfig(repoRoot: string, harness: RallarBrowserSe
         logLevel: 'error',
         resolve: {
             alias: {
+                ...pageBundleAlias,
                 '@shared-test': repoRoot + '/packages/shared-test',
                 '@shared-server': repoRoot + '/packages/shared-server',
                 '@shared-web': repoRoot + '/packages/shared-web',
