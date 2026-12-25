@@ -1368,3 +1368,4 @@ sentence, or the question); its status.
 - [D1347](alm/d962-onwards.md#d1347): Adaptive ALM slice 2: how many runs does each seed of the severe-environment profile get? One, and a second only where a comparison is close. Status: In force; amended by D1348
 - [D1348](alm/d962-onwards.md#d1348): Adaptive ALM slice 2: does the baseline run "mobile-like" twice? Yes, over all three carriers, 15 more runs. Status: In force
 - [D1349](alm/d962-onwards.md#d1349): Adaptive ALM slice 2: does the whole baseline run, at about 10.5 runner-hours? Yes, as planned. Status: In force
+- [D1358](alm/d962-onwards.md#d1358): AR Eye Hunter: some shots were not shown on another page because the director's page sent too many messages; where is it repaired? In the game: "Only in game yes?" The director sends its shots and judged hits as one message each 125 ms. Status: In force.

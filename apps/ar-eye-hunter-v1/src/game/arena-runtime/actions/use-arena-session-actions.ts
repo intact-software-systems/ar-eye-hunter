@@ -31,6 +31,7 @@ import type {
     DirectorAttemptSource
 } from '../arena-connection-contracts.ts';
 import { ARENA_ROOM_SCOPE, arenaRoomEntry, leaveArena } from '../arena-room-entry.ts';
+import type { ArenaMatchHandle } from '../match/create-arena-match-handle.ts';
 import { ARENA_ROOM_NAME_THEME } from './arena-room-name-theme.ts';
 import {
     OPEN_ARENA_DIRECTORY_QUERY,
@@ -45,6 +46,7 @@ const ARENA_FULL = 'This arena is full. Choose another one or start your own.';
 const NO_ARENA_AVAILABLE = 'No available arena. Try again or create one.';
 
 interface ArenaSessionActionsInput extends ArenaDirectoryActionsInput {
+    readonly arenaMatchRef: Readonly<RefObject<ArenaMatchHandle | undefined>>;
     readonly attemptDirectorAppointment: (source: DirectorAttemptSource) => Promise<void>;
     readonly clearRoomScopedArenaState: () => void;
     readonly connect: () => Promise<void>;
@@ -222,6 +224,23 @@ function useArenaRoomActions(
     return { createArenaRoom, quickJoinArenaRoom, joinRoom, watchRoom, joinAsPlayer, leaveRoom };
 }
 
+/**
+ * A director's page sends no more to its room once it has left it, so while `leave` runs no shot or hit waits for a
+ * tick. The match itself does the same for every way in through `arenaRoomEntry`.
+ */
+async function runWithoutCombatTick<T>(
+    input: Pick<ArenaSessionActionsInput, 'arenaMatchRef'>,
+    leave: () => Promise<T>
+): Promise<T> {
+    const collectAgain = input.arenaMatchRef.current?.combatTick.suspend();
+    try {
+        return await leave();
+    }
+    finally {
+        collectAgain?.();
+    }
+}
+
 async function quickJoinArena(
     input: ArenaEntryActionInput,
     refreshRooms: ArenaConnection['refreshRooms']
@@ -236,7 +255,10 @@ async function quickJoinArena(
     let roomId: string | undefined;
     let failure: Error | undefined;
     try {
-        const result = await rallar.rooms.quickJoin({ kind: 'room', q: OPEN_ARENA_DIRECTORY_QUERY });
+        const result = await runWithoutCombatTick(
+            input,
+            () => rallar.rooms.quickJoin({ kind: 'room', q: OPEN_ARENA_DIRECTORY_QUERY })
+        );
         roomId = result.status === 'joined' ? result.snapshot.group.groupId : undefined;
     }
     catch (error) {
@@ -316,12 +338,13 @@ async function createAndSelectArenaRoom(
     const say = input.startEntryAttempt();
     let snapshot: GroupSnapshot;
     try {
-        snapshot = await rallar.rooms.createAndSwitch({
-            displayName,
-            maxSpectators: 16,
-            ...options,
-            retention: { mode: 'temporary', reconnectGraceMs: 600_000 }
-        });
+        snapshot = await runWithoutCombatTick(input, () =>
+            rallar.rooms.createAndSwitch({
+                displayName,
+                maxSpectators: 16,
+                ...options,
+                retention: { mode: 'temporary', reconnectGraceMs: 600_000 }
+            }));
     }
     catch (error) {
         if (sessionRef.current?.sessionId !== session.sessionId || sessionRef.current?.clientId !== session.clientId) {
@@ -360,7 +383,7 @@ async function enterArenaRoom(
     let roomId: string | undefined;
     let failure: Error | undefined;
     try {
-        roomId = (await rallar.rooms.enter(nextRoomId)).roomId;
+        roomId = (await runWithoutCombatTick(input, () => rallar.rooms.enter(nextRoomId))).roomId;
     }
     catch (error) {
         failure = toError(error);
@@ -421,7 +444,7 @@ async function leaveArenaRoom(
     input.startEntryAttempt();
     input.setLeaving(true);
     try {
-        await leaveArena(roomId).finally(() => input.setLeaving(false));
+        await runWithoutCombatTick(input, () => leaveArena(roomId)).finally(() => input.setLeaving(false));
     }
     catch (error) {
         if (input.sessionRef.current !== session) {
