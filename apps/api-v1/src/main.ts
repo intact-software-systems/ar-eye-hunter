@@ -1,7 +1,7 @@
 import { Hono } from 'hono';
-import { readFile } from 'node:fs/promises';
 
 import { createDefaultRallarServer } from './composition/create-default-rallar-server.ts';
+import { createApiV1ProcessConfigurationInput } from './configuration/create-api-v1-process-configuration-input.ts';
 import { readApiV1Configuration } from './configuration/read-api-v1-configuration.ts';
 import { reportApiV1Configuration } from './configuration/report-api-v1-configuration.ts';
 import { createDefaultApiV1DatabaseLifecycle } from './db/api-v1-database-lifecycle.ts';
@@ -10,19 +10,7 @@ import { serveApiApplication } from './runtime/serve-api-application.ts';
 import { installApiHttpMiddleware } from './services/install-api-http-middleware.ts';
 import { createApiTimingSink, toTimingOnSink } from './services/timing-service.ts';
 
-const configuration = await readApiV1Configuration({
-    environment: process.env,
-    hardwareConcurrency: navigator.hardwareConcurrency,
-    readTextFile: (url) => readFile(url, 'utf8'),
-    defaultsUrl: new URL('../resources/configuration/defaults-config.json', import.meta.url),
-    profileUrls: {
-        dev: new URL('../resources/configuration/dev-config.json', import.meta.url),
-        prod: new URL('../resources/configuration/prod-config.json', import.meta.url),
-        'prod-hardened': new URL('../resources/configuration/prod-hardened-config.json', import.meta.url),
-        'prod-in-memory': new URL('../resources/configuration/prod-in-memory-config.json', import.meta.url)
-    },
-    staticClientsUrl: new URL('../resources/authorised-clients.json', import.meta.url)
-});
+const configuration = await readApiV1Configuration(createApiV1ProcessConfigurationInput());
 reportApiV1Configuration(configuration, console);
 const timing = createApiTimingSink(configuration.observability);
 const databaseLifecycle = await createDefaultApiV1DatabaseLifecycle({
