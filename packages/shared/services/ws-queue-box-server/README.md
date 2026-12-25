@@ -396,7 +396,8 @@ Where each gate sits, and the state it keeps:
   one connection can be in flight together. The state leaves when its socket closes, through an `onClose`
   callback the service registers under its name and removes on `dispose`, which
   also drops both gates' states. A frame over 128 KiB is still dropped silently
-  before the callback, as ruled (see
+  before the callback, as ruled, and API-v1 closes a connection at its tenth
+  such frame within 10 seconds (see
   [the sizes a frame meets](#the-sizes-a-frame-meets)).
 - **The sender gate**
   ([`WsQueueBoxServerSenderCapacity`](./capacity/ws-queue-box-server-sender-capacity.ts))
@@ -650,6 +651,12 @@ between the connection gate and the sender gate:
    larger frame before it parses it, with no reply and no log, since the
    callback names no `onRejected`. This is the drop the ruling keeps. A guest
    socket applies the same limit earlier, in its own gate.
+
+   API-v1 also counts these frames per connection, before either gate. The tenth
+   within 10 seconds closes the connection with code 1009 and writes one warning
+   with the connection id (ruled 2026-12-25, "Build with all three"). Each may have
+   made the server unpack up to 1 MiB, and Bun unpacks no further frame of a closed
+   connection. The client may reconnect at once.
 
    The connection gate then judges every frame that passed limits 1 and 2,
    including one the decoder refuses, and holds each it admits.
