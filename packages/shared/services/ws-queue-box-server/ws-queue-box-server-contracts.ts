@@ -164,7 +164,6 @@ export type WsDeliveryDiagnosticsEvent =
         kind: 'live-send';
         topicId: string;
         recipientCount: number;
-        sentCount: number;
     }>
     | Readonly<{
         kind: 'outbox-send';

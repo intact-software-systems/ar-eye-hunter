@@ -223,8 +223,7 @@ describe('group formation metrics recorder', () => {
         recorder.wsDelivery({
             kind: 'live-send',
             topicId: AppTopics.overlayTopology,
-            recipientCount: 5,
-            sentCount: 4
+            recipientCount: 5
         });
         recorder.wsDelivery({
             kind: 'outbox-send',
