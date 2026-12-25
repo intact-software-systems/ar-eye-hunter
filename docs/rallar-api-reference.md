@@ -3812,9 +3812,10 @@ named or not. It then sends one best-effort, unreceipted WS copy, scoped to the
 room, on a room message channel (`channels.messages`) to the named recipients
 whose RTC lane did not accept it. A named session whose lane accepted gets no
 WS copy, and a session not named never gets one. A message channel's `rtc-with-ws-fallback` hands a whole message to WS or
-none of it. A send with `ack: 'none'` goes to WS only when it finds no
-neighbour's link open, or when it was stored and a reload resumed it; otherwise a
-recipient RTC misses gets nothing, except that a neighbour whose link opens
+none of it. A send with `ack: 'none'` goes to WS only when RTC refuses it at its
+admission (because no neighbour's link is open, or as `circuit-open`,
+`rate-limited`, `unsupported` or `congested`), or when it was stored and a reload
+resumed it; otherwise a recipient RTC misses gets nothing, except that a neighbour whose link opens
 before the send expires gets it then. The RTC copy waits for no readiness and no
 lane (`waitForReady: false`, `openTimeoutMs: 0`) under the caller's `rtcKey` and
 `rtcMaxAgeMs`; the WS copy lives `wsTtlMs`. Each recipient is listed once, no

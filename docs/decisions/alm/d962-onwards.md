@@ -15373,8 +15373,8 @@ Card G, a dead tab's message, asked on its own after the six:
     149 of them `main` had lost the older message, in 3 both, and in none had it delivered both in order;
   - `hop`, `subtree` and `receiver` go on expecting that neighbour. If its link opens too late or never, the message ends
     `receipt-exhausted` after about 8 s instead of confirming falsely, naming the neighbours that did confirm, and
-    `rtc-with-ws-fallback` then hands it to the server. After a reload the page reads whom it still waits for from the
-    message's stored receipt and sends;
+    `rtc-with-ws-fallback` then hands it to the server. After a reload, or when it takes the work over from another tab,
+    a page reads whom a `local-checkpoint` or `local-outbox` message still waits for from its stored receipt and sends;
   - once every other neighbour has confirmed, a `hop` or `subtree` retry sends nothing again. The late neighbour then gets
     one copy, and if that copy or its answer is lost, the message ends `receipt-exhausted`. While another neighbour still
     owes its answer, or a new layout added one, a retry may repeat copies;
@@ -15392,6 +15392,9 @@ Card G, a dead tab's message, asked on its own after the six:
   later one. A stored message without a receipt that a reload resumed goes to the server too, after about 12 s.
 - What is left:
   - if the link never opens, a message without a receipt is lost and nothing reports it;
+  - a stored `hop` message can still be confirmed without a neighbour whose link closed just after the message was
+    planned and which got its copy later but never answered it, once a reload or another tab took the message over: the
+    stored send does not tell that the copy had waited;
   - with no link open a plain `rtc` message that is neither stored nor receipted is still not kept but answered as
     unroutable;
   - what `main` delivered by accident: a `hop` or `subtree` message could reach a page behind one that had left or moved,
@@ -15402,8 +15405,9 @@ Card G, a dead tab's message, asked on its own after the six:
   had the sender as parent; 13 updates fell into their opening and 3 missed the neighbour, in 3 runs.
 - Database writes outside AppInbox: none.
 - Code: `rtc-origin-dispatch-planner.ts`, `rtc-late-child-copies.ts`, `rtc-own-late-children.ts`, `rtc-repair-planner.ts`.
-- Tests: `rtc-origin-late-neighbour-delivery.test.ts`, `rtc-silent-neighbour-delivery.test.ts`,
-  `rtc-own-late-children.test.ts`, `rtc-held-child-copies.test.ts`, `browser-message-congestion.test.ts`, `browser-message-resumed-late-neighbour.test.ts`.
+- Tests: `rtc-origin-late-neighbour-delivery.test.ts`, `rtc-origin-late-neighbour-next-page.test.ts`,
+  `rtc-silent-neighbour-delivery.test.ts`, `rtc-own-late-children.test.ts`, `rtc-held-child-copies.test.ts`,
+  `browser-message-congestion.test.ts`, `browser-message-resumed-late-neighbour.test.ts`.
 
 ### D1326
 

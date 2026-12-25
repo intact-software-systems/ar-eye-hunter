@@ -1634,9 +1634,11 @@ For an own send ([`RtcOriginDispatchPlanner`](../../multicast/dispatch-plan/rtc-
   children alone still owe sends nothing, so a late child gets one copy and the hops that confirmed no second one; if
   that copy or its answer is lost, the receipt ends `receipt-exhausted`. While another hop owes its answer, or a newer
   layout added one, a retry sends and may repeat copies.
-  [`RtcOwnLateChildren`](../../multicast/dispatch-plan/rtc-own-late-children.ts) knows the late children of a message the
-  page admitted in memory; for any other, as after a reload, every repair reads them from the message's stored receipt
-  and send rows. The memory lasts twice the longest receipt window from its last use.
+  [`RtcOwnLateChildren`](../../multicast/dispatch-plan/rtc-own-late-children.ts) knows, until the message
+  expires, the late children of a message that the page admitted and whose copies no other page runs. For any other
+  message every repair reads them from the receipt and send rows of the store that holds it, durable or checkpoint: after
+  a reload, after a takeover of the session's stored work, and for each stored message where the browser has no Locks API.
+  The rows do not tell of a child whose channel closed after its copy was planned, once that copy has left.
 
 Unicasts, repairs and a frame whose fan-out is limited are not kept for a closed channel.
 
