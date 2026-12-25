@@ -607,7 +607,7 @@ describe('an arena tab the platform disconnected', () => {
             enteredAs.push(mockRallar.session()?.clientId);
             return { status: 'unavailable' };
         });
-        let chosen: Promise<unknown> | undefined;
+        let chosen: ReturnType<typeof choose>;
         await act(async () => {
             chosen = choose();
         });
