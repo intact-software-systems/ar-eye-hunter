@@ -399,21 +399,26 @@ gone.
    within 1.4%, two runs of the room agree within 5%, and a Town guest's bytes per match frame within 4.6%. Missed: a
    Town rate within 10%. Not met: RW3. Playwright page hooks count the bytes, not the browser agent, and the run's
    artifact does not hold them. That increment waits until a budget needs it (RW9).
-2. **Silent liveness.** Compression, the former slice 2, is in `main` (PR 1374), and the duplicate page is gone.
-   - Evidence first: prove which producers publish state for a renewal that changes nothing, and what a receiver uses it
-     for, before any change. The saving stated above replays all state sync; what a renewal alone causes is to be shown.
-   - A renewal publishes no client snapshot or event, and the director's lease leaves group metadata (RW11).
-   - A member then learns renewed leases only from its own heartbeat's HTTP response, so those bytes may not grow, and the
-     time until a room notices a lost host may not grow. The meter cannot show the second; it needs its own test.
-   - Acceptance: in the idle room the `client-state` topics disappear from the socket and heartbeat responses do not grow.
-     In Town the guest's state sync falls to what real changes cause, judged per topic and per match frame on the wire
-     (about 770 B now; about 440 B if all of it went, Derived). Medium-scale passes with its constants unchanged.
+2. **A short room lease does not renew the client session each round.** Browser only. The evidence of 2026-12-25 replaced
+   "a renewal publishes no client snapshot or event":
+   - A client renewal already goes only to the member's own sessions (D244), and only the director's room renewal is
+     published. In every window all state sync was one of these two renewals (Measured, in-memory API).
+   - In a room that renews each second, the client renewals are 97% of an idle member's compressed bytes and 18% to 25% of
+     a moving Town guest's (Derived). The page already has each of those snapshots from its own heartbeat's HTTP
+     response (Measured). Pages with a short lease skip the 20 s rule that every other page follows.
+   - Silencing them on the server would leave a sequence gap before the next real event, and save 0.02 KiB/s more.
+   - Acceptance: one client renewal per 20 s while the room renews each round; the idle 1 s room at or below 0.05 KiB/s
+     compressed; a lost member and a lost host noticed no later than now; a dropped RTC peer recovers in such a room.
+     Town is judged by replay and message counts, because its frame rate differs between runs.
 
 ## Later outcomes
 
 Ordered by measured value, not yet sliced. Each becomes concrete when the meter and the previous
 slice's evidence select it.
 
+- **The director's lease leaves group metadata (RW11).** The other half of the state sync: 21% to 23% of a moving guest's
+  compressed bytes (Derived). A claim must then read the director's expired presence row and fence its revision, which is
+  not proved. It needs rulings first: when a member claims, what `watchDirector` reports, and rooms stored before it.
 - **One receipt per message.** A sender receives `admitted` and `complete` for each message: 30% of its compressed bytes.
   Whether a caller relies on `admitted` is read from the code first.
 - **Smaller heartbeat responses.** They grow with the room and are the largest cost of an idle member.
