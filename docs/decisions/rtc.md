@@ -1,9 +1,10 @@
 # WebRTC decisions
 
-| Id            | Decision                                                                                | Status   |
-| ------------- | --------------------------------------------------------------------------------------- | -------- |
-| [RTC1](#rtc1) | Renew establishment once when answering a replacement offer                             | In force |
-| [RTC2](#rtc2) | Release a setup whose offer never reached admission, back off, and wake at cooldown end | In force |
+| Id            | Decision                                                                                | Status                    |
+| ------------- | --------------------------------------------------------------------------------------- | ------------------------- |
+| [RTC1](#rtc1) | Renew establishment once when answering a replacement offer                             | In force                  |
+| [RTC2](#rtc2) | Release a setup whose offer never reached admission, back off, and wake at cooldown end | In force; amended by RTC3 |
+| [RTC3](#rtc3) | Send an unanswered offer again after 2 s, then at doubling waits up to 32 s             | In force                  |
 
 ### RTC1
 
@@ -19,7 +20,7 @@
 ### RTC2
 
 - Date: 2026-12-19
-- Status: In force
+- Status: In force; amended by [RTC3](#rtc3): an offer the transport rejected is sent again and no longer waits for the establishment timeout.
 - Question: Who restarts a setup whose own offer failed, and how bounded? Chromium refused the offering page's
   `setLocalDescription` ("Fingerprint provided but no identity available"), or the transport never took the offer or
   refused to admit it; the peer then has no offer outstanding and `onnegotiationneeded` does not fire again, so it
@@ -57,3 +58,55 @@
   `tests/playwright/rallar-black-box/full-stack-rtc-refused-local-offer.spec.ts`
 - Source: [PR #1204](https://github.com/intact-software-systems/ar-eye-hunter/pull/1204);
   `plans/active/alm-v1-production-readiness.md`, the refused local offer note.
+
+### RTC3
+
+- Date: 2026-12-25
+- Status: In force; decided by the orchestrating session under the maintainer's delegation
+- Other entries: amends RTC2 (an offer the transport rejected) and [D1310](alm/d962-onwards.md#d1310) (its limit)
+- Question: who repairs an offer or an answer that is lost on its way, and how fast? The browser fires
+  `onnegotiationneeded` once for an open offer. A lost offer or answer at set-up waited for the 30 s establishment
+  timeout. In a later renegotiation nothing repaired it, and the connection could not negotiate again.
+- Evidence: two pages in Chromium, from the first offer to an open lane, or to the settled negotiation.
+
+  | One signal lost, five runs or more | Before, in one page | Now, in one page | Before, two API processes          | Now, two API processes |
+  | ---------------------------------- | ------------------- | ---------------- | ---------------------------------- | ---------------------- |
+  | Set-up, the offer                  | 30.2 s              | 2.10 to 2.12 s   | 30.1 to 30.4 s; 2 of 5 not in 44 s | 2.16 to 2.26 s         |
+  | Set-up, the answer                 | 30.1 s              | 2.07 to 2.09 s   | 30.1 to 30.3 s                     | 2.05 to 2.17 s         |
+  | Later negotiation, the offer       | never (in 60 s)     | 2.09 to 2.11 s   | never (in 60 s)                    | 2.10 to 2.40 s         |
+  | Later negotiation, the answer      | never (in 60 s)     | 2.04 to 2.07 s   | never (in 60 s)                    | 2.06 to 2.23 s         |
+
+  | Nothing lost, every signal late by | Extra offers and answers for one set-up |
+  | ---------------------------------- | --------------------------------------- |
+  | 300 ms                             | none                                    |
+  | 1 s                                | 1 and 1                                 |
+  | 2.5 s                              | 1 and 1                                 |
+  | 5 s                                | 2 and 2                                 |
+
+  With delays drawn from 1 to 5 s per signal and signals out of order, 40 of 40 pairs settled where both sides change at
+  once. Without the change it was 11 of 20.
+- Options for the first wait, at delays drawn from 1 to 5 s: 1 s repairs in 1.2 s and costs 2.3 extra offers a set-up;
+  2 s repairs in 2.1 s and costs 1.6; 3 s repairs in 3.2 s and costs 1.0.
+- Decision: 2 s. The connection sends its open offer again, with the same offer id, after 2 s, then after 4, 8, 16 and
+  each further 32 s. This is the schedule its ICE restarts have. A wait starts when the send before it has settled. It
+  ends when the offer is answered or rolled back, or the connection is reset, replaced or closed. It has no count limit,
+  because an open offer blocks every later negotiation of that connection.
+  - A connection that receives a copy of an offer it has answered sends that answer again and changes nothing else. When
+    it has since had an offer of its own answered, it sends nothing: the other side is no longer waiting.
+  - A page whose browser refused every answer (D1310) gets the offer again too: with four refusals forced, the pages were
+    ready after 2.1 s in 5 of 5 runs.
+  - The establishment timeout and its attempt budget stay as the last resort at set-up. At most three copies (after 2,
+    6 and 14 s) come before it.
+- Reason: an answer takes one round trip, so nothing extra is sent on a path with a round trip below 2 s, and the repair ends well
+  before the 10 s after which a lane that does not open is reported as dead (D1225). Applying a copied offer anew
+  makes the answering side roll back an offer of its own that is still open; that was seen in the tests.
+- Cost: a page whose signals reach nobody sends one copy per open offer and wait. With 75 open offers that is 75 copies
+  after 2 s, 225 after 14 s, and then at most 75 every 32 s.
+- Limit: signals carry no order. A copy of an offer that was rolled back can still arrive later and be answered, as the
+  first copy could before.
+- Code and tests: `packages/shared/webrtc/qrtc-peer-connection.ts`;
+  `packages/tests/shared/webrtc/rtc-unanswered-offer.test.ts`,
+  `packages/tests/shared/webrtc/rtc-refused-answer.test.ts`,
+  `packages/tests/shared/webrtc/ws-rtc-signaling-transport.test.ts`
+- Database writes outside AppInbox: none.
+- Source: the orchestrating session's task of 2026-12-24.

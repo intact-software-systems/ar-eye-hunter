@@ -164,9 +164,8 @@ signal this browser could not hand to the transport:
   `{ "outcome": "never-admitted" }` when the hop failed before admission saw it
 - `reason` is the failure text the hop carried
 
-A lost offer strands its peer in `have-local-offer`, where
-`onnegotiationneeded` cannot fire again, so this event is the evidence that a
-handshake stopped rather than timed out.
+For an offer it names the first send alone. The connection sends an open offer
+again until it is answered, and a copy that fails is a console warning.
 
 ## Formation Diagnostics
 
