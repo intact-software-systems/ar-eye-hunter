@@ -14,7 +14,7 @@ import type { AuthSession } from '@shared/api/api-config.ts';
 import type { GroupDirectoryEntry, GroupDirectoryOrder } from '@shared/api/group-directory/group-directory-types.ts';
 
 import type { ArenaConnection, ArenaConnectionState } from '../arena-connection-contracts.ts';
-import { ARENA_ROOM_SCOPE } from '../arena-room-entry.ts';
+import { ARENA_ROOM_SCOPE, isArenaLeftUntold } from '../arena-room-entry.ts';
 
 export interface ArenaDirectoryActionsInput {
     readonly connectionState: ArenaConnectionState;
@@ -111,7 +111,7 @@ async function refreshArenaRooms(
             return;
         }
         input.setRooms(state.rooms);
-        input.setRoomId(state.currentRoomId);
+        input.setRoomId(isArenaLeftUntold(state.currentRoomId) ? undefined : state.currentRoomId);
         await directory.refresh();
     }
     catch (error) {

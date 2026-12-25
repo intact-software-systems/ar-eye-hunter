@@ -75,6 +75,11 @@ export function forgetUntoldArenaLeave(): void {
     untoldArenaLeave = undefined;
 }
 
+/** The platform still names the arena until the server is told; the page shows its player outside it. */
+export function isArenaLeftUntold(roomId: string | undefined): boolean {
+    return untoldArenaLeave !== undefined && untoldArenaLeave.roomId === roomId;
+}
+
 /** The player chose this arena again. */
 export function keepArena(roomId: string): void {
     if (untoldArenaLeave?.roomId === roomId) {
