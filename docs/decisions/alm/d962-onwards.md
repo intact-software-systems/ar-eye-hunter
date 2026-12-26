@@ -17418,9 +17418,12 @@ Card G, a dead tab's message, asked on its own after the six:
   page reload, one API process, no two layout changes within a second while messages were sent. 12 runs of 120 s over RTC,
   15 pages, 431 layouts, with joins, leaves, rejoins on the same page and closed tabs. In 4 of the runs two pages left 0.3 s
   apart to bring two changes close together, and the server put each of the 15 pairs into one new layout.
-- With page reloads, same setup, 4 runs of 120 s: 0 of 25,832 forwards. 78 reloads; the page had its layout about 2 s after
-  each, 3.6 s at most. Three messages reached a page's listener before its layout, all in one run, and none of that run's
-  forwards lacked a layout.
+- With page reloads, same setup, 8 runs of 120 s with 156 reloads: a missing layout in 0 of 51,307 forwards. This says little
+  about the moment after a reload, because a page that has just reloaded seldom passes anything on. In the 4 runs that timed
+  it, 14 of 78 reloaded pages did, the first 5.6 s after its load, with 724 forwards in the 5 s from each page's first. In
+  the other 4 runs a page had its layout about 2 s after the reload, 3.6 s at most. There, three messages reached one page's
+  listener within 70 ms before its public status showed a layout; whether the relay had it by then is not known. It did not
+  happen again in the timed runs.
 - Not run: a layout that stays away longer than the receipt, an author who leaves meanwhile, two API processes.
 - No caller in `apps` or `packages` asks for `hop` or `subtree`, tests aside.
 - Code and tests: no code changed; the measuring tests are not kept.
