@@ -1,16 +1,17 @@
 # Rooms
 
-| Decision    | Title                                           | Status   |
-| ----------- | ----------------------------------------------- | -------- |
-| [RM1](#rm1) | Discovery is a temporary view of a private room | In force |
-| [RM2](#rm2) | Guest consent belongs to group membership       | In force |
-| [RM3](#rm3) | A shared destination has one consent decision   | In force |
-| [RM4](#rm4) | Commit before the earliest admission deadline   | In force |
-| [RM5](#rm5) | Match two whole parties in the existing pool    | In force |
-| [RM6](#rm6) | Each matched member carries their own side      | In force |
-| [RM7](#rm7) | One guest manager reserves one whole gathering  | In force |
-| [RM8](#rm8) | A live proposal authorizes one pending invite   | In force |
-| [RM9](#rm9) | Opposing players take individual seats          | In force |
+| Decision      | Title                                           | Status   |
+| ------------- | ----------------------------------------------- | -------- |
+| [RM1](#rm1)   | Discovery is a temporary view of a private room | In force |
+| [RM2](#rm2)   | Guest consent belongs to group membership       | In force |
+| [RM3](#rm3)   | A shared destination has one consent decision   | In force |
+| [RM4](#rm4)   | Commit before the earliest admission deadline   | In force |
+| [RM5](#rm5)   | Match two whole parties in the existing pool    | In force |
+| [RM6](#rm6)   | Each matched member carries their own side      | In force |
+| [RM7](#rm7)   | One guest manager reserves one whole gathering  | In force |
+| [RM8](#rm8)   | A live proposal authorizes one pending invite   | In force |
+| [RM9](#rm9)   | Opposing players take individual seats          | In force |
+| [RM10](#rm10) | The match selects the activity                  | In force |
 
 ### RM1
 
@@ -200,4 +201,22 @@
 - Code and tests: `packages/shared/api/room-events/room-event-courts.ts`,
   `packages/shared/api/room-events/opposing-courts.ts`,
   `packages/tests/shared/api/room-events/opposing-courts.test.ts`
+- Source: [PR #1442](https://github.com/intact-software-systems/ar-eye-hunter/pull/1442).
+
+### RM10
+
+- Date: 2026-12-26
+- Status: In force
+- Question: How does a game enforce the agreed activity when the host supplies a display name?
+- Options: Parse the title, interpret game rules in the platform or carry the selected activity
+  through the event and its private views.
+- Decision: Copy the live ticket's activity into the event when consuming the proposal. Provide
+  `matchedActivity` to authorized invitation and event readers. Keep titles as presentation.
+  The application resolves its game and rules from the agreed activity.
+- Reason, as the tests show: Two games can use identical court layouts. A host could choose a
+  different title without changing the layout. Clients and referees need the same trusted value
+  after reload and after searches have been disabled.
+- Code and tests: `packages/shared-server/rallar-system/room-events/invitations/matched-event.ts`,
+  `packages/shared/api/room-events/event-invitation.ts`,
+  `packages/tests/shared-server/rallar-system/room-events/invitations/matched-event-handoff.test.ts`
 - Source: [PR #1442](https://github.com/intact-software-systems/ar-eye-hunter/pull/1442).

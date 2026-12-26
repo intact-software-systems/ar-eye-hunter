@@ -39,6 +39,7 @@ export interface MatchedEvent {
     readonly source: GroupRef;
     readonly other: GroupRef;
     readonly invitationId: string;
+    readonly activity: string;
     readonly creation: GuestEventCreation;
 }
 
@@ -96,6 +97,7 @@ export async function readMatchedEvent(
         creation,
         sender,
         recipient: opponent,
+        activity: gathering.activity,
         source: match.source,
         other: { applicationId, workspaceId, groupId: current.other.gathering.groupId },
         invitationId
@@ -110,6 +112,7 @@ export function bindMatchedEvent(event: RoomEvent, match: MatchedEvent | null): 
     return {
         ...event,
         opposingInvitationId: match.invitationId,
+        matchedActivity: match.activity,
         guestClaims: [{ claim, principalId: event.organizerId, matchSide: 'a' }]
     };
 }

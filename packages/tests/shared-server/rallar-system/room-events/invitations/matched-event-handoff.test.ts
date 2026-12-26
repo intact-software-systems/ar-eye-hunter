@@ -6,6 +6,8 @@ import { EventRoomAccessEffects } from '@shared-server/rallar-system/room-events
 import type { GuestEventCreation } from '@shared-server/rallar-system/room-events/guest-event-creation.ts';
 import { RoomEventRepository } from '@shared-server/rallar-system/room-events/room-event-repository.ts';
 import { TemporaryEventService } from '@shared-server/rallar-system/room-events/temporary-event-service.ts';
+import { decodeRoomEventView } from '@shared/api/room-events/decode-room-event-view.ts';
+import { decodeEventInvitationView } from '@shared/api/room-events/event-invitation.ts';
 
 import { createSqlServerAppInbox } from '../../../rallar-server/create-test-server-app-inbox.ts';
 import { drainAppInbox } from '../../../rallar-server/drain-app-inbox.ts';
@@ -44,6 +46,7 @@ function createEventServices({ database, fixture, invitations }: AccountInvitati
     queue.inbox.start();
     onTestFinished(() => queue.inbox.stop());
     return {
+        events,
         search,
         queue,
         host: (command: GuestEventCreation) => drainAppInbox(queue.reader, events.createGuest.submit({ command, traceId: command.requestId }))
@@ -52,7 +55,7 @@ function createEventServices({ database, fixture, invitations }: AccountInvitati
 
 async function proposeMatch(input: AccountInvitationFixture) {
     const { database, fixture } = input;
-    const { search, queue, host } = createEventServices(input);
+    const { search, queue, host, events } = createEventServices(input);
     const managers = [];
     for (const groupId of ['first', 'second']) {
         const source = { ...scope, groupId };
@@ -96,8 +99,21 @@ async function proposeMatch(input: AccountInvitationFixture) {
         guestTransport: { sessionId: creator.sessionId, accessTokenDigest: await hashAuthSecret(creator.accessToken) },
         courts: [{ groupId: court.groupId, capacity: 2 }]
     };
-    return { sender, recipient, command, expiresAtEpochMs, host, queue };
+    return { sender, recipient, command, expiresAtEpochMs, host, queue, events };
 }
+
+it('preserves the agreed activity in both private views regardless of the host title', async () => {
+    const context = await createAccountParties();
+    const { recipient, command, host, events } = await proposeMatch(context);
+    expect((await host({ ...command, displayName: 'Battleship · Alex' })).right).toEqual({ revision: 1 });
+    const invitation = decodeEventInvitationView(await context.invitations.view(recipient));
+    expect.soft(invitation).toMatchObject({ matchedActivity: 'rotation', title: 'Battleship · Alex' });
+    const actor = { principalId: command.principalId, sessionId: command.guestTransport.sessionId };
+    const view = decodeRoomEventView(await events.read(lobby, actor));
+    expect.soft(view).toMatchObject({ matchedActivity: 'rotation' });
+    expect(() => decodeEventInvitationView({ ...invitation, matchedActivity: 'bad/activity' })).toThrow();
+    expect(() => decodeRoomEventView({ ...view, matchedActivity: null })).toThrow();
+});
 
 it('rolls back the whole handoff when the proposal expires after reading both managers', async () => {
     const context = await createAccountParties();

@@ -23,6 +23,8 @@ import type { RoomEvent } from './room-event.ts';
 export const invitationStates = ['pairing', 'offered', 'pending', 'accepted', 'declined', 'revoked'] as const;
 
 export interface EventInvitationView {
+    /** Present only when the hosts authorized this activity through matchmaking. */
+    readonly matchedActivity?: string;
     readonly invitationId: string;
     readonly status: typeof invitationStates[number];
     readonly side: 'sender' | 'recipient';
@@ -78,8 +80,11 @@ export function decodeEventInvitationId(input: unknown): string {
 }
 
 /** The private binding survives replacement invitations until the event ends. */
-export function decodeGuestClaims(event: PlainJsonRecord): Pick<RoomEvent, 'guestClaims' | 'opposingInvitationId'> {
-    const { guestClaims, opposingInvitationId, guestHosted, organizerId } = event;
+export function decodeGuestClaims(event: PlainJsonRecord): Pick<RoomEvent, 'guestClaims' | 'opposingInvitationId' | 'matchedActivity'> {
+    const { guestClaims, opposingInvitationId, matchedActivity, guestHosted, organizerId } = event;
+    if (opposingInvitationId === undefined && matchedActivity !== undefined) {
+        throw new TypeError('A matched activity requires an opposing invitation.');
+    }
     if (guestClaims === undefined && opposingInvitationId === undefined) {
         return {};
     }
@@ -107,7 +112,11 @@ export function decodeGuestClaims(event: PlainJsonRecord): Pick<RoomEvent, 'gues
     if (principals.size !== claims.length || !claims.some((row) => row.principalId === organizerId)) {
         throw new TypeError('An opposing event requires one side per guest including the organizer.');
     }
-    return { guestClaims: claims, opposingInvitationId: decodeEventInvitationId(opposingInvitationId) };
+    return {
+        guestClaims: claims,
+        opposingInvitationId: decodeEventInvitationId(opposingInvitationId),
+        matchedActivity: assertValidRallarRouteId(matchedActivity)
+    };
 }
 
 export function decodeEventDecision(input: unknown): EventInvitationDecision {
@@ -167,7 +176,7 @@ export function decodeEventInvitationView(input: unknown): EventInvitationView |
     if (input === null) {
         return null;
     }
-    const view = requireRecord(input, 'Invitation');
+    const { matchedActivity, ...view } = requireRecord(input, 'Invitation');
     requireExactKeys(view, invitationViewFields, 'Invitation');
     const { leader, counterpart, matchingCode, title, available, placesNeeded, admitted } = view;
     const { observedAtEpochMs, expiresAtEpochMs } = view;
@@ -190,6 +199,7 @@ export function decodeEventInvitationView(input: unknown): EventInvitationView |
     }
     return {
         invitationId: decodeEventInvitationId(view.invitationId),
+        ...(matchedActivity !== undefined && { matchedActivity: assertValidRallarRouteId(matchedActivity) }),
         status: requireOneOf(view.status, invitationStates, 'Invitation status'),
         side: requireOneOf(view.side, ['sender', 'recipient'], 'Side'),
         leader,

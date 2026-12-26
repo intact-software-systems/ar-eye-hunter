@@ -57,6 +57,7 @@ export interface RoomEvent {
     readonly alerts?: readonly EventAlertConsent[];
     /** Private event authority. No source identity or credential is part of a player or organizer view. */
     readonly opposingInvitationId?: string;
+    readonly matchedActivity?: string;
     readonly guestClaims?: readonly RoomEvent.GuestClaim[];
     readonly guestTransfers?: readonly RoomEvent.GuestTransfer[];
     readonly transferred?: readonly string[];
@@ -85,6 +86,8 @@ export namespace RoomEvent {
     }
     export interface Handover { readonly offerId: string; readonly recipientId: string; readonly offeredBy: string; readonly expiresAt: number; }
     export interface View {
+        /** The activity chosen by both sources, independent of the event's display title. */
+        readonly matchedActivity?: string;
         readonly isOrganizer: boolean;
         readonly handover: Handover | null;
         readonly recoveryClaim?: string;
@@ -152,6 +155,7 @@ export function projectRoomEvent(event: RoomEvent, principalId: string, nowEpoch
         ({ groupId, capacity, occurrence, availableSeats: event.closed ? 0 : capacity - seats.length }));
     const handover = visibleEventHandover(event, principalId, nowEpochMs);
     return { principalId, isOrganizer: !event.closed && principalId === event.organizerId, handover, ...projectPlayerOffers(event, principalId, nowEpochMs), lobby: event.lobby, closesAt: event.closesAt, revision: event.revision, closed: event.closed, courts,
+        ...(event.matchedActivity && { matchedActivity: event.matchedActivity }),
         queue: event.queue.find(party => party.players.includes(principalId)) ?? null,
         proposals: event.proposals.filter(party => party.players.includes(principalId)) };
 }
