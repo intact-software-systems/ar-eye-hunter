@@ -74,3 +74,17 @@ a pilot figure. They are not changed afterwards.
 - **Not in the bytes:** the headers of the network below the data channel, about 5 to 10 % more, and all the other traffic of the page.
 - **What share is confirmations** has no line of its own. At 7 pages it is about two thirds already, so a line would say nothing about large rooms.
 - **A loss is traced** from page to page before it counts, and it is asked whether the bench itself could have made it.
+
+# Results
+
+**Interim, 10 of 80 runs. Not a conclusion.** One round a cell; everything at 50 and 100 pages was never compared with a browser.
+
+| Cell | ACK frames a message | Data frames | RTC kB a message | Busiest page, kB a message | Missed, twice, wrong |
+| ---- | -------------------: | ----------: | ---------------: | -------------------------: | -------------------: |
+| A7   |                 13.8 |         5.5 |               28 |                         10 |                    0 |
+| A15  |                 46.7 |        13.4 |               92 |                         23 |                    0 |
+| A30  |                  258 |          67 |              537 |                         33 |                    0 |
+| A50  |                  525 |         121 |            1,140 |                         48 |                    0 |
+| S30  |                  255 |          69 |              538 |                         47 |                    0 |
+| S50  |                  522 |         130 |            1,168 |                         68 |                    0 |
+| S100 |                1,283 |         287 |            3,293 |                        179 |                    0 |
