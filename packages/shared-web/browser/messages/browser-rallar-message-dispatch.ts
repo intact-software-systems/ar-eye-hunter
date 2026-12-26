@@ -5,11 +5,13 @@ import {
 import type { ApiMiddleware } from '@shared-web/browser/rallar-connection-facade.ts';
 import { readALTargetGroupRef, type ALMessage } from '@shared/al-contracts/al-contract.ts';
 import type { ALDeliveryCarrier } from '@shared/al-contracts/al-control-value-codec.ts';
+import { toALMissingRecipientsMessage } from '@shared/al-contracts/al-frozen-multicast-audience.ts';
 import { decodeALMessageValue } from '@shared/al-contracts/al-message-persistence-validation.ts';
 import type { ALAckAlgo, ALDurabilityAlgo } from '@shared/al-contracts/al-policy.ts';
 import { toALSequenceTrackKey } from '@shared/al-contracts/al-runtime.ts';
 import { normalizeALQosPolicy } from '@shared/al-contracts/normalize-al-qos-policy.ts';
 import { toALMessageTrace } from '@shared/al-contracts/trace/to-al-message-trace.ts';
+import { isALLogicalReceiptMode } from '@shared/al-contracts/validate-al-ack-support.ts';
 import type {
     ALDeliveryAdmissionVerdict,
     ALDeliveryDurabilityDowngrade,
@@ -501,8 +503,19 @@ export class BrowserRallarMessageDispatch {
         this.input.deliveries.watchFallback({
             message: result.message,
             context: delivery.context,
-            readmit: (turn) => this.writeTurnLeg(wsLeg, { lifetime, turn }, this.readAdmissionRefusal(wsLeg))
+            readmit: (turn) => {
+                const missing = { ...wsLeg, message: this.toMissingRecipientsCopy(result.message) };
+                return this.writeTurnLeg(missing, { lifetime, turn }, this.readAdmissionRefusal(missing));
+            }
         });
+    }
+
+    /** What the server gets of a handed-over message: a copy for the recipients that did not confirm it to this sender. */
+    private toMissingRecipientsCopy(message: ALMessage): ALMessage {
+        const evidence = this.input.deliveries.getHandle(message.id.msgId)?.lifecycle().evidence;
+        return evidence?.receiptMode !== undefined && isALLogicalReceiptMode(evidence.receiptMode)
+            ? toALMissingRecipientsMessage(message, evidence.confirmedRecipientPeerIds)
+            : message;
     }
 
     private readAdmissionRefusal(
