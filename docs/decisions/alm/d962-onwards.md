@@ -17888,9 +17888,10 @@ Card G, a dead tab's message, asked on its own after the six:
 - Decision: "Use this tolerance".
 - Rule: two runs of one point and one build agree when the medians of their delivery ages differ by at most 100 ms and
   the 95th percentiles by at most 150 ms, each age corrected by the measured clock offset of its receiving page. Of `n`
-  ages in order, counted from 0, the two are those at places `0.5 n` and `0.95 n`, rounded down. A run partly through the relay makes the pair "not comparable", not failed: a pair of pages relayed at its last reading, or
-  more than 0.1 MB relayed in a run. A pair too far apart without such a reason is followed by one new pair, both are
-  reported, and if that is outside again the maintainer decides. Each run still passes its own judge.
+  ages in order, counted from 0, the two are those at places `0.5 n` and `0.95 n`, rounded down. A run partly through
+  the relay makes the pair "not comparable", not failed: a pair of pages relayed at its last reading, or more than 0.1
+  MB relayed in a run. A pair too far apart without such a reason is followed by one new pair, both are reported, and if
+  that is outside again the maintainer decides. Each run still passes its own judge.
 - Applied: a `ws` run's frames take no browser route, so its relayed browser pairs do not count. A route or a build the
   artifacts do not record is reported beside the outcome and does not change it. What follows a pair that is not
   comparable is not ruled: both runs are reported.
