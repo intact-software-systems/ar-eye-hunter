@@ -12420,9 +12420,12 @@ components:
         deadline: { type: [integer, 'null'] }
     RoomEventView:
       type: object
-      required: [lobby, principalId, revision, closesAt, closed, courts, queue, proposals, offer, handover, lastExpiredOffer]
+      additionalProperties: false
+      required: [lobby, principalId, isOrganizer, revision, closesAt, closed, courts, queue, proposals, offer, handover, lastExpiredOffer]
       properties:
         matchedActivity: { $ref: '#/components/schemas/EventMatchActivity' }
+        isOrganizer: { type: boolean }
+        recoveryClaim: { type: string, minLength: 1 }
         lobby: { $ref: '#/components/schemas/GroupRef' }
         principalId: { type: string }
         revision: { type: integer, minimum: 1 }

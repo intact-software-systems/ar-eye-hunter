@@ -1,9 +1,15 @@
-import { decodeEventHandover } from './room-event-handover.ts';
-import type { PlainJsonValue } from '../../repository/compare-plain-json.ts';
 import { decodeExactGroupRef } from '../../encoding/decode-exact-group-ref.ts';
+import type { PlainJsonValue } from '../../repository/compare-plain-json.ts';
 import { requireEpoch, requireExactKeys, requireRecord } from '../exact-object-decoding.ts';
 import { assertValidRallarRouteId } from '../rallar-validation.ts';
-import { decodeEventOffer, decodeExpiredEventOffer, decodeEventParty, decodeEventProposal, decodeEventRecord } from './decode-room-event.ts';
+import {
+    decodeEventOffer,
+    decodeEventParty,
+    decodeEventProposal,
+    decodeEventRecord,
+    decodeExpiredEventOffer
+} from './decode-room-event.ts';
+import { decodeEventHandover } from './room-event-handover.ts';
 import type { RoomEvent } from './room-event.ts';
 
 function decodeCourt(value: PlainJsonValue): RoomEvent.View['courts'][number] {
@@ -12,19 +18,41 @@ function decodeCourt(value: PlainJsonValue): RoomEvent.View['courts'][number] {
     requireEpoch(row.capacity, 'Court capacity');
     requireEpoch(row.occurrence, 'Court occurrence');
     requireEpoch(row.availableSeats, 'Available seats');
-    if (!row.capacity || !row.occurrence || row.availableSeats > row.capacity) throw new TypeError('Invalid court availability.');
-    return { groupId: assertValidRallarRouteId(row.groupId), capacity: row.capacity,
-        occurrence: row.occurrence, availableSeats: row.availableSeats };
+    if (!row.capacity || !row.occurrence || row.availableSeats > row.capacity) {
+        throw new TypeError('Invalid court availability.');
+    }
+    return {
+        groupId: assertValidRallarRouteId(row.groupId),
+        capacity: row.capacity,
+        occurrence: row.occurrence,
+        availableSeats: row.availableSeats
+    };
 }
 
 export function decodeRoomEventView(value: unknown): RoomEvent.View {
     const { recoveryClaim, matchedActivity, ...row } = decodeEventRecord(value, 'Private event view');
-    requireExactKeys(row, ['isOrganizer', 'principalId', 'lobby', 'revision', 'closesAt', 'closed', 'courts', 'queue', 'proposals', 'offer', 'handover', 'lastExpiredOffer'], 'Private event view');
+    requireExactKeys(row, [
+        'isOrganizer',
+        'principalId',
+        'lobby',
+        'revision',
+        'closesAt',
+        'closed',
+        'courts',
+        'queue',
+        'proposals',
+        'offer',
+        'handover',
+        'lastExpiredOffer'
+    ], 'Private event view');
     const lobby = decodeExactGroupRef(row.lobby, 'Event lobby');
     const principalId = assertValidRallarRouteId(row.principalId);
     requireEpoch(row.revision, 'Event revision');
     requireEpoch(row.closesAt, 'Event closing time');
-    if (!row.revision || typeof row.isOrganizer !== 'boolean' || typeof row.closed !== 'boolean' || (row.closed && row.isOrganizer) || !Array.isArray(row.proposals) || !Array.isArray(row.courts)) {
+    if (
+        !row.revision || typeof row.isOrganizer !== 'boolean' || typeof row.closed !== 'boolean' ||
+        (row.closed && row.isOrganizer) || !Array.isArray(row.proposals) || !Array.isArray(row.courts)
+    ) {
         throw new TypeError('Invalid private event view.');
     }
     const courts = row.courts.map(decodeCourt);
@@ -33,24 +61,52 @@ export function decodeRoomEventView(value: unknown): RoomEvent.View {
     const offer = row.offer === null ? null : decodeEventOffer(row.offer);
     const lastExpiredOffer = row.lastExpiredOffer === null ? null : decodeExpiredEventOffer(row.lastExpiredOffer);
     const handover = row.handover === null ? null : decodeEventHandover(row.handover);
-    if (lastExpiredOffer && (row.closed || offer || queue || lastExpiredOffer.deadline > row.closesAt ||
-        lastExpiredOffer.offerRevision > row.revision || !courts.some(c => c.groupId === lastExpiredOffer.groupId && c.occurrence >= lastExpiredOffer.occurrence))) {
-        throw new TypeError('Inconsistent expired court offer.');
-    }
-    if (handover && (row.closed || handover.expiresAt > row.closesAt || (handover.offeredBy !== principalId && handover.recipientId !== principalId))) {
-        throw new TypeError('Handover belongs to a different player or event.');
-    }
-    if (!courts.length || new Set([lobby.groupId, ...courts.map(c => c.groupId)]).size !== courts.length + 1 ||
-        (queue && !queue.players.includes(principalId)) || proposals.some(p => !p.players.includes(principalId)) ||
-        (offer && (offer.offerRevision > row.revision || queue || !courts.some(c => c.groupId === offer.groupId && c.occurrence === offer.occurrence) ||
-            (offer.deadline !== null && offer.deadline > row.closesAt))) ||
-        (row.closed && (offer || queue || proposals.length || courts.some(c => c.availableSeats > 0)))) {
-        throw new TypeError('Inconsistent private event view.');
-    }
-    return {
+    const view = {
         ...(matchedActivity !== undefined && { matchedActivity: assertValidRallarRouteId(matchedActivity) }),
         ...(recoveryClaim !== undefined && { recoveryClaim: assertValidRallarRouteId(recoveryClaim) }),
-        isOrganizer: row.isOrganizer, principalId, handover, lastExpiredOffer, lobby, courts, proposals, queue, offer,
-        closed: row.closed, revision: row.revision, closesAt: row.closesAt
+        isOrganizer: row.isOrganizer,
+        principalId,
+        handover,
+        lastExpiredOffer,
+        lobby,
+        courts,
+        proposals,
+        queue,
+        offer,
+        closed: row.closed,
+        revision: row.revision,
+        closesAt: row.closesAt
     };
+    assertConsistentView(view);
+    return view;
+}
+
+function assertConsistentView(view: RoomEvent.View) {
+    const { lobby, courts, proposals, principalId, offer, lastExpiredOffer, queue, handover } = view;
+    if (
+        lastExpiredOffer && (view.closed || offer || queue || lastExpiredOffer.deadline > view.closesAt ||
+            lastExpiredOffer.offerRevision > view.revision || !courts.some((c) =>
+                c.groupId === lastExpiredOffer.groupId && c.occurrence >= lastExpiredOffer.occurrence
+            ))
+    ) {
+        throw new TypeError('Inconsistent expired court offer.');
+    }
+    if (
+        handover &&
+        (view.closed || handover.expiresAt > view.closesAt ||
+            (handover.offeredBy !== principalId && handover.recipientId !== principalId))
+    ) {
+        throw new TypeError('Handover belongs to a different player or event.');
+    }
+    if (
+        !courts.length || new Set([lobby.groupId, ...courts.map((c) => c.groupId)]).size !== courts.length + 1 ||
+        (queue && !queue.players.includes(principalId)) || proposals.some((p) => !p.players.includes(principalId)) ||
+        (offer &&
+            (offer.offerRevision > view.revision || queue ||
+                !courts.some((c) => c.groupId === offer.groupId && c.occurrence === offer.occurrence) ||
+                (offer.deadline !== null && offer.deadline > view.closesAt))) ||
+        (view.closed && (offer || queue || proposals.length || courts.some((c) => c.availableSeats > 0)))
+    ) {
+        throw new TypeError('Inconsistent private event view.');
+    }
 }
