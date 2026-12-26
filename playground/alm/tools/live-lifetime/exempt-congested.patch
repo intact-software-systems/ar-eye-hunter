@@ -1,0 +1,16 @@
+diff --git a/packages/shared/multicast/is-rtc-enqueue-breaker-success.ts b/packages/shared/multicast/is-rtc-enqueue-breaker-success.ts
+index 35acaf31d..96f386897 100644
+--- a/packages/shared/multicast/is-rtc-enqueue-breaker-success.ts
++++ b/packages/shared/multicast/is-rtc-enqueue-breaker-success.ts
+@@ -12,7 +12,10 @@ export function isRtcEnqueueBreakerSuccess(result: ALOutboundEnqueueResult): boo
+             return false;
+         case 'refused':
+             return verdict.reason === 'unauthorized' || verdict.reason === 'unsupported' ||
+-                verdict.reason === 'capacity';
++                verdict.reason === 'capacity' ||
++                // TRIAL ONLY: the page's `trialCongestedExempt` switches this on.
++                verdict.reason === 'congested' &&
++                    (globalThis as { trialCongestedExempt?: boolean; }).trialCongestedExempt === true;
+         case 'unroutable':
+             return verdict.reason !== 'rate-limited' && verdict.reason !== 'circuit-open';
+         default:

@@ -946,7 +946,7 @@ sentence, or the question); its status.
 - [D888](alm/d852-d961.md#d888): Subscription churn (P1): what is a churner owed, and delivery while unsubscribed? Status: In force.
 - [D889](alm/d852-d961.md#d889): What does a configured QoS value mean to adaptive ALM? Status: In force.
 - [D890](alm/d852-d961.md#d890): What does ALM protect last under severe conditions? Status: In force.
-- [D891](alm/d852-d961.md#d891): May adaptive ALM weaken a promise a send asked for? Status: In force.
+- [D891](alm/d852-d961.md#d891): May adaptive ALM weaken a promise a send asked for? Status: In force; amended by D1383.
 - [D892](alm/d852-d961.md#d892): Where does adaptiveness sit relative to ALM 1.0? Status: In force.
 - [D893](alm/d852-d961.md#d893): R1 ruling 6: how do lane cells that burst on one ordering key run once the refusal is on? Status: In force.
 - [D894](alm/d852-d961.md#d894): How are the latest-wins and replacement rows re-keyed by sender in the approved stores? Status: In force.
@@ -1395,3 +1395,4 @@ sentence, or the question); its status.
 - [D1377](alm/d962-onwards.md#d1377): Every match message carried the room's whole record where a room reference belongs; where is it repaired? Where the browser makes the reference: the facade hands out the room's three ids and nothing else. Status: In force
 - [D1381](alm/d962-onwards.md#d1381): Two valid settings gave some recipients or `live` streams nothing for good; how are they repaired? Streams of a `live` channel take turns: a stream joins at the end and goes back there once its turn is used. `random-k` ranks by a well-mixed hash. Status: In force.
 - [D1382](alm/d962-onwards.md#d1382): What does a receipt say when a recipient dropped the message as a repeat of its `semantic-key`? "A: Keep and document": the recipient has this message or an earlier one with the same key. Status: In force.
+- [D1383](alm/d962-onwards.md#d1383): May ALM keep a `live` message alive longer when players are too far away to get it in time? "A: App sets a limit": only up to a limit the app has set, as the rule to test before building; without one nothing changes. Status: In force
