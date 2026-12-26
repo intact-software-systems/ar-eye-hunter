@@ -15,6 +15,19 @@ import { createSimulatedPageSockets } from './simulated-web-socket.ts';
 import type { VirtualClock } from './virtual-clock.ts';
 
 const REQUEST_HEADER_BYTES = 400;
+/**
+ * What a joining page does itself before each of these requests, from the server's last answer on: the mean of 119 joins
+ * in the browser runs, by the server's log. It is a time of one machine, with 7 pages and about 45 % of it in use.
+ */
+const PAGE_WORK_MS: readonly (readonly [RegExp, number])[] = [
+    [/\/auth\/login\//, 10],
+    [/\/auth\/ws-ticket\//, 48],
+    [/\/webrtc\/ice$/, 98],
+    [/\/clients$/, 29],
+    [/\/clients\/[^/]+$/, 27],
+    [/\/join\/requests\//, 12],
+    [/\/sessions\/[^/]+\/requests\//, 180]
+];
 
 /** The globals a page of its own; every other name the page uses is the machine's. */
 const PAGE_GLOBAL_NAMES = [
@@ -171,6 +184,7 @@ function createSimulatedFetch(realm: SimulatedRealm, { network, server }: Simula
     const idle: SimulatedTcpConnection[] = [];
     return async (resource, init) => {
         const request = new Request(resource, init);
+        await passPageWork(realm, new URL(request.url).pathname);
         const body = init?.body === undefined || init.body === null ? 0 : String(init.body).length;
         const connection = idle.pop() ?? network.openTcpConnection();
         const { signal } = request;
@@ -195,6 +209,13 @@ function createSimulatedFetch(realm: SimulatedRealm, { network, server }: Simula
             throw error;
         }
     };
+}
+
+async function passPageWork(realm: SimulatedRealm, path: string): Promise<void> {
+    const workMs = PAGE_WORK_MS.find(([requested]) => requested.test(path))?.[1];
+    if (workMs !== undefined) {
+        await new Promise<void>((resolve) => realm.schedule(workMs, resolve));
+    }
 }
 
 /** Web Locks for the one tab that asks for them. */

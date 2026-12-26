@@ -39,10 +39,10 @@ const { values } = parseArgs({
         probe: { type: 'string', default: '100' },
         /** What a browser and its server need beside the network; the defaults were measured in the browser runs. */
         'description-ms': { type: 'string', default: '2' },
-        'handshake-ms': { type: 'string', default: '145' },
+        'handshake-ms': { type: 'string', default: '255' },
         'remote-close-ms': { type: 'string', default: '3' },
-        'tab-close-ms': { type: 'string', default: '150' },
-        'server-statement-ms': { type: 'string', default: '0.8' },
+        'tab-close-ms': { type: 'string', default: '68' },
+        'server-statement-ms': { type: 'string', default: '0.87' },
         out: { type: 'string', default: 'tmp/edge/bench' }
     }
 });

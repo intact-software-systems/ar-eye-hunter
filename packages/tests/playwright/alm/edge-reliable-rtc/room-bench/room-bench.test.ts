@@ -71,7 +71,7 @@ describe('the room bench', () => {
 
         expect(transactions.length).toBeGreaterThan(20);
         for (const { statements, executorWaitMs } of transactions) {
-            expect(executorWaitMs / statements).toBeGreaterThanOrEqual(0.79);
+            expect(executorWaitMs / statements).toBeGreaterThanOrEqual(0.86);
         }
     });
 
