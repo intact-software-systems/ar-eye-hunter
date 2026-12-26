@@ -33,16 +33,8 @@ export function hasALOutboundAttemptSend(
     sendEffectIds: readonly string[],
     attempt: ALOutboundMessageSendAttempt
 ): boolean {
-    return toALOutboundAttemptSendIds(sendEffectIds, attempt).length > 0;
-}
-
-/** The sends of the attempt that `sendEffectIds` names. */
-export function toALOutboundAttemptSendIds(
-    sendEffectIds: readonly string[],
-    attempt: ALOutboundMessageSendAttempt
-): readonly string[] {
     const prefix = `${toALOutboundEffectId(toAttemptSendParts(attempt))}:`;
-    return sendEffectIds.filter((effectId) => effectId.startsWith(prefix));
+    return sendEffectIds.some((effectId) => effectId.startsWith(prefix));
 }
 
 function toAttemptSendParts(attempt: ALOutboundMessageSendAttempt): readonly string[] {

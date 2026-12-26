@@ -1,7 +1,7 @@
 import { EntityStatus } from '../../../queuebox/ResourceEntry.ts';
 import type { ALOutboundAdmissionStore } from '../admission/al-outbound-admission-store.ts';
 import { isPendingALOutboundWork, toALOutboundWorkKey } from '../al-outbound-work-entry.ts';
-import { toALOutboundAttemptSendIds, type ALOutboundMessageSendAttempt } from '../to-al-outbound-effect-id.ts';
+import { hasALOutboundAttemptSend, type ALOutboundMessageSendAttempt } from '../to-al-outbound-effect-id.ts';
 import { toALOutboundPreparedFingerprint } from '../to-al-outbound-prepared-fingerprint.ts';
 
 export interface ReadALOutboundWaitingAttemptInput<TPrepared> {
@@ -25,7 +25,7 @@ export async function readALOutboundWaitingAttempt<TPrepared>(
     admissionStore: Pick<ALOutboundAdmissionStore<TPrepared>, 'namespace' | 'readWork'>,
     input: ReadALOutboundWaitingAttemptInput<TPrepared>
 ): Promise<ALOutboundWaitingAttempt> {
-    const effectIds = toALOutboundAttemptSendIds(input.sendEffectIds, input.attempt);
+    const effectIds = input.sendEffectIds.filter((effectId) => hasALOutboundAttemptSend([effectId], input.attempt));
     const isAttemptWaiting = input.preparedMessages.length > 0 && input.preparedMessages.every((prepared) => {
         const suffix = `:${toALOutboundPreparedFingerprint(prepared)}`;
         return effectIds.some((effectId) => effectId.endsWith(suffix));
