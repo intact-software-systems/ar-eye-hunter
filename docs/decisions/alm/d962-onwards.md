@@ -5850,10 +5850,12 @@ The question and its options, word for word as put to the maintainer:
   and everyone waits longer (44-51 s instead of 23-29 s). 'Memory' means the server keeps the answer for 1 second and
   does not look again for the same two people, so big rooms are fast again. The price: someone who has just left or been
   removed can still pass signals for up to 1 second. A and B end in the same place; only the order differs. Which one?"
-- Options, summarized by the session: A, merge the check, then build the memory; B, both at once.
+- Options: "A: check now, then memory (Recommended)"; "B: check and memory at once"; "C: check, never memory". With C
+  the server always looks in the database, which is the strictest.
 - Decision: the maintainer: "A: check now, then memory (Recommended)". Earlier, on 2026-12-25: "We keep the read, but
   make a followup of "Remember a successful check for about 1 second" If we want to support large rooms > 100, then it
-  might be an issue." This entry is that memory ([#1380](https://github.com/intact-software-systems/ar-eye-hunter/issues/1380)).
+  might be an issue." This entry is that memory, a part of
+  the work on large rooms ([#1380](https://github.com/intact-software-systems/ar-eye-hunter/issues/1380)).
 - Reason, as the question gives it: big rooms are fast again.
 - The rule, as built and worded by the session:
   - A room read answers for the signals after it for 1,000 ms, counted from the moment the read **started**
