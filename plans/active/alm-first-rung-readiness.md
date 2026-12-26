@@ -153,6 +153,29 @@ around the stop. None was confirmed falsely, and none failed though every page h
 receipt went over RTC and none over the WebSocket fallback; and four runs bound the share of runs with a false receipt only at 53 % (95 %
 confidence).
 
+**Repeated on the build with D1372, D1373, D1388 and D1390, 2026-12-26**, 18:59 to 20:24 UTC (another session's runs, read here): `main`
+769e82af5 with #1441 and #1440 merged in locally. #1441 is on `main` with the same code; #1440 (D1389, how often a page reads one RTC value)
+is not yet, so this is `main` plus that change. One machine, PostgreSQL, 15 pages, one of three API processes stopped for 30 s.
+
+| Runs                                | Passed | Arrived          | Slowest  | Longest away | Publisher on the stopped process |
+| ----------------------------------- | ------ | ---------------- | -------- | ------------ | -------------------------------- |
+| Manifest 32, `rtc`                  | 4 of 4 | 33,600 of 33,600 | 1,322 ms | 1,493 ms     | 1 of 4                           |
+| Manifest 33, `rtc-with-ws-fallback` | 4 of 4 | 33,600 of 33,600 | 1,124 ms | 1,326 ms     | 2 of 4                           |
+
+None was lost, overtaken or delivered twice. Eight runs without a loss leave more room for a rare one than sixteen: below about 31 % of the
+runs at 95 % confidence. The slowest times cannot be compared with the series above, which ran on another machine.
+
+Four more runs with receipts over `rtc-with-ws-fallback`: all 1,200 `hop` sends were confirmed over RTC, and 1,199 of 1,200 `subtree` sends;
+the last one was confirmed by the server after about 8 s. None was confirmed falsely, none failed, none was lost. The limits page states that one case.
+
+How they are run: the rig is a private systemd that runs the repository's own hosted scripts. It is not in the repository; the session that ran them
+keeps it. Its `share/run.sh <32 or 33> <label>` fills in the manifest (`materialize-hetzner-run-manifest.mjs`), starts 15 pages
+(`headless-worker.ts`), waits with `16-wait-for-control-agents.sh` and runs `14-run-distributed-recipe.sh`, which stops the process through
+`20-` and `18-`. The judge is the command of
+[the workload document](../../packages/shared-test/rallar-bb-test/docs/alm-publication-workload.md). The runs with receipts take manifest 33 with
+its publisher loop replaced by one `hop` and one `subtree` send a second, 300 of each, lifetime 30 s, each receipt read 35 s later, and are judged
+from `events.jsonl` and `results.jsonl`.
+
 **While players join and leave, the same day** (the coordinating session's runs, read here; no rung run does this): 15 pages in a tree, one
 update a second, somebody joining or leaving every 2.5 s, no receipts. About 2.6 to 3.2 % of the updates missed a page, on `main` before and
 after #1393, #1399 and #1404 (042afdeac and 590dd705a); single runs 1.6 to 4.9 %. In the deciding round, old and new in turn over ten fresh

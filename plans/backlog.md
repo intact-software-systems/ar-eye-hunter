@@ -6,7 +6,7 @@ and it has no status list.
 
 Each entry that describes a fault ends with its evidence. `[run: ...]` names where a run that shows it is recorded (`this entry` when its own text is the record),
 `[run not recorded]` a run whose record was not found, and `[read in code, not run]` a fault with no run
-behind it. On 2026-12-26 the 213 marked points were 115 with a recorded run, 9 with a run not recorded and 89 read only. A point
+behind it. On 2026-12-26 the 214 marked points were 116 with a recorded run, 9 with a run not recorded and 89 read only. A point
 inside a longer entry counts by itself. An entry with no mark is an idea or housekeeping and claims no fault. Test a
 fault that was only read before building its repair.
 
@@ -1904,3 +1904,8 @@ fault that was only read before building its repair.
   field, `FORMER_DEDUP_OPTIONS` in `decode-al-inbound-plan.ts` with the second
   parameter of `assertPersistedALQos`, its test, and the exception in
   `docs/rallar-alm-upgrade-rule.md`. [read in code, not run]
+- ALM, `subtree` receipts: a relay's receipt row names the children its layouts had when it took the message in
+  (`compute-al-inbound-admission.ts`), but its copies are planned later (`web-rtc-overlay-multicast-manager.ts`, the relay's forward). A child
+  served only over a replaced layout whose 7.5 s end in between gets no copy (`relay-forward-not-enqueued`, `no-route`) and stays owed, so the
+  relay never confirms. Take such a child off the owed ones. The place is found by a test and by reading; the correction is not tried.
+  [run: this entry]

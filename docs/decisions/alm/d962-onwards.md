@@ -18278,3 +18278,27 @@ Card G, a dead tab's message, asked on its own after the six:
   `packages/tests/shared/alm/inbound/al-inbound-cross-carrier-duplicate.test.ts`.
 - Database writes outside AppInbox: none.
 - Source: the orchestrating session's message of 2026-12-26 with the maintainer's answer.
+
+### D1393
+
+- Date: 2026-12-26
+- Status: In force
+- Question: who states the caller's address to the games servers, and where do those servers listen?
+- Options: not recorded
+- Decision, approved by the maintainer:
+  - Caddy states the caller's address for Relic and AR Eye, as it does for the API: it sets `X-Real-IP` from the
+    connection and removes `Cf-Connecting-Ip` and `Forwarded`. One function writes these lines for all three.
+  - Both games servers listen on `127.0.0.1` only, as the API replicas do. Their units say so, not their environment
+    files: a rollout writes the units again and leaves those files as they are.
+- Reason: the games servers have the API's sign-in routes and its limits per client address, and Caddy is what sees the
+  caller's connection. The rollout's health checks use the local address, and its public checks go through Caddy.
+- Condition: callers connect to Caddy directly. The maintainer, asked on 2026-12-26 whether traffic to
+  `relic.rallar.intactss.com` and `ar-eye.rallar.intactss.com` passes through another proxy first: "No, straight to
+  Hetzner". If that changes, Caddy would see that proxy's address for everyone, and these lines have to be looked at
+  again.
+- Database writes outside AppInbox: none.
+- Code and tests: `scripts/hosted-rallar/controller/rallar-controller-role.sh` (`print_rallar_caller_address_headers`),
+  `scripts/hosted-rallar/controller/rallar-games-prod-profile.sh`, `packages/tests/hetzner/spa-env-script.test.ts`,
+  `packages/tests/hetzner/bun-server-units-script.test.ts`
+- Source: the maintainer's answers of 2026-12-26, relayed by the coordinating session;
+  [PR #1433](https://github.com/intact-software-systems/ar-eye-hunter/pull/1433)
