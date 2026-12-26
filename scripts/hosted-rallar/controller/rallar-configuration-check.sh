@@ -1,8 +1,17 @@
 #!/usr/bin/env bash
 
-# Asks the checkout's own build whether it accepts the configuration its units would start it with, while the old
+# Asks the new build whether it accepts the configuration its units would start it with, while the old
 # processes still run. systemd runs the check with the unit's own properties, so the environment, the user and the
 # file permissions are the ones the server gets.
+
+# Asks the build in RALLAR_BUILD_DIR about the units it will get, written to a folder of their own, so a refusal leaves
+# the live units as they are.
+check_rallar_new_build() (
+	RALLAR_SYSTEMD_UNIT_DIR="$(mktemp -d)" || exit 1
+	trap 'rm -rf -- "${RALLAR_SYSTEMD_UNIT_DIR:?}"' EXIT
+	write_rallar_role_units || exit 1
+	check_rallar_role_configuration "${RALLAR_SYSTEMD_UNIT_DIR}"
+)
 
 # Checks every unit of the role in a directory. Fails when one build refuses its configuration.
 check_rallar_role_configuration() {

@@ -14,7 +14,7 @@ const ALGORITHMS: Readonly<Record<string, readonly string[]>> = {
     ack: ['none', 'hop', 'subtree', 'receiver', 'leader'],
     expiry: ['ttl-only', 'expires-at', 'fresh-until'],
     retry: ['none', 'exp-backoff'],
-    dedup: ['msg-id', 'msg-id+sender', 'semantic-key'],
+    dedup: ['msg-id', 'msg-id+sender'],
     supersedence: ['none', 'latest-wins'],
     fanout: ['all', 'limit', 'random-k'],
     congestion: ['drop-low', 'defer', 'reject'],
@@ -29,7 +29,7 @@ const OPTION_KEYS: Readonly<Record<string, readonly string[]>> = {
     ack: ['timeoutMs'],
     expiry: ['ttlHops', 'expiresAtMs', 'maxStalenessMs'],
     retry: ['maxAttempts'],
-    dedup: ['windowMs', 'semanticKey'],
+    dedup: ['windowMs'],
     supersedence: ['supersedenceKey', 'replacesMsgId'],
     fanout: ['limit'],
     congestion: ['priority'],
@@ -37,7 +37,8 @@ const OPTION_KEYS: Readonly<Record<string, readonly string[]>> = {
     ownership: []
 };
 
-export function assertPersistedALQos(value: PersistedALValue): void {
+/** `formerDedupOptions` are options a stored row may still name although no message may; they are read and ignored. */
+export function assertPersistedALQos(value: PersistedALValue, formerDedupOptions: readonly string[] = []): void {
     const qos = requirePersistedALRecord(value, 'qos');
     requirePersistedALFields(qos, Object.keys(ALGORITHMS), []);
     for (const [aspect, allowed] of Object.entries(ALGORITHMS)) {
@@ -49,18 +50,18 @@ export function assertPersistedALQos(value: PersistedALValue): void {
         requirePersistedALFields(requestRecord, ['algo', 'opts'], ['algo']);
         const algorithm = requestRecord.algo;
         if (typeof algorithm !== 'string' || !allowed.includes(algorithm)) {
-            throw new TypeError(`Persisted AL qos ${aspect} algorithm is invalid`);
+            throw new TypeError(`Persisted AL qos ${aspect} algorithm is invalid; allowed: ${allowed.join(', ')}`);
         }
         if (requestRecord.opts !== undefined) {
-            assertQosOptions(aspect, requestRecord.opts);
+            assertQosOptions(aspect, requestRecord.opts, aspect === 'dedup' ? formerDedupOptions : []);
         }
     }
 }
 
-function assertQosOptions(aspect: string, value: PersistedALValue): void {
+function assertQosOptions(aspect: string, value: PersistedALValue, formerOptions: readonly string[]): void {
     const options = requirePersistedALRecord(value, `qos ${aspect} options`);
-    requirePersistedALFields(options, OPTION_KEYS[aspect] ?? [], []);
-    for (const field of ['overlayId', 'semanticKey', 'supersedenceKey', 'replacesMsgId']) {
+    requirePersistedALFields(options, [...(OPTION_KEYS[aspect] ?? []), ...formerOptions], []);
+    for (const field of ['overlayId', 'supersedenceKey', 'replacesMsgId']) {
         requireOptionalPersistedALNonEmptyString(options[field], `qos ${field}`);
     }
     for (

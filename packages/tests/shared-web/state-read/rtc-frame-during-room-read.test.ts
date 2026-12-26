@@ -210,7 +210,7 @@ describe('a frame that reaches a page ahead of its room', () => {
     });
 
     it('keeps its place in its ordered lane when a later one is admitted first, before the page heard of its layout', async () => {
-        const frames = await createRelayedFrames('b', [1, 2, 3, 4].map(createOrderedFrame));
+        const frames = await createRelayedFrames('b', [1, 2, 3, 4].map((seq) => createOrderedFrame(seq)));
         const page = await openPage({ revision: HELD, tree: CHAIN, openPeerIds: ['b', 'd'] });
         const roomRead = Promise.withResolvers<void>();
         page.server.state = { ...createServerRoom(CURRENT, REPLACING), roomReadAnswered: roomRead.promise };

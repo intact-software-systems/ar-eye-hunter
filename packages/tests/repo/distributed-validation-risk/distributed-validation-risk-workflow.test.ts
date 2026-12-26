@@ -21,13 +21,20 @@ interface WorkflowJob {
     readonly outputs?: Readonly<Record<string, string>>;
     readonly ['runs-on']?: string;
     readonly steps?: readonly WorkflowStep[];
-    readonly strategy?: unknown;
+    readonly strategy?: {
+        readonly 'fail-fast': boolean;
+        readonly 'max-parallel': number;
+        readonly matrix: Readonly<Record<string, readonly Readonly<Record<string, string>>[]>>;
+    };
     readonly uses?: string;
-    readonly with?: Readonly<Record<string, unknown>>;
+    readonly with?: Readonly<Record<string, boolean | number | string>>;
 }
 
 interface WorkflowDocument {
-    readonly on?: unknown;
+    readonly on: {
+        readonly push: Readonly<Record<string, readonly string[]>>;
+        readonly workflow_dispatch: null;
+    };
     readonly jobs: Readonly<Record<string, WorkflowJob>>;
 }
 
@@ -147,7 +154,6 @@ describe('risk-scoped supported Hetzner workflow', () => {
             operator_phase: 'prepare',
             rollout_before_run: true,
             install_playwright: true,
-            npm_ci: false,
             wait_for_agents: false,
             stop_after_run: false
         });
@@ -155,7 +161,6 @@ describe('risk-scoped supported Hetzner workflow', () => {
             operator_phase: 'run',
             rollout_before_run: false,
             install_playwright: false,
-            npm_ci: false,
             wait_for_agents: true,
             stop_after_run: true
         });
