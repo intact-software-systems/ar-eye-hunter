@@ -106,3 +106,25 @@ Each value was measured in the browser runs, and none was chosen by looking at l
 
 **What is still missing** was not given a value, as it was not measured by itself: the work of the server beside its database, and what a page does with a layout and its first frames. A joiner's first frame comes about 60 ms sooner on the bench after the layout.
 I had foretold about 530 pairs sent before a joiner's first frame once its own work was in. It became 432.
+
+# The one more judgement
+
+## Set before its runs
+
+The bench is that of commit `186754e3`, with its defaults. The marks are those of [the bench's page](alm-edge-reliable-rtc-large-room-bench.md#written-before-the-comparison), word for word: the four known facts and the five families, against the same published browser figures. Nothing is changed or repeated after the first run.
+A run that ends without a result is made again with the same seed.
+
+| Cell           | Rounds, T and E each | Settings beside the bench's defaults                                     |
+| -------------- | -------------------- | ------------------------------------------------------------------------ |
+| good, 7        | 5000 to 5019         | None                                                                     |
+| good, 15       | 5100 to 5107         | A message a page every 2.5 s                                             |
+| good, 30, mesh | 5200 to 5203         | Every 45 s                                                               |
+| mobile-like, 7 | 5300 to 5311         | A pair counts when both stayed 31 s; E waits 4 s, three resends          |
+| poor, 7        | 5400 to 5423         | Every 4 s; a pair counts when both stayed 31 s; E waits 15 s, one resend |
+
+No earlier run used a round from 4100 on. Tuning used 4000 to 4033.
+
+**A narrow pass is no pass.** For each figure of the two families for lateness the rounds are redrawn 4,000 times. The figure is trusted only when the whole range that holds 95 % of them lies inside the mark. A figure that passes with its range reaching over the mark is called narrow, and its family is not trusted.
+"E has no pair later than 3 s" has no range: one such pair fails it. The families for traffic keep the reading that they had.
+
+**Foretold from the search runs:** the tail at 7 pages holds near 0.42 %, at 15 near 0.5 %. The delays on mobile-like hold, with T ahead of E at the 95th percentile. Poor is open: E's 99th percentile there hangs on whether 1 % of its pairs are missed.
