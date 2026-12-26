@@ -4,6 +4,7 @@
 | ----------- | ----------------------------------------------- | -------- |
 | [RM1](#rm1) | Discovery is a temporary view of a private room | In force |
 | [RM2](#rm2) | Guest consent belongs to group membership       | In force |
+| [RM3](#rm3) | A shared destination has one consent decision   | In force |
 
 ### RM1
 
@@ -45,3 +46,28 @@
   `packages/tests/shared-server/rallar-system/group-state/mutation/guest-admission-change.test.ts`,
   `packages/shared-test/black-box-runner/cluster-proofs/room-events/prove-nearby-rooms.ts`
 - Source: [PR #1431](https://github.com/intact-software-systems/ar-eye-hunter/pull/1431), second increment.
+
+### RM3
+
+- Date: 2026-12-26
+- Status: In force
+- Question: What does accepting a Game Night invitation on behalf of a party authorize?
+- Options: Move an entire group, send invitations per member, or share a destination with two
+  existing rosters and admit each willing member separately.
+- Decision: Keep one active invitation per participating source. An organizer who also leads the
+  sending party selects the destination. Guests use a private pairing fragment, a single offer
+  and a matching code checked by the sender. Account leaders use existing friend delivery.
+  Both paths require the receiving leader's consent. Recheck both roster terms, organizer term,
+  sharing session, moderation and available places. Invalidate unused permissions on a changed
+  roster. A claim binds the member once, with a separate credential for a guest destination.
+  Commit the claim, membership and private refresh notices together through AppInbox.
+  Revoke unused entry without evicting an admitted player.
+- Reason, as the plan states it: A household can stay together while individual members play or
+  sit out. Ordinary friend delivery shares a destination. Matchmaking chooses opponents. Neither
+  a move nor a queue registration expresses voluntary entry into an already chosen event.
+- Code and tests: `packages/shared-server/rallar-system/room-events/invitations/`,
+  `packages/shared-web/browser/rooms/events/event-invitations.ts`,
+  `packages/tests/shared-server/rallar-system/room-events/invitations/`,
+  `packages/shared-test/black-box-runner/cluster-proofs/room-events/prove-event-invitations.ts`
+- Source: [PR #1431](https://github.com/intact-software-systems/ar-eye-hunter/pull/1431) and
+  [Table #1437](https://github.com/intact-software-systems/ar-eye-hunter/pull/1437).

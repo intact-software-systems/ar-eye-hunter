@@ -1,5 +1,8 @@
+import { FriendsRepository } from '@shared-server/rallar-system/friends/friends-repository.ts';
 import { NearbyAdmissionService } from '@shared-server/rallar-system/nearby/nearby-admission-service.ts';
 import { NearbyService } from '@shared-server/rallar-system/nearby/nearby-service.ts';
+import { PartyRepository } from '@shared-server/rallar-system/parties/persistence/party-repository.ts';
+import { EventInvitationService } from '@shared-server/rallar-system/room-events/invitations/event-invitation-service.ts';
 import { RoomEventRepository } from '@shared-server/rallar-system/room-events/room-event-repository.ts';
 import type { Hono } from 'hono';
 import { randomBytes } from 'node:crypto';
@@ -29,7 +32,6 @@ import type { ApiV1DatabaseLifecycle } from '../db/api-v1-database-lifecycle.ts'
 import { API_V1_QUEUE_BOX_KEY_CHANNEL } from '../db/api-v1-queue-pubsub-bridge.ts';
 import { createLocalQueuePubSubBus } from '../db/local-queue-pubsub-bridge.ts';
 import { startPostgresQueryTiming } from '../db/start-postgres-query-timing.ts';
-import type { FriendsRouteDependencies } from '../friends/register-friends-routes.ts';
 import type { MatchmakingRouteDependencies } from '../matchmaking/register-matchmaking-routes.ts';
 import { createApiV1MiddlewareResilience } from '../middleware-resilience.ts';
 import type { PartyRouteDependencies } from '../parties/register-party-routes.ts';
@@ -432,13 +434,23 @@ function createDefaultApiV1RestServices(rest: DefaultApiV1RestInput) {
         nowEpochMs,
         timing: rest.timing
     };
+    const admission = {
+        ...discovery,
+        serviceId: myServerId,
+        finishedRetentionMs: configuration.appInbox.finishedRetentionMs
+    };
     return createDefaultApiV1RouteInstallers({
         configuration,
         runtime,
-        nearbyAdmissions: new NearbyAdmissionService({
-            ...discovery,
-            serviceId: myServerId,
-            finishedRetentionMs: configuration.appInbox.finishedRetentionMs
+        nearbyAdmissions: new NearbyAdmissionService(admission),
+        eventInvitations: new EventInvitationService({
+            ...admission,
+            scopes: configuration.group.eventInvitationScopes,
+            mutations: runtime.groupStateService,
+            parties: new PartyRepository(runtimeStateRepository, nowEpochMs),
+            profiles: new FriendsRepository(runtimeStateRepository),
+            friends: friends.service,
+            friendLifetimeMs: configuration.friends.invitationLifetimeMs
         }),
         nearby: new NearbyService({
             ...discovery,
@@ -592,7 +604,8 @@ interface DefaultApiV1RouteInstallersInput {
     readonly crdtLogRepository: PSqlCrdtLogRepository;
     readonly crdtAdminMutations: CrdtAdminMutations;
     readonly authUserRepository: AuthUserRepository;
-    readonly friends: Omit<FriendsRouteDependencies, 'requireSession'>;
+    readonly friends: ReturnType<typeof createApiV1FriendsServices>;
+    readonly eventInvitations: EventInvitationService;
     readonly matchmaking: Omit<MatchmakingRouteDependencies, 'requireSession'>;
     readonly series: GroupSessionSeriesService;
     readonly nearby: NearbyService;
@@ -614,6 +627,7 @@ function createDefaultApiV1RouteInstallers({
     series,
     nearby,
     nearbyAdmissions,
+    eventInvitations,
     roomEvents,
     tournaments,
     parties,
@@ -621,7 +635,15 @@ function createDefaultApiV1RouteInstallers({
     nowEpochMs
 }: DefaultApiV1RouteInstallersInput) {
     const topology = runtime.topologyServices;
+    const access = {
+        groupStateService: runtime.groupStateService,
+        nowEpochMs,
+        isTemporaryGroupAvailable: topology.groupStateRepository.isTemporaryGroupAvailable.bind(
+            topology.groupStateRepository
+        )
+    };
     return createApiV1RouteInstallers({
+        eventInvitations: { service: eventInvitations, scopes: configuration.group.eventInvitationScopes, access },
         runtime,
         topology,
         admin,
@@ -632,13 +654,7 @@ function createDefaultApiV1RouteInstallers({
             service: nearby,
             nowEpochMs,
             admissions: nearbyAdmissions,
-            access: {
-                groupStateService: runtime.groupStateService,
-                nowEpochMs,
-                isTemporaryGroupAvailable: topology.groupStateRepository.isTemporaryGroupAvailable.bind(
-                    topology.groupStateRepository
-                )
-            }
+            access
         },
         friends,
         matchmaking,

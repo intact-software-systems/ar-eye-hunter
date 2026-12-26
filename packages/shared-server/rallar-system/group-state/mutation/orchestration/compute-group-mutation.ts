@@ -46,6 +46,8 @@ export interface GroupMutationInput {
     readonly command: GroupMutationCommand;
     readonly read: GroupMutationRead;
     readonly facts: GroupMutationFacts;
+    /** Derived from the consenting parties in this transaction, never from a join command. */
+    readonly verifiedEventInvitation?: true;
 }
 
 export function computeGroupMutation(input: GroupMutationInput): GroupMutationComputed {
@@ -83,14 +85,11 @@ export function computeGroupMutation(input: GroupMutationInput): GroupMutationCo
     if (requiresGroupLobbyRead(command, read, facts.lobbyDefault !== undefined) && !read.lobbyState) {
         throw new TypeError('Room lobby admission requires the observed private roster and account commitments');
     }
-    return computeFreshGroupMutation(command, read, facts);
+    return computeFreshGroupMutation(input);
 }
 
-function computeFreshGroupMutation(
-    command: GroupMutationCommand,
-    read: GroupMutationRead,
-    facts: GroupMutationFacts
-): GroupMutationComputed {
+function computeFreshGroupMutation(input: GroupMutationInput): GroupMutationComputed {
+    const { command, read, facts } = input;
     switch (command.operation) {
         case 'settleTimeline':
             return computeGroupTimelineSettlement(command, read, facts);
@@ -119,7 +118,7 @@ function computeFreshGroupMutation(
             return computeGroupTransportMutation(command, read, facts);
         case 'joinGroup':
         case 'acceptGroupInvite':
-            return computeJoin(command, read, facts);
+            return computeJoin({ command, read, facts, verifiedEventInvitation: input.verifiedEventInvitation });
         case 'createGroupInvite':
             return computeInvite(command, read, facts);
         case 'revokeGroupInvite':

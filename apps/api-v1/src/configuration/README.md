@@ -203,7 +203,15 @@ These secrets are read separately and never belong in committed JSON:
 - `METERED_API_KEY`
 - `RALLAR_BLACK_BOX_OPERATOR_TOKEN_SECRET`
 - `RALLAR_WEB_PUSH_VAPID_JSON`
+- `RALLAR_EVENT_INVITATION_SCOPES_JSON` (optional)
 - `RALLAR_NEARBY_JSON` (optional)
+
+Event invitations default to an empty list of scopes. Set
+`RALLAR_EVENT_INVITATION_SCOPES_JSON` to an array of exact scope pairs such as
+`[{"applicationId":"rallar-table","workspaceId":"default"}]` on every replica.
+This enables guest pairing and friend delivery independently of network discovery.
+Removing a scope disables new invitations, decisions and claims. It leaves existing event visits
+under ordinary room moderation. Temporary room creation and event hosting retain their own policies.
 
 Nearby discovery defaults to disabled. Set the same `RALLAR_NEARBY_JSON` deployment secret
 on every participating replica so they agree on network matches. Its JSON object has two fields.

@@ -2,7 +2,7 @@ import { readGroupSessionSchedule, toGroupSessionTiming } from '@shared/api/grou
 import type { GroupMember } from '@shared/api/group-types.ts';
 
 import { readJoinCode } from '../../policy/group-join-code.ts';
-import { canJoinGroup } from '../../policy/group-membership-admission-policy.ts';
+import { canJoinGroup, groupJoinRole } from '../../policy/group-membership-admission-policy.ts';
 import { liveStandbyAdmission } from '../../schedule/reservations/live-standby-allocation.ts';
 import { occupiedSessionPlayers } from '../../schedule/reservations/settle-scheduled-seats.ts';
 import {
@@ -24,12 +24,16 @@ import { computeMembershipSubscriptionEffects } from './compute-group-membership
 import { isGuestAdmissionRequest } from './group-guest-admission.ts';
 import { createJoinedGroupMember, groupMemberEventType } from './transition-group-member-lifecycle.ts';
 
-export function computeJoin(
-    command: Extract<GroupMutationCommand, { operation: 'joinGroup' | 'acceptGroupInvite'; }>,
-    read: GroupMutationRead,
-    facts: GroupMutationFacts
-): GroupMutationComputed {
-    const { existing, guestAdmission } = resolveGroupJoinAdmission(command, read, facts);
+interface JoinInput {
+    readonly command: Extract<GroupMutationCommand, { operation: 'joinGroup' | 'acceptGroupInvite'; }>;
+    readonly read: GroupMutationRead;
+    readonly facts: GroupMutationFacts;
+    readonly verifiedEventInvitation?: true;
+}
+
+export function computeJoin(input: JoinInput): GroupMutationComputed {
+    const { command, read, facts } = input;
+    const { existing, guestAdmission } = resolveGroupJoinAdmission(input);
     if (guestAdmission && existing) {
         if (
             !existing.guestLease || existing.status !== 'active' ||
@@ -47,7 +51,12 @@ export function computeJoin(
     }
     const status = role === 'spectator'
         ? 'active'
-        : resolveAdmittedMemberStatus({ read, facts, existing, guestInvitation: guestAdmission });
+        : resolveAdmittedMemberStatus({
+            read,
+            facts,
+            existing,
+            verifiedInvitation: guestAdmission || input.verifiedEventInvitation
+        });
     if (existing?.status === 'active' && status === 'pending') {
         throw new GroupMutationRejectedError('Player promotion requires admission approval.');
     }
@@ -67,11 +76,7 @@ export function computeJoin(
     });
 }
 
-function resolveGroupJoinAdmission(
-    command: Extract<GroupMutationCommand, { operation: 'joinGroup' | 'acceptGroupInvite'; }>,
-    read: GroupMutationRead,
-    facts: GroupMutationFacts
-) {
+function resolveGroupJoinAdmission({ command, read, facts, verifiedEventInvitation }: JoinInput) {
     const guestAdmission = facts.internalAuthority === 'guest-redemption';
     if (!guestAdmission) {
         assertPrincipalAuthority(command, command.targetPrincipalId);
@@ -90,6 +95,7 @@ function resolveGroupJoinAdmission(
                 sessionId: command.input.actorSessionId ?? undefined
             },
             guestBooking: guestAdmission && command.input.guestBookingRevision !== undefined,
+            verifiedEventInvitation,
             guestInvitationVerifier: guestAdmission ? command.input.inviteToken ?? undefined : undefined,
             nowEpochMs: facts.attemptAtEpochMs,
             capacity: facts.capacity,
@@ -144,13 +150,7 @@ function resolveJoinParticipation(
     nowEpochMs: number
 ): GroupMember['role'] | null {
     const existing = read.targetMember;
-    const role = command.input.participation === 'spectator'
-        ? 'spectator'
-        : command.input.participation === 'player' && existing?.role === 'spectator'
-        ? 'member'
-        : existing?.status === 'active'
-        ? existing.role
-        : 'member';
+    const role = groupJoinRole(existing, command.input.participation);
     const lobby = read.lobbyState?.lobby?.value;
     const existingSeat = lobby?.seats.find((seat) => seat.principalId === command.targetPrincipalId);
     const deadline = existingSeat?.admissionWindow ?? existingSeat?.returnWindow ?? existingSeat?.offerWindow;

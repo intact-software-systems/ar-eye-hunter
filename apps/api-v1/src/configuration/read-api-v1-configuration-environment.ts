@@ -182,6 +182,11 @@ const ENVIRONMENT_SETTINGS: readonly EnvironmentSetting[] = [
         apply: (source, value) => source.group.guestEventPoliciesByApplication = value
     },
     {
+        name: 'RALLAR_EVENT_INVITATION_SCOPES_JSON',
+        decode: decodeJson,
+        apply: (source, value) => source.group.eventInvitationScopes = value
+    },
+    {
         name: 'RALLAR_TEMPORARY_ROOM_POLICIES_BY_APPLICATION_JSON',
         decode: decodeJson,
         apply: (source, value) => source.group.temporaryRoomPoliciesByApplication = value
