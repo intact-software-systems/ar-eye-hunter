@@ -10227,8 +10227,8 @@ Record, the question as it was put and the answer, word for word:
 ### D1210
 
 - Date: 2026-12-23
-- Status: In force. Not the maintainer's own answer: decided under delegation, and open to being
-  overturned by the maintainer.
+- Status: In force; amended by D1376. Not the maintainer's own answer: decided under delegation, and open to
+  being overturned by the maintainer.
 - Question: a host loses its connection and another player takes over. When the first host comes back,
   that player is already in a new lobby, or is back in the lobby because it never saw the round start
   confirmed. What does the returning page do?
@@ -16007,11 +16007,8 @@ Card G, a dead tab's message, asked on its own after the six:
   the elimination took the elimination back, and the player was then eliminated a second time.
 - Decision: An older pose that arrives late takes neither an elimination, nor the return from it, nor a pickup back. A
   player whose page missed the news of an elimination hears of it with the next snapshot, within about a second.
-- As built: While the director's page holds a player as eliminated, a pose with fewer eliminations than the page holds is
-  the older one, and the held state stays; the position and the score still follow the pose. Once the player
-  has returned, such a pose is dropped whole, and so is one that still names the end of that wait: their position is
-  where the player was before the return. While a player's page is open it only counts eliminations up, and the return
-  is dated with the end of the wait, so both tell the order without comparing two pages' clocks.
+- As built: While the director's page holds a player as eliminated, an older pose leaves the held state as it is. Once
+  the player has returned, a pose from before the return is dropped whole.
 - Why the return too: before, late poses undid the elimination, so it did not come to a return. With the elimination
   kept, poses from the wait would have eliminated the player again for as long as they were on their way, and each time
   they returned anew.
@@ -16019,10 +16016,9 @@ Card G, a dead tab's message, asked on its own after the six:
   for its turn was thrown away as soon as a pose had changed the arena, so a player could hear of an elimination only
   together with the return. Now the arena held at that moment goes out. It stays back while a page that directs anew
   still asks its players for the room's arena.
-- The answer: a pose with fewer eliminations than the director's page holds shows that its player has not heard of one.
-  The director then sends the arena at once to the players it has a direct connection with, at most once a second for
-  all of them together. With the waiting snapshot alone, 19 of 28 players who had missed both messages were held again
-  only later than 1.5 s after their return.
+- The answer: when a pose shows that its player has not heard of an elimination, the director sends the arena at once to
+  the players it has a direct connection with, at most once a second for all of them together. With the waiting snapshot
+  alone, 19 of 28 players who had missed both messages were held again only later than 1.5 s after their return.
 - The pickup: a snapshot that goes out later can carry what an older pose has just put back. So the held weapon stays
   when it was picked up later than the weapon of the pose and later than the player's last return.
 - The kill: the director's own pose, made just before its kill, put the old count back. A second kill judged before the
@@ -16032,7 +16028,7 @@ Card G, a dead tab's message, asked on its own after the six:
   test. A page that was reloaded numbers its poses from 1, so the director refuses them while it still holds the player,
   as before; the player still returns. The server-run tournament steps its own arena and was never affected.
 - Known limits: a director's page of the old version behaves as before until it is reloaded. A page that misses both the
-  elimination and the return goes on sending the lower count; the director's page keeps the player at the spawn point
+  elimination and the return goes on sending older poses; the director's page keeps the player at the spawn point
   until the answer or the next snapshot reaches that page, and the other pages can show the player at the old place for
   that time. A player without a direct connection gets no answer, only the snapshots of the room. A snapshot from before
   the elimination that reaches the player's page after the news of it can still take the elimination back, as before;
@@ -16088,7 +16084,7 @@ Card G, a dead tab's message, asked on its own after the six:
   unlike people. In duels a guest is out more often than the host because more of the host's shots hit (80 % to
   39 % before, 77 % to 39 % with this rule); this decision does not change that.
 - Known limit: another page can show too much health for up to about a second after an enemy's hit, until the next
-  snapshot reaches it. D1365 is planned for it.
+  snapshot reaches it. [D1365](#d1365) shortens that.
 - Code and tests: `packages/ar-eye-hunter/simulation.ts`;
   `packages/tests/ar-eye-hunter-v1/arena-damage-order.test.ts` and `arena-frame-publication.test.ts`.
 - Database writes outside AppInbox: none.
@@ -16457,6 +16453,78 @@ Card G, a dead tab's message, asked on its own after the six:
 - Database writes outside AppInbox: none.
 - Source: the maintainer's question, options and answer as the orchestrator relayed them.
 
+### D1376
+
+- Date: 2026-12-25
+- Status: In force
+- Other entries: amends D1210, which let a returning player join only a lobby, and only of a host appointed later than
+  the one it knew
+- Question: "how should Grumpy Town treat a player who loses the network for a long time?"
+- Options, word for word, in the order shown:
+  - "A (recommended): the full fix. The page keeps trying for 15 minutes, says that the connection is lost, and offers a
+    Reconnect button. A player who returns during a new round watches it, and the others pause for a few seconds. This
+    changes the earlier rule D1210, which only let a returning player join a lobby."
+  - "B: automatic return and the bug fix, without the message or button."
+  - "C: only the message and button. The bug that gets everyone stuck could still happen."
+  - "D: leave it as it is."
+- Decision: the maintainer, 2026-12-25, relayed by the coordinating session: "yes, do the full fix for Grumpy Town".
+- Order, set by the coordinating session: four pull requests. First the player who returns during a new round (#1397),
+  recorded below under "As built"; then the returning player who is made host, see "Open defect"; then the page that keeps
+  trying and says so, which may not come before those two; last the saved town that a registered player's tab forgets
+  during an outage.
+- Found: every player must confirm each state. A returning page still held its old round and refused every state of
+  another one, so nobody could go on. In a browser with three players it happened in 9 of 9 runs, on `main` too, and the
+  others were still stuck when the watch ended, up to 120 s after the return.
+- As built: a player who was away follows the current host to a different match when that host sent it later than the
+  last state the player confirmed: under a later appointment, or under the same appointment with a higher message number.
+- Found after the answer: a guest who was away finds the same host, so D1210's condition "an older or equal host's lobby
+  must still be refused" kept it out of the new lobby as well, also in a town of two. For an equal host that condition is
+  reversed here; an older host is still refused. The coordinating session, 2026-12-25: the maintainer approved it
+  "without a difference between host and guest, so the guest case is inside the ruling".
+- "Away" is a fact about the page itself: its connection ended, the room no longer lists it as present, or it was
+  replaced as host. It is never read from a gap in messages.
+- Measured with #1397 in Chromium on an idle machine, two runs of each case, watched for 60 to 100 s after the return:
+
+  | Who returns, and to what    | `main`       | As built                                                    |
+  | --------------------------- | ------------ | ----------------------------------------------------------- |
+  | A guest, to a running round | stuck 2 of 2 | watches after 2.9 and 3.0 s; the others pause 1.5 to 2.0 s  |
+  | A host, to a running round  | stuck 2 of 2 | watches after 8.0 and 20.0 s; the others pause 0.4 to 1.4 s |
+  | A guest, to a lobby of two  | stuck 2 of 2 | in the lobby after 2.1 and 2.3 s                            |
+  | A host, to a lobby of two   | in the lobby | in the lobby after 3.1 and 4.1 s (`main`: 4.2 and 4.6 s)    |
+
+- Random outages, returns, page reloads and new rounds in a simulated town, 600 sequences on both, half of them with
+  uneven delays: four minutes after everyone was back, not all played together in 135 on `main` and in 22 with #1397, in
+  none that did not fail on `main` too. The causes of the 22, read from what each page held at the end:
+  - 9: a player that was behind the others is host, see "Open defect";
+  - 5: the host's page was loaded again and opens a new match, and a player who was never away keeps its round, which is
+    the rule below under "Unchanged";
+  - 6: a player missed another one's answer to an earlier state;
+  - 1: the former host came back with a later moment than the new host had, and a player who stayed followed it;
+  - 1: a page loaded again after the roster changed refuses the running round.
+- A host whose page is loaded again numbers its messages from 1. In a browser, one run each: with a
+  guest present the guest took over, and with the guest away the reloaded page was appointed again. Both times the next
+  host had a later appointment, which decides. A page back within the 0.5 s
+  for which the server keeps the role would keep its appointment and be refused. That was not reached in a browser; in a
+  simulated town all stayed stuck for the 300 s watched, on `main` too.
+- Unchanged: a player who was never away keeps its round; what an earlier host sent, or the same host before the state
+  the player confirmed, is refused; a lobby of the same match needs a later appointment.
+- Why D1210 measured 2 of 2 joining a round that was already played: most likely those were rounds started again after a
+  lost start. Such a round keeps its id, and the old rule follows it (shown in a simulated town, back in 1.8 s). On the
+  build that merged D1210 a different round got stuck too, 2 of 2. The scripts of those two runs were not kept.
+- Open defect, not repaired by #1397: a player who was away can be made host before it has caught up with the others. Its
+  page then offers the old round, those who stayed refuse it, and nobody can go on. In a simulated town all stayed stuck
+  for the 120 s watched in 12 of 12 cases, on `main` too; not seen in a browser yet. The coordinating session,
+  2026-12-25: it is inside the ruling, gets a pull request of its own, and that one comes before the page that keeps
+  trying. The quick reload goes with it.
+- Known limits, older than this entry: the other causes counted above. Seen in a simulated town only; `plans/backlog.md`
+  lists them.
+- Database writes outside AppInbox: none.
+- Code and tests: `apps/grumpy-town/src/match/agreement/checkpoint-policy.ts`,
+  `apps/grumpy-town/src/match/realtime/resolve-town-frame-match-id.ts`,
+  `packages/tests/grumpy-town/return-to-another-match.test.ts`,
+  `packages/tests/grumpy-town/returning-host-ending.test.ts`.
+- Source: the maintainer's answer of 2026-12-25 to the coordinating session's question, relayed word for word.
+
 ### D1358
 
 - Date: 2026-12-25
@@ -16514,6 +16582,67 @@ Card G, a dead tab's message, asked on its own after the six:
   `packages/tests/ar-eye-hunter-v1/arena-hit-delivery.test.ts`.
 - Database writes outside AppInbox: none.
 - Source: the orchestrating session's order of 2026-12-25; issue #1311.
+
+### D1365
+
+- Date: 2026-12-25
+- Status: In force; decided by the orchestrating session under delegation
+- Other entries: extends [D1358](#d1358) by the enemies' hits; shortens the known limit of [D1362](#d1362)
+- Question: how does another page of AR Eye Hunter learn that an enemy hit a player?
+- Options: with the next arena snapshot, as before; with a message of its own; or with the tick that already carries the
+  shots and judged hits.
+- Decision: with the tick. A message of its own would pass the director's RTC limit in time (D1358).
+- Finding: the page that directs sent no message about an enemy's hit. An unused message kind is removed.
+- As built: `director-combat-tick` has a list `eyeHits`, absent when no enemy hit anybody. The director's page adds a hit
+  once its arena is published with it. A page that gets the tick and the snapshot takes the hit once, whichever comes
+  first, and also when an enemy's and a player's hit share a tick.
+- Measured with four fighting Chromium pages on one overloaded machine (10 to 26 frames a second, drawing switched off),
+  three runs of 125 s each with and without the list, waves up to the fourth, before D1358 was on `main`:
+
+  | From an enemy's hit until another page shows it | Without   | With      |
+  | ----------------------------------------------- | --------- | --------- |
+  | Median                                          | 260 ms    | 221 ms    |
+  | 90 % within                                     | 576 ms    | 377 ms    |
+  | Longest                                         | 1,104 ms  | 667 ms    |
+  | Over 500 ms                                     | 50 of 302 | 14 of 340 |
+
+- The director's sends in the same runs: 12.9 to 13.8 a second without and 13.0 to 14.1 with the list, at most 18 and 17
+  in one second. The unit test of D1358 now collects enemies' hits as well and stays within the limit.
+- Limits: the times are longer than on a computer that is not overloaded; only the comparison holds. Some hits were not
+  seen before a later one took their place, 43 without and 29 with the list. Later waves were not run in a browser. Pages
+  loaded before this change do not read the list and show the hit with the snapshot, as before.
+- Code and tests: `packages/ar-eye-hunter/simulation.ts` (`stepArenaWorld`, `applyEyeAttackAccepted`),
+  `apps/ar-eye-hunter-v1/src/game/arena-runtime/match/arena-combat-tick.ts`;
+  `packages/tests/ar-eye-hunter-v1/arena-frame-publication.test.ts` and `arena-combat-tick.test.ts`.
+- Database writes outside AppInbox: none.
+- Source: the orchestrating session's order of 2026-12-25. The scripts that ran the figures are not in the repository.
+
+### D1367
+
+- Date: 2026-12-25
+- Status: In force
+- Other entries: [D1116](#d1116) Q9 (a new or reloaded director's snapshot during a completed match), D1353 (the relay
+  that keeps a copy until a link opens)
+- Question: what does an AR Eye Hunter page do with a director snapshot that arrives after newer events of the same
+  director?
+- Options: take it, as before; refuse every snapshot of an older revision; or refuse one only while the same director
+  page goes on sending.
+- Decision: the third, by the orchestrating session under delegation. The page refuses a snapshot whose revision is lower
+  than the arena it holds, if the director epoch and the sender's page generation are those of the last snapshot it
+  took. After a director change or a reload of the director the first snapshot is taken whatever its revision, because
+  that page may hold an older arena; one behind a completed match is still refused (D1116 Q9).
+- Known limit: the first snapshot after a director change can still show an older arena.
+- Why: a director snapshot that arrives after newer events sets the arena back until the next one, normally within about a
+  second. Snapshots and events are two streams, and the order is kept within each of them only.
+- Evidence: in simulated rooms where a relay's link to a child opened 3.9 to 8 s late, 34 of 150 runs had such a snapshot,
+  27 of them for more than 100 ms and the longest for 740 ms; where it opened after 1 or 3 s, none of 60. How often a link
+  opens that late in played rooms was not measured.
+- Relic Hunters has no such case: its events only show a banner or feedback, and every snapshot is compared with the one
+  the page holds (`classifyRelicSnapshotAcceptance` in `relic-snapshot-ordering.ts`).
+- Code: `createDirectorSnapshotAcceptance` in
+  `apps/ar-eye-hunter-v1/src/game/arena-runtime/match/create-arena-match-runtime.ts`.
+- Test: `packages/tests/ar-eye-hunter-v1/arena-snapshot-order.test.ts`.
+- Database writes outside AppInbox: none.
 
 ### D1377
 

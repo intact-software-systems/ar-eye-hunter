@@ -521,6 +521,29 @@ describe('an arena tab the platform disconnected', () => {
         expect(arena.current?.roomId).toBeUndefined();
     });
 
+    it.each([
+        { control: 'a refresh', press: () => arena.current?.refreshRooms() },
+        { control: 'an entry into another arena that failed', press: () => arena.current?.joinRoom('arena-2') }
+    ])('does not show the arena again after $control before the server took such a leave', async ({ press }) => {
+        await leaveWhileNoServerAnswers();
+        mockRallar.rooms.refresh.mockResolvedValue({ ...mockRallar.rooms.state(), currentRoomId: 'arena-1' });
+        mockRallar.rooms.enter.mockRejectedValue(new TypeError('Failed to fetch'));
+        await act(async () => press());
+
+        expect(mockRallar.rooms.refresh).toHaveBeenCalled();
+        expect(leaves).toEqual([]);
+        expect(arena.current?.roomId).toBeUndefined();
+    });
+
+    it('shows another arena its player entered before the server took such a leave', async () => {
+        await leaveWhileNoServerAnswers();
+        mockRallar.rooms.refresh.mockResolvedValue({ ...mockRallar.rooms.state(), currentRoomId: 'arena-2' });
+        await act(async () => arena.current?.refreshRooms());
+
+        expect(leaves).toEqual([]);
+        expect(arena.current?.roomId).toBe('arena-2');
+    });
+
     it('keeps the arena its player chose again from the list after such a leave', async () => {
         await leaveWhileNoServerAnswers();
         mockRallar.rooms.enter.mockResolvedValueOnce({ roomId: 'arena-1' });

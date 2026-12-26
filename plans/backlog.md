@@ -108,6 +108,13 @@ and it has no status list.
   field on control-run event evidence rows instead of free-text `data.reason`;
   and the RTC send results (`black-box-rallar-rtc-send-controller.ts`), which
   still echo `sent` outside the payload-free diagnostics class.
+- Chromium now and then refuses a new peer connection's `setLocalDescription()` ("Fingerprint provided but no
+  identity available"); the product repairs that with a fresh connection (RTC2, D1310). On blank pages under
+  load the form without an argument was refused 49 times in 4,405 offers, and
+  `setLocalDescription(await createOffer())` 0 times in 4,395. Find out whether the
+  second form avoids the refusal in `qrtc-peer-connection.ts`. Open: answers were
+  not measured, and the form without an argument protects against a signalling
+  race, because the browser picks offer or answer as it applies it.
 - All release-gate and games-gate jobs check out with `fetch-depth: 0`, which fetches every branch and
   tag: 409 MiB on 25 December 2026, against 36 MiB for the wanted commit alone. A
   crawling connection costs a job that much more time. Find per lane whether its commands read
@@ -1599,6 +1606,9 @@ and it has no status list.
   shots at 2.4 and 6.2 to 6.7 s were dropped, the one at 9.9 s was sent; without
   it, 7.0 s dropped and 10.0 s sent (2026-12-23). The test tries a shot about
   every 3.5 s. The cause was not looked for.
+- AR Eye Hunter can show the arena its player just left again until the next connection, when the platform reports its
+  rooms between Leave without a connection and the page's change to "rejoining" (`rooms.onChange` in
+  `start-arena-session-subscriptions.ts`). Forced in a test on 2026-12-25, not seen in a browser.
 - Grumpy Town goes on reading a room that is gone about once a second, for all of the 240 s watched
   (2026-12-24, on `main` and with D1202). `OnlineMatch.reconcile` stops the match only when
   `rooms.selected()` is empty, and that still names an archived room after `rooms.current()` is empty.
@@ -1755,6 +1765,31 @@ and it has no status list.
 - `connect()` and `start()` ignore, without a word, options that differ from
   those of the connection they join (`session-connection-lifecycle.ts`): custom
   `dataChannelLanes` are lost when another operation connected first (D1213).
+- In Grumpy Town one page that cannot agree stops everybody: every present player must confirm each state, a watching
+  player too. D1376 removed the case of a player who returns during another match. These are left, all seen only in a
+  simulated town (2026-12-25), on `main` too, and not run in a browser. The counts are of the 22 in 600 random sequences
+  that still failed. One way out is that a watching or silent page has no veto; that needs a decision.
+  - 9: a player who was away becomes host before it has caught up, because the host drops out just then. It knows only
+    the old round, or an earlier moment, which those who stayed refuse: stuck for the 120 s watched in 12 of 12 cases.
+    This one is ruled to be repaired before a page keeps trying to return (D1376). Its player may not know that it was
+    away: a short silence closes nothing.
+  - 5: the host's page is loaded again. It knows no round and opens a new match, which a player who was never away
+    refuses.
+  - None of the 22, tried by itself: the host's page is back within the 0.5 s for which the server keeps the role. It
+    keeps its appointment and numbers from 1 again, so the others refuse it: stuck for the 300 s watched. Goes with the
+    first one.
+  - 6: a player misses another one's answer to a state, for example while it drops out for a moment. It waits for that
+    answer and refuses every later state, while the other one has moved on and no longer sends it.
+  - 1: a host returns to the same round just after another player took over. It has confirmed a moment that the new host
+    has not reached yet and refuses the earlier one, and a player who stayed can follow it. D1201 accepts an earlier
+    moment only of an ended round. A page that keeps trying to return makes this easier to reach.
+  - Not counted, seen in earlier runs of the same check: the round goes on for the others, but a returned page stays on
+    "Connection paused" until it ends. Probably its own "interrupted" mark, which `town-match-recovery-window.ts` keeps
+    when the same host simply continues; from reading the code, not isolated.
+  - 1: a page is loaded again and the roster changes before it holds any state. It refuses the running round, because
+    it waits for an agreement that it cannot take part in.
+- Grumpy Town does not tell the players who stayed who is missing. While one of two is cut off, the other's screen still
+  says "2 friends in town" (browser runs of 2026-12-25, D1376).
 - Grumpy Town pauses for the players who stayed when an absent one returns.
   After the old host's outage ended, the other two pages showed "Connection
   paused" for 6.2 to 7.8 s at the longest (4 of 4 runs on `main` 2eb95672d, 25 s
