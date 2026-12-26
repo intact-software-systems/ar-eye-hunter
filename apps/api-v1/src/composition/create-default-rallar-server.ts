@@ -426,7 +426,12 @@ function createDefaultApiV1RestServices(rest: DefaultApiV1RestInput) {
         authUserRepository,
         matchmakingRepository
     });
-    const { series, roomEvents } = createDefaultApiV1EventServices(rest, runtimeStateRepository);
+    const { series, roomEvents } = createDefaultApiV1EventServices(rest, runtimeStateRepository, {
+        repository: matchmakingRepository,
+        invitations: social.eventInvitations,
+        policiesByApplication: configuration.matchmaking.policiesByApplication,
+        timing: rest.timing
+    });
     const { tournaments, parties } = createDefaultApiV1CompetitionServices(rest, runtimeStateRepository);
     const { admin, crdtAdminMutations } = createDefaultApiV1AdminServices(rest);
     return createDefaultApiV1RouteInstallers({
@@ -515,7 +520,8 @@ type DefaultApiV1EventServices = Pick<DefaultApiV1RouteInstallersInput, 'series'
 
 function createDefaultApiV1EventServices(
     { input, runtime, nowEpochMs }: DefaultApiV1RestInput,
-    runtimeStateRepository: PSqlRuntimeStateRepository
+    runtimeStateRepository: PSqlRuntimeStateRepository,
+    eventMatches: NonNullable<TemporaryEventService.Dependencies['eventMatches']>
 ): DefaultApiV1EventServices {
     const configuration = input.configuration;
     const eventGroups = runtime.topologyServices.groupStateRepository;
@@ -541,12 +547,14 @@ function createDefaultApiV1EventServices(
         rest: { input, runtime, nowEpochMs },
         runtimeStateRepository,
         eventGroups,
+        eventMatches,
         eventConfig
     });
     return { series, roomEvents };
 }
 
 interface DefaultApiV1RoomEventsInput {
+    readonly eventMatches: NonNullable<TemporaryEventService.Dependencies['eventMatches']>;
     readonly rest: Pick<DefaultApiV1RestInput, 'input' | 'runtime' | 'nowEpochMs'>;
     readonly runtimeStateRepository: PSqlRuntimeStateRepository;
     readonly eventGroups: ApiV1Runtime['topologyServices']['groupStateRepository'];
@@ -554,7 +562,7 @@ interface DefaultApiV1RoomEventsInput {
 }
 
 function createDefaultApiV1RoomEvents(
-    { rest: { input, runtime, nowEpochMs }, runtimeStateRepository, eventGroups, eventConfig }:
+    { rest: { input, runtime, nowEpochMs }, runtimeStateRepository, eventGroups, eventConfig, eventMatches }:
         DefaultApiV1RoomEventsInput
 ): TemporaryEventService {
     const configuration = input.configuration;
@@ -571,6 +579,7 @@ function createDefaultApiV1RoomEvents(
         });
     }
     const roomEvents = new TemporaryEventService({
+        eventMatches,
         webPush,
         appInbox: runtime.appInbox,
         runtime: runtimeStateRepository,

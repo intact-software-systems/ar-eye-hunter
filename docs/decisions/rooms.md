@@ -6,9 +6,10 @@
 | [RM2](#rm2) | Guest consent belongs to group membership       | In force |
 | [RM3](#rm3) | A shared destination has one consent decision   | In force |
 | [RM4](#rm4) | Commit before the earliest admission deadline   | In force |
-| [RM5](#rm5) | Match two whole parties in the existing pool   | In force |
-| [RM6](#rm6) | Each matched member carries their own side     | In force |
-| [RM7](#rm7) | One guest manager reserves one whole gathering | In force |
+| [RM5](#rm5) | Match two whole parties in the existing pool    | In force |
+| [RM6](#rm6) | Each matched member carries their own side      | In force |
+| [RM7](#rm7) | One guest manager reserves one whole gathering  | In force |
+| [RM8](#rm8) | A live proposal authorizes one pending invite   | In force |
 
 ### RM1
 
@@ -154,6 +155,28 @@
   reads suffice for private updates. Account confirmation can never admit this pair.
 - Code and tests: `packages/shared-server/rallar-system/matchmaking/event-match-authority.ts`,
   `packages/shared-server/rallar-system/room-events/invitations/read-event-invitation.ts`,
+  `apps/api-v1/test/matchmaking/event-match-integration.test.ts`,
+  `packages/shared-test/black-box-runner/cluster-proofs/room-events/prove-event-invitations.ts`
+- Source: [PR #1442](https://github.com/intact-software-systems/ar-eye-hunter/pull/1442).
+
+### RM8
+
+- Date: 2026-12-26
+- Status: In force
+- Question: What authorizes a pending invitation between strangers?
+- Options: Exchange a pairing secret, grant general entry to the lobby or consume one live proposal
+  when its designated manager creates the event.
+- Decision: The guest creation request proves control of the source session and binds the destination
+  organizer credential. Recheck both managers, roster terms, slots, format and proposal deadline.
+  One AppInbox commit settles the match, creates the lobby and courts and publishes a pending
+  invitation. The receiving manager accepts before the proposal expires. Existing invitation claims
+  then govern voluntary entry. Only the organizer starts in the lobby. Keep the side in each
+  private event claim. The lobby rejects generic entry, advertising and fresh pairing.
+- Reason, as the tests show: Concurrent retries recover one lobby. A changed recipient or wrong
+  layout fails before creation. A member may stay home. Revocation stops new claims and preserves
+  existing admissions under RM3. The original event idle and close deadlines bound abandoned rooms.
+- Code and tests: `packages/shared-server/rallar-system/room-events/invitations/matched-event.ts`,
+  `packages/shared-server/rallar-system/room-events/temporary-event-service.ts`,
   `apps/api-v1/test/matchmaking/event-match-integration.test.ts`,
   `packages/shared-test/black-box-runner/cluster-proofs/room-events/prove-event-invitations.ts`
 - Source: [PR #1442](https://github.com/intact-software-systems/ar-eye-hunter/pull/1442).

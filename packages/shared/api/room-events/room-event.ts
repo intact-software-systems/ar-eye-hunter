@@ -1,10 +1,37 @@
-import { acceptParty, proposeParty, withoutPlayers } from './room-event-parties.ts';
+import {
+    acceptParty,
+    proposeParty,
+    withoutPlayers
+} from './room-event-parties.ts';
 import { decodeEventRecoveryPolicy, type EventOrganizerRecovery } from './event-organizer-recovery.ts';
-import { changeGuestEventTransfer, forgetGuestTransfer, retainCurrentGuestTransfers } from './room-event-guest-transfer.ts';
+import {
+    changeGuestEventTransfer,
+    forgetGuestTransfer,
+    retainCurrentGuestTransfers
+} from './room-event-guest-transfer.ts';
+import type { MatchSide } from '../matchmaking/match-side.ts';
 import type { GuestTransferCommand } from '../room-guests/guest-transfer-command.ts';
-import { enableEventAlerts, withoutEventAlerts, type EventAlertConsent, type EventPushSubscription } from './room-event-alerts.ts';
-import { changeEventHandover, clearEventHandover, visibleEventHandover } from './room-event-handover.ts';
-import { assertCourtCapacity, changeCourt, closeEvent, forgetExpiredOffers, offerCourts, projectPlayerOffers, removeCourtPlayer, settleOffers } from './room-event-courts.ts';
+import {
+    enableEventAlerts,
+    withoutEventAlerts,
+    type EventAlertConsent,
+    type EventPushSubscription
+} from './room-event-alerts.ts';
+import {
+    changeEventHandover,
+    clearEventHandover,
+    visibleEventHandover
+} from './room-event-handover.ts';
+import {
+    assertCourtCapacity,
+    changeCourt,
+    closeEvent,
+    forgetExpiredOffers,
+    offerCourts,
+    projectPlayerOffers,
+    removeCourtPlayer,
+    settleOffers
+} from './room-event-courts.ts';
 import { NEVER_EXPIRE_AT_TIMESTAMP } from '../../persistence/PersistenceProvider.ts';
 import type { GroupRef } from '../group-types.ts';
 import { assertValidRallarRouteId } from '../rallar-validation.ts';
@@ -29,6 +56,7 @@ export interface RoomEvent {
     readonly proposals: readonly RoomEvent.Proposal[];
     readonly alerts?: readonly EventAlertConsent[];
     /** Private event authority. No source identity or credential is part of a player or organizer view. */
+    readonly opposingInvitationId?: string;
     readonly guestClaims?: readonly RoomEvent.GuestClaim[];
     readonly guestTransfers?: readonly RoomEvent.GuestTransfer[];
     readonly transferred?: readonly string[];
@@ -36,7 +64,7 @@ export interface RoomEvent {
 }
 
 export namespace RoomEvent {
-    export interface GuestClaim { readonly claim: string; readonly principalId: string; }
+    export interface GuestClaim { readonly claim: string; readonly principalId: string; readonly matchSide?: MatchSide; }
     export interface GuestTransfer { readonly principalId: string; readonly digest: string; readonly expiresAtEpochMs: number; readonly partyId: string; }
     export interface Party { readonly id: string; readonly players: readonly string[]; }
     export interface Proposal extends Party { readonly proposalRevision: number; readonly accepted: readonly string[]; }
@@ -99,17 +127,17 @@ export function createRoomEvent(input: {
 }): RoomEvent {
     const { command, lobby, organizerId, nowEpochMs } = input;
     requireEpoch(command.closesAt, 'Event closing time');
-    if (command.closesAt <= nowEpochMs || command.closesAt >= NEVER_EXPIRE_AT_TIMESTAMP || !command.courts.length) throw new TypeError('An event needs open time and a court.');
+    if (command.closesAt <= nowEpochMs || command.closesAt >= NEVER_EXPIRE_AT_TIMESTAMP || !command.courts.length) { throw new TypeError('An event needs open time and a court.'); }
     const claimWindowMs = command.claimWindowMs ?? 120_000;
     requirePositiveInteger(claimWindowMs, 'Court claim window');
     const emptyReturnWindowMs = command.emptyReturnWindowMs ?? 900_000;
     requirePositiveInteger(emptyReturnWindowMs, 'Event return window');
-    if (emptyReturnWindowMs > 86_400_000) throw new TypeError('The event return window cannot exceed 24 hours.');
+    if (emptyReturnWindowMs > 86_400_000) { throw new TypeError('The event return window cannot exceed 24 hours.'); }
     const ids = new Set([lobby.groupId]);
     const courts = command.courts.map(({ groupId, capacity }) => {
         assertValidRallarRouteId(groupId);
         assertCourtCapacity(capacity);
-        if (ids.has(groupId)) throw new TypeError('An event needs distinct lobby and court identities.');
+        if (ids.has(groupId)) { throw new TypeError('An event needs distinct lobby and court identities.'); }
         ids.add(groupId);
         return { groupId, capacity, occurrence: 1, seats: [] };
     });
@@ -118,8 +146,8 @@ export function createRoomEvent(input: {
 }
 
 export function projectRoomEvent(event: RoomEvent, principalId: string, nowEpochMs?: number): RoomEvent.View {
-    if (event.transferred?.includes(principalId)) throw new TypeError('Event participation has transferred.');
-    if (event.removed.includes(principalId)) throw new TypeError('Event access has ended.');
+    if (event.transferred?.includes(principalId)) { throw new TypeError('Event participation has transferred.'); }
+    if (event.removed.includes(principalId)) { throw new TypeError('Event access has ended.'); }
     const courts = event.courts.map(({ groupId, capacity, occurrence, seats }) =>
         ({ groupId, capacity, occurrence, availableSeats: event.closed ? 0 : capacity - seats.length }));
     const handover = visibleEventHandover(event, principalId, nowEpochMs);
@@ -137,13 +165,13 @@ function applyCommand(input: RoomEvent.ChangeInput): RoomEvent {
             return changeEventHandover({ ...input, command });
         case 'set-organizer-successors': {
             const recovery = event.organizerRecovery;
-            if (!recovery || player !== event.organizerId) throw new TypeError('Only the current organizer may designate successors.');
-            if (recovery.replacementId === command.replacementId && recovery.deputyId === command.deputyId) return event;
+            if (!recovery || player !== event.organizerId) { throw new TypeError('Only the current organizer may designate successors.'); }
+            if (recovery.replacementId === command.replacementId && recovery.deputyId === command.deputyId) { return event; }
             return { ...event, organizerWakeAt: input.nowEpochMs, organizerRecovery: { ...recovery, replacementId: command.replacementId,
                 deputyId: command.deputyId, policyRevision: event.revision + 1, loss: null } };
         }
         case 'claim-organizer': {
-            if (!event.organizerRecovery?.loss || event.organizerRecovery.loss.lossId !== command.lossId) throw new TypeError('Organizer recovery has changed.');
+            if (!event.organizerRecovery?.loss || event.organizerRecovery.loss.lossId !== command.lossId) { throw new TypeError('Organizer recovery has changed.'); }
             return { ...clearEventHandover(event), organizerId: player };
         }
         case 'create': throw new TypeError('Event already exists.');
@@ -152,7 +180,7 @@ function applyCommand(input: RoomEvent.ChangeInput): RoomEvent {
         case 'propose': return proposeParty(event, command, player);
         case 'accept': {
             const proposal = event.proposals.find(p => p.id === command.partyId && p.proposalRevision === command.proposalRevision);
-            if (!proposal) throw new TypeError('No matching party invitation.');
+            if (!proposal) { throw new TypeError('No matching party invitation.'); }
             return acceptParty(event, proposal, player);
         }
         case 'leave-queue': return { ...event, queue: withoutPlayers(event.queue, [player]),
@@ -160,7 +188,7 @@ function applyCommand(input: RoomEvent.ChangeInput): RoomEvent {
         case 'claim': case 'decline-offer': case 'release': return changeCourt(event, command, player);
         case 'close': return closeEvent(event);
         case 'remove': {
-            if (command.targetId === event.organizerId) throw new TypeError('The organizer cannot be removed.');
+            if (command.targetId === event.organizerId) { throw new TypeError('The organizer cannot be removed.'); }
             const remaining = event.handover?.recipientId === command.targetId ? clearEventHandover(event) : event;
             return { ...withoutEventAlerts(forgetExpiredOffers(forgetGuestTransfer(remaining, command.targetId), [command.targetId]), consent => consent.principalId === command.targetId), removed: [...new Set([...event.removed, command.targetId])],
                 queue: withoutPlayers(event.queue, [command.targetId]), proposals: event.proposals.filter(p => !p.players.includes(command.targetId)),
@@ -175,10 +203,10 @@ export function changeRoomEvent(input: RoomEvent.ChangeInput): RoomEvent {
     const { event, command, principalId, nowEpochMs } = input;
     const settled = settleOffers(event.handover && nowEpochMs >= event.handover.expiresAt ? clearEventHandover(event) : event, nowEpochMs);
     if (command.action !== 'settle' && (settled.closed || event.removed.includes(principalId) ||
-        (event.transferred?.includes(principalId) && command.action !== 'redeem-transfer'))) throw new TypeError('Event access has ended.');
-    if ((command.action === 'close' || command.action === 'remove') && principalId !== event.organizerId) throw new TypeError('Organizer permission required.');
+        (event.transferred?.includes(principalId) && command.action !== 'redeem-transfer'))) { throw new TypeError('Event access has ended.'); }
+    if ((command.action === 'close' || command.action === 'remove') && principalId !== event.organizerId) { throw new TypeError('Organizer permission required.'); }
     const next = command.action === 'settle' ? settled : offerCourts(applyCommand({ ...input, event: settled }), nowEpochMs);
-    if (next === event) return event;
+    if (next === event) { return event; }
     return { ...retainCurrentGuestTransfers(next, nowEpochMs),
         ...(next.organizerRecovery && (next.closed || next.organizerId !== event.organizerId) &&
             { organizerRecovery: { ...next.organizerRecovery, loss: null } }), revision: event.revision + 1 };

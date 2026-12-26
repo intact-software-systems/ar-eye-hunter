@@ -21,7 +21,7 @@ export interface EventMatchAuthority {
     readonly opponent: GatheringAuthority | null;
 }
 
-interface EventMatchRead {
+export interface EventMatchRead {
     readonly invitations: Pick<EventInvitationService, 'readAvailableGathering'>;
     readonly pool: MatchmakingPool;
     readonly now: number;
@@ -51,7 +51,7 @@ async function readOpponent(input: EventMatchRead, ticket: MatchmakingSearch) {
     return manager?.available && manager.revision === gathering.rosterRevision ? manager : null;
 }
 
-async function currentTicket(input: EventMatchRead, actor: GatheringManager, manager: GatheringAuthority) {
+export async function currentTicket(input: EventMatchRead, actor: GatheringManager, manager: GatheringAuthority) {
     const { search, proposal } = liveTicket(input.pool, actor.source.groupId, input.now);
     if (!search?.gathering) {
         return null;
@@ -65,10 +65,11 @@ async function currentTicket(input: EventMatchRead, actor: GatheringManager, man
         return stale;
     }
     const other = proposal?.participants.find((member) => member.searchId !== search.searchId);
-    if (other && !await readOpponent(input, other)) {
+    const opponent = other ? await readOpponent(input, other) : null;
+    if (other && !opponent) {
         return stale;
     }
-    return { search, gathering, proposal, other };
+    return { search, gathering, proposal, other, opponent };
 }
 
 export async function readEventMatchView(

@@ -30,9 +30,10 @@ interface Change {
 }
 
 const group = {
-    temporaryRoomPoliciesByApplication: { game: {} },
+    // These isolated servers still share the process-wide creation quota for this application.
+    temporaryRoomPoliciesByApplication: { game: { creationLimit: 32 } },
     eventInvitationScopes: [scope],
-    guestEventPoliciesByApplication: { game: { workspaceId: 'default', maximumCourts: 2, maximumCapacity: 6, defaultCapacity: 6 } }
+    guestEventPoliciesByApplication: { game: { workspaceId: 'default', maximumCourts: 2, maximumCapacity: 6, defaultCapacity: 6, creationLimit: 32 } }
 };
 
 test('only the manager can find an opponent, recover its size and cancel without revealing the other gathering', async () => {
@@ -117,6 +118,67 @@ test('only the manager can find an opponent, recover its size and cancel without
         await server.stop();
     }
 }, 15000);
+
+for (const staleRecipient of [false, true]) {
+    test(staleRecipient ? 'a changed recipient invalidates hosting' : 'the proposed host alone can create and recover one event', async () => {
+        const server = await createPGliteTracedRallarServer({
+            group,
+            stateApi: { strictReadAuthorization: true },
+            matchmaking: { policiesByApplication }
+        });
+        try {
+            const host = await createGathering(server);
+            const peer = await createGathering(server);
+            const member = await join(server, host);
+            for (const party of [host, peer]) {
+                const rosterRevision = (await read(server, party)).rosterRevision;
+                const body: EventMatchRequest = { action: 'start-event', activity, searchId: party === host ? 'first' : 'second', rosterRevision };
+                assert.equal((await change(server, party, { body })).status, 'applied');
+            }
+            const proposal = await read(server, host);
+            assert.ok(proposal.host && proposal.expiresAtEpochMs);
+            const match = { source: host.room, searchId: 'first', expiresAtEpochMs: proposal.expiresAtEpochMs };
+            const body = { courtCapacities: [2, 2], match, invitationVerifier: await hashRoomInvitationSecret(secret()), guestSecret: secret() };
+            const create = (actor: Credential | null, fields: object = {}, id = crypto.randomUUID()) =>
+                server.app.request(toApiMutationRequestPath(state + '/guest-events', id), {
+                    method: 'POST',
+                    headers: actor ? headers(actor) : { 'content-type': 'application/json' },
+                    body: JSON.stringify({ ...body, ...fields })
+                });
+            if (staleRecipient) {
+                await join(server, peer);
+                assert.equal((await create(host.access)).status, 403);
+                assert.equal((await read(server, host)).status, 'idle');
+                return;
+            }
+            const account = await issueTracedTestSession(server.rallar.runtime, 'alice');
+            for (const actor of [null, account, peer.access, member]) {
+                assert.equal((await create(actor)).status, 403);
+            }
+            assert.equal((await create(host.access, { match: { ...match, principalId: host.access.clientId } })).status, 400);
+            assert.equal((await create(host.access, { match: { ...match, sessionId: host.access.sessionId } })).status, 400);
+            assert.equal((await create(host.access, { match: { ...match, expiresAtEpochMs: match.expiresAtEpochMs + 1 } })).status, 403);
+            assert.equal((await create(peer.access, { match: { ...match, source: peer.room, searchId: 'second' } })).status, 403);
+            assert.equal((await create(host.access, { courtCapacities: [2] })).status, 403);
+            assert.equal((await read(server, host)).status, 'proposed');
+            const id = crypto.randomUUID();
+            const created = await create(host.access, {}, id);
+            assert.equal(created.status, 200);
+            const admission = await created.json();
+            assert.ok(isTemporaryRoomAdmission(admission));
+            assert.equal((await create(null, { match: undefined }, id)).status, 409);
+            const replay = await create(host.access, {}, id);
+            assert.equal(replay.status, 200);
+            assert.deepEqual(await replay.json(), admission);
+            assert.equal((await create(host.access)).status, 403);
+            assert.equal((await read(server, host)).status, 'idle');
+            assert.equal((await read(server, peer)).status, 'idle');
+        }
+        finally {
+            await server.stop();
+        }
+    }, 15000);
+}
 
 for (const phase of ['searching', 'proposed'] as const) {
     test('revoking a private invitation leaves a ' + phase + ' match withdrawn until fresh consent', async () => {
