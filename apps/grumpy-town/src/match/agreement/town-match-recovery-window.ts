@@ -60,6 +60,13 @@ export class TownMatchRecoveryWindow {
         }
     }
 
+    /** The host goes on with a state that the others showed it, so its own wait for them is over. */
+    restart(checkpoint: TownCheckpoint, now: number): void {
+        this.interruptedMatch = undefined;
+        this.interruptAt = undefined;
+        this.lastActiveCommit = { at: now, epoch: checkpoint.epoch, matchId: checkpoint.state.matchId };
+    }
+
     confirm(checkpoint: TownCheckpoint, now: number, localId: string | undefined, isDirector: boolean): void {
         const { state } = checkpoint;
         // Agreement ends the previous wait even if the next host pump is itself delayed.

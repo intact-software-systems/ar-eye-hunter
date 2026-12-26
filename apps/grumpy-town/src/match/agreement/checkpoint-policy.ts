@@ -61,8 +61,8 @@ export function sameCheckpoint(left: TownCheckpointIdentity | undefined, right: 
 }
 
 /**
- * Whether the first was sent later: a later appointment follows an earlier one, and one host numbers its messages upwards.
- * A page that is loaded again numbers from the start, so this fails for a host that keeps its appointment across that.
+ * Whether the first was sent later: a later appointment follows an earlier one, and one host numbers its messages upwards,
+ * also when its page is loaded again.
  */
 export function isLaterCheckpoint(
     later: Pick<TownCheckpointIdentity, 'epoch' | 'sequence'>,

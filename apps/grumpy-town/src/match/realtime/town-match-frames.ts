@@ -1,10 +1,12 @@
 import type { GroupRef } from '@shared/api/group-types.ts';
 import type { SynchronousNotifications } from '@shared/cache/synchronous-notifications.ts';
 import { SingleFlight } from '@shared/resilience/single-flight.ts';
+import { TimeSeededCounter } from '@shared/resilience/time-seeded-counter.ts';
 import { decodeTownCheckpoint } from '../agreement/match-snapshot.ts';
 import {
     TOWN_MATCH_BUILD,
     TOWN_MATCH_BUILD_MISMATCH,
+    TOWN_MATCH_OTHER_MATCH,
     TOWN_MATCH_PROTOCOL,
     validateTownMatchFrame,
     type TownMatchAction,
@@ -17,9 +19,12 @@ import { toTownFrameRecipients } from './to-town-frame-recipients.ts';
 import type { TownMatchConnection } from './town-match-connection.ts';
 import type { TownMatchTransport } from './town-match-transport.ts';
 
+/** Far more than a host sends between two confirmations, so its next number is above any proposal the others hold. */
+const UNCONFIRMED_NUMBERS = 100_000;
+
 export class TownMatchFrames {
     private readonly verification = new SingleFlight<string, void>();
-    private sequence = 0;
+    private readonly sequence = new TimeSeededCounter();
     private readonly dependencies: TownMatchSession.Dependencies;
     private readonly roomRef: GroupRef;
     private readonly round: TownMatchRound;
@@ -53,7 +58,7 @@ export class TownMatchFrames {
             roomRef: this.roomRef,
             epoch: this.dependencies.browser.director.status(this.roomRef).appointment?.epoch ?? 0,
             matchId,
-            sequence: ++this.sequence,
+            sequence: this.sequence.next(),
             action
         };
     }
@@ -94,6 +99,9 @@ export class TownMatchFrames {
         if (issues.includes(TOWN_MATCH_BUILD_MISMATCH) && this.connection.error !== TOWN_MATCH_BUILD_MISMATCH) {
             this.connection.report(TOWN_MATCH_BUILD_MISMATCH);
         }
+        if (reception.frame.action.kind === 'proposal' && issues.every((issue) => issue === TOWN_MATCH_OTHER_MATCH)) {
+            this.round.checkpoints?.observeHostMatch(reception.frame);
+        }
         if (issues.length === 0) {
             await this.accept(reception.frame, reception.senderId, reception.transport);
         }
@@ -127,6 +135,10 @@ export class TownMatchFrames {
             return;
         }
         const action = frame.action;
+        if (action.kind === 'show') {
+            await this.receiveShownState(frame, senderId);
+            return;
+        }
         if (action.kind === 'poses') {
             const view = this.connection.getView();
             if (view.match && view.available && !view.recovering) {
@@ -195,6 +207,32 @@ export class TownMatchFrames {
                 this.receptionIssues(frame, senderId, this.roomRef).length === 0
             ) {
                 this.round.checkpoints?.propose(checkpoint.right, senderId);
+            }
+        });
+    }
+
+    private async receiveShownState(frame: TownMatchFrame, senderId: string): Promise<void> {
+        const { action } = frame;
+        if (action.kind !== 'show' || !this.connection.getView().isDirector) {
+            return;
+        }
+        const generation = this.round.generation;
+        await this.verification.run('show', async () => {
+            const checkpoint = await decodeTownCheckpoint({
+                digest: action.digest,
+                snapshot: action.snapshot,
+                epoch: action.checkpointEpoch,
+                sequence: action.proposalSequence,
+                matchId: frame.matchId
+            }, this.dependencies.subtle);
+            this.connection.reconcileAuthority();
+            if (
+                checkpoint.right && this.connection.isCurrent(generation) &&
+                this.receptionIssues(frame, senderId, this.roomRef).length === 0 &&
+                this.round.adoptShownState(checkpoint.right, senderId)
+            ) {
+                this.sequence.raiseTo(checkpoint.right.sequence + UNCONFIRMED_NUMBERS);
+                this.changes.publishLatest(undefined);
             }
         });
     }

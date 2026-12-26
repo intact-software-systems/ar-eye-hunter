@@ -1,11 +1,11 @@
 import { Either } from '@shared/resilience/Either.ts';
+import type { TimeSeededCounter } from '@shared/resilience/time-seeded-counter.ts';
 import { toError } from '@shared/resilience/to-error.ts';
 
 import { mayDraw } from '../challenges/one-line.ts';
 import type { DrawingContribution } from '../drawing/drawing-event.ts';
 import { isBoardFull, isEditShown, isReserved } from '../drawing/drawing-model.ts';
 import type { DrawingInk } from '../drawing/ink.ts';
-import type { TimeSeededCounter } from './time-seeded-counter.ts';
 import type { WorkshopDrafts } from './workshop-drafts.ts';
 import type { WorkshopCommand } from './workshop-protocol.ts';
 import type { WorkshopRole } from './workshop-role.ts';

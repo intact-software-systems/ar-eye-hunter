@@ -195,8 +195,11 @@ on "Round interrupted" and the winner shown there no longer counts (D1201, a sta
 If the others have meanwhile opened another match, the returning player drops its old round and follows them: it joins
 a lobby and watches a round that is already running, while the others pause for a few seconds. This holds for a returning
 host and a returning guest (D1376). It also joins the lobby of a new host that never saw the round start confirmed (D1210).
-Known ways in which a return can still leave everybody paused are in `plans/backlog.md`, among them a returning player who
-is made host before it has caught up.
+If a host is behind the others, because it came back just before it was appointed or its page was loaded again, a player
+who stayed shows it the last state the others confirmed and the round goes on from there. A page that has agreed with
+nobody for 4.5 seconds under a present host follows that host as if it had been away (D1375). The host believes a present
+player: nothing proves that a shown state was confirmed by all, so a changed page could move or stop the round of a host
+on which the others have not agreed yet.
 An old host can return as an observer after two survivors appoint a replacement;
 it cannot preempt the current host merely because its local heartbeat is stale.
 Real two-account browser trials now cover shared fruit/cleanup, a full three-minute

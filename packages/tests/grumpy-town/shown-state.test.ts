@@ -1,0 +1,177 @@
+import { describe, expect, it } from 'vitest';
+
+import { TownMatchCheckpoints, type TownCheckpoint } from '../../../apps/grumpy-town/src/match/agreement/match-checkpoints.ts';
+import { createTownMatch } from '../../../apps/grumpy-town/src/match/town-match.ts';
+
+const alice = { id: 'alice', sessionId: 'alice-session', displayName: 'Alice' };
+const bob = { id: 'bob', sessionId: 'bob-session', displayName: 'Bob' };
+const carol = { id: 'carol', sessionId: 'carol-session', displayName: 'Carol' };
+const members = [alice, bob, carol];
+const lobby = createTownMatch('round', members).right!;
+const withoutBobsSeat = lobby.members.filter((member) => member.id !== 'bob');
+
+function toPlayingAt(epoch: number, sequence: number, matchId = 'round'): TownCheckpoint {
+    const tick = sequence * 10;
+    return {
+        epoch,
+        sequence,
+        digest: sequence.toString(16).padStart(64, '0'),
+        state: { ...lobby, matchId, phase: 'playing', tick, remainingTicks: lobby.remainingTicks - tick }
+    };
+}
+
+/** Every player confirmed it, as this page heard. */
+function confirm(page: TownMatchCheckpoints, checkpoint: TownCheckpoint): void {
+    const host = page.getState().authority.sessionId;
+    page.propose(checkpoint, host);
+    for (const member of members) {
+        page.acknowledge(checkpoint, member.sessionId);
+    }
+    page.commit(checkpoint, host);
+}
+
+describe('what a host that is behind takes over', () => {
+    const known = toPlayingAt(1, 5);
+    const laterInRound = toPlayingAt(1, 8);
+    const laterAppointment = toPlayingAt(2, 6, 'next');
+
+    function openHostBehind(): TownMatchCheckpoints {
+        const page = new TownMatchCheckpoints({ epoch: 1, sessionId: 'carol-session', members }, 'alice-session');
+        confirm(page, known);
+        page.changeAuthority({ epoch: 3, sessionId: 'alice-session', members });
+        return page;
+    }
+
+    it.each([
+        { first: laterInRound, second: laterAppointment },
+        { first: laterAppointment, second: laterInRound }
+    ])('is the later of two different states, whichever player shows it first', ({ first, second }) => {
+        const host = openHostBehind();
+        host.adoptShownState(first, 'bob-session');
+        host.adoptShownState(second, 'carol-session');
+        expect(host.getState().committed).toBe(laterAppointment);
+    });
+
+    it('is never an earlier state, one of a later appointment, or one its sender did not take part in', () => {
+        const host = openHostBehind();
+        const withoutBob: TownCheckpoint = { ...laterInRound, state: { ...laterInRound.state, members: withoutBobsSeat } };
+        expect(host.adoptShownState(toPlayingAt(1, 4), 'bob-session')).toBe(false);
+        expect(host.adoptShownState(known, 'bob-session')).toBe(false);
+        expect(host.adoptShownState(toPlayingAt(4, 9), 'bob-session')).toBe(false);
+        expect(host.adoptShownState(laterInRound, 'outsider')).toBe(false);
+        expect(host.adoptShownState(withoutBob, 'bob-session')).toBe(false);
+        expect(host.getState().committed).toBe(known);
+    });
+
+    it('is nothing once the players have agreed under this host', () => {
+        const host = openHostBehind();
+        host.adoptShownState(laterInRound, 'bob-session');
+        const agreed = toPlayingAt(3, 9);
+        confirm(host, agreed);
+        expect(host.adoptShownState(laterAppointment, 'carol-session')).toBe(false);
+        expect(host.adoptShownState(toPlayingAt(3, 400), 'carol-session')).toBe(false);
+        expect(host.getState().committed).toBe(agreed);
+    });
+
+    it('is a later state also after the host confirmed something alone', () => {
+        const host = new TownMatchCheckpoints({ epoch: 3, sessionId: 'alice-session', members: [alice] }, 'alice-session');
+        const alone: TownCheckpoint = {
+            ...toPlayingAt(3, 2),
+            state: { ...lobby, matchId: 'alone', members: lobby.members.filter((member) => member.id === 'alice') }
+        };
+        host.propose(alone, 'alice-session');
+        host.acknowledge(alone, 'alice-session');
+        host.commit(alone, 'alice-session');
+        expect(host.getState().committed).toBe(alone);
+        host.changeAuthority({ epoch: 3, sessionId: 'alice-session', members });
+        const beforeReload = toPlayingAt(3, 9);
+        expect(host.adoptShownState(beforeReload, 'bob-session')).toBe(true);
+    });
+
+    it('is refused by a page that does not host', () => {
+        const guest = new TownMatchCheckpoints({ epoch: 1, sessionId: 'bob-session', members }, 'alice-session');
+        expect(guest.adoptShownState(laterInRound, 'bob-session')).toBe(false);
+    });
+});
+
+describe('a player without an agreement', () => {
+    const confirmed = toPlayingAt(1, 5);
+    const otherMatch = toPlayingAt(2, 6, 'other');
+
+    function openWaitingGuest(): TownMatchCheckpoints {
+        const page = new TownMatchCheckpoints({ epoch: 1, sessionId: 'alice-session', members }, 'bob-session');
+        confirm(page, confirmed);
+        page.changeAuthority({ epoch: 2, sessionId: 'carol-session', members });
+        return page;
+    }
+
+    it('keeps its round for 4.5 s under the present host, and follows that host after it', () => {
+        const guest = openWaitingGuest();
+        guest.observeWait(10_000);
+        guest.observeWait(14_499);
+        expect(guest.propose(otherMatch, 'carol-session').left).toBeDefined();
+        guest.observeWait(14_500);
+        expect(guest.propose(otherMatch, 'carol-session').right).toBe(true);
+    });
+
+    it('gives another host its own 4.5 s', () => {
+        const guest = openWaitingGuest();
+        guest.observeWait(10_000);
+        guest.observeWait(14_500);
+        guest.changeAuthority({ epoch: 3, sessionId: 'alice-session', members });
+        guest.observeWait(14_600);
+        expect(guest.propose(toPlayingAt(3, 6, 'other'), 'alice-session').left).toBeDefined();
+    });
+
+    it('gives a host that turns to another match one new wait, however often that host still names the old one', () => {
+        const guest = new TownMatchCheckpoints({ epoch: 1, sessionId: 'alice-session', members }, 'bob-session');
+        confirm(guest, confirmed);
+        guest.propose(toPlayingAt(1, 6), 'alice-session');
+        guest.observeWait(10_000);
+        for (let now = 13_000; now < 17_500; now += 500) {
+            guest.observeHostMatch({ epoch: 1, matchId: now % 1_000 === 0 ? 'other' : 'round', sequence: 7 });
+            guest.observeWait(now);
+            expect(guest.getState().returning).toBe(false);
+        }
+        guest.observeWait(17_500);
+        expect(guest.getState().returning).toBe(true);
+    });
+
+    it('starts over once the players agree', () => {
+        const guest = new TownMatchCheckpoints({ epoch: 1, sessionId: 'alice-session', members }, 'bob-session');
+        confirm(guest, confirmed);
+        guest.propose(toPlayingAt(1, 6), 'alice-session');
+        guest.observeWait(10_000);
+        guest.observeWait(15_000);
+        expect(guest.getState().returning).toBe(true);
+        confirm(guest, toPlayingAt(1, 6));
+        expect(guest.getState().returning).toBe(false);
+    });
+
+    it('shows the host what it confirmed, also when that host reported the same before its page was loaded again', () => {
+        const guest = openWaitingGuest();
+        expect(guest.readStateToShowHost(false)).toBe(confirmed);
+        guest.recover('carol-session', confirmed, true);
+        expect(guest.readStateToShowHost(false)).toBe(confirmed);
+    });
+
+    it('shows a finished round to a host that numbers a new match below it', () => {
+        const guest = new TownMatchCheckpoints({ epoch: 1, sessionId: 'alice-session', members }, 'bob-session');
+        const finished: TownCheckpoint = { ...confirmed, state: { ...confirmed.state, phase: 'finished' } };
+        confirm(guest, finished);
+        guest.observeHostMatch({ epoch: 1, matchId: 'next', sequence: 6 });
+        expect(guest.readStateToShowHost(false)).toBeUndefined();
+        guest.observeHostMatch({ epoch: 1, matchId: 'next', sequence: 4 });
+        expect(guest.readStateToShowHost(false)).toBe(finished);
+    });
+
+    it('does not count the time in which it cannot hear the host', () => {
+        const guest = openWaitingGuest();
+        guest.observeWait(10_000);
+        guest.interruptWait();
+        guest.observeWait(20_000);
+        expect(guest.getState().returning).toBe(false);
+        guest.observeWait(24_500);
+        expect(guest.getState().returning).toBe(true);
+    });
+});

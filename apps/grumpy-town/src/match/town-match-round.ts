@@ -182,7 +182,32 @@ export class TownMatchRound {
         ) {
             return true;
         }
-        const working = source.phase === 'playing' || source.phase === 'countdown'
+        const working = this.computeWorkingState(source);
+        if (!working) {
+            return false;
+        }
+        this.startSimulation(working);
+        return true;
+    }
+
+    /** As host, goes on from a later confirmed state that a player shows. */
+    adoptShownState(checkpoint: TownCheckpoint, senderId: string): boolean {
+        // The clock cannot always tell yet whether a seat has expired; the player shows the state again.
+        const working = this.computeWorkingState(checkpoint.state);
+        if (!working || !this.checkpoints?.adoptShownState(checkpoint, senderId)) {
+            return false;
+        }
+        this.recovery.restart(checkpoint, this.dependencies.timers.nowMs());
+        this.lastProposal = undefined;
+        this.committedProposal = undefined;
+        this.generation += 1;
+        this.livePoses.clear();
+        this.startSimulation(working);
+        return true;
+    }
+
+    private computeWorkingState(source: TownMatchState): TownMatchState | undefined {
+        return source.phase === 'playing' || source.phase === 'countdown'
             ? computeTownMatchRecovery({
                 state: source,
                 members: this.members,
@@ -190,12 +215,11 @@ export class TownMatchRound {
                 clock: this.dependencies.browser
             }).right
             : computeTownMatchRoster(source, this.members).right;
-        if (!working) {
-            return false;
-        }
+    }
+
+    private startSimulation(working: TownMatchState): void {
         this.simulation?.stop();
         this.simulation = new TownMatchSimulation(working, this.dependencies.timers.nowMs());
-        return true;
     }
 
     confirmReplayedFrames(committed: TownCheckpoint | undefined, localId: string | undefined): void {
