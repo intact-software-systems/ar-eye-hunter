@@ -480,8 +480,8 @@ server and the distributed-artifact analysis for the figure's name found nothing
    validates `recipe.load` across the catalogue. They are off the rung's path. Not fixed here: deleting them,
    expressing them by duration, or raising the limit is a choice, and none can be shown green without a browser run.
 2. **Proven: the dispatch helper cannot start the campaign's mode.** Read and ran (`bash -n` only): it takes
-   another workflow's name (`--workflow`), but sends seven inputs the GitHub Free workflow does not declare
-   (`agent_count`, `headless_entry`, `rollout_before_run`, `npm_ci`, `wait_for_agents`, `stop_after_run`, `ref`).
+   another workflow's name (`--workflow`), but sends six inputs the GitHub Free workflow does not declare
+   (`agent_count`, `headless_entry`, `rollout_before_run`, `wait_for_agents`, `stop_after_run`, `ref`).
 3. **Proven: manifest 23 cannot finish in `hetzner-control` mode.** Its terminal bound, 5,425 s, exceeds the agent
    job's 75-minute cap, as the campaign document already says.
 4. **Container only, not defects:** four test files fail here for want of Docker, a PostgreSQL the inspect test can
@@ -615,7 +615,7 @@ Not ready, in the order the chain needs them:
 
      Manifest 26's rows: `runtime_state_store` 3,893, `resource_inbox` 2,935, `resource_inbox_results` 883, `group_state_events` 247, `client_state_events` 225, `rtc_topology_delivery_log` 4.
 
-     "A level is set from the two runs of one point at one build", as this plan says above. So the rest is 16 runs, not 15: manifest 26 runs twice again on the final build. They come after D1373, on `main` since that day (#1428, `448cccfae`), D1388 (#1432, `769e82af5`) and D1390, a repair of the receipt that is not on `main` yet; before the four that stop a server the local fault runs are repeated once on that build; and with the maintainer's own go-ahead (the coordinating session, 2026-12-26).
+     "A level is set from the two runs of one point at one build", as this plan says above. So the rest is 16 runs, not 15: manifest 26 runs twice again on the final build. They come after D1373, on `main` since that day (#1428, `448cccfae`), D1388 (#1432, `769e82af5`) and D1390, a repair of the receipt (#1441, `b9ad939d8`), all on `main`; before the four that stop a server the local fault runs are repeated once on that build; and with the maintainer's own go-ahead (the coordinating session, 2026-12-26).
 
    Since #1418 the prepare phase asks the control server whether it accepts the manifest, so an old build is refused before any browser starts (read in its text and change, not run here).
    - **The go-ahead for two runs**, the maintainer, 2026-12-26, relayed word for word by the coordinating session. Question: "May I start these two hosted test runs today, once #1402's rollout is reported good, and then stop?" Options: "A: Start both today (my recommendation)." / "B: Wait until tomorrow." Answer: "Start both runs today". The two are manifest 25 (5 browsers) and, only if it passes, manifest 26 (15 browsers, `rtc`, steady). It covers nothing else: the other 15 runs of the rung and manifests 07 and 09 are asked later. If the repeat falls on another day, the coordinating session tells the maintainer first.

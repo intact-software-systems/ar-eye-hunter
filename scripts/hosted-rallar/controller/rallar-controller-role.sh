@@ -156,20 +156,62 @@ read_rallar_checkout_build() {
 	RALLAR_BUILD_COMMITTED_AT_EPOCH_MS=$((committed_at_seconds * 1000))
 }
 
-# Writes the api role's api-v1 replica systemd units and removes those the list no longer names, with the control
-# server's unit where the host still has one.
+# Writes the units of the role's servers for the build in RALLAR_BUILD_DIR, to RALLAR_SYSTEMD_UNIT_DIR.
+# Needs rallar-bun-runtime.sh, rallar-games-prod-profile.sh and rallar-replica-link.sh, which the caller loads.
+write_rallar_role_units() {
+	case "${RALLAR_CONTROLLER_ROLE}" in
+	api)
+		write_rallar_api_replica_units
+		;;
+	control)
+		write_rallar_control_server_unit "${RALLAR_BUILD_DIR}" "${RALLAR_ROLLOUT_CONTROL_STATE_DIR:-/var/lib/rallar-black-box-control}"
+		;;
+	games)
+		write_rallar_game_server_unit "${RALLAR_RELIC_SERVICE}" "${RALLAR_RELIC_APP_DIR}" "${RALLAR_RELIC_ENV_FILE}" \
+			"${RALLAR_RELIC_STORE_FAILURE_FILE}" "${RALLAR_BUILD_DIR}" "${RALLAR_RELIC_PORT}" || return 1
+		write_rallar_game_server_unit "${RALLAR_AR_EYE_SERVICE}" "${RALLAR_AR_EYE_APP_DIR}" "${RALLAR_AR_EYE_ENV_FILE}" \
+			"${RALLAR_AR_EYE_STORE_FAILURE_FILE}" "${RALLAR_BUILD_DIR}" "${RALLAR_AR_EYE_PORT}"
+		;;
+	esac
+}
+
+# Lets the named servers of the role start as the build in RALLAR_BUILD_DIR, once their store is migrated: until the
+# migration removes it, the store failure file keeps them stopped, also after a kill or a reboot. All units are written
+# beside the live ones first and put in place by renames, so a full disk leaves every live unit whole.
+install_rallar_role_units() {
+	local unit_dir="${RALLAR_SYSTEMD_UNIT_DIR:-/etc/systemd/system}" service failure_file
+	local new_unit_dir="${unit_dir}/.rallar-new-units"
+	rm -rf -- "${new_unit_dir:?}" || return 1
+	mkdir -- "${new_unit_dir}" || return 1
+	(RALLAR_SYSTEMD_UNIT_DIR="${new_unit_dir}" && write_rallar_role_units) || return 1
+	for service in "$@"; do
+		if failure_file="$(rallar_role_service_failure_file "${service}")"; then
+			echo "The store of the new build of ${service} is not migrated yet." >"${failure_file}.new" || return 1
+			mv -f -- "${failure_file}.new" "${failure_file}" || return 1
+		fi
+		mv -f -- "${new_unit_dir}/${service}" "${unit_dir}/${service}" || return 1
+	done
+	rm -rf -- "${new_unit_dir:?}" || return 1
+	if [[ "${RALLAR_CONTROLLER_ROLE}" == api ]]; then
+		remove_stale_rallar_api_replica_units "${unit_dir}" || return 1
+		remove_leftover_rallar_control_server_unit "${unit_dir}" || return 1
+	fi
+	systemctl daemon-reload
+}
+
+# Writes the api role's api-v1 replica systemd units.
 # Every replica learns the replica count, so it enforces its share of each per-client limit the env file names.
 # Each replica binds its own loopback port (from RALLAR_API_REPLICA_PORTS) and shares the one Postgres
 # store in the env file, and each listens for its replica links on a loopback port of its own. Each states
-# the checkout's commit and its commit time as its build on every clock answer.
+# the build's commit and its commit time as its build on every clock answer.
 # Needs rallar-replica-link.sh, which the caller loads: a workflow streams this file without the files beside it.
 write_rallar_api_replica_units() {
 	local api_replica_index=0 api_replica_port RALLAR_BUILD_ID RALLAR_BUILD_COMMITTED_AT_EPOCH_MS
 	local unit_dir="${RALLAR_SYSTEMD_UNIT_DIR:-/etc/systemd/system}"
-	read_rallar_checkout_build "${RALLAR_CHECKOUT_DIR}" || return 1
+	read_rallar_checkout_build "${RALLAR_BUILD_DIR}" || return 1
 	for api_replica_service in "${RALLAR_ROLE_APP_SERVICES[@]}"; do
 		api_replica_port="${RALLAR_API_REPLICA_PORTS[${api_replica_index}]}"
-		cat >"${unit_dir}/${api_replica_service}" <<EOF
+		cat >"${unit_dir}/${api_replica_service}" <<EOF || return 1
 [Unit]
 Description=Rallar API-v1 controller replica ${api_replica_port}
 After=network-online.target postgresql.service
@@ -180,7 +222,7 @@ ConditionPathExists=!${RALLAR_API_STORE_FAILURE_FILE}
 Type=simple
 User=rallar
 Group=rallar
-WorkingDirectory=${RALLAR_CHECKOUT_DIR}/apps/api-v1
+WorkingDirectory=${RALLAR_BUILD_DIR}/apps/api-v1
 EnvironmentFile=${RALLAR_API_ENV_FILE:-/etc/rallar/api-v1.env}
 EnvironmentFile=-/etc/rallar/api-v1.secrets.env
 Environment=RALLAR_HTTP_HOSTNAME=${RALLAR_API_REPLICA_HOSTNAME}
@@ -199,12 +241,10 @@ WantedBy=multi-user.target
 EOF
 		api_replica_index=$((api_replica_index + 1))
 	done
-	remove_stale_rallar_api_replica_units "${unit_dir}"
-	remove_leftover_rallar_control_server_unit "${unit_dir}"
 }
 
 # Disables, stops and deletes every api-v1 replica unit the current list no longer names. A
-# rollback or a shorter list otherwise leaves a Restart=always replica on a swapped checkout,
+# rollback or a shorter list otherwise leaves a Restart=always replica on another build,
 # still claiming AppInbox work from the shared store.
 remove_stale_rallar_api_replica_units() {
 	local unit_dir="$1" unit_path unit_name listed_service is_listed
