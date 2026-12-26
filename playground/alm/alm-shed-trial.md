@@ -337,6 +337,26 @@ probe that goes on in two:
   trial (#1414). What was counted there is real, but the layout under it was planned with readings of only part of the links.
 - Not followed up: the game code that elects a director takes a round-trip time as input (`packages/shared-web/game/director/election.ts`), 150 ms if none is given.
 
+### The lane test without browsers
+
+One page with real queues and one full channel, receipts on, three runs each, 2026-12-26. "Stuck" takes nothing, "slow" 20 kB/s. Each number is one run.
+
+| Form                                      | `live` to other channels, stuck, 8 | the same, 30       | Weak `command`s in time, slow, 30 | Typical wait of these |
+| ----------------------------------------- | ---------------------------------- | ------------------ | --------------------------------- | --------------------- |
+| A                                         | 11 to 54 %                         | 4 to 7 %           | 98.9, 97.3, 98.9 %                | 6.7 s                 |
+| P+                                        | 99.7, 98.3, **50.5 %**             | **79, 34, 64 %**   | 99.4, 98.3, 97.8 %                | 3.9 to 4.9 s          |
+| W                                         | 99.4 to 100 %                      | 96 to 99 %         | **87.6, 91.2, 92.3 %**            | 13.6 to 13.8 s        |
+| **P+R**: P+ with one try per 20 ms        | 100, 100, 100 %                    | 99.2, 100, 98.5 %  | 97.0, 97.8, 97.8 %                | 5.3 to 5.4 s          |
+| **W+E**: W without copies of what is over | 100, 100, 100 %                    | 99.7, 99.7, 98.6 % | 99.7 % in all three               | 9.6 s                 |
+
+- **By the rule above P+ and W fail; their adjusted forms P+R and W+E pass** and go to the browser.
+- P+ fails because its tries grow with the copies held: about 320 a second at 170 copies. P+R makes 50 a second however many there are.
+- W waits long because it still sends copies whose message is over. W+E takes these out. Its sender is still told "receipt ran out" for 595 to 599
+  of about 720 reliable messages, P+R's for 138 to 181.
+- Size: P+R 41 lines added, 7 removed, one file, one constant. W+E 69 and 12, four files, and one state more.
+- **Limit:** at 30 players A was so loaded that it sent fewer messages, and it ran for a shorter time. Its row there is not a clean comparison for the weak player.
+- Inferred, not measured: with 170 copies held, one copy under P+R waits about 3.4 s between two tries, and its hand-over to `ws` can take several seconds.
+
 ### Not shown
 
 - Loss and delay of the network are not covered: the paths are only narrow. What R costs where a copy is really lost is therefore open.
