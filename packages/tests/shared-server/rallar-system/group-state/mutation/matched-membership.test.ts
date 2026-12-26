@@ -1,4 +1,9 @@
-import { describe, expect, it } from 'vitest';
+import {
+    assert,
+    describe,
+    expect,
+    it
+} from 'vitest';
 
 import { GroupMembershipRepository } from '@shared-server/rallar-system/group-state/persistence/membership/group-membership-repository.ts';
 import { validatePersistedGroupMember } from '@shared-server/rallar-system/group-state/persistence/validate-persisted-group.ts';
@@ -28,6 +33,12 @@ describe('match assignments belong to the admitted room member', () => {
             expect(() => validateAuthoritativeGroupSnapshot({ ...snapshot, members: [alice, invalid] })).toThrow(/side/i);
             expect(() => validateGroupStateDeltaEnvelope({ ...delta, members: [invalid] })).toThrow(/side/i);
         }
+        for (const corruption of [{ partyId: 'private' }, { groupId: 'other-room' }, { joined: null }, { updated: {} }]) {
+            const invalid = { ...bob, matchSide: 'b', ...corruption };
+            expect(() => validatePersistedGroupMember(invalid, snapshot.group)).toThrow();
+            expect(() => validateAuthoritativeGroupSnapshot({ ...snapshot, members: [alice, invalid] })).toThrow();
+            expect(() => validateGroupStateDeltaEnvelope({ ...delta, members: [invalid] })).toThrow();
+        }
     });
 
     it('preserves sides through changes of status, re-invitation, rejoin and ownership transfer', async () => {
@@ -41,23 +52,28 @@ describe('match assignments belong to the admitted room member', () => {
         });
         const room = 'opposing-parties';
         await service.createGroup(SCOPE, {
-            groupId: room, displayName: room, kind: 'room', joinMode: 'open',
-            createdByPrincipalId: 'alice', requestId: 'seed-room'
+            groupId: room,
+            displayName: room,
+            kind: 'room',
+            joinMode: 'open',
+            createdByPrincipalId: 'alice',
+            requestId: 'seed-room'
         });
         await service.joinGroup(SCOPE, room, { actorPrincipalId: 'bob', requestId: 'join' });
         const repository = createTestGroupStateRepository(runtime);
         const read = () => repository.readSnapshot(groupRef(room));
         const snapshot = await read();
-        expect(snapshot?.members).toHaveLength(2);
+        assert(snapshot);
+        expect(snapshot.members).toHaveLength(2);
         const stored = new GroupMembershipRepository(runtime);
-        for (const member of snapshot!.members) {
+        for (const member of snapshot.members) {
             expect(member).not.toHaveProperty('matchSide');
             await stored.putMember({ ...member, matchSide: member.principalId === 'alice' ? 'a' : 'b' });
         }
         await service.upsertMember(SCOPE, room, 'bob', { status: 'left', actorPrincipalId: 'bob', requestId: 'leave' });
-        expect((await read())?.members.find(member => member.principalId === 'bob')).toMatchObject({ status: 'left', matchSide: 'b' });
+        expect((await read())?.members.find((member) => member.principalId === 'bob')).toMatchObject({ status: 'left', matchSide: 'b' });
         await service.createGroupInvite(SCOPE, room, 'bob', { actorPrincipalId: 'alice', requestId: 'reinvite' });
-        expect((await read())?.members.find(member => member.principalId === 'bob')).toMatchObject({ status: 'invited', matchSide: 'b' });
+        expect((await read())?.members.find((member) => member.principalId === 'bob')).toMatchObject({ status: 'invited', matchSide: 'b' });
         await service.acceptGroupInvite(SCOPE, room, { actorPrincipalId: 'bob', requestId: 'return' });
         await service.transferGroupOwnership(SCOPE, room, { actorPrincipalId: 'alice', newOwnerPrincipalId: 'bob', requestId: 'transfer' });
         expect((await read())?.members).toMatchObject([

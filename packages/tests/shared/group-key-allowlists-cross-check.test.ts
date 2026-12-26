@@ -13,8 +13,8 @@ import {
 import { createGroupSnapshotFixture } from '../shared-web/authoritative-group-fixtures.ts';
 import { RFC_7517_PRIVATE_D, RFC_7517_PUBLICATION_KEY } from './api/group-presence/group-presence-publication-key-fixtures.ts';
 
-// The aggregate's four key allowlists are hand-maintained and compiler-blind
-// (two module-private GROUP_KEYS, STORED_GROUP_KEYS, the OpenAPI required
+// The aggregate's three key allowlists are hand-maintained and compiler-blind
+// (the shared GROUP_KEYS, STORED_GROUP_KEYS, the OpenAPI required
 // block). `createTestGroup` is annotated `Group`, so a new required field is
 // a compile error here — and driving that compile-complete group through all
 // three validators makes each list's drift a test failure in this file:

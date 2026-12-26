@@ -1,29 +1,35 @@
-import { hasOffCourtOrganizer, validatedRoomEventFields } from './room-events/room-event-binding.ts';
-import { assertRoomGuestManager, validatedRoomGuestFields } from './room-guests/invitation.ts';
-import { decodeRoomLobbyPolicy, ROOM_LOBBY_METADATA_KEY } from './room-lobbies/room-lobby-policy.ts';
-import type { ApiJsonValue } from './api-json-value.ts';
 import { toScopedOverlayId } from './api-type-utils.ts';
-import type { ClientEvent, ClientSnapshot } from './client-types.ts';
+import { decodeAuthoritativeGroup, decodeAuthoritativeGroupMember } from './authoritative-state/group-fields.ts';
+import {
+    assertActor,
+    assertAudit,
+    causalRevision,
+    decodeArray,
+    decodeRecord,
+    decodeStringArray,
+    enumValue,
+    exact,
+    fail,
+    nonEmptyString,
+    nonNegativeInteger,
+    nullableAudit,
+    nullableNonNegativeInteger,
+    nullablePositiveInteger,
+    nullableString,
+    positiveInteger,
+    sameGroupRef,
+    type WireObject,
+    type WireValue
+} from './authoritative-state/wire-fields.ts';
+import type {
+    ClientEvent,
+    ClientPrincipalRef,
+    ClientSnapshot
+} from './client-types.ts';
 import { toClientSnapshotLastSeenAtEpochMs } from './group-client-views.ts';
-import { GROUP_ACTIVATION_CONDITIONS } from './group-lifecycle/activation-status/compute-group-activation-condition.ts';
-import {
-    GROUP_ACTIVATION_STATUS_KEYS,
-    GROUP_EVIDENCE_WATERMARK_KEYS
-} from './group-lifecycle/activation-status/group-activation-status.ts';
-import { GROUP_LAYOUT_IDENTITY_KEYS, GROUP_LAYOUT_IDENTITY_STATES } from './group-lifecycle/group-layout-identity.ts';
-import {
-    GROUP_ESTABLISHMENT_TRANSPORTS,
-    GROUP_LIFECYCLE_STATES,
-    GROUP_MEMBER_POLICY_KEYS,
-    GROUP_TRANSPORT_STATES
-} from './group-lifecycle/group-lifecycle-policy.ts';
-import { MAX_GROUP_CONCURRENT_EDGE_SETUPS } from './group-lifecycle/to-normalized-group-lifecycle-policy.ts';
 import { decodeGroupPresencePublicationKey } from './group-presence/decode-group-presence-publication-key.ts';
 import { decodeGroupPublicationGrantList } from './group-publication/group-publication-grants.ts';
-import { validateGroupMemberFields } from './validate-group-member-fields.ts';
 import {
-    type GroupMember,
-    DEPARTED_GROUP_MEMBER_STATUSES,
     GROUP_PRESENCE_SESSION_KEYS,
     type GroupEvent,
     type GroupRef,
@@ -31,10 +37,15 @@ import {
 } from './group-types.ts';
 import { RALLAR_RTC_TOPOLOGY_KINDS, type RallarOverlayTopologySnapshot } from './overlay-topology.ts';
 import { formatRallarValidation } from './rallar-validation.ts';
+import { hasOffCourtOrganizer } from './room-events/room-event-binding.ts';
+import { assertRoomGuestManager } from './room-guests/invitation.ts';
+import { decodeRoomLobbyPolicy, ROOM_LOBBY_METADATA_KEY } from './room-lobbies/room-lobby-policy.ts';
 import type { StateEventPage } from './state-event-types.ts';
 import type { StateScope } from './state-types.ts';
 
-const AUDIT_KEYS = ['atEpochMs', 'actor', 'reason', 'traceId', 'requestId'];
+export { validateGroupActivationStatusPayload } from './authoritative-state/group-fields.ts';
+export type { WireObject, WireValue } from './authoritative-state/wire-fields.ts';
+
 const CLIENT_PRINCIPAL_KEYS = [
     'applicationId',
     'workspaceId',
@@ -89,43 +100,6 @@ const CLIENT_SESSION_KEYS = [
     'expiresAtEpochMs',
     'disconnectedAtEpochMs',
     'disconnectReason'
-];
-const GROUP_KEYS = [
-    'applicationId',
-    'workspaceId',
-    'groupId',
-    'slug',
-    'displayName',
-    'description',
-    'kind',
-    'status',
-    'joinMode',
-    'maxMembers',
-    'maxSessionsPerMember',
-    'metadata',
-    'activeMemberCount',
-    'ownerPrincipalId',
-    'snapshotVersion',
-    'metadataVersion',
-    'rosterVersion',
-    'presenceVersion',
-    'created',
-    'updated',
-    'archived',
-    'deleted',
-    'expiresAtEpochMs',
-    'emptySinceEpochMs',
-    'purgeAfterEpochMs',
-    'lifecycleState',
-    'formationEpoch',
-    'formationAttemptCount',
-    'lastFormationOutcome',
-    'establishmentStartedAtEpochMs',
-    'formationElectorate',
-    'acceptedLayoutIdentity',
-    'transportState',
-    'memberPolicy',
-    'activationStatus'
 ];
 const CLIENT_EVENT_KEYS = [
     'applicationId',
@@ -240,6 +214,30 @@ export function validateAuthoritativeClientSnapshot(
         'ClientSnapshot'
     );
     nonNegativeInteger(snapshot.stateRevision, 'ClientSnapshot.stateRevision');
+    const { ref, principalLastSeenAtEpochMs } = decodeClientPrincipal(snapshot, scope);
+    const instanceIds = decodeClientInstances(snapshot, ref);
+    const activeSessionHeartbeats = decodeClientSessions(snapshot, ref, instanceIds);
+    nonNegativeInteger(snapshot.activeSessionCount, 'ClientSnapshot.activeSessionCount');
+    if (snapshot.activeSessionCount !== activeSessionHeartbeats.length) {
+        fail('ClientSnapshot activeSessionCount is inconsistent');
+    }
+    if (typeof snapshot.isOnline !== 'boolean') {
+        fail('ClientSnapshot.isOnline is invalid');
+    }
+    if (snapshot.isOnline !== activeSessionHeartbeats.length > 0) {
+        fail('ClientSnapshot isOnline is inconsistent');
+    }
+    const lastSeenAtEpochMs = snapshot.lastSeenAtEpochMs;
+    nullableNonNegativeInteger(lastSeenAtEpochMs, 'ClientSnapshot.lastSeenAtEpochMs');
+    if (
+        lastSeenAtEpochMs !==
+            toClientSnapshotLastSeenAtEpochMs(principalLastSeenAtEpochMs, activeSessionHeartbeats)
+    ) {
+        fail('ClientSnapshot.lastSeenAtEpochMs is inconsistent');
+    }
+}
+
+function decodeClientPrincipal(snapshot: WireObject, scope?: StateScope) {
     const principal = decodeRecord(snapshot.principal, 'ClientSnapshot.principal');
     exact(principal, CLIENT_PRINCIPAL_KEYS, 'ClientSnapshot.principal');
     const ref = clientRef(principal, 'ClientSnapshot.principal', scope);
@@ -253,8 +251,8 @@ export function validateAuthoritativeClientSnapshot(
     for (const key of ['snapshotVersion', 'profileVersion', 'presenceVersion'] as const) {
         positiveInteger(principal[key], `ClientSnapshot.principal.${key}`);
     }
-    validateAudit(principal.created, 'ClientSnapshot.principal.created');
-    validateAudit(principal.updated, 'ClientSnapshot.principal.updated');
+    assertAudit(principal.created, 'ClientSnapshot.principal.created');
+    assertAudit(principal.updated, 'ClientSnapshot.principal.updated');
     nullableAudit(principal.disabled, 'ClientSnapshot.principal.disabled');
     nullableAudit(principal.deleted, 'ClientSnapshot.principal.deleted');
     if (
@@ -277,6 +275,10 @@ export function validateAuthoritativeClientSnapshot(
         principalLastSeenAtEpochMs,
         'ClientSnapshot.principal.lastSeenAtEpochMs'
     );
+    return { ref, principalLastSeenAtEpochMs };
+}
+
+function decodeClientInstances(snapshot: WireObject, ref: ClientPrincipalRef): ReadonlySet<string> {
     const instances = decodeArray(snapshot.instances, 'ClientSnapshot.instances');
     const instanceIds = new Set<string>();
     for (const item of instances) {
@@ -298,13 +300,17 @@ export function validateAuthoritativeClientSnapshot(
             nullableString(instance[key], `ClientSnapshot.instance.${key}`);
         }
         decodeStringArray(instance.capabilities, 'ClientSnapshot.instance.capabilities');
-        validateAudit(instance.registered, 'ClientSnapshot.instance.registered');
-        validateAudit(instance.updated, 'ClientSnapshot.instance.updated');
+        assertAudit(instance.registered, 'ClientSnapshot.instance.registered');
+        assertAudit(instance.updated, 'ClientSnapshot.instance.updated');
         nullableAudit(instance.revoked, 'ClientSnapshot.instance.revoked');
         if ((instance.status === 'active') !== (instance.revoked === null)) {
             fail('ClientSnapshot instance lifecycle is invalid');
         }
     }
+    return instanceIds;
+}
+
+function decodeClientSessions(snapshot: WireObject, ref: ClientPrincipalRef, instanceIds: ReadonlySet<string>) {
     const sessions = decodeArray(snapshot.activeSessions, 'ClientSnapshot.activeSessions');
     const sessionIds = new Set<string>();
     const activeSessionHeartbeats: Array<{ lastHeartbeatAtEpochMs: number; }> = [];
@@ -334,60 +340,31 @@ export function validateAuthoritativeClientSnapshot(
             'ClientSnapshot.session.transport'
         );
         nullableString(session.connectionId, 'ClientSnapshot.session.connectionId');
-        const authenticatedAt = session.authenticatedAtEpochMs;
-        const connectedAt = session.connectedAtEpochMs;
-        const heartbeatAt = session.lastHeartbeatAtEpochMs;
-        const expiresAt = session.expiresAtEpochMs;
-        nonNegativeInteger(authenticatedAt, 'ClientSnapshot.session.authenticatedAtEpochMs');
-        nonNegativeInteger(connectedAt, 'ClientSnapshot.session.connectedAtEpochMs');
-        nonNegativeInteger(heartbeatAt, 'ClientSnapshot.session.lastHeartbeatAtEpochMs');
-        nonNegativeInteger(expiresAt, 'ClientSnapshot.session.expiresAtEpochMs');
-        if (
-            session.status !== 'active' ||
-            session.disconnectedAtEpochMs !== null ||
-            session.disconnectReason !== null
-        ) {
-            fail('ClientSnapshot active session lifecycle is invalid');
-        }
-        if (authenticatedAt > connectedAt || connectedAt > heartbeatAt || heartbeatAt > expiresAt) {
-            fail('ClientSnapshot active session timestamps are causally inconsistent');
-        }
-        activeSessionHeartbeats.push({ lastHeartbeatAtEpochMs: heartbeatAt });
+        activeSessionHeartbeats.push({ lastHeartbeatAtEpochMs: decodeActiveClientSessionTimes(session) });
     }
-    nonNegativeInteger(snapshot.activeSessionCount, 'ClientSnapshot.activeSessionCount');
-    if (snapshot.activeSessionCount !== sessions.length) {
-        fail('ClientSnapshot activeSessionCount is inconsistent');
-    }
-    if (typeof snapshot.isOnline !== 'boolean') {
-        fail('ClientSnapshot.isOnline is invalid');
-    }
-    if (snapshot.isOnline !== sessions.length > 0) {
-        fail('ClientSnapshot isOnline is inconsistent');
-    }
-    const lastSeenAtEpochMs = snapshot.lastSeenAtEpochMs;
-    nullableNonNegativeInteger(lastSeenAtEpochMs, 'ClientSnapshot.lastSeenAtEpochMs');
-    if (
-        lastSeenAtEpochMs !==
-            toClientSnapshotLastSeenAtEpochMs(principalLastSeenAtEpochMs, activeSessionHeartbeats)
-    ) {
-        fail('ClientSnapshot.lastSeenAtEpochMs is inconsistent');
-    }
+    return activeSessionHeartbeats;
 }
 
-function validateGroupSnapshotMemberPolicy(memberPolicy: WireObject): void {
-    exact(memberPolicy, GROUP_MEMBER_POLICY_KEYS, 'GroupSnapshot.group.memberPolicy');
-    positiveInteger(
-        memberPolicy.maxConcurrentEdgeSetups,
-        'GroupSnapshot.group.memberPolicy.maxConcurrentEdgeSetups'
-    );
-    if (memberPolicy.maxConcurrentEdgeSetups > MAX_GROUP_CONCURRENT_EDGE_SETUPS) {
-        fail('GroupSnapshot.group.memberPolicy.maxConcurrentEdgeSetups exceeds the policy bound');
+function decodeActiveClientSessionTimes(session: WireObject): number {
+    const authenticatedAt = session.authenticatedAtEpochMs;
+    const connectedAt = session.connectedAtEpochMs;
+    const heartbeatAt = session.lastHeartbeatAtEpochMs;
+    const expiresAt = session.expiresAtEpochMs;
+    nonNegativeInteger(authenticatedAt, 'ClientSnapshot.session.authenticatedAtEpochMs');
+    nonNegativeInteger(connectedAt, 'ClientSnapshot.session.connectedAtEpochMs');
+    nonNegativeInteger(heartbeatAt, 'ClientSnapshot.session.lastHeartbeatAtEpochMs');
+    nonNegativeInteger(expiresAt, 'ClientSnapshot.session.expiresAtEpochMs');
+    if (
+        session.status !== 'active' ||
+        session.disconnectedAtEpochMs !== null ||
+        session.disconnectReason !== null
+    ) {
+        fail('ClientSnapshot active session lifecycle is invalid');
     }
-    enumValue(
-        memberPolicy.transports,
-        GROUP_ESTABLISHMENT_TRANSPORTS,
-        'GroupSnapshot.group.memberPolicy.transports'
-    );
+    if (authenticatedAt > connectedAt || connectedAt > heartbeatAt || heartbeatAt > expiresAt) {
+        fail('ClientSnapshot active session timestamps are causally inconsistent');
+    }
+    return heartbeatAt;
 }
 
 export function validateAuthoritativeGroupSnapshot(
@@ -410,111 +387,39 @@ export function validateAuthoritativeGroupSnapshot(
     );
     const causal = causalRevision(snapshot.causalRevision, 'GroupSnapshot.causalRevision');
     positiveInteger(causal.groupRevision, 'GroupSnapshot.causalRevision.groupRevision');
-    const group = decodeRecord(snapshot.group, 'GroupSnapshot.group');
-    exact(group, [...GROUP_KEYS, ...validatedRoomGuestFields(group), ...validatedRoomEventFields(group)], 'GroupSnapshot.group');
+    const { group, metadata, ownerPrincipalId } = decodeAuthoritativeGroup(
+        snapshot.group,
+        causal,
+        'GroupSnapshot.group'
+    );
     const ref = groupRef(group, 'GroupSnapshot.group', scope);
-    enumValue(group.status, ['active', 'archived', 'deleted'], 'GroupSnapshot.group.status');
-    enumValue(group.kind, ['party', 'room', 'team', 'custom'], 'GroupSnapshot.group.kind');
-    enumValue(group.joinMode, ['invite-only', 'code', 'open'], 'GroupSnapshot.group.joinMode');
-    nullableString(group.slug, 'GroupSnapshot.group.slug');
-    nonEmptyString(group.displayName, 'GroupSnapshot.group.displayName');
-    nullableString(group.description, 'GroupSnapshot.group.description');
-    nullablePositiveInteger(group.maxMembers, 'GroupSnapshot.group.maxMembers');
-    nullablePositiveInteger(group.maxSessionsPerMember, 'GroupSnapshot.group.maxSessionsPerMember');
-    nonEmptyString(group.ownerPrincipalId, 'GroupSnapshot.group.ownerPrincipalId');
-    const metadata = decodeRecord(group.metadata, 'GroupSnapshot.group.metadata');
-    const roomLobby = Object.hasOwn(metadata, ROOM_LOBBY_METADATA_KEY) ? decodeRoomLobbyPolicy(metadata[ROOM_LOBBY_METADATA_KEY]) : null;
-    nonNegativeInteger(group.activeMemberCount, 'GroupSnapshot.group.activeMemberCount');
-    for (const key of ['snapshotVersion', 'metadataVersion', 'rosterVersion'] as const) {
-        positiveInteger(group[key], `GroupSnapshot.group.${key}`);
+    const roomLobby = Object.hasOwn(metadata, ROOM_LOBBY_METADATA_KEY)
+        ? decodeRoomLobbyPolicy(metadata[ROOM_LOBBY_METADATA_KEY])
+        : null;
+    const { activeMemberIds, activeOwnerIds, playerCount } = decodeSnapshotMembers(snapshot, group, ref);
+    assertGroupSnapshotPublicationGrants(snapshot.publicationGrants, ref, activeMemberIds);
+    const onlinePrincipalIds = decodeSnapshotSessions(snapshot, ref, activeMemberIds);
+    nonNegativeInteger(snapshot.memberCount, 'GroupSnapshot.memberCount');
+    nonNegativeInteger(snapshot.onlineMemberCount, 'GroupSnapshot.onlineMemberCount');
+    if (
+        snapshot.memberCount !== activeMemberIds.size ||
+        group.activeMemberCount !== activeMemberIds.size ||
+        activeOwnerIds.size !== 1 ||
+        !activeOwnerIds.has(ownerPrincipalId) ||
+        snapshot.onlineMemberCount !== onlinePrincipalIds.size ||
+        snapshot.onlineMemberCount > snapshot.memberCount
+    ) {
+        fail('GroupSnapshot aggregate counts are inconsistent');
     }
-    if (group.snapshotVersion !== causal.groupRevision) {
-        fail('GroupSnapshot group snapshotVersion differs from causalRevision');
+    if (!roomLobby && typeof group.maxMembers === 'number' && playerCount > group.maxMembers) {
+        fail('GroupSnapshot player count exceeds maxMembers');
     }
-    nonNegativeInteger(group.presenceVersion, 'GroupSnapshot.group.presenceVersion');
-    if (group.presenceVersion !== causal.presenceRevision) {
-        fail('GroupSnapshot group presenceVersion differs from causalRevision');
+    if (group.status !== 'active' && onlinePrincipalIds.size !== 0) {
+        fail('GroupSnapshot inactive group has active presence');
     }
-    validateAudit(group.created, 'GroupSnapshot.group.created');
-    validateAudit(group.updated, 'GroupSnapshot.group.updated');
-    nullableAudit(group.archived, 'GroupSnapshot.group.archived');
-    nullableAudit(group.deleted, 'GroupSnapshot.group.deleted');
-    if (group.status === 'active' && (group.archived !== null || group.deleted !== null)) {
-        fail('GroupSnapshot group lifecycle is invalid');
-    }
-    if (group.status === 'archived' && (group.archived === null || group.deleted !== null)) {
-        fail('GroupSnapshot group lifecycle is invalid');
-    }
-    if (group.status === 'deleted' && group.deleted === null) {
-        fail('GroupSnapshot group lifecycle is invalid');
-    }
-    for (const key of ['expiresAtEpochMs', 'emptySinceEpochMs', 'purgeAfterEpochMs'] as const) {
-        nullablePositiveInteger(group[key], `GroupSnapshot.group.${key}`);
-    }
-    enumValue(
-        group.lifecycleState,
-        GROUP_LIFECYCLE_STATES,
-        'GroupSnapshot.group.lifecycleState'
-    );
-    nonNegativeInteger(group.formationEpoch, 'GroupSnapshot.group.formationEpoch');
-    nonNegativeInteger(group.formationAttemptCount, 'GroupSnapshot.group.formationAttemptCount');
-    if (group.lastFormationOutcome !== null) {
-        const outcome = decodeRecord(group.lastFormationOutcome, 'GroupSnapshot.group.lastFormationOutcome');
-        exact(
-            outcome,
-            ['outcome', 'observedRate', 'atEpochMs', 'formationEpoch'],
-            'GroupSnapshot.group.lastFormationOutcome'
-        );
-        enumValue(
-            outcome.outcome,
-            ['activated', 'activated-degraded', 'below-floor'],
-            'GroupSnapshot.group.lastFormationOutcome.outcome'
-        );
-        if (
-            typeof outcome.observedRate !== 'number' ||
-            !Number.isFinite(outcome.observedRate) ||
-            outcome.observedRate < 0 ||
-            outcome.observedRate > 1
-        ) {
-            fail('GroupSnapshot.group.lastFormationOutcome.observedRate must be within [0, 1]');
-        }
-        positiveInteger(outcome.atEpochMs, 'GroupSnapshot.group.lastFormationOutcome.atEpochMs');
-        nonNegativeInteger(
-            outcome.formationEpoch,
-            'GroupSnapshot.group.lastFormationOutcome.formationEpoch'
-        );
-    }
-    nullablePositiveInteger(
-        group.establishmentStartedAtEpochMs,
-        'GroupSnapshot.group.establishmentStartedAtEpochMs'
-    );
-    const electorate = decodeArray(group.formationElectorate, 'GroupSnapshot.group.formationElectorate');
-    if (new Set(electorate).size !== electorate.length) {
-        fail('GroupSnapshot.group.formationElectorate must not repeat principal ids');
-    }
-    for (const principalId of electorate) {
-        if (typeof principalId !== 'string' || principalId.length === 0) {
-            fail('GroupSnapshot.group.formationElectorate entries must be non-empty strings');
-        }
-    }
-    if (group.acceptedLayoutIdentity !== null) {
-        validateGroupSnapshotLayoutIdentity(
-            decodeRecord(group.acceptedLayoutIdentity, 'GroupSnapshot.group.acceptedLayoutIdentity'),
-            'GroupSnapshot.group.acceptedLayoutIdentity'
-        );
-    }
-    enumValue(
-        group.transportState,
-        GROUP_TRANSPORT_STATES,
-        'GroupSnapshot.group.transportState'
-    );
-    validateGroupSnapshotMemberPolicy(decodeRecord(group.memberPolicy, 'GroupSnapshot.group.memberPolicy'));
-    if (group.activationStatus !== null) {
-        validateGroupActivationStatusPayload(
-            decodeRecord(group.activationStatus, 'GroupSnapshot.group.activationStatus'),
-            'GroupSnapshot.group.activationStatus'
-        );
-    }
+}
+
+function decodeSnapshotMembers(snapshot: WireObject, group: WireObject, ref: GroupRef) {
     const members = decodeArray(snapshot.members, 'GroupSnapshot.members');
     const memberIds = new Set<string>();
     const activeMemberIds = new Set<string>();
@@ -537,7 +442,14 @@ export function validateAuthoritativeGroupSnapshot(
             }
         }
     }
-    validateGroupSnapshotPublicationGrants(snapshot.publicationGrants, ref, activeMemberIds);
+    return { activeMemberIds, activeOwnerIds, playerCount };
+}
+
+function decodeSnapshotSessions(
+    snapshot: WireObject,
+    ref: GroupRef,
+    activeMemberIds: ReadonlySet<string>
+): ReadonlySet<string> {
     const sessions = decodeArray(snapshot.activeSessions, 'GroupSnapshot.activeSessions');
     const sessionIds = new Set<string>();
     const onlinePrincipalIds = new Set<string>();
@@ -552,24 +464,7 @@ export function validateAuthoritativeGroupSnapshot(
         sessionIds.add(session.sessionId);
         onlinePrincipalIds.add(session.principalId);
     }
-    nonNegativeInteger(snapshot.memberCount, 'GroupSnapshot.memberCount');
-    nonNegativeInteger(snapshot.onlineMemberCount, 'GroupSnapshot.onlineMemberCount');
-    if (
-        snapshot.memberCount !== activeMemberIds.size ||
-        group.activeMemberCount !== activeMemberIds.size ||
-        activeOwnerIds.size !== 1 ||
-        !activeOwnerIds.has(group.ownerPrincipalId) ||
-        snapshot.onlineMemberCount !== onlinePrincipalIds.size ||
-        snapshot.onlineMemberCount > snapshot.memberCount
-    ) {
-        fail('GroupSnapshot aggregate counts are inconsistent');
-    }
-    if (!roomLobby && typeof group.maxMembers === 'number' && playerCount > group.maxMembers) {
-        fail('GroupSnapshot player count exceeds maxMembers');
-    }
-    if (group.status !== 'active' && sessions.length !== 0) {
-        fail('GroupSnapshot inactive group has active presence');
-    }
+    return onlinePrincipalIds;
 }
 
 /** The snapshot and the delta decoders both judge an active session here, so neither admits a shape the other refuses. */
@@ -603,7 +498,7 @@ export function validateAuthoritativeActiveGroupSession(
     return { sessionId, principalId };
 }
 
-function validateGroupSnapshotPublicationGrants(
+function assertGroupSnapshotPublicationGrants(
     value: WireValue,
     ref: GroupRef,
     activeMemberIds: ReadonlySet<string>
@@ -645,12 +540,10 @@ export function validateAuthoritativeOverlayTopologySnapshot(
         topology.sourceGroupStateCausalRevision,
         'RallarOverlayTopologySnapshot.sourceGroupStateCausalRevision'
     );
-    const ref = groupRef(
-        decodeRecord(topology.groupRef, 'RallarOverlayTopologySnapshot.groupRef'),
-        'RallarOverlayTopologySnapshot.groupRef',
-        scope,
-        true
-    );
+    const groupLabel = 'RallarOverlayTopologySnapshot.groupRef';
+    const overlayRef = decodeRecord(topology.groupRef, groupLabel);
+    exact(overlayRef, ['applicationId', 'workspaceId', 'groupId'], groupLabel);
+    const ref = groupRef(overlayRef, groupLabel, scope);
     if (topology.state !== 'active' && topology.state !== 'removed') {
         fail('RallarOverlayTopologySnapshot.state is invalid');
     }
@@ -661,6 +554,16 @@ export function validateAuthoritativeOverlayTopologySnapshot(
     nonEmptyString(topology.name, 'RallarOverlayTopologySnapshot.name');
     enumValue(topology.topology, RALLAR_RTC_TOPOLOGY_KINDS, 'RallarOverlayTopologySnapshot.topology');
     nonEmptyString(topology.createdByClientId, 'RallarOverlayTopologySnapshot.createdByClientId');
+    assertOverlayRouting(topology);
+    nonNegativeInteger(topology.version, 'RallarOverlayTopologySnapshot.version');
+    nonNegativeInteger(topology.createdAtEpochMs, 'RallarOverlayTopologySnapshot.createdAtEpochMs');
+    nonNegativeInteger(topology.updatedAtEpochMs, 'RallarOverlayTopologySnapshot.updatedAtEpochMs');
+    if (topology.createdAtEpochMs > topology.updatedAtEpochMs) {
+        fail('RallarOverlayTopologySnapshot timestamps are inverted');
+    }
+}
+
+function assertOverlayRouting(topology: WireObject): void {
     const activeSessionIds = decodeStringArray(
         topology.activeSessionIds,
         'RallarOverlayTopologySnapshot.activeSessionIds'
@@ -705,13 +608,7 @@ export function validateAuthoritativeOverlayTopologySnapshot(
     }
     positiveInteger(topology.degreeLimit, 'RallarOverlayTopologySnapshot.degreeLimit');
     if (topology.state === 'active') {
-        validateActiveTopologyGraph(nextHops, activeSessionIdSet, topology.degreeLimit);
-    }
-    nonNegativeInteger(topology.version, 'RallarOverlayTopologySnapshot.version');
-    nonNegativeInteger(topology.createdAtEpochMs, 'RallarOverlayTopologySnapshot.createdAtEpochMs');
-    nonNegativeInteger(topology.updatedAtEpochMs, 'RallarOverlayTopologySnapshot.updatedAtEpochMs');
-    if (topology.createdAtEpochMs > topology.updatedAtEpochMs) {
-        fail('RallarOverlayTopologySnapshot timestamps are inverted');
+        assertActiveTopologyGraph(nextHops, activeSessionIdSet, topology.degreeLimit);
     }
 }
 
@@ -725,7 +622,7 @@ function assertCanonicalTopologyIdentifiers(values: readonly string[], label: st
     }
 }
 
-function validateActiveTopologyGraph(
+function assertActiveTopologyGraph(
     nextHops: WireObject,
     activeSessionIds: ReadonlySet<string>,
     degreeLimit: number
@@ -802,7 +699,7 @@ export function validateAuthoritativeClientEvent(
     nullableString(event.clientInstanceId, 'ClientEvent.clientInstanceId');
     nullableString(event.sessionId, 'ClientEvent.sessionId');
     nonNegativeInteger(event.occurredAtEpochMs, 'ClientEvent.occurredAtEpochMs');
-    validateActor(event.actor, 'ClientEvent.actor');
+    assertActor(event.actor, 'ClientEvent.actor');
     nullableString(event.reason, 'ClientEvent.reason');
     nullableString(event.traceId, 'ClientEvent.traceId');
     nullableString(event.requestId, 'ClientEvent.requestId');
@@ -824,7 +721,7 @@ export function validateAuthoritativeGroupEvent(
     nonNegativeInteger(event.snapshotVersion, 'GroupEvent.snapshotVersion');
     causalRevision(event.causalRevision, 'GroupEvent.causalRevision');
     nonNegativeInteger(event.occurredAtEpochMs, 'GroupEvent.occurredAtEpochMs');
-    validateActor(event.actor, 'GroupEvent.actor');
+    assertActor(event.actor, 'GroupEvent.actor');
     nullableString(event.reason, 'GroupEvent.reason');
     nullableString(event.traceId, 'GroupEvent.traceId');
     nullableString(event.requestId, 'GroupEvent.requestId');
@@ -900,60 +797,11 @@ function decodeEventPage(
     }
 }
 
-export function decodeAuthoritativeGroupMember(value: unknown, ref: GroupRef, label: string): GroupMember {
-    const member = decodeRecord(value, label);
-    validateGroupMemberFields(member, label);
-    sameGroupRef(member, ref, label);
-    nullableAudit(member.joined, `${label}.joined`);
-    validateAudit(member.updated, `${label}.updated`);
-    for (const status of DEPARTED_GROUP_MEMBER_STATUSES) {
-        nullableAudit(member[status], `${label}.${status}`);
-    }
-    return value as GroupMember;
-}
-
-function validateAudit(value: WireValue, label: string): void {
-    const audit = decodeRecord(value, label);
-    exact(audit, AUDIT_KEYS, label);
-    nonNegativeInteger(audit.atEpochMs, `${label}.atEpochMs`);
-    validateActor(audit.actor, `${label}.actor`);
-    nullableString(audit.reason, `${label}.reason`);
-    nullableString(audit.traceId, `${label}.traceId`);
-    nullableString(audit.requestId, `${label}.requestId`);
-}
-
-function validateActor(value: WireValue, label: string): void {
-    const actor = decodeRecord(value, label);
-    if (actor.kind === 'principal') {
-        exact(actor, ['kind', 'principalId'], label);
-        nonEmptyString(actor.principalId, `${label}.principalId`);
-        return;
-    }
-    if (actor.kind === 'session') {
-        exact(actor, ['kind', 'sessionId', 'principalId'], label);
-        nonEmptyString(actor.sessionId, `${label}.sessionId`);
-        nonEmptyString(actor.principalId, `${label}.principalId`);
-        return;
-    }
-    if (actor.kind === 'service') {
-        exact(actor, ['kind', 'serviceId'], label);
-        nonEmptyString(actor.serviceId, `${label}.serviceId`);
-        return;
-    }
-    fail(`${label}.kind is invalid`);
-}
-
-function nullableAudit(value: WireValue, label: string): void {
-    if (value !== null) {
-        validateAudit(value, label);
-    }
-}
-
 function clientRef(
     value: WireObject,
     label: string,
     scope?: StateScope
-): Readonly<{ applicationId: string; workspaceId: string; principalId: string; }> {
+): ClientPrincipalRef {
     nonEmptyString(value.applicationId, `${label}.applicationId`);
     nonEmptyString(value.workspaceId, `${label}.workspaceId`);
     nonEmptyString(value.principalId, `${label}.principalId`);
@@ -968,10 +816,8 @@ function clientRef(
 function groupRef(
     value: WireObject,
     label: string,
-    scope?: StateScope,
-    exactObject = false
+    scope?: StateScope
 ): GroupRef {
-    exact(value, ['applicationId', 'workspaceId', 'groupId'], label, exactObject);
     nonEmptyString(value.applicationId, `${label}.applicationId`);
     nonEmptyString(value.workspaceId, `${label}.workspaceId`);
     nonEmptyString(value.groupId, `${label}.groupId`);
@@ -985,23 +831,13 @@ function groupRef(
 
 function sameClientRef(
     value: WireObject,
-    ref: Readonly<{ applicationId: string; workspaceId: string; principalId: string; }>,
+    ref: ClientPrincipalRef,
     label: string
 ): void {
     if (
         value.applicationId !== ref.applicationId ||
         value.workspaceId !== ref.workspaceId ||
         value.principalId !== ref.principalId
-    ) {
-        fail(`${label} scope is inconsistent`);
-    }
-}
-
-function sameGroupRef(value: WireObject, ref: GroupRef, label: string): void {
-    if (
-        value.applicationId !== ref.applicationId ||
-        value.workspaceId !== ref.workspaceId ||
-        value.groupId !== ref.groupId
     ) {
         fail(`${label} scope is inconsistent`);
     }
@@ -1018,148 +854,4 @@ function requireScope(
     ) {
         fail(`${label} is outside the requested scope`);
     }
-}
-
-function causalRevision(
-    value: WireValue,
-    label: string
-): Readonly<{ groupRevision: number; presenceRevision: number; }> {
-    const causal = decodeRecord(value, label);
-    exact(causal, ['groupRevision', 'presenceRevision'], label);
-    nonNegativeInteger(causal.groupRevision, `${label}.groupRevision`);
-    nonNegativeInteger(causal.presenceRevision, `${label}.presenceRevision`);
-    return {
-        groupRevision: causal.groupRevision,
-        presenceRevision: causal.presenceRevision
-    };
-}
-
-function validateGroupSnapshotLayoutIdentity(identity: WireObject, label: string): void {
-    exact(identity, GROUP_LAYOUT_IDENTITY_KEYS, label);
-    for (const key of ['groupRevision', 'presenceRevision', 'version'] as const) {
-        nonNegativeInteger(identity[key], `${label}.${key}`);
-    }
-    enumValue(identity.state, GROUP_LAYOUT_IDENTITY_STATES, `${label}.state`);
-}
-
-/**
- * Shared with the delta validator: both wire surfaces carry the same nested
- * status and both fail the same way, so one check serves them.
- */
-export function validateGroupActivationStatusPayload(
-    status: WireObject,
-    label: string
-): void {
-    exact(status, GROUP_ACTIVATION_STATUS_KEYS, label);
-    enumValue(status.condition, GROUP_ACTIVATION_CONDITIONS, `${label}.condition`);
-    const rate = status.coverageRate;
-    if (typeof rate !== 'number' || !Number.isFinite(rate) || rate < 0 || rate > 1) {
-        fail(`${label}.coverageRate must be a rate between 0 and 1`);
-    }
-    nonNegativeInteger(status.formationEpoch, `${label}.formationEpoch`);
-    nonNegativeInteger(status.publishedAtEpochMs, `${label}.publishedAtEpochMs`);
-    validateGroupSnapshotLayoutIdentity(
-        decodeRecord(status.coverageBasisLayoutIdentity, `${label}.coverageBasisLayoutIdentity`),
-        `${label}.coverageBasisLayoutIdentity`
-    );
-    if (status.evidenceWatermark !== null) {
-        const watermark = decodeRecord(status.evidenceWatermark, `${label}.evidenceWatermark`);
-        exact(watermark, GROUP_EVIDENCE_WATERMARK_KEYS, `${label}.evidenceWatermark`);
-        for (const key of GROUP_EVIDENCE_WATERMARK_KEYS) {
-            nonNegativeInteger(watermark[key], `${label}.evidenceWatermark.${key}`);
-        }
-    }
-}
-
-/** A field of a decoded wire object; undefined when its key is absent. */
-export type WireValue = ApiJsonValue | undefined;
-export type WireObject = Readonly<Record<string, WireValue>>;
-
-function decodeRecord(value: unknown, label: string): WireObject {
-    if (typeof value !== 'object' || value === null || Array.isArray(value)) {
-        fail(`${label} must be an object`);
-    }
-    return value as WireObject;
-}
-
-function decodeArray(value: unknown, label: string): readonly WireValue[] {
-    if (!Array.isArray(value)) {
-        fail(`${label} must be an array`);
-    }
-    return value;
-}
-
-function decodeStringArray(value: unknown, label: string): string[] {
-    const values = decodeArray(value, label);
-    const strings: string[] = [];
-    for (const item of values) {
-        nonEmptyString(item, `${label} item`);
-        strings.push(item);
-    }
-    return strings;
-}
-
-function enumValue(value: WireValue, allowed: readonly string[], label: string): void {
-    if (typeof value !== 'string' || !allowed.includes(value)) {
-        fail(`${label} is invalid`);
-    }
-}
-
-function exact(
-    value: WireObject,
-    keys: readonly string[],
-    label: string,
-    rejectExtras = true
-): void {
-    const missing = keys.find((key) => !Object.hasOwn(value, key));
-    if (missing) {
-        fail(`${label} is missing ${missing}`);
-    }
-    if (rejectExtras) {
-        const allowed = new Set(keys);
-        const extra = Object.keys(value).find((key) => !allowed.has(key));
-        if (extra) {
-            fail(`${label} has unexpected ${extra}`);
-        }
-    }
-}
-
-function nonEmptyString(value: WireValue, label: string): asserts value is string {
-    if (typeof value !== 'string' || value.length === 0) {
-        fail(`${label} is invalid`);
-    }
-}
-
-function nullableString(value: WireValue, label: string): void {
-    if (value !== null) {
-        nonEmptyString(value, label);
-    }
-}
-
-function nullableNonNegativeInteger(value: WireValue, label: string): asserts value is number | null {
-    if (value !== null) {
-        nonNegativeInteger(value, label);
-    }
-}
-
-function nullablePositiveInteger(value: WireValue, label: string): void {
-    if (value !== null) {
-        positiveInteger(value, label);
-    }
-}
-
-function nonNegativeInteger(value: WireValue, label: string): asserts value is number {
-    if (!Number.isSafeInteger(value) || Number(value) < 0) {
-        fail(`${label} is invalid`);
-    }
-}
-
-function positiveInteger(value: WireValue, label: string): asserts value is number {
-    if (!Number.isSafeInteger(value) || Number(value) < 1) {
-        fail(`${label} is invalid`);
-    }
-}
-
-function fail(message: string): never {
-    throw new TypeError(message);
 }

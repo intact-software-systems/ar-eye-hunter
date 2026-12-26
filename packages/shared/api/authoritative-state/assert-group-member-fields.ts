@@ -3,10 +3,10 @@ import {
     requireOneOf,
     requirePositiveInteger,
     requireString
-} from './exact-object-decoding.ts';
-import { DEPARTED_GROUP_MEMBER_STATUSES } from './group-types.ts';
-import { decodeMatchSide } from './matchmaking/match-side.ts';
-import { hasValidRoomGuestLease } from './room-guests/invitation.ts';
+} from '../exact-object-decoding.ts';
+import { DEPARTED_GROUP_MEMBER_STATUSES } from '../group-types.ts';
+import { decodeMatchSide } from '../matchmaking/match-side.ts';
+import { hasValidRoomGuestLease } from '../room-guests/invitation.ts';
 
 const REQUIRED_MEMBER_KEYS = [
     'applicationId',
@@ -25,8 +25,13 @@ const REQUIRED_MEMBER_KEYS = [
 ];
 
 /** Storage and wire readers own their scope and audit stamp checks. Both read the same membership. */
-export function validateGroupMemberFields(member: Readonly<Record<string, unknown>>, label: string): void {
-    requireExactOptionalKeys({ value: member, required: REQUIRED_MEMBER_KEYS, optional: ['guestLease', 'matchSide'], label });
+export function assertGroupMemberFields(member: Readonly<Record<string, unknown>>, label: string): void {
+    requireExactOptionalKeys({
+        value: member,
+        required: REQUIRED_MEMBER_KEYS,
+        optional: ['guestLease', 'matchSide'],
+        label
+    });
     if (Object.hasOwn(member, 'guestLease') && !hasValidRoomGuestLease(member)) {
         throw new TypeError('Room guest lease is invalid.');
     }
