@@ -75,6 +75,22 @@ it.each([50, 300, 1_200])('keeps the round when it hears %d ms late that the oth
     await expectRoundGoesOn(town, ['alice', 'bob'], matchId);
 });
 
+it.each([4_000, 6_500, 8_000, 9_500])('keeps the round when the first state shown after %d ms is lost', async (cutOffMs) => {
+    const { town, matchId } = await openRound(['alice', 'bob']);
+    town.cutOff('bob', 'closed');
+    await town.reload('alice', 1_000);
+    await town.pass(cutOffMs - 1_000);
+    town.loseNext('show');
+    town.bringBack('bob');
+    await expectRoundGoesOn(town, ['alice', 'bob'], matchId);
+});
+
+it.each([0, 200, 450])('gets the round back at once when its page is back after %d ms and it still hosts', async (awayMs) => {
+    const { town, matchId } = await openRound(['alice', 'bob']);
+    await town.reload('alice', awayMs);
+    await town.until('alice has the round', () => town.view('alice').match?.matchId === matchId, 1_000);
+});
+
 it('does not count the time in which it is cut off itself', async () => {
     const { town, matchId } = await openRound(['alice', 'bob']);
     town.cutOff('bob', 'closed');

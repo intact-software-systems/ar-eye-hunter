@@ -17432,8 +17432,11 @@ Card G, a dead tab's message, asked on its own after the six:
   nobody comes back, the round ends as before. A page that waited in vain takes the host's word that all have confirmed
   (D1375); a host never does.
 - One case keeps the longer wait: the host was away itself since the state it goes on from, and a player who shared that
-  state is missing. Only then can somebody absent know a later state. Without this exception such a player was set back
-  when it came back, by up to 8.3 s of play in 12 simulated runs of that case; with it by nothing, as on `main`.
+  state is missing. The first form of this change waited 4.5 s in that case too. That had a price the question did not
+  name: the host went on from its old state, and a player who was absent and knew a later one was set back when it came
+  back, in 8 of 12 simulated runs of that case, by up to 8.3 s of play. Only when both hold can somebody absent know a
+  later state, so with the exception nobody was set back in the 12 runs, as on `main`, and the price is again the one the
+  maintainer was told.
 - Simulated, 600 random sequences of outages, returns and reloads, two to four players: the round went on in 404 on
   `main`, in 574 without the exception and in 572 with it. None that went on on `main` was lost, and in none was a player
   set back.

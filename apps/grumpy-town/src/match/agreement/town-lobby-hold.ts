@@ -1,16 +1,9 @@
 import { TownAgreementWait } from './town-agreement-wait.ts';
 
-export namespace TownLobbyHold {
-    export interface Observation {
-        readonly isHost: boolean;
-        readonly hasMatch: boolean;
-        readonly isAlone: boolean;
-    }
-}
-
 /**
- * A page can host without a match, because it was loaded again. The others may still have one, so it opens a new lobby
- * only after another player was there for the whole wait and showed none, or when its own player asks for one.
+ * A page can host without a match, because it was loaded again. The others may still have one and show it, so a new
+ * lobby counts only after they have all answered it and showed none for the whole wait, or when the host's own player
+ * asked for one.
  */
 export class TownLobbyHold {
     private readonly wait = new TownAgreementWait();
@@ -20,16 +13,16 @@ export class TownLobbyHold {
         this.requested = true;
     }
 
-    observe({ isHost, hasMatch, isAlone }: TownLobbyHold.Observation, now: number): void {
-        if (!isHost || hasMatch || isAlone) {
-            this.wait.interrupt();
+    observe(answeredByOthers: boolean, now: number): void {
+        if (answeredByOthers) {
+            this.wait.observe(true, now);
         }
         else {
-            this.wait.observe(true, now);
+            this.wait.interrupt();
         }
     }
 
-    holds({ isHost, hasMatch }: TownLobbyHold.Observation): boolean {
-        return isHost && !hasMatch && !this.requested && !this.wait.inVain;
+    get holds(): boolean {
+        return !this.requested && !this.wait.inVain;
     }
 }

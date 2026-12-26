@@ -54,11 +54,7 @@ export class TownMatchConnection {
         const authorityAligned = checkpoint?.authority.epoch === director.appointment?.epoch &&
             checkpoint?.authority.sessionId === director.appointment?.sessionId;
         const isAlone = members.length < 2;
-        const holdsLobby = this.lobbyHold.holds({
-            isHost: director.isDirector,
-            hasMatch: match !== undefined,
-            isAlone
-        });
+        const holdsLobby = director.isDirector && match === undefined && this.lobbyHold.holds;
         const { interruption, recovering } = this.round.recovery.status({
             match,
             available,
@@ -131,11 +127,9 @@ export class TownMatchConnection {
     async recoverConnection(): Promise<void> {
         const view = this.getView();
         const { director, members } = this.room.getView();
-        this.lobbyHold.observe({
-            isHost: view.available && view.isDirector,
-            hasMatch: view.match !== undefined,
-            isAlone: members.length < 2
-        }, this.dependencies.timers.nowMs());
+        const answeredByOthers = view.available && view.isDirector && !view.match && members.length > 1 &&
+            this.round.checkpoints?.acknowledgedByAll === true;
+        this.lobbyHold.observe(answeredByOthers, this.dependencies.timers.nowMs());
         if (!view.recovering) {
             this.round.recovery.resetWait();
             // The others wait for the first in line, also when its page was loaded again and has no match to recover.

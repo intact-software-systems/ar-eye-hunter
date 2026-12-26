@@ -144,7 +144,7 @@ export class TownMatchExchange {
         if (lastProposal) {
             await this.frames.write(lastProposal);
             // A peer can see its own acknowledgement even when the director cannot hear it.
-            if (checkpoints.acknowledgedByAll) {
+            if (checkpoints.acknowledgedByAll && !this.connection.getView().holdsLobby) {
                 await this.writeCheckpointAction('commit', lastProposal);
             }
         }
@@ -153,8 +153,7 @@ export class TownMatchExchange {
     private async propose(): Promise<void> {
         const working = this.round.simulation?.getState();
         if (
-            !working || this.connection.getView().holdsLobby ||
-            (working.phase === 'lobby' && working === this.round.checkpoints?.getState().committed?.state)
+            !working || (working.phase === 'lobby' && working === this.round.checkpoints?.getState().committed?.state)
         ) {
             return;
         }

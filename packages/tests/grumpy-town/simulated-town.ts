@@ -63,6 +63,7 @@ export class SimulatedTown {
     private room: GroupSnapshot;
     private matches = 0;
     private readonly sent: string[] = [];
+    private nextLost: TownMatchAction['kind'] | undefined;
     private deliveries = 0;
     private isLost: () => boolean = () => false;
     private deliveryDelaysMs: readonly number[] = [30];
@@ -174,6 +175,11 @@ export class SimulatedTown {
             state = (state * 48_271) % 2_147_483_647;
             return state / 2_147_483_647 < share;
         };
+    }
+
+    /** The next message of this kind never arrives. */
+    loseNext(kind: TownMatchAction['kind']): void {
+        this.nextLost = kind;
     }
 
     /** How many match messages of this kind the pages have sent. */
@@ -318,6 +324,10 @@ export class SimulatedTown {
 
     private deliver(sender: string, payload: string, recipients: readonly string[]): void {
         this.sent.push(payload);
+        if (decodeTownMatchFrame(payload).right?.action.kind === this.nextLost) {
+            this.nextLost = undefined;
+            return;
+        }
         const raw = newALUnicastMessage({
             senderId: sender,
             createdAtEpochMs: this.timers.nowMs(),
