@@ -1,3 +1,4 @@
+import { decodeRoomEvent } from '@shared/api/room-events/decode-room-event.ts';
 import type { RuntimeStateGuardedBatchEffect } from '../../../runtime-state/guarded-batch/runtime-state-guarded-batch.ts';
 import { RuntimeStateWriteConflictError } from '../../../runtime-state/optimistic-runtime-state-write.ts';
 import { GROUPS_NAMESPACE } from '../../group-state/persistence/group-state-runtime-namespaces.ts';
@@ -7,6 +8,7 @@ import {
     computeGuardedViewPublication,
     type GuardedViewPublication
 } from '../../websocket/outbox/guarded-view-publication.ts';
+import { ROOM_EVENTS_NAMESPACE } from '../room-event-repository.ts';
 import { deliveryFences } from './account-delivery.ts';
 import type { InvitationAttempt } from './compute-event-invitation.ts';
 import {
@@ -15,6 +17,7 @@ import {
     isInvitationClosed,
     type EventInvitationRecord
 } from './event-invitation-store.ts';
+import { memberClaim } from './invitation-view.ts';
 import type { InvitationRead } from './read-event-invitation.ts';
 
 function invitationFences(attempt: InvitationAttempt, read: InvitationRead, after: EventInvitationRecord) {
@@ -23,7 +26,18 @@ function invitationFences(attempt: InvitationAttempt, read: InvitationRead, afte
     const fences = [...sender.fences, ...(recipient?.fences ?? [])];
     const lobby = delivery?.destination?.authorityGuard.entry ?? account?.read.group?.entry ?? guest?.read.group?.entry;
     for (const fence of event.fences) {
-        if (!lobby || fence.namespace !== GROUPS_NAMESPACE) {
+        if (guest && fence.namespace === ROOM_EVENTS_NAMESPACE) {
+            if (fence.operation !== 'update-exact') {
+                throw new TypeError('A guest claim requires a guarded event.');
+            }
+            // Bind the source and its independently issued lobby credential in the same commit as the seat.
+            const claim = memberClaim(read.actor, after.lobby);
+            const previous = event.stored.guestClaims?.filter((row) => row.claim !== claim) ?? [];
+            const guestClaims = [...previous, { claim, principalId: guest.input.principalId }];
+            const value = JSON.stringify(decodeRoomEvent({ ...event.stored, guestClaims }));
+            fences.push({ ...fence, value });
+        }
+        else if (!lobby || fence.namespace !== GROUPS_NAMESPACE) {
             fences.push(fence);
         }
         else if (

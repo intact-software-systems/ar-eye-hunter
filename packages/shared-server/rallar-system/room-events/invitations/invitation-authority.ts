@@ -1,5 +1,6 @@
 import { countGroupPlayers } from '@shared/api/group-spectating.ts';
 import type { GroupMember, GroupRef } from '@shared/api/group-types.ts';
+import type { RoomEvent } from '@shared/api/room-events/room-event.ts';
 import { roomGuestAccessMode } from '@shared/api/room-guests/access.ts';
 
 import { fenceRuntimeStateEntry } from '../../../runtime-state/guarded-batch/fence-runtime-state-entry.ts';
@@ -28,7 +29,9 @@ export interface InvitationEventAuthority {
     readonly guestHosted: boolean;
     readonly title: string;
     readonly available: number | null;
-    readonly accountMembers: readonly string[];
+    readonly stored: RoomEvent;
+    readonly admitted: readonly string[];
+    readonly removedClaims: readonly string[];
     readonly removed: readonly string[];
     readonly fences: readonly RuntimeStateGuardedBatchEffect[];
 }
@@ -97,14 +100,20 @@ export async function readInvitationEvent(
     ) {
         return null;
     }
+    const active = snapshot.members.filter((member) => member.status === 'active');
+    const admitted = new Set(active.map((member) => member.principalId));
+    const claims = event.value.guestClaims ?? [];
     return {
         organizer: organizerId,
         revision: computeSha256CanonicalJson(managerTerm(organizer)),
         guestHosted: guestHosted === true,
         title: group.displayName,
         available: group.maxMembers === null ? null : Math.max(0, group.maxMembers - countGroupPlayers(snapshot)),
-        accountMembers: snapshot.members.filter((member) => member.status === 'active' && !member.guestLease)
-            .map((member) => member.principalId),
+        stored: event.value,
+        admitted: guestHosted
+            ? claims.filter(({ principalId }) => admitted.has(principalId)).map(({ claim }) => claim)
+            : active.filter((member) => !member.guestLease).map((member) => member.principalId),
+        removedClaims: claims.filter(({ principalId }) => removed.includes(principalId)).map(({ claim }) => claim),
         removed,
         fences: [
             fenceRuntimeStateEntry(GROUPS_NAMESPACE, authorityGuard.entry),

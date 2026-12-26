@@ -5,6 +5,7 @@
 | [RM1](#rm1) | Discovery is a temporary view of a private room | In force |
 | [RM2](#rm2) | Guest consent belongs to group membership       | In force |
 | [RM3](#rm3) | A shared destination has one consent decision   | In force |
+| [RM4](#rm4) | Commit before the earliest admission deadline   | In force |
 
 ### RM1
 
@@ -61,7 +62,10 @@
   sharing session, moderation and available places. Invalidate unused permissions on a changed
   roster. A claim binds the member once, with a separate credential for a guest destination.
   Commit the claim, membership and private refresh notices together through AppInbox.
-  Revoke unused entry without evicting an admitted player.
+  Revoke unused entry without evicting an admitted player. The exact friend delivery must
+  still exist. Restoring a friendship cannot revive a dismissed invitation. Guest claims live
+  privately on the event and follow guest transfers. A new invitation to the same lobby cannot
+  give the same source member a second active place or override an organizer removal.
 - Reason, as the plan states it: A household can stay together while individual members play or
   sit out. Ordinary friend delivery shares a destination. Matchmaking chooses opponents. Neither
   a move nor a queue registration expresses voluntary entry into an already chosen event.
@@ -71,3 +75,23 @@
   `packages/shared-test/black-box-runner/cluster-proofs/room-events/prove-event-invitations.ts`
 - Source: [PR #1431](https://github.com/intact-software-systems/ar-eye-hunter/pull/1431) and
   [Table #1437](https://github.com/intact-software-systems/ar-eye-hunter/pull/1437).
+
+### RM4
+
+- Date: 2026-12-26
+- Status: In force
+- Question: How can an approval stay valid when an AppInbox write waits past its deadline?
+- Options: Check when the worker reads the request, or also guard completion in the transaction.
+- Decision: Supply the earliest applicable deadline alongside a conditional write. After writing
+  the guarded changes and receipt, compare that deadline with both the existing completion time
+  and the database clock. A missed deadline rolls back the whole attempt. QueueBox redelivers
+  for a fresh read. Retained results stay replayable. Commands without deadlines keep their
+  existing transaction path.
+- Reason, as the tests show: A request or session can expire while its revision stays unchanged.
+  Reading an application clock before the transaction missed that case. The database can also
+  reach the deadline ahead of the application clock.
+- Code and tests: `packages/shared-server/rallar-system/app-inbox/handler/app-inbox-transaction-writer.ts`,
+  `packages/tests/shared-server/rallar-system/app-inbox/handler/app-inbox-write-deadline.test.ts`,
+  `packages/tests/shared-server/rallar-system/nearby/nearby-admission-races.test.ts`,
+  `packages/tests/shared-server/rallar-system/room-events/invitations/invitation-consent.test.ts`
+- Source: [PR #1431](https://github.com/intact-software-systems/ar-eye-hunter/pull/1431), deadline review.

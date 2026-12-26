@@ -189,16 +189,16 @@ export class EventInvitationService {
             () =>
                 appInbox.commit(context, result, {
                     validBeforeEpochMs,
-                    write: (transaction) =>
-                        timeRallarAsync(timing, { ...event, operation: 'write' }, async () => {
-                            if (delivery) {
-                                await writeFriendsMutation(transaction, delivery);
-                            }
-                            if (admission) {
-                                await writeGroupMutation(transaction, admission);
-                            }
-                            await writeGuardedViewPublication(transaction, publication);
-                        })
+                    timing: { sink: timing, event: { ...event, operation: 'write' } },
+                    write: async (transaction) => {
+                        if (delivery) {
+                            await writeFriendsMutation(transaction, delivery);
+                        }
+                        if (admission) {
+                            await writeGroupMutation(transaction, admission);
+                        }
+                        await writeGuardedViewPublication(transaction, publication);
+                    }
                 })
         );
     }

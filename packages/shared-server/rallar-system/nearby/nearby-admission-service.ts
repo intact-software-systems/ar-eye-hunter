@@ -231,17 +231,17 @@ export class NearbyAdmissionService {
             () =>
                 appInbox.commit(context, result, {
                     validBeforeEpochMs: write?.validBeforeEpochMs ?? null,
-                    write: (transaction) =>
-                        timeRallarAsync(timing, { ...event, operation: 'write' }, async () => {
-                            if (!write) {
-                                return;
-                            }
-                            await writeGroupMutation(transaction, write.group);
-                            if (!await readRuntimeStateObservationsCurrent(transaction, write.observations)) {
-                                throw new RuntimeStateWriteConflictError();
-                            }
-                            await writeRuntimeStateConditionalBatch(transaction, write.binding);
-                        })
+                    timing: { sink: timing, event: { ...event, operation: 'write' } },
+                    write: async (transaction) => {
+                        if (!write) {
+                            return;
+                        }
+                        await writeGroupMutation(transaction, write.group);
+                        if (!await readRuntimeStateObservationsCurrent(transaction, write.observations)) {
+                            throw new RuntimeStateWriteConflictError();
+                        }
+                        await writeRuntimeStateConditionalBatch(transaction, write.binding);
+                    }
                 })
         );
     }

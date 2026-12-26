@@ -123,14 +123,20 @@ it('expires a claim between submission and delivery without forgetting the accep
     expect((await groups.readSnapshot(lobby))?.group.activeMemberCount).toBe(1);
 });
 
-it('rejects a claim when the consent deadline passes after the worker read and before commit', async () => {
+it.each(['consent', 'claimant', 'organizer'])('rejects a claim when the %s deadline passes after the worker read and before commit', async (deadline) => {
     const { fixture, invitations, groups, submit } = await createAccountParties();
     expect((await submit(invite))?.status).toBe('pending');
     expect((await submit(accept))?.status).toBe('accepted');
+    const expiresAt = fixture.clock.now + (deadline === 'consent' ? friendLifetimeMs : 5_000);
+    if (deadline !== 'consent') {
+        const session = fixture.sessions[deadline === 'claimant' ? 1 : 0]!;
+        await fixture.auth.putSession({ ...session, expiresAtEpochMs: expiresAt });
+    }
     beforeNextCommit(fixture, () => {
-        fixture.clock.now += friendLifetimeMs;
+        fixture.clock.now = expiresAt;
     });
     const result = await submit(claim);
+    expectWriteRetry(fixture, claim.requestId);
     expect(await invitations.view(recipient)).toBeNull();
     expect(result).toEqual({ status: 'unavailable', invitationId });
     expect((await groups.readSnapshot(lobby))?.group.activeMemberCount).toBe(1);

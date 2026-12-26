@@ -32,7 +32,7 @@ import {
     computeTransfer,
     computeUpsertMember
 } from '../membership/compute-group-membership-mutation.ts';
-import { computeGroupJoinAdmission } from '../membership/group-join-admission.ts';
+import { computeGroupJoinAdmission } from '../membership/compute-group-join-admission.ts';
 import { computeConnectGroupPresence } from '../presence/compute-connect-group-presence.ts';
 import { computeDisconnectGroupPresence } from '../presence/compute-disconnect-group-presence.ts';
 import { computeDrainGroupPresence } from '../presence/compute-drain-group-presence.ts';

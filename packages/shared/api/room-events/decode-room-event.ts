@@ -1,4 +1,5 @@
 import { assertStoredGuestTransfers } from './room-event-guest-transfer.ts';
+import { decodeGuestClaims } from './event-invitation.ts';
 import { decodeEventRecoveryFields, decodeEventRecoveryPolicy } from './event-organizer-recovery.ts';
 import { decodeGuestTransferCommand, decodeGuestTransferDigest, isGuestTransferCommand } from '../room-guests/guest-transfer-command.ts';
 import { assertStoredEventAlerts, decodeEventAlertConsent, decodeEventPushSubscription, decodePushEndpoint } from './room-event-alerts.ts';
@@ -159,7 +160,7 @@ export function decodeEventCourt(value: PlainJsonValue): RoomEvent.Court {
 
 export function decodeRoomEvent(value: unknown): RoomEvent {
     const e = decodeEventRecord(value, 'Room event');
-    requireExactOptionalKeys({ value: e, required: ['lobby','organizerId','createdAt','emptyReturnWindowMs','revision','closesAt','claimWindowMs','closed','courts','queue','proposals','removed'], optional: ['guestHosted', 'organizerWakeAt', 'organizerRecovery', 'handover', 'alerts', 'expiredOffers', 'guestTransfers', 'transferred'], label: 'Room event' });
+    requireExactOptionalKeys({ value: e, required: ['lobby','organizerId','createdAt','emptyReturnWindowMs','revision','closesAt','claimWindowMs','closed','courts','queue','proposals','removed'], optional: ['guestHosted', 'organizerWakeAt', 'organizerRecovery', 'handover', 'alerts', 'expiredOffers', 'guestClaims', 'guestTransfers', 'transferred'], label: 'Room event' });
     requireEpoch(e.createdAt, 'Event creation time');
     if (e.guestHosted !== undefined && e.guestHosted !== true) throw new TypeError('Invalid event guest hosting policy.');
     const event = { ...(e.guestHosted && { guestHosted: e.guestHosted }), ...decodeEventRecoveryFields(e),
@@ -168,6 +169,7 @@ export function decodeRoomEvent(value: unknown): RoomEvent {
         revision: positive(e.revision, 'Event revision'), closesAt: positive(e.closesAt, 'Event closing time'),
         claimWindowMs: positive(e.claimWindowMs, 'Court claim window'), closed: boolean(e.closed),
         ...(e.transferred !== undefined && { transferred: ids(e.transferred) }),
+        ...(e.guestClaims !== undefined && { guestClaims: decodeGuestClaims(e.guestClaims, e.guestHosted === true) }),
         ...(e.guestTransfers !== undefined && { guestTransfers: rows(e.guestTransfers, value => {
             const row = decodeEventRecord(value, 'Guest event transfer');
             requireExactKeys(row, ['principalId', 'digest', 'partyId', 'expiresAtEpochMs'], 'Guest event transfer');

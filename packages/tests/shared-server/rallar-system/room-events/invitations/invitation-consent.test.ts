@@ -1,5 +1,10 @@
+import { hashAuthSecret } from '@shared-server/rallar-system/auth/credentials/hash-auth-secret.ts';
+import { RoomEventRepository } from '@shared-server/rallar-system/room-events/room-event-repository.ts';
+import { projectRoomEventOrganizerView } from '@shared/api/room-events/room-event-organizer-view.ts';
+import { changeRoomEvent, projectRoomEvent } from '@shared/api/room-events/room-event.ts';
 import { expect, it } from 'vitest';
-import { createNearbyRoom, joinNearbyRoom } from '../../nearby/create-nearby-room.ts';
+import { createNearbyRoom, joinNearbyRoom, nearbyGuestSession } from '../../nearby/create-nearby-room.ts';
+import { commitEventChange } from '../commit-event-change.ts';
 import { accept, claim, createAccountParties, invitationId, invite, lobby, recipient, revoke, scope, sender } from './account-invitation-fixture.ts';
 
 it('requires fresh consent after friendship is restored and the sender shares the same room again', async () => {
@@ -51,28 +56,99 @@ it('counts accounts already admitted to this event after revocation and a fresh 
     expect(await invitations.view(recipient)).toMatchObject({ admitted: true, placesNeeded: 0, available: 0 });
 });
 
-it('lets only the receiving leader withdraw an offered guest pairing before confirmation', async () => {
-    const { database, submit, invitations } = await createAccountParties();
+async function createGuestPairing() {
+    const { database, groups, submit, invitations, compete } = await createAccountParties();
     const first = (await createNearbyRoom(database, { ...scope, groupId: 'first' })).issuer;
     const second = (await createNearbyRoom(database, { ...scope, groupId: 'second' })).issuer;
-    const other = await joinNearbyRoom(database, second.roomRef);
     const event = (await createNearbyRoom(database, { ...scope, groupId: 'event' }, 'event')).issuer;
     const actor = ({ roomRef: source, principalId, sessionId }: typeof first) => ({ source, principalId, sessionId });
-    expect(
-        (await submit({
-            ...actor(first),
-            requestId: crypto.randomUUID(),
-            request: { action: 'open', invitationId, lobby: event.roomRef, organizerSessionId: event.sessionId }
-        }))?.status
-    ).toBe('pairing');
-    expect((await submit({ ...actor(second), requestId: crypto.randomUUID(), request: { action: 'offer', invitationId } }))?.status).toBe('offered');
-    const offered = await invitations.view(actor(first));
+    async function offer(id: string) {
+        const request = { action: 'open', invitationId: id, lobby: event.roomRef, organizerSessionId: event.sessionId } as const;
+        expect((await submit({ ...actor(first), requestId: crypto.randomUUID(), request }))?.status).toBe('pairing');
+        expect((await submit({ ...actor(second), requestId: crypto.randomUUID(), request: { action: 'offer', invitationId: id } }))?.status).toBe('offered');
+        const offered = await invitations.view(actor(first));
+        const confirm = { action: 'confirm', invitationId: id, matchingCode: offered!.matchingCode! } as const;
+        return () => submit({ ...actor(first), requestId: crypto.randomUUID(), request: confirm });
+    }
+    return { database, groups, invitations, submit, compete, first, second, event, actor, offer };
+}
+
+it('lets only the receiving leader withdraw an offered guest pairing before confirmation', async () => {
+    const { database, submit, first, second, actor, offer } = await createGuestPairing();
+    const other = await joinNearbyRoom(database, second.roomRef);
+    const confirm = await offer(invitationId);
     const withdraw = (player: typeof first) => submit({ ...actor(player), requestId: crypto.randomUUID(), request: { action: 'decline', invitationId } });
     expect((await withdraw(other))?.status).toBe('unavailable');
     expect((await withdraw(first))?.status).toBe('unavailable');
     expect((await withdraw(second))?.status).toBe('declined');
-    expect(
-        (await submit({ ...actor(first), requestId: crypto.randomUUID(), request: { action: 'confirm', invitationId, matchingCode: offered!.matchingCode! } }))
-            ?.status
-    ).toBe('unavailable');
+    expect((await confirm())?.status).toBe('unavailable');
+});
+
+it.each(['active', 'moved', 'removed'])('blocks a second guest seat after a fresh invitation and proof when the first seat is %s', async (state) => {
+    const { database, groups, invitations, submit, compete, first, second, event, actor, offer } = await createGuestPairing();
+    const group = (await groups.readSnapshot(event.roomRef))!.group;
+    await groups.putGroup({ ...group, maxMembers: 3 });
+    async function claimSeat(id: string, identity: string) {
+        const confirm = await offer(id);
+        expect((await confirm())?.status).toBe('pending');
+        const request = { action: 'accept', invitationId: id } as const;
+        expect((await submit({ ...actor(second), requestId: crypto.randomUUID(), request }))?.status).toBe('accepted');
+        const access = await nearbyGuestSession(event.roomRef, identity, database.nowEpochMs);
+        const guest = {
+            principalId: access.clientId,
+            sessionId: access.sessionId,
+            displayName: 'Ash',
+            accessTokenDigest: await hashAuthSecret(access.accessToken)
+        };
+        const submission = {
+            ...actor(second),
+            requestId: crypto.randomUUID(),
+            request: { action: 'claim', invitationId: id, lobby: event.roomRef, guest }
+        } as const;
+        const result = await submit(submission);
+        if (result?.status === 'admitted') {
+            expect((await compete(submission)).right).toEqual(result);
+        }
+        return result;
+    }
+    expect((await claimSeat(invitationId, 'c'))?.status).toBe('admitted');
+    const member = await nearbyGuestSession(event.roomRef, 'c', database.nowEpochMs);
+    const before = (await new RoomEventRepository(database.runtime).read(event.roomRef))!.value;
+    const roster = (await groups.readSnapshot(event.roomRef))!.members;
+    expect(before.guestClaims).toHaveLength(1);
+    expect(projectRoomEvent(before, member.clientId)).not.toHaveProperty('guestClaims');
+    expect(projectRoomEventOrganizerView(before, roster)).not.toHaveProperty('guestClaims');
+    expect((await submit({ ...actor(first), requestId: crypto.randomUUID(), request: { action: 'revoke', invitationId } }))?.status).toBe('revoked');
+    const nowEpochMs = database.nowEpochMs;
+    if (state === 'removed') {
+        const command = { action: 'remove', targetId: member.clientId, rotateVerifier: '2'.repeat(64) } as const;
+        const after = changeRoomEvent({ event: before, command, principalId: event.principalId, nowEpochMs });
+        await commitEventChange(database, { before, after, command, actor: event });
+    }
+    if (state === 'moved') {
+        const principalId = member.clientId;
+        const proposer = { principalId, sessionId: member.sessionId };
+        const propose = { action: 'propose', partyId: 'solo', players: [principalId] } as const;
+        const waiting = changeRoomEvent({ event: before, command: propose, principalId, nowEpochMs });
+        await commitEventChange(database, { before, after: waiting, command: propose, actor: proposer });
+        const transferDigest = '3'.repeat(64);
+        const issue = { action: 'issue-transfer', transferDigest, windowMs: 1000 } as const;
+        const issued = changeRoomEvent({ event: waiting, command: issue, principalId, nowEpochMs });
+        await commitEventChange(database, { before: waiting, after: issued, command: issue, actor: proposer });
+        const next = await nearbyGuestSession(event.roomRef, 'e', nowEpochMs);
+        const redeem = { action: 'redeem-transfer', transferDigest } as const;
+        const after = changeRoomEvent({ event: issued, command: redeem, principalId: next.clientId, nowEpochMs });
+        await commitEventChange(database, {
+            before: issued,
+            after,
+            command: redeem,
+            actor: { principalId: next.clientId, sessionId: next.sessionId },
+            actorGuestLease: roster.find((member) => member.principalId === principalId)!.guestLease!,
+            guestTransport: { sessionId: next.sessionId, accessTokenDigest: await hashAuthSecret(next.accessToken) }
+        });
+    }
+    expect((await claimSeat('b'.repeat(64), 'd'))?.status).toBe('unavailable');
+    const removed = state === 'removed';
+    expect(await invitations.view(actor(second))).toMatchObject({ admitted: !removed, placesNeeded: removed ? 1 : 0, available: removed ? 2 : 1 });
+    expect((await groups.readSnapshot(event.roomRef))?.group.activeMemberCount).toBe(removed ? 1 : 2);
 });

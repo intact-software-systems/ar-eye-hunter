@@ -97,8 +97,7 @@ it.each(['withdrawal', 'last seat', 'cancellation', 'expiry'] as const)('recheck
         await race.drain();
         expect((await stale.wait()).right).toEqual({ status: second ? 'full' : 'unavailable' });
         const attempts = race.timing.filter((event) => event.requestId === first.approval.requestId);
-        const failurePhase = winner === 'expiry' ? 'commit' : 'write';
-        expect(attempts.filter((event) => event.operation === failurePhase).map((event) => event.status)).toEqual(['error', 'ok']);
+        expect(attempts.filter((event) => event.operation === 'write').map((event) => event.status)).toEqual(['error', 'ok']);
         for (const operation of ['read', 'compute', 'validate']) {
             expect(attempts.filter((event) => event.operation === operation && event.status === 'ok')).toHaveLength(2);
         }

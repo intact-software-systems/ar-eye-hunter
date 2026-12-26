@@ -1,13 +1,21 @@
 import { isSameGroupRef } from '@shared/api/api-type-utils.ts';
 import { fenceRuntimeStateEntry } from '../../../runtime-state/guarded-batch/fence-runtime-state-entry.ts';
+import type { RuntimeStateGuardedBatchEffect } from '../../../runtime-state/guarded-batch/runtime-state-guarded-batch.ts';
 import { AUTH_SESSIONS_BY_SESSION_NAMESPACE } from '../../auth/persistence/auth-storage-keys.ts';
 import type { EventInvitationService } from './event-invitation-service.ts';
-import type { EventInvitationRecord } from './event-invitation-store.ts';
-import type { InvitationEventAuthority } from './invitation-authority.ts';
 import type { InvitationActor } from './invitation-command.ts';
 import type { InvitationTarget, InvitationTargetRead } from './invitation-target.ts';
 
-async function readSession(deps: EventInvitationService.Dependencies, actor: InvitationActor, now: number) {
+interface InvitationSession {
+    readonly fence: RuntimeStateGuardedBatchEffect;
+    readonly expiresAtEpochMs: number;
+}
+
+async function readSession(
+    deps: EventInvitationService.Dependencies,
+    actor: InvitationActor,
+    now: number
+): Promise<InvitationSession | null> {
     const session = await deps.authSessions.findSessionBySessionIdEntry(actor.sessionId);
     if (
         !session || session.value.clientId !== actor.principalId || session.value.sessionId !== actor.sessionId ||
@@ -19,12 +27,15 @@ async function readSession(deps: EventInvitationService.Dependencies, actor: Inv
     if ('groupId' in actor.source ? !guest || !isSameGroupRef(guest, actor.source) : !!guest) {
         return null;
     }
-    return fenceRuntimeStateEntry(AUTH_SESSIONS_BY_SESSION_NAMESPACE, session.entry);
+    return {
+        fence: fenceRuntimeStateEntry(AUTH_SESSIONS_BY_SESSION_NAMESPACE, session.entry),
+        expiresAtEpochMs: session.value.expiresAtEpochMs
+    };
 }
 
 export function readOrganizerSession(
     deps: EventInvitationService.Dependencies,
-    input: { record: EventInvitationRecord; event: InvitationEventAuthority; },
+    input: Pick<InvitationTargetRead, 'record' | 'event'>,
     now: number
 ) {
     const { record, event } = input;

@@ -35,25 +35,25 @@ export interface InvitationOutcome {
     readonly admission: GroupMutationComputedWrite | null;
 }
 
-function invitationDeadline(record: EventInvitationRecord, command: InvitationCommand) {
-    return Math.min(record.expiresAtEpochMs, command.capturedAtEpochMs + 120_000);
+function invitationDeadline(read: InvitationRead, command: InvitationCommand) {
+    return Math.min(read.record.expiresAtEpochMs, command.capturedAtEpochMs + 120_000, read.sessionExpiryEpochMs);
 }
 
 export function decideInvitation(read: InvitationRead, command: InvitationCommand): EventInvitationRecord | null {
     const { record, event, actor } = read;
     const view = invitationView(read);
-    if (!view || invitationDeadline(record, command) <= read.now) {
+    if (!view || invitationDeadline(read, command) <= read.now) {
         return null;
     }
     const { side, leader, status } = view;
     const request = command.request;
     if (request.action === 'claim') {
         const principal = request.guest?.principalId ?? actor.principalId;
-        const claim = memberClaim(actor);
-        // An account may have left after its one claim. Its place is free, but the claim stays spent.
+        const claim = memberClaim(actor, record.lobby);
+        // Departure frees a place, but the original claim stays spent.
         if (
             status !== 'accepted' || view.admitted ||
-            (!event.guestHosted && record.claims.includes(claim)) ||
+            record.claims.includes(claim) || event.removedClaims.includes(claim) ||
             !isSameGroupRef(record.lobby, request.lobby) ||
             event.guestHosted !== !!request.guest || event.removed.includes(principal) || principal === event.organizer
         ) {
@@ -119,7 +119,7 @@ export function computeEventInvitation(attempt: InvitationAttempt): InvitationOu
     const publication = publishInvitation(attempt, read, after);
     return {
         result: { invitationId, status: admission ? 'admitted' : after.status },
-        validBeforeEpochMs: invitationDeadline(after, command),
+        validBeforeEpochMs: invitationDeadline(read, command),
         publication,
         admission,
         delivery

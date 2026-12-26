@@ -10,7 +10,9 @@ import {
 import type { GroupRef } from '../group-types.ts';
 import { decodePartyRef } from '../parties/party-request.ts';
 import type { PartyRef } from '../parties/party.ts';
+import { assertValidRallarRouteId } from '../rallar-validation.ts';
 import { isGuestInvitationVerifier, isRoomGuestAccess, type RoomGuestAccess } from '../room-guests/invitation.ts';
+import type { RoomEvent } from './room-event.ts';
 
 export const invitationStates = ['pairing', 'offered', 'pending', 'accepted', 'declined', 'revoked'] as const;
 
@@ -67,6 +69,22 @@ export function decodeEventInvitationId(input: unknown): string {
         throw new TypeError('Invalid invitation identity.');
     }
     return input;
+}
+
+/** The private binding survives replacement invitations until the event ends. */
+export function decodeGuestClaims(value: unknown, guestHosted: boolean): RoomEvent.GuestClaim[] {
+    if (!guestHosted || !Array.isArray(value) || !value.length) {
+        throw new TypeError('Inconsistent event guest claims.');
+    }
+    const claims = value.map((entry) => {
+        const row = requireRecord(entry, 'Event guest claim');
+        requireExactKeys(row, ['claim', 'principalId'], 'Event guest claim');
+        return { claim: decodeEventInvitationId(row.claim), principalId: assertValidRallarRouteId(row.principalId) };
+    });
+    if (new Set(claims.map((row) => row.claim)).size !== claims.length) {
+        throw new TypeError('Duplicate event guest claim.');
+    }
+    return claims;
 }
 
 export function decodeEventDecision(input: unknown): EventInvitationDecision {

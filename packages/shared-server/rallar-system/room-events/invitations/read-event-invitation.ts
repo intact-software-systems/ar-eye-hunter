@@ -25,6 +25,7 @@ export interface InvitationRead extends InvitationTargetRead {
     readonly recipient: GuestPartyAuthority | AccountParty | null;
     readonly slots: readonly InvitationSlot[];
     readonly sessions: readonly RuntimeStateGuardedBatchEffect[];
+    readonly sessionExpiryEpochMs: number;
 }
 
 export async function readInvitation(
@@ -39,7 +40,7 @@ export async function readInvitation(
     if (!captured) {
         return null;
     }
-    const { record, sender, event, before } = captured;
+    const { record, sender, event } = captured;
     const [sessions, recipient, first, second] = await Promise.all([
         readSessions(deps, target, captured),
         record.recipient ? readSource(deps, record.recipient, now) : null,
@@ -67,9 +68,17 @@ export async function readInvitation(
     if (!event.guestHosted && !consent) {
         return null;
     }
-    const slots = second ? [first, second] : [first];
-    const current = { ...record, recipientRevision: recipient?.revision ?? null };
-    const read = { actor, now, before, record: current, sender, recipient, event, slots, sessions, consent };
+    const read: InvitationRead = {
+        ...captured,
+        actor,
+        now,
+        record: { ...record, recipientRevision: recipient?.revision ?? null },
+        recipient,
+        slots: second ? [first, second] : [first],
+        sessions: sessions.map((session) => session.fence),
+        sessionExpiryEpochMs: Math.min(...sessions.map((session) => session.expiresAtEpochMs)),
+        consent
+    };
     if (!actorParty(read)?.members.includes(actor.principalId)) {
         return null;
     }
