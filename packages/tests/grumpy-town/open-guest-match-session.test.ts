@@ -190,7 +190,7 @@ describe('a Grumpy Town guest match in a browser that stores an account', () => 
             return new Response('{}', { status: 503 });
         };
         opened = await openGuestPage();
-        await vi.waitFor(() => expect(document.body.textContent).toContain('Your town could not be reached.'));
+        await vi.waitFor(() => expect(document.body.textContent).toContain('Grumpy Town could not be reached.'));
         expect(requests.filter((url) => url.includes(`/groups/${VISIT.room}`))).toEqual([]);
     });
 
@@ -202,7 +202,7 @@ describe('a Grumpy Town guest match in a browser that stores an account', () => 
             auth.mockRestore();
         });
         opened = await openGuestPage();
-        await vi.waitFor(() => expect(document.body.textContent).toContain('Your town could not be reached.'));
+        await vi.waitFor(() => expect(document.body.textContent).toContain('Grumpy Town could not be reached.'));
         const requests: string[] = [];
         respond = (url) => {
             requests.push(url);
@@ -213,7 +213,7 @@ describe('a Grumpy Town guest match in a browser that stores an account', () => 
             listener({ kind: 'close', status: rallar.ws.status(), code: 1008, atEpochMs: Date.now() });
         }
         expect(requests).toEqual([]);
-        expect(document.body.textContent).toContain('Your town could not be reached.');
+        expect(document.body.textContent).toContain('Grumpy Town could not be reached.');
 
         // The last listener is the match's own; the first belongs to this test.
         auth.mock.calls.at(-1)?.[0]({ authenticated: false, reason: 'expired' });
@@ -232,7 +232,7 @@ describe('a Grumpy Town guest match in a browser that stores an account', () => 
             }
         });
         opened = await openGuestPage();
-        await vi.waitFor(() => expect(document.body.textContent).toContain('Your town could not be reached.'));
+        await vi.waitFor(() => expect(document.body.textContent).toContain('Grumpy Town could not be reached.'));
         setup.mockResolvedValue({ connected: true, session: rallar.session() });
 
         for (const [listener] of lifecycle.mock.calls) {

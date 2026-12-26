@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { expect, it, onTestFinished, vi } from 'vitest';
 
+import { ApiHttpError } from '@shared-web/browser/api/http-error.ts';
 import type { RallarFacade, RallarRoomState, RallarWsLifecycleListener } from '@shared-web/browser/rallar.ts';
 import type { AuthSession } from '@shared/api/api-config.ts';
 import type { GroupRef } from '@shared/api/group-types.ts';
@@ -44,6 +45,7 @@ function openAccountPage() {
             }
         },
         ws: {
+            status: () => WS_STATUS.open,
             onStatus: ws.onStatus.bind(ws),
             onLifecycle: (listener: RallarWsLifecycleListener) => {
                 lifecycle.add(listener);
@@ -81,7 +83,7 @@ it('connects a registered player again who is in no town', async () => {
     expect(asked).toEqual(['connect']);
 });
 
-it('does not enter a town again that the player left during the way back', async () => {
+it('enters the town chosen during the way back and not the one before it', async () => {
     const { page, asked, recovery, enter, loseConnection } = openAccountPage();
     enter(MARKET);
     const connected = Promise.withResolvers<void>();
@@ -89,9 +91,27 @@ it('does not enter a town again that the player left during the way back', async
     loseConnection();
     await vi.waitFor(() => expect(asked).toEqual(['connect']));
     recovery.forgetTown();
+    enter({ ...MARKET, groupId: 'harbour' });
     connected.resolve();
-    await vi.waitFor(() => expect(page.told).toEqual(['returning', 'steady']));
-    expect(asked).toEqual(['connect']);
+    await vi.waitFor(() => expect(page.told.at(-1)).toBe('steady'));
+    expect(asked).toEqual(['connect', 'enter harbour']);
+});
+
+it('says nothing about a town that is gone once its player leaves it or enters another one', async () => {
+    const { page, recovery, enter, loseConnection } = openAccountPage();
+    enter(MARKET);
+    page.connect = async () => {
+        throw new ApiHttpError('POST', '/presence', 404, 'Refused');
+    };
+    loseConnection();
+    await vi.waitFor(() => expect(page.told.at(-1)).toBe('lost'));
+    enter({ ...MARKET, groupId: 'harbour' });
+    expect(page.told.at(-1)).toBe('steady');
+
+    loseConnection();
+    await vi.waitFor(() => expect(page.told.at(-1)).toBe('lost'));
+    recovery.forgetTown();
+    expect(page.told.at(-1)).toBe('steady');
 });
 
 it('does not enter the town of an account that signed out, nor connect without one', async () => {

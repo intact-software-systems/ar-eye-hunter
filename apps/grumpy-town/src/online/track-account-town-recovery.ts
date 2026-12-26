@@ -26,20 +26,24 @@ export function trackAccountTownRecovery(
     const forgetTown = (): void => {
         visit?.left.abort();
         visit = undefined;
+        if (browser.ws.status().isOpen) {
+            connection.settle();
+        }
     };
     const stop = browser.rooms.onChange(() => {
         const room = browser.rooms.selected();
         const session = browser.session();
         if (room && session && (visit?.session.sessionId !== session.sessionId || !isSameGroupRef(room, visit.room))) {
-            forgetTown();
+            visit?.left.abort();
             visit = { room, session, left: new AbortController() };
+            connection.settle();
         }
     }, { emitCurrent: false });
     lifetime.addEventListener('abort', stop, { once: true });
     const connection = new TownConnection({
         ws: browser.ws,
         signal: lifetime,
-        rejoin: async (signal) => {
+        enterTown: async (signal) => {
             const session = browser.session();
             if (!session) {
                 return;

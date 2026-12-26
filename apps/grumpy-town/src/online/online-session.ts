@@ -111,6 +111,7 @@ export class OnlineSession {
                 // An earlier failure of the ended session would stand before the reason it ended, which an operation that
                 // ended it tells by itself.
                 this.error = this.busy ? '' : toSessionEndNotice(previous, state) ?? '';
+                this.recovery?.connection.settle();
                 this.connection = { kind: 'steady' };
             }
             previous = state.session;

@@ -1,6 +1,5 @@
 import { rallar } from '@shared-web/browser/rallar.ts';
 import type { GroupSnapshot } from '@shared/api/group-types.ts';
-import { toError } from '@shared/resilience/to-error.ts';
 
 import { townPageReload } from '../town-page-reload.ts';
 import { GuestConnectionDiagnostics } from './guest-connection-diagnostics.ts';
@@ -81,7 +80,7 @@ export async function openGuestMatch({ root, visit, snapshot, pageSignal }: Open
     const connection = new TownConnection({
         ws: rallar.ws,
         signal,
-        rejoin: enterTown,
+        enterTown,
         changed: (state) => {
             status.textContent = '';
             connectionNotice.show(state);
@@ -99,7 +98,7 @@ export async function openGuestMatch({ root, visit, snapshot, pageSignal }: Open
         match.stop();
         void closeGuestSession(lifetime.signal.aborted);
     }, { once: true });
-    enterTown(signal).catch((error) => connection.failed(toError(error)));
+    connection.enter();
 
     function endAccess(): void {
         if (signal.aborted) {
