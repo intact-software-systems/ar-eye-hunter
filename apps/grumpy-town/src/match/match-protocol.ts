@@ -12,7 +12,9 @@ import type { TownMatchIdentity } from './town-match.ts';
 
 export const TOWN_MATCH_PROTOCOL = 'grumpy-town.match.v1';
 export const TOWN_MATCH_BUILD = 'grumpy-town-v7';
-export const TOWN_MATCH_BUILD_MISMATCH = 'Players are using different game versions. Reload Grumpy Town on every device to play together.';
+export const TOWN_MATCH_BUILD_MISMATCH =
+    'Players are using different game versions. Reload Grumpy Town on every device to play together.';
+export const TOWN_MATCH_OTHER_MATCH = 'The message does not belong to the current match.';
 export interface TownMatchPose {
     readonly id: string;
     readonly x: number;
@@ -43,6 +45,13 @@ export type TownMatchAction =
         readonly proposalSequence: number;
         readonly checkpointEpoch: number;
         readonly committed: boolean;
+    }
+    | {
+        readonly kind: 'show';
+        readonly digest: string;
+        readonly snapshot: string;
+        readonly proposalSequence: number;
+        readonly checkpointEpoch: number;
     };
 export interface TownMatchFrame {
     readonly protocol: typeof TOWN_MATCH_PROTOCOL;
@@ -210,6 +219,19 @@ const matchesFrame = new Ajv({ strict: true }).compile<TownMatchFrame>({
                         checkpointEpoch: sequence,
                         committed: { type: 'boolean' }
                     }
+                },
+                {
+                    type: 'object',
+                    additionalProperties: false,
+                    required: ['kind', 'digest', 'snapshot', 'proposalSequence', 'checkpointEpoch'],
+                    properties: {
+                        kind: { const: 'show' },
+                        digest,
+                        snapshot: { type: 'string', maxLength: 196_608 },
+                        // The host numbers on from here, so it needs room above it.
+                        proposalSequence: { ...sequence, maximum: Math.floor(Number.MAX_SAFE_INTEGER / 2) },
+                        checkpointEpoch: sequence
+                    }
                 }
             ]
         }
@@ -251,8 +273,11 @@ export function validateTownMatchFrame(frame: TownMatchFrame, reception: TownMat
     if (directorOnly && senderId !== director.appointment?.sessionId) {
         issues.push('Only the appointed session may send this match action.');
     }
-    if (reception.matchId === undefined ? frame.action.kind !== 'proposal' : frame.matchId !== reception.matchId) {
-        issues.push('The message does not belong to the current match.');
+    // A shown state may belong to a match that this director missed.
+    const matches = frame.action.kind === 'show' ||
+        (reception.matchId === undefined ? frame.action.kind === 'proposal' : frame.matchId === reception.matchId);
+    if (!matches) {
+        issues.push(TOWN_MATCH_OTHER_MATCH);
     }
     if (issues.length === 0 && frame.build !== TOWN_MATCH_BUILD) {
         issues.push(TOWN_MATCH_BUILD_MISMATCH);

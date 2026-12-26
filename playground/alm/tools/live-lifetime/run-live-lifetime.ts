@@ -106,7 +106,7 @@ async function openPlayer(player: number): Promise<Page> {
 try {
     const players = await Promise.all(session.links.map((_, player) => openPlayer(player)));
     say('pages open');
-    const suffix = Math.random().toString(36).slice(2, 8);
+    const suffix = crypto.randomUUID().slice(0, 6);
     await Promise.all(
         players.map((page, player) =>
             page.evaluate((input) => window.trial.open(input), {

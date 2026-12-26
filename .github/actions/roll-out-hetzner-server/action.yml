@@ -1,0 +1,135 @@
+name: Roll out a Hetzner server
+description: Bring one Hetzner server to a commit on main and prove that it runs it. The whole history is checked out first.
+inputs:
+  role:
+    description: The server's RALLAR_CONTROLLER_ROLE. Its two secrets are HETZNER_<ROLE>_SSH_PRIVATE_KEY and HETZNER_<ROLE>_KNOWN_HOSTS.
+    required: true
+  host:
+    description: Host name to connect to, as root.
+    required: true
+  build-urls:
+    description: Public addresses that state the running commit as build.id, separated by spaces.
+    required: true
+  commit:
+    description: The full commit to run.
+    required: true
+  private-key:
+    description: The private key the server accepts.
+    required: true
+  known-hosts:
+    description: The server's public key line.
+    required: true
+runs:
+  using: composite
+  steps:
+    - name: Accept only a full commit on main
+      shell: bash
+      env:
+        ROLE: ${{ inputs.role }}
+        COMMIT: ${{ inputs.commit }}
+        PRIVATE_KEY: ${{ inputs.private-key }}
+        KNOWN_HOSTS: ${{ inputs.known-hosts }}
+      run: |
+        set -euo pipefail
+        [[ -n "${PRIVATE_KEY}" && -n "${KNOWN_HOSTS}" ]] || {
+          echo "::error::Add the secrets HETZNER_${ROLE^^}_SSH_PRIVATE_KEY and HETZNER_${ROLE^^}_KNOWN_HOSTS first." >&2
+          exit 1
+        }
+        [[ "${COMMIT}" =~ ^[0-9a-f]{40}$ ]] || {
+          echo '::error::Give the full 40-character commit, not a branch name or a short id.' >&2
+          exit 1
+        }
+        git merge-base --is-ancestor "${COMMIT}" origin/main || {
+          echo '::error::This commit is not on main.' >&2
+          exit 1
+        }
+        mkdir "${RUNNER_TEMP}/rollout-source"
+        git archive "${COMMIT}" scripts/hosted-rallar/controller | tar -x -C "${RUNNER_TEMP}/rollout-source"
+
+    - name: Configure SSH
+      uses: ./.github/actions/hetzner-ssh
+      with:
+        private-key: ${{ inputs.private-key }}
+        known-hosts: ${{ inputs.known-hosts }}
+
+    # A failed rollout can leave the checkout on a commit the server does not run, so the summary states both.
+    - name: Record what runs now
+      shell: bash
+      env:
+        ROLE: ${{ inputs.role }}
+        HETZNER_HOST: ${{ inputs.host }}
+        BUILD_URLS: ${{ inputs.build-urls }}
+        COMMIT: ${{ inputs.commit }}
+      run: |
+        set -euo pipefail
+        checkout_commit="$(ssh -i ~/.ssh/hetzner "root@${HETZNER_HOST}" \
+          'git -C "${RALLAR_CHECKOUT_DIR:-/opt/rallar/ar-eye-hunter}" rev-parse HEAD')" || {
+          echo "::error::Could not sign in to ${HETZNER_HOST} and read its checkout. Nothing was changed. The line above gives the cause; for a refused login or host key, set HETZNER_${ROLE^^}_SSH_PRIVATE_KEY and HETZNER_${ROLE^^}_KNOWN_HOSTS again." >&2
+          exit 1
+        }
+        {
+          printf '### Rollout of the %s server\n\n' "${ROLE}"
+          printf -- '- Requested commit: `%s`\n' "${COMMIT}"
+          printf -- '- Checked out on the server before this run: `%s`\n' "${checkout_commit}"
+          for url in ${BUILD_URLS}; do
+            running="$(curl -fsS --max-time 10 "${url}" | jq -r '.build.id // "not stated"')" || running='no answer'
+            printf -- '- Running on %s before this run: `%s`\n' "$(cut -d/ -f3 <<< "${url}")" "${running}"
+          done
+          printf '\nTo go back, run this workflow with the commit from a "Running on" line above. The checked-out one is right only where nothing is stated and no rollout failed since.\n\n'
+        } | tee -a "${GITHUB_STEP_SUMMARY}"
+
+    - name: Copy controller scripts
+      uses: ./.github/actions/copy-hetzner-controller-scripts
+      with:
+        host: ${{ inputs.host }}
+        user: root
+        source-directory: ${{ runner.temp }}/rollout-source/scripts/hosted-rallar/controller
+
+    - name: Write the rollout settings
+      shell: bash
+      env:
+        ROLE: ${{ inputs.role }}
+        COMMIT: ${{ inputs.commit }}
+      run: |
+        set -euo pipefail
+        printf 'RALLAR_CONTROLLER_ROLE=%s\nRALLAR_REPO_REF=%s\n' "${ROLE}" "${COMMIT}" > "${RUNNER_TEMP}/rallar-controller-rollout.env"
+
+    - name: Run controlled rollout
+      uses: ./.github/actions/run-hetzner-controller-rollout
+      with:
+        host: ${{ inputs.host }}
+        user: root
+        settings-file: ${{ runner.temp }}/rallar-controller-rollout.env
+
+    - name: Check the public addresses
+      shell: bash
+      env:
+        ROLE: ${{ inputs.role }}
+        HETZNER_HOST: ${{ inputs.host }}
+      run: |
+        set -euo pipefail
+        ssh -i ~/.ssh/hetzner "root@${HETZNER_HOST}" \
+          "cd \"\${HOME}/rallar-controller\" && RALLAR_CONTROLLER_ROLE=${ROLE} ./03-smoke-controller.sh"
+
+    - name: Confirm the server runs the commit
+      shell: bash
+      env:
+        BUILD_URLS: ${{ inputs.build-urls }}
+        COMMIT: ${{ inputs.commit }}
+      run: |
+        set -euo pipefail
+        confirmed=true
+        for url in ${BUILD_URLS}; do
+          host="$(cut -d/ -f3 <<< "${url}")"
+          for attempt in 1 2 3 4 5; do
+            running="$(curl -fsS --max-time 10 "${url}" | jq -r '.build.id // "not stated"')" || running='no answer'
+            [[ "${running}" != "${COMMIT}" && "${attempt}" -lt 5 ]] || break
+            sleep 3
+          done
+          printf -- '- Running on %s after this run: `%s`\n' "${host}" "${running}" | tee -a "${GITHUB_STEP_SUMMARY}"
+          if [[ "${running}" != "${COMMIT}" ]]; then
+            echo "::error::${host} does not run the requested commit; it answers: ${running}." >&2
+            confirmed=false
+          fi
+        done
+        [[ "${confirmed}" == true ]]

@@ -1,3 +1,5 @@
+import { fnv1a32 } from '../encoding/fnv1a32.ts';
+import { toMixedBits } from '../encoding/to-mixed-bits.ts';
 import type { ALMessage, ALTargets } from './al-contract.ts';
 import { isALFrozenMulticastRecipient } from './al-frozen-multicast-audience.ts';
 
@@ -817,12 +819,7 @@ function isExpired(
     return expiresAtMs !== undefined && nowMs >= expiresAtMs;
 }
 
+/** The same rank for one message and peer on every plan, and no lasting preference among a message's peers. */
 function stableRank(input: string): number {
-    let value = 0;
-
-    for (let i = 0; i < input.length; i += 1) {
-        value = (value * 31 + input.charCodeAt(i)) >>> 0;
-    }
-
-    return value;
+    return toMixedBits(fnv1a32(input));
 }

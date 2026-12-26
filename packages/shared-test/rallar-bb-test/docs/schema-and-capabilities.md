@@ -1241,8 +1241,8 @@ of 8) sends 1 and 2 on one stream and cancels send 1 with `messages.cancel` befo
 `cancelled` with `attempts` 0, and the receiver holds seq 0, then seq 2, and no third arrival.
 
 `paced-fairness` (two retained, a drain of 1 message) sends 1 and 2 on the lead's stream and send 3 on
-`alm-paced-fairness-b`, as single sends: the lane's cursor starts each opportunity at the stream after the one it
-served, so the receiver holds seq 1, then seq 3, then seq 2, where a selection that always started at the first stream
+`alm-paced-fairness-b`, as single sends: a stream an opportunity served goes to the end of
+the turns, so the receiver holds seq 1, then seq 3, then seq 2, where a selection that always started at the first stream
 would deliver seq 2 before seq 3. `paced-isolation-resources` (one retained, a drain of 8) sends 1 and 2 on two
 resources of the one channel (`alm-paced-isolation-resources-{loop.iteration}`): neither displaces the other, both end
 `transport-accepted`, and the receiver holds seq 0, then seq 1 and 2, and no fourth arrival.

@@ -1,5 +1,7 @@
 import type { Server } from 'bun';
 
+import type { PlatformBuild } from '@shared/api/api-config.ts';
+
 import type { ControlAgentSockets } from '../control-agent-sockets.ts';
 import type { ControlArtifactRecorder } from '../control-artifact-recorder.ts';
 import type { RallarBlackBoxControlService } from '../control-service.ts';
@@ -37,6 +39,8 @@ export interface ControlHttpRouteDependencies {
     readonly retentionMaxRuns: number;
     readonly runTokenTtlMs: number;
     readonly now: () => number;
+    /** Null when the process was started without one, as in local development and tests. */
+    readonly build: PlatformBuild | null;
 }
 
 const CONTROL_SERVER_HEALTH = {
@@ -77,7 +81,7 @@ async function routeControlApiRequest(
 ): Promise<Response> {
     const isRead = isReadRequest(request);
     if (isRead && url.pathname === '/health') {
-        return dependencies.responses.json(CONTROL_SERVER_HEALTH, 200);
+        return dependencies.responses.json({ ...CONTROL_SERVER_HEALTH, build: dependencies.build }, 200);
     }
     if (
         isRead &&

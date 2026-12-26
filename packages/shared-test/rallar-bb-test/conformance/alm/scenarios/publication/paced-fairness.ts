@@ -31,13 +31,13 @@ const PACED_FAIRNESS_PUBLICATION: ALPublicationPolicy = {
 };
 /** Sends 1 and 2 on the lead's stream, then send 3 on a second stream; the third opportunity carries the last. */
 const PACED_FAIRNESS_SENDS = [[1, undefined], [2, undefined], [3, 'b']] as const;
-/** The order the lane's rotating cursor admits them in, one per opportunity: each seq with the arrival before it. */
+/** The order the streams' turns admit them in, one per opportunity: each seq with the arrival before it. */
 const ADMISSIONS = [[1, 0], [3, 1], [2, 3]] as const;
 const LAST_OPPORTUNITY = ADMISSIONS.length;
 
 /**
- * D478: send 0 is admitted at once; sends 1 and 2 stage on its stream and send 3 on a second, within one cadence. Each
- * opportunity drains one value and the next starts at the stream after the one it served, so the streams alternate:
+ * D478, D1381: send 0 is admitted at once; sends 1 and 2 stage on its stream and send 3 on a second, within one cadence. Each
+ * opportunity drains one value and a stream it served goes to the end of the turns, so the streams alternate:
  * send 1, then send 3, then send 2, where a selection that always started at the first stream would admit send 2
  * before send 3.
  */
