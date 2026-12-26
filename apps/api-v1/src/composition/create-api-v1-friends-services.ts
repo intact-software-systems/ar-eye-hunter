@@ -22,7 +22,7 @@ export interface ApiV1FriendsServicesInput {
 
 export function createApiV1FriendsServices(
     input: ApiV1FriendsServicesInput
-): Omit<FriendsRouteDependencies, 'requireSession'> {
+): Omit<FriendsRouteDependencies, 'requireSession'> & { readonly service: FriendsService; } {
     const { configuration, runtime, authUserRepository, runtimeStateRepository, nowEpochMs } = input;
     const accounts = new FriendsAccountDirectory(
         authUserRepository,
@@ -47,6 +47,7 @@ export function createApiV1FriendsServices(
         finishedRetentionMs: configuration.appInbox.finishedRetentionMs
     });
     return {
+        service,
         mutation: service.mutate,
         reader: new FriendsReader({ profiles, accounts, clients: runtime.clientStateService, nowEpochMs }),
         mutationQuota: new RateLimiterPolicy(

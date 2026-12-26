@@ -155,6 +155,7 @@ export interface ApiV1GroupConfiguration {
     readonly guestTransferWindowMsByApplication: Readonly<Record<string, number>>;
     readonly guestBookingByApplication: Readonly<Record<string, boolean>>;
     readonly guestEventPoliciesByApplication: Readonly<Record<string, GuestEventPolicy>>;
+    readonly eventInvitationScopes: readonly StateScope[];
     readonly temporaryRoomPoliciesByApplication: Readonly<Record<string, TemporaryRoomPolicy>>;
     readonly roomLobbyPoliciesByApplication: Readonly<Record<string, RoomLobby.Policy>>;
     readonly roomOwnedAppDataBindings: readonly RoomOwnedAppData.Binding[];

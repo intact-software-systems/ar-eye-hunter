@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
+import { invitationScope, proveEventInvitations } from './prove-event-invitations.ts';
 
 import { toApiMutationRequestPath } from '@shared/api/mutation/api-mutation-request.ts';
 import {
@@ -16,7 +17,7 @@ export interface NearbyProofOrigins {
     readonly withdrawal: string;
 }
 
-const scope = { applicationId: 'pickup-event', workspaceId: 'nearby-proof' };
+const scope = invitationScope;
 const base = '/api/state/apps/' + scope.applicationId + '/workspaces/' + scope.workspaceId;
 const firstHouse = { 'x-forwarded-for': '192.0.2.12' };
 
@@ -69,6 +70,7 @@ export async function proveNearbyRooms(origins: NearbyProofOrigins): Promise<voi
     await presence.body?.cancel();
     assert.equal(presence.status, 200);
     await proveAdvertisement(origins, path, headers);
+    await proveEventInvitations(origins);
 }
 
 async function proveAdvertisement(origins: NearbyProofOrigins, path: string, headers: Record<string, string>) {

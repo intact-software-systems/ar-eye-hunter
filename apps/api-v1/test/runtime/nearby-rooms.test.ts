@@ -11,7 +11,12 @@ test('guest hosts advertise privately to one network until withdrawal', async ()
     const directory = mkdtempSync(join(tmpdir(), 'nearby-rooms-'));
     try {
         const envFile = join(directory, '.env');
-        writeFileSync(envFile, 'RALLAR_NEARBY_JSON=' + nearbyProofEnvironment() + '\n', { mode: 0o600 });
+        writeFileSync(
+            envFile,
+            'RALLAR_EVENT_INVITATION_SCOPES_JSON=[{"applicationId":"pickup-event","workspaceId":"nearby-proof"}]\nRALLAR_TEMPORARY_ROOM_POLICIES_BY_APPLICATION_JSON={"pickup-event":{}}\nRALLAR_NEARBY_JSON=' +
+                nearbyProofEnvironment() + '\n',
+            { mode: 0o600 }
+        );
         const api = await startInMemoryApiProcess({ envFile });
         try {
             await proveNearbyRooms({ host: api.baseUrl, visitor: api.baseUrl, withdrawal: api.baseUrl });

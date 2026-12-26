@@ -1,0 +1,155 @@
+import { decodeExactGroupRef } from '../../encoding/decode-exact-group-ref.ts';
+import {
+    requireEpoch,
+    requireExactKeys,
+    requireNullableEpoch,
+    requireOneOf,
+    requireRecord,
+    requireString
+} from '../exact-object-decoding.ts';
+import type { GroupRef } from '../group-types.ts';
+import { decodePartyRef } from '../parties/party-request.ts';
+import type { PartyRef } from '../parties/party.ts';
+import { isGuestInvitationVerifier, isRoomGuestAccess, type RoomGuestAccess } from '../room-guests/invitation.ts';
+
+export const invitationStates = ['pairing', 'offered', 'pending', 'accepted', 'declined', 'revoked'] as const;
+
+export interface EventInvitationView {
+    readonly invitationId: string;
+    readonly status: typeof invitationStates[number];
+    readonly side: 'sender' | 'recipient';
+    readonly leader: boolean;
+    readonly counterpart: string | null;
+    readonly matchingCode: string | null;
+    readonly lobby: GroupRef;
+    readonly title: string;
+    readonly available: number | null;
+    readonly placesNeeded: number;
+    readonly expiresAtEpochMs: number;
+    readonly admitted: boolean;
+}
+
+export type EventInvitationDecision =
+    | { readonly action: 'confirm'; readonly invitationId: string; readonly matchingCode: string; }
+    | { readonly action: 'accept' | 'decline' | 'revoke'; readonly invitationId: string; };
+
+export type EventInvitationRequest =
+    | EventInvitationDecision
+    | {
+        readonly action: 'open';
+        readonly lobby: GroupRef;
+        readonly pairingSecret: string;
+        readonly organizerToken: string;
+    }
+    | { readonly action: 'offer'; readonly pairingSecret: string; }
+    | { readonly action: 'invite'; readonly lobby: GroupRef; readonly recipientId: string; }
+    | {
+        readonly action: 'claim';
+        readonly lobby: GroupRef;
+        readonly invitationId: string;
+        readonly guestSecret: string | null;
+        readonly displayName: string | null;
+    };
+
+export interface EventInvitationResult {
+    readonly status: typeof invitationStates[number] | 'admitted' | 'unavailable' | 'full';
+    readonly invitationId: string;
+}
+
+export function decodeEventSource(input: unknown): GroupRef | PartyRef {
+    const source = requireRecord(input, 'Invitation source');
+    return 'partyId' in source ? decodePartyRef(source) : decodeExactGroupRef(source, 'Source room');
+}
+
+export function decodeEventInvitationId(input: unknown): string {
+    if (!isGuestInvitationVerifier(input)) {
+        throw new TypeError('Invalid invitation identity.');
+    }
+    return input;
+}
+
+export function decodeEventDecision(input: unknown): EventInvitationDecision {
+    const body = requireRecord(input, 'Invitation decision');
+    const action = requireOneOf(body.action, ['confirm', 'accept', 'decline', 'revoke'], 'Decision');
+    const invitationId = decodeEventInvitationId(body.invitationId);
+    if (action === 'confirm') {
+        requireExactKeys(body, ['action', 'invitationId', 'matchingCode'], 'Confirmation');
+        requireString(body.matchingCode, 'Matching code');
+        return { action, invitationId, matchingCode: body.matchingCode };
+    }
+    requireExactKeys(body, ['action', 'invitationId'], 'Decision');
+    return { action, invitationId };
+}
+
+export function decodeEventInvitationResult(input: unknown): EventInvitationResult {
+    const body = requireRecord(input, 'Invitation outcome');
+    requireExactKeys(body, ['status', 'invitationId'], 'Invitation outcome');
+    const status = requireOneOf(
+        body.status,
+        [...invitationStates, 'admitted', 'full', 'unavailable'],
+        'Invitation outcome'
+    );
+    return { status, invitationId: decodeEventInvitationId(body.invitationId) };
+}
+
+export function decodeEventClaim(input: unknown): { result: EventInvitationResult; access: RoomGuestAccess | null; } {
+    const body = requireRecord(input, 'Event claim');
+    if (!('access' in body)) {
+        return { result: decodeEventInvitationResult(body), access: null };
+    }
+    const { access, ...value } = body;
+    const result = decodeEventInvitationResult(value);
+    if (result.status !== 'admitted' || !isRoomGuestAccess(access)) {
+        throw new TypeError('Invalid guest admission.');
+    }
+    return { result, access };
+}
+
+export function decodeEventInvitationView(input: unknown): EventInvitationView | null {
+    if (input === null) {
+        return null;
+    }
+    const view = requireRecord(input, 'Invitation');
+    requireExactKeys(view, [
+        'invitationId',
+        'status',
+        'side',
+        'leader',
+        'counterpart',
+        'matchingCode',
+        'lobby',
+        'title',
+        'available',
+        'placesNeeded',
+        'expiresAtEpochMs',
+        'admitted'
+    ], 'Invitation');
+    const { leader, counterpart, matchingCode, title, available, placesNeeded, expiresAtEpochMs, admitted } = view;
+    if (typeof leader !== 'boolean' || typeof admitted !== 'boolean') {
+        throw new TypeError('Invalid invitation permissions.');
+    }
+    if (counterpart !== null) {
+        requireString(counterpart, 'Party name');
+    }
+    if (matchingCode !== null) {
+        requireString(matchingCode, 'Matching code');
+    }
+    requireString(title, 'Event title');
+    requireNullableEpoch(available, 'Available places');
+    requireEpoch(placesNeeded, 'Places needed');
+    requireEpoch(expiresAtEpochMs, 'Invitation expiry');
+    return {
+        invitationId: decodeEventInvitationId(view.invitationId),
+        status: requireOneOf(view.status, invitationStates, 'Invitation status'),
+        side: requireOneOf(view.side, ['sender', 'recipient'], 'Side'),
+        leader,
+        counterpart,
+        matchingCode,
+        lobby: decodeExactGroupRef(view.lobby, 'Destination'),
+        title,
+        available,
+        placesNeeded,
+        expiresAtEpochMs,
+        admitted
+    };
+}
