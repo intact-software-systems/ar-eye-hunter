@@ -122,7 +122,7 @@ check holds each exception to what its approval and conditions say and to the wr
   `ALAdmissionBackend`, `ALAdmissionWorkBackend` or `ALWorkQueuePort` under `packages/shared/alm`.
 - [compute-direct-write-findings.mjs](./compute-direct-write-findings.mjs) reports `direct-write.unregistered`,
   `direct-write.stale-entry` and `direct-write.changed` (a count, backend, statement or method list that moved; for a
-  `transport-direct` surface the advice says the store under review needs the maintainer's approval first), and, for an
+  `transport-direct` surface the advice says a wider store needs the maintainer's approval first), and, for an
   exception's writes, `direct-write.exception-changed` (a caller, self call or port call gained or lost; a gain is the
   exception's "write widens" end trigger and needs the maintainer's ruling first) and `direct-write.exception-stale`
   (an owner the source no longer declares).
