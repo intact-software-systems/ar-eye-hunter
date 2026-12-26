@@ -1,6 +1,6 @@
 # Living gallery, versions and memories
 
-[Imagination Challenge](README.md) · [Product plan](../../../../plans/active/fjordfall-the-magic-is-mine.md)
+[Imagination Challenge](README.md) · [Product plan](https://github.com/intact-software-systems/ar-eye-hunter/blob/b51a445f1fe4d0160b5f6d7fb20aaea168ef9586/plans/active/fjordfall-the-magic-is-mine.md)
 
 ## 9A Living gallery
 

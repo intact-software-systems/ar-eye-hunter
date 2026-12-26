@@ -1,6 +1,6 @@
 # Beautiful Without Trying
 
-[The twelve drawings](README.md) · [The Magic Is Mine](../../../../plans/active/fjordfall-the-magic-is-mine.md)
+[The twelve drawings](README.md) · [The Magic Is Mine](https://github.com/intact-software-systems/ar-eye-hunter/blob/b51a445f1fe4d0160b5f6d7fb20aaea168ef9586/plans/active/fjordfall-the-magic-is-mine.md)
 
 ## A trustworthy first shape
 

@@ -1,13 +1,13 @@
 # Fjordfall • draw something, then step inside
 
-[The Magic Is Mine](fjordfall-the-magic-is-mine.md) follows twelve drawings
+[The Magic Is Mine](https://github.com/intact-software-systems/ar-eye-hunter/blob/b51a445f1fe4d0160b5f6d7fb20aaea168ef9586/plans/active/fjordfall-the-magic-is-mine.md) follows twelve drawings
 from first shape to expressive movement, a return visit and a shared story.
 
-[The Wonder of Creation](fjordfall-the-wonder-of-creation.md) starts with
+[The Wonder of Creation](https://github.com/intact-software-systems/ar-eye-hunter/blob/b51a445f1fe4d0160b5f6d7fb20aaea168ef9586/plans/active/fjordfall-the-wonder-of-creation.md) starts with
 turning a drawing sideways and shaping it by touch. It follows the same
 creation into friendships, inhabited buildings and open-ended adventures.
 
-[The Living Storybook](fjordfall-the-living-storybook.md) follows a curious
+[The Living Storybook](https://github.com/intact-software-systems/ar-eye-hunter/blob/b51a445f1fe4d0160b5f6d7fb20aaea168ef9586/plans/active/fjordfall-the-living-storybook.md) follows a curious
 friend from a crooked windmill to a bridge the player builds and an
 adventure they can make for someone else.
 
@@ -242,8 +242,8 @@ can change my world.** Let a player see a problem, invent a way through it and
 recognise their work when the world responds. A flying boot and a painted
 scribble should both count. Reward reaching the goal, regardless of the shape.
 
-The seven phases below describe the foundation. The [living drawings](fjordfall-living-drawings.md),
-[wings and wheels](fjordfall-wings-wheels.md) and [living worlds](fjordfall-living-worlds.md)
+The seven phases below describe the foundation. The [living drawings](https://github.com/intact-software-systems/ar-eye-hunter/blob/b51a445f1fe4d0160b5f6d7fb20aaea168ef9586/plans/active/fjordfall-living-drawings.md),
+[wings and wheels](https://github.com/intact-software-systems/ar-eye-hunter/blob/b51a445f1fe4d0160b5f6d7fb20aaea168ef9586/plans/active/fjordfall-wings-wheels.md) and [living worlds](https://github.com/intact-software-systems/ar-eye-hunter/blob/b51a445f1fe4d0160b5f6d7fb20aaea168ef9586/plans/active/fjordfall-living-worlds.md)
 experiments give players ways to create a solution. Adventures connect those
 tools to editable games. Leave free building, the original template editor
 and quiet worlds available.

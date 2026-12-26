@@ -1,6 +1,6 @@
 # Fjordfall · Find Your Way
 
-[Original vision](fjordfall.md) · [Draw. Play. Repeat.](fjordfall-draw-play-repeat.md) · [The Quiet Interface](fjordfall-the-quiet-interface.md) · [Decision FJ175](../../docs/decisions/fjordfall/fj175.md#fj175) · [PR #1181](https://github.com/intact-software-systems/ar-eye-hunter/pull/1181)
+[Original vision](fjordfall.md) · [Draw. Play. Repeat.](https://github.com/intact-software-systems/ar-eye-hunter/blob/b51a445f1fe4d0160b5f6d7fb20aaea168ef9586/plans/active/fjordfall-draw-play-repeat.md) · [The Quiet Interface](https://github.com/intact-software-systems/ar-eye-hunter/blob/b51a445f1fe4d0160b5f6d7fb20aaea168ef9586/plans/active/fjordfall-the-quiet-interface.md) · [Decision FJ175](../../docs/decisions/fjordfall/fj175.md#fj175) · [PR #1181](https://github.com/intact-software-systems/ar-eye-hunter/pull/1181)
 
 **I know where I am. I can predict what a tap will do. I can change my mind and get back to what I was making.**
 

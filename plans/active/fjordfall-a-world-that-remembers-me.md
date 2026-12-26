@@ -3,7 +3,7 @@
 **Anything I draw can live here. Anything I build can become someone's home.
 Anything I imagine can become part of my world.**
 
-This follows [The Magic of Making and My Explorer](fjordfall-the-magic-of-making.md).
+This follows [The Magic of Making and My Explorer](https://github.com/intact-software-systems/ar-eye-hunter/blob/b51a445f1fe4d0160b5f6d7fb20aaea168ef9586/plans/active/fjordfall-the-magic-of-making.md).
 The first two experiments test whether players can find an old friend and recognise a reunion.
 
 ## Coming back to the lake

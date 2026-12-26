@@ -1,6 +1,6 @@
 # Draw. Play. Repeat. · Fish, bird and house
 
-[Product plan](../../../../plans/active/fjordfall-draw-play-repeat.md) · [Acceptance journey](../../../../tests/playwright/fjordfall/draw-play-repeat.spec.ts)
+[Product plan](https://github.com/intact-software-systems/ar-eye-hunter/blob/b51a445f1fe4d0160b5f6d7fb20aaea168ef9586/plans/active/fjordfall-draw-play-repeat.md) · [Acceptance journey](../../../../tests/playwright/fjordfall/draw-play-repeat.spec.ts)
 
 ## 0A and 0B · Before changes at a4fe308e1a
 
@@ -120,7 +120,7 @@ remain open. Neither assertion was weakened.
 ## Still open
 
 The browser runs used scripted controls, including keyboard steering.
-The five first-time makers and next-day return in the [plan](../../../../plans/active/fjordfall-draw-play-repeat.md)
+The five first-time makers and next-day return in the [plan](https://github.com/intact-software-systems/ar-eye-hunter/blob/b51a445f1fe4d0160b5f6d7fb20aaea168ef9586/plans/active/fjordfall-draw-play-repeat.md)
 still need physical phones. Give only the invitation. Record anonymous counts
 for unaided placement, fresh paper, correct return, duplicates and prompts,
 plus the first hesitation. Check touch steering, frame pacing and legibility

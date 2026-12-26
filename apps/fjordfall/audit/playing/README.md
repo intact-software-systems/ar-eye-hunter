@@ -1,6 +1,6 @@
 # The Magic of Playing
 
-[Product plan](../../../../plans/active/fjordfall-the-magic-of-playing.md) · [Art direction](../../../../docs/decisions/fjordfall/fj165.md)
+[Product plan](https://github.com/intact-software-systems/ar-eye-hunter/blob/b51a445f1fe4d0160b5f6d7fb20aaea168ef9586/plans/active/fjordfall-the-magic-of-playing.md) · [Art direction](../../../../docs/decisions/fjordfall/fj165.md)
 
 Start with the [Sculpture Challenge](sculpture.md) and the
 [Animation Challenge](movement.md). Follow the same sports car and

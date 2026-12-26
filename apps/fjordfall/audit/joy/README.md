@@ -1,6 +1,6 @@
 # The Creation Experience Challenge
 
-[The Joy of Creating](../../../../plans/active/fjordfall-the-joy-of-creating.md) · Baseline 7ed1f40e75
+[The Joy of Creating](https://github.com/intact-software-systems/ar-eye-hunter/blob/b51a445f1fe4d0160b5f6d7fb20aaea168ef9586/plans/active/fjordfall-the-joy-of-creating.md) · Baseline 7ed1f40e75
 
 ## 10–11 · Can I find my way back?
 

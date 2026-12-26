@@ -10,7 +10,7 @@ Record the build, browser, viewport and orientation. Mark first visit or
 return. Keep the same browser profile on the return visit so local work
 survives. Use a separate test profile for the dry-world exercise.
 
-Read only the [invitation](../../../../plans/active/fjordfall-the-quiet-interface.md#the-clarity-challenge).
+Read only the [invitation](https://github.com/intact-software-systems/ar-eye-hunter/blob/b51a445f1fe4d0160b5f6d7fb20aaea168ef9586/plans/active/fjordfall-the-quiet-interface.md#the-clarity-challenge).
 Keep this sheet out of view. Let the maker choose their route. Avoid naming
 controls or pointing. If they request help, note where and what helped.
 Keep the earlier independent steps. Stop if the maker wants to stop.

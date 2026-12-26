@@ -1,6 +1,6 @@
 # The Imagination Challenge
 
-[Plan and subject briefs](../../../../plans/active/fjordfall-the-magic-is-mine.md) ·
+[Plan and subject briefs](https://github.com/intact-software-systems/ar-eye-hunter/blob/b51a445f1fe4d0160b5f6d7fb20aaea168ef9586/plans/active/fjordfall-the-magic-is-mine.md) ·
 [Drawing instructions](../../../../tests/playwright/fjordfall/drawings/elaborated-drawings.ts) · [First shapes](shape.md) · [Wing comparison and movement](movement.md) ·
 [One creation](identity.md) · [Village](village.md) · [Gallery](gallery.md) · [Trusted visits](visits.md)
 
@@ -143,5 +143,5 @@ what happens when a drawing has a job.
   in the brief. In particular, test the working castle gate, robot cargo,
   rock-relative dive, flower landing and loaded slope on a physical phone.
   Compare frame pacing with the original build on that device. Run the
-  [unaided maker study](../../../../plans/active/fjordfall-the-magic-is-mine.md#the-final-test-belongs-to-the-maker)
+  [unaided maker study](https://github.com/intact-software-systems/ar-eye-hunter/blob/b51a445f1fe4d0160b5f6d7fb20aaea168ef9586/plans/active/fjordfall-the-magic-is-mine.md#the-final-test-belongs-to-the-maker)
   separately. No participant results or blind recognition scores are available.

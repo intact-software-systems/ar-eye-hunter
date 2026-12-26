@@ -1,6 +1,6 @@
 # Look What I Made
 
-[Product plan](../../plans/active/fjordfall-look-what-i-made.md) · [Earlier journeys](the-magic-of-making.md)
+[Product plan](https://github.com/intact-software-systems/ar-eye-hunter/blob/b51a445f1fe4d0160b5f6d7fb20aaea168ef9586/plans/active/fjordfall-look-what-i-made.md) · [Earlier journeys](the-magic-of-making.md)
 
 ## The first five minutes
 

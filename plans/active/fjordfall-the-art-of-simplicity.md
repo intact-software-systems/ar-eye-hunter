@@ -10,7 +10,7 @@ Keep the [feature freeze](../../docs/decisions/fjordfall/fj175.md#fj175). Spend 
 
 ## Why now
 
-Carry forward [The Quiet Interface](fjordfall-the-quiet-interface.md) for visual hierarchy, [Effortless Play](fjordfall-find-your-way-effortless-play.md) for recovery and [Anything, Anywhere](fjordfall-anything-anywhere.md) for editable powers and placement. Use their evidence to remove competition between the routes they made possible.
+Carry forward [The Quiet Interface](https://github.com/intact-software-systems/ar-eye-hunter/blob/b51a445f1fe4d0160b5f6d7fb20aaea168ef9586/plans/active/fjordfall-the-quiet-interface.md) for visual hierarchy, [Effortless Play](fjordfall-find-your-way-effortless-play.md) for recovery and [Anything, Anywhere](fjordfall-anything-anywhere.md) for editable powers and placement. Use their evidence to remove competition between the routes they made possible.
 
 [Anything, Anywhere](../../apps/fjordfall/audit/anywhere/matrix.md) reached 40/40 on one agent run. In that same run a tablet explorer used 27 camera taps on a house, the portrait explorer entered camera flight twice by accident and another applied paint while expecting movement to change too. The [13 shortest routes](../../apps/fjordfall/audit/way/budgets.md) also passed their earlier scripted checks. Both results matter. Neither tells us whether a first-time player can predict the next screen.
 

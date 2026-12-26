@@ -92,7 +92,7 @@ input failed to turn either vehicle. Using the turn control and comparing
 both the initial and restored headings closed that gap. All eight browser
 checks and four steering tests passed.
 
-The [invitation and twelve steps](../../../../../plans/active/fjordfall-the-quiet-interface.md#the-clarity-challenge)
+The [invitation and twelve steps](https://github.com/intact-software-systems/ar-eye-hunter/blob/b51a445f1fe4d0160b5f6d7fb20aaea168ef9586/plans/active/fjordfall-the-quiet-interface.md#the-clarity-challenge)
 remain the field protocol. Use the [phone observation sheet](../field-trial.md)
 for each visit. No volunteers or physical phones were observed.
 Record anonymous attempts, independent successes, first wrong turn, help

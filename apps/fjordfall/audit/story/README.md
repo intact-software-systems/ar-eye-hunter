@@ -5,7 +5,7 @@ move the treasure ahead of the key and read the hint. Put the key back,
 practise the ending and take a postcard. Return to the editor. Only
 **Keep story** changes the course.
 
-[Product plan](../../../../plans/active/fjordfall-the-living-storybook.md) ·
+[Product plan](https://github.com/intact-software-systems/ar-eye-hunter/blob/b51a445f1fe4d0160b5f6d7fb20aaea168ef9586/plans/active/fjordfall-the-living-storybook.md) ·
 [What survives a visit](../../../../docs/decisions/fjordfall/fj162.md#fj162)
 
 ## Five ways to play

@@ -1,6 +1,6 @@
 # Fjordfall · Graphics and atmosphere
 
-**A living Nordic world** · [Fjordfall product plan](../../plans/active/fjordfall.md) · [Living worlds](../../plans/active/fjordfall-living-worlds.md)
+**A living Nordic world** · [Fjordfall product plan](../../plans/active/fjordfall.md) · [Living worlds](https://github.com/intact-software-systems/ar-eye-hunter/blob/b51a445f1fe4d0160b5f6d7fb20aaea168ef9586/plans/active/fjordfall-living-worlds.md)
 
 A child draws a yellow fish and releases it from a timber jetty. A ring
 spreads across the shallows. The fish slips under the reflection of a red
@@ -200,7 +200,7 @@ and how to leave room for a player's creations.
 Reward standing still. Puffins settle on cliffs, butterflies visit flowers,
 fish jump, rabbits hide, whales surface in the distance and fireflies
 gather near a companion. Let players choose a quiet world. Wildlife should
-leave space for the [optional neighbours](../../plans/active/fjordfall-living-worlds.md#optional-neighbours)
+leave space for the [optional neighbours](https://github.com/intact-software-systems/ar-eye-hunter/blob/b51a445f1fe4d0160b5f6d7fb20aaea168ef9586/plans/active/fjordfall-living-worlds.md#optional-neighbours)
 and never compete with a player's companion for attention or controls.
 
 With reduced motion, look for a still whale where the fjord opens out.

@@ -1,6 +1,6 @@
 # Fjordfall Playability Challenge
 
-[Plan and acceptance cases](../../../../plans/active/fjordfall-the-living-playground.md) ·
+[Plan and acceptance cases](https://github.com/intact-software-systems/ar-eye-hunter/blob/b51a445f1fe4d0160b5f6d7fb20aaea168ef9586/plans/active/fjordfall-the-living-playground.md) ·
 [Earlier control journeys](../playing/journeys.md)
 
 ## Control runs before changes · e8934318a9

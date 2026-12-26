@@ -14,7 +14,7 @@ the door or make the bird smaller. Keep the version you like.
 | [4A–F · A Thousand Ways to Adventure](adventures.md) | Build → Games → Open adventures    | Escort villagers. Try different endings in rehearsal. Bring a friend to the railway or save your own festival. |
 | [5A–F · A World Worth Getting Lost In](valley.md)    | Choose world → Follow the stream   | Look behind the falls. Try Secret islands to drive a whale, invert a garden walk or leave a clue.              |
 
-[Original plan](../../../../plans/active/fjordfall-the-wonder-of-creation.md) ·
+[Original plan](https://github.com/intact-software-systems/ar-eye-hunter/blob/b51a445f1fe4d0160b5f6d7fb20aaea168ef9586/plans/active/fjordfall-the-wonder-of-creation.md) ·
 [Product decisions](../../../../docs/decisions/fjordfall/fj164.md#fj164) ·
 [Originals and Polish](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/wonder/raw.jpg) · [Shape comparisons](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/wonder/taper.jpg)
 

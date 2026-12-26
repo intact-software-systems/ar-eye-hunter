@@ -1,6 +1,6 @@
 # Twelve steps with one maker’s world
 
-A scripted [Clarity Challenge](../../../../plans/active/fjordfall-the-quiet-interface.md#the-clarity-challenge)
+A scripted [Clarity Challenge](https://github.com/intact-software-systems/ar-eye-hunter/blob/b51a445f1fe4d0160b5f6d7fb20aaea168ef9586/plans/active/fjordfall-the-quiet-interface.md#the-clarity-challenge)
 on the production build at 000987d455 used Chromium touch emulation,
 390 × 780, Low graphics and reduced motion. A temporary instrumented
 [fish, bird and house journey](../../../../tests/playwright/fjordfall/draw-play-repeat.spec.ts)

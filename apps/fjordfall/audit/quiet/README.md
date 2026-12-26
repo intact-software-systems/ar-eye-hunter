@@ -1,6 +1,6 @@
 # The Quiet Interface
 
-[Product plan](../../../../plans/active/fjordfall-the-quiet-interface.md) · [Decision FJ174](../../../../docs/decisions/fjordfall/fj174.md#fj174) · [PR #1181](https://github.com/intact-software-systems/ar-eye-hunter/pull/1181)
+[Product plan](https://github.com/intact-software-systems/ar-eye-hunter/blob/b51a445f1fe4d0160b5f6d7fb20aaea168ef9586/plans/active/fjordfall-the-quiet-interface.md) · [Decision FJ174](../../../../docs/decisions/fjordfall/fj174.md#fj174) · [PR #1181](https://github.com/intact-software-systems/ar-eye-hunter/pull/1181)
 
 ## What the maker sees
 

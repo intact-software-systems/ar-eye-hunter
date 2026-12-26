@@ -20,7 +20,7 @@ the top of a mug. The maker chooses where the opening goes.
 
 ## Decisions and checks
 
-The [plan](../../../../plans/active/fjordfall-the-art-of-coming-alive.md)
+The [plan](https://github.com/intact-software-systems/ar-eye-hunter/blob/b51a445f1fe4d0160b5f6d7fb20aaea168ef9586/plans/active/fjordfall-the-art-of-coming-alive.md)
 proposed a finer mesh. The [comparison](geometry.md) supported a smaller
 change that retained the existing editable faces. [FJ158](../../../../docs/decisions/fjordfall/fj158.md#fj158)
 records the choice. Fine curves stays off by default. The first turn keeps
@@ -47,7 +47,7 @@ on those runs. They cannot establish sustained frame rate or player preference.
 
 - Compare on physical phones in both orientations, including heat, reach,
   graphics recovery and sustained turning with Fine curves.
-- Observe unaided first-time makers with the [three questions](../../../../plans/active/fjordfall-the-art-of-coming-alive.md#evidence-and-release-conditions).
+- Observe unaided first-time makers with the [three questions](https://github.com/intact-software-systems/ar-eye-hunter/blob/b51a445f1fe4d0160b5f6d7fb20aaea168ef9586/plans/active/fjordfall-the-art-of-coming-alive.md#evidence-and-release-conditions).
   Keep only anonymous observations. No personal artwork is needed.
 - Supply a camera-equipped Blender reference for contact and highlights.
   The existing Pip scene could not render from the command line. Use the

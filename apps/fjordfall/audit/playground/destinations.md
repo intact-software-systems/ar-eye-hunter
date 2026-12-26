@@ -1,6 +1,6 @@
 # Can I go my own way?
 
-[Living Playground, 0B](../../../../plans/active/fjordfall-the-living-playground.md) · baseline e8934318a9
+[Living Playground, 0B](https://github.com/intact-software-systems/ar-eye-hunter/blob/b51a445f1fe4d0160b5f6d7fb20aaea168ef9586/plans/active/fjordfall-the-living-playground.md) · baseline e8934318a9
 
 [390 × 844 screenshots](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/playground/routes-390.jpg) · [320 × 568 screenshots](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/playground/routes-320.jpg).
 Read three pairs per row in table order. Each pair shows arrival and the

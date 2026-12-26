@@ -1,6 +1,6 @@
 # A World of My Own
 
-[Product plan](../../../../plans/active/fjordfall-a-world-of-my-own.md) · [Decision FJ160](../../../../docs/decisions/fjordfall/fj160.md#fj160)
+[Product plan](https://github.com/intact-software-systems/ar-eye-hunter/blob/b51a445f1fe4d0160b5f6d7fb20aaea168ef9586/plans/active/fjordfall-a-world-of-my-own.md) · [Decision FJ160](../../../../docs/decisions/fjordfall/fj160.md#fj160)
 
 ## Try it in one sitting
 
