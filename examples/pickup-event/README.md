@@ -8,6 +8,40 @@ Run `node examples/pickup-event/build.mjs tmp/pickup-event` and serve the output
 
 To offer event creation, set `event.json` to an object containing `scope` (the application's `applicationId` and `workspaceId`) and optionally `apiBaseUrl`. Enable guest event creation for this application on the API. A visitor chooses court count and seats per court. The host can join the queue, play on a court, and release an occupied court independently. The participant invitation shown after creation can be shared with another browser. The browser credential store retains the host's own seat and can recover a creation response lost in transit.
 
+## Find a room or meet before playing
+
+For one game night, create the event directly and share its participant invitation. If players want to meet before the event and return afterwards, choose **Host a gathering** first. This uses a temporary room with its own private invitation and expiry. A visitor opens that link and chooses **Join gathering**. The host can then choose **Host a pickup event**, create courts and share the separate event invitation. Each visitor enters the event independently. **Return to gathering** uses the last gathering visited in this browser and workspace while its seat remains valid. Moving an event place to another browser leaves gathering access on the original browser.
+
+Two optional settings on a scope-based `event.json` expose these controls independently.
+
+```json
+{
+  "scope": { "applicationId": "pickup-event", "workspaceId": "nearby-pickup" },
+  "nearby": true,
+  "temporaryRooms": true
+}
+```
+
+Enable `temporaryRooms` only for an application explicitly permitted by `RALLAR_TEMPORARY_ROOM_POLICIES_BY_APPLICATION_JSON`. This policy applies to the whole application. Pickup event creation alone does not grant permission to create temporary rooms.
+
+Enable `nearby` only after configuring [the API network policy](../../apps/api-v1/src/configuration/README.md) for the exact scope. Keep the server secret out of `event.json`. In the gathering or event lobby, the host chooses a public label and selects **Show nearby**. **Stop sharing** withdraws the listing. Leaving the page stops renewal. If withdrawal cannot be confirmed, the listing may remain visible until expiry.
+
+On the start page, **Find nearby** shows matching labels and availability before sign-in. Selecting a listing asks for the private invitation. Anyone sharing an internet exit could see the label, and people on the same Wi-Fi might use different exits. Keep names and secrets out of labels. A match grants no access. The invitation works independently of discovery.
+
+### Browser proof
+
+Run from the repository root with Chromium installed and unused loopback ports. This starts the existing in-memory Playwright stack with disposable test policies. Only the expiry scenario uses a 3.5-second gathering.
+
+```sh
+RALLAR_BLACK_BOX_FULL_STACK=1 RALLAR_BLACK_BOX_API_MODE=memory RALLAR_BLACK_BOX_PICKUP_DISCOVERY=1 \
+VITE_RALLAR_API_BASE_URL=http://localhost:18094 VITE_RALLAR_SPA_BASE_URL=http://localhost:5194 \
+RALLAR_TEMPORARY_ROOM_POLICIES_BY_APPLICATION_JSON='{"pickup-event":{},"pickup-expiry":{"lifetimeMs":3500,"emptyReturnWindowMs":1000}}' \
+RALLAR_NEARBY_JSON=$(node -p 'JSON.stringify({scopes:[{applicationId:"pickup-event",workspaceId:"nearby-pickup"}],policy:{mode:"direct",secret:crypto.randomUUID()}})') \
+npm run test:rallar:full-stack -- full-stack-nearby-pickup.spec.ts full-stack-room-event.spec.ts --grep 'pickup|gathering'
+```
+
+The discovery proof attaches two elapsed times in milliseconds. It measures a search from button press to selectable result and a private link from navigation to enabled join button. These timings exclude exchanging the invitation and claiming a seat.
+
 ## Move a place to another browser
 
 While waiting or holding a court offer, select **Get transfer code**. Open the same event on the receiving device, enter that code and select **Transfer my place** before joining. The receiving device takes over the existing place even when the lobby is full. If the response is lost, return to the event on that device and enter the same code again. The original browser can cancel an unused code or request a replacement.

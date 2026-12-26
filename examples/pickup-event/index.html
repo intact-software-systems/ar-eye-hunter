@@ -6,11 +6,25 @@
 <title>Pickup court</title><link rel="stylesheet" href="./pickup.css">
 </head><body><main>
 <h1>Pickup court</h1><p role="status">Opening event…</p>
-<fieldset id="create-event" hidden><legend>Host a pickup event</legend>
+<a id="return" hidden>Return to gathering</a>
+<a id="home" hidden>Host a pickup event</a>
+<button id="join-gathering" hidden>Join gathering</button>
+<label id="share-gathering" hidden>Gathering invitation <input id="gathering-link" readonly></label>
+<section id="landing" hidden>
+<button id="find-nearby" hidden>Find nearby</button>
+<div id="results"></div><p id="nearby-detail" aria-live="polite"></p>
+<button id="host-gathering" hidden>Host a gathering</button>
+<fieldset><legend>Host a pickup event</legend>
 <label>Courts <input id="court-count" type="number" required min="1" max="32" value="2"></label>
 <label>Seats per court <input id="court-capacity" type="number" required min="1" value="2"></label>
 <button id="create">Create pickup event</button></fieldset>
+</section>
 <label id="share-event" hidden>Participant invitation <input id="invitation" readonly></label>
+<fieldset id="advertisement" hidden><legend>Nearby discovery</legend>
+<p>People sharing your internet connection may see this label. Keep personal details private.</p>
+<label>Public label <input id="public-label" required autocomplete="off"></label>
+<button id="show-nearby">Show nearby</button>
+<p id="sharing-status" aria-live="polite"></p></fieldset>
 <div id="host-courts"></div>
 <button id="join" hidden>Join event</button><button id="queue" hidden>Join queue</button>
 <button id="enter" hidden>Enter court</button><button id="leave" hidden>Leave queue</button>
