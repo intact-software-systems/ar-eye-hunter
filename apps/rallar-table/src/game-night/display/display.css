@@ -34,10 +34,9 @@
         grid-template-columns: 1fr;
         align-self: start;
         margin: 0;
-        font-size: clamp(1rem, 1.2vw, 1.35rem);
     }
     .wall-display .score-tables table {
-        font-size: inherit;
+        font-size: clamp(1rem, 1.2vw, 1.35rem);
     }
 }
 .pairing-card {
