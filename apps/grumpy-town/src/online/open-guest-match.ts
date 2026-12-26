@@ -1,13 +1,15 @@
 import { rallar } from '@shared-web/browser/rallar.ts';
 import type { GroupSnapshot } from '@shared/api/group-types.ts';
+import { toError } from '@shared/resilience/to-error.ts';
 
 import { townPageReload } from '../town-page-reload.ts';
 import { GuestConnectionDiagnostics } from './guest-connection-diagnostics.ts';
 import { forgetGuestVisit, type AdmittedGuestVisit } from './guest-visit.ts';
 import { OnlineMatch } from './online-match.ts';
 import { TemporaryTownManagement } from './temporary-town-management.ts';
+import { TownConnectionNotice } from './town-connection-notice.ts';
+import { TownConnection } from './town-connection.ts';
 import { GRUMPY_TOWN_SCOPE, townApiBaseUrl, townGroupPresence } from './town-server.ts';
-import { watchTownClockLoss } from './watch-town-clock-loss.ts';
 import './online.css';
 
 interface OpenGuestMatchInput {
@@ -31,12 +33,10 @@ export async function openGuestMatch({ root, visit, snapshot, pageSignal }: Open
     const signal = AbortSignal.any([pageSignal, lifetime.signal]);
     root.innerHTML = `<main class="online"><header><h1>Your town lobby</h1><a>Play solo</a></header>
         <p id="town-name"></p><div id="lobby-sharing"><div id="sharing"></div></div><p>You are <output aria-label="Your nickname"></output>.</p>
-        <p id="guest-connection" role="status">Connecting to the match…</p><div id="match-controls"></div>
-        <button type="button" hidden>Reconnect to match</button></main>
+        <p id="guest-connection" role="status">Connecting to the match…</p><div id="match-controls"></div></main>
         <button id="manage-town" type="button" hidden>Manage town</button>
         <dialog id="town-management" aria-label="Manage town"><form method="dialog"><button>Back to match</button></form></dialog>`;
     const status = root.querySelector<HTMLElement>('#guest-connection')!;
-    const retry = root.querySelector('button')!;
     root.querySelector('a')!.href = import.meta.env.BASE_URL;
     root.querySelector('output')!.value = visit.nickname;
     const management = new TemporaryTownManagement({
@@ -76,14 +76,17 @@ export async function openGuestMatch({ root, visit, snapshot, pageSignal }: Open
         if (event.kind === 'close') {
             diagnostics?.closed(event.code);
         }
-        if (event.kind === 'disconnected') {
-            showRetry();
-        }
     }, { emitCurrent: false });
-    const cancelRecovery = watchTownClockLoss(rallar, signal, async (attempt) => {
-        await rallar.connect({ signal: attempt });
-        await enterVerifiedRoom(attempt);
-    }, showRetry);
+    const connectionNotice = new TownConnectionNotice(root, () => connection.reconnect());
+    const connection = new TownConnection({
+        ws: rallar.ws,
+        signal,
+        rejoin: enterTown,
+        changed: (state) => {
+            status.textContent = '';
+            connectionNotice.show(state);
+        }
+    });
     const stopAuth = rallar.auth.onChange((state) => {
         if (!state.authenticated && (state.reason === 'expired' || state.reason === 'unauthorized')) {
             endAccess();
@@ -96,11 +99,7 @@ export async function openGuestMatch({ root, visit, snapshot, pageSignal }: Open
         match.stop();
         void closeGuestSession(lifetime.signal.aborted);
     }, { once: true });
-    retry.addEventListener('click', () => {
-        cancelRecovery();
-        void connect();
-    }, { signal });
-    void connect();
+    enterTown(signal).catch((error) => connection.failed(toError(error)));
 
     function endAccess(): void {
         if (signal.aborted) {
@@ -125,36 +124,17 @@ export async function openGuestMatch({ root, visit, snapshot, pageSignal }: Open
         }
     }
 
-    async function connect(): Promise<void> {
-        retry.hidden = true;
-        status.textContent = 'Connecting to the match…';
-        try {
-            await rallar.setup({
-                apiBaseUrl: townApiBaseUrl,
-                ...GRUMPY_TOWN_SCOPE,
-                groupPresence: townGroupPresence,
-                start: { connect: true, refreshRooms: false, refreshPeople: false, signal }
-            });
-            await enterVerifiedRoom(signal);
-        }
-        catch {
-            showRetry();
-        }
-    }
-
-    async function enterVerifiedRoom(attempt: AbortSignal): Promise<void> {
+    async function enterTown(attempt: AbortSignal): Promise<void> {
+        await rallar.setup({
+            apiBaseUrl: townApiBaseUrl,
+            ...GRUMPY_TOWN_SCOPE,
+            groupPresence: townGroupPresence,
+            start: { connect: true, refreshRooms: false, refreshPeople: false, signal: attempt }
+        });
         await rallar.rooms.join(roomRef, { presenceOnly: true, signal: attempt });
         attempt.throwIfAborted();
         status.textContent = '';
-        retry.hidden = true;
         match.reconcile();
-    }
-
-    function showRetry(): void {
-        if (!signal.aborted) {
-            status.textContent = 'Your seat is saved. Reconnect to play.';
-            retry.hidden = false;
-        }
     }
 }
 

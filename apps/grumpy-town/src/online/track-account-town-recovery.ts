@@ -1,39 +1,58 @@
-import { toRequestFailureMessage } from '@shared-web/browser/auth/to-session-end-message.ts';
 import type { RallarFacade } from '@shared-web/browser/rallar.ts';
 import type { AuthSession } from '@shared/api/api-config.ts';
 import { isSameGroupRef } from '@shared/api/api-type-utils.ts';
 import type { GroupRef } from '@shared/api/group-types.ts';
-import { watchTownClockLoss } from './watch-town-clock-loss.ts';
+import { TownConnection } from './town-connection.ts';
+
+export interface AccountTownRecovery {
+    readonly connection: TownConnection;
+    /** The account leaves its town, so a way back must not enter it again. */
+    forgetTown(): void;
+}
+
+interface AccountTownVisit {
+    readonly room: GroupRef;
+    readonly session: AuthSession;
+    readonly left: AbortController;
+}
 
 /** Keep the account’s explicit room choice across SDK retirement; presence-only reentry still requires its server seat. */
 export function trackAccountTownRecovery(
     browser: RallarFacade,
     lifetime: AbortSignal,
-    settled: (failure: string) => void
-): () => void {
-    let visit: { readonly room: GroupRef; readonly session: AuthSession; } | undefined;
+    changed: (state: TownConnection.State) => void
+): AccountTownRecovery {
+    let visit: AccountTownVisit | undefined;
+    const forgetTown = (): void => {
+        visit?.left.abort();
+        visit = undefined;
+    };
     const stop = browser.rooms.onChange(() => {
         const room = browser.rooms.selected();
         const session = browser.session();
         if (room && session && (visit?.session.sessionId !== session.sessionId || !isSameGroupRef(room, visit.room))) {
-            visit = { room, session };
+            forgetTown();
+            visit = { room, session, left: new AbortController() };
         }
     }, { emitCurrent: false });
     lifetime.addEventListener('abort', stop, { once: true });
-    const cancel = watchTownClockLoss(browser, lifetime, async (signal) => {
-        const selected = visit;
-        if (!selected || browser.session()?.sessionId !== selected.session.sessionId) {
-            return;
-        }
-        await browser.start({ connect: true, refreshRooms: false, refreshPeople: false, signal });
-        if (signal.aborted || visit !== selected || browser.session()?.sessionId !== selected.session.sessionId) {
-            return;
-        }
-        await browser.rooms.join(selected.room, { presenceOnly: true, signal });
-        settled('');
-    }, (error) => settled(toRequestFailureMessage(error, visit?.session)));
-    return () => {
-        cancel();
-        visit = undefined;
-    };
+    const connection = new TownConnection({
+        ws: browser.ws,
+        signal: lifetime,
+        rejoin: async (signal) => {
+            const session = browser.session();
+            if (!session) {
+                return;
+            }
+            await browser.start({ connect: true, refreshRooms: false, refreshPeople: false, signal });
+            signal.throwIfAborted();
+            const town = visit;
+            if (town && town.session.sessionId === browser.session()?.sessionId) {
+                const entry = AbortSignal.any([signal, town.left.signal]);
+                await browser.rooms.join(town.room, { presenceOnly: true, signal: entry });
+            }
+        },
+        changed
+    });
+    return { connection, forgetTown };
 }

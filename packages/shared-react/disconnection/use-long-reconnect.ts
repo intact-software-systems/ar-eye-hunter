@@ -1,31 +1,17 @@
 import { useEffect, useState } from 'react';
 
-import type { RallarWsFacade, RallarWsStatus } from '@shared-web/browser/rallar-realtime-facade.ts';
+import { onLongReconnect } from '@shared-web/browser/connection/on-long-reconnect.ts';
+import type { RallarWsFacade } from '@shared-web/browser/rallar-realtime-facade.ts';
 
-/** A shorter outage shows nothing: most drops are over before a player would read about them. */
-const LONG_RECONNECT_MS = 7_000;
-
-/**
- * Whether a connected page's socket has been closed for 7 s while the platform reconnects it. It counts from the close,
- * whatever tries fail meanwhile. A page that is not connected, or that the platform stopped reconnecting, does not count.
- */
+/** Whether the page's socket has been closed so long, while the platform reconnects it, that its player is told. */
 export function useLongReconnect(ws: Pick<RallarWsFacade, 'onStatus'>): boolean {
-    const [reconnecting, setReconnecting] = useState(false);
-    const [long, setLong] = useState(false);
-    useEffect(() => ws.onStatus((status) => setReconnecting(isReconnecting(status))), [ws]);
+    const [isLong, setIsLong] = useState(false);
     useEffect(() => {
-        if (!reconnecting) {
-            return;
-        }
-        const timer = setTimeout(() => setLong(true), LONG_RECONNECT_MS);
+        const stop = onLongReconnect(ws, setIsLong);
         return () => {
-            clearTimeout(timer);
-            setLong(false);
+            stop();
+            setIsLong(false);
         };
-    }, [reconnecting]);
-    return reconnecting && long;
-}
-
-function isReconnecting({ isOpen, reconnectEnabled }: RallarWsStatus): boolean {
-    return !isOpen && reconnectEnabled;
+    }, [ws]);
+    return isLong;
 }

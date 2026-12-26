@@ -32,6 +32,7 @@ function lobbyState(username: string | undefined, resourceError: string | null):
         ownsTown: false,
         invitation: null,
         connected: true,
+        connection: { kind: 'steady' },
         busy: false,
         error: '',
         rooms: { rooms: [], shownRoom: undefined, members: [] },

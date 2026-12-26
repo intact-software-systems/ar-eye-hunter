@@ -25,3 +25,7 @@
 #town-management { max-width: min(90vw, 420px); max-height: 80dvh; overflow: auto; background: #eee8d4; color: #30382d; }
 #town-management input { max-width: 100%; }
 #town-management img { display: block; margin: 10px auto; }
+
+#town-connection { position: fixed; z-index: 4; top: 132px; left: 50%; transform: translateX(-50%); width: min(92vw, 360px); padding: 14px 16px; border: 2px solid #505746; background: #eee8d4; color: #30382d; box-shadow: 4px 5px 0 #85846d; text-align: center; }
+#town-connection[hidden] { display: none; }
+#town-connection p { margin: 0 0 10px; font-weight: 700; }

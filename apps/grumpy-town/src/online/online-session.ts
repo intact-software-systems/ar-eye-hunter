@@ -1,6 +1,6 @@
 import type { AuthenticatedResource } from '@shared-web/browser/api/authenticated-resource.ts';
 import { hasApiErrorStatus } from '@shared-web/browser/api/http-error.ts';
-import { toRequestFailureMessage } from '@shared-web/browser/auth/to-session-end-message.ts';
+import { toRequestFailureMessage, toSessionEndNotice } from '@shared-web/browser/auth/to-session-end-message.ts';
 import { toSignInFailure } from '@shared-web/browser/auth/to-sign-in-failure.ts';
 import { RallarFriends } from '@shared-web/browser/friends/rallar-friends.ts';
 import { RallarMatchmaking } from '@shared-web/browser/matchmaking/rallar-matchmaking.ts';
@@ -15,7 +15,8 @@ import { SubscriptionScope } from '@shared/resilience/subscription-scope.ts';
 import { toError } from '@shared/resilience/to-error.ts';
 import { issueTownInvitation } from './issue-town-invitation.ts';
 import { finishTownSearch, leaveCurrentTown } from './leave-current-town.ts';
-import { trackAccountTownRecovery } from './track-account-town-recovery.ts';
+import type { TownConnection } from './town-connection.ts';
+import { trackAccountTownRecovery, type AccountTownRecovery } from './track-account-town-recovery.ts';
 
 import { GRUMPY_TOWN_SCOPE, townGroupPresence } from './town-server.ts';
 
@@ -28,6 +29,7 @@ export namespace OnlineSession {
         readonly ownsTown: boolean;
         readonly invitation: URL | null;
         readonly connected: boolean;
+        readonly connection: TownConnection.State;
         readonly busy: boolean;
         readonly error: string;
         readonly rooms: RallarRoomState;
@@ -54,7 +56,8 @@ export class OnlineSession {
     private error = '';
     private busy = false;
     private connected = false;
-    private cancelVisitRecovery: (() => void) | undefined;
+    private recovery: AccountTownRecovery | undefined;
+    private connection: TownConnection.State = { kind: 'steady' };
     private matchmakingAction: Promise<void> | null = null;
 
     constructor(browser: RallarFacade, apiBaseUrl: string) {
@@ -81,6 +84,7 @@ export class OnlineSession {
                 : null,
             username: this.browser.session()?.username,
             connected: this.connected,
+            connection: this.connection,
             busy: this.busy,
             error: this.error,
             rooms: this.rooms,
@@ -91,20 +95,25 @@ export class OnlineSession {
     }
 
     async start(): Promise<void> {
-        this.cancelVisitRecovery = trackAccountTownRecovery(this.browser, this.lifetime.signal, (failure) => {
-            this.error = failure;
-            this.publish();
-        });
+        this.recovery = trackAccountTownRecovery(
+            this.browser,
+            this.lifetime.signal,
+            (state) => this.changeConnection(state)
+        );
         this.entry.start();
         this.subscriptions.add(this.browser.rooms.onChange((state) => {
             this.rooms = state;
             this.publish();
         }, { emitCurrent: false }));
-        this.subscriptions.add(this.browser.auth.onChange(({ session }) => {
-            if (session === undefined) {
-                // An earlier failure of the ended session would stand before the reason it ended.
-                this.error = '';
+        let previous: AuthSession | undefined;
+        this.subscriptions.add(this.browser.auth.onChange((state) => {
+            if (state.session === undefined) {
+                // An earlier failure of the ended session would stand before the reason it ended, which an operation that
+                // ended it tells by itself.
+                this.error = this.busy ? '' : toSessionEndNotice(previous, state) ?? '';
+                this.connection = { kind: 'steady' };
             }
+            previous = state.session;
             this.publish();
         }));
         this.subscriptions.add(this.entry.onChange(() => this.publish()));
@@ -126,6 +135,10 @@ export class OnlineSession {
                 await this.startAccount();
             }
         });
+    }
+
+    reconnect(): void {
+        this.recovery?.connection.reconnect();
     }
 
     async authenticate(credentials: LoginRequest, register: boolean): Promise<void> {
@@ -150,7 +163,7 @@ export class OnlineSession {
 
     async createTown(): Promise<void> {
         await this.run(async () => {
-            this.cancelVisitRecovery?.();
+            this.recovery?.forgetTown();
             this.entry.cancel();
             await leaveCurrentTown(this.browser, this.lifetime.signal);
             await this.browser.rooms.createAndSwitch({
@@ -203,7 +216,7 @@ export class OnlineSession {
 
     async joinTown(groupId: string): Promise<void> {
         await this.run(async () => {
-            this.cancelVisitRecovery?.();
+            this.recovery?.forgetTown();
             this.entry.enter({
                 intent: 'join',
                 roomRef: { ...GRUMPY_TOWN_SCOPE, groupId },
@@ -216,7 +229,7 @@ export class OnlineSession {
 
     async enterMatchmaking(): Promise<void> {
         await this.run(async () => {
-            this.cancelVisitRecovery?.();
+            this.recovery?.forgetTown();
             await this.matchmaking.enter();
             await this.resumeDestination();
         });
@@ -248,7 +261,7 @@ export class OnlineSession {
 
     async enterInvitation(invitationId: string): Promise<void> {
         await this.run(async () => {
-            this.cancelVisitRecovery?.();
+            this.recovery?.forgetTown();
             await this.friends.openInvitation(invitationId);
             await this.resumeDestination();
         });
@@ -256,16 +269,16 @@ export class OnlineSession {
 
     async leaveTown(): Promise<void> {
         await this.run(async () => {
-            this.cancelVisitRecovery?.();
+            this.recovery?.forgetTown();
             this.entry.cancel();
             await leaveCurrentTown(this.browser, this.lifetime.signal);
-            this.cancelVisitRecovery?.();
+            this.recovery?.forgetTown();
         });
     }
 
     async logout(): Promise<void> {
         await this.run(async () => {
-            this.cancelVisitRecovery?.();
+            this.recovery?.forgetTown();
             this.entry.cancel();
             try {
                 await this.endAccountVisit();
@@ -367,6 +380,12 @@ export class OnlineSession {
     private async finishSearch(): Promise<void> {
         await this.matchmakingAction;
         await finishTownSearch(this.matchmaking, () => this.browser.session() !== undefined);
+    }
+
+    /** Without a session there is no town to return to; the page then says why the session ended. */
+    private changeConnection(state: TownConnection.State): void {
+        this.connection = this.browser.session() ? state : { kind: 'steady' };
+        this.publish();
     }
 
     private publish(): void {

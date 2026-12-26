@@ -1,0 +1,160 @@
+// @vitest-environment happy-dom
+import { afterEach, beforeEach, expect, it, onTestFinished, vi } from 'vitest';
+
+import { ApiHttpError } from '@shared-web/browser/api/http-error.ts';
+import type { RallarWsLifecycleListener, RallarWsStatus } from '@shared-web/browser/rallar-realtime-facade.ts';
+
+import { TownConnectionNotice } from '../../../apps/grumpy-town/src/online/town-connection-notice.ts';
+import { TownConnection } from '../../../apps/grumpy-town/src/online/town-connection.ts';
+
+const OPEN: RallarWsStatus = {
+    connectState: 'connected',
+    readyState: 'open',
+    isOpen: true,
+    reconnecting: false,
+    reconnectEnabled: true,
+    reconnectAttempts: 0,
+    maxReconnectAttempts: 20,
+    reconnectExhausted: false
+};
+const RECONNECTING: RallarWsStatus = { ...OPEN, readyState: 'closed', isOpen: false, reconnecting: true };
+const ENDED: RallarWsStatus = { ...RECONNECTING, reconnecting: false, reconnectEnabled: false };
+const RETURNING = 'Connection lost. Returning to your town…';
+
+/** A page in a town, with the notice its player reads and the server's answer to each way back. */
+function openPage() {
+    const lifecycle = new Set<RallarWsLifecycleListener>();
+    const statuses = new Set<(status: RallarWsStatus) => void>();
+    const lifetime = new AbortController();
+    onTestFinished(() => lifetime.abort());
+    const root = document.createElement('div');
+    const server = { answer: async (): Promise<void> => {}, attempts: 0 };
+    const notice = new TownConnectionNotice(root, () => connection.reconnect());
+    const connection = new TownConnection({
+        ws: {
+            onLifecycle: (listener) => {
+                lifecycle.add(listener);
+                return () => lifecycle.delete(listener);
+            },
+            onStatus: (listener) => {
+                statuses.add(listener);
+                listener(OPEN);
+                return () => statuses.delete(listener);
+            }
+        },
+        signal: lifetime.signal,
+        rejoin: () => {
+            server.attempts += 1;
+            return server.answer();
+        },
+        changed: (state) => notice.show(state)
+    });
+    return {
+        server,
+        connection,
+        changeStatus: (status: RallarWsStatus) => statuses.forEach((listener) => listener(status)),
+        end: (reason: string) => lifecycle.forEach((listener) => void listener({ kind: 'disconnected', reason, atEpochMs: 0, status: ENDED })),
+        read: () => root.querySelector<HTMLElement>('#town-connection')!.hidden ? '' : root.querySelector('[role=status]')!.textContent,
+        press: () => root.querySelector('button')!.click()
+    };
+}
+
+const unreachable = async (): Promise<void> => {
+    throw new TypeError('Failed to fetch');
+};
+
+beforeEach(() => {
+    vi.useFakeTimers();
+    vi.spyOn(Math, 'random').mockReturnValue(0);
+});
+afterEach(() => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+});
+
+it('says nothing about a short drop, and that the connection is lost after 7 s, until the socket is back', async () => {
+    const page = openPage();
+    page.changeStatus(RECONNECTING);
+    await vi.advanceTimersByTimeAsync(6_999);
+    expect(page.read()).toBe('');
+    await vi.advanceTimersByTimeAsync(1);
+    expect(page.read()).toBe(RETURNING);
+    page.changeStatus(OPEN);
+    expect(page.read()).toBe('');
+});
+
+it('keeps trying through an outage of twelve minutes and returns by itself', async () => {
+    const page = openPage();
+    page.server.answer = unreachable;
+    page.changeStatus(ENDED);
+    page.end('reconnect-exhausted');
+    await vi.advanceTimersByTimeAsync(12 * 60_000);
+    expect(page.read()).toBe(RETURNING);
+
+    page.server.answer = async () => {};
+    await vi.advanceTimersByTimeAsync(8_000);
+    expect(page.read()).toBe('');
+});
+
+it('says that the town could not be reached after fifteen minutes, and tries again when its player asks', async () => {
+    const page = openPage();
+    page.server.answer = unreachable;
+    page.end('reconnect-exhausted');
+    await vi.advanceTimersByTimeAsync(16 * 60_000);
+    expect(page.read()).toBe('Connection lost. Your town could not be reached.');
+    const { attempts } = page.server;
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(page.server.attempts).toBe(attempts);
+
+    page.server.answer = async () => {};
+    page.press();
+    expect(page.read()).toBe(RETURNING);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(page.read()).toBe('');
+});
+
+it('tries at once when its player asks during the wait between two attempts', async () => {
+    const page = openPage();
+    page.server.answer = unreachable;
+    page.end('reconnect-exhausted');
+    await vi.advanceTimersByTimeAsync(60_000);
+    const { attempts } = page.server;
+    page.server.answer = async () => {};
+    page.press();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(page.server.attempts).toBe(attempts + 1);
+    expect(page.read()).toBe('');
+});
+
+it.each([
+    { status: 403, told: 'You are no longer in this town.' },
+    { status: 404, told: 'This town no longer exists.' }
+])('stops at the server\'s answer $status and says "$told"', async ({ status, told }) => {
+    const page = openPage();
+    page.server.answer = async () => {
+        throw new ApiHttpError('POST', '/presence', status, 'Refused');
+    };
+    page.end('server-clock-ended: expired');
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(page.read()).toBe(told);
+    expect(page.server.attempts).toBe(1);
+});
+
+it('never returns by itself once another tab has the connection, but offers it', async () => {
+    const page = openPage();
+    page.end('connection-replaced');
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(page.server.attempts).toBe(0);
+    expect(page.read()).toBe('Your town is open in another tab. Reconnecting here disconnects that tab.');
+    page.press();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(page.read()).toBe('');
+});
+
+it('says nothing when the page itself disconnects', async () => {
+    const page = openPage();
+    page.end('rallar-disconnect');
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(page.read()).toBe('');
+    expect(page.server.attempts).toBe(0);
+});

@@ -11,7 +11,6 @@ import { resetAuthSessionStorage } from '@shared/api/auth.ts';
 import type { AdmittedGuestVisit } from '../../../apps/grumpy-town/src/online/guest-visit.ts';
 import { openGuestMatch } from '../../../apps/grumpy-town/src/online/open-guest-match.ts';
 import { configureTestCacheRepositories } from '../configure-test-cache-repositories.ts';
-import { createDefaultApiMiddlewareTestDouble } from '../shared-web/api-middleware-test-double.ts';
 import { createGroupSnapshotFixture } from '../shared-web/authoritative-group-fixtures.ts';
 
 /** The session ids whose browser AL runtime rows the page purged, at the boundary the platform's own tests watch. */
@@ -191,7 +190,7 @@ describe('a Grumpy Town guest match in a browser that stores an account', () => 
             return new Response('{}', { status: 503 });
         };
         opened = await openGuestPage();
-        await vi.waitFor(() => expect(document.body.textContent).toContain('Your seat is saved.'));
+        await vi.waitFor(() => expect(document.body.textContent).toContain('Your town could not be reached.'));
         expect(requests.filter((url) => url.includes(`/groups/${VISIT.room}`))).toEqual([]);
     });
 
@@ -203,7 +202,7 @@ describe('a Grumpy Town guest match in a browser that stores an account', () => 
             auth.mockRestore();
         });
         opened = await openGuestPage();
-        await vi.waitFor(() => expect(document.body.textContent).toContain('Your seat is saved.'));
+        await vi.waitFor(() => expect(document.body.textContent).toContain('Your town could not be reached.'));
         const requests: string[] = [];
         respond = (url) => {
             requests.push(url);
@@ -214,7 +213,7 @@ describe('a Grumpy Town guest match in a browser that stores an account', () => 
             listener({ kind: 'close', status: rallar.ws.status(), code: 1008, atEpochMs: Date.now() });
         }
         expect(requests).toEqual([]);
-        expect(document.body.textContent).toContain('Your seat is saved.');
+        expect(document.body.textContent).toContain('Your town could not be reached.');
 
         // The last listener is the match's own; the first belongs to this test.
         auth.mock.calls.at(-1)?.[0]({ authenticated: false, reason: 'expired' });
@@ -225,18 +224,16 @@ describe('a Grumpy Town guest match in a browser that stores an account', () => 
     it('leaves a refused join after a lost clock to the platform, which alone says that the seat has ended', async () => {
         const lifecycle = vi.spyOn(rallar.ws, 'onLifecycle');
         const auth = vi.spyOn(rallar.auth, 'onChange');
-        const connect = vi.spyOn(rallar, 'connect');
+        const setup = vi.spyOn(rallar, 'setup');
         const join = vi.spyOn(rallar.rooms, 'join').mockRejectedValue(new ApiHttpError('POST', '/presence', 403, 'Refused'));
         onTestFinished(() => {
-            for (const spy of [lifecycle, auth, connect, join]) {
+            for (const spy of [lifecycle, auth, setup, join]) {
                 spy.mockRestore();
             }
         });
         opened = await openGuestPage();
-        await vi.waitFor(() => expect(document.body.textContent).toContain('Your seat is saved.'));
-        connect.mockResolvedValue(createDefaultApiMiddlewareTestDouble());
-        const status = document.querySelector('[role=status]')!;
-        status.textContent = '';
+        await vi.waitFor(() => expect(document.body.textContent).toContain('Your town could not be reached.'));
+        setup.mockResolvedValue({ connected: true, session: rallar.session() });
 
         for (const [listener] of lifecycle.mock.calls) {
             listener({
@@ -246,8 +243,7 @@ describe('a Grumpy Town guest match in a browser that stores an account', () => 
                 atEpochMs: Date.now()
             });
         }
-        status.textContent = '';
-        await vi.waitFor(() => expect(status.textContent).toBe('Your seat is saved. Reconnect to play.'));
+        await vi.waitFor(() => expect(document.body.textContent).toContain('You are no longer in this town.'));
         expect(document.querySelector('[role=alert]')?.textContent ?? '').not.toContain('Guest access has ended.');
 
         auth.mock.calls.at(-1)?.[0]({ authenticated: false, reason: 'expired' });
