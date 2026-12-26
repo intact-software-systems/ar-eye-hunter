@@ -57,10 +57,12 @@ it('takes over a shown round only once the clock can tell whether its own seat h
     const generation = round.generation;
     round.lastProposal = staleProposal;
     round.committedProposal = staleProposal;
+    round.controls = { x: 1, z: 0, dash: 4 };
     expect(round.adoptShownState(shown, alice.sessionId)).toBe(true);
     expect(round.simulation?.getState()).toMatchObject({ matchId: 'round', tick: 300 });
     expect(round).toMatchObject({ lastProposal: undefined, committedProposal: undefined });
     expect(round.generation).toBeGreaterThan(generation);
+    expect(round.controls).toEqual({ x: 0, z: 0, dash: 0 });
 });
 
 it('shows live positions again after it followed the host back to an earlier moment', () => {

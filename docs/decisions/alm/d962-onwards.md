@@ -16565,6 +16565,8 @@ Card G, a dead tab's message, asked on its own after the six:
     the same round as well. A round that had already finished on its screen can become "Round interrupted" this way.
     Only time in which it can hear that host counts; a new host, or a host that turns to another match, starts the 4.5 s
     once more. It is the time after which the game already shows "Connection paused".
+  - Until it agrees again, such a page takes the host's word that all have confirmed a state, without the others' own
+    acknowledgements. A host only says so once it has them all, or for a state it took over because all had confirmed it.
   - Message numbers start from the clock, so they keep rising when a page is loaded again. Dropworks did this already;
     its counter moved to `packages/shared/resilience/timing/time-seeded-counter.ts`. Numbers are compared only between
     messages of one author, and as the order of states only under one appointment, so the clocks of two devices are
@@ -16584,6 +16586,9 @@ Card G, a dead tab's message, asked on its own after the six:
   | Fresh set                                | 25         | 1         | 0        |
   | Second fresh set                         | 21         | 1         | 0        |
   | Fresh set in which everybody may be away | 24         | 1         | 0        |
+
+  In 300 more sequences by an independent reviewer, 2 left a reloaded page that followed each new state and confirmed
+  none. The host's word ends that: 0 of these 300 fail. Of 900 drawn afterwards none fails, with it or without.
 
   In the three that failed without A the returning player was ahead by 0.2, 0.2 and 1.0 s of play. A2 also ended all
   three, but not the case in which the first player back has ended the round alone and another returns with more of it.

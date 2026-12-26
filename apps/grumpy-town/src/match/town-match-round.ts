@@ -202,8 +202,7 @@ export class TownMatchRound {
         this.recovery.restart(checkpoint, this.dependencies.timers.nowMs());
         this.lastProposal = undefined;
         this.committedProposal = undefined;
-        this.generation += 1;
-        this.livePoses.clear();
+        this.goOnFrom(working);
         this.startSimulation(working);
         return true;
     }
@@ -212,10 +211,14 @@ export class TownMatchRound {
     followBack(before: TownMatchState | undefined): void {
         const now = this.checkpoints?.getState().committed?.state;
         if (before && now && now.matchId === before.matchId && now.tick < before.tick) {
-            this.generation += 1;
-            this.livePoses.clear();
-            this.resetControls(now);
+            this.goOnFrom(now);
         }
+    }
+
+    private goOnFrom(state: TownMatchState): void {
+        this.generation += 1;
+        this.livePoses.clear();
+        this.resetControls(state);
     }
 
     private computeWorkingState(source: TownMatchState): TownMatchState | undefined {
