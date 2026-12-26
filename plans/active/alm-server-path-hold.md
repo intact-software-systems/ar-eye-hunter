@@ -22,8 +22,10 @@ comparison; the commit shows what changed. A later change is dated here and says
 
 - Under A a send also goes to the server for other reasons: no route, an open breaker, more than 20 sends a second, tries
   that never left the page, receipts that ran out. No way changes those.
-- H, S and W do not hand over a send that the server cannot take: while the page's WebSocket is closed, or on a topic the
-  server does not carry.
+- H and S do not hand over a send while the page's WebSocket is closed, or on a topic the server does not carry. They do hand
+  over one that the server then refuses, for a full socket or for its rate of 20 a second from one session, and that send is lost.
+- H and S look at every link of the page, not at those one send would use. They move sends to one named player too, and they cannot
+  tell a full uplink from one slow receiver.
 - No way chooses a path for a send over `rtc` alone. Such sends still share the links, the breaker and the limit of 20 a second,
   so what the others do can help or harm them. That is measured.
 - Each way is a build of its own from the same `main` commit, in the code quality it would ship in, without a switch between
@@ -96,6 +98,23 @@ C2 of the first version is now part of C1 at 7 players, because in a tree a play
   links and its WebSocket, 50 ms each way, a server that keeps its data in memory, and a queue of 1 s. The cap starts at least 1 s
   before the measured minute. The stall is 3 s every 20 s. W is applied to what the director sends.
 - Four trials were run to prove the instruments, C1 at 3 players and E1 at 1.0 Mbit/s, once each for A and H. They are not counted.
+
+**Extra rows, written on 2026-12-26 while the series ran and before any of these was run.** An independent review of the code
+found harm that the rows above cannot show, and the orchestrator asked for the cost by purpose. They run after the series, on the
+same builds, with five seeds. X1 to X3 are judged like the other harm limits, X1 by rule 2 and the others by rule 3. X4 and X5
+describe and decide nothing.
+
+| Id | Condition                                                                                                                          | Players | Ways |
+| -- | ---------------------------------------------------------------------------------------------------------------------------------- | ------- | ---- |
+| X1 | Good network, and the publisher also sends one 60 kB `command` every 10 s: can one large message start the hold?                   | 3       | A, H |
+| X2 | C1's kind of uplink, and the publisher sends 30 small best-effort messages a second: the server takes 20 a second from one session | 3       | A, H |
+| X3 | Good network, and one receiver vanishes without closing                                                                            | 3       | A, H |
+| X4 | Good network, with only `live`, or only `command`, over the server                                                                 | 3, 7    | W    |
+| X5 | C1 with both publishers weak                                                                                                       | 3       | A, H |
+
+The lane (L1) scripts a full link and does not fill one, and the hold does not read the script. So L1 shows that nothing else broke,
+and says nothing about the hold itself. A hold is counted by the seconds in which `live` goes over the server, not by the
+`congested` counters, which cannot tell A's refusals from H's.
 
 ## The runs and their order
 

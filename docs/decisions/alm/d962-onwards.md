@@ -17160,5 +17160,10 @@ Card G, a dead tab's message, asked on its own after the six:
 - Code and tests: `packages/shared-web/browser/messages/browser-server-path-hold.ts`,
   `packages/shared-web/browser/messages/browser-rallar-message-dispatch.ts`,
   `packages/tests/shared-web/messages/browser-server-path-hold.test.ts`.
-- Database writes outside AppInbox: none.
+- Database writes outside AppInbox: no writing code is added, moved or changed, but **existing writes happen more often.** While the
+  switch holds, `live` and `command` messages that went from page to page reach the server's WebSocket ingress. On a server
+  that shares PostgreSQL between instances, that ingress admits every such message through the database: rows of
+  `alm-inbound-admission` and `resource_inbox`, and for a `command` with receipts also `alm-receipt-record`. These are stores the
+  registry holds as `approved`. How many more, and what they cost, is in the comparison. The maintainer has not been asked
+  about this yet; it goes to the maintainer with the comparison.
 - Source: the maintainer's answer, 2026-12-26, as the orchestrator relayed it word for word.
