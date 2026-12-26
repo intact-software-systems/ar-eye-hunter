@@ -83,3 +83,15 @@ direction. All three send. Messages are 1,400 bytes of random letters.
 - This kernel cannot add delay or lose packets on purpose, so there is neither beyond what the full queue causes.
 - A run has no seed: there is nothing to draw. Blocks take the place of seeds.
 - Two runs go on at a time on one machine of four processors.
+
+**Changes after the screening on "too much", 2026-12-26, before any judging run.** Refusing `live` alone won nothing there. Two
+reasons are likely, and neither says that shedding cannot help:
+
+- The mix gave it little to win: commands and notifications, with their receipts and resends, probably nearly fill that path by
+  themselves. **A second mix, "mostly `live`"**: 8 `live` of 2,600 bytes and one `notification` and one `command` of 600 bytes a
+  second. It becomes the deciding condition for both steps. "Too much" stays and is reported beside it.
+- Over `ws` the unsent bytes do not show the queue. **A way W** counts the bytes sent since the newest message the server has
+  answered: `live` below 8 KiB, `notification` below 12, `command` below 16. Over `rtc` it is T. It needs no estimate.
+- **The ceiling**: an app that sends no `live` at all, with the build of A. No rule that sheds `live` can be expected to beat it.
+- The server's timing log is off in every run from here on, because two busy runs side by side used 83 to 88 % of the machine.
+  If a judging run still passes 80 %, runs go on one at a time.
