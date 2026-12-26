@@ -42,6 +42,8 @@ The Hex, Shogi, Xiangqi and larger Go browser tests cited in RT23–RT27 now liv
 | [RT35](#rt35) | Count each result once and show public views on TV          | In force                  |
 | [RT36](#rt36) | Let the referee decide timed Four in a Row turns            | In force                  |
 | [RT37](#rt37) | Pause new features independently while preserving recovery  | In force                  |
+| [RT38](#rt38) | Hand off a shared screen after a complete local turn        | In force                  |
+| [RT39](#rt39) | Pair a read-only screen without joining the event           | In force                  |
 
 ### RT1
 
@@ -625,3 +627,31 @@ The Hex, Shogi, Xiangqi and larger Go browser tests cited in RT23–RT27 now liv
   continue to own authorization and results.
 - Code and tests: `apps/rallar-table/src/game-night/`, `apps/rallar-table/browser/game-night/rollout.spec.ts`
 - Source: [Connected Game Night, evidence and rollout](https://github.com/intact-software-systems/ar-eye-hunter/blob/9eec9904af514dc9152c8954443a1b210aa2f397/plans/active/rallar-table-connected-game-night.md#evidence-and-rollout)
+
+### RT38
+
+- Date: 2026-12-26
+- Status: In force
+- Question: When can a second person use the same board?
+- Options: Hand over after each gesture or wait for a complete legal turn.
+- Decision: Four in a Row and Checkers share the existing match rules. Wait for the next player's
+  confirmation after an accepted turn. Swap starters on rematch. Keep the game on this page and
+  outside personal history and tournament results.
+- Reason: A Checkers jump may require further captures. The accepted position identifies the next actor.
+- Code and tests: `apps/rallar-table/src/local/pass-and-play.tsx`, `apps/rallar-table/browser/local/pass-and-play.spec.ts`
+- Source: [Tournament Night, shared play](https://github.com/intact-software-systems/ar-eye-hunter/blob/26dde145327bab49275339064d32c34cb5da7346/plans/active/rallar-table-tournament-night.md#1-play-a-complete-match-on-one-device)
+
+### RT39
+
+- Date: 2026-12-26
+- Status: In force
+- Question: How can a television follow a full evening without a participant seat?
+- Options: Join as another guest or approve an event-scoped public projection.
+- Decision: The organiser approves a short-lived display code. The Table referee retains the
+  event access evidence in memory and uses the spectator projection for each current table.
+  A screen presents only its own key. It must pair again after referee restart.
+- Reason: The existing joined view requires event membership. A shared screen needs public boards
+  and standings without participant controls, host credentials or private positions.
+- Code and tests: `apps/rallar-table/server/display-pairing.ts`, `apps/rallar-table/src/game-night/display/`,
+  `apps/rallar-table/browser/game-night/display.spec.ts`, `apps/rallar-table/tests/game-night/display.test.ts`
+- Source: [Tournament Night, TV pairing](https://github.com/intact-software-systems/ar-eye-hunter/blob/26dde145327bab49275339064d32c34cb5da7346/plans/active/rallar-table-tournament-night.md#2-pair-a-tv-to-a-live-evening)

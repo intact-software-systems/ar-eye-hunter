@@ -1,0 +1,47 @@
+.wall-display {
+    padding: 0 4vw 2rem;
+}
+.wall-display > .night-actions {
+    border-bottom: 1px solid var(--line);
+    padding-bottom: .65rem;
+}
+.wall-display .night-actions b {
+    margin-right: auto;
+    font-size: clamp(1rem, 2vw, 2rem);
+}
+.wall-display .television h1 {
+    margin-block: .25em;
+}
+.wall-display .night-round strong {
+    font-size: clamp(1.35rem, 2vw, 2.1rem);
+}
+.wall-display .night-round .play {
+    margin: 1vh auto;
+    max-width: min(100%, 49vh);
+}
+.pairing-card {
+    max-width: 54rem;
+    text-align: center;
+    margin: 8vh auto;
+    padding: 6vh 4vw;
+    background: var(--ink);
+    color: #fcf7ed;
+    border-radius: 1.4rem;
+    font-size: clamp(1rem, 2vw, 1.55rem);
+}
+.pairing-card h1 {
+    margin-bottom: .4em;
+}
+.pairing-card section {
+    margin-block: .15em;
+    color: #ffc665;
+    font-size: clamp(2rem, 12vw, 8rem);
+    letter-spacing: .1em;
+    font-variant-numeric: tabular-nums;
+    font-weight: bold;
+}
+.pairing-card button {
+    margin-top: 1rem;
+    background: #fcf7ed;
+    color: var(--ink);
+}

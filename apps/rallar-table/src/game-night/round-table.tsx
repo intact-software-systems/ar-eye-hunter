@@ -27,7 +27,7 @@ const sides = {
     'four-in-a-row': FourInARow.colours
 };
 
-function turnLabel({ game, seat, match, paused, interrupted }: RoundView) {
+export function turnLabel({ game, seat, match, paused, interrupted }: RoundView) {
     if (interrupted) {
         return 'Round interrupted · no winner';
     }
@@ -163,13 +163,22 @@ export function RoundTable(props: RoundTableProps) {
 }
 
 function PlayingSurface({ round, ended }: { readonly round: ReturnType<typeof useRound>; readonly ended: boolean; }) {
-    const { view, status, send } = round;
+    return <RoundBoard view={round.view} send={round.status === 'online' ? round.send : undefined} ended={ended} />;
+}
+
+interface RoundBoardProps {
+    readonly view: RoundView | undefined;
+    readonly ended: boolean;
+    readonly send?: ReturnType<typeof useRound>['send'];
+}
+
+export function RoundBoard({ view, ended, send }: RoundBoardProps) {
     if (!view?.match) {
         return null;
     }
     const { seat, paused, match } = view;
-    const disabled = status !== 'online' || paused || ended || seat !== match.position.side;
-    const controls = { seat: seat ?? 0, disabled, ended, onTurn: send };
+    const disabled = !send || paused || ended || seat !== match.position.side;
+    const controls = { seat: seat ?? 0, disabled, ended, onTurn: send ?? (() => {}) };
     switch (view.game) {
         case 'checkers':
             return <CheckersBoard {...controls} position={view.match.position} />;
@@ -184,5 +193,7 @@ function PlayingSurface({ round, ended }: { readonly round: ReturnType<typeof us
     if (seat === null || !('fleet' in position)) {
         return <PublicWaters position={position} ended={ended} />;
     }
-    return <BattleshipBoard position={position} seat={seat} disabled={disabled} ended={ended} onTurn={send} />;
+    return (
+        <BattleshipBoard position={position} seat={seat} disabled={disabled} ended={ended} onTurn={controls.onTurn} />
+    );
 }

@@ -5,8 +5,10 @@ import type { RoomEvent } from '@shared/api/room-events/room-event.ts';
 
 import { toGameNightLink } from '../read-invitation.ts';
 import { GameNightShare } from '../table-invitation.tsx';
+import { PairDisplay } from './display/pair-display.tsx';
 import { followMembers, type GameNightVisit } from './event.ts';
 import type { EventActions } from './seating.tsx';
+import { tableRollout } from './table-rollout.ts';
 import { toParticipantCode } from './to-participant-code.ts';
 
 interface HostingProps extends EventActions {
@@ -35,6 +37,7 @@ export function OrganizerControls({ event, visit, act, disabled, view }: Organiz
                 </button>
             )}
             <Participants event={event} visit={visit} act={act} handover={handover} />
+            {tableRollout.showStandings && <PairDisplay key={view.lobby.groupId} lobbyId={view.lobby.groupId} />}
             <GameNightShare link={toGameNightLink(visit)} />
             <CloseGameNight close={() => act('closing Game Night', { action: 'close' })} />
         </fieldset>

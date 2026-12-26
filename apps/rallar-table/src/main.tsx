@@ -11,6 +11,7 @@ import type { catalogue } from './catalogue.ts';
 import { TableAlertsOpened } from './game-night/alerts/table-alerts-opened.tsx';
 import { gameNightNavigation } from './game-night/game-night-navigation.ts';
 import { useGameNightVisits } from './game-night/game-night-visits.ts';
+import { tableRollout } from './game-night/table-rollout.ts';
 import { InstallTable, TableInstallation } from './install/install-table.tsx';
 import { startTableWorker } from './install/start-table-worker.ts';
 import { GameLibrary } from './library/game-library.tsx';
@@ -21,7 +22,9 @@ const Diagnostics = import.meta.env.VITE_TABLE_DIAGNOSTICS === 'true'
     ? lazy(async () => ({ default: (await import('./diagnostics/diagnostics.tsx')).Diagnostics }))
     : undefined;
 const Lobby = lazy(async () => ({ default: (await import('./game-night/lobby.tsx')).Lobby }));
+const Display = lazy(async () => ({ default: (await import('./game-night/display/display.tsx')).Display }));
 const enabled = import.meta.env.VITE_GAME_NIGHT === 'true';
+const showDisplay = enabled && tableRollout.showStandings;
 const FriendLobby = lazy(async () => ({ default: (await import('./friend-lobby.tsx')).FriendLobby }));
 const ScanInvitation = lazy(async () => ({ default: (await import('./scan-invitation.tsx')).ScanInvitation }));
 const launch = gameNightNavigation.takeAlert() ?? gameNightNavigation.alert;
@@ -143,6 +146,7 @@ function Library({ setCurrent, visits }: Pick<ScreenProps, 'setCurrent' | 'visit
             <button onClick={() => setCurrent({ mode: 'friend', link: '', friends: true })}>
                 Play with friends
             </button>
+            {showDisplay && <button onClick={() => location.assign('/?display')}>Show on TV</button>}
             <InstallTable />
         </GameLibrary>
     );
@@ -150,9 +154,17 @@ function Library({ setCurrent, visits }: Pick<ScreenProps, 'setCurrent' | 'visit
 void startTableWorker();
 const root = createRoot(document.getElementById('root')!);
 root.render(
-    <TableInstallation>
-        <RallarTable />
-    </TableInstallation>
+    showDisplay && new URLSearchParams(location.search).has('display')
+        ? (
+            <Suspense fallback={<p role="status">Opening display…</p>}>
+                <Display />
+            </Suspense>
+        )
+        : (
+            <TableInstallation>
+                <RallarTable />
+            </TableInstallation>
+        )
 );
 if (import.meta.hot) {
     import.meta.hot.dispose(() => root.unmount());

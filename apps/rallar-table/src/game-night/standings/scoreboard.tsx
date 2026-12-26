@@ -79,14 +79,18 @@ export function Scoreboard({ view, results }: ScoreboardProps) {
             <h2>Evening standings</h2>
             <p>Completed games only. Standings reset when the referee restarts.</p>
             {failed && <p role="alert">Could not refresh standings. Results may be out of date.</p>}
-            {scores && (
-                <div className="score-tables">
-                    <Scores caption="Human games" rows={scores.people} />
-                    <Scores caption="Computer games" rows={scores.computer} />
-                </div>
-            )}
+            {scores && <ScoreTables scores={scores} />}
             <button onClick={() => retry(attempt + 1)}>Refresh standings</button>
         </section>
+    );
+}
+
+export function ScoreTables({ scores }: { readonly scores: EveningStandings; }) {
+    return (
+        <div className="score-tables">
+            <Scores caption="Human games" rows={scores.people} />
+            <Scores caption="Computer games" rows={scores.computer} />
+        </div>
     );
 }
 

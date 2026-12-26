@@ -1,3 +1,4 @@
+import { randomInt } from 'node:crypto';
 import type { HttpServer } from 'vite';
 import { WebSocket, WebSocketServer } from 'ws';
 
@@ -5,6 +6,7 @@ import { isApiJsonObject, type ApiJsonValue } from '../../../packages/shared/api
 import { createDefaultBackgroundTimers } from '../../../packages/shared/resilience/timers.ts';
 import { startRepeating } from '../../../packages/shared/resilience/timing/start-repeating.ts';
 
+import { DisplayPairing } from './display-pairing.ts';
 import { EventCourts } from './event-courts.ts';
 import { GameNight } from './game-night.ts';
 import { Offers } from './offers.ts';
@@ -23,6 +25,7 @@ interface TableServices {
     readonly rooms: Map<string, Room>;
     readonly offers: Offers;
     readonly courts: EventCourts;
+    readonly displays: DisplayPairing;
 }
 
 export function attachTables(server: HttpServer | null, target: string) {
@@ -32,14 +35,23 @@ export function attachTables(server: HttpServer | null, target: string) {
     const sockets = new WebSocketServer({ noServer: true, maxPayload: 16384 });
     const rooms = new Map<string, Room>();
     const offers = new Offers();
+    const timers = createDefaultBackgroundTimers();
     const courts = new EventCourts({
         target,
-        timers: createDefaultBackgroundTimers(),
+        timers,
         random: Math.random,
         newMatchId: () => crypto.randomUUID()
     });
-    const services = { target, rooms, offers, courts };
+    const displays = new DisplayPairing({ target, timers, courts, code: () => String(randomInt(100000, 1000000)) });
+    const stopExpiry = startRepeating({
+        timers,
+        firstRun: 'after-interval',
+        intervalMs: 15000,
+        run: () => displays.expire()
+    });
+    const services = { target, rooms, offers, courts, displays };
     server.on('close', () => {
+        stopExpiry();
         for (const room of rooms.values()) {
             room.end();
         }
@@ -48,7 +60,9 @@ export function attachTables(server: HttpServer | null, target: string) {
     });
     server.on('upgrade', (request, socket, head) => {
         const path = request.url;
-        if (path !== '/table-play' && path !== '/table-offers' && path !== '/table-round') {
+        if (
+            path !== '/table-play' && path !== '/table-offers' && path !== '/table-round' && path !== '/table-display'
+        ) {
             return;
         }
         const origin = URL.parse(request.headers.origin ?? '');
@@ -61,14 +75,16 @@ export function attachTables(server: HttpServer | null, target: string) {
     });
 }
 
-function openTableSocket(ws: WebSocket, path: string, { target, rooms, offers, courts }: TableServices) {
+function openTableSocket(ws: WebSocket, path: string, { target, rooms, offers, courts, displays }: TableServices) {
     ws.on('error', () => ws.terminate());
     const timeout = setTimeout(() => ws.terminate(), 10000);
     ws.once('close', () => clearTimeout(timeout));
     ws.once('message', async (frame) => {
         try {
-            if (path === '/table-offers') {
-                const response = await offers.respond(target, frame.toString());
+            if (path === '/table-offers' || path === '/table-display') {
+                const response = path === '/table-offers'
+                    ? await offers.respond(target, frame.toString())
+                    : await displays.respond(JSON.parse(frame.toString()));
                 if (ws.readyState === WebSocket.OPEN) {
                     ws.send(JSON.stringify(response));
                     ws.close();

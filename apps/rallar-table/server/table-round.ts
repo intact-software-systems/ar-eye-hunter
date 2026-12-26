@@ -54,6 +54,7 @@ export class TableRound {
     private readonly updates = new KeyedSerialRuns<number>();
     private readonly lastView = new WeakMap<TableRound.Peer, string>();
     private roster: readonly RoundAccess[] = [];
+    private connection = { ready: 0, paused: false };
     private play?: RoundMatch;
     private interrupted: boolean;
     private ended = false;
@@ -103,6 +104,10 @@ export class TableRound {
         this.peers.clear();
     }
 
+    publicView(): RoundView {
+        return this.view(null);
+    }
+
     private refresh(command?: TableRound.Command) {
         void this.updates.run(this.config.occurrence, () => this.publish(command)).catch(() => this.end());
     }
@@ -111,6 +116,7 @@ export class TableRound {
         const current = await this.readPeers();
         // Without a verified peer the court may have rotated. Keep the deadline for a same-round return.
         if (this.ended || current.length === 0) {
+            this.connection = { ready: 0, paused: !!this.play && !this.play.match.result && !this.interrupted };
             return;
         }
         const players = current.filter((peer) => peer.access.offerRevision !== null);
@@ -131,7 +137,8 @@ export class TableRound {
         this.advanceRound(connected, seat, command?.action);
         const ready = this.play ? connected.length : players.length;
         const paused = !this.interrupted && isRoundPaused(this.play, connected, this.config.timed);
-        this.broadcast(current, { ready, paused }, command?.sender);
+        this.connection = { ready, paused };
+        this.broadcast(current, command?.sender);
     }
 
     private advanceRound(connected: readonly Seat[], seat: Seat | null, action?: ApiJsonValue) {
@@ -153,22 +160,20 @@ export class TableRound {
         }
     }
 
-    private broadcast(
-        current: readonly TableRound.Peer[],
-        { ready, paused }: Pick<RoundView, 'ready' | 'paused'>,
-        sender?: TableRound.Peer
-    ) {
+    private view(seat: Seat | null): RoundView {
+        return {
+            seat,
+            ...this.connection,
+            turnDeadline: this.turnDeadline,
+            interrupted: this.interrupted,
+            ...toVisibleMatch(this.config.game, this.play, seat)
+        };
+    }
+
+    private broadcast(current: readonly TableRound.Peer[], sender?: TableRound.Peer) {
         for (const peer of current) {
             const seat = resolveSeat(this.roster, peer.access);
-            const view: RoundView = {
-                seat,
-                ready,
-                paused,
-                turnDeadline: this.turnDeadline,
-                interrupted: this.interrupted,
-                ...toVisibleMatch(this.config.game, this.play, seat)
-            };
-            const message = JSON.stringify(view);
+            const message = JSON.stringify(this.view(seat));
             if (sender === peer || message !== this.lastView.get(peer)) {
                 peer.socket.send(message);
                 this.lastView.set(peer, message);

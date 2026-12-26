@@ -23,6 +23,7 @@ export interface RoundClient {
 
 export interface RoundTable {
     readonly event: GuestEvent;
+    display(request: ApiJsonObject, principalId?: string): Promise<ApiJsonObject>;
     lobby(principalId: string, changes?: ApiJsonObject): Promise<RoundClient>;
     connect(principalId: string, watch: boolean, changes?: ApiJsonObject): Promise<RoundClient>;
 }
@@ -136,21 +137,28 @@ export async function openTable(game: NightGame): Promise<RoundTable> {
     const event = new GuestEvent(nightTitle(game, 'Alex'));
     vi.stubGlobal('fetch', event.read.bind(event));
     const host = await startReferee();
-    function connect(principalId: string, ticket: ApiJsonObject) {
-        const socket = new WebSocket('ws://' + host + '/table-round', {
+    function connect(principalId: string | undefined, ticket: ApiJsonObject, path = '/table-round') {
+        const socket = new WebSocket('ws://' + host + path, {
             origin: 'http://' + host,
             handshakeTimeout: 1000
         });
-        return openRound(socket, {
-            principalId,
-            sessionId: 'session-' + principalId,
-            authorization: 'Bearer fixture-' + principalId,
-            lobbyId: 'night',
-            ...ticket
-        });
+        return openRound(
+            socket,
+            !principalId ? ticket : {
+                principalId,
+                sessionId: 'session-' + principalId,
+                authorization: 'Bearer fixture-' + principalId,
+                lobbyId: 'night',
+                ...ticket
+            }
+        );
     }
     return {
         event,
+        async display(request, principalId) {
+            const client = await connect(principalId, request, '/table-display');
+            return client.read();
+        },
         lobby(principalId, changes) {
             return connect(principalId, { kind: 'lobby', ...changes });
         },

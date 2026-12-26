@@ -10,7 +10,7 @@ export class TableRequestClosed extends Error {
 }
 
 export async function requestTable<Response>(
-    path: '/table-offers' | '/table-round',
+    path: '/table-offers' | '/table-round' | '/table-display',
     request: object,
     signal?: AbortSignal
 ): Promise<Response> {
@@ -18,6 +18,14 @@ export async function requestTable<Response>(
     if (!auth?.authorization) {
         throw new Error('Reconnect to your table.');
     }
+    return exchangeTableMessage<Response>(path, { ...auth, ...request }, signal);
+}
+
+export async function exchangeTableMessage<Response>(
+    path: '/table-offers' | '/table-round' | '/table-display',
+    request: object,
+    signal?: AbortSignal
+): Promise<Response> {
     const url = new URL(path, location.href);
     url.protocol = location.protocol === 'https:' ? 'wss:' : 'ws:';
     const deadline = AbortSignal.timeout(8000);
@@ -27,7 +35,7 @@ export async function requestTable<Response>(
     const close = () => ws.close();
     return new Promise<Response>((resolve, reject) => {
         lifetime.addEventListener('abort', close, { once: true });
-        ws.onopen = () => ws.send(JSON.stringify({ ...auth, ...request }));
+        ws.onopen = () => ws.send(JSON.stringify(request));
         ws.onmessage = (event) => {
             try {
                 resolve(JSON.parse(event.data));

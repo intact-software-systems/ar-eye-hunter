@@ -50,6 +50,26 @@ interface EventRequest {
     readonly credentials: TableCredentials;
     readonly lobbyId: string;
 }
+
+function toEventRequest(target: string, ticket: ApiJsonValue): EventRequest | undefined {
+    const credentials = readCredentials(ticket);
+    if (!credentials || !isApiJsonObject(ticket)) {
+        return;
+    }
+    const { lobbyId } = ticket;
+    if (typeof lobbyId === 'string' && validateRallarRouteId(lobbyId).ok) {
+        return { groups: target + '/api/state' + workspace + '/groups/', lobbyId, credentials };
+    }
+}
+
+export async function readTableEvent(target: string, ticket: ApiJsonValue) {
+    const request = toEventRequest(target, ticket);
+    if (!request) {
+        return;
+    }
+    const event = await verification.run(() => readEvent(request));
+    return typeof event === 'number' ? undefined : event;
+}
 interface CourtRequest {
     readonly game: NightGame;
     readonly groupId: string;
@@ -61,17 +81,11 @@ export async function verifyRound(
     target: string,
     ticket: ApiJsonValue
 ): Promise<LobbyAccess | RoundAccess | StandingsAccess | 1013 | 4001 | 4004> {
-    const credentials = readCredentials(ticket);
-    if (!credentials || !isApiJsonObject(ticket)) {
+    const request = toEventRequest(target, ticket);
+    if (!request || !isApiJsonObject(ticket)) {
         return 4001;
     }
-    const { lobbyId, groupId, occurrence, watch, game } = ticket;
-    if (typeof lobbyId !== 'string' || !validateRallarRouteId(lobbyId).ok) {
-        return 4001;
-    }
-
-    const groups = target + '/api/state' + workspace + '/groups/';
-    const request = { groups, lobbyId, credentials };
+    const { groupId, occurrence, watch, game } = ticket;
     try {
         const { kind } = ticket;
         if (kind === 'lobby' || kind === 'standings') {
@@ -91,11 +105,7 @@ export async function verifyRound(
     }
 }
 
-async function readRoundAccess(
-    request: EventRequest,
-    requested: CourtRequest | 'lobby' | 'standings'
-): Promise<LobbyAccess | RoundAccess | StandingsAccess | 4001 | 4004> {
-    const { groups, lobbyId, credentials } = request;
+async function readEvent({ groups, lobbyId, credentials }: EventRequest): Promise<RoomEvent.View | 4001 | 4004> {
     const path = groups + encodeURIComponent(lobbyId);
     const response = await readState(path + '/event', credentials.request);
     if (response.status !== 200) {
@@ -107,9 +117,19 @@ async function readRoundAccess(
     if (event.principalId !== principalId || !isSameGroupRef(event.lobby, { ...scope, groupId: lobbyId })) {
         return 4001;
     }
-    if (event.closed) {
-        return 4004;
+    return event.closed ? 4004 : event;
+}
+
+async function readRoundAccess(
+    request: EventRequest,
+    requested: CourtRequest | 'lobby' | 'standings'
+): Promise<LobbyAccess | RoundAccess | StandingsAccess | 4001 | 4004> {
+    const event = await readEvent(request);
+    if (typeof event === 'number') {
+        return event;
     }
+    const { groups, lobbyId, credentials } = request;
+    const path = groups + encodeURIComponent(lobbyId);
     if (requested === 'standings') {
         // Entering a court replaces the lobby session. Only the private event view identifies a claimed court.
         const { offer } = event;

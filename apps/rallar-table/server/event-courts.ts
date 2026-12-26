@@ -1,8 +1,10 @@
 import { WebSocket } from 'ws';
 
 import type { ApiJsonValue } from '../../../packages/shared/api/api-json-value.ts';
+import type { RoomEvent } from '../../../packages/shared/api/room-events/room-event.ts';
 import type { Timers } from '../../../packages/shared/resilience/timers.ts';
 
+import type { LiveDisplay } from '../src/game-night/display/display-view.ts';
 import { turnSeconds, type NightGame } from '../src/game-night/round.ts';
 import { EveningScores } from './evening-scores.ts';
 import { TableRound } from './table-round.ts';
@@ -31,6 +33,21 @@ export class EventCourts {
 
     constructor(dependencies: EventCourts.Dependencies) {
         this.dependencies = dependencies;
+    }
+
+    publicView(event: RoomEvent.View): LiveDisplay | undefined {
+        const lobby = this.lobbies.get(event.lobby.groupId);
+        const now = this.dependencies.timers.nowMs();
+        if (!lobby || lobby.closesAt !== event.closesAt || now >= lobby.closesAt) {
+            return;
+        }
+        const tables = event.courts.map(({ groupId, occurrence, capacity, availableSeats }) => {
+            // Release rotates the court in Rallar before the next players connect to this referee.
+            const round = lobby.courts.get(groupId);
+            const occupied = availableSeats < capacity && round?.config.occurrence === occurrence;
+            return { computer: capacity === 1, view: occupied ? round.publicView() : null };
+        });
+        return { status: 'live', game: lobby.game, tables, scores: lobby.scores.toStandings(), now };
     }
 
     async connect(socket: WebSocket, ticket: ApiJsonValue) {
