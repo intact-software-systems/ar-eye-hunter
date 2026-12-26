@@ -1619,11 +1619,12 @@ between them, so the page can draw.
 
 For an own send ([`RtcOriginDispatchPlanner`](../../multicast/dispatch-plan/rtc-origin-dispatch-planner.ts)):
 
-- It waits for a closed child only while another child's channel is open. With none open it is
-  planned as before: a volatile send without retries has no route, and a leg with a fallback carrier hands it over.
+- It waits for every closed child of the layout it goes out over, also with no child's channel open, whatever other
+  channels the page has. Only a leg with a fallback carrier then hands it over at once. It has no route
+  without an accepted layout, in one that gives the page no child, or with every child past the bound.
 - `hopAcceptance` still names a child it waits for among the refused ones: it states the channels at the admission.
-- Any other own copy does not wait for a closed channel: one planned while no channel was open, or to a child whose
-  channel closed since. It answers `not-ready` at once, which a leg with a fallback carrier counts (D56), and keeps its
+- Any other own copy does not wait for a closed channel: a receipt's retry planned while no channel
+  at all was open, or one to a child whose channel closed since. It answers `not-ready` at once, which a leg with a fallback carrier counts (D56), and keeps its
   place, so that no newer copy of its stream leaves before it.
 - Every held copy answers `not-ready` at the end of its hold, which that leg counts too: with three or more late children
   a receipted message is handed over after the first hold of 4 s. A hand-over frees the message's places. The server
@@ -1638,7 +1639,9 @@ For an own send ([`RtcOriginDispatchPlanner`](../../multicast/dispatch-plan/rtc-
   expires, the late children of a message that the page admitted and whose copies no other page runs. For any other
   message every repair reads them from the receipt and send rows of the store that holds it, durable or checkpoint: after
   a reload, after a takeover of the session's stored work, and for each stored message where the browser has no Locks API.
-  The rows do not tell of a child whose channel closed after its copy was planned, once that copy has left.
+  A child is late there if its channel was closed at the planning. For `hop` it is also late if its copy left 50 ms or
+  more after the planning: a copy that finds its channel closed runs again no earlier. A busy page can send as late over
+  an open channel, so a `subtree` retry does not go by that time; the `hop` receipt then only expects that child too.
 
 Unicasts, repairs and a frame whose fan-out is limited are not kept for a closed channel.
 

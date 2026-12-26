@@ -324,10 +324,6 @@ and it has no status list.
   got the message; `main` before D1359 reached it only because another loss forced a later retry, and with every other
   link open from the start in 0 of 8 repeats. A trial of one line reached it in 8 of 8. It stays out for 1.0: it changes
   what every such retry waits for, and it was tried on this one history only.
-- A stored `hop` message over RTC can be confirmed without a neighbour whose link closed between the planning and the
-  sending of its copy, if the page is reloaded or replaced before the neighbour answers (D1359, a stated limit). A mark
-  in the stored row when a copy starts to wait would close it. Cost: one more storage write for each such copy, not
-  measured.
 - An ordered late joiner stalls about 8 s over RTC (found in #1207, not fixed
   there; shown on `main`'s code too): it NACKs a sequence it was never in the
   audience for beside the one it missed; the missed one is repaired at once
