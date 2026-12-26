@@ -7,8 +7,8 @@ A check for [reliable RTC delivery owned by the two ends](alm-edge-reliable-rtc.
 - **B**, the two ends alone (`ends-only`).
 - **C**, the same with the relay cache (`ends-and-cache`).
 
-**Status: the measuring runs have not started.** Everything down to "Results" was written and committed before the first
-of them. The runs named as calibration are not counted.
+**Status: cells 1 to 7 have run, the replacements in cell 4 and cell 8 have not.** Everything down to "Results", but for
+"Added during the runs", was written and committed before the first run. The runs named as calibration are not counted.
 
 ## How the network is made bad
 
@@ -98,6 +98,13 @@ stayed 31 s after the send, since F may still deliver until 30 s. The arms of a 
 - A round is void, all its arms, when a run had a rate refusal, a machine more than 90 % busy, traffic beside the relays, or on the good
   network a congestion refusal. On a bad network a full channel is part of what is measured. A void round is replaced once, with the
   next unused seed of its cell.
+
+### Added during the runs
+
+Four of cell 4's five rounds (seeds 341 to 344) were void: the machine was 90.4 to 93.2 % busy. They are replaced once, with seeds
+345 to 348. Because the replacements may be void for the same reason, **cell 8** was added: cell 4 with a message every
+3.5 s in place of 2.5 s, 5 rounds, seeds 350 to 354, the same timers, limit and criteria. This was written and committed before
+the replacements and cell 8 ran, but after the other cells had been read.
 
 ## What would count as an answer
 
