@@ -520,10 +520,23 @@ roomBrowserTest(
         }
         const watcherOperations = await openOperations(watcher, '/');
         await signIn(watcher, 'bob');
-        await watcherOperations.getByRole('button', { name: 'Refresh', exact: true }).click();
+        const refresh = watcherOperations.getByRole('button', { name: 'Refresh', exact: true });
+        await refresh.click();
         const row = watcherOperations.locator('button.room-row').filter({ hasText: roomName });
         await expect(row).toBeEnabled();
-        // The arena fills up while the watcher's list still offers it.
+        // The arena fills up while the watcher's list still offers it: a page reads the list one read at a time, so
+        // a held read keeps every later one, the automatic ones too, from showing the arena as full before the click.
+        const releaseDirectory = Promise.withResolvers<void>();
+        let directoryHeld = false;
+        await watcher.route('**/group-directory?*', async (route) => {
+            directoryHeld = true;
+            await releaseDirectory.promise;
+            await route.continue();
+        });
+        await expect(async () => {
+            await refresh.click();
+            expect(directoryHeld).toBe(true);
+        }).toPass();
         await setSpectatingArenaCapacity(host, created, 1);
         const watcherErrors: string[] = [];
         watcher.on('pageerror', (error) => void watcherErrors.push(error.message));
@@ -531,6 +544,7 @@ roomBrowserTest(
             exact: true
         });
         await row.click();
+        releaseDirectory.resolve();
         await expect(full).toBeVisible();
         await expect(row).toContainText('Full');
         await expect(row).toBeDisabled();
