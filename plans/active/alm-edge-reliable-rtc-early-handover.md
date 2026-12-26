@@ -25,17 +25,15 @@ since shipping the change is not approved.
    uses half the CPU, and its median delivery takes 0.14 s in place of 0.35 s. The smaller change gives none of that. These are four rounds.
 6. **No arm lost a pair on the good network** or handed an application a message twice, in any counted round.
 
-7. **Later runs found the danger of handing over early: a room that collapses.** In one round at 15 pages the smaller change missed 1,254 pairs, with the
-   machine only 83 % busy, while Today missed none on the same seed. Handing over with no resend did the same twice in seven rounds
+7. **Later runs saw rooms of 15 pages collapse.** In one round at 15 pages the smaller change missed 1,254 pairs, with the
+   machine only 83 % busy. One page grew slow first, before the hand-overs. Handing over with no resend collapsed twice in seven rounds, Today once in 14 without a missed pair. That is too few to
+   say that an earlier hand-over collapses more often
    ([below](#handing-over-at-the-first-missed-deadline-in-rotated-rounds)). The tables here leave that round out, since it is void by the rule.
 
 **Recommendation, changed after those runs: do not ship an earlier hand-over yet, with one resend or with none.** It works well in rooms of 7, on good
-and bad networks. In rooms of 15 and more it can turn one slow page into a room that stops delivering. The likely remedy is to hand over only the recipients that
-are missing, as the plan intends, in place of the whole room; that was not tried. The new design had no collapse in its 12 runs at 15 and 30 pages, which speaks for it. This is a judgement: the
-collapses are few.
-
-**Read with it, added by the plan's session:** the counts of collapsed runs, 1 of 14 for Today, 2 of 14 for Early and 2 of 7 without a resend, are within chance of each other (one-sided Fisher test 0.50 and 0.25). So a collapse is shown
-to happen with an earlier hand-over, and not shown to happen more often than today. These figures were not recomputed by a second agent; that has been asked for.
+and bad networks. At 30 pages it brought no gain and 2.6 times the server's data. At 15 pages the only collapses that lost pairs were under an earlier
+hand-over, and whether it plays a part in them is open. That should be settled first. Handing over only the recipients that are missing, as the plan intends, would lower the load; that was not tried.
+The new design had no collapse in its 12 runs at 15 and 30 pages, which is also too few to prove anything. This is a judgement.
 
 ## The comparison
 
@@ -274,7 +272,7 @@ Counted rounds. Cell 6 has 5 rounds and cell 7 has 4, since the replacements 152
 | Busiest page's CPU                         |            68 % |     68 % |     72 % |                  58 % |      69 % |     64 % |           43 % |       18 % |      8 % |
 
 - **By the marks, Early is better than Zero**, on a thin count: Zero had three runs void for a busy machine, Early two. Zero could not pass as "better" either: its gain in time
-  lost at 15 pages is not proven (p = 0.34), and at 30 pages the server sent on 1.8 times Early's data where 1.5 was allowed.
+  lost at 15 pages is not proven (p = 0.34), its 99th percentile there is higher (2,119 against 2,038 ms), and at 30 pages the server sent on 1.8 times Early's data where 1.5 was allowed.
 - **On the poor network Zero is the best of all arms**, with a third less time lost than Early (p = 0.016) and half the CPU.
 - **At 30 pages neither helps.** A confirmation often takes longer than 2 s there. Over all eight counted rounds at 30 pages Early lost more time to late pairs than
   Today (253 against 191 ms a pair, p = 0.08) and the server sent on 2.6 times the data (p = 0.016).
@@ -288,10 +286,28 @@ Counted rounds. Cell 6 has 5 rounds and cell 7 has 4, since the replacements 152
 | Zero  |    7 | 2: 1520, 1526     |              29; 719 |   91 %, 91 % |
 | Ends  |    7 | none              |                    - |            - |
 
-- In 1526 one page used 94 % of a processor and its requests to the API took up to 11 s. Within 20 s three of four messages were handed over. Each goes through the server to
-  the whole room, and each page has to take and answer that copy too. RTC frames fell to a tenth, links were lost, and the room did not recover when the slow
-  page left. 1,208 of the 1,254 pairs belonged to messages that expired. Today handed over 27 of 511 messages on that seed and stayed calm.
-- That the hand-overs keep the collapse going is what the order of events suggests. It was not proved by taking them away.
+- **Shown is that a collapse can happen, not that it is more frequent with an earlier hand-over.** The counts are within chance of each other: one-sided Fisher p = 0.5
+  for Early and 0.25 for Zero, each against Today.
+- **What the collapse in 1526 looked like under Early**, second by second:
+
+  | Seconds into the run | What happened                                                                                                                                        |
+  | -------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
+  | 9                    | p16 joins and is linked to p5, as its fifth link                                                                                                     |
+  | 10 to 13             | Frames to p5 slow down, to 0.2 to 0.7 s at the median. No RTC leg has been handed over yet, and with this rule none can be before 4 s after its send |
+  | 13                   | p9 leaves, the only link of p15                                                                                                                      |
+  | 14 to 52             | A new layout comes, but p15 gets no message over RTC for 39 s                                                                                        |
+  | 16 on                | The burst: 16 of the first 20 hand-overs lack p15, 9 of them only p15. Each goes to the whole room                                                   |
+  | 20 to 30             | Frames to p5 take 3 to 7 s. The median hand-over now lacks 7 pages                                                                                   |
+  | 29                   | p5 leaves. The room does not recover, and RTC frames later fall to a tenth                                                                           |
+
+  1,208 of the 1,254 missed pairs belonged to messages that expired.
+- **So a slow page and a page without a link came first. The hand-over rule did not start it.** Whether the hand-overs then kept the room down, or only came along
+  with it, the records cannot tell. They hold no CPU by the second.
+- **Today's run of that seed is no like-for-like comparison.** The seed fixes when pages join and leave, not who sits where. Under Today p5 had two links and 37 % CPU,
+  under Early five and 94 %. At 13 s p10 left in place of p9, and the page that it cut off had RTC again 1.3 s later.
+  That Today stayed calm there says nothing about the rule.
+- The other four collapses were not traced.
+- A second agent, which did not know these figures, recomputed this part's table, the counts of collapses and the trace with its own code. They agree.
 - 30 pages on this machine say less: there Today itself missed 18 and 50 pairs in the void rounds 1542 and 1545, at 98 % busy, Early 5 in 1440, and Zero and Ends none.
 - All pages share one machine here. With a processor each, a room may tip later, or not at all. A player on a slow device could still be the page that starts it.
 
