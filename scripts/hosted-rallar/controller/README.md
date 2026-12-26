@@ -378,8 +378,9 @@ games   rallar-relic-hunter-server-v1.service
 The API replicas and the game servers bind only `127.0.0.1`
 (`RALLAR_HTTP_HOSTNAME`), so nothing reaches them around Caddy. Their limits per
 client address use the address Caddy sees on the connection: it sets `X-Real-IP`
-itself and removes `Cf-Connecting-Ip` and `Forwarded`. This is right only while
-callers connect to Caddy directly, with no other proxy in front.
+itself and removes `Cf-Connecting-Ip` and `Forwarded`. Callers reach
+these hosts directly. If a proxy is ever put in front of one, look at these
+Caddy lines again: Caddy would then see that proxy's address for every caller.
 
 Each API replica unit also carries `RALLAR_API_REPLICA_COUNT` (the length of the
 role's replica list), and every per-client limit the API env file names (login,

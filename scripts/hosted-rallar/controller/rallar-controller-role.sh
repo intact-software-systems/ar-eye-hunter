@@ -21,7 +21,7 @@ RALLAR_CONTROL_PORT_DEFAULT="5180"
 RALLAR_API_REPLICA_PORTS_DEFAULT=(8080 8081 8082)
 # Caddy reaches the API replicas and the game servers over loopback, so they bind only loopback and nothing reaches
 # them around Caddy.
-RALLAR_PROXIED_SERVER_HOSTNAME="127.0.0.1"
+RALLAR_LOOPBACK_SERVER_HOSTNAME="127.0.0.1"
 RALLAR_API_REPLICA_SERVICES_DEFAULT=(rallar-api-v1.service rallar-api-v1-2.service rallar-api-v1-3.service)
 
 # The longest time a fault may hold one api replica down: 18-fault-api-replica.sh stops it, and
@@ -69,7 +69,7 @@ apply_rallar_controller_role() {
 		RALLAR_API_REPLICA_PORTS=("${RALLAR_API_REPLICA_PORTS[@]:-${RALLAR_API_REPLICA_PORTS_DEFAULT[@]}}")
 		RALLAR_API_REPLICA_PORTS_UPSTREAMS=''
 		for port in "${RALLAR_API_REPLICA_PORTS[@]}"; do
-			RALLAR_API_REPLICA_PORTS_UPSTREAMS="${RALLAR_API_REPLICA_PORTS_UPSTREAMS:+${RALLAR_API_REPLICA_PORTS_UPSTREAMS} }${RALLAR_PROXIED_SERVER_HOSTNAME}:${port}"
+			RALLAR_API_REPLICA_PORTS_UPSTREAMS="${RALLAR_API_REPLICA_PORTS_UPSTREAMS:+${RALLAR_API_REPLICA_PORTS_UPSTREAMS} }${RALLAR_LOOPBACK_SERVER_HOSTNAME}:${port}"
 		done
 		;;
 	control)
@@ -182,7 +182,7 @@ Group=rallar
 WorkingDirectory=${RALLAR_CHECKOUT_DIR}/apps/api-v1
 EnvironmentFile=${RALLAR_API_ENV_FILE:-/etc/rallar/api-v1.env}
 EnvironmentFile=-/etc/rallar/api-v1.secrets.env
-Environment=RALLAR_HTTP_HOSTNAME=${RALLAR_PROXIED_SERVER_HOSTNAME}
+Environment=RALLAR_HTTP_HOSTNAME=${RALLAR_LOOPBACK_SERVER_HOSTNAME}
 Environment=RALLAR_API_REPLICA_COUNT=${#RALLAR_ROLE_APP_SERVICES[@]}
 Environment=RALLAR_BUILD_ID=${RALLAR_BUILD_ID}
 Environment=RALLAR_BUILD_COMMITTED_AT_EPOCH_MS=${RALLAR_BUILD_COMMITTED_AT_EPOCH_MS}
@@ -233,8 +233,8 @@ remove_leftover_rallar_control_server_unit() {
 	rm -f "${unit_dir}/${unit_name}"
 }
 
-# The reverse_proxy lines for a server with per-client limits, which key on the first client-address header they find:
-# Caddy sets X-Real-IP from the connection and drops the client-supplied headers read before or instead of it.
+# The reverse_proxy lines for a server with per-client limits: Caddy alone states the caller's address, from the
+# connection. Right while callers connect to Caddy directly, with no other proxy in front.
 print_rallar_caller_address_headers() {
 	cat <<'EOF'
 		header_up X-Real-IP {remote_host}
@@ -295,13 +295,13 @@ EOF
 		games)
 			cat <<EOF
 ${RALLAR_RELIC_HOST} {
-	reverse_proxy ${RALLAR_PROXIED_SERVER_HOSTNAME}:${RALLAR_RELIC_PORT} {
+	reverse_proxy ${RALLAR_LOOPBACK_SERVER_HOSTNAME}:${RALLAR_RELIC_PORT} {
 $(print_rallar_caller_address_headers)
 	}
 }
 
 ${RALLAR_AR_EYE_HOST} {
-	reverse_proxy ${RALLAR_PROXIED_SERVER_HOSTNAME}:${RALLAR_AR_EYE_PORT} {
+	reverse_proxy ${RALLAR_LOOPBACK_SERVER_HOSTNAME}:${RALLAR_AR_EYE_PORT} {
 $(print_rallar_caller_address_headers)
 	}
 }

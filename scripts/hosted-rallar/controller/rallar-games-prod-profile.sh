@@ -92,7 +92,7 @@ User=rallar
 Group=rallar
 WorkingDirectory=${checkout_dir}/${app_dir}
 EnvironmentFile=${env_file}
-Environment=RALLAR_HTTP_HOSTNAME=${RALLAR_PROXIED_SERVER_HOSTNAME}
+Environment=RALLAR_HTTP_HOSTNAME=${RALLAR_LOOPBACK_SERVER_HOSTNAME}
 Environment=RALLAR_BUILD_ID=${RALLAR_BUILD_ID}
 Environment=RALLAR_BUILD_COMMITTED_AT_EPOCH_MS=${RALLAR_BUILD_COMMITTED_AT_EPOCH_MS}
 $(print_rallar_replica_link_environment "${port}")
