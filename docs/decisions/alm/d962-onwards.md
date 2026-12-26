@@ -16349,13 +16349,87 @@ Card G, a dead tab's message, asked on its own after the six:
 
 - Limits of the figures: few eliminations against enemies, so 6 and 7 mean about equal. Scripted players move and aim
   unlike people. In duels a guest is out more often than the host because more of the host's shots hit (80 % to
-  39 % before, 77 % to 39 % with this rule); this decision does not change that.
+  39 % before, 77 % to 39 % with this rule); this decision does not change that. D1368 is the answer to it.
 - Known limit: another page can show too much health for up to about a second after an enemy's hit, until the next
   snapshot reaches it. [D1365](#d1365) shortens that.
 - Code and tests: `packages/ar-eye-hunter/simulation.ts`;
   `packages/tests/ar-eye-hunter-v1/arena-damage-order.test.ts` and `arena-frame-publication.test.ts`.
 - Database writes outside AppInbox: none.
 - Source: the maintainer's answer of 2026-12-25; #1375. The scripts that ran the figures are not in the repository.
+
+### D1368
+
+- Date: 2026-12-25
+- Status: In force
+- Other entries: D1358 (the director's combat tick), D1362 (damage the host has accepted stays)
+- Question: "Should AR Eye check a guest's shot against where the target was on the guest's screen: A or B?"
+- Options: "A: Build it (my recommendation). The host checks a guest's shot against where the target was on the guest's
+  screen, at most 150 ms back. It only uses positions it stored itself." / "B: Leave it as it is. Guests stay at a
+  disadvantage, and it's recorded as a known limit."
+- Answer: "Yes, build it"
+- The cost put to the maintainer with the question: the host is hit more often by shots that seem to miss on its own
+  screen.
+- Second question, of 2026-12-26: "How should AR Eye judge a shot that falls between two stored positions?"
+- Options, with the share of a guest's right shots that count at a delay of 100 ms:
+  - A: "a computed point in between: 98%" (recommended)
+  - B: "the nearer stored position: 89%"
+  - C: "the next stored position, as built now: 80%"
+- Told with it: without a delay the shares are 86 %, 85 % and 84 %; the earlier of the two positions is often a little
+  older than 150 ms; without a delay 2.5 % of the counted hits were wrong on both screens with A and 1.4 % with C.
+- Answer: "A"
+- Decision: a guest's shot names the position its page checked the shot against, by that position's number. The host
+  looks the number up among the positions it held itself, by its own clock, and judges the shot there.
+  - At most 150 ms back: for an older number it takes the position it held 150 ms ago, which can have come earlier.
+  - A position that never reached the host, as when it is relayed: the point between the two stored positions around its
+    number, in the proportion of the numbers. At the earliest that is between the place the host held 150 ms ago and the
+    next one it stored.
+  - No number, or one newer than all the host holds: where the target is now, as before.
+  - Stored positions start anew when a player comes back and when the page becomes the director again. A position the
+    host drops as older than the player's return is not stored. At most 16 are kept for each player.
+  - Health and elimination are judged as they are now, and cover on the way to the place that counts. The host's own
+    shots and tournaments that the server runs are judged where the target is now, as before.
+- Measured with two Chromium pages and scripted players in duels, the host and one guest, every message of the guest's
+  page delayed, 3 runs for each figure and 2 with the delay both ways. A shot is "right" when it hits on the page that
+  fired it.
+
+  | Delay            | Guest's right shots that counted | Host's right shots that counted |
+  | ---------------- | -------------------------------- | ------------------------------- |
+  | None             | 84.9 % before, 100 % after       | 99.6 % before, 100 % after      |
+  | 40 ms            | 66.3 % before, 100 % after       | 94.8 % before, 95.4 % after     |
+  | 100 ms           | 25.0 % before, 100 % after       | 99.7 % before, 95.6 % after     |
+  | 100 ms both ways | 12.4 % before, 52.5 % after      | 97.5 % before, 100 % after      |
+
+  Counted shots that pass the player who is hit on that player's own page, further from where the page has the player
+  at the verdict than the pulse rifle's hit radius:
+
+  | Delay            | The host is hit         | The guest is hit        |
+  | ---------------- | ----------------------- | ----------------------- |
+  | None             | 4 % before, 24 % after  | 13 % before, 21 % after |
+  | 40 ms            | 10 % before, 52 % after | 31 % before, 33 % after |
+  | 100 ms           | 26 % before, 62 % after | 77 % before, 62 % after |
+  | 100 ms both ways | 18 % before, 87 % after | 58 % before, 68 % after |
+
+- Positions that never reached the host, measured with three pages where the target's positions reach the host through
+  another page. A guest's right shots that counted:
+
+  | Delay  | The next position the host took | The point between the two around it |
+  | ------ | ------------------------------- | ----------------------------------- |
+  | None   | 346 of 413 (83.8 %)             | 348 of 399 (87.2 %)                 |
+  | 100 ms | 203 of 253 (80.2 %)             | 211 of 216 (97.7 %)                 |
+
+  Without a delay about a third of these shots name a position newer than all the host holds, which neither rule helps.
+  Counted shots that missed on both pages, without a delay: 5 of 355 (1.4 %) and 9 of 357 (2.5 %); at 100 ms none.
+- Limits of the figures: scripted players move and aim unlike people, and no message was lost. The 18 % rest on 22
+  counted shots, so they are rough. With 100 ms both ways many positions are older than the 150 ms, so those shots still
+  miss. A shot of the host's can miss when the target's newer position arrives between its page's check and the verdict,
+  before this rule as well.
+- Limit: a page draws other players about 75 ms behind the newest position it has, and checks a shot against that newest
+  position. So the figure on the screen stands behind the place that counts, on the guest's page and on the host's.
+- Code and tests: `apps/ar-eye-hunter-v1/src/game/arena-runtime/match/arena-held-places.ts`;
+  `packages/tests/ar-eye-hunter-v1/arena-held-places.test.ts`, `arena-shown-place.test.ts` and
+  `arena-predicted-hit.test.ts`.
+- Database writes outside AppInbox: none.
+- Source: the maintainer's answers of 2026-12-25 and 2026-12-26.
 
 ### D1350
 

@@ -27,6 +27,7 @@ import {
 import { acceptArenaMatchIntent } from './acceptance/accept-arena-match-intent.ts';
 import type { ArenaDirectorOfferAnswers } from './arena-director-offer-answers.ts';
 import type { ArenaDirectorStateRecovery } from './arena-director-state-recovery.ts';
+import { ArenaHeldPlaces } from './arena-held-places.ts';
 import { createArenaMatchHandle, type ArenaMatchHandle } from './create-arena-match-handle.ts';
 
 export interface ArenaMatchRuntimeInput
@@ -72,6 +73,7 @@ export function createArenaMatchRuntime(
     const poseOwner: ArenaMatchInputOwner = {
         input,
         generation,
+        heldPlaces: new ArenaHeldPlaces(),
         acceptedPoses: new Map(),
         missedEliminationAnswer: {}
     };
@@ -87,7 +89,7 @@ export function createArenaMatchRuntime(
             }
         },
         onInput: (envelope) => acceptArenaMatchInput(poseOwner, envelope),
-        onIntent: (envelope) => acceptArenaMatchIntent(input, generation, envelope),
+        onIntent: (envelope) => acceptArenaMatchIntent(poseOwner, envelope),
         onEvent: (envelope) => {
             if (isCurrent() && envelope.payload.kind === 'director-hand-over-offer') {
                 answerArenaHandOverOffer(input, envelope.payload.offerId);

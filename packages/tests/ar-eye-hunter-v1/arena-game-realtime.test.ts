@@ -33,6 +33,7 @@ import type { GroupRef } from '@shared/api/group-types.ts';
 import { validateRallarJsonPayload } from '@shared/api/rallar-validation.ts';
 import { createDefaultTimers } from '@shared/resilience/timers.ts';
 import { acceptArenaMatchIntent } from '../../../apps/ar-eye-hunter-v1/src/game/arena-runtime/match/acceptance/accept-arena-match-intent.ts';
+import { ArenaHeldPlaces } from '../../../apps/ar-eye-hunter-v1/src/game/arena-runtime/match/arena-held-places.ts';
 import {
     createArenaMatchRuntime,
     type ArenaMatchRuntimeInput
@@ -961,8 +962,7 @@ describe('arena game realtime acceptance and egress', () => {
         };
         input.arenaMatchRef.current = createArenaMatchRuntime(input, 1, 'arena-1').match;
         const completion = acceptArenaMatchIntent(
-            input,
-            1,
+            { input, generation: 1, heldPlaces: new ArenaHeldPlaces() },
             createRallarGameEnvelope({
                 protocol: 'ar-eye-hunter.v1',
                 kind: 'intent',
@@ -1032,8 +1032,7 @@ describe('arena game realtime acceptance and egress', () => {
         };
         input.arenaMatchRef.current = createArenaMatchRuntime(input, 1, 'arena-1').match;
         const completion = acceptArenaMatchIntent(
-            input,
-            1,
+            { input, generation: 1, heldPlaces: new ArenaHeldPlaces() },
             createRallarGameEnvelope({
                 protocol: 'ar-eye-hunter.v1',
                 kind: 'intent',
