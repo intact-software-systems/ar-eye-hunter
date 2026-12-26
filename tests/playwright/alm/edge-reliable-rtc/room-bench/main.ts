@@ -29,17 +29,20 @@ const { values } = parseArgs({
         mesh: { type: 'string', default: '16' },
         interval: { type: 'string', default: '1000' },
         senders: { type: 'string', default: 'every-page' },
+        /** Notes the layouts, links and frames of each page. */
+        observe: { type: 'boolean', default: false },
         /** `closed` or `silent`: the fault that one link of the layout gets; left out, no link is closed. */
         fault: { type: 'string' },
         'close-choice': { type: 'string', default: 'dead-end' },
         'close-after': { type: 'string', default: '15' },
         'close-for': { type: 'string', default: '60' },
         probe: { type: 'string', default: '100' },
-        /** What a browser needs for a connection beside the network; the defaults were tuned on the browser runs. */
+        /** What a browser and its server need beside the network, as measured; the handshake is set to come near a measured time. */
         'description-ms': { type: 'string', default: '2' },
-        'handshake-ms': { type: 'string', default: '300' },
+        'handshake-ms': { type: 'string', default: '255' },
         'remote-close-ms': { type: 'string', default: '3' },
-        'tab-close-ms': { type: 'string', default: '300' },
+        'tab-close-ms': { type: 'string', default: '68' },
+        'server-statement-ms': { type: 'string', default: '0.87' },
         out: { type: 'string', default: 'tmp/edge/bench' }
     }
 });
@@ -50,7 +53,7 @@ if (senders !== 'every-page' && senders !== 'first-page') {
 }
 const arm = resolveEdgeTrialArm('--arm', values.arm);
 await mkdir(values.out, { recursive: true });
-const { run, cost } = await runRoomBench({
+const { run, cost, serverLog } = await runRoomBench({
     arm,
     closedLink: values.fault === undefined ? undefined : toClosedLinkPlan({
         fault: values.fault,
@@ -59,6 +62,7 @@ const { run, cost } = await runRoomBench({
         closeForSeconds: values['close-for'],
         probeIntervalMs: values.probe
     }),
+    observesLinks: values.observe,
     condition: values.condition as AlmSevereConditionName,
     seed: 1_000 + Number(values.round),
     pageCount: Number(values.pages),
@@ -82,6 +86,7 @@ const { run, cost } = await runRoomBench({
         remoteCloseMs: Number(values['remote-close-ms'])
     },
     tabCloseMs: Number(values['tab-close-ms']),
+    serverStatementMs: Number(values['server-statement-ms']),
     bundleDirectory: join(values.out, `server-${process.pid}`)
 });
 const cell = `${values.condition}-${values.pages}p-${values.interval}ms-${values.round}-${arm}`;
@@ -92,6 +97,7 @@ const name = [
 ]
     .join('-');
 await writeFile(join(values.out, `${name}.json`), JSON.stringify(run));
+await writeFile(join(values.out, `${name}.api.log`), `${serverLog.join('\n')}\n`);
 console.log(name, JSON.stringify(computeEdgeTrialFigures(run)), JSON.stringify(cost));
 // The server's workers would run on for ever.
 process.exit(0);

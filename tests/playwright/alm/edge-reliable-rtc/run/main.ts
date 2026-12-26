@@ -33,6 +33,8 @@ const { values } = parseArgs({
         degree: { type: 'string', default: '5' },
         mesh: { type: 'string', default: '16' },
         interval: { type: 'string', default: '1000' },
+        /** Notes the layouts, links and frames of each page. */
+        observe: { type: 'boolean', default: false },
         /** `closed` or `silent`: the fault that one link of the layout gets; left out, no link is closed. */
         fault: { type: 'string' },
         'close-choice': { type: 'string', default: 'dead-end' },
@@ -87,6 +89,7 @@ for (let round = firstRound; round < firstRound + Number(values.rounds); round +
             degreeLimit: Number(values.degree),
             meshMinSize: Number(values.mesh),
             closedLink,
+            observesLinks: values.observe,
             port: Number(values.port),
             apiLogPath: join(values.out, `${name}.api.log`),
             profilePathPrefix: values.profile ? join(values.out, name) : undefined,

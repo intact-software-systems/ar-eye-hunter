@@ -36,7 +36,10 @@ export interface EdgeTrialPageInput {
     /** The share of data and confirmation frames each hop loses on purpose; 0 in every measured run. */
     readonly lossShare: number;
     readonly cacheForgetShare: number;
+    /** Notes each layout and link of the page, and each trial frame on its data channels. */
     readonly observesLinks: boolean;
+    /** Lets the run hold and close links of the page, and send probes over them. */
+    readonly closesLinks: boolean;
 }
 
 export interface EdgeTrialPayload {
@@ -171,7 +174,7 @@ export interface EdgeTrialProbeSend extends EdgeTrialProbeRecord {
     readonly toSessionId: string;
 }
 
-/** Recorded only in a run that closes a link. */
+/** The probe's two records are empty in a run that closes no link. */
 export interface EdgeTrialLinkObservation {
     readonly roomViews: readonly EdgeTrialRoomView[];
     readonly hops: readonly EdgeTrialHop[];
@@ -186,7 +189,7 @@ export interface EdgeTrialLinkPorts {
 }
 
 export interface EdgeTrialPageRecord {
-    /** Undefined in a run that closed no link. */
+    /** Undefined in a run that did not ask for it; one that closes a link always does. */
     readonly linkObservation: EdgeTrialLinkObservation | undefined;
     readonly cache: EdgeTrialCacheCounts;
     readonly sessionId: string;

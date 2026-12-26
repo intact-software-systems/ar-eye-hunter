@@ -29,20 +29,24 @@ const INPUT: RoomBenchInput = {
     degreeLimit: 5,
     senders: 'every-page',
     closedLink: undefined,
+    observesLinks: false,
     peerTimes: { descriptionMs: 1, handshakeMs: 5, remoteCloseMs: 3 },
     tabCloseMs: 300,
+    serverStatementMs: 0,
     bundleDirectory: ''
 };
 
 /** A room whose pages do nothing but enter; those named in `neverEntering` do not even that. */
 async function runRoomOfIdlePages(neverEntering: readonly string[]) {
     const clock = new VirtualClock(0);
-    const closedPages: string[] = [];
+    const hiddenPages: string[] = [];
+    const lastTickAtMs = new Map<string, number>();
     const programs: SimulatedPagePrograms = {
         page: (...globals) => {
             const [page, window] = globals as [object, EventTarget];
             let name = '';
-            window.addEventListener('pagehide', () => closedPages.push(name));
+            window.addEventListener('pagehide', () => hiddenPages.push(name));
+            (Reflect.get(page, 'setInterval') as typeof setInterval)(() => lastTickAtMs.set(name, clock.nowMs()), 10);
             Reflect.set(page, EDGE_TRIAL_GLOBAL, {
                 enter: async (entered: { readonly pageName: string; }) => {
                     name = entered.pageName;
@@ -63,7 +67,7 @@ async function runRoomOfIdlePages(neverEntering: readonly string[]) {
     };
     const server = { fetch: async () => new Response(), upgrade: async () => false };
     const { run } = await new SimulatedRoom(INPUT, { clock, server, programs }).run();
-    return { run, closedPages };
+    return { run, hiddenPages, lastTickAtMs };
 }
 
 describe('a simulated room', () => {
@@ -78,11 +82,23 @@ describe('a simulated room', () => {
         }
     });
 
+    it('lets a leaving page run on until its tab is gone, and never tells it, as the browser runs close a context', async () => {
+        const { run, hiddenPages, lastTickAtMs } = await runRoomOfIdlePages([]);
+
+        const leavers = run.participants.filter(({ leftAtMs }) => leftAtMs !== undefined);
+        expect(leavers).toHaveLength(2);
+        for (const { name, leftAtMs } of leavers) {
+            expect(lastTickAtMs.get(name)! - leftAtMs!).toBeGreaterThan(INPUT.tabCloseMs - 20);
+            expect(lastTickAtMs.get(name)! - leftAtMs!).toBeLessThanOrEqual(INPUT.tabCloseMs);
+        }
+        expect(hiddenPages).toEqual([]);
+    });
+
     it('closes the page of a player that could not join in time, and goes on without it', async () => {
-        const { run, closedPages } = await runRoomOfIdlePages(['p4']);
+        const { run, lastTickAtMs } = await runRoomOfIdlePages(['p4']);
 
         expect(run.failedJoins).toEqual([expect.stringContaining(`within ${ENTER_TIMEOUT_MS} ms`)]);
-        expect(closedPages).toContain('p4');
+        expect(lastTickAtMs.get('p4')).toBeLessThanOrEqual(run.stoppedAtMs);
         expect(run.participants.map(({ name }) => name)).not.toContain('p4');
     });
 });
