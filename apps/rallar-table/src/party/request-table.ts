@@ -1,5 +1,7 @@
 import { credentials } from './credentials.ts';
 
+type TablePath = '/table-offers' | '/table-round' | '/table-display' | '/table-tournament';
+
 export class TableRequestClosed extends Error {
     readonly code: number;
 
@@ -10,7 +12,7 @@ export class TableRequestClosed extends Error {
 }
 
 export async function requestTable<Response>(
-    path: '/table-offers' | '/table-round' | '/table-display',
+    path: TablePath,
     request: object,
     signal?: AbortSignal
 ): Promise<Response> {
@@ -22,7 +24,7 @@ export async function requestTable<Response>(
 }
 
 export async function exchangeTableMessage<Response>(
-    path: '/table-offers' | '/table-round' | '/table-display',
+    path: TablePath,
     request: object,
     signal?: AbortSignal
 ): Promise<Response> {

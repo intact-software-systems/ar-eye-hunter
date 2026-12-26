@@ -23,7 +23,9 @@ export interface RoundClient {
 
 export interface RoundTable {
     readonly event: GuestEvent;
+    tournament(principalId: string, revision: number, command: ApiJsonObject): Promise<ApiJsonObject>;
     display(request: ApiJsonObject, principalId?: string): Promise<ApiJsonObject>;
+    station(request: ApiJsonObject, principalId?: string): Promise<ApiJsonObject>;
     lobby(principalId: string, changes?: ApiJsonObject): Promise<RoundClient>;
     connect(principalId: string, watch: boolean, changes?: ApiJsonObject): Promise<RoundClient>;
 }
@@ -155,6 +157,14 @@ export async function openTable(game: NightGame): Promise<RoundTable> {
     }
     return {
         event,
+        async tournament(principalId, revision, command) {
+            const client = await connect(principalId, { command, revision }, '/table-tournament');
+            return client.read();
+        },
+        async station(request, principalId) {
+            const client = await connect(principalId, request, '/table-station');
+            return client.read();
+        },
         async display(request, principalId) {
             const client = await connect(principalId, request, '/table-display');
             return client.read();

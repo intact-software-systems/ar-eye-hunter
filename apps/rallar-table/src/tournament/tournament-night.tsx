@@ -1,0 +1,56 @@
+import { useState } from 'react';
+
+import { Registration } from './registration.tsx';
+import { entrantLimit, tournamentTitleLength } from './roster.ts';
+import { useTournament, type TournamentActions } from './use-tournament.ts';
+import './tournament.css';
+
+interface TournamentNightProps {
+    readonly lobbyId: string;
+    readonly organizer: boolean;
+    readonly name: string;
+    back(): void;
+}
+
+export function TournamentNight({ lobbyId, organizer, name, back }: TournamentNightProps) {
+    const { view, busy, error, offline, submit } = useTournament(lobbyId);
+    return (
+        <section className="tournament" aria-label="Tournament Night">
+            <button className="link back" onClick={back}>← Back to lobby</button>
+            <h1>{view?.title ?? 'Tournament Night'}</h1>
+            {offline && <p role="status">Connection lost · reconnecting</p>}
+            {error && <p role="alert">{error}</p>}
+            {view === undefined && !error && !offline && <p>Opening tournament…</p>}
+            <fieldset disabled={busy || offline}>
+                {view === null && (organizer
+                    ? <CreateTournament submit={submit} />
+                    : <p>Waiting for the host to open registration.</p>)}
+                {view && <Registration view={view} organizer={organizer} name={name} submit={submit} />}
+            </fieldset>
+        </section>
+    );
+}
+
+function CreateTournament({ submit }: Pick<TournamentActions, 'submit'>) {
+    const [title, setTitle] = useState('Friday cup');
+    return (
+        <form
+            onSubmit={(event) => {
+                event.preventDefault();
+                void submit({ type: 'create', title: title.trim() });
+            }}
+        >
+            <p>Gather up to {entrantLimit} players. Anyone can play without a phone.</p>
+            <label>
+                Tournament name
+                <input
+                    required
+                    maxLength={tournamentTitleLength}
+                    value={title}
+                    onChange={(event) => setTitle(event.target.value)}
+                />
+            </label>
+            <button className="primary" disabled={!title.trim()}>Open registration</button>
+        </form>
+    );
+}

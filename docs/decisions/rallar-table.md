@@ -44,6 +44,7 @@ The Hex, Shogi, Xiangqi and larger Go browser tests cited in RT23–RT27 now liv
 | [RT37](#rt37) | Pause new features independently while preserving recovery  | In force                  |
 | [RT38](#rt38) | Hand off a shared screen after a complete local turn        | In force                  |
 | [RT39](#rt39) | Pair a read-only screen without joining the event           | In force                  |
+| [RT40](#rt40) | Register tournament entrants separately from lobby devices  | In force                  |
 
 ### RT1
 
@@ -655,3 +656,19 @@ The Hex, Shogi, Xiangqi and larger Go browser tests cited in RT23–RT27 now liv
 - Code and tests: `apps/rallar-table/server/display-pairing.ts`, `apps/rallar-table/src/game-night/display/`,
   `apps/rallar-table/browser/game-night/display.spec.ts`, `apps/rallar-table/tests/game-night/display.test.ts`
 - Source: [Tournament Night, TV pairing](https://github.com/intact-software-systems/ar-eye-hunter/blob/26dde145327bab49275339064d32c34cb5da7346/plans/active/rallar-table-tournament-night.md#2-pair-a-tv-to-a-live-evening)
+
+### RT40
+
+- Date: 2026-12-26
+- Status: In force
+- Question: How can people without devices participate alongside Rallar guests?
+- Options: Require one account per person or let Table assign entrant numbers within a Rallar event.
+- Decision: Table allocates a stable number for each entrant and rechecks Rallar event access on
+  every request. A phone can take over a manual entry with organiser approval. Other guests see
+  participant numbers until a player agrees to publish a name.
+- Reason: The existing individual tournament accepts four registered principals. Exercising it with
+  a repeated identity, no principal and a fifth principal confirmed that it cannot represent this
+  eight-person evening. The guest lobby remains the authority for membership and hosting.
+- Code and tests: `apps/rallar-table/server/tournament/`, `apps/rallar-table/src/tournament/`,
+  `apps/rallar-table/tests/tournament/roster.test.ts`, `apps/rallar-table/browser/tournament/registration.spec.ts`
+- Source: [Tournament Night](https://github.com/intact-software-systems/ar-eye-hunter/blob/26dde145327bab49275339064d32c34cb5da7346/plans/active/rallar-table-tournament-night.md)

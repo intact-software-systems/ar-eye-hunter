@@ -1,14 +1,16 @@
 import { WebSocket } from 'ws';
 
-import type { ApiJsonValue } from '../../../packages/shared/api/api-json-value.ts';
+import { isApiJsonObject, type ApiJsonValue } from '../../../packages/shared/api/api-json-value.ts';
 import type { RoomEvent } from '../../../packages/shared/api/room-events/room-event.ts';
 import type { Timers } from '../../../packages/shared/resilience/timers.ts';
 
 import type { LiveDisplay } from '../src/game-night/display/display-view.ts';
 import { turnSeconds, type NightGame } from '../src/game-night/round.ts';
+import type { TournamentReply } from '../src/tournament/roster.ts';
 import { EveningScores } from './evening-scores.ts';
 import { TableRound } from './table-round.ts';
-import { verifyRound, type LobbyAccess } from './verify-round.ts';
+import { Tournament } from './tournament/tournament.ts';
+import { readTableEvent, verifyRound, type LobbyAccess } from './verify-round.ts';
 
 export namespace EventCourts {
     export interface Dependencies {
@@ -22,6 +24,7 @@ export namespace EventCourts {
         readonly closesAt: number;
         readonly courts: Map<string, TableRound>;
         readonly scores: EveningScores;
+        readonly tournament: Tournament;
         readonly cancelExpiry: () => void;
     }
 }
@@ -35,10 +38,24 @@ export class EventCourts {
         this.dependencies = dependencies;
     }
 
-    publicView(event: RoomEvent.View): LiveDisplay | undefined {
+    private getActiveLobby(event: RoomEvent.View, now: number) {
         const lobby = this.lobbies.get(event.lobby.groupId);
+        return lobby && lobby.closesAt === event.closesAt && now < lobby.closesAt ? lobby : undefined;
+    }
+
+    async tournament(ticket: ApiJsonValue): Promise<TournamentReply> {
+        const event = await readTableEvent(this.dependencies.target, ticket);
+        const lobby = event && this.getActiveLobby(event, this.dependencies.timers.nowMs());
+        if (!event || !lobby || !isApiJsonObject(ticket)) {
+            return { error: 'Reconnect to Game Night.', view: null };
+        }
+        return lobby.tournament.respond(event, ticket);
+    }
+
+    publicView(event: RoomEvent.View): LiveDisplay | undefined {
         const now = this.dependencies.timers.nowMs();
-        if (!lobby || lobby.closesAt !== event.closesAt || now >= lobby.closesAt) {
+        const lobby = this.getActiveLobby(event, now);
+        if (!lobby) {
             return;
         }
         const tables = event.courts.map(({ groupId, occurrence, capacity, availableSeats }) => {
@@ -118,7 +135,7 @@ export class EventCourts {
             );
         }
         const cancelExpiry = timers.schedule(() => this.endLobby(lobbyId), closesAt - timers.nowMs());
-        const lobby = { game, closesAt, courts: rounds, scores, cancelExpiry };
+        const lobby = { game, closesAt, courts: rounds, scores, cancelExpiry, tournament: new Tournament() };
         this.lobbies.set(lobbyId, lobby);
         return lobby;
     }

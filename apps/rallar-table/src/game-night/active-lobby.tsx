@@ -5,6 +5,7 @@ import type { RallarRoomEvent } from '@shared-web/browser/rooms/events/rallar-ro
 import type { RoomEvent } from '@shared/api/room-events/room-event.ts';
 
 import { NightDiagnostics, useNightDiagnostics } from '../diagnostics/night.ts';
+import { TournamentNight } from '../tournament/tournament-night.tsx';
 import { toGameNightReference, useTableAlert } from './alerts/table-alerts-opened.tsx';
 import { TableAlerts } from './alerts/table-alerts.tsx';
 import { Court } from './court.tsx';
@@ -145,12 +146,25 @@ export function ActiveLobby({ event, visit, game, turnSeconds }: Extract<GameNig
     const courts = useCourts(event);
     const [tv, setTv] = useState(false);
     const [scores, setScores] = useState(false);
+    const [tournament, setTournament] = useState(false);
     const { state, actions, pending, failure } = courts;
     const { view, busy, error, retryPending } = state;
     if (!view || view.closed) {
         return <UnavailableLobby visit={visit} closed={!!view?.closed} />;
     }
     const canWatch = !view.queue && !view.offer;
+    const canEnterTournament = canWatch && (game === 'four-in-a-row' || game === 'checkers');
+    if (tournament && canEnterTournament) {
+        return (
+            <TournamentNight
+                key={view.lobby.groupId + ':' + view.principalId + ':' + view.isOrganizer}
+                lobbyId={view.lobby.groupId}
+                organizer={view.isOrganizer}
+                name={visit.displayName}
+                back={() => setTournament(false)}
+            />
+        );
+    }
     if (tv && canWatch) {
         return (
             <NightDiagnostics value={courts.night}>
@@ -168,6 +182,7 @@ export function ActiveLobby({ event, visit, game, turnSeconds }: Extract<GameNig
                 {view.isOrganizer ? 'You are hosting.' : 'You joined as a guest.'}
             </p>
             {!view.isOrganizer && <HostingOffer view={view} {...actions} />}
+            {canEnterTournament && <button onClick={() => setTournament(true)}>Tournament Night</button>}
             <LobbyCourts game={game} view={view} event={event} courts={courts} />
             <p>{toGameNightReference(view.lobby.groupId)}</p>
             {tableRollout.showStandings && (

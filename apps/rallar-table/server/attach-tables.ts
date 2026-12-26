@@ -61,7 +61,9 @@ export function attachTables(server: HttpServer | null, target: string) {
     server.on('upgrade', (request, socket, head) => {
         const path = request.url;
         if (
-            path !== '/table-play' && path !== '/table-offers' && path !== '/table-round' && path !== '/table-display'
+            path !== '/table-play' && path !== '/table-offers' && path !== '/table-round' &&
+            path !== '/table-display' &&
+            path !== '/table-tournament'
         ) {
             return;
         }
@@ -81,10 +83,12 @@ function openTableSocket(ws: WebSocket, path: string, { target, rooms, offers, c
     ws.once('close', () => clearTimeout(timeout));
     ws.once('message', async (frame) => {
         try {
-            if (path === '/table-offers' || path === '/table-display') {
+            if (path !== '/table-play' && path !== '/table-round') {
                 const response = path === '/table-offers'
                     ? await offers.respond(target, frame.toString())
-                    : await displays.respond(JSON.parse(frame.toString()));
+                    : path === '/table-display'
+                    ? await displays.respond(JSON.parse(frame.toString()))
+                    : await courts.tournament(JSON.parse(frame.toString()));
                 if (ws.readyState === WebSocket.OPEN) {
                     ws.send(JSON.stringify(response));
                     ws.close();
