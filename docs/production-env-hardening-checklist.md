@@ -37,6 +37,8 @@ names and configuration paths without reporting secret values.
   [Environment Variables](./environment-variables.md). Do not set
   `ENVIRONMENT`, unprefixed server `API_BASE_URL`, or removed formation and
   dissemination settings.
+- Keep IPv6 disabled on the hosts: limits per address count the whole address, so IPv6 needs counting by its first
+  64 bits first.
 
 ## Relic Server Production
 
