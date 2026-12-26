@@ -49,8 +49,8 @@ function isLatestWinsOnResource(qos: ALQosPolicyRequest | undefined): boolean {
 }
 
 /**
- * Dedup by the resource drops every value that follows the first inside its window. The default window of 60 s outlasts
- * the gap between values that replace each other; a window the send states is the app's own choice.
+ * Dedup by the resource drops every value that follows the first inside its window. Values that replace each other
+ * normally come faster than the default window of 60 s ends; a window the send states is the app's own choice.
  */
 export function validateReplaceableDedup(qos: ALQosPolicyRequest | undefined): readonly RallarValidationIssue[] {
     const dedup = qos?.dedup;

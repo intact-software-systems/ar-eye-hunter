@@ -17409,7 +17409,8 @@ Card G, a dead tab's message, asked on its own after the six:
   6. `semantic-key` dedup without a `semanticKey` or a `windowMs` on a `live` channel: recipients got 1 of 10 values.
   7. The same beside `latest-wins` without a `supersedenceKey`, on a named resource: 1 of 4 values.
   8. A `live` `drain.bytes` below 512, less than the smallest envelope: every send `rejected`, `oversized`.
-- 6 and 7 are "never as asked" and not "never at all": one more value gets through once the dedup window ends.
+- 6 and 7 can work when values come more than 60 s apart, the default dedup window: with one each 61 s, 5 of 5 arrived.
+  They are refused all the same, as ruled, because values that replace each other normally come faster.
 - 6 and 7 are refused only with the default window of 60 s. Review showed that a stated `windowMs` shorter than the gap
   between values drops none: 50 ms with a value each 100 ms delivered 10 of 10. What makes the
   setting valid is a `semanticKey` per value or a stated `windowMs`. A stated window longer than the gap between values
@@ -17427,7 +17428,9 @@ Card G, a dead tab's message, asked on its own after the six:
   leaves nobody who is there will read `rejected` (amends D553), and `fanoutLimit` will pick other neighbours for each
   message.
 - No application, example or recipe in this repository used any of the eight.
-- `sendRoomRealtimeWithWsTopUp` refuses `wsTtlMs: 0` before its RTC copy, and a recipe states a `ttlMs` of 1 or more.
+- Beyond the eight: `sendRoomRealtimeWithWsTopUp` refuses `wsTtlMs: 0` before its RTC copy, also when RTC would have
+  reached everyone, where the call used to succeed. Without that, refusal 1 would come after the RTC copy had gone out.
+  The orchestrating session agreed. A recipe states a `ttlMs` of 1 or more.
 - Code: `packages/shared-web/browser/messages/send-validation/validate-deliverable-settings.ts`,
   `packages/shared-web/browser/messages/browser-message-input-validator.ts`,
   `packages/shared-web/browser/messages/publication/validate-browser-live-send.ts`,
