@@ -92,6 +92,8 @@ export class ArenaSceneState {
             return false;
         }
         this.published = undefined;
+        // They belong to the arena held until now; the next step decides the attacks of the next one anew.
+        this.unpublishedEyeHits = [];
         if (!snapshot) {
             if (changed) {
                 this.simulation = this.initial;
@@ -129,8 +131,6 @@ export class ArenaSceneState {
         snapshot: ArenaSnapshot,
         preserveSchedule: boolean
     ): void {
-        // The next step decides the attacks of this arena anew.
-        this.unpublishedEyeHits = [];
         const hydrated = hydrateArenaSnapshot(snapshot);
         this.simulation = preserveSchedule
             ? {
