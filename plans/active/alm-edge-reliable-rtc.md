@@ -10,7 +10,7 @@ room now takes one path to each recipient, the one product change so far. The [c
 lost no sent pair, and pass the marks, one of them as the maintainer ruled it. Against Rallar's default carrier, which
 lost nothing either, the [follow-up runs](#follow-up-runs) show a shorter tail and less traffic, on a good network. On a poor one the default is better
 ([third check](#2-contract-and-cutover-design)). A [cheaper fix](alm-edge-reliable-rtc-early-handover.md) removes the long tail too. Rooms of 2 to 200 or more have to work, and nothing is measured above 30.
-This design is now one candidate in a [wider search](#the-search-for-the-best-way-proposed), of which step 1 is under way.
+This design is now one candidate in a [wider search](#the-search-for-the-best-way-proposed), of which step 1 is done.
 
 **Scope.** RTC room sends with a `receiver` receipt, `volatile` or `local-checkpoint` (D1371). The trial covered `volatile` only. It is a track after ALM
 1.0 and changes none of the exit criteria in [the readiness plan](alm-v1-production-readiness.md).
@@ -629,7 +629,7 @@ its own slices.
 
 ### The search for the best way, proposed
 
-Step 1 was started on 2026-12-26 at the maintainer's word. Step 2 is approved for when the bench can be trusted ("Start step 2 when the bench can be trusted", the same day). The orchestrating session checks the bench's report itself first. Steps 3 and 4 wait. The question is no longer whether this design should ship. It is which way of reliable delivery is best for rooms of 2 to 200 or more. What Rallar ships today is
+Step 1 is done: [the bench may be used for some things and not for others](alm-edge-reliable-rtc-large-room-bench.md). Step 2 is approved for when the bench can be trusted ("Start step 2 when the bench can be trusted", 2026-12-26). **It can be trusted in part only, so step 2 has not been started** and the maintainer is asked first. Steps 3 and 4 wait. The question is no longer whether this design should ship. It is which way of reliable delivery is best for rooms of 2 to 200 or more. What Rallar ships today is
 the baseline to beat, and "today's is good enough" is a possible answer. The runs so far cannot settle it:
 
 - **They stop at 30 pages**, with four rounds there.
@@ -672,6 +672,8 @@ who moved, links that closed and full queues, not from single packets, which the
 
 1. **A test bench for large rooms.** One machine holds 30 browser pages at most, so the real send, relay and receive code runs in one process over simulated links. It gives deliveries, frames, bytes and times, and no browser CPU.
    It is first checked against the browser runs at 7, 15 and 30. If it does not reproduce them, it is not used.
+   **Result, 2026-12-26:** it reproduces the traffic between pages, and why and by which path a message is late. It does not reproduce how often today's long tail occurs (0.24 to 0.36 % of the pairs at 7 pages, against 0.57 %), nor the delays on a
+   bad network. So it can judge mark 3 for the bytes between pages on the good network, and losses it does find. It cannot judge mark 2, and above 30 pages nothing could be compared with a browser.
 2. **Today at 50, 100 and 200.** This shows whether today's way has a problem there at all, and which.
 3. **All candidates on the bench**, on trial branches. The weak ones go out, by the marks.
 4. **The best two and today in browser rooms** up to 30. A hosted run with 50 browsers is a later check that needs its own approval.
@@ -680,13 +682,17 @@ who moved, links that closed and full queues, not from single packets, which the
 trial branch when it looks worthwhile. An adjusted way is a new candidate with a name of its own and runs again on the same seeds; figures of the version before it are kept. A change of today's path still needs
 its evidence first, and the maintainer's word before it ships.
 
-| Adjustment seen                                         | Where                                | Evidence so far                                                                               |
-| ------------------------------------------------------- | ------------------------------------ | --------------------------------------------------------------------------------------------- |
-| Hand over to the server for the missing recipients only | Today, and every way with the server | The server's copies a message rose from 0.28 at 7 pages to 2.37 at 30                         |
-| Hand over with no resend at all                         | Today                                | Slowest 2.6 s against 4.5 s at 7 pages, 1.6 times the server traffic; not run on larger rooms |
-| Let a resend pass a relay that has finished             | Today                                | All 126 slow pairs at 7 pages had their resends stop at pages that had the message            |
-| A wait before a resend that follows the round trip      | All                                  | 2 s in place of 4 s, and 8 s in place of 15 s, each did harm on a bad network                 |
-| Try a refused resend again soon                         | The two ends                         | 7 of 21 missed pairs had a resend that never left the sender                                  |
+| Adjustment seen                                              | Where                                | Evidence so far                                                                                              |
+| ------------------------------------------------------------ | ------------------------------------ | ------------------------------------------------------------------------------------------------------------ |
+| Hand over to the server for the missing recipients only      | Today, and every way with the server | The server's copies a message rose from 0.28 at 7 pages to 2.37 at 30                                        |
+| Hand over with no resend at all                              | Today                                | Slowest 2.6 s against 4.5 s at 7 pages, 1.6 times the server traffic; not run on larger rooms                |
+| Let a resend pass a relay that has finished                  | Today                                | All 126 slow pairs at 7 pages had their resends stop at pages that had the message; on the bench all 266     |
+| A wait before a resend that follows the round trip           | All                                  | 2 s in place of 4 s, and 8 s in place of 15 s, each did harm on a bad network                                |
+| Try a refused resend again soon                              | The two ends                         | 7 of 21 missed pairs had a resend that never left the sender                                                 |
+| Send again when a route or link opens, not only on the timer | The two ends                         | Bench: all 590 late pairs at 7 pages came at about 2 s, the timer; in 274 a page of the pair had just joined |
+| No hand-over when all that is missing are players who left   | Today                                | Two browser rounds at 7 pages: 45 of 92 messages sent to the server lacked only a leaver                     |
+| Another way when the busiest relay leaves                    | The two ends                         | One browser round on mobile-like missed 10 pairs after that; the bench never showed it                       |
+| Send room state in smaller pieces (a hint)                   | The server                           | One bench run at 200 pages: 3.7 MB to each page beside the messages, before compression                      |
 
 **Marks, agreed with the maintainer on 2026-12-26, before any run of step 2.** A way beats today only when all of this holds:
 
