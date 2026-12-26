@@ -173,7 +173,22 @@ async function proveNearbyAdmission({ origins, path, headers, handle }: Advertis
     assert.deepEqual(await submit(origins.withdrawal, stranger, noNetwork), { status: 'unavailable' });
     const granted = await status(guestSecret);
     assert.ok(granted.status === 'admitted');
-    const late = await submit(origins.visitor, stranger, guest);
+    const waiting = await submit(origins.visitor, stranger, guest);
+    assert.ok(waiting.status === 'pending');
+    const cancel = {
+        body: { action: 'cancel', application: waiting.application, guestSecret: stranger.body.guestSecret },
+        requestId: crypto.randomUUID()
+    };
+    const forged = { ...cancel, body: { ...cancel.body, guestSecret } };
+    const decision = { body: { action: 'approve', application: waiting.application }, requestId: crypto.randomUUID() };
+    const hostWithoutNetwork = { ...headers };
+    delete hostWithoutNetwork['x-forwarded-for'];
+    assert.deepEqual(await submit(origins.host, decision, hostWithoutNetwork), { status: 'unavailable' });
+    assert.deepEqual(await submit(origins.withdrawal, forged, noNetwork), { status: 'unavailable' });
+    assert.deepEqual(await submit(origins.withdrawal, cancel, noNetwork), { status: 'cancelled' });
+    assert.deepEqual(await submit(origins.visitor, cancel, noNetwork), { status: 'cancelled' });
+    assert.deepEqual(await submit(origins.host, decision, headers), { status: 'unavailable' });
+    const late = await submit(origins.visitor, { ...stranger, requestId: crypto.randomUUID() }, guest);
     assert.ok(late.status === 'pending');
     return async () => {
         const recovered = await status(guestSecret);
