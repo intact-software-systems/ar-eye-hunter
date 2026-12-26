@@ -1,6 +1,7 @@
-import { findRateLimiter, readRateLimiter, readRequestClientKey } from '@shared-server/http/rate-limit-service.ts';
-import { hasAcceptedLogin, readBearerToken } from '@shared-server/http/request-auth-service.ts';
+import { readRateLimiter, readRequestClientKey } from '@shared-server/http/rate-limit-service.ts';
+import { getAcceptedClientId, readBearerToken } from '@shared-server/http/request-auth-service.ts';
 import { computeSha256CanonicalJson } from '@shared-server/rallar-system/protocol/compute-sha256-canonical-json.ts';
+import { LatestRepository } from '@shared/cache/LatestRepository.ts';
 import { RateLimiter, RateLimiterPolicy } from '@shared/resilience/rate-limiter.ts';
 
 import type { ApiV1StateApiRateLimits } from '../configuration/api-v1-configuration.ts';
@@ -33,11 +34,22 @@ interface StateApiQuotaPolicies {
     readonly refusedLogin: RateLimiterPolicy;
 }
 
+interface LoginAdmissionInput {
+    readonly policies: StateApiQuotaPolicies;
+    readonly clientIdsByLogin: LatestRepository<string, string>;
+    /** A hash of the token, so no token is kept. */
+    readonly loginKey: string;
+    readonly request: StateApiQuotaRequest;
+}
+
+const MAX_KNOWN_LOGINS = 50_000;
+/** Counted from the login's last accepted call. */
+const KNOWN_LOGIN_RETENTION_MS = 10 * 60_000;
 const COUNTED_ON_ADMISSION: StateApiAdmission = { settle: () => undefined };
 
 /**
- * A call is counted by the login it proves, else by the address it comes from; an id it states counts for nothing.
- * A login gets its counters when a check first accepts it, so a token that was never accepted leaves none.
+ * A call is counted by the client a login check accepted it for, else by the address it comes from. Only a login check
+ * makes a login known here, so a token it never accepted leaves nothing behind.
  */
 export function createStateApiRequestQuota(
     { namespace, rateLimits }: CreateStateApiRequestQuotaInput
@@ -48,78 +60,86 @@ export function createStateApiRequestQuota(
         eventList: new RateLimiterPolicy(rateLimits.windowMs, rateLimits.eventList),
         refusedLogin: new RateLimiterPolicy(rateLimits.windowMs, rateLimits.refusedLogin)
     };
+    const clientIdsByLogin = new LatestRepository<string, string>();
     return {
         admit: (request) => {
             const token = readBearerToken(request.header('authorization'));
             if (token === undefined || isAnonymousRoomRequest(request)) {
                 return readAddressLimiter(policies, request).allow() ? COUNTED_ON_ADMISSION : undefined;
             }
-            const loginKey = computeSha256CanonicalJson(token);
-            const limiter = findLoginLimiter(policies, loginKey, request.path);
-            return limiter === undefined
-                ? admitUnknownLogin(policies, loginKey, request)
-                : admitKnownLogin(policies, limiter, request);
+            const login = { policies, clientIdsByLogin, loginKey: computeSha256CanonicalJson(token), request };
+            const clientId = clientIdsByLogin.readAt(login.loginKey, Date.now());
+            return clientId === undefined ? admitUnknownLogin(login) : admitKnownLogin(login, clientId);
         }
     };
 }
 
-function admitKnownLogin(
-    policies: StateApiQuotaPolicies,
-    limiter: RateLimiter,
-    request: StateApiQuotaRequest
-): StateApiAdmission | undefined {
-    if (!limiter.allow()) {
+function admitKnownLogin(login: LoginAdmissionInput, clientId: string): StateApiAdmission | undefined {
+    const { policies, clientIdsByLogin, loginKey, request } = login;
+    if (!readClientLimiter(policies, clientId, request.path).allow()) {
         return undefined;
     }
     return {
         settle: (response) => {
-            if (response?.status === 401) {
-                readRefusedLoginLimiter(policies, request).allow();
+            if (getAcceptedClientId(request) !== undefined) {
+                rememberLogin(login, clientId);
+                return;
+            }
+            if (response?.status !== 401) {
+                return;
+            }
+            readRefusedLoginLimiter(policies, request).allow();
+            // Refused under its own client's id, the login has ended, and its next calls are not that client's.
+            if (request.header('x-client-id') === clientId) {
+                clientIdsByLogin.delete(loginKey);
             }
         }
     };
 }
 
 /** The address pays before the check, so calls sent at once cannot pass it together, and is paid back on acceptance. */
-function admitUnknownLogin(
-    policies: StateApiQuotaPolicies,
-    loginKey: string,
-    request: StateApiQuotaRequest
-): StateApiAdmission | undefined {
+function admitUnknownLogin(login: LoginAdmissionInput): StateApiAdmission | undefined {
+    const { policies, request } = login;
     const refusedLogins = readRefusedLoginLimiter(policies, request);
     if (!refusedLogins.allow()) {
         return undefined;
     }
     return {
         settle: (response) => {
-            if (response === undefined) {
-                refusedLogins.giveBackAt(Date.now());
-                return;
+            const clientId = getAcceptedClientId(request);
+            if (clientId !== undefined) {
+                rememberLogin(login, clientId);
             }
-            if (!hasAcceptedLogin(request)) {
-                return;
-            }
-            readRateLimiter(toLoginNamespace(policies), loginKey, policies.request);
-            const limiter = findLoginLimiter(policies, loginKey, request.path);
-            // Without room for its counters a login stays on the address's allowance.
-            if (limiter !== undefined) {
+            // A client over its quota leaves the call on the address, so new logins give it no calls for nothing.
+            const isPaidByClient = clientId !== undefined &&
+                readClientLimiter(policies, clientId, request.path).allow();
+            if (isPaidByClient || response === undefined) {
                 refusedLogins.giveBackAt(Date.now());
-                limiter.allow();
             }
         }
     };
 }
 
-/** Every call of a known login reads its request counter, which keeps the login known while it is in use. */
-function findLoginLimiter(
-    policies: StateApiQuotaPolicies,
-    loginKey: string,
-    path: string
-): RateLimiter | undefined {
-    const requests = findRateLimiter(toLoginNamespace(policies), loginKey, policies.request);
-    return requests !== undefined && isEventListRequest(path)
-        ? readRateLimiter(`${toLoginNamespace(policies)}:events`, loginKey, policies.eventList)
-        : requests;
+/** While the store is full a new login stays unknown: each of its calls passes the address first and is paid back. */
+function rememberLogin({ clientIdsByLogin, loginKey }: LoginAdmissionInput, clientId: string): void {
+    const nowEpochMs = Date.now();
+    clientIdsByLogin.evictExpiredWhenAllowed(nowEpochMs);
+    if (clientIdsByLogin.has(loginKey) || clientIdsByLogin.size() < MAX_KNOWN_LOGINS) {
+        clientIdsByLogin.acceptAt({
+            key: loginKey,
+            value: clientId,
+            nowEpochMs,
+            expireAtEpochMs: nowEpochMs + KNOWN_LOGIN_RETENTION_MS
+        });
+    }
+}
+
+/** The client id is hashed because limiter keys ignore letter case and client ids do not. */
+function readClientLimiter(policies: StateApiQuotaPolicies, clientId: string, path: string): RateLimiter {
+    const clientKey = computeSha256CanonicalJson(clientId);
+    return isEventListRequest(path)
+        ? readRateLimiter(`${policies.namespace}:client:events`, clientKey, policies.eventList)
+        : readRateLimiter(`${policies.namespace}:client`, clientKey, policies.request);
 }
 
 function readAddressLimiter(policies: StateApiQuotaPolicies, request: StateApiQuotaRequest): RateLimiter {
@@ -134,10 +154,6 @@ function readAddressLimiter(policies: StateApiQuotaPolicies, request: StateApiQu
 
 function readRefusedLoginLimiter(policies: StateApiQuotaPolicies, request: StateApiQuotaRequest): RateLimiter {
     return readRateLimiter(`${policies.namespace}:refused-login`, readRequestClientKey(request), policies.refusedLogin);
-}
-
-function toLoginNamespace(policies: StateApiQuotaPolicies): string {
-    return `${policies.namespace}:login`;
 }
 
 function isAnonymousRoomRequest({ method, path }: StateApiQuotaRequest): boolean {

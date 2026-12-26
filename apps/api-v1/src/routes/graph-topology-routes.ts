@@ -1,6 +1,6 @@
 import { availableGuestSnapshot } from '@shared-server/http/available-guest-snapshot.ts';
 import { authorizationDenied } from '@shared-server/http/request-auth-service.ts';
-import { readRoomGuestRequest, requireRoomGuestSeat } from '@shared-server/http/room-guest-request.ts';
+import { requireRoomGuestSeat, readRoomGuestRequest } from '@shared-server/http/room-guest-request.ts';
 import type { RttMeasurementInfo } from '@shared/api/api-config.ts';
 import type {
     GraphDiagnosticReadOptions,

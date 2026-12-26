@@ -6,7 +6,7 @@ import {
     ROOM_GUEST_TOKEN_PREFIX
 } from '../rallar-system/auth/credentials/room-guest-credential.ts';
 import type { IssuedAuthSession } from '../rallar-system/auth/persistence/auth-session-types.ts';
-import { authenticationRequired, authorizationDenied, recordAcceptedLogin } from './request-auth-service.ts';
+import { authenticationRequired, authorizationDenied, setAcceptedClientId } from './request-auth-service.ts';
 
 export interface RoomGuestRequest {
     readonly seatBinding?: 'court' | 'booking';
@@ -74,7 +74,7 @@ export function requireRoomGuestSeat(
     if (mode === 'expired') {
         throw authorizationDenied('Guest access to this room has ended.');
     }
-    recordAcceptedLogin(request);
+    setAcceptedClientId(request, guest.clientId);
     return mode;
 }
 

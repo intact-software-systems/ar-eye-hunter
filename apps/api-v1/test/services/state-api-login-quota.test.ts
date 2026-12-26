@@ -1,7 +1,8 @@
 import { requireApiAuthSession } from '@shared-server/http/request-auth-service.ts';
-import { toRoomGuestCredential } from '@shared-server/rallar-system/auth/credentials/room-guest-credential.ts';
+import { ROOM_GUEST_TOKEN_PREFIX, toRoomGuestCredential } from '@shared-server/rallar-system/auth/credentials/room-guest-credential.ts';
 import { AuthSessionRepository } from '@shared-server/rallar-system/auth/persistence/auth-session-repository.ts';
 import type { IssuedAuthSession } from '@shared-server/rallar-system/auth/persistence/auth-session-types.ts';
+import { toBase64Url } from '@shared/encoding/base64url.ts';
 import { test } from 'bun:test';
 import { Hono, type MiddlewareHandler } from 'hono';
 import assert from 'node:assert/strict';
@@ -99,6 +100,31 @@ function createStateApi(limits: Partial<ApiV1StateApiRateLimits>) {
     return { sessions, call };
 }
 
+async function createSeatedGuestApi(limits: Partial<ApiV1StateApiRateLimits>) {
+    const roomRef = { ...TEST_GROUP_SCOPE, groupId: 'room-1' };
+    const seated = await toRoomGuestCredential(roomRef, 'ab'.repeat(32));
+    const snapshot = createGroupStateRouteSnapshotWithMember(roomRef.groupId, seated.clientId, 'active');
+    const members = snapshot.members.map((member) => ({
+        ...member,
+        guestLease: { admittedAtEpochMs: 100, expiresAtEpochMs: 150 }
+    }));
+    const { app: routes } = createGroupStateRouteTestRuntime({
+        installStateAuthentication: false,
+        strictReadAuthorization: true,
+        requireApiAuthSession: () => Promise.reject(new Error('A guest has no account session')),
+        nowEpochMs: () => 120,
+        readGroupSnapshot: () => Promise.resolve({ source: 'durable', status: 'found', snapshot: { ...snapshot, members } })
+    });
+    const app = new Hono();
+    app.use('/api/state/*', createQuota(limits));
+    app.route('/', routes);
+    const read = async (guest: Readonly<{ accessToken: string; clientId: string; }>): Promise<number> => {
+        const headers = { authorization: `Bearer ${guest.accessToken}`, 'x-client-id': guest.clientId };
+        return (await app.request('/api/state/apps/app-1/workspaces/workspace-1/groups/room-1', { headers })).status;
+    };
+    return { roomRef, seated, read };
+}
+
 async function countStatuses(
     calls: number,
     call: (index: number) => Promise<number>
@@ -111,7 +137,7 @@ async function countStatuses(
     return counts;
 }
 
-test('calls that only state a user\'s id leave that user\'s quota whole', async () => {
+test('a user\'s quota is spent only by calls whose login was accepted for that user', async () => {
     const { sessions, call } = createStateApi({ request: 5, refusedLogin: 5 });
     const alice = sessions.signIn('alice');
     const stranger = { ...sessions.signIn('stranger'), address: '198.51.100.7' };
@@ -123,7 +149,7 @@ test('calls that only state a user\'s id leave that user\'s quota whole', async 
     assert.deepEqual(await countStatuses(6, () => call(alice)), { 200: 5, 429: 1 });
 });
 
-test('calls without a login are counted by address, whatever id they state', async () => {
+test('calls without a login are counted by address', async () => {
     const { call } = createStateApi({ request: 5 });
 
     assert.deepEqual(await countStatuses(20, (index) => call({ clientId: `id-${index}` })), { 401: 5, 429: 15 });
@@ -224,17 +250,60 @@ test('a login already accepted is served behind an address over its allowance, a
     assert.equal(await call({ ...sessions.signIn('carol'), address: '198.51.100.7' }), 200);
 });
 
-test('a login that has ended counts by address and still reads 401, so its page can sign out', async () => {
-    const { sessions, call } = createStateApi({ refusedLogin: 5 });
-    const alice = sessions.signIn('alice');
-    assert.equal(await call(alice), 200);
-    sessions.endLogin(alice);
+test('two logins of one user share one quota, for requests and for event lists', async () => {
+    const { sessions, call } = createStateApi({ request: 5, eventList: 2 });
+    const phone = sessions.signIn('alice', 'phone');
+    const laptop = sessions.signIn('alice', 'laptop');
+    assert.deepEqual([await call(phone), await call(laptop)], [200, 200]);
 
-    assert.deepEqual(await countStatuses(8, () => call(alice)), { 401: 8 });
-    assert.equal(await call(sessions.signIn('bob')), 429);
+    assert.deepEqual(await countStatuses(6, (index) => call(index % 2 === 0 ? phone : laptop)), { 200: 3, 429: 3 });
+    assert.deepEqual(
+        await countStatuses(4, (index) => call(index % 2 === 0 ? phone : laptop, '/groups/room/events')),
+        { 200: 2, 429: 2 }
+    );
 });
 
-test('one login keeps its request quota and its separate event-list quota', async () => {
+test('a new login of a user over its quota is served only on the address allowance', async () => {
+    const { sessions, call } = createStateApi({ request: 2, refusedLogin: 3 });
+
+    assert.deepEqual(
+        await countStatuses(20, (index) => call(sessions.signIn('alice', `login-${index}`))),
+        { 200: 5, 429: 15 }
+    );
+});
+
+test('a login that has ended reads 401 once more and then counts by address, not on its user\'s quota', async () => {
+    const { sessions, call } = createStateApi({ request: 5, refusedLogin: 4 });
+    const ended = sessions.signIn('alice', 'ended');
+    const current = sessions.signIn('alice', 'current');
+    assert.deepEqual([await call(ended), await call(current)], [200, 200]);
+    sessions.endLogin(ended);
+
+    assert.deepEqual(await countStatuses(20, () => call(ended)), { 401: 4, 429: 16 });
+    assert.deepEqual(await countStatuses(4, () => call(current)), { 200: 2, 429: 2 });
+});
+
+test('a login stays on its user\'s quota after a refused call', async () => {
+    const { sessions, call } = createStateApi({ request: 4 });
+    const alice = sessions.signIn('alice');
+    assert.equal(await call(alice), 200);
+
+    assert.deepEqual(
+        await countStatuses(20, (index) => call(index % 2 === 0 ? { ...alice, clientId: 'bob' } : alice)),
+        { 200: 1, 401: 2, 429: 17 }
+    );
+});
+
+test('users whose ids differ only in letter case never share a quota', async () => {
+    const { sessions, call } = createStateApi({ request: 2 });
+    const lower = sessions.signIn('alice', 'secret');
+    const upper = sessions.signIn('Alice', 'SECRET');
+
+    assert.deepEqual(await countStatuses(3, () => call(lower)), { 200: 2, 429: 1 });
+    assert.deepEqual(await countStatuses(3, () => call(upper)), { 200: 2, 429: 1 });
+});
+
+test('one user keeps its request quota and its separate event-list quota', async () => {
     const { sessions, call } = createStateApi({ request: 5, eventList: 2 });
     const alice = sessions.signIn('alice');
 
@@ -242,37 +311,8 @@ test('one login keeps its request quota and its separate event-list quota', asyn
     assert.deepEqual(await countStatuses(7, () => call(alice)), { 200: 5, 429: 2 });
 });
 
-test('tokens that differ only in letter case are different logins', async () => {
-    const { sessions, call } = createStateApi({ request: 2 });
-    const lower = sessions.signIn('alice', 'secret');
-    const upper = sessions.signIn('bob', 'SECRET');
-
-    assert.deepEqual(await countStatuses(3, () => call(lower)), { 200: 2, 429: 1 });
-    assert.deepEqual(await countStatuses(3, () => call(upper)), { 200: 2, 429: 1 });
-});
-
 test('a seated guest is served from its own quota, and a guest without a seat is counted by address', async () => {
-    const roomRef = { ...TEST_GROUP_SCOPE, groupId: 'room-1' };
-    const seated = await toRoomGuestCredential(roomRef, 'ab'.repeat(32));
-    const snapshot = createGroupStateRouteSnapshotWithMember(roomRef.groupId, seated.clientId, 'active');
-    const members = snapshot.members.map((member) => ({
-        ...member,
-        guestLease: { admittedAtEpochMs: 100, expiresAtEpochMs: 150 }
-    }));
-    const { app: routes } = createGroupStateRouteTestRuntime({
-        installStateAuthentication: false,
-        strictReadAuthorization: true,
-        requireApiAuthSession: () => Promise.reject(new Error('A guest has no account session')),
-        nowEpochMs: () => 120,
-        readGroupSnapshot: () => Promise.resolve({ source: 'durable', status: 'found', snapshot: { ...snapshot, members } })
-    });
-    const app = new Hono();
-    app.use('/api/state/*', createQuota({ request: 4, refusedLogin: 2 }));
-    app.route('/', routes);
-    const read = async (guest: Readonly<{ accessToken: string; clientId: string; }>): Promise<number> => {
-        const headers = { authorization: `Bearer ${guest.accessToken}`, 'x-client-id': guest.clientId };
-        return (await app.request('/api/state/apps/app-1/workspaces/workspace-1/groups/room-1', { headers })).status;
-    };
+    const { roomRef, seated, read } = await createSeatedGuestApi({ request: 4, refusedLogin: 2 });
 
     assert.deepEqual(await countStatuses(3, () => read(seated)), { 200: 3 });
     assert.deepEqual(
@@ -280,4 +320,15 @@ test('a seated guest is served from its own quota, and a guest without a seat is
         { 403: 2, 429: 3 }
     );
     assert.deepEqual(await countStatuses(2, () => read(seated)), { 200: 1, 429: 1 });
+});
+
+test('one guest has one quota, however its credential is written', async () => {
+    const { roomRef, seated, read } = await createSeatedGuestApi({ request: 4, refusedLogin: 2 });
+    const spell = (index: number): string =>
+        `${ROOM_GUEST_TOKEN_PREFIX}${toBase64Url(new TextEncoder().encode(JSON.stringify([roomRef, 'ab'.repeat(32)]) + ' '.repeat(index)))}`;
+
+    assert.deepEqual(
+        await countStatuses(50, (index) => read({ accessToken: spell(index), clientId: seated.clientId })),
+        { 200: 6, 429: 44 }
+    );
 });

@@ -25,7 +25,7 @@ map covers the api-v1 side a boundary change (flags, admission, response contrac
 6. [createStateApiResilienceMiddleware](../services/state-api-resilience-middleware.ts#createStateApiResilienceMiddleware)
    is the blanket `/api/state/*` limiter and circuit breaker every route here already sits behind.
    [createStateApiRequestQuota](../services/state-api-request-quota.ts#createStateApiRequestQuota)
-   counts a call by the login a check accepted, and by address otherwise (D1393).
+   counts a call by the client a login check accepted it for, else by address (D1394).
 7. [createGroupAdmissionQuota](../services/group-admission-rate-limit.ts#createGroupAdmissionQuota)
    is the family-scoped join-admission limiter guard (join, invite-accept, upsert-self member,
    presence connect) composing with the blanket middleware; over-limit answers `429` with

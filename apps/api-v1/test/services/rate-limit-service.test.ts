@@ -1,5 +1,4 @@
 import {
-    findRateLimiter,
     MAX_RATE_LIMITERS_PER_NAMESPACE,
     readRateLimiter,
     readRequestClientKey
@@ -122,16 +121,6 @@ test('readRateLimiter replaces an expired cached limiter for the same key', () =
     }
 });
 
-test('findRateLimiter answers only a limiter that was read before', () => {
-    const namespace = `test-${crypto.randomUUID()}`;
-    const policy = new RateLimiterPolicy(60_000, 2);
-
-    assert.equal(findRateLimiter(namespace, 'client-1', policy), undefined);
-    const limiter = readRateLimiter(namespace, 'client-1', policy);
-
-    assert.equal(findRateLimiter(namespace, 'client-1', policy), limiter);
-});
-
 test('a full namespace keeps every limiter in use and gives new keys one shared limiter', () => {
     const namespace = `test-${crypto.randomUUID()}`;
     const policy = new RateLimiterPolicy(60_000, 1);
@@ -143,15 +132,10 @@ test('a full namespace keeps every limiter in use and gives new keys one shared 
 
     assert.equal(readRateLimiter(namespace, 'late-1', policy).allow(), true);
     assert.equal(readRateLimiter(namespace, 'late-2', policy).allow(), false);
-    assert.equal(findRateLimiter(namespace, 'late-1', policy), undefined);
     for (const index of [0, 1, MAX_RATE_LIMITERS_PER_NAMESPACE - 1]) {
         assert.equal(readRateLimiter(namespace, `client-${index}`, policy), spent[index]);
     }
-    const elsewhere = `test-${crypto.randomUUID()}`;
-    assert.equal(
-        readRateLimiter(elsewhere, 'late-1', policy),
-        findRateLimiter(elsewhere, 'late-1', policy)
-    );
+    assert.equal(readRateLimiter(`test-${crypto.randomUUID()}`, 'late-1', policy).allow(), true);
 });
 
 test('a full namespace makes room by dropping limiters that have refilled', () => {
@@ -170,9 +154,9 @@ test('a full namespace makes room by dropping limiters that have refilled', () =
 
         const late = readRateLimiter(namespace, 'late', policy);
 
-        assert.equal(findRateLimiter(namespace, 'late', policy), late);
+        assert.notEqual(readRateLimiter(namespace, 'later', policy), late);
+        assert.equal(readRateLimiter(namespace, 'late', policy), late);
         assert.equal(readRateLimiter(namespace, 'client-0', policy), active);
-        assert.equal(findRateLimiter(namespace, 'client-1', policy), undefined);
     }
     finally {
         Date.now = originalNow;

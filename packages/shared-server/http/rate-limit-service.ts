@@ -30,41 +30,21 @@ export function readRateLimiter(
     key: string,
     policy: RateLimiterPolicy
 ): RateLimiter {
-    const existing = findRateLimiter(namespace, key, policy);
-    if (existing !== undefined) {
-        return existing;
-    }
-
     const nowEpochMs = Date.now();
-    const owner = getNamespace(namespace, nowEpochMs);
-    if (!hasRoomForLimiter(owner, nowEpochMs)) {
-        return getSharedLimiter(owner, policy, nowEpochMs);
-    }
-    const limiter = new RateLimiter(policy, nowEpochMs);
-    owner.limiters.latest(toLimiterKey(key, policy)).acceptAt(
-        limiter,
-        nowEpochMs,
-        nowEpochMs + toRetentionMs(policy)
-    );
-    return limiter;
-}
-
-/** The key's own limiter when it has one. */
-export function findRateLimiter(
-    namespace: string,
-    key: string,
-    policy: RateLimiterPolicy
-): RateLimiter | undefined {
-    const limiters = namespaces.get(toNormalisedKey(namespace))?.limiters;
+    const owner = getOrCreateNamespace(namespace, nowEpochMs);
     const limiterKey = toLimiterKey(key, policy);
-    const nowEpochMs = Date.now();
-    const limiter = limiters?.readAt(limiterKey, nowEpochMs);
-    if (limiters === undefined || limiter === undefined) {
-        return undefined;
+    const existing = owner.limiters.readAt(limiterKey, nowEpochMs);
+    if (existing === undefined && owner.limiters.size() >= MAX_RATE_LIMITERS_PER_NAMESPACE) {
+        deleteRefilledLimitersWhenAllowed(owner, nowEpochMs);
+        if (owner.limiters.size() >= MAX_RATE_LIMITERS_PER_NAMESPACE) {
+            return getOrCreateSharedLimiter(owner, policy, nowEpochMs);
+        }
     }
 
-    const entry = limiters.latest(limiterKey);
-    const expiresAt = Math.max(entry.readExpiresAtEpochMs() ?? 0, nowEpochMs + toRetentionMs(policy));
+    const limiter = existing ?? new RateLimiter(policy, nowEpochMs);
+    const entry = owner.limiters.latest(limiterKey);
+    const retentionMs = Math.max(MINIMUM_RATE_LIMITER_RETENTION_MS, policy.timebasedFilterMs);
+    const expiresAt = Math.max(entry.readExpiresAtEpochMs() ?? 0, nowEpochMs + retentionMs);
     entry.acceptAt(limiter, nowEpochMs, expiresAt);
     return limiter;
 }
@@ -77,7 +57,7 @@ export function readRequestClientKey(request: HeaderReader): string {
         UNKNOWN_CLIENT_KEY;
 }
 
-function getNamespace(namespace: string, nowEpochMs: number): RateLimiterNamespace {
+function getOrCreateNamespace(namespace: string, nowEpochMs: number): RateLimiterNamespace {
     const name = toNormalisedKey(namespace);
     const existing = namespaces.get(name);
     if (existing !== undefined) {
@@ -93,19 +73,22 @@ function getNamespace(namespace: string, nowEpochMs: number): RateLimiterNamespa
 }
 
 /** A refilled limiter answers as a new one does, so dropping it changes no caller's allowance. */
-function hasRoomForLimiter({ limiters, refilledSweeps }: RateLimiterNamespace, nowEpochMs: number): boolean {
-    if (limiters.size() >= MAX_RATE_LIMITERS_PER_NAMESPACE && refilledSweeps.allowAt(nowEpochMs)) {
-        for (const [key, entry] of limiters.entriesView()) {
-            const limiter = entry.peek();
-            if (limiter === undefined || limiter.computeTokensAt(nowEpochMs) >= limiter.policy.maxNumberToAllow) {
-                limiters.delete(key);
-            }
+function deleteRefilledLimitersWhenAllowed(
+    { limiters, refilledSweeps }: RateLimiterNamespace,
+    nowEpochMs: number
+): void {
+    if (!refilledSweeps.allowAt(nowEpochMs)) {
+        return;
+    }
+    for (const [key, entry] of limiters.entriesView()) {
+        const limiter = entry.peek();
+        if (limiter === undefined || limiter.computeTokensAt(nowEpochMs) >= limiter.policy.maxNumberToAllow) {
+            limiters.delete(key);
         }
     }
-    return limiters.size() < MAX_RATE_LIMITERS_PER_NAMESPACE;
 }
 
-function getSharedLimiter(
+function getOrCreateSharedLimiter(
     { sharedWhenFull }: RateLimiterNamespace,
     policy: RateLimiterPolicy,
     nowEpochMs: number
@@ -114,10 +97,6 @@ function getSharedLimiter(
     const limiter = sharedWhenFull.get(policyKey) ?? new RateLimiter(policy, nowEpochMs);
     sharedWhenFull.set(policyKey, limiter);
     return limiter;
-}
-
-function toRetentionMs(policy: RateLimiterPolicy): number {
-    return Math.max(MINIMUM_RATE_LIMITER_RETENTION_MS, policy.timebasedFilterMs);
 }
 
 function toLimiterKey(key: string, policy: RateLimiterPolicy): string {
