@@ -102,7 +102,7 @@ C2 of the first version is now part of C1 at 7 players, because in a tree a play
 **Extra rows, written on 2026-12-26 while the series ran and before any of these was run.** An independent review of the code
 found harm that the rows above cannot show, and the orchestrator asked for the cost by purpose. They run after the series, on the
 same builds, with five seeds. X1 to X3 are judged like the other harm limits, X1 by rule 2 and the others by rule 3. X4 and X5
-describe and decide nothing.
+describe and decide nothing. X6 and X7 are described below the table.
 
 | Id | Condition                                                                                                                          | Players | Ways |
 | -- | ---------------------------------------------------------------------------------------------------------------------------------- | ------- | ---- |
@@ -111,6 +111,21 @@ describe and decide nothing.
 | X3 | Good network, and one receiver vanishes without closing                                                                            | 3       | A, H |
 | X4 | Good network, with only `live`, or only `command`, over the server; the rows written are counted, also under A                     | 3, 7    | A, W |
 | X5 | C1 with both publishers weak                                                                                                       | 3       | A, H |
+| X6 | C4, and the weak publisher also sends one ordered `command` a second                                                               | 3       | A, H |
+| X7 | X6 without the free time, and from 30 s of the bad time all its peer links are silent while its server path works                  | 3       | A, H |
+
+**X6 and X7, written on 2026-12-26 while the series ran and before either was run.** Another session found, in a simulation of
+main, that an ordered message which finds no peer route and goes to the server can leave the two paths numbering the track
+separately; if the peer links then fall silent, the later ordered messages are lost. A hold hands messages over in the same way.
+The series has no message with an `orderingKey`, so **until these rows are run, ordered messages across a hold are a gap**. (AR Eye
+Hunter's events and snapshots use the `edge` order, which the receiver sorts, and they do cross the hold in E1.)
+
+- The ordered `command` is 1 kB, names an `orderingKey` and no `seq`, and has the receipts and deadline of the load's own `command`.
+- Counted: ordered copies that never reached the application, that reached it out of order, that reached it twice, and messages
+  told `expired` or `failed`. Rule 4 judges them, H against A, and every case is looked at.
+- H must start a hold in both rows, and in X6 also end it and send ordered messages over the peer links again. A run in which it
+  did not shows nothing about ordered messages and is reported as such.
+- If A loses ordered messages too, that is stated as a fault of today's code, and H is judged by whether it loses more.
 
 The lane (L1) scripts a full link and does not fill one, and the hold does not read the script. So L1 shows that nothing else broke,
 and says nothing about the hold itself. A hold is counted by the seconds in which `live` goes over the server, not by the
