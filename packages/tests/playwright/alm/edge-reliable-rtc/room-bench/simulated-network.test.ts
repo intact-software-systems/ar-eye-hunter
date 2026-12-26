@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest';
 
+import { computeNetworkImpairmentLinkSeed } from '@shared-test/network-impairment/network-impairment-relay-links.ts';
+import { UNIMPAIRED_NETWORK } from '@shared-test/network-impairment/network-impairment.ts';
+import { createSeededRandom } from '@shared/random/create-seeded-random.ts';
+
 import { SimulatedNetwork } from '../../../../../../tests/playwright/alm/edge-reliable-rtc/room-bench/simulated-network.ts';
 import { SimulatedOrderedChannel } from '../../../../../../tests/playwright/alm/edge-reliable-rtc/room-bench/simulated-ordered-channel.ts';
 import { VirtualClock } from '../../../../../../tests/playwright/alm/edge-reliable-rtc/room-bench/virtual-clock.ts';
@@ -12,18 +16,19 @@ interface Arrival {
 function openChannel(clock: VirtualClock, network: SimulatedNetwork) {
     const arrivals: Arrival[] = [];
     const sentAtMs = new Map<string, number>();
-    const channel = new SimulatedOrderedChannel({
+    const channel = new SimulatedOrderedChannel<string>({
         clock,
         network,
         linkName: 'a>b',
         answerLinkName: 'b>a',
+        canReceive: () => true,
         deliver: (text) => arrivals.push({ text, afterMs: clock.nowMs() - sentAtMs.get(text)! }),
         onQueueDrained: () => undefined,
         onPacketArrived: () => undefined
     });
     const send = (text: string) => {
         sentAtMs.set(text, clock.nowMs());
-        channel.send(text);
+        channel.send(text, Buffer.byteLength(text));
     };
     return { arrivals, channel, send };
 }
@@ -84,12 +89,12 @@ describe('a stall of the simulated network', () => {
         const clock = new VirtualClock(0);
         const network = new SimulatedNetwork(clock);
         network.startCondition('poor', 7, 600_000);
-        const stream = network.openStream('a>server');
+        const { toServer } = network.openTcpConnection();
         const streamed: number[] = [];
         const datagrams = new Set<number>();
         const count = 600;
         for (let index = 0; index < count; index += 1) {
-            stream.write(100, () => streamed.push(index));
+            toServer.write(100, () => streamed.push(index));
             network.sendDatagram({ linkName: 'a>b', sizeBytes: 100, arrive: () => datagrams.add(index) });
             await clock.runUntil(clock.nowMs() + 100);
         }
@@ -99,5 +104,50 @@ describe('a stall of the simulated network', () => {
         // 5 % on the way and, in the stalls of a minute, at least one of a second.
         expect(datagrams.size).toBeLessThan(count * 0.95);
         expect(datagrams.size).toBeGreaterThan(count * 0.4);
+    });
+});
+
+describe('the TCP connections of one page', () => {
+    const jittered = { ...UNIMPAIRED_NETWORK, latencyMs: 100, jitterMs: 300, seed: 3 };
+
+    it('do not hold each other back, and each follows the sequence that the trial\'s relay gives its direction', async () => {
+        const clock = new VirtualClock(0);
+        const network = new SimulatedNetwork(clock);
+        network.impair({ datagram: UNIMPAIRED_NETWORK, stream: jittered });
+        const [large, small] = [network.openTcpConnection(), network.openTcpConnection()];
+        const arrivedAtMs: number[] = [];
+
+        large.toServer.write(60_000, () => undefined);
+        small.toServer.write(100, () => arrivedAtMs.push(clock.nowMs()));
+        small.toPage.write(100, () => arrivedAtMs.push(clock.nowMs()));
+        await clock.runUntil(1_000);
+
+        const expected = ['client>upstream', 'upstream>client'].map((sequenceName) => {
+            const draw = createSeededRandom(computeNetworkImpairmentLinkSeed(jittered.seed, sequenceName));
+            // A unit's first draw decides its loss, which a stream has none of.
+            draw();
+            return 100 + 300 * draw();
+        });
+        expect(arrivedAtMs.toSorted((left, right) => left - right)).toEqual(
+            expected.toSorted((left, right) => left - right).map((atMs) => expect.closeTo(atMs, 0))
+        );
+    });
+
+    it('bring to the server what was written before the page closed one, even through a stall, and nothing back', async () => {
+        const clock = new VirtualClock(0);
+        const network = new SimulatedNetwork(clock);
+        const connection = network.openTcpConnection();
+        const arrived: string[] = [];
+        network.stall();
+
+        connection.toServer.write(100, () => arrived.push('request'));
+        connection.toPage.write(100, () => arrived.push('answer'));
+        connection.close();
+        connection.toServer.write(100, () => arrived.push('too late'));
+        await clock.runUntil(1_000);
+        network.impair({ datagram: UNIMPAIRED_NETWORK, stream: UNIMPAIRED_NETWORK });
+        await clock.runUntil(2_000);
+
+        expect(arrived).toEqual(['request']);
     });
 });

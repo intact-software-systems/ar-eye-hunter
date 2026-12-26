@@ -18,11 +18,11 @@ const LONGEST_ACK_DELAY_MS = 200;
 /** A packet that this many later answers do not name is taken for lost. */
 const MISSING_REPORTS = 3;
 
-interface Packet {
+interface Packet<Message> {
     readonly number: number;
     readonly bytes: number;
     /** Set on the last packet of a message. */
-    readonly message: string | undefined;
+    readonly message: Message | undefined;
     sentAtMs: number;
     missingReports: number;
     state: 'in-flight' | 'lost' | 'arrived';
@@ -30,13 +30,15 @@ interface Packet {
 }
 
 export namespace SimulatedOrderedChannel {
-    export interface Input {
+    export interface Input<Message> {
         readonly clock: VirtualClock;
         readonly network: SimulatedNetwork;
         readonly linkName: string;
         /** Where the answers to its packets travel. */
         readonly answerLinkName: string;
-        readonly deliver: (message: string) => void;
+        /** Whether the receiving end still takes packets; one that ended answers none. */
+        readonly canReceive: () => boolean;
+        readonly deliver: (message: Message) => void;
         /** Tells that messages left the queue for the wire. */
         readonly onQueueDrained: () => void;
         /** Tells that a packet came through, whichever way. */
@@ -49,14 +51,13 @@ export namespace SimulatedOrderedChannel {
  * lost packet shows as delay, of its own message and of each one behind it. The window, the resend timer and the
  * delayed answers follow dcSCTP; without them a bad network would carry more than it does.
  */
-export class SimulatedOrderedChannel {
-    private readonly input: SimulatedOrderedChannel.Input;
-    private isClosed = false;
-    private hasReceiver = true;
+export class SimulatedOrderedChannel<Message> {
+    private readonly input: SimulatedOrderedChannel.Input<Message>;
+    private hasSenderEnded = false;
 
-    private readonly queue: Packet[] = [];
+    private readonly queue: Packet<Message>[] = [];
     private queuedBytes = 0;
-    private readonly outstanding = new Map<number, Packet>();
+    private readonly outstanding = new Map<number, Packet<Message>>();
     private nextNumber = 1;
     private inFlightBytes = 0;
     private windowBytes = FIRST_WINDOW_PACKETS * PACKET_BYTES;
@@ -71,12 +72,12 @@ export class SimulatedOrderedChannel {
     private backoff = 1;
     private cancelResendTimer: (() => void) | undefined;
 
-    private readonly early = new Map<number, string | undefined>();
+    private readonly early = new Map<number, Message | undefined>();
     private arrivedThrough = 0;
     private unansweredPackets = 0;
     private cancelAnswerTimer: (() => void) | undefined;
 
-    constructor(input: SimulatedOrderedChannel.Input) {
+    constructor(input: SimulatedOrderedChannel.Input<Message>) {
         this.input = input;
     }
 
@@ -85,8 +86,7 @@ export class SimulatedOrderedChannel {
         return this.queuedBytes;
     }
 
-    send(message: string): void {
-        const bytes = Buffer.byteLength(message);
+    send(message: Message, bytes: number): void {
         for (let sent = 0; sent < bytes || sent === 0; sent += PACKET_BYTES) {
             const isLast = sent + PACKET_BYTES >= bytes;
             this.queue.push({
@@ -104,15 +104,10 @@ export class SimulatedOrderedChannel {
         this.sendWhatFits();
     }
 
-    /** The receiving page is gone: packets still leave, and none is answered. */
-    stopReceiving(): void {
-        this.hasReceiver = false;
-    }
-
-    close(): void {
-        this.isClosed = true;
+    /** The sending end is gone: no packet leaves any more or again. Those under way go on, as in Chromium. */
+    endSending(): void {
+        this.hasSenderEnded = true;
         this.cancelResendTimer?.();
-        this.cancelAnswerTimer?.();
     }
 
     private sendWhatFits(): void {
@@ -134,7 +129,7 @@ export class SimulatedOrderedChannel {
         }
     }
 
-    private sendPacket(packet: Packet): void {
+    private sendPacket(packet: Packet<Message>): void {
         const { clock, network, linkName } = this.input;
         packet.state = 'in-flight';
         packet.sentAtMs = clock.nowMs();
@@ -160,7 +155,7 @@ export class SimulatedOrderedChannel {
     /** No answer came in time: everything under way is taken for lost, and the window starts again from one packet. */
     private resendAll(): void {
         this.cancelResendTimer = undefined;
-        if (this.isClosed || this.outstanding.size === 0) {
+        if (this.outstanding.size === 0) {
             return;
         }
         this.slowStartBytes = Math.max(this.windowBytes / 2, LEAST_WINDOW_PACKETS * PACKET_BYTES);
@@ -172,15 +167,15 @@ export class SimulatedOrderedChannel {
         this.sendWhatFits();
     }
 
-    private markLost(packet: Packet): void {
+    private markLost(packet: Packet<Message>): void {
         if (packet.state === 'in-flight') {
             packet.state = 'lost';
             this.inFlightBytes -= packet.bytes;
         }
     }
 
-    private acceptPacket({ number, message }: Packet, isAnsweredAtOnce: boolean): void {
-        if (this.isClosed || !this.hasReceiver) {
+    private acceptPacket({ number, message }: Packet<Message>, isAnsweredAtOnce: boolean): void {
+        if (!this.input.canReceive()) {
             return;
         }
         this.input.onPacketArrived('receiver');
@@ -188,7 +183,7 @@ export class SimulatedOrderedChannel {
         if (!isRepeat) {
             this.early.set(number, message);
         }
-        const arrived: string[] = [];
+        const arrived: Message[] = [];
         while (this.early.has(this.arrivedThrough + 1)) {
             this.arrivedThrough += 1;
             const whole = this.early.get(this.arrivedThrough);
@@ -211,7 +206,7 @@ export class SimulatedOrderedChannel {
         this.cancelAnswerTimer?.();
         this.cancelAnswerTimer = undefined;
         this.unansweredPackets = 0;
-        if (this.isClosed) {
+        if (!this.input.canReceive()) {
             return;
         }
         const through = this.arrivedThrough;
@@ -224,7 +219,7 @@ export class SimulatedOrderedChannel {
     }
 
     private acceptAnswer(through: number, early: ReadonlySet<number>): void {
-        if (this.isClosed) {
+        if (this.hasSenderEnded) {
             return;
         }
         this.input.onPacketArrived('sender');

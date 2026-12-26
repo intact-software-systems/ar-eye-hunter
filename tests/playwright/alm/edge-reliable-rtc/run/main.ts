@@ -6,8 +6,9 @@ import type { AlmSevereConditionName } from '@shared-test/rallar-bb-test/conform
 
 import type { ClosedLinkPlan } from '../closed-link/run-closed-link.ts';
 import type { EdgeTrialArm } from '../edge-trial-contract.ts';
+import { bundleEdgeTrialPage } from './bundle-edge-trial-page.ts';
 import { computeEdgeTrialFigures } from './compute-edge-trial-figures.ts';
-import { bundleEdgeTrialPage, runEdgeTrial } from './run-edge-trial.ts';
+import { runEdgeTrial } from './run-edge-trial.ts';
 
 const { values } = parseArgs({
     options: {

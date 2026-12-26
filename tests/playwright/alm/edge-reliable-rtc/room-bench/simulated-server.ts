@@ -3,13 +3,13 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
-import { createFullStackApiProfileEnvironment } from '../../../../../apps/rallar-black-box/playwright-full-stack-api-server.ts';
+import { createEdgeTrialApiEnvironment } from '../run/create-edge-trial-api-environment.ts';
 import type { SimulatedRealm } from './simulated-realm.ts';
 
 const REPOSITORY_ROOT = resolve(import.meta.dirname, '../../../../..');
 /** Where the bundled server finds the clock, timers and randomness of its realm. */
 const SERVER_GLOBALS = 'edgeRoomBenchServer';
-const HIGH_AUTH_LIMIT = '100000';
+const ADDRESS_RATE_LIMIT = 100_000;
 export const SIMULATED_API_ORIGIN = 'http://api.simulated';
 
 /** Bun's `ServerWebSocket`, as far as the server and Hono use it. */
@@ -43,6 +43,13 @@ export interface SimulatedServerSocket {
     receiveClose(code: number, reason: string): void;
 }
 
+/** What a page reaches of the server. */
+export interface SimulatedApi {
+    fetch(request: Request): Promise<Response>;
+    /** Answers false when the server refused the socket. */
+    upgrade(url: string, sink: SimulatedSocketSink, onOpen: (socket: SimulatedServerSocket) => void): Promise<boolean>;
+}
+
 export interface SimulatedServerInput {
     readonly realm: SimulatedRealm;
     readonly degreeLimit: number;
@@ -55,7 +62,7 @@ export interface SimulatedServerInput {
  * The real API server, all of it, in this process. Only Bun's own HTTP and WebSocket listener is replaced: requests
  * and sockets reach the server's handlers directly, at the time that the simulated network brings them.
  */
-export class SimulatedServer {
+export class SimulatedServer implements SimulatedApi {
     private readonly options: BunServeOptions;
 
     private constructor(options: BunServeOptions) {
@@ -72,7 +79,14 @@ export class SimulatedServer {
             navigator: { hardwareConcurrency: 4 },
             process: {
                 ...process,
-                env: toServerEnvironment(input),
+                env: createEdgeTrialApiEnvironment({
+                    advertisedBaseUrl: SIMULATED_API_ORIGIN,
+                    pageOrigin: SIMULATED_API_ORIGIN,
+                    listenPort: 80,
+                    meshMinSize: input.meshMinSize,
+                    degreeLimit: input.degreeLimit,
+                    addressRateLimit: ADDRESS_RATE_LIMIT
+                }),
                 on: () => undefined,
                 once: () => undefined,
                 off: () => undefined,
@@ -97,7 +111,6 @@ export class SimulatedServer {
         return await this.options.fetch(request, { requestIP: () => ({ address: '127.0.0.1' }), upgrade: () => false });
     }
 
-    /** Answers false when the server refused the socket. */
     async upgrade(
         url: string,
         sink: SimulatedSocketSink,
@@ -163,21 +176,6 @@ export class SimulatedServer {
         });
         websocket.open(socket);
     }
-}
-
-function toServerEnvironment({ degreeLimit, meshMinSize }: SimulatedServerInput): Record<string, string> {
-    return {
-        ...createFullStackApiProfileEnvironment(),
-        RALLAR_REGISTRATION_IP_RATE_LIMIT: HIGH_AUTH_LIMIT,
-        RALLAR_LOGIN_IP_RATE_LIMIT: HIGH_AUTH_LIMIT,
-        RALLAR_ICE_RATE_LIMIT_REQUESTS: HIGH_AUTH_LIMIT,
-        RALLAR_RTC_TOPOLOGY_DEGREE_LIMIT: String(degreeLimit),
-        RALLAR_RTC_TOPOLOGY_MESH_MIN_SIZE: String(meshMinSize),
-        RALLAR_API_BASE_URL: SIMULATED_API_ORIGIN,
-        RALLAR_WS_BASE_URL: SIMULATED_API_ORIGIN.replace('http', 'ws'),
-        CORS_ORIGINS: SIMULATED_API_ORIGIN,
-        PORT: '80'
-    };
 }
 
 /** Bun answers an upgraded socket with status 101, which Node's `Response` refuses; nobody reads that answer here. */

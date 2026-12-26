@@ -3,20 +3,25 @@ import type { Timers } from '@shared/resilience/timers.ts';
 import { NetworkImpairmentHeldUnits } from '../../../../../packages/shared-test/network-impairment/network-impairment-held-units.ts';
 import { NetworkImpairmentRelayLinks } from '../../../../../packages/shared-test/network-impairment/network-impairment-relay-links.ts';
 import { NETWORK_IMPAIRMENT_STREAM_SEGMENT_BYTES } from '../../../../../packages/shared-test/network-impairment/network-impairment-stream-relay.ts';
-import {
-    UNIMPAIRED_NETWORK,
-    type NetworkImpairment
-} from '../../../../../packages/shared-test/network-impairment/network-impairment.ts';
+import { UNIMPAIRED_NETWORK } from '../../../../../packages/shared-test/network-impairment/network-impairment.ts';
 import { computeAlmSevereImpairmentTimeline } from '../../../../../packages/shared-test/rallar-bb-test/conformance/alm/severe-environment/compute-alm-severe-impairment-timeline.ts';
 import {
     createAlmSevereConditions,
     type AlmSevereConditionName
 } from '../../../../../packages/shared-test/rallar-bb-test/conformance/alm/severe-environment/create-alm-severe-conditions.ts';
 import { getAlmSevereEntryLimitOfBuild } from '../../../../../packages/shared-test/rallar-bb-test/conformance/alm/severe-environment/get-alm-severe-entry-limit-of-build.ts';
+import type { AlmSevereRelayImpairments } from '../../../../../packages/shared-test/rallar-bb-test/conformance/alm/severe-environment/to-alm-severe-relay-impairments.ts';
 import type { VirtualClock } from './virtual-clock.ts';
 
 /** What a path between two programs of one machine takes, in one direction. */
 const LOOPBACK_MS = 0.1;
+
+/**
+ * As the trial's stream relay names them: each connection has two links of its own, and every link of a direction
+ * follows the one seeded sequence of that direction from its beginning.
+ */
+const TO_SERVER_SEQUENCE_NAME = 'client>upstream';
+const TO_PAGE_SEQUENCE_NAME = 'upstream>client';
 
 export interface SimulatedDatagram {
     /** The direction it belongs to; each has a seeded sequence of its own, as on the trial's relay. */
@@ -30,6 +35,14 @@ export interface SimulatedStream {
     write(sizeBytes: number, arrive: () => void): void;
     /** What was written and has not arrived. */
     getHeldBytes(): number;
+}
+
+/** One TCP connection of a page to the server. */
+export interface SimulatedTcpConnection {
+    readonly toServer: SimulatedStream;
+    readonly toPage: SimulatedStream;
+    /** The page ends it: what it wrote before still arrives, and nothing comes back. */
+    close(): void;
 }
 
 interface HeldWrite {
@@ -47,6 +60,7 @@ export class SimulatedNetwork {
     private readonly datagramLinks = createLinks('datagram');
     private readonly streamLinks = createLinks('stream');
     private readonly streams = new Set<HeldStream>();
+    private tcpConnectionCount = 0;
     private isStalled = false;
     private isImpaired = false;
     /** Raised by each stall: a datagram under way then is lost. */
@@ -70,10 +84,28 @@ export class SimulatedNetwork {
                     this.stall();
                 }
                 else {
-                    this.impair(change.impairment.datagram, change.impairment.stream, change.kind !== 'restore');
+                    this.impair(change.impairment);
+                    this.isImpaired = change.kind !== 'restore';
                 }
             });
         }
+    }
+
+    /** Until the next impairment every datagram is lost, and every stream holds what is written. */
+    stall(): void {
+        this.isStalled = true;
+        this.isImpaired = true;
+        this.stallCount += 1;
+        this.streams.forEach((stream) => stream.stall());
+    }
+
+    /** Applies to everything from now on, and ends a stall. */
+    impair({ datagram, stream }: AlmSevereRelayImpairments): void {
+        this.isStalled = false;
+        this.isImpaired = true;
+        this.datagramLinks.setImpairment(datagram);
+        this.streamLinks.setImpairment(stream);
+        this.streams.forEach((held) => held.resume());
     }
 
     sendDatagram({ linkName, sizeBytes, arrive }: SimulatedDatagram): void {
@@ -96,24 +128,39 @@ export class SimulatedNetwork {
         }
     }
 
-    openStream(linkName: string): SimulatedStream {
+    openTcpConnection(): SimulatedTcpConnection {
+        this.tcpConnectionCount += 1;
+        const toServer = this.openStream(TO_SERVER_SEQUENCE_NAME);
+        const toPage = this.openStream(TO_PAGE_SEQUENCE_NAME);
+        return {
+            toServer,
+            toPage,
+            close: () => {
+                toServer.endWriting();
+                toPage.discard();
+            }
+        };
+    }
+
+    private openStream(sequenceName: string): HeldStream {
+        const linkName = `${this.tcpConnectionCount}:${sequenceName}`;
         const stream = new HeldStream({
             timers: this.timers,
             isStalled: this.isStalled,
-            computeReleaseAtMs: (sizeBytes) => this.computeStreamReleaseAtMs(linkName, sizeBytes)
+            computeReleaseAtMs: (sizeBytes) => this.computeStreamReleaseAtMs(linkName, sequenceName, sizeBytes),
+            onRetired: () => {
+                this.streams.delete(stream);
+                this.streamLinks.retireLink(linkName);
+            }
         });
         this.streams.add(stream);
         return stream;
     }
 
-    closeStream(stream: SimulatedStream): void {
-        this.streams.delete(stream as HeldStream);
-    }
-
     /** When the last segment is through: each takes a delay of its own, and none overtakes. */
-    private computeStreamReleaseAtMs(linkName: string, sizeBytes: number): number {
+    private computeStreamReleaseAtMs(linkName: string, sequenceName: string, sizeBytes: number): number {
         const arrivalMs = this.clock.nowMs();
-        const link = this.streamLinks.getLink(linkName, linkName);
+        const link = this.streamLinks.getLink(linkName, sequenceName);
         let releaseAtMs = arrivalMs;
         for (let sent = 0; sent < sizeBytes; sent += NETWORK_IMPAIRMENT_STREAM_SEGMENT_BYTES) {
             const segmentBytes = Math.min(NETWORK_IMPAIRMENT_STREAM_SEGMENT_BYTES, sizeBytes - sent);
@@ -125,20 +172,6 @@ export class SimulatedNetwork {
         }
         return releaseAtMs + LOOPBACK_MS;
     }
-
-    private stall(): void {
-        this.isStalled = true;
-        this.stallCount += 1;
-        this.streams.forEach((stream) => stream.stall());
-    }
-
-    private impair(datagram: NetworkImpairment, stream: NetworkImpairment, isImpaired: boolean): void {
-        this.isStalled = false;
-        this.isImpaired = isImpaired;
-        this.datagramLinks.setImpairment(datagram);
-        this.streamLinks.setImpairment(stream);
-        this.streams.forEach((held) => held.resume());
-    }
 }
 
 class HeldStream implements SimulatedStream {
@@ -146,10 +179,13 @@ class HeldStream implements SimulatedStream {
         readonly timers: Timers;
         readonly isStalled: boolean;
         readonly computeReleaseAtMs: (sizeBytes: number) => number;
+        /** It carries nothing any more. May be told again. */
+        readonly onRetired: () => void;
     };
     private readonly scheduled: NetworkImpairmentHeldUnits<HeldWrite>;
     private readonly stalled: HeldWrite[] = [];
     private isStalled: boolean;
+    private hasWriterEnded = false;
     private heldBytes = 0;
     private lastReleaseAtMs = -Infinity;
 
@@ -159,12 +195,29 @@ class HeldStream implements SimulatedStream {
         this.scheduled = new NetworkImpairmentHeldUnits(input.timers, ({ sizeBytes, arrive }) => {
             this.heldBytes -= sizeBytes;
             arrive();
+            this.retireWhenEmpty();
         });
     }
 
     write(sizeBytes: number, arrive: () => void): void {
-        this.heldBytes += sizeBytes;
-        this.offer({ sizeBytes, arrive });
+        if (!this.hasWriterEnded) {
+            this.heldBytes += sizeBytes;
+            this.offer({ sizeBytes, arrive });
+        }
+    }
+
+    endWriting(): void {
+        if (!this.hasWriterEnded) {
+            this.hasWriterEnded = true;
+            this.retireWhenEmpty();
+        }
+    }
+
+    discard(): void {
+        this.scheduled.discard();
+        this.stalled.splice(0);
+        this.heldBytes = 0;
+        this.endWriting();
     }
 
     getHeldBytes(): number {
@@ -181,6 +234,12 @@ class HeldStream implements SimulatedStream {
         this.isStalled = false;
         this.lastReleaseAtMs = -Infinity;
         held.forEach((write) => this.offer(write));
+    }
+
+    private retireWhenEmpty(): void {
+        if (this.hasWriterEnded && this.heldBytes === 0) {
+            this.input.onRetired();
+        }
     }
 
     private offer(write: HeldWrite): void {

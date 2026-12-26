@@ -1,7 +1,7 @@
 import { SimulatedEventTarget } from './simulated-event-target.ts';
-import type { SimulatedNetwork, SimulatedStream } from './simulated-network.ts';
+import type { SimulatedNetwork, SimulatedTcpConnection } from './simulated-network.ts';
 import type { SimulatedRealm } from './simulated-realm.ts';
-import type { SimulatedServer, SimulatedServerSocket } from './simulated-server.ts';
+import type { SimulatedApi, SimulatedServerSocket } from './simulated-server.ts';
 
 const CONNECTING = 0;
 const OPEN = 1;
@@ -14,12 +14,6 @@ const GOING_AWAY_CODE = 1001;
 const FRAME_HEADER_BYTES = 8;
 const CONTROL_BYTES = 200;
 
-interface OpenConnection {
-    readonly toServer: SimulatedStream;
-    readonly toPage: SimulatedStream;
-    serverSocket: SimulatedServerSocket | undefined;
-}
-
 export interface SimulatedPageSockets {
     readonly WebSocket: unknown;
     /** From now on the server hears of a closed socket only this much later. */
@@ -31,18 +25,18 @@ export interface SimulatedPageSockets {
 export function createSimulatedPageSockets(input: {
     readonly realm: SimulatedRealm;
     readonly network: SimulatedNetwork;
-    readonly server: SimulatedServer;
+    readonly server: SimulatedApi;
 }): SimulatedPageSockets {
     const { realm, network, server } = input;
     const open = new Set<SimulatedWebSocket>();
     let closingDelayMs = 0;
     /** On the room's clock, since the page may be gone by then. */
-    const writeClosing = (stream: SimulatedStream, arrive: () => void): void => {
+    const writeClosing = ({ toServer }: SimulatedTcpConnection, arrive: () => void): void => {
         if (closingDelayMs === 0) {
-            stream.write(CONTROL_BYTES, arrive);
+            toServer.write(CONTROL_BYTES, arrive);
         }
         else {
-            realm.clock.schedule(closingDelayMs, () => stream.write(CONTROL_BYTES, arrive));
+            realm.clock.schedule(closingDelayMs, () => toServer.write(CONTROL_BYTES, arrive));
         }
     };
 
@@ -59,16 +53,12 @@ export function createSimulatedPageSockets(input: {
         readonly protocol = '';
         binaryType = 'blob';
         readyState = CONNECTING;
-        private readonly connection: OpenConnection;
+        private readonly connection = network.openTcpConnection();
+        private serverSocket: SimulatedServerSocket | undefined;
 
         constructor(url: string | URL) {
             super();
             this.url = String(url);
-            this.connection = {
-                toServer: network.openStream(`${realm.name}>server`),
-                toPage: network.openStream(`server>${realm.name}`),
-                serverSocket: undefined
-            };
             open.add(this);
             this.connection.toServer.write(CONTROL_BYTES, () => this.connect());
         }
@@ -84,7 +74,7 @@ export function createSimulatedPageSockets(input: {
             if (this.readyState === OPEN) {
                 this.connection.toServer.write(
                     Buffer.byteLength(text) + FRAME_HEADER_BYTES,
-                    () => this.connection.serverSocket?.receive(text)
+                    () => this.serverSocket?.receive(text)
                 );
             }
         }
@@ -94,8 +84,8 @@ export function createSimulatedPageSockets(input: {
                 return;
             }
             this.readyState = CLOSING;
-            writeClosing(this.connection.toServer, () => {
-                this.connection.serverSocket?.receiveClose(code, reason);
+            writeClosing(this.connection, () => {
+                this.serverSocket?.receiveClose(code, reason);
                 this.connection.toPage.write(CONTROL_BYTES, () => this.end(code, reason));
             });
         }
@@ -106,8 +96,9 @@ export function createSimulatedPageSockets(input: {
                 return;
             }
             this.readyState = CLOSED;
-            writeClosing(this.connection.toServer, () => {
-                this.connection.serverSocket?.receiveClose(GOING_AWAY_CODE, '');
+            writeClosing(this.connection, () => {
+                this.serverSocket?.receiveClose(GOING_AWAY_CODE, '');
+                this.connection.close();
             });
         }
 
@@ -123,7 +114,7 @@ export function createSimulatedPageSockets(input: {
                 close: (code, reason) => this.connection.toPage.write(CONTROL_BYTES, () => this.end(code, reason)),
                 getHeldBytes: () => this.connection.toPage.getHeldBytes()
             }, (serverSocket) => {
-                this.connection.serverSocket = serverSocket;
+                this.serverSocket = serverSocket;
                 this.connection.toPage.write(CONTROL_BYTES, () => {
                     if (this.readyState === CONNECTING && !realm.getIsClosed()) {
                         this.readyState = OPEN;
@@ -146,8 +137,7 @@ export function createSimulatedPageSockets(input: {
             }
             this.readyState = CLOSED;
             open.delete(this);
-            network.closeStream(this.connection.toServer);
-            network.closeStream(this.connection.toPage);
+            this.connection.close();
             if (!realm.getIsClosed()) {
                 this.tell(new CloseEvent('close', { code, reason, wasClean: code !== ABNORMAL_CLOSE_CODE }));
             }

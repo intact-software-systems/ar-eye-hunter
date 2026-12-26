@@ -37,6 +37,10 @@ const { values } = parseArgs({
     }
 });
 
+const { senders } = values;
+if (senders !== 'every-page' && senders !== 'first-page') {
+    throw new Error(`--senders is every-page or first-page, and not ${senders}`);
+}
 await mkdir(values.out, { recursive: true });
 const { run, cost } = await runRoomBench({
     arm: values.arm as EdgeTrialArm,
@@ -56,7 +60,7 @@ const { run, cost } = await runRoomBench({
     gapWaitMs: Number(values['gap-wait']),
     degreeLimit: Number(values.degree),
     meshMinSize: Number(values.mesh),
-    senders: values.senders as 'every-page' | 'first-page',
+    senders,
     peerTimes: {
         descriptionMs: Number(values['description-ms']),
         handshakeMs: Number(values['handshake-ms']),
@@ -65,7 +69,8 @@ const { run, cost } = await runRoomBench({
     tabCloseMs: Number(values['tab-close-ms']),
     bundleDirectory: join(values.out, `server-${process.pid}`)
 });
-const name = `${values.condition}-${values.pages}p-${values.interval}ms-${values.round}-${values.arm}`;
+const cell = `${values.condition}-${values.pages}p-${values.interval}ms-${values.round}-${values.arm}`;
+const name = senders === 'first-page' ? `${cell}-one-sender` : cell;
 await writeFile(join(values.out, `${name}.json`), JSON.stringify(run));
 console.log(name, JSON.stringify(computeEdgeTrialFigures(run)), JSON.stringify(cost));
 // The server's workers would run on for ever.

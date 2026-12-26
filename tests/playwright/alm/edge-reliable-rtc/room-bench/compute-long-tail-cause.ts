@@ -2,7 +2,7 @@ import { computeEdgeTrialMessageOutcomes } from '../run/compute-edge-trial-messa
 import type { EdgeTrialRun } from '../run/run-edge-trial.ts';
 
 /** A pair this late waited for all of today's resends, or for something else than a resend. */
-export const LONG_TAIL_MS = 5_000;
+const LONG_TAIL_MS = 5_000;
 /** When the server brings a message whose three resends over RTC all failed. */
 const HAND_OVER_FROM_MS = 7_500;
 const HAND_OVER_TO_MS = 8_700;

@@ -14,17 +14,11 @@ import {
 
 const P256_PRIVATE_KEY_BYTES = 32;
 
-type EcdsaKeyAlgorithm = { readonly name: string; readonly namedCurve: string; };
-
 /**
  * The WebCrypto of one page or of the server, computed by Node within the call. Node's own answers from other threads,
  * at a time that no virtual clock knows. The algorithms are the real ones: every signature is made and checked.
  */
-export function createSimulatedCrypto(
-    random: () => number
-): Pick<Crypto, 'getRandomValues' | 'randomUUID' | 'subtle'> & {
-    readonly SubtleCrypto: new() => SubtleCrypto;
-} {
+export function createSimulatedCrypto(random: () => number) {
     const fillRandom = (bytes: Uint8Array): Uint8Array => {
         for (let index = 0; index < bytes.length; index += 1) {
             bytes[index] = Math.floor(random() * 256);
@@ -37,7 +31,7 @@ export function createSimulatedCrypto(
             return toArrayBuffer(createHash(toHashName(algorithm)).update(toBytes(data)).digest());
         }
 
-        async generateKey(algorithm: EcdsaKeyAlgorithm, extractable: boolean): Promise<CryptoKeyPair> {
+        async generateKey(algorithm: EcKeyAlgorithm, extractable: boolean): Promise<CryptoKeyPair> {
             const pair = createECDH('prime256v1');
             pair.setPrivateKey(Buffer.from(fillRandom(new Uint8Array(P256_PRIVATE_KEY_BYTES))));
             const point = pair.getPublicKey();
@@ -64,13 +58,13 @@ export function createSimulatedCrypto(
         async importKey(
             format: string,
             key: JsonWebKey | BufferSource,
-            algorithm: EcdsaKeyAlgorithm,
+            algorithm: EcKeyImportParams | HmacImportParams,
             extractable: boolean,
             usages: KeyUsage[]
         ): Promise<CryptoKey> {
             if (format === 'raw') {
                 const secret = createSecretKey(toBytes(key as BufferSource));
-                return secret.toCryptoKey(algorithm as unknown as HmacImportParams, extractable, usages) as CryptoKey;
+                return secret.toCryptoKey(algorithm as HmacImportParams, extractable, usages) as CryptoKey;
             }
             assertSupported(format === 'jwk', `importKey ${format}`);
             return createPublicKey({ key: key as object, format: 'jwk' })
@@ -102,7 +96,7 @@ export function createSimulatedCrypto(
         async sign(_algorithm: AlgorithmIdentifier, key: CryptoKey, data: BufferSource): Promise<ArrayBuffer> {
             return toArrayBuffer(
                 key.algorithm.name === 'HMAC'
-                    ? createHmac('sha256', KeyObject.from(key)).update(toBytes(data)).digest()
+                    ? computeHmac(key, data)
                     : sign('sha256', toBytes(data), { key: KeyObject.from(key), dsaEncoding: 'ieee-p1363' })
             );
         }
@@ -113,21 +107,26 @@ export function createSimulatedCrypto(
             signature: BufferSource,
             data: BufferSource
         ): Promise<boolean> {
+            if (key.algorithm.name === 'HMAC') {
+                return computeHmac(key, data).equals(toBytes(signature));
+            }
             const checked = { key: KeyObject.from(key), dsaEncoding: 'ieee-p1363' } as const;
             return verify('sha256', toBytes(data), checked, toBytes(signature));
         }
     }
-    const SubtleCrypto = SimulatedSubtleCrypto as unknown as new() => SubtleCrypto;
     return {
-        SubtleCrypto,
-        subtle: new SubtleCrypto(),
-        getRandomValues: (values) => {
-            const view = values as unknown as ArrayBufferView;
-            fillRandom(new Uint8Array(view.buffer, view.byteOffset, view.byteLength));
+        SubtleCrypto: SimulatedSubtleCrypto,
+        subtle: new SimulatedSubtleCrypto(),
+        getRandomValues: <Values extends ArrayBufferView>(values: Values): Values => {
+            fillRandom(new Uint8Array(values.buffer, values.byteOffset, values.byteLength));
             return values;
         },
         randomUUID: () => toUuid(fillRandom(new Uint8Array(16)))
     };
+}
+
+function computeHmac(key: CryptoKey, data: BufferSource): Buffer {
+    return createHmac('sha256', KeyObject.from(key)).update(toBytes(data)).digest();
 }
 
 function toUuid(bytes: Uint8Array): ReturnType<Crypto['randomUUID']> {

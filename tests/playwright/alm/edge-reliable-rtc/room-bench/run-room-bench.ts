@@ -1,6 +1,7 @@
 import { createSeededRandom } from '@shared/random/create-seeded-random.ts';
 import { toError } from '@shared/resilience/to-error.ts';
 
+import { runEdgeTrialChurn } from '../run/run-edge-trial-churn.ts';
 import type { EdgeTrialParticipant, EdgeTrialRun, EdgeTrialRunInput } from '../run/run-edge-trial.ts';
 import { SimulatedNetwork } from './simulated-network.ts';
 import {
@@ -11,7 +12,7 @@ import {
 } from './simulated-page.ts';
 import { SimulatedPeerNetwork, type SimulatedPeerTimes } from './simulated-peer-connection.ts';
 import { SimulatedRealm } from './simulated-realm.ts';
-import { SIMULATED_API_ORIGIN, SimulatedServer } from './simulated-server.ts';
+import { SIMULATED_API_ORIGIN, SimulatedServer, type SimulatedApi } from './simulated-server.ts';
 import { VirtualClock } from './virtual-clock.ts';
 
 const STARTED_AT_MS = Date.UTC(2026, 0, 1);
@@ -58,11 +59,16 @@ export interface RoomBenchRun {
     readonly cost: RoomBenchCost;
 }
 
-interface PresentPlayer {
+interface OpenedPage {
     readonly name: string;
-    readonly sessionId: string;
     readonly simulated: SimulatedPage;
+}
+
+interface PresentPlayer extends OpenedPage {
+    readonly sessionId: string;
     readonly joinedAtMs: number;
+    /** The start of the sending, or its own joining when that was later. */
+    readonly measuredFromMs: number;
 }
 
 /**
@@ -82,10 +88,10 @@ export async function runRoomBench(input: RoomBenchInput): Promise<RoomBenchRun>
     return await new SimulatedRoom(input, { clock, server, programs }).run();
 }
 
-class SimulatedRoom {
+export class SimulatedRoom {
     private readonly input: RoomBenchInput;
     private readonly clock: VirtualClock;
-    private readonly server: SimulatedServer;
+    private readonly server: SimulatedApi;
     private readonly programs: SimulatedPagePrograms;
     private readonly network: SimulatedNetwork;
     private readonly peers: SimulatedPeerNetwork;
@@ -100,7 +106,7 @@ class SimulatedRoom {
         input: RoomBenchInput,
         host: {
             readonly clock: VirtualClock;
-            readonly server: SimulatedServer;
+            readonly server: SimulatedApi;
             readonly programs: SimulatedPagePrograms;
         }
     ) {
@@ -120,12 +126,15 @@ class SimulatedRoom {
         const runningFromMs = performance.now();
         this.network.startCondition(condition, seed, durationMs + drainMs + CONDITION_MARGIN_MS);
         const startedAtMs = this.clock.nowMs();
+        this.present = this.present.map((player) => ({ ...player, measuredFromMs: startedAtMs }));
         this.present.forEach((player) => this.startSending(player));
         await this.churnUntil(startedAtMs + durationMs);
         this.present.forEach(({ simulated }) => simulated.page.stopSending());
         const stoppedAtMs = this.clock.nowMs();
         await this.runUntil(stoppedAtMs + drainMs);
-        this.present.forEach((player) => this.ended.push(this.toEnded(player, startedAtMs, undefined)));
+        this.present.forEach((player) =>
+            this.ended.push(this.toEnded(player, { leftAtMs: undefined, endedAtMs: stoppedAtMs }))
+        );
         return {
             run: {
                 input: {
@@ -156,11 +165,13 @@ class SimulatedRoom {
     }
 
     private async formRoom(): Promise<void> {
-        await this.join();
+        this.present.push(await this.join());
         while (this.present.length < this.input.pageCount) {
             const wave = Math.min(JOIN_WAVE, this.input.pageCount - this.present.length);
             await this.clock.runUntilSettled(
-                Promise.all(Array.from({ length: wave }, () => this.openPlayer())),
+                Promise.all(Array.from({ length: wave }, async () => {
+                    this.present.push(await this.enter(this.openPage()));
+                })),
                 ENTER_TIMEOUT_MS
             );
         }
@@ -177,38 +188,47 @@ class SimulatedRoom {
     }
 
     private async churnUntil(endAtMs: number): Promise<void> {
-        const { churnEveryMs } = this.input;
-        let leaves = true;
-        while (churnEveryMs > 0 && this.clock.nowMs() + churnEveryMs < endAtMs) {
-            const nextAtMs = this.clock.nowMs() + churnEveryMs;
-            await (leaves ? this.leave() : this.joinRunningRoom());
-            leaves = !leaves;
-            await this.runUntil(nextAtMs);
-        }
-        await this.runUntil(endAtMs);
+        await runEdgeTrialChurn({
+            churnEveryMs: this.input.churnEveryMs,
+            endAtMs,
+            random: this.random,
+            nowMs: () => this.clock.nowMs(),
+            waitUntil: async (atMs) => await this.runUntil(atMs),
+            // Any but the first, whose player owns the room.
+            getLeavers: () => this.present.slice(1),
+            leave: async (player) => this.leave(player),
+            join: async () => await this.joinRunningRoom()
+        });
     }
 
-    private async leave(): Promise<void> {
-        const leavers = this.present.slice(1);
-        const player = leavers[Math.floor(this.random() * leavers.length)]!;
+    private leave(player: PresentPlayer): void {
         this.present = this.present.filter((stayer) => stayer !== player);
         // As it is now: the page adds to its record until it is gone.
-        this.ended.push(structuredClone(this.toEnded(player, 0, this.clock.nowMs())));
+        this.ended.push(
+            structuredClone(this.toEnded(player, { leftAtMs: this.clock.nowMs(), endedAtMs: this.clock.nowMs() }))
+        );
         player.simulated.close(this.input.tabCloseMs);
     }
 
     private async joinRunningRoom(): Promise<void> {
         await this.join().then(
-            (player) => this.startSending(player),
+            (player) => {
+                this.present.push(player);
+                this.startSending(player);
+            },
             (error) => this.failedJoins.push(toError(error).message)
         );
     }
 
     private async join(): Promise<PresentPlayer> {
-        return await this.clock.runUntilSettled(this.openPlayer(), ENTER_TIMEOUT_MS);
+        const opened = this.openPage();
+        return await this.clock.runUntilSettled(this.enter(opened), ENTER_TIMEOUT_MS).catch((error) => {
+            opened.simulated.close(0);
+            throw error;
+        });
     }
 
-    private async openPlayer(): Promise<PresentPlayer> {
+    private openPage(): OpenedPage {
         this.opened += 1;
         const name = `p${this.opened}`;
         const simulated = openSimulatedPage({
@@ -220,6 +240,10 @@ class SimulatedRoom {
             server: this.server,
             programs: this.programs
         });
+        return { name, simulated };
+    }
+
+    private async enter({ name, simulated }: OpenedPage): Promise<PresentPlayer> {
         const { arm, ackDelayMs, confirmationTtlMs, ackTimeoutMs, maxResends, gapWaitMs } = this.input;
         const sessionId = await simulated.page.enter({
             arm,
@@ -235,13 +259,9 @@ class SimulatedRoom {
             pageName: name,
             roomId: ROOM_ID,
             createsRoom: name === 'p1'
-        }).catch((error) => {
-            simulated.close(0);
-            throw error;
         });
-        const player = { name, sessionId, simulated, joinedAtMs: this.clock.nowMs() };
-        this.present.push(player);
-        return player;
+        const joinedAtMs = this.clock.nowMs();
+        return { name, sessionId, simulated, joinedAtMs, measuredFromMs: joinedAtMs };
     }
 
     private startSending({ name, simulated }: PresentPlayer): void {
@@ -260,15 +280,17 @@ class SimulatedRoom {
         }
     }
 
-    private toEnded(player: PresentPlayer, measuredFromMs: number, leftAtMs: number | undefined): EdgeTrialParticipant {
-        const { name, joinedAtMs, simulated } = player;
+    private toEnded(
+        { name, joinedAtMs, measuredFromMs, simulated }: PresentPlayer,
+        { leftAtMs, endedAtMs }: { readonly leftAtMs: number | undefined; readonly endedAtMs: number; }
+    ): EdgeTrialParticipant {
         return {
             ...simulated.page.readRecord(),
             name,
             joinedAtMs,
             leftAtMs,
             taskMs: 0,
-            measuredMs: this.clock.nowMs() - Math.max(joinedAtMs, measuredFromMs),
+            measuredMs: endedAtMs - measuredFromMs,
             consoleErrors: simulated.consoleErrors,
             contactedHosts: []
         };

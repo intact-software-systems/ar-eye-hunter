@@ -1,21 +1,19 @@
-import { build } from 'esbuild';
-import { join, resolve } from 'node:path';
 import { compileFunction } from 'node:vm';
 
 import { EDGE_TRIAL_GLOBAL, type EdgeTrialPage } from '../edge-trial-contract.ts';
+import { bundleBrowserScript, EDGE_TRIAL_PAGE_ENTRY } from '../run/bundle-edge-trial-page.ts';
 import { SimulatedEventTarget } from './simulated-event-target.ts';
-import type { SimulatedNetwork } from './simulated-network.ts';
+import type { SimulatedNetwork, SimulatedTcpConnection } from './simulated-network.ts';
 import {
     SimulatedDataChannel,
     SimulatedPeerConnection,
     type SimulatedPeerNetwork
 } from './simulated-peer-connection.ts';
 import { SimulatedRealm } from './simulated-realm.ts';
-import { createRealmGlobal, type SimulatedServer } from './simulated-server.ts';
+import { createRealmGlobal, type SimulatedApi } from './simulated-server.ts';
 import { createSimulatedPageSockets } from './simulated-web-socket.ts';
 import type { VirtualClock } from './virtual-clock.ts';
 
-const REPOSITORY_ROOT = resolve(import.meta.dirname, '../../../../..');
 const REQUEST_HEADER_BYTES = 400;
 /** Measured in Chromium: a closing tab hears `pagehide`, in which the page ends its links itself, and is gone 10 to 20 ms later. */
 const PAGE_HIDE_MS = 10;
@@ -70,7 +68,7 @@ export interface SimulatedPageInput {
     readonly clock: VirtualClock;
     readonly network: SimulatedNetwork;
     readonly peers: SimulatedPeerNetwork;
-    readonly server: SimulatedServer;
+    readonly server: SimulatedApi;
     readonly programs: SimulatedPagePrograms;
 }
 
@@ -84,12 +82,18 @@ export interface SimulatedPage {
 
 export async function compileSimulatedPagePrograms(): Promise<SimulatedPagePrograms> {
     const [page, database] = await Promise.all([
-        bundle({ entryPoints: ['tests/playwright/alm/edge-reliable-rtc/page/edge-trial-page.ts'] }),
-        bundle({
+        bundleBrowserScript({
+            ...EDGE_TRIAL_PAGE_ENTRY,
+            format: 'iife',
+            // The page puts counting classes in place of these, and all its code must then find those.
+            define: { WebSocket: 'globalThis.WebSocket', RTCPeerConnection: 'globalThis.RTCPeerConnection' }
+        }),
+        bundleBrowserScript({
             stdin: {
                 contents: `export { IDBFactory, IDBKeyRange } from 'fake-indexeddb';`,
-                resolveDir: REPOSITORY_ROOT
+                resolveDir: import.meta.dirname
             },
+            format: 'iife',
             globalName: 'database'
         })
     ]);
@@ -158,53 +162,39 @@ export function openSimulatedPage(input: SimulatedPageInput): SimulatedPage {
     };
 }
 
-async function bundle(entry: Parameters<typeof build>[0]): Promise<string> {
-    const { outputFiles } = await build({
-        ...entry,
-        absWorkingDir: REPOSITORY_ROOT,
-        tsconfig: join(REPOSITORY_ROOT, 'tsconfig.json'),
-        bundle: true,
-        format: 'iife',
-        platform: 'browser',
-        target: 'es2022',
-        write: false,
-        logLevel: 'error',
-        // The trial's page puts counting classes in place of these, and all its code must then find those.
-        define: { WebSocket: 'globalThis.WebSocket', RTCPeerConnection: 'globalThis.RTCPeerConnection' }
-    });
-    return outputFiles![0]!.text;
-}
-
 function createDatabaseGlobals(realm: SimulatedRealm, { database }: SimulatedPagePrograms): Record<string, unknown> {
     const { setImmediate } = realm.globals;
     const { IDBFactory, IDBKeyRange } = database(createRealmGlobal({ setImmediate }), setImmediate);
     return { indexedDB: new IDBFactory(), IDBKeyRange };
 }
 
+/** Measured in Chromium: a request takes a connection that has none under way, and opens one when there is none. */
 function createSimulatedFetch(realm: SimulatedRealm, { network, server }: SimulatedPageInput): typeof fetch {
+    const idle: SimulatedTcpConnection[] = [];
     return async (resource, init) => {
         const request = new Request(resource, init);
         const body = init?.body === undefined || init.body === null ? 0 : String(init.body).length;
-        const toServer = network.openStream(`${realm.name}>server`);
-        const toPage = network.openStream(`server>${realm.name}`);
+        const connection = idle.pop() ?? network.openTcpConnection();
         const { signal } = request;
         try {
-            return await new Promise<Response>((resolve, reject) => {
+            const answer = await new Promise<Response>((resolve, reject) => {
                 signal.addEventListener('abort', () => reject(signal.reason), { once: true });
-                toServer.write(REQUEST_HEADER_BYTES + body, () => {
+                connection.toServer.write(REQUEST_HEADER_BYTES + body, () => {
                     void server.fetch(request).then(async (response) => {
                         const text = await response.text();
-                        toPage.write(
+                        connection.toPage.write(
                             REQUEST_HEADER_BYTES + text.length,
                             () => realm.getIsClosed() || resolve(new Response(text === '' ? null : text, response))
                         );
                     }).catch(reject);
                 });
             });
+            idle.push(connection);
+            return answer;
         }
-        finally {
-            network.closeStream(toServer);
-            network.closeStream(toPage);
+        catch (error) {
+            connection.close();
+            throw error;
         }
     };
 }

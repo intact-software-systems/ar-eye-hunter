@@ -8,6 +8,8 @@ export type SimulatedGlobals = Record<string, unknown>;
 
 /** Browsers and Node alike let at least this pass before a timer runs, so a loop of zero delays still ends. */
 const SHORTEST_TIMER_MS = 1;
+/** Both run a timer at once whose delay is longer than this or no number. */
+const LONGEST_TIMER_MS = 2 ** 31 - 1;
 
 /** One page or the server: its own timers and randomness on the room's one clock. Once closed, none of its tasks runs. */
 export class SimulatedRealm {
@@ -69,7 +71,7 @@ export class SimulatedRealm {
             (repeats: boolean) => (run: (...values: unknown[]) => void, delayMs = 0, ...values: unknown[]) =>
                 new SimulatedTimer(this, {
                     run: () => run(...values),
-                    delayMs: Math.max(SHORTEST_TIMER_MS, delayMs),
+                    delayMs: delayMs >= SHORTEST_TIMER_MS && delayMs <= LONGEST_TIMER_MS ? delayMs : SHORTEST_TIMER_MS,
                     repeats
                 });
         const clearTimer = (timer: SimulatedTimer | undefined) => timer?.cancel();

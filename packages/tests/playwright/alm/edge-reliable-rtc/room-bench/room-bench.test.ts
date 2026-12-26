@@ -1,5 +1,5 @@
 import { execFile } from 'node:child_process';
-import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { mkdtemp, readdir, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { promisify } from 'node:util';
@@ -12,12 +12,16 @@ const REPOSITORY_ROOT = resolve(import.meta.dirname, '../../../../../..');
 const COMMAND = 'tests/playwright/alm/edge-reliable-rtc/room-bench/main.ts';
 const ROOM = ['--pages', '4', '--seconds', '9', '--drain', '10', '--churn', '4000'];
 
-/** A process makes one run, since the server is loaded once. */
+/** A process makes one run, since the server is loaded once. Answers the name of the run's file. */
+async function startBench(options: readonly string[]): Promise<string> {
+    const input = ['--no-deprecation', '--import', 'tsx', COMMAND, ...ROOM, ...options];
+    const { stdout } = await promisify(execFile)(process.execPath, input, { cwd: REPOSITORY_ROOT });
+    return `${stdout.split(' ')[0]}.json`;
+}
+
 async function runBench(directory: string, name: string, options: readonly string[]): Promise<EdgeTrialRun> {
     const out = join(directory, name);
-    const input = ['--no-deprecation', '--import', 'tsx', COMMAND, ...ROOM, '--out', out, ...options];
-    const { stdout } = await promisify(execFile)(process.execPath, input, { cwd: REPOSITORY_ROOT });
-    return JSON.parse(await readFile(join(out, `${stdout.split(' ')[0]}.json`), 'utf8')) as EdgeTrialRun;
+    return JSON.parse(await readFile(join(out, await startBench(['--out', out, ...options])), 'utf8')) as EdgeTrialRun;
 }
 
 describe('the room bench', () => {
@@ -57,4 +61,19 @@ describe('the room bench', () => {
         expect(dataFramesPerMessage).toBeLessThan(9);
         expect(ackFramesPerMessage).toBeGreaterThanOrEqual(2);
     });
+
+    it('names a run with one sender apart from the one in which every page sends', async () => {
+        const out = join(directory, 'one-sender');
+        const shorter = ['--seconds', '2', '--drain', '1', '--churn', '0'];
+        const file = await startBench([...shorter, '--senders', 'first-page', '--out', out]);
+
+        expect(await readdir(join(directory, 'today'))).not.toContain(file);
+        const run = JSON.parse(await readFile(join(out, file), 'utf8')) as EdgeTrialRun;
+        expect(run.participants.filter(({ sends }) => sends.length > 0).map(({ name }) => name)).toEqual(['p1']);
+    }, 60_000);
+
+    it('refuses senders that it does not know', async () => {
+        await expect(startBench(['--seconds', '2', '--out', join(directory, 'refused'), '--senders', 'every']))
+            .rejects.toThrow('--senders is every-page or first-page, and not every');
+    }, 60_000);
 });
