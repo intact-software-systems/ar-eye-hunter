@@ -10139,7 +10139,8 @@ components:
         holds `rallarDirectoryListing` at most. An audit stamp the caller did not write itself keeps
         `atEpochMs` only: its actor is the service `rallar-server` and its `reason`, `traceId` and
         `requestId` are null. `invitedByPrincipalId` is null. `group.ownerPrincipalId` stays, because
-        every group names its owner. A repeated accepted mutation returns its original answer.
+        every group names its owner. A repeated accepted mutation returns its original answer; a repeated
+        presence request reads the group again.
       required:
         - causalRevision
         - group

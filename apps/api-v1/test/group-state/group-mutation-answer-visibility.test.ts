@@ -32,7 +32,7 @@ interface AnswerRoom {
 }
 
 describe('a group mutation answer shows a caller only what the caller may read', () => {
-    test.each(['pending', 'invited'] as const)('a caller with a %s membership who leaves, once and again, gets its own row', async (status) => {
+    test.each(['pending', 'invited'] as const)('a caller whose membership is %s and who leaves, once and again, gets its own row', async (status) => {
         const room = await createAnswerRoom(status === 'pending' ? 'manager-approval' : 'open');
         if (status === 'pending') {
             await requireOk(postGroupStateMutation(room.player, `${ROOM_PATH}/join`, { requestId: 'answer-visibility-join' }));
@@ -242,11 +242,11 @@ async function assertRefusedAsRead(room: AnswerRoom, code: string, pending: Prom
 /** The answer keeps the facts of the room and names nobody but the room's owner and the caller itself. */
 function assertOwnRowAnswer(answer: GroupSnapshot, stored: GroupSnapshot, status: GroupMemberStatus): void {
     const { metadata, formationElectorate, created, updated, ...facts } = answer.group;
-    const { metadata: _metadata, formationElectorate: _electorate, created: _created, updated: _updated, ...storedFacts } = stored.group;
+    const { metadata: _metadata, formationElectorate: _electorate, created: storedCreated, updated: storedUpdated, ...storedFacts } = stored.group;
     assert.deepEqual(facts, storedFacts);
     assert.equal(facts.ownerPrincipalId, 'owner');
     assert.deepEqual(metadata, { rallarDirectoryListing: 'unlisted' });
-    assert.deepEqual([created.atEpochMs, updated.atEpochMs], [_created.atEpochMs, _updated.atEpochMs]);
+    assert.deepEqual([created.atEpochMs, updated.atEpochMs], [storedCreated.atEpochMs, storedUpdated.atEpochMs]);
     assert.deepEqual([formationElectorate, answer.activeSessions, answer.publicationGrants], [[], [], []]);
     assert.deepEqual(answer.causalRevision, stored.causalRevision);
     assert.deepEqual([answer.memberCount, answer.onlineMemberCount], [stored.memberCount, stored.onlineMemberCount]);
