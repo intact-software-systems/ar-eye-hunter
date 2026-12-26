@@ -6,6 +6,7 @@
 | [TOOL2](#tool2) | A session with the maintainer's go-ahead may merge a green, settled pull request to `main`       | In force |
 | [TOOL3](#tool3) | The Hetzner install script states the declared Node major itself, and a test keeps the two equal | In force |
 | [TOOL4](#tool4) | CI fails a pull request on newly unformatted files and lists old ones                            | In force |
+| [TOOL5](#tool5) | Pull requests run a Fjordfall smoke set when relevant; the full browser suite runs nightly       | In force |
 
 ### TOOL1
 
@@ -122,3 +123,24 @@
   `scripts/format-changed.mjs`, `packages/tests/repo/changed-format/`
 - Source: the maintainer's answer of 2026-12-24, relayed by the coordinating session, which put the question to them in
   condensed wording; [PR #1353](https://github.com/intact-software-systems/ar-eye-hunter/pull/1353)
+
+### TOOL5
+
+- Date: 2026-12-26
+- Status: In force
+- Question: "should I limit the Fjordfall browser lanes to relevant changes on this branch, with a 4-shard smoke set on
+  PRs and the full suite nightly?" The full solo suite is 3,628 tests on 20 runners and took 344 minutes of test time in
+  its last green run (6dcbb2575). It ran on every ready pull request the games gate selects, 99 of the last 100 merges.
+- Options: the one proposed, or leaving the full suite on every such pull request.
+- Decision: "Yes do that." `scripts/fjordfall-lane-selection.mjs` skips the Fjordfall jobs when every changed path is one
+  that cannot affect them; an unknown path or a failed detection runs them. A selected pull request runs
+  `apps/fjordfall/smoke.config.ts` on four runners, about 43 minutes of test time, and the multiplayer tests. The full
+  solo suite runs nightly on `main` and on dispatch. By the same rule 63 of those 100 merges would have run the smoke set.
+- Accepted costs: a regression outside the smoke set, such as a layout fault on one device, shows up the night after it
+  merges instead of on its pull request.
+- Reason, as the question or the chosen option gives it: the suite's runner time on later pull requests.
+- Code and tests: `scripts/fjordfall-lane-selection/`, `apps/fjordfall/smoke.config.ts`,
+  `.github/workflows/games-release-gate.yml`, `.github/workflows/fjordfall-browser-observation.yml`,
+  `packages/tests/repo/fjordfall-lane-selection/`, `packages/tests/repo/games-release-gate-lanes.test.ts`
+- Source: the maintainer's answer of 2026-12-26;
+  [PR #1181](https://github.com/intact-software-systems/ar-eye-hunter/pull/1181)

@@ -1,11 +1,13 @@
 import { load } from 'js-yaml';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import {
     describe,
     expect,
     it
 } from 'vitest';
+
+import fjordfallSmokeConfig from '../../../apps/fjordfall/smoke.config.ts';
 
 interface WorkflowStep {
     readonly env?: Readonly<Record<string, string>>;
@@ -18,6 +20,7 @@ interface WorkflowStep {
 }
 
 interface WorkflowJob {
+    readonly if?: string;
     readonly needs?: string | readonly string[];
     readonly steps?: readonly WorkflowStep[];
     readonly strategy?: {
@@ -37,9 +40,16 @@ const releaseGate = load(
 const gamesReleaseGate = load(
     readFileSync(path.join(repoRoot, '.github/workflows/games-release-gate.yml'), 'utf8')
 ) as WorkflowDocument;
+const fjordfallObservation = load(
+    readFileSync(path.join(repoRoot, '.github/workflows/fjordfall-browser-observation.yml'), 'utf8')
+) as WorkflowDocument;
 
 function toRunText(jobs: Readonly<Record<string, WorkflowJob>>): string {
     return Object.values(jobs).flatMap((job) => (job.steps ?? []).map((step) => step.run ?? '')).join('\n');
+}
+
+function isUpload(step: WorkflowStep): boolean {
+    return step.uses?.startsWith('actions/upload-artifact@') === true;
 }
 
 describe('Games Release Gate lanes', () => {
@@ -60,48 +70,57 @@ describe('Games Release Gate lanes', () => {
         }
     });
 
-    it('partitions the solo suite exactly once and keeps multiplayer independent of solo failures', () => {
-        const solo = gamesReleaseGate.jobs['fjordfall-solo'];
-        const rooms = gamesReleaseGate.jobs['e2e-game-rooms'];
-        expect(solo.needs ?? []).not.toContain('e2e-game-rooms');
-        expect(rooms.needs ?? []).not.toContain('fjordfall-solo');
-        const shards = solo?.strategy?.matrix.shard ?? [];
+    it.each([
+        { job: gamesReleaseGate.jobs['fjordfall-smoke'], config: 'apps/fjordfall/smoke.config.ts' },
+        {
+            job: fjordfallObservation.jobs['fjordfall-browser-observation'],
+            config: 'apps/fjordfall/playwright.config.ts'
+        }
+    ])('runs every shard of $config exactly once', ({ job, config }) => {
+        const shards = job.strategy?.matrix.shard ?? [];
         expect(shards.length).toBeGreaterThan(1);
-        expect(shards.toSorted((a, b) => a - b)).toEqual(Array.from({ length: shards.length }, (_, i) => i + 1));
-        expect(solo.strategy?.['fail-fast']).toBe(false);
-        const soloRun = toRunText({ solo });
-        expect(soloRun).toContain('--shard=${{ matrix.shard }}/${{ strategy.job-total }}');
-        expect(soloRun).not.toContain('apps/fjordfall/multiplayer.config.ts');
-
-        const roomsRun = toRunText({ rooms });
-        expect(roomsRun).not.toContain('apps/fjordfall/playwright.config.ts');
+        expect(shards).toEqual(Array.from({ length: shards.length }, (_, index) => index + 1));
+        expect(job.strategy?.['fail-fast']).toBe(false);
+        expect(toRunText({ job })).toContain(`npx playwright test --config ${config}`);
+        expect(toRunText({ job })).toContain('--shard=${{ matrix.shard }}/${{ strategy.job-total }}');
     });
 
-    it('provides Mesa a virtual display only for the two Fjordfall browser commands', () => {
-        const mesa = Object.entries(gamesReleaseGate.jobs).flatMap(([job, definition]) =>
-            (definition.steps ?? [])
-                .filter((step) => step.env?.FJORDFALL_CHROMIUM_RENDERER === 'mesa')
-                .map((step) => [job, step.shell, step.run])
-        );
-        const display = 'xvfb-run -a bash --noprofile --norc -eo pipefail {0}';
-        const command = /^npx playwright test --config apps\/fjordfall\/playwright\.config\.ts\s/;
-        expect(mesa.toSorted()).toEqual([
-            ['e2e-game-rooms', display, 'npx playwright test --config apps/fjordfall/multiplayer.config.ts'],
-            ['fjordfall-solo', display, expect.stringMatching(command)]
+    it('leaves the full Fjordfall suite to the nightly run', () => {
+        expect(gamesRun).not.toContain('apps/fjordfall/playwright.config.ts');
+    });
+
+    it('names only spec files that exist in the Fjordfall smoke set', () => {
+        const patterns = [fjordfallSmokeConfig.testMatch ?? []].flat().map(String);
+
+        expect(patterns.length).toBeGreaterThan(0);
+        expect(patterns.filter((pattern) => !existsSync(path.join(repoRoot, 'tests/playwright', pattern.replace('**/', ''))))).toEqual([]);
+    });
+
+    it('runs the Fjordfall jobs, and no other game job, only when the caller selects them', () => {
+        const conditional = Object.entries(gamesReleaseGate.jobs).filter(([, job]) => job.if !== undefined);
+
+        expect(conditional.map(([name, job]) => [name, job.if])).toEqual([
+            ['fjordfall-smoke', '${{ inputs.run_fjordfall }}'],
+            ['fjordfall-multiplayer', '${{ inputs.run_fjordfall }}']
         ]);
     });
 
+    it('gives every Fjordfall browser command Mesa and a virtual display', () => {
+        const jobs = { ...gamesReleaseGate.jobs, ...fjordfallObservation.jobs };
+        const commands = Object.values(jobs).flatMap((job) => job.steps ?? []).filter((step) => step.run?.includes('playwright test --config apps/fjordfall/'));
+
+        expect(commands).toHaveLength(3);
+        for (const step of commands) {
+            expect(step.shell).toBe('xvfb-run -a bash --noprofile --norc -eo pipefail {0}');
+            expect(step.env?.FJORDFALL_CHROMIUM_RENDERER).toBe('mesa');
+        }
+    });
+
     it('keeps private Fjordfall room output out of release artifacts even after a failure', () => {
-        for (const job of Object.values(gamesReleaseGate.jobs)) {
-            for (const step of job.steps ?? []) {
-                if (!step.uses?.startsWith('actions/upload-artifact@')) {
-                    continue;
-                }
-                expect(step.with?.path).not.toContain('tmp/fjordfall-multiplayer');
-                if (job === gamesReleaseGate.jobs['e2e-game-rooms'] && step.if?.includes('failure()')) {
-                    expect(step.if).toContain('matrix.lane != \'fjordfall\'');
-                }
-            }
+        const multiplayerSteps = gamesReleaseGate.jobs['fjordfall-multiplayer'].steps ?? [];
+        expect(multiplayerSteps.filter(isUpload)).toEqual([]);
+        for (const step of Object.values(gamesReleaseGate.jobs).flatMap((job) => job.steps ?? []).filter(isUpload)) {
+            expect(step.with?.path).not.toContain('tmp/fjordfall-multiplayer');
         }
     });
 
@@ -111,7 +130,6 @@ describe('Games Release Gate lanes', () => {
 
     it('runs the supported game-room browser lanes', () => {
         expect(gamesReleaseGate.jobs['e2e-game-rooms']?.strategy?.matrix?.lane).toEqual([
-            'fjordfall',
             'dropworks',
             'ar-eye',
             'relic',

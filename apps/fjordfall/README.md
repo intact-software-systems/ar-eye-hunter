@@ -61,6 +61,7 @@ offline. Its **Cold visit** attachment lists each transfer.
 Run `npm --workspace fjordfall run test` and `npm --workspace fjordfall run build`.
 Install Chromium and WebKit with Playwright and run
 `npx playwright test --config apps/fjordfall/playwright.config.ts --workers=1`.
+Pull requests run the smaller `apps/fjordfall/smoke.config.ts`; the full suite runs nightly.
 Run `npx playwright test --config apps/fjordfall/multiplayer.config.ts` for the isolated
 API and browser journeys on ports 18190 and 4282.
 [Unit tests](../../packages/tests/fjordfall) cover document boundaries and deterministic simulation.
