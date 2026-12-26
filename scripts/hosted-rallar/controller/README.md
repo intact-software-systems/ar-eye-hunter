@@ -499,19 +499,18 @@ It performs:
 2. Fetch origin and check out RALLAR_REPO_REF, default main; a full commit SHA is
    checked out detached, while a branch follows its current remote head. The ref
    is refused, with the checkout and services untouched, unless it carries
-   `package-lock.json`, each role app's `src/main.ts` and no `deno.json`, on
-   api/games each app's `src/check-configuration.ts`, and pins a Bun no newer than the installed one. `02-deploy-controller.sh` uses
+   `package-lock.json`, each role app's `src/main.ts` and no `deno.json`,
+   and each app's `src/check-configuration.ts`, and pins a Bun no newer than the installed one. `02-deploy-controller.sh` uses
    the same checkout step.
 3. Run npm ci.
 4. On api: build the rallar-black-box SPA with public `VITE_RALLAR_*` defaults.
 5. On api/games: install the Ubuntu `postgresql` server if absent and keep it
    enabled.
-6. On api/games: prepare the replica link certificates, new ones when needed,
-   and ask the new build whether it accepts the configuration it will start with
+6. On api/games: prepare the replica link certificates, new ones when needed. Then ask the new build whether it accepts the configuration it will start with
    (see below). A refusal ends the rollout here, with the old build running.
    Then put the certificates in place, rewrite the role's systemd units and stop the role's services.
-   On control, no build is asked: the stored runs are copied instead, and a failed
-   copy ends the rollout here.
+   On control, there are no certificates; the build is asked with the live environment
+   file. Then the stored runs are copied, and a failed copy ends the rollout here.
 7. On api: publish static SPA files to /var/www/rallar-black-box.
 8. On api: write `/etc/rallar/black-box-spa.env` as a non-secret audit file.
 9. On api: install the environment file that was checked in step 6, with the
@@ -1344,9 +1343,9 @@ What differs from the games server:
   themselves as `control-snapshot.json.before-<UTC time>`. A notice on the run's page
   names the copy; the last five are kept.
 - The result files in `/tmp/rallar-distributed-runs` on the server are deleted.
-- No configuration check runs before the stop, unlike on the other servers: a build
-  from before such a check would be refused, and with it the way back. A build that
-  does not start ends the run red, with the server down.
+- The configuration check runs before the stop, with the environment file as it is on
+  the server. It does not read the stored runs: a build that cannot read them ends the
+  run red, with the server down.
 - `RALLAR_BLACK_BOX_ALLOWED_ORIGINS` is set back to the black-box page alone, so an
   origin added by hand on the server is lost.
 - A headless worker on this server is not stopped, but the rollout deletes the

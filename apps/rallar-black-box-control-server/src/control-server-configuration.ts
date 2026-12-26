@@ -1,4 +1,7 @@
-import { isBlackBoxControlProductionHardeningEnabled } from '@shared-server/http/black-box-control-production-env.ts';
+import {
+    assertBlackBoxControlProductionEnv,
+    isBlackBoxControlProductionHardeningEnabled
+} from '@shared-server/http/black-box-control-production-env.ts';
 import { DEFAULT_SERVER_SHUTDOWN_DEADLINE_MS } from '@shared-server/process/default-server-shutdown-deadline-ms.ts';
 import { RALLAR_BLACK_BOX_CONTROL_MAX_FRAME_BYTES } from '@shared-test/rallar-bb-test/control-protocol.ts';
 import type { ControlRunSnapshotBounds } from '@shared-test/rallar-bb-test/control-snapshots.ts';
@@ -154,6 +157,19 @@ export function validateBlackBoxControlServerConfiguration(
             ? [`RALLAR_BLACK_BOX_DEADLINE_SWEEP_INTERVAL_MS must be at least 1; got ${configuration.deadlineSweepIntervalMs}.`]
             : [])
     ];
+}
+
+/** The configuration a start needs. Throws with every reason the server refuses to start with this environment. */
+export function requireBlackBoxControlServerConfiguration(
+    environment: BlackBoxControlEnvironment
+): BlackBoxControlServerConfiguration {
+    assertBlackBoxControlProductionEnv(environment);
+    const configuration = readBlackBoxControlServerConfiguration(environment);
+    const issues = validateBlackBoxControlServerConfiguration(configuration);
+    if (issues.length > 0) {
+        throw new Error(`Invalid black-box control server configuration: ${issues.join(' ')}`);
+    }
+    return configuration;
 }
 
 function readAccessConfiguration(

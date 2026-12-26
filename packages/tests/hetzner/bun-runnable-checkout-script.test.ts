@@ -42,8 +42,7 @@ async function writeCommitTree(sourceDir: string, shape: CommitShape): Promise<v
         if (shape.kind === 'deno') {
             await writeFile(path.join(sourceDir, appDir, 'deno.json'), '{}\n');
         }
-        // The control server has no such check.
-        if (shape.kind === 'bun' && appDir !== 'apps/rallar-black-box-control-server') {
+        if (shape.kind === 'bun') {
             await writeFile(path.join(sourceDir, appDir, 'src/check-configuration.ts'), 'export {};\n');
         }
     }
@@ -94,8 +93,7 @@ async function createRolloutRepository(context: TestContext, prefix: string): Pr
 async function runCheckoutSelfTest(
     context: TestContext,
     repository: RolloutRepository,
-    repoRef: string,
-    role: 'api' | 'control' = 'api'
+    repoRef: string
 ): Promise<OwnedTestProcessOutcome> {
     return await runOwnedTestProcess(context, {
         executable: 'bash',
@@ -107,7 +105,7 @@ async function runCheckoutSelfTest(
                 LC_ALL: 'C',
                 RALLAR_CHECKOUT_DIR: repository.checkoutDir,
                 RALLAR_REPO_REF: repoRef,
-                RALLAR_CONTROLLER_ROLE: role,
+                RALLAR_CONTROLLER_ROLE: 'api',
                 RALLAR_BUN_SELF_TEST_VERSION: hostBunVersion,
                 RALLAR_ROLLOUT_SCRIPT_SELF_TEST: 'checkout-ref'
             }
@@ -192,17 +190,6 @@ describe('runnable Bun checkout', () => {
             stderr: expect.stringContaining(refusal)
         });
         expect(await readCheckoutHead(repository)).toBe(headBefore);
-    });
-
-    it('checks out a control server, which has no configuration check', async (context) => {
-        const repository = await createRolloutRepository(context, 'rallar-rollout-control-');
-        await repository.git(repository.sourceDir, ['checkout', '-b', 'control']);
-        const commit = await commitTree(repository, { kind: 'bun-without-check', pinnedBunVersion: hostBunVersion }, 'control');
-        await repository.git(repository.sourceDir, ['push', '-u', 'origin', 'control']);
-
-        const { stdout } = await runCheckoutSelfTest(context, repository, 'control', 'control');
-
-        expect(stdout).toContain(`checkoutHead=${commit}`);
     });
 
     it.for([

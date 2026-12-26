@@ -616,22 +616,26 @@ if [[ "${RALLAR_ROLE_HAS_POSTGRES}" == "1" ]]; then
 	install_rallar_api_postgres_server
 fi
 
+if [[ "${RALLAR_CONTROLLER_ROLE}" == control ]]; then
+	staging_dir="$(mktemp -d)"
+else
+	staging_dir="$(create_rallar_replica_link_staging_dir)"
+fi
+trap 'rm -rf -- "${staging_dir}"' EXIT
 if [[ "${RALLAR_CONTROLLER_ROLE}" != control ]]; then
 	echo "==> Preparing the replica link certificates"
-	staging_dir="$(create_rallar_replica_link_staging_dir)"
-	trap 'rm -rf -- "${staging_dir}"' EXIT
 	prepare_rallar_replica_link_certificates "${staging_dir}"
-
-	echo "==> Checking the new build's configuration"
-	check_new_build_configuration
-
-	echo "==> Installing the replica link certificates"
-	install_rallar_replica_link_certificates "${staging_dir}"
 fi
+
+echo "==> Checking the new build's configuration"
+check_new_build_configuration
 
 if [[ "${RALLAR_CONTROLLER_ROLE}" == control ]]; then
 	echo "==> Copying the stored runs"
 	copy_control_snapshot
+else
+	echo "==> Installing the replica link certificates"
+	install_rallar_replica_link_certificates "${staging_dir}"
 fi
 
 echo "==> Writing systemd units"

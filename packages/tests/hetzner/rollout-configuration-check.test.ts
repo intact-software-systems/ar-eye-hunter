@@ -74,6 +74,7 @@ id:-u) echo 0 ;;
 systemd-run:*)
 	for argument in "$@"; do
 		case "\${argument}" in
+		--property=EnvironmentFile=/etc/rallar/*) ;; # The control unit names the live file.
 		--property=EnvironmentFile=/*) cp "\${argument#--property=EnvironmentFile=}" "${at('checked.env')}" ;;
 		--property=Environment=RALLAR_REPLICA_LINK_*_PATH=*) [[ -s "\${argument##*_PATH=}" ]] || { echo "\${argument##*=} is missing" >&2; exit 1; } ;;
 		esac
@@ -252,11 +253,11 @@ describe('the configuration check of a rollout', () => {
 
 describe('the rollout of the control server', () => {
     it('stops and starts the control server alone, and keeps its tokens', async (context) => {
-        const host = await createControllerHost(context, { role: 'control', hasCheck: false });
+        const host = await createControllerHost(context, { role: 'control', hasCheck: true });
 
         const { stdout } = await host.rollOut('accepts');
 
-        expect((await host.readCommands()).filter((command) => /^systemctl (?!status)|prisma|^systemd-run/.test(command))).toEqual([
+        expect((await host.readCommands()).filter((command) => /^systemctl (?!status)|prisma/.test(command))).toEqual([
             'systemctl daemon-reload',
             'systemctl stop rallar-black-box-control.service',
             'systemctl daemon-reload',
@@ -269,8 +270,26 @@ describe('the rollout of the control server', () => {
         expect(stdout).toContain('Rollout complete');
     });
 
+    it('stops and copies nothing when the new build refuses its configuration', async (context) => {
+        const host = await createControllerHost(context, { role: 'control', hasCheck: true });
+        await writeFile(path.join(host.controlStateDir, 'control-snapshot.json'), 'what the old build stored');
+
+        await expect(host.rollOut('refuses')).rejects.toMatchObject({
+            stderr: expect.stringContaining('::error::rallar-black-box-control.service: the new build refuses its configuration')
+        });
+
+        const commands = await host.readCommands();
+        expect(commands.filter((command) => command.startsWith('systemd-run '))).toEqual([
+            expect.stringMatching(/ --property=EnvironmentFile=\/etc\/rallar\/control-server\.env .*\/usr\/local\/bin\/bun run src\/check-configuration\.ts$/)
+        ]);
+        expect(commands.filter((command) => /^systemctl (?!status)/.test(command))).toEqual([]);
+        expect(await readdir(host.unitDir)).toEqual([relicService]);
+        expect(await readdir(host.controlStateDir)).toEqual(['control-snapshot.json']);
+        expect(await readdir(host.temporaryDir)).toEqual([]);
+    });
+
     it('copies the stored runs before it stops the server, names the copy and keeps the last five', async (context) => {
-        const host = await createControllerHost(context, { role: 'control', hasCheck: false });
+        const host = await createControllerHost(context, { role: 'control', hasCheck: true });
         const snapshotFile = path.join(host.controlStateDir, 'control-snapshot.json');
         await writeFile(snapshotFile, 'what the old build stored');
         for (const day of ['01', '02', '03', '04', '05']) {
@@ -289,7 +308,7 @@ describe('the rollout of the control server', () => {
     });
 
     it('stops nothing when the stored runs cannot be copied', async (context) => {
-        const host = await createControllerHost(context, { role: 'control', hasCheck: false });
+        const host = await createControllerHost(context, { role: 'control', hasCheck: true });
         // A folder is no file to copy, for root as well.
         await mkdir(path.join(host.controlStateDir, 'control-snapshot.json'));
 

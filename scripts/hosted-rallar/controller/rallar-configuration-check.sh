@@ -4,7 +4,7 @@
 # processes still run. systemd runs the check with the unit's own properties, so the environment, the user and the
 # file permissions are the ones the server gets.
 
-# Checks every unit of the api or games role in a directory. Fails when one build refuses its configuration.
+# Checks every unit of the role in a directory. Fails when one build refuses its configuration.
 check_rallar_role_configuration() {
 	local unit_dir="$1" service refused=0
 	for service in "${RALLAR_ROLE_APP_SERVICES[@]}"; do

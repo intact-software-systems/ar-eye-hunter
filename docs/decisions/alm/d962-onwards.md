@@ -13520,9 +13520,8 @@ Card G, a dead tab's message, asked on its own after the six:
   started again with the file from before. So the rollout copies `control-snapshot.json` before the stop and keeps the
   last five copies.
 - What it costs: each rollout ends the open connections to this server for some seconds, deletes the result files in
-  `/tmp/rallar-distributed-runs` on it, and sets its allowed origins back to the black-box page. The new build's
-  configuration is not checked before the stop, unlike on the other hosts (#1402): such a check refuses every build that lacks it,
-  and so the way back.
+  `/tmp/rallar-distributed-runs` on it, and sets its allowed origins back to the black-box page. The new build is asked
+  about its configuration before the stop, as on the other hosts (D1276), but not whether it can read the stored runs.
 - The automatic update is built and off. The repository variable `CONTROL_SERVER_AUTOMATIC_UPDATE` = `on` starts it. It
   follows a green deployment of a merge as a run of its own, not as a job of that deployment: it can wait an hour for a
   distributed run, and later deployments would wait with it. Otherwise it decides as the games server's does (D1319),

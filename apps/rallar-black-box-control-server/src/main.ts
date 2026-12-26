@@ -1,4 +1,3 @@
-import { assertBlackBoxControlProductionEnv } from '@shared-server/http/black-box-control-production-env.ts';
 import { initServerProcessShutdown } from '@shared-server/process/init-server-process-shutdown.ts';
 import { createConsoleRallarTimingSink } from '@shared-server/rallar-system/observability/timing.ts';
 import { createDefaultBackgroundTimers, createDefaultTimers } from '@shared/resilience/timers.ts';
@@ -6,10 +5,7 @@ import { createDefaultBackgroundTimers, createDefaultTimers } from '@shared/resi
 import { ControlAgentSockets } from './control-agent-sockets.ts';
 import { ControlArtifactRecorder } from './control-artifact-recorder.ts';
 import { startControlDeadlineSweep } from './control-deadline-sweep.ts';
-import {
-    readBlackBoxControlServerConfiguration,
-    validateBlackBoxControlServerConfiguration
-} from './control-server-configuration.ts';
+import { requireBlackBoxControlServerConfiguration } from './control-server-configuration.ts';
 import { createRallarBlackBoxControlService } from './control-service.ts';
 import { ControlSnapshotPersistence } from './control-snapshot-persistence.ts';
 import { applyControlCorsHeaders, corsOriginsFromAllowedOrigins } from './cors.ts';
@@ -28,13 +24,7 @@ import {
 
 const DEFAULT_PORT = 5180;
 
-assertBlackBoxControlProductionEnv(process.env);
-
-const security = readBlackBoxControlServerConfiguration(process.env);
-const configurationIssues = validateBlackBoxControlServerConfiguration(security);
-if (configurationIssues.length > 0) {
-    throw new Error(`Invalid black-box control server configuration: ${configurationIssues.join(' ')}`);
-}
+const security = requireBlackBoxControlServerConfiguration(process.env);
 const port = Number(process.env['PORT'] ?? DEFAULT_PORT);
 const corsOrigins = corsOriginsFromAllowedOrigins(security.allowedOrigins);
 const timers = createDefaultTimers();

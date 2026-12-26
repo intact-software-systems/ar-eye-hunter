@@ -284,7 +284,7 @@ On the hosted controllers the deploy scripts make the authority, the certificate
 [Replica link certificates](../scripts/hosted-rallar/controller/README.md#replica-link-certificates).
 
 `bun run src/check-configuration.ts` in the folder of a server (`apps/api-v1`, `apps/relic-hunter-server-v1`,
-`apps/ar-eye-hunter-server-v1`) answers whether that build would accept the environment it is run with, these
+`apps/ar-eye-hunter-server-v1`, `apps/rallar-black-box-control-server`) answers whether that build would accept the environment it is run with, these
 files included. It exits 1 with the reason when not, and opens no database and no port.
 
 An example for the process on host `api-1.internal`, whose peers dial it by that name:
