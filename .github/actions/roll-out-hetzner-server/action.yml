@@ -7,6 +7,9 @@ inputs:
   host:
     description: Host name to connect to, as root.
     required: true
+  service:
+    description: A systemd unit of that role. The folder it runs from states the commit when the server itself states none.
+    required: true
   build-urls:
     description: Public addresses that state the running commit as build.id, separated by spaces.
     required: true
@@ -52,30 +55,32 @@ runs:
         private-key: ${{ inputs.private-key }}
         known-hosts: ${{ inputs.known-hosts }}
 
-    # A failed rollout can leave the checkout on a commit the server does not run, so the summary states both.
     - name: Record what runs now
       shell: bash
       env:
         ROLE: ${{ inputs.role }}
         HETZNER_HOST: ${{ inputs.host }}
+        SERVICE: ${{ inputs.service }}
         BUILD_URLS: ${{ inputs.build-urls }}
         COMMIT: ${{ inputs.commit }}
       run: |
         set -euo pipefail
-        checkout_commit="$(ssh -i ~/.ssh/hetzner "root@${HETZNER_HOST}" \
-          'git -C "${RALLAR_CHECKOUT_DIR:-/opt/rallar/ar-eye-hunter}" rev-parse HEAD')" || {
-          echo "::error::Could not sign in to ${HETZNER_HOST} and read its checkout. Nothing was changed. The line above gives the cause; for a refused login or host key, set HETZNER_${ROLE^^}_SSH_PRIVATE_KEY and HETZNER_${ROLE^^}_KNOWN_HOSTS again." >&2
+        # The folder belongs to the rallar user, and git refuses root there unless it is told.
+        # A unit that names no folder gives "/.", which is no repository.
+        installed_commit="$(ssh -i ~/.ssh/hetzner "root@${HETZNER_HOST}" \
+          "git -c safe.directory='*' -C \"\$(systemctl show --property=WorkingDirectory --value ${SERVICE})/.\" rev-parse HEAD")" || {
+          echo "::error::Could not sign in to ${HETZNER_HOST} and read the build its unit names. Nothing was changed. The line above gives the cause: for a refused login or host key, set HETZNER_${ROLE^^}_SSH_PRIVATE_KEY and HETZNER_${ROLE^^}_KNOWN_HOSTS again; for \"not a git repository\", ${SERVICE} names no build on that server." >&2
           exit 1
         }
         {
           printf '### Rollout of the %s server\n\n' "${ROLE}"
           printf -- '- Requested commit: `%s`\n' "${COMMIT}"
-          printf -- '- Checked out on the server before this run: `%s`\n' "${checkout_commit}"
+          printf -- '- Installed on the server before this run: `%s`\n' "${installed_commit}"
           for url in ${BUILD_URLS}; do
             running="$(curl -fsS --max-time 10 "${url}" | jq -r '.build.id // "not stated"')" || running='no answer'
             printf -- '- Running on %s before this run: `%s`\n' "$(cut -d/ -f3 <<< "${url}")" "${running}"
           done
-          printf '\nTo go back, run this workflow with the commit from a "Running on" line above. The checked-out one is right only where nothing is stated and no rollout failed since.\n\n'
+          printf '\nTo go back, run this workflow with the commit from a "Running on" line above. Where that line says "not stated", use the installed one; where it says "no answer", use the one from the summary of an earlier run.\n\n'
         } | tee -a "${GITHUB_STEP_SUMMARY}"
 
     - name: Copy controller scripts

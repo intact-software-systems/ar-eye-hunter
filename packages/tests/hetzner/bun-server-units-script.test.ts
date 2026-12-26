@@ -45,7 +45,7 @@ async function renderRoleUnits(context: TestContext, role: string, checkout: Bui
                 LANG: 'C',
                 LC_ALL: 'C',
                 RALLAR_CONTROLLER_ROLE: role,
-                RALLAR_CHECKOUT_DIR: checkout.directory,
+                RALLAR_BUILD_DIR: checkout.directory,
                 RALLAR_SYSTEMD_UNIT_DIR: unitDir,
                 RALLAR_ROLLOUT_SCRIPT_SELF_TEST: 'write-role-units'
             }

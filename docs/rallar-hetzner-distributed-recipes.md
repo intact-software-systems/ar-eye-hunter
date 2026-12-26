@@ -32,7 +32,6 @@ browser_log_level: warning         # warning | info | debug
 headless_entry: headless           # operator-spa keeps the rollback route
 browser_engine: chromium           # chromium | firefox | webkit
 install_playwright: true
-npm_ci: false
 wait_for_agents: true
 ready_timeout_seconds: 120
 terminal_timeout_seconds: <blank uses metadata.recommendedTerminalTimeoutSeconds, else 300>
@@ -302,8 +301,8 @@ fails an `operator-spa` agent at start with the refusal text; the default
 `headless` entry registers at the recipe's first connection, where a refused
 registration still reports the following login's 401.
 
-For faster iteration after a successful deploy of the same ref, skip rollout,
-Playwright install, and `npm ci`:
+For faster iteration after a successful deploy of the same ref, skip the rollout
+and the Playwright install:
 
 ```sh
 scripts/hosted-rallar/dispatch-distributed-recipe.sh \
@@ -321,7 +320,6 @@ scripts/hosted-rallar/dispatch-distributed-recipe.sh \
   --ref main \
   --rollout-before-run false \
   --install-playwright true \
-  --npm-ci false \
   --register-before-login true
 ```
 
@@ -343,7 +341,7 @@ manifest file name plus a UTC timestamp (or `--run-id`), uses the manifest's
 `gh workflow run`. It preflights the required repository or `production`
 environment secrets and refuses diagnostic manifests unless `--allow-diagnostic`
 is supplied. The `--fast` flag maps to `rollout_before_run=false`,
-`install_playwright=false`, `npm_ci=false`, `wait_for_agents=true`,
+`install_playwright=false`, `wait_for_agents=true`,
 and `ready_timeout_seconds=60`; it skips setup, not the run, so the manifest's
 recommended terminal timeout still bounds it, and `terminal_timeout_seconds=180`
 applies only to a manifest that recommends none. The helper also
@@ -419,7 +417,6 @@ gh workflow run hetzner-distributed-recipe.yml \
   -f ref=main \
   -f rollout_before_run=false \
   -f install_playwright=false \
-  -f npm_ci=false \
   -f wait_for_agents=true \
   -f ready_timeout_seconds=60 \
   -f stop_after_run=true

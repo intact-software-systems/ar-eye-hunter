@@ -6,7 +6,6 @@ WORKFLOW_NAME="${KNOWN_WORKFLOW_NAME}"
 REF="main"
 ROLLOUT_BEFORE_RUN="true"
 INSTALL_PLAYWRIGHT="true"
-NPM_CI="false"
 WAIT_FOR_AGENTS="true"
 READY_TIMEOUT_SECONDS="120"
 TERMINAL_TIMEOUT_SECONDS="300"
@@ -54,9 +53,9 @@ Options:
   --rtc-capture-mode <mode>      Optional RUN capture mode; blank preserves the authored manifest.
   --workflow <name>              Workflow file name. Default: hetzner-distributed-recipe.yml.
   --rollout-before-run <bool>    Pass rollout_before_run. Default: true.
+  --fast                         Skip rollout and Playwright install, with a shorter ready timeout.
   --operator-phase <phase>       Pass operator_phase. Values: full, prepare, run. Default: full; run never restarts the API.
   --install-playwright <bool>    Pass install_playwright. Default: true.
-  --npm-ci <bool>                Pass npm_ci. Default: false.
   --wait-for-agents <bool>       Pass wait_for_agents. Default: true.
   --ready-timeout-seconds <n>    Pass ready_timeout_seconds. Default: 120.
   --terminal-timeout-seconds <n> Pass terminal_timeout_seconds. Default: the manifest's recommendation, else 300.
@@ -64,7 +63,6 @@ Options:
   --stop-after-run <bool>        Pass stop_after_run. Default: true.
   --headless-entry <entry>       Pass headless_entry. Values: operator-spa, headless. Default: headless.
   --browser-engine <engine>      Pass browser_engine. Values: chromium, firefox, webkit. Default: chromium.
-  --fast                         Skip rollout, Playwright install, and npm ci with a shorter ready timeout.
   --keep-headless                Keep browsers running after artifacts and analysis for debugging.
   --server-timing                Run with the API's timing logs on; the run rolls the API out to apply them.
   --allow-diagnostic            Allow manifests marked as diagnostic.
@@ -248,11 +246,6 @@ while [[ $# -gt 0 ]]; do
 		INSTALL_PLAYWRIGHT="$2"
 		shift 2
 		;;
-	--npm-ci)
-		[[ $# -ge 2 ]] || fail "--npm-ci requires a value."
-		NPM_CI="$2"
-		shift 2
-		;;
 	--wait-for-agents)
 		[[ $# -ge 2 ]] || fail "--wait-for-agents requires a value."
 		WAIT_FOR_AGENTS="$2"
@@ -293,7 +286,6 @@ while [[ $# -gt 0 ]]; do
 		FAST_MODE="1"
 		ROLLOUT_BEFORE_RUN="false"
 		INSTALL_PLAYWRIGHT="false"
-		NPM_CI="false"
 		WAIT_FOR_AGENTS="true"
 		READY_TIMEOUT_SECONDS="60"
 		# Only the fallback for a manifest that recommends no terminal timeout; fast mode skips setup, not the run.
@@ -337,7 +329,6 @@ done
 
 ROLLOUT_BEFORE_RUN="$(normalize_bool rollout_before_run "${ROLLOUT_BEFORE_RUN}")"
 INSTALL_PLAYWRIGHT="$(normalize_bool install_playwright "${INSTALL_PLAYWRIGHT}")"
-NPM_CI="$(normalize_bool npm_ci "${NPM_CI}")"
 WAIT_FOR_AGENTS="$(normalize_bool wait_for_agents "${WAIT_FOR_AGENTS}")"
 REGISTER_BEFORE_LOGIN="$(normalize_bool register_before_login "${REGISTER_BEFORE_LOGIN}")"
 STOP_AFTER_RUN="$(normalize_bool stop_after_run "${STOP_AFTER_RUN}")"
@@ -454,7 +445,6 @@ elif [[ "${ROLLOUT_BEFORE_RUN}" == "true" ]]; then
 	mode="rollout"
 elif [[ "${FAST_MODE}" == "1" &&
 	"${INSTALL_PLAYWRIGHT}" == "false" &&
-	"${NPM_CI}" == "false" &&
 	"${WAIT_FOR_AGENTS}" == "true" &&
 	"${READY_TIMEOUT_SECONDS}" == "60" ]]; then
 	mode="fast"
@@ -518,7 +508,6 @@ workflow_args+=(
 	-f "browser_engine=${BROWSER_ENGINE}"
 	-f "rollout_before_run=${ROLLOUT_BEFORE_RUN}"
 	-f "install_playwright=${INSTALL_PLAYWRIGHT}"
-	-f "npm_ci=${NPM_CI}"
 	-f "wait_for_agents=${WAIT_FOR_AGENTS}"
 	-f "ready_timeout_seconds=${READY_TIMEOUT_SECONDS}"
 	-f "terminal_timeout_seconds=${TERMINAL_TIMEOUT_SECONDS}"
