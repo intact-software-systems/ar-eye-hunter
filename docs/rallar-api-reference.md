@@ -554,7 +554,7 @@ back leaves the room then. With one server, its
 replacement closes the old sessions once the old lease has lapsed. A connect
 the lost server accepted but never upgraded ends after detection plus the time to
 run one close. Presence declared without a socket ends by the lease its client
-named, 24 h when it named none. See "WebSocket connection holders" in
+named, 24 h when it named none and never later than that. See "WebSocket connection holders" in
 `packages/shared-server/docs/persistence-and-replay.md` for the bound's parts
 and the stated limits.
 
