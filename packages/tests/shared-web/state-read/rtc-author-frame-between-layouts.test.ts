@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { acceptAuthoritativeGroupStateSnapshot } from '@shared-web/browser/state-cache/state-cache-snapshot-adoption.ts';
 import { newALMulticastMessage, newALUnicastMessage, type ALMessage } from '@shared/al-contracts/al-contract.ts';
 import { decodeALControlMessage } from '@shared/al-contracts/al-control.ts';
 
@@ -243,10 +244,15 @@ describe('a frame that comes straight from its author while the page lacks the l
         await settle();
 
         await page.receiveLayout(createLayout(REPLACING, ORIGIN_AT_PAGE));
-        await drainUntil(() => page.readAdmissionReasons(frames[1]!).length > 1);
+        // A frame let in again is passed on by later work, which the room's change would leave without a layout.
+        await drainUntil(() => {
+            const judgedAgain = frames.filter((frame) => page.readAdmissionReasons(frame).length > 1);
+            return judgedAgain.length > 1 && judgedAgain.every((frame) => readCopies(page.readSent('d'), frame) === 1);
+        });
         const next = createLayout(LATER, ORIGIN_AT_PAGE);
         page.server.state = { ...page.server.state, snapshot: createRoom({ groupRevision: 23, presenceRevision: 16 }, LATER), planned: next, accepted: next };
-        await receiveRoom(page);
+        // Within this task, so before another frame's turn: a room sent over the WebSocket is taken in over several.
+        await acceptAuthoritativeGroupStateSnapshot(page.server.state.snapshot, ORIGIN_ROOM);
         expect(readAcceptedLayoutRevision()).toBeUndefined();
         await settle();
         await page.receiveLayout(next);

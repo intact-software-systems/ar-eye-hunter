@@ -9,6 +9,7 @@ import { AL_SESSION_LOOK_RETRY_MS } from '@shared/alm/inbound/session-conversati
 import { createPassThroughIndexedDbOperationObserver } from '@shared/persistence/indexed-db-operation-observer.ts';
 import { NonRetryableException } from '@shared/queuebox/resource-inbox/create-default-resource-inbox-dequeuer.ts';
 
+import { settlePendingWebCrypto } from '../../pending-web-crypto.ts';
 import { readInboundTestDueLooks, readInboundTestWorkDueAtMs } from '../../wait-for-al-inbound-work.ts';
 import {
     createInboundTestRuntime,
@@ -402,7 +403,7 @@ export async function admitCopy(run: CaseRun, copy: HandedCopy): Promise<void> {
 
 /**
  * Runs every lane until, twice in a row, no row is claimed or due now and no conversation is due a look but as the
- * round before left it and no lane's receipt signature was pending, then reads the open gaps: the rule
+ * round before left it and no WebCrypto operation was pending, then reads the open gaps: the rule
  * `runInboundWorkDueNow` keeps for one lane. A batch a commit woke is not awaited by the run that woke it, so each
  * round gives the stores their turns before it reads; a look is no row, and one that left its record as it was is
  * blocked. While the app does not listen, every delivery is refused and comes due again at once, so two rounds show as
@@ -420,9 +421,9 @@ export async function settleAndLook(run: CaseRun): Promise<void> {
             }
         }));
         await yieldToStorage();
-        const signed = await settleReceiptSignatures(run.lanes);
+        const settledCrypto = await settlePendingWebCrypto();
         const looks = await readDueLooks(run);
-        const quiet = !signed && !await isWorkDue(run.stores) && (looks === undefined || looks === dueLooks);
+        const quiet = !settledCrypto && !await isWorkDue(run.stores) && (looks === undefined || looks === dueLooks);
         quietRounds = quiet ? quietRounds + 1 : 0;
         dueLooks = looks;
     }
@@ -433,12 +434,6 @@ export async function settleAndLook(run: CaseRun): Promise<void> {
         openPages(run, [page]);
     }
     await look(run);
-}
-
-/** Waits for every signature each lane started; true when any was pending, since the control it signs is written after it. */
-async function settleReceiptSignatures(lanes: readonly Lane[]): Promise<boolean> {
-    const settled = await Promise.all(lanes.map(async (lane) => await lane.fixture!.receiptSignatures.settle()));
-    return settled.some((signed) => signed);
 }
 
 async function isWorkDue(stores: readonly ALInboundRuntimeStores[]): Promise<boolean> {
