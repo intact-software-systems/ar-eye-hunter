@@ -18053,9 +18053,13 @@ Card G, a dead tab's message, asked on its own after the six:
   | 20 minutes, "Reconnect" | registered      | no such button   | 0.3 to 0.6            |
   | 20 minutes, "Reconnect" | registered host | no such button   | 0.3 to 1.4            |
 
-  After every outage the two played another round together; on `main` the page had to be loaded again first. The page gave
-  up 1022 to 1043 s after the outage began. One run each before the review's repairs: 1.0 s in the lobby (registered), 0.5 s
+  After each of these outages the two played another round together; on `main` the page had to be loaded again first. The page gave up 1012 to 1043 s after the outage began. One run each before the review's repairs: 1.0 s in the lobby (registered), 0.5 s
   in the lobby (guest), and 2.8 s after an outage of 2 minutes (`main` 1.0 s).
+- Once more after the last repair, which moved code and changed no rule: 5 minutes 3.0 to 7.8 (4 runs), 20 minutes and
+  "Reconnect" 0.2 to 5.3 (6 runs), a stopped browser 0.2 (1 run). In one of these 11 runs the next round did not start: the
+  guest was back after 0.6 s, but the host's lobby lost sight of it three times. The test server stalled for up to 1.8 s
+  then, beside a style check on the same machine. That this was the cause is likely and not proven; the same case went
+  well three times on a quiet machine.
 - The same with a guest's page that nobody looks at, shown again 60 s after the network's return. Seconds from then: a page
   that reports itself hidden 0.1 to 1.4 (5 minutes, 3 runs) and 0.1 (18 minutes, 1 run). A browser whose processes are all
   stopped, as on a sleeping device, and which hears nothing when it wakes: 0.2 to 0.4 (5 minutes, 3 runs), 0.3 (20 minutes,
