@@ -1,0 +1,656 @@
+# Reliable RTC delivery owned by the two ends
+
+A room message over RTC should be repaired and accounted for by the page that sent it and the pages
+that receive it. Relays in between should only forward, and at most lend a cached copy. Today a relay also keeps receipt state for
+each message, and several stated limits exist because that state goes stale when players move.
+
+This is a design with a trial in front of it. The trial is built and its [pilot](#pilot-results) has run: the two ends
+did the job alone and the cache added little on one machine without network delay or loss. The pass marks are set, and an unreceipted send to a small part of a mesh
+room now takes one path to each recipient, the one product change so far. The [counted runs](#counted-results) are done: the two ends
+lost no sent pair, and pass the marks, one of them as the maintainer ruled it. Against Rallar's default carrier, which
+lost nothing either, the [follow-up runs](#follow-up-runs) show a shorter tail and less traffic, on a good network. On a poor one the default is better
+([third check](#2-contract-and-cutover-design)). A [cheaper fix](alm-edge-reliable-rtc-early-handover.md) removes the long tail too. All checks are in; the maintainer's go or stop is next.
+
+**Scope.** RTC room sends with a `receiver` receipt, `volatile` or `local-checkpoint` (D1371). The trial covered `volatile` only. It is a track after ALM
+1.0 and changes none of the exit criteria in [the readiness plan](alm-v1-production-readiness.md).
+WebSocket receipts stay as they are: the server is a good place to count there. The plan adds no
+database write.
+
+## What exists today
+
+The accounting is already end to end, and retry is mostly driven by the origin:
+
+| Part                           | Who does it today                                                                                        |
+| ------------------------------ | -------------------------------------------------------------------------------------------------------- |
+| Audience                       | The origin freezes it once, at most 256 recipients on the wire.                                          |
+| Confirmation                   | Each recipient signs its own ACK (D582), and the origin counts it.                                       |
+| Retry                          | The origin, on its ACK timeout. A relay passes the retried copy to the children it still waits on (D25). |
+| Memory of who still owes       | The origin, **and every relay**: up to six rows for a relayed volatile message.                          |
+| Rules for a changed layout     | At the relay: new parents, late-placed children, former siblings and the 60 s sweep (D1126, D1161).      |
+| Order between one page's sends | The two ends, for a channel with `order: 'edge'`. No relay takes part.                                   |
+
+The relay rows are described in the
+[inbound README](../../packages/shared/alm/inbound/README.md) and pinned by
+`packages/tests/shared/multicast/rtc-relay-row-retention.test.ts`. Edge order is in
+`packages/shared-web/browser/messages/edge-order/`.
+
+So this plan does not add end-to-end accounting. It removes the relay's share of it.
+
+### Evidence and limits
+
+[#1267](https://github.com/intact-software-systems/ar-eye-hunter/pull/1267) measured today's
+`receiver` receipt over plain `rtc`: 7 pages, 8 runs of 90 s, a join or leave about every 6.5 s,
+in-memory API, nothing injected.
+
+| Measurement                             |       Today |
+| --------------------------------------- | ----------: |
+| Message and recipient pairs             |       5,879 |
+| Missed, two steps below a relay (D1215) | 10 (0.17 %) |
+| Missed, every cause                     |          16 |
+| RTC data frames for each message        |        4.56 |
+| ACK frames for each message             |        8.61 |
+
+Those runs say nothing about rooms above 7, about sender CPU or upload, or about hosted networks.
+The scripts were not kept.
+
+The same trial had an arm B, in which a relay kept the last 10 s of messages and replayed them to a
+member newly placed below it. It missed 3 of 5,974 pairs two steps below a relay, against 10 of
+5,879 today, with about 6 % more ACK frames. The planned test did not show that drop to be real (one-sided
+0.11). It is a hint in favour of the cache below, not evidence for it.
+
+## The design
+
+### What each part keeps
+
+- **Sender, for each stream.** A stream id minted when the page starts the stream, the next position,
+  each open message with its deadline and frozen audience, and which recipients have confirmed it.
+- **Receiver, for each stream.** The position ranges it has received, above the lowest position the
+  sender still has open, and the at-most-once record that already exists (`AtMostOnceRuns`). No
+  second duplicate record.
+- **Relay.** No receipt state. It keeps the short duplicate check it needs to forward a frame once,
+  and may keep the optional cache described below.
+
+A stream is one sender page and one room. The ledger is in memory only
+([D1340](../../docs/decisions/alm/d962-onwards.md#d1340)).
+
+### The rules
+
+1. **A receiver states what it has, as ranges.** Audiences differ from message to message and
+   players join late, so a receiver cannot know whether a position it lacks was meant for it. The
+   sender compares the ranges with what the recipient owes. The same statement, sent to a neighbour,
+   is a request to the cache.
+2. **ACKs are combined.** A receiver answers for all it received since its last ACK, after a short
+   delay, and one frame can answer several senders. Each ACK stays signed by its author.
+3. **The sender states its lowest open position** on each frame, as an edge-order stamp does, so a
+   receiver can forget everything below it.
+4. **A resend is a new frame.** It has its own frame id, because a relay that forwarded the first one
+   may drop a repeat. The stream and position identify the message, and only the receiver judges
+   duplicates by them.
+5. **A resend goes to the missing recipients only**, routed over the layout in force at that moment.
+   It never moves the message's deadline.
+6. **Every message ends.** At its deadline at the latest, the handle reads acknowledged, expired or
+   failed, and names the recipients that did not confirm. "Acknowledged" keeps today's meaning: the
+   receiver's ALM admitted it, not that the application handled it.
+7. **The ledger is bounded** in messages and bytes for each session. A send past the bound is refused
+   with an existing typed reason. Nothing is dropped silently.
+
+### The optional cache
+
+Any page may keep the room frames it recently received and lend them to a direct neighbour. This is
+an optimisation. The rules above deliver without it, only later and at more cost to the sender.
+
+**When a receiver asks.** It sends its ranges to its upstream neighbour in two cases:
+
+- A gap appears in a stream and outlasts a short wait for reordering.
+- It gets a new upstream neighbour. This is the case behind most of today's stated limits.
+
+The neighbour sends the cached frames that the ranges do not cover and whose signed audience names
+the requester. It sends each frame as it first came, so the sender's signature still proves it. A
+receiver that relays forwards such a frame as it does any first copy, so a subtree refills itself.
+
+| The cache may                                                         | The cache must never                                 |
+| --------------------------------------------------------------------- | ---------------------------------------------------- |
+| Keep recent frames, bounded in bytes, age and each frame's deadline   | Record who has confirmed a message                   |
+| Answer a direct neighbour, at a bounded rate                          | Retry, or run a timer for a recipient                |
+| Check that the requester may still receive the frame (room and grant) | Pass a miss upstream, or acknowledge for anyone else |
+| Forget any frame at any time                                          | Be needed for a delivery to be correct               |
+
+A miss is silent, and the sender's resend covers it. The sender's resend also covers a lost last
+message, which shows the receiver no gap.
+
+**The test that keeps it honest.** With the cache off, and with it evicting at random, every delivery
+guarantee holds. Only repair time and load may differ.
+
+**What it costs.**
+
+- The cache and the sender can both repair one message. The receiver drops the repeat, and the
+  sender's timeout has to leave the cache time to answer first.
+- Memory on every page. As an example, 30 senders at 5 messages a second and 2 KB each are about
+  3 MB for 10 s. It counts within the session's volatile bounds.
+
+Today's in-memory store does not serve as the cache unchanged. It holds received messages, but a
+sweep every 60 s releases the finished ones, so how long a message stays is a matter of chance.
+
+**Not planned.** The sender does not order a relay to resend from its cache. That saves some upload,
+and costs logic at the relay and a further delay on every miss.
+
+### How the facade runs
+
+**It reuses the page's event loop.** The ledger is one task on the page's shared `InboxOutboxEngine`
+(`qboxEngine`), registered with `includeTask`. It tells the engine its earliest deadline with
+`wakeAt`: the next resend, combined ACK, cache request or expiry. It has no timer of its own for a
+message, a recipient or a stream. `ALOutboundPublicationStage` already works this way, with values
+held in memory, no queue rows, and `dispose` at the end of the connect. The ledger follows it.
+
+**It writes no queue row.** Its state is plain maps and position ranges, changed in the turn an ACK or
+a frame arrives. A send or a resend still enters the RTC carrier, whose own admission is unchanged.
+
+**A faster queue is not planned.** The in-memory queue box is not where the time goes. Measured on
+2026-12-25 on a 4-core Linux container with Node 26, in the relay test fixture, as a rough guide only:
+
+| Step                                                                   |          Time |
+| ---------------------------------------------------------------------- | ------------: |
+| Write one row to the in-memory queue box, with 0 to 4,096 rows waiting |      0.008 ms |
+| Drain one empty row through `ALWorkLoop` (960 rows)                    |       0.54 ms |
+| Open a message in a map and close it by 29 recipients                  |     0.0014 ms |
+| Sign once, check once (ECDSA P-256)                                    | 0.07, 0.11 ms |
+| CPU for a relay to receive and forward one message, `receiver` receipt |        ~12 ms |
+| The same with `ack: 'none'`                                            |         ~9 ms |
+
+The last two include the fixture's own work and spread widely (8 to 19 ms and 5 to 13 ms), so they
+show the order of size and not the gain. In a CPU profile of them, queue box code and all it calls is 13 to
+15 % of the time. Decoding, validation, planning and the outbound admission are most of the rest. So
+the saving is in the rows and steps a message does not need, not in a faster store for them. Slice 1
+profiles a real page before anything in the carrier path is changed.
+
+### What an application gives up
+
+- **The sender reloads.** The page starts a new stream, and its unconfirmed messages are lost unless they were sent with
+  `local-checkpoint`. Such a message is saved, the ledger is not: after the reload the page sends it again to its whole audience, over the carrier the application asked for, and a receiver that has it must drop the repeat ([D1371](../../docs/decisions/alm/d962-onwards.md#d1371)).
+  Receivers drop the old stream's record after a time bound.
+- **The receiver reloads.** Its record is gone, so a resend can reach the application again.
+- **The sender leaves during a repair.** Nobody else completes the delivery.
+
+### What it does not solve
+
+- **The room limit.** The audience still travels in each message, so 257 sessions stays the most.
+- **One ACK per message at low rates.** Combining saves only when a receiver gets several messages
+  within one ACK delay. At one message a second it saves nothing.
+- **A hostile relay.** It can still withhold frames and ACKs, as today. It cannot forge an ACK.
+- **Repair load.** It moves to the sender. A relay lost near the sender costs its whole subtree a
+  first copy at once, and without the cache the sender resends for all of it.
+
+## Relation to other work
+
+- **[Live delivery](live-delivery.md).** Its immediate send refuses receipts and retries (D1121), so
+  this layer sits above it and never inside it. The immediate RTC send could carry these frames once
+  it exists. That comes after slice 3 there. This plan does not wait for it.
+- **[Adaptive ALM](alm-adaptiveness.md).** Its link estimate is the natural source for the resend
+  timeout. The trial uses fixed figures, so that one thing changes at a time.
+- **[Per-recipient fallback](alm-per-recipient-fallback.md).** A sender that knows who is missing can
+  hand only those recipients to WS. Slice 2 designs this together with that plan's narrowing.
+
+## Pilot results
+
+Run on 2026-12-25 on one 4-core Linux container: real browser pages and WebRTC, the real API in memory, nothing
+injected, a closed tab or a join about every 6.5 s. Three rounds of 90 s for each arm and setting, 36 runs, none void.
+The scripts are in `tests/playwright/alm/edge-reliable-rtc/`. These runs are a pilot and will not be counted.
+
+### Missed pairs
+
+| Setting                              | Pairs an arm | A missed | Of those never sent | Of those sent and lost | B missed | C missed |
+| ------------------------------------ | -----------: | -------: | ------------------: | ---------------------: | -------: | -------: |
+| 7 pages, 1 message a second each     |        7,500 |      145 |                  95 |            50 (0.67 %) |        0 |        0 |
+| 7 pages, one every 0.4 s             |       18,800 |      341 |                 235 |           106 (0.57 %) |        0 |        0 |
+| 15 pages, one every 2.5 s            |       19,000 |      214 |                 104 |           110 (0.58 %) |        0 |        0 |
+| 30 pages kept a tree, one every 15 s |       14,400 |       56 |                   0 |            56 (0.39 %) |        0 |        0 |
+
+- **Never sent** means that the carrier refused the message with `no-route` within milliseconds, the sender was told
+  `failed`, and nothing tried again. No relay had it. B wins these only because its ledger resends, which a retry in
+  today's path might also do. That retry was not tried. The fair figure for the relay's share is **sent and lost**.
+- No arm stated a message acknowledged that a counted recipient had missed.
+- With 10 % of the frames dropped on purpose at 7 pages, one run each: A missed 27 of 1,008 pairs, B 4 and C none, the
+  cache then also forgetting half its frames.
+
+### Load and repair
+
+Means of the three runs. "Busiest" is the one page with the highest figure.
+
+| Setting        | Arm | ACK frames a message | Data frames a message | Busiest upload | Busiest page's CPU | Signatures made, checked a message | Resends | Late arrivals: median |
+| -------------- | --- | -------------------: | --------------------: | -------------: | -----------------: | ---------------------------------: | ------: | --------------------: |
+| 7 pages, 1 s   | A   |                 13.8 |                   5.4 |        72 kB/s |               21 % |                          8.8, 11.9 |         |                2.05 s |
+|                | B   |                  7.5 |                   5.5 |        73 kB/s |               15 % |                          3.3, 13.0 |     249 |                2.02 s |
+|                | C   |                  7.1 |                   5.3 |        79 kB/s |               15 % |                          3.2, 12.4 |     180 |                2.01 s |
+| 7 pages, 0.4 s | A   |                 13.2 |                   5.4 |       191 kB/s |               44 % |                          8.5, 11.8 |         |                2.05 s |
+|                | B   |                  5.4 |                   5.5 |       200 kB/s |               27 % |                          2.1, 10.8 |     636 |                2.02 s |
+|                | C   |                  5.5 |                   5.3 |       138 kB/s |               26 % |                          2.1, 10.8 |     420 |                2.01 s |
+| 15 pages       | A   |                 44.6 |                  13.4 |       134 kB/s |               50 % |                         19.5, 27.9 |         |                2.08 s |
+|                | B   |                 27.2 |                  13.6 |       140 kB/s |               35 % |                          6.7, 40.8 |     239 |                2.04 s |
+|                | C   |                 27.2 |                  13.3 |       146 kB/s |               36 % |                          6.3, 40.5 |     162 |                2.03 s |
+| 30 pages, tree | A   |                123.4 |                  28.6 |        79 kB/s |               62 % |                         40.1, 57.9 |         |                0.77 s |
+|                | B   |                 94.6 |                  31.4 |        87 kB/s |               47 % |                        19.3, 122.1 |     189 |                0.72 s |
+|                | C   |                 92.8 |                  28.6 |        86 kB/s |               45 % |                        19.4, 121.3 |     107 |                0.69 s |
+
+- Resends are the sum of the three runs; A's are not counted by the trial.
+- At 30 pages the machine was 67 to 83 % busy, and many arrivals were late from load alone. Read those times with care.
+  One machine does not hold 30 pages at one message a second each.
+- **Whether the cache pays on a real network is open.** The pilot had no network delay and, but for one round, no added loss,
+  which is the case where a cache next door helps least. It was also judged by the median alone. One round lost 10 % of the
+  frames: B missed 4 of 1,008 pairs, C none, with the same median. That is too little to decide. Three rounds at 30 pages on a stalling machine
+  favour it: 928 late pairs against 1,558, 95th percentile 1.16 s against 2.03 s. With delay the sender's timer has to grow with the whole
+  path and a request to a neighbour with one hop only, so the gain should grow with room and latency. Against that, a room's
+  RTC channel resends lost packets itself on each hop, so packet loss arrives as delay, and the cache helps only with frames that were
+  refused or lost with a link. None of this is measured. The cache stays in the plan until B and C are compared on a delayed, lossy network.
+- The check on impaired networks has since measured it: see [slice 2](#2-contract-and-cutover-design).
+- **In the pilot the cache paid little.** It saved 28 to 43 % of the resends, but at 7 and 15 pages the median repair stayed
+  at 2 s, the sender's first resend. 43 to 72 % of its requests found nothing to lend.
+- **The trial's cache does not carry the sender's proof.** A lent frame is wrapped in the lender's own message, which
+  the design does not allow. The traffic is as designed, the security is not.
+
+### CPU profiles
+
+One separate run of each arm without churn; CPU time for each message of the room.
+
+| Pages, page       |      A |      B |      C |
+| ----------------- | -----: | -----: | -----: |
+| 7, busiest relay  |  36 ms |  20 ms |  18 ms |
+| 7, a leaf         |  18 ms |  12 ms |  11 ms |
+| 15, busiest relay | 117 ms | 100 ms |  78 ms |
+| 30, busiest relay | 250 ms | 299 ms | 285 ms |
+
+The 30-page profile does not agree with the pilot's own CPU figures, where B was lower, so nothing is concluded there.
+Queue box code and what it calls is 14 to 22 % in every arm. Decoding, validation and the outbound admission are the
+larger part. That confirms that a faster queue is not the first thing to build.
+
+### Two problems found
+
+**A mesh floods.** From 16 sessions the server plans a mesh by default. A relay keeps each neighbour that has any route
+to a recipient (`resolve-al-owned-child-peer-ids.ts`), and in a mesh that is nearly all of them, so a confirmation
+for one sender crosses the whole room. One message in an idle room of 30:
+
+| Layout            | A: data, ACK frames |           B: data, ACK frames |
+| ----------------- | ------------------: | ----------------------------: |
+| Tree              |             29, 105 |                       29, 129 |
+| Mesh, the default |             75, 254 | 213, 2,340 (with two resends) |
+
+With a message from each page every 10 s, the 30-page mesh under B used the whole machine and missed 80 of 3,053 pairs.
+The pilot's 30 pages were therefore kept a tree. The ways out:
+
+1. Send a narrow audience along one shortest path. A relay change, small in idea. It gives up the mesh's spare paths for
+   those frames, and the resend covers a loss.
+2. Send a confirmation back along the path its message came by. It needs relay state or a path in the frame, and the
+   path may be gone.
+3. Keep reliable rooms a tree. No new code, but a lost relay then costs its subtree more often.
+
+The maintainer chose the first on 2026-12-25 ([D1370](../../docs/decisions/alm/d962-onwards.md#d1370)), and it is built:
+an unreceipted send to fewer than half of the room takes one shortest path to each recipient. The 30-page mesh with it:
+
+| One message in an idle room      | Data frames | ACK frames |
+| -------------------------------- | ----------: | ---------: |
+| B before, run again the same day |         266 |      2,649 |
+| B with the path                  |          64 |         72 |
+| A                                |          70 |        242 |
+
+| A message from each page every 45 s, two runs an arm, with joins and leaves |          A |          B |
+| --------------------------------------------------------------------------- | ---------: | ---------: |
+| Pairs                                                                       |      3,301 |      3,303 |
+| Missed                                                                      |          4 |          0 |
+| Data frames for each message                                                |       66.5 |       71.0 |
+| ACK frames for each message                                                 |      270.9 |       81.1 |
+| Busiest page's upload, bytes a second                                       |     22,692 |     12,808 |
+| Pairs later than 500 ms                                                     |      9.2 % |      0.6 % |
+| 95th percentile of those late pairs, by run                                 | 1.0, 1.2 s | 2.0, 2.1 s |
+
+These runs are few and are not counted. B's few late pairs waited for its resend, which starts later than A's. One
+machine does not carry the 30-page mesh at one message every 15 s: its processors were full in both arms, A missed 1,258
+of 4,436 pairs and B 221 of 4,639, and nothing about the design can be read from that. Counted runs at 30 pages need a
+rate of about one every 45 s, or a hosted run.
+
+It costs a spare. A resend takes the same path unless a page on the way knows of a closed link, so it can meet the same
+dead end, and a resend to one recipient always does. In a simulation of the routing alone, on recorded layouts of 16 pages with each link closed
+in turn, 226 of 264,480 sends to one recipient were missed; with every way used, none. A confirmation to one
+sender is such a send, so its message would end `failed`. The [limits page](../../docs/rallar-alm-limits.md) states it.
+Slice 2 has to give a resend another way.
+
+**The shared engine can hold the ledger back.** A pass of `InboxOutboxEngine` ends only when every task has answered
+whether it has work, and a deadline that falls due meanwhile waits for the next pass. In the 30-page rooms the ALM
+inbound tasks' answers waited 1 to 2 s for IndexedDB reads, and the ledger ran late with them. In 6 further runs the
+longest delay was 0.8 to 8.5 s; the 8.5 s case itself was not traced. At 7 and 15 pages messages ended within
+0.2 s of their time. The cost is a wrong bad report: in one pilot run 13 messages read `failed` though every
+recipient had them. Thirty pages sharing one browser's storage make this worse than one page on a player's machine
+would, by an amount not measured. The ledger should stay on the shared engine, and the engine should start a due
+in-memory task while another task's answer is outstanding. Slice 2 designs that.
+
+## First two slices
+
+### 1. Trial: do the two ends suffice, and does the cache pay?
+
+Build the smallest form of the design as a trial on a branch. It is not merged as a mode.
+
+It rides on RTC room sends with `ack: 'none'`, for which a relay already keeps no relay row
+(inbound README, "A send that asks for no receipt leaves no relay row"):
+
+- A data frame is such a send, with stream and position wrapped around the payload.
+- A resend is a new send to a fixed list, the missing recipients, with the original deadline.
+- An ACK is a send to a fixed list, the senders it answers. The publisher proof on every RTC room send
+  signs it. This needs no new relay code, so arm B needs none. RTC unicast would not work, since it is never relayed.
+
+Compare three arms:
+
+- **A, today:** the `receiver` receipt.
+- **B, ends only:** the design without the cache.
+- **C, ends and cache:** the same with the cache. It needs a little new code at the relay: the bounded
+  store and the answer to a neighbour. The request itself goes over the direct link.
+
+B is built and correct before C is started, so the cache cannot hide a fault in it.
+
+- **Workload.** The #1267 shape first: 7 pages, a join or leave about every 6.5 s. Then rooms of 15
+  and 30, each at a low rate and at a rate where combining ACKs should pay.
+- **Order.** Rotate the arms from round to round on the same machine.
+- **Sample.** At least 20,000 pairs an arm for the 7-page room, about 27 runs at #1267's yield.
+  Telling 0.17 % from 0.05 % needs about 9,400 independent pairs an arm (one-sided 5 %, power 80 %),
+  and pairs of one message are not independent. #1267's 5,900 were too few.
+- **Rates.** A page's own RTC sends are limited to 20 a second. In the trial, resends and ACKs count
+  against it as ordinary sends. Record every refusal. A run with a rate or congestion refusal is void for the comparison. A `no-route`
+  refusal is not: a send that names someone who just left gets one.
+- **Placement.** Whether one machine holds 30 real pages without distorting the result is not
+  established. Check it first. A hosted run needs its own authorization.
+
+Record for each arm: missed pairs by cause, duplicates given to the application, time from send to
+last receipt for repaired pairs, data and ACK frames and bytes for each message, and at the sender
+its upload, CPU time, signatures made and signatures verified, with one CPU profile of a sender and of
+a relay in each room size. For C also record requests, hits,
+misses, cache bytes, and messages repaired by both the cache and the sender.
+
+**The pass marks were set after the pilot.** Marks chosen after the final result would prove little, so the trial has
+two stages:
+
+1. **Pilot.** All three arms, a few runs each in every room size. It shows the spread, the sender's
+   real load and whether the setup holds. The marks were then discussed and set.
+2. **Counted runs.** New runs of A and B, judged by those marks. Pilot runs are not counted.
+
+One thing is not open: B has to be correct without the cache.
+
+The maintainer accepted these marks on 2026-12-25, after the pilot
+([D1370](../../docs/decisions/alm/d962-onwards.md#d1370)). C is left out of the counted runs: it would fail its own mark
+of a 30 % faster median repair at 15 pages.
+
+**How the counted runs are judged**, written before the first of them:
+
+- Each run lasts 90 s, with a join or a leave about every 6.5 s. A and B of one round share a seed, and their order
+  turns from round to round. The seeds are new, not the pilot's.
+
+  | Pages | One message a page every | Rounds | Layout            |
+  | ----: | -----------------------: | -----: | ----------------- |
+  |     7 |                      1 s |      8 | Tree              |
+  |     7 |                    0.4 s |      4 | Tree              |
+  |    15 |                    2.5 s |      4 | Tree              |
+  |    30 |                     45 s |      8 | Mesh, the default |
+
+- A round is void, both arms, when either had a rate or congestion refusal or a host busier than 90 %. Void rounds are
+  listed, and replaced with new seeds if a 7-page arm would fall below 20,000 pairs.
+- The counted runs were started once on 2026-12-25 and stopped after two rounds at 7 pages, because the path rule had a
+  fault: right after a member left, a relay followed only the replaced layout, and messages everyone had were told
+  `failed`. The rule was corrected and the same seeds then showed none. The two rounds had 33 pairs sent and lost of 5,013
+  under A and none of 5,009 under B. They do not count, and all counted rounds use seeds not seen before.
+- A wrong bad report is a message told `failed` though every recipient had it and stayed until then, as in the pilot's
+  figure of 13. A message whose recipient had it but closed the tab before it confirmed is reported apart: B waits up to
+  250 ms to combine confirmations, so it has more of these than A.
+- The one-sided test takes the round as its unit, since pairs of one message, and messages of one run, are not
+  independent: an exact sign-flip test on A's rate minus B's, over all 7-page rounds.
+- Repair time is the 95th percentile of the pairs later than 500 ms, pooled over a setting's runs.
+- Load at 30 is the busiest page's upload and the busiest page's CPU share, each the mean over the runs.
+- Every upload rate in this plan is up to an eighth too high, in all arms alike: it counted the bytes of the drain but not its time. The judge is repaired, so it prints lower rates for the same runs.
+
+For B against A:
+
+| Question                             | B passes when                                                                                     |
+| ------------------------------------ | ------------------------------------------------------------------------------------------------- |
+| Does it miss fewer pairs at 7 pages? | Pairs sent and lost drop, by the planned one-sided test at 5 %.                                   |
+| Does it lose anything new?           | Pairs sent and lost are no more than A's in every room size. Pairs never sent are reported apart. |
+| Does it report truthfully?           | Messages told `failed` though every recipient had them are no more than A's.                      |
+| Does it repair as fast?              | The 95th percentile of repair time is no higher than A's.                                         |
+| Can the sender carry it at 30?       | Its peak upload and CPU time are at most 1.25 times A's.                                          |
+| Does combining ACKs pay?             | Fewer ACK frames for each message at the higher rate, no more at the lower.                       |
+
+The first three are correctness marks. For C against B, kept for the case that C is counted after all:
+
+| Question              | C passes when                                                                                      |
+| --------------------- | -------------------------------------------------------------------------------------------------- |
+| Is it still correct?  | It misses no more than B, also in a run where the cache evicts at random.                          |
+| Does the cache pay?   | At 15 or 30 pages, median repair time or the sender's peak upload is at least 30 % lower than B's. |
+| Is the overlap small? | RTC data frames for each message are at most 5 % above B's.                                        |
+
+#### Counted results
+
+Run on 2026-12-25 at commit `919e78dd5`, on the pilot's machine: 24 rounds, 48 runs, nothing else running. Five
+rounds are void because the machine was busier than 90 % under A: one at 15 pages, four at 30. The 19 others, each figure as A / B:
+
+| Figure                                             | 7 pages, 1 s    | 7 pages, 0.4 s  | 15 pages        | 30 pages, mesh |
+| -------------------------------------------------- | --------------- | --------------- | --------------- | -------------- |
+| Rounds counted                                     | 8               | 4               | 3               | 4              |
+| Pairs                                              | 20,003 / 20,049 | 25,057 / 25,086 | 18,890 / 18,920 | 6,315 / 6,387  |
+| Sent and lost                                      | 105 / 0         | 133 / 0         | 110 / 0         | 8 / 0          |
+| Never sent                                         | 235 / 0         | 275 / 0         | 65 / 0          | 0 / 0          |
+| Told `failed`, all had it and stayed               | 0 / 0           | 0 / 0           | 0 / 0           | 4 / 0          |
+| Told `failed`, all had it, one left before the end | 0 / 59          | 0 / 38          | 3 / 16          | 14 / 1         |
+| Repair time, 95th percentile                       | 2.30 / 2.07 s   | 2.54 / 2.10 s   | 2.37 / 2.23 s   | 3.54 / 1.11 s  |
+| ACK frames a message                               | 13.5 / 7.3      | 13.1 / 5.4      | 45.8 / 25.3     | 316 / 82       |
+| Data frames a message                              | 5.4 / 5.5       | 5.4 / 5.5       | 13.4 / 13.6     | 75 / 71        |
+| Busiest upload, kB/s                               | 77 / 79         | 196 / 181       | 132 / 132       | 22 / 14        |
+| Busiest page's CPU                                 | 30 / 23 %       | 74 / 44 %       | 69 / 47 %       | 66 / 30 %      |
+
+| Mark                                 | Result                                                                                   |
+| ------------------------------------ | ---------------------------------------------------------------------------------------- |
+| Does it miss fewer pairs at 7 pages? | Pass. B was lower in all 12 rounds, p = 1 in 4,096.                                      |
+| Does it lose anything new?           | Pass. B lost no sent pair in any size.                                                   |
+| Does it report truthfully?           | Pass as applied, 0 against 4. **Fail as the mark is worded**, 114 against 21. See below. |
+| Does it repair as fast?              | Pass in every setting.                                                                   |
+| Can the sender carry it at 30?       | Pass. Upload 0.65 and CPU 0.46 times A's.                                                |
+| Does combining ACKs pay?             | Pass. Fewer frames at both rates.                                                        |
+
+- The void rounds do not favour B. With them B still lost none of 83,115 pairs, and A's sent and lost at 15 and 30 pages
+  rise to 1,178 and 107, which is a full machine rather than a fault of the design.
+- **B's own weakness is the player who leaves.** A recipient takes the message, closes the tab before its confirmation
+  went out, and the sender reads `failed` 9 s later. In 127 of the 128 such messages, void rounds included, the recipient
+  left within the 250 ms that B waits to combine confirmations. The statement is that this
+  recipient did not confirm, which is true, but the message was delivered. The narrower reading of the mark was written
+  after the stopped rounds had shown this, so the maintainer was asked. Slice 2 can shorten
+  the wait or end a message by naming who left; the follow-up runs tried the first.
+- The runs predate the merge of `main` that brought D1352 (a page's own sends over a replaced layout), which could lower
+  A's losses. The follow-up runs measured both with it.
+- One machine, no real network between the pages, and four counted rounds at 30 pages: the 30-page figures are the
+  weakest.
+- **Which reading holds.** The maintainer ruled that a recipient who left is counted apart, so the mark passes ([D1371](../../docs/decisions/alm/d962-onwards.md#d1371)).
+  Slice 2 has to report such a message as what it is, not as a plain failure.
+- **A here is RTC alone, not Rallar's default.** An application that names no carrier gets the WebSocket as a fallback, and
+  #1267 missed no pair that way, at the price of repairs 8 to 9.6 s late. So these losses are not what most
+  senders see today. The follow-up runs below compare with the default.
+- **The trial compares two whole designs, not one change.** B also retries a refused message, sends a resend as a new
+  frame to the missing recipients only, combines confirmations, and sends them by D1370's one path. Most of what A lost at 7 pages (about 7 of 10 pairs)
+  was to a recipient that had just joined. A resend in a new frame inside today's path might repair much of that. It was not tried.
+- "Upload" and "CPU" are the busiest page's average over its stay. The burst a sender carries when a relay near it is
+  lost was not measured.
+- At 30 pages the repair time is mostly a full machine under A, not repair: few of B's late pairs waited for a resend.
+- **Larger groups are not shown.** At 30 pages the room had about 0.7 messages a second in all. ACK frames for each pair
+  grow more slowly under B, 1.2, 1.8 and 2.8 at 7, 15 and 30 pages against 2.2, 3.3 and 10.9, which is a direction and
+  no proof.
+- The sender hears later that all is well: at 7 pages the median is about 0.3 s under B and 0.1 s under A, because of the
+  250 ms wait. The ledger again ran late on the shared engine, by up to 2.1 s at 15 pages and 4.2 s at 30.
+
+#### Follow-up runs
+
+A review of slice 1 found two gaps in the counted runs. Arm A was RTC alone, while Rallar's default for a room send is RTC with
+the WebSocket as its fallback, for which #1267 missed no pair and paid in lateness. And both arms ran before the merge of
+`main` with D1352. Written down before these runs start, on the merged code and with new seeds:
+
+- Arms: A, **F** (A over the default carrier) and B. 7 pages at 1 s, six rounds; the 30-page mesh at 45 s, two rounds.
+- B alone with a confirmation wait of 50 ms in place of 250 ms: 7 pages at 1 s and at 0.4 s, four and two rounds.
+- A message handed to the WebSocket ends after 30 s as `expired`, not after 8 s as `failed`. The figures count both as told undelivered, and
+  the pages are read 32 s after the last send, in every arm. WebSocket traffic is counted apart, before compression.
+- They answer three questions and move no mark: does B still lose nothing on the merged code; what does B gain over F
+  in repair time, traffic and CPU; and does a shorter wait remove the wrong `failed` for a player who left, at what cost
+  in ACK frames.
+
+Results, run on 2026-12-25 at commit `d199fcd01`, no round void for a rate or congestion refusal. One of the two 30-page rounds is void, the machine 95 %
+busy under F, so 30 pages have one round and are only a hint.
+
+| Figure                                     | 7 pages: A |           F |         B | 30 pages: A |          F |        B |
+| ------------------------------------------ | ---------: | ----------: | --------: | ----------: | ---------: | -------: |
+| Pairs                                      |     15,063 |      15,061 |    15,073 |       1,580 |      1,578 |    1,579 |
+| Sent and lost; never sent                  |    74; 175 |        0; 0 |      0; 0 |        3; 0 |       0; 0 |     0; 0 |
+| Told undelivered, all had it, one left     |          0 |          46 |        34 |           0 |          3 |        1 |
+| Pairs later than 0.5 s; than 3 s; than 7 s |  260; 6; 0 | 308; 80; 71 | 483; 0; 0 |   260; 0; 0 | 432; 13; 4 | 11; 0; 0 |
+| Slowest pair                               |      6.1 s |       8.4 s |     2.1 s |       2.0 s |      9.9 s |    2.0 s |
+| Repair time, 95th percentile               |     2.22 s |      8.14 s |    2.08 s |      1.33 s |     2.31 s |   2.03 s |
+| RTC ACK frames a message                   |       13.5 |        13.1 |       7.4 |         277 |        294 |       80 |
+| RTC bytes a message                        |     27,867 |      27,282 |    24,119 |     574,599 |    597,606 |  342,980 |
+| Busiest page's CPU                         |       28 % |        29 % |      22 % |        53 % |       55 % |     26 % |
+| Median time to `acknowledged`              |      70 ms |       69 ms |    305 ms |             |            |          |
+
+- **Loss does not separate B from the default.** Neither lost a pair, on the merged code. A still loses pairs with D1352.
+- **What B gains over the default** is the long tail (no pair later than 2.2 s, where F had 71 of 15,061 later than 7 s), 44 % fewer ACK
+  frames and 12 % fewer bytes at 7 pages, less CPU, and no use of the server for the data.
+- **What B is worse at.** More pairs are late at all, 3.2 % against 2.0 %: a message the carrier refuses goes to the server at once under F,
+  and waits 2 s for B's first resend. And the sender hears of success later.
+- **A 50 ms wait makes the wrong report about a leaver much rarer, at a cost.** On the same four seeds it fell from 34 to 2, by run 4, 10, 7, 13
+  against 0, 2, 0, 0, which is few departures. Two rounds at 0.4 s had 9. The 11 that remain left within 30 ms of the
+  arrival. The gains below were not measured together with the 250 ms ones above, so they must not be added up:
+
+  | Seeds 40 to 43, 7 pages       | B, 250 ms | B, 50 ms |      F |
+  | ----------------------------- | --------: | -------: | -----: |
+  | RTC ACK frames a message      |       7.3 |      9.6 |   12.7 |
+  | RTC bytes a message           |    23,914 |   26,121 | 26,827 |
+  | Busiest page's CPU            |      22 % |     28 % |   28 % |
+  | Median time to `acknowledged` |    0.30 s |   0.11 s | 0.06 s |
+
+  With 50 ms the CPU gain over F is gone and the byte gain is 3 %. The machine was a little busier in those runs.
+- F's wrong reports differ in kind. Its leavers had the message 4 to 5 s before they left, B's under 0.25 s. Why F did not hear
+  from them was not traced.
+- F's count of wrong reports was corrected after the runs: a message whose deadline passes is stated `expired` only when its handle is
+  read, and the trial did not read it. 18 such messages at 7 pages, 10 of them with every recipient reached, are
+  counted here as expired from their send time.
+- F also moved 386 bytes sent and 531 received a message over the WebSocket at 7 pages, 3,396 and 7,091 at 30.
+- Not run: a link that stays closed, so the dead end of a repeated resend is known from the simulation only.
+
+What would follow from the results:
+
+| B's correctness marks | B's speed and load marks | C      | Outcome                                                    |
+| --------------------- | ------------------------ | ------ | ---------------------------------------------------------- |
+| Fail                  | Any                      | Any    | Stop, or change the design. The cache is no remedy.        |
+| Pass                  | Pass                     | Fails  | Go without the cache.                                      |
+| Pass                  | Pass                     | Passes | Go with the cache.                                         |
+| Pass                  | Fail                     | Passes | Go with the cache only if C meets the marks that B failed. |
+| Pass                  | Fail                     | Fails  | Stop.                                                      |
+
+Done when the results are in the pull request, with the scripts kept there, and the maintainer has
+ruled.
+
+### 2. Contract and cutover design
+
+Two checks come first ([D1372](../../docs/decisions/alm/d962-onwards.md#d1372)), and neither builds new delivery code: item 1 below,
+from the code as it is, and the run of item 4 with a link that stays closed, in a real browser room. If the relay's receipt code
+has to stay, the advice is to stop this plan. If both turn out well, the design is next compared with a smaller change, an improved
+resend in today's path.
+
+**First check, done: the relay's receipt code can go, on conditions** ([result](alm-edge-reliable-rtc-relay-code-check.md)).
+
+- `receiver`, `group-leader` and `subtree` share one stored row, so the three have to leave it together. `group-leader` is live in AR Eye Hunter; it
+  would run on the ledger as an audience of one. No application asks for `subtree` or `hop`.
+- About 2,000 lines of about 50,000 go, with four stored rows. That is a simpler relay, not a simpler ALM.
+- The ledger must also give what this plan had not listed: the `no-leader` answer, "not subscribed" apart from "missing", the ends that edge
+  order reads, and `superseded`. Whether it can was not shown.
+- **Today's 8 s are four waits of 2 s.** In the main case the resends between them cannot help, as a relay whose row is complete forwards nothing.
+  Handing over to the server after one resend would end RTC's part at 4 s. It looks small. It was compared with this plan ([result](alm-edge-reliable-rtc-early-handover.md), [D1374](../../docs/decisions/alm/d962-onwards.md#d1374)):
+  "undecided" by the marks set beforehand. It takes 29 added lines in 2 product files. On the good network no pair took longer than 5.4 s, against 8.5 s at 7 pages and 17.5 s at 15 today; the ends alone stay under 3 s.
+  On the bad networks it was the best of the three. It lowers no traffic: in a mesh of 30 the ends alone send 71 % fewer ACK frames and 42 % fewer RTC bytes than today, with half the CPU on the busiest page (4 rounds).
+
+**Recommendation after all checks, not ruled yet: ship the cheaper fix, and park this design.** The long tail and the good network's gains no longer carry it.
+What is left for it is the load of rooms of about 30. It is worth taking up again when such rooms matter, and then with the server as a second way and a resend time that follows the round trip.
+Before the fix ships, a hand-over with no resend at all is measured at 15 and 30 pages and on the poor network: at 7 pages it was better still (slowest 2.6 s), at about 1.6 times the server traffic.
+
+**Second check, done: a link that stays closed does defeat a resend in a real mesh room** ([result](alm-edge-reliable-rtc-closed-link-check.md)).
+
+- With one badly placed link closed, the watched pair lost its messages for the whole 50 s in 15 of 15 runs of 16 pages, and for 180 s in two longer
+  runs. The server does not plan a mesh anew for one dead link (D1324), so nothing ends it. The link was chosen for its effect: one closed link, any one, cuts 0.38 % of the pairs.
+- The new design lost no data to it, but told 46 of 400 messages `failed` that everyone had, because their confirmations died. Today's paths told none.
+- Most of these dead ends, 778 of 1,004 calculated, are a fault in D1370's rule: a page that a detour reached takes the copy for one on its
+  normal path. It is corrected (D1370), and 226 remain. The rest needs repeats that go every way, which slice 2 item 4 has to build and prove.
+- Proved in browser rooms of 16, seeds 200 to 204, `ends-only`, a link closed for 50 s that the old rule had a dead end behind and the new rule
+  does not: the watched pair lost 0 of 3,973 messages in five runs of the final code, where each run before lost all of the 50 s. False `failed` fell from 46 to 5 of 400. All 5 are of the one room with a dead end left, and of the one sender that the calculation names.
+- A link that dies in silence is noticed after 6.0 to 7.6 s, later than the ledger's last resend at 6 s. That resend has to move to about 8 s.
+
+**Third check, done: on a bad network Rallar's default is better than the ends alone, and the cache does not change that** ([result](alm-edge-reliable-rtc-cache-network-check.md),
+[D1373](../../docs/decisions/alm/d962-onwards.md#d1373)).
+
+| Network, 7 pages | Missed, default / ends alone | 99th percentile | Slowest         |
+| ---------------- | ---------------------------: | --------------- | --------------- |
+| Good             |                        0 / 0 | 2.1 / 1.0 s     | 8.6 / 2.1 s     |
+| Mobile-like      |                        0 / 0 | 5.2 / 5.1 s     | 9.0 / 9.9 s     |
+| Poor             |              0 / 27 of 3,279 | 12.3 / 27.8 s   | 14.0 s / missed |
+
+- **So the faster delivery of the follow-up runs holds on a good network only.** The ends alone were worse than the default in all six rounds on the poor one. They still
+  send 13 to 26 % fewer RTC bytes.
+- **The default goes round a clogged link over the server, and the trial's ledger has no such way.** With a ledger that may use the server for the missing recipients, slice 2 item 3, this was not
+  measured. That item is therefore no refinement: without it the design must not replace the default. The trial's server path loses no packet, which favours the default.
+- **A fixed resend time does harm.** 2 s in place of 4 s gave 34 missed pairs in place of none on the mobile-like network, and 8 s in place of 15 s gave 136 against 23 on the poor one. The time has to follow the
+  measured round trip. That was not tried.
+- **The cache is not shown to pay in any of eight settings.** On the poor network it did not, by the criteria set beforehand. In deep rooms it repaired more the deeper the recipient, as expected, and the outcome was not better;
+  with 3 to 6 rounds a gain of a fifth or a quarter could hide. It is not built unless new evidence speaks for it.
+
+The rest only after a go. Settle, with the trial's figures and in this order, as the first can still end the plan:
+
+1. **What cannot move.** Whether `group-leader`, hop order and the `hop` and `subtree` receipts leave the relay's
+   receipt code (questions 1 to 3 below). If they keep it, the plan does not delete what it set out to delete.
+2. **A player who leaves, and a page that reloads** ([D1371](../../docs/decisions/alm/d962-onwards.md#d1371)): a shorter wait before confirming and an end that names who left;
+   and a saved send resumed over RTC, or over the server where the application allows the fallback, with proof that a receiver that has it does not hand it to its application again. Rule 4 names a message by stream and position,
+   which a reload replaces, so a saved message also needs an id that stays the same. Limits to state: a receiver that reloaded too,
+   or that has forgotten the message, gets it again; it arrives out of order; and what was sent in about the last second before the
+   reload may not be saved. Explore saving some metadata beside the message, who confirmed first of all: such a send is
+   persisted anyway, as the maintainer noted on 2026-12-25 ("let's keep that in mind"). It would spare most repeats, and it is
+   an idea to test, not a ruling: D1340 keeps the ledger in memory until it is amended.
+3. **The WebSocket fallback**, for the missing recipients only, with
+   [per-recipient fallback](alm-per-recipient-fallback.md).
+4. **Another way for a resend and for a confirmation** than the copy it replaces, in a mesh. Proved by a run in which a
+   link stays closed.
+5. **An engine that starts due in-memory work on time** while another task's answer is outstanding. Proved by the longest ledger
+   delay at 30 pages.
+6. How a relay passes an ACK upstream without a row. A gap NACK on an unreceipted send already travels that way.
+7. Whether resends and ACKs are exempt from the own-send limit, as retransmissions and control hand-offs are today.
+8. The ledger's bound in bytes, which rule 7 asks for and the trial does not have.
+9. With the cache: its bounds, the wait before a request, and the sender's timeout beside it.
+10. One owner for positions, so that an edge-ordered channel does not carry two numberings.
+11. The wire form last, as it is the dearest to change: the stream, position and lowest open position on a frame, and the
+    ACK with ranges. It follows the [upgrade rule](../../docs/rallar-alm-upgrade-rule.md).
+
+Done when each question is ruled and the change that replaces the relay's receipt state is planned as
+its own slices.
+
+## After that
+
+The outcome, not yet split into slices: the RTC `receiver` receipt runs on the new ledger, and the
+relay receipt rows, their widening and re-parenting rules, and the limits that describe them are
+deleted in the same series. No second reliable mode is left beside it. The ALM conformance lane's
+relay cells, the carrier matrix, the limits page and the developer guide change with it.
+
+The decisions this would amend are D25, D582, D686, D1126, D1161, D1215 and D1218. They stand until
+then.
+
+## To be asked
+
+Each when its slice has the evidence:
+
+1. **Durable sends.** `local-checkpoint` is ruled ([D1371](../../docs/decisions/alm/d962-onwards.md#d1371)). Do the preview tiers `local-outbox` and `local-inbox` follow it?
+2. **`group-leader` and hop order.** Does a `group-leader` receipt move to the ledger as an audience
+   of one? Does hop order over RTC keep its own gap repair?
+3. **`hop` and `subtree` receipts over RTC.** They are preview capabilities that report on hops. Are
+   they removed with the relay rows?
+4. **Go, go with the cache, or stop**, after slice 1's follow-up runs, with questions 2 and 3 in view.
+
+## Validation
+
+Slice 1 needs unit tests for the ledger's pure decisions (what a recipient owes, what an ACK closes,
+when a message ends, which cached frames answer a request) before the browser runs, and the trial counts beside them. Later slices follow
+red/green tests, the affected package type checks, and the ALM lane's full scope over all three
+carriers. The pull request that completes or stops this plan deletes this file and keeps the
+decisions in the record.

@@ -6,7 +6,7 @@ import {
     resolveALOwnedChildPeerIds,
     resolveALUpstreamPeerId,
     toALOverlayAdjacency
-} from '@shared/al-contracts/resolve-al-owned-child-peer-ids.ts';
+} from '@shared/al-contracts/owned-children/resolve-al-owned-child-peer-ids.ts';
 
 const ROOM = { applicationId: 'app', workspaceId: 'workspace', groupId: 'room' };
 

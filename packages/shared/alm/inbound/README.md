@@ -781,10 +781,22 @@ it again when a copy reaches it again. A hop still completes only on its own
 terminal ACK, a relay's own terminal names itself, and a session outside the
 frozen audience is never counted as a recipient.
 
+**One path to a small audience (D1370).** A multicast frozen to its recipients that asks for no receipt (`none`) and
+names fewer than half of the sessions its layout places takes one shortest path to each recipient, not every way there
+is. The rules below keep each neighbour with any route to a recipient, which in a mesh is nearly the whole room. Every
+page derives the same tree of shortest paths from the origin's place in the layout, and sends only to its children in
+that tree that lead to a recipient ([`resolveALAudiencePathPeerIds`](../../al-contracts/owned-children/resolve-al-audience-path-peer-ids.ts)).
+A copy goes around a closed link where its carrier knows of an open way. A visited session that is on no path to a
+recipient shows a relay that the copy left the tree, and the relay carries it on, as long as an open way avoids the
+sessions it visited. The accepted layout decides this. A replaced
+layout that is still sent over only adds its own path, which may lead through a session that left. Where no open neighbour
+leads to a recipient, the rules below apply. In a tree the paths are the ones those rules give. A receipted send, and
+one to half of the room or more, keep every way.
+
 **Which children a relay owns (R-S2c-ii-8, 8a).** A relay's children are its
 next hops minus its sender and minus the sender's forwarding set, the siblings
 that already hold the message from that sender
-([`resolveALOwnedChildPeerIds`](../../al-contracts/resolve-al-owned-child-peer-ids.ts)).
+([`resolveALOwnedChildPeerIds`](../../al-contracts/owned-children/resolve-al-owned-child-peer-ids.ts)).
 Every RTC transport copy names only its one addressee in
 `forwarding.nextHopPeerIds`, and ingress refuses anything wider, so the
 sender's forwarding set rides on `diagnostics.visitedPeerIds`: each group copy
@@ -1215,7 +1227,7 @@ layout it replaced while that one is still forwarded over
 relay, which still forwards to the leaf, is asked. A direct link wins over that: once the accepted layout links the
 leaf to the origin, the run asks the origin, whose copies no longer pass through the old relay. Once the recorded peer
 is gone the run asks the track's current upstream peer, the one connected neighbour the accepted layout routes toward
-the origin ([`resolveALUpstreamPeerId`](../../al-contracts/resolve-al-owned-child-peer-ids.ts)); when none resolves
+the origin ([`resolveALUpstreamPeerId`](../../al-contracts/owned-children/resolve-al-owned-child-peer-ids.ts)); when none resolves
 (a WS runtime, a layout without an adjacency, the revealing message no longer kept) it asks the recorded peer again.
 Every run arms the next number. The gap NACK carries the repair; a repair request needs no forward. So a renewal
 reaches the origin behind a relay, on an `ack: 'none'` track and after a reshape alike: every relay path below forwards
@@ -1628,7 +1640,7 @@ reads a broadcast's `recipientPeerIds`: it reads this peer as a broadcast's logi
 `exceptPeerIds` does not name it and, if the broadcast carries `recipientPeerIds`, the list does
 ([`al-policy.ts`](../../al-contracts/al-policy.ts)), and a relay owns as children only listed peers,
 by the rule a multicast's frozen list applies
-([`resolveALOwnedChildPeerIds`](../../al-contracts/resolve-al-owned-child-peer-ids.ts)). A listed
+([`resolveALOwnedChildPeerIds`](../../al-contracts/owned-children/resolve-al-owned-child-peer-ids.ts)). A listed
 room broadcast is therefore delivered only at listed sessions, over WS as over RTC; a WS server
 whose router owns the room fanout hands a listed broadcast that leaves it out to its router, as it
 hands a room unicast to another session. A broadcast without a list keeps the `exceptPeerIds` rule

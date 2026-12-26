@@ -14,6 +14,7 @@ import {
     createOriginSnapshot,
     createRtcOriginOverlayFixture,
     ORIGIN_ROOM,
+    toOriginFrozenTargets,
     type RtcOriginOverlayFixture
 } from './rtc-origin-overlay-fixture.ts';
 
@@ -79,6 +80,32 @@ describe('the hop acceptance an RTC origin room send states at admission', () =>
         expect(admitted.hopAcceptance).toEqual({ acceptedPeerIds: ['b'], refusedPeerIds: [] });
     });
 
+    it('refuses the closed child that alone leads to one recipient, beside the open child to another', async () => {
+        const fixture = createLayoutFixture({
+            nextHopsBySessionId: { a: ['b', 'c'], b: ['a', 'x'], c: ['a', 'y'], x: ['b'], y: ['c', 'z'], z: ['y'] },
+            readyPeerIds: ['c']
+        });
+        const message: ALMessage = { ...createLiveFrame('tree'), targets: toOriginFrozenTargets(['x', 'y'], 4) };
+
+        const admitted = await fixture.manager.enqueueLegIfAbsent(message, 'hand-over');
+
+        expect(admitted.verdict).toEqual({ kind: 'admitted', durable: false, queuedAttempts: 1 });
+        expect(admitted.hopAcceptance).toEqual({ acceptedPeerIds: ['c'], refusedPeerIds: ['b'] });
+    });
+
+    it('is admitted over the open child when the first way to the one recipient is closed', async () => {
+        const fixture = createLayoutFixture({
+            nextHopsBySessionId: { a: ['b', 'c'], b: ['a', 'x'], c: ['a', 'x'], x: ['b', 'c'] },
+            readyPeerIds: ['c']
+        });
+        const message: ALMessage = { ...createLiveFrame('mesh'), targets: toOriginFrozenTargets(['x'], 4) };
+
+        const admitted = await fixture.manager.enqueueLegIfAbsent(message, 'hand-over');
+
+        expect(admitted.verdict).toEqual({ kind: 'admitted', durable: false, queuedAttempts: 1 });
+        expect(admitted.hopAcceptance).toEqual({ acceptedPeerIds: ['c'], refusedPeerIds: [] });
+    });
+
     it.each(['dequeue', 'replan'] as const)('states none on a %s plan, which no admission returns', (stage) => {
         const fixture = createHopFixture(['b', 'c']);
 
@@ -104,6 +131,22 @@ function createHopFixture(readyPeerIds: readonly string[]): RtcOriginOverlayFixt
     const fixture = createRtcOriginOverlayFixture({
         snapshot: createOriginSnapshot(['a', ...NEXT_HOP_PEER_IDS], 4),
         nextHopPeerIds: NEXT_HOP_PEER_IDS
+    });
+    fixture.ready.peerIds = readyPeerIds;
+    return fixture;
+}
+
+interface LayoutFixtureInput {
+    /** The accepted layout's whole adjacency, the origin `a` first. */
+    readonly nextHopsBySessionId: Readonly<Record<string, readonly string[]>>;
+    readonly readyPeerIds: readonly string[];
+}
+
+function createLayoutFixture({ nextHopsBySessionId, readyPeerIds }: LayoutFixtureInput): RtcOriginOverlayFixture {
+    const fixture = createRtcOriginOverlayFixture({
+        snapshot: createOriginSnapshot(Object.keys(nextHopsBySessionId), 4),
+        nextHopPeerIds: nextHopsBySessionId.a!,
+        nextHopsBySessionId
     });
     fixture.ready.peerIds = readyPeerIds;
     return fixture;

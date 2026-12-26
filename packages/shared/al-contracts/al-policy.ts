@@ -10,7 +10,7 @@ import {
     toALDedupKey,
     toDefaultALSemanticKey
 } from './normalize-al-qos-policy.ts';
-import { resolveALOwnedChildPeerIds, type ALOverlayLayout } from './resolve-al-owned-child-peer-ids.ts';
+import { resolveALOwnedChildPeerIds, type ALOverlayLayout } from './owned-children/resolve-al-owned-child-peer-ids.ts';
 
 export {
     AL_DURABILITY_ALGOS,

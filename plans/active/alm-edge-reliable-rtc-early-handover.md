@@ -1,0 +1,236 @@
+# Is an earlier hand-over to the server enough?
+
+A comparison for [reliable RTC delivery owned by the two ends](alm-edge-reliable-rtc.md), ruled in
+[D1374](../../docs/decisions/alm/d962-onwards.md#d1374). Three arms run in the trial's browser rooms:
+
+- **Today**, Rallar's default (`today-fallback`): RTC with the WebSocket as its fallback, three resends 2 s apart, then the server.
+- **Early** (`early-fallback`): the same, but the RTC leg of a send that has a fallback resends once and then hands over.
+- **Ends** (`ends-only`): the new design without the cache, confirming after 50 ms, the plan's present choice.
+
+**Only this result is on the plan's branch.** The product change, its test and the trial's third arm are on `claude/edge-rtc-early-handover`, commit `a70ca48`,
+since shipping the change is not approved.
+
+## Conclusions
+
+1. **By the marks set before the runs, the answer is "undecided".** The smaller change misses two marks. At 15 pages the time it
+   saves is not proven (p = 0.11). On the poor network it hands over 18 % of the messages although everyone had them, where 10 % was
+   allowed; today's default does so with 14 %. The new design does not reach "clearly better" at 7 and 15 pages.
+2. **The smaller change removes the long tail.** On the good network no pair took longer than 6 s, where today 126 pairs at 7 pages and
+   1,171 at 15 took longer than 7 s. Most of the 1,171 come from one round.
+3. **It does not remove the wait.** In the main loss case the server now delivers after 4.1 to 4.5 s in place of 8.1 to 8.5 s. The new design
+   delivers those pairs after about 2 s.
+4. **On a bad network the smaller change was the best of the three.** The new design, as the trial has it, was the worst on the
+   poor one: it missed 21 of 3,073 pairs, since it has no way past a slow RTC path.
+5. **In a room of 30 it is the other way round.** The new design sends 71 % fewer ACK frames and 42 % fewer RTC bytes than today, its busiest page
+   uses half the CPU, and its median delivery takes 0.14 s in place of 0.35 s. The smaller change gives none of that. These are four rounds.
+6. **No arm lost a pair on the good network** or handed an application a message twice, in any counted round.
+
+**Recommendation: the smaller change now, the new design later.** This is a judgement and not what the marks say. The long tail alone is no
+longer a reason for the larger plan. What is left for it is load in large rooms, plain `rtc`, no message data through the server, and a simpler
+relay. Before a go it needs a way past a slow RTC path, which the plan's fallback for the missing recipients could be.
+
+## The comparison
+
+Counted rounds only. "Late" pairs took longer than the time named. Each range holds 95 % of 4,000 redraws of the rounds.
+
+| Good network                                   |  7 pages: Today |         Early |             Ends |     15 pages: Today |           Early |             Ends |
+| ---------------------------------------------- | --------------: | ------------: | ---------------: | ------------------: | --------------: | ---------------: |
+| Rounds; pairs                                  |      10; 24,928 |        24,871 |           24,910 |           6; 37,783 |          37,881 |           37,864 |
+| Missed; given twice                            |            0; 0 |          0; 0 |             0; 0 |                0; 0 |            0; 0 |             0; 0 |
+| Later than 0.5 s                               | 431 (333 - 537) |           422 | 847 (706 - 1007) | 3,654 (1155 - 7855) |           2,067 | 967 (606 - 1367) |
+| Later than 3 s                                 |             141 |           128 |                0 |               1,424 |             179 |                0 |
+| Later than 5 s                                 | 141 (109 - 175) |             0 |                0 |  1,261 (134 - 3418) |               1 |                0 |
+| Later than 7 s                                 |             126 |             0 |                0 |               1,171 |               0 |                0 |
+| Median, 95th, 99th percentile, ms              |   29, 89, 2,069 | 30, 91, 2,069 |    20, 75, 2,040 |   117, 1,816, 9,111 | 119, 521, 2,143 |   69, 327, 2,128 |
+| Slowest                                        |           8.5 s |         4.5 s |            2.2 s |              17.5 s |           5.4 s |            2.9 s |
+| Time lost to late pairs, ms a pair             |            60.4 |          37.3 |             52.2 |               332.5 |            41.8 |             32.4 |
+| Late pairs, by RTC; server; ledger             |     305; 126; 0 |   294; 128; 0 |        0; 0; 847 |     2,634; 1,020; 0 |   1,886; 181; 0 |        0; 0; 719 |
+| Told undelivered, all had it: stayed; one left |           0; 71 |         0; 12 |             0; 9 |               0; 79 |           0; 18 |             0; 7 |
+| Handed over after RTC; of these all had it     |          229; 0 |        282; 0 |                - |             343; 14 |          260; 1 |                - |
+| WS data a message: sent, sent on by the server |      0.05, 0.28 |    0.06, 0.34 |                0 |          0.13, 1.59 |      0.09, 1.21 |                0 |
+| WS bytes a message: sent, received             |        379, 516 |      467, 641 |                0 |        1,947, 3,143 |    1,470, 2,384 |                0 |
+| ACK frames; RTC bytes a message                |    13.3; 27,619 |  13.0; 27,122 |      9.6; 26,186 |        44.7; 89,365 |    43.2; 87,114 |     33.4; 87,353 |
+| Busiest page's CPU                             |            28 % |          30 % |             26 % |                75 % |            74 % |             65 % |
+| Median time to `acknowledged`                  |           70 ms |         74 ms |           115 ms |              370 ms |          377 ms |           346 ms |
+
+| Other rooms                                    | 30 pages, mesh: Today |             Early |          Ends | mobile-like, 7: Today |             Early |              Ends |       poor, 7: Today |               Early |                  Ends |
+| ---------------------------------------------- | --------------------: | ----------------: | ------------: | --------------------: | ----------------: | ----------------: | -------------------: | ------------------: | --------------------: |
+| Rounds; pairs                                  |              4; 6,385 |             6,380 |         6,389 |              6; 9,414 |             9,691 |             9,428 |             6; 3,120 |               3,137 |                 3,073 |
+| Missed; given twice                            |                  0; 0 |              0; 0 |          0; 0 |                  0; 0 |              0; 0 |              0; 0 |                 0; 0 |                0; 0 |                 21; 0 |
+| Later than 0.5 s                               |                 2,280 |             2,229 |           459 |                 3,701 |             3,444 |             3,170 |                2,839 |               2,745 |                 2,724 |
+| Later than 3 s                                 |                    28 |                21 |             0 |                   563 |               409 |               614 |                1,559 |               1,428 |                 1,527 |
+| Later than 5 s                                 |                     7 |                 2 |             0 |                   127 |                 5 |                69 |                1,103 |                 295 |                 1,073 |
+| Later than 7 s                                 |                     7 |                 0 |             0 |                    45 |                 0 |                17 |                  769 |                  50 |                   744 |
+| Later than 15 s                                |                     0 |                 0 |             0 |                     0 |                 0 |                 0 |                    0 |                   0 |                   284 |
+| Median, 95th, 99th percentile, ms              |     349, 1,363, 2,319 | 348, 1,430, 2,264 | 143, 578, 914 |     383, 3,251, 5,580 | 352, 2,761, 4,269 | 336, 3,569, 4,829 | 2,997, 8,931, 11,167 | 2,579, 5,615, 7,619 | 2,966, 18,746, 27,852 |
+| Slowest                                        |                10.2 s |             5.8 s |         2.9 s |                10.2 s |             5.9 s |             8.9 s |               13.2 s |               9.4 s |                 never |
+| Time lost to late pairs, ms a pair             |                   174 |               163 |            21 |                   460 |               342 |               396 |                3,494 |               2,332 |                 4,731 |
+| Late pairs, by RTC; server; ledger             |           2,273; 7; 0 |      2,212; 17; 0 |      0; 0; 37 |         3,480; 221; 0 |     3,191; 253; 0 |         0; 0; 308 |      1,505; 1,334; 0 |     1,364; 1,381; 0 |             0; 0; 173 |
+| Told undelivered, all had it: stayed; one left |                  0; 7 |             0; 10 |          0; 2 |                0; 114 |            0; 118 |             0; 65 |                0; 41 |               0; 21 |                 6; 75 |
+| Messages                                       |                   237 |               237 |           237 |                 3,266 |             3,269 |             3,270 |                  852 |                 852 |                   831 |
+| Handed over after RTC; of these all had it     |                 19; 0 |             32; 6 |             - |               500; 28 |          682; 207 |                 - |             664; 119 |            724; 151 |                     - |
+| WS data a message: sent, sent on by the server |            0.09, 2.37 |        0.17, 3.92 |             0 |            0.19, 0.94 |        0.24, 1.20 |                 0 |           1.00, 4.17 |          1.08, 4.50 |                     0 |
+| WS bytes a message: sent, received             |          2,761, 5,792 |      4,593, 9,591 |             0 |          1,307, 1,782 |      1,677, 2,286 |                 0 |         6,055, 8,083 |        6,544, 8,724 |                     0 |
+| ACK frames; RTC bytes a message                |        297.9; 601,347 |    281.5; 577,233 | 85.9; 347,990 |          12.5; 26,583 |      11.1; 24,452 |       8.2; 23,872 |         12.7; 31,294 |         9.8; 23,319 |           8.2; 24,296 |
+| Busiest page's CPU                             |                  61 % |              57 % |          30 % |                  33 % |              29 % |              24 % |                 40 % |                18 % |                  18 % |
+| Median time to `acknowledged`                  |                 1.7 s |             1.5 s |         0.8 s |                 1.4 s |             1.2 s |             1.2 s |                8.1 s |               5.4 s |                10.0 s |
+
+Beyond 0.5 s, "late" on the bad networks is mostly the network itself. The ledger's row counts only its resends there.
+
+| Mark set before the runs                                         | Holds? | Figures                                                             |
+| ---------------------------------------------------------------- | ------ | ------------------------------------------------------------------- |
+| 1. 7 pages: none missed, 80 % of both gains, p at most 0.05      | Yes    | 100 % and 282 %; p = 0.001 and 0.009                                |
+| 1. 15 pages: the same                                            | **No** | 100 % and 97 %; p = 0.016 and **0.11**                              |
+| 2. Bad networks: misses, 99th percentile, false reports no worse | Yes    | None missed; 4.3 against 5.6 s, 7.6 against 11.2 s; no false report |
+| 3. Needless hand-overs at most 10 %                              | **No** | 6.3 % on mobile-like, **17.7 %** on poor (Today 0.9 and 14.0 %)     |
+| 4. Ends saves less than 20 % of bytes and CPU, 7 and 15 pages    | Yes    | Bytes 3 and 0 %, CPU 12 and 12 %                                    |
+
+"Clearly better" has a gap in its wording: its last condition, 20 % of both the RTC bytes and the CPU, names no cell. It was meant for the 7 and
+15 pages of point 4, where it fails. At 30 pages it holds (40 and 47 % against Early), and that cell was set to give a hint only.
+Point 4 leaves out the WebSocket's bytes. With them Ends saves 7 and 4 % of the bytes against Early at 7 and 15 pages, so the mark holds still.
+Cell 2 leans on round 1422: without it Early has 75 % of the gain in time lost, below the mark of 80 %.
+
+## The settings, set before the runs
+
+90 s of sending, 32 s of drain, a join or a leave about every 6.5 s, messages of 200 bytes. The arms of a round share a seed, and
+their order turns from round to round. Nothing else runs on the machine.
+
+| Cell | Network, pages | A message a page every | Rounds | Seeds        | A pair counts when both stayed |
+| ---- | -------------- | ---------------------: | -----: | ------------ | -----------------------------: |
+| 1    | good, 7        |                    1 s |     10 | 1400 to 1409 |                            9 s |
+| 2    | good, 15       |                  2.5 s |      6 | 1420 to 1425 |                            9 s |
+| 3    | good, 30, mesh |                   45 s |      2 | 1440, 1441   |                            9 s |
+| 4    | mobile-like, 7 |                    1 s |      6 | 1450 to 1455 |                           31 s |
+| 5    | poor, 7        |                    4 s |      6 | 1460 to 1465 |                           31 s |
+
+- The networks are those of the [cache check](alm-edge-reliable-rtc-cache-network-check.md), and so are the timers of Ends on the
+  bad ones: 4 s and three resends on mobile-like, 15 s and one on poor. On the good network it resends after 2, 4 and 6 s, as today.
+  Today and Early always use 2 s, since the product knows no other timer.
+- About 12 pairs a round were later than 7 s in the follow-up runs, so cell 1 should show about 120 under Today.
+- A round is void, all its arms, for a machine more than 90 % busy, a rate refusal, traffic beside the relays, or on the good network a
+  congestion refusal. A void round is replaced once, with the next unused seed.
+- Cell 3 has too few rounds for a test. It can only give a hint.
+
+## What would count as an answer, set before the runs
+
+**The share of the gain** is what Early saves against Today, divided by what Ends saves. It is taken of two figures:
+pairs later than 5 s, and the time lost to late pairs (each pair's time beyond 0.5 s, a missed pair counted as 30 s).
+
+**The smaller change is enough** when all of this holds:
+
+1. In cells 1 and 2 Early misses no pair, hands no application a message twice, and has a share of at least 80 % of both figures, with
+   p at most 0.05 for each against Today (one-sided sign-flip test by round).
+2. In cells 4 and 5 it misses no more pairs than Today, its 99th percentile is no higher, and it tells no more messages undelivered that
+   everyone had and stayed for.
+3. In cells 4 and 5 it hands over at most 10 % of all messages although everyone had them.
+4. In cells 1 and 2 Ends saves less than 20 % of the RTC bytes and of the busiest page's CPU against Early.
+
+**The new design is clearly better** when Early's share is below 50 % of either figure in cell 1 or 2; or when Early fails point 2
+or 3 and Ends does not miss more pairs than Today there; or when Ends saves at least 20 % of both the RTC bytes and the busiest CPU.
+
+**Undecided** is everything else, and is said so.
+
+Every figure is given with the range that holds 95 % of 4,000 redraws of the rounds. With six rounds that range is rough.
+
+## The change, its size and its risk
+
+**What it is.** The RTC leg of a send that has a fallback gets a receipt budget of one resend. It is set where the plan of such a leg
+is marked with its fallback carrier (`to-al-outbound-fallback-carrier-planner.ts`). The message's own `qos.retry` is not touched, so the
+WebSocket leg keeps three, and plain `rtc` keeps three.
+
+**It is a little larger than expected.** The cap alone changed nothing: a resend plans its receipt from the message again and gave the
+leg its three resends back. An open receipt now keeps the budget it was opened with (`transition-al-outbound-pending-ack.ts`).
+
+| Part                          | Size                                                                                   |
+| ----------------------------- | -------------------------------------------------------------------------------------- |
+| Product code                  | 2 files, 29 lines added, 2 removed; about half of them comments                        |
+| Tests                         | 1 new file, 1 adjusted: the RTC leg's budget reads 1, the WebSocket leg's still 3      |
+| Still to do before it ships   | Two cells of the ALM lane, about eight texts that say "about 8 s", and an entry on D56 |
+| Stored rows, wire, public API | No change. A send saved by the older build keeps the three resends it was saved with   |
+
+- `no-fallback-after-deadline` proves that nothing goes to the server after the deadline, with a message that lives 7.5 s against a
+  budget of 8 s. With 4 s that message would be handed over. A shorter life does not fit, since the lane allows 5 s for the admission
+  alone, so the cell needs another design. `hand-over-reload` has to reload within 4 s in place of 8 s. Neither was run or changed.
+- **The risk is needless hand-overs on a slow network.** 6 % of the messages on mobile-like and 18 % on poor went to the server
+  although everyone had them; the receivers dropped the repeats. The server sent on about 30 % more data on mobile-like than today, and
+  about as much on poor.
+- An application that sets more than one retry for such a send gets one over RTC. One that sets none keeps none.
+- A message on a hop-ordered track is handed over at 4 s too, before a receiver gives a gap up at 7 to 10.5 s. The tests that cover it pass.
+
+- **It gives up a repair that sometimes works.** Each resend follows the layout of its moment. When the missing page moves within reach 3 s after the send, today's second
+  resend reaches it at 4.05 s (a scratch test of the reviewer); Early hands over at 4.0 s, and the server has to deliver it.
+- **Suspected, not run:** a receiver confirms nothing that it holds behind a gap. On a hop-ordered track every message behind a gap of more than 4 s
+  would then go to the server, where today it has 8 s. `hop`, `subtree` and `leader` receipts get the same budget, and only `receiver` was measured.
+
+## Is the stated cause right?
+
+Yes. A test on the real send and receive code shows it (`rtc-fallback-leg-receipt-end.test.ts`): with a page placed two steps below a
+relay that has finished, three resends reach the first relay and nobody new, and the leg ends after 8 s.
+
+In the browser runs of cell 1, 126 pairs took longer than 7 s under Today. Each copy of those messages was followed from page to page:
+
+- In 119, every resend ended at the sender's neighbour, which already had the message.
+- In the other 7, resends were passed on, but only to pages that had it.
+- Under Early all 128 pairs later than 3 s were of the first kind. About three of four recipients had joined less than 1 s before the send.
+
+One message of each arm, to a page that had just joined: Today resent at 2.0, 4.0 and 6.0 s to one neighbour and the server delivered at 8.1 s. Early
+resent at 2.0 s and the server delivered at 4.1 s. Ends resent at 2.0 s in a new frame, which each relay passed on, and it arrived at 2.0 s.
+
+Today's third resend is of some use: 15 of 141 pairs later than 5 s arrived with it over RTC, between 6 and 7 s. Early delivers those sooner too.
+
+## What else the runs show
+
+- **A full machine is worse than either design.** At 15 pages one round under Today (1422) and one under Early (1423) fell into a burst in which
+  over 1,000 pairs each took longer than 5 s. The round of the second is void, 96 % busy, so the table flatters Early. Ends had no burst, also not in
+  that void round. Without round 1422 Today has about 150 pairs later than 5 s in five rounds, and Early 1.
+- **At 30 pages Early had the same in the void round** (1440, 96 % busy): 54 messages handed over against 6 under Today, and 5 pairs missed. In the
+  four counted rounds it handed over 32 against 19. A hand-over goes to the whole room, so on a nearly full machine earlier hand-overs
+  may feed the load that causes them. That is a suspicion: both arms had such bursts, and what started them was not traced.
+- **Reports about a leaver.** Today tells most messages undelivered that a leaver had: 71 at 7 pages, against 12 under Early and 9 under Ends.
+  A shorter RTC leg leaves the server's leg more time before the message expires; that this is the reason was not traced.
+- **Ends on the poor network** missed 21 of 3,073 pairs. Each message expired after 30 s, with one resend after 15 s, the timer that the cache check set.
+  A design with a fallback, which the plan intends, might not miss them. That was not run.
+
+## Two more settings, outside the rotated rounds
+
+Five runs each on seeds of cells 1 and 4, made after the main cells, so machine and time differ a little. Early and Ends are the same seeds.
+
+| Figure                             | 7 pages: Early | No resend | Ends, 50 ms | Ends, 250 ms | mobile-like: Early | No resend |
+| ---------------------------------- | -------------: | --------: | ----------: | -----------: | -----------------: | --------: |
+| Later than 3 s                     |             56 |         0 |           0 |            0 |                361 |         2 |
+| Slowest                            |          4.5 s |     2.6 s |       2.2 s |        2.1 s |              5.9 s |     3.0 s |
+| Time lost to late pairs, ms a pair |           31.0 |      24.7 |        43.9 |         49.0 |              351.7 |     243.2 |
+| Data the server sent on a message  |           0.35 |      0.55 |           0 |            0 |               1.26 |      1.57 |
+| Handed over, all had it            |              0 |         0 |           - |            - |          173 (6 %) | 192 (7 %) |
+| ACK frames a message               |           13.5 |      12.9 |         9.5 |          7.1 |               11.2 |      10.2 |
+| Told undelivered, one left         |             10 |         1 |           5 |           47 |                109 |        96 |
+
+**Handing over at the first missed deadline** looks better than one resend in both settings, at about 1.6 times the server traffic at 7 pages. It
+was not run at 15 or 30 pages, where a confirmation often takes longer than 2 s, nor on the poor network. It needs those runs before anyone chooses it.
+
+## A possible platform fault, not proven
+
+In one spoiled run of Today at 15 pages, 14 messages never reached the application of two pages that stayed. 9 of them were told `acknowledged`.
+Their RTC copies had reached the data channel of the first page 10 to 18 s late. An analysis was using a processor during that run, which is why it does not count.
+`acknowledged` means that the receiver's ALM took the message, so this need not break a promise, but nothing told either side. The cause was not found. It did not happen in any counted run.
+
+## The review
+
+An agent that did not know the conclusion reviewed the change and recomputed the figures from the stored runs with a script of its own. All counts and percentiles in the
+tables agree, and so does the verdict by the letter. It found no functional defect. It proved one comment in the code wrong, which is corrected.
+It bundled the page of Today with the code from before the change and found the two equal for the trial's sends.
+It did not recompute the ranges or the two extra settings.
+
+## Limits and what was not checked
+
+- One machine with four processors, the in-memory API, one kind of churn, 200-byte messages.
+- The connections to the server were delayed and stalled but lost nothing, which favours Today and Early on the bad networks.
+- Cells 1 and 2 have 10 and 6 rounds, cells 4 and 5 have 6, cell 3 has 4. Round 1440 is void and was replaced by 1442; 1443 and 1444 were added after the first two had
+  been seen, since two rounds pointed in opposite ways. The container restarted during cell 1; the 8 stored rounds were kept, and the
+  round under way was run again. Round 1420 was run again because an analysis of mine ran beside it. Round 1423 is void and was replaced by 1426. The first try
+  of round 1465 was cut off by a time limit.
+- Run and passed: all unit tests under `packages/tests/shared`, `shared-web`, `shared-test` and the trial's own, and the type checks of `shared`, `shared-web`, `api-v1` and the tests.
+- Not run: the ALM conformance lane, the Bun tests, the PostgreSQL API, `local-checkpoint` sends across a reload, hop-ordered sends in a browser, option A of D1215,
+  and any hosted run.
+- The product change is commits `02e6694` and the one that corrects its comment; its first test is `1d63f49`.
+- The switch between the arms is in the trial alone: it bundles one page an arm with the constant replaced. It would not ship.
