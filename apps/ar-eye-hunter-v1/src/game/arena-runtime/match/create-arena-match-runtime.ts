@@ -1,4 +1,4 @@
-import { isArenaSnapshotBehindCompletedMatch } from '@ar-eye-hunter/arena-match.ts';
+import { isArenaSnapshotAhead, isArenaSnapshotBehindCompletedMatch } from '@ar-eye-hunter/arena-match.ts';
 import { hasValidArenaRematch } from '@ar-eye-hunter/arena-rematch.ts';
 import type {
     Dispatch,
@@ -7,6 +7,7 @@ import type {
 } from 'react';
 
 import { rallar } from '@shared-web/browser/rallar.ts';
+import type { RallarGameEnvelope } from '@shared-web/game/mod.ts';
 import type { Timers } from '@shared/resilience/timers.ts';
 
 import { GAME_PROTOCOL, type ArenaEvent, type ArenaSnapshot } from '@ar-eye-hunter/arena-contracts.ts';
@@ -102,9 +103,7 @@ export function createArenaMatchRuntime(
                 input.acceptDirectorOutput(envelope.payload, isCurrent);
             }
         },
-        onSnapshot: (envelope) => {
-            acceptArenaSnapshot(input, isCurrent, envelope.payload);
-        },
+        onSnapshot: createDirectorSnapshotAcceptance(input, isCurrent),
         onSyncRequest: async () => {
             const snapshot = input.arenaSnapshotRef.current;
             if (isCurrent() && snapshot && !input.stateRecovery.holds()) {
@@ -124,6 +123,28 @@ export function createArenaMatchRuntime(
     });
     match.onStatus(() => input.stateRecovery.observe(match));
     return { match, acceptRelayedPose: (envelope) => acceptArenaRelayedPose(poseOwner, envelope) };
+}
+
+/**
+ * Takes the snapshots of the room's directors. A snapshot and an event of one director are not kept in order, so one
+ * that arrives behind a newer event is refused: it would set the arena back until the next one. Only the director page
+ * whose snapshot was taken last is held to that; another one, or a reloaded one, can hold an older arena (D1367).
+ */
+function createDirectorSnapshotAcceptance(
+    input: ArenaMatchRuntimeInput,
+    isCurrent: () => boolean
+): (envelope: RallarGameEnvelope<ArenaSnapshot>) => void {
+    let acceptedPageKey: string | undefined;
+    return ({ directorEpoch, senderGenerationId, payload }) => {
+        const pageKey = JSON.stringify([directorEpoch, senderGenerationId]);
+        const held = input.arenaSnapshotRef.current;
+        if (pageKey === acceptedPageKey && held && isArenaSnapshotAhead(held, payload)) {
+            return;
+        }
+        if (acceptArenaSnapshot(input, isCurrent, payload)) {
+            acceptedPageKey = pageKey;
+        }
+    };
 }
 
 /**

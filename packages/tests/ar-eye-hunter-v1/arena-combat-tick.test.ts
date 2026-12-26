@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import type { PlayerHitAccepted, ShotAccepted } from '@ar-eye-hunter/arena-contracts.ts';
+import type { EyeAttackAccepted, PlayerHitAccepted, ShotAccepted } from '@ar-eye-hunter/arena-contracts.ts';
 import { PICKUP_MIN_INTERVAL_MS } from '@ar-eye-hunter/simulation.ts';
 import { RateLimiter, toRateLimiter } from '@shared/resilience/rate-limiter.ts';
 import type { Timers } from '@shared/resilience/timers.ts';
@@ -23,7 +23,6 @@ const SHORTEST_INTERVAL_MS = {
     'director-pickup-accepted': PICKUP_MIN_INTERVAL_MS,
     // Seldom enough for the limiter's reserve of 20 sends, or, a lone accepted shot, not counted by it.
     'director-shot-accepted': Infinity,
-    'director-eye-attack-accepted': Infinity,
     'director-rematch-refused': Infinity,
     'director-match-started': Infinity,
     'director-match-ended': Infinity,
@@ -67,7 +66,7 @@ describe('the tick that collects a director\'s shots and judged hits', () => {
         expect(sent).toHaveLength(8);
     });
 
-    it('leaves the director within what its RTC connection hands on through ten minutes of steady fire', () => {
+    it('leaves the director within what its RTC connection hands on through ten minutes of steady fire and enemies\' hits', () => {
         const { tick, clock, sent } = createTick();
         const { timebasedFilterMs, maxNumberToAllow } = toRateLimiter().policy;
         const limiter = RateLimiter.initWithTs(timebasedFilterMs, maxNumberToAllow, clock.nowMs());
@@ -81,6 +80,7 @@ describe('the tick that collects a director\'s shots and judged hits', () => {
         };
         for (let seq = 1; seq <= 120_000; seq += 1) {
             tick.addShot(createShot(seq));
+            tick.addEyeHit(createEyeHit(seq));
             clock.advance(5);
             const dueKinds = Object.entries(SHORTEST_INTERVAL_MS).filter(([, ms]) => clock.nowMs() % ms === 0);
             if (dueKinds.some(([kind]) => kind !== 'director-pose-frame')) {
@@ -200,6 +200,10 @@ function toSeqs({ shots, hits }: ArenaCombatTickMessage) {
 
 function createShot(seq: number, username = 'player'): ShotAccepted {
     return { shot: { seq, username } } as ShotAccepted;
+}
+
+function createEyeHit(seq: number): EyeAttackAccepted {
+    return { cue: { id: `cue-${seq}` } } as EyeAttackAccepted;
 }
 
 function createHit(seq: number): PlayerHitAccepted {
