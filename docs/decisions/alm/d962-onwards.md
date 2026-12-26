@@ -17474,7 +17474,13 @@ Card G, a dead tab's message, asked on its own after the six:
 - No application, example or recipe in this repository used any of the eight.
 - Beyond the eight: `sendRoomRealtimeWithWsTopUp` refuses `wsTtlMs: 0` before its RTC copy, also when RTC would have
   reached everyone, where the call used to succeed. Without that, refusal 1 would come after the RTC copy had gone out.
-  The orchestrating session agreed. A recipe states a `ttlMs` of 1 or more.
+  Asked on its own, 2026-12-26:
+  "Should Rallar also refuse a server-copy lifetime of 0: A or B?"
+  - "A: Refuse it immediately (my recommendation). The developer sees the mistake on the first call. Apps that use 0 today
+    and happen to reach everyone directly would start getting an error."
+  - "B: Leave it out. The call only fails when the direct route misses someone."
+  - Answer (maintainer): "A: Refuse it too".
+- A recipe states a `ttlMs` of 1 or more.
 - Code: `packages/shared-web/browser/messages/send-validation/validate-deliverable-settings.ts`,
   `packages/shared-web/browser/messages/browser-message-input-validator.ts`,
   `packages/shared-web/browser/messages/publication/validate-browser-live-send.ts`,
