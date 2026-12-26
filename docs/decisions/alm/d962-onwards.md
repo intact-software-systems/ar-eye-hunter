@@ -15575,7 +15575,11 @@ Card G, a dead tab's message, asked on its own after the six:
     while it waits: 3 messages, 4 deliveries, in 500 simulated histories with very slow links. The opposite happens too,
     and the sender is told;
   - a `hop` or `subtree` receipt can be stricter than needed, also when a layout gives the page a neighbour and a later one
-    takes it away again: simulated, 43 messages that every page had stayed unconfirmed here, and `main` confirmed them;
+    takes it away again: simulated, 43 messages that every page had stayed unconfirmed here, and `main` confirmed them.
+    In the browser (28537b439, `hop`, one run with a new layout forced about 1 s after sending, one of its links open and
+    the others shut for 6 to 8 s) 8 of 9 such messages ended `failed` after 8.0 to 8.4 s though all 14 pages had them: a page can
+    get the message from another page first, and the sender still waits for its answer. In the 4 whose links stayed
+    shut `failed` was right, and none of the 13 was confirmed too early;
   - what `main` delivered by accident: a `hop` or `subtree` message could reach a page behind one that had left or moved,
     because a retry forced by another gap went over the new layout; it no longer does (simulated).
 - Why `hop` needed its own rule: its retry replaces the neighbours it expects by those it sends to. It would have
