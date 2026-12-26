@@ -357,6 +357,52 @@ One page with real queues and one full channel, receipts on, three runs each, 20
 - **Limit:** at 30 players A was so loaded that it sent fewer messages, and it ran for a shorter time. Its row there is not a clean comparison for the weak player.
 - Inferred, not measured: with 170 copies held, one copy under P+R waits about 3.4 s between two tries, and its hand-over to `ws` can take several seconds.
 
+### Do more true readings help the planner?
+
+The real planner code with invented rooms, no browser and no messages, 2026-12-26. One relay's lane is full for 60 s and gives no reading. After that it
+has room now and then, and a reading, if there is one, says 2,000 ms. **Each cell:** share of rooms in which the weak relay is a leaf 180 s after
+the lane filled · median seconds until then · new layouts an hour in a healthy room. Two values are calm links / links with the values of our own
+browser recordings, which jump up to 1.9 s. **(i)** weighs a link nobody measured by the median of the measured ones, not by the slowest.
+
+| A tree of         | 8 (40 rooms)                   | 30 (40 rooms)                  | 200 (10 rooms, recorded values) |
+| ----------------- | ------------------------------ | ------------------------------ | ------------------------------- |
+| Neither repair    | 33/60 % · 79/85 s · 0/4.1      | 13/13 % · 70/79 s · 0.1/0.6    | 0 % · none · 0/0                |
+| Probe goes on     | 38/48 % · 77/86 s · 0/4.1      | 13/8 % · 70/79 s · 0.1/0.6     | 0 % · none · 0/0                |
+| Pick repaired     | 30/65 % · 74/84 s · 0/0.4      | 55/68 % · 77/80 s · 0.2/6.7    | 80 % · 85 s · 3/36              |
+| Both              | **0/10 %** · none/97 s · 0/0.4 | **5**/90 % · 62/89 s · 0.2/6.7 | 100 % · 84 s · 3/36             |
+| Neither, with (i) | 5/25 % · 77/74 s · 0.1/9.5     | 8/30 % · 25/36 s · 0.5/7.8     | 10 % · 34 s · 0/9               |
+| Probe, with (i)   | 50/53 % · 79/82 s · 0.1/9.5    | 23/33 % · 82/57 s · 0.5/7.8    | 10 % · 34 s · 0/9               |
+| Pick, with (i)    | 13/35 % · 81/87 s · 0.1/14.3   | 23/93 % · 72/83 s · 0.7/52     | 100 % · 84 s · 3/71             |
+| Both, with (i)    | 53/60 % · 81/81 s · 0.1/14.3   | 93/100 % · 80/75 s · 0.7/52    | 100 % · 84 s · 3/71             |
+
+- **A tree is the default only from 5 to 15 players.** From 16 on the default is a mesh. There nobody became a leaf, and nobody depended on the weak player.
+  The columns for 30 and 200 hold only for a room that asks for a tree.
+- **At 8 no combination is clearly better than today.** Both repairs with (i) reach 21 and 24 of 40 rooms, today 13 and 24 (Fisher p = 0.11 and 1.0).
+- **Both repairs without (i) are clearly worse than today at 8**: 0 and 4 of 40 rooms (p < 0.001 each). The fault is in the planner's rule: one slow
+  true reading makes every untried link weigh as much, so no other layout looks better. So the two repairs must not go in without a change of that rule.
+- (i) alone is clearly worse at 8 too: 2 and 10 of 40 (p = 0.003 each).
+- **No combination acts while the lane is full.** At 8 at most 1 room in 40 changed in the first 60 s. The server keeps an old reading for 60 s, and a full lane gives no new one.
+- A healthy page that is quiet for 5 minutes loses its place as a relay in 73 % of rooms of 8 today (recorded values), with (i) in 28 to 40 %.
+- Hour figures at 200 come from 2 or 3 rooms of 20 minutes. Recorded values come from rooms with a weak player on one busy machine, so the second
+  numbers for new layouts are likely too high for a real healthy room (inferred).
+
+Two more ways were tried on the same bench, at 8, recorded values, the pick of today / every link read:
+
+| Way                                                               | Silent relay a leaf in 120 s | Median seconds   | A healthy quiet page loses its place | Lines |
+| ----------------------------------------------------------------- | ---------------------------- | ---------------- | ------------------------------------ | ----- |
+| Today                                                             | 53/50 %                      | 81/81            | 73/73 %                              |       |
+| (ii) a link of the layout silent for 15 s counts as 1,000 ms      | 65/58 %                      | 49/74            | 78/75 %                              | 33    |
+| (i) and (ii)                                                      | 53/65 %                      | 46/37            | 60/70 %                              | 40    |
+| (iii) the page says that a lane is full, the planner makes a leaf | 100 %                        | 5, by assumption | as today                             | 22    |
+
+- (iii) alone finds the weak relay every time. **Its danger:** where the healthy neighbours are the ones to report the full lane, they became the leaves
+  and the weak player stayed needed in every room of 8. A page that says "full" and "free" every 20 s caused 26 new layouts in 10 minutes in a mesh of 30.
+  It needs a new field in a message, and limits that nobody has measured.
+- **A weak leader stays a relay** under (i) and (ii) (0 to 3 %). (iii) leaves it one link; the longest way then grows from 2 to 4.5 hops at 8. A room has a
+  leader while an appointed director is present; AR Eye, Grumpy Town and Dropworks appoint one, none was found in Relic.
+- What today's rule rests on: D230 for the 25 % and 10 ms, D205 and D659 for the weight of a link nobody measured. No decision was found for the 60 s and the 30 s.
+- During the work another test reset this code by mistake, twice. The runs above start after that, and the main ones at 8 were repeated with a checksum of the code.
+
 ### Not shown
 
 - Loss and delay of the network are not covered: the paths are only narrow. What R costs where a copy is really lost is therefore open.
