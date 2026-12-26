@@ -4,9 +4,9 @@ These outcomes are not current product behavior. When one of them starts, the
 pull request is the delivery record. This file is not an implementation plan
 and it has no status list.
 
-Each entry that describes a fault ends with its evidence. `[run: ...]` names where a run that shows it is recorded,
+Each entry that describes a fault ends with its evidence. `[run: ...]` names where a run that shows it is recorded (`this entry` when its own text is the record),
 `[run not recorded]` a run whose record was not found, and `[read in code, not run]` a fault with no run
-behind it. On 2026-12-25 the 204 marked points were 104 with a recorded run, 11 with a run not recorded and 89 read only. A point
+behind it. On 2026-12-26 the 204 marked points were 109 with a recorded run, 9 with a run not recorded and 86 read only. A point
 inside a longer entry counts by itself. An entry with no mark is an idea or housekeeping and claims no fault. Test a
 fault that was only read before building its repair.
 
@@ -410,8 +410,7 @@ fault that was only read before building its repair.
   send builds the frozen form. When forced, the sender ends with
   `receipt-exhausted` instead of an early refusal. Closing it needs the plan to
   carry the room it saw to the sign, which reaches the RTC planner and the dispatch
-  plan contract; leaving a held plan unsigned instead breaks the held signed-frame
-  tests (D756, D762). [run not recorded]
+  plan contract; leaving a held plan unsigned instead breaks the held signed-frame tests (D756, D762). [run: this entry]
 - A same-statement dedupe at a relay still reads `unauthorized` (S8-ii): the
   origin's `control-admission` diagnostic reads `duplicate` for an honest
   repeat since the relay statement rules (D707, "Origin only"), but a relay's
@@ -1462,7 +1461,7 @@ fault that was only read before building its repair.
   it finds listed; a deletion right after the listing still hides it. Only the
   status is wrong: the deletion loses the stored messages with or without the
   sweep, nothing was sent twice, and no app acts on `storage-reset`. No product
-  code deletes a database. Cleared site data and a real browser were not run. [run not recorded]
+  code deletes a database. Cleared site data and a real browser were not run. [run: this entry]
 - AR Eye Hunter: a room link to a full arena says "Room entry was denied. Check that the room and invitation or code are still valid." (3 of 3 runs, `main` 655ce6862, 2026-12-25). A click on the arena in the list says that it is full since D1338 (#1378). By reading, the game can tell the case without a platform change: `entry.failure.cause` is the server's error with the code `group-full`. Shown in `arena-ui/arena-room-entry.tsx`. [run not recorded]
 - AR Eye Hunter's top bar does not fit a phone held upright. At 390x844 and 360x640 "Diag" lies outside the right
   edge, so diagnostics and "Request sync" cannot be reached, and "Ops" covers part of the audio button. Held
@@ -1505,7 +1504,14 @@ fault that was only read before building its repair.
   while other suites used the machine, and passed 3 of 3 alone. Give it a limit
   that a busy runner meets. [run: #1263]
 - Rate limit answers outside room entry, left as they are by #1258. By reading,
-  not measured, except the presence restore. [read in code, not run]
+  except the presence restore and this run of 2026-12-26 on main 3e44a1507 in
+  Chromium, against a local API with its default limits: a single player at an
+  ordinary pace was never refused in friends, parties and matchmaking. A refused
+  player reads the raw answer (`API POST … failed: 429 {…}`) instead of a sentence.
+  Of 24 people who signed up from one address within about 3.5 s, 3 were refused in
+  each of 3 runs and told to wait 60 s; another try about 4 s later worked. The same
+  24 spread over 37 s were all accepted. Ruled for after 1.0, the server first: it
+  states the real wait, then the clients wait for it, then the text becomes readable. [run: this entry]
   - These 429 answers state the whole window in `Retry-After`, where a bucket
     that refills continuously often frees a place far sooner: the blanket
     `/api/state` limit on client-state writes, parties, friends, tournaments,
@@ -1551,11 +1557,22 @@ fault that was only read before building its repair.
   expiry does not decode. Latent, so not a stated limit. Dropworks' own transport
   was not traced. A repair keeps the row's existing end on a rewrite, and starts
   with a red test. [run not recorded]
-- Grumpy Town says nothing about a lost connection in its lobby and on the guest
-  page; in a round it does (2026-12-23, D1199, #1268). [read in code, not run]
+- Grumpy Town does not say that the connection is lost, in its lobby and on the guest
+  page; in a round it does. Run on 2026-12-26 on main 3e44a1507 in Chromium, with a
+  relay that closed the local API's port: in 24 of 24 cuts of 20 and 90 s nothing
+  changed for about 10 s, then the page read "Failed to fetch" or, before anybody
+  hosted, "Waiting for the host or the next eligible player.", while "Connected as
+  …" stayed. Up to 90 s it came back by itself. After 300 s (3 runs) a registered
+  player's lobby did not come back within about a minute of the server's return, on
+  4 of 4 pages, and offered no way to reconnect; the guest page's button worked in
+  2 of 2. D1376 rules the repair: its third pull request. [run: this entry]
 - Grumpy Town's guest page drops the reason when it cannot connect
-  (`open-guest-match.ts`): a guest refused for a slow connection reads "Your seat
-  is saved. Reconnect to play." and not that the connection is too slow (2026-12-24, D1199, #1268). [read in code, not run]
+  (`open-guest-match.ts`), a stated limit of D1199. Run on 2026-12-26 on main
+  3e44a1507 in Chromium with a delayed local API: at a round trip of 1.0 and 1.4 s
+  the guest read "Your seat is saved. Reconnect to play." in 9 of 9 connections,
+  where a registered player on the same line read "Your connection is too slow to
+  play. Try again.". Reconnecting on the slow line failed with the same text; the
+  seat was kept, and on a fast line one press brought the guest in, 9 of 9. [run: this entry]
 - Dropworks shows "Waiting for the host to reconnect…" also when the player's own
   connection is the lost one. It should name the player's own connection. Seen in
   slow-network browser runs on 2026-12-23 (D1199). [run: #1268]

@@ -5,7 +5,7 @@ import type { RallarOperationOptions } from '@shared-web/browser/rallar-operatio
 import { captureGroupPresencePolicy } from '@shared-web/browser/session/group-presence-policy.ts';
 import { isSameGroupRef } from '@shared/api/api-type-utils.ts';
 import { readGroupId } from '@shared/api/group-client-views.ts';
-import type { GroupRef, GroupSnapshot } from '@shared/api/group-types.ts';
+import { toCanonicalGroupRef, type GroupRef, type GroupSnapshot } from '@shared/api/group-types.ts';
 import { DEFAULT_STATE_WORKSPACE_ID, type StateScope } from '@shared/api/state-types.ts';
 import { parseRtcCaptureMode } from '@shared/webrtc/rtc-capture-configuration.ts';
 
@@ -126,7 +126,7 @@ export class BrowserFacadeRuntimeState implements RallarBrowserFacadeRuntimeCont
     };
 
     public readonly setCurrentRoom = (snapshot: GroupSnapshot): void => {
-        this.currentRoom = { id: readGroupId(snapshot), ref: snapshot.group };
+        this.currentRoom = { id: readGroupId(snapshot), ref: toCanonicalGroupRef(snapshot.group) };
     };
 
     public readonly clearCurrentRoom = (): void => {
