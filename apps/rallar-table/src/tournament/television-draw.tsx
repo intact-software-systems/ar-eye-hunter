@@ -2,7 +2,7 @@ import { nightGames } from '../game-night/round.ts';
 import { League } from './competition.tsx';
 import { gameFor, reportLabel, type CupView } from './cup.ts';
 import { isComplete, type DrawMatch } from './draw.ts';
-import { entrantLabel } from './entrant-label.ts';
+import { screenLabel } from './entrant-label.ts';
 import type { TournamentView } from './roster.ts';
 
 interface DrawProps {
@@ -131,14 +131,4 @@ export function CallStrip({ view, cup }: DrawProps) {
             {results.length > 0 && <p>{(cup.draw.format === 'knockout' ? results : results.slice(-2)).join(' · ')}</p>}
         </div>
     );
-}
-
-export function screenLabel(view: TournamentView, id: number) {
-    const label = entrantLabel(view, id);
-    const characters = Array.from(label);
-    if (characters.length <= 13) {
-        return label;
-    }
-    const shortened = characters.slice(0, 9).join('').trimEnd() + '…';
-    return label.startsWith('#' + id + ' · ') ? shortened : '#' + id + ' · ' + shortened;
 }

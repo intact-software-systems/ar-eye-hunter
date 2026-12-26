@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 
 import { toError } from '@shared/resilience/to-error.ts';
 
+import { NextGameNight } from '../tournament/reuse-roster.tsx';
 import { ActiveLobby } from './active-lobby.tsx';
 import {
     hostGameNight,
@@ -17,6 +18,28 @@ import { Welcome } from './welcome.tsx';
 import './lobby.css';
 
 export function Lobby({ link }: { readonly link: string; }) {
+    const [names, setNames] = useState<readonly string[]>([]);
+    const [night, selectNight] = useState(0);
+    const [reviewing, review] = useState(false);
+    function host() {
+        selectNight(night + 1);
+        review(true);
+    }
+    function keep(names: readonly string[]) {
+        setNames(names);
+        review(false);
+    }
+    function remove(index: number) {
+        setNames((current) => current.filter((_, position) => position !== index));
+    }
+    return (
+        <NextGameNight.Provider value={{ names, keep, remove, reviewing, host }}>
+            <GameNight key={night} link={night === 0 ? link : ''} />
+        </NextGameNight.Provider>
+    );
+}
+
+function GameNight({ link }: { readonly link: string; }) {
     const [entry, setEntry] = useState<GameNightEntry>();
     const [lifetime] = useState(() => new AbortController());
     const { signal } = lifetime;

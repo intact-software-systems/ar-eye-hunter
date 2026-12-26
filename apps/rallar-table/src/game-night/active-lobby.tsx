@@ -73,7 +73,13 @@ export function ActiveLobby({ event, visit, game, turnSeconds }: Extract<GameNig
     const { state, actions } = courts;
     const { view } = state;
     if (!view || view.closed) {
-        return <UnavailableLobby visit={visit} closed={!!view?.closed} />;
+        return (
+            <UnavailableLobby
+                visit={visit}
+                closed={!!view?.closed}
+                requestedClose={courts.pending?.action === 'close'}
+            />
+        );
     }
     const canWatch = !view.queue && !view.offer;
     const canEnterTournament = canWatch && isCupGame(game);

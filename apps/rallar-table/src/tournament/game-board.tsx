@@ -1,5 +1,9 @@
 import { RoundBoard } from '../game-night/round-table.tsx';
-import type { AssignmentView, CupCommand } from './cup.ts';
+import {
+    equipmentLabel,
+    type AssignmentView,
+    type CupCommand
+} from './cup.ts';
 
 interface GameBoardProps {
     readonly assignment: AssignmentView;
@@ -8,12 +12,18 @@ interface GameBoardProps {
 }
 
 export function GameBoard({ assignment, labels, submit }: GameBoardProps) {
-    const { slot, attempt, allowed, view, ready, table, station } = assignment;
+    const { slot, attempt, allowed, view, ready, table } = assignment;
     const { match, seat, paused } = view;
     const side = match?.position.side;
     return (
-        <section className="night-round" data-game={view.game} aria-label={'Table ' + table}>
-            <h2>Table {table} · {station ? 'Station ' + station : 'Phones'}</h2>
+        <section
+            id={'match-table-' + table}
+            tabIndex={-1}
+            className="night-round"
+            data-game={view.game}
+            aria-label={'Table ' + table}
+        >
+            <h2>Table {table} · {equipmentLabel(assignment)}</h2>
             <p>{labels.join(' vs ')}</p>
             {!match && labels.map((label, index) => {
                 const player = index === 0 ? 0 : 1;

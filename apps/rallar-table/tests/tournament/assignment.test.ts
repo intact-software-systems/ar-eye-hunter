@@ -125,13 +125,13 @@ test('an idle station stops accepting calls after six seconds without contact an
 
 test('a shared station distinguishes players with the same public name by entry number', async () => {
     const { tournament, station } = await fullRoster();
-    const rename = { type: 'rename', name: 'Bea', publicName: true };
-    await tournament(host, 5, { ...rename, id: 1 });
-    await tournament(host, 6, { ...rename, id: 2 });
-    await tournament(host, 7, lock);
+    for (const [index, name] of ['Alex', '#1 · Alex', 'Alex', 'Cam'].entries()) {
+        await tournament(host, 5 + index, { type: 'rename', name, publicName: true, id: index + 1 });
+    }
+    await tournament(host, 9, lock);
     const tablet = await pairTablet(station);
-    await tournament(host, 8, call);
-    expect(await station(tablet)).toMatchObject({ labels: ['#1 · Bea', '#2 · Bea'] });
+    await tournament(host, 10, call);
+    expect(await station(tablet)).toMatchObject({ labels: ['#1 · Alex', '#2 · #1 · Alex'] });
 });
 
 async function pairTablet(station: RoundTable['station'], number = 1) {

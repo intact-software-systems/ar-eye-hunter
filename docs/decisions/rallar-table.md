@@ -3,52 +3,53 @@
 The Hex, Shogi, Xiangqi and larger Go browser tests cited in RT23–RT27 now live in
 [`browser/recovery/`](../../apps/rallar-table/browser/recovery).
 
-| Id            | Decision                                                    | Status                    |
-| ------------- | ----------------------------------------------------------- | ------------------------- |
-| [RT1](#rt1)   | Accept a complete turn in one operation                     | In force                  |
-| [RT2](#rt2)   | Keep the game independent of its opponent and renderer      | In force                  |
-| [RT3](#rt3)   | Use the creator as director for casual games                | In force                  |
-| [RT4](#rt4)   | Submit a Morris mill and removal as one turn                | In force                  |
-| [RT5](#rt5)   | Check room compatibility and use the accepted next seat     | In force                  |
-| [RT6](#rt6)   | Use chess.js with the bounded worker                        | In force                  |
-| [RT7](#rt7)   | Play Copenhagen Hnefatafl with explicit end conditions      | In force                  |
-| [RT8](#rt8)   | Share a room link by QR and reveal the join code separately | In force                  |
-| [RT9](#rt9)   | Keep accepted rolls and bonus turns in the match            | In force                  |
-| [RT10](#rt10) | Verify every seat before publishing a private view          | In force                  |
-| [RT11](#rt11) | Award another Ludo roll on sixes                            | In force                  |
-| [RT12](#rt12) | Exchange with blockers inside the goal camp                 | In force                  |
-| [RT13](#rt13) | Share shot outcomes and keep fleets private                 | In force                  |
-| [RT14](#rt14) | Draw one tile at a time and score a single round            | In force                  |
-| [RT15](#rt15) | Restore device-local setup choices by account               | In force                  |
-| [RT16](#rt16) | Invite a verified opponent to a fresh table                 | In force                  |
-| [RT17](#rt17) | Require every seat to agree to a new game                   | In force                  |
-| [RT18](#rt18) | Score 9×9 Go by agreement with dispute resumption           | In force                  |
-| [RT19](#rt19) | Opt into guest event hosting per deployment                 | In force                  |
-| [RT20](#rt20) | Verify guest players and spectators for each round          | In force                  |
-| [RT21](#rt21) | Transfer the organizer role independently of play           | In force                  |
-| [RT22](#rt22) | Verify the evening game before switching court credentials  | In force                  |
-| [RT23](#rt23) | Swap the Hex opening while keeping Rallar seats fixed       | In force                  |
-| [RT24](#rt24) | Keep Shogi drops and promotion in one accepted action       | In force                  |
-| [RT25](#rt25) | Admit Go players by board size                              | In force; amended by RT27 |
-| [RT26](#rt26) | Track Xiangqi threats by piece identity                     | In force                  |
-| [RT27](#rt27) | Pack large Go snapshots without losing repetition history   | In force                  |
-| [RT28](#rt28) | Offer additional difficulty choices per game                | In force                  |
-| [RT29](#rt29) | Install at a stable address and rediscover guest visits     | In force                  |
-| [RT30](#rt30) | Treat table alerts as requests to check a private offer     | In force                  |
-| [RT31](#rt31) | Limit diagnostics to a privacy-safe field preview           | In force                  |
-| [RT32](#rt32) | Move a guest without losing the seat offer deadline         | In force                  |
-| [RT33](#rt33) | Reuse game rules and public boards at Game Night            | In force                  |
-| [RT34](#rt34) | Fill the human pair before offering a computer game         | In force                  |
-| [RT35](#rt35) | Count each result once and show public views on TV          | In force                  |
-| [RT36](#rt36) | Let the referee decide timed Four in a Row turns            | In force                  |
-| [RT37](#rt37) | Pause new features independently while preserving recovery  | In force                  |
-| [RT38](#rt38) | Hand off a shared screen after a complete local turn        | In force                  |
-| [RT39](#rt39) | Pair a read-only screen without joining the event           | In force                  |
-| [RT40](#rt40) | Register tournament entrants separately from lobby devices  | In force                  |
-| [RT41](#rt41) | Separate station permissions from TV viewing                | In force                  |
-| [RT42](#rt42) | Referee digital cups across restarts                        | In force                  |
-| [RT43](#rt43) | Score leagues and challenges independently of the boards    | In force                  |
-| [RT44](#rt44) | Require agreement at physical boards                        | In force                  |
+| Id            | Decision                                                      | Status                    |
+| ------------- | ------------------------------------------------------------- | ------------------------- |
+| [RT1](#rt1)   | Accept a complete turn in one operation                       | In force                  |
+| [RT2](#rt2)   | Keep the game independent of its opponent and renderer        | In force                  |
+| [RT3](#rt3)   | Use the creator as director for casual games                  | In force                  |
+| [RT4](#rt4)   | Submit a Morris mill and removal as one turn                  | In force                  |
+| [RT5](#rt5)   | Check room compatibility and use the accepted next seat       | In force                  |
+| [RT6](#rt6)   | Use chess.js with the bounded worker                          | In force                  |
+| [RT7](#rt7)   | Play Copenhagen Hnefatafl with explicit end conditions        | In force                  |
+| [RT8](#rt8)   | Share a room link by QR and reveal the join code separately   | In force                  |
+| [RT9](#rt9)   | Keep accepted rolls and bonus turns in the match              | In force                  |
+| [RT10](#rt10) | Verify every seat before publishing a private view            | In force                  |
+| [RT11](#rt11) | Award another Ludo roll on sixes                              | In force                  |
+| [RT12](#rt12) | Exchange with blockers inside the goal camp                   | In force                  |
+| [RT13](#rt13) | Share shot outcomes and keep fleets private                   | In force                  |
+| [RT14](#rt14) | Draw one tile at a time and score a single round              | In force                  |
+| [RT15](#rt15) | Restore device-local setup choices by account                 | In force                  |
+| [RT16](#rt16) | Invite a verified opponent to a fresh table                   | In force                  |
+| [RT17](#rt17) | Require every seat to agree to a new game                     | In force                  |
+| [RT18](#rt18) | Score 9×9 Go by agreement with dispute resumption             | In force                  |
+| [RT19](#rt19) | Opt into guest event hosting per deployment                   | In force                  |
+| [RT20](#rt20) | Verify guest players and spectators for each round            | In force                  |
+| [RT21](#rt21) | Transfer the organizer role independently of play             | In force                  |
+| [RT22](#rt22) | Verify the evening game before switching court credentials    | In force                  |
+| [RT23](#rt23) | Swap the Hex opening while keeping Rallar seats fixed         | In force                  |
+| [RT24](#rt24) | Keep Shogi drops and promotion in one accepted action         | In force                  |
+| [RT25](#rt25) | Admit Go players by board size                                | In force; amended by RT27 |
+| [RT26](#rt26) | Track Xiangqi threats by piece identity                       | In force                  |
+| [RT27](#rt27) | Pack large Go snapshots without losing repetition history     | In force                  |
+| [RT28](#rt28) | Offer additional difficulty choices per game                  | In force                  |
+| [RT29](#rt29) | Install at a stable address and rediscover guest visits       | In force                  |
+| [RT30](#rt30) | Treat table alerts as requests to check a private offer       | In force                  |
+| [RT31](#rt31) | Limit diagnostics to a privacy-safe field preview             | In force                  |
+| [RT32](#rt32) | Move a guest without losing the seat offer deadline           | In force                  |
+| [RT33](#rt33) | Reuse game rules and public boards at Game Night              | In force                  |
+| [RT34](#rt34) | Fill the human pair before offering a computer game           | In force                  |
+| [RT35](#rt35) | Count each result once and show public views on TV            | In force                  |
+| [RT36](#rt36) | Let the referee decide timed Four in a Row turns              | In force                  |
+| [RT37](#rt37) | Pause new features independently while preserving recovery    | In force                  |
+| [RT38](#rt38) | Hand off a shared screen after a complete local turn          | In force                  |
+| [RT39](#rt39) | Pair a read-only screen without joining the event             | In force                  |
+| [RT40](#rt40) | Register tournament entrants separately from lobby devices    | In force                  |
+| [RT41](#rt41) | Separate station permissions from TV viewing                  | In force                  |
+| [RT42](#rt42) | Referee digital cups across restarts                          | In force                  |
+| [RT43](#rt43) | Score leagues and challenges independently of the boards      | In force                  |
+| [RT44](#rt44) | Require agreement at physical boards                          | In force                  |
+| [RT45](#rt45) | Limit calls and name reuse to the current participant and tab | In force                  |
 
 ### RT1
 
@@ -743,4 +744,24 @@ The Hex, Shogi, Xiangqi and larger Go browser tests cited in RT23–RT27 now liv
   within the group. Concurrent edits must never approve a different pair of answers.
 - Code and tests: `apps/rallar-table/server/tournament/physical.ts`,
   `apps/rallar-table/tests/tournament/reports.test.ts`, `apps/rallar-table/browser/tournament/physical.spec.ts`
+- Source: [Tournament Night](https://github.com/intact-software-systems/ar-eye-hunter/blob/26dde145327bab49275339064d32c34cb5da7346/plans/active/rallar-table-tournament-night.md)
+
+### RT45
+
+- Date: 2026-12-26
+- Status: In force
+- Question: What should follow a player across a device or event handoff?
+- Options: Store notification subscriptions and a roster across events, or let the host
+  review manual names and each player enable calls in the current screen.
+- Decision: Match calls use an opt-in browser notification while Tournament Night is open.
+  A worker click addresses the originating tab. A fresh call is tied to the entrant, match
+  and attempt. A tap can focus the board but cannot confirm readiness. After completing
+  a tournament the host may retain manual names in tab memory, close the old event and
+  add attendees individually in a fresh event with public names disabled.
+- Reason: Passing a phone must not pass on consent. A missed poll must not cause repeated
+  calls. Closing a Game Night can revoke access before the host receives the closed view.
+  In that case the host checks that the invitation has ended before offering a new event.
+- Code and tests: `apps/rallar-table/src/tournament/match-calls.tsx`,
+  `apps/rallar-table/src/tournament/reuse-roster.tsx`, `apps/rallar-table/browser/tournament/calls.spec.ts`,
+  `apps/rallar-table/browser/tournament/reuse.spec.ts`
 - Source: [Tournament Night](https://github.com/intact-software-systems/ar-eye-hunter/blob/26dde145327bab49275339064d32c34cb5da7346/plans/active/rallar-table-tournament-night.md)

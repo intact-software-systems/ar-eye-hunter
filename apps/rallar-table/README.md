@@ -287,6 +287,37 @@ They take turns openly. The referee checks which seat may move, but cannot tell 
 finger touched the screen. Confirming station exit clears the assignment for replay.
 A dropped connection pauses play without awarding a point.
 
+### Run a tournament
+
+Choose **Knockout** for four or eight players, **Winner stays** for two to eight players
+who want to face the winner in turn, or **Round robin** for two to eight players who
+want to play everyone. In a league a win earns three points and a draw earns one each.
+Equal totals share a rank. With three or more players you can alternate games each round
+and see results for each game alongside the overall standings. Draws in knockout and
+winner stays require a replay with starting seats swapped.
+
+Check attendance and review the pairings and estimated duration before locking the draw.
+The estimate allows five minutes for Four in a Row and fifteen for Checkers. These are
+planning assumptions. Players can wait for a station without losing on time.
+Call each pair to phones, a free station or a physical board. Rescheduling an unfinished
+match discards its moves and reports and requires a fresh start.
+
+For a physical board, each phone user reports their own result. Ask each player without
+a phone for their answer and record it separately. Correct any disagreement before
+choosing **Witness agreement**. Two matching phone reports advance immediately.
+
+Set **TV view** to **Auto**, **Bracket**, **Both tables** or a featured table. The final
+takes priority. On a phone, **Enable match calls** opts the current entrant into local
+notifications while Tournament Night stays open. A tap focuses the table. Confirm your
+seat there. Browsers can suspend background tabs, so keep the TV visible for calls.
+
+After the last result, choose **Keep manual names for next Game Night** if the group
+wants to play again. Close the old event and choose **Host next Game Night**. Confirm
+attendance individually. Invitations, phone entries, screen permissions and public name
+choices stay with the old event. The name list lasts only in this tab until discarded,
+reloaded or closed. Follow the [eight-person field exercise](field-test.md#run-an-eight-person-tournament-night)
+to check the setup with friends.
+
 ### Referee operations
 
 One referee process owns the private database in `~/.rallar/table/referee-<port>`.

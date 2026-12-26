@@ -42,6 +42,30 @@ function render(tournament: TournamentView) {
     return renderToStaticMarkup(<Bracket view={tournament} organizer={true} submit={async () => true} />);
 }
 
+test('names that look like entrant codes cannot impersonate seats on the phone or TV', () => {
+    const labels = ['Alex', '#1 · Alex', 'Alex', 'Cam', 'Alexandra Johnson', '#5 · Alexandra…', 'Bo', 'Ari'];
+    const roster = entrants.map((entry, i) => ({ ...entry, label: labels[i], publicName: true }));
+    const tournament = { ...view, entrants: roster, preview: null, cup: { ...preview, assignments: [] } };
+    expect.soft(render(tournament)).toContain('#1 · Alex vs #2 · #1 · Alex');
+    const tv = renderToStaticMarkup(<Television screen={{ view: tournament, mode: 'bracket', invitation: null }} />);
+    expect.soft(tv).toContain('#2 · #1');
+    expect.soft(tv).toContain('#5 · Alexandra…');
+    expect(tv).toContain('#6 · #5');
+});
+
+test('shortened TV names retain their full entrant numbers', () => {
+    const roster = entrants.slice(0, 2).map((entry, index) => ({
+        ...entry,
+        id: 123456781 + index,
+        label: 'Alexandra Johnson',
+        publicName: true
+    }));
+    const tournament = { ...view, entrants: roster, preview: null, cup: null };
+    const tv = renderToStaticMarkup(<Television screen={{ view: tournament, mode: 'auto', invitation: null }} />);
+    expect(tv).toContain('#123456781');
+    expect(tv).toContain('#123456782');
+});
+
 test('a phone-only half of the draw can play its semifinal alongside the shared station', () => {
     expect(render(view)).toContain('about 20 minutes');
     const mixed = createDraw([1, 2, 5, 6, 3, 4, 7, 8]).right!;

@@ -9,6 +9,9 @@ declare const self: ServiceWorkerGlobalScope;
 self.addEventListener('activate', (event) => event.waitUntil(self.clients.claim()));
 
 self.addEventListener('message', (event) => {
+    if (event.data === 'table:match-calls' && event.source && 'id' in event.source) {
+        event.ports[0]?.postMessage(event.source.id);
+    }
     if (event.data === 'table:check-alert-support') {
         event.ports[0]?.postMessage('table:can-open-alert');
     }
@@ -27,6 +30,11 @@ self.addEventListener('push', (event) => {
 
 self.addEventListener('notificationclick', (event) => {
     event.notification.close();
+    const call = event.notification.data;
+    if (call?.kind === 'table:match-call') {
+        event.waitUntil(openMatchCall(call.clientId, call.tag));
+        return;
+    }
     event.waitUntil(openCourtAlertClick({
         scope: self.registration.scope,
         // The browser may deny access on property read. Keep that read inside the SDK storage boundary.
@@ -45,6 +53,15 @@ self.addEventListener('fetch', (event) => {
         event.respondWith(fetch(request).catch(offlinePage));
     }
 });
+
+async function openMatchCall(clientId: string, tag: string) {
+    const tab = await self.clients.get(clientId);
+    if (tab && 'focus' in tab && typeof tab.focus === 'function') {
+        tab.postMessage({ kind: 'table:match-call', tag });
+        // A background tab can still receive the call when browser policy denies focus.
+        await tab.focus().catch(() => undefined);
+    }
+}
 
 function offlinePage(): Response {
     return new Response(

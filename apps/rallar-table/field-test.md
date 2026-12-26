@@ -160,28 +160,32 @@ result. Repeat with **Computer at Table 2** and check its separate totals.
 
 ## Run an eight-person Tournament Night
 
-Use consenting test names. Set up three phones, a shared tablet with a clean browser
-profile, and a 16:9 TV or a laptop connected to it. Ask one observer to sit across
-the room. Record the start time. Use the same trusted URL on every device.
+Use three personal phones, one shared tablet in a fresh browser profile and a TV
+browser or laptop on HDMI. Give the TV its own clean browser profile. Keep the
+organiser's controls on the phone. Start timing when Alex chooses **Host Game Night**.
 
-1. Alex hosts Four in a Row with two tables and connects the TV. Open Tournament Night,
-   start registration and briefly show the join QR. Bea and Cam join on phones first.
-   Add Dani and Eli manually. Register Alex on the host phone. Add Fran, Gio and Hal
-   without accounts. Check names, number labels, attendance and consent on the TV.
-2. Pair the tablet. Check the seven-match estimate and lock the draw. Verify the QR
-   disappears. Start Bea and Cam on phones and Dani and Eli on the tablet. Note the
-   time of the first move and any help needed. Ask the observer whose turn it is at
-   each board and which pair will play next.
-3. Finish the phone game first. Check why the second table waits. Play Alex and Fran,
-   then Gio and Hal, on the tablet. Record time waiting for equipment, missed calls
-   and any wrong seats. No one should pass an unlocked personal account around.
-4. Run both semifinals. For a scripted trial arrange for two manual entrants to
-   reach the final. Hand over hosting to another phone, pair a fresh display during
-   the final and check that it follows the game without a seat.
-5. Ask the observer to name the champion. Count seven accepted results, one advance
-   per match, no account prompts for manual entrants and no private names on screens.
-   Close the event. Check that both TV and tablet lose access.
+1. Alex hosts Four in a Row with two human tables. Pair the TV and open Tournament Night.
+   Show the QR only while Bea and Cam join. Have them register before anyone else.
+2. Add Dani and Eli manually. Alex registers on the host phone. Add Fran, Gio and Hal
+   manually. Read each person their player number and check their consent before showing
+   names. Write down the numbered seat list privately. Pair the tablet as Station 1.
+3. Preview seven matches and the estimated finish. Confirm attendance and lock the draw.
+   Check that the QR disappears. Ask someone across the room to read the opening pairings.
+4. Call Bea and Cam on phones and Dani and Eli at the tablet. Everyone confirms their own
+   seat. Record time to the first legal move. Ask a viewer to identify whose turn it is on
+   both boards and who plays next. Feature one table, then switch back to Auto.
+5. For this scripted trial have Bea win first while the tablet is busy. Time each wait
+   for the tablet. Have Dani beat Eli, Fran beat Alex and Gio beat Hal. Play both
+   semifinals on the tablet. Have Dani beat Bea, then Fran beat Gio.
+6. Hand hosting to Bea. Call Dani and Fran on the tablet. Pair a fresh TV browser during
+   the final. Check that it shows the same position without taking a seat. Have Dani win.
+7. Ask a viewer to identify the champion and read the final pairing. Count seven accepted
+   results. Close the evening. Check that the TV and station clear and neither can enter
+   the next event. Confirm attendance and name permissions again before reuse.
 
-Report the devices, browser versions, viewing distance, elapsed times, missed calls,
-prompt counts, help needed and any unexpected result. Omit invitations, screen keys,
-private names, screenshots of codes and device identifiers.
+Record device and browser versions, first move time, equipment waits, missed calls,
+assistance, viewing distance, readability and any repeated result. Keep names, pairing codes and invitations
+out of the report. Require zero account prompts for manual players, zero private device
+loans and zero duplicate advances. Check an opted-in notification on a real phone with
+Tournament Night open. Record whether a tap opens the correct board with readiness still
+unconfirmed. Browser automation cannot assess room-distance readability or OS delivery.

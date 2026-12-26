@@ -2,9 +2,10 @@ import { RoundBoard } from '../game-night/round-table.tsx';
 import { nightGames } from '../game-night/round.ts';
 import { InvitationQr } from '../table-invitation.tsx';
 import { equipmentLabel, reportLabel, type AssignmentView } from './cup.ts';
+import { screenLabel } from './entrant-label.ts';
 import type { TournamentView } from './roster.ts';
 import type { TournamentScreen } from './screen.ts';
-import { CallStrip, screenLabel, TournamentDraw } from './television-draw.tsx';
+import { CallStrip, TournamentDraw } from './television-draw.tsx';
 import './television.css';
 
 export function Television({ screen }: { readonly screen: TournamentScreen; }) {

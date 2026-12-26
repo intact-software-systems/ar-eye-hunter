@@ -10,6 +10,7 @@ import {
     join,
     openInvitation
 } from '../game-night/guest-lobby.ts';
+import { pairDisplay } from '../game-night/pair-display.ts';
 import {
     addPlayers,
     connectTablet,
@@ -41,14 +42,7 @@ async function handOver(host: Page, bea: Page) {
     await expect(host.getByRole('button', { name: /Call match|Pair station/ })).toHaveCount(0);
 }
 
-test('eight players finish seven matches on three phones and one station, including two finalists without phones', async ({ browser, page: host }) => {
-    test.setTimeout(150000);
-    const phone = { viewport: { width: 390, height: 844 } };
-    await host.setViewportSize(phone.viewport);
-    const bea = await browser.newPage(phone);
-    const cam = await browser.newPage(phone);
-    const tablet = await browser.newPage({ viewport: { width: 1024, height: 768 } });
-    await createGameNight(host, 2, 'four-in-a-row');
+async function registerPlayers(host: Page, bea: Page, cam: Page) {
     const invitation = await copyInvitation(host);
     await host.getByRole('button', { name: 'Tournament Night' }).click();
     await host.getByRole('button', { name: 'Open registration' }).click();
@@ -64,6 +58,19 @@ test('eight players finish seven matches on three phones and one station, includ
     await registerPhone(host);
     await addPlayers(host, ['Fran', 'Gio', 'Hal']);
     await expect(host.getByText(/Estimated finish.*pair a station/i)).toBeVisible();
+}
+
+test('eight players finish seven matches on three phones and one station, including two finalists without phones', async ({ browser, page: host }) => {
+    test.setTimeout(150000);
+    const phone = { viewport: { width: 390, height: 844 } };
+    await host.setViewportSize(phone.viewport);
+    const bea = await browser.newPage(phone);
+    const cam = await browser.newPage(phone);
+    const tablet = await browser.newPage({ viewport: { width: 1024, height: 768 } });
+    await createGameNight(host, 2, 'four-in-a-row');
+    const tv = await browser.newPage({ viewport: { width: 1280, height: 720 } });
+    await pairDisplay(tv, host);
+    await registerPlayers(host, bea, cam);
     await connectTablet(host, tablet);
     await expect(host.getByText(/7 matches · 2 tables · 1 shared station/)).toBeVisible();
     await expect(host.getByText(/Estimated finish.*30 minutes.*5 minutes per match/i)).toBeVisible();
@@ -77,6 +84,8 @@ test('eight players finish seven matches on three phones and one station, includ
     const boards = host.getByRole('group', { name: 'Four in a Row board' });
     await expect(boards).toHaveCount(2);
     await expect(boards.getByRole('button', { disabled: true })).toHaveCount(14);
+    await expect(tv.getByRole('group', { name: 'Four in a Row board' })).toHaveCount(2);
+    await expect(tv.getByText(/Next.*Alex.*Player 6/)).toBeVisible();
     await finishBoard(bea, cam, 1);
     await expect(host.getByText('Waiting for a shared station')).toHaveCount(2);
     await expect(host.getByRole('button', { name: 'Call match 3 · Station 1' })).toHaveCount(0);
@@ -93,5 +102,7 @@ test('eight players finish seven matches on three phones and one station, includ
     await expect(cam.getByText('Champion · Player 3')).toBeVisible();
     await expect(cam.getByText(/^Won ·/)).toHaveCount(7);
     await expect(cam.getByText(/Dani|Fran|Eli|Gio|Hal/)).toHaveCount(0);
-    await Promise.all([bea.close(), cam.close(), tablet.close()]);
+    await expect(tv.getByText('Champion · Player 3')).toBeVisible();
+    await expect(tv.getByRole('region', { name: 'Tournament bracket' })).toBeInViewport({ ratio: 1 });
+    await Promise.all([bea.close(), cam.close(), tablet.close(), tv.close()]);
 });
