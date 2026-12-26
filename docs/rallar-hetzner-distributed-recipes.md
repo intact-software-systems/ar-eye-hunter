@@ -227,6 +227,12 @@ declared twice, or a list that is not an array of one room id or more. A manifes
 of one room has no `metadata.furtherRooms`. Every agent still registers with the
 control server under the manifest's `group`, whatever room its recipe is in.
 
+Give each run of such a manifest a `room_id` that is not another run's with `-2`
+to `-5` after it: `stretch-<date>-a` and `stretch-<date>-b`, not `stretch` and
+`stretch-2`. The second run would otherwise meet the first run's full room and
+fail. The default `room_id` of the GitHub workflow is one fixed room, so two runs
+need their own.
+
 The checked-in Hetzner manifests are generated from shared-test recipe builders
 and shared distributed-run manifest contracts, and write every author setting
 explicitly (a disabled barrier is `{ "enabled": false }`, empty variables and
