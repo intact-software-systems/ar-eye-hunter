@@ -17435,15 +17435,20 @@ Card G, a dead tab's message, asked on its own after the six:
 - Date: 2026-12-26
 - Status: In force
 - Other entries: amends D1355; the bounds of D1326 stay as they are
-- Question: "after a page's room state arrives, messages that waited and those that arrive meanwhile reach the game in
-  order and the queue empties". With one message in each browser task (D1355) a page that gets messages about as fast as
-  it judges them never caught up.
-- Decision, taken by the orchestrating session under delegation ("repair before 1.0"): two parts.
+- Question, from the orchestrating session's order: after a page's room state arrives late, the messages that waited and
+  those that arrive meanwhile should reach the game in order, and the queue should empty. With one message in each
+  browser task (D1355) a page that gets messages about as fast as it judges them never caught up. What replaces that
+  rule?
+- Options, in the order: a number of messages in each task, or a time for judging in each task.
+- Decision, taken by the orchestrating session under delegation, to repair it before 1.0; the number and the second part
+  follow from the measurements below. Two parts:
   - One task judges at most eight messages. It judges either messages that waited for the room or messages that queued at
     their arrival, never both, because the former go on later within the task.
   - A copy that its neighbour sent before is dropped while the earlier one still waits. The earlier one answers for both.
-    To the sender the second copy looks lost on the way, and its receipt schedule sends again if nothing answers.
-- Why the second part: 60 to 75 % of what arrived at the director's page while the queue stood were repeats. Answers were
+    Before the room's state is there the second copy is refused with a NACK as before; while the messages are let in it
+    gets no answer, and the sender's receipt schedule sends again if nothing answers the first.
+- Reason for the number: one in a task was too slow, and without a limit the page stood still for up to 0.7 s.
+- Reason for the second part: 60 to 75 % of what arrived at the director's page while the queue stood were repeats. Answers were
   late, so neighbours sent again, which made the queue longer.
 - Measured in Chromium with the built AR Eye Hunter client, matches of 60 s with 6 players who reload in turn, on a
   4-core machine that was nearly full (3.3 to 3.9 cores). `main` at 3e36a152a against this change, five pairs, the page
@@ -17460,6 +17465,9 @@ Card G, a dead tab's message, asked on its own after the six:
   Matches with the same seed differ, so a pair shows a direction and not a size. Messages that waited for the room and
   expired there: 1 on `main`, 2 here. Messages that queued at their arrival and expired: 1,157 on `main`, 358 here. One
   pair with 4 players: at most 0.5 s of queue in both.
+- How long the unchanged bounds last in a full match of 16 players who all fire: 128 copies of a room 0.4 s with the
+  trigger held and 0.7 s at three clicks a second, on a median page. Calculated with the repository's own layout planner
+  from the rates of a measured match of four; a match of 16 was not measured.
 - Price: while the queue stands the page draws less often. The median gap between two frames of the director's page was
   50 to 52 ms on `main` and 86 to 156 ms here, for a shorter time. A slow device was not measured: a trial at a quarter
   of the speed gave no usable comparison.
@@ -17478,8 +17486,12 @@ Card G, a dead tab's message, asked on its own after the six:
   - one message a task with repeats dropped: the queue stood for 51 s, up to 13.9 s late;
   - all at once with repeats dropped: 6.1 and 1.1 s of queue, with standstills up to 0.7 s.
 - Checked, not repaired: when the room names yet another layout while an author's own messages are let in again, a page
-  can show ordered messages and never pass them on. In a test with 48 messages and 48 runs each: 15 runs and 239 messages
-  on `main`, 7 runs and 287 messages here. The queued forward finds no layout; the queue does not cause it.
+  can show ordered messages and never pass them on. In a test with 48 messages and 48 runs each: 28 runs and 251 messages
+  on `main`, 17 runs and 224 messages here. The queued forward finds no layout; the queue does not cause it.
+  `plans/backlog.md` holds it.
+- Weak point: eight messages of one stream keep their order only because the browser ends WebCrypto calls in the order
+  they were made. Counted in Chromium (0 of 7,800 out of order), not in Firefox or Safari. Messages that arrive close
+  together have always depended on it.
 - Code and tests: `packages/shared-web/browser/state-read/rtc-room-frame-waits.ts`; `rtc-room-frame-waits.test.ts` and
   `rtc-frame-between-layouts.test.ts` in `packages/tests/shared-web/state-read/`. The page fixture
   (`connected-rtc-page-fixture.ts`) ends WebCrypto calls in the order they were made, as Chromium does (0 of 7,800 out of

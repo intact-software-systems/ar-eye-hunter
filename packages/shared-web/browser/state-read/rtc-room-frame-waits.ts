@@ -51,7 +51,7 @@ export class RtcRoomFrameWaits {
      * already waiting stay.
      */
     hold(held: HeldFrame): Promise<boolean> | undefined {
-        if (this.#isRepeat(held)) {
+        if (this.#isRepeat(held, this.#takePlace(held.message))) {
             return undefined;
         }
         const byteLength = computeALMessageEnvelopeBytes(held.message).right ??
@@ -68,7 +68,9 @@ export class RtcRoomFrameWaits {
         if (![...this.#inTurn].some(({ overlayId }) => overlayId === arriving.overlayId)) {
             return undefined;
         }
-        return this.#isRepeat(arriving) ? Promise.resolve(false) : this.#keep(arriving, 0, this.#inTurn);
+        return this.#isRepeat(arriving, this.#takePlace(arriving.message))
+            ? Promise.resolve(false)
+            : this.#keep(arriving, 0, this.#inTurn);
     }
 
     /** The waiting frames `selects` names, in the order they began to wait. */
@@ -123,8 +125,7 @@ export class RtcRoomFrameWaits {
      * Whether an earlier copy of the message is kept from the same neighbour, which answers for both. A neighbour repeats
      * what stays unanswered, so its repeats would lengthen the wait that causes them.
      */
-    #isRepeat({ message, fromPeerId }: HeldFrame): boolean {
-        const place = this.#takePlace(message);
+    #isRepeat({ message, fromPeerId }: HeldFrame, place: number): boolean {
         return [...this.#waiting, ...this.#inTurn].some((kept) =>
             kept.message.id.msgId === message.id.msgId && kept.message.id.senderId === message.id.senderId &&
             kept.fromPeerId === fromPeerId && kept.place < place
