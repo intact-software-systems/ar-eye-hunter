@@ -87,7 +87,6 @@ const routeDependencies = {
     completedRuns,
     persistence: snapshotPersistence,
     retentionPlanTokens: createDefaultRetentionPlanTokenAdapter(crypto.getRandomValues(new Uint8Array(32))),
-    commandDestinations: security,
     retentionMaxRuns: security.retentionMaxRuns,
     runTokenTtlMs: security.runTokenTtlMs,
     now: timers.nowMs,

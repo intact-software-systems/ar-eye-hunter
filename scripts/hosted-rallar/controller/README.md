@@ -1719,8 +1719,9 @@ RALLAR_RETENTION_MAX_RUNS=5
 ```
 
 `RALLAR_RETENTION_MAX_RUNS` is how many control runs the control server keeps in
-its heap and in every snapshot write; older runs, their distributed runs, fleet
-reports and artifact JSONL files leave the controller at the next write. Five
+its heap and in every snapshot write; older completed runs, their distributed runs,
+fleet reports and artifact JSONL files leave the controller at the next write. A run
+that never ended stays until an operator deletes it. Five
 keeps the control service's memory near one large run: a 50-agent run's evidence
 is tens of megabytes, and every retained run is serialized again on each
 snapshot write. The distributed-recipe workflow exports each run's artifacts
