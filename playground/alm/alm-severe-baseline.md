@@ -67,7 +67,8 @@ arrived within 1 s, at each of the two other players:
 - **Limits.** The pages were rendered in software, at 7 to 8 frames a second where the game aims at 10. The API kept its data
   in memory. Every link had a cap of its own and the server path had none, which favours fallback.
 
-**One uplink for everything, as on a phone.** The same game, now with shots, and one cap for the director's WebSocket and all its
+**One uplink for everything, as on a phone.** The same game with three players, the
+director and two others, now with shots, and one cap for the director's WebSocket and all its
 peer links together; its few HTTP requests are not capped. The capped path holds up to 1 s of traffic, which was chosen,
 as in "narrow". So on a full link messages arrive about 1 s old, close to the limit of 1 s that the shares below use, and
 that makes equal runs differ much. At 2.5 Mbit/s f9eb799ef7 got 100% through in both runs.
@@ -100,16 +101,21 @@ Lowest and highest over both players and two runs, on afc142671a, which contains
   receive over one connection, and two hops in place of one: without a cap positions were 0.05 to 0.07 s older. Here the server stood on the same machine, and neither the
   other players' links nor the server's were capped. The trial refused every peer send, after which the peer carrier's own circuit
   breaker probably did most of the refusing; a real rule would choose the server first.
-- **(a) is waste, and its removal costs the player nothing.** The game match runtime (`createEnvelope` in
+- **(a) alone is not the cure:** at 1.0 Mbit/s no more got through than today, and at 1.25 half of the positions were still
+  late at best, two runs each.
+- **But (a) is waste, and its removal costs the player nothing.** It is being repaired separately. The game match runtime (`createEnvelope` in
   `packages/shared-web/game/match/rallar-game-match-routing-runtime.ts`) puts the whole room object into every message where its
   type asks for a room reference: name, metadata, who created and changed it. A position message is 2.9 kB with it and 1.4 kB
   without; in one run without a cap the director offered 161 kB/s and not 222 to 242. The object comes in where the room
   state uses a group as a reference (`room-group-state-translation.ts`). The game's own size test expects 1,524 bytes, because
   it passes a plain reference. The wire plan does not list it.
-- **(b) changes the game.** Positions come 4 times a second and not 7 to 8 here, and the newest one shown is about 0.1 s
+- **(b) has two parts, which were not run apart and not judged by eye.** Sending the director's own position once and not twice is
+  probably not noticed: the frame holds it. Half as many frames perhaps is. Positions come 4 times a second and not 7 to 8 here, and the newest one shown is about 0.1 s
   older on a clean link. The director's position goes only in the frame. Offered in one run: 120 kB/s, with (a) 105.
 
-**Rules for the position frames alone are a trade, and not shown to help.** On f9eb799ef7, two runs each, with a limit of 16 KiB or
+**Rules for the position frames alone are a trade, and not shown to help.** They came first and led to a wrong conclusion: that
+the server path cannot help, since it shares the uplink, and that the game must send less. It shares the uplink but is far
+cheaper there, and moving the positions alone took the hand-over away from the events. On f9eb799ef7, two runs each, with a limit of 16 KiB or
 with the rate measured over the last second:
 
 | Rule for position frames | Positions, 1.0 Mbit/s         | Events, 1.0 | Positions, 1.25 Mbit/s        | Events, 1.25 |
@@ -131,8 +137,10 @@ with the rate measured over the last second:
 
 **What an app can learn today about a full link, from reading:**
 
-- It can ask: `rallar.rtc.status()` gives each channel's unsent bytes, and `rallar.messages.readUsage()` the time spent congested and
-  what became of staged `live` messages. A send's handle ends `superseded`, `expired` or `rejected` with `congested`.
+- It can ask: `rallar.rtc.status()` (`packages/shared-web/browser/rallar-rtc-facade.ts`) gives each channel's unsent bytes, and
+  `rallar.messages.readUsage()` (`packages/shared-web/browser/messages/rallar-message-operations.ts`) the time spent congested
+  and what became of staged `live` messages. A send's handle ends `superseded`, `expired` or `rejected` with `congested`. The
+  [API reference](../../docs/rallar-api-reference.md) describes them under "Congestion" and "Usage".
 - It is not told: no event says that a link became full or free, and no figure says how late messages arrive. A `live`
   message that arrives too late reads as sent at its sender, since it asks no receipt.
 - Nothing knows that all links share one uplink, and nothing reduces what is offered: `cadenceMs` is fixed by the app.
