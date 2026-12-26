@@ -1,4 +1,5 @@
 import type {
+    RallarDirectorIntentLifetime,
     RallarDirectorOutputOptions,
     RallarDirectorRelayClaim,
     RallarFacade,
@@ -109,7 +110,10 @@ export interface RallarGameMatchHandle<TInput, TIntent, TSnapshot, TEvent, TPres
         presence: TPresence,
         options?: RallarGamePresenceSendOptions
     ): Promise<RallarGameSendResult>;
-    sendIntent(intent: TIntent, claim?: RallarDirectorRelayClaim): Promise<RallarGameSendResult>;
+    sendIntent(
+        intent: TIntent,
+        lifetime?: RallarDirectorIntentLifetime | RallarDirectorRelayClaim
+    ): Promise<RallarGameSendResult>;
     publishSnapshot(
         snapshot: TSnapshot,
         options?: Readonly<{ reliable?: boolean; }>
