@@ -697,7 +697,10 @@
       "expect": {
         "status": 400,
         "body": {
-          "code": "app-inbox-command-too-large"
+          "type": "api-mutation-failure",
+          "version": "canonical.v2",
+          "code": "app-inbox-command-too-large",
+          "status": 400
         }
       }
     },

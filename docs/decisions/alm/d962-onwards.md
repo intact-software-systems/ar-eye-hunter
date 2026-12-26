@@ -18006,7 +18006,7 @@ Card G, a dead tab's message, asked on its own after the six:
 - Source: the maintainer's answers of 2026-12-26, relayed by the coordinating session;
   [PR #1433](https://github.com/intact-software-systems/ar-eye-hunter/pull/1433)
 
-### D1399
+### D1405
 
 - Date: 2026-12-26
 - Status: In force
