@@ -403,7 +403,8 @@ The two orders are different promises
   track: 42 of 45 sends at a 2 s outage, which leaves the page without a socket for about 15 s
   ([limits page](rallar-alm-limits.md#delivery-and-repeats)). Do not use hop order over WebSocket for anything that must
   survive an outage: send without order, ask a `receiver` receipt, and send again what is reported as failed
-  ([D1220](decisions/alm/d962-onwards.md#d1220)).
+  ([D1220](decisions/alm/d962-onwards.md#d1220)). Give such messages an id of your own in the payload:
+  one reported as failed may still arrive.
 
   Values that replace each other (`supersedenceKey`) leave their sequences behind on any hop-ordered
   track: the receiving app is told `gave-up` for replaced values it was never sent, and the newest

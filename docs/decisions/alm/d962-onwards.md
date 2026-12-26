@@ -16036,7 +16036,7 @@ Card G, a dead tab's message, asked on its own after the six:
   - A frame whose first store write fails three times while the layout is missing is shown later from its stored row, and
     is not passed on if the layout is still missing then. Nobody is told: the page's diagnostics say only that the frame
     was stored for later (`pending-admission`). With a receipt from all recipients the author sends it again to those who
-    did not confirm it; without one it is lost. Found by reading, measured in D1374.
+    did not confirm it; without one it is lost. Found by reading.
   - When a stored frame comes again after it was passed on, and no neighbour's link is open, the page takes it for never
     passed on. The store answers that it was, so nothing is sent twice; only the diagnostic is wrong.
 - Why a page that reconnects takes its layout away and accepts the same version again: the server plans again, finds the
@@ -17513,16 +17513,19 @@ Card G, a dead tab's message, asked on its own after the six:
 - Options: A "State it as a limit (my recommendation). The limits page gets these figures and advises sending final values,
   such as a final score, as a normal message." B "Repair it before 1.0. We haven't looked at how big a repair would be
   yet. It would only help on pages where the game barely runs anyway."
-- Decision: "State it as a limit".
-- In 2 the question said that the latest 128 messages are kept. The page keeps the first 128; a later one misses the
+- Decision: "State it as a limit". D1286, written in #1309, has the same answer to the same question of 2026-12-23; the
+  figures below are new.
+- Second question, 4: it said that nothing is lost. That holds for the repeats on the old socket. The same entry of the limits
+  page says what an older tab still in use, or a held row, can lose; the question did not name it.
+- Second question, 2: it said that the latest 128 messages are kept. The page keeps the first 128; a later one misses the
   player, except that of a latest-value stream only the newest is kept.
-- Row 4 was put too narrowly. With `receiver`, 89 of 1,928 sends read `failed`; in 10 of them the last player got the
-  send 0.3 to 1.7 s after that. The limits page states this apart; it is number 1 of the second question above. One run before D1372 (689cefd02) had 2
-  such sends of 241, so it is not an effect of that repair. With `subtree` 59 of 1,920 read `failed`; in 2 every player
+- First question, 4: put too narrowly. With `receiver`, 89 of 1,928 sends read `failed`; in 10 of them the last player got the
+  send 0.3 to 1.7 s after that. The limits page states this apart; it is number 1 of the second question above. One run
+  before D1372 (689cefd02) had 2 such sends of 241, so it is not an effect of that repair. With `subtree` 59 of 1,920 read `failed`; in 2 every player
   had the send already, in 25 the last one got it up to 2.0 s later.
-- Row 3 was put too favourably: after a reload the page's application has no handle, so it is not told. The page's
+- First question, 3: put too favourably: after a reload the page's application has no handle, so it is not told. The page's
   diagnostics state the end. The limits page says so.
-- Measured for 1, on 2026-12-26: 15 browser pages on one machine in a tree, RTC alone, one best-effort send a second from
+- Measured for the first question, 1, on 2026-12-26: 15 browser pages on one machine in a tree, RTC alone, one best-effort send a second from
   every page with a life of 5 s, a join or leave every 2.5 s on average, about 182 s a run, ten runs a row:
 
   | Seeds                 | Build     | Missed of due    | Share  |
@@ -17531,17 +17534,20 @@ Card G, a dead tab's message, asked on its own after the six:
   | 21 to 30, alternating | 590dd705a | 6,982 of 256,926 | 2.72 % |
   | 21 to 30, alternating | 042afdeac | 7,990 of 262,183 | 3.05 % |
 
-  The two builds do not differ measurably (-0.34 points as the mean over the pairs of runs, 95 % interval -1.06 to
-  +0.39). Single runs gave 1.6 to 4.9 %. Half of the leaves were a closed tab: after 26 of 175 closed tabs, in the first
+  The two builds do not differ measurably (590dd705a minus 042afdeac: -0.34 points as the mean over the pairs of runs,
+  95 % interval -1.06 to +0.39). Single runs gave 1.6 to 4.9 %. Half of the leaves were a closed tab: after 26 of 175 closed tabs, in the first
   row's runs, some player heard nothing from some other for more than 2.5 s, 5.1 s at most. A send counts when its player
   was in the room and stayed 5 s more. The logs are not kept in the repository.
-- Measured for 2, on `main` of 26 December 2026, morning: 10 browser runs with 3 pages, before the connection 100 to
+- Measured for the first question, 2, on `main` of 26 December 2026, morning: 10 browser runs with 3 pages, before the connection 100 to
   400 ms of delay each way, 5 % loss and stalls of 1 to 5 s. All 60 link ends opened, median 4.1 s, slowest 11.0 s, 5
   later than 8 s, in 3 of the runs. No receipted send was made.
-- Measured for 4 and 5: 8 browser runs at 49e9fd65e with one line added that only reports, 15 pages over RTC, 154 joins,
+- Measured for the first question, 4 and 5: 8 browser runs at 49e9fd65e with one line added that only reports, 15 pages over RTC, 154 joins,
   leaves or closed pages and 268 layout changes, four senders with a `receiver` or a `subtree` send every second in turn.
   `receiver`: 1,839 confirmed, 1 falsely. `subtree`: 1,861 confirmed, 66 falsely; in 61 the player had no place in the
-  layout yet, in 5 the page was changing its place. The harness is not kept.
+  layout yet, nearly always one who had joined less than a second before, in 5 the page was changing its place. The harness is not kept.
+- Measured for the second question, 1, on 37d523fdb: sending the content again under a second message id with the same
+  `semantic-key` is no way out. 40 simulated RTC runs with one or three players behind a relay: 0 of the 58 players who
+  had missed the first got the second; without the key 58 of 58.
 - Tried for a page that changes its place, not taken: sending again to pages that moved. In 1,374 simulated `subtree`
   sends it took false confirmations from 7 to 2, but 16 sends that every page had then ended `receipt-exhausted`.
 - Not seen on this code: a send confirmed with only the connection of an earlier layout open, 0 of 105 simulated.
@@ -17560,7 +17566,7 @@ Card G, a dead tab's message, asked on its own after the six:
 
   All 15 last values came directly behind another (15 of 63 such streams on the busy page, 0 of 58 with at most one value a
   turn) and ended `expired` without an attempt. Of the 6 that were sent and reached nobody, 4 had waited 979 to 991 ms of
-  their second. Not covered: hidden pages, slow storage, real slow devices. The harness is not kept.
+  their second. On the busy page's 15, the other pages stayed at the value before the last, published 3 to 57 ms earlier. Not covered: hidden pages, slow storage, real slow devices. The harness is not kept.
 - Code and tests: none; `docs/rallar-alm-limits.md`.
 - Database writes outside AppInbox: none.
 - Source: the orchestrating session's message of 2026-12-26 with the maintainer's answer.
