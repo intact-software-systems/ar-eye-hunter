@@ -170,9 +170,10 @@ export class NearbyAdvertisement {
         const { roomRef, session } = this.input;
         const { requestId, change } = this.dependencies;
         const generation = this.generation;
+        let firstFailure: Error | undefined;
         try {
             const id = requestId();
-            return await new Command((signal) =>
+            const result = await new Command((signal) =>
                 change({
                     roomRef,
                     session,
@@ -184,11 +185,20 @@ export class NearbyAdvertisement {
                 maxAttempts: 2,
                 shouldRetry: (error, attempt) =>
                     (request.action === 'stop' || generation === this.generation) &&
-                    shouldRetryApiMutation(error, attempt)
+                    shouldRetryApiMutation(error, attempt),
+                hooks: {
+                    onAttemptError: (cause) => {
+                        firstFailure ??= toError(cause);
+                    }
+                }
             }).run();
+            // Ingress can deny a retry or return unavailable before looking up the original receipt.
+            return firstFailure && result.status === 'unavailable'
+                ? { status: 'uncertain', error: firstFailure }
+                : result;
         }
         catch (cause) {
-            const error = toError(cause);
+            const error = firstFailure ?? toError(cause);
             return { status: isDefinitiveApiMutationFailure(error) ? 'error' : 'uncertain', error };
         }
     }

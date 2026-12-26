@@ -131,6 +131,27 @@ it('retries an ambiguous reply with its original identity and reports unconfirme
     expect(host.timers.pendingCount()).toBe(0);
 });
 
+it.each(['unavailable', 'denied'])('keeps a lost publication uncertain when the retry is %s before admission', async (retry) => {
+    const host = new Host();
+    const interrupted = new Error('response lost');
+    host.respond = async () => {
+        if (host.requests.length === 1) {
+            throw interrupted;
+        }
+        if (retry === 'denied') {
+            throw new ApiHttpError('POST', '/nearby', 403, 'denied');
+        }
+        return { status: 'unavailable' };
+    };
+    const stop = NearbyAdvertisement.start(host, host);
+    const state = await host.next.promise;
+    expect(state).toEqual({ status: 'uncertain', error: interrupted });
+    expect(await stop()).toEqual(state);
+    expect(host.requests).toHaveLength(2);
+    expect(host.requests[1].requestId).toBe(host.requests[0].requestId);
+    expect(host.timers.pendingCount() + host.authListeners.size + host.activityListeners.size).toBe(0);
+});
+
 it('leaves a cancelled start uncertain after a lost reply, without readvertising', async () => {
     const host = new Host();
     const pending = Promise.withResolvers<NearbyRoomResult>();
