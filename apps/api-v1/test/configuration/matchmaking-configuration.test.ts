@@ -29,6 +29,23 @@ test('matchmaking defaults and per-application overrides are explicit bounded co
     });
 });
 
+test('opponent sizes are opt-in per application and independent of ordinary match size', () => {
+    const policy = { players: 3, searchTimeoutMs: 1000, confirmationTimeoutMs: 1000, maxSearching: 16 };
+    const input = { ...validDecodeApiV1ConfigurationInput(), defaultsSource };
+    function configure(opposingPartySizes: number[]) {
+        return decodeApiV1Configuration({
+            ...input,
+            environmentSource: { matchmaking: { policiesByApplication: { game: { ...policy, opposingPartySizes } } } }
+        });
+    }
+    const configuration = configure([2, 3]);
+    assert.ok('matchmaking' in configuration);
+    assert.deepEqual(configuration.matchmaking.policiesByApplication.game, { ...policy, opposingPartySizes: [2, 3] });
+    for (const sizes of [[], [1], [2, 2], [2.5], [4]]) {
+        assert.throws(() => configure(sizes), ApiV1ConfigurationError);
+    }
+});
+
 test('matchmaking configuration rejects invalid bounds, incomplete game policies and unknown settings', () => {
     for (
         const matchmaking of [

@@ -1,17 +1,20 @@
 import { requireEpoch } from '@shared/api/exact-object-decoding.ts';
 import type { MatchmakingPolicy } from '@shared/api/matchmaking/matchmaking-policy.ts';
 import type { StateScope } from '@shared/api/state-types.ts';
+
 import { computeSha256CanonicalJson } from '../protocol/compute-sha256-canonical-json.ts';
-import { decodeMatchmakingPartySearches } from './matchmaking-party-search.ts';
-import type { MatchmakingPartySearch } from './matchmaking-party-search.ts';
+import { decodeMatchmakingPartySearches, type MatchmakingPartySearch } from './matchmaking-party-search.ts';
 import {
     activeMatchmakingSearches,
     finishMatchmakingSearch,
+    selectOpposingParties,
+    type MatchmakingActor,
     type MatchmakingInput,
     type MatchmakingIntent,
+    type MatchmakingProposal,
+    type MatchmakingSearch,
     type MatchmakingTransition
 } from './matchmaking-pool.ts';
-import type { MatchmakingActor, MatchmakingProposal, MatchmakingSearch } from './matchmaking-pool.ts';
 
 interface MatchmakingCohortInput {
     readonly scope: StateScope;
@@ -19,6 +22,7 @@ interface MatchmakingCohortInput {
     readonly nowEpochMs: number;
     readonly queued: readonly MatchmakingSearch[];
     readonly partySearches: readonly MatchmakingPartySearch[];
+    readonly opponents: boolean;
 }
 
 interface MatchmakingCohorts {
@@ -28,6 +32,7 @@ interface MatchmakingCohorts {
 
 interface MatchmakingUnit {
     readonly searches: readonly MatchmakingSearch[];
+    readonly opponents: boolean;
 }
 
 export function computeMatchmakingSearch(
@@ -39,13 +44,15 @@ export function computeMatchmakingSearch(
     const active = activeMatchmakingSearches(pool);
     const party = command.action === 'start-party' ? command.party : null;
     const actors = party === null ? [command] : party.members;
+    const opponents = command.action === 'start-party' && command.opponents === true;
+    if (opponents && !input.policy.opposingPartySizes?.includes(actors.length)) {
+        return { ...previous, searchId: command.searchId, rejection: 'opponents-unavailable' };
+    }
+    const principals = new Set(actors.map((actor) => actor.principalId));
     if (
-        actors.length === 0 || actors.length > input.policy.players ||
-        new Set(actors.map((actor) => actor.principalId)).size !== actors.length ||
-        actors.some((actor) => active.some((search) => search.principalId === actor.principalId)) ||
-        (party !== null &&
-            (party.leaderPrincipalId !== command.principalId ||
-                !actors.some((actor) => actor.principalId === command.principalId)))
+        actors.length > input.policy.players || principals.size !== actors.length ||
+        !principals.has(command.principalId) || (party && party.leaderPrincipalId !== command.principalId) ||
+        active.some((search) => principals.has(search.principalId))
     ) {
         return { ...previous, searchId: command.searchId, rejection: 'search-not-current' };
     }
@@ -53,35 +60,31 @@ export function computeMatchmakingSearch(
         return { ...previous, searchId: command.searchId, rejection: 'search-capacity' };
     }
     const additions = createMatchmakingSearches(command, actors, input.policy.searchTimeoutMs);
-    if (
-        additions.some((search) => active.some((current) => current.searchId === search.searchId))
-    ) {
+    if (additions.some((search) => active.some((current) => current.searchId === search.searchId))) {
         return { ...previous, searchId: command.searchId, rejection: 'search-not-current' };
     }
     if (additions[0]!.expiresAtEpochMs <= input.nowEpochMs) {
-        return {
-            ...previous,
-            searchId: command.searchId,
-            finished: [
-                ...previous.finished,
-                ...additions.map((search) => finishMatchmakingSearch(search, 'search-timeout', input.nowEpochMs))
-            ]
-        };
+        const expired = additions.map((search) => finishMatchmakingSearch(search, 'search-timeout', input.nowEpochMs));
+        return { ...previous, searchId: command.searchId, finished: [...previous.finished, ...expired] };
     }
+
     const partySearches = party === null ? previous.partySearches : [...previous.partySearches, {
         ref: party.ref,
         rosterRevision: party.rosterRevision,
         leaderPrincipalId: party.leaderPrincipalId,
-        searchIds: additions.map((search) => search.searchId)
+        searchIds: additions.map((search) => search.searchId),
+        ...(opponents && { opponents: true as const })
     }];
     const queued = [...pool.searching, ...additions];
     decodeMatchmakingPartySearches(partySearches, { ...pool, searching: queued });
+    const { policy, nowEpochMs } = input;
     const formed = computeMatchmakingCohorts({
-        scope: input.pool.scope,
-        policy: input.policy,
-        nowEpochMs: input.nowEpochMs,
+        scope: pool.scope,
+        policy,
+        nowEpochMs,
         queued,
-        partySearches
+        partySearches,
+        opponents
     });
     return {
         ...previous,
@@ -117,24 +120,14 @@ function createMatchmakingSearches(
 }
 
 function computeMatchmakingCohorts(input: MatchmakingCohortInput): MatchmakingCohorts {
-    const { queued, partySearches: parties } = input;
-    const byId = new Map(queued.map((search) => [search.searchId, search]));
-    const grouped = new Set(parties.flatMap((party) => party.searchIds));
-    let units: MatchmakingUnit[] = [
-        ...parties.filter((party) => byId.has(party.searchIds[0]!)).map((party) => ({
-            searches: party.searchIds.map((id) => byId.get(id)!)
-        })),
-        ...queued.filter((search) => !grouped.has(search.searchId)).map((search) => ({ searches: [search] }))
-    ].sort((left, right) => {
-        const a = left.searches[0]!;
-        const b = right.searches[0]!;
-        return a.createdAtEpochMs - b.createdAtEpochMs ||
-            (a.searchId < b.searchId ? -1 : a.searchId > b.searchId ? 1 : 0);
-    });
+    let units = computeOrderedUnits(input.queued, input.partySearches);
     const proposals: MatchmakingProposal[] = [];
-    while (true) {
-        const selected = selectWholeCohort(units, input.policy.players);
-        if (selected.length === 0) {
+    while (units.length > 0) {
+        const eligible = units.filter((unit) => unit.opponents === input.opponents);
+        const selected = input.opponents
+            ? selectOpposingParties(eligible, (a, b) => a.searches.length === b.searches.length)
+            : selectWholeCohort(eligible, input.policy.players);
+        if (!selected?.length) {
             break;
         }
         const cohort = selected.flatMap((unit) => unit.searches);
@@ -150,6 +143,29 @@ function computeMatchmakingCohorts(input: MatchmakingCohortInput): MatchmakingCo
         units = units.filter((unit) => !consumed.has(unit));
     }
     return { searching: units.flatMap((unit) => unit.searches), proposals };
+}
+
+function computeOrderedUnits(
+    queued: readonly MatchmakingSearch[],
+    parties: readonly MatchmakingPartySearch[]
+): MatchmakingUnit[] {
+    const byId = new Map(queued.map((search) => [search.searchId, search]));
+    const grouped = new Set(parties.flatMap((party) => party.searchIds));
+    return [
+        ...parties.filter((party) => byId.has(party.searchIds[0]!)).map((party) => ({
+            searches: party.searchIds.map((id) => byId.get(id)!),
+            opponents: party.opponents === true
+        })),
+        ...queued.filter((search) => !grouped.has(search.searchId)).map((search) => ({
+            searches: [search],
+            opponents: false
+        }))
+    ].sort((left, right) => {
+        const a = left.searches[0]!;
+        const b = right.searches[0]!;
+        return a.createdAtEpochMs - b.createdAtEpochMs ||
+            (a.searchId < b.searchId ? -1 : a.searchId > b.searchId ? 1 : 0);
+    });
 }
 
 /** Pick the earliest whole units that can fill the match; an oversized remainder never splits a party. */

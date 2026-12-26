@@ -6449,6 +6449,10 @@ components:
           required: [action, searchId, partyId, rosterRevision]
           properties:
             action: { type: string, const: start-party }
+            opponents:
+              type: boolean
+              const: true
+              description: Request another whole party of the same size in an application allowing that size. Omit for ordinary seat filling.
             searchId:
               $ref: '#/components/schemas/MatchmakingSearchId'
             partyId: { type: string, minLength: 1, maxLength: 128, pattern: '^(?!\.{1,2}$)[A-Za-z0-9._:-]+$' }
@@ -6466,7 +6470,7 @@ components:
         searchId: { type: [string, 'null'] }
         code:
           type: [string, 'null']
-          enum: [null, unauthorized, search-not-current, search-capacity, search-ended, party-required, party-changed, party-leader-required, party-member-away]
+          enum: [null, unauthorized, search-not-current, search-capacity, opponents-unavailable, search-ended, party-required, party-changed, party-leader-required, party-member-away]
       oneOf:
         - properties:
             status: { const: applied }

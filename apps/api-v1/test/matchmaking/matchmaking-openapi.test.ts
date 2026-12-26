@@ -27,6 +27,7 @@ test('published matchmaking API describes exact commands and all private recover
     assert.deepEqual(party.required, ['action', 'searchId', 'partyId', 'rosterRevision']);
     const properties = requireRecord(party.properties, 'party properties');
     assert.equal(requireRecord(properties.action, 'party action').const, 'start-party');
+    assert.equal(requireRecord(properties.opponents, 'whole opponents').const, true);
     assert.equal(requireRecord(properties.rosterRevision, 'roster revision').minimum, 0);
     const snapshot = requireRecord(schemas.MatchmakingSnapshot, 'snapshot schema');
     assert.deepEqual(snapshot.required, ['scope', 'principalId', 'observedAtEpochMs', 'state']);

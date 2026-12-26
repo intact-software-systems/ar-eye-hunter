@@ -1,37 +1,106 @@
-import { MatchmakingService } from '@shared-server/rallar-system/matchmaking/matchmaking-service.ts';
-import { PartyService } from '@shared-server/rallar-system/parties/party-service.ts';
+import {
+    describe,
+    expect,
+    it,
+    vi
+} from 'vitest';
+
+import type { PartyRef } from '@shared/api/parties/party.ts';
 import { InboxQueueReader } from '@shared/services/inbox-queue-reader.ts';
-import { describe, expect, it, vi } from 'vitest';
+
 import { createResourceInboxTestStorage } from '../../queuebox/resource-inbox-test-storage.ts';
 import { createSqlServerAppInbox } from '../../rallar-server/create-test-server-app-inbox.ts';
 import { createAppInboxTestResilience } from '../app-inbox/test-support/app-inbox-resource-fixtures.ts';
-import { createRuntime, policy, ref } from './party-service-fixture.ts';
+import {
+    createRuntime,
+    ref,
+    type PartyServiceFixture
+} from './party-service-fixture.ts';
 
 const scope = { applicationId: ref.applicationId, workspaceId: ref.workspaceId };
+const first = { ref, leader: 'alice', partner: 'bob' };
+const second = { ref: { ...scope, partyId: 'party-two' }, leader: 'carol', partner: 'dan' };
+
+interface Pair {
+    readonly ref: PartyRef;
+    readonly leader: string;
+    readonly partner: string;
+}
 
 describe('party matchmaking through authenticated AppInbox', { timeout: 30_000 }, () => {
+    it('rebases simultaneous opposing starts into one proposal and releases both sides after a roster change', async () => {
+        const storage = await createResourceInboxTestStorage('party_opponent_race');
+        try {
+            const fixture = await createRuntime(storage, 4);
+            await formParty(fixture, first);
+            await formParty(fixture, second);
+
+            const competingQueue = createSqlServerAppInbox({ database: storage.sql, nowEpochMs: () => fixture.clock.now });
+            const competitor = fixture.createMatchmakingService(competingQueue.inbox);
+            competingQueue.inbox.start();
+            const readPool = fixture.matchmaking.read.bind(fixture.matchmaking);
+            vi.spyOn(fixture.matchmaking, 'read').mockImplementationOnce(async (...args) => {
+                const read = await readPool(...args);
+                const opponent = await competitor.mutate.enqueue({
+                    command: fixture.matchCommand('carol', 'carol-start', {
+                        action: 'start-party',
+                        partyId: second.ref.partyId,
+                        rosterRevision: 1,
+                        searchId: 'carol-search',
+                        opponents: true
+                    }),
+                    traceId: 'second-starts-first'
+                });
+                await competingQueue.reader.dequeueInbox(InboxQueueReader.INBOX_DEQUEUE_TYPES, createAppInboxTestResilience(0));
+                expect((await opponent.right!.wait()).right).toMatchObject({ status: 'applied' });
+                const waiting = await readPool(scope);
+                expect(waiting.pool.searching.map((member) => member.principalId).sort()).toEqual(['carol', 'dan']);
+                expect(waiting.partySearches).toMatchObject([{ ref: second.ref, opponents: true }]);
+                return read;
+            });
+            const command = fixture.matchCommand('alice', 'alice-start', {
+                action: 'start-party',
+                partyId: first.ref.partyId,
+                rosterRevision: 1,
+                searchId: 'alice-search',
+                opponents: true
+            });
+            const start = await fixture.matchService.mutate.enqueue({ command, traceId: 'stale-start' });
+            await fixture.queue.reader.dequeueInbox(InboxQueueReader.INBOX_DEQUEUE_TYPES, createAppInboxTestResilience(0));
+            await fixture.queue.reader.dequeueInbox(InboxQueueReader.INBOX_DEQUEUE_TYPES, createAppInboxTestResilience(0));
+            expect((await start.right!.wait()).right).toMatchObject({ status: 'applied' });
+            const proposed = await fixture.matchmaking.read(scope);
+            expect(proposed.pool.proposals).toHaveLength(1);
+            expect(proposed.pool.searching).toEqual([]);
+            const proposal = proposed.pool.proposals[0]!;
+            expect(proposal.participants.map((member) => member.principalId).sort()).toEqual(['alice', 'bob', 'carol', 'dan']);
+            expect(await fixture.groups.readSnapshot(proposal.roomRef)).toBeUndefined();
+
+            await fixture.run(fixture.command('dan', 'leave', { ref: second.ref, expectedRosterRevision: 1, intent: { action: 'leave' } }));
+            const released = await fixture.matchmaking.read(scope);
+            expect(released.pool.proposals).toEqual([]);
+            expect(released.partySearches).toEqual([]);
+            for (const principalId of ['alice', 'bob', 'carol', 'dan']) {
+                const current = await fixture.matchmaking.readCurrent({ scope, principalId, nowEpochMs: fixture.clock.now });
+                expect(current.finished?.reason).toBe('declined');
+            }
+        }
+        finally {
+            await storage.close();
+        }
+    });
+
     it('lets only the party leader start the entire roster and admits one room after every account confirms', async () => {
         const storage = await createResourceInboxTestStorage('party_matchmaking_admission');
         try {
             const fixture = await createRuntime(storage);
-            await fixture.run(fixture.command('alice', 'create', { ref, expectedRosterRevision: null, intent: { action: 'create' } }));
-            await fixture.run(
-                fixture.command('alice', 'invite', {
-                    ref,
-                    expectedRosterRevision: 0,
-                    intent: { action: 'invite', principalId: 'bob', invitationId: 'invite-bob' }
-                })
-            );
-            await fixture.run(
-                fixture.command('bob', 'accept', { ref, expectedRosterRevision: null, intent: { action: 'accept', invitationId: 'invite-bob' } })
-            );
+            await formParty(fixture);
             const start = { action: 'start-party' as const, partyId: ref.partyId, rosterRevision: 1, searchId: 'party-search' };
             expect(await fixture.runMatch(fixture.matchCommand('bob', 'not-leader', start)))
                 .toMatchObject({ status: 'refused', code: 'party-leader-required' });
             expect(await fixture.runMatch(fixture.matchCommand('alice', 'solo', { action: 'start', searchId: 'solo' })))
                 .toMatchObject({ status: 'refused', code: 'party-required' });
             expect(await fixture.runMatch(fixture.matchCommand('alice', 'start-party', start))).toMatchObject({ status: 'applied' });
-            const scope = { applicationId: ref.applicationId, workspaceId: ref.workspaceId };
             const proposal = (await fixture.matchmaking.read(scope)).pool.proposals[0]!;
             expect(proposal.participants.map((participant) => participant.principalId)).toEqual(['alice', 'bob']);
             for (const participant of proposal.participants) {
@@ -94,6 +163,7 @@ describe('party matchmaking through authenticated AppInbox', { timeout: 30_000 }
             expect(
                 await fixture.runMatch(fixture.matchCommand('alice', 'stale', {
                     action: 'start-party',
+                    opponents: true,
                     partyId: ref.partyId,
                     rosterRevision: 0,
                     searchId: 'stale'
@@ -134,16 +204,7 @@ describe('party matchmaking through authenticated AppInbox', { timeout: 30_000 }
             const bob = proposal.participants.find((member) => member.principalId === 'bob')!;
             await fixture.runMatch(fixture.matchCommand('alice', 'confirm-alice', { action: 'confirm', searchId: alice.searchId }));
             const competingQueue = createSqlServerAppInbox({ database: storage.sql, nowEpochMs: () => fixture.clock.now });
-            const partyWriter = new PartyService({
-                appInbox: competingQueue.inbox,
-                parties: fixture.parties,
-                matchmaking: fixture.matchmaking,
-                profiles: fixture.profiles,
-                authSessions: fixture.auth,
-                clients: fixture.clients,
-                nowEpochMs: () => fixture.clock.now,
-                timing: undefined
-            }, { serviceId: 'party-test', defaultPolicy: policy, policiesByApplication: {}, finishedRetentionMs: 60000 });
+            const partyWriter = fixture.createPartyService(competingQueue.inbox);
             competingQueue.inbox.start();
             const readAdmission = fixture.groups.readMutationExactEntries.bind(fixture.groups);
             vi.spyOn(fixture.groups, 'readMutationExactEntries').mockImplementationOnce(async (input) => {
@@ -173,6 +234,7 @@ describe('party matchmaking through authenticated AppInbox', { timeout: 30_000 }
             await storage.close();
         }
     });
+
     it('preserves the admitted room when confirmation wins over a stale party leave', async () => {
         const storage = await createResourceInboxTestStorage('party_leave_confirmation_race');
         try {
@@ -189,21 +251,7 @@ describe('party matchmaking through authenticated AppInbox', { timeout: 30_000 }
             const bob = proposal.participants.find((member) => member.principalId === 'bob')!;
             await fixture.runMatch(fixture.matchCommand('alice', 'confirm-alice', { action: 'confirm', searchId: alice.searchId }));
             const competingQueue = createSqlServerAppInbox({ database: storage.sql, nowEpochMs: () => fixture.clock.now });
-            const matchWriter = new MatchmakingService({
-                appInbox: competingQueue.inbox,
-                repository: fixture.matchmaking,
-                parties: fixture.parties,
-                authSessions: fixture.auth,
-                clients: fixture.clients,
-                groups: fixture.groups,
-                nowEpochMs: () => fixture.clock.now,
-                timing: undefined
-            }, {
-                serviceId: 'party-test',
-                finishedRetentionMs: 60000,
-                policiesByApplication: {},
-                defaultPolicy: { players: 2, searchTimeoutMs: 120000, confirmationTimeoutMs: 30000, maxSearching: 256 }
-            });
+            const matchWriter = fixture.createMatchmakingService(competingQueue.inbox);
             competingQueue.inbox.start();
             const readPool = fixture.matchmaking.read.bind(fixture.matchmaking);
             vi.spyOn(fixture.matchmaking, 'read').mockImplementationOnce(async (...args) => {
@@ -272,14 +320,15 @@ describe('party matchmaking through authenticated AppInbox', { timeout: 30_000 }
     });
 });
 
-async function formParty(fixture: Awaited<ReturnType<typeof createRuntime>>): Promise<void> {
-    expect(await fixture.run(fixture.command('alice', 'create', { ref, expectedRosterRevision: null, intent: { action: 'create' } })))
+async function formParty(fixture: PartyServiceFixture, { ref, leader, partner }: Pair = first): Promise<void> {
+    const invitationId = `invite-${partner}`;
+    expect(await fixture.run(fixture.command(leader, 'create', { ref, expectedRosterRevision: null, intent: { action: 'create' } })))
         .toMatchObject({ status: 'applied' });
     expect(
         await fixture.run(
-            fixture.command('alice', 'invite', { ref, expectedRosterRevision: 0, intent: { action: 'invite', principalId: 'bob', invitationId: 'invite-bob' } })
+            fixture.command(leader, 'invite', { ref, expectedRosterRevision: 0, intent: { action: 'invite', principalId: partner, invitationId } })
         )
     ).toMatchObject({ status: 'applied' });
-    expect(await fixture.run(fixture.command('bob', 'accept', { ref, expectedRosterRevision: null, intent: { action: 'accept', invitationId: 'invite-bob' } })))
+    expect(await fixture.run(fixture.command(partner, 'accept', { ref, expectedRosterRevision: null, intent: { action: 'accept', invitationId } })))
         .toMatchObject({ status: 'applied' });
 }

@@ -1,13 +1,18 @@
+import { useEffect, useState } from 'react';
+
 import type { RallarMatchmaking } from '@shared-web/browser/matchmaking/rallar-matchmaking.ts';
 import type { RallarParty } from '@shared-web/browser/parties/rallar-party.ts';
 import type { MatchmakingEndedReason, MatchmakingSnapshot } from '@shared/api/matchmaking/matchmaking-snapshot.ts';
 import type { PartyView } from '@shared/api/parties/party-view.ts';
-import { useEffect, useState } from 'react';
 
 export interface MatchmakingPanelProps {
-    readonly owner: RallarMatchmaking;
-    readonly party: RallarParty;
+    readonly owner: Pick<
+        RallarMatchmaking,
+        'getState' | 'onChange' | 'start' | 'stop' | 'find' | 'cancel' | 'confirm' | 'enter' | 'retry' | 'refresh'
+    >;
+    readonly party: Pick<RallarParty, 'getState' | 'onChange'>;
     readonly findLabel: string;
+    readonly offerOpponents?: true;
 }
 
 const ENDED_MESSAGES: Readonly<Record<MatchmakingEndedReason, string>> = {
@@ -18,7 +23,7 @@ const ENDED_MESSAGES: Readonly<Record<MatchmakingEndedReason, string>> = {
     'admission-denied': 'The group could not enter a room. All reservations were released.'
 };
 
-export function MatchmakingPanel({ owner, party, findLabel }: MatchmakingPanelProps) {
+export function MatchmakingPanel({ owner, party, findLabel, offerOpponents }: MatchmakingPanelProps) {
     const [partyState, setPartyState] = useState(party.getState());
     useEffect(() => party.onChange(setPartyState), [party]);
     const [state, setState] = useState(owner.getState());
@@ -34,8 +39,9 @@ export function MatchmakingPanel({ owner, party, findLabel }: MatchmakingPanelPr
             <p>Form a new group. Everyone confirms before a room is created.</p>
             {partyState.view?.party && (
                 <p>
-                    The party leader searches when everyone is present. Your party stays together; other searching
-                    players fill any remaining seats.
+                    The party leader searches when everyone is present. Your party stays together. {offerOpponents
+                        ? 'Fill remaining seats with other players or find another party of the same size.'
+                        : 'Other searching players fill any remaining seats.'}
                 </p>
             )}
             {state.view && (
@@ -45,6 +51,7 @@ export function MatchmakingPanel({ owner, party, findLabel }: MatchmakingPanelPr
                     snapshot={state.view}
                     disabled={disabled}
                     findLabel={findLabel}
+                    offerOpponents={offerOpponents}
                 />
             )}
             {!state.view && !state.error && <p role="status">Checking your search…</p>}
@@ -60,20 +67,16 @@ export function MatchmakingPanel({ owner, party, findLabel }: MatchmakingPanelPr
     );
 }
 
-interface MatchmakingProgressProps extends Pick<MatchmakingPanelProps, 'owner' | 'findLabel'> {
+interface MatchmakingProgressProps extends Pick<MatchmakingPanelProps, 'owner' | 'findLabel' | 'offerOpponents'> {
     readonly partyView: PartyView | null;
     readonly snapshot: MatchmakingSnapshot;
     readonly disabled: boolean;
 }
 
-function MatchmakingProgress({ owner, snapshot, disabled, findLabel, partyView }: MatchmakingProgressProps) {
+function MatchmakingProgress(
+    { owner, snapshot, disabled, findLabel, partyView, offerOpponents }: MatchmakingProgressProps
+) {
     const { state } = snapshot;
-    const party = partyView?.party;
-    const canFind = partyView !== null &&
-        (!party ||
-            (party.leaderPrincipalId === partyView.principalId &&
-                party.members.every((member) => member.presence === 'present')));
-    const searchLabel = party ? 'Find a game with party' : findLabel;
     if (state.status === 'searching') {
         return (
             <>
@@ -85,40 +88,48 @@ function MatchmakingProgress({ owner, snapshot, disabled, findLabel, partyView }
     if (state.status === 'confirming') {
         return <MatchmakingConfirmation owner={owner} snapshot={snapshot} disabled={disabled} />;
     }
-    if (state.status === 'matched') {
-        return (
-            <>
-                <p role="status">Your group is ready. Enter the room, then the leader starts gameplay.</p>
-                <button type="button" disabled={disabled} onClick={() => void owner.enter()}>Enter matched room</button>
-                <button
-                    type="button"
-                    disabled={disabled || !canFind}
-                    onClick={() => void owner.find(party ?? undefined)}
-                >
-                    {searchLabel}
-                </button>
-            </>
-        );
-    }
+    const party = partyView?.party;
+    const canFind = !disabled && partyView !== null &&
+        (!party ||
+            (party.leaderPrincipalId === partyView.principalId &&
+                party.members.every((member) => member.presence === 'present')));
     return (
         <>
+            {state.status === 'matched' && (
+                <>
+                    <p role="status">Your group is ready. Enter the room, then the leader starts gameplay.</p>
+                    <button type="button" disabled={disabled} onClick={() => void owner.enter()}>
+                        Enter matched room
+                    </button>
+                </>
+            )}
             {state.status === 'ended' && (
                 <p role="status">{ENDED_MESSAGES[state.reason]} Start a new search when ready.</p>
             )}
             <button
                 type="button"
-                className="primary"
-                disabled={disabled || !canFind}
+                className={state.status === 'matched' ? undefined : 'primary'}
+                disabled={!canFind}
                 onClick={() => void owner.find(party ?? undefined)}
             >
-                {searchLabel}
+                {party ? 'Find a game with party' : findLabel}
             </button>
+            {offerOpponents && party && (
+                <button
+                    type="button"
+                    disabled={!canFind}
+                    onClick={() =>
+                        void owner.find({ ref: party.ref, rosterRevision: party.rosterRevision, opponents: true })}
+                >
+                    Find another party
+                </button>
+            )}
         </>
     );
 }
 
 function MatchmakingConfirmation(
-    { owner, snapshot, disabled }: Omit<MatchmakingProgressProps, 'findLabel' | 'partyView'>
+    { owner, snapshot, disabled }: Pick<MatchmakingProgressProps, 'owner' | 'snapshot' | 'disabled'>
 ) {
     const { state } = snapshot;
     if (state.status !== 'confirming') {
