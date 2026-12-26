@@ -1,5 +1,5 @@
 {
-  "description": "Group governance authority over the wire (coverage plan slice 1): ban, unban, remove and role promotion had owner-happy-path coverage only, so every denial they raise was unobserved. A plain member is denied forbidden-role on all three governing routes; an admin may govern a regular member but not the owner, which is the distinction the role tier actually draws; and a removed member is denied by member-removed rather than the member-banned the ban recipe already pins. Guest invitation issuance and rotation are reserved for the owner; an admitted guest may leave only its own seat, which keeps the link redeemable for a fresh guest and never readmits the departed identity.",
+  "description": "Group governance authority over the wire (coverage plan slice 1): ban, unban, remove and role promotion had owner-happy-path coverage only, so every denial they raise was unobserved. A plain member is denied forbidden-role on all three governing routes; an admin may govern a regular member but not the owner, which is the distinction the role tier actually draws; and a removed member is denied by member-removed rather than the member-banned the ban recipe already pins. Leaving requires a membership, and the refusal does not keep the principal from joining. Guest invitation issuance and rotation are reserved for the owner; an admitted guest may leave only its own seat, which keeps the link redeemable for a fresh guest and never readmits the departed identity.",
   "variables": {
     "rallarApiBaseUrl": {
       "env": "RALLAR_API_BASE_URL",
@@ -313,6 +313,32 @@
           "group": {
             "groupId": "{groupId}"
           }
+        }
+      }
+    },
+    {
+      "name": "leavingRequiresAMembership",
+      "type": "http",
+      "connection": "api",
+      "request": {
+        "method": "PUT",
+        "path": "/api/state/apps/{applicationId}/workspaces/{workspaceId}/groups/{groupId}/members/{memberClientId}/requests/govauth-leave-unjoined-{runId}",
+        "headers": {
+          "Authorization": "{memberAuthHeader}",
+          "x-client-id": "{memberClientId}"
+        },
+        "body": {
+          "status": "left"
+        }
+      },
+      "expect": {
+        "status": 403,
+        "body": {
+          "type": "api-mutation-failure",
+          "version": "canonical.v2",
+          "code": "member-not-active",
+          "status": 403,
+          "message": "A group membership is required to leave the group."
         }
       }
     },

@@ -3338,6 +3338,8 @@ paths:
         Self-service membership transitions only allow `active` and `left`.
         Role changes are ignored by the route layer, so an existing `owner` or
         `admin` role is preserved across leave/rejoin.
+        Setting `left` requires a membership of the group: a caller without one
+        is refused `403` `member-not-active`, and the group is unchanged.
         A room guest's bearer token is accepted here for one transition only:
         setting its own membership to `left` in its admitted room. Its guest
         credential ends with that departure, so a retry after the leave
