@@ -5618,8 +5618,10 @@ The question and its options, word for word as put to the maintainer:
   evidence and clearly the correct way"), 2026-12-24: a room read has a deadline of 1 s. A signal whose read has not
   answered by then is not delivered, and the relay lane hands the copy again until the signal expires, 30 s after it
   was sent. Until the overdue read ends, each signal of its room goes back to the lane without a read, so the lane goes
-  on with the other rooms. A signal is relayed on an answered read alone: neither a kept snapshot nor the late answer of
-  an overdue read stands in for one.
+  on with the other rooms. Each does so in a task of its own, so that the read's answer can come in between two of
+  them: without that, one run with 150 members failed 17,200 hand-overs in 10 s before the answer was taken in. A
+  signal is relayed on an answered read alone: neither a kept snapshot nor the late answer of an overdue read stands in
+  for one.
   - Options, summarized by the session: a read without a deadline; a deadline after which the signal is dropped; the
     read outside the lane; a deadline after which a kept snapshot answers; a deadline and the lane's retry (chosen).
   - The deadline, from the durations of single reads in local runs of three API processes on one 4-core machine: at 16
@@ -5645,11 +5647,32 @@ The question and its options, word for word as put to the maintainer:
 - Confirmed by the maintainer, 2026-12-25, asked whether the read can be avoided and shown its cost and three cached
   forms: "We keep the read, but make a followup of "Remember a successful check for about 1 second" If we want to
   support large rooms > 100, then it might be an issue."
-  - The follow-up is not built or measured. It would save at most about three of the four reads of a connection's
-    set-up, and a member that just left would pass for up to that second.
-  - Its reason to exist is a mass reconnect: one API process answered 1,000 reads a second in 1.0 to 1.2 ms (median),
-    and at 4,000 a second reads queued, with one second at 2.5 s (p99). It belongs to
-    [#1380](https://github.com/intact-software-systems/ar-eye-hunter/issues/1380) and needs a measured problem first.
+  - The follow-up is not built. It belongs to [#1380](https://github.com/intact-software-systems/ar-eye-hunter/issues/1380).
+    A member that just left would pass for up to that second.
+  - Its reason to exist is a mass reconnect, measured on 2026-12-26: every member of one room lost its connection for 25 s
+    and came back at once. One API process and one PostgreSQL 16 shared a 4-core machine with the pages, which a script
+    played: ten links for each member, an offer or an answer with three candidates each, unanswered offers sent again as
+    RTC3 does. Three runs each, alternating; the range of the three. "Kept 1 s" is the follow-up as a local experiment,
+    two runs.
+
+    | Members (links) | Build     | Signals sent  | Expired in the relay | All pairs answered after | Room reads a second | Read p50, highest p99 |
+    | --------------- | --------- | ------------- | -------------------- | ------------------------ | ------------------- | --------------------- |
+    | 10 (40)         | no check  | 320           | 0                    | 1.5 to 2.0 s             | none                |                       |
+    | 10 (40)         | the check | 320           | 0                    | 1.8 to 2.0 s             | 253 to 296          | 0.7 to 1.0, 19 ms     |
+    | 50 (250)        | no check  | 2,364–2,394   | 0                    | 7.1 to 8.7 s             | none                |                       |
+    | 50 (250)        | the check | 2,470–2,632   | 0                    | 10.4 to 13.6 s           | 241 to 301          | 0.9 to 1.2, 13 ms     |
+    | 100 (500)       | no check  | 5,174–5,578   | 0                    | 14.9 to 18.2 s           | none                |                       |
+    | 100 (500)       | the check | 6,400–6,452   | 0                    | 29.1 to 31.2 s           | 252 to 272          | 1.3 to 1.6, 14 ms     |
+    | 100 (500)       | kept 1 s  | 5,388–5,662   | 0                    | 14.2 to 15.4 s           | under 1             |                       |
+    | 150 (750)       | no check  | 7,674–7,876   | 0                    | 23.0 to 28.5 s           | none                |                       |
+    | 150 (750)       | the check | 10,104–10,180 | 700 to 1,410         | 44.2 to 51.0 s           | 207 to 269          | 1.4 to 1.8, 23 ms     |
+    | 150 (750)       | kept 1 s  | 7,758–8,078   | 0                    | 22.4 to 22.8 s           | under 1             |                       |
+
+  - The lane relays one signal after another, so the read's one to two milliseconds come on top of the lane's own time for
+    each signal. From about 100 members the signals wait for each other so long that the setup takes about twice as long, and
+    more offers are sent again meanwhile. At 150 members some waited past their 30 s and expired; the copies of their
+    offers completed every pair. No signal between members was refused, and the reads wrote nothing. Other machines have
+    other figures.
 - Not answered here: a rule that asks for membership without live presence. The room read holds presence rows of live
   sessions only, so the relay would need another source for the member a session belongs to.
 - Stated by the session, not said by the maintainer:
