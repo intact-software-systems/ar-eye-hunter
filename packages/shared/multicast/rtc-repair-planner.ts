@@ -111,11 +111,19 @@ export class RtcRepairPlanner {
                 selfPeerId
             );
         }
-        if (request.failedPeerIds.length === 0 || this.isOwedByLateChildrenAlone(repair)) {
+        const isOwedByLateChildrenAlone = this.isOwedByLateChildrenAlone(repair);
+        const readyPeerIds = this.#dependencies.readyPeerIdsForLane();
+        if (
+            request.failedPeerIds.length === 0 ||
+            isOwedByLateChildrenAlone && !repair.unsentChildPeerIds.some((peerId) => readyPeerIds.includes(peerId))
+        ) {
             return undefined;
         }
-        // A retry goes round the hops that failed; a child without a copy is none, and gets one once its channel is open.
-        const failedPeerIds = request.failedPeerIds.filter((peerId) => !repair.unsentChildPeerIds.includes(peerId));
+        // A retry goes round the hops that failed; a child without a copy is none, and gets one once its channel is open:
+        // it alone, if every other hop confirmed or is late.
+        const failedPeerIds = isOwedByLateChildrenAlone
+            ? [...request.confirmedPeerIds, ...repair.lateChildPeerIds]
+            : request.failedPeerIds.filter((peerId) => !repair.unsentChildPeerIds.includes(peerId));
         return planRtcFailedPeerRepair({
             msg,
             request: { ...request, failedPeerIds },

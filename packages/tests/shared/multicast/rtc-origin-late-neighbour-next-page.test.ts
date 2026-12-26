@@ -59,7 +59,11 @@ function createSessionStorage(): SessionStorage {
     return { dbName: `late-neighbour-${crypto.randomUUID()}`, backend };
 }
 
-function openPage({ dbName, backend }: SessionStorage, ownership: ALDurableWorkOwnership): SessionPage {
+function openPage(
+    { dbName, backend }: SessionStorage,
+    ownership: ALDurableWorkOwnership,
+    memberIds: readonly string[] = Object.keys(TREE)
+): SessionPage {
     let isGone = false;
     const closeWithPage = <T extends object>(store: T): T =>
         new Proxy(store, {
@@ -77,7 +81,7 @@ function openPage({ dbName, backend }: SessionStorage, ownership: ALDurableWorkO
         outboundBackend: backend
     });
     const page = createRtcOriginOverlayFixture({
-        snapshot: createOriginSnapshot(Object.keys(TREE), 4),
+        snapshot: createOriginSnapshot(memberIds, 4),
         nextHopPeerIds: TREE.a,
         nextHopsBySessionId: TREE,
         stores: { ...stores, admissionStore: closeWithPage(stores.admissionStore), workQueue: closeWithPage(stores.workQueue) },
@@ -450,6 +454,32 @@ describe.each(['hop', 'subtree', 'receiver'] as const)('a stored %s message of a
             expect(endsWhileClosed).toEqual([]);
             expect([readSentCount(after, 'b'), readSentCount(after, 'd')]).toEqual([1, 1]);
             expect(readReceiptEnds(after)).toEqual(['acknowledgement']);
+        }
+    );
+});
+
+describe('a stored message sent while no link is open and the layout has no place for one member', () => {
+    useStorageClock();
+
+    it.each(
+        (['local-checkpoint', 'local-outbox'] as const).flatMap((durability) => (['hop', 'subtree', 'receiver'] as const).map((ack) => ({ durability, ack })))
+    )(
+        'leaves once a link opens, and a receiver receipt still owes that member: $durability $ack',
+        async ({ durability, ack }) => {
+            const page = openPage(createSessionStorage(), createTestDurableWorkOwnership(true), [...Object.keys(TREE), 'c']);
+            page.ready.peerIds = [];
+            const message = createFrame('message', { ack, durability });
+            await join(page.manager.enqueueLegIfAbsent(message, 'hold'));
+            await advance(2_000);
+            page.ready.peerIds = ['b', 'd'];
+            await advance(500);
+            const sentCounts = ['b', 'd'].map((peerId) => readSentCount(page, peerId));
+            await answerAsNeighbour(page, message, ack, 'b');
+            await answerAsNeighbour(page, message, ack, 'd');
+            await advance(RECEIPT_ENDED_MS);
+
+            expect(sentCounts).toEqual([1, 1]);
+            expect(readReceiptEnds(page)).toEqual([ack === 'receiver' ? 'receipt-exhausted' : 'acknowledgement']);
         }
     );
 });

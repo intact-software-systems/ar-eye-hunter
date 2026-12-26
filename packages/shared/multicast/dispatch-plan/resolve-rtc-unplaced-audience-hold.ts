@@ -42,11 +42,13 @@ export function resolveRtcUnplacedAudienceHold(input: ResolveRtcUnplacedAudience
 }
 
 function isRtcUnplacedAudienceHeld(input: ResolveRtcUnplacedAudienceHoldInput): boolean {
-    const { dropReason, forwarding } = input.plan.handlingPlan;
+    const { dropReason, effective, forwarding } = input.plan.handlingPlan;
+    // No dequeue plans a held `local-checkpoint` send again, so its copies wait for the hops it has.
+    const isPlannedAgain = effective.durability.algo !== 'local-checkpoint';
     const { nextHopsBySessionId } = input.overlay;
     const recipientPeerIds = resolveALFrozenMulticastAudience(input.msg.targets)?.recipientPeerIds ?? [];
     return !dropReason && forwarding.persist &&
-        forwarding.nextHopPeerIds.every((peerId) => input.awaitedPeerIds.includes(peerId)) &&
+        forwarding.nextHopPeerIds.every((peerId) => isPlannedAgain && input.awaitedPeerIds.includes(peerId)) &&
         nextHopsBySessionId !== undefined &&
         recipientPeerIds.some((peerId) => !isALSessionPlaced(nextHopsBySessionId, peerId));
 }

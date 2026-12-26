@@ -618,15 +618,20 @@ describe('a send whose only neighbour a new layout replaces by an open and a clo
     });
 
     it.each(HOP_RECEIPT_CASES.filter(({ kind }) => kind === 'hop'))(
-        'sends nothing again to the open one that confirmed: $openPeerIds $durability',
+        'sends the closed one its copy once it opens, and nothing again to the one that confirmed: $openPeerIds $durability',
         async (sent) => {
             const { page, message } = await sendAndReplaceNeighbour(sent);
             await acceptAnswers({ page, message, kind: 'hop', peerIds: ['d'] });
             page.ready.peerIds = [...sent.openPeerIds, 'd', 'u'];
+            await vi.advanceTimersByTimeAsync(3_000);
+            const endsBeforeAnswer = readEnds(page, message);
+            await acceptAnswers({ page, message, kind: 'hop', peerIds: ['u'] });
             await vi.advanceTimersByTimeAsync(LONG_LIFETIME_MS);
 
+            expect(endsBeforeAnswer).toEqual([]);
             expect(readSentNames(page, 'd')).toEqual(['message']);
-            expect(readEnds(page, message)).toEqual(['receipt-exhausted']);
+            expect(readSentNames(page, 'u')).toEqual(['message']);
+            expect(readEnds(page, message)).toEqual(['confirmed']);
         }
     );
 });
