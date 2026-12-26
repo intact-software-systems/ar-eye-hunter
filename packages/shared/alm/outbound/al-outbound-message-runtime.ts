@@ -38,6 +38,7 @@ import type { ALWorkReadinessProbeCause } from '../work/al-work-readiness-memory
 import type {
     ALOutboundAdmissionStore,
     ALOutboundPlanner,
+    ALOutboundPlanningAuthority,
     ALOutboundPreparedMessageDecoder
 } from './admission/al-outbound-admission-store.ts';
 import type { ALOutboundCapturedPolicy } from './admission/al-outbound-admission-validation.ts';
@@ -735,8 +736,18 @@ export namespace ALOutboundMessageRuntime {
         ) => Promise<DequeuedAdmissionAuthority>;
         readonly toOutboxEntry: (msg: ALMessage) => ResourceEntry;
         readonly readMessageFromEntry: (entry: ResourceEntry) => ALMessage;
-        readonly planOutgoingMessage: ALOutboundPlanner<TPrepared>;
+        /** Plans a message; an admission's own plan is told the carrier that takes the message if this one has no route. */
+        readonly planOutgoingMessage: (
+            msg: ALMessage,
+            authority: ALOutboundPlanningAuthority | undefined,
+            fallbackCarrier?: 'ws'
+        ) => ALOutboundDispatchPlan<TPrepared>;
         readonly planDequeuedMessage: ALOutboundPlanner<TPrepared>;
+        /**
+         * The stored message's copies as a first dispatch planned them that no channel was open for; a receipt reads by
+         * them whether they all still wait. Absent for a carrier whose copies do not state which channels were open.
+         */
+        readonly planWaitingMessage?: (msg: ALMessage) => ALOutboundDispatchPlan<TPrepared>;
         /**
          * Signs a first admission's frame after its read stamped it, once: every later stage resends the stored signed
          * canonical. Left: why it could not, which drops the frame `unsupported`. Absent (WS client and server), the
@@ -930,7 +941,7 @@ export class ALOutboundMessageRuntime<TPrepared> {
             return ALOutboundMessageRuntime.toDisposedEnqueueResult(msg);
         }
         const admission = dispatchPlan === undefined
-            ? this.planAdmission(msg)
+            ? this.planAdmission(msg, null)
             : { lane: this.resolveLaneForPlan(dispatchPlan), planner: () => dispatchPlan };
         await admission.lane.ready();
         if (this.disposed) {
@@ -988,7 +999,7 @@ export class ALOutboundMessageRuntime<TPrepared> {
             return msgs.map((msg) => ALOutboundMessageRuntime.toDisposedEnqueueResult(msg));
         }
         const planned = msgs.map((msg) => {
-            const { lane, planner } = this.planAdmission(msg);
+            const { lane, planner } = this.planAdmission(msg, fallbackCarrier);
             const carried = toALOutboundFallbackCarrierPlanner(planner, fallbackCarrier);
             return { lane, dispatch: this.toEnqueueDispatch(msg, carried, false) };
         });
@@ -1053,8 +1064,9 @@ export class ALOutboundMessageRuntime<TPrepared> {
      * commits nowhere, and states a congestion drop of that plan. A planner that throws is left to the durable lane's
      * admission, which plans it again and states that failure where a single send always has.
      */
-    private planAdmission(msg: ALMessage): ALOutboundPlannedAdmission<TPrepared> {
-        const planOutgoingMessage = this.dependencies.planOutgoingMessage;
+    private planAdmission(msg: ALMessage, fallbackCarrier: 'ws' | null): ALOutboundPlannedAdmission<TPrepared> {
+        const planOutgoingMessage: ALOutboundPlanner<TPrepared> = (planned, authority) =>
+            this.dependencies.planOutgoingMessage(planned, authority, fallbackCarrier ?? undefined);
         let plan: ALOutboundDispatchPlan<TPrepared>;
         try {
             plan = planOutgoingMessage(msg, undefined);

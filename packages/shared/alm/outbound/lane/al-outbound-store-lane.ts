@@ -926,6 +926,7 @@ function createALOutboundLaneRepairAdmission<TPrepared>(
         controlAdmission,
         clock: runtime.clock,
         planOutgoingMessage: runtime.planOutgoingMessage,
+        planWaitingMessage: runtime.planWaitingMessage,
         planRepairMessage: runtime.planRepairMessage,
         hopPeerIds: runtime.hopPeerIds,
         relayPeerId: runtime.relayForward?.peerId,

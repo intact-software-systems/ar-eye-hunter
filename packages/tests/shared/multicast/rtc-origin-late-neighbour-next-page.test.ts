@@ -422,3 +422,34 @@ describe('a stored hop message whose copy found the channel closed for a moment'
         expect(readReceiptEnds(after)).toEqual(['receipt-exhausted']);
     });
 });
+
+describe.each(['hop', 'subtree', 'receiver'] as const)('a stored %s message of a page without an open link', (ack) => {
+    useStorageClock();
+
+    it.each(['local-checkpoint', 'local-outbox'] as const)(
+        'still waits on the page a reload opens, and leaves once when the links open after 15 s (%s)',
+        async (durability) => {
+            const storage = createSessionStorage();
+            const before = openPage(storage, createTestDurableWorkOwnership(true));
+            before.ready.peerIds = [];
+            const message = createFrame('message', { ack, durability });
+            await join(before.manager.enqueueLegIfAbsent(message, 'hold'));
+            await advance(5_000);
+            await join(before.manager.dispose());
+            const after = openPage(storage, createTestDurableWorkOwnership(true));
+            after.ready.peerIds = [];
+            await join(after.manager.watchResumedFallbacks(() => {}));
+            await advance(10_000);
+            const endsWhileClosed = [...readReceiptEnds(before), ...readReceiptEnds(after)];
+            after.ready.peerIds = ['b', 'd'];
+            await advance(500);
+            await answerAsNeighbour(after, message, ack);
+            await answerAsNeighbour(after, message, ack, 'd');
+            await advance(STEP_MS);
+
+            expect(endsWhileClosed).toEqual([]);
+            expect([readSentCount(after, 'b'), readSentCount(after, 'd')]).toEqual([1, 1]);
+            expect(readReceiptEnds(after)).toEqual(['acknowledgement']);
+        }
+    );
+});

@@ -1,5 +1,6 @@
 import { readALTargetGroupRef, toALGroupTargetKey, type ALMessage } from '../../al-contracts/al-contract.ts';
 import { toALSendStreamKey } from '../../al-contracts/publication/to-al-publication-stream-key.ts';
+import { LatestRepository } from '../../cache/LatestRepository.ts';
 
 /** One copy: a message on its way to one child, in the stream it keeps its order in. */
 export interface RtcChildCopy {
@@ -14,6 +15,8 @@ interface RtcChildCopyRecord {
     readonly copy: RtcChildCopy;
     readonly endsAtMs: number;
     readonly failed: boolean;
+    /** The place in the order: the copy leaves before those of its stream with a later one. */
+    readonly place: number;
 }
 
 /**
@@ -50,11 +53,32 @@ export class RtcChildCopyOrder {
     /** Per child, the record of each copy by its key. */
     private readonly recordsByChildPeerId = new Map<string, Map<string, RtcChildCopyRecord>>();
 
-    /** Records the copy behind every other of its stream; one recorded already keeps its place, for longer. */
+    /** The places of messages admitted before a copy of theirs was planned. */
+    private readonly reservedPlaces = new LatestRepository<string, number>();
+    private lastPlace = 0;
+
+    /** Keeps the next place for the message's copies, which are planned later. */
+    reserve(copyKey: string, period: Readonly<{ nowMs: number; endsAtMs: number; }>): void {
+        this.lastPlace += 1;
+        this.reservedPlaces.acceptAt({
+            key: copyKey,
+            value: this.lastPlace,
+            nowEpochMs: period.nowMs,
+            expireAtEpochMs: period.endsAtMs
+        });
+    }
+
+    /**
+     * Records the copy behind every other of its stream, or in the place kept for its message; one recorded already
+     * keeps its place, for longer.
+     */
     record(copy: RtcChildCopy, nowMs: number): void {
         const records = this.getRecords(copy.childPeerId, nowMs);
-        if (records.get(copy.copyKey)?.failed !== true) {
-            records.set(copy.copyKey, { copy, endsAtMs: nowMs + RTC_CHILD_COPY_RECORD_MS, failed: false });
+        const recorded = records.get(copy.copyKey);
+        if (recorded?.failed !== true) {
+            this.lastPlace += 1;
+            const place = recorded?.place ?? this.reservedPlaces.readAt(copy.copyKey, nowMs) ?? this.lastPlace;
+            records.set(copy.copyKey, { copy, endsAtMs: nowMs + RTC_CHILD_COPY_RECORD_MS, failed: false, place });
             this.recordsByChildPeerId.set(copy.childPeerId, records);
         }
     }
@@ -62,8 +86,13 @@ export class RtcChildCopyOrder {
     /** From its first failure on, a copy keeps its place through its quick attempts alone. */
     recordFailure(copy: RtcChildCopy, nowMs: number): void {
         const records = this.getRecords(copy.childPeerId, nowMs);
-        if (records.get(copy.copyKey)?.failed === false) {
-            records.set(copy.copyKey, { copy, endsAtMs: nowMs + RTC_FAILED_CHILD_COPY_RECORD_MS, failed: true });
+        const recorded = records.get(copy.copyKey);
+        if (recorded?.failed === false) {
+            records.set(copy.copyKey, {
+                ...recorded,
+                endsAtMs: nowMs + RTC_FAILED_CHILD_COPY_RECORD_MS,
+                failed: true
+            });
         }
     }
 
@@ -97,7 +126,10 @@ export class RtcChildCopyOrder {
     /** The keys of the copies that leave next to the child, one per stream. */
     getFirstCopyKeys(childPeerId: string, nowMs: number): ReadonlySet<string> {
         const firstKeyByStreamKey = new Map<string, string>();
-        for (const [copyKey, { copy }] of this.getRecords(childPeerId, nowMs)) {
+        const records = [...this.getRecords(childPeerId, nowMs)].sort(([, left], [, right]) =>
+            left.place - right.place
+        );
+        for (const [copyKey, { copy }] of records) {
             if (!firstKeyByStreamKey.has(copy.streamKey)) {
                 firstKeyByStreamKey.set(copy.streamKey, copyKey);
             }

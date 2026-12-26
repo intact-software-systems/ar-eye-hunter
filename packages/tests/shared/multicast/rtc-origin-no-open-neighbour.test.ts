@@ -28,6 +28,7 @@ const SOLE_NEIGHBOUR: SessionNextHops = { a: ['d'], b: ['d'], d: ['a', 'b', 'g']
 const TWO_NEIGHBOURS: SessionNextHops = { a: ['b', 'd'], b: ['a'], d: ['a', 'g'], g: ['d'] };
 const SESSION_IDS = Object.keys(SOLE_NEIGHBOUR);
 const LIFETIME_MS = 5_000;
+const LONG_LIFETIME_MS = 30_000;
 const OPENED_AFTER_MS = 2_500;
 /** A copy leaves within this time of the opening of its channel. */
 const PROMPT_MS = 200;
@@ -45,15 +46,19 @@ const LINKS = [
     { links: 'both neighbours\' links closed and an old layout\'s link open', tree: TWO_NEIGHBOURS, openPeerIds: ['g'] },
     { links: 'both neighbours\' links closed and no other', tree: TWO_NEIGHBOURS, openPeerIds: [] }
 ];
+const RECEIPTED_CASES = LINKS.flatMap((links) =>
+    DURABILITIES.flatMap((durability) => (['hop', 'subtree', 'receiver'] as const).map((kind) => ({ ...links, durability, kind })))
+);
 const CASES = LINKS.flatMap((links) => DURABILITIES.flatMap((durability) => KINDS.map((kind) => ({ ...links, durability, kind }))));
 
 interface FrameInput {
     readonly kind: Kind;
     readonly durability: Durability;
     readonly name: string;
+    readonly ttlMs?: number;
 }
 
-function createFrame({ kind, durability, name }: FrameInput): ALMessage {
+function createFrame({ kind, durability, name, ttlMs = LIFETIME_MS }: FrameInput): ALMessage {
     const isReceipted = kind === 'hop' || kind === 'subtree' || kind === 'receiver';
     return newALMulticastMessage({
         createdAtEpochMs: Date.now(),
@@ -65,7 +70,7 @@ function createFrame({ kind, durability, name }: FrameInput): ALMessage {
         options: {
             reliability: isReceipted ? 'at-least-once' : 'best-effort',
             ack: kind === 'receiver' ? 'all-logical-recipients' : 'none',
-            ttlMs: LIFETIME_MS,
+            ttlMs,
             qos: {
                 durability: { algo: durability },
                 ...(kind === 'hop' || kind === 'subtree' ? { ack: { algo: kind } } : {}),
@@ -110,6 +115,143 @@ function readEnds(page: RtcOriginOverlayFixture, message: ALMessage): readonly s
     });
 }
 
+function acceptLayoutWithDBelowB(page: RtcOriginOverlayFixture): void {
+    const moved: SessionNextHops = { a: ['b'], b: ['a', 'd'], d: ['b', 'g'], g: ['d'] };
+    const layout = toAcceptedLayout(page.groups.read('room')!, toPromotedLayout(moved), 'a');
+    page.groups.accept('room', layout.snapshot);
+    page.acceptOverlay(layout.overlay);
+}
+
+interface NeighbourAnswer {
+    readonly page: RtcOriginOverlayFixture;
+    readonly message: ALMessage;
+    readonly kind: 'hop' | 'subtree' | 'receiver';
+    readonly peerIds: readonly string[];
+}
+
+async function acceptAnswers({ page, message, kind, peerIds }: NeighbourAnswer): Promise<void> {
+    for (const peerId of peerIds) {
+        await acknowledgeAtOrigin(page.manager, {
+            msgId: message.id.msgId,
+            fromPeerId: peerId,
+            logicalRecipientPeerId: peerId,
+            status: ({ hop: 'accepted', subtree: 'subtree-complete', receiver: 'delivered' } as const)[kind],
+            key: ROOM_PUBLICATION_CRYPTO
+        });
+    }
+}
+
+describe('a receipted send over RTC alone while no neighbour\'s link is open', () => {
+    useFakeClock();
+
+    // The deadlines of a receipt run every 2,000 ms, so its copies leave there at the same moment.
+    it.each(RECEIPTED_CASES.flatMap((frame) => [2_000, 4_000, 9_000, 12_000, 15_000, 25_000].map((openedAfterMs) => ({ ...frame, openedAfterMs }))))(
+        'leaves once and is confirmed when the links open after $openedAfterMs ms: $links $durability $kind',
+        async ({ tree, openPeerIds, durability, kind, openedAfterMs }) => {
+            const page = createPage(tree, openPeerIds);
+            const message = createFrame({ kind, durability, name: 'message', ttlMs: LONG_LIFETIME_MS });
+            await page.manager.enqueueLegIfAbsent(message, 'hold');
+            await vi.advanceTimersByTimeAsync(openedAfterMs - 1);
+            const endsWhileClosed = readEnds(page, message);
+            page.ready.peerIds = [...openPeerIds, ...tree.a!];
+            await vi.advanceTimersByTimeAsync(PROMPT_MS);
+            const sent = tree.a!.map((peerId) => readSentNames(page, peerId));
+            await acceptAnswers({ page, message, kind, peerIds: kind === 'receiver' ? SESSION_IDS.filter((id) => id !== 'a') : tree.a! });
+            await vi.advanceTimersByTimeAsync(PROMPT_MS);
+
+            expect(endsWhileClosed).toEqual([]);
+            expect(sent).toEqual(tree.a!.map(() => ['message']));
+            expect(readEnds(page, message)).toEqual(['confirmed']);
+        }
+    );
+
+    it.each(RECEIPTED_CASES)(
+        'starts its receipt when the first copy leaves, and is not confirmed without the neighbours: $links $durability $kind',
+        async ({ tree, openPeerIds, durability, kind }) => {
+            const page = createPage(tree, openPeerIds);
+            const message = createFrame({ kind, durability, name: 'message', ttlMs: LONG_LIFETIME_MS });
+            await page.manager.enqueueLegIfAbsent(message, 'hold');
+            await vi.advanceTimersByTimeAsync(12_000);
+            page.ready.peerIds = [...openPeerIds, tree.a![0]!];
+            await vi.advanceTimersByTimeAsync(PROMPT_MS);
+            // With two neighbours the first one answers, and the link of the other never opens.
+            await acceptAnswers({ page, message, kind, peerIds: tree.a!.slice(1, 2).map(() => tree.a![0]!) });
+            await vi.advanceTimersByTimeAsync(5_000);
+            const endsWithinReceipt = readEnds(page, message);
+            await vi.advanceTimersByTimeAsync(5_000);
+
+            expect(endsWithinReceipt).toEqual([]);
+            expect(readEnds(page, message)).toEqual(['receipt-exhausted']);
+        }
+    );
+
+    it.each(RECEIPTED_CASES)(
+        'waits until it expires if no link opens: $links $durability $kind',
+        async ({ tree, openPeerIds, durability, kind }) => {
+            const page = createPage(tree, openPeerIds);
+            const message = createFrame({ kind, durability, name: 'message', ttlMs: LONG_LIFETIME_MS });
+            await page.manager.enqueueLegIfAbsent(message, 'hold');
+            await vi.advanceTimersByTimeAsync(LONG_LIFETIME_MS - 1_000);
+            const endsBefore = readEnds(page, message);
+            await vi.advanceTimersByTimeAsync(ENDED_MS);
+
+            expect(endsBefore).toEqual([]);
+            expect(new Set(readEnds(page, message))).toEqual(new Set(['expired']));
+            expect(tree.a!.flatMap((peerId) => readSentNames(page, peerId))).toEqual([]);
+        }
+    );
+
+    it.each(DURABILITIES.flatMap((durability) => (['hop', 'subtree', 'receiver'] as const).map((kind) => ({ durability, kind }))))(
+        'goes on over a layout that replaced the one all copies waited in, and is confirmed over it: $durability $kind',
+        async ({ durability, kind }) => {
+            const page = createPage(SOLE_NEIGHBOUR, []);
+            const message = createFrame({ kind, durability, name: 'message', ttlMs: LONG_LIFETIME_MS });
+            await page.manager.enqueueLegIfAbsent(message, 'hold');
+            await vi.advanceTimersByTimeAsync(5_000);
+            acceptLayoutWithDBelowB(page);
+            await vi.advanceTimersByTimeAsync(4_000);
+            page.ready.peerIds = ['b'];
+            await vi.advanceTimersByTimeAsync(2_000);
+            await acceptAnswers({ page, message, kind, peerIds: kind === 'receiver' ? ['b', 'd', 'g'] : ['b', 'd'] });
+            await vi.advanceTimersByTimeAsync(LONG_LIFETIME_MS);
+
+            expect(new Set(readSentNames(page, 'b'))).toEqual(new Set(['message']));
+            expect(readSentNames(page, 'd')).toEqual([]);
+            expect(readEnds(page, message)).toEqual(['confirmed']);
+        }
+    );
+
+    it.each(DURABILITIES)('confirms a %s hop message by the neighbour alone that serves the other in the new layout', async (durability) => {
+        const page = createPage(SOLE_NEIGHBOUR, []);
+        const message = createFrame({ kind: 'hop', durability, name: 'message', ttlMs: LONG_LIFETIME_MS });
+        await page.manager.enqueueLegIfAbsent(message, 'hold');
+        await vi.advanceTimersByTimeAsync(5_000);
+        acceptLayoutWithDBelowB(page);
+        page.ready.peerIds = ['b'];
+        await vi.advanceTimersByTimeAsync(2_000);
+        await acceptAnswers({ page, message, kind: 'hop', peerIds: ['b'] });
+        await vi.advanceTimersByTimeAsync(ENDED_MS);
+
+        expect(readSentNames(page, 'b')).toEqual(['message']);
+        expect(readEnds(page, message)).toEqual(['confirmed']);
+    });
+
+    it.each(DURABILITIES)('does not confirm a %s hop message by a neighbour that got it before it had to serve the other', async (durability) => {
+        const page = createPage(TWO_NEIGHBOURS, []);
+        const message = createFrame({ kind: 'hop', durability, name: 'message', ttlMs: LONG_LIFETIME_MS });
+        await page.manager.enqueueLegIfAbsent(message, 'hold');
+        await vi.advanceTimersByTimeAsync(1_000);
+        page.ready.peerIds = ['b'];
+        await vi.advanceTimersByTimeAsync(PROMPT_MS);
+        await acceptAnswers({ page, message, kind: 'hop', peerIds: ['b'] });
+        acceptLayoutWithDBelowB(page);
+        await vi.advanceTimersByTimeAsync(ENDED_MS);
+
+        expect(readSentNames(page, 'b')).toEqual(['message']);
+        expect(readEnds(page, message)).toEqual(['receipt-exhausted']);
+    });
+});
+
 describe('a page\'s own send over RTC alone while no neighbour\'s link is open', () => {
     useFakeClock();
 
@@ -123,11 +265,7 @@ describe('a page\'s own send over RTC alone while no neighbour\'s link is open',
 
         expect(admitted.verdict.kind).toBe('admitted');
         expect(admitted.hopAcceptance).toEqual({ acceptedPeerIds: [], refusedPeerIds: tree.a });
-        // The retry of a `receiver` receipt plans a further copy to a closed channel while no channel at all is open.
-        const isRetriedToAll = kind === 'receiver' && openPeerIds.length === 0;
-        for (const sent of tree.a!.map((peerId) => readSentNames(page, peerId))) {
-            expect(isRetriedToAll ? [...new Set(sent)] : sent).toEqual(['message']);
-        }
+        expect(tree.a!.map((peerId) => readSentNames(page, peerId))).toEqual(tree.a!.map(() => ['message']));
         expect(readSentNames(page, 'g')).toEqual([]);
     });
 
@@ -204,6 +342,43 @@ describe('a page\'s own send over RTC alone while no neighbour\'s link is open',
         }
     });
 
+    it.each(LINKS)('has no route when the last link closes between the check and the plan, with $links', async ({ tree, openPeerIds }) => {
+        for (const kind of ['none', 'live'] as const) {
+            const page = createPage(tree, [...openPeerIds, 'd']);
+            const admitting = page.manager.enqueueLegIfAbsent(createFrame({ kind, durability: 'volatile', name: 'message' }), 'hand-over');
+            page.ready.peerIds = openPeerIds;
+            const admitted = await admitting;
+            page.ready.peerIds = [...openPeerIds, ...tree.a!];
+            await vi.advanceTimersByTimeAsync(ENDED_MS);
+
+            expect(admitted.verdict).toMatchObject({ kind: 'unroutable', reason: 'no-route' });
+            expect(readSentNames(page, 'd')).toEqual([]);
+        }
+    });
+
+    it.each([{ gapMs: 0, openPeerIds: [] }, { gapMs: 1_000, openPeerIds: [] }, { gapMs: 0, openPeerIds: ['d'] }, { gapMs: 1_000, openPeerIds: ['d'] }])(
+        'sends stored messages in their order when the first ones waited for a member the layout had no place for: $gapMs ms, $openPeerIds',
+        async ({ gapMs, openPeerIds }) => {
+            const page = createPage({ a: ['d'], b: ['d'], d: ['a', 'b'] }, openPeerIds);
+            const send = async (name: string) =>
+                await page.manager.enqueueLegIfAbsent(createFrame({ kind: 'none', durability: 'local-outbox', name, ttlMs: LONG_LIFETIME_MS }), 'hold');
+            await send('1');
+            await send('2');
+            await vi.advanceTimersByTimeAsync(3_010);
+            const layout = toAcceptedLayout(page.groups.read('room')!, toPromotedLayout(SOLE_NEIGHBOUR), 'a');
+            page.groups.accept('room', layout.snapshot);
+            page.acceptOverlay(layout.overlay);
+            await vi.advanceTimersByTimeAsync(gapMs);
+            await send('3');
+            await send('4');
+            await vi.advanceTimersByTimeAsync(2_000);
+            page.ready.peerIds = ['d'];
+            await vi.advanceTimersByTimeAsync(PROMPT_MS);
+
+            expect(readSentNames(page, 'd')).toEqual(['1', '2', '3', '4']);
+        }
+    );
+
     it.each([['g'], []])('has no route in a layout that gives the page no neighbour, with [%s] open', async (...openPeerIds) => {
         const alone: SessionNextHops = { a: [], b: ['d'], d: ['b', 'g'], g: ['d'] };
         for (const kind of KINDS) {
@@ -221,6 +396,34 @@ describe('a page\'s own send over RTC alone while no neighbour\'s link is open',
 
         expect(admitted.verdict).toMatchObject({ kind: 'unroutable', reason: 'no-route' });
     });
+
+    it.each(
+        RECEIPTED_CASES.filter(({ openPeerIds }) => openPeerIds.length === 0).map(({ kind, ...frame }) => ({ ...frame, kind: kind as Kind })).concat(
+            LINKS.filter(({ openPeerIds }) => openPeerIds.length === 0).map((links) => ({ ...links, durability: 'local-outbox', kind: 'none' }))
+        )
+    )('keeps a stored or receipted message past the bound too, with $links: $durability $kind', async ({ tree, openPeerIds, durability, kind }) => {
+        const sentCount = RTC_LATE_CHILD_MAX_COPIES + 12;
+        let quotaNowMs = Date.now();
+        const page = createPage(tree, openPeerIds, () => quotaNowMs += 1_000);
+        const verdicts = new Set<string>();
+        for (let count = 0; count < sentCount; count += 1) {
+            const { verdict } = await page.manager.enqueueLegIfAbsent(
+                createFrame({ kind, durability, name: `${count}`, ttlMs: 60_000 }),
+                'hold'
+            );
+            verdicts.add(verdict.kind);
+            await vi.advanceTimersByTimeAsync(20);
+        }
+        await vi.advanceTimersByTimeAsync(9_000);
+        page.ready.peerIds = [...tree.a!];
+        await vi.advanceTimersByTimeAsync(500);
+
+        expect([...verdicts]).toEqual(['admitted']);
+        for (const peerId of tree.a!) {
+            expect(readSentNames(page, peerId)).toEqual(Array.from({ length: sentCount }, (_, index) => `${index}`));
+        }
+        expect(page.diagnostics.filter(({ kind: event }) => event === 'late-child-left-out')).toEqual([]);
+    }, 30_000);
 
     it.each(LINKS)('has no route for a message past the bound of the copies kept, with $links', async ({ tree, openPeerIds }) => {
         let quotaNowMs = Date.now();

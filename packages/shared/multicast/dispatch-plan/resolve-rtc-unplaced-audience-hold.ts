@@ -5,7 +5,7 @@ import type { ALOutboundDispatchPlan } from '../../alm/outbound/al-outbound-mess
 import type { ALOutboundTransportMessage } from '../../alm/outbound/al-outbound-transport-message.ts';
 import type { OverlayInfo } from '../../api/api-config.ts';
 import type { OverlayMulticastDispatchPlan } from '../overlay-multicast-contracts.ts';
-import type { RtcOutgoingPlanStage } from './rtc-outgoing-plan-stage.ts';
+import { isRtcAdmissionStage, type RtcOutgoingPlanStage } from './rtc-outgoing-plan-stage.ts';
 import { toRtcCarrierGapHeldDispatchPlan } from './to-rtc-planned-outbound-dispatch.ts';
 
 export interface ResolveRtcUnplacedAudienceHoldInput {
@@ -33,7 +33,7 @@ export type RtcUnplacedAudienceHold =
  * send has no hold to wait in, and a re-plan or a hand-over ends as before.
  */
 export function resolveRtcUnplacedAudienceHold(input: ResolveRtcUnplacedAudienceHoldInput): RtcUnplacedAudienceHold {
-    if ((input.stage !== 'admission' && input.stage !== 'dequeue') || !isRtcUnplacedAudienceHeld(input)) {
+    if ((!isRtcAdmissionStage(input.stage) && input.stage !== 'dequeue') || !isRtcUnplacedAudienceHeld(input)) {
         return { kind: 'not-held' };
     }
     return input.stage === 'dequeue'

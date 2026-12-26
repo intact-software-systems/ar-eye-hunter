@@ -97,6 +97,8 @@ async function createStoredSends(message: ALMessage): Promise<{
     };
 }
 
+const SENT = { status: 'sent', submissionAttempted: true } as const;
+
 describe('the late children of a page\'s own message', () => {
     useFakeClock();
 
@@ -109,6 +111,36 @@ describe('the late children of a page\'s own message', () => {
         children.record(message, ['d']);
         expect(await children.readPeerIds(message)).toEqual(['d']);
         expect(readStoredCount()).toBe(0);
+    });
+
+    it.each([
+        { title: 'no copy has left', layouts: [], expected: ['c'] },
+        { title: 'every copy left over a layout without it', layouts: [['b', 'c']], expected: ['c'] },
+        { title: 'a copy left while this session served it', layouts: [['b', 'd'], ['b', 'c']], expected: ['c', 'd'] },
+        { title: 'a copy left with no layout to read', layouts: [undefined, ['b', 'c']], expected: ['c', 'd'] }
+    ])('are expected outside the layout in force only where a hop may not serve them: $title', async ({ layouts, expected }) => {
+        const message = createMessage();
+        const { children } = createOwnLateChildren();
+        children.acceptAdmission({ message, verdict: ADMITTED, trackedReceiptAlgo: 'hop' });
+        children.record(message, ['c', 'd']);
+        for (const layout of layouts) {
+            await children.submit(message, layout, async () => SENT);
+        }
+
+        expect(await children.readExpectedPeerIds(message, ['b', 'c'])).toEqual(expected);
+    });
+
+    it('are expected outside the layout in force on another page until it knows of every copy that left', async () => {
+        const message = createMessage();
+        const { stored } = await createStoredSends(message);
+        const { children } = createOwnLateChildren(stored);
+
+        expect(await children.readExpectedPeerIds(message, ['b'])).toEqual(['d']);
+        await children.submit(message, ['b'], async () => ({ status: 'not-ready', submissionAttempted: false }));
+        expect(await children.readExpectedPeerIds(message, ['b'])).toEqual(['d']);
+        await children.submit(message, ['b'], async () => ({ status: 'queued', settled: Promise.resolve(SENT) }));
+        await vi.advanceTimersByTimeAsync(0);
+        expect(await children.readExpectedPeerIds(message, ['b'])).toEqual([]);
     });
 
     it('are none for a message this session relays, without a read of its row', async () => {

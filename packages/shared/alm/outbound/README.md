@@ -1620,8 +1620,12 @@ between them, so the page can draw.
 For an own send ([`RtcOriginDispatchPlanner`](../../multicast/dispatch-plan/rtc-origin-dispatch-planner.ts)):
 
 - It waits for every closed child of the layout it goes out over, also with no child's channel open, whatever other
-  channels the page has. Only a leg with a fallback carrier then hands it over at once. It has no route
-  without an accepted layout, in one that gives the page no child, or with every child past the bound.
+  channels the page has. Only a leg with a fallback carrier then hands it over at once, also when the last channel
+  closes between the leg's check and the admission's plan. It has no route without an accepted layout or in one that
+  gives the page no child. With every child past the bound a volatile send without a receipt has none; a stored or
+  receipted one is planned to every child while no channel is open at all, and its rows are tried again.
+- A stored send that no open child was planned for keeps the place of its admission among the copies to each child,
+  also when a member without a place in the layout held it back and its copies are planned later.
 - `hopAcceptance` still names a child it waits for among the refused ones: it states the channels at the admission.
 - Any other own copy does not wait for a closed channel: a receipt's retry planned while no channel
   at all was open, or one to a child whose channel closed since. It answers `not-ready` at once, which a leg with a fallback carrier counts (D56), and keeps its
@@ -1634,7 +1638,8 @@ For an own send ([`RtcOriginDispatchPlanner`](../../multicast/dispatch-plan/rtc-
   it. One past the bound is expected too but gets no copy, so the receipt ends `receipt-exhausted`. A retry that late
   children alone still owe sends nothing, so a late child gets one copy and the hops that confirmed no second one; if
   that copy or its answer is lost, the receipt ends `receipt-exhausted`. While another hop owes its answer, or a newer
-  layout added one, a retry sends and may repeat copies.
+  layout added one, a retry sends and may repeat copies. A late child that a newer layout gave to another page is no
+  longer expected if every copy that left did so over a layout without it.
   [`RtcOwnLateChildren`](../../multicast/dispatch-plan/rtc-own-late-children.ts) knows, until the message
   expires, the late children of a message that the page admitted and whose copies no other page runs. For any other
   message every repair reads them from the receipt and send rows of the store that holds it, durable or checkpoint: after
@@ -2359,7 +2364,10 @@ carrier's write.
 [`readALOutboundSendAttemptHeld`](./attempt-deadline/read-al-outbound-send-attempt-held.ts) reads held: every copy the
 message is planned with at the deadline has a send row of that attempt still pending, and there is at least one; the
 read stops at the first copy that has none. A held attempt charges nothing and waits a whole timeout more, committing
-only the next window, so a carrier that takes nothing does not spend a send's retries. The first-hop wait reads the
+only the next window, so a carrier that takes nothing does not spend a send's retries. Copies planned while no RTC channel was open are not
+those the message is planned with later, so the receipt compares them with the plan of such a dispatch
+(`planWaitingMessage`, [`readALOutboundWaitingAttempt`](./attempt-deadline/read-al-outbound-waiting-attempt.ts)): it
+waits while all of them are queued, and its first window starts when the first of them leaves. The first-hop wait reads the
 attempt it stands on. The receipt reads only the dispatch that opened it (`firstAttempt`), and only while it has
 charged nothing: a retry is planned for whoever is still unconfirmed and no row names its copies, so a retry is charged
 at every deadline whether or not its copy left. Charged as before: a held retry; a first attempt of which one copy

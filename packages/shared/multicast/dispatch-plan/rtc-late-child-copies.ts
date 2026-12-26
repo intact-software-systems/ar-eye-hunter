@@ -1,5 +1,6 @@
 import type { ALMessage } from '../../al-contracts/al-contract.ts';
 import { normalizeALQosPolicy, type ALQosNormalizationInput } from '../../al-contracts/al-policy.ts';
+import { resolveALMessageEffectiveExpireAtMs } from '../../al-contracts/expiry/resolve-al-message-expire-at-ms.ts';
 import type { ALDeliveryAdmissionVerdict, ALDeliverySettlement } from '../../alm/delivery/al-delivery-lifecycle.ts';
 import type {
     ALOutboundDispatchPlan,
@@ -9,6 +10,7 @@ import type {
 } from '../../alm/outbound/al-outbound-message-runtime.ts';
 import type { ALOutboundTransportMessage } from '../../alm/outbound/al-outbound-transport-message.ts';
 import { writeALOutboundLateChildLeftOutDiagnostics } from '../../alm/outbound/congestion/write-al-outbound-late-child-left-out-diagnostics.ts';
+import { computeALOutboundDefaultExpiresAtMs } from '../../alm/outbound/to-al-outbound-message.ts';
 import { LatestRepository } from '../../cache/LatestRepository.ts';
 import {
     RtcChildCopyOrder,
@@ -59,6 +61,8 @@ export interface RtcLateChildCopySend extends RtcChildCopySend {
     /** The message of an own copy; undefined for a relayed one. */
     readonly ownMessage: ALMessage | undefined;
 }
+
+export type RtcOwnAdmission = Pick<ALOutboundEnqueueResult, 'message' | 'verdict' | 'hopAcceptance'>;
 
 export const NO_RTC_LATE_CHILDREN: RtcLateChildren = { awaitedPeerIds: [], leftOutPeerIds: [] };
 
@@ -163,6 +167,16 @@ export class RtcLateChildCopies {
             this.recordOwnPlace(send);
         }
         return await this.heldCopies.send(send);
+    }
+
+    /** A stored own message that no open child was planned for keeps its place among those admitted after it. */
+    acceptAdmission({ message, verdict, hopAcceptance }: RtcOwnAdmission): void {
+        if (verdict.kind === 'admitted' && verdict.durable && (hopAcceptance?.acceptedPeerIds ?? []).length === 0) {
+            this.order.reserve(toRtcChildCopyKey(message), {
+                nowMs: this.dependencies.clock.nowMs(),
+                endsAtMs: resolveALMessageEffectiveExpireAtMs(message) ?? computeALOutboundDefaultExpiresAtMs(message)
+            });
+        }
     }
 
     /** Ends every wait without ending a copy: each row is released to run again, by the page a reload opens. */

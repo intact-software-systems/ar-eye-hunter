@@ -1,6 +1,7 @@
 import type { ALMessage } from '../../al-contracts/al-contract.ts';
 import { isALControlTypeId } from '../../al-contracts/al-control-type-ids.ts';
 import {
+    normalizeALQosPolicy,
     resolveALQosNormalizationInput,
     shouldAwaitALRoute,
     type ALQosInputProvider,
@@ -36,7 +37,7 @@ import {
     type RtcLateChildCopies,
     type RtcLateChildren
 } from './rtc-late-child-copies.ts';
-import { RTC_STORED_SEND_STAGES, type RtcOutgoingPlanStage } from './rtc-outgoing-plan-stage.ts';
+import { isRtcAdmissionStage, RTC_STORED_SEND_STAGES, type RtcOutgoingPlanStage } from './rtc-outgoing-plan-stage.ts';
 import { toRtcLateHopsExpectedPlan } from './to-rtc-late-hops-expected-plan.ts';
 import { toRtcNoRouteDispatchPlan } from './to-rtc-no-route-dispatch-plan.ts';
 import { toRtcOutboundDispatch } from './to-rtc-planned-outbound-dispatch.ts';
@@ -107,7 +108,7 @@ export class RtcOriginDispatchPlanner {
         if (stage === 'hand-over' && !plan.handlingPlan.dropReason && isRtcOriginRouteUnavailable(acceptance)) {
             return { ...toRtcNoRouteDispatchPlan(msg, 'without a ready accepted RTC edge'), hopAcceptance: acceptance };
         }
-        const planned = stage === 'admission' && this.decideBackpressure(msg, plan)
+        const planned = isRtcAdmissionStage(stage) && this.decideBackpressure(msg, plan)
             ? multicaster.createOriginatingPlan(msg, context, {
                 ...origination,
                 qos: { ...qos, live: { ...qos.live, backpressured: true } }
@@ -162,24 +163,33 @@ export class RtcOriginDispatchPlanner {
 
     /**
      * The owned children the send waits for: those of the layout it goes out over, accepted or just replaced, whose
-     * channel is closed. With none open, a send that the fallback carrier can take instead waits for none.
+     * channel is closed. With none open, a send that the fallback carrier can take instead waits for none; and once a
+     * child has all the copies kept for it, one that is stored or receipted is planned to every child and tried again.
      */
     private readLateChildren(input: ReadRtcOriginLateChildrenInput): RtcLateChildren {
         const { msg, context, qos, acceptance, stage } = input;
         const { connectionService, lateChildCopies } = this.#dependencies;
-        if (acceptance === undefined || stage === 'hand-over' && isRtcOriginRouteUnavailable(acceptance)) {
+        if (acceptance !== undefined && stage === 'waiting') {
+            return { awaitedPeerIds: context.overlay.nextHopSessionIds, leftOutPeerIds: [] };
+        }
+        const isUnavailable = isRtcOriginRouteUnavailable(acceptance);
+        if (acceptance === undefined || isUnavailable && (stage === 'hand-over' || stage === 'leg-admission')) {
             return NO_RTC_LATE_CHILDREN;
         }
-        return lateChildCopies.readLateChildren({
+        const readyPeerIds = connectionService.readyPeerIdsForLane();
+        const frame = {
             msg,
             fromPeerId: undefined,
             neighborPeerIds: context.overlay.nextHopSessionIds.filter((peerId) =>
                 acceptance.refusedPeerIds.includes(peerId)
             ),
-            readyPeerIds: connectionService.readyPeerIdsForLane(),
-            qos,
-            plan: 'dispatch'
-        });
+            readyPeerIds,
+            qos
+        };
+        const isTriedAgain = readyPeerIds.length === 0 && shouldAwaitALRoute(normalizeALQosPolicy(msg, qos).effective);
+        return isTriedAgain && lateChildCopies.readLateChildren({ ...frame, plan: 'receipt' }).leftOutPeerIds.length > 0
+            ? NO_RTC_LATE_CHILDREN
+            : lateChildCopies.readLateChildren({ ...frame, plan: 'dispatch' });
     }
 
     /**

@@ -88,7 +88,12 @@ import {
     type RtcLateChildrenInput
 } from './dispatch-plan/rtc-late-child-copies.ts';
 import { RtcOriginDispatchPlanner } from './dispatch-plan/rtc-origin-dispatch-planner.ts';
-import { RTC_STORED_SEND_STAGES, type RtcOutgoingPlanStage } from './dispatch-plan/rtc-outgoing-plan-stage.ts';
+import {
+    RTC_STORED_SEND_STAGES,
+    toRtcMintingStage,
+    toRtcOutgoingPlanStage,
+    type RtcOutgoingPlanStage
+} from './dispatch-plan/rtc-outgoing-plan-stage.ts';
 import { isRtcAwaitedOwnCopy, RtcOwnLateChildren } from './dispatch-plan/rtc-own-late-children.ts';
 import { toRtcNoRouteDispatchPlan } from './dispatch-plan/to-rtc-no-route-dispatch-plan.ts';
 import {
@@ -154,6 +159,7 @@ type RtcOutboundMessageHooks = Pick<
     ALOutboundMessageRuntime.Dependencies<ALOutboundTransportMessage>,
     | 'planOutgoingMessage'
     | 'planDequeuedMessage'
+    | 'planWaitingMessage'
     | 'signAdmittedMessage'
     | 'afterDequeueAdmission'
     | 'readPendingAdmissionAuthority'
@@ -400,10 +406,10 @@ export class WebRtcOverlayMulticastManager {
 
     private createOutboundMessageHooks(): RtcOutboundMessageHooks {
         return {
-            // A plan without authority is a new admission's; a retained message is planned with its captured one.
-            planOutgoingMessage: (msg, authority) =>
-                this.planOutgoingMessage(msg, authority === undefined ? 'admission' : 'replan'),
+            planOutgoingMessage: (msg, authority, fallbackCarrier) =>
+                this.planOutgoingMessage(msg, toRtcOutgoingPlanStage(authority, fallbackCarrier)),
             planDequeuedMessage: (msg) => this.planOutgoingMessage(msg, 'dequeue'),
+            planWaitingMessage: (msg) => this.planOutgoingMessage(msg, 'waiting'),
             signAdmittedMessage: async (msg) => await this.#publications.signAdmitted(msg),
             afterDequeueAdmission: undefined,
             readPendingAdmissionAuthority: async (message, prepared) =>
@@ -434,11 +440,36 @@ export class WebRtcOverlayMulticastManager {
 
     /** The late children every repair of this session's own message keeps expected, under a receipt that counts hops. */
     private async readOwnLateChildPeerIds(msg: ALMessage): Promise<readonly string[]> {
-        return isALHopReceiptMode(
-                this.readOutgoingQosPolicy(msg, this.readRoutedOverlayContext(msg)).effective.ack.algo
-            )
+        if (!this.isHopReceiptMessage(msg)) {
+            return [];
+        }
+        const { overlay } = this.readOutboundObservation(msg);
+        return overlay === undefined
             ? await this.#ownLateChildren.readPeerIds(msg)
-            : [];
+            : await this.#ownLateChildren.readExpectedPeerIds(msg, overlay.nextHopSessionIds);
+    }
+
+    private isHopReceiptMessage(msg: ALMessage): boolean {
+        return isALHopReceiptMode(
+            this.readOutgoingQosPolicy(msg, this.readRoutedOverlayContext(msg)).effective.ack.algo
+        );
+    }
+
+    /** One copy of a room message to a child, as its channel is open and its turn has come. */
+    private async submitChildCopy(
+        msg: ALMessage,
+        lifecycle: ALOutboundMessageRuntime.SendLifecycle,
+        isOwn: boolean
+    ): Promise<ALOutboundPreparedSendResult> {
+        const { canonicalMessage } = lifecycle;
+        const send = async () => await this.submission.send(msg, lifecycle);
+        return isOwn && this.isHopReceiptMessage(canonicalMessage)
+            ? await this.#ownLateChildren.submit(
+                canonicalMessage,
+                this.readOutboundObservation(canonicalMessage).overlay?.nextHopSessionIds,
+                send
+            )
+            : await send();
     }
 
     getOrCreateMulticaster(overlayId: OverlayId): WebRtcOverlayMulticaster {
@@ -613,7 +644,10 @@ export class WebRtcOverlayMulticastManager {
             this.circuitBreaker,
             async () => {
                 const results = await this.outboundRuntime.enqueueAllIfAbsent(msgs, fallbackCarrier);
-                results.forEach((result) => this.#ownLateChildren.acceptAdmission(result));
+                results.forEach((result) => {
+                    this.#ownLateChildren.acceptAdmission(result);
+                    this.lateChildCopies.acceptAdmission(result);
+                });
                 return results;
             },
             (results) => results.every(isRtcEnqueueBreakerSuccess)
@@ -938,7 +972,9 @@ export class WebRtcOverlayMulticastManager {
             toRtcFrozenAudienceDispatchPlan(toRtcEmptyAudienceDispatchPlan(plan, policy.effective), selfPeerId),
             { room: this.readOutboundObservation(msg).room, selfPeerId, nowMs: this.clock.nowMs() }
         );
-        const planned = toRtcSentPositionRecordingPlan(toALOutboundMintingPlan(frozen, stage, selfPeerId));
+        const planned = toRtcSentPositionRecordingPlan(
+            toALOutboundMintingPlan(frozen, toRtcMintingStage(stage), selfPeerId)
+        );
         this.#publications.assertSignedPlanKept(original, planned);
         return planned;
     }
@@ -1116,7 +1152,7 @@ export class WebRtcOverlayMulticastManager {
                 this.readOutgoingQosPolicy(canonicalMessage, this.readRoutedOverlayContext(canonicalMessage))
                     .effective.supersedence.algo === 'none',
             readRefusal,
-            submit: async () => await this.submission.send(msg, lifecycle)
+            submit: async () => await this.submitChildCopy(msg, lifecycle, ingressPeerId === null)
         });
     }
 }

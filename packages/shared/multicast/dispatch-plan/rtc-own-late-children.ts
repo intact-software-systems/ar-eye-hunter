@@ -5,7 +5,9 @@ import type { ALOutboundAdmissionStore } from '../../alm/outbound/admission/al-o
 import {
     AL_SUBMISSION_NOT_READY_RETRY_MS,
     type ALOutboundEnqueueResult,
-    type ALOutboundMessageRuntime
+    type ALOutboundMessageRuntime,
+    type ALOutboundPreparedSendResult,
+    type ALOutboundSettledSendResult
 } from '../../alm/outbound/al-outbound-message-runtime.ts';
 import {
     decodeALOutboundTransportMessage,
@@ -31,6 +33,7 @@ interface RtcStoredSend {
     /** Whether the send left no sooner than one that found the channel closed at its first run. */
     readonly hasLeftLate: boolean;
     readonly isQueued: boolean;
+    readonly hasLeft: boolean;
 }
 
 export namespace RtcOwnLateChildren {
@@ -58,9 +61,17 @@ interface RtcKnownLateChildren {
     readonly isRunHere: boolean;
     /** The children whose copy waited for their channel, left since or not, and those left out. */
     readonly peerIds: ReadonlySet<string>;
+    readonly sentCount: number;
+    /** Every neighbour of the layouts the copies left over here; undefined once one left with no layout to read. */
+    readonly sentLayoutPeerIds: ReadonlySet<string> | undefined;
 }
 
-const NO_KNOWN_LATE_CHILDREN: RtcKnownLateChildren = { isRunHere: false, peerIds: new Set() };
+const NO_KNOWN_LATE_CHILDREN: RtcKnownLateChildren = {
+    isRunHere: false,
+    peerIds: new Set(),
+    sentCount: 0,
+    sentLayoutPeerIds: new Set()
+};
 
 /**
  * The late children of this session's own messages that a `hop` or `subtree` receipt goes on expecting: one whose copy
@@ -102,6 +113,39 @@ export class RtcOwnLateChildren {
             : [...new Set([...known.peerIds, ...await this.#readStoredPeerIds(msg)])];
     }
 
+    /** Sends one copy of a message whose receipt counts hops, and keeps the layout it left over. */
+    async submit(
+        message: ALMessage,
+        layoutPeerIds: readonly string[] | undefined,
+        send: () => Promise<ALOutboundPreparedSendResult>
+    ): Promise<ALOutboundPreparedSendResult> {
+        const result = await send();
+        return result.status === 'queued'
+            ? {
+                ...result,
+                settled: result.settled.then((settled) => this.#acceptSent(message, layoutPeerIds, settled))
+            }
+            : this.#acceptSent(message, layoutPeerIds, result);
+    }
+
+    /**
+     * The late children the receipt still needs under the layout in force. One that this layout took from this session
+     * is served by another page, which has the message from a hop of that layout. Where a copy left over a layout that
+     * still gave the child to this session, or left from another page, its hop may not have served the child.
+     */
+    async readExpectedPeerIds(msg: ALMessage, layoutPeerIds: readonly string[]): Promise<readonly string[]> {
+        const peerIds = await this.readPeerIds(msg);
+        if (peerIds.every((peerId) => layoutPeerIds.includes(peerId))) {
+            return peerIds;
+        }
+        const { isRunHere, sentCount, sentLayoutPeerIds } = this.#getKnown(msg);
+        const isEverySendKnown = isRunHere ||
+            (await this.#readSends(msg)).filter((send) => send?.hasLeft !== false).length <= sentCount;
+        return isEverySendKnown && sentLayoutPeerIds !== undefined
+            ? peerIds.filter((peerId) => layoutPeerIds.includes(peerId) || sentLayoutPeerIds.has(peerId))
+            : peerIds;
+    }
+
     /**
      * The hops the stored receipt expects whose copy waited for their channel, left since or not, or which no carrier
      * was handed a copy for: every send to them is queued still, or there is none. With the row of a send gone, nobody
@@ -115,9 +159,7 @@ export class RtcOwnLateChildren {
         if (storedMessage === undefined || pendingAck === undefined) {
             return [];
         }
-        const sends = await Promise.all(
-            storedMessage.sendEffectIds.map((effectId) => readStoredSend(storedSends, msg, effectId))
-        );
+        const sends = await this.#readSends(msg);
         const isHop = pendingAck.mode === 'hop';
         return pendingAck.expectedPeerIds.filter((peerId) => {
             const sendsToPeer = sends.filter((send) => send?.childPeerId === peerId);
@@ -126,6 +168,31 @@ export class RtcOwnLateChildren {
                 : sendsToPeer.some((send) => send?.isPlannedLate || isHop && send?.hasLeftLate) ||
                     sendsToPeer.every((send) => send?.isQueued);
         });
+    }
+
+    async #readSends(msg: ALMessage): Promise<readonly (RtcStoredSend | undefined)[]> {
+        const storedSends = await this.#dependencies.readStoredSends(msg.id.msgId);
+        const { storedMessage } = await storedSends.readRepairMessage(msg.id.msgId, () => undefined);
+        return await Promise.all(
+            (storedMessage?.sendEffectIds ?? []).map((effectId) => readStoredSend(storedSends, msg, effectId))
+        );
+    }
+
+    #acceptSent(
+        message: ALMessage,
+        layoutPeerIds: readonly string[] | undefined,
+        result: ALOutboundSettledSendResult
+    ): ALOutboundSettledSendResult {
+        if (result.status === 'sent') {
+            const known = this.#getKnown(message);
+            this.#accept(message, {
+                ...known,
+                sentCount: known.sentCount + 1,
+                sentLayoutPeerIds: layoutPeerIds && known.sentLayoutPeerIds &&
+                    new Set([...known.sentLayoutPeerIds, ...layoutPeerIds])
+            });
+        }
+        return result;
     }
 
     #getKnown(message: ALMessage): RtcKnownLateChildren {
@@ -165,7 +232,8 @@ async function readStoredSend(
         isPlannedLate: childPeerId !== undefined &&
             isRtcAwaitedOwnCopy({ targets: msg.targets, diagnostics }, childPeerId),
         hasLeftLate: hasLeftLate(row),
-        isQueued: isPendingALOutboundWork(row)
+        isQueued: isPendingALOutboundWork(row),
+        hasLeft: row.status === EntityStatus.COMPLETED
     };
 }
 
