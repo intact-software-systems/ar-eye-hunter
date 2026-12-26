@@ -451,7 +451,7 @@ describe('a page\'s own send over RTC alone while no neighbour\'s link is open',
 });
 
 const RECEIPTED_KINDS = DURABILITIES.flatMap((durability) => (['hop', 'subtree', 'receiver'] as const).map((kind) => ({ durability, kind })));
-const KEPT_KINDS: readonly { readonly durability: Durability; readonly kind: Kind; }[] = [
+const KEPT_KINDS: readonly { readonly durability: Durability; readonly kind: Exclude<Kind, 'live'>; }[] = [
     { durability: 'local-outbox', kind: 'none' },
     ...RECEIPTED_KINDS
 ];
