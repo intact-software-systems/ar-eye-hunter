@@ -46,11 +46,8 @@ interface AdmissionDecision {
 }
 
 export function liveApplication(proof: NearbyProof, lease: NearbyLease, now: number): boolean {
-    return matchesAdvertisement(proof, lease) && proof.expiresAtEpochMs > now;
-}
-
-function matchesAdvertisement(proof: NearbyProof, lease: NearbyLease): boolean {
-    return proof.handle === lease.handle && proof.network === lease.network;
+    // Network keys rotate. An accepted application follows its original advertisement until its own deadline.
+    return proof.handle === lease.handle && proof.expiresAtEpochMs > now;
 }
 
 /** The same target must be live before reserving an inbox row and at each delivery attempt. */
@@ -64,7 +61,8 @@ export function canSubmitAdmission(target: AdmissionTarget, now: number): boolea
         return false;
     }
     if (request.action === 'request') {
-        return matchesAdvertisement(proof, lease.value) && proof.principalId === principalId &&
+        return proof.handle === lease.value.handle && proof.network === lease.value.network &&
+            proof.principalId === principalId &&
             proof.guestTransport.sessionId === sessionId &&
             (authority.pending.length < 32 || authority.pending.some((member) => member.principalId === principalId));
     }

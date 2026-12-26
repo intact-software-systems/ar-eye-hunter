@@ -60,17 +60,11 @@ async function serve(
             return await readStatus(context, routes, roomFromPath(context));
         }
         const search = await readNearbySearch(context, routes);
-        if (!search) {
-            if (action === 'resolve') {
-                return context.json({ roomRef: null, kind: null });
-            }
-            if (action === 'applicants') {
-                return context.json([]);
-            }
-            return context.json({ status: 'unavailable' });
-        }
         if (action === 'mutate') {
-            return await submitAdmission(context, routes, search.network);
+            return await submitAdmission(context, routes, search?.network ?? null);
+        }
+        if (!search) {
+            return action === 'resolve' ? context.json({ roomRef: null, kind: null }) : context.json([]);
         }
         return await readAdmissionListing(context, routes, { ...search, action });
     }
@@ -105,27 +99,36 @@ async function readAdmissionListing(
     );
 }
 
-async function submitAdmission(context: Context, routes: NearbyAdmissionRoutes, network: string): Promise<Response> {
-    let command: NearbyApplication;
+async function submitAdmission(
+    context: Context,
+    routes: NearbyAdmissionRoutes,
+    network: string | null
+): Promise<Response> {
+    // A visitor can generate arbitrary proofs. Without a trusted network, share a bounded recovery budget.
+    const limitKey = network ?? 'unattributed';
+    let command: NearbyApplication | null;
     try {
         command = await admissionCommand(context, roomFromPath(context), network);
     }
     catch (error) {
-        if (!readRateLimiter('nearby-invalid', network, admissionLimit).allow()) {
+        if (!readRateLimiter('nearby-invalid', limitKey, admissionLimit).allow()) {
             return toApiMutationRateLimitResponse(context, 'Nearby limit reached', admissionLimit.timebasedFilterMs);
         }
         throw error;
     }
+    if (!command) {
+        return context.json({ status: 'unavailable' });
+    }
     const { action } = command.request;
     const budget = action === 'approve' || action === 'decline' ? 'decision' : action;
     // A locally generated credential can ask for verification, but cannot spend an authorized write.
-    if (!readRateLimiter('nearby-admission-verify-' + budget, network, readLimit).allow()) {
+    if (!readRateLimiter('nearby-admission-verify-' + budget, limitKey, readLimit).allow()) {
         return toApiMutationRateLimitResponse(context, 'Nearby limit reached', readLimit.timebasedFilterMs);
     }
     const prepared = await routes.admissions.prepare(command, readApiRequestTraceId(context));
     return await submitNearbyMutation(context, {
         prepared,
-        network,
+        network: limitKey,
         namespace: 'nearby-admission-' + budget,
         limit: admissionLimit
     });
@@ -154,9 +157,16 @@ async function readStatus(context: Context, routes: NearbyAdmissionRoutes, roomR
     return context.json({ status, access: await readAdmittedGuestAccess(routes.access, roomRef, credential) });
 }
 
-async function admissionCommand(context: Context, roomRef: GroupRef, network: string): Promise<NearbyApplication> {
+async function admissionCommand(
+    context: Context,
+    roomRef: GroupRef,
+    network: string | null
+): Promise<NearbyApplication | null> {
     const requestId = assertApiMutationRequestId(context.req.param('requestId'));
     const body = decodeNearbyAdmissionRequest(await context.req.json());
+    if (network === null && body.action !== 'request') {
+        return null;
+    }
     if (!('guestSecret' in body)) {
         const guest = await nearbyHost(context, roomRef);
         return { roomRef, requestId, principalId: guest.clientId, sessionId: guest.sessionId, request: body };

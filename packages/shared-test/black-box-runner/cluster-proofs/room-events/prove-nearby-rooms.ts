@@ -103,7 +103,7 @@ async function proveAdvertisement(origins: NearbyProofOrigins, path: string, hea
     }]);
     assert.deepEqual(await search({ 'x-forwarded-for': '192.0.2.13' }), []);
     assert.deepEqual(await search({}), []);
-    const recover = await proveNearbyAdmission(origins, path, headers, active.handle);
+    const recover = await proveNearbyAdmission({ origins, path, headers, handle: active.handle });
     assert.deepEqual(
         await publish(origins.withdrawal, { action: 'stop', handle: active.handle }, crypto.randomUUID()),
         { status: 'stopped' }
@@ -115,12 +115,19 @@ async function proveAdvertisement(origins: NearbyProofOrigins, path: string, hea
     });
 }
 
-async function proveNearbyAdmission(
-    origins: NearbyProofOrigins,
-    path: string,
-    headers: Record<string, string>,
-    handle: string
-) {
+interface AdvertisedRoom {
+    readonly origins: NearbyProofOrigins;
+    readonly path: string;
+    readonly headers: Record<string, string>;
+    readonly handle: string;
+}
+
+interface AdmissionAttempt {
+    readonly body: object;
+    readonly requestId: string;
+}
+
+async function proveNearbyAdmission({ origins, path, headers, handle }: AdvertisedRoom) {
     const guestSecret = randomBytes(32).toString('hex');
     const guest = { ...firstHouse, 'content-type': 'application/json' };
     const post = async (url: string, body: object, auth: Record<string, string>) => {
@@ -131,16 +138,18 @@ async function proveNearbyAdmission(
     const selected = await post(origins.visitor + base + '/nearby/resolve', { handle }, guest);
     assert.equal(base + '/groups/' + selected.roomRef.groupId, path);
     assert.equal(selected.kind, 'event');
-    const submit = async (origin: string, body: object, auth: Record<string, string>, id = crypto.randomUUID()) =>
+    const submit = async (origin: string, { body, requestId }: AdmissionAttempt, auth: Record<string, string>) =>
         decodeNearbyAdmissionResult(
-            await post(origin + toApiMutationRequestPath(path + '/nearby/admissions', id), body, auth)
+            await post(origin + toApiMutationRequestPath(path + '/nearby/admissions', requestId), body, auth)
         );
-    const ask = { action: 'request', guestSecret, handle, displayName: 'Raven' };
-    const id = crypto.randomUUID();
-    const pending = await submit(origins.visitor, ask, guest, id);
+    const ask = {
+        body: { action: 'request', guestSecret, handle, displayName: 'Raven' },
+        requestId: crypto.randomUUID()
+    };
+    const pending = await submit(origins.visitor, ask, guest);
     assert.ok(pending.status === 'pending');
     const { application } = pending;
-    assert.deepEqual(await submit(origins.withdrawal, ask, guest, id), pending);
+    assert.deepEqual(await submit(origins.withdrawal, ask, guest), pending);
     const status = async (proof: string) =>
         decodeNearbyAdmissionStatus(
             await post(origins.withdrawal + path + '/nearby/status', { guestSecret: proof, application }, {
@@ -152,19 +161,27 @@ async function proveNearbyAdmission(
     const read = await fetch(origins.host + path + '/nearby/applicants', { headers });
     assert.equal(read.status, 200);
     assert.deepEqual(decodeNearbyApplicants(await read.json()), [{ application, displayName: 'Raven' }]);
-    const approve = { action: 'approve', application };
-    const decision = crypto.randomUUID();
-    assert.deepEqual(await submit(origins.host, approve, headers, decision), { status: 'approved' });
-    assert.deepEqual(await submit(origins.visitor, approve, headers, decision), { status: 'approved' });
+    const approve = { body: { action: 'approve', application }, requestId: crypto.randomUUID() };
+    assert.deepEqual(await submit(origins.host, approve, headers), { status: 'approved' });
+    assert.deepEqual(await submit(origins.visitor, approve, headers), { status: 'approved' });
+    // A browser that lost its first response still has the original request ID and room proof.
+    const noNetwork = { 'content-type': 'application/json' };
+    assert.deepEqual(await submit(origins.withdrawal, ask, noNetwork), pending);
+    const fresh = { ...ask, requestId: crypto.randomUUID() };
+    assert.deepEqual(await submit(origins.withdrawal, fresh, noNetwork), { status: 'unavailable' });
+    const stranger = { ...ask, body: { ...ask.body, guestSecret: randomBytes(32).toString('hex') } };
+    assert.deepEqual(await submit(origins.withdrawal, stranger, noNetwork), { status: 'unavailable' });
     const granted = await status(guestSecret);
     assert.ok(granted.status === 'admitted');
-    const late = await submit(origins.visitor, { ...ask, guestSecret: randomBytes(32).toString('hex') }, guest);
+    const late = await submit(origins.visitor, stranger, guest);
     assert.ok(late.status === 'pending');
     return async () => {
         const recovered = await status(guestSecret);
         assert.ok(recovered.status === 'admitted' && recovered.access.accessToken === granted.access.accessToken);
-        assert.deepEqual(await submit(origins.host, { ...approve, application: late.application }, headers), {
-            status: 'unavailable'
-        });
+        const invalidated = {
+            body: { action: 'approve', application: late.application },
+            requestId: crypto.randomUUID()
+        };
+        assert.deepEqual(await submit(origins.host, invalidated, headers), { status: 'unavailable' });
     };
 }

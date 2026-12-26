@@ -7,7 +7,12 @@ import {
 } from '@shared/api/exact-object-decoding.ts';
 import type { GroupRef } from '@shared/api/group-types.ts';
 import { assertApiMutationRequestId } from '@shared/api/mutation/api-mutation-request.ts';
-import { decodeApplicantName, decodeNearbyApplication } from '@shared/api/nearby/nearby-admission.ts';
+import {
+    decodeApplicantName,
+    decodeNearbyAdmissionResult,
+    decodeNearbyApplication,
+    type NearbyAdmissionResult
+} from '@shared/api/nearby/nearby-admission.ts';
 import { decodeNearbyHandle } from '@shared/api/nearby/nearby-room.ts';
 import { decodeExactGroupRef } from '@shared/encoding/decode-exact-group-ref.ts';
 import type { RuntimeStateRepositoryLike } from '../../runtime-state/runtime-state-repository.ts';
@@ -17,6 +22,7 @@ import {
 } from '../group-state/mutation/membership/group-guest-admission.ts';
 import { groupStateChildStorageKey } from '../group-state/persistence/aggregate/group-aggregate-storage-keys.ts';
 import { computeSha256CanonicalJson } from '../protocol/compute-sha256-canonical-json.ts';
+import type { JsonWireValue } from '../protocol/json-wire-identity.ts';
 import { decodeNearbyNetwork } from './nearby-command.ts';
 import type { NearbyRoomIssuer } from './read-nearby-room.ts';
 
@@ -26,7 +32,8 @@ export interface NearbyApplication extends NearbyRoomIssuer {
         | {
             readonly action: 'request';
             readonly handle: string;
-            readonly network: string;
+            /** A missing ingress hint permits only a lookup of the retained AppInbox winner. */
+            readonly network: string | null;
             readonly displayName: string;
             readonly accessTokenDigest: string;
         }
@@ -46,12 +53,23 @@ export interface NearbyProof {
     readonly expiresAtEpochMs: number;
 }
 
-export function nearbyApplicationKey(command: NearbyApplication): string {
+export function nearbyApplicationKey(command: NearbyAdmissionCommand): string {
     if (command.request.action !== 'request') {
         return command.request.application;
     }
-    const { roomRef, principalId, requestId } = command;
-    return computeSha256CanonicalJson({ roomRef, principalId, requestId });
+    // The member stamp binds the complete retained proof, including its guest transport and deadline.
+    return computeSha256CanonicalJson(command);
+}
+
+export function decodeAdmissionReceipt(value: JsonWireValue, command: NearbyAdmissionCommand): NearbyAdmissionResult {
+    const result = decodeNearbyAdmissionResult(value);
+    if (
+        result.status === 'pending' &&
+        (command.request.action !== 'request' || result.application !== nearbyApplicationKey(command))
+    ) {
+        throw new TypeError('Retained application differs from visitor');
+    }
+    return result;
 }
 
 export function decodeAdmissionCommand(value: unknown): NearbyAdmissionCommand {
@@ -86,7 +104,7 @@ export function decodeAdmissionCommand(value: unknown): NearbyAdmissionCommand {
             request: {
                 action,
                 handle: decodeNearbyHandle(body.handle),
-                network: decodeNearbyNetwork(body.network),
+                network: expiresAtEpochMs === 0 && body.network === null ? null : decodeNearbyNetwork(body.network),
                 displayName: decodeApplicantName(body.displayName),
                 accessTokenDigest
             }
@@ -124,7 +142,7 @@ export async function readNearbyProof(
 
 export function proofFromRequest(command: NearbyAdmissionCommand): NearbyProof {
     const { request, sessionId, principalId, expiresAtEpochMs } = command;
-    if (request.action !== 'request') {
+    if (request.action !== 'request' || request.network === null) {
         throw new TypeError('Expected a nearby application');
     }
     const { network, handle, displayName, accessTokenDigest } = request;
