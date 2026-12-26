@@ -238,6 +238,9 @@ be noticed in ALM, if there is 100 percent loss, the ttl can be adaptive to achi
 - "B: ALM extends it automatically for all live messages, up to a limit Rallar sets."
 - "C: never extend it; only tell the app that its messages arrive too late."
 - Answer: **"A: App sets a limit"**. It is the rule to test, not a mechanism: section 7's gate and ruling 4 apply to it.
+- Tested on 2026-12-26 ([report](../../playground/alm/alm-live-lifetime-trial.md)): the scenario is real, and the app's own fixed 1,000 ms, today's
+  default, repairs it over `ws`. The one stretching rule tried is worse than that fixed lifetime and does not pass section 7's gate. The ruling stands; whether
+  anything follows from the result is the maintainer's to decide.
 
 ## 3. Principles
 
@@ -386,7 +389,7 @@ priority or replaces it is settled before the level model is designed, not durin
 | Retry interval  | The ACK timeout above, the attempt number         | Grows per attempt, with jitter                                 | The message's remaining lifetime                        |
 | `live` cadence  | Backpressure, congestion episodes, the QoS level  | Slower; recovers in steps when clean                           | `cadenceMs` as the floor, a declared ceiling            |
 | Carrier choice  | Lifetime left against each carrier's estimate     | Hands over while the other carrier can still meet the deadline | The carriers the send allows                            |
-| `live` lifetime | Not chosen; the trial of D1383 compares signals   | Longer, and back when the route allows it                      | The limit the app sets; without one it does not move    |
+| `live` lifetime | None passed; see the trial under ruling 12        | Longer, and back when the route allows it                      | The limit the app sets; without one it does not move    |
 | Doomed send     | Lifetime left against the estimated one-way delay | Ends `expired` at the sender instead of being sent             | A stated margin; the deadline itself does not move      |
 | Receiver waits  | Inter-arrival jitter per stream                   | Follows the stream                                             | A floor, today's fixed value as the ceiling             |
 | Shed order      | The QoS level                                     | `live`, `notification`, `command`, essential                   | The platform floor                                      |
@@ -697,7 +700,8 @@ A burst of 64 sends did not open the circuit breaker: the carrier took 20 and re
   limits page. Whether `fanoutLimit` should choose other neighbours in each message is for the maintainer.
 - Not in this slice: what depends on the network or the room (lifetime up to the app's limit, receipt
   timeout from the measured round trip, hops from the layout's depth) and telling an app that a
-  recipient of `live` gets nothing. They follow the lifetime trial.
+  recipient of `live` gets nothing. They follow the lifetime trial, which has a design on paper for the telling: a receiver speaks only
+  when it has kept nothing of a sender for 3 s (its report, section 7).
 - Open against section 5.3: a doomed send ends `expired` before it is sent. With a lifetime below the
   route's delay that rule guarantees that nothing arrives, so it can only apply once the lifetime the
   app allows is used up.
