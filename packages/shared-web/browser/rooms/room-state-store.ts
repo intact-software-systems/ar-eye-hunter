@@ -211,7 +211,7 @@ export class RoomStateStore implements RallarRoomStateStorePort {
             // The page is on its way back to the selected room: another room it is in does not take its place.
             return undefined;
         }
-        return this.findFirstGroupSnapshotRefForSession(session);
+        return this.resolveRoomRef(this.findFirstGroupSnapshotForSession(session)?.group);
     }
 
     isInRoom(room: string | GroupRef): boolean {
@@ -326,8 +326,7 @@ export class RoomStateStore implements RallarRoomStateStorePort {
         // the room is left must find it so.
         this.absences.refuse(room);
         this.entered.leave(room);
-        const after = this.departureRoom();
-        return before && after ? !isSameGroupRef(before, after) : before !== after;
+        return isHeldRoom(before, room);
     }
 
     forgetEndedAbsences(): void {
@@ -335,7 +334,7 @@ export class RoomStateStore implements RallarRoomStateStorePort {
     }
 
     private isSelection(room: GroupRef): boolean {
-        return this.selection !== undefined && isSameGroupRef(this.selection.room, room);
+        return isHeldRoom(this.selection?.room, room);
     }
 
     setCurrentRoom(snapshot: GroupSnapshot): void {
@@ -386,10 +385,10 @@ export class RoomStateStore implements RallarRoomStateStorePort {
         if (!room) {
             return undefined;
         }
-        const roomRef = typeof room === 'string'
-            ? this.resolveGroupRefFromRoomId(room) ?? this.findGroupSnapshot(room)?.group
-            : room;
-        return roomRef && toCanonicalGroupRef(roomRef);
+        if (typeof room !== 'string') {
+            return toCanonicalGroupRef(room);
+        }
+        return this.resolveGroupRefFromRoomId(room) ?? this.resolveRoomRef(this.findGroupSnapshot(room)?.group);
     }
 
     resolveGroupRefFromRoomId(roomId: string, scope?: StateScope): GroupRef | undefined {
@@ -406,7 +405,7 @@ export class RoomStateStore implements RallarRoomStateStorePort {
         });
     }
 
-    private findFirstGroupSnapshotRefForSession(session: AuthSession): GroupRef | undefined {
+    private findFirstGroupSnapshotForSession(session: AuthSession): GroupSnapshot | undefined {
         const fromRepository = this.findGroupSnapshot(
             this.input.stateCache.findFirstGroupRefForSession(session.sessionId)
         );
@@ -414,14 +413,17 @@ export class RoomStateStore implements RallarRoomStateStorePort {
             fromRepository && this.isInDefaultScope(fromRepository.group) &&
             this.absences.isPresent(fromRepository, session)
         ) {
-            return toCanonicalGroupRef(fromRepository.group);
+            return fromRepository;
         }
-        const present = this.readGroupSnapshots().find((snapshot) => this.absences.isPresent(snapshot, session));
-        return present && toCanonicalGroupRef(present.group);
+        return this.readGroupSnapshots().find((snapshot) => this.absences.isPresent(snapshot, session));
     }
 
     private isInDefaultScope(value: StateScope): boolean {
         const scope = this.input.runtime.readDefaultScope();
         return !scope || isSameGroupScope(value, scope);
     }
+}
+
+function isHeldRoom(held: GroupRef | undefined, room: GroupRef): boolean {
+    return held !== undefined && isSameGroupRef(held, room);
 }
