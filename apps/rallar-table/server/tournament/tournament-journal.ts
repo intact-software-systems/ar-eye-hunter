@@ -45,21 +45,23 @@ export class TournamentJournal {
             if (!snapshots) {
                 return execute();
             }
+            // An interrupted grant recall must rehydrate even if opening storage was the failing step.
+            let expectedRevision = this.storedVersion;
+            this.storedVersion = undefined;
             const store = await snapshots();
-            if (this.storedVersion === undefined) {
+            if (expectedRevision === undefined) {
                 const saved = await store.read(lobbyId, closesAt);
                 const snapshot = saved ? decodeTournamentSnapshot(JSON.parse(saved.value), this.storage) : undefined;
                 owner.recover(snapshot);
                 this.committed = snapshot;
-                this.storedVersion = saved?.revision ?? 0;
+                expectedRevision = saved?.revision ?? 0;
             }
             const reply = execute();
             const state = owner.snapshot();
             if (!state || this.committed?.roster.revision === state.roster.revision) {
+                this.storedVersion = expectedRevision;
                 return reply;
             }
-            const expectedRevision = this.storedVersion;
-            this.storedVersion = undefined;
             const saved = await store.save({
                 lobbyId,
                 closesAt,

@@ -53,7 +53,7 @@ export class ScreenGrants {
         this.issuance = RateLimiter.initWithTs(codeLifetimeMs, issuanceBurst, dependencies.timers.nowMs());
     }
 
-    exitStation(request: ApiJsonObject) {
+    async exitStation(request: ApiJsonObject) {
         const { key } = request;
         if (typeof key !== 'string' || !hasExactKeys(request, ['kind', 'key'])) {
             return false;
@@ -63,14 +63,14 @@ export class ScreenGrants {
         if (role !== 'station') {
             return false;
         }
-        this.revoke(key, this.dependencies.timers.nowMs());
+        await this.revoke(key, this.dependencies.timers.nowMs());
         return true;
     }
 
-    approve(grant: Grant, event: RoomEvent.View, request: ApiJsonObject) {
+    async approve(grant: Grant, event: RoomEvent.View, request: ApiJsonObject) {
         const now = this.dependencies.timers.nowMs();
         if (request.kind === 'revoke') {
-            this.revokeTarget(grant, event.lobby.groupId, now);
+            await this.revokeTarget(grant, event.lobby.groupId, now);
             return true;
         }
         if (!this.attempts.allowAt(event.principalId, now, 1)) {
@@ -100,13 +100,13 @@ export class ScreenGrants {
         return false;
     }
 
-    private revokeTarget(grant: Grant, lobbyId: string, now: number) {
-        for (const [key, screen] of this.screens) {
+    private async revokeTarget(grant: Grant, lobbyId: string, now: number) {
+        for (const [key, screen] of [...this.screens]) {
             if (
                 screen.status === 'paired' && screen.lobbyId === lobbyId &&
                 sameTarget(grant, screen.grant)
             ) {
-                this.revoke(key, now);
+                await this.revoke(key, now);
             }
         }
     }
@@ -124,7 +124,7 @@ export class ScreenGrants {
             return isPaused('pairing') ? revoked : this.issue(role, key, now);
         }
         if (now >= screen.expiresAt) {
-            return this.revoke(key, now);
+            return this.forget(key, now);
         }
         if (screen.status === 'pending') {
             const { status, code, expiresAt } = screen;
@@ -152,17 +152,22 @@ export class ScreenGrants {
         this.issuedCodes.deleteExpiredAt(now);
         for (const [key, screen] of this.screens) {
             if (screen.expiresAt <= now) {
-                this.revoke(key, now);
+                this.forget(key, now);
             }
         }
     }
 
-    revoke(key: string, nowEpochMs: number) {
-        const screen = this.screens.get(key);
+    private forget(key: string, nowEpochMs: number) {
         this.screens.delete(key);
         this.revokedKeys.acceptAt({ key, nowEpochMs, value: true });
+        return revoked;
+    }
+
+    async revoke(key: string, nowEpochMs: number) {
+        const screen = this.screens.get(key);
+        this.forget(key, nowEpochMs);
         if (screen?.status === 'paired' && screen.grant.role === 'station') {
-            screen.grant.tournament.revokeStation(screen.grant.station);
+            await screen.grant.tournament.revokeStation(screen.grant.station);
         }
         return revoked;
     }

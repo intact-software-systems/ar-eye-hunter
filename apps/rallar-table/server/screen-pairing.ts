@@ -46,7 +46,7 @@ export class ScreenPairing {
             return this.readScreen(role, request);
         }
         if (role === 'station' && request.kind === 'exit') {
-            return { ok: this.grants.exitStation(request) };
+            return { ok: await this.grants.exitStation(request) };
         }
         if (
             (request.kind !== 'pair' && request.kind !== 'revoke') || (request.kind === 'pair' && isPaused('pairing'))
@@ -59,14 +59,14 @@ export class ScreenPairing {
             return { ok: false };
         }
         if (role === 'display') {
-            return { ok: !!courts.publicView(event) && this.grants.approve({ role }, event, request) };
+            return { ok: !!courts.publicView(event) && await this.grants.approve({ role }, event, request) };
         }
         const { station } = request;
         const tournament = courts.activeTournament(event);
         if (!tournament || (station !== 1 && station !== 2)) {
             return { ok: false };
         }
-        return { ok: this.grants.approve({ role, station, tournament }, event, request) };
+        return { ok: await this.grants.approve({ role, station, tournament }, event, request) };
     }
 
     private async readScreen(

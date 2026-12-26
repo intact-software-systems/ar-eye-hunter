@@ -706,6 +706,9 @@ The Hex, Shogi, Xiangqi and larger Go browser tests cited in RT23–RT27 now liv
   A private file-backed PGlite database stores the roster and cup through Rallar AppInbox and
   conditional runtime-state writes. One referee owns each directory under the server user's home.
   The lobby and its closing time identify a competition. Screen keys remain in memory.
+  Revocation removes a key immediately and serializes the recall with accepted turns. A new
+  tablet at the same station has no binding to the old attempt. If opening storage or saving
+  a recall fails, the next operation reloads the last commit and recalls unbound attempts.
 - Reason: Independent tables can finish concurrently. One guarded update preserves both the
   accepted match and its effect on the draw. Reopening the referee recovers phone games and
   recalls unfinished shared games for replay after pairing again. Rallar event access must

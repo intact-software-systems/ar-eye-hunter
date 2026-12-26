@@ -10,6 +10,7 @@ import { computeRoster, type Roster } from './compute-roster.ts';
 import { computeCup, createCup, type Cup, type CupAccess, type CupActor } from './cup.ts';
 import { isStationCommand, isTournamentCommand } from './is-tournament-command.ts';
 import { pilotRestriction } from './pilot.ts';
+import { StationAssignments } from './station-assignments.ts';
 import { toStationView, toTournamentView } from './to-tournament-view.ts';
 import { TournamentJournal, type TournamentSnapshot, type TournamentStorage } from './tournament-journal.ts';
 
@@ -23,7 +24,7 @@ export class Tournament {
     private invitation: string | null = null;
     private roster: Roster | undefined;
     private cup: Cup | undefined;
-    private readonly stations = new Set<1 | 2>();
+    private readonly stations = new StationAssignments();
     private readonly seen = new Map<string | number, number>();
     private readonly game: NightGame;
     private readonly tableCount: number;
@@ -44,10 +45,8 @@ export class Tournament {
     recover(snapshot: TournamentSnapshot | undefined) {
         this.roster = snapshot?.roster;
         this.cup = snapshot?.cup ?? undefined;
-        for (const assignment of this.cup?.assignments ?? []) {
-            if (assignment.station !== null && !this.stations.has(assignment.station)) {
-                this.revokeStation(assignment.station);
-            }
+        for (const station of this.stations.unboundStations(this.cup)) {
+            this.recall(station);
         }
     }
 
@@ -64,17 +63,27 @@ export class Tournament {
     }
 
     pairStation(station: 1 | 2) {
-        if (!this.open || this.stations.has(station)) {
+        if (!this.open || !this.stations.pair(station)) {
             return false;
         }
-        this.stations.add(station);
         this.seen.set(station, this.now());
         return true;
     }
 
-    revokeStation(station: 1 | 2) {
-        this.stations.delete(station);
+    async revokeStation(station: 1 | 2) {
+        if (!this.stations.startRecall(station)) {
+            return;
+        }
         this.seen.delete(station);
+        try {
+            await this.journal.run(this, () => this.recall(station));
+        }
+        finally {
+            this.stations.endRecall(station);
+        }
+    }
+
+    private recall(station: 1 | 2) {
         const assignment = this.cup?.assignments.find((entry) => entry.station === station);
         if (assignment) {
             const { slot, attempt } = assignment;
@@ -85,7 +94,7 @@ export class Tournament {
     private access(roster: Roster, actor: CupActor): CupAccess {
         const cutoff = this.now() - 6000;
         const online = (id: string | number) => (this.seen.get(id) ?? -Infinity) > cutoff;
-        return { actor, roster, stations: [...this.stations].filter(online), online };
+        return { actor, roster, stations: this.stations.numbers().filter(online), online };
     }
 
     stationView(station: 1 | 2, request: ApiJsonObject) {
@@ -178,6 +187,7 @@ export class Tournament {
         }
         const result = computeCup(this.cup, command, this.access(this.roster, actor));
         if (result.right && result.right !== this.cup) {
+            this.stations.bindCall(command);
             this.cup = result.right;
             this.roster = { ...this.roster, revision: this.roster.revision + 1 };
         }
