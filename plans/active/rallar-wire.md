@@ -470,9 +470,13 @@ slice's evidence select it.
 - **The ALM upgrade rule applies to the envelope version.** No wire freeze and no compatibility
   window: a tab on the old build is refused until it reloads, a stored envelope of the old version
   is refused `unsupported`, and no row is migrated. The skew cost is added to the Upgrade skew
-  section of `docs/rallar-alm-limits.md` in the same change. The Cloudflare apps publish on a
-  `main` push while the API deploys by dispatch, so the window between the two is the skew to
-  state.
+  section of `docs/rallar-alm-limits.md` in the same change. A `main` push reaches the API and the
+  apps by different workflows. "Run Hetzner Supported Distributed Manifests" rolls the API out
+  when it classifies the push as distributed risk, minutes after the merge and without waiting for
+  the release gate; a push it does not select leaves the API as it was until the next one or a
+  dispatch. The Cloudflare apps and the games server follow the release gate. For the read limit
+  (`be34cc8e0`) the API had it at 00:10 UTC, the apps and the games server from 00:43 to 00:47.
+  That window is the skew to state.
 - **Signed bytes.** Publication and receipt proofs sign classified envelope fields. Any field the
   envelope version moves or removes is reclassified in the same change, with the proof tests.
 - **Convergence gates are not weakened.** No medium-scale constant, operation matrix or assertion
