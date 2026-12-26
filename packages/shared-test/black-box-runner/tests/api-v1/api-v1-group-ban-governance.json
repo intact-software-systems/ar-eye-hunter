@@ -200,6 +200,30 @@
       }
     },
     {
+      "name": "founderRotatesTheJoinCode",
+      "type": "http",
+      "connection": "api",
+      "request": {
+        "method": "POST",
+        "path": "/api/state/apps/{applicationId}/workspaces/{workspaceId}/groups/{groupId}/join-code/rotate/requests/bangov-rotate-code-{runId}",
+        "headers": {
+          "Authorization": "{founderAuthHeader}",
+          "x-client-id": "{founderClientId}"
+        },
+        "body": {}
+      },
+      "expect": {
+        "status": 200,
+        "body": {
+          "snapshot": {
+            "group": {
+              "groupId": "{groupId}"
+            }
+          }
+        }
+      }
+    },
+    {
       "name": "offenderJoins",
       "type": "http",
       "connection": "api",
@@ -224,6 +248,39 @@
       }
     },
     {
+      "name": "offenderConnects",
+      "type": "http",
+      "connection": "api",
+      "request": {
+        "method": "PUT",
+        "path": "/api/state/apps/{applicationId}/workspaces/{workspaceId}/groups/{groupId}/sessions/{offenderSessionId}/requests/bangov-connect-{runId}",
+        "headers": {
+          "Authorization": "{offenderAuthHeader}",
+          "x-client-id": "{offenderClientId}"
+        },
+        "body": {
+          "generationId": "bangov-presence-{runId}",
+          "principalId": "{offenderClientId}",
+          "connectionGenerationId": "bangov-connection-{runId}",
+          "publicationKey": null
+        }
+      },
+      "expect": {
+        "status": 200,
+        "body": {
+          "group": {
+            "groupId": "{groupId}"
+          }
+        },
+        "comparators": [
+          {
+            "path": "members",
+            "length": 2
+          }
+        ]
+      }
+    },
+    {
       "name": "founderBansOffender",
       "type": "http",
       "connection": "api",
@@ -243,6 +300,107 @@
             "groupId": "{groupId}"
           }
         }
+      }
+    },
+    {
+      "name": "bannedConnectReplayAnswersTheReadRefusal",
+      "type": "http",
+      "connection": "api",
+      "request": {
+        "method": "PUT",
+        "path": "/api/state/apps/{applicationId}/workspaces/{workspaceId}/groups/{groupId}/sessions/{offenderSessionId}/requests/bangov-connect-{runId}",
+        "headers": {
+          "Authorization": "{offenderAuthHeader}",
+          "x-client-id": "{offenderClientId}"
+        },
+        "body": {
+          "generationId": "bangov-presence-{runId}",
+          "principalId": "{offenderClientId}",
+          "connectionGenerationId": "bangov-connection-{runId}",
+          "publicationKey": null
+        }
+      },
+      "expect": {
+        "status": 403,
+        "body": {
+          "type": "api-mutation-failure",
+          "version": "canonical.v2",
+          "code": "member-banned",
+          "status": 403
+        }
+      }
+    },
+    {
+      "name": "bannedDrainAnswersTheReadRefusal",
+      "type": "http",
+      "connection": "api",
+      "request": {
+        "method": "POST",
+        "path": "/api/state/apps/{applicationId}/workspaces/{workspaceId}/groups/{groupId}/sessions/{offenderSessionId}/drain/requests/bangov-drain-{runId}",
+        "headers": {
+          "Authorization": "{offenderAuthHeader}",
+          "x-client-id": "{offenderClientId}"
+        },
+        "body": {
+          "generationId": "bangov-presence-{runId}",
+          "principalId": "{offenderClientId}"
+        }
+      },
+      "expect": {
+        "status": 403,
+        "body": {
+          "type": "api-mutation-failure",
+          "version": "canonical.v2",
+          "code": "member-banned",
+          "status": 403
+        }
+      }
+    },
+    {
+      "name": "bannedDisconnectAnswersItsOwnRow",
+      "type": "http",
+      "connection": "api",
+      "request": {
+        "method": "POST",
+        "path": "/api/state/apps/{applicationId}/workspaces/{workspaceId}/groups/{groupId}/sessions/{offenderSessionId}/disconnect/requests/bangov-disconnect-{runId}",
+        "headers": {
+          "Authorization": "{offenderAuthHeader}",
+          "x-client-id": "{offenderClientId}"
+        },
+        "body": {
+          "generationId": "bangov-presence-{runId}",
+          "principalId": "{offenderClientId}"
+        }
+      },
+      "expect": {
+        "status": 200,
+        "comparison": "compatible-complete",
+        "body": {
+          "members": [
+            {
+              "principalId": "{offenderClientId}",
+              "status": "banned"
+            }
+          ]
+        },
+        "comparators": [
+          {
+            "path": "members",
+            "length": 1
+          },
+          {
+            "path": "activeSessions",
+            "length": 0
+          },
+          {
+            "path": "publicationGrants",
+            "length": 0
+          },
+          {
+            "path": "group.formationElectorate",
+            "length": 0
+          }
+        ]
       }
     },
     {
@@ -339,6 +497,98 @@
             "groupId": "{groupId}"
           }
         }
+      }
+    },
+    {
+      "name": "memberLeaveAnswersItsOwnRow",
+      "type": "http",
+      "connection": "api",
+      "request": {
+        "method": "PUT",
+        "path": "/api/state/apps/{applicationId}/workspaces/{workspaceId}/groups/{groupId}/members/{offenderClientId}/requests/bangov-leave-{runId}",
+        "headers": {
+          "Authorization": "{offenderAuthHeader}",
+          "x-client-id": "{offenderClientId}"
+        },
+        "body": {
+          "status": "left"
+        }
+      },
+      "expect": {
+        "status": 200,
+        "comparison": "compatible-complete",
+        "body": {
+          "members": [
+            {
+              "principalId": "{offenderClientId}",
+              "status": "left"
+            }
+          ]
+        },
+        "comparators": [
+          {
+            "path": "members",
+            "length": 1
+          },
+          {
+            "path": "activeSessions",
+            "length": 0
+          },
+          {
+            "path": "publicationGrants",
+            "length": 0
+          },
+          {
+            "path": "group.formationElectorate",
+            "length": 0
+          }
+        ]
+      }
+    },
+    {
+      "name": "repeatedLeaveAnswersItsOwnRow",
+      "type": "http",
+      "connection": "api",
+      "request": {
+        "method": "PUT",
+        "path": "/api/state/apps/{applicationId}/workspaces/{workspaceId}/groups/{groupId}/members/{offenderClientId}/requests/bangov-leave-again-{runId}",
+        "headers": {
+          "Authorization": "{offenderAuthHeader}",
+          "x-client-id": "{offenderClientId}"
+        },
+        "body": {
+          "status": "left"
+        }
+      },
+      "expect": {
+        "status": 200,
+        "comparison": "compatible-complete",
+        "body": {
+          "members": [
+            {
+              "principalId": "{offenderClientId}",
+              "status": "left"
+            }
+          ]
+        },
+        "comparators": [
+          {
+            "path": "members",
+            "length": 1
+          },
+          {
+            "path": "activeSessions",
+            "length": 0
+          },
+          {
+            "path": "publicationGrants",
+            "length": 0
+          },
+          {
+            "path": "group.formationElectorate",
+            "length": 0
+          }
+        ]
       }
     }
   ]

@@ -5,12 +5,13 @@ import {
     it
 } from 'vitest';
 
-import { toCanonicalGroupRef } from '@shared/api/group-types.ts';
+import { toCanonicalGroupRef, type GroupSnapshot } from '@shared/api/group-types.ts';
 import { installFakeBroadcastChannelPerTest } from '../data/rallar-data-test-runtime.ts';
 import {
     createRoomSnapshot,
     getRoomWorkflowMocks,
     mockRoomCreateSuccess,
+    mockRoomJoinSuccess,
     mockRoomLeaveSuccess,
     resetRoomWorkflowTestRuntime,
     seedRoomSnapshots
@@ -61,6 +62,43 @@ describe('room leave operations', () => {
         expect(facade.rooms.current()).toBeUndefined();
         expect(facade.rooms.list()[0]?.snapshot).toBe(leftRoom);
     });
+
+    it.each(['the full room', 'its own row with another count'] as const)(
+        'departs when the cache holds %s at the revision of the leave answer, and joins again',
+        async (held) => {
+            const { createRallarFacade } = await import('@shared-web/browser/rallar.ts');
+            const joined = createRoomSnapshot('room-1', ['session-1', 'session-2']);
+            const answer: GroupSnapshot = {
+                ...joined,
+                members: joined.members.slice(0, 1).map((member) => ({
+                    ...member,
+                    status: 'left',
+                    left: member.updated,
+                    removed: null,
+                    banned: null
+                })),
+                activeSessions: [],
+                memberCount: 1,
+                onlineMemberCount: 1
+            };
+            seedRoomSnapshots([held === 'the full room' ? joined : { ...answer, onlineMemberCount: 2 }]);
+            mockRoomLeaveSuccess(answer);
+            const facade = createRallarFacade();
+
+            await expect(facade.rooms.leave({ roomRef: joined.group })).resolves.toBe(answer);
+
+            expect(facade.rooms.current()).toBeUndefined();
+            expect(facade.rooms.list().map((room) => room.snapshot)).toEqual([answer]);
+            const revision = { ...joined.causalRevision, groupRevision: joined.causalRevision.groupRevision + 1 };
+            mockRoomJoinSuccess({
+                ...joined,
+                causalRevision: revision,
+                group: { ...joined.group, snapshotVersion: revision.groupRevision }
+            });
+            await facade.rooms.join(joined.group);
+            expect(facade.rooms.current()?.members).toHaveLength(2);
+        }
+    );
 
     it('can preserve current selection for room switching', async () => {
         const { createRallarFacade } = await import('@shared-web/browser/rallar.ts');

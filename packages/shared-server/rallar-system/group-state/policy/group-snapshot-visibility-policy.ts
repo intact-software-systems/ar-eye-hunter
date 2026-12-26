@@ -1,7 +1,8 @@
 import { toGroupDirectoryListing } from '@shared/api/group-directory/group-directory-listing.ts';
 import type { GroupPolicyResult } from '@shared/api/group-policy-types.ts';
-import type { Group, GroupMember } from '@shared/api/group-types.ts';
+import type { Group, GroupMember, GroupSnapshot } from '@shared/api/group-types.ts';
 import type { GroupStateMembership } from '../persistence/membership/group-state-membership.ts';
+import { omitJoinCode } from './group-join-code.ts';
 import { denyForBlockedGroupMember, findGroupMember } from './group-policy-primitives.ts';
 import { denyGroupPolicy, GROUP_POLICY_ALLOWED, type GroupPolicyActor } from './group-policy-result.ts';
 
@@ -40,6 +41,25 @@ export function canReadGroupSnapshot(
             'Only active group members can read full group state.',
             { visibility }
         );
+}
+
+/**
+ * The snapshot a mutation answers its caller with: an active member sees the room; any other caller sees the aggregate
+ * facts and at most its own row, without the member ids, sessions, grants and entry verifiers its reads are refused.
+ */
+export function toMembershipScopedGroupSnapshot(snapshot: GroupSnapshot, principalId: string): GroupSnapshot {
+    const member = findGroupMember(snapshot, principalId);
+    if (member?.status === 'active') {
+        return snapshot;
+    }
+    const { guestInvitation: _guestInvitation, ...group } = snapshot.group;
+    return {
+        ...snapshot,
+        group: { ...group, metadata: omitJoinCode(group.metadata), formationElectorate: [] },
+        members: member ? [member] : [],
+        activeSessions: [],
+        publicationGrants: []
+    };
 }
 
 export function isGroupDirectoryVisible(input: CanReadGroupSnapshotInput): boolean {

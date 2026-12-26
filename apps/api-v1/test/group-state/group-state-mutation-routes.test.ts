@@ -269,6 +269,7 @@ test('group mutation response retains snapshot identity', () => {
     const snapshot = createGroupStateRouteSnapshot('room-1');
     const response = toGroupStateResponse({
         kind: 'mutation',
+        principalId: 'alice',
         written: toGroupStateWritten(snapshot)
     });
     assert.strictEqual(response.snapshot, snapshot);
@@ -299,7 +300,8 @@ test('releasing a private seat acknowledges the target without returning its ros
         writeGroupAppInbox: captureGroupStateRouteWrite([], snapshot)
     });
     const response = await runtime.app.request(API_BASE + '/room-1/requests/private-seat-release-request', {
-        method: 'PUT', headers: { 'content-type': 'application/json' },
+        method: 'PUT',
+        headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ roomLobby: { operation: 'release' } })
     });
     assert.equal(response.status, 200);

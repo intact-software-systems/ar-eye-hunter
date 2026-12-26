@@ -19,6 +19,7 @@ import * as clientSnapshots from '@shared/repository/client-state-snapshots-repo
 import * as groupSnapshots from '@shared/repository/group-state-snapshots-repository.ts';
 
 import { configureTestCacheRepositories } from '../../configure-test-cache-repositories.ts';
+import { createApiMutationDenial } from '../api/create-api-mutation-denial.ts';
 import {
     createActiveClientInstanceFixture,
     createActiveClientSessionFixture,
@@ -86,7 +87,7 @@ class HeartbeatServer {
             }
             if (this.otherRoomAnswer && path.includes('/groups/other-room/')) {
                 const { status, code } = this.otherRoomAnswer;
-                return Response.json({ code, message: 'Not renewed.' }, { status });
+                return Response.json(createApiMutationDenial(code, status), { status });
             }
             const group = this.groups.find((snapshot) => path.includes(`/groups/${snapshot.group.groupId}/`));
             if (method === 'POST' && path.includes('/heartbeat/requests/') && group) {
@@ -643,6 +644,33 @@ describe('heartbeat group recovery', () => {
             .toBe(START + 10_000);
         expect(server.groupHeartbeats).toHaveLength(renewals);
     });
+
+    it.each(['group-policy-denied', 'member-removed', 'member-banned', 'group-deleted'])(
+        'forgets a room at once when its renewal is refused %s, and renews the room beside it',
+        async (code) => {
+            vi.spyOn(console, 'warn').mockImplementation(() => {});
+            const server = new HeartbeatServer();
+            const kept = createJoinedRoomFixture('private-room', 15_000);
+            const refused = createJoinedRoomFixture('other-room', 15_000);
+            server.groups = [kept, refused];
+            server.otherRoomAnswer = { status: 403, code };
+            server.install();
+            groupSnapshots.setGroupStateSnapshots(server.groups);
+            await initHeartbeat(client, {
+                ...serverTime,
+                publicationKey: null,
+                authSession: session,
+                scope,
+                groupPresence: { leaseMs: 15_000, renewalIntervalMs: 2_500, requestTimeoutMs: 2_500, retryMs: 300 }
+            });
+            await vi.advanceTimersByTimeAsync(10_000);
+            expect(groupSnapshots.findGroupStateSnapshotByRef(refused.group)).toBeUndefined();
+            expect(server.requests.filter((request) => request.path.includes('/groups/other-room/'))).toHaveLength(1);
+            expect(groupSnapshots.findGroupStateSnapshotByRef(kept.group)?.activeSessions[0]?.lastHeartbeatAtEpochMs)
+                .toBe(START + 10_000);
+            expect(server.groupHeartbeats).toHaveLength(4);
+        }
+    );
 
     it.each([
         ['names a refused room once a round', 403, 'group-archived', false, 1],

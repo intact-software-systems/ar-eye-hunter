@@ -1,8 +1,6 @@
 import type { Context, Hono } from 'hono';
 import { requireRoomParticipantSession } from './group-state-route-authorization.ts';
 
-import type { GroupStateInboxDurableResult } from '@shared-server/rallar-system/group-state/inbox/group-state-inbox-result.ts';
-import type { GroupRef, GroupSnapshot } from '@shared/api/group-types.ts';
 import type {
     ConnectGroupPresenceSessionRequest,
     DisconnectGroupPresenceSessionRequest,
@@ -113,7 +111,15 @@ async function writeGroupPresenceConnect(
                 request: await readGroupStateRouteRequest<ConnectGroupPresenceSessionRequest>(context)
             })
         );
-        return context.json(await readGroupPresenceRouteSnapshot(dependencies, { ...scope, groupId }, receipt));
+        return context.json(
+            await toGroupStateResponse({
+                kind: 'presence',
+                principalId: authSession.clientId,
+                receipt,
+                ref: { ...scope, groupId },
+                service: dependencies.groupStateService
+            })
+        );
     }
     catch (error) {
         return toGroupMutationErrorResponse(context, error);
@@ -140,7 +146,15 @@ async function writeGroupPresenceHeartbeat(
                 request: await readGroupStateRouteRequest<HeartbeatGroupPresenceSessionRequest>(context)
             })
         );
-        return context.json(await readGroupPresenceRouteSnapshot(dependencies, { ...scope, groupId }, receipt));
+        return context.json(
+            await toGroupStateResponse({
+                kind: 'presence',
+                principalId: authSession.clientId,
+                receipt,
+                ref: { ...scope, groupId },
+                service: dependencies.groupStateService
+            })
+        );
     }
     catch (error) {
         return toGroupMutationErrorResponse(context, error);
@@ -167,7 +181,15 @@ async function writeGroupPresenceDrain(
                 request: await readGroupStateRouteRequest<DrainGroupPresenceSessionRequest>(context)
             })
         );
-        return context.json(await readGroupPresenceRouteSnapshot(dependencies, { ...scope, groupId }, receipt));
+        return context.json(
+            await toGroupStateResponse({
+                kind: 'presence',
+                principalId: authSession.clientId,
+                receipt,
+                ref: { ...scope, groupId },
+                service: dependencies.groupStateService
+            })
+        );
     }
     catch (error) {
         return toGroupMutationErrorResponse(context, error);
@@ -194,7 +216,15 @@ async function writeGroupPresenceDisconnect(
                 request: await readGroupStateRouteRequest<DisconnectGroupPresenceSessionRequest>(context)
             })
         );
-        return context.json(await readGroupPresenceRouteSnapshot(dependencies, { ...scope, groupId }, receipt));
+        return context.json(
+            await toGroupStateResponse({
+                kind: 'presence-disconnect',
+                principalId: authSession.clientId,
+                receipt,
+                ref: { ...scope, groupId },
+                service: dependencies.groupStateService
+            })
+        );
     }
     catch (error) {
         return toGroupMutationErrorResponse(context, error);
@@ -213,18 +243,4 @@ async function readGroupPresenceRouteTarget(
         dependencies
     });
     return { authSession, scope, groupId, sessionId: context.req.param('sessionId') };
-}
-
-/** The room's current snapshot after the presence write, as every presence route answers. */
-async function readGroupPresenceRouteSnapshot(
-    dependencies: GroupStateRouteDependencies,
-    ref: GroupRef,
-    receipt: GroupStateInboxDurableResult
-): Promise<GroupSnapshot> {
-    return await toGroupStateResponse({
-        kind: 'presence',
-        receipt,
-        ref,
-        service: dependencies.groupStateService
-    });
 }

@@ -992,13 +992,21 @@
         "status": 200,
         "body": {
           "group": {
-            "groupId": "{groupId}",
-            "guestInvitation": {
-              "verifier": "7ead0c19c7909b27c1b19c44b07278bcf62dc674f89428b84dd833f0b89debc3",
-              "expiresAtEpochMs": "integer"
+            "groupId": "{groupId}"
+          },
+          "members": [
+            {
+              "principalId": "{guestClientId}",
+              "status": "left"
             }
+          ]
+        },
+        "comparators": [
+          {
+            "path": "members",
+            "length": 1
           }
-        }
+        ]
       }
     },
     {

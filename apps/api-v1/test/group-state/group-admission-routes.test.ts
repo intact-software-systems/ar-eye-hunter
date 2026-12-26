@@ -236,6 +236,7 @@ test('group join-code response omits its event while preserving response fields'
     const snapshot = createGroupStateRouteSnapshot('room-1');
     const response = toGroupStateResponse({
         kind: 'join-code',
+        principalId: 'alice',
         written: {
             status: 'ok',
             result: {
