@@ -149,6 +149,45 @@ async function clickNotification(page: Page, message: CourtAlertMessage) {
     expect(generic).toBe(true);
 }
 
+test('a worker denied cache access opens the offered table once through its scoped URL', async ({ page }) => {
+    await createGameNight(page);
+    const next = readNextOffer(page);
+    await page.getByRole('button', { name: 'Play next' }).click();
+    const message = await next;
+    await page.evaluate(async () => {
+        await navigator.serviceWorker.ready;
+    });
+    const [worker] = page.context().serviceWorkers();
+    const opened = await worker.evaluateHandle(() => {
+        Object.defineProperty(globalThis, 'caches', {
+            get() {
+                throw new DOMException('Storage is blocked', 'SecurityError');
+            }
+        });
+        // A synthetic click has no user activation. Capture the browser's launch request.
+        const urls: string[] = [];
+        const workerGlobal: object = globalThis;
+        if ('clients' in workerGlobal && workerGlobal.clients instanceof Object) {
+            Object.defineProperty(workerGlobal.clients, 'openWindow', {
+                async value(url: string) {
+                    urls.push(url);
+                    return null;
+                }
+            });
+        }
+        return urls;
+    });
+    await clickNotification(page, message);
+    const launches = await opened.jsonValue();
+    expect(launches).toHaveLength(1);
+    const returning = await page.context().newPage();
+    await page.close();
+    await openInvitation(returning, launches[0]);
+    await expect(returning.getByText('Table alert opened.')).toBeVisible();
+    await expect(returning.getByRole('button', { name: 'Take seat' })).toBeEnabled();
+    expect(new URL(returning.url()).hash).toBe('');
+});
+
 test('a warm click reopens the lobby and a fresh launch recovers the hint until a seat is taken', async ({ browser, page }) => {
     const host = await browser.newPage();
     await createGameNight(host);

@@ -29,7 +29,10 @@ self.addEventListener('notificationclick', (event) => {
     event.notification.close();
     event.waitUntil(openCourtAlertClick({
         scope: self.registration.scope,
-        storage: self.caches,
+        // The browser may deny access on property read. Keep that read inside the SDK storage boundary.
+        get storage() {
+            return self.caches;
+        },
         message: event.notification.data,
         windows: () => self.clients.matchAll({ type: 'window', includeUncontrolled: true }),
         openWindow: (url) => self.clients.openWindow(url)
