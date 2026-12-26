@@ -372,6 +372,30 @@ One page with real queues and one full channel, receipts on, three runs each, 20
 - **Limit:** at 30 players A was so loaded that it sent fewer messages, and it ran for a shorter time. Its row there is not a clean comparison for the weak player.
 - Inferred, not measured: with 170 copies held, one copy under P+R waits about 3.4 s between two tries, and its hand-over to `ws` can take several seconds.
 
+### The lane repair in the browser
+
+Room of 8 over `rtc`, 15 s, the weak player joins last, 19 sessions on 2026-12-26, one at a time, processor at most 86 %. "Beside weak" is healthy `live` whose sender or
+relay also serves the weak player. In brackets: that share of all healthy pairs.
+
+| Session | A: beside weak | A: weak `command`s | P+R: beside weak | P+R: weak `command`s | W+E: beside weak | W+E: weak `command`s |
+| ------- | -------------- | ------------------ | ---------------- | -------------------- | ---------------- | -------------------- |
+| 1       | (8 %)          | 87 %               | 100 % (33 %)     | 86 %                 | 77 % (50 %)      | 85 %                 |
+| 2       | (none)         | 82 %               | 99 % (92 %)      | 88 %                 | (none)           | 82 %                 |
+| 3       | 64 % (20 %)    | 85 %               | 100 % (33 %)     | **55 %**             | 72 % (39 %)      | 81 %                 |
+| 4       | (none)         | 85 %               | 100 % (17 %)     | 82 %                 | 79 % (45 %)      | 83 %                 |
+| 5       | 15 % (68 %)    | **75 %**           | 98 % (67 %)      | 86 %                 | 75 % (17 %)      | 81 %                 |
+| 6       | 17 % (76 %)    | 84 %               |                  |                      | 92 % (78 %)      | **78 %**             |
+| 7       | 31 % (31 %)    | **81 %**           |                  |                      |                  |                      |
+| 8       | 10 % (57 %)    | 83 %               |                  |                      |                  |                      |
+| Mean    | 27 %           | 83 %               | **99 %**         | 79 %                 | **79 %**         | 82 %                 |
+
+- **Both forms pass; P+R is taken.** Beside weak: P+R +72 points (clear beyond 23), W+E +52 (clear beyond 24). Weak `command`s: -3.3 and -1.1 points, `notification`s -3.8 and
+  -1.8; the rule allows 5. W+E is not better by 5 points anywhere, so the smaller change is taken.
+- **Bold `command`s:** sessions in which the weak player passed messages on for others. P+R's session 3 is one: 55 % of the weak player's `command`s, and of the healthy pairs that go
+  **through** it 0 % of the `live` and 23 % of the `command`s came in time. A's sessions 5 and 7: 0 and 1 % of that `live`, 19 and 46 % of those `command`s. No lane repair changes that case.
+- Without session 3 P+R's weak `command`s are at 85.5 %. The limit of this comparison: how often the weak player becomes a relay is chance here, and the few sessions do not even it out.
+- Sessions with less than 10 % beside weak are shown and left out of that mean, as the rule says; three more were run for A and one for W+E.
+
 ### Do more true readings help the planner?
 
 The real planner code with invented rooms, no browser and no messages, 2026-12-26. One relay's lane is full for 60 s and gives no reading. After that it
