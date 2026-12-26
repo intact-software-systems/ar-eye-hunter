@@ -1,0 +1,85 @@
+# Sending less when every route is bad: a trial
+
+A trial for [Adaptive ALM](../../plans/active/alm-adaptiveness.md) (D1379). It asks whether a room stays alive longer, and
+whether important messages arrive better, if ALM sends less, least important first, when every route of a player is bad at
+once. The maintainer, 2026-12-26: "yes, start the trial of steps 2 and 3". The steps as named to the maintainer:
+"2. sent less when every route is bad, dropping the least important messages first; 3. protected the traffic that keeps a room
+online, whatever else has to wait."
+
+**Nothing here goes into the product.** The rules are switches in a throwaway copy. If the trial shows no clear gain, the plan
+needs a smaller promise.
+
+## The rules of the comparison
+
+Written and committed after the harm was measured on unchanged `main` and before any run of a rule. A later change is dated
+and says why.
+
+### The ways compared
+
+Limits are bytes unsent in ALM's channel to a peer, or in the page's WebSocket.
+
+| Name | What it does                                                                                                                              |
+| ---- | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| A    | Today: `live` is refused at 64 KiB unsent over `rtc` and 256 KiB over `ws`; everything else waits there                                   |
+| N    | `live` only while nothing is unsent. Its next value takes the place of the one refused, so this is "`live` replaces its own unsent value" |
+| L    | `live` only below 8 KiB                                                                                                                   |
+| T    | In order: `live` below 8 KiB, `notification` below 24 KiB, `command` as today                                                             |
+| Q    | A smaller queue for all, without an order: everything below 16 KiB                                                                        |
+| E    | By slice 1's link estimate: `live` refused from 300 ms of receipt latency, `notification` from 1,500 ms                                   |
+| S    | At the server: a `live` copy is not written to a player's WebSocket that holds 8 KiB unsent. Alone, and with the best rule of the browser |
+
+- A refused send ends `rejected` with `congested`, today's typed value. None is dropped silently by the browser. S drops a copy
+  without telling its sender; `live` asks no receipt today, so its sender learns no more about one that arrives expired.
+- E reads the mean latency. A send resent after 2 s gives no sample, so where more than half are resent it reads as 2 s.
+- S acts at the server, where the plan rules nothing adaptive yet (section 5.5). It is a fixed limit and a trial.
+
+### What decides
+
+- **Step 2, sending less.** Named measure: the share of the `command` copies to and from the weak player, due in the bad time,
+  that arrive within their 30 s. A command the page could not offer because it was disconnected counts as due.
+  Smallest gain worth having: **10 percentage points** over A.
+- **Step 3, keeping the room online.** Named measure: the share of the bad time in which the weak player is connected.
+  Smallest gain worth having: **10 percentage points**.
+- Deciding places: `ws`, `rtc` and `rtc` with fallback, each judged alone. None decides for the others.
+- **Watched:** the share of `notification` and `live` that arrive in time; commands reported failed that everyone had; the
+  time until both `live` and `command` arrive again after the network is good; what the two healthy players receive from each
+  other; the uplink's use.
+- **Harm on a good network:** `live` arrives less by more than 1 point or is older at the median by more than 20 ms; a command
+  is lost; a connection is lost; or more than 1 % of the `live` sends are refused.
+- **A step is dropped** where no way passes its gain clearly, or where every way that does harms the good network.
+- **The simplest wins.** E is taken over a fixed limit, and T over L or N, only if it is clearly better by 5 points of the named
+  measure somewhere, and nowhere clearly worse by 5. For T and E against L the place is also "important too much" below.
+
+### Conditions
+
+One player of three is weak: everything it sends and receives, peer connections, WebSocket and HTTP, passes one queue in each
+direction. All three send. Messages are 1,400 bytes of random letters.
+
+| Condition          | The weak player's path, each direction          | Each player sends a second                    | Ways               |
+| ------------------ | ----------------------------------------------- | --------------------------------------------- | ------------------ |
+| Too much           | 160 kbit/s, 1 s of queue, for 120 s, then free  | 8 `live`, 2 `notification`, 2 `command`       | all, then the best |
+| Important too much | the same                                        | 8 `live`, 8 `notification`, 2 `command`       | A, L, T, E         |
+| Short queue        | the same with 300 ms of queue                   | as "too much"                                 | A, the best        |
+| Good               | no limit, 60 s                                  | as "too much"                                 | A, the best, E     |
+| Overloaded page    | no limit; one page's processor slowed six times | as "too much"                                 | A, the best, E     |
+| Larger room        | 160 kbit/s for one player                       | set so that the weak path is as full as above | A, the best        |
+
+### Runs
+
+1. **Screening:** one run of each way on "too much". It only picks which ways go on, and none of its runs is counted after.
+2. **Judging:** A, the best fixed way and E, five new runs of each for each carrier on "too much", in blocks of one run of
+   each way; the order turns by one place from block to block. Other conditions get three blocks and are read as a range, not
+   judged, except harm, which counts whenever it shows.
+3. A difference is **clear** when the mean of the five differences, block by block, is further from zero than 2.78 times their
+   standard deviation divided by the square root of 5 (D1347). There is no second look.
+4. A run is void only when a peer link was missing before the network turned bad, a page crashed, or the machine was more than
+   90 % busy. Void runs are listed and run again.
+
+**Deviations from section 7 of the plan.**
+
+- Not the severe profile's relays, but a network of its own in the operating system for each player. The relays limit each
+  connection by itself, so a player's routes would not share one full path, and they hold up to 256 KiB themselves, which hides
+  a lower limit on `ws` from the browser.
+- This kernel cannot add delay or lose packets on purpose, so there is neither beyond what the full queue causes.
+- A run has no seed: there is nothing to draw. Blocks take the place of seeds.
+- Two runs go on at a time on one machine of four processors.
