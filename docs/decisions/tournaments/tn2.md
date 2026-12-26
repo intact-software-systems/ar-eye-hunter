@@ -21,6 +21,7 @@
   and the player's repeat runs. A player's row stored before the update keeps its earlier id until it is removed, by
   default one day after it finished. A refusal keeps its request id because a repeat must answer what the first request
   answered, also when the first answer was lost on the way.
+  An id is held to 128 characters before it is digested, as the row key is.
 - Code and tests: `packages/shared-server/rallar-system/app-inbox/to-app-inbox-actor-request-id.ts`,
   `packages/shared-server/rallar-system/tournaments/register-tournament-inbox.ts`,
   `packages/relic-hunters/server/relic-game-inbox-service.ts`,

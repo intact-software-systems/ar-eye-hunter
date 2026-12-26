@@ -138,12 +138,32 @@ test('takes the player of a request from the checked login', async () => {
     });
 }, TEST_TIMEOUT_MS);
 
+test('admits a request id of up to 128 characters and refuses a longer one before it stores anything', async () => {
+    await withRelicTestMatch(async (match) => {
+        const [alice] = match.cup.players;
+        await waitForRelicPhase(match, 'planning');
+        const longest = crypto.randomUUID().padEnd(128, 'a');
+        const tooLong = crypto.randomUUID().padEnd(129, 'a');
+        const reset = (requestId: string) => ({ player: alice, path: `reset/requests/${requestId}`, body: null });
+
+        assert.deepEqual(await sendRelicRequest(match, reset(longest)), SETTINGS_REFUSAL);
+        assert.equal((await sendRelicRequest(match, reset(tooLong))).status, 400);
+
+        assert.equal((await readStoredCommands(match, longest)).length, 1);
+        assert.deepEqual(await readStoredCommands(match, tooLong), []);
+    });
+}, TEST_TIMEOUT_MS);
+
 async function withRelicTestMatch(run: (match: RelicTestMatch) => Promise<void>): Promise<void> {
     time.aheadMs = 0;
     const cup = await createTournamentTestCup(server, RELIC_TOURNAMENT_GAME_PROFILE.scope);
     const { gameId } = await startTournamentTestMatch(cup);
-    await run({ server, cup, gameId });
-    await cancelTournamentTestCup(cup, RELIC_TOURNAMENT_GAME_PROFILE.gameLifecycleTopic);
+    try {
+        await run({ server, cup, gameId });
+    }
+    finally {
+        await cancelTournamentTestCup(cup, RELIC_TOURNAMENT_GAME_PROFILE.gameLifecycleTopic);
+    }
 }
 
 async function startRelicTestServer(): Promise<TracedRallarServer> {

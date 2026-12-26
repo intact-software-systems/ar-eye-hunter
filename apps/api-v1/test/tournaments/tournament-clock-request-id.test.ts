@@ -18,7 +18,7 @@ import {
 
 const SCOPE = { applicationId: 'game', workspaceId: 'default' };
 /** Long enough to check in and send one more request after the match is scheduled. */
-const NO_SHOW_GRACE_MS = 3_000;
+const NO_SHOW_GRACE_MS = 6_000;
 const TEST_TIMEOUT_MS = 60_000;
 
 test('settles each unattended match at its deadline beside a player\'s request of the same id', async () => {

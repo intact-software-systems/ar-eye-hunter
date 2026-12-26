@@ -369,6 +369,19 @@ describe('AR Eye tournament mutation authority', () => {
         }
     );
 
+    it('runs the start tick beside a first input of the same id', async () => {
+        const game = await createArenaTournamentSqlFixture();
+        try {
+            const { runtime, operation } = startArenaInbox(game);
+            const input = await connectOwner(game);
+            expect((await drainArenaInbox(runtime, operation, input)).status).toBe('applied');
+            expect((await drainArenaInbox(runtime, operation, tick(input.requestId))).status).toBe('applied');
+        }
+        finally {
+            await game.storage.close();
+        }
+    });
+
     it('answers each player\'s input and its repeats by that player\'s own first result', async () => {
         const game = await createArenaTournamentSqlFixture();
         try {

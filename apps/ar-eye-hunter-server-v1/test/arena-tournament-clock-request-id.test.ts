@@ -50,28 +50,32 @@ test('ticks the arena on beside a player\'s input of the same id', async () => {
     startArenaTestServer(server, { nowEpochMs: () => time.heldAtEpochMs ?? Date.now(), onSnapshotPublished: () => {} });
     try {
         const cup = await createTournamentTestCup(server, ARENA_TOURNAMENT_GAME_PROFILE.scope);
-        const { roomRef } = await startTournamentTestMatch(cup);
-        const match = { server, cup, path: `/api/ar-eye/rooms/${roomRef.groupId}/tournament`, roomId: roomRef.groupId, time };
-        const [alice, bob] = cup.players;
-        await waitForArenaTime(match, Date.now());
+        try {
+            const { roomRef } = await startTournamentTestMatch(cup);
+            const match = { server, cup, path: `/api/ar-eye/rooms/${roomRef.groupId}/tournament`, roomId: roomRef.groupId, time };
+            const [alice, bob] = cup.players;
+            await waitForArenaTime(match, Date.now());
 
-        const firstTick = await holdArenaBeforeTick(match);
-        const accepted = await sendArenaInput(match, alice, firstTick.requestId);
-        assert.equal(accepted.status, 'applied');
-        await releaseArenaTick(match, firstTick);
+            const firstTick = await holdArenaBeforeTick(match);
+            const accepted = await sendArenaInput(match, alice, firstTick.requestId);
+            assert.equal(accepted.status, 'applied');
+            await releaseArenaTick(match, firstTick);
 
-        const secondTick = await holdArenaBeforeTick(match);
-        const refused = await sendArenaInput(match, alice, secondTick.requestId);
-        assert.equal(refused.reason, 'stale-input');
-        const byOtherPlayer = await sendArenaInput(match, bob, firstTick.requestId);
-        assert.equal(byOtherPlayer.status, 'applied');
-        assert.notEqual(byOtherPlayer.simulatedAtEpochMs, accepted.simulatedAtEpochMs);
-        await releaseArenaTick(match, secondTick);
+            const secondTick = await holdArenaBeforeTick(match);
+            const refused = await sendArenaInput(match, alice, secondTick.requestId);
+            assert.equal(refused.reason, 'stale-input');
+            const byOtherPlayer = await sendArenaInput(match, bob, firstTick.requestId);
+            assert.equal(byOtherPlayer.status, 'applied');
+            assert.notEqual(byOtherPlayer.simulatedAtEpochMs, accepted.simulatedAtEpochMs);
+            await releaseArenaTick(match, secondTick);
 
-        assert.deepEqual(await sendArenaInput(match, alice, firstTick.requestId), accepted);
-        assert.deepEqual(await sendArenaInput(match, alice, secondTick.requestId), refused);
-        assert.deepEqual(await sendArenaInput(match, bob, firstTick.requestId), byOtherPlayer);
-        await cancelTournamentTestCup(cup, ARENA_TOURNAMENT_GAME_PROFILE.gameLifecycleTopic);
+            assert.deepEqual(await sendArenaInput(match, alice, firstTick.requestId), accepted);
+            assert.deepEqual(await sendArenaInput(match, alice, secondTick.requestId), refused);
+            assert.deepEqual(await sendArenaInput(match, bob, firstTick.requestId), byOtherPlayer);
+        }
+        finally {
+            await cancelTournamentTestCup(cup, ARENA_TOURNAMENT_GAME_PROFILE.gameLifecycleTopic);
+        }
     }
     finally {
         await server.stop();
