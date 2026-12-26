@@ -1777,7 +1777,11 @@ at most 4 MiB), and no field has a default. `publication` on a `command` or
 without it `missing-publication`, and a live channel with a durability other
 than `volatile` `$.durability` `invalid-durability`. A live send is
 best-effort, asks no receipt, is volatile and lives 1 s
-(`AL_LIVE_CHANNEL_TTL_MS`), which `ttlMs` overrides. It names the `resourceId`
+(`AL_LIVE_CHANNEL_TTL_MS`), which `ttlMs` overrides. Set it to the greatest age at
+which a value is still worth showing, and leave it at the default unless an older
+value would do harm: in a trial with 350 ms between players over WS, 250 ms
+delivered nothing and 1,000 ms everything
+([trial](../playground/alm/alm-live-lifetime-trial.md)). It names the `resourceId`
 of the stream it publishes, and a send without one is refused `$.resourceId`
 `missing-resource-id`. A live send that asks `reliability: 'at-least-once'` or
 an at-least-once `qos.delivery`, an `ack` or `qos.ack` other than `none`, `seq`,

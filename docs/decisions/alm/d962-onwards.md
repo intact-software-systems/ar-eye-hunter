@@ -17409,6 +17409,12 @@ Card G, a dead tab's message, asked on its own after the six:
 - Reason, as the maintainer's scenario gives it: "An app configures time-to-live on live messages to be 250 milliseconds.
   However, let's say there is a group of 5 an none of them can receive any data due to them being further away latency
   wise. This can be noticed in ALM, if there is 100 percent loss, the ttl can be adaptive to achieve some qos."
+- Tested, 2026-12-26, by the session that carried out the trial: the one stretching rule tried is not built. It is worse than the app's own
+  fixed lifetime of 1,000 ms, today's default: after a stall no better (-6.3 ±6.9 points of the values that arrive), and with a full uplink 10.2 ±6.5
+  points worse. Not covered: a limit above 1,000 ms, `rtc` at a long distance, and a signal that comes before the loss. The report is
+  `playground/alm/alm-live-lifetime-trial.md`.
+- Follow-ups named there and not started: telling a sender that a player keeps none of its `live` values, and what the RTC circuit
+  breaker makes of a full channel, which waits for the trial of D1378.
 - Code and tests: none
 - Database writes outside AppInbox: none.
 - Source: the maintainer's answer, 2026-12-26, as the orchestrating session relayed it word for word.

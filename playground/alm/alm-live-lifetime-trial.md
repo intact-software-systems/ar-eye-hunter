@@ -370,6 +370,8 @@ refuses a send although the channels have drained. With the exemption the test p
 - **With the fallback it helps by accident.** In those 10 s everything goes over `ws` and 99 to 100% arrives. Without it the hand-over ends once the channel is a
   little below its limit of 64 KiB: from second 6 on about 21 to 37% arrive over `rtc` and ever fewer over `ws`, since a nearly full channel accepts copies that expire
   while they wait in it.
+- **For the switch trial (D1378):** with the fallback the open breaker already is an accidental switch to the server, and while it lasted at 350 ms 99 to
+  100% arrived. That is evidence for D1378 from sessions made for another question.
 - So `congested` was left counting by nobody's decision, and yet something now rests on it.
 
 **Candidates, named and not built:**
