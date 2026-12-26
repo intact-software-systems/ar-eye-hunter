@@ -1,3 +1,4 @@
+import type { GroupRef } from '@shared/api/group-types.ts';
 import type { QRtcSignalingMessage } from '@shared/webrtc/qrtc-signaling-contracts.ts';
 import type { SessionOwnershipProofSocket } from './session-ownership-proof-socket.mts';
 
@@ -16,6 +17,8 @@ export namespace SessionOwnershipSignalBatch {
         readonly sender: SessionOwnershipProofSocket;
         readonly senderSessionId: string;
         readonly recipientSessionId: string;
+        /** The room each signal names: its sender and its recipient are live in it (D1256). */
+        readonly room: GroupRef;
     }
 
     /** What every socket of the recipient session took of one batch. */
@@ -43,7 +46,7 @@ export class SessionOwnershipSignalBatch {
     static send(input: SessionOwnershipSignalBatch.Input): SessionOwnershipSignalBatch {
         const messageIds = new Set<string>();
         for (let index = 0; index < input.signalCount; index += 1) {
-            messageIds.add(input.sender.sendSignal(toIceCandidateSignal(input, index)).id.msgId);
+            messageIds.add(input.sender.sendSignal(toIceCandidateSignal(input, index), input.room).id.msgId);
         }
         return new SessionOwnershipSignalBatch(input, messageIds);
     }

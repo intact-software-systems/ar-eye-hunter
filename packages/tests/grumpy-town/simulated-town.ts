@@ -63,9 +63,12 @@ export class SimulatedTown {
     private room: GroupSnapshot;
     private matches = 0;
     private readonly sent: string[] = [];
+    private nextLost: TownMatchAction['kind'] | undefined;
     private deliveries = 0;
     private isLost: () => boolean = () => false;
     private deliveryDelaysMs: readonly number[] = [30];
+    private readonly extraDelaysMs = new Map<string, number>();
+    private readonly roomNewsDelaysMs = new Map<string, number>();
     private readonly lastArrivals = new Map<string, number>();
 
     constructor(owner: string) {
@@ -111,9 +114,18 @@ export class SimulatedTown {
         page.match.stop();
         page.stopRenewal();
         page.outage = 'closed';
+        if (awayMs > 0) {
+            this.hearLeave(player);
+        }
+        await this.pass(awayMs);
+        this.open(player);
+    }
+
+    /** The server hears that the player's connection closed, instead of waiting for its lease to end. */
+    hearLeave(player: string): void {
         const now = this.timers.nowMs();
         const left = this.room.activeSessions.find((session) => session.sessionId === player);
-        if (left && awayMs > 0) {
+        if (left) {
             const metadata = observeRoomDirectorPresence(this.room.group.metadata, { ...left, expiresAtEpochMs: now }, now);
             this.publishRoom({
                 ...this.room,
@@ -121,8 +133,6 @@ export class SimulatedTown {
                 group: { ...this.room.group, metadata }
             });
         }
-        await this.pass(awayMs);
-        this.open(player);
     }
 
     cutOff(player: string, outage: TownOutage): void {
@@ -148,6 +158,16 @@ export class SimulatedTown {
         this.deliveryDelaysMs = delaysMs;
     }
 
+    /** What this player sends arrives this much later. */
+    slowDown(player: string, delayMs: number): void {
+        this.extraDelaysMs.set(player, delayMs);
+    }
+
+    /** The page of this player hears of a change of the room this much later than the others. */
+    delayRoomNews(player: string, delayMs: number): void {
+        this.roomNewsDelaysMs.set(player, delayMs);
+    }
+
     /** This share of the messages never arrives. Which ones looks random and is the same in every run of a `seed`. */
     loseDeliveries(share: number, seed: number): void {
         let state = seed;
@@ -155,6 +175,11 @@ export class SimulatedTown {
             state = (state * 48_271) % 2_147_483_647;
             return state / 2_147_483_647 < share;
         };
+    }
+
+    /** The next message of this kind never arrives. */
+    loseNext(kind: TownMatchAction['kind']): void {
+        this.nextLost = kind;
     }
 
     /** How many match messages of this kind the pages have sent. */
@@ -244,10 +269,18 @@ export class SimulatedTown {
 
     private publishRoom(room: GroupSnapshot): void {
         this.room = room;
-        for (const page of this.pages.values()) {
-            if (!page.outage) {
-                page.room = room;
+        for (const [player, page] of this.pages) {
+            const delayMs = this.roomNewsDelaysMs.get(player) ?? 0;
+            if (page.outage) {
+                continue;
             }
+            if (delayMs === 0) {
+                page.room = room;
+                continue;
+            }
+            this.timers.schedule(() => {
+                page.room = room;
+            }, delayMs);
         }
     }
 
@@ -291,6 +324,10 @@ export class SimulatedTown {
 
     private deliver(sender: string, payload: string, recipients: readonly string[]): void {
         this.sent.push(payload);
+        if (decodeTownMatchFrame(payload).right?.action.kind === this.nextLost) {
+            this.nextLost = undefined;
+            return;
+        }
         const raw = newALUnicastMessage({
             senderId: sender,
             createdAtEpochMs: this.timers.nowMs(),
@@ -316,7 +353,8 @@ export class SimulatedTown {
             if (this.isLost()) {
                 continue;
             }
-            const delayMs = this.deliveryDelaysMs[(this.deliveries += 1) % this.deliveryDelaysMs.length];
+            const delayMs = this.deliveryDelaysMs[(this.deliveries += 1) % this.deliveryDelaysMs.length] +
+                (this.extraDelaysMs.get(sender) ?? 0);
             const arrivesAtMs = Math.max(this.timers.nowMs() + delayMs, this.lastArrivals.get(path) ?? 0);
             this.lastArrivals.set(path, arrivesAtMs);
             this.timers.schedule(async () => {

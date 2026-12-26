@@ -2869,7 +2869,7 @@ owner that now holds it. A `basis` says what was read in the code, in one senten
     {
       "id": "apps/api-v1/src/composition/create-api-v1-mutation-runtime.ts#createApiV1MutationResources",
       "class": "composition-root",
-      "count": 5,
+      "count": 6,
       "basis": "Constructs on the root handle AppInbox's queue repository (createPSqlResourceInboxRepository, wrapped by the PSqlQueueBox AppInbox uses), the results and runtime-state repositories, and the client and group state-event repositories that the domain repositories are given."
     },
     {

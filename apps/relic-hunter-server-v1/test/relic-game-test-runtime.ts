@@ -153,6 +153,7 @@ function createStartedRelicTestStack(
 export function createRelicTestMutationRuntime(database: PSqlSql, now: number): ApiV1MutationRuntime {
     return createApiV1MutationRuntime({
         database,
+        endingReadDatabase: database,
         serviceId: 'cold-worker',
         wsOutboundAdmissionNamespace: API_V1_TEST_WS_OUTBOUND_ADMISSION_NAMESPACE,
         authCredentialSecret: 'test-secret-for-cold-composition-12345',

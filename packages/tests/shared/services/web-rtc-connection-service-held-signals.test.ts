@@ -23,6 +23,8 @@ interface HeldSignalFixture {
     readonly admittedPeerIds: Set<string>;
     readonly deniedPeerIds: Set<string>;
     readonly refusalReasons: Map<string, string>;
+    /** The peers whose offers no room lets this page answer, also once it has a connection to them. */
+    readonly unanswerablePeerIds: Set<string>;
     deliver(envelope: ALMessage): Promise<void | 'retry'>;
 }
 
@@ -128,6 +130,21 @@ it.each([LAYOUT_REASON, OTHER_REASON])(
     }
 );
 
+it.each([
+    { side: 'answers', peerId: 'z-peer', outcome: 'retry' },
+    { side: 'sends the offers', peerId: '0-peer', outcome: undefined }
+])(
+    'holds an offer of a peer it already has, which no room lets it answer, only on the side that answers ($side)',
+    async ({ peerId, outcome }) => {
+        const fixture = await createHeldSignalFixture();
+        fixture.admittedPeerIds.add(peerId);
+        expect(fixture.service.ensurePeerConnectionStarted(peerId).right?.peer.peerId).toBe(peerId);
+        fixture.unanswerablePeerIds.add(peerId);
+
+        expect(await fixture.deliver(toSignalEnvelope(peerId, 'offer-1'))).toBe(outcome);
+    }
+);
+
 // Baselines for live delivery slice 2: what a candidate that overtakes its offer meets at the recipient today.
 it.each([
     { order: 'after', peerId: 'z-peer' },
@@ -197,6 +214,7 @@ async function createHeldSignalFixture(maxPeerConnections?: number): Promise<Hel
     const admittedPeerIds = new Set<string>();
     const deniedPeerIds = new Set<string>();
     const refusalReasons = new Map<string, string>();
+    const unanswerablePeerIds = new Set<string>();
     const service = new WebRtcConnectionService(signaler, {
         sessionId: SELF,
         token: 'test-token',
@@ -225,6 +243,7 @@ async function createHeldSignalFixture(maxPeerConnections?: number): Promise<Hel
                     ? 'deny'
                     : { decision: 'retry', reason: refusalReasons.get(peerId) ?? LAYOUT_REASON };
             },
+            decideOfferToKnownPeer: ({ peerId }) => unanswerablePeerIds.has(peerId) ? { decision: 'retry', reason: LAYOUT_REASON } : 'allow',
             decideOutbound: ({ peerId }) => admittedPeerIds.has(peerId)
         }
     });
@@ -236,6 +255,7 @@ async function createHeldSignalFixture(maxPeerConnections?: number): Promise<Hel
         admittedPeerIds,
         deniedPeerIds,
         refusalReasons,
+        unanswerablePeerIds,
         deliver: async (envelope) => await connected!.callbacks.onMessage(SELF, 'test-token', envelope)
     };
 }
