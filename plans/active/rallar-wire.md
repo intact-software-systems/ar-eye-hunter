@@ -441,7 +441,7 @@ slice's evidence select it.
   - Grumpy Town (1 s) and Dropworks (2.5 s) gain. AR Eye renews at the default 20 s. Relic uses the games host, which has no
     such rule; a short renewal there would need one.
   - It lowers the wire bytes only: before compression a member still receives 5.4 KiB/s, so the idle row stays open (RW1).
-  - Open: whether RW16, which accepts frame-size hints on the WebSocket, also covers these HTTP answers.
+  - Accepted (RW20): what the size of these compressed answers can reveal, the join code's hash included.
 - **An answer with the leases only, if the idle budget asks for it.** While the revision is unchanged only the lease times
   differ; the body would be 200 B instead of 5.3 KB, and a member would receive about 0.7 KiB/s (Derived), against 1.9 with
   compression. A full answer
@@ -505,7 +505,7 @@ slice's evidence select it.
   invitation secrets travel over HTTP only (read from the wire contracts, not captured). Reading either
   needs an observer of the encrypted frame sizes who also sends into the room. `shared` keeps nothing
   between messages, for a deployment that must rule it out. The maintainer accepted this (RW16).
-- **Rulings are recorded.** The rulings so far are RW1 to RW19 in `docs/decisions/wire.md`. Each
+- **Rulings are recorded.** The rulings so far are RW1 to RW20 in `docs/decisions/wire.md`. Each
   further ruling becomes the next `RW` entry, in the pull request that first
   acts on it.
 

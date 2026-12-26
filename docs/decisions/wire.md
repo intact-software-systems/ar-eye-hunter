@@ -24,6 +24,7 @@ meter and the two budgets.
 | [RW17](#rw17) | Ten messages over 128 KiB in 10 seconds close the connection             | In force |
 | [RW18](#rw18) | Refused messages are read up to a limit, then dropped unread             | In force |
 | [RW19](#rw19) | Play may resume up to about 1 s later after a lost host on slow machines | In force |
+| [RW20](#rw20) | Compressed heartbeat answers may hold the join code's hash               | In force |
 
 ### RW1
 
@@ -322,4 +323,21 @@ meter and the two budgets.
   aged. It now lasts close to its configured time.
 - Code and tests: `packages/shared-web/browser/session/browser-session-heartbeat.ts`,
   `packages/tests/shared-web/session/browser-session-heartbeat-recovery.test.ts`; pull request 1401
+- Source: the maintainer's answer in the session that ran the compression trial
+
+### RW20
+
+- Date: 2026-12-26
+- Status: In force
+- Question: "May heartbeat answers be compressed although they contain the join code's hash?"
+- Options: accept it; or remove the hash from what members receive first, a separate change that delays the compression. The
+  session recommended accepting.
+- Decision: "Accept the hash risk". What the size of a compressed heartbeat answer can reveal is accepted, as RW16 accepts it
+  for WebSocket messages. It covers the two heartbeat answers only.
+- Reason, as the recommendation gives it: an attacker needs to see a member's encrypted traffic and to get their own text into
+  the room many times, and the answer holds the same group state the WebSocket already compresses. In a room of two that renews
+  each second, a member receives about 1.9 KiB/s instead of 5.4. The attack was not tried.
+- Limit: the rule is a closed list. An answer that carries an access token or another credential is not added to it.
+- Code and tests: `scripts/hosted-rallar/controller/rallar-controller-role.sh`,
+  `packages/tests/hetzner/hosted-api-compression.test.ts`; pull request 1438, not merged when this was recorded
 - Source: the maintainer's answer in the session that ran the compression trial
