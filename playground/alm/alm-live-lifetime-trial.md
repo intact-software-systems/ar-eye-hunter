@@ -165,3 +165,125 @@ their own; three near players and two far ones (300 ms each way), the same way, 
 **It is a defect worth repairing alone** if over `rtc` at 350 ms the worst-off player clearly gains 10 points or 100 ms, and no case shows a clear
 harm. **A harm is expected** with the fallback at 350 ms: the open breaker sends everything over `ws` for 10 s, where it arrives, while
 a channel that is nearly full takes copies that will expire in it. If that is seen, the exemption alone is not the repair.
+
+## 5. Result: the app's own longer lifetime
+
+45 sessions, all within the limit of section 2. Worst-off player; share of the values that arrived, and the difference with its 95%
+interval. "Close" is a difference that five sessions do not show.
+
+| Case                   | Carrier  | 250 ms    | 500 ms     | 1,000 ms   | 1,000 against 250          |
+| ---------------------- | -------- | --------- | ---------- | ---------- | -------------------------- |
+| far, 350 ms            | `ws`     | 0%        | 97 to 100% | 100%       | +100 points                |
+|                        | `rtc`    | 0%        | 0 to 24%   | 1 to 26%   | +11.5 ±11.8, close         |
+|                        | fallback | 0%        | 4 to 25%   | 12 to 49%  | +31.3 ±21.4                |
+| some far               | `ws`     | 0%        | 0%         | 98 to 100% | +99.5 ±1.1                 |
+|                        | `rtc`    | 0%        | 0%         | 23 to 90%  | +67.3 ±32.2                |
+|                        | fallback | 0%        | 0%         | 100%       | +100 points                |
+| eight players, 120 ms  | `rtc`    | 14%       | 70 to 96%  | 99 to 100% | +85.5 ±0.7                 |
+|                        | `ws`     | 93 to 99% | 100%       | 99 to 100% | +3.0 ±3.7, close           |
+| good                   | all      | 100%      | 100%       | 100%       | none                       |
+| full, 15 kB/s          | `ws`     | 88 to 100 | 99 to 100% | 100%       | +6.3 ±7.0, close           |
+| full, 150 kB/s         | `rtc`    | 0 to 25%  | 0 to 25%   | 3 to 35%   | +5.9 ±4.0                  |
+|                        | fallback | 0 to 25%  | 0 to 25%   | 7 to 31%   | +7.2 ±2.0                  |
+| full, 30 kB/s          | `rtc`    | 0%        | 0%         | 0%         | none                       |
+|                        | fallback | 12 to 35% | 4 to 51%   | 30 to 53%  | +19.0 ±20.6; age -868 ±267 |
+| recovers               | `ws`     | 94 to 98% | 93 to 98%  | 95 to 97%  | -0.3 ±2.8, close           |
+|                        | `rtc`    | 48 to 92% | 22 to 91%  | 0 to 90%   | -9.5 ±57.2, says nothing   |
+| after a stall of 1.5 s | `ws`     | 97 to 100 | 94 to 100% | 85 to 96%  | **-8.0 ±6.6**              |
+|                        | `rtc`    | 98 to 99% | 100%       | 89 to 100% | -2.5 ±6.6, close           |
+|                        | fallback | 98 to 99% | 100%       | 90 to 100% | **-4.9 ±4.6**              |
+
+- **Near players pay nothing that these sessions show** when far ones are in the room: their share changes by -0.3 ±1.5 points over `ws`, 0 with
+  the fallback, and +0.1 ±19.8 over `rtc`, which is too wide to rule a harm out.
+- **The one harm is after a stall.** The values lost were never seen by a receiver. Inferred: at 250 ms the values that waited are
+  dropped as expired, at 1,000 ms the server works through them and passes on only the newest. The sessions of section 6 show it
+  again, smaller: `ws` -5.8 ±6.9, close; fallback -4.7 ±3.8.
+- **At 350 ms `rtc` is poor with every lifetime.** A longer lifetime does not repair that; section 8 looks at one cause.
+
+**What the short lifetime buys an app.** One thing: no value older than 250 ms is ever handed to it. It does not make values fresher. At
+1,000 ms the newest value a player holds was nowhere shown to be older than at 250 ms, since `live` keeps only the newest of a stream. An app that must
+not use an old value can compare the value's own time when it uses it, and still have it to show meanwhile.
+
+## 6. Result: the stretching rule loses
+
+45 sessions with L and S on the same pages. Four miss the limit of section 2 narrowly (98.65 to 98.94%) and are run again: one of "full `ws`" and three of
+the larger room. **Their figures below are provisional.** The verdict does not hang on them, as the stall sessions all count.
+
+| Case                    | S against a fixed 1,000 ms                         |
+| ----------------------- | -------------------------------------------------- |
+| after a stall, `ws`     | share -6.3 ±6.9, close; age +21.8 ±13.4 ms, clear  |
+| after a stall, fallback | share +4.0 ±3.4, clear, below the gain of 10       |
+| full, 15 kB/s, `ws`     | share **-10.6 ±7.0**, clear, a harm                |
+| eight players, `ws`     | age **+80 ±62 ms**, clear, a harm; share -6.1 ±9.9 |
+| every other case        | no gain of the smallest size                       |
+
+S had to be 10 points better after a stall and nowhere clearly worse by 5. It is neither, so it is not worth building.
+
+**Why.** It hears of a loss only once a lifetime has run out and a report has come back, about a second later. With the full uplink
+the delay rises by some 100 ms for 1.5 s near second 14, whatever the lifetime; the cause was not looked for. A fixed 1,000 ms rides
+through it. S loses about 90% for 1 to 1.5 s and has stretched when the rise is over. After the stall it stretches as the stall ends, and then
+has the weakness of the long lifetime too.
+
+## 7. Which signal would tell a sender
+
+**Today none does.** With five players at 350 ms and 250 ms over `ws` nothing arrives, and all 1,978 sends read `transport-accepted`. No page sent a
+NACK in the 45 sessions of section 5. (That none came in from the server was not checked apart.)
+
+| Signal                    | Exists today                        | Tells a `live` sender that values come too late                                                        |
+| ------------------------- | ----------------------------------- | ------------------------------------------------------------------------------------------------------ |
+| NACK `expired`            | Planned, ended before it is written | Would, for each refused copy: as many messages as copies lost. Not from behind a relay that dropped it |
+| Slice 1's estimate        | Yes                                 | No: `live` asks for no receipt, so it has no latency sample                                            |
+| RTC heartbeat, every 5 s  | Yes                                 | Only the way to a direct neighbour, and for at most five peers; nothing of a player behind it          |
+| Clock sample, every 15 s  | Yes                                 | Only its own way to the server, half of the way over `ws`                                              |
+| Report of every value (S) | Trial only                          | Yes, about a second late                                                                               |
+
+**The report's cost,** computed from the measured 632 bytes for 40 values, without the envelope, ten values and two reports a second:
+
+| Players | One report | Reports a player receives a second | Bytes a player receives a second |
+| ------- | ---------- | ---------------------------------- | -------------------------------- |
+| 5       | 0.6 kB     | 8                                  | 5 kB                             |
+| 50      | 6.9 kB     | 98                                 | 0.7 MB                           |
+| 200     | 28 kB      | 398                                | 11 MB                            |
+
+So it is out for larger rooms. A smaller one is thinkable, one figure to each sender, counted by the server over `ws`. It was not tried.
+
+**What a sender could be told.** That "in the last seconds, N of M receivers kept none of your values", at most once every few seconds. That needs no
+adaptive rule, and an app or its developer can act on it. It is a proposal, not built.
+
+**"Doomed send"** (plan, section 5.3) should not apply to `live`. It needs the one-way delay to the receivers, which a `live` sender does not have. And one
+value goes to many: ending it for a far player takes it from the near ones. If an app's limit is ever built, a send may end early
+only when even the limit is too short for every receiver.
+
+## 8. The silence over `rtc`
+
+The first step is shown. In a cold session at 350 ms every refusal before the silence is `refused`, `congested` ("Carrier backpressure dropped
+the send"), the first at 3.5 s; `circuit-open` follows from 4.8 s on. The comparison of section 4 is still to run.
+
+## 9. A proposal for the app, not built
+
+Two questions, and they can be answered apart.
+
+**What should an app set?** The longest age at which a value is still worth having, not the age it hopes for. Today's default, 1,000 ms, already is
+that for motion, and no app in this repository sets less for `live`: Dropworks and AR Eye Hunter's relayed poses state 1,000 ms. So the
+recommendation is to change no default and to say this in the guide, with the figures of section 5.
+
+**Should ALM ever stretch it?** By section 6, not by this rule. If the maintainer still wants an app to state a limit, these are the shapes:
+
+| Shape                                  | An app writes                                                   | For                                                     | Against                                                       |
+| -------------------------------------- | --------------------------------------------------------------- | ------------------------------------------------------- | ------------------------------------------------------------- |
+| **1. Nothing new (recommended)**       | `ttlMs: 1000`                                                   | Nothing to learn, to test or to explain                 | An app that chose too short a lifetime is not told            |
+| **2. Shape 1, and the sender is told** | `ttlMs: 250`, and listens for "N of M kept none of your values" | The scenario becomes visible; the app decides           | A new signal, to be measured first; new public surface        |
+| **3. A second figure**                 | `ttlMs: 250, ttlLimitMs: 1000`                                  | Small                                                   | One more name for each further figure; needs a signal as well |
+| **4. A bounds object**                 | `adapt: { ttlMs: { limit: 1000 } }`                             | Other figures of the plan could use it later (ruling 1) | A frame for figures that do not exist; needs a signal as well |
+
+In 3 and 4 an app would read the lifetime in effect from the send's handle, which already holds the message's `expiresAtMs`, and for a channel
+from a diagnostic read beside `rallar.messages.readLinkEstimateDiagnostics()`.
+
+## 10. How far the result reaches
+
+- **Measured:** five and eight players, up to 350 ms from player to player, layouts of up to three links, ten or five values a second, one
+  machine, simulated links, Chromium. The product is `main` at 49f0f466.
+- **Follows by reading, not measured:** over `ws` the way is always two legs, so room size adds none. Over `rtc` each link adds its delay, so
+  in a room of 200 a lifetime that is enough for a neighbour can be too short further out. With eight players at 120 ms a link, direct neighbours got
+  everything at 250 ms and most relayed players nothing; at 1,000 ms the oldest value took 554 ms (median of the worst pair).
+- **Not known:** rooms of 50 and more, real networks, and whether 1,000 ms is enough for the deepest layout there.
