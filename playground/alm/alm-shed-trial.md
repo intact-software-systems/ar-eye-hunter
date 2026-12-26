@@ -119,3 +119,16 @@ a fast link also has more than 8 KiB unanswered when answers come twice a second
   one and a half times the 1 s that a `live` message lives and a clock answer may take.
 - **The judging runs** are A, R, O, R with O, and R with O and S, on "mostly `live`"; over `rtc`, where S has no part, A, R, T and R with
   L. E is not judged: in its screening runs it stopped nearly all `live` and `notification` between the two healthy players over `rtc`.
+
+**The last addition, 2026-12-26, after the screening of O and before any run of it.** Over `ws` O emptied the weak page's upload
+and the connection was lost all the same: its download stayed full, and with S the clock answers still took 4 to 10 s. The server's
+own count of unsent bytes misses what the system's send buffer holds, as the browser's does.
+
+- **K** is S on a server whose system keeps at most 16 KiB of unsent bytes for each connection (`net.ipv4.tcp_notsent_lowat`, a
+  setting of the machine and not of Rallar), so that S sees the queue. Its figure is chosen.
+- **The judging runs, final:** on "mostly `live`", five blocks: over `ws` and with fallback A, R, R with O, and R with O and K;
+  over `rtc` A, R and R with L. O without R and T are left out: in the screening each was behind the same rule with R, or paid with most of the
+  notifications. If K does not do better than S in its screening, S takes its place.
+- On the good network and on the overloaded page: A and the last way of each carrier. On "too much" and with the short queue: the
+  same two.
+- If no way keeps the player connected, step 3 is reported as not shown, whatever step 2 does.
