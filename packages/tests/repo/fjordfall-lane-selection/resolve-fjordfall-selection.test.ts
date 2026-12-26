@@ -11,7 +11,7 @@ describe('Fjordfall browser test selection', () => {
         expect(resolveFjordfallSelection([])).toEqual({ runFjordfall: false, decidingPaths: [] });
         expect(resolveFjordfallSelection([
             'docs/a.md',
-            'apps/fjordfall/README.md',
+            'apps/fjordfall/any-note.md',
             'apps/relic-hunters-v1/src/x.ts',
             'packages/ar-eye-hunter/y.ts',
             'packages/tests/fjordfall/z.test.ts',
