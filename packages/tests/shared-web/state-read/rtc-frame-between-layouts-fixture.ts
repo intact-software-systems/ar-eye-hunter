@@ -232,7 +232,7 @@ export function createReceiptedFrame(): ALMessage {
     });
 }
 
-export function createOrderedFrame(seq: number): ALMessage {
+export function createOrderedFrame(seq: number, ack: 'none' | 'all-logical-recipients' = 'none'): ALMessage {
     return newALMulticastMessage({
         createdAtEpochMs: Date.now(),
         senderId: 'a',
@@ -242,7 +242,7 @@ export function createOrderedFrame(seq: number): ALMessage {
         resource: { seq },
         options: {
             reliability: 'at-least-once',
-            ack: 'none',
+            ack,
             ttlMs: 30_000,
             seq,
             orderingKey: 'chat',

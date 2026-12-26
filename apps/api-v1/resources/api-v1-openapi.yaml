@@ -7384,7 +7384,7 @@ components:
             idCharacters:
               type: integer
               minimum: 1
-              description: The longest each of the five sender-chosen keys may be, in characters.
+              description: The longest each of the four sender-chosen keys may be, in characters.
             dataHorizonMs:
               type: integer
               minimum: 1
@@ -7593,7 +7593,7 @@ components:
       description: >-
         The longest of each sender-chosen key, in characters, on a message that is no control and reached the sender
         gate, whether or not it is refused.
-      required: [messageId, orderingKey, semanticKey, supersedenceKey, replacesMessageId]
+      required: [messageId, orderingKey, supersedenceKey, replacesMessageId]
       properties:
         messageId:
           type: integer
@@ -7603,10 +7603,6 @@ components:
           type: integer
           minimum: 0
           description: The ordering key.
-        semanticKey:
-          type: integer
-          minimum: 0
-          description: The semantic dedup key a sender names.
         supersedenceKey:
           type: integer
           minimum: 0
