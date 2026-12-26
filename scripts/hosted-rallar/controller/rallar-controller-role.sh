@@ -225,7 +225,7 @@ remove_stale_rallar_api_replica_units() {
 }
 
 # Disables, stops and deletes the control server's unit on an API host, which ran that server before the control role had
-# a host of its own; its Restart=always otherwise starts a server there that cannot run. Only the unit goes: the api role
+# a host of its own; its Restart=always otherwise keeps starting a server nobody uses. Only the unit goes: the api role
 # still reads /etc/rallar/control-server.env and keeps its deployment-readiness stamp in /var/lib/rallar-black-box-control.
 remove_leftover_rallar_control_server_unit() {
 	local unit_dir="$1" unit_name="rallar-black-box-control.service"

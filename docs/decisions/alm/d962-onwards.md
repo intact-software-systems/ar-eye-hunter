@@ -13516,8 +13516,8 @@ Card G, a dead tab's message, asked on its own after the six:
   - The two rollouts differ in role, host and address only.
   - Run 51919478965 used this server while it held that queue, and a rollout ends every connection of such a run.
   - A failed rollout can leave the checkout on a commit that the server does not run, so the checkout proves nothing.
-- The old unit: the API host ran the control server before it had a host of its own, and its unit was still there and
-  failed to start every five seconds. Asked "May the old control service be removed from the API server with the next
+- The old unit: the API host ran the control server before that server had a host of its own, and the unit was never
+  removed. Asked "May the old control service be removed from the API server with the next
   update?", the maintainer answered on 2026-12-26: "Remove the old service". An API rollout now removes that one unit.
   Its settings file and its data folder stay, because the api role reads them.
 - What was measured: the refusal, compared with that of the control server at nine commits, dates the old build between
