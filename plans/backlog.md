@@ -6,7 +6,7 @@ and it has no status list.
 
 Each entry that describes a fault ends with its evidence. `[run: ...]` names where a run that shows it is recorded (`this entry` when its own text is the record),
 `[run not recorded]` a run whose record was not found, and `[read in code, not run]` a fault with no run
-behind it. On 2026-12-26 the 209 marked points were 114 with a recorded run, 9 with a run not recorded and 86 read only. A point
+behind it. On 2026-12-26 the 211 marked points were 115 with a recorded run, 9 with a run not recorded and 87 read only. A point
 inside a longer entry counts by itself. An entry with no mark is an idea or housekeeping and claims no fault. Test a
 fault that was only read before building its repair.
 
@@ -1473,6 +1473,7 @@ fault that was only read before building its repair.
   sweep, nothing was sent twice, and no app acts on `storage-reset`. No product
   code deletes a database. Cleared site data and a real browser were not run. [run: this entry]
 - AR Eye Hunter: a room link to a full arena says "Room entry was denied. Check that the room and invitation or code are still valid." (3 of 3 runs, `main` 655ce6862, 2026-12-25). A click on the arena in the list says that it is full since D1338 (#1378). By reading, the game can tell the case without a platform change: `entry.failure.cause` is the server's error with the code `group-full`. Shown in `arena-ui/arena-room-entry.tsx`. [run not recorded]
+- AR Eye Hunter shows the player who fires an impact for a shot into a wall. `findPredictedPlayerHit` (`scene/arena-shot-aim.ts`) does not check cover, so `sendPredictedPlayerHit` (`scene/arena-scene-step.ts`) announces the hit and draws an impact at the player behind the wall; the director's check, `resolvePlayerHitIntent`, refuses it. Display only: no damage is counted. In scripted runs 9 to 16 % of the announced hits went into walls (2026-12-26; no record of those runs was found). [read in code, not run]
 - AR Eye Hunter's top bar does not fit a phone held upright. At 390x844 and 360x640 "Diag" lies outside the right
   edge, so diagnostics and "Request sync" cannot be reached, and "Ops" covers part of the audio button. Held
   sideways (844x390) all are free (2026-12-25). The scene asks the player to rotate the phone, so decide first
@@ -1889,3 +1890,9 @@ fault that was only read before building its repair.
   Hunter reads the room list after a leave: 0 of 20. The page already reads the right answer when it leaves:
   `readObservedRoom` in `packages/shared-web/browser/state-read/observed-room.ts` gets the room without sessions and
   returns only its settings. Offering that snapshot to the page's room copy would correct the row and may cost no request. [run: #1410]
+- AR Eye Hunter, a guest with a weak uplink: at 240 kbit/s 2 to 8% of its
+  positions and 7 to 26% of its shots reached the director within 1 s (four
+  runs on `ae5320929f`, three players, `playground/alm/alm-severe-baseline.md`).
+  Its realtime lanes fill the uplink: it sends its position to each player and
+  once more to the director. ALM's channel stays small, so the switch to the server path that was
+  tried there never fired. No step ruled; for the maintainer. [run: #1411]
