@@ -17402,8 +17402,9 @@ Card G, a dead tab's message, asked on its own after the six:
   server lists a lost player for up to 11 s, so a page can host and then be alone. A host without a match therefore
   proposes a new lobby at once, so that a player with a round shows it, but confirms it only when all have answered it
   and showed no round for 4.5 s. Alone, its player can press "Host match" for a lobby at once.
-- Known effect: a player alone in a lobby who loads the page again within 0.5 s presses "Host match" once more; before,
-  the lobby came back by itself.
+- Known effects: a player alone in a lobby who loads the page again within 0.5 s presses "Host match" once more; before,
+  the lobby came back by itself. A friend who joins a host whose page was loaded again while alone gets the lobby after
+  about 5 s, because the friend could have had a round.
 - Database writes outside AppInbox: none.
 - Measured together with D1386, see there.
 - Code and tests: `apps/grumpy-town/src/match/realtime/town-match-connection.ts` (`recoverConnection`,
@@ -17440,13 +17441,13 @@ Card G, a dead tab's message, asked on its own after the six:
   `main`, in 574 without the exception and in 570 with it. None that went on on `main` was lost, and in none was a player
   set back.
 - A partner who comes back in a new session no longer ends the round either (simulated, 9 of 9 by a review).
-  - Measured in Chromium with D1385: the host reloads its page during a round, and the same round goes on for all within the
-    45 s watched. The last column was measured before two later repairs of D1385 and is to be repeated on the final code.
+- Measured in Chromium with D1385, on the final code: the host reloads its page during a round, and the same round goes
+  on for all within the 45 s watched. With both decisions that took 4.5 to 10.8 s.
 
   | Players | `main`  | With D1385 and D1386 |
   | ------- | ------- | -------------------- |
-  | 2       | 0 of 10 | 8 of 8               |
-  | 3       | 1 of 3  | 6 of 6               |
+  | 2       | 0 of 10 | 6 of 6               |
+  | 3       | 1 of 3  | 4 of 4               |
   | 4       | 1 of 3  | 4 of 4               |
 
 - Database writes outside AppInbox: none.
