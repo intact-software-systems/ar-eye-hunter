@@ -1342,12 +1342,14 @@ What differs from the games server:
   disk when it stops and read back when it starts. When it cannot read them, it
   does not start; its README says how to recover.
 - Before the stop, the stored runs (`control-snapshot.json`) are copied beside
-  themselves as `control-snapshot.json.before-<UTC time>-<new commit>`. A notice on the
+  themselves as `control-snapshot.json.before-<UTC time>-<short new commit>`. A notice on the
   run's page names the copy; the last five are kept.
 - The result files in `/tmp/rallar-distributed-runs` on the server are deleted.
-- The configuration check runs before the stop, with the environment file as it is on
-  the server. It does not read the stored runs: a build that cannot read them ends the
-  run red, with the server down.
+- [The configuration check](#the-configuration-check) runs before the stop, with the
+  environment file as it is on the server. After a refusal nothing is tried again by
+  itself: correct `/etc/rallar/control-server.env` or merge a fix, then start the
+  workflow again. The check does not read the stored runs: a build that cannot read
+  them ends the run red, with the server down.
 - `RALLAR_BLACK_BOX_ALLOWED_ORIGINS` is set back to the black-box page alone, so an
   origin added by hand on the server is lost.
 - A headless worker on this server is not stopped, but the rollout replaces the
@@ -1360,18 +1362,25 @@ note its "Checked out" commit instead. The rollout uses the scripts of the commi
 rolls out, so a run to such a commit neither checks the configuration nor copies the
 stored runs.
 
-An older build does not start on runs that only the newer one can read
-(`Could not restore control snapshot`). Then put the copy back on the server, and run
-the workflow with the older commit once more. Take the copy that the run which brought
-the **newer** build named; the run that went back made one too, of the file the older
-build cannot read. Runs stored since the copy are lost
-from the server's list; the moved-away file still holds them:
+An older build does not start on runs that only a newer one can read. The run then ends
+with `Timed out waiting for control health.`, and the server's own log says
+`Could not restore control snapshot`:
+
+```sh
+journalctl -u rallar-black-box-control.service -n 80 --no-pager
+```
+
+Then put the copy back on the server, and run the workflow with the older commit once
+more. Take the copy named by the first run that came **after** the older build. Later
+runs, also the one that went back, copied a file the older build may not be able to
+read. Runs stored since the copy are lost from the server's list; the moved-away file
+still holds them.
 
 ```sh
 cd /var/lib/rallar-black-box-control
+copy=<the path in the notice>
 systemctl stop rallar-black-box-control.service
-mv control-snapshot.json control-snapshot.json.newer
-cp -p control-snapshot.json.before-<UTC time>-<newer commit> control-snapshot.json
+test -f "$copy" && mv control-snapshot.json control-snapshot.json.newer && cp -p "$copy" control-snapshot.json
 ```
 
 ### Setting the control key up once
