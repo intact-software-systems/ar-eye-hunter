@@ -123,6 +123,27 @@ it('holds an offer to a peer it already has while no room allows an answer, and 
     expect(readRetriedCount(runtime, 'second-offer')).toBe(RETRY_ATTEMPT_WITH_ONE_SECOND_DUE);
 });
 
+it('leaves a held offer of a peer it already has on its own retry schedule while the adopted layout still allows no answer', async () => {
+    const runtime = await createHeldOfferRuntime('volatile-memory');
+    const overlayKey = toScopedOverlayId(runtime.group.group);
+    runtime.acceptedOverlays.set(overlayKey, acceptedOverlay(runtime.group));
+    await runtime.manager.notifyOverlayTopologyChanged();
+    runtime.socket.receive(toOfferEnvelope('first-offer'));
+    await advanceTime(ONE_ENGINE_ROUND_MS);
+    const refusing = { ...acceptedOverlay(runtime.group), nextHopSessionIds: [] };
+    runtime.acceptedOverlays.set(overlayKey, refusing);
+    await runtime.manager.notifyOverlayTopologyChanged();
+    runtime.socket.receive(toOfferEnvelope('second-offer', 2));
+    await advanceUntilRetried(runtime, 'second-offer', RETRY_ATTEMPT_WITH_ONE_SECOND_DUE);
+
+    runtime.acceptedOverlays.set(overlayKey, { ...refusing });
+    await runtime.manager.notifyOverlayTopologyChanged();
+    await advanceTime(ONE_ENGINE_ROUND_MS);
+
+    expect(readRetriedCount(runtime, 'second-offer')).toBe(RETRY_ATTEMPT_WITH_ONE_SECOND_DUE);
+    expect(readRemoteOfferSdps(runtime)).toEqual(['first-offer-sdp']);
+});
+
 it('answers an offer that met the attempt cooldown as soon as the cooldown ends', async () => {
     const runtime = await createHeldOfferRuntime('volatile-memory');
     runtime.manager.startReconcileWakes();

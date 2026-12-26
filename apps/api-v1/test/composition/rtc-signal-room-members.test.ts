@@ -41,7 +41,7 @@ const proofApi = new ApiV1RtcTopologyProofApi({
     admin: { username: 'admin', password: 'unused' }
 });
 
-test.each(['left', 'removed'] as const)(
+test.each(['left', 'removed', 'banned'] as const)(
     'the composed API relays a signal between the members the store holds now, after one was stored as %s',
     async (status) => {
         const fixture = await createNativeSessionTestFixture();
@@ -83,7 +83,7 @@ test.each(['left', 'removed'] as const)(
 async function storeDeparture(
     fixture: NativeSessionTestFixture,
     principalId: string,
-    status: 'left' | 'removed'
+    status: 'left' | 'removed' | 'banned'
 ): Promise<void> {
     const repository = new GroupStateRepository(
         new PSqlRuntimeStateRepository(fixture.databaseLifecycle.database),
@@ -94,10 +94,13 @@ async function storeDeparture(
     if (snapshot === undefined || member?.status !== 'active') {
         throw new Error(`${principalId} is an active member of the room before it departs.`);
     }
-    const departed: GroupMember = status === 'left'
-        ? { ...member, status, left: canonicalAuditStamp(Date.now()) }
-        : { ...member, status, removed: canonicalAuditStamp(Date.now()) };
-    await repository.putMember(departed);
+    const stamp = canonicalAuditStamp(Date.now());
+    const departedByStatus: Record<typeof status, GroupMember> = {
+        left: { ...member, status: 'left', left: stamp },
+        removed: { ...member, status: 'removed', removed: stamp },
+        banned: { ...member, status: 'banned', banned: stamp }
+    };
+    await repository.putMember(departedByStatus[status]);
     await repository.putGroup({ ...snapshot.group, activeMemberCount: snapshot.group.activeMemberCount - 1 });
 }
 

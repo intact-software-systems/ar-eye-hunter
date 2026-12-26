@@ -36,10 +36,11 @@ setting has no effect on PGlite or separately run migrations.
 The limit applies to each read or write, including time spent waiting on
 database locks. It excludes waiting for a pool connection. Each statement in
 a transaction has its own limit. PostgreSQL enforces it, so a silent server
-does not. The client also ends the reads of a room's current state at this limit,
-or after 20 seconds when it is disabled; a server that does not answer the cancel
-ends them 5 seconds later. Time spent waiting for a pool connection counts for
-these reads. A cancelled statement raises SQLSTATE `57014`. Roll back a failed transaction before reusing its connection.
+does not. The client also ends the reads of a room's current state at this
+limit, or after 20 seconds when it is disabled; a server that does not answer
+the cancel ends them 5 seconds later. Time spent waiting for a pool connection
+counts for these reads. A cancelled statement raises SQLSTATE `57014`. Roll
+back a failed transaction before reusing its connection.
 
 `database.applicationPool.idleInTransactionTimeoutMs` defaults to 10,000
 milliseconds, with the same range and the same scope: each application
