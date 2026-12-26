@@ -1,9 +1,5 @@
 import type { GroupRef } from '@shared/api/group-types.ts';
-import {
-    decodeNearbyAdmissionResult,
-    type NearbyAdmissionResult,
-    type NearbyApplicant
-} from '@shared/api/nearby/nearby-admission.ts';
+import type { NearbyAdmissionResult, NearbyApplicant } from '@shared/api/nearby/nearby-admission.ts';
 import type { RallarServerAppInbox } from '../../rallar-server/rallar-server-app-inbox.ts';
 import { RuntimeStateWriteConflictError } from '../../runtime-state/optimistic-runtime-state-write.ts';
 import { readRuntimeStateObservationsCurrent } from '../../runtime-state/postgres/read-runtime-state-observations-current.ts';
@@ -24,6 +20,7 @@ import {
 } from './compute-nearby-admission.ts';
 import {
     decodeAdmissionCommand,
+    decodeAdmissionReceipt,
     nearbyApplicationKey,
     proofFromRequest,
     readNearbyProof,
@@ -65,16 +62,7 @@ export class NearbyAdmissionService {
                 }, 'Nearby admission intent'),
             materialize: (command) => ({ ...command, expiresAtEpochMs: dependencies.nowEpochMs() + 120_000 }),
             encodeResult: (result) => decodeJsonWireValue(result, 'Nearby outcome'),
-            decodeResult: (value, command) => {
-                const result = decodeNearbyAdmissionResult(value);
-                if (
-                    result.status === 'pending' &&
-                    (command.request.action !== 'request' || result.application !== nearbyApplicationKey(command))
-                ) {
-                    throw new TypeError('Retained application differs from visitor');
-                }
-                return result;
-            },
+            decodeResult: decodeAdmissionReceipt,
             writeQueuedCommand: (command, context) => this.writeQueuedCommand(command, context)
         });
     }
@@ -85,6 +73,9 @@ export class NearbyAdmissionService {
         const retained = await this.admission.readAdmission(command);
         if (retained) {
             return { enqueue: async () => retained };
+        }
+        if (command.request.action === 'request' && command.request.network === null) {
+            return null;
         }
         const now = this.dependencies.nowEpochMs();
         const target = await this.readTarget(command, now);
@@ -127,7 +118,26 @@ export class NearbyAdmissionService {
 
     async status(roomRef: GroupRef, principalId: string, application: string) {
         const { groups, runtime, nowEpochMs } = this.dependencies;
-        const member = await groups.findMember({ ...roomRef, principalId });
+        const visitor = { ...roomRef, principalId };
+        let member = await groups.findMember(visitor);
+        if (member?.status === 'pending' && member.updated.requestId === 'request-' + application) {
+            const [binding, { value: lease }] = await Promise.all([
+                readNearbyProof(runtime, roomRef, application),
+                readNearbyLease(runtime, roomRef)
+            ]);
+            const now = nowEpochMs();
+            if (
+                lease && lease.expiresAtEpochMs > now && binding?.proof.principalId === principalId &&
+                liveApplication(binding.proof, lease, now)
+            ) {
+                const authority = await readNearbyRoom(this.dependencies, lease, now);
+                if (authority?.hostGeneration === lease.hostGeneration) {
+                    return 'pending';
+                }
+            }
+            // A decision can consume the proof between the membership and lease reads.
+            member = await groups.findMember(visitor);
+        }
         const stamp = member?.updated.requestId;
         if (member?.status === 'active' && member.guestLease && member.joined?.requestId === 'approve-' + application) {
             return 'admitted';
@@ -138,22 +148,7 @@ export class NearbyAdmissionService {
         if (member?.status === 'left' && stamp === 'cancel-' + application) {
             return 'cancelled';
         }
-        if (member?.status !== 'pending' || stamp !== 'request-' + application) {
-            return 'unavailable';
-        }
-        const [binding, { value: lease }] = await Promise.all([
-            readNearbyProof(runtime, roomRef, application),
-            readNearbyLease(runtime, roomRef)
-        ]);
-        const now = nowEpochMs();
-        if (
-            !lease || lease.expiresAtEpochMs <= now || !binding || binding.proof.principalId !== principalId ||
-            !liveApplication(binding.proof, lease, now)
-        ) {
-            return 'unavailable';
-        }
-        const authority = await readNearbyRoom(this.dependencies, lease, now);
-        return authority?.hostGeneration === lease.hostGeneration ? 'pending' : 'unavailable';
+        return 'unavailable';
     }
 
     private async readTarget(command: NearbyAdmissionCommand, now: number): Promise<AdmissionTarget | null> {
