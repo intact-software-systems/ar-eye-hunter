@@ -9,6 +9,9 @@ import { validateComputedProjection } from '../../computed-data-validation.ts';
 import { writeFriendsMutation } from '../../friends/write-friends-mutation.ts';
 import { readGuestAdmissionChange } from '../../group-state/mutation/membership/guest-admission-change.ts';
 import { writeGroupMutation } from '../../group-state/mutation/write/write-group-mutation.ts';
+import { writeMatchmakingSettlement } from '../../matchmaking/compute-matchmaking-mutation.ts';
+import type { MatchmakingRepository } from '../../matchmaking/matchmaking-repository.ts';
+import { recordMatchmakingOutcomes } from '../../matchmaking/record-matchmaking-outcomes.ts';
 import { timeRallarAsync, type RallarTimingSink } from '../../observability/timing.ts';
 import { computeSha256CanonicalJson } from '../../protocol/compute-sha256-canonical-json.ts';
 import { decodeJsonWireValue } from '../../protocol/json-wire-identity.ts';
@@ -26,7 +29,12 @@ import {
     type InvitationSubmission
 } from './invitation-command.ts';
 import { invitationStamp, invitationView } from './invitation-view.ts';
-import { readAvailableGathering, readInvitation, type GatheringManager } from './read-event-invitation.ts';
+import {
+    readAvailableGathering,
+    readInvitation,
+    type GatheringManager,
+    type InvitationRead
+} from './read-event-invitation.ts';
 
 export namespace EventInvitationService {
     export interface Dependencies
@@ -36,6 +44,7 @@ export namespace EventInvitationService {
             AccountEventAdmission.Dependencies,
             AccountParty.Dependencies {
         readonly appInbox: RallarServerAppInbox;
+        readonly matchmaking: Pick<MatchmakingRepository, 'read'>;
         readonly runtime: Pick<RuntimeStateRepositoryLike, 'findEntry'>;
         readonly scopes: readonly StateScope[];
         readonly serviceId: string;
@@ -108,14 +117,31 @@ export class EventInvitationService {
     }
 
     private async read(command: InvitationCommand, traceId: string): Promise<InvitationAttempt> {
-        const { nowEpochMs, serviceId, finishedRetentionMs: retentionMs, groups } = this.dependencies;
+        const { nowEpochMs, serviceId, finishedRetentionMs: retentionMs } = this.dependencies;
         const { request, principalId, sessionId, capturedAtEpochMs } = command;
         const { invitationId } = request;
         const now = nowEpochMs();
         const read = await readInvitation(this.dependencies, { actor: command, invitationId, now, command });
-        const attempt = { read, command, traceId, serviceId, retentionMs, delivery: null, account: null, guest: null };
+        const attempt = {
+            read,
+            command,
+            traceId,
+            serviceId,
+            retentionMs,
+            delivery: null,
+            account: null,
+            guest: null,
+            matchmaking: null
+        };
         if (!read || !decideInvitation(read, command) || invitationStamp(read) !== command.authority) {
             return attempt;
+        }
+        if (request.action === 'open' || request.action === 'offer') {
+            const { applicationId, workspaceId } = command.source;
+            return {
+                ...attempt,
+                matchmaking: await this.dependencies.matchmaking.read({ applicationId, workspaceId })
+            };
         }
         if (request.action === 'invite') {
             const delivery = await readAccountDelivery(this.dependencies, {
@@ -130,9 +156,17 @@ export class EventInvitationService {
             });
             return { ...attempt, delivery };
         }
-        if (request.action !== 'claim') {
-            return attempt;
-        }
+        return request.action === 'claim' ? this.readClaim({ ...attempt, read }, request) : attempt;
+    }
+
+    private async readClaim(
+        attempt: InvitationAttempt & { readonly read: InvitationRead; },
+        request: Extract<InvitationCommand['request'], { action: 'claim'; }>
+    ): Promise<InvitationAttempt> {
+        const { command, read, traceId, serviceId, retentionMs } = attempt;
+        const { principalId, sessionId } = command;
+        const { invitationId } = request;
+        const { now } = read;
         const requestId = 'event-' +
             computeSha256CanonicalJson({ invitationId, principalId, requestId: command.requestId });
         const facts = { requestId, traceId, nowEpochMs: now };
@@ -146,7 +180,7 @@ export class EventInvitationService {
             });
             return { ...attempt, account };
         }
-        const guest = await readGuestAdmissionChange(groups, {
+        const guest = await readGuestAdmissionChange(this.dependencies.groups, {
             ...facts,
             roomRef,
             principalId: request.guest.principalId,
@@ -187,7 +221,7 @@ export class EventInvitationService {
             throw issues[0].cause;
         }
         const { result, admission, delivery, publication, validBeforeEpochMs } = computed;
-        return timeRallarAsync(
+        const committed = await timeRallarAsync(
             timing,
             { ...event, operation: 'commit' },
             () =>
@@ -195,6 +229,9 @@ export class EventInvitationService {
                     validBeforeEpochMs,
                     timing: { sink: timing, event: { ...event, operation: 'write' } },
                     write: async (transaction) => {
+                        if (computed.matchmaking) {
+                            await writeMatchmakingSettlement(transaction, computed.matchmaking);
+                        }
                         if (delivery) {
                             await writeFriendsMutation(transaction, delivery);
                         }
@@ -205,5 +242,9 @@ export class EventInvitationService {
                     }
                 })
         );
+        if (computed.matchmaking && read.matchmaking) {
+            recordMatchmakingOutcomes(timing, read.matchmaking, computed.matchmaking.transition);
+        }
+        return committed;
     }
 }

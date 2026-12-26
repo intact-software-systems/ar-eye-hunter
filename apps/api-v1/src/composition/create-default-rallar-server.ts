@@ -7,6 +7,7 @@ import { AuthUserRepository } from '@shared-server/rallar-system/auth/persistenc
 import { PSqlCrdtLogRepository } from '@shared-server/rallar-system/crdt/persistence/psql-crdt-log-repository.ts';
 import { installScheduledSeatAlerts } from '@shared-server/rallar-system/group-state/schedule/seat-alerts/deliver-scheduled-seat-alert.ts';
 import { GroupSessionSeriesService } from '@shared-server/rallar-system/group-state/schedule/series/group-session-series-service.ts';
+import { MatchmakingRepository } from '@shared-server/rallar-system/matchmaking/matchmaking-repository.ts';
 import { NearbyAdmissionService } from '@shared-server/rallar-system/nearby/nearby-admission-service.ts';
 import { NearbyService } from '@shared-server/rallar-system/nearby/nearby-service.ts';
 import type { RallarTimingSink } from '@shared-server/rallar-system/observability/timing.ts';
@@ -420,7 +421,11 @@ function createDefaultApiV1RestServices(rest: DefaultApiV1RestInput) {
     const configuration = input.configuration;
     const runtimeStateRepository = new PSqlRuntimeStateRepository(input.databaseLifecycle.database);
     const authUserRepository = new AuthUserRepository(runtimeStateRepository);
-    const social = createDefaultApiV1SocialServices(rest, runtimeStateRepository, authUserRepository);
+    const matchmakingRepository = new MatchmakingRepository(runtimeStateRepository);
+    const social = createDefaultApiV1SocialServices(rest, runtimeStateRepository, {
+        authUserRepository,
+        matchmakingRepository
+    });
     const { series, roomEvents } = createDefaultApiV1EventServices(rest, runtimeStateRepository);
     const { tournaments, parties } = createDefaultApiV1CompetitionServices(rest, runtimeStateRepository);
     const { admin, crdtAdminMutations } = createDefaultApiV1AdminServices(rest);
@@ -440,6 +445,11 @@ function createDefaultApiV1RestServices(rest: DefaultApiV1RestInput) {
     });
 }
 
+interface SocialRepositories {
+    readonly authUserRepository: AuthUserRepository;
+    readonly matchmakingRepository: MatchmakingRepository;
+}
+
 type DefaultApiV1SocialServices = Pick<
     DefaultApiV1RouteInstallersInput,
     'friends' | 'matchmaking' | 'eventInvitations' | 'nearby' | 'nearbyAdmissions'
@@ -448,7 +458,7 @@ type DefaultApiV1SocialServices = Pick<
 function createDefaultApiV1SocialServices(
     { input, runtime, nowEpochMs, timing }: DefaultApiV1RestInput,
     runtimeStateRepository: PSqlRuntimeStateRepository,
-    authUserRepository: AuthUserRepository
+    { authUserRepository, matchmakingRepository }: SocialRepositories
 ): DefaultApiV1SocialServices {
     const configuration = input.configuration;
     const services = {
@@ -475,6 +485,7 @@ function createDefaultApiV1SocialServices(
     };
     const eventInvitations = new EventInvitationService({
         ...admission,
+        matchmaking: matchmakingRepository,
         scopes: configuration.group.eventInvitationScopes,
         mutations: runtime.groupStateService,
         parties: new PartyRepository(runtimeStateRepository, nowEpochMs),
@@ -485,6 +496,7 @@ function createDefaultApiV1SocialServices(
     const matchmaking = createApiV1MatchmakingServices({
         ...services,
         serviceId: myServerId,
+        repository: matchmakingRepository,
         invitations: eventInvitations
     });
     return {

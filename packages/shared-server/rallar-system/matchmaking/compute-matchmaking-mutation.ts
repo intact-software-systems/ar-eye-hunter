@@ -44,21 +44,25 @@ export interface MatchmakingMutation {
     readonly result: MatchmakingMutationResult;
 }
 
-export interface MatchmakingExpiryRead {
+export interface MatchmakingSettlementRead {
     readonly pool: MatchmakingRepository.Read;
-    readonly policy: MatchmakingPolicy;
     readonly nowEpochMs: number;
     readonly serviceId: string;
     readonly traceId: string;
     readonly finishedRetentionMs: number;
 }
 
-export interface MatchmakingExpiry {
-    readonly storage: RuntimeStateConditionalBatch | null;
+export interface MatchmakingExpiryRead extends MatchmakingSettlementRead {
+    readonly policy: MatchmakingPolicy;
+}
+
+export interface MatchmakingSettlement {
+    readonly transition: MatchmakingTransition;
+    readonly storage: RuntimeStateConditionalBatch;
     readonly outbox: readonly AppOutboxInsert[];
 }
 
-export function computeMatchmakingExpiry(read: MatchmakingExpiryRead): MatchmakingExpiry {
+export function computeMatchmakingExpiry(read: MatchmakingExpiryRead): MatchmakingSettlement | null {
     const transition = computeMatchmaking({
         partySearches: read.pool.partySearches,
         pool: read.pool.pool,
@@ -66,9 +70,15 @@ export function computeMatchmakingExpiry(read: MatchmakingExpiryRead): Matchmaki
         nowEpochMs: read.nowEpochMs,
         command: { action: 'expire' }
     });
-    if (transition.finished.length === 0) {
-        return { storage: null, outbox: [] };
-    }
+    return transition.finished.length ? computeMatchmakingSettlement(read, transition) : null;
+}
+
+/** Store the guarded pool and notify every affected principal in the enclosing AppInbox commit. */
+export function computeMatchmakingSettlement(
+    read: MatchmakingSettlementRead,
+    transition: MatchmakingTransition,
+    authority: readonly RuntimeStateGuardedBatchEffect[] = []
+): MatchmakingSettlement {
     const storage = computeMatchmakingStorage({
         read: read.pool,
         transition,
@@ -86,11 +96,12 @@ export function computeMatchmakingExpiry(read: MatchmakingExpiryRead): Matchmaki
         }
     });
     return {
+        transition,
         storage: {
             ...storage,
             batch: computeRuntimeStateGuardedBatchWrite({
                 ...storage.batch,
-                effects: [...storage.batch.effects, ...publication.provenance]
+                effects: [...storage.batch.effects, ...authority, ...publication.provenance]
             })
         },
         outbox: publication.outbox
@@ -150,26 +161,25 @@ interface AcceptedMatchmakingMutationInput {
 function computeAcceptedMatchmakingMutation(input: AcceptedMatchmakingMutationInput): MatchmakingMutation {
     const { read, transition, admissions, serviceId } = input;
     const { command } = read;
-    const publication = computeMatchmakingPublication({
-        before: read.pool.pool,
-        previousRevision: read.pool.entry?.revision ?? 0,
-        transition,
-        publication: {
+    const settlement = computeMatchmakingSettlement(
+        {
+            pool: read.pool,
             serviceId,
             traceId: read.attempt.traceId,
-            createdAtEpochMs: read.nowEpochMs,
-            retentionMs: read.finishedRetentionMs
-        }
-    });
-    const storage = computeAuthorizedMatchmakingStorage(read, transition, publication.provenance);
+            nowEpochMs: read.nowEpochMs,
+            finishedRetentionMs: read.finishedRetentionMs
+        },
+        transition,
+        computeMatchmakingAuthority(read)
+    );
     return {
         read,
         transition,
-        storage,
+        storage: settlement.storage,
         admissions,
         validBeforeEpochMs: matchmakingCommitDeadline(read.eventAuthority, transition),
         outbox: [
-            ...publication.outbox,
+            ...settlement.outbox,
             ...computeMatchmakingDeadlines({
                 before: read.pool.pool,
                 after: transition.pool,
@@ -219,16 +229,7 @@ function toMatchmakingIntent(
     return { ...command.request, ...actor };
 }
 
-function computeAuthorizedMatchmakingStorage(
-    read: MatchmakingService.Read,
-    transition: MatchmakingTransition,
-    provenance: readonly RuntimeStateGuardedBatchEffect[]
-): RuntimeStateConditionalBatch {
-    const prepared = computeMatchmakingStorage({
-        read: read.pool,
-        transition,
-        finishedRetentionMs: read.finishedRetentionMs
-    });
+function computeMatchmakingAuthority(read: MatchmakingService.Read): readonly RuntimeStateGuardedBatchEffect[] {
     const authority = read.sessions.map((session): RuntimeStateGuardedBatchEffect => ({
         effectId: `auth:${session.value.sessionId}`,
         operation: 'update',
@@ -238,21 +239,12 @@ function computeAuthorizedMatchmakingStorage(
         expireAtTimestamp: session.entry.expireAtTimestamp,
         expectedRevision: session.entry.revision
     }));
-    return {
-        creation: prepared.creation,
-        inserts: prepared.inserts,
-        batch: computeRuntimeStateGuardedBatchWrite({
-            ...prepared.batch,
-            effects: [
-                ...prepared.batch.effects,
-                ...authority,
-                ...read.eventAuthority?.manager.fences ?? [],
-                ...read.eventAuthority?.opponent?.fences ?? [],
-                ...computeMatchmakingPartyGuards(read.partyAuthority),
-                ...provenance
-            ]
-        })
-    };
+    return [
+        ...authority,
+        ...read.eventAuthority?.manager.fences ?? [],
+        ...read.eventAuthority?.opponent?.fences ?? [],
+        ...computeMatchmakingPartyGuards(read.partyAuthority)
+    ];
 }
 
 export function validateMatchmakingMutation(
@@ -262,12 +254,19 @@ export function validateMatchmakingMutation(
     return validateComputedProjection(computeMatchmakingMutation(read), computed, 'Matchmaking mutation');
 }
 
-export async function writeMatchmakingMutation(transaction: PSqlSql, computed: MatchmakingMutation): Promise<void> {
+export async function writeMatchmakingSettlement(
+    transaction: PSqlSql,
+    computed: MatchmakingSettlement | MatchmakingMutation
+): Promise<void> {
     if (computed.storage === null) {
         return;
     }
     await writeRuntimeStateConditionalBatch(transaction, computed.storage);
     await writeAppOutboxInserts(transaction, computed.outbox);
+}
+
+export async function writeMatchmakingMutation(transaction: PSqlSql, computed: MatchmakingMutation): Promise<void> {
+    await writeMatchmakingSettlement(transaction, computed);
     for (const admission of computed.admissions) {
         await writeGroupMutation(transaction, admission);
     }

@@ -1,3 +1,4 @@
+import { isSameGroupRef } from '@shared/api/api-type-utils.ts';
 import type { GroupRef } from '@shared/api/group-types.ts';
 import type { EventMatchSnapshot } from '@shared/api/matchmaking/event-match.ts';
 import type { PartyRef } from '@shared/api/parties/party.ts';
@@ -37,6 +38,22 @@ export abstract class PartyEventResource<View extends EventMatchSnapshot | Event
             subscribeRefresh: (refresh) => {
                 const subscriptions = new SubscriptionScope();
                 subscriptions.add(this.subscribeNotices(browser, source, refresh));
+                if ('groupId' in source && browser.rooms.onChange) {
+                    // A guest joining by link changes the roster without a room-access notice to the manager.
+                    let version: number | undefined;
+                    let starting = true;
+                    subscriptions.add(browser.rooms.onChange(({ currentRoom }) => {
+                        const group = currentRoom?.group;
+                        if (group && isSameGroupRef(group, source) && group.rosterVersion !== version) {
+                            version = group.rosterVersion;
+                            // The initial read already covers the synchronous current-room delivery.
+                            if (!starting) {
+                                void refresh();
+                            }
+                        }
+                    }));
+                    starting = false;
+                }
                 subscriptions.add(subscribeViewDeadline<NonNullable<View>>({
                     timers,
                     onChange: (listener) => this.onChange(listener),

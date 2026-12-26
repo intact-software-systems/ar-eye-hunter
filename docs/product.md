@@ -476,6 +476,16 @@ leader's server presence expires, a present member can explicitly take leadershi
 does not reclaim it. Party leadership grants no director or Keeper authority. Leaving the party
 keeps existing room memberships and game participation.
 
+### Find another gathering
+
+A temporary party can look for another group to play a rotating activity. Both hosts choose
+**Find another party**. They can be on different networks, with nearby discovery turned off.
+A group of three can meet a group of two when all five fit in the lobby. The hosts see how many
+people would come from each group and which host can start the event. Nobody joins by searching.
+
+Either host can cancel. A changed roster or a competing private invitation means the hosts need
+to search again. Groups that already know each other can still use a private invitation.
+
 ## Friends and invitations
 
 AR Eye and Relic share an account-wide friend list. Enter an exact username to send a request;

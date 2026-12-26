@@ -105,7 +105,7 @@ export function exact(value: WireObject, keys: readonly string[], label: string)
     }
     const allowed = new Set(keys);
     const extra = Object.keys(value).find((key) => !allowed.has(key));
-    if (extra) {
+    if (extra !== undefined) {
         fail(`${label} has unexpected ${extra}`);
     }
 }

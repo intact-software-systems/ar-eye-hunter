@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import { validatePersistedGroupPresenceSession } from '@shared-server/rallar-system/group-state/persistence/validate-persisted-group-presence.ts';
 import { validatePersistedGroup } from '@shared-server/rallar-system/group-state/persistence/validate-persisted-group.ts';
-import { validateAuthoritativeGroupSnapshot } from '@shared/api/authoritative-state-validation.ts';
+import { validateAuthoritativeGroupEventPage, validateAuthoritativeGroupSnapshot } from '@shared/api/authoritative-state-validation.ts';
 import { validateGroupStateDeltaEnvelope } from '@shared/api/group-state-delta.ts';
 import type { GroupPresenceSession } from '@shared/api/group-types.ts';
 import { createTestGroup } from '../create-test-group.ts';
@@ -30,6 +30,11 @@ describe('group key allowlists against keyof Group', () => {
     it('accepts a compile-complete group through the authoritative snapshot list', () => {
         const snapshot = createGroupSnapshotFixture({ ...ref, sessionIds: ['alice'] });
         expect(() => validateAuthoritativeGroupSnapshot(snapshot, ref)).not.toThrow();
+    });
+
+    it('rejects an event page whose first unexpected key is empty', () => {
+        const page = { events: [], hasMore: false, '': 0, rogue: 1 };
+        expect(() => validateAuthoritativeGroupEventPage(page, ref)).toThrow('GroupEventPage has unexpected');
     });
 
     it('accepts a compile-complete group through the delta list', () => {

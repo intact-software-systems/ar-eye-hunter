@@ -101,7 +101,7 @@ async function slotsAvailable(
             }
             continue;
         }
-        if (await slotOccupied(deps, slot, actor.source, now)) {
+        if (await slotOccupied(deps, slot, { actor, now })) {
             return false;
         }
     }
@@ -111,13 +111,12 @@ async function slotsAvailable(
 async function slotOccupied(
     deps: EventInvitationService.Dependencies,
     slot: InvitationSlot,
-    source: InvitationActor['source'],
-    now: number
+    { actor, now }: Pick<InvitationTarget, 'actor' | 'now'>
 ) {
     if (!slot.invitationId) {
         return false;
     }
-    const previous = await readEventInvitation(deps.runtime, source, slot.invitationId);
+    const previous = await readEventInvitation(deps.runtime, actor.source, slot.invitationId);
     return !!previous && !isInvitationClosed(previous.value) && previous.value.expiresAtEpochMs > now &&
         await stillShared(deps, previous.value, now);
 }
@@ -127,6 +126,7 @@ export interface GatheringManager extends InvitationActor {
 }
 export interface GatheringAuthority extends GuestPartyAuthority {
     readonly available: boolean;
+    readonly slot: InvitationSlot;
 }
 
 export async function readAvailableGathering(
@@ -149,7 +149,8 @@ export async function readAvailableGathering(
     const slot = await readInvitationSlot(deps.runtime, source);
     return {
         ...party,
-        available: !await slotOccupied(deps, slot, source, now),
+        slot,
+        available: !await slotOccupied(deps, slot, { actor, now }),
         validBeforeEpochMs: Math.min(party.validBeforeEpochMs, session.expiresAtEpochMs),
         fences: [...party.fences, session.fence]
     };
