@@ -1,6 +1,7 @@
 import { validateBrowserLiveSend } from '@shared-web/browser/messages/publication/validate-browser-live-send.ts';
-import type { RallarRtcSendInput } from '@shared-web/browser/messages/rallar-message-contracts.ts';
+import type { RallarRtcSendInput, RallarTypedMessageSendStrategy } from '@shared-web/browser/messages/rallar-message-contracts.ts';
 import type { BrowserTypedChannelPolicy } from '@shared-web/browser/messages/to-browser-message-send-defaults.ts';
+import { newALUnicastMessage } from '@shared/al-contracts/al-contract.ts';
 import type { ALQosPolicyRequest } from '@shared/al-contracts/al-policy.ts';
 import { RallarValidationError } from '@shared/api/rallar-validation.ts';
 import { describe, expect, it } from 'vitest';
@@ -20,7 +21,7 @@ const COMMAND: BrowserTypedChannelPolicy = {
 const LATEST_WINS: ALQosPolicyRequest = { supersedence: { algo: 'latest-wins' } };
 
 /** What the page throws at the call, as path and code; an empty list is a send the page takes. */
-async function readRefusals(options: SendOptions, strategy: 'ws' | 'rtc' | 'rtc-with-ws-fallback'): Promise<readonly string[]> {
+async function readRefusals(options: SendOptions, strategy: RallarTypedMessageSendStrategy): Promise<readonly string[]> {
     const { sender } = createBrowserMessageSenderFixture();
     try {
         await sender.sendTyped({ typeId: 'app.pose.v1', roomId: 'room', payload: {}, strategy, ...options }, COMMAND);
@@ -67,6 +68,7 @@ describe('a send whose settings can never deliver is refused at the call', () =>
     it('a fanout limit of 0 on every strategy that starts on RTC', async () => {
         expect(await readRefusals({ fanoutLimit: 0 }, 'rtc')).toEqual(['$.fanoutLimit invalid-fanout-limit']);
         expect(await readRefusals({ fanoutLimit: 0 }, 'rtc-with-ws-fallback')).toEqual(['$.fanoutLimit invalid-fanout-limit']);
+        expect(await readRefusals({ fanoutLimit: 0 }, 'ws-then-rtc')).toEqual(['$.fanoutLimit invalid-fanout-limit']);
         expect(await readRefusals({ fanoutLimit: 0 }, 'ws')).toEqual([]);
     });
 
@@ -88,6 +90,21 @@ describe('a send whose settings can never deliver is refused at the call', () =>
         { shape: 'latest-wins and semantic-key on a new resource each time', options: { qos: { ...LATEST_WINS, dedup: { algo: 'semantic-key' } } } }
     ])('but takes $shape', async ({ options }) => {
         expect(await readRefusals(options, 'rtc-with-ws-fallback')).toEqual([]);
+    });
+
+    it('a reply with a lifetime of 0', async () => {
+        const { sender } = createBrowserMessageSenderFixture();
+        const request = newALUnicastMessage({
+            createdAtEpochMs: Date.now(),
+            senderId: 'requester',
+            route: { topicId: 'app.pose', resourceId: 'r', contextId: 'c' },
+            toPeerId: 'session-1',
+            typeId: 'app.pose.v1',
+            resource: {}
+        });
+
+        await expect(sender.sendReply(request, {}, { ttlMs: 0 }))
+            .rejects.toMatchObject({ issues: [{ path: '$.ttlMs', code: 'expires-at-once' }] });
     });
 
     it('a live value whose repeats semantic-key drops, since a live value replaces the one before it', () => {
