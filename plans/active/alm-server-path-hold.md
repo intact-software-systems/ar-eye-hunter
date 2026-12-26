@@ -248,3 +248,8 @@ without a cap (E0), 1 of 5 runs held; with the stalls, 2 of 5.
 - **Concluded, not proven:** the uplink stays full of what a hold does not move (forwarded copies, `rtc`-only messages, repeats, and
   the 65 kB each of its peer links had queued), and the one WebSocket waits behind them. The peer links still sent 42 kB/s under H.
   Under W they sent 28 kB/s, because the other publisher's messages do not pass the weak player either.
+
+**The server re-plans a layout with the product's own setting.** The minimum layout age for a re-plan is the default, 15 s, in every
+row; the ALM lane's 120 s is not used. The server's start-up report shows 15000, no run sets the variable, and the runner has not
+changed since the first counted run. So the rows at 7 players need no repeat for that reason. In C1 at 7 players the weak player had
+fewer neighbours at the end than at the start in 1 of 5 runs under A (5 to 3), 3 of 5 under H (5 to 4, 4 to 1, 5 to 1), and none under W.
