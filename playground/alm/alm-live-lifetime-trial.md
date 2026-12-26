@@ -319,8 +319,8 @@ Share kept over `ws` at a lifetime of 250 ms, by the receiver who kept the least
 | 20 up, 200 down | 0 to 2%                     | 98 to 100%          | -2.6 ±1.9, clear, small            |
 | everybody 10 ms | 100%                        | 100%                | none                               |
 
-- **What the margin costs today.** At 110 to 175 ms the far players refuse nearly all values of the near ones, and 95% and more of those that came
-  had come within 250 ms.
+- **What the margin costs today.** At 110 to 175 ms the far players refuse nearly all values of the near ones, and 90 to 97% of those that
+  came had come within 250 ms.
 - **Over `rtc`** the gain is clear only at 150 ms (+59.4 ±51.6 points) and points the same way elsewhere; the sessions differ much. No clear loss.
 - **Players far from each other** gain nothing: their values really are too old.
 - **The loss at 175 ms.** In five sessions the near players missed 117 of 2,400 values where today they miss 3. 48 were refused and really older than 250 ms, 6
