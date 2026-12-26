@@ -350,7 +350,8 @@ whether a hidden page's flush finishes before the page is frozen (queue item 7),
 
 The stretch rung, 50 agents as five rooms of ten, is part of criterion 5 ("The stretch rung is run and reported")
 and outside this preparation: the materialiser admits one group a manifest, so it needs either that rule changed or
-five runs, and it follows the first rung.
+five runs, and it follows the first rung. Ruled by the maintainer on 2026-12-26: "Build it and run twice", two hosted `rtc` runs after the 16
+(being built as D1392; the question and the other option are in the plan, after the criteria table).
 
 ### 4.2 The rung's manifests: as found before they were written
 
@@ -465,13 +466,15 @@ rung's runs report the same figures at 50 agents.
 
 ### 6.1 The levels and decision 11: the rule before the figures
 
-Written on 2026-12-26, before any of the rung's 16 runs, so that no figure can shape its own rule. A proposal: nothing here is ruled. The empty
+Written on 2026-12-26, before any of the rung's 16 runs, so that no figure can shape its own rule. A proposal, except for the band, which the
+maintainer ruled the same day (D1397). The empty
 cells are filled from the runs. The figures of the two earlier hosted runs (section 10) are known and are not used for a level.
 
 **How exact a figure is.** The judge states the median, 95th and 99th percentile of the delivery time as a bucket (its bounds are 20, 50, 100,
 200, 500, 1,000 and 2,000 ms in the range that matters); only the smallest and the largest are exact. A time compares two pages' clocks, which
-adds up to the two pages' uncertainties, 105 to 130 ms in the earlier runs. So a difference of some ms between two runs cannot be read, and
-neither the band nor a level can be stated finer than a bucket.
+adds up to the two pages' uncertainties, 105 to 130 ms in the earlier runs. So a level cannot be stated finer than a bucket.
+The band can: it uses the ages computed again from each run's `events.jsonl`, corrected for each page's clock, and is ruled as medians within
+100 ms and 95th percentiles within 150 ms (the plan has the whole rule, after the criteria table).
 
 **Delivery time.** One row for each carrier in each condition, from its two runs:
 
@@ -674,13 +677,13 @@ Not ready, in the order the chain needs them:
 
      Manifest 26's rows: `runtime_state_store` 3,893, `resource_inbox` 2,935, `resource_inbox_results` 883, `group_state_events` 247, `client_state_events` 225, `rtc_topology_delivery_log` 4.
 
-     "A level is set from the two runs of one point at one build", as this plan says above. So the rest is 16 runs, not 15: manifest 26 runs twice again on the final build. They come after D1373, on `main` since that day (#1428, `448cccfae`), D1388 (#1432, `769e82af5`) and D1390, a repair of the receipt (#1441, `b9ad939d8`), all on `main`; the local fault runs were repeated on that build the same day, 8 of 8; and with the maintainer's own go-ahead, given on 2026-12-26: "Start the 16 runs when ready", relayed by the coordinating session. There was no question card with options: that session's status of about 15:18 UTC listed under "What comes next" "16 runs on the live server | once #1427 and #1428 are live, and only with your yes". It covers the 16 and not manifests 07 and 09. They start on `main` with #1440 (D1389); that session names the commit.
+     "A level is set from the two runs of one point at one build", as this plan says above. So the rest is 16 runs, not 15: manifest 26 runs twice again on the final build. They come after D1373, on `main` since that day (#1428, `448cccfae`), D1388 (#1432, `769e82af5`) and D1390, a repair of the receipt (#1441, `b9ad939d8`), all on `main`; the local fault runs were repeated on that build the same day, 12 of 12; and with the maintainer's own go-ahead, given on 2026-12-26: "Start the 16 runs when ready", relayed by the coordinating session. There was no question card with options: that session's status of about 15:18 UTC listed under "What comes next" "16 runs on the live server | once #1427 and #1428 are live, and only with your yes". It covers the 16 and not manifests 07 and 09. They start on `main` with #1440 (D1389); that session names the commit.
 
    Since #1418 the prepare phase asks the control server whether it accepts the manifest, so an old build is refused before any browser starts (read in its text and change, not run here).
    - **The go-ahead for two runs**, the maintainer, 2026-12-26, relayed word for word by the coordinating session. Question: "May I start these two hosted test runs today, once #1402's rollout is reported good, and then stop?" Options: "A: Start both today (my recommendation)." / "B: Wait until tomorrow." Answer: "Start both runs today". The two are manifest 25 (5 browsers) and, only if it passes, manifest 26 (15 browsers, `rtc`, steady). It covers nothing else: the other 15 runs of the rung and manifests 07 and 09 are asked later. If the repeat falls on another day, the coordinating session tells the maintainer first.
    - Told with it: about 800 rows stay for good and about 7,600 for a day (corrected after the answer, no objection), and at most about 170 MB are relayed, of a free plan of 500 MB a month.
 3. The clock offset (3.2): read hosted in both runs of 2026-12-26, at most 20 ms with an uncertainty of 52 to 66 ms for each page (item 2).
-4. The hosted fault step (4.3): built (#1360), not run hosted. The four runs with a stopped server wait for the go-ahead like the 11 others that have not run, and for the repairs D1326, D1352, D1353, D1354 and D1359 to be live, all on `main` since 2026-12-26. With them the repeat of the local fault runs passed on 2026-12-26, 16 of 16, and with D1372, D1373, D1388 and D1390 8 of 8 (`alm-first-rung-readiness.md`, section 4).
+4. The hosted fault step (4.3): built (#1360), not run hosted. The four runs with a stopped server wait for the go-ahead like the 11 others that have not run, and for the repairs D1326, D1352, D1353, D1354 and D1359 to be live, all on `main` since 2026-12-26. With them the repeat of the local fault runs passed on 2026-12-26, 16 of 16, and with D1372, D1373, D1388 and D1390 12 of 12 (`alm-first-rung-readiness.md`, section 4).
 5. The recorders: on `main` with #1342 (section 6); the periodic counters and connect times came through in both hosted runs (item 2). Those of the API replicas' memory and the store's row counts are
    built (11.5, item 4) and have run hosted, in manifests 01 to 05a (`alm-first-rung-readiness.md`) and complete in both runs of 2026-12-26 (item 2).
 6. A hosted 15-agent delivery pass: on record since 2026-12-26, the rung's first steady-state run over `rtc` (51938332485, item 2).
