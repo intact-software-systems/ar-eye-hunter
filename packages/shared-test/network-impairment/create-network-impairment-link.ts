@@ -91,10 +91,8 @@ export function validateNetworkImpairmentLinkDefinition(
 }
 
 /** A link at its seed's start, holding nothing; left names every issue of a definition that cannot be applied. */
-export const TRIAL_UPLINK = { freeAtMs: -Infinity };
 export function createNetworkImpairmentLink(
-    definition: NetworkImpairmentLinkDefinition,
-    shared?: { freeAtMs: number }
+    definition: NetworkImpairmentLinkDefinition
 ): Either<readonly string[], NetworkImpairmentLink> {
     const issues = validateNetworkImpairmentLinkDefinition(definition);
     if (issues.length > 0) {
@@ -114,10 +112,8 @@ export function createNetworkImpairmentLink(
         scheduleUnit(unit) {
             assertNetworkImpairmentUnit(unit);
             const draws = { loss: draw(), jitter: draw() };
-            if (shared) state = { ...state, linkFreeAtMs: shared.freeAtMs };
             const step = computeNetworkImpairmentLinkStep({ definition, state, unit, draws });
             state = step.state;
-            if (shared) shared.freeAtMs = state.linkFreeAtMs;
             return step.decision;
         },
         getCounts: () => state.counts

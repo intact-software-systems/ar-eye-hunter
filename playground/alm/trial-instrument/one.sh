@@ -1,3 +1,0 @@
-# usage: one.sh <name> <condition> <carrier> <seed> [VAR=..]...
-S=/tmp/claude-0/s/453558355673/scratchpad; name=$1 c=$2 k=$3 s=$4; shift 4; d=$S/device/$name; mkdir -p $d; cd $S/rep
-env "$@" DATABASE_URL=postgresql://app:app@127.0.0.1:5439/postgres RALLAR_BLACK_BOX_ALM_SEVERE_CONDITION=$c RALLAR_BLACK_BOX_ALM_SEVERE_CARRIER=$k RALLAR_BLACK_BOX_ALM_SEVERE_SEED=$s RALLAR_BLACK_BOX_ALM_SEVERE_OUTPUT_DIR=$d/runs RALLAR_BLACK_BOX_STORAGE_DIR=$d/recorder flock $S/machine.lock $S/n26 npm run test:rallar:full-stack:postgres:alm-severe > $d/log 2>&1; echo "$(date -u +%T) $name exit $? records $(ls $d/runs 2>/dev/null | wc -l)"
