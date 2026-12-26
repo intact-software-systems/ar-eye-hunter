@@ -80,6 +80,10 @@ export function computeALInboundDuplicateChanges(
     if (plan.dropReasonCode !== 'duplicate' || plan.ack.algo === 'none' || toPeerId === undefined) {
         return NO_DUPLICATE_CHANGES;
     }
+    // A receipt is given only for a message this peer took in (D1390).
+    if (toALInboundFirstAdmission(read.observations) === undefined) {
+        return NO_DUPLICATE_CHANGES;
+    }
     if (isALInboundHeldMessage(read) && (!isAddressedToSelf(read.msg, input.selfPeerId) || pendingAck === undefined)) {
         return computeHeldCopyChanges(read, toPeerId, input.selfPeerId);
     }

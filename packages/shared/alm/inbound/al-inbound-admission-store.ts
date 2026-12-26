@@ -675,8 +675,10 @@ class ProviderBackedALInboundAdmissionStore implements ALInboundAdmissionStore {
         const { msg, prePlan } = input;
         return await this.backend.readWithin(async (session): Promise<ALInboundAdmissionRead> => {
             const rows = { database: session, namespace: this.namespace, ...msg.id };
-            const messageOwner = await readALInboundMessageOwner(rows);
+            // Before the owner row: one commit writes both, and not every store reads from one snapshot, so a dedup row
+            // without its owner row never stands for a commit that fell between the two reads.
             const dedupExpiresAt = await session.read(this.toDedupKey(prePlan.dedupKey), decodeALAdmissionNumber);
+            const messageOwner = await readALInboundMessageOwner(rows);
             const claim = await this.readClaim(session, toALInboundClaimKey(input));
             const ordering = await this.readOrderingState(session, {
                 trackKey: toALOrderingTrackKey(msg),

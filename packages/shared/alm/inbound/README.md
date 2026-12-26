@@ -689,6 +689,8 @@ message is answered from it
   [`toALInboundOpenedHopsRow`](./control/to-al-inbound-widened-hops-row.ts)). A relay row's answer needs its own
   readiness already.
 
+A receipt is given only for a message this peer took in (D1390).
+
 A copy on the other carrier than the message's first admission is answered as
 well, whatever next hops it names: a sender that hands a message from RTC to
 WS (D56) admits the same envelope there, and this peer's first ACK went out
