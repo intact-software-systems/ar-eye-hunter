@@ -83,7 +83,7 @@ read_replica_build() {
 		to_not_recorded "no loopback port is configured for the unit"
 		return
 	fi
-	answer="$(timeout --kill-after=1 "${BUILD_READ_TIMEOUT_SECONDS}" curl -fsS "http://${RALLAR_API_REPLICA_HOSTNAME}:${port}/api/time" 2>/dev/null)" || exit_code=$?
+	answer="$(timeout --kill-after=1 "${BUILD_READ_TIMEOUT_SECONDS}" curl -fsS "http://${RALLAR_PROXIED_SERVER_HOSTNAME}:${port}/api/time" 2>/dev/null)" || exit_code=$?
 	case "${exit_code}" in
 	0)
 		build="$(jq -c 'objects | select(has("build")) | .build | if . == null then . else (.id | strings) end' <<<"${answer}" 2>/dev/null)" || true

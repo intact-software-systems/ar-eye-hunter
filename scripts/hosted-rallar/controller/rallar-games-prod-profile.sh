@@ -65,6 +65,7 @@ EOF
 
 # Writes a game server's systemd unit, mirroring the api-v1 unit shape (Bun entry point in the
 # app dir, env-file from /etc/rallar, rallar user, restart policy, the Bun sandbox, and a store-failure fence).
+# It binds only loopback, where Caddy reaches it, as an api-v1 replica does.
 # It states the checkout's build on every clock answer, as an api-v1 replica does. It has no peer, so its replica link
 # settings serve no link: they keep it on the one start contract every server on PostgreSQL pub/sub has.
 write_rallar_game_server_unit() {
@@ -91,6 +92,7 @@ User=rallar
 Group=rallar
 WorkingDirectory=${checkout_dir}/${app_dir}
 EnvironmentFile=${env_file}
+Environment=RALLAR_HTTP_HOSTNAME=${RALLAR_PROXIED_SERVER_HOSTNAME}
 Environment=RALLAR_BUILD_ID=${RALLAR_BUILD_ID}
 Environment=RALLAR_BUILD_COMMITTED_AT_EPOCH_MS=${RALLAR_BUILD_COMMITTED_AT_EPOCH_MS}
 $(print_rallar_replica_link_environment "${port}")

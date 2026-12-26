@@ -17657,3 +17657,26 @@ Card G, a dead tab's message, asked on its own after the six:
   `apps/grumpy-town/src/match/agreement/recovery-policy.ts`, `packages/tests/grumpy-town/host-stops-waiting.test.ts`,
   `tests/playwright/grumpy-town/host-page-reload.spec.ts`, which joins the required files of the `grumpy-town` game lane.
 - Source: the maintainer's answer of 2026-12-26, relayed word for word by the coordinating session.
+
+### D1393
+
+- Date: 2026-12-26
+- Status: In force
+- Question: whether three repairs, this one among them, should be made now. The question's full wording is not recorded
+  here.
+- Options: not recorded here
+- Decision: "A: Repair all three now". For the games servers, as built:
+  - Caddy states the caller's address itself for Relic and AR Eye, as it does for the API: it sets `X-Real-IP` from the
+    connection and removes `Cf-Connecting-Ip` and `Forwarded`. One function writes these lines for all three.
+  - Both games servers listen on `127.0.0.1` only, as the API replicas do. Their units say so, not their environment
+    files: a rollout writes the units again and leaves those files as they are.
+- Reason: the games servers have the API's sign-in routes and its limits per client address, and Caddy is what sees the
+  caller's connection. The rollout's health checks use the local address, and its public checks go through Caddy.
+- Condition: callers connect to Caddy directly. With another proxy in front, Caddy would see that proxy's address for
+  everyone, and these lines would have to change.
+- The control server's Caddy block is unchanged: that server has no limits per client address.
+- Database writes outside AppInbox: none.
+- Code and tests: `scripts/hosted-rallar/controller/rallar-controller-role.sh` (`print_rallar_caller_address_headers`),
+  `scripts/hosted-rallar/controller/rallar-games-prod-profile.sh`, `packages/tests/hetzner/spa-env-script.test.ts`,
+  `packages/tests/hetzner/bun-server-units-script.test.ts`
+- Source: the maintainer's answer of 2026-12-26, relayed by the coordinating session.

@@ -66,6 +66,9 @@ function toServiceSectionLines(unit: string): readonly string[] {
     return lines.slice(start + 1, end).filter((line) => line !== '');
 }
 
+// Caddy fronts the API replicas and the game servers and gives them the caller's address, so none is reachable around it.
+const loopbackBind = ['Environment=RALLAR_HTTP_HOSTNAME=127.0.0.1'];
+
 describe('Bun server systemd units', () => {
     it.for([
         {
@@ -78,8 +81,7 @@ describe('Bun server systemd units', () => {
                 name,
                 app: 'apps/api-v1',
                 execStart: `ExecStart=/usr/bin/env PORT=${port} /usr/local/bin/bun run src/main.ts`,
-                // Caddy fronts the replicas, so none of them is reachable around it.
-                bind: ['Environment=RALLAR_HTTP_HOSTNAME=127.0.0.1'],
+                bind: loopbackBind,
                 // Each of the three replicas enforces its share of the fleet's per-client limits.
                 replicas: ['Environment=RALLAR_API_REPLICA_COUNT=3'],
                 // The optional secrets file carries the Metered TURN credentials 13-configure-metered-turn.sh writes.
@@ -106,7 +108,7 @@ describe('Bun server systemd units', () => {
                     name: 'rallar-ar-eye-hunter-server-v1.service',
                     app: 'apps/ar-eye-hunter-server-v1',
                     replicas: [],
-                    bind: [],
+                    bind: loopbackBind,
                     execStart: 'ExecStart=/usr/local/bin/bun run src/main.ts',
                     environment: ['EnvironmentFile=/etc/rallar/ar-eye-hunter-server-v1.env'],
                     writes: []
@@ -115,7 +117,7 @@ describe('Bun server systemd units', () => {
                     name: 'rallar-relic-hunter-server-v1.service',
                     app: 'apps/relic-hunter-server-v1',
                     replicas: [],
-                    bind: [],
+                    bind: loopbackBind,
                     execStart: 'ExecStart=/usr/local/bin/bun run src/main.ts',
                     environment: ['EnvironmentFile=/etc/rallar/relic-hunter-server-v1.env'],
                     writes: []
