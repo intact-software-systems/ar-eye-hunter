@@ -667,13 +667,20 @@ message is answered from it
   for the recorded parent's copy (D1161). The origin is nobody's child, so
   its copy never comes from a sibling; a retried copy is forwarded as planned
   against the peer that sent it, not the first arrival. A former parent that
-  is still present gets the sibling answer at once: it no longer waits on this
+  is still present gets the sibling answer: it no longer waits on this
   peer, so its own row completes and, under `receiver`, its own delivery is
   still confirmed by its terminal ACK (R-S2c-ii-14);
 - from a sibling, a sender that does not own this peer while the recorded
-  parent is still present, the relay answers with its own terminal ACK at
-  once, so the sibling's row completes whatever the visited exclusion missed
-  (R-S2c-ii-8c). The real terminal still reaches the recorded parent;
+  parent is still present, the relay answers with its own terminal ACK
+  without waiting for its subtree, so the sibling's row completes whatever the
+  visited exclusion missed (R-S2c-ii-8c). The real terminal still reaches the
+  recorded parent. While the relay holds the message behind a gap it answers
+  neither a sibling nor a former parent: the slot records each, and the release
+  answers it with `delivered`, apart from the one that is the recorded parent by
+  then, which the row answers. A relay that will not deliver the held message,
+  since a newer one of its supersedence key replaced it or since it no longer
+  subscribes, answers them at once with the ACK that ends the hop and, under
+  `receiver` and `leader`, confirms nobody (D1372);
 - a peer with no relay row sends its own ACK again, unless its track still holds the copy's sequence buffered
   behind a gap: it has delivered nothing yet, so it answers nothing, and its `delivered` goes out on the release, as
   for the first copy. Under a `receiver` or `leader` receipt, it opens a row on the copy of the peer it first admitted
@@ -692,9 +699,12 @@ other carrier sends its own ACK again over the carrier the copy came in on
 delivery is what the other carrier's receipt counts; the ACKs it relayed stay
 on the first carrier (R-S3b-21). One rule holds on both carriers: a copy whose sequence its track still holds buffered
 draws no answer on either, nor does one whose held slot outlives the gap until its release completes, which may
-deliver nothing, so no `delivered` confirms a message before its release. Answering one would complete the
+deliver nothing, so no `delivered` confirms a message before its release. Answering a
+held copy would complete the
 recipient's statement at its relay and its origin, which then refuse every renewal of the gap that holds the
-message back. The buffered slot records instead every carrier and peer pair that brought a copy (`copyCarriers`: each
+message back. Only a session that may no longer deliver the held message, one whose subscription ended for example,
+answers at once: `subtree-complete-not-subscribed` under a `receiver` or `leader` receipt, which confirms nobody, and
+`subtree-complete` under `hop` and `subtree`, which count the hop and not its delivery (D1372). The buffered slot records instead every carrier and peer pair that brought a copy (`copyCarriers`: each
 carrier with the peer its copy acknowledges to, the slot's own pair first, each pair once): a copy from a pair the slot
 does not record yet adds it, and the release sends `delivered` to each recorded pair once. A sender that handed the
 message over (D56) holds its receipt on the carrier it moved to, and a parent a reshape gave this peer while the gap

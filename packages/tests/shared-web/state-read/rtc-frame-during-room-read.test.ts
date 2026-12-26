@@ -246,7 +246,7 @@ describe('a frame that reaches a page ahead of its room', () => {
         frames.forEach((frame) => page.startReceive(frame, 'b'));
         await settleUntil(() => frames.every((frame) => page.readAdmissionReasons(frame).length > 0));
         roomRead.resolve();
-        await settleUntil(() => page.readSent('d').filter(isFrame).length === 60);
+        await settleUntil(() => page.delivered.length === 60 && page.readSent('d').filter(isFrame).length === 60);
 
         expect(page.delivered).toHaveLength(60);
         expect(page.readSent('d').filter(isFrame)).toHaveLength(60);
