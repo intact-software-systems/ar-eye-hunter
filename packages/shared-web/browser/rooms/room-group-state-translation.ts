@@ -228,6 +228,8 @@ export interface ToRallarRoomStateInput {
     readonly sessionId?: string;
     readonly currentRoomRef?: GroupRef;
     readonly currentRoom?: GroupSnapshot;
+    /** The room to show while there is no current one (D1363). */
+    readonly keptRoom?: GroupSnapshot;
 }
 
 export function toCreateGroupStateRequest(
@@ -484,6 +486,16 @@ export function toRallarRoomSummary(input: ToRallarRoomSummaryInput): RallarRoom
     };
 }
 
+/** The rooms a list on the screen shows: the known ones, and the shown room while there is no current one (D1363). */
+export function toShownRooms({ rooms, currentRoom, shownRoom }: RallarRoomState): readonly RallarRoomSummary[] {
+    return !shownRoom || currentRoom
+        ? rooms
+        : [...rooms, {
+            ...toRallarRoomSummary({ snapshot: shownRoom, currentRoomRef: shownRoom.group }),
+            isJoined: true
+        }];
+}
+
 export function toRallarRoomState(input: ToRallarRoomStateInput): RallarRoomState {
     const groupSnapshots = input.groupSnapshots
         .filter(isGroupActive)
@@ -500,6 +512,7 @@ export function toRallarRoomState(input: ToRallarRoomStateInput): RallarRoomStat
         currentRoomId: input.currentRoomRef?.groupId,
         currentRoomRef: input.currentRoomRef,
         currentRoom: input.currentRoom,
+        shownRoom: input.currentRoom ?? input.keptRoom,
         members: toRallarRoomMembers(input.currentRoom, input.clientViews)
     };
 }

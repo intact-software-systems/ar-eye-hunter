@@ -1766,9 +1766,10 @@ the connect. Like `recoveryOwner` it is validated in the page only. With `none` 
 connection comes back only when something on the page connects, as a send does; a page that only receives stays away.
 `after-suspension` starts the product's `startRejoinAfterSuspension` once the connect is in its room, as the games do:
 the page connects and joins the connect's `roomId` again through the product, not through a second `rtc.connect`, which
-the page refuses. The page's subscriptions, connection name and event log stay as they are. The product makes six
-attempts, waiting 0, 0.5, 1, 2, 4 and 8 s before them and at most 30 s for each, waits while the page is hidden or
-offline, and gives up earlier on a 401, 403 or 404. The connect's `timeoutMs` does not bound an attempt, as the games
+the page refuses. The page's subscriptions, connection name and event log stay as they are. The product tries
+at once and then after waits of 0.5 s doubling to 8 s, each at random down to half of that, with at most 30 s for each
+attempt. It waits while the page is hidden or offline, and gives up after 15 minutes of trying, or at once on a 401, 403
+or 404. The connect's `timeoutMs` does not bound an attempt, as the games
 state none. The page's `close` ends it.
 
 The page states each step as a `rallar.browser.rejoin.*` diagnostic, whose `atEpochMs` is the page's own clock:
@@ -1784,7 +1785,7 @@ The page states each step as a `rallar.browser.rejoin.*` diagnostic, whose `atEp
   `completed`: the product restores the room of a page that an outage disconnected, not of one that was hidden.
 - `gave_up`: the last `attempt` and its `error`. Nothing more is attempted.
 - `resume_requested`: `window.__blackBoxRallar.resumeConnection()` was called, which a process outside the page can do
-  while the page's recipe is running. The page tries at once, with six attempts again. The call resolves once it asked,
+  while the page's recipe is running. The page tries at once, with 15 minutes again. The call resolves once it asked,
   and rejects on a page whose connect states no rejoin.
 
 ### The `rallar.messageSelector.access` connect field

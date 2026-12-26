@@ -108,6 +108,18 @@ and it has no status list.
   field on control-run event evidence rows instead of free-text `data.reason`;
   and the RTC send results (`black-box-rallar-rtc-send-controller.ts`), which
   still echo `sent` outside the payload-free diagnostics class.
+- Chromium now and then refuses a new peer connection's `setLocalDescription()` ("Fingerprint provided but no
+  identity available"); the product repairs that with a fresh connection (RTC2, D1310). On blank pages under
+  load the form without an argument was refused 49 times in 4,405 offers, and
+  `setLocalDescription(await createOffer())` 0 times in 4,395. Find out whether the
+  second form avoids the refusal in `qrtc-peer-connection.ts`. Open: answers were
+  not measured, and the form without an argument protects against a signalling
+  race, because the browser picks offer or answer as it applies it.
+- All release-gate and games-gate jobs check out with `fetch-depth: 0`, which fetches every branch and
+  tag: 409 MiB on 25 December 2026, against 36 MiB for the wanted commit alone. A
+  crawling connection costs a job that much more time. Find per lane whether its commands read
+  history or another branch, prove it by running the lane's commands on a one-commit
+  clone, and fetch only the commit where they do not.
 - The api-v1 formation-large and medium-scale gates
   (`.github/workflows/api-v1-formation-gate.yml`,
   `api-v1-medium-scale-gate.yml`) wait 30 s for the managed API's startup
@@ -327,6 +339,16 @@ and it has no status list.
   `0` as nothing owed is not to be built, since it would skip a conversation
   the sender has forgotten. The origin's silent refusal of the ask for a
   sequence outside the joiner's audience stays (D1118, D530).
+- A page opened for the first time while no server can be reached stays on "Failed to fetch" and does not
+  connect by itself once the server is back. Seen in Relic Hunters in 5 of 5 browser runs of #1379 and in one
+  on `main` (2026-12-25), watched for 60 s after the return. Only a page that was connected before has a way
+  back (D1205).
+- Of two visible windows of one session, the older one can take the connection from the newer one after an
+  outage, once (D1205). To prevent it, a page would need to know that a newer page of its session connected.
+- A Relic Hunters plan pressed while the page has no connection lapses after 30 s, and the page does not say
+  that it was not sent.
+- A guest sees a match that starts while they enter an arena 2 to 9 s late, on `main` too. Measured on two
+  cores with software drawing; how much of it is loading the models is not known.
 - AR Eye Hunter and Relic Hunters say nothing when their scene stops drawing
   for good, after 5 s of failed frames (D1194). The player keeps a still
   picture while the game goes on. Tell the player, with a way to reload. Relic
@@ -849,6 +871,11 @@ and it has no status list.
   ("Expected WebSocket message was not received"), at `dc7de3ea4`; the same
   recipe failed so on PR #847 at a docs-only head, and it was green in every
   local cluster run since.
+  It failed so again on 2026-12-25 in "API v1 formation-large Postgres" (run
+  51818002262, job 160198159890) at `5f3899871`, a head of #1390 without
+  product code: seven database sessions of the second server were ended, and
+  broadcast two did not reach bob there within 15 s. The job's server logs were
+  not read.
 - On a receipted WS send the first-hop wait gives up at about 8 s while a gap
   renewal runs to 7 s and 10.5 s with its stretch, so the last renewal mostly
   finds the message ended and is served nothing (a run showed request 4 at
@@ -1584,6 +1611,9 @@ and it has no status list.
   shots at 2.4 and 6.2 to 6.7 s were dropped, the one at 9.9 s was sent; without
   it, 7.0 s dropped and 10.0 s sent (2026-12-23). The test tries a shot about
   every 3.5 s. The cause was not looked for.
+- AR Eye Hunter can show the arena its player just left again until the next connection, when the platform reports its
+  rooms between Leave without a connection and the page's change to "rejoining" (`rooms.onChange` in
+  `start-arena-session-subscriptions.ts`). Forced in a test on 2026-12-25, not seen in a browser.
 - Grumpy Town goes on reading a room that is gone about once a second, for all of the 240 s watched
   (2026-12-24, on `main` and with D1202). `OnlineMatch.reconcile` stops the match only when
   `rooms.selected()` is empty, and that still names an archived room after `rooms.current()` is empty.
@@ -1740,6 +1770,31 @@ and it has no status list.
 - `connect()` and `start()` ignore, without a word, options that differ from
   those of the connection they join (`session-connection-lifecycle.ts`): custom
   `dataChannelLanes` are lost when another operation connected first (D1213).
+- In Grumpy Town one page that cannot agree stops everybody: every present player must confirm each state, a watching
+  player too. D1376 removed the case of a player who returns during another match. These are left, all seen only in a
+  simulated town (2026-12-25), on `main` too, and not run in a browser. The counts are of the 22 in 600 random sequences
+  that still failed. One way out is that a watching or silent page has no veto; that needs a decision.
+  - 9: a player who was away becomes host before it has caught up, because the host drops out just then. It knows only
+    the old round, or an earlier moment, which those who stayed refuse: stuck for the 120 s watched in 12 of 12 cases.
+    This one is ruled to be repaired before a page keeps trying to return (D1376). Its player may not know that it was
+    away: a short silence closes nothing.
+  - 5: the host's page is loaded again. It knows no round and opens a new match, which a player who was never away
+    refuses.
+  - None of the 22, tried by itself: the host's page is back within the 0.5 s for which the server keeps the role. It
+    keeps its appointment and numbers from 1 again, so the others refuse it: stuck for the 300 s watched. Goes with the
+    first one.
+  - 6: a player misses another one's answer to a state, for example while it drops out for a moment. It waits for that
+    answer and refuses every later state, while the other one has moved on and no longer sends it.
+  - 1: a host returns to the same round just after another player took over. It has confirmed a moment that the new host
+    has not reached yet and refuses the earlier one, and a player who stayed can follow it. D1201 accepts an earlier
+    moment only of an ended round. A page that keeps trying to return makes this easier to reach.
+  - Not counted, seen in earlier runs of the same check: the round goes on for the others, but a returned page stays on
+    "Connection paused" until it ends. Probably its own "interrupted" mark, which `town-match-recovery-window.ts` keeps
+    when the same host simply continues; from reading the code, not isolated.
+  - 1: a page is loaded again and the roster changes before it holds any state. It refuses the running round, because
+    it waits for an agreement that it cannot take part in.
+- Grumpy Town does not tell the players who stayed who is missing. While one of two is cut off, the other's screen still
+  says "2 friends in town" (browser runs of 2026-12-25, D1376).
 - Grumpy Town pauses for the players who stayed when an absent one returns.
   After the old host's outage ended, the other two pages showed "Connection
   paused" for 6.2 to 7.8 s at the longest (4 of 4 runs on `main` 2eb95672d, 25 s
@@ -1818,6 +1873,14 @@ and it has no status list.
   server stop (#1289); another page reported in time each time, so no player missed
   updates for it, but a second layout can follow. A shorter time must not report a
   neighbour that this page has only just begun to dial again.
+- The bounds of the room messages that wait for a late room state (D1326: 64 copies for a neighbour, 128 for a room, 256
+  for the page) are too low for the page that hosts a full AR Eye Hunter match. Counted on 2026-12-25 with the server's
+  own planner and the page's own classes, a tree of 16 players, all firing, the state 1.7 s late: one neighbour brings
+  190 shots, or 330 messages with the relayed positions. An ordinary page reaches 34 at most, because a page sends 20 of
+  its own a second. What is refused is mostly sent again, so shots come late rather than never. Bounds of 256, 512 and
+  1,024 hold the shots. To settle first: a room of 16 is a mesh by default, where several copies of one message wait side
+  by side (counted: at most 2, in a mesh of 7), and what more waiting messages cost a slow page (D1355). A log line that
+  names the bound that was reached belongs with it.
 - The plan record's cause `dead-link-end`, the fields that feed it and the ten
   minutes an ended report's row stays serve only to name that cause. Removing
   them changes the stored record and the published list of causes.
@@ -1861,9 +1924,18 @@ and it has no status list.
   wide the panel is hidden (`.arena-blocker` in `apps/ar-eye-hunter-v1/src/styles.css`); the label at the top
   and a notice say "Rejoining arena...". Under heavy load no click was refused with #1268 (0 of 18; 12 of 15
   without).
-- AR Eye Hunter can lose a running timed match over a long server restart: after 60 s in 2 of 3 runs, never after 10 or
-  20 s (three runs each, 2026-12-25, main eba7e396e, two players in Chromium). The players come back to the arena, but
-  not to the match. The cause was not looked for.
+- AR Eye Hunter's results can lack the points of a player who is away when a match ends. Two players, a one-minute
+  match, everything cut for 70 s, main 54dd1416f, 2026-12-25: with the guest away, the guest's row and 18 points were
+  missing from the results on both pages (2 of 2). With the host away, the host's page showed 18 points for the host and
+  the other page 0 (2 of 2). The cause was not looked for.
+- In AR Eye Hunter two pages act as the director while the director is away without any connection: the absent page keeps
+  the role, and another takes it over. Main 54dd1416f, 2026-12-25: 41 to 51 s with two players (8 runs), 32 to 58 s with
+  three (4 runs), in all 12 runs; never after the return. What a player sees of it was not measured.
+- Relic Hunters shows its player a raw technical text during an outage: "$.roomRef: Room-scoped WS messages require a
+  scoped roomRef." It appears 52 to 54 s after the connection is lost and goes 1 to 4 s after it is back: in all 14 runs
+  of 70 and 100 s in which a page logged its notices (2026-12-25, two players in Chromium; 2 runs on main 3c7b9913e, 12
+  with D1363). The player should read that the connection is lost and that the game is trying to return. What sends the
+  message was not looked for.
 - Three errors are read out twice by a screen reader, because two alerts on the page show the same text (D1335): in AR Eye
   Hunter a refused rematch while Ops is open, in Relic Hunters a failed room refresh and a room that could not be created.
 - Grumpy Town's lobby shows the other player by an id instead of the name after "New round" (seen on main eba7e396e,
@@ -1871,3 +1943,16 @@ and it has no status list.
 - Grumpy Town could end a round of two at once when it can no longer be confirmed, instead of after about 29 s: a partner
   who comes back in a new session is refused as a witness (`TownMatchCheckpoints`), so the wait is in vain. The page a
   second page of the same player replaced waits in vain too. Read in code, the first also shown in a unit run.
+- Shorten the 9 to 12 s that a message with a receipt can take over `rtc-with-ws-fallback` right after its sender's connection
+  dropped (D1366, which has the table). Two causes:
+  - Another player joins or leaves at that moment. A page refuses the message for good, and it goes to WS only when its
+    receipt has run out. A prototype handed it over at the refusal: over 5 s fell from 95 of 212 deliveries to 0 of 212,
+    the longest from 11.8 to 4.1 s. It is one more case in `resolve-al-delivery-fallback-trigger.ts` (an `acknowledgement`
+    that names refused recipients). Before it is built: 15 of 326 messages read `expired` although everyone still there
+    had them, and ordered streams got slower when the layout was late too.
+  - Three of six players are dropped at once: 10 of 343 deliveries took over 5 s, up to 9.0 s. The cause is not known, and
+    the prototype does not help (13 of 378).
+- A page that reconnects takes its room layout away and accepts the same one again, because the server writes the new room
+  revision into it (D1354). Keeping the held layout while the room names the same version would close that gap. The version alone is not enough to go by: with no
+  earlier layout stored the server starts again at 1 (read in the code). With D1354
+  the runs lost no update to it.

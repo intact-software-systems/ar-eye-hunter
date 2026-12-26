@@ -5,7 +5,8 @@ import assert from 'node:assert/strict';
 import { connect, type Socket } from 'node:net';
 import { constants, deflateRawSync } from 'node:zlib';
 
-import { JsonWebSocketServer } from '@shared/websocket/json-web-socket-server.ts';
+import { AL_MESSAGE_RESOURCE_LIMITS } from '@shared/al-contracts/al-message-resource-limits.ts';
+import { JsonWebSocketServer, type TopicWebSocketMessage } from '@shared/websocket/json-web-socket-server.ts';
 
 import defaultsSource from '../../resources/configuration/defaults-config.json' with { type: 'json' };
 
@@ -19,8 +20,8 @@ import { validDecodeApiV1ConfigurationInput } from '../configuration/api-v1-conf
 const FINAL_TEXT_FRAME = 0x81;
 const FINAL_COMPRESSED_TEXT_FRAME = 0xc1;
 
-const ROOM_MESSAGE = { topicId: 'room.position', text: 'a player moved to the next tile, '.repeat(20) };
-const SMALL_MESSAGE = { topicId: 'room.ready' };
+const ROOM_MESSAGE = { route: { topicId: 'room.position' }, text: 'a player moved to the next tile, '.repeat(20) };
+const SMALL_MESSAGE = { route: { topicId: 'room.ready' } };
 
 const MAX_MESSAGE_BYTES = 1_048_576;
 
@@ -36,16 +37,17 @@ function decodeWithEnvironment(values: Record<string, string>) {
 interface ServedSocketServer {
     readonly port: number;
     readonly connected: Promise<void>;
-    send(message: object): void;
+    send(message: TopicWebSocketMessage): void;
     readonly received: readonly string[];
     stop(): Promise<void>;
 }
 
 /** The served options and socket events API-v1 runs with, on a free port. */
-function serveSocketServer(environment: Record<string, string>): ServedSocketServer {
+function serveSocketServer(environment: Record<string, string>, maxMessageBytes?: number): ServedSocketServer {
     const received: string[] = [];
     const opened = Promise.withResolvers<void>();
     const socketServer = new JsonWebSocketServer().onMessageDo('recorder', {
+        maxMessageBytes,
         onMessage: (_connection, _message, event) => {
             received.push(event.data);
             return Promise.resolve();
@@ -69,7 +71,7 @@ function serveSocketServer(environment: Record<string, string>): ServedSocketSer
     return {
         port: Number(server.port),
         connected: opened.promise,
-        send: (message) => assert.equal(socketServer.broadcast(message), 1),
+        send: (message) => socketServer.sendEncoded('session-1', socketServer.encode(message)),
         received,
         stop: () => server.stop(true)
     };
@@ -232,7 +234,7 @@ test.each(['dedicated', 'shared', 'off'])('with %s both sides read every message
     const server = serveSocketServer({ RALLAR_WS_COMPRESSION: compression });
     const messages = Array.from(
         { length: 50 },
-        (_, index) => index % 5 === 0 ? { index } : { ...ROOM_MESSAGE, index, name: 'Ærlig 🐻 '.repeat(index) }
+        (_, index) => index % 5 === 0 ? { ...SMALL_MESSAGE, index } : { ...ROOM_MESSAGE, index, name: 'Ærlig 🐻 '.repeat(index) }
     );
     const clientReceived: string[] = [];
     const client = new WebSocket(`ws://127.0.0.1:${server.port}`);
@@ -315,15 +317,21 @@ test.each(['dedicated', 'shared', 'off'])('with %s a client that sends over 1 Mi
 
 test('a client that keeps sending small frames that unpack past 128 KiB is closed once, after ten', async () => {
     const warn = spyOn(console, 'warn').mockImplementation(() => {});
-    const server = serveSocketServer({});
+    const server = serveSocketServer({}, AL_MESSAGE_RESOURCE_LIMITS.envelopeBytes);
     const client = await connectRawClient(server.port, 'permessage-deflate');
     try {
         await server.connected;
         const frame = toCompressedClientFrame(toMessageText(MAX_MESSAGE_BYTES));
-        client.write(Buffer.concat(Array<Buffer>(200).fill(frame)));
+        const readable = toCompressedClientFrame(toMessageText(AL_MESSAGE_RESOURCE_LIMITS.envelopeBytes));
+        client.write(Buffer.concat([
+            ...Array<Buffer>(9).fill(frame),
+            readable,
+            ...Array<Buffer>(191).fill(frame),
+            readable
+        ]));
         await client.closed;
 
-        assert.equal(server.received.length, 9);
+        assert.deepEqual(server.received.map((text) => text.length), [AL_MESSAGE_RESOURCE_LIMITS.envelopeBytes]);
         assert.equal(warn.mock.calls.length, 1);
     }
     finally {

@@ -27,12 +27,13 @@ import {
 import type { ArenaMatchStartRefusal } from '../../../apps/ar-eye-hunter-v1/src/game/arena-runtime/state/use-arena-match-start-state.ts';
 import { useArenaStateAcceptance, type ArenaStateAcceptance } from '../../../apps/ar-eye-hunter-v1/src/game/arena-runtime/state/use-arena-state-acceptance.ts';
 import type { ArenaRallarGameMatchHandle } from '../../../apps/ar-eye-hunter-v1/src/game/rallar-game-match-adapter.ts';
+import { toExpiredRoomState } from '../shared-web/rooms/to-expired-room-state.ts';
 import { createLiveArenaSnapshotFixture, type LiveArenaSnapshotFixture } from './live-arena-snapshot-fixture.ts';
 
 import { rallar } from '@shared-web/browser/rallar.ts';
 import { scheduledSessionHttpApi } from '@shared-web/browser/rooms/sessions/scheduled-session-http-api.ts';
 import type { RallarGameMatchStatus } from '@shared-web/game/mod.ts';
-import { toGroupSessionTiming } from '@shared/api/group-sessions/group-session-schedule.ts';
+import { toGroupSessionTiming, type GroupSessionPreview } from '@shared/api/group-sessions/group-session-schedule.ts';
 import { readRallarGameParticipants } from '@shared/rallar-game/read-rallar-game-participants.ts';
 
 vi.mock('@shared-web/browser/rallar.ts', async () => {
@@ -46,7 +47,7 @@ vi.mock('@shared-web/browser/rallar.ts', async () => {
     return {
         rallar: {
             session: () => ({ clientId: 'attacker', sessionId: 'attacker', username: 'attacker', accessToken: 'test', expiresAtEpochMs: 9999999999999 }),
-            rooms: { state: () => ({ currentRoom: snapshot }) },
+            rooms: { state: () => ({ rooms: [], currentRoom: snapshot, shownRoom: snapshot }) },
             // A server time inside the fixture's leases, which end at 60 s.
             deadlineAfter: (durationMs: number) => 1_000 + durationMs
         }
@@ -302,6 +303,64 @@ describe('accepted match-start lifetime', () => {
         expect(sent.map((snapshot) => [snapshot.match?.matchId, snapshot.revision])).toEqual([[started.match?.matchId, started.revision + 1]]);
     });
 
+    it('starts no match and no scheduled session by a room that expired since the start was accepted', async () => {
+        const fixture = incomingFixture(incomingMessages().snapshot);
+        const room = rallar.rooms.state().currentRoom!;
+        const schedule = { revision: 1, startsAtEpochMs: 1_000, cancelledAtEpochMs: null, liveStandby: true } as const;
+        const metadata = { ...room.group.metadata, rallarSessionSchedule: schedule };
+        const serverRequests: string[] = [];
+        const lobby: GroupSessionPreview = {
+            roomRef: room.group,
+            displayName: 'Scheduled arena',
+            schedule,
+            timing: toGroupSessionTiming(schedule, 1_000),
+            serverNowEpochMs: 1_000,
+            maxPlayers: 4,
+            availableSeats: 1,
+            participation: 'admitted',
+            isOrganizer: true,
+            canEnter: true,
+            canReserve: true,
+            admissionDenial: null,
+            standbyOpen: true,
+            attendance: { checkedIn: 2, awaitingEntry: 0, offered: 0, waiting: 0, nextDeadlineEpochMs: null }
+        };
+        vi.spyOn(scheduledSessionHttpApi, 'read').mockImplementation(async () => {
+            serverRequests.push('read-session');
+            return lobby;
+        });
+        vi.spyOn(scheduledSessionHttpApi, 'change').mockImplementation(async ({ request }) => {
+            serverRequests.push(request.action);
+        });
+        vi.spyOn(rallar.rooms, 'state').mockReturnValue(
+            toExpiredRoomState({ ...rallar.rooms.state(), currentRoom: { ...room, group: { ...room.group, metadata } } })
+        );
+        const published = capturePublications(fixture);
+        mounted = await mountIncoming(fixture);
+
+        await mounted.acceptance.acceptMatchStartIntent(
+            { matchId: 'expired-start', directorSessionId: 'attacker', durationMs: 60000, sentAtEpochMs: 1000 },
+            () => true
+        );
+
+        expect(fixture.startRefusal).toEqual({ reason: 'interrupted' });
+        expect(serverRequests).toEqual([]);
+        expect(fixture.live.arenaSnapshotRef.current?.match).toBeUndefined();
+        expect(published).toEqual([]);
+    });
+
+    it('starts no rematch by a room that expired since the command was accepted', async () => {
+        const fixture = incomingFixture(readyRematchSnapshot());
+        vi.spyOn(rallar.rooms, 'state').mockReturnValue(toExpiredRoomState(rallar.rooms.state()));
+        const published = capturePublications(fixture);
+        mounted = await mountIncoming(fixture);
+
+        await mounted.acceptance.acceptRematchIntent({ ...REMATCH, sessionId: 'attacker', kind: 'start' }, () => true);
+
+        expect(fixture.live.arenaSnapshotRef.current?.match?.status).toBe('complete');
+        expect(published).toEqual(['director-rematch-refused']);
+    });
+
     it('binds an unscoped bootstrap snapshot to the current room', async () => {
         const fixture = incomingFixture({ ...incomingMessages().snapshot, roomId: undefined });
         const snapshots: ArenaSnapshot[] = [];
@@ -553,6 +612,23 @@ function incomingMessages(): IncomingMessages {
     };
 }
 
+/** What the fixture's match publishes: the kind of each event, and `snapshot` for each arena. */
+function capturePublications(fixture: IncomingFixture): readonly string[] {
+    const published: string[] = [];
+    fixture.matchRef.current = {
+        status: attackerDirectorStatus,
+        publishEvent: async (event) => {
+            published.push(event.kind);
+            return { status: 'sent' };
+        },
+        publishSnapshot: async () => {
+            published.push('snapshot');
+            return { status: 'sent' };
+        }
+    };
+    return published;
+}
+
 const REMATCH = { completedGameId: 'completed', settingsKey: 'duration:60000:0' } as const;
 
 /** The completed match whose three players all confirmed the next one. */
@@ -631,8 +707,8 @@ function incomingCombatMessages(state: ArenaSimulationState, now: number): Pick<
         throw new Error('Incoming combat fixture did not resolve.');
     }
     return {
-        hit: { protocol: 'ar-eye-hunter.v1', kind: 'director-player-hit-accepted', accepted: hit.acceptedHit },
+        hit: { protocol: 'ar-eye-hunter.v1', kind: 'director-combat-tick', shots: [], hits: [hit.acceptedHit] },
         pickup: { protocol: 'ar-eye-hunter.v1', kind: 'director-pickup-accepted', accepted: picked.acceptedPickup },
-        eye: { protocol: 'ar-eye-hunter.v1', kind: 'director-eye-attack-accepted', accepted: eye.acceptedAttack }
+        eye: { protocol: 'ar-eye-hunter.v1', kind: 'director-combat-tick', shots: [], hits: [], eyeHits: [eye.acceptedAttack] }
     };
 }

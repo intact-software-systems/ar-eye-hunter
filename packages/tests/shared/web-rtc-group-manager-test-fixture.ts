@@ -52,6 +52,7 @@ export function createTestGroupPeerLedger(
 ): WebRtcGroupPeerLedger {
     return new WebRtcGroupPeerLedger({
         localSessionId,
+        connectionScope: { applicationId: 'app-1', workspaceId: 'workspace-1' },
         repositories,
         maxPeerConnections: cap.maxPeerConnections,
         overlayTransitionGraceMs: cap.overlayTransitionGraceMs ?? DEFAULT_WEBRTC_OVERLAY_TRANSITION_GRACE_MS,

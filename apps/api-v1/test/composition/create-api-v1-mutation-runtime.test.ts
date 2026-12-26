@@ -14,6 +14,7 @@ import { InboxQueueReader } from '@shared/services/inbox-queue-reader.ts';
 import { OutboxQueueReader } from '@shared/services/outbox-queue-reader.ts';
 import { decodeWsQueueBoxServerPreparedMessage } from '@shared/services/ws-queue-box-server/decode-ws-queue-box-server-prepared-message.ts';
 import { createDefaultWsQueueBoxServerService } from '@shared/services/ws-queue-box-server/ws-queue-box-server-service.ts';
+import { ConnectionContext } from '@shared/websocket/json-web-socket-server.ts';
 
 import { TEST_APP_INBOX_FINISHED_RETENTION_MS } from '../../../../packages/tests/shared-server/rallar-system/app-inbox/test-support/test-app-inbox-finished-retention.ts';
 import {
@@ -46,6 +47,21 @@ test('mutation runtime keeps one database identity and performs no construction 
     assert.equal(mutation.queueBox.resourceInbox, mutation.resourceInboxRepository);
     assert.equal(databaseProbe.queryCount(), 0);
     assert.equal(databaseProbe.transactionCount(), 0);
+});
+
+test('the mutation runtime counts every frame its WebSocket server sends in the egress bytes', () => {
+    const { webSocketServer, groupFormationMetrics } = createProbedMutationRuntime(createDatabaseProbe().database);
+    webSocketServer.registerConnection(
+        new ConnectionContext({ id: 'session-1', socket: { readyState: 1, send: () => -1, close: () => undefined } }),
+        1
+    );
+    const encoded = webSocketServer.encode({ route: { topicId: 'al-control' } });
+
+    webSocketServer.sendEncoded('session-1', encoded);
+
+    assert.deepEqual(groupFormationMetrics.readMetrics().wsEgressBytesByTopicId, {
+        'al-control': encoded.sentFrame.byteLength
+    });
 });
 
 /** One status batch per tick covers every waiter of the process only while they all read through one entries repository. */

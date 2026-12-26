@@ -152,7 +152,10 @@ async function createHeldOfferRuntime(pair: HeldOfferPair): Promise<HeldOfferRun
         acceptedOverlayCache: acceptedOverlays
     });
     const connectionService = new WebRtcConnectionService(
-        new WsRtcSignalingTransportUsingWsQBox(queueBoxClient, SIGNALING_TYPE, Date.now),
+        new WsRtcSignalingTransportUsingWsQBox(queueBoxClient, SIGNALING_TYPE, {
+            creationEpochMs: Date.now,
+            resolveSignalRoom: () => ({ applicationId: 'app', workspaceId: 'workspace', groupId: 'room' })
+        }),
         {
             sessionId: SELF,
             token: 'test-token',

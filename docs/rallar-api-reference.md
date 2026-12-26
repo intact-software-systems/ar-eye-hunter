@@ -238,7 +238,7 @@ The platform disconnects a page as soon as it is hidden, frozen or left, and whe
 - **`suspended()`** is called at once when the page is disconnected this way, and by `resume()`. The app stops sending until `rejoin` resolves.
 - **`rejoin(signal)`** is called once the page is both visible and online. It must connect and enter the page's room, and reject when it could not. If the room is gone, the app shows that and resolves. The signal aborts when the attempt no longer counts, because another tab took the connection, the page was suspended again, 30 seconds passed, or `stop()` was called. The next attempt can start while an aborted one still runs, so the aborted one must change nothing more.
 - **After a 429** the next attempt waits at least as long as its `Retry-After` states, plus a random part, so that pages refused together do not return together. A page suspended again meanwhile still waits; `resume()` does not: it starts afresh. An app that throws its own error passes the refusal on as that error's `cause`; `RallarRoomEntry.Failure` has it as `cause`.
-- **`failed(error)`** is called with the last failure after six attempts, spread over at least 15.5 s of waiting, or at once after an `ApiHttpError` of 401, 403 or 404. Nothing more is attempted; offer the player a button that calls `resume()`. An attempt that fails while the page is hidden or offline is not counted.
+- **`failed(error)`** is called with the last failure once a visible, online page has tried for 15 minutes, with waits of 0.5 s doubling to 8 s between attempts, each at random down to half of that, or at once after an `ApiHttpError` of 401, 403 or 404. Nothing more is attempted; offer the player a button that calls `resume()`. The 15 minutes and the short waits start again when the page is shown or comes online. A browser also reports online when no server can be reached, so an outage is waited out until then.
 
 A page hidden while it connects for the first time fails that connect and hears no `disconnected` event. An app that wants the same way back calls `resume()` when a connect failed and the page was hidden meanwhile.
 
@@ -577,8 +577,13 @@ another reason, such as a reply the page could not read, leaves the room named.
 After a leave that failed, the room is no longer named once a snapshot shows this page's presence gone,
 whatever ended it, until the page is back in the room.
 
-A page that hears nothing of the room for 60 s drops its snapshot, and
-`rooms.current()` is then empty too; `rooms.onChange` reports that only with the next change.
+A page that hears nothing of the room for 60 s drops its snapshot, and `rooms.current()` is then empty too;
+`rooms.onChange` reports that only with the next change. `rooms.state().shownRoom` still holds the room: it is
+`currentRoom`, or the last snapshot the page knew of it until the server answers or one of the ends above comes
+(D1363, [`docs/decisions/alm/d962-onwards.md`](decisions/alm/d962-onwards.md#d1363)), so its member list can be old.
+Read `shownRoom` where the app shows the room, and where it resets what it shows because the room is gone. It is
+for display only: whatever sends, accepts, appoints or changes reads `currentRoom`, which the page's rights in the
+room end with.
 
 `rooms.onChange(listener, options?)` subscribes to derived room state.
 

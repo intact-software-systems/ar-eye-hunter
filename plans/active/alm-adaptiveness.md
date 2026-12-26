@@ -676,6 +676,13 @@ not show. The weaknesses it looks for:
   work.
 - **QoS levels, the shed order and the floor.** The level of section 5.1 is derived and stated;
   shedding follows the order of ruling 2; a send shed at the call is refused with a typed value.
+- **What the addendum of the baseline's report changes** (2026-12-26). The evidence is one game, AR Eye Hunter, with three
+  players and only the director's uplink capped, without loss, two runs each. Judging `live` alone, by a fixed limit or by a
+  measured rate, was not shown to help. The report judges that two corrections come first: the room record that the game's
+  match writes into every message goes (repaired separately), and what goes to several players goes over the server. The second
+  changes what `rtc` with fallback means and its server load is not measured, so it is the maintainer's to decide. The
+  server's second copies on a narrow `ws` connection no longer show since #1374. An overloaded device fails alone and comes
+  back by itself.
 - **Three candidates from the trials of slice 2.** The figures here are of few runs of one seed, the first two of
   "poor" over `rtc`. All three weaknesses show in the baseline, whose
   [report](../../playground/alm/alm-severe-baseline.md) has their size and what is known of their cause.
@@ -724,10 +731,10 @@ not show. The weaknesses it looks for:
     - Both builds of a pair run in one job on one runner, one after the other. Hosted runners have processors of
       several models, so on two of them the machine would be part of the difference. Each run's file names its
       `processor`; the baseline's own files do not, and its report names them from the jobs' logs.
-    - Before the profile runs on a `main` with #1374, which compresses every API-v1 WebSocket, its filler must shrink
-      as much as recorded messages of a game do, seeded, with the ratio and its source stated. Today it is one repeated
-      letter: 3,900 bytes become about 0.1 kB by calculation. "Narrow" is then stated in bytes on the wire, and is not
-      tuned to give a bad result. The baseline's commit is older than #1374.
+    - "Narrow" over `ws` is no severe condition on a `main` with #1374, which compresses every API-v1 WebSocket: the profile
+      then uses about 6% of the link, and messages that shrink like a recorded game's would use about 12%, by calculation.
+      The profile's filler stays as it is. A run records the compression setting, and runs that differ in it are not
+      joined.
     - A second run of each seed, on both builds, follows where the named measure is close or a watched
       measure is clearly worse: with many watched measures, one is expected to look worse by chance.
       The first runs are A then B and the second B then A, so together they are the A-B-B-A.

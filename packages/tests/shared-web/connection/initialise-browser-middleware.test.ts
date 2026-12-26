@@ -48,6 +48,7 @@ import { toALOutboundEffectId } from '@shared/alm/outbound/to-al-outbound-effect
 import { AL_VOLATILE_SESSION_LIMITS } from '@shared/alm/volatile-budget/al-volatile-session-budget.ts';
 import { AppTopics, type AuthSession } from '@shared/api/api-config.ts';
 import { toScopedOverlayId } from '@shared/api/api-type-utils.ts';
+import type { GroupRef } from '@shared/api/group-types.ts';
 import type { RallarServerWsTopicPolicy } from '@shared/api/ws-topic-policy/rallar-server-ws-topic-policy.ts';
 import { InMemoryQueueBox } from '@shared/queuebox/in-memory-queue-box.ts';
 import * as groupStateSnapshotsRepository from '@shared/repository/group-state-snapshots-repository.ts';
@@ -1010,6 +1011,41 @@ function createConnectionService(): WebRtcConnectionService {
         writeRetainedSignalsDueNow: async () => [],
         peerAdmission: UNGATED_TEST_PEER_ADMISSION
     });
+}
+
+describe('the room a connect\'s RTC signals name', () => {
+    it.each([
+        { connection: 'the default scope', scope: undefined },
+        { connection: 'the scope it is given', scope: { applicationId: 'app-1', workspaceId: 'workspace-1' } }
+    ])('is a room of $connection that holds the peer, and none when only a room of another scope does', async ({ scope }) => {
+        const nativeRuntime = installNativeRtcRuntime();
+        onTestFinished(() => nativeRuntime.dispose());
+        const { connected } = await connectWithCarrierDoubles({ ...OPTIONS, scope }, NO_DECLARATIONS);
+        const { webSocketQueueBox, webRtcGroupManager } = connected.middleware;
+        const sent = vi.spyOn(webSocketQueueBox, 'enqueueOutboxIfAbsent');
+        const ownRoom = { ...(scope ?? defaultStateScope()), groupId: 'own-room' };
+        await enterRoom(webRtcGroupManager, { ...ownRoom, workspaceId: 'other', groupId: 'other-room' }, ['room-peer', 'other-peer']);
+        await enterRoom(webRtcGroupManager, ownRoom, ['room-peer']);
+
+        await webSocketQueueBox.acceptIncomingMessage(toHeldOfferEnvelope('room-peer'));
+        const otherOffer = toHeldOfferEnvelope('other-peer');
+        await webSocketQueueBox.acceptIncomingMessage({ ...otherOffer, id: { ...otherOffer.id, msgId: 'other-offer' } });
+
+        const readSentTargets = () => sent.mock.calls.map(([message]) => message.targets);
+        await vi.waitFor(() => {
+            expect(readSentTargets()).toContainEqual({ mode: 'unicast', toPeerId: 'room-peer', groupRef: ownRoom });
+            expect(readSentTargets()).toContainEqual({ mode: 'unicast', toPeerId: 'other-peer' });
+        }, { timeout: 2_000 });
+    });
+});
+
+/** Puts the page in the room with the peers, under an accepted layout that connects it to each of them. */
+async function enterRoom(manager: WebRtcGroupManager, room: GroupRef, peerIds: readonly string[]): Promise<void> {
+    const accepted = createAcceptedGroupSnapshotFixture([SESSION.sessionId, ...peerIds]);
+    const snapshot = { ...accepted, group: { ...accepted.group, ...room } };
+    groupStateSnapshotsRepository.setGroupStateSnapshot(snapshot);
+    overlaysRepository.setAcceptedOverlayById(toScopedOverlayId(room), createAcceptedOverlayFixture(snapshot, 1, peerIds));
+    await manager.acceptGroupUpdate(snapshot);
 }
 
 describe('the publication stage limits a connect hands its middleware (D477)', () => {

@@ -7287,7 +7287,11 @@ components:
             withheld:
               type: integer
               minimum: 0
-              description: Held back by the connection's refusal NACK budget, `limits.connection.refusalNackRate`.
+              description: >-
+                Refused without a reply because the connection had spent a budget: its refusal NACK budget,
+                `limits.connection.refusalNackRate`, or its allowance for refused frames the server still reads, as many
+                bytes as `limits.connection.frameBytes` in a bucket of its own. A frame past that allowance is dropped
+                unparsed and counts here whatever it held.
             unaddressed:
               type: integer
               minimum: 0
@@ -7330,8 +7334,8 @@ components:
         connection:
           type: object
           description: >-
-            What one socket may send, judged on each frame's raw size once the socket has parsed and decoded it, before
-            any authority reads it.
+            What one socket may send, judged on each frame's raw size before anything parses it. `frameBytes` also
+            bounds, in a bucket of its own, the refused frames the server still reads.
           required: [frameRate, frameBytes, framesInFlight, bytesInFlight, refusalNackRate]
           properties:
             frameRate:
@@ -8152,6 +8156,12 @@ components:
             minimum: 0
         wsEgressBytesByTopicId:
           type: object
+          description: >-
+            The UTF-8 bytes of every frame this process's session WebSockets
+            took since the last reset, by topic. Counted once per recipient,
+            before compression and without the WebSocket frame headers. A clock
+            reply names no topic and counts under rallar.clock.reply.v1. The
+            notices of the guest booking watch are not counted.
           additionalProperties:
             type: integer
             minimum: 0

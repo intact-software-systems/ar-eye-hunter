@@ -56,6 +56,7 @@
     "perf:rtc-baseline": "bun run packages/shared-rtc-bench/baseline/command/run-rtc-baseline-cli.ts",
     "perf:rtc-topology:delivery-log": "bun run packages/shared-rtc-bench/topology-delivery/delivery-log-bench.ts",
     "perf:rtc-topology:replay-drain": "bun run packages/shared-rtc-bench/diagnostics/rtc-topology-replay-drain-operation-counts.ts",
+    "perf:wire": "node tests/playwright/wire-meter/run-wire-meter.ts",
     "dev:ar-eye-hunter-v1": "npm --workspace ar-eye-hunter-v1 run dev",
     "build:ar-eye-hunter-v1": "npm --workspace ar-eye-hunter-v1 run build",
     "dev:api-v1": "cd apps/api-v1 && bun run dev",

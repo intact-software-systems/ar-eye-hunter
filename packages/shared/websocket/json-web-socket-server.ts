@@ -1,4 +1,6 @@
+import type { ALMessage } from '../al-contracts/al-contract.ts';
 import { validateJsonMessageSize, type JsonMessageRejection } from '../api/json-message-validation.ts';
+import { computeUtf8ByteLength } from '../encoding/compute-utf8-byte-length.ts';
 import { ExpectedConnectionHolds } from './expected-connection-holds.ts';
 import { CONNECTION_REPLACED_CLOSE, REPLACEMENT_NOT_OPEN_CLOSE } from './is-connection-replaced-close.ts';
 
@@ -7,20 +9,30 @@ export interface WebSocketServerCallbacks {
     onClose?: (ctx: ConnectionContext, ev: CloseEvent) => void | Promise<void>;
 
     /**
-     * Called when a client sends non-JSON text (JSON.parse fails).
+     * Called when a message callback decodes non-JSON text (JSON.parse fails).
      * You can omit this if you want to ignore parse errors.
      */
     onParseError?: (ctx: ConnectionContext, rawText: string, error: unknown) => void;
+
+    /** Called once per frame a socket wrote or queued, whichever delivery path sent it. */
+    onFrameSent?: (frame: JsonWebSocketServer.SentFrame) => void;
 }
 
 export interface WebSocketServerOnMessageCallback {
+    /** A larger message does not reach the callback. */
     readonly maxMessageBytes?: number;
-    onRejected?: (ctx: ConnectionContext, reason: JsonMessageRejection, ev: MessageEvent) => Promise<void>;
-    onMessage: (ctx: ConnectionContext, data: unknown, ev: MessageEvent) => Promise<void>;
+    /** `decode` parses the message on its first call, for every callback: a message nobody decodes is never parsed. */
+    onMessage: (ctx: ConnectionContext, decode: () => unknown, ev: MessageEvent) => Promise<void>;
+}
+
+/** What the server needs of a message to send it: any AL message has it. */
+export interface TopicWebSocketMessage {
+    readonly route: { readonly topicId: string; };
 }
 
 export interface EncodedJsonWebSocketMessage {
     readonly text: string;
+    readonly sentFrame: JsonWebSocketServer.SentFrame;
 }
 
 export namespace ConnectionContext {
@@ -33,6 +45,11 @@ export namespace ConnectionContext {
         readonly readyState: number;
         /** An audience restriction applied before a native send or a retry is recorded. */
         acceptsOutbound?(text: string): boolean;
+        /**
+         * A sender restriction on decoded messages. `JsonWebSocketServer` does not ask it: `WsQueueBoxServerSocketIngress`
+         * asks it before any authority decides the message, and any other `onMessageDo` callback must ask it itself.
+         */
+        acceptsInbound?(message: ALMessage): Promise<boolean>;
         send(text: string): number;
         close(code?: number, reason?: string): void;
     }
@@ -46,7 +63,7 @@ export namespace ConnectionContext {
 }
 
 /** Bun's `send` status for a frame the socket dropped instead of writing or queueing. */
-const DROPPED_FRAME = 0;
+export const DROPPED_FRAME = 0;
 
 /** A frame the socket refused: the send fails exactly as a throwing native send does. */
 export class JsonWebSocketDroppedFrameError extends Error {
@@ -81,6 +98,13 @@ export namespace JsonWebSocketServer {
     /** Private caller-owned capture buffer; the native boundary never invokes a diagnostic sink. */
     export interface SendEvidence {
         nativeCall: 'not-called' | 'invoked' | 'returned';
+    }
+
+    export interface SentFrame {
+        /** The message's topic, or the name of a frame that is no AL message, such as a clock reply. */
+        readonly topicId: string;
+        /** The UTF-8 bytes of the frame's text, before compression and without the frame header. */
+        readonly byteLength: number;
     }
 
     export interface CreateConnectionInput extends MintGenerationInput {
@@ -218,7 +242,8 @@ export class JsonWebSocketServer {
         return true;
     }
 
-    dispatchConnectionMessage(ctx: ConnectionContext, data: unknown): Promise<void> {
+    /** Resolves to why a callback's size limit kept the message from it, once every callback has settled. */
+    dispatchConnectionMessage(ctx: ConnectionContext, data: unknown): Promise<JsonMessageRejection | undefined> {
         return this.dispatchMessage(ctx, { data } as MessageEvent);
     }
 
@@ -260,38 +285,42 @@ export class JsonWebSocketServer {
         }
     }
 
-    private async dispatchMessage(ctx: ConnectionContext, event: MessageEvent): Promise<void> {
+    private async dispatchMessage(
+        ctx: ConnectionContext,
+        event: MessageEvent
+    ): Promise<JsonMessageRejection | undefined> {
         if (this.connections.get(ctx.id) !== ctx) {
-            return;
+            return undefined;
         }
         if (this.onMessageCallbacks.size === 0) {
             this.decodeMessage(ctx, event);
-            return;
+            return undefined;
         }
-        let decoded: unknown = event.data;
-        let hasDecoded = false;
+        let decoded: { readonly value: unknown; } | undefined;
+        const decode = () => {
+            decoded ??= { value: this.decodeMessage(ctx, event) };
+            return decoded.value;
+        };
+        let rejection: JsonMessageRejection | undefined;
         for (const callback of this.onMessageCallbacks.values()) {
             if (this.connections.get(ctx.id) !== ctx) {
-                return;
+                return rejection;
+            }
+            const rejected = callback.maxMessageBytes === undefined
+                ? undefined
+                : validateJsonMessageSize(event.data, callback.maxMessageBytes).left;
+            if (rejected) {
+                rejection = rejected;
+                continue;
             }
             try {
-                if (callback.maxMessageBytes !== undefined) {
-                    const validated = validateJsonMessageSize(event.data, callback.maxMessageBytes);
-                    if (validated.left) {
-                        await callback.onRejected?.(ctx, validated.left, event);
-                        continue;
-                    }
-                }
-                if (!hasDecoded) {
-                    decoded = this.decodeMessage(ctx, event);
-                    hasDecoded = true;
-                }
-                await callback.onMessage(ctx, decoded, event);
+                await callback.onMessage(ctx, decode, event);
             }
             catch (error) {
                 console.error('Callback onMessage failed:', error);
             }
         }
+        return rejection;
     }
 
     private decodeMessage(ctx: ConnectionContext, event: MessageEvent): unknown {
@@ -350,13 +379,11 @@ export class JsonWebSocketServer {
     // Send API
     // --------------------
 
-    send(connectionId: string, data: unknown): void {
-        this.sendEncoded(connectionId, this.encode(data));
-    }
-
-    encode(data: unknown): EncodedJsonWebSocketMessage {
+    encode(message: TopicWebSocketMessage): EncodedJsonWebSocketMessage {
+        const text = JSON.stringify(message);
         return {
-            text: JSON.stringify(data)
+            text,
+            sentFrame: { topicId: message.route.topicId, byteLength: computeUtf8ByteLength(text) }
         };
     }
 
@@ -384,15 +411,7 @@ export class JsonWebSocketServer {
         if (evidence !== undefined) {
             evidence.nativeCall = 'returned';
         }
-    }
-
-    trySendEncoded(connectionId: string, encoded: EncodedJsonWebSocketMessage): boolean {
-        const ctx = this.connections.get(connectionId);
-        if (!ctx?.isOpen) {
-            return false;
-        }
-
-        return this.trySendText(ctx, encoded.text);
+        this.reportFrameSent(encoded.sentFrame);
     }
 
     trySendEncodedToContext(
@@ -403,42 +422,32 @@ export class JsonWebSocketServer {
             return false;
         }
 
-        return this.trySendText(context, encoded.text);
-    }
-
-    broadcast(data: unknown, filter?: (ctx: ConnectionContext) => boolean): number {
-        const encoded = this.encode(data);
-
-        let count = 0;
-        for (const ctx of this.connections.values()) {
-            if (!ctx.isOpen) {
-                continue;
-            }
-            if (filter && !filter(ctx)) {
-                continue;
-            }
-
-            if (this.trySendText(ctx, encoded.text)) {
-                count += 1;
-            }
-        }
-        return count;
-    }
-
-    private trySendText(ctx: ConnectionContext, text: string): boolean {
         try {
-            if (ctx.socket.acceptsOutbound?.(text) === false) {
+            if (context.socket.acceptsOutbound?.(encoded.text) === false) {
                 return false;
             }
-            if (ctx.socket.send(text) === DROPPED_FRAME) {
-                console.error(`WebSocket frame dropped for ${ctx.id}`);
+            if (context.socket.send(encoded.text) === DROPPED_FRAME) {
+                console.error(`WebSocket frame dropped for ${context.id}`);
                 return false;
             }
-            return true;
         }
         catch (error) {
-            console.error(`WebSocket send failed for ${ctx.id}`, error);
+            console.error(`WebSocket send failed for ${context.id}`, error);
             return false;
+        }
+        this.reportFrameSent(encoded.sentFrame);
+        return true;
+    }
+
+    /** Every send here reports its own frame; a caller that writes to a socket itself reports it here. */
+    reportFrameSent(frame: JsonWebSocketServer.SentFrame): void {
+        for (const callback of this.webSocketServerCallbacks.values()) {
+            try {
+                callback.onFrameSent?.(frame);
+            }
+            catch (error) {
+                console.error('Callback onFrameSent failed:', error);
+            }
         }
     }
 }
