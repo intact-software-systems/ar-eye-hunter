@@ -2152,6 +2152,12 @@ live send, which is pending, not degraded: a live caller waits for its own
 terminal state instead. Surface every other outcome to the product as degraded
 or failed delivery.
 
+`failed` with `failure.kind: 'receipt-exhausted'` means that the send was not
+confirmed in time, not that it did not arrive: some or all of its recipients can
+have it. The library shows a repeated copy of one message once, but an app that
+sends the same content again sends a new message, and a recipient that has the
+first gets both. Give the content an id of your own where that would do harm.
+
 ### Topic Policy
 
 A topic's fanout and participation are declared on the WS server
