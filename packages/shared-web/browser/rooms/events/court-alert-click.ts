@@ -1,7 +1,9 @@
 import type { GroupRef } from '@shared/api/group-types.ts';
 import { decodeCourtAlertMessage, type CourtAlertMessage } from '@shared/api/room-events/court-alert-message.ts';
+import { toError } from '@shared/resilience/to-error.ts';
 
 import { courtAlertLaunchUrl } from './court-alert-notification.ts';
+import { isCourtAlertStorageUnavailable } from './is-court-alert-storage-unavailable.ts';
 
 export const COURT_ALERT_OPENED = 'rallar:court-alert-opened';
 
@@ -108,7 +110,7 @@ async function writeCourtAlertClick(input: CourtAlertClickInput, message: CourtA
         return true;
     }
     catch (error) {
-        if (error instanceof DOMException && (error.name === 'SecurityError' || error.name === 'QuotaExceededError')) {
+        if (isCourtAlertStorageUnavailable(toError(error))) {
             return false;
         }
         throw error;
