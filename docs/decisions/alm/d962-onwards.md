@@ -5799,12 +5799,20 @@ The question and its options, word for word as put to the maintainer:
     | 150 (750)       | the check | 10,104–10,180 | 700 to 1,410         | 44.2 to 51.0 s           | 207 to 269          | 1.4 to 1.8, 23 ms     |
     | 150 (750)       | kept 1 s  | 7,758–8,078   | 0                    | 22.4 to 22.8 s           | under 1             |                       |
 
-  - The lane relays one signal after another, so the read's one to two milliseconds come on top of the lane's own time for
-    each signal. From about 100 members the signals wait for each other so long that the setup takes about twice as long, and
-    more offers are sent again meanwhile. At 150 members some waited past their 30 s and expired; the copies of their
-    offers completed every pair. With four links for each of 150 members (300 pairs, two runs) none expired, and all
-    pairs were answered after 25.0 to 27.6 s, against 16.0 s. No signal between members was refused, and the reads wrote nothing. Other machines have
-    other figures.
+  - The lane relays one signal after another, so the reads add up, and what adds up is their mean, which lies above
+    the median in the table: 2.5 to 3.3 ms at 150 members. From about 100 members the signals wait for each other so
+    long that the setup takes about twice as long, and more offers are sent again meanwhile. At 150 members some waited
+    past their 30 s and expired; in this reconnect the copies of their offers completed every pair. With four links for
+    each of 150 members (300 pairs, two runs) none expired, and all pairs were answered after 25.0 to 27.6 s, against
+    16.0 s. No signal between members was refused, and the reads wrote nothing.
+  - The worst case measured is all offers sent at one instant, with no reconnect that spreads them, and it was watched
+    for about 33 s. With 150 members 705, 684 and 750 of the 750 pairs were done by then, and 749, 931 and 130 of about
+    9,600 signals had not arrived; without the check every pair was done after 15.0 to 18.1 s. With 100 members every
+    pair was done after 20.1 to 23.4 s, against 9.5 to 11.6 s.
+  - A busier server is slower still. In one run of 150 members while other work used the machine (load about 4), the mean
+    read took 8.1 ms, the reconnect 87 s, and 3,604 of 9,984 signals (36 %) expired; the copies still completed every
+    pair. Of the offers sent at one instant, 158 of 750 pairs were done after 33 s. So the table is no upper bound, and
+    other machines have other figures.
 - Not answered here: a rule that asks for membership without live presence. The room read holds presence rows of live
   sessions only, so the relay would need another source for the member a session belongs to.
 - Stated by the session, not said by the maintainer:
@@ -5822,7 +5830,9 @@ The question and its options, word for word as put to the maintainer:
   `packages/tests/shared/webrtc/ws-rtc-signaling-transport.test.ts`;
   `packages/tests/shared/webrtc-group-manager.test.ts`;
   `packages/tests/shared-web/rtc/dead-link/rtc-dead-link-reporter.test.ts`;
-  `packages/tests/shared-web/connection/browser-rtc-held-offer-adoption.test.ts`.
+  `packages/tests/shared-web/connection/browser-rtc-held-offer-adoption.test.ts`;
+  `packages/tests/shared/services/web-rtc-connection-service-held-signals.test.ts`;
+  `apps/api-v1/test/composition/rtc-signal-room-members.test.ts`.
 - Source: the live delivery orchestrating session, 2026-12-24; `plans/active/live-delivery.md`, slice 1.
 
 ### D1254
