@@ -1,4 +1,4 @@
-import type { ArenaEvent, ArenaSnapshot, PlayerArenaState } from '@ar-eye-hunter/arena-contracts.ts';
+import type { ArenaEvent, ArenaSnapshot, EyeAttackAccepted, PlayerArenaState } from '@ar-eye-hunter/arena-contracts.ts';
 import { type ArenaSimulationState } from '@ar-eye-hunter/arena-contracts.ts';
 import { finishArenaMatchWithDeparted } from '@ar-eye-hunter/arena-match.ts';
 import {
@@ -9,8 +9,15 @@ import {
 import type { ArenaSceneClock } from './arena-scene-contracts.ts';
 
 export namespace ArenaSceneState {
-    /** Synchronously commits only against the exact current predecessor; false has no publication effects. */
-    export type PublishSnapshot = (snapshot: ArenaSnapshot, expected: ArenaSnapshot | undefined) => boolean;
+    /**
+     * Synchronously commits only against the exact current predecessor; false has no publication effects.
+     * `eyeHits` are the enemies' hits in this snapshot that no earlier publication told of.
+     */
+    export type PublishSnapshot = (
+        snapshot: ArenaSnapshot,
+        expected: ArenaSnapshot | undefined,
+        eyeHits?: readonly EyeAttackAccepted[]
+    ) => boolean;
     export interface Authority {
         readonly roomId: string | undefined;
         readonly sessionId: string | undefined;
@@ -33,6 +40,7 @@ export class ArenaSceneState {
     private observed: ArenaSnapshot | undefined;
     private published: ArenaSnapshot | undefined;
     private authority: ArenaSceneState.Authority | undefined;
+    private unpublishedEyeHits: readonly EyeAttackAccepted[] = [];
     private readonly representedEvents = new Set<string>();
     /** Kept on every page, as any of them can be the host when the match ends (D1245). */
     private readonly heldPlayers = new Map<string, PlayerArenaState>();
@@ -52,10 +60,11 @@ export class ArenaSceneState {
     }
 
     publishSnapshot(snapshot: ArenaSnapshot, publish: ArenaSceneState.PublishSnapshot): boolean {
-        if (!publish(snapshot, this.getPublicationBase())) {
+        if (!publish(snapshot, this.getPublicationBase(), this.unpublishedEyeHits)) {
             return false;
         }
         this.published = snapshot;
+        this.unpublishedEyeHits = [];
         return true;
     }
 
@@ -83,6 +92,8 @@ export class ArenaSceneState {
             return false;
         }
         this.published = undefined;
+        // They belong to the arena held until now; the next step decides the attacks of the next one anew.
+        this.unpublishedEyeHits = [];
         if (!snapshot) {
             if (changed) {
                 this.simulation = this.initial;
@@ -99,8 +110,10 @@ export class ArenaSceneState {
             this.heldPlayers.set(player.sessionId, player);
         }
         if (this.authority?.roomId === undefined || this.canPublish()) {
+            const { state, eyeHits } = stepArenaWorld(this.simulation, nowEpochMs);
+            this.unpublishedEyeHits = [...this.unpublishedEyeHits, ...eyeHits];
             this.simulation = finishArenaMatchWithDeparted(
-                stepArenaWorld(this.simulation, nowEpochMs),
+                state,
                 [...this.heldPlayers.values()],
                 nowEpochMs
             );
