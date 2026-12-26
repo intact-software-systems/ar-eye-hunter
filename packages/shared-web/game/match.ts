@@ -1,4 +1,5 @@
 import type { RallarDirectorStatus } from '@shared-web/browser/rallar.ts';
+import { toCanonicalGroupRef } from '@shared/api/group-types.ts';
 import { RALLAR_GAME_SNAPSHOT_REQUEST_TYPE_ID } from '@shared/rallar-game/snapshot-request.ts';
 import { isRallarGamePlayer, readRallarGameTargetParticipation } from './match/rallar-game-participation.ts';
 import type { RallarGameSendResult } from './transport/rallar-game-send-result.ts';
@@ -63,7 +64,7 @@ class RallarGameMatchRuntime<TInput, TIntent, TSnapshot, TEvent, TPresence, TLiv
     private readonly diagnostics: RallarGameDiagnosticsRuntime;
 
     constructor(config: RallarGameMatchConfig<TInput, TIntent, TSnapshot, TEvent, TPresence, TLive>) {
-        this.config = config;
+        this.config = config.roomRef ? { ...config, roomRef: toCanonicalGroupRef(config.roomRef) } : config;
         this.laneIds = resolveRallarGameLaneIds(config.laneIds);
         this.typeIds = resolveRallarGameTypeIds(config.topicId, config.typeIds);
         this.appointment = this.createAppointmentRuntime();

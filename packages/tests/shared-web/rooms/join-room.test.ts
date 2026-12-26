@@ -681,6 +681,19 @@ describe('room entry through the browser facade and HTTP workflow', () => {
         expect(facade.rooms.state().currentRoomRef).toEqual(toCanonicalGroupRef(connected.group));
     });
 
+    it('hands an entered room\'s session the identity alone', async () => {
+        const { createRallarFacade } = await import('@shared-web/browser/rallar.ts');
+        let connected = createRoomSnapshot('selected', ['session-1']);
+        respond((request) => {
+            connected = applyPresenceRequest(connected, request);
+            return createJsonResponse(connected);
+        });
+
+        const session = await createRallarFacade().rooms.enter('selected', { scope });
+
+        expect(session.roomRef).toEqual({ ...scope, groupId: 'selected' });
+    });
+
     it('preserves the current room when admission is denied', async () => {
         const { createRallarFacade } = await import('@shared-web/browser/rallar.ts');
         const previous = createRoomSnapshot('previous', ['session-1']);

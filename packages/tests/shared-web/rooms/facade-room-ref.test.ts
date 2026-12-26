@@ -16,9 +16,15 @@ it('hands an application the room\'s identity alone wherever it names a room', a
     resetRallarFacadeTestRuntime();
     const snapshot = createAcceptedGroupSnapshotFixture(['session-1', 'session-2']);
     setRallarFacadeRoomSnapshots([snapshot]);
-    const { rooms, director, rtc, connect } = createRallarTestFacade();
-    await connect();
+    const facade = createRallarTestFacade();
+    await facade.connect();
+    const { rooms, director, rtc } = facade;
     const byRecord = snapshot.group;
+    const document = await facade.crdt.open('notes', {
+        scope: { kind: 'room', roomRef: byRecord },
+        persist: false,
+        tabSync: false
+    });
 
     expect({
         currentRoom: rooms.state().currentRoomRef,
@@ -26,10 +32,11 @@ it('hands an application the room\'s identity alone wherever it names a room', a
         session: rooms.session().roomRef,
         sessionByRecord: rooms.session(byRecord).roomRef,
         formation: rooms.formation().status()?.roomRef,
-        presence: (await rooms.waitForPresence(ROOM_REF, { minActiveSessions: 1 })).roomRef,
+        presence: (await rooms.waitForPresence(ROOM_REF, { expect: { min: 1 } })).roomRef,
         director: director.status().roomRef,
         directorByRecord: director.status(byRecord).roomRef,
-        transport: rtc.roomStatus(byRecord).roomRef
+        transport: rtc.roomStatus(byRecord).roomRef,
+        documentByRecord: document.ref.roomRef
     }).toEqual({
         currentRoom: ROOM_REF,
         summary: ROOM_REF,
@@ -39,6 +46,7 @@ it('hands an application the room\'s identity alone wherever it names a room', a
         presence: ROOM_REF,
         director: ROOM_REF,
         directorByRecord: ROOM_REF,
-        transport: ROOM_REF
+        transport: ROOM_REF,
+        documentByRecord: ROOM_REF
     });
 });

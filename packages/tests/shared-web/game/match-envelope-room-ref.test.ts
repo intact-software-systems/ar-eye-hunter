@@ -32,7 +32,10 @@ function toDirectedRoom(): GroupSnapshot {
     };
 }
 
-it('names the room by its identity alone in the match messages a director sends', async () => {
+it.each([
+    { named: 'the page\'s current room', roomRef: undefined },
+    { named: 'a room the application names by its whole record', roomRef: toDirectedRoom().group }
+])('sends a director\'s match messages with the identity alone of $named', async ({ roomRef }) => {
     const capture = new RoomEnvelopeCapture({
         sessionId: 'session-1',
         serverPeerId: 'server',
@@ -51,6 +54,7 @@ it('names the room by its identity alone in the match messages a director sends'
         nowEpochMs: Date.now,
         protocol: 'test.game.v1',
         topicId: TOPIC_ID,
+        roomRef,
         livePublication: { cadenceMs: 100, retainNewest: 1, drain: { messages: 1, bytes: 65_536 } }
     });
     await match.start();
