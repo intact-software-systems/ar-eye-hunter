@@ -119,6 +119,9 @@ one neighbour. X4 is run as three ways, today, only `live` and only `command` ov
 player that vanished are left out. One trial of each row and way was run to prove the instruments and is not counted. In X2 the 30 messages
 a second pass the limit of 20 a second on the peer links as well, so today's way sends much of the load over the server too.
 
+The machine was restarted after the first 18 counted extra rows, between two seeds. The network and the database were set up again in the same way, and one
+uncounted run of X1 gave the same figures as before, processor time included.
+
 **X6 and X7, written on 2026-12-26 while the series ran and before either was run.** Another session found, in a simulation of
 main, that an ordered message which finds no peer route and goes to the server can leave the two paths numbering the track
 separately; if the peer links then fall silent, the later ordered messages are lost. A hold hands messages over in the same way.
