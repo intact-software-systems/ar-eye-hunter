@@ -72,7 +72,7 @@ every workflow above that is taught to use it.
   over two hosts and copying the scripts and the run environment to the second (`:386-412`, `:522-531`).
 - The control host needs its own rollout at the run's ref, as role `control`, before a worker can start there:
   `09` needs a checkout that holds `apps/rallar-black-box` (`:229-232`), and `08` updates the checkout and runs
-  `npm ci` under either role (`:549-563`). No workflow does that rollout today.
+  `npm ci` under either role (`:549-563`). Since #1417 (2026-12-26, D1371) **Deploy Hetzner Control Server** does that rollout, started by hand.
 - `HETZNER_KNOWN_HOSTS` is written from one secret (`:378`), so it needs the control host's key as a second line.
 - Not verified: that the existing SSH key is authorised on the control host; what the run-phase readiness check
   (`:703-709`) reads on a control host, since the readiness stamp is written only under role `api` (`08:694-716`) while the inspect run of 2026-11-26
@@ -120,7 +120,7 @@ No value of any secret belongs in a chat, a manifest, a workflow input or this f
   job of the main-push run 51073243189 (2026-12-22, `main` at `6979daa`) all three replicas started at 13:49 UTC with
   `"iceMode":"metered"`, and `RALLAR_ICE_MODE` and `METERED_APP_NAME` among the environment overrides applied. So the
   deployed API runs in `metered` mode today.
-- Not verified: that Metered accepts the key and returns servers today. Nothing hosted records the effective mode:
+- Not verified when this was written: that Metered accepts the key and returns servers. The runs of 2026-12-26 relayed traffic (section 10, item 2), so it does. Nothing hosted records the effective mode:
   the `inspect` action prints no ICE line (ran: the log of inspect run 45728678122 has no match for `RALLAR_ICE`,
   `metered` or `iceServers`), and no run artifact holds an ICE field. The two documents disagree:
   `docs/github-actions-black-box-headless-runbook.md:219` says "TURN is configured on the Hetzner plane", the campaign
@@ -325,16 +325,16 @@ prerequisite 13 now say 16. As found before the ruling: the same document's sect
 make fault 2 six runs and the rung 16. Section 2.5 (`:109`), section 4 (`:166-167`) and prerequisite 13 (`:228`)
 said two carriers and 14.
 
-| #      | Point (15 agents, one room, one publisher at 2 messages a second, 5-minute window) | Carrier                | Runs | Manifest exists | What else it needs           |
-| ------ | ---------------------------------------------------------------------------------- | ---------------------- | ---- | --------------- | ---------------------------- |
-| 1, 2   | Steady state                                                                       | `rtc`                  | 2    | No              | The rung manifests (4.2)     |
-| 3, 4   | Steady state                                                                       | `ws`                   | 2    | No              | The rung manifests           |
-| 5, 6   | Steady state                                                                       | `rtc-with-ws-fallback` | 2    | No              | The rung manifests           |
-| 7, 8   | Fault 1: one API replica stopped for 30 s                                          | `rtc`                  | 2    | No              | The hosted fault step (4.3)  |
-| 9, 10  | Fault 1                                                                            | `rtc-with-ws-fallback` | 2    | No              | The hosted fault step        |
-| 11, 12 | Fault 2: 10 % seeded loss                                                          | `rtc`                  | 2    | No              | A hosted read of seeded loss |
-| 13, 14 | Fault 2                                                                            | `rtc-with-ws-fallback` | 2    | No              | A hosted read of seeded loss |
-| 15, 16 | Fault 2 (a tenth of the frames lost, nothing repairs them)                         | `ws`                   | 2    | No              | A hosted read of seeded loss |
+| #      | Point (15 agents, one room, one publisher at 2 messages a second, 5-minute window) | Carrier                | Runs | Manifest exists | What else it needs                                                                                                 |
+| ------ | ---------------------------------------------------------------------------------- | ---------------------- | ---- | --------------- | ------------------------------------------------------------------------------------------------------------------ |
+| 1, 2   | Steady state                                                                       | `rtc`                  | 2    | Yes: 26         | Nothing more to build                                                                                              |
+| 3, 4   | Steady state                                                                       | `ws`                   | 2    | Yes: 27         | Nothing more to build                                                                                              |
+| 5, 6   | Steady state                                                                       | `rtc-with-ws-fallback` | 2    | Yes: 28         | Nothing more to build                                                                                              |
+| 7, 8   | Fault 1: one API replica stopped for 30 s                                          | `rtc`                  | 2    | Yes: 32         | The go-ahead; the fault step is built (4.3), and the repeat of the local fault runs passed on 2026-12-26, 16 of 16 |
+| 9, 10  | Fault 1                                                                            | `rtc-with-ws-fallback` | 2    | Yes: 33         | The go-ahead; the repeat of the local fault runs passed on 2026-12-26, 16 of 16                                    |
+| 11, 12 | Fault 2: 10 % seeded loss                                                          | `rtc`                  | 2    | Yes: 29         | A hosted read of seeded loss                                                                                       |
+| 13, 14 | Fault 2                                                                            | `rtc-with-ws-fallback` | 2    | Yes: 31         | A hosted read of seeded loss                                                                                       |
+| 15, 16 | Fault 2 (a tenth of the frames lost, nothing repairs them)                         | `ws`                   | 2    | Yes: 30         | A hosted read of seeded loss                                                                                       |
 
 Each run: `Run GitHub Free Distributed Recipe`, `hetzner-control` mode, `target_agent_count` 15, five agent jobs and
 the prepare, plan and operator jobs. Expected length: about 11 minutes of wall time and about 50 job-minutes, an
@@ -384,8 +384,8 @@ pinned to 25 entries at `:205-232`), and to the entry code's profile label, whic
 
 ### 4.3 The hosted fault step: what existed, and the design
 
-Item 1 of the design is built (section 11.1). Items 2 to 4 are not, and come in a pull request of their own after #1289
-(11.5, item 3).
+Built, not run hosted: item 1 with #1233 (section 11.1), items 2 to 4 with #1360 (`f6421b480`, 2026-12-25). What is written below is the design as it
+was before; section 4 of [`alm-first-rung-readiness.md`](alm-first-rung-readiness.md) states what was built and its local runs.
 
 Exists (read):
 
@@ -399,7 +399,7 @@ Exists (read):
 Missing (read): a script that stops one replica (`04`, `05` and `06` act on every unit); any point in
 `14-run-distributed-recipe.sh` between starting the run and waiting for its end where the operator can act.
 
-A design, not built:
+The design, built since:
 
 1. A controller script that takes a unit name and a hold, stops that one unit, waits the hold, starts it, and waits
    for its `GET /api/config`. A trap on exit starts every api unit, so a script that dies leaves no replica down. It
@@ -410,7 +410,8 @@ A design, not built:
 3. The runner workflow gains an `always()` step after the run that starts every api unit, as it has one for the
    workers.
 4. The fault is timed from the run's start by the wall clock. Tying it to "every agent is traffic-ready" needs the
-   operator to read the run's phase from the control server; not verified that the control server exposes one.
+   operator to read the run's phase from the control server; not verified that the control server exposes one. Built
+   otherwise: script 20 waits until all 14 subscribers count messages, and 60 s more.
 
 Provable locally, before any hosted run: the script against a stub `systemctl`, as the tests in
 `packages/tests/hetzner/` prove the other controller scripts, with the trap's restart as the first test; and the
@@ -421,15 +422,15 @@ Also not built: the probes at the owners (the campaign's prerequisite 9), and th
 
 ## 5. Cost
 
-| Item                             | Figure                                                                                        | Mark                                                              |
-| -------------------------------- | --------------------------------------------------------------------------------------------- | ----------------------------------------------------------------- |
-| Hetzner servers bought by a run  | None                                                                                          | ran (no workflow creates one)                                     |
-| GitHub-hosted runner minutes     | Not billed: the repository is public                                                          | ran (visibility); read (the runbook's statement of GitHub's rule) |
-| Runner time used, rows 13 and 14 | About 150 job-minutes for the two guidance runs; about 50 a rung run, 700 to 800 for 14 to 16 | estimate from the runs on record (section 2.3)                    |
-| Wall time                        | About 20 minutes for the two guidance runs; about 3 hours for the rung, one run at a time     | estimate                                                          |
-| The fleet's monthly price        | Unknown here                                                                                  | not verified: the README's "Server type" block is unfilled        |
-| Metered TURN traffic             | Unknown; billed by Metered if `metered` mode is live and a pair relays                        | not verified: no price or usage guard in the repository           |
-| Account concurrency              | 6 jobs at once for a rung run, 18 for a 50-agent run, of about 20 an account                  | read (runbook `:118-120`, `:218`)                                 |
+| Item                             | Figure                                                                                                                                          | Mark                                                                                              |
+| -------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------- |
+| Hetzner servers bought by a run  | None                                                                                                                                            | ran (no workflow creates one)                                                                     |
+| GitHub-hosted runner minutes     | Not billed: the repository is public                                                                                                            | ran (visibility); read (the runbook's statement of GitHub's rule)                                 |
+| Runner time used, rows 13 and 14 | About 150 job-minutes for the two guidance runs; about 50 a rung run, 700 to 800 for 14 to 16                                                   | estimate from the runs on record (section 2.3)                                                    |
+| Wall time                        | About 20 minutes for the two guidance runs; about 3 hours for the rung, one run at a time                                                       | estimate                                                                                          |
+| The fleet's monthly price        | Unknown here                                                                                                                                    | not verified: the README's "Server type" block is unfilled                                        |
+| Metered TURN traffic             | At most about 0.4 GB for the 12 rung runs with RTC, 0.12 GB for manifest 07 and 1.5 GB for 09, if every pair were relayed; the price is unknown | estimate from three local runs of manifest 28, 33.5 to 34.2 MB between browsers each (2026-12-24) |
+| Account concurrency              | 6 jobs at once for a rung run, 18 for a 50-agent run, of about 20 an account                                                                    | read (runbook `:118-120`, `:218`)                                                                 |
 
 The task asked for a cost derived from Hetzner's prices for the machine types the workflows request. The workflows
 request none, and Hetzner's, GitHub's and Metered's price pages are refused by this session's network, so no price in
@@ -445,19 +446,19 @@ memory levels are set from those runs, with the clock offset between machines me
 document's section 2.4, each recorded with every rung run and none gated until a level is set from two runs of one
 build.
 
-| Figure                                               | Recorder today                                                                              |
-| ---------------------------------------------------- | ------------------------------------------------------------------------------------------- |
-| Delivered age, median, 95th and 99th; missed windows | The family's figures record, on the API's clock (11.6); no hosted step computes it (11.3)   |
-| Resident memory of each API replica                  | `api-host-figures.json` in the run's artifacts, every 5 s (11.5, item 4)                    |
-| Connect time                                         | None found                                                                                  |
-| Browser pairs that could not connect directly        | None found                                                                                  |
-| Regions                                              | A statement only: agents are tagged `github-hosted`                                         |
-| The store's row counts                               | The same file, before and after the run: the six tables a run adds rows to (11.5, item 4)   |
-| Send duration, 95th and 99th                         | The recipes' budgets and the run analysis                                                   |
-| ALM per-session counters every 5 s                   | None found: no workflow sets the sampling interval and the family's manifest has no sampler |
-| The same-build pair's band                           | `to-distributed-run-baseline-figures.ts`, local only                                        |
+| Figure                                               | Recorder today                                                                                     |
+| ---------------------------------------------------- | -------------------------------------------------------------------------------------------------- |
+| Delivered age, median, 95th and 99th; missed windows | The family's figures record, on the API's clock (11.6); no hosted step computes it (11.3)          |
+| Resident memory of each API replica                  | `api-host-figures.json` in the run's artifacts, every 5 s (11.5, item 4)                           |
+| Connect time                                         | Built in #1342 (D1307): the judge's record                                                         |
+| Browser pairs that could not connect directly        | Built in #1342 (D1307): direct or relayed per pair; a relayed pair has not been seen in a real run |
+| Regions                                              | A statement only: agents are tagged `github-hosted`                                                |
+| The store's row counts                               | The same file, before and after the run: the six tables a run adds rows to (11.5, item 4)          |
+| Send duration, 95th and 99th                         | The recipes' budgets and the run analysis                                                          |
+| ALM per-session counters every 5 s                   | Built in #1342 (D1307): with the stats event every 5 s                                             |
+| The same-build pair's band                           | `to-distributed-run-baseline-figures.ts`, local only                                               |
 
-So row 17 is the rung's runs read through recorders that mostly do not exist yet. What "measured capacity" lists
+So row 17 is the rung's runs read through these recorders. Ran for #1342 on manifest 28, 15 Chromium pages on one machine, recorders off and on in turn: all six whole runs observed 8,400 of 8,400 frames, the slowest 250 to 291 ms off and 257 to 330 ms on, and the API used 26 to 29 % of a core off and 23 to 30 % on; so no cost above the spread of the runs. What "measured capacity" lists
 beyond section 2.4 is not defined anywhere; the maintainer names the list or accepts section 2.4 as it. Each
 figure comes from every run of the rung, a level is set from the two runs of one point at one build, and the stretch
 rung's runs report the same figures at 50 agents.
@@ -489,18 +490,19 @@ server and the distributed-artifact analysis for the figure's name found nothing
 
 ## 8. Risks: what can be left behind or cost more than planned
 
-| Risk                                                           | Guard that exists                                                                 | Gap                                                                                                                                                                  |
-| -------------------------------------------------------------- | --------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| A Hetzner server created and left running                      | Nothing creates one                                                               | None                                                                                                                                                                 |
-| The worker service left running on the host                    | The `Stop headless browsers` step (runner `:971`), `stop_after_run` on by default | It keys on an output written after the SSH step returns, so a cancel mid-step may skip it (not verified). Not on the rung's path: `hetzner-control` starts no worker |
-| An API replica left stopped by fault 1                         | None: the step does not exist                                                     | The design's trap and `always()` step (4.3); units are `Restart=always` only after a crash                                                                           |
-| The API left on a branch's build after a rollout               | A selected `main` push rolls `main` out again                                     | An unselected push does not; dispatch the rung at `main` only                                                                                                        |
-| `server_timing` or topology keys left in the API's environment | The next runner rollout that passes them empty removes them (`08:278-281`)        | Nothing restores them on its own; manifests 07 and 09 set `MESH_MIN_SIZE=51`, the rung's entry sets none                                                             |
-| Users, groups and rows left in the production store            | By design, no reset; a unique group per run                                       | Growth: 242,179 rows, 192 users and 380 groups on 2026-11-26 (ran: the inspect run's log)                                                                            |
-| A run that hangs                                               | `github-agents` 75 minutes; the manifest's terminal bound; the agents' idle exit  | The runner's job, the supported-manifests jobs and the deploy job set no `timeout-minutes`: GitHub's 360-minute default                                              |
-| Runs queued behind a `main` push                               | One concurrency group, nothing cancelled                                          | A rung pair can be split by a main-push run; the campaign holds merges during a pair                                                                                 |
-| Metered TURN usage                                             | The route's rate limit and cache                                                  | No usage guard and no price in the repository                                                                                                                        |
-| GitHub's concurrent-job limit                                  | The planner's 39-job cap                                                          | A 50-agent run needs an otherwise idle account                                                                                                                       |
+| Risk                                                           | Guard that exists                                                                                                                                                   | Gap                                                                                                                                                                                                                                               |
+| -------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| A Hetzner server created and left running                      | Nothing creates one                                                                                                                                                 | None                                                                                                                                                                                                                                              |
+| The worker service left running on the host                    | The `Stop headless browsers` step (runner `:971`), `stop_after_run` on by default                                                                                   | It keys on an output written after the SSH step returns, so a cancel mid-step may skip it (not verified). Not on the rung's path: `hetzner-control` starts no worker                                                                              |
+| An API replica left stopped by fault 1                         | The script's trap, and a workflow step (script 21) that starts every replica, also after a cancel (4.3); not run hosted                                             | None known; units are `Restart=always` only after a crash                                                                                                                                                                                         |
+| The API left on a branch's build after a rollout               | A selected `main` push rolls `main` out again                                                                                                                       | An unselected push does not; dispatch the rung at `main` only                                                                                                                                                                                     |
+| A rollout that fails before it stops the servers               | Since #1402 (2026-12-26) a rollout asks the new build whether it accepts the configuration before the first stop, and a refusal leaves the replicas running (D1276) | The checkout already holds the new build, so a replica that restarts then may not start, or runs the new build on a database that was not migrated. No run starts until a good rollout; it matters most for fault 1, which starts a replica again |
+| `server_timing` or topology keys left in the API's environment | The next runner rollout that passes them empty removes them (`08:278-281`)                                                                                          | Nothing restores them on its own; manifests 07 and 09 set `MESH_MIN_SIZE=51`, the rung's entry sets none                                                                                                                                          |
+| Users, groups and rows left in the production store            | By design, no reset; a unique group per run                                                                                                                         | Growth: 242,179 rows, 192 users and 380 groups on 2026-11-26 (ran: the inspect run's log)                                                                                                                                                         |
+| A run that hangs                                               | `github-agents` 75 minutes; the manifest's terminal bound; the agents' idle exit                                                                                    | The runner's job, the supported-manifests jobs and the deploy job set no `timeout-minutes`: GitHub's 360-minute default                                                                                                                           |
+| Runs queued behind a `main` push                               | One concurrency group, nothing cancelled                                                                                                                            | A rung pair can be split by a main-push run; the campaign holds merges during a pair                                                                                                                                                              |
+| Metered TURN usage                                             | The route's rate limit and cache                                                                                                                                    | No usage guard and no price in the repository                                                                                                                                                                                                     |
+| GitHub's concurrent-job limit                                  | The planner's 39-job cap                                                                                                                                            | A 50-agent run needs an otherwise idle account                                                                                                                                                                                                    |
 
 ## 9. What a guidance run changes on the production API
 
@@ -527,7 +529,8 @@ operator jobs), so dispatching on `main` rolls out `main`'s head. `room_id` defa
 **What the prepare job does to the api host** (read: `08-rollout-controller.sh`; ran: the two logs):
 
 1. It updates the checkout to the dispatched commit, runs `npm ci` and builds the black-box page, with the API still
-   serving (about 2 minutes in both logs).
+   serving (about 2 minutes in both logs). Since #1402 it then asks the new build whether it
+   accepts the configuration, before the first stop (D1276; read).
 2. It **stops all three API replicas at once** (`08:588-592`, one loop over every service), publishes the page,
    rewrites the API's environment file, applies the database migrations, and starts the replicas again
    (`08:656-659`). In the 2026-11-13 log the stop is at 07:02:19.7 and the replicas' own start lines are at
@@ -539,7 +542,8 @@ operator jobs), so dispatching on `main` rolls out `main`'s head. `room_id` defa
    (`update_env_value`). For manifests 07 and 09 the log shows `RALLAR_RTC_TOPOLOGY_MESH_MIN_SIZE: 51` and the other
    three empty. So the run sets `MESH_MIN_SIZE=51` and removes `DEGREE_LIMIT`, `TREE_MIN_SIZE` and `MESH_PARAM_K` if a
    previous run left them. The 2026-11-13 replicas started with `RALLAR_RTC_TOPOLOGY_MESH_MIN_SIZE` among their
-   applied overrides; today's started with none of the four.
+   applied overrides; today's started with none of the four. On 2026-12-24 the hosted inspect run 51579299615 showed none of the four keys either (the
+   coordinating session's report).
 4. With `server_timing` false it writes the timing keys off.
 
 Nothing else in the API's environment changes: the rollout keeps only an allowlist of keys (`08:141-167`) and the
@@ -571,7 +575,7 @@ The api host has 3.7 GiB of memory by both logs' `free -h`; its server type is s
 ## 10. What is ready and what is not
 
 **The rung's go-ahead is not yet due by its own condition.** Decision 13 asks it again "when the workload family
-runs hosted and the hosted fault step exists". Neither is true today. What can be decided now is the two guidance
+runs hosted and the hosted fault step exists". The fault step is built since #1360 and has not run hosted; the workload family has run hosted since 2026-12-26, manifests 25 and 26 once each (item 2 below). What can be decided now is the two guidance
 runs, which are already approved, and the build work below.
 
 Dispatchable today: the two guidance runs of manifests 07 and 09 (approved since 2026-11-13), and the one command of
@@ -582,14 +586,45 @@ removes it (section 9).
 
 Not ready, in the order the chain needs them:
 
-1. The rung's manifests in the catalogue, with their tests: built (11.2). Not run hosted.
-2. Manifest 25 (3.1). The principal step and the topic declaration are built; only a hosted run proves them.
-3. The clock offset (3.2). The local work is done (11.6); the hosted reading is not.
-4. The hosted fault step (4.3). The script is built (11.1). The rest is local work in a pull request of its own, after
-   #1289 (11.5, item 3), then a hosted run.
-5. The recorders section 6 still lists as "None found". Those of the API replicas' memory and the store's row counts are
-   built (11.5, item 4); only a hosted run proves them.
-6. A hosted 15-agent delivery pass: none is on record; the rung's first steady-state run over `rtc` is that pass.
+1. The rung's manifests in the catalogue, with their tests: built (11.2). Manifest 26 has passed hosted once (item 2); 27 to 33 have not run hosted.
+2. Manifest 25 (3.1). Proven hosted: the principal step and the granted topic passed in the second run. A first run on 2026-12-26 (51919478965, `main` 49f0f4669) is void: the control server had an old build. Its operator log says "POST /distributed-runs failed with HTTP 400" and "clockFrom: Unexpected property" (read in the log), so it does not know a field that the manifest uses. Its last recorded update was by hand on 19 December, at that day's merge commit 01033788b (issue #1194, comment of 10:06 UTC). The checkout on the server was still at that commit on 26 December, by the log of the first run of its new workflow (51934779423). No workflow rolled it out then. The maintainer, 2026-12-26: "Build the GitHub action"; it is on `main` since that day (D1371, #1417, `3e36a152a`) and its first rollout brought the server to `3e36a152a` that day (51934779423).
+   - **Both approved runs passed on 2026-12-26**, API and control server on `3e36a152a`, browsers from `7e00ad831`. Verdict and inputs are read in the operators' logs; the counts are the coordinating session's. With them the approval is used up.
+
+     | Run         | Manifest                               | Updates    | Deliveries | Lost | Overtaken | Routes                        | Relayed       |
+     | ----------- | -------------------------------------- | ---------- | ---------- | ---- | --------- | ----------------------------- | ------------- |
+     | 51937688051 | 25, granted room of 5                  | 60 of 60   | 120        | 0    | 0         | 4 pairs direct, 3 relayed     | 392,928 bytes |
+     | 51938332485 | 26, `rtc`, 15 browsers, 5 min, no loss | 600 of 600 | 8,400      | 0    | 0         | 14 pairs direct when it ended | 4,718 bytes   |
+
+     After them the maintainer's Metered dashboard showed 73 to 74 MB used of 500 a month.
+
+     Read from the artifacts by the coordinating session (17907867499 and 17908593327), ages as bounds of the recorded buckets:
+
+     | Run | Ages             | Median        | 95 % and 99 %, each | Clock against the API's       | Uncertainty | Connect       | Periodic samples an agent |
+     | --- | ---------------- | ------------- | ------------------- | ----------------------------- | ----------- | ------------- | ------------------------- |
+     | 25  | 6 to 308 ms, 120 | 200 to 308 ms | 200 to 308 ms       | +2 to +4 ms                   | 52 to 53 ms | 3.6 to 10.0 s | 11 to 13                  |
+     | 26  | 30 to 287, 8,400 | 50 to 100 ms  | 100 to 200 ms       | -2 to +20 ms, drift at most 3 | 52 to 66 ms | 6.7 to 20.3 s | 66 to 68                  |
+
+     An age compares the clocks of two pages, so it carries about ±105 to 130 ms. Connecting includes the wait for one ready peer and no sign-in. The counters of dropped, deferred, handed over and rate-limited sends and of an open circuit are all 0. Why manifest 25's median is higher is not known: the publisher's pairs to both receivers were direct, so the 3 relayed pairs are not shown to be the cause. A second session judged both runs again from the raw artifacts with the repository's judge, with the same verdicts, field for field.
+
+     The API host's figures, read by that session from `api-host-figures.json` in the artifact `hetzner-distributed-dist-gh-free-<run>-1`: all three replicas ran `3e36a152a` and none restarted. Rows of any other use of the database in those minutes are included.
+
+     | Run | Memory samples of each replica | Memory of a replica | Rows added in the six tables |
+     | --- | ------------------------------ | ------------------- | ---------------------------- |
+     | 25  | 13                             | 164 to 212 MiB      | 1,185                        |
+     | 26  | 69                             | 176 to 244 MiB      | 8,187                        |
+
+     Manifest 26's rows: `runtime_state_store` 3,893, `resource_inbox` 2,935, `resource_inbox_results` 883, `group_state_events` 247, `client_state_events` 225, `rtc_topology_delivery_log` 4.
+
+     Open: "a level is set from the two runs of one point at one build", as this plan says above. If the rest runs after D1372 and D1373, manifest 26 needs two new runs, 16 instead of 15. It is with the coordinating session and not decided.
+
+   Since #1418 the prepare phase asks the control server whether it accepts the manifest, so an old build is refused before any browser starts (read in its text and change, not run here).
+   - **The go-ahead for two runs**, the maintainer, 2026-12-26, relayed word for word by the coordinating session. Question: "May I start these two hosted test runs today, once #1402's rollout is reported good, and then stop?" Options: "A: Start both today (my recommendation)." / "B: Wait until tomorrow." Answer: "Start both runs today". The two are manifest 25 (5 browsers) and, only if it passes, manifest 26 (15 browsers, `rtc`, steady). It covers nothing else: the other 15 runs of the rung and manifests 07 and 09 are asked later. If the repeat falls on another day, the coordinating session tells the maintainer first.
+   - Told with it: about 800 rows stay for good and about 7,600 for a day (corrected after the answer, no objection), and at most about 170 MB are relayed, of a free plan of 500 MB a month.
+3. The clock offset (3.2): read hosted in both runs of 2026-12-26, at most 20 ms with an uncertainty of 52 to 66 ms for each page (item 2).
+4. The hosted fault step (4.3): built (#1360), not run hosted. The four runs with a stopped server wait for the go-ahead like the 11 others that have not run, and for the repairs D1326, D1352, D1353, D1354 and D1359 to be live, all on `main` since 2026-12-26. With them the repeat of the local fault runs passed on 2026-12-26, 16 of 16 (`alm-first-rung-readiness.md`, section 4).
+5. The recorders: on `main` with #1342 (section 6); the periodic counters and connect times came through in both hosted runs (item 2). Those of the API replicas' memory and the store's row counts are
+   built (11.5, item 4) and have run hosted, in manifests 01 to 05a (`alm-first-rung-readiness.md`) and complete in both runs of 2026-12-26 (item 2).
+6. A hosted 15-agent delivery pass: on record since 2026-12-26, the rung's first steady-state run over `rtc` (51938332485, item 2).
 
 ## 11. Rulings of 2026-12-22 and what has been built since
 
@@ -612,7 +647,7 @@ and then runs the hosted manifests 01, 02, 03, 04 and 05a, two agents each. It i
 nothing of the rung, and is not the go-ahead: manifest 25 and the rung still wait for the maintainer, and the two guidance
 runs start only when someone dispatches them.
 
-### 11.1 The one-replica fault script (built, proven against stubs)
+### 11.1 The one-replica fault script (built, proven against stubs and on real systemd units)
 
 `scripts/hosted-rallar/controller/18-fault-api-replica.sh`, with
 `packages/tests/hetzner/api-replica-fault-script.test.ts` (ran: 30 tests pass; the whole `packages/tests/hetzner`
@@ -636,9 +671,12 @@ directory passes but the two container-only tests of section 7).
   arguments are unchanged (ran: byte-identical call logs against stubs for `05`; `08` was not stub-run).
 - Not verified: the script's shell formatting locally (`shfmt` is not installed here, and no
   workflow runs `shfmt` or `dprint`, so no check has covered it: `npm run format:check` on a machine with `shfmt`
-  settles it); anything against real systemd, a real `flock` held by `08`, or a dropped
-  SSH session. A kill by `SIGKILL`, an out-of-memory kill or a reboot runs no trap: the workflow step of item 3 in
-  4.3 is for those, and is not built.
+  settles it). A kill by `SIGKILL`, an out-of-memory kill or a reboot runs no trap: the workflow step of item 3 in
+  4.3 is for those, and is built since (#1360, script 21).
+
+- Ran on real systemd units on 2026-12-24 (#1333), eight cases once each, among them a 30 s hold (down 30.0 s, healthy
+  1.0 s after the start), the lock held, another replica down, the terminal gone and a stop signal: it works. A `SIGKILL`
+  of the script leaves the replica stopped, so the hosted workflow needs a last step that starts every unit.
 
 Corrected from 4.3: `14-run-distributed-recipe.sh` runs on the same machine as the replica units (read: one SSH
 session to `HETZNER_HOST` runs `08` and `14`, runner `:533-737`; no workflow sets the role, so it is `api`). The hook
@@ -664,7 +702,24 @@ the pinned frame table; no `rtcTopologyEnv`; no principals.
 - One point of the local browser spec, `one-room`, now carries the check with a stated `star` (three sessions); ran
   here: passed. No workflow runs that spec (ran: a search of `.github/workflows` for the family's name finds
   nothing), so in CI the check is proven by the unit tests of the recipe runtime only.
-- Not run end to end: manifests 27 to 30 at the final payload. Not verified: anything hosted.
+- Ran on 2026-12-24 (#1333), one run each at the final payload, 15 pages on one machine; frames observed of 8,400 by
+  the 14 subscribers together:
+
+  | Manifest                                            | API                           | Observed | Slowest frame | Judge  |
+  | --------------------------------------------------- | ----------------------------- | -------- | ------------- | ------ |
+  | 27                                                  | one process, in memory        | 8,400    | 267 ms        | passed |
+  | 28                                                  | one process, in memory        | 8,400    | 135 ms        | passed |
+  | 29                                                  | one process, in memory        | 8,400    | 226 ms        | passed |
+  | 30                                                  | one process, in memory        | 7,644    | 446 ms        | passed |
+  | 28                                                  | three processes on PostgreSQL | 8,400    | 835 ms        | passed |
+  | 28, one of the three stopped for 30 s in the window | three processes on PostgreSQL | 8,355    | 2,507 ms      | failed |
+
+  All 15 agents passed in the first five. Manifest 30's 756 missing are the seeded loss: the same 54 of 600 frames at
+  every subscriber. The failed run is without #1289, which repairs most of that loss (11.11; with it 7 of 8 such runs lost nothing and one lost 2 deliveries, D1326): 42 of its 45 missing
+  frames lie around the stop. The other three are one frame, 317, at three subscribers, about a minute after the replica
+  was back: a relay waited about 0.7 s for a room change that came with a new layout, and the next frame overtook the one
+  it held. The maintainer has ruled that such a frame counts as skipped, not lost (D1313, which amends D1181); judged so, the run has 42 lost and still fails. Its record is in
+  [`alm-first-rung-readiness.md`](alm-first-rung-readiness.md). Not verified: anything hosted.
 
 Dispatch inputs a rung run needs (read; nothing dispatched): `manifest_path` the manifest, `target_agent_count` 15,
 `agents_per_job` 3, a `room_id` of its own for every run (the default is the fixed `hetzner-headless-room`, and a
@@ -688,7 +743,7 @@ Found by the review of 11.2 against the campaign document's section 2.4:
   #1249 changed that (D1166).
 - Nothing gated M2's "every admitted frame arrives, once" over RTC: the manifests pass a subscriber with 570 of 600,
   in steady state and under loss. The judge of 11.10 holds it, under D1181.
-- Fault 1: manifests 26 and 28 unchanged do not judge it. The delivery gate can pass a run that lost frames and
+- Closed by #1360: manifests 32 and 33 state the fault, and a fault verdict of their own judges them. As found: fault 1: manifests 26 and 28 unchanged do not judge it. The delivery gate can pass a run that lost frames and
   fail one that should be judged on reconnect; nothing detects a void run; a stop during setup fails the run for
   the wrong reason, so the stop must be timed from the window's start, not the run's.
 - Each fault 1 run drops, for 30 s, the sockets of every real user on one production replica; the api host serves
@@ -714,20 +769,19 @@ window.
    within 142, 146, 166 and 145, 113, 137 ms; the slowest 434, 356, 454 and 467, 287, 368 ms; an event log of 42 to 43
    and 52 to 54 MB; the same CPU and memory. An earlier pair of runs had a slower slowest delivery with the setting,
    while this session used the machine itself.
-3. Fault 1: not in this pull request. The platform change comes first: ruled as D1225 (a page reports a dead neighbour,
-   and a cleanly stopping server leaves its players in the room) and D1227, built in #1289. Both ids have no entry in
-   `docs/decisions/` until #1289 is on `main`. The hosted parts follow it in a small pull request of their own: a point
+3. Fault 1: built since, in #1360 (4.3). As planned here: not in this pull request. The platform change comes first: ruled as D1225 (a page reports a dead neighbour,
+   and a cleanly stopping server leaves its players in the room) and D1227, on `main` with #1289 since 2026-12-24. The hosted parts follow it in a small pull request of their own: a point
    variant whose gates fit the ruling, the hook in `14` timed from the window, the workflow's `always()` restart step, the
    judge's pass, fail or void.
-4. Built, nothing hosted: `19-record-api-host-figures.sh`, which `14` starts beside every run and ends with it. It leaves
+4. Built, and run hosted in manifests 01 to 05a (`alm-first-rung-readiness.md`): `19-record-api-host-figures.sh`, which `14` starts beside every run and ends with it. It leaves
    the memory of each API replica every 5 s and the store's row counts before and after in `api-host-figures.json`, among
    the run's artifacts; no workflow changed. The counts cover the tables a run adds rows to and leaves them in: the
    runtime state, the queue (inbox and outboxes) and its results, client and group events, and the topology delivery log.
    Ran here with real processes and PostgreSQL 16: about 30 ms of CPU a sample, 0.6 % of one core, without systemd's own
    answer time; the count over 2.2 million rows, 3 GB, took 0.13 s after a vacuum, 1.5 s before one, and 3 s from a cold
-   disk. The database server cuts a count off after 2 s of waiting for a lock or 4 s in all. With a table locked and
+   disk. The database server cuts a count off after 2 s of waiting for a lock or 4 s in all (since #1333 the first count has 15 s and the last 8 s). With a table locked and
    systemd silent the run waited 2 s for the recorder at its end, where it waited 20 s before (up to 40 s), and no query stayed
-   in the server; 9 s is the worst, with neither answering at all. Only a hosted run shows systemd's answers on the api
+   in the server; 9 s is the worst, with neither answering at all (since #1333 about 13 s, or 17 s for a run that ends during the first count). Only a hosted run shows systemd's answers on the api
    host, the count's time on the real store, and how soon a lost connection is noticed.
 5. Built, nothing hosted: manifest 25's principal step and topic declaration (3.1). What remains is the maintainer's
    approval of an api rollout and of the run.
@@ -933,7 +987,7 @@ default, and every agent had a new socket within about half a second. Of the 605
 publisher's page held no layout, 125 while it was cut off and still used the old one, 67 to receivers just back, 5 to
 receivers out of the room, and 128 to receivers that were never cut off.
 
-So D1144's rule for fault 1, "every admitted frame arrives", fails on a clean stop as the platform is. A deployment
+So D1144's rule for fault 1, "every admitted frame arrives", failed on a clean stop as the platform was before #1289 (D1225, D1227). A deployment
 stops servers too: `02-deploy-controller.sh` and `08-rollout-controller.sh` stop every replica and then start them all.
 
 **Tried on a scratch copy, not proposed as code: a stopping server leaves the removals to the lease.** All runs with the
@@ -955,4 +1009,4 @@ sent up to 0.7, 1.0 and 1.1 s after the relay left were missed, two or three per
 killed server's case beside it.
 
 The maintainer was asked with three options: state the loss as a limit, leave the removals to the lease, or let fault 1
-kill the server instead. The answer is D1225, built in #1289 (11.5, item 3).
+kill the server instead. The answer is D1225, on `main` with #1289 (11.5, item 3).

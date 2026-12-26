@@ -79,8 +79,7 @@ unicast of 8,000 bytes or more, #997 gives a unicast that names no room a receip
 signs every ordinary RTC room send, #1006, #1030, #1114, #1122, #1142 and #1204 build continuity
 across a fallback hand-over and close T1, and the `full` scope is a required gate over every carrier
 (#1109 for `ws`, [D1236](./decisions/alm/d962-onwards.md#d1236) for the other two). Still open: the
-limits page's Blocker for 1.0, the first hosted load rung; the hosted row of the upgrade rule's
-rehearsal, whose local script ran on 2026-12-21; and a game consumer for each mode.
+limits page's Blocker for 1.0, the first hosted load rung; and a game consumer for each mode.
 
 ## Delivery is at-least-once
 

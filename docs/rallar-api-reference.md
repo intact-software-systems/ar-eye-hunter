@@ -2920,12 +2920,16 @@ connection names the server's peer id. That send has taken a position, but it
 leaves no gap anyone waits for.
 
 **Both ends declare the channel.** A page that did not declare it gets the
-wrapped payload, `{ "edgeOrder": <stamp>, "payload": <the payload> }`, in
-arrival order. A page that did drops a message of that topic and type that
+wrapped payload, `{ "edgeOrder": <stamp>, "payload": <the payload> }`, in no
+promised order. A page that did drops a message of that topic and type that
 carries no stamp. Declare an edge-ordered channel only when every page that
 sends or receives on it has the declaration.
 
-**Edge order, hop order or neither.** Hop order is `orderingKey` (see
+**Edge order, hop order or neither.** An unordered message has no promised
+place: messages that wait while a handler runs, or that are sent at the same
+moment, can reach the app in another order than they arrived or were sent
+([limits page](./rallar-alm-limits.md), D1253). An app that needs an order asks
+for one with `order: 'edge'` or `orderingKey`. Hop order is `orderingKey` (see
 Ordering, Repair And Resynchronization below). The sender numbers the track
 and keeps its head in IndexedDB, the authority that fixes a copy's audience
 (the RTC origin, the WS server) records what it sent each recipient, and each
@@ -2935,7 +2939,7 @@ forwards without ordering.
 |                         | Unordered (the default) | Edge order (`order: 'edge'`)                                    | Hop order (`orderingKey`)                                         |
 | ----------------------- | ----------------------- | --------------------------------------------------------------- | ----------------------------------------------------------------- |
 | Who orders              | nobody                  | the sender's and each receiver's page, in memory                | the sender, the RTC origin or the WS server, and each receiver    |
-| Order the app sees      | arrival order           | the sender's send order, per sender page                        | the order the sender's session admitted the sends (see below)     |
+| Order the app sees      | none promised           | the sender's send order, per sender page                        | the order the sender's session admitted the sends (see below)     |
 | Across a sender reload  | not applicable          | a new stream starts                                             | the track continues                                               |
 | A missing message       | not noticed             | waited for while it can still arrive, then skipped and reported | NACK and repair; then `resync-required`, and the track ends       |
 | Late joiner             | gets what arrives       | starts at the first message it gets                             | enters at a recorded position                                     |

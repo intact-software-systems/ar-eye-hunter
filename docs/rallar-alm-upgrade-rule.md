@@ -25,10 +25,12 @@ compatibility window"; "no legacy is retained").
    its `hasExactKeys` check).
 2. **The web app and the API deploy together, as one release.** Both are built from one commit and
    reach users in one step. Today this holds for part of the platform only:
-   - The API and the `rallar-black-box` SPA ship together. The **Deploy Hetzner Controller**
-     workflow is dispatched by hand with a ref
-     ([`deploy-hetzner-controller.yml`](../.github/workflows/deploy-hetzner-controller.yml),
-     `on: workflow_dispatch`). On the api server its rollout builds the SPA, stops every API
+   - The API and the `rallar-black-box` SPA ship together. Most merges to `main`
+     deploy them by themselves: **Run Hetzner Supported Distributed Manifests** starts on every `main` push, and
+     when its first job selects the change, its "Prepare Hetzner controller" job rolls the controller out at that commit
+     ([`hetzner-supported-distributed-manifests.yml`](../.github/workflows/hetzner-supported-distributed-manifests.yml),
+     `rollout_before_run: true`). **Deploy Hetzner Controller** does the same by hand with a ref
+     ([`deploy-hetzner-controller.yml`](../.github/workflows/deploy-hetzner-controller.yml)). On the api server its rollout builds the SPA, stops every API
      replica, publishes the SPA, and starts every replica on the one checkout
      ([`08-rollout-controller.sh`](../scripts/hosted-rallar/controller/08-rollout-controller.sh),
      "Stopping services for publish/start"; steps 4, 6, 7 and 11 of "Controlled Rollout" in the
@@ -36,7 +38,7 @@ compatibility window"; "no legacy is retained").
      the hosted API has no window in which two API builds run side by side.
    - The Cloudflare web apps (`ar-eye-hunter`, `relic-hunters-v1`, `grumpy-town`, `dropworks`)
      do not ship with the API. **Deploy Web + API** publishes them when the `main` Release Gate
-     passes, while the servers roll out only when the Hetzner workflow is dispatched
+     passes, while the API rolls out when its workflow run is reached, which can be earlier or hours later
      ([`production-deployment.md`](./production-deployment.md), "Repository workflow"). Between
      the two, a new page meets the old API.
 3. **An open tab is told to reload.** A page that stays open across a deploy runs the old build
@@ -52,10 +54,9 @@ compatibility window"; "no legacy is retained").
    how many records it deleted; see
    [Reclaiming an unreadable browser store](#reclaiming-an-unreadable-browser-store).
 6. **The rule is rehearsed once.** Before 1.0, one deploy is run against the previous build and
-   its record kept. Ruled in two parts (D1116 Q5): a local script, run on 2026-12-21, and a hosted
-   row at the maintainer's next real deploy, not recorded yet; see [The rehearsal](#the-rehearsal).
-   Ruled 2026-12-21 (D1133): the rehearsal is complete, and exit criterion 7 closes, when that hosted
-   row is recorded; D733's `copyCarriers` and `al.control.nack.v5` windows are not rehearsed and
+   its record kept. Done, in two parts (D1116 Q5): a local script, run on 2026-12-21, and a hosted
+   row at a real deploy, passed on 2026-12-24; see [The rehearsal](#the-rehearsal). With that row the
+   rehearsal is complete and exit criterion 7 closes, as ruled on 2026-12-21 (D1133); D733's `copyCarriers` and `al.control.nack.v5` windows are not rehearsed and
    stay stated limits.
 
 ## What an application developer does
@@ -85,8 +86,8 @@ compatibility window"; "no legacy is retained").
 ## What an operator does
 
 - **Deploy the web app and the API from one commit, close together.** On the hosted fleet, a
-  `main` push publishes the Cloudflare apps once its Release Gate passes; dispatch **Deploy Hetzner Controller** with
-  that exact commit SHA right after
+  `main` push publishes the Cloudflare apps once its Release Gate passes; the API follows by itself
+  when the change is selected, or dispatch **Deploy Hetzner Controller** with that exact commit SHA
   ([`production-deployment.md`](./production-deployment.md), "Human verification", step 3). The
   time between the two is a skew window.
 - **Check the rollout.** The rollout runs the role's local and public health checks after the
@@ -440,26 +441,82 @@ only records the signal); a page of the new build against the API of the previou
 window between the Cloudflare publish and the Hetzner rollout; more than one API process, or a
 rolling deploy; a rollback; a real network, a CDN, Safari or a phone.
 
-The hosted row records the next real Hetzner deploy. Before it, open a `rallar-black-box` operator
-page of the deployed build, logged in and idle, and note its build (`GET /api/time` and the page
-build). Dispatch **Deploy Hetzner Controller** for the release. Record whether the page reloaded by
-itself at its safe point, the builds before and after, and how long after the rollout. A release
-that does not change `AL_ADMISSION_SCHEMA_ID` shows the signal and the reload only, not the reclaim.
+### The hosted row: a checklist
 
-| Date       | Previous build                    | New build                                                                      | What was checked                                                                                                              | Result                                                                                                                 | Link                                                                        |
-| ---------- | --------------------------------- | ------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------- |
-| 2026-12-21 | `main` `595cec6b41` (holds #1205) | `2fe3e30b96`: `595cec6b41` with `AL_ADMISSION_SCHEMA_ID` changed, local        | Local script, one PostgreSQL, Chromium, WebKit and Firefox: the signal, sends across the deploy, the reclaim and `superseded` | 7 of 7 checks passed in each of two runs (script at `47fd6abd51`)                                                      | [#1221](https://github.com/intact-software-systems/ar-eye-hunter/pull/1221) |
-| 2026-12-21 | `main` `595cec6b41` (holds #1205) | `2fe3e30b96`, as above                                                         | The same, with the final script                                                                                               | 8 of 8 checks passed                                                                                                   | [#1221](https://github.com/intact-software-systems/ar-eye-hunter/pull/1221) |
-| 2026-12-21 | `84b353ee88` (#1205's merge)      | `bc0aab0bae`: `main` `7463ca0023` with `AL_ADMISSION_SCHEMA_ID` changed, local | The same, with the final script, across #1195, #1217 and #1218                                                                | 8 of 8 checks passed                                                                                                   | [#1221](https://github.com/intact-software-systems/ar-eye-hunter/pull/1221) |
-| 2026-12-21 | `84b353ee88` (#1205's merge)      | `main` `7463ca0023` as it is, no schema change (`--same-schema`)               | What a deploy of `main` does today: stored rows, sends, health                                                                | 6 of 8; the two reclaim checks fail by design: no reclaim, no failing health, every send after the deploy acknowledged | [#1221](https://github.com/intact-software-systems/ar-eye-hunter/pull/1221) |
-|            |                                   |                                                                                | Hosted: the maintainer's next real Hetzner deploy                                                                             | Not recorded                                                                                                           |                                                                             |
+Any real API deploy serves, an automatic one after a merge included. It takes about 15 minutes, most of it waiting.
+
+What the page must be doing was run on 2026-12-23, with two local production builds of `be993c781`, in Chromium on PostgreSQL. A page that
+is only signed in reads no server clock and never reloads (0 of 3 runs). A connected page in a visible tab reloads once (3 of 3,
+after 9.3 s to 9.4 s; up to about 15 s by reading, since the clock renews every 15 s), and does not when the
+new server states the same build (1 run). A hidden tab ends its connection and hears nothing (0 of 6). After an outage of 10 s and of 13 s the page reloaded
+by itself 0.8 s and 1.9 s after the API answered (3 of 3 each), after 20 s it still
+reloaded (1 run), after 60 s it had given up (0 of 3). The three hosted deploys read that day kept the API away for about 10 s to 13 s.
+
+Run again on 2026-12-24 on `c4a82a6ea` with the live shape: three API processes on PostgreSQL behind Caddy 2.6.2 with the hosted proxy settings, Chromium on
+Linux with separate windows, 13 minutes connected, then 11 to 12 s without an API, three runs. The two pages kept visible reloaded by themselves 1.0 to 2.1 s
+after the API was back (6 of 6), after 4 or 5 refused attempts. The two pages that another window fully covered lost their connection as they were covered and did
+not reload in the 2 minutes watched, uncovered about 7 minutes before the outage or 1 minute after it (0 of 6); one click then reloaded each within 0.5 s (6 of 6).
+A covered page said "Connected true" all that time.
+
+**Before**
+
+1. Open `https://api.rallar.intactss.com/api/time` and note `build.id`: the previous build.
+2. See that a deploy of a later commit is coming: a waiting or running
+   [Run Hetzner Supported Distributed Manifests](https://github.com/intact-software-systems/ar-eye-hunter/actions/workflows/hetzner-supported-distributed-manifests.yml)
+   whose "Prepare Hetzner controller" job has not finished. If there is none, dispatch **Deploy Hetzner Controller** with a later `main` commit.
+3. Open `https://blackbox.rallar.intactss.com` in a browser window of its own and sign in. Load it fresh, so that it runs the previous build.
+   A page opened before the API stops runs the previous build: the rollout stops the API first and publishes the page after.
+4. When the "Prepare Hetzner controller" job has started, and not earlier, click **Advanced**, then **RTC Diagnostics**, then **Check Direct Rallar** under
+   "Direct Rallar Operations". Wait for "Connected true". In the rollout of 2026-12-24 the API stopped 2 min 45 s after that job's start. "Connected true" is the last
+   check's answer: it stays there after the connection has ended, so an earlier check says nothing about now.
+5. On a computer, note the page's build. Paste this in the browser's console, with "Disable cache" off:
+
+   ```js
+   for (const e of performance.getEntriesByType('resource')) {
+       if (e.name.endsWith('.js')) {
+           const m = (await (await fetch(e.name, { cache: 'force-cache' })).text()).match(
+               /{id:.(\w+).,committedAtEpochMs:([\de.]+)/
+           );
+           if (m) {
+               console.log(m[1], new Date(+m[2]).toISOString());
+           }
+       }
+   }
+   ```
+
+   A phone has no console. The previous `build.id` of step 1 then stands for the page's build, because a rollout publishes both from one commit.
+
+6. Stay on the page until it reloads. On a computer, leave its window visible and uncovered, and follow the deploy in another window, not in another tab of the
+   same one. On a phone, set the auto-lock to 5 minutes or more beforehand, and open no other app, tab or chat: someone else follows the deploy.
+   A page that was hidden once has lost its connection, and looking at it again does not bring it back.
+
+**During.** The API stops at "Stopping services for publish/start" in the job's log. The page should reload by itself within about 15 s of the API's
+return: "Connected true" disappears, and the page is still signed in.
+
+**After**
+
+1. Note the time of the reload, `build.id` from `/api/time`, and the page's build, read as in step 5. All three belong in the row below, with the run's link.
+2. If the page did not reload within a minute, click **Check Direct Rallar** once. A reload then shows the signal but not that it came by itself:
+   write down which of the two happened.
+
+A release that does not change `AL_ADMISSION_SCHEMA_ID` shows the signal and the reload only, not the reclaim.
+Not run: an outage between 20 s and 60 s, other browsers than Chromium, a phone under observation, a page that holds a recipe's connection.
+
+| Date       | Previous build                    | New build                                                                      | What was checked                                                                                                              | Result                                                                                                                                                                                                                                                                                                                                                     | Link                                                                                                 |
+| ---------- | --------------------------------- | ------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
+| 2026-12-21 | `main` `595cec6b41` (holds #1205) | `2fe3e30b96`: `595cec6b41` with `AL_ADMISSION_SCHEMA_ID` changed, local        | Local script, one PostgreSQL, Chromium, WebKit and Firefox: the signal, sends across the deploy, the reclaim and `superseded` | 7 of 7 checks passed in each of two runs (script at `47fd6abd51`)                                                                                                                                                                                                                                                                                          | [#1221](https://github.com/intact-software-systems/ar-eye-hunter/pull/1221)                          |
+| 2026-12-21 | `main` `595cec6b41` (holds #1205) | `2fe3e30b96`, as above                                                         | The same, with the final script                                                                                               | 8 of 8 checks passed                                                                                                                                                                                                                                                                                                                                       | [#1221](https://github.com/intact-software-systems/ar-eye-hunter/pull/1221)                          |
+| 2026-12-21 | `84b353ee88` (#1205's merge)      | `bc0aab0bae`: `main` `7463ca0023` with `AL_ADMISSION_SCHEMA_ID` changed, local | The same, with the final script, across #1195, #1217 and #1218                                                                | 8 of 8 checks passed                                                                                                                                                                                                                                                                                                                                       | [#1221](https://github.com/intact-software-systems/ar-eye-hunter/pull/1221)                          |
+| 2026-12-21 | `84b353ee88` (#1205's merge)      | `main` `7463ca0023` as it is, no schema change (`--same-schema`)               | What a deploy of `main` does today: stored rows, sends, health                                                                | 6 of 8; the two reclaim checks fail by design: no reclaim, no failing health, every send after the deploy acknowledged                                                                                                                                                                                                                                     | [#1221](https://github.com/intact-software-systems/ar-eye-hunter/pull/1221)                          |
+| 2026-12-24 | `29efe8329b`                      | `c4a82a6eaf` (#1282)                                                           | Hosted, a real deploy with the maintainer's page on a phone: does a connected page reload by itself?                          | Not passed. Connected before 07:34 UTC; API away 07:47:00 to 07:47:10; no reload by about 07:54, then one click on Check Direct Rallar reloaded the page. So the signal and the reload at a connect work live. Very likely, not measured: the page went to the background when the maintainer wrote in a chat on the same phone, which ends its connection | [run 51537037442](https://github.com/intact-software-systems/ar-eye-hunter/actions/runs/51537037442) |
+| 2026-12-24 | `c4a82a6eaf`                      | `20e0f57c7`                                                                    | The same, the page connected just before the deploy and kept in view                                                          | Passed. API away 08:13:33 to 08:13:42 UTC; the maintainer: "Yes, it reloaded by itself". The moment of the reload was not noted                                                                                                                                                                                                                            | [run 51541869422](https://github.com/intact-software-systems/ar-eye-hunter/actions/runs/51541869422) |
 
 ## State
 
-| Part                                   | State                                                                      |
-| -------------------------------------- | -------------------------------------------------------------------------- |
-| The rule                               | Written (this document)                                                    |
-| The signal to an open tab              | Built (#1144, #1205); the platform's apps reload                           |
-| The reclaim of a browser store         | Built; checked across two pages of one real browser                        |
-| The `admittedConnections` field        | Built for client-state and personal CRDT rows; room rows not built (D1154) |
-| The rehearsal against a previous build | Local script run (2026-12-21); hosted row not yet; closes with it (D1133)  |
+| Part                                   | State                                                                                               |
+| -------------------------------------- | --------------------------------------------------------------------------------------------------- |
+| The rule                               | Written (this document)                                                                             |
+| The signal to an open tab              | Built (#1144, #1205); the platform's apps reload                                                    |
+| The reclaim of a browser store         | Built; checked across two pages of one real browser                                                 |
+| The `admittedConnections` field        | Built for client-state and personal CRDT rows; room rows not built (D1154)                          |
+| The rehearsal against a previous build | Complete (D1133): local script run (2026-12-21); a hosted row passed at the second try (2026-12-24) |

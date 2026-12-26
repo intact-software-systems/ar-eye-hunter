@@ -1702,7 +1702,7 @@ Record, verbatim from the source:
 ### D1013
 
 - Date: 2026-12-08
-- Status: In force
+- Status: In force; its second half, the narrowed WS leg, is not built for 1.0 (D1295)
 - Question: Should ALM gain a per-recipient carrier fallback for `live` channels?
 - Options: in the record below.
 - Decision: "Build Option C in ALM (Recommended)". A live channel send option narrows the WS leg to
@@ -1737,7 +1737,7 @@ Record, verbatim from the source:
 ### D1014
 
 - Date: 2026-12-08
-- Status: In force
+- Status: In force; the modifier is not built for 1.0 (D1295)
 - Question: How is per-recipient fallback spelled?
 - Options: in the record below.
 - Decision: "fallback: 'per-recipient' (Recommended)". A `fallback: 'per-recipient'` modifier beside
@@ -1767,7 +1767,7 @@ Record, verbatim from the source:
 ### D1015
 
 - Date: 2026-12-08
-- Status: In force
+- Status: In force; built (#1115). The slice that would act on it is not built for 1.0 (D1295)
 - Question: Which per-peer acceptance does the RTC leg surface?
 - Options: in the record below.
 - Decision: "Hop-level at admission (Recommended)". Accepted is the planned next hops whose lane is
@@ -6163,7 +6163,8 @@ The question and its options, word for word as put to the maintainer:
   failed. Dropworks has no lobby: a seat leaves the result when its host opens the
   next attempt, and a signalled seat reloads at that attempt's first showing, before it holds a stroke or a ready
   vote of the seat's. A page that holds the signal only after that moment waits for the next one.
-- Provisional (awaiting ruling), inside Q8, 2026-12-20: which reload of the tournament bracket hides the result its
+- Inside Q8, provisional from 2026-12-20, confirmed on 2026-12-24 by the coordinating session under the maintainer's
+  delegation (not the maintainer's own answer; the maintainer can change it): which reload of the tournament bracket hides the result its
   player left. The ar-eye-tournaments lane of run 50571076586 failed at `tournament-journey.ts:137`: after a return to
   the bracket and a reload, the journey waits 15 s for the final's result, which the remembered outcome hid; on `main`
   it shows again after a reload. The question as put to the maintainer's relay: "After a player returns to the bracket
@@ -10242,7 +10243,7 @@ Record, the question as it was put and the answer, word for word:
 ### D1133
 
 - Date: 2026-12-21
-- Status: In force
+- Status: In force; fulfilled: the hosted row was recorded on 2026-12-24 (run 51541869422)
 - Other entries: completes D1116 Q5 (the rehearsal's two parts) and answers the question #1221 put;
   D733 (the two windows it named).
 - Question: as the coordinating session showed it on a question card: "Upgrade rehearsal (G5, exit
@@ -13705,17 +13706,279 @@ Card G, a dead tab's message, asked on its own after the six:
 - Database writes outside AppInbox: none.
 - Source: the orchestrating session's order of 2026-12-25.
 
+### D1249
+
+- Date: 2026-12-23
+- Status: In force
+- Other entries: D1146, which shortened the hand-over; D1129 and D1120, whose limit for relayed RTC is the closest ruled one; D1157, which asks for this ruling. D1235 is another case: a player who was removed.
+- Question: as the coordinating session showed it on a question card: "When a direct connection between two players isn't ready, an ordered message goes through the server instead. If that takes longer than 7 to 10.5 seconds, the receiving app is told that the message was skipped, and it never arrives. Should ALM 1.0 have a repair for this? In ordinary test runs, 0 of 140 such messages were late, and the slowest took 0.84 seconds. It happened only when a test held the message back for 12 or 13 seconds. No game sends messages this way today."
+- Options, word for word, in the order shown:
+  - "State it as a limit (Recommended)": "Nothing is built. The documentation says that the receiving app is told about the skip, and that a sender who asked for no receipt isn't told. This also settles the last undecided case of the ALM 1.0 condition about lost messages."
+  - "Switch after 3 seconds": "The page hands the message to the server after about 3 seconds at the latest. An estimated 40 to 80 lines plus tests, not built. It wouldn't have acted in any of the 140 ordinary cases. It doesn't help when the whole page or the server connection is stuck, and it could send more messages through the server than needed."
+  - "Accept it late": "The receiver still gets the message after it was reported as skipped. The app would then get message 4 after message 7, although it asked for the right order. It's the largest option, its size isn't known, and it needs a separate approval from you because more has to be stored."
+- Decision: the maintainer, 2026-12-23, relayed by the coordinating session: "State it as a limit (Recommended)". No criterion's wording changes.
+- Reason, as the chosen option gives it: the option's own text above.
+- Read after the answer: "the last undecided case" does not hold. The readiness plan, section 1, listed what else under criterion 2 had no ruling then; those are ruled since (D1241, D1280, D1281, D1282, D1285).
+- What ran: the fallback's artifacts of 14 lane runs that hold #1237, 13 on `main` and the gate run 51382558716. 140 hop-ordered hand-overs of sends that were not ready, median 0.21 s, longest 0.84 s (run 51374780309). The lane holds RTC back artificially, so 0 of 140 is no rate for the field.
+- What was forced: a scratch copy of `hand-over-mid-stream`, in-memory API, three Chromium pages, one run per case. With the sender's RTC work held 12 s, or one send's WS leg held 13 s, both receivers were told `gave-up` once for each late send, refused the copies as stale and got the rest in order. The sender's handle read `expired` with a receipt (`receiver`; for the 12 s hold also `all-logical-recipients`) and `transport-accepted` without. With the work held 5 s everything arrived in order.
+- Not verified: the forced cases on PostgreSQL or a second time, a real disconnect, the `group-leader` receipt, and the artifacts of four more runs, which could not be downloaded; their fallback jobs passed. That no game sends this way was read in the code.
+- Code and tests: none changed. The [limits page](../../rallar-alm-limits.md) states it.
+- Source: the maintainer's answer of 2026-12-23 to a question card of the coordinating session, relayed by it; #1309. The figures and commands are in [#1298](https://github.com/intact-software-systems/ar-eye-hunter/issues/1298), item D2.
+
 ### D1241
 
 - Date: 2026-12-23
-- Status: In force; documents only, ordered by the coordinating session. No question was put to the maintainer, who can change it.
-- Question: over `ws`, an application that states its own `seq` and goes on past a send its track's rate refused stops its stream, untold. The API reference said to send the refused one again with the same `seq`, and not what happens otherwise. What do the documents say?
-- Options: none were listed.
-- Decision: the API reference, the guide and the limits page warn of it. No code changes.
-- Reason: found while the evidence of #1298 was collected; it needs no outage and no loss.
+- Status: In force. Documents only: ordered first by the coordinating session, then ruled by the maintainer the same day.
+- Question at first, not put to the maintainer: over `ws`, an application that states its own `seq` and goes on past a send its track's rate refused stops its stream, untold. The API reference said to send the refused one again with the same `seq`, and not what happens otherwise. What do the documents say?
+- Question put to the maintainer, 2026-12-23, as the coordinating session showed it: "An app can number its own messages instead of letting Rallar do it. If the server refuses one because the app sends too fast, and the app goes on with the next number, the later messages don't arrive while it keeps sending. Without a receipt, neither side is told. What should ALM 1.0 do? In 4 of 4 test runs, 40 messages were sent at 5 a second, 17 or 18 were accepted and only 2 arrived. We searched the code and found no game or Rallar feature that does this. Relic Hunters numbers its messages too, but on its own server."
+- Options, in the order shown:
+  - "State it as a limit (Recommended)": Nothing is built. The documentation already warns about it and names two ways around it: send the refused message again with the same number, or let the page do the numbering.
+  - "Tell the receiver": The receiving app would be told that a number is missing, and could go on with the later messages. Not designed, and its size isn't known. I would first have it sized and then ask you again.
+- Decision: the maintainer, 2026-12-23, typed and relayed by the coordinating session: "State it as a limit but include test findings somewhere. Where? An issue?" The API reference, the guide and the limits page warn of it. No code changes.
+- Where the findings are, the coordinating session's answer: issue #1298, item A2, which holds the figures, the cause and the commands. From now on, findings about ordered messages go to #1298, with a link from the limits entry.
+- Reason: as the chosen option gives it. It was found while the evidence of #1298 was collected; it needs no outage and no loss.
 - Evidence: #1298, item A2, runs of 2026-12-23 at `a5148bdd0`. In the stored track the server stood at 3, held 6 to 20 and asked for 4 to 5 eighteen times. A send that skips numbers states no predecessor (`isALOutboundSequenceSkippingHead` in `packages/shared/alm/outbound/admission/sequencing/to-al-outbound-origin-ordering.ts`), so the server keeps its own gap rule.
 - Database writes outside AppInbox: none.
 - Source: the coordinating session's message of 2026-12-23, which gave the id; #1298.
+
+### D1280
+
+- Date: 2026-12-23
+- Status: In force
+- Other entries: D1157, which asks for this ruling; D776, which states the bound.
+- Question: as the coordinating session showed it on a question card: "What should ALM 1.0 do when one message that asks for a receipt goes to more than 256 players? In a server test with 257 players, a player who missed the message never got it again, and the sender was told that it failed, although the other 256 had received it. With 255 or 256 players, everything worked. No game comes near this: most rooms allow 4 players. AR Eye's open arena allows 256 players plus 16 spectators."
+- Options, word for word, in the order shown:
+  - "State it as a limit (Recommended)": "Nothing is built. The documentation says that receipts and resending work for up to 256 players per message, and that the sender gets a wrong answer above that. The test findings go into an issue, like the others."
+  - "Refuse it when sent": "Such a message is refused at once with a clear reason, so the sender gets a true answer instead of a wrong one. Nobody receives it then, unless the app sends it without a receipt. Its size isn't known yet, so I would first have it sized."
+- Decision: the maintainer, 2026-12-23, relayed by the coordinating session: "State it as a limit (Recommended)". No criterion's wording changes.
+- Reason, as the chosen option gives it: the option's own text above.
+- What ran: `main` at `1bd253ead`, the server's services with fake sockets and memory stores, one recipient losing its first copy, message lifetime set. At 255 and 256 recipients, the sender not counted, the copy was sent again after 2 s and the handle read `acknowledged`. At 257 no receipt opened, the copy was not sent again in 45 s, and the handle read `transport-accepted`, then `failed` (`receipt-exhausted`) after 8 s. Every other recipient had one copy.
+- Read, not run: a room can be that large. The server's default is 256 members (`RALLAR_GROUP_DEFAULT_MAX_MEMBERS`), a client may ask for more, and spectators and a member's further sessions come on top. Relic Hunters, Grumpy Town and Dropworks allow 4 players.
+- Not verified: PostgreSQL, real sockets, a browser.
+- Code and tests: none changed. The [limits page](../../rallar-alm-limits.md) states it.
+- Source: the maintainer's answer of 2026-12-23 to a question card of the coordinating session, relayed by it; #1309. The findings are in [#1311](https://github.com/intact-software-systems/ar-eye-hunter/issues/1311), item 1.
+
+### D1281
+
+- Date: 2026-12-23
+- Status: In force
+- Other entries: D1157, which asks for this ruling.
+- Question: as the coordinating session showed it on a question card: "A player sends a room message, and their connection breaks about 0.02 seconds later. The server has stored the message, but drops it because the sender is gone, and nobody is told. What should ALM 1.0 do? In tests that cut the connection at that moment, 4 of 4 messages were lost. From 0.05 seconds on, 0 of 16 were lost. A slower server widens that gap. If a player signs out right after sending, 4 of 10 messages were lost. How often this happens to real players isn't known."
+- Options, word for word, in the order shown:
+  - "State it as a limit (Recommended)": "Nothing is built. The gap is very short, and the repair wouldn't help Relic Hunters, which checks the player again later and refuses the plan. There the player can submit again. All findings are already in issue #1298, so the repair can be built later."
+  - "Look the sender up": "The server checks the sign-in record once more and delivers the message if the sender is still a member. In a trial, 11 of 12 messages arrived, and removed or banned players stayed blocked in 3 of 3 runs. It only reads from the database. It changes a security check on the server, and its final size isn't known."
+- Decision: the maintainer, 2026-12-23, relayed by the coordinating session: "State it as a limit (Recommended)". No criterion's wording changes.
+- Reason, as the chosen option gives it: the option's own text above.
+- Evidence: [#1298](https://github.com/intact-software-systems/ar-eye-hunter/issues/1298), item B1, with the figures, the cause and the repairs that were tried. One of them, storing the sender's member id with the message, writes outside AppInbox; it was not approved and not built.
+- Code and tests: none changed. The [limits page](../../rallar-alm-limits.md#delivery-and-repeats) states it.
+- Source: the maintainer's answer of 2026-12-23 to a question card of the coordinating session, relayed by it; #1298, #1309.
+
+### D1282
+
+- Date: 2026-12-23
+- Status: In force
+- Other entries: D1157, which asks for this ruling; D1221, the messages sent while a member is out of the room; D1168, Dropworks' control messages without confirmation; D814, whose six limits could not be found.
+- Question: as the coordinating session showed it on a question card: "An app can send a room message without asking for a receipt. It is then sent only once. If a player's connection breaks at that moment, they never get it, and nobody is told. Should ALM 1.0 do more? In browser tests, 0 of 2,100 messages were lost without a fault, and exactly 1 when the connection closed and came back. When the network was dead for 5 seconds, 65 to 116 of 300 to 400 were lost, because the games let these messages live for only 1 second. Dropworks and Grumpy Town send such messages. After one lost message they caught up by themselves within 2 seconds; several in a row weren't tested in the games."
+- Options, word for word, in the order shown:
+  - "State it as a limit (Recommended)": "Nothing is built. The documentation says that such a message can be lost, and that an app should ask for a receipt when every player must get it. The findings are in issue #1311."
+  - "Design more first": "A session designs and sizes a way to tell the sender or to repeat such messages, and I ask you again with figures. It would add traffic to messages that are meant to be cheap, and ALM 1.0 would wait for that decision."
+- Decision: the maintainer, 2026-12-23, relayed by the coordinating session: "State it as a limit (Recommended)". No criterion's wording changes.
+- Reason, as the chosen option gives it: the option's own text above.
+- Evidence: [#1311](https://github.com/intact-software-systems/ar-eye-hunter/issues/1311), item 4: browser runs of 2026-12-23 on `main` at `1bd253ead`, API-v1 on PostgreSQL, three pages, 3 runs per case; the games on their in-memory API with one message lost on purpose.
+- Not verified: real networks or phones, more than three pages, several losses in a row in the games.
+- Code and tests: none changed. The [limits page](../../rallar-alm-limits.md#delivery-and-repeats) states it.
+- Source: the maintainer's answer of 2026-12-23 to a question card of the coordinating session, relayed by it; #1309, #1311.
+
+### D1285
+
+- Date: 2026-12-23
+- Status: In force; D1289 decides the first rest named below, and D1293 takes the other two out of the limits.
+- Other entries: D1157, which asks for this ruling; D1280 and D1282, ruled the same day from the same sort.
+- Question: as the coordinating session showed it on a question card: "These are the last smaller ALM limits. May they all stand as stated limits for ALM 1.0? (1) An old and a new version of a page in one room: messages without a receipt over a direct connection don't arrive (0 of 20 each way) until the old page is reloaded. (2) During an update where servers of two versions run side by side: some live messages and large replies are lost. It doesn't happen if all servers are stopped and then started, which is the rule. (3) A page opened on plain http instead of https can't use Rallar. (4) A few messages with a receipt are never sent again: on a server without the shared database channel, or with a client that sets no deadline or very long ids. (5) A page drops a server message over 128 KB without a trace. (6) Three rare cases with ordered messages."
+- Options, word for word, in the order shown:
+  - "State them all (Recommended)": "Nothing is built. Each one gets its own entry with its findings. Numbers 1, 3, 5 and most of 4 were seen in tests. Number 2, number 6 and the very long ids in 4 are known from the code only."
+  - "Go through them singly": "I ask you about each one separately, with its figures and what a repair could look like. No repair has been designed for any of them yet."
+- Decision: the maintainer, 2026-12-23, relayed by the coordinating session: "State them all (Recommended)". No criterion's wording changes.
+- Reason, as the chosen option gives it: the option's own text above.
+- The eleven entries of the limits page it is applied to, matched by this session; the question does not name them: (1) mixed tabs over RTC; (2) a cluster notice, and a large reply in fragments, between two server builds; (3) a page without WebCrypto; (4) no live publication, no deadline, ids that are too long; (5) a frame over 128 KiB to a page; (6) an ordered predecessor that never settles, an edge-order stream past its hold caps, a live-only hand-over copy.
+- Evidence: runs of 2026-12-23 in [#1311](https://github.com/intact-software-systems/ar-eye-hunter/issues/1311), items 2, 3, 5 and 6. Numbers 1, 3, 5 and, in 4, the server without live publication and the send without a deadline were run. The others were read.
+- Not in the question, though the same entries state it: an RTC receiver that drops a frame over 128 KiB; between old and new pages, a receipt that is lost and stored rows that cannot be read.
+- Code and tests: none changed. The [limits page](../../rallar-alm-limits.md) states them.
+- Source: the maintainer's answer of 2026-12-23 to a question card of the coordinating session, relayed by it; #1309, #1311.
+
+### D1286
+
+- Date: 2026-12-23
+- Status: In force
+- Other entries: D1248, whose last point this rules; D1157, which asks for the ruling.
+- Question: as the coordinating session showed it on a question card: "On a very busy page, the last value of a live stream (such as a position) can expire before it's sent, if nothing follows it. The other player then never gets it, and nobody is told. What should ALM 1.0 do? This was tested, 20 stops per case. On a page that isn't busy, all 20 last values arrived in every case. On a busy page with two values close together, only 3 of 20 arrived over a direct connection and 0 of 20 through the server. In 27 real endings in AR Eye, Dropworks and Grumpy Town (a death, a dropped piece, a player who stops), no final state was lost."
+- Options, word for word, in the order shown:
+  - "State it as a limit (Recommended)": "Nothing is built. The documentation says that an app should send a final state that matters in another way too, as AR Eye and Dropworks already do. The figures are in issue #1311. A longer lifetime was tested and isn't a cure: 3 of 20 were still lost, and the rest came over 3 seconds late."
+  - "Design a repair first": "A session designs and measures a timer that sends the waiting value in time, and I ask you again with figures. ALM 1.0 would wait for that. Its size and side effects aren't known yet."
+- Decision: the maintainer, 2026-12-23, relayed by the coordinating session: "State it as a limit (Recommended)". No criterion's wording changes.
+- Reason, as the chosen option gives it: the option's own text above.
+- Evidence: [#1311](https://github.com/intact-software-systems/ar-eye-hunter/issues/1311), item 7, on `main` at `be993c781`; run by another session, not repeated here.
+- Code and tests: none changed. The [limits page](../../rallar-alm-limits.md) states it.
+- Source: the maintainer's answer of 2026-12-23 to a question card of the coordinating session, relayed by it; #1309, #1311.
+
+### D1253
+
+- Date: 2026-12-23
+- Status: In force. Replaces an answer of the same day, see "Earlier answer".
+- Other entries: none that rules the hand-on order of unordered messages was found. The number is from the live delivery work's range.
+- Question: "You told the live delivery session to repair the mixed order of messages: "yes, fix it, hand on in arrival order". New tests show the repair is bigger than you were told. Do you want to keep that choice? It's about messages sent without asking for an order, when the receiving page is busy. Tested: the order then changes in 20 of 20 runs. In ordinary play it changed for 50 of about 14,700 game messages, and no visible fault was traced to it in the four games. New: with the real database, 8 messages sent at once were mixed up in 20 of 20 runs, although you were told the database keeps the order. A trial repair didn't cover that, and it made new messages wait longer when many others were waiting to be retried."
+- Options, word for word, in the order shown:
+  1. "Promise no order (Recommended)": "The repair is stopped. The documentation says clearly that such messages have no fixed order, and that an app which needs one must ask for it. That already works today. One rare risk stays: if two connection messages for a camera or a call are swapped, the connection can fail. That only happened when it was forced, never in the games."
+  2. "Repair the browser part": "The live delivery session goes on, but must first solve the longer waiting. The order is then usually right, but isn't promised, because the database server can still mix messages sent at the same moment."
+  3. "Repair it everywhere": "As above, plus the database server, so that the order can be promised. The size of that part isn't known yet, and it would need its own design first."
+- Decision: the maintainer, 2026-12-23, relayed by the coordinating session: "Promise no order (Recommended)". No criterion's wording changes.
+- Reason, as the chosen option gives it: the option's own text above.
+- Earlier answer: given the same day in the live delivery session, "yes, fix it, hand on in arrival order, continue", to the option "Fix it: hand on in arrival order on every store". It was asked again because the runs after it showed two things that question did not say: a PostgreSQL server mixes messages sent at once (20 of 20 runs), so repairing the page alone does not give the order; and the trial repair had a side effect, a new message was claimed in batch 5 instead of batch 1 beside 40 waiting rows that were not yet due.
+- Evidence: [#1298](https://github.com/intact-software-systems/ar-eye-hunter/issues/1298), item C4, on `main` at `8d866fba7`; run by other sessions, not repeated here.
+- Not verified: which step of the PostgreSQL server changes the order; whether the layers above recover a connection after two swapped descriptions.
+- Code and tests: none changed; the trial repair was not kept. The [limits page](../../rallar-alm-limits.md), the [API reference](../../rallar-api-reference.md#edge-order) and the browser README no longer say "arrival order".
+- Source: the maintainer's answer of 2026-12-23 to a question card of the coordinating session, word for word in [#1301](https://github.com/intact-software-systems/ar-eye-hunter/issues/1301#issuecomment-8011802028); #1309, #1298.
+
+### D1287
+
+- Date: 2026-12-23
+- Status: In force; decided by the orchestrator under the maintainer's delegation of 22 December 2026; confirmed by the maintainer on 2026-12-26.
+- Other entries: D1243, which found it.
+- Question: a member can miss a message sent around its join. What is done about it?
+- Options, as the measuring session listed them: 1, state it, documents only; 2, the server answers presence only once
+  the room's summary is written; 3, the receivers are taken from the presence rows.
+- Decision: 1.
+- Figures, real Chromium pages, one API process, 60 joins for each case, receipted sends, messages sent 0 to 1 s after
+  `joinRoom` resolved: `rtc` 0 of 988 missed, `rtc-with-ws-fallback` 0 of 993. Before `joinRoom` resolved, in every
+  miss the sender's page did not show the new member yet. A receipted send is tried again, so these figures do not
+  cover live sends without a receipt.
+- Over `ws` it concerns a client that takes the server's answer to the join as its arrival:
+  - Socket clients, a `live` topic, 24 sends for each delay after the answer. One process: missed 24 at 0 ms, 24 at 10,
+    17 at 20, 3 at 40, 2 at 70, 2 at 100, none at 200 and 400 ms. Three processes: 23, 19, 14, 3, 1, 1, 0, 0.
+  - A real page, one process, 16 joins: 0 of 600 missed in the 4 s after `joinRoom` resolved, since `joinRoom` waits until
+    the room shows the session. Of 38 sent 200 to 400 ms before it resolved, 27 were missed. Several processes were not run
+    with a page.
+- In the four games, joining a running match, no lasting wrong state: the pages agreed 7 to 9 s after the join.
+- Database writes outside AppInbox: none.
+- Confirmed by the maintainer, 2026-12-26, asked by the session of #1309 on a question card about this entry, D1289 and D1292: "Do you accept these three stated limits, where a message can be lost? They were decided on your behalf on 23 December." The options were "Accept all three (Recommended)", "Fix number 3 before 1.0" and "Look into one first". Answer: "Accept all three (Recommended)".
+- Source: the measuring session's runs and the orchestrator's message of 2026-12-23.
+
+### D1289
+
+- Date: 2026-12-23
+- Status: In force; decided by the coordinating session under the maintainer's delegation; confirmed by the maintainer on 2026-12-26.
+- Other entries: D1285, which left this rest.
+- Question: what is done about a message that is too large for a direct connection?
+- Options:
+  - State it as a limit.
+  - Count the signature at the call, so that such a message is refused as `oversized` like the others. Not designed or sized.
+- Decision: state it as a limit. The second option is a backlog line.
+- What happens: Rallar's message sends never put a frame over 131,072 bytes on RTC. A payload over 64 KiB is refused at the call. A message that fits until its signature is added ends `failed`, and nobody receives it. After 11 of those in a row the page's RTC circuit breaker opens, and every RTC message send fails for about 10 s, small ones too; `rtc-with-ws-fallback` sends those over WS.
+- Figures, Chromium, two pages, PostgreSQL, `af8dacb7e`, 20 sends, 3 runs a case, all alike, with and without a receipt:
+
+  | Send                                                | Result                                                   |
+  | --------------------------------------------------- | -------------------------------------------------------- |
+  | Payload 65,536 bytes; signed frame 131,000, 131,072 | 20 of 20 arrived                                         |
+  | Payload 65,537 or 200,044 bytes                     | `rejected`, `oversized`                                  |
+  | Signed frame of 131,073 or 131,200, `rtc`           | 0 of 20: 11 `failed`, then 9 refused by the open breaker |
+  | The same, `rtc-with-ws-fallback`                    | 11 `failed`, 9 over WS                                   |
+
+- Reach: the band ended between 131,500 and 131,600 bytes (one run). Only a payload of about 64.8 KB that is almost wholly quotes or backslashes reaches it. By reading, it is wider in larger rooms.
+- The games are far from it. Largest frame on the wire in their browser tests, in-memory API, one run each: Grumpy Town 23,867 bytes, Relic Hunters 19,947, AR Eye 17,487, Dropworks 3,896. AR Eye's snapshot for eight players is 21,084 bytes in a test. Longer matches and full rooms were not measured.
+- `rallar.realtime` has a limit of its own: 262,144 bytes arrived 20 of 20, and 262,145 throws.
+- Not verified: relayed and larger rooms; granted topics.
+- Code and tests: none changed; the runs were not kept as tests. The [limits page](../../rallar-alm-limits.md) states it.
+- Confirmed by the maintainer, 2026-12-26: "Accept all three (Recommended)", with D1287, whose entry has the question and the options.
+- Source: runs of 2026-12-23 for #1309, and the coordinating session's decision of the same day.
+
+### D1290
+
+- Date: 2026-12-23
+- Status: In force; decided by the coordinating session under the maintainer's delegation; the maintainer can change it.
+- Question: A queue task that runs one at a time misses the ask right after its run has finished, and waits one more round.
+  Is that changed now?
+- Decision: no. It is recorded as evidence only. The figures, the one-line change that was tried and the reasons to take it
+  up again are in `plans/backlog.md`; a failing test is in the text of #1309.
+- Source: the session that found it, with its figures; only the code was checked for #1309.
+
+### D1292
+
+- Date: 2026-12-23
+- Status: In force; decided by the orchestrator under the maintainer's delegation of 22 December 2026; confirmed by the maintainer on 2026-12-26.
+- Other entries: found beside D1243.
+- Question: the server answers "admitted" to a message on an `outbox` topic and then cannot store it. The sender hears
+  nothing and the server prints nothing. What is done about it?
+- Options, as the implementing session listed them:
+  - A: state it on the limits page, no code.
+  - B: one warning when the outbox answers `failed`.
+  - C: B, and a line at each failed try, up to 8 for a message that lives 10 s.
+  - D: one line where the retries end, for every kind of topic.
+- Decision: A. D is kept as a backlog line.
+- Reason: no topic we ship that a client sends on is affected. B was built (#1319, closed) and catches little: a
+  database error is not answered `failed`, it is thrown, and the queue retries it until the deadline. Where the retries
+  end is code that every kind of topic shares.
+- Replaces an earlier decision of the same day, the limit with B. It rested on a wrong test: the store was made to throw a
+  non-retryable error, which the PostgreSQL store does not throw. The review of #1319 found it.
+- Figures, real router, in-memory stores, simulated database faults; none provoked in PostgreSQL:
+  - An error shaped like PostgreSQL's, code 22001: 8 tries in 10 s, no copy, nothing printed.
+  - JSON of 64 KiB, the payload limit, made an envelope of 79,548 bytes. Only a payload made almost wholly of quotes
+    came near 131,072.
+  - A message with a deadline and no `qos.expiry` was lost up to 98 bytes below the limit; one with neither, up to 142
+    bytes. A real page already sends both.
+  - One failed write, or one write conflict, loses nothing.
+- Database writes outside AppInbox: none.
+- Confirmed by the maintainer, 2026-12-26: "Accept all three (Recommended)", with D1287, whose entry has the question and the options.
+- Source: the implementing session's runs, the review of #1319 and the orchestrator's messages of 2026-12-23.
+
+### D1293
+
+- Date: 2026-12-23
+- Status: In force; decided by the coordinating session under the maintainer's delegation; the maintainer can change it.
+- Other entries: D1285, whose entry stated the two rests below. The maintainer's answer there, "State them all (Recommended)", is read as covering them; they fall away on evidence.
+- Question: what do the limits say about two page versions side by side: a receipt that is lost, stored rows that a newer page cannot read, and a case found while testing those, stored messages that wait beside an old tab?
+- Decision: the first two leave the limits page. The third gets one sentence. No repair.
+- Lost receipt: by reading, only builds before #887 (2026-11-23) leave a receipted send unsigned. Builds before #1011 (2026-12-03) could not enter a room on today's server: five builds tried, one try each. The oldest build that could was acknowledged 20 of 20 each way over RTC, 3 runs.
+- Stored rows that cannot be read: #1197 (2026-12-18) changed the store's schema, so today's page empties a database that holds such rows when it opens it, 3 of 3 runs.
+- The third case: a tab from before #1070 (2026-12-08) keeps the browser's lock for stored messages (`durability: 'local-inbox'`) after the server closed its connection, and a new page of the same session waits for it. `navigator.locks.query()` showed the old tab holding and the new one pending. Chromium, PostgreSQL, 20 messages, 3 runs a case, all repeats alike:
+
+  | Old tab, today's page beside it                           | To the new page | From the new page |
+  | --------------------------------------------------------- | --------------- | ----------------- |
+  | Just before #1070, or older                               | 0 of 20         | 0 of 20           |
+  | The same, left open 90 s, or the new page reloaded        | 0 of 20         | 0 of 20           |
+  | The same, then the old tab closed                         | 20 of 20        | 20 of 20          |
+  | At #1070                                                  | 20 of 20        | 20 of 20          |
+  | Today's page, beside a scratch build with the next schema | 20 of 20        | 20 of 20          |
+
+  Ordinary messages were not affected, 20 of 20. No game was found that uses `local-inbox`.
+- Not verified: the applications' own reload; a hosted server; messages that expire while they wait; an old tab on another login.
+- Code and tests: none changed; the runs were not kept as tests. The [limits page](../../rallar-alm-limits.md) is corrected.
+- Source: runs of 2026-12-23 for #1309 on `af8dacb7e` and `56b9520cd1`, and the coordinating session's answer of the same day.
+
+### D1295
+
+- Date: 2026-12-24
+- Status: In force; ruled by the maintainer
+- Other entries: D1013 to D1015, whose narrowed WS leg (slice 2 of the per-recipient fallback) is not built for 1.0 because of the figures below; D1014, "Absent, behavior is unchanged", stands.
+- Question: "Messages normally go directly between players (RTC). If a player has no open direct connection while others do, that player misses a message sent without a receipt, and the sender isn't told. Measured: 160 of 160 such messages were lost. With a receipt, 0 of 140 were lost, but they came about 8 seconds late. Of the games checked, only AR Eye is affected; Dropworks and Grumpy Town are not. What should we do for 1.0?"
+- Options:
+  - "State it as a limit (Recommended)": "Nothing is built. The limits page says: such a player misses the message during a join, for about 7 s after a connection dies, or for as long as they have no direct connection. Ask for a receipt, or use the server route, when everyone must get it."
+  - "Build a switch for apps": "An app can choose to have the server also reach the skipped player. AR Eye would use it; everything else keeps the limit. In rooms of 8 and 15 players it would hardly ever have made a difference."
+  - "Always reach everyone": "Every such message also goes over the server for a skipped player. This changes an earlier decision of yours (D1014) and brings AR Eye close to the limit of 20 messages a second."
+- Decision: "State it as a limit (Recommended)".
+- Measured on `56b9520cd1` with three local Chromium pages on the in-memory API, room sends under `rtc-with-ws-fallback`:
+
+  | Case                                                  | Without a receipt                                      | With a receipt                |
+  | ----------------------------------------------------- | ------------------------------------------------------ | ----------------------------- |
+  | A member that never has RTC, 20 rounds                | 300 of 300 lost; the sender reads `transport-accepted` | 0 of 280 lost, about 8 s late |
+  | A member cut from everyone for good, 20 rounds        | everything after the cut lost, watched for 40 s        | 0 lost, 8 to 9 s late         |
+  | One pair cut, a third member reaching both, 10 rounds | lost for about 7 s (130 of 780), then relayed          | 0 lost                        |
+  | A cut of 5 s, 20 rounds                               | 0 lost, up to 5.6 s late                               | 0 lost, up to 5.9 s late      |
+  | A normal join, 20 rounds                              | lost for the first 0.5 to 1 s after `joinRoom`         | 0 lost                        |
+
+- A local trial of the switch: with three pages and a member that never connected it lost 0 of 580. With the joiner's RTC held closed, the sender listed the joiner as a closed hop in 4 of 34 rounds at 8 pages and in 0 of 10 at 15, so in the 28 rounds with the switch on nothing was copied and everything was lost.
+- Not verified: PostgreSQL, real networks. That a relay drops the message for a closed lane without telling the sender is inferred, not traced.
+- Code and tests: none changed; the runs were not kept as tests. The [limits page](../../rallar-alm-limits.md) states it.
+- Source: runs of the session that measured it, 2026-12-23 and 24; the question and answer as relayed by the coordinating session for #1309.
 
 ### D1242
 
@@ -14000,7 +14263,7 @@ Card G, a dead tab's message, asked on its own after the six:
 ### D1197
 
 - Date: 2026-12-23
-- Status: In force; decided under delegation, so the maintainer can change it
+- Status: In force; decided under delegation, confirmed by the maintainer on 2026-12-26
 - Other entries: D1143 (what "runs in a game" means; stands), D1129 and D1130 (the ordered tracks that
   reach a page).
 - Question: as the implementing session put it to the coordinating session: "The 1.0 mode 'Ordering with
@@ -14013,8 +14276,7 @@ Card G, a dead tab's message, asked on its own after the six:
   - "Only the ALM lane counts for this mode": "the same result as A, but stated as an exception to
     criterion 8."
 - Decision: the coordinating session, 2026-12-23, under the maintainer's delegation as that session
-  relayed it ("Choose recommended if backed by evidence"): the first option. The maintainer did not see
-  this question.
+  relayed it ("Choose recommended if backed by evidence"): the first option. The maintainer had not seen this question then; the answer of 2026-12-26 is below.
 - Reason, as the coordinating session gave it: the second is "a product change made for a test", the
   third "an exception that A does not need".
 - Evidence put with the question, local runs in headless Chromium:
@@ -14041,6 +14303,7 @@ Card G, a dead tab's message, asked on its own after the six:
   `packages/tests/shared/alm/inbound/gap-renewal/al-inbound-gap-renewal.test.ts`, and the server that
   answers, in `packages/tests/shared/services/ws-queue-box-server-ordered-repair.test.ts`. The browser
   runs above are not in the repository.
+- Confirmed by the maintainer, 2026-12-26, asked by the session of #1309 on a question card: "Is it enough that a game proves ordered sending, while our automated delivery tests prove that a missing message is fetched again?" The options were "Yes, that is enough (Recommended)", "No, a game must show it" and "Yes, but as an exception". Answer: "Yes, that is enough (Recommended)".
 - Source: the coordinating session's message of 2026-12-23; #1252. The id was given by it.
 
 ### D1180
@@ -14658,6 +14921,7 @@ Card G, a dead tab's message, asked on its own after the six:
     outages must be measured first, and it does not help while the other player has an older page open."
 - Decision: "State it as a limit (Recommended)".
 - Reason: not recorded beyond the option's text.
+- Measured after the ruling, by #1295's session: "On main, a return 11 seconds after a crash was slow, at about 17.6 seconds, in 5 of 33 runs, and in 8 of 20 later runs on 2026-12-23 (main at f8f60d4e, Chromium, in-memory API), so in 13 of 53 together."
 - Code and tests: none changed. The limit is under [Carriers](../../rallar-alm-limits.md#carriers); the design
   for a later repair is in
   [`rtc-newer-connection-replaces-old.md`](../../../plans/active/rtc-newer-connection-replaces-old.md).
@@ -15304,8 +15568,11 @@ Card G, a dead tab's message, asked on its own after the six:
   this change, and a star that large was refused every time.
 - In the same star room of 8 real browsers, run by the same session on bb3196454, each of the 4 later players received
   120 of 120 updates over `rtc` (two runs), 130 of 130 over `rtc-with-ws-fallback` and 130 of 130 over `ws` (one run
-  each). A room that grew from 6 to 7 while one player sent lost no update at the five receivers (one run). A room that
-  shrinks was not run in browsers.
+  each). A room that grew from 6 to 7 while one player sent lost no update at the five receivers (one run). A room that shrinks was run
+  once in browsers, on ab583ac14, from 7 players to 6 with an update every 0.2 s: the star was back 0.63 s after the
+  leave, and all six pages used it within 0.96 s. `rtc-with-ws-fallback` and `ws` lost no update (475 of 475 at each of
+  five receivers). Plain `rtc` lost 4 of 450 at each, sent 0.24 to 0.80 s after the leave; the leaver was the sender's
+  only neighbour. Whether this change adds to that loss is not proven: before it, the same case had no layout at all.
 - Code and tests: `resolveConfiguredTopologyKind` in
   `packages/shared-server/rallar-system/topology/planning/topology-kind-hysteresis.ts`,
   `packages/shared-server/rallar-system/topology/config/resolve-topology-kind-fallback.ts`;
@@ -15886,6 +16153,7 @@ Card G, a dead tab's message, asked on its own after the six:
   `packages/shared-web/browser/state-read/`, `web-rtc-rx-streamer-service.ts`; `rtc-room-frame-waits.test.ts`,
   `rtc-frame-between-layouts.test.ts`, `web-rtc-rx-streamer-admission.test.ts`.
 - Database writes outside AppInbox: none.
+- What it leaves, ruled by the maintainer, 2026-12-26, asked by the session of #1309 on a question card: "On a slow device, a busy room can make a player's page fall many seconds behind. Should that stay a stated limit for 1.0?" The card gave the figures of the limits page, 14 to 17 s behind after 6 s at a quarter of a desktop's speed, and said that no real phone and no real match was checked. The options were "Yes, state it as a limit (Recommended)", "Measure on real devices first" and "Repair it before 1.0". Answer: "Yes, state it as a limit (Recommended)".
 - Source: decided by the orchestrating session under the maintainer's delegation; #1385.
 
 ### D1316
@@ -16507,7 +16775,7 @@ Card G, a dead tab's message, asked on its own after the six:
 
 - Date: 2026-12-25
 - Status: In force
-- Other entries: D1358 (the director's combat tick), D1362 (damage the host has accepted stays)
+- Other entries: D1358 (the director's combat tick), D1362 (damage the host has accepted stays), D1370 (shots are not checked against the drawn figure)
 - Question: "Should AR Eye check a guest's shot against where the target was on the guest's screen: A or B?"
 - Options: "A: Build it (my recommendation). The host checks a guest's shot against where the target was on the guest's
   screen, at most 150 ms back. It only uses positions it stored itself." / "B: Leave it as it is. Guests stay at a
@@ -16569,13 +16837,41 @@ Card G, a dead tab's message, asked on its own after the six:
   counted shots, so they are rough. With 100 ms both ways many positions are older than the 150 ms, so those shots still
   miss. A shot of the host's can miss when the target's newer position arrives between its page's check and the verdict,
   before this rule as well.
-- Limit: a page draws other players about 75 ms behind the newest position it has, and checks a shot against that newest
-  position. So the figure on the screen stands behind the place that counts, on the guest's page and on the host's.
+- Limit: a page draws other players about 75 ms behind the position it checks shots against. Ruled in D1370: it stays.
 - Code and tests: `apps/ar-eye-hunter-v1/src/game/arena-runtime/match/arena-held-places.ts`;
   `packages/tests/ar-eye-hunter-v1/arena-held-places.test.ts`, `arena-shown-place.test.ts` and
   `arena-predicted-hit.test.ts`.
 - Database writes outside AppInbox: none.
 - Source: the maintainer's answers of 2026-12-25 and 2026-12-26.
+
+### D1370
+
+- Date: 2026-12-26
+- Status: In force
+- Other entries: D1368 (a guest's shot is judged where the guest's page checked it)
+- Question: "Should AR Eye leave this as it is (A), or check shots against the drawn figure (B)?"
+- "This" was explained as: AR Eye draws other players about 75 ms behind the position it knows, and checks a shot against
+  the newer position, so a shot exactly at a running figure can miss.
+- Options: "A: Leave it as it is (my recommendation). It gets recorded as a known limit. At 100 ms guests gain almost
+  nothing, and more hits would feel unfair to the player who's hit." / "B: Check against the drawn figure. Aiming feels
+  more accurate, above all for the host. It would be a small PR of its own for the game."
+- Answer: "Leave it as it is"
+- Decision: nothing is built. A page goes on checking a shot against the newest position it has of a player, on the
+  guest's page and on the host's, and that is a known limit of the game.
+- The figures told with the question, from scripted duels run before D1368 was live. First as it is, then with the shot
+  checked against the drawn figure:
+
+  | Share                                                    | No delay  | 100 ms    |
+  | -------------------------------------------------------- | --------- | --------- |
+  | Hits on the drawn figure that count, the host shoots     | 80 / 89 % | 78 / 88 % |
+  | Hits on the drawn figure that count, a guest shoots      | 83 / 89 % | 83 / 85 % |
+  | The guest is hit though it looked safe on its own screen | 15 / 35 % | 77 / 82 % |
+  | The host is hit though it looked safe on its own screen  | 26 / 44 % | 78 / 79 % |
+
+  Hits that were wrong for both players, over all delays: 0 / 1.7 %.
+- Limits of the figures: scripted players move and aim unlike people.
+- Database writes outside AppInbox: none.
+- Source: the maintainer's answer of 2026-12-26 to the coordinating session's question, relayed word for word.
 
 ### D1350
 

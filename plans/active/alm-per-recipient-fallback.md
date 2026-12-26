@@ -2,6 +2,8 @@
 
 Prepared: 2026-12-06\
 Decided: 2026-12-08 (section 11, rulings 1, 2 and 3)\
+State: slice 1 is built (#1115). Slice 2 is not built for 1.0, ruled 2026-12-24 on the figures in section 8
+([D1295](../../docs/decisions/alm/d962-onwards.md#d1295)); ruling 2 (D1014) stands\
 Motivated by: Grumpy Town's `TownMatchTransport`, which hand-rolled a per-recipient WS
 fallback around `rallar.realtime` because no built-in carrier does it.\
 Related: T1, closed by #1204 (one send lifecycle across the hand-over of `rtc-with-ws-fallback`;
@@ -201,13 +203,23 @@ Option C and the `fallback: 'per-recipient'` spelling on 2026-12-08 (section 11)
   - The settlement carries no `lane`, so the session channel never relays it.
   - Side finding: today a live send under `rtc-with-ws-fallback` skips a closed-lane recipient while other peers are
     ready. Its attempts to the ready hops settle `sent`, so no fallback fires. This is the gap slice 2 closes.
+  - Measured 2026-12-24 with a local trial (D1295): slice 2 as ruled does not reach a member behind a relay. The sender's
+    hop lists name only its own next hops, and a relay that drops the message for a closed lane does not tell the sender
+    (inferred from the results and the hop lists, not traced at the relay). The trial covered unordered sends without a
+    receipt only.
+    - Three pages, a member that never connected: the copy worked, 0 of 580 lost, median 25 ms.
+    - With the joiner's RTC held closed, the sender listed the joiner as a closed hop in 4 of 34 rounds at 8 pages and in
+      0 of 10 at 15 pages. In the 28 rounds with the trial copy on, no copy was sent and everything was lost.
+    - It does not help before the sender's page lists the hop as closed: 0.65 to 1.09 s after `joinRoom` in a held join,
+      about 7 s after a link dies. At a normal join of three pages 125 of 742 were still lost.
+    - So "the gap slice 2 closes" holds only where the sender is the member's direct neighbour and sees the lane closed.
   - Slice 2 hands the whole audience over when a refused hop relays other recipients. The lists name hops, and only
     under a mesh layout are those exactly recipients.
   - Tests:
     - `packages/tests/shared/multicast/compute-rtc-origin-hop-acceptance.test.ts`
     - `packages/tests/shared-web/messages/browser-message-rtc-hop-acceptance.test.ts`
     - `packages/tests/shared/alm/delivery/compute-al-delivery-lifecycle.test.ts`
-- **Slice 2 — narrow the WS leg.** Add the `fallback: 'per-recipient'` modifier and the narrowed WS
+- **Slice 2 — narrow the WS leg. Not built for 1.0 (D1295); the skipped member is a stated limit.** Add the `fallback: 'per-recipient'` modifier and the narrowed WS
   re-admission for live channels, with the evidence and cells of section 7. Focused validation: the
   new semantic tests; `npm run test:api-v1:black-box:memory` for the WS leg.
 
