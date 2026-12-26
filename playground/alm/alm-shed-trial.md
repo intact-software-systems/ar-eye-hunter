@@ -282,7 +282,7 @@ With one, each session, and where the loss lies in points of all healthy `live`:
 
 ### Why a weak relay stays
 
-- The round-trip probe travels in the channel that is full. On the weak player's link it stopped within seconds in every session logged, and the
+- The round-trip probe travels in the channel that is full. Where the weak player's link was measured at all, the probes stopped within seconds of the bad time, and the
   server kept the last 1 to 2 ms for up to 60 s, without weighing its age. After that it had no value, which starts nothing.
 - After five probes without an answer a page never probes that link again, also when the network is good. Shown by a test on the real class
   for ten good minutes; a repair of three lines exists as a local patch. It waits for the maintainer, as it changes one line of an existing test.
@@ -290,6 +290,30 @@ With one, each session, and where the loss lies in points of all healthy `live`:
   layout had a reading, and in 23 to 63 % when about 60 % of the healthy links had one. A link nobody measured weighs as much as the slowest measured one, so the
   way around the weak player looks as slow as the way through it, and the rule of 25 % refuses. If the weak player is the leader: 0 %.
 - In a room of 30, a mesh by default, no healthy player depended on the weak one alone.
+
+### Most links of a larger room are never measured
+
+Found while asking why the planner's records lacked readings. It needs no weak player.
+
+- In eight sessions of the room of 8, before the bad time, 25 of 57 links of the layout carried no probe. The server's own reports agree in the three sessions compared.
+- A page picks the peers it measures from the planned layout. When the layout becomes the accepted one, that record is emptied, and the page picks up to five
+  peers of the whole room by a hash, the fallback meant for "no layout yet". `docs/rallar-rtc-rtt-reporting.md` says otherwise.
+- **Since when:** #381 of 2026-08-31 split one record into a planned and an accepted one, emptied the planned one on acceptance, and let the pick read the planned one. Before it
+  there was one record.
+- **Size, calculated:** a link is measured with a chance of about 5 / (N - 1): all links up to 6 players, 71 % at 8 (56 % seen), 17 % at 30, 2.5 % at 200.
+- **Repair, local patch only:** one reading of "the layout to measure" for the three places. The test with 30 players fails on `main` and passes with it.
+- **It must not go in alone.** With readings on every link the planner moved no weak relay to a leaf in the seeded rooms above, with readings on some it moved 23 to 63 %. The
+  fault behind that is the planner's rule for a link nobody measured, not the better reading.
+- **Other readers of the planned record** (read, not run): dialling reads both records; the sending side and the room formation handle want the plan that is ahead, and nothing is what they
+  expect after acceptance. None was found that goes wrong the same way.
+
+**Which earlier numbers rest on such readings.**
+
+- Not slice 1's link estimates: they come from receipts and refusals of ALM's own messages, not from these probes.
+- Not runs with up to 6 players: every link is measured there. The severe baseline (3 players) and the judged room of 3 stand.
+- In part, rooms of more than 6 over `rtc` or with fallback: every room of 8 here, the 7-player rows of the switch comparison (#1413) and the rooms of 8 of the lifetime
+  trial (#1414). What was counted there is real, but the layout under it was planned with readings of only part of the links.
+- Not followed up: the game code that elects a director takes a round-trip time as input (`packages/shared-web/game/director/election.ts`), 150 ms if none is given.
 
 ### Not shown
 
