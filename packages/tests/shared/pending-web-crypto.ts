@@ -5,21 +5,6 @@
  */
 const pendingOperations = new Set<Promise<void>>();
 
-const OBSERVED_OPERATIONS = [
-    'decrypt',
-    'deriveBits',
-    'deriveKey',
-    'digest',
-    'encrypt',
-    'exportKey',
-    'generateKey',
-    'importKey',
-    'sign',
-    'unwrapKey',
-    'verify',
-    'wrapKey'
-] as const;
-
 observeWebCrypto(Object.getPrototypeOf(globalThis.crypto.subtle));
 
 /** Counts `operation` among the realm's pending ones until it settles, whichever way it does. */
@@ -41,7 +26,8 @@ export async function settlePendingWebCrypto(): Promise<boolean> {
 
 /** Every page and server double of a test shares the prototype, whichever `SubtleCrypto` it was handed. */
 function observeWebCrypto(prototype: Record<string, (...input: unknown[]) => Promise<unknown>>): void {
-    for (const name of OBSERVED_OPERATIONS) {
+    // Each method but the constructor is an operation, and each returns a promise.
+    for (const name of Object.getOwnPropertyNames(prototype).filter((name) => name !== 'constructor')) {
         const operation = prototype[name]!;
         prototype[name] = function (this: SubtleCrypto, ...input) {
             return holdWebCryptoOperation(operation.apply(this, input));

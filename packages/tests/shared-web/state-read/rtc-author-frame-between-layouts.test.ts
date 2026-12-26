@@ -244,11 +244,12 @@ describe('a frame that comes straight from its author while the page lacks the l
         await settle();
 
         await page.receiveLayout(createLayout(REPLACING, ORIGIN_AT_PAGE));
-        // A frame let in again is passed on by later work, which the room's change would leave without a layout.
+        // A frame let in again is passed on by later work; without a layout by then it is not, a limit D1354 states.
         await drainUntil(() => {
             const judgedAgain = frames.filter((frame) => page.readAdmissionReasons(frame).length > 1);
             return judgedAgain.length > 1 && judgedAgain.every((frame) => readCopies(page.readSent('d'), frame) === 1);
         });
+        expect(frames.some((frame) => page.readAdmissionReasons(frame).length === 1), 'A frame still waits for its turn.').toBe(true);
         const next = createLayout(LATER, ORIGIN_AT_PAGE);
         page.server.state = { ...page.server.state, snapshot: createRoom({ groupRevision: 23, presenceRevision: 16 }, LATER), planned: next, accepted: next };
         // Within this task, so before another frame's turn: a room sent over the WebSocket is taken in over several.

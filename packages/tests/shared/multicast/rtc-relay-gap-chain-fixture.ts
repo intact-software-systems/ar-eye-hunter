@@ -288,9 +288,9 @@ export async function advanceChainBy(gap: GapChain, ms: number): Promise<void> {
 
 /**
  * Runs the chain's due work, one real event-loop turn at a time, until `QUIET_TURNS` turns in a row change nothing.
- * A turn that left a signature pending is not quiet, once it settled: WebCrypto signs on no turn of the event loop,
- * and the control it signs is written after it. A chain still busy after `QUIET_MAX_TURNS` turns fails the test,
- * naming the clock it spun at.
+ * A turn that left a WebCrypto operation pending is not quiet, once it settled: it runs on no turn of the event loop,
+ * and what awaited it, such as the control a signature is for, is written after it. A chain still busy after
+ * `QUIET_MAX_TURNS` turns fails the test, naming the clock it spun at.
  */
 export async function drainChainUntilQuiet(gap: GapChain): Promise<void> {
     let activity = readChainActivity(gap);

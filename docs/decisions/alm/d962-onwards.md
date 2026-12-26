@@ -13516,6 +13516,8 @@ Card G, a dead tab's message, asked on its own after the six:
   - The two rollouts differ in role, host and address only.
   - Run 51919478965 used this server while it held that queue, and a rollout ends every connection of such a run.
   - A failed rollout can leave the checkout on a commit that the server does not run, so the checkout proves nothing.
+- When it runs: asked "Should the control server be updated on demand, or update itself after each relevant merge?", the
+  maintainer answered on 2026-12-26: "Update on demand". So nothing starts a rollout of this server but a person.
 - What was measured: the refusal, compared with that of the control server at nine commits, dates the old build between
   2026-11-27 (#923) and 2026-12-23 (#1233). Today's build started on a snapshot that the build of 2026-11-13 wrote.
   A build of 2026-12-19 (01033788b) did not start any more once today's build had stored a run of manifest 25, and
