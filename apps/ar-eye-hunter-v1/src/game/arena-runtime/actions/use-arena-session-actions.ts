@@ -39,6 +39,7 @@ import {
     leaveArenaUntold,
     waitForArenaLeave
 } from '../arena-room-entry.ts';
+import type { ArenaMatchHandle } from '../match/create-arena-match-handle.ts';
 import { ARENA_ROOM_NAME_THEME } from './arena-room-name-theme.ts';
 import {
     OPEN_ARENA_DIRECTORY_QUERY,
@@ -53,6 +54,7 @@ const ARENA_FULL = 'This arena is full. Choose another one or start your own.';
 const NO_ARENA_AVAILABLE = 'No available arena. Try again or create one.';
 
 interface ArenaSessionActionsInput extends ArenaDirectoryActionsInput {
+    readonly arenaMatchRef: Readonly<RefObject<ArenaMatchHandle | undefined>>;
     readonly attemptDirectorAppointment: (source: DirectorAttemptSource) => Promise<void>;
     readonly clearRoomScopedArenaState: () => void;
     readonly connect: () => Promise<void>;
@@ -236,6 +238,23 @@ function useArenaRoomActions(
     return { createArenaRoom, quickJoinArenaRoom, joinRoom, watchRoom, joinAsPlayer, leaveRoom };
 }
 
+/**
+ * A director's page sends no more to its room once it has left it, so while `leave` runs no shot or hit waits for a
+ * tick. The match itself does the same for every way in through `arenaRoomEntry`.
+ */
+async function runWithoutCombatTick<T>(
+    input: Pick<ArenaSessionActionsInput, 'arenaMatchRef'>,
+    leave: () => Promise<T>
+): Promise<T> {
+    const collectAgain = input.arenaMatchRef.current?.combatTick.suspend();
+    try {
+        return await leave();
+    }
+    finally {
+        collectAgain?.();
+    }
+}
+
 async function quickJoinArena(
     input: ArenaEntryActionInput,
     refreshRooms: ArenaConnection['refreshRooms']
@@ -256,7 +275,10 @@ async function quickJoinArena(
         if (!isCurrent()) {
             return false;
         }
-        const result = await rallar.rooms.quickJoin({ kind: 'room', q: OPEN_ARENA_DIRECTORY_QUERY });
+        const result = await runWithoutCombatTick(
+            input,
+            () => rallar.rooms.quickJoin({ kind: 'room', q: OPEN_ARENA_DIRECTORY_QUERY })
+        );
         roomId = result.status === 'joined' ? result.snapshot.group.groupId : undefined;
     }
     catch (error) {
@@ -337,12 +359,13 @@ async function createAndSelectArenaRoom(
     const say = input.startEntryAttempt();
     let snapshot: GroupSnapshot;
     try {
-        snapshot = await rallar.rooms.createAndSwitch({
-            displayName,
-            maxSpectators: 16,
-            ...options,
-            retention: { mode: 'temporary', reconnectGraceMs: 600_000 }
-        });
+        snapshot = await runWithoutCombatTick(input, () =>
+            rallar.rooms.createAndSwitch({
+                displayName,
+                maxSpectators: 16,
+                ...options,
+                retention: { mode: 'temporary', reconnectGraceMs: 600_000 }
+            }));
     }
     catch (error) {
         if (sessionRef.current?.sessionId !== session.sessionId || sessionRef.current?.clientId !== session.clientId) {
@@ -388,7 +411,7 @@ async function enterArenaRoom(
         if (!isCurrent()) {
             return;
         }
-        roomId = (await rallar.rooms.enter(nextRoomId)).roomId;
+        roomId = (await runWithoutCombatTick(input, () => rallar.rooms.enter(nextRoomId))).roomId;
     }
     catch (error) {
         failure = toError(error);
@@ -449,6 +472,8 @@ async function leaveArenaRoom(
     input.startEntryAttempt();
     const leave = { roomId, clientId: session.clientId };
     if (input.connectionState === 'rejoining' || !rallar.ws.status().isOpen) {
+        // The players a direct connection still reaches; starting the way back ends this match's sends.
+        input.arenaMatchRef.current?.combatTick.publishOpen();
         showLeftWhileAway(input);
         leaveArenaUntold(leave);
         return;
@@ -458,7 +483,9 @@ async function leaveArenaRoom(
         // A socket can count as open for a while after the network was lost.
         const standsAfter = (failure: Error) =>
             input.roomIdRef.current === roomId && (!rallar.ws.status().isOpen || isApiUnreachable(failure));
-        const end = await leaveArena(leave, standsAfter).finally(() => input.setLeaving(false));
+        const end = await runWithoutCombatTick(input, () => leaveArena(leave, standsAfter)).finally(() =>
+            input.setLeaving(false)
+        );
         if (end === 'untold') {
             showLeftWhileAway(input);
             return;
@@ -468,7 +495,6 @@ async function leaveArenaRoom(
         if (input.sessionRef.current !== session) {
             return;
         }
-        // A refused last owner is out of the arena, though still its member; after any other failure the page stays in.
         if (input.roomIdRef.current === roomId) {
             input.setError(error instanceof Error ? error.message : String(error));
             return;

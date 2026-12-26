@@ -238,6 +238,7 @@ describe('RTC receiver owned inbound completion', () => {
             inboundStores: resources,
             roomAuthorityRefresh: {
                 readRoomAuthority: () => ({ snapshot: undefined, acceptedLayout: undefined }),
+                beforeInboundAdmission: () => undefined,
                 afterInboundAdmission: async () => false,
                 removePeer: () => {},
                 dispose: authority

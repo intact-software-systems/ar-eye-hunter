@@ -129,6 +129,11 @@ on:
 permissions:
   contents: read
 
+# A checkout that crawls below 1 MB/s for a minute fails, so that actions/checkout tries it again.
+env:
+  GIT_HTTP_LOW_SPEED_LIMIT: '1000000'
+  GIT_HTTP_LOW_SPEED_TIME: '60'
+
 jobs:
   run:
     name: Run distributed recipe on Hetzner

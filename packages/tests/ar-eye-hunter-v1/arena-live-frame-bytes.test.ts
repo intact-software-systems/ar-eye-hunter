@@ -20,6 +20,7 @@ import {
 } from '@shared-web/game/envelopes.ts';
 import { resolveRallarGameTypeIds } from '@shared-web/game/match.ts';
 import type { ALMessage } from '@shared/al-contracts/al-contract.ts';
+import { RALLAR_DEFAULT_MAX_MESSAGE_PAYLOAD_BYTES } from '@shared/api/rallar-validation.ts';
 import { computeUtf8ByteLength } from '@shared/encoding/compute-utf8-byte-length.ts';
 import { estimateRallarMotionVelocity } from '@shared/rallar-motion/kinematics.ts';
 import { InboxOutboxEngine } from '@shared/services/inbox-outbox-engine.ts';
@@ -52,10 +53,12 @@ import {
 } from '@ar-eye-hunter/simulation.ts';
 import {
     GAME_DIRECTOR_TOPIC_ID,
+    type ArenaCombatTickMessage,
     type ArenaDirectorPoseFrame,
     type GameRealtimeMessage,
     type PlayerPose
 } from '../../../apps/ar-eye-hunter-v1/src/game/arena-contracts.ts';
+import { ArenaCombatTick } from '../../../apps/ar-eye-hunter-v1/src/game/arena-runtime/match/arena-combat-tick.ts';
 import {
     toArenaDirectorPoseFrame,
     type ArenaAcceptedPose
@@ -370,11 +373,20 @@ function toAcceptedShot(): Extract<GameRealtimeMessage, { kind: 'director-shot-a
 }
 
 function toAcceptedHit(): Extract<ReturnType<typeof resolvePlayerHitIntent>, { accepted: true; }> {
-    const resolution = resolvePlayerHitIntent(toDuelState(), HIT_INTENT, NOW);
+    const resolution = resolvePlayerHitIntent({ state: toDuelState(), nowEpochMs: NOW, intent: HIT_INTENT });
     if (!resolution.accepted) {
         throw new Error(`The duel's hit was refused: ${resolution.reason}`);
     }
     return resolution;
+}
+
+function toCombatTick(shotCount: number, hitCount: number): ArenaCombatTickMessage {
+    return {
+        protocol: GAME_PROTOCOL,
+        kind: 'director-combat-tick',
+        shots: Array.from({ length: shotCount }, () => toAcceptedShot().accepted),
+        hits: Array.from({ length: hitCount }, () => toAcceptedHit().acceptedHit)
+    };
 }
 
 function toAcceptedPickup(): GameRealtimeMessage {
@@ -457,17 +469,35 @@ describe('AR Eye Hunter live frame bytes', () => {
         expect(computeRoomEnvelopeSize(claimed)).toEqual(FIGURES.pickupIntent);
     });
 
-    it('publishes each accepted intent as a director event', async () => {
+    it('publishes accepted shots and hits in a combat tick, and an accepted pickup alone', async () => {
         const director = new DirectorRelayFixture(DIRECTOR, 8);
-        const hit = toAcceptedHit().acceptedHit;
-
-        const shot = await director.sendEvent(toAcceptedShot());
-        const hitEvent = await director.sendEvent({ protocol: GAME_PROTOCOL, kind: 'director-player-hit-accepted', accepted: hit });
+        const shot = await director.sendEvent(toCombatTick(1, 0));
+        const hitEvent = await director.sendEvent(toCombatTick(0, 1));
         const pickup = await director.sendEvent(toAcceptedPickup());
 
-        expect(computeRoomEnvelopeSize(shot)).toEqual(FIGURES.shotEvent);
-        expect(computeRoomEnvelopeSize(hitEvent)).toEqual(FIGURES.hitEvent);
+        expect(computeRoomEnvelopeSize(shot)).toEqual(FIGURES.combatTickOfOneShot);
+        expect(computeRoomEnvelopeSize(hitEvent)).toEqual(FIGURES.combatTickOfOneHit);
         expect(computeRoomEnvelopeSize(pickup)).toEqual(FIGURES.pickupEvent);
+    });
+
+    it('divides the largest tick of sixteen players, two hitting shots each, into messages a room may carry', async () => {
+        const director = new DirectorRelayFixture(DIRECTOR, 8);
+        const { shots, hits } = toCombatTick(32, 32);
+        const ticks: ArenaCombatTickMessage[] = [];
+        const tick = new ArenaCombatTick({ timers: { nowMs: () => 0, schedule: () => () => {} }, publish: (message) => ticks.push(message) });
+        shots.forEach((shot, index) => {
+            tick.addShot(shot);
+            tick.addHit(hits[index]!);
+        });
+        tick.publishOpen();
+
+        const sizes: number[] = [];
+        for (const message of ticks) {
+            sizes.push(computeRoomEnvelopeSize(await director.sendEvent(message)).payloadBytes);
+        }
+        expect(ticks.flatMap((message) => message.hits)).toEqual(hits);
+        expect(sizes).toEqual([49_603, 9_805]);
+        expect(Math.max(...sizes)).toBeLessThan(RALLAR_DEFAULT_MAX_MESSAGE_PAYLOAD_BYTES);
     });
 
     it('publishes six players\' poses as one director pose frame a tick on the live channel, larger on each RTC copy', async () => {

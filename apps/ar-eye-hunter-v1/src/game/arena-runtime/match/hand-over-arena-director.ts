@@ -9,9 +9,9 @@ import { readUntil } from '@shared/resilience/timing/read-until.ts';
 
 import type { ArenaSnapshot } from '@ar-eye-hunter/arena-contracts.ts';
 import { resolveNewestArenaAnswer } from '@ar-eye-hunter/arena-match.ts';
-import type { ArenaRallarGameMatchHandle } from '../../rallar-game-match-adapter.ts';
 import type { ArenaDirectorOfferAnswers } from './arena-director-offer-answers.ts';
 import type { ArenaDirectorStateRecovery } from './arena-director-state-recovery.ts';
+import type { ArenaMatchHandle } from './create-arena-match-handle.ts';
 import { offerArenaDirectorState, readArenaOtherPlayers } from './offer-arena-director-state.ts';
 
 /**
@@ -22,7 +22,7 @@ import { offerArenaDirectorState, readArenaOtherPlayers } from './offer-arena-di
 export type ArenaDirectorRelease = 'released' | 'kept' | 'superseded';
 
 export interface HandOverArenaDirectorInput {
-    readonly match: ArenaRallarGameMatchHandle;
+    readonly match: ArenaMatchHandle;
     readonly roomRef: GroupRef;
     readonly readSnapshot: () => ArenaSnapshot | undefined;
     readonly answers: ArenaDirectorOfferAnswers;
@@ -78,7 +78,9 @@ export async function handOverArenaDirector(input: HandOverArenaDirectorInput): 
     if (!successor) {
         return 'kept';
     }
-    const appointed = await input.succession.appoint(successor, input.signal);
+    // Once the successor is appointed this page sends no more events, so nothing may wait for a tick then.
+    const collectAgain = input.match.combatTick.suspend();
+    const appointed = await input.succession.appoint(successor, input.signal).finally(collectAgain);
     if (appointed.left !== undefined) {
         return toArenaDirectorRelease(appointed.left.view, own.sessionId);
     }

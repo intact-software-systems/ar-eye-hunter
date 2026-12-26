@@ -1,4 +1,5 @@
 import type { ALAckAlgo } from '../../al-contracts/al-policy.ts';
+import { isALHopReceiptMode } from '../../al-contracts/validate-al-ack-support.ts';
 import type { GroupSnapshot } from '../../api/group-types.ts';
 import { Either } from '../../resilience/Either.ts';
 import { resolveRoomObservationDenial } from '../room-authority/rtc-room-snapshot-admission.ts';
@@ -52,7 +53,7 @@ export function computeRtcRepairTargetAdmission(
     if (!isInFrozenAudience(input)) {
         return Either.ofLeft({ kind: 'outside-frozen-audience' });
     }
-    return isHopReceipt(input.receiptMode) || isSubscribeHolder(snapshot, input)
+    return isALHopReceiptMode(input.receiptMode) || isSubscribeHolder(snapshot, input)
         ? Either.ofRight('admitted')
         : Either.ofLeft({ kind: 'no-subscribe-grant' });
 }
@@ -64,10 +65,10 @@ function hasRoomAuthority(snapshot: GroupSnapshot, nowEpochMs: number): boolean 
 function isInFrozenAudience(input: RtcRepairTargetAdmissionInput): boolean {
     const { frozenRecipientPeerIds, servedRecipientPeerIds } = input;
     if (frozenRecipientPeerIds === undefined) {
-        return !input.granted || isHopReceipt(input.receiptMode);
+        return !input.granted || isALHopReceiptMode(input.receiptMode);
     }
     return frozenRecipientPeerIds.includes(input.targetPeerId) ||
-        (isHopReceipt(input.receiptMode) &&
+        (isALHopReceiptMode(input.receiptMode) &&
             servedRecipientPeerIds?.some((peerId) => frozenRecipientPeerIds.includes(peerId)) === true);
 }
 
@@ -76,8 +77,4 @@ function isSubscribeHolder(
     { topicId, targetPeerId, nowEpochMs }: RtcRepairTargetAdmissionInput
 ): boolean {
     return computeGrantedSubscribeHolders(snapshot, topicId, nowEpochMs).has(targetPeerId);
-}
-
-function isHopReceipt(receiptMode: ALAckAlgo): boolean {
-    return receiptMode === 'hop' || receiptMode === 'subtree';
 }

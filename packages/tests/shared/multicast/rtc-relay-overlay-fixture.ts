@@ -1,5 +1,4 @@
 import { Temporal } from '@js-temporal/polyfill';
-import { createDefaultTimers } from '@shared/resilience/timers.ts';
 import { onTestFinished } from 'vitest';
 
 import { AL_RTC_OVERLAY_CAPABILITIES, toALCarrierQosInputProvider } from '@shared/al-contracts/al-carrier-capabilities.ts';
@@ -33,7 +32,8 @@ import type { ALStoredOutboundMessage } from '@shared/alm/outbound/admission/al-
 import type {
     ALOutboundEnqueueResult,
     ALOutboundMessageRuntime,
-    ALOutboundRuntimeDiagnosticsEvent
+    ALOutboundRuntimeDiagnosticsEvent,
+    ALOutboundRuntimeStores
 } from '@shared/alm/outbound/al-outbound-message-runtime.ts';
 import { decodeALOutboundTransportMessage, type ALOutboundTransportMessage } from '@shared/alm/outbound/al-outbound-transport-message.ts';
 import {
@@ -81,7 +81,7 @@ import { ROOM_PUBLICATION_CRYPTO } from '../signature/publication-crypto-fixture
 import { UNGATED_TEST_PEER_ADMISSION } from '../ungated-test-peer-admission.ts';
 import { waitForOwnedQueueWork } from '../wait-for-owned-queue-work.ts';
 import { NO_RTC_GRANTED_TOPICS } from './rtc-granted-topic-reader-fixtures.ts';
-import { createOriginOverlay, SERVED_REPLACED_LAYOUT_OVERLAP_MS, writeAcceptedServerOverlay } from './rtc-origin-overlay-fixture.ts';
+import { createDeviceTimers, createOriginOverlay, SERVED_REPLACED_LAYOUT_OVERLAP_MS, writeAcceptedServerOverlay } from './rtc-origin-overlay-fixture.ts';
 import { NO_RTC_TOPIC_SUBSCRIPTIONS } from './rtc-topic-subscription-reader-fixtures.ts';
 
 export interface RtcRelayOverlayFixtureInput {
@@ -100,6 +100,10 @@ export interface RtcRelayOverlayFixtureInput {
     readonly inboundStores?: ALInboundRuntimeStores;
     /** The session's memory pair a volatile message is admitted to; absent, every admission uses one in-memory pair. */
     readonly inboundVolatileStores?: ALVolatileInboundRuntimeStores;
+    /** The session's outbound pair, which a page that takes over from another one shares; absent, an in-memory pair. */
+    readonly outboundStores?: ALOutboundRuntimeStores<ALOutboundTransportMessage>;
+    /** How far the relay's device clock runs ahead of the server's; absent, they agree. */
+    readonly deviceAheadMs?: number;
     /** The provider the composition hands the manager; absent, the capabilities of the carrier alone. */
     readonly qosProvider?: ALQosInputProvider;
     /** The keys the overlay is cached under; absent, the bare room id. The browser sender reads the scoped key. */
@@ -144,6 +148,8 @@ export interface RtcRelayOverlayFixture {
     openEdge(peerId: string): Promise<void>;
     /** The session's lane to `peerId`, as its outbound carrier sends over it. */
     readLane(peerId: string): QRtcDataChannel;
+    /** Starts the work a page before this one left stored, as the page's connect does before it takes any frame. */
+    resumeStoredWork(): Promise<void>;
     /** Disposes the session's outbound runtime, as the page's disconnect does. */
     dispose(): Promise<void>;
     /** Closes this session's channel to `peerId`, as a neighbour that left or restarted does. */
@@ -323,6 +329,10 @@ class RtcRelayOverlaySession implements RtcRelayOverlayFixture {
             throw new Error(`No lane to ${peerId}`);
         }
         return lane;
+    }
+
+    async resumeStoredWork(): Promise<void> {
+        await this.dependencies.multicast.watchResumedFallbacks(() => {});
     }
 
     async dispose(): Promise<void> {
@@ -517,13 +527,16 @@ function createDefaultRelayOverlayResources(
         overlays.accept(overlayId, initialOverlay);
         setCurrentAcceptedServerOverlayById(overlayId, initialOverlay, overlayRepositories);
     }
-    const outboundResources = createDefaultALOutboundRuntimeResources({ decodePrepared: decodeALOutboundTransportMessage });
+    const outboundResources = createDefaultALOutboundRuntimeResources({
+        decodePrepared: decodeALOutboundTransportMessage,
+        stores: input.outboundStores
+    });
     const replacedLayoutOverlapMs = input.replacedLayoutOverlapMs ?? SERVED_REPLACED_LAYOUT_OVERLAP_MS;
     const outboundDiagnostics: ALOutboundRuntimeDiagnosticsEvent[] = [];
     const outboundSettlements: ALDeliverySettlement[] = [];
     const multicast = new shared.WebRtcOverlayMulticastManager({
         quotaNow: Date.now,
-        timers: createDefaultTimers(),
+        timers: createDeviceTimers(input.deviceAheadMs ?? 0),
         creationNow: Temporal.Now.instant,
         connectionService: connection.service,
         groupCache: groups,

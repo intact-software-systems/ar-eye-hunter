@@ -35,7 +35,6 @@ export interface LeaveRoomInput {
         | 'departureRoom'
         | 'clearCurrentRoomIfMatches'
         | 'departRoom'
-        | 'withdrawPresence'
         | 'isPresenceEnded'
         | 'onCacheChange'
     >;
@@ -49,6 +48,8 @@ export interface LeaveRoomInput {
     readonly resolveDefaultRoomRef: () => GroupRef | undefined;
     readonly runAuthAwareOperation: <T>(operation: () => Promise<T>) => Promise<T>;
     readonly acceptSnapshots: (input: RallarStateSnapshotAcceptanceInput) => Promise<void>;
+    /** Records that the page asks to leave the room, and tells the app when it is no longer shown for that. */
+    readonly withdrawPresence: RallarRoomStateStorePort['withdrawPresence'];
     /** Forgets a room whose server keeps the membership, and tells the app. */
     readonly departKeptRoom: (room: GroupRef, clearCurrent: boolean) => void;
 }
@@ -174,7 +175,7 @@ async function departRoom(
     const { input, context, target, leaveOptions } = departure;
     const clearCurrent = leaveOptions.clearCurrent ?? true;
     // Before the request: its answer can be lost, or the membership kept, although the presence ended.
-    const withdrawn = target.roomRef && input.stateStore.withdrawPresence(target.roomRef);
+    const withdrawn = target.roomRef && input.withdrawPresence(target.roomRef);
     const snapshot = await leaveStateGroup({
         ...leave,
         onMembershipKept: (disconnected) => {

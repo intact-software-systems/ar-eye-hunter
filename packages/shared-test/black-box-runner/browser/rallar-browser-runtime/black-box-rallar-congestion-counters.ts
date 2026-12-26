@@ -1,8 +1,8 @@
 import type {
     ALCongestionCounters,
-    ALOutboundCongestionDiagnostic,
     ALOutboundRuntimeDiagnosticsEvent
 } from '@shared/alm/outbound/al-outbound-message-runtime.ts';
+import type { ALOutboundCongestionDiagnostic } from '@shared/alm/outbound/congestion/al-outbound-congestion-diagnostic.ts';
 
 /**
  * The page's congestion decisions, refused RTC hand-offs and peak RTC queue, counted off the outbound diagnostics

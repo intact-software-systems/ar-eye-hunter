@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { configureApiClient } from '@shared-web/browser/api-client-config.ts';
+import { toCanonicalGroupRef } from '@shared/api/group-types.ts';
 import { toDrainingGroupSnapshot } from '../../shared-server/rallar-system/topology/rtc-topology-test-fixtures.ts';
 import { installFakeBroadcastChannelPerTest } from '../data/rallar-data-test-runtime.ts';
 import {
@@ -174,7 +175,7 @@ describe('room creation through the browser facade and HTTP workflow', () => {
             name: 'RallarRoomSwitchPartialFailureError',
             operation: 'create-and-switch',
             joinedRoom: created,
-            previousRoomRef: previous.group
+            previousRoomRef: toCanonicalGroupRef(previous.group)
         });
         expect(facade.rooms.current()).toEqual(created);
     });

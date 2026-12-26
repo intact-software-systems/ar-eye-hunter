@@ -21,7 +21,12 @@ import type {
 import { GROUP_RETENTION_METADATA_KEY } from '@shared/api/group-retention.ts';
 import { GROUP_SESSION_SCHEDULE_METADATA_KEY } from '@shared/api/group-sessions/group-session-schedule.ts';
 import { GROUP_SPECTATOR_CAPACITY_METADATA_KEY } from '@shared/api/group-spectating.ts';
-import type { GroupPresencePublicationKey, GroupRef, GroupSnapshot } from '@shared/api/group-types.ts';
+import {
+    toCanonicalGroupRef,
+    type GroupPresencePublicationKey,
+    type GroupRef,
+    type GroupSnapshot
+} from '@shared/api/group-types.ts';
 import { ROOM_DIRECTOR_SUCCESSION_METADATA_KEY } from '@shared/api/room-directors/room-director-succession-record.ts';
 import { ROOM_LOBBY_METADATA_KEY } from '@shared/api/room-lobbies/room-lobby-policy.ts';
 import { ROOM_LOBBY_REGISTRATION_METADATA_KEY } from '@shared/api/room-lobbies/room-lobby-registration.ts';
@@ -228,6 +233,8 @@ export interface ToRallarRoomStateInput {
     readonly sessionId?: string;
     readonly currentRoomRef?: GroupRef;
     readonly currentRoom?: GroupSnapshot;
+    /** The room to show while there is no current one (D1363). */
+    readonly keptRoom?: GroupSnapshot;
 }
 
 export function toCreateGroupStateRequest(
@@ -469,7 +476,7 @@ export function toLeaveRoomMemberGroupStateRequest(
 export function toRallarRoomSummary(input: ToRallarRoomSummaryInput): RallarRoomSummary {
     return {
         roomId: readGroupId(input.snapshot),
-        roomRef: input.snapshot.group,
+        roomRef: toCanonicalGroupRef(input.snapshot.group),
         name: readGroupDisplayName(input.snapshot),
         status: input.snapshot.group.status,
         kind: input.snapshot.group.kind,
@@ -482,6 +489,16 @@ export function toRallarRoomSummary(input: ToRallarRoomSummaryInput): RallarRoom
             : false,
         snapshot: input.snapshot
     };
+}
+
+/** The rooms a list on the screen shows: the known ones, and the shown room while there is no current one (D1363). */
+export function toShownRooms({ rooms, currentRoom, shownRoom }: RallarRoomState): readonly RallarRoomSummary[] {
+    return !shownRoom || currentRoom
+        ? rooms
+        : [...rooms, {
+            ...toRallarRoomSummary({ snapshot: shownRoom, currentRoomRef: shownRoom.group }),
+            isJoined: true
+        }];
 }
 
 export function toRallarRoomState(input: ToRallarRoomStateInput): RallarRoomState {
@@ -500,6 +517,7 @@ export function toRallarRoomState(input: ToRallarRoomStateInput): RallarRoomStat
         currentRoomId: input.currentRoomRef?.groupId,
         currentRoomRef: input.currentRoomRef,
         currentRoom: input.currentRoom,
+        shownRoom: input.currentRoom ?? input.keptRoom,
         members: toRallarRoomMembers(input.currentRoom, input.clientViews)
     };
 }

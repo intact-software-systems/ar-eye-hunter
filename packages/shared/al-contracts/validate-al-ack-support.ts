@@ -43,6 +43,10 @@ export function isALLogicalReceiptMode(algo: ALAckAlgo): boolean {
     return algo === 'receiver' || algo === 'leader';
 }
 
+export function isALHopReceiptMode(algo: ALAckAlgo): boolean {
+    return algo === 'hop' || algo === 'subtree';
+}
+
 /**
  * A requested or defaulted `receiver` or `leader` is kept: its support is admission's refusal, never a downgrade
  * (D42).

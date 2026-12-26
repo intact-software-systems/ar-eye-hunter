@@ -5,9 +5,12 @@ import { isSameGroupRef } from '@shared/api/api-type-utils.ts';
 
 import {
     GAME_PROTOCOL,
+    type ArenaSnapshot,
     type MatchStartIntent,
     type PickupIntent,
-    type PlayerHitIntent
+    type PlayerHitIntent,
+    type ShotAccepted,
+    type Vec3Tuple
 } from '@ar-eye-hunter/arena-contracts.ts';
 import {
     hydrateArenaSnapshot,
@@ -20,25 +23,22 @@ import {
     isArenaAcceptedShotFromSender,
     isArenaMatchStartIntentFromSender,
     isArenaPickupIntentFromSender,
-    isArenaPlayerHitIntentFromSender,
-    isArenaShotIntentFromSender,
-    type ArenaRallarGameMatchHandle
+    isArenaPlayerHitIntentFromSender
 } from '../../../rallar-game-match-adapter.ts';
 import { isCurrentArenaPlayerSession } from '../../arena-participation.ts';
-import type { ArenaMatchRuntimeInput } from '../create-arena-match-runtime.ts';
+import type { ArenaMatchHandle } from '../create-arena-match-handle.ts';
+import type { ArenaMatchInputOwner } from './accept-arena-match-input.ts';
+import { sendHeldArenaSnapshot } from './send-held-arena-snapshot.ts';
 
-interface ArenaIntentOwner {
-    readonly input: ArenaMatchRuntimeInput;
-    readonly generation: number;
+type ArenaMatchIntentOwner = Pick<ArenaMatchInputOwner, 'input' | 'generation' | 'heldPlaces'>;
+
+interface ArenaIntentOwner extends ArenaMatchIntentOwner {
     readonly roomId: string;
-    readonly match: ArenaRallarGameMatchHandle;
+    readonly match: ArenaMatchHandle;
 }
 
-type ArenaShotEvent = Extract<GameRealtimeMessage, { kind: 'director-shot-event' | 'director-shot-accepted'; }>;
-
 export async function acceptArenaMatchIntent(
-    input: ArenaMatchRuntimeInput,
-    generation: number,
+    { input, generation, heldPlaces }: ArenaMatchIntentOwner,
     envelope: RallarGameEnvelope<GameRealtimeMessage>
 ): Promise<void> {
     if (
@@ -52,7 +52,7 @@ export async function acceptArenaMatchIntent(
     if (!match || !roomId || !roomRef || !isSameGroupRef(envelope.roomRef, roomRef)) {
         return;
     }
-    const owner: ArenaIntentOwner = { input, generation, roomId, match };
+    const owner: ArenaIntentOwner = { input, generation, heldPlaces, roomId, match };
     const message = envelope.payload;
     if (message.protocol === GAME_PROTOCOL && message.kind === 'player-hand-over-answer') {
         if (message.sessionId === envelope.senderId) {
@@ -60,25 +60,20 @@ export async function acceptArenaMatchIntent(
         }
         return;
     }
-    if (isArenaShotIntentFromSender(message, envelope.senderId)) {
-        await acceptArenaShotIntent(owner, {
-            protocol: GAME_PROTOCOL,
-            kind: 'director-shot-event',
-            shot: message.shot
-        });
-        return;
-    }
     if (isArenaAcceptedShotFromSender(message, envelope.senderId)) {
-        await acceptArenaShotIntent(owner, message);
+        acceptArenaShot(owner, message.accepted);
         return;
     }
     await acceptArenaStateIntent(owner, envelope);
 }
 
-/** The director's own page shows the shot here: a published event reaches only the other pages. */
-async function acceptArenaShotIntent(owner: ArenaIntentOwner, shot: ArenaShotEvent): Promise<void> {
-    owner.input.acceptDirectorOutput(shot, () => isCurrentArenaIntentOwner(owner));
-    await owner.match.publishEvent(shot);
+/** The director's own page shows the shot here: a published tick reaches only the other pages. */
+function acceptArenaShot(owner: ArenaIntentOwner, accepted: ShotAccepted): void {
+    owner.input.acceptDirectorOutput(
+        { protocol: GAME_PROTOCOL, kind: 'director-combat-tick', shots: [accepted], hits: [] },
+        () => isCurrentArenaIntentOwner(owner)
+    );
+    owner.match.combatTick.addShot(accepted);
 }
 
 /**
@@ -125,7 +120,7 @@ async function judgeArenaStateIntent(owner: ArenaIntentOwner, message: ArenaPlay
         return;
     }
     if (message.kind === 'player-hit-intent') {
-        await acceptArenaPlayerHitIntent(owner, message.intent);
+        acceptArenaPlayerHitIntent(owner, message.intent);
         return;
     }
     await acceptArenaPickupIntent(owner, message.intent);
@@ -155,18 +150,20 @@ async function acceptArenaMatchStartIntent(
     });
 }
 
-async function acceptArenaPlayerHitIntent(owner: ArenaIntentOwner, intent: PlayerHitIntent): Promise<void> {
+/** The arena held goes out at once and the hit with its tick, whatever arena went out before it. */
+function acceptArenaPlayerHitIntent(owner: ArenaIntentOwner, intent: PlayerHitIntent): void {
     const { input, match, roomId } = owner;
     const nowEpochMs = input.nowMs();
     const previous = input.arenaSnapshotRef.current;
     if (!previous || (previous.roomId !== undefined && previous.roomId !== roomId)) {
         return;
     }
-    const result = resolvePlayerHitIntent(
-        hydrateArenaSnapshot(previous),
+    const result = resolvePlayerHitIntent({
+        state: hydrateArenaSnapshot(previous),
         intent,
-        nowEpochMs
-    );
+        nowEpochMs,
+        shownTargetPosition: getShownTargetPosition(owner, previous, intent)
+    });
     if (!result.accepted) {
         input.countPlayerHitRefusal(result.reason);
         return;
@@ -178,14 +175,23 @@ async function acceptArenaPlayerHitIntent(owner: ArenaIntentOwner, intent: Playe
     );
     input.setArenaSnapshot(snapshot);
     input.acceptPlayerHit(result.acceptedHit, () => isCurrentArenaIntentOwner(owner));
-    await match.publishEvent({
-        protocol: GAME_PROTOCOL,
-        kind: 'director-player-hit-accepted',
-        accepted: result.acceptedHit
+    match.combatTick.addHit(result.acceptedHit);
+    sendHeldArenaSnapshot(owner);
+}
+
+/** The director's own page fires at the arena it holds itself, so its shots name no other place. */
+function getShownTargetPosition(
+    { input, match, heldPlaces }: ArenaIntentOwner,
+    held: ArenaSnapshot,
+    { shot, targetSessionId, targetSeq }: PlayerHitIntent
+): Vec3Tuple | undefined {
+    const target = held.players.find((player) => player.sessionId === targetSessionId);
+    return !target || shot.sessionId === rallar.session()?.sessionId ? undefined : heldPlaces.getShown({
+        target,
+        shownSeq: targetSeq,
+        directorEpoch: match.status().directorEpoch,
+        nowMonotonicMs: input.nowMonotonicMs()
     });
-    if (isCurrentArenaIntentOwner(owner)) {
-        sendHeldArenaSnapshot(owner);
-    }
 }
 
 async function acceptArenaPickupIntent(owner: ArenaIntentOwner, intent: PickupIntent): Promise<void> {
@@ -238,15 +244,4 @@ function isArenaStateIntentFromSender(message: GameRealtimeMessage, senderId: st
 function isCurrentArenaIntentOwner(owner: ArenaIntentOwner): boolean {
     return owner.input.isCurrentNetworkGeneration(owner.generation) &&
         owner.input.arenaMatchRef.current === owner.match && owner.input.roomIdRef.current === owner.roomId;
-}
-
-/**
- * Nothing waits for this send, so the page judges the next message meanwhile (D1299). It carries the arena held as it
- * starts; of those that wait for a lane, the shared realtime send keeps the newest (`BrowserRealtimeWaitingSends`).
- */
-function sendHeldArenaSnapshot({ input, generation, match }: ArenaIntentOwner): void {
-    const held = input.arenaSnapshotRef.current;
-    if (held && !input.stateRecovery.holds()) {
-        input.runBestEffortNetworkTask(() => match.publishSnapshot(held, { reliable: false }), generation);
-    }
 }

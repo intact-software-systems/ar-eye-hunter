@@ -26,11 +26,14 @@ export interface OverlayMulticastDispatchPlan {
     readonly servedRecipientPeerIds?: readonly (readonly string[])[];
 }
 
-export interface OverlayMulticastForwarding {
-    readonly fromPeerId: PeerId | undefined;
+export interface OverlayMulticastOrigination {
     /** The children the copy waits for while their channel is still closed. */
     readonly awaitedChildPeerIds: readonly PeerId[];
     readonly qos: ALQosNormalizationInput | undefined;
+}
+
+export interface OverlayMulticastForwarding extends OverlayMulticastOrigination {
+    readonly fromPeerId: PeerId | undefined;
 }
 
 export interface WebRtcOverlayMulticaster {
@@ -39,7 +42,7 @@ export interface WebRtcOverlayMulticaster {
     createOriginatingPlan(
         msg: ALMessage,
         context: OverlayMulticasterContext,
-        input?: ALQosNormalizationInput
+        origination: OverlayMulticastOrigination
     ): OverlayMulticastDispatchPlan;
 
     createForwardingPlan(

@@ -19,6 +19,8 @@ const hostBunVersion = '1.4.4';
 
 type CommitShape =
     | Readonly<{ kind: 'bun'; pinnedBunVersion: string; }>
+    /** From before the servers could be asked about their configuration. */
+    | Readonly<{ kind: 'bun-without-check'; pinnedBunVersion: string; }>
     | Readonly<{ kind: 'deno'; }>;
 
 interface RolloutRepository {
@@ -39,6 +41,10 @@ async function writeCommitTree(sourceDir: string, shape: CommitShape): Promise<v
         await writeFile(path.join(sourceDir, appDir, 'src/main.ts'), 'export {};\n');
         if (shape.kind === 'deno') {
             await writeFile(path.join(sourceDir, appDir, 'deno.json'), '{}\n');
+        }
+        // The control server has no such check.
+        if (shape.kind === 'bun' && appDir !== 'apps/rallar-black-box-control-server') {
+            await writeFile(path.join(sourceDir, appDir, 'src/check-configuration.ts'), 'export {};\n');
         }
     }
     if (shape.kind === 'deno') {
@@ -88,7 +94,8 @@ async function createRolloutRepository(context: TestContext, prefix: string): Pr
 async function runCheckoutSelfTest(
     context: TestContext,
     repository: RolloutRepository,
-    repoRef: string
+    repoRef: string,
+    role: 'api' | 'control' = 'api'
 ): Promise<OwnedTestProcessOutcome> {
     return await runOwnedTestProcess(context, {
         executable: 'bash',
@@ -100,6 +107,7 @@ async function runCheckoutSelfTest(
                 LC_ALL: 'C',
                 RALLAR_CHECKOUT_DIR: repository.checkoutDir,
                 RALLAR_REPO_REF: repoRef,
+                RALLAR_CONTROLLER_ROLE: role,
                 RALLAR_BUN_SELF_TEST_VERSION: hostBunVersion,
                 RALLAR_ROLLOUT_SCRIPT_SELF_TEST: 'checkout-ref'
             }
@@ -171,7 +179,8 @@ describe('runnable Bun checkout', () => {
 
     it.for([
         { shape: { kind: 'deno' } as const, refusal: 'apps/api-v1 is pre-Bun source' },
-        { shape: { kind: 'bun', pinnedBunVersion: '1.5.0' } as const, refusal: 'needs Bun 1.5.0' }
+        { shape: { kind: 'bun', pinnedBunVersion: '1.5.0' } as const, refusal: 'needs Bun 1.5.0' },
+        { shape: { kind: 'bun-without-check', pinnedBunVersion: hostBunVersion } as const, refusal: 'apps/api-v1 has no configuration check' }
     ])('keeps the checkout where it is for a ref that cannot run ($refusal)', async ({ shape, refusal }, context) => {
         const repository = await createRolloutRepository(context, 'rallar-rollout-unrunnable-');
         const headBefore = await readCheckoutHead(repository);
@@ -183,6 +192,17 @@ describe('runnable Bun checkout', () => {
             stderr: expect.stringContaining(refusal)
         });
         expect(await readCheckoutHead(repository)).toBe(headBefore);
+    });
+
+    it('checks out a control server, which has no configuration check', async (context) => {
+        const repository = await createRolloutRepository(context, 'rallar-rollout-control-');
+        await repository.git(repository.sourceDir, ['checkout', '-b', 'control']);
+        const commit = await commitTree(repository, { kind: 'bun-without-check', pinnedBunVersion: hostBunVersion }, 'control');
+        await repository.git(repository.sourceDir, ['push', '-u', 'origin', 'control']);
+
+        const { stdout } = await runCheckoutSelfTest(context, repository, 'control', 'control');
+
+        expect(stdout).toContain(`checkoutHead=${commit}`);
     });
 
     it.for([

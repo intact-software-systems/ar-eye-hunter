@@ -11,7 +11,11 @@ import {
 import { type GameRealtimeMessage } from '../../arena-contracts.ts';
 import { resolveArenaActiveEvent } from '../state/resolve-arena-active-event.ts';
 import type { ArenaStateAcceptance } from '../state/use-arena-state-acceptance.ts';
-import { acceptArenaDirectorPeerMessage, type ArenaDirectorPeerMessageInput } from './arena-director-peer-message.ts';
+import {
+    acceptArenaDirectorPeerMessage,
+    acceptArenaRemoteShots,
+    type ArenaDirectorPeerMessageInput
+} from './arena-director-peer-message.ts';
 
 interface ArenaDirectorMessageAcceptanceInput
     extends
@@ -57,18 +61,16 @@ function acceptArenaDirectorOutput(
         return;
     }
 
-    if (message.kind === 'director-player-hit-accepted') {
-        input.acceptPlayerHit(message.accepted, isCurrent);
+    if (message.kind === 'director-combat-tick') {
+        acceptArenaRemoteShots(input, message.shots, isCurrent);
+        message.hits.forEach((accepted) => input.acceptPlayerHit(accepted, isCurrent));
+        // Each hit names the revision it was judged at, so the order between the two lists does not matter.
+        message.eyeHits?.forEach((accepted) => input.acceptEyeAttack(accepted, isCurrent));
         return;
     }
 
     if (message.kind === 'director-pickup-accepted') {
         input.acceptPickup(message.accepted, isCurrent);
-        return;
-    }
-
-    if (message.kind === 'director-eye-attack-accepted') {
-        input.acceptEyeAttack(message.accepted, isCurrent);
         return;
     }
 

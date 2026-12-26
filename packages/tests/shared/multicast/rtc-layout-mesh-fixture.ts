@@ -20,6 +20,8 @@ export type SessionNextHops = Readonly<Record<string, readonly string[]>>;
 export interface RoomLayout {
     readonly tree: SessionNextHops;
     readonly version: number;
+    /** The room revision the layout is stamped with; absent, the one the fixture's layout was planned from. */
+    readonly groupRevision?: number;
 }
 
 /** The snapshot naming a layout accepted, and that layout as one session holds it. */
@@ -40,6 +42,8 @@ export interface LayoutMeshInput {
     openingEdgePeerIds?(sessionId: string): readonly string[];
     /** Every copy one exchange may carry before the test fails: a loop that does not stop exceeds it. */
     readonly copyBudget: number;
+    /** The clock of the origin's send quota; absent, the test's. */
+    readonly originQuotaNow?: () => number;
     /** The durable inbound pair of each relay session it names; absent, every relay keeps an in-memory pair. */
     readonly inboundStoresBySessionId?: Readonly<Record<string, ALInboundRuntimeStores>>;
 }
@@ -81,15 +85,20 @@ export function toPromotedLayout(tree: SessionNextHops): RoomLayout {
 
 /** A re-plan keeps the causal revision the fixture's layout was planned from: only the layout version moves. */
 export function toAcceptedLayout(snapshot: GroupSnapshot, layout: RoomLayout, sessionId: string): AcceptedLayout {
+    const revision = { groupRevision: layout.groupRevision ?? 1, presenceRevision: 1 };
     return {
         snapshot: {
             ...snapshot,
             group: {
                 ...snapshot.group,
-                acceptedLayoutIdentity: { groupRevision: 1, presenceRevision: 1, version: layout.version, state: 'active' }
+                acceptedLayoutIdentity: { ...revision, version: layout.version, state: 'active' }
             }
         },
-        overlay: { ...createOriginOverlay(layout.tree[sessionId] ?? [], layout.tree), overlayVersion: layout.version }
+        overlay: {
+            ...createOriginOverlay(layout.tree[sessionId] ?? [], layout.tree),
+            sourceGroupStateCausalRevision: revision,
+            overlayVersion: layout.version
+        }
     };
 }
 
@@ -100,7 +109,12 @@ export function toOpenEdgePeerIds(sessionId: string, trees: readonly SessionNext
 
 export function createLayoutMesh(input: LayoutMeshInput): LayoutMesh {
     const { snapshot, initialTree } = input;
-    const origin = createRtcOriginOverlayFixture({ snapshot, nextHopPeerIds: initialTree.a ?? [], nextHopsBySessionId: initialTree });
+    const origin = createRtcOriginOverlayFixture({
+        snapshot,
+        nextHopPeerIds: initialTree.a ?? [],
+        nextHopsBySessionId: initialTree,
+        quotaNow: input.originQuotaNow
+    });
     origin.ready.peerIds = input.openEdgePeerIds('a');
     const edges = new Map<string, readonly string[]>([['a', origin.ready.peerIds]]);
     const peers = new Map<string, RtcRelayOverlayFixture>();
