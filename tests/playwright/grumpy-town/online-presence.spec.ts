@@ -6,7 +6,7 @@ import {
     startTownMatch
 } from './match-browser.ts';
 
-test('a foreground host keeps the same round after two client heartbeat timeouts', async ({ browser }) => {
+test('a foreground host keeps the same round after two heartbeat timeouts', async ({ browser }) => {
     test.setTimeout(60000);
     const alice = await browser.newPage();
     const bob = await browser.newPage();
@@ -20,7 +20,8 @@ test('a foreground host keeps the same round after two client heartbeat timeouts
                 timeouts++;
             }
         });
-        await alice.route(/\/clients\/[^/]+\/instances\/[^/]+\/sessions\/[^/]+\/heartbeat\b/, async (route) => {
+        // Two rounds in a row, whichever renewal each begins with: most rounds renew only the room.
+        await alice.route(/\/sessions\/[^/]+\/heartbeat\b/, async (route) => {
             if (held.length < 2) {
                 await new Promise<void>((resolve) => held.push(resolve));
                 await route.abort();

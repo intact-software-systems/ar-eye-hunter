@@ -281,6 +281,7 @@ describe('browser HTTP feature ownership characterization', () => {
             [group],
             {
                 heartbeatAtEpochMs: Date.now(),
+                isClientRenewalDue: true,
                 publicationKey: null,
                 generationId: 'generation-1',
                 wsConnectionGenerationId: undefined,

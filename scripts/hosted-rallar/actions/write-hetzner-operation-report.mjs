@@ -168,6 +168,12 @@ function classifyFailure({ status, stage, log, missingArtifacts }) {
             component: 'Hetzner run manifest scope',
             nextAction: 'Compare the materialized manifest group with the worker scope and run identifiers.'
         },
+        'manifest-acceptance': {
+            failureCategory: 'manifest-acceptance',
+            component: 'Rallar control server',
+            nextAction:
+                'Read the control server\'s answer in the evidence. If it does not know a property of the manifest, roll the control server out before retrying.'
+        },
         'playwright-system-dependencies': {
             failureCategory: 'browser-dependencies',
             component: 'Playwright system dependencies',

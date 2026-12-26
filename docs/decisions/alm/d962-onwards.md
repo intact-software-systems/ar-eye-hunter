@@ -17432,3 +17432,108 @@ Card G, a dead tab's message, asked on its own after the six:
   `packages/tests/shared-web/game/match-envelope-room-ref.test.ts`.
 - Database writes outside AppInbox: none.
 - Source: the orchestrating session's order of 2026-12-25; the finding is #1396's, the figures above are this change's own.
+
+### D1381
+
+- Date: 2026-12-26
+- Status: In force
+- Other entries: amends D477 and D478.
+- Question, from slice 2b of `plans/active/alm-adaptiveness.md`, which the maintainer started with "Add and start the
+  slice": two valid settings give some recipients or streams nothing for good. How are they repaired?
+- Decision, taken by the session that carried the slice out:
+  - `live` streams of one channel take turns. A stream joins at the end when it is first staged and goes back to the end
+    once its turn is used. Expiry, a cancel, and a refusal by a limit of the session do not use the turn: the send rate,
+    an open circuit, a full WS socket (`congested` on `ws`), the number or bytes of the messages held. A refusal for the
+    value's own sake does, so a stream whose values are never admitted holds up no other. `congested` on `rtc` is the
+    value's own: it depends on the next hops of its room.
+  - A stream refused at the stage's limit of 64 streams keeps its turn (amends D477). Once its turn comes before that of
+    the last stream of its lane that holds values, it takes that stream's place, and the values that leave are refused
+    `capacity`, limit `streams`. The limits themselves are unchanged.
+  - A lane keeps the turns of at most 1,024 streams, those that hold nothing included.
+  - The WS server refuses what is over its rate and does not tell the page in time. So a lane that no session limit
+    refused in the last 10 s starts each hand-over at another stream, in steps of the golden ratio. It uses no random
+    input and does not change the turns. Within 10 s of such a refusal the hand-over follows the turns.
+  - `random-k` ranks the neighbours of a message by the 32-bit FNV-1a hash of the message id and the peer id, mixed by
+    the last steps of MurmurHash3.
+- What was wrong, each shown by a test that failed first:
+  - The stage kept its place as an index into the streams it held at that moment, and forgot it when every stream was
+    served or a stream emptied by expiry. 60 streams, a value each 2 s that lives 1 s, one sent each 100 ms: ten streams
+    were sent 30 times a minute and 50 never. 40 streams at 10 Hz on a carrier that takes 20 a second: two streams got 600
+    values a minute and the rest at most 1. Now each stream is sent 5 times, and gets 30 or 31 values.
+  - Past 64 streams, those that published first in each round filled the stage. Of 100 streams at 10 Hz with a drain of
+    30, 64 got 200 or 300 values a minute and 36 got none. Now each gets 180. With 80, 100 and 200 streams, a drain of 1, 30
+    or 64, and a carrier that takes everything or 20 a second, the counts of any two streams differ by at most 1.
+  - 5,000 streams staged and cancelled at once left 5,000 turns; now 1,024.
+  - `random-k` summed the characters times 31, so two ids that differ in one character differed by one fixed amount in
+    every message. With a limit of 1 and the neighbours `b`, `c`, `d`, `g`, one was chosen for all of 2,000 messages; of
+    four UUIDs one was chosen for 1,020 and one for 124. Now they are chosen 466 to 527 and 478 to 521 times. With the sum
+    alone mixed, two ids with the same sum, such as `peer-Aa` and `peer-BB`, still tied: 2,000 to 0. Now 1,026 to 974.
+- The hand-over, measured with the real stage: 40, 64, 100 and 200 streams at 1 and 10 Hz, a cadence of 100 and 250 ms, a
+  drain of 64, 30 and 8, one minute each. 10 Hz with a cadence of 250 ms was left out, so 36 settings a carrier. `ws` is the server's own send gate with its default
+  limits, `rtc` the page's 20 a second with a burst of 20. "Starved" is a stream below a quarter of the mean.
+
+  | Hand-over                 | `ws`: settings with a starved stream | `ws`: longest wait | `rtc`: settings with a starved stream | `rtc`: longest wait |
+  | ------------------------- | ------------------------------------ | ------------------ | ------------------------------------- | ------------------- |
+  | Before this decision      | 36                                   | 60 s               | 18                                    | 60 s                |
+  | Turns alone               | 26                                   | 60 s               | 0                                     | 12 s                |
+  | Always another start      | 1                                    | 50 s               | 0                                     | 23 s                |
+  | As built, by what is told | 1                                    | 50 s               | 0                                     | 12 s                |
+
+  In these settings as built no stream gets nothing. The one left is 64 streams at 1 Hz, a cadence of 100 ms and a drain
+  of 30: 24 streams stay below a quarter, the least at 0.14 of the mean. Outside them `ws` can do worse: of 288 more
+  settings of 24 to 80 streams 10 had a starved stream, nine of them at a cadence of 50 ms. 168 streams at 10 Hz with a
+  drain of 8 left 8 streams with nothing for a minute; over five minutes each was served, after at most 73.5 s. 272
+  streams with that drain waited up to 180 s. A start drawn from a mixed counter shortened those waits and starved more of
+  the 36 settings (9), so it was not taken. `rtc` had no starved stream in any of them.
+- Cost of an opportunity: it reads every turn of the lane, so it grows with the turns kept, at most 1,024. Measured with
+  64 values handed over, without the carrier's own work: 53 us with 64 streams, 69 us with 200, 179 us with 1,024. Staging
+  a value past the limit of 64 reads them too: 4 us with 200 streams, 28 us with 1,024.
+- Memory: about 108 bytes a turn that holds nothing (measured in Node), so at most about 110 KB a channel.
+- Options compared for the streams first, in a simulation of 385 combinations of 2 to 200 streams, cadence, drain and
+  carrier rate: turns that keep their place and learn what the carrier refused left no stream below a quarter of its share.
+  A place kept by stream key left 9 or 10 combinations with such a stream; a random or an evenly spread order without the
+  carrier's answer left tens of them. That simulation was throwaway and did not apply the stage's limit of 64 streams, so
+  its figures say nothing about more streams than that.
+- Not solved:
+  - More than 1,024 streams of one channel in use or recently used, ids used once included: some get nothing. Simulated
+    with 1,100 streams that publish together, and with 100 lasting streams beside 200 new ids a second.
+  - The limit of 64 streams is shared by the live channels of a page, and a stream takes a place only from its own channel.
+    Two channels of 64 streams each that always publish in the same order: the second got nothing.
+  - The limit of 1,000 staged values has no turns. 40 streams that each stage 40 values between two opportunities: 25
+    streams fill it and 15 get nothing.
+  - For 10 s after a full WS socket refused a value, the hand-over follows the turns, so what the server refuses then
+    can fall on the same streams. Not measured.
+  - Over `ws` the shares stay uneven. Two live channels of one page still share the RTC allowance unevenly, which item 38
+    slice B is ruled to repair.
+- `fanoutLimit` and `qos.fanout: 'limit'` are unchanged: they keep the first neighbours of the layout in every message.
+- Code: `packages/shared/alm/outbound/publication/al-outbound-publication-stage.ts`,
+  `al-outbound-publication-turns.ts`, `compute-al-publication-selection.ts` and `compute-al-publication-hand-over.ts` beside it,
+  `packages/shared/alm/delivery/is-al-delivery-session-limit-refusal.ts`, `stableRank` in
+  `packages/shared/al-contracts/al-policy.ts`, `packages/shared/encoding/fnv1a32.ts` and `to-mixed-bits.ts` beside it.
+- Tests: `packages/tests/shared/alm/outbound/publication/al-outbound-publication-fairness.test.ts` and
+  `al-outbound-publication-stage.test.ts` beside it,
+  `packages/tests/shared/alm/delivery/is-al-delivery-session-limit-refusal.test.ts`,
+  `packages/tests/shared-web/messages/publication/browser-live-channel-send.test.ts`,
+  `packages/tests/shared/al-policy.test.ts`.
+- Database writes outside AppInbox: none.
+
+### D1382
+
+- Date: 2026-12-26
+- Status: In force
+- Question, put by the orchestrating session: "What should a receipt say when the message was dropped as a repeat: A or B?"
+  It concerns `qos.dedup: 'semantic-key'`: a recipient that has a message drops a later one with the same key and another
+  id, and answers `delivered` for it.
+- Options, as put:
+  - A: "Keep it and say so (my recommendation). 'Delivered' then means 'the player has this message or an earlier one with
+    the same key'. That is right for a true repeat, such as the same order sent twice. The cost is that an app using the key
+    for changing values, such as a door opening and closing, loses updates and is told they arrived."
+  - B: "Report it as not delivered. The sender sees who dropped the message. The cost is that a true repeat looks like a
+    failure, so an app may send it again for nothing. It also changes what players answer and what a receipt shows."
+- Decision: "A: Keep and document". No code changes.
+- Reason, as the question or the chosen option gives it: a true repeat has reached the player.
+- Beside it: D855 and D1019 rule that a message held and then completed without a delivery is never confirmed `delivered`.
+  That is one message; this is a later message whose key the recipient has already been served. D125 keeps the window.
+- Code and tests: `packages/shared/alm/inbound/admission/compute-al-inbound-duplicate-changes.ts`,
+  `packages/tests/shared/alm/inbound/al-inbound-dedup-retention.test.ts`.
+- Database writes outside AppInbox: none.

@@ -110,19 +110,20 @@ describe('Hetzner controller contracts and effects', () => {
         );
     });
 
-    it('defaults to a TLS control URL for distributed-run admin API calls', async () => {
+    it('defaults to a TLS control URL for distributed-run admin API calls', async (context) => {
         const workflow = await readFile(path.join(repoRoot, distributedRunnerWorkflowPath), 'utf8');
-        const script = await readFile(
-            path.join(repoRoot, 'scripts/hosted-rallar/controller/14-run-distributed-recipe.sh'),
-            'utf8'
-        );
+        const { stdout } = await runOwnedTestProcess(context, {
+            executable: 'bash',
+            args: [
+                '-c',
+                'source "$1"; control_url /distributed-runs',
+                'bash',
+                path.join(repoRoot, 'scripts/hosted-rallar/controller/rallar-control-server.sh')
+            ],
+            options: { env: { PATH: process.env.PATH } }
+        });
 
-        expect(script).toContain(
-            'RALLAR_CONTROL_HTTP_URL="${RALLAR_CONTROL_HTTP_URL:-https://control.rallar.intactss.com}"'
-        );
-        expect(script).not.toContain(
-            'RALLAR_CONTROL_HTTP_URL="${RALLAR_CONTROL_HTTP_URL:-http://127.0.0.1:5180}"'
-        );
+        expect(stdout).toBe('https://control.rallar.intactss.com/distributed-runs');
         expect(workflow).toContain('control_http_url:');
         expect(workflow).toContain('default: https://control.rallar.intactss.com');
         expect(workflow).toContain('RALLAR_CONTROL_HTTP_URL: ${{ inputs.control_http_url }}');

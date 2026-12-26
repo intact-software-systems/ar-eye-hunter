@@ -532,8 +532,8 @@ sentence, or the question); its status.
 - [D474](alm/d1-d476.md#d474): Validation: Focused: `packages/tests/shared/alm/outbound/publication/**` … Status: In force.
 - [D475](alm/d1-d476.md#d475): R7, shared primitives. Status: In force.
 - [D476](alm/d1-d476.md#d476): R8, the shared key stays. Status: In force.
-- [D477](alm/d477-d681.md#d477): R9, the stage ledger. Status: In force.
-- [D478](alm/d477-d681.md#d478): R10, fair selection. Status: In force.
+- [D477](alm/d477-d681.md#d477): R9, the stage ledger. Status: In force; amended by D1381.
+- [D478](alm/d477-d681.md#d478): R10, fair selection. Status: In force; amended by D1381.
 - [D479](alm/d477-d681.md#d479): Cancellation and reconfiguration. Status: In force.
 - [D480](alm/d477-d681.md#d480): R11, the visible flow and the staging diagnostic. Status: In force.
 - [D481](alm/d477-d681.md#d481): R12, hosted placement. Status: In force.
@@ -1405,3 +1405,5 @@ sentence, or the question); its status.
 - [D1365](alm/d962-onwards.md#d1365): AR Eye Hunter: how does another page learn that an enemy hit a player? With the director's combat tick, not only with the next arena snapshot; decided by the orchestrating session under delegation. Status: In force.
 - [D1367](alm/d962-onwards.md#d1367): AR Eye Hunter: what does a page do with a director snapshot that arrives after newer events? It refuses the snapshot, as long as the same director page goes on sending; decided by the orchestrating session under delegation. Status: In force.
 - [D1377](alm/d962-onwards.md#d1377): Every match message carried the room's whole record where a room reference belongs; where is it repaired? Where the browser makes the reference: the facade hands out the room's three ids and nothing else. Status: In force
+- [D1381](alm/d962-onwards.md#d1381): Two valid settings gave some recipients or `live` streams nothing for good; how are they repaired? Streams of a `live` channel take turns: a stream joins at the end and goes back there once its turn is used. `random-k` ranks by a well-mixed hash. Status: In force.
+- [D1382](alm/d962-onwards.md#d1382): What does a receipt say when a recipient dropped the message as a repeat of its `semantic-key`? "A: Keep and document": the recipient has this message or an earlier one with the same key. Status: In force.

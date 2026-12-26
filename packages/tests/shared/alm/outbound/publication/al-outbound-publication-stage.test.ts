@@ -75,9 +75,13 @@ function createStageFixture(options?: StageFixtureOptions): StageFixture {
         queueEngine: engine,
         clock: { nowMs: () => clock.atMs },
         limits: { ...AL_PUBLICATION_STAGE_LIMITS, ...options?.limits },
-        submit: options?.submit ?? (async (selected) => {
-            submitted.push(selected.map((publication) => publication.context));
-        }),
+        submit: async (selected) => {
+            if (options?.submit === undefined) {
+                submitted.push(selected.map((publication) => publication.context));
+            }
+            await options?.submit?.(selected);
+            return [];
+        },
         settle: (settlement) => {
             settlements.push(settlement);
             settlementListeners.forEach((listener) => listener(settlement));
@@ -555,6 +559,78 @@ describe('ALOutboundPublicationStage', () => {
         expect(fixture.stage.readReport()).toMatchObject({ streams: 1, staged: 1, counters: { staged: 1, refused: 1 } });
     });
 
+    it('gives a refused stream the place of the holding stream whose turn is last, once its own turn comes first', async () => {
+        const fixture = createStageFixture({ limits: { maxStreams: 2 } });
+        const policy: ALPublicationPolicy = { ...LATEST_POLICY, drain: { messages: 1, bytes: 65_536 } };
+        stageValue(fixture, 'a1', { resourceId: 'entity-a', policy });
+        stageValue(fixture, 'b1', { resourceId: 'entity-b', policy });
+        const early = stageValue(fixture, 'c1', { resourceId: 'entity-c', policy });
+        await runEnginePass(fixture.engine);
+        const last = stageValue(fixture, 'a2', { resourceId: 'entity-a', policy });
+        fixture.diagnostics.length = 0;
+
+        const taking = stageValue(fixture, 'c2', { resourceId: 'entity-c', policy });
+
+        expect(early).toMatchObject({ kind: 'refused', reason: 'capacity', limit: 'streams' });
+        expect(taking).toMatchObject({ kind: 'staged', displacedMsgId: undefined });
+        const detail = 'A stream whose turn comes first took the place, at the stage\'s limit of 2 streams.';
+        expect(fixture.settlements.slice(-2)).toEqual([
+            expect.objectContaining({ kind: 'staged', msgId: taking.msgId }),
+            expect.objectContaining({
+                kind: 'admission',
+                msgId: last.msgId,
+                traceId: last.traceId,
+                verdict: { kind: 'refused', reason: 'capacity', limit: 'streams', detail }
+            })
+        ]);
+        expect(stagingDiagnosticsOf(fixture.diagnostics)).toEqual([
+            expect.objectContaining({ msgId: taking.msgId, outcome: 'staged' }),
+            expect.objectContaining({ msgId: last.msgId, outcome: 'refused', limit: 'streams' })
+        ]);
+        expect(fixture.stage.readReport()).toMatchObject({ streams: 2, staged: 2, counters: { staged: 4, refused: 2 } });
+    });
+
+    it('takes no place for a value that would pass another limit of the stage in it', async () => {
+        const fixture = createStageFixture({ limits: { maxStreams: 1, maxStagedBytes: 2 * VALUE_BYTES } });
+        const policy: ALPublicationPolicy = { ...LATEST_POLICY, drain: { messages: 1, bytes: 65_536 } };
+        stageValue(fixture, 'a1', { resourceId: 'entity-a', policy });
+        stageValue(fixture, 'b1', { resourceId: 'entity-b', policy });
+        await runEnginePass(fixture.engine);
+        stageValue(fixture, 'a2', { resourceId: 'entity-a', policy });
+
+        const heavy = stageValue(fixture, 'b2', { resourceId: 'entity-b', policy, bytes: 3 * VALUE_BYTES });
+
+        expect(heavy).toMatchObject({ kind: 'refused', reason: 'capacity', limit: 'staged-bytes' });
+        expect(fixture.stage.readReport()).toMatchObject({ streams: 1, staged: 1, stagedBytes: VALUE_BYTES });
+        fixture.clock.atMs += policy.cadenceMs;
+        await runEnginePass(fixture.engine);
+        expect(fixture.submitted).toEqual([['a1'], ['a2']]);
+    });
+
+    it('settles once a value whose place was taken when its sender stages again from inside that settlement', async () => {
+        const fixture = createStageFixture({ limits: { maxStreams: 1 } });
+        stageValue(fixture, 'a1', { resourceId: 'entity-a' });
+        stageValue(fixture, 'b1', { resourceId: 'entity-b' });
+        await runEnginePass(fixture.engine);
+        const last = stageValue(fixture, 'a2', { resourceId: 'entity-a' });
+        const again: string[] = [];
+        fixture.settlementListeners.push((settlement) => {
+            if (settlement.kind === 'admission') {
+                again.push(stageValue(fixture, 'a3', { resourceId: 'entity-a' }).kind);
+            }
+        });
+
+        stageValue(fixture, 'b2', { resourceId: 'entity-b' });
+
+        expect(again).toEqual(['refused']);
+        expect(fixture.settlements.filter(({ msgId }) => msgId === last.msgId).map(({ kind }) => kind))
+            .toEqual(['staged', 'admission']);
+        expect(fixture.stage.readReport()).toMatchObject({ streams: 1, staged: 1, stagedBytes: VALUE_BYTES });
+        fixture.clock.atMs += LATEST_POLICY.cadenceMs;
+        await runEnginePass(fixture.engine);
+        expect(fixture.submitted).toEqual([['a1'], ['b2']]);
+    });
+
     it('refuses a value heavier than the drain budget before it reads the stage\'s limits', () => {
         const fixture = createStageFixture({ limits: { maxStreams: 1 } });
         stageValue(fixture, 'v1', { resourceId: 'entity-1' });
@@ -768,6 +844,41 @@ describe('ALOutboundPublicationStage', () => {
         expect(fixture.submitted).toEqual([['a1'], ['b1'], ['c1'], ['b2'], ['c2']]);
     });
 
+    it('forgets the longest-waiting place once 5,000 streams were staged and cancelled at once', async () => {
+        const fixture = createStageFixture();
+        const policy: ALPublicationPolicy = { ...LATEST_POLICY, drain: { messages: 1, bytes: 65_536 } };
+        for (let index = 0; index < 5_000; index++) {
+            const streamKey = `stream-${index}`;
+            fixture.stage.cancel(stageValue(fixture, streamKey, { streamKey, policy }).msgId);
+        }
+        stageValue(fixture, 'new', { streamKey: 'new', policy });
+        stageValue(fixture, 'waited-longest', { streamKey: 'stream-0', policy });
+
+        await runEnginePass(fixture.engine);
+
+        expect(fixture.submitted).toEqual([['new']]);
+    });
+
+    it('gives no place back to a served stream whose place was forgotten while its submit was held', async () => {
+        const fixture = createHeldSubmitFixture();
+        const policy: ALPublicationPolicy = { ...LATEST_POLICY, drain: { messages: 1, bytes: 65_536 } };
+        stageValue(fixture, 'served', { streamKey: 'served', policy });
+        await settleStagedPasses();
+        for (let index = 0; index < 1_024; index++) {
+            const streamKey = `stream-${index}`;
+            fixture.stage.cancel(stageValue(fixture, streamKey, { streamKey, policy }).msgId);
+        }
+        fixture.release('resolve');
+        await settleStagedPasses();
+
+        stageValue(fixture, 'new', { streamKey: 'new', policy });
+        stageValue(fixture, 'served again', { streamKey: 'served', policy });
+        fixture.clock.atMs += policy.cadenceMs;
+        await runEnginePass(fixture.engine);
+
+        expect(fixture.submitted).toEqual([['served'], ['new']]);
+    });
+
     it('cancels a staged value: it settles cancelled, is never submitted, and is counted', async () => {
         const fixture = createStageFixture();
         const staged = stageValue(fixture, 'v1');
@@ -787,6 +898,32 @@ describe('ALOutboundPublicationStage', () => {
             stagedBytes: 0,
             counters: { staged: 1, cancelled: 1, admitted: 0 }
         });
+    });
+
+    it('keeps the turn of a stream whose value was cancelled before it came', async () => {
+        const fixture = createStageFixture();
+        const policy: ALPublicationPolicy = { ...LATEST_POLICY, drain: { messages: 1, bytes: 65_536 } };
+        const cancelled = stageValue(fixture, 'a1', { resourceId: 'entity-a', policy });
+        stageValue(fixture, 'b1', { resourceId: 'entity-b', policy });
+        fixture.stage.cancel(cancelled.msgId);
+        stageValue(fixture, 'a2', { resourceId: 'entity-a', policy });
+
+        await runEnginePass(fixture.engine);
+
+        expect(fixture.submitted).toEqual([['a2']]);
+    });
+
+    it('leaves a lane idle once its streams all hold nothing', async () => {
+        const fixture = createStageFixture();
+        stageValue(fixture, 'v1');
+        await runEnginePass(fixture.engine);
+        const cancelled = stageValue(fixture, 'v2');
+        fixture.stage.cancel(cancelled.msgId);
+        fixture.clock.atMs += LATEST_POLICY.cadenceMs;
+
+        await runEnginePass(fixture.engine);
+
+        expect(fixture.stage.readLane('arena/arena.pose.v1')).toMatchObject({ nextOpportunityAtMs: undefined, streams: 0 });
     });
 
     it('answers a cancel of a value it does not hold, or one an opportunity already selected, false', async () => {
