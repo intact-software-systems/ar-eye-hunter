@@ -1,4 +1,5 @@
 import path from 'node:path';
+
 import { defineConfig } from 'vitest/config';
 import { assertDeclaredNodeVersion } from './packages/tests/assert-declared-node-version';
 
@@ -9,6 +10,7 @@ assertDeclaredNodeVersion();
 const SUITE_TESTS = [
     'packages/tests/**/*.test.ts',
     'packages/shared-rtc-bench/tests/**/*.test.ts',
+    'apps/rallar-table/tests/**/*.test.ts',
     'apps/relic-hunters-v1/tests/**/*.test.ts'
 ];
 const EXCLUDED_TESTS = [
