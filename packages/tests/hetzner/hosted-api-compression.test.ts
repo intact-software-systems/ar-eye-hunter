@@ -12,7 +12,10 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { requireRecord } from '@shared/api/exact-object-decoding.ts';
 
 const repoRoot = path.resolve(__dirname, '../../..');
-const roleHelper = path.join(repoRoot, 'scripts/hosted-rallar/controller/rallar-controller-role.sh');
+const writeCaddyfileScript = `source scripts/hosted-rallar/controller/rallar-controller-role.sh
+caddy() { :; }
+apply_rallar_controller_role
+write_rallar_role_caddyfile`;
 const openApiDocument = path.join(repoRoot, 'apps/api-v1/resources/api-v1-openapi.yaml');
 const caddyImage = 'caddy:2.11.9-alpine';
 const methods = new Set(['get', 'put', 'post', 'delete', 'patch', 'head', 'options']);
@@ -81,7 +84,8 @@ describe('hosted api host compression', () => {
 
 /** Writes the Caddyfile with the rollout's own function; only the two hosts differ, so that Caddy serves them without TLS. */
 async function writeApiRoleCaddyfile(destination: string): Promise<void> {
-    await execFileAsync('bash', ['-c', 'source "$1"\ncaddy() { :; }\napply_rallar_controller_role\nwrite_rallar_role_caddyfile', 'bash', roleHelper], {
+    await execFileAsync('bash', ['-c', writeCaddyfileScript], {
+        cwd: repoRoot,
         env: {
             PATH: process.env.PATH,
             RALLAR_CADDYFILE: destination,
