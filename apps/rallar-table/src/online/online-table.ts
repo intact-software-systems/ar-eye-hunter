@@ -5,6 +5,7 @@ import {
 } from '@shared-web/browser/rallar.ts';
 import {
     createRallarGameMatch,
+    createRallarGameMatchClock,
     type RallarGameEnvelope,
     type RallarGameMatchConfig,
     type RallarGameMatchHandle
@@ -38,6 +39,11 @@ const protocol = 'rallar-table/v1';
 const retryMs = 2_000;
 const idleSyncMs = 5_000;
 const hostLossMs = 8_000;
+const matchClock = createRallarGameMatchClock({
+    server: rallar,
+    nowMonotonicMs: () => performance.now(),
+    nowDeviceEpochMs: () => Date.now()
+});
 
 export namespace OnlineTable {
     export interface Config<P extends TurnState, A> {
@@ -55,7 +61,7 @@ export namespace OnlineTable {
         director(): RallarDirectorStatus;
         appoint(signal: AbortSignal): Promise<RallarDirectorStatus>;
         createGameMatch(
-            config: Omit<RallarGameMatchConfig<never, TableIntent<A>, TableSnapshot<P>, never>, 'rallar'>
+            config: Omit<RallarGameMatchConfig<never, TableIntent<A>, TableSnapshot<P>, never>, 'rallar' | 'nowEpochMs'>
         ): Pick<
             RallarGameMatchHandle<never, TableIntent<A>, TableSnapshot<P>, never>,
             'start' | 'stop' | 'sendIntent' | 'publishSnapshot' | 'requestSync'
@@ -382,7 +388,7 @@ function createDefaultDependencies<P extends TurnState, A>(
         connected: () => rallar.ws.status().isOpen,
         director: () => rallar.director.status(room.roomRef),
         appoint: (signal) => rallar.director.appoint(room.roomRef, { signal, heartbeatTtlMs: 10_000 }),
-        createGameMatch: (config) => createRallarGameMatch({ ...config, rallar }),
+        createGameMatch: (config) => createRallarGameMatch({ ...config, rallar, nowEpochMs: matchClock.nowEpochMs }),
         now: Date.now,
         newId: () => crypto.randomUUID()
     };

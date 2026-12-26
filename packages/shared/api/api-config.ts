@@ -1,5 +1,10 @@
 import type { GroupRef, GroupStateCausalRevision } from '@shared/api/group-types.ts';
-import { isApiJsonObject, type ApiJsonObject, type ApiJsonValue } from './api-json-value.ts';
+
+import {
+    isApiJsonObject,
+    type ApiJsonObject,
+    type ApiJsonValue
+} from './api-json-value.ts';
 import type { RallarValidationIssue } from './rallar-validation.ts';
 import type { RallarServerWsTopicPolicy } from './ws-topic-policy/rallar-server-ws-topic-policy.ts';
 
@@ -167,8 +172,6 @@ export const AppTopics = {
 
 export type AppTopics = (typeof AppTopics)[keyof typeof AppTopics];
 
-// TODO: Conflict free replicated data types, how to model?
-
 export type PeerId = string;
 
 export interface ClientInfo {
@@ -177,8 +180,15 @@ export interface ClientInfo {
     readonly isOnline: boolean;
 }
 
+// The ICE response also crosses runtimes without the window-only RTCIceServer type.
+interface IceServer {
+    urls: string | string[];
+    username?: string;
+    credential?: string;
+}
+
 export interface IceConfig {
-    readonly iceServers: readonly RTCIceServer[];
+    readonly iceServers: readonly IceServer[];
     readonly expiresAtEpochMs: number;
 }
 

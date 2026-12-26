@@ -1,8 +1,7 @@
 {
   "extends": "./tsconfig.json",
   "compilerOptions": {
-    "lib": ["ES2024", "WebWorker", "DOM"],
-    "skipLibCheck": true,
+    "lib": ["ES2024", "WebWorker"],
     "types": []
   },
   "include": ["src/install/table-worker.ts"],

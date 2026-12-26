@@ -9,7 +9,6 @@ import type { RallarDirectorStatus } from '@shared-web/browser/rallar.ts';
 import {
     createRallarGameEnvelope,
     type RallarGameEnvelope,
-    type RallarGameMatchConfig,
     type RallarGameMatchStatus,
     type RallarGameSendResult
 } from '@shared-web/game/mod.ts';
@@ -42,7 +41,7 @@ const initialStatus: RallarGameMatchStatus = {
     updatedAtEpochMs: 1
 };
 
-type MatchConfig = Omit<RallarGameMatchConfig<never, TableIntent<number>, TableSnapshot<Placement>, never>, 'rallar'>;
+type MatchConfig = Parameters<OnlineTable.Dependencies<Placement, number>['createGameMatch']>[0];
 
 class TestRoom {
     snapshot = createGroupSnapshotFixture({ ...roomRef, sessionIds: [host, guest] });
