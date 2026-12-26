@@ -23,6 +23,12 @@ import {
     type RetentionDatabaseFixture
 } from '../group-state/retention/group-retention-database-fixture.ts';
 
+interface GuestConnection {
+    readonly player: string;
+    readonly generation: string;
+    readonly issuedAt: number;
+}
+
 interface NearbyRoomFixture {
     readonly issuer: NearbyRoomIssuer;
     readonly dependencies: NearbyRoomDependencies;
@@ -51,7 +57,7 @@ export async function createNearbyRoom(
         await openEvent(fixture, dependencies, { ...creation, courts: [{ groupId: 'east', capacity: 2 }] });
     }
     const issuer = { roomRef, principalId: guest.principalId, sessionId: guest.guestTransport.sessionId };
-    await connectGuest(fixture, roomRef, 'a');
+    await connectGuest(fixture, roomRef, { player: 'a', generation: 'a', issuedAt: fixture.nowEpochMs });
     return { issuer, dependencies };
 }
 
@@ -62,7 +68,7 @@ export async function joinNearbyRoom(fixture: RetentionDatabaseFixture, roomRef:
         fixture.nowEpochMs
     );
     await commitMutation(fixture, requireMutationWrite(await retryMutation(fixture, ingress)));
-    await connectGuest(fixture, roomRef, 'b');
+    await connectGuest(fixture, roomRef, { player: 'b', generation: 'b', issuedAt: fixture.nowEpochMs });
     return { roomRef, principalId: guest.principalId, sessionId: guest.guestTransport.sessionId };
 }
 
@@ -82,9 +88,31 @@ async function guestRequest(roomRef: GroupRef, player: string) {
     };
 }
 
-async function connectGuest(fixture: RetentionDatabaseFixture, roomRef: GroupRef, player: string) {
+export async function disconnectNearbyHost(fixture: RetentionDatabaseFixture) {
+    const guest = await nearbyGuestSession(RETENTION_REF, 'a', fixture.nowEpochMs);
+    const ingress = await fixture.mutations.captureMutationIngress(
+        mutationDescriptor({
+            scope: RETENTION_REF,
+            groupId: RETENTION_REF.groupId,
+            operation: 'disconnectPresence',
+            sessionId: guest.sessionId,
+            request: {
+                actorPrincipalId: guest.clientId,
+                principalId: guest.clientId,
+                requestId: 'disconnect-a',
+                generationId: 'a',
+                disconnectedAtEpochMs: fixture.nowEpochMs
+            }
+        }),
+        guest
+    );
+    await commitMutation(fixture, requireMutationWrite(await retryMutation(fixture, ingress)));
+}
+
+export async function connectGuest(fixture: RetentionDatabaseFixture, roomRef: GroupRef, connection: GuestConnection) {
     const now = fixture.nowEpochMs;
-    const guest = await nearbyGuestSession(roomRef, player, now);
+    const { player, generation, issuedAt } = connection;
+    const guest = await nearbyGuestSession(roomRef, player, issuedAt);
     const ingress = await fixture.mutations.captureMutationIngress(
         mutationDescriptor({
             scope: roomRef,
@@ -94,9 +122,9 @@ async function connectGuest(fixture: RetentionDatabaseFixture, roomRef: GroupRef
             request: {
                 actorPrincipalId: guest.clientId,
                 principalId: guest.clientId,
-                requestId: 'connect-' + player,
-                generationId: player,
-                connectionGenerationId: player,
+                requestId: 'connect-' + generation,
+                generationId: generation,
+                connectionGenerationId: generation,
                 publicationKey: null,
                 connectedAtEpochMs: now,
                 lastHeartbeatAtEpochMs: now,

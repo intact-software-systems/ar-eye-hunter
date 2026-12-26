@@ -1,8 +1,10 @@
 import { NEARBY_ROOM_LIMIT, type NearbyRoomResult } from '@shared/api/nearby/nearby-room.ts';
 
 import type { RuntimeStateConditionalBatch } from '../../runtime-state/postgres/write-runtime-state-conditional-batch.ts';
+import type { RuntimeStateEntry } from '../../runtime-state/runtime-state-repository.ts';
+import { computeSha256CanonicalJson } from '../protocol/compute-sha256-canonical-json.ts';
 import type { NearbyCommand } from './nearby-command.ts';
-import { computeNearbyStorage, type NearbyLease, type NearbyStorageRead } from './nearby-storage.ts';
+import { computeNearbyStorage, NEARBY_LEASE_MS, type NearbyLease, type NearbyStorageRead } from './nearby-storage.ts';
 import type { NearbyRoomAuthority } from './read-nearby-room.ts';
 
 export interface NearbyRead extends NearbyStorageRead {
@@ -16,6 +18,13 @@ export interface NearbyChange {
     readonly storage: RuntimeStateConditionalBatch | null;
 }
 
+export function computeNearbyPrecondition(hostGeneration: string, predecessor: RuntimeStateEntry | undefined): string {
+    return computeSha256CanonicalJson({
+        hostGeneration,
+        predecessor: predecessor ? { revision: predecessor.revision, value: predecessor.value } : null
+    });
+}
+
 export function computeNearbyChange(read: NearbyRead): NearbyChange {
     const { command, authority, nowEpochMs } = read;
     const { roomRef, principalId, sessionId, network, captured, request } = command;
@@ -23,6 +32,11 @@ export function computeNearbyChange(read: NearbyRead): NearbyChange {
         throw new TypeError('Nearby mutation missing retained lease facts');
     }
     if (!authority || captured.expiresAtEpochMs <= nowEpochMs) {
+        return { result: { status: 'unavailable' }, storage: null };
+    }
+    // A withdrawal still applies to a concurrent renewal of the same handle.
+    const predecessor = request.action === 'stop' ? undefined : read.lease.entry;
+    if (command.precondition !== computeNearbyPrecondition(authority.hostGeneration, predecessor)) {
         return { result: { status: 'unavailable' }, storage: null };
     }
     const slots = read.index.value.filter((slot) =>
@@ -37,12 +51,18 @@ export function computeNearbyChange(read: NearbyRead): NearbyChange {
         if (
             !current || current.handle !== request.handle ||
             current.sessionId !== sessionId || current.principalId !== principalId ||
-            authority.hostRevision !== current.hostRevision || current.expiresAtEpochMs <= nowEpochMs
+            authority.hostGeneration !== current.hostGeneration || current.expiresAtEpochMs <= nowEpochMs
         ) {
             return { result: { status: 'unavailable' }, storage: null };
         }
         if (request.action === 'stop') {
-            const lease = { ...current, expiresAtEpochMs: nowEpochMs };
+            // Keep absence distinct from withdrawal until every earlier publish has expired.
+            const lease = {
+                roomRef,
+                stopped: true as const,
+                handle: current.handle,
+                expiresAtEpochMs: nowEpochMs + NEARBY_LEASE_MS
+            };
             return { result: { status: 'stopped' }, storage: computeNearbyStorage(read, authority, { lease, slots }) };
         }
         if (current.expiresAtEpochMs > captured.expiresAtEpochMs) {
@@ -58,7 +78,7 @@ export function computeNearbyChange(read: NearbyRead): NearbyChange {
         principalId,
         sessionId,
         network,
-        hostRevision: authority.hostRevision,
+        hostGeneration: authority.hostGeneration,
         label,
         ...captured
     };

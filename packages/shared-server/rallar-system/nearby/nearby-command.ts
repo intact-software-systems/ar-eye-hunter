@@ -15,10 +15,14 @@ import { decodeExactGroupRef } from '@shared/encoding/decode-exact-group-ref.ts'
 
 import type { NearbyRoomIssuer } from './read-nearby-room.ts';
 
-export interface NearbyCommand extends NearbyRoomIssuer {
+export interface NearbySubmission extends NearbyRoomIssuer {
     readonly network: string;
     readonly requestId: string;
     readonly request: NearbyRoomRequest;
+}
+
+export interface NearbyCommand extends NearbySubmission {
+    readonly precondition: string | null;
     readonly captured: { readonly handle: string; readonly expiresAtEpochMs: number; } | null;
 }
 
@@ -26,15 +30,21 @@ export function decodeNearbyCommand(value: unknown): NearbyCommand {
     const command = requireRecord(value, 'Nearby command');
     requireExactKeys(
         command,
-        ['roomRef', 'principalId', 'sessionId', 'network', 'requestId', 'request', 'captured'],
+        ['roomRef', 'principalId', 'sessionId', 'network', 'requestId', 'request', 'precondition', 'captured'],
         'Nearby command'
     );
     requireString(command.principalId, 'Nearby principal');
     requireString(command.sessionId, 'Nearby session');
     requireString(command.requestId, 'Nearby request ID');
+    if (command.precondition !== null) {
+        requireString(command.precondition, 'Nearby precondition');
+    }
     const request = decodeNearbyRoomRequest(command.request);
     let captured: NearbyCommand['captured'] = null;
     if (command.captured !== null) {
+        if (command.precondition === null) {
+            throw new TypeError('Nearby admission is missing its precondition');
+        }
         const capture = requireRecord(command.captured, 'Nearby capture');
         requireExactKeys(capture, ['handle', 'expiresAtEpochMs'], 'Nearby capture');
         requireEpoch(capture.expiresAtEpochMs, 'Nearby expiry');
@@ -49,6 +59,7 @@ export function decodeNearbyCommand(value: unknown): NearbyCommand {
         sessionId: command.sessionId,
         network: decodeNearbyNetwork(command.network),
         requestId: command.requestId,
+        precondition: command.precondition,
         request,
         captured
     };

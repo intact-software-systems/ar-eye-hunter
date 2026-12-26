@@ -24,7 +24,7 @@ import type { NearbyRoomAuthority, NearbyRoomIssuer } from './read-nearby-room.t
 
 export interface NearbyLease extends NearbyRoomIssuer {
     readonly network: string;
-    readonly hostRevision: number;
+    readonly hostGeneration: string;
     readonly handle: string;
     readonly label: string;
     readonly expiresAtEpochMs: number;
@@ -49,6 +49,7 @@ export interface NearbyStorageRead {
 
 const LEASES = 'nearby:leases';
 const NETWORKS = 'nearby:networks';
+export const NEARBY_LEASE_MS = 60_000;
 
 export async function readNearbyLease(
     runtime: Pick<RuntimeStateRepositoryLike, 'findEntry'>,
@@ -60,21 +61,24 @@ export async function readNearbyLease(
     return { namespace: LEASES, key, entry, value };
 }
 
-function decodeLease(entry: RuntimeStateEntry, roomRef: GroupRef): NearbyLease {
+function decodeLease(entry: RuntimeStateEntry, roomRef: GroupRef): NearbyLease | null {
     const lease = requireRecord(JSON.parse(entry.value), 'Nearby lease');
-    requireExactKeys(lease, [
-        'roomRef',
-        'principalId',
-        'sessionId',
-        'network',
-        'hostRevision',
-        'handle',
-        'label',
-        'expiresAtEpochMs'
-    ], 'Nearby lease');
-    requireString(lease.principalId, 'Nearby host');
-    requireString(lease.sessionId, 'Nearby session');
-    requireEpoch(lease.hostRevision, 'Nearby host revision');
+    if (lease.stopped === true) {
+        requireExactKeys(lease, ['roomRef', 'stopped', 'handle', 'expiresAtEpochMs'], 'Withdrawn lease');
+        decodeNearbyHandle(lease.handle);
+    }
+    else {
+        requireExactKeys(lease, [
+            'roomRef',
+            'principalId',
+            'sessionId',
+            'network',
+            'hostGeneration',
+            'handle',
+            'label',
+            'expiresAtEpochMs'
+        ], 'Nearby lease');
+    }
     requireEpoch(lease.expiresAtEpochMs, 'Nearby expiry');
     if (
         !isSameGroupRef(decodeExactGroupRef(lease.roomRef, 'Nearby lease'), roomRef) ||
@@ -82,12 +86,18 @@ function decodeLease(entry: RuntimeStateEntry, roomRef: GroupRef): NearbyLease {
     ) {
         throw new TypeError('Nearby lease scope or lifetime differs from its storage slot');
     }
+    if (lease.stopped === true) {
+        return null;
+    }
+    requireString(lease.principalId, 'Nearby host');
+    requireString(lease.sessionId, 'Nearby session');
+    requireString(lease.hostGeneration, 'Nearby host generation');
     return {
         roomRef,
         principalId: lease.principalId,
         sessionId: lease.sessionId,
         network: decodeNearbyNetwork(lease.network),
-        hostRevision: lease.hostRevision,
+        hostGeneration: lease.hostGeneration,
         handle: decodeNearbyHandle(lease.handle),
         label: decodeNearbyLabel(lease.label),
         expiresAtEpochMs: lease.expiresAtEpochMs
@@ -130,7 +140,12 @@ function decodeIndex(entry: RuntimeStateEntry, key: string): readonly Slot[] {
 }
 
 export function computeNearbyStorage(read: NearbyStorageRead, authority: NearbyRoomAuthority, change: {
-    readonly lease: NearbyLease;
+    readonly lease: NearbyLease | {
+        readonly roomRef: GroupRef;
+        readonly stopped: true;
+        readonly handle: string;
+        readonly expiresAtEpochMs: number;
+    };
     readonly slots: readonly Slot[];
 }): RuntimeStateConditionalBatch {
     const { lease, slots } = change;

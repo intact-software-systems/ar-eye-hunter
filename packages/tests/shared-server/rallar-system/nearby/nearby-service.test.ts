@@ -13,7 +13,7 @@ import {
     RETENTION_REF,
     type RetentionDatabaseFixture
 } from '../group-state/retention/group-retention-database-fixture.ts';
-import { createNearbyRoom, joinNearbyRoom } from './create-nearby-room.ts';
+import { connectGuest, createNearbyRoom, disconnectNearbyHost, joinNearbyRoom } from './create-nearby-room.ts';
 
 const network = 'a'.repeat(64);
 const otherNetwork = 'b'.repeat(64);
@@ -23,20 +23,25 @@ const advertise = { action: 'advertise', label: 'Friends' } as const;
 function createReplica(fixture: RetentionDatabaseFixture, dependencies: NearbyRoomDependencies, issuer: NearbyRoomIssuer) {
     const nowEpochMs = () => fixture.nowEpochMs;
     const queue = createSqlServerAppInbox({ database: fixture.storage.sql, nowEpochMs });
+    let nextHandle = handle;
     const service = new NearbyService({
         ...dependencies,
         appInbox: queue.inbox,
         runtime: fixture.runtime,
         nowEpochMs,
-        createHandle: () => issuer.roomRef.groupId === RETENTION_REF.groupId ? handle : randomBytes(32).toString('hex'),
+        createHandle: () => issuer.roomRef.groupId === RETENTION_REF.groupId ? nextHandle : randomBytes(32).toString('hex'),
         timing: undefined
     });
     queue.inbox.start();
+    async function enqueue(requestId: string, request: NearbyRoomRequest, source = network) {
+        const prepared = await service.prepare({ ...issuer, network: source, requestId, request }, 'nearby-test');
+        return await prepared?.enqueue();
+    }
     async function submit(requestId: string, request: NearbyRoomRequest, source = network) {
-        const admission = await service.mutate.enqueue({
-            command: { ...issuer, network: source, requestId, request, captured: null },
-            traceId: 'nearby-test'
-        });
+        const admission = await enqueue(requestId, request, source);
+        if (!admission) {
+            return { status: 'unavailable' } as const;
+        }
         if (!admission.right) {
             throw new Error(admission.left?.code);
         }
@@ -47,33 +52,76 @@ function createReplica(fixture: RetentionDatabaseFixture, dependencies: NearbyRo
         }
         return result.right;
     }
-    return { service, submit, reader: queue.reader };
+    return {
+        service,
+        submit,
+        enqueue,
+        reader: queue.reader,
+        setHandle: (value: string) => {
+            nextHandle = value;
+        }
+    };
 }
 
-it('rolls back a renewal overtaken by withdrawal and rechecks the generation on redelivery', async () => {
+it.each(['advertise', 'renew'] as const)('does not revive a withdrawal when %s redelivers at the same instant', async (action) => {
     const fixture = await createRetentionDatabaseFixture();
     try {
         const { issuer, dependencies } = await createNearbyRoom(fixture);
         const host = createReplica(fixture, dependencies, issuer);
         const competing = createReplica(fixture, dependencies, issuer);
-        await host.submit('publish', advertise);
+        const activeHandle = action === 'renew' ? handle : 'd'.repeat(64);
+        if (action === 'renew') {
+            await host.submit('publish', advertise);
+        }
+        const request = action === 'renew' ? { action, handle } : advertise;
+        const admitted = await host.enqueue('race', request);
+        if (!admitted?.right) {
+            throw new Error('Expected successful queue admission');
+        }
         const sessions = dependencies.authSessions;
         const findSession = sessions.findSessionBySessionIdEntry.bind(sessions);
         vi.spyOn(sessions, 'findSessionBySessionIdEntry').mockImplementationOnce(async (sessionId) => {
             const earlier = await findSession(sessionId);
-            expect(await competing.submit('stop', { action: 'stop', handle })).toEqual({ status: 'stopped' });
+            if (action === 'advertise') {
+                competing.setHandle(activeHandle);
+                expect(await competing.submit('second', { ...advertise, label: 'New' })).toMatchObject({ handle: activeHandle });
+            }
+            expect(await competing.submit('withdraw', { action: 'stop', handle: activeHandle })).toEqual({ status: 'stopped' });
             return earlier;
-        });
-        const admitted = await host.service.mutate.enqueue({
-            command: { ...issuer, network, requestId: 'race', request: { action: 'renew', handle }, captured: null },
-            traceId: 'nearby-race'
         });
         const resilience = createAppInboxTestResilience(0);
         await host.reader.dequeueInbox(InboxQueueReader.INBOX_DEQUEUE_TYPES, resilience);
         expect(await host.service.list(RETENTION_REF, network)).toEqual([]);
         await host.reader.dequeueInbox(InboxQueueReader.INBOX_DEQUEUE_TYPES, resilience);
-        expect((await admitted.right!.wait()).right).toEqual({ status: 'unavailable' });
+        expect((await admitted.right.wait()).right).toEqual({ status: 'unavailable' });
         expect(await host.service.list(RETENTION_REF, network)).toEqual([]);
+        expect(await host.submit('new-choice', advertise)).toMatchObject({ status: 'active' });
+    }
+    finally {
+        await fixture.storage.close();
+    }
+});
+
+it('requires fresh consent after the host reconnects with the same guest credential', async () => {
+    const fixture = await createRetentionDatabaseFixture();
+    try {
+        const { issuer, dependencies } = await createNearbyRoom(fixture);
+        const host = createReplica(fixture, dependencies, issuer);
+        await host.submit('publish', advertise);
+        const admitted = await host.enqueue('queued', advertise);
+        if (!admitted?.right) {
+            throw new Error('Expected successful queue admission');
+        }
+        const issuedAt = fixture.nowEpochMs;
+        await disconnectNearbyHost(fixture);
+        expect(await host.submit('stop', { action: 'stop', handle })).toEqual({ status: 'unavailable' });
+        fixture.nowEpochMs++;
+        await connectGuest(fixture, RETENTION_REF, { player: 'a', generation: 'a-returned', issuedAt });
+        await host.reader.dequeueInbox(InboxQueueReader.INBOX_DEQUEUE_TYPES, createAppInboxTestResilience(0));
+        expect((await admitted.right.wait()).right).toEqual({ status: 'unavailable' });
+        expect(await host.service.list(RETENTION_REF, network)).toEqual([]);
+        expect(await host.submit('stale', { action: 'renew', handle })).toEqual({ status: 'unavailable' });
+        expect(await host.submit('reopen', advertise)).toMatchObject({ status: 'active' });
     }
     finally {
         await fixture.storage.close();
@@ -132,8 +180,12 @@ it('moves a renewed advertisement to only the freshly observed network, preservi
     try {
         const { issuer, dependencies } = await createNearbyRoom(fixture);
         const { service, submit } = createReplica(fixture, dependencies, issuer);
-        await submit('publish', advertise);
+        const original = await submit('publish', advertise);
         fixture.nowEpochMs += 1_000;
+        const retry = createReplica(fixture, dependencies, issuer);
+        expect(await retry.submit('publish', advertise, otherNetwork)).toEqual(original);
+        expect(await service.list(RETENTION_REF, network)).toHaveLength(1);
+        expect(await service.list(RETENTION_REF, otherNetwork)).toEqual([]);
         await expect(submit('publish', { ...advertise, label: 'changed' })).rejects.toThrow('app-inbox-idempotency-conflict');
         expect(await submit('renew', { action: 'renew', handle }, otherNetwork)).toEqual({
             status: 'active',

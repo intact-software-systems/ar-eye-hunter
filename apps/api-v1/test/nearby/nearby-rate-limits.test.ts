@@ -27,11 +27,11 @@ function createNearbyApp(): Hono {
                 now += 25;
                 return [];
             },
-            mutate: {
-                submit: async () => Either.ofRight({ status: 'stopped' }),
-                enqueue: async () => { throw new Error('Unexpected enqueue'); },
-                readAdmission: async () => undefined,
-                readReplay: async () => undefined
+            prepare: async ({ roomRef }) => {
+                if (roomRef.groupId.startsWith('unissued-')) {
+                    return null;
+                }
+                return { enqueue: async () => Either.ofRight({ wait: async () => Either.ofRight({ status: 'stopped' }) }) };
             }
         }
     });
@@ -79,6 +79,15 @@ test('anonymous posts cannot spend the network budget for withdrawing a listing'
     assert.equal((await withdraw(app, crypto.randomUUID())).status, 200);
 });
 
+test('a locally generated guest bearer cannot spend the network budget without host authority', async () => {
+    const app = createNearbyApp();
+    for (let index = 0; index < 240; index++) {
+        const rejected = await withdraw(app, 'unissued-' + index);
+        assert.deepEqual(await rejected.json(), { status: 'unavailable' });
+    }
+    assert.equal((await withdraw(app, crypto.randomUUID())).status, 200);
+});
+
 test('a single host and multiple hosts on the same network each face bounded writes', async () => {
     const app = createNearbyApp();
     const first = crypto.randomUUID();
@@ -86,7 +95,7 @@ test('a single host and multiple hosts on the same network each face bounded wri
         assert.equal((await withdraw(app, first)).status, 200);
     }
     assert.equal((await withdraw(app, first)).status, 429);
-    for (let index = 0; index < 224; index++) {
+    for (let index = 0; index < 225; index++) {
         assert.equal((await withdraw(app, crypto.randomUUID())).status, 200);
     }
     assert.equal((await withdraw(app, crypto.randomUUID())).status, 429);

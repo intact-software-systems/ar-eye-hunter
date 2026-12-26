@@ -28,7 +28,7 @@ it.each(['room', 'event'] as const)('requires an issued live host in the exact a
         const guest = await joinNearbyRoom(fixture, RETENTION_REF);
         expect(await readNearbyRoom(dependencies, issuer, now)).toMatchObject({
             available: false,
-            hostRevision: first?.hostRevision
+            hostGeneration: first?.hostGeneration
         });
         expect(await readNearbyRoom(dependencies, guest, now)).toBeNull();
         expect(await readNearbyRoom(dependencies, { ...issuer, sessionId: guest.sessionId }, now)).toBeNull();
@@ -79,7 +79,8 @@ it('distinguishes a returned manager from their earlier term even at the same cl
         expect(await readNearbyRoom(dependencies, guest, fixture.nowEpochMs)).not.toBeNull();
         await transfer(fixture, 'b', issuer.principalId);
         const current = await readNearbyRoom(dependencies, issuer, fixture.nowEpochMs);
-        expect(current?.hostRevision).toBeGreaterThan(first!.hostRevision);
+        expect(current).not.toBeNull();
+        expect(current?.hostGeneration).not.toEqual(first?.hostGeneration);
     }
     finally {
         await fixture.storage.close();

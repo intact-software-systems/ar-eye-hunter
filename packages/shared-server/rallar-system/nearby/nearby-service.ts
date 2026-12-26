@@ -9,9 +9,14 @@ import { validateComputedProjection } from '../computed-data-validation.ts';
 import { timeRallarAsync, type RallarTimingSink } from '../observability/timing.ts';
 import { computeSha256CanonicalJson } from '../protocol/compute-sha256-canonical-json.ts';
 import { decodeJsonWireValue } from '../protocol/json-wire-identity.ts';
-import { computeNearbyChange, type NearbyRead } from './compute-nearby-change.ts';
-import { decodeNearbyCommand, decodeNearbyResult, type NearbyCommand } from './nearby-command.ts';
-import { readNearbyIndex, readNearbyLease } from './nearby-storage.ts';
+import { computeNearbyChange, computeNearbyPrecondition, type NearbyRead } from './compute-nearby-change.ts';
+import {
+    decodeNearbyCommand,
+    decodeNearbyResult,
+    type NearbyCommand,
+    type NearbySubmission
+} from './nearby-command.ts';
+import { NEARBY_LEASE_MS, readNearbyIndex, readNearbyLease } from './nearby-storage.ts';
 import { readNearbyRoom, type NearbyRoomDependencies } from './read-nearby-room.ts';
 
 export namespace NearbyService {
@@ -24,10 +29,8 @@ export namespace NearbyService {
     }
 }
 
-const LEASE_MS = 60_000;
-
 export class NearbyService {
-    readonly mutate: RallarServerAppInbox.Operation<NearbyCommand, NearbyRoomResult>;
+    private readonly mutate: RallarServerAppInbox.Operation<NearbyCommand, NearbyRoomResult>;
     private readonly dependencies: NearbyService.Dependencies;
 
     constructor(dependencies: NearbyService.Dependencies) {
@@ -44,12 +47,16 @@ export class NearbyService {
                 }),
                 resourceId: requestId
             }),
+            // Retries can arrive after a network change or key rotation. Keep the winner's observation.
             toLogicalCommand: (command) =>
-                decodeJsonWireValue({ ...command, captured: null }, 'Logical nearby command'),
+                decodeJsonWireValue(
+                    { ...command, network: null, precondition: null, captured: null },
+                    'Logical nearby command'
+                ),
             materialize: (command) => ({
                 ...command,
                 captured: {
-                    expiresAtEpochMs: dependencies.nowEpochMs() + LEASE_MS,
+                    expiresAtEpochMs: dependencies.nowEpochMs() + NEARBY_LEASE_MS,
                     handle: command.request.action === 'advertise'
                         ? dependencies.createHandle()
                         : command.request.handle
@@ -59,6 +66,24 @@ export class NearbyService {
             decodeResult: decodeNearbyResult,
             writeQueuedCommand: (command, context) => this.writeQueuedCommand(command, context)
         });
+    }
+
+    async prepare(submission: NearbySubmission, traceId: string) {
+        const command = { ...submission, precondition: null, captured: null };
+        const retained = await this.mutate.readAdmission(command);
+        if (retained) {
+            return { enqueue: async () => retained };
+        }
+        const { runtime, nowEpochMs } = this.dependencies;
+        const [authority, lease] = await Promise.all([
+            readNearbyRoom(this.dependencies, submission, nowEpochMs()),
+            submission.request.action === 'stop' ? undefined : readNearbyLease(runtime, submission.roomRef)
+        ]);
+        if (!authority) {
+            return null;
+        }
+        const precondition = computeNearbyPrecondition(authority.hostGeneration, lease?.entry);
+        return { enqueue: () => this.mutate.enqueue({ command: { ...command, precondition }, traceId }) };
     }
 
     async list(scope: StateScope, network: string): Promise<readonly NearbyRoom[]> {
@@ -78,7 +103,7 @@ export class NearbyService {
                     return null;
                 }
                 const authority = await readNearbyRoom(this.dependencies, lease, now);
-                if (!authority || authority.hostRevision !== lease.hostRevision) {
+                if (!authority || authority.hostGeneration !== lease.hostGeneration) {
                     return null;
                 }
                 return {

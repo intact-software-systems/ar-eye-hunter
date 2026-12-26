@@ -16,6 +16,7 @@ import {
     PRESENCE_ADMISSIONS_NAMESPACE,
     SESSIONS_NAMESPACE
 } from '../group-state/persistence/group-state-runtime-namespaces.ts';
+import { computeSha256CanonicalJson } from '../protocol/compute-sha256-canonical-json.ts';
 import type { RoomEventAuthority } from '../room-events/room-event-authority.ts';
 import type { RoomEventRepository } from '../room-events/room-event-repository.ts';
 
@@ -31,7 +32,7 @@ export interface NearbyRoomIssuer {
 
 export interface NearbyRoomAuthority {
     readonly available: boolean;
-    readonly hostRevision: number;
+    readonly hostGeneration: string;
     readonly fences: readonly RuntimeStateGuardedBatchEffect[];
 }
 
@@ -66,11 +67,15 @@ export async function readNearbyRoom(
     ) {
         return null;
     }
-    // Handover and closure both update the lobby. Only the owner's own membership revision
-    // survives unrelated joins while distinguishing a transfer away and back.
+    // Neither another player's join nor a heartbeat changes the host's consent.
+    // A transfer away and back or a fresh connection must end it.
     return {
         available: hasPlayerSeat(room.value, read, nowEpochMs),
-        hostRevision: host.entry.revision,
+        hostGeneration: computeSha256CanonicalJson({
+            membershipRevision: host.entry.revision,
+            generationId: presence.value.generationId,
+            generationVersion: presence.value.generationVersion
+        }),
         fences: [
             fenceRuntimeStateEntry(GROUPS_NAMESPACE, room.entry),
             fenceRuntimeStateEntry(AUTH_SESSIONS_BY_SESSION_NAMESPACE, session.entry),
