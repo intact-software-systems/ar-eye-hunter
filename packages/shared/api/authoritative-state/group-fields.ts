@@ -113,7 +113,7 @@ export function decodeAuthoritativeGroupMember(value: unknown, ref: GroupRef, la
 export function decodeAuthoritativeGroup(
     value: WireValue,
     revision: GroupStateCausalRevision,
-    label: string
+    label: 'GroupSnapshot.group' | 'GroupStateDeltaEnvelope.group'
 ) {
     const group = decodeRecord(value, label);
     exact(group, [...GROUP_KEYS, ...validatedRoomGuestFields(group), ...validatedRoomEventFields(group)], label);
@@ -132,11 +132,12 @@ export function decodeAuthoritativeGroup(
         positiveInteger(group[key], `${label}.${key}`);
     }
     nonNegativeInteger(group.presenceVersion, `${label}.presenceVersion`);
+    const revisionLabel = label === 'GroupSnapshot.group' ? 'causalRevision' : 'resultingCausalRevision';
     if (group.snapshotVersion !== revision.groupRevision) {
-        fail(`${label}.snapshotVersion differs from causalRevision.groupRevision`);
+        fail(`${label}.snapshotVersion differs from ${revisionLabel}.groupRevision`);
     }
     if (group.presenceVersion !== revision.presenceRevision) {
-        fail(`${label}.presenceVersion differs from causalRevision.presenceRevision`);
+        fail(`${label}.presenceVersion differs from ${revisionLabel}.presenceRevision`);
     }
     assertAudit(group.created, `${label}.created`);
     assertAudit(group.updated, `${label}.updated`);
