@@ -1,23 +1,23 @@
 import { toScopedOverlayId } from './api-type-utils.ts';
-import { decodeAuthoritativeGroup, decodeAuthoritativeGroupMember } from './authoritative-state/group-fields.ts';
+import { assertActor, assertAudit, nullableAudit } from './authoritative-state/audit-fields.ts';
 import {
-    assertActor,
-    assertAudit,
     causalRevision,
+    decodeAuthoritativeGroup,
+    decodeAuthoritativeGroupMember,
+    sameGroupRef
+} from './authoritative-state/group-fields.ts';
+import {
     decodeArray,
     decodeRecord,
     decodeStringArray,
-    enumValue,
     exact,
     fail,
     nonEmptyString,
     nonNegativeInteger,
-    nullableAudit,
     nullableNonNegativeInteger,
     nullablePositiveInteger,
     nullableString,
     positiveInteger,
-    sameGroupRef,
     type WireObject,
     type WireValue
 } from './authoritative-state/wire-fields.ts';
@@ -26,6 +26,7 @@ import type {
     ClientPrincipalRef,
     ClientSnapshot
 } from './client-types.ts';
+import { requireOneOf } from './exact-object-decoding.ts';
 import { toClientSnapshotLastSeenAtEpochMs } from './group-client-views.ts';
 import { decodeGroupPresencePublicationKey } from './group-presence/decode-group-presence-publication-key.ts';
 import { decodeGroupPublicationGrantList } from './group-publication/group-publication-grants.ts';
@@ -241,7 +242,7 @@ function decodeClientPrincipal(snapshot: WireObject, scope?: StateScope) {
     const principal = decodeRecord(snapshot.principal, 'ClientSnapshot.principal');
     exact(principal, CLIENT_PRINCIPAL_KEYS, 'ClientSnapshot.principal');
     const ref = clientRef(principal, 'ClientSnapshot.principal', scope);
-    enumValue(principal.status, ['active', 'disabled', 'deleted'], 'ClientSnapshot.principal.status');
+    requireOneOf(principal.status, ['active', 'disabled', 'deleted'], 'ClientSnapshot.principal.status');
     nonEmptyString(principal.username, 'ClientSnapshot.principal.username');
     for (const key of ['displayName', 'avatarUrl', 'authProvider', 'externalSubjectId'] as const) {
         nullableString(principal[key], `ClientSnapshot.principal.${key}`);
@@ -290,8 +291,8 @@ function decodeClientInstances(snapshot: WireObject, ref: ClientPrincipalRef): R
             fail('ClientSnapshot has duplicate instances');
         }
         instanceIds.add(instance.clientInstanceId);
-        enumValue(instance.status, ['active', 'revoked', 'retired'], 'ClientSnapshot.instance.status');
-        enumValue(
+        requireOneOf(instance.status, ['active', 'revoked', 'retired'], 'ClientSnapshot.instance.status');
+        requireOneOf(
             instance.platform,
             ['web', 'ios', 'android', 'desktop', 'server', 'unknown'],
             'ClientSnapshot.instance.platform'
@@ -329,12 +330,12 @@ function decodeClientSessions(snapshot: WireObject, ref: ClientPrincipalRef, ins
             fail('ClientSnapshot active session instance is missing');
         }
         positiveInteger(session.generationVersion, 'ClientSnapshot.session.generationVersion');
-        enumValue(
+        requireOneOf(
             session.presenceState,
             ['online', 'offline', 'away', 'busy'],
             'ClientSnapshot.session.presenceState'
         );
-        enumValue(
+        requireOneOf(
             session.transport,
             ['ws', 'http', 'rtc', 'unknown'],
             'ClientSnapshot.session.transport'
@@ -552,7 +553,7 @@ export function validateAuthoritativeOverlayTopologySnapshot(
         fail('RallarOverlayTopologySnapshot overlayId is not canonical');
     }
     nonEmptyString(topology.name, 'RallarOverlayTopologySnapshot.name');
-    enumValue(topology.topology, RALLAR_RTC_TOPOLOGY_KINDS, 'RallarOverlayTopologySnapshot.topology');
+    requireOneOf(topology.topology, RALLAR_RTC_TOPOLOGY_KINDS, 'RallarOverlayTopologySnapshot.topology');
     nonEmptyString(topology.createdByClientId, 'RallarOverlayTopologySnapshot.createdByClientId');
     assertOverlayRouting(topology);
     nonNegativeInteger(topology.version, 'RallarOverlayTopologySnapshot.version');
@@ -694,7 +695,7 @@ export function validateAuthoritativeClientEvent(
         fail('ClientEvent is outside the requested principal');
     }
     nonEmptyString(event.eventId, 'ClientEvent.eventId');
-    enumValue(event.eventType, CLIENT_EVENT_TYPES, 'ClientEvent.eventType');
+    requireOneOf(event.eventType, CLIENT_EVENT_TYPES, 'ClientEvent.eventType');
     positiveInteger(event.snapshotVersion, 'ClientEvent.snapshotVersion');
     nullableString(event.clientInstanceId, 'ClientEvent.clientInstanceId');
     nullableString(event.sessionId, 'ClientEvent.sessionId');
@@ -717,7 +718,7 @@ export function validateAuthoritativeGroupEvent(
         fail('GroupEvent is outside the requested group');
     }
     nonEmptyString(event.eventId, 'GroupEvent.eventId');
-    enumValue(event.eventType, GROUP_EVENT_TYPES, 'GroupEvent.eventType');
+    requireOneOf(event.eventType, GROUP_EVENT_TYPES, 'GroupEvent.eventType');
     nonNegativeInteger(event.snapshotVersion, 'GroupEvent.snapshotVersion');
     causalRevision(event.causalRevision, 'GroupEvent.causalRevision');
     nonNegativeInteger(event.occurredAtEpochMs, 'GroupEvent.occurredAtEpochMs');

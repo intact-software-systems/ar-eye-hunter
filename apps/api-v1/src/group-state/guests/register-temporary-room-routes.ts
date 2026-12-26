@@ -5,6 +5,7 @@ import { readRateLimiter } from '@shared-server/http/rate-limit-service.ts';
 import { authorizationDenied } from '@shared-server/http/request-auth-service.ts';
 import { hashAuthSecret } from '@shared-server/rallar-system/auth/credentials/hash-auth-secret.ts';
 import { toRoomGuestCredential } from '@shared-server/rallar-system/auth/credentials/room-guest-credential.ts';
+import type { GuestEventCreation } from '@shared-server/rallar-system/room-events/guest-event-creation.ts';
 import { isApiJsonObject, type ApiJsonValue } from '@shared/api/api-json-value.ts';
 import { countGroupPlayers } from '@shared/api/group-spectating.ts';
 import type { RoomEvent } from '@shared/api/room-events/room-event.ts';
@@ -240,7 +241,11 @@ function resolveGuestLifetime(policy: GuestCreationPolicy['policy'], lifetimeMs 
     return lifetimeMs;
 }
 
-async function readEventHost(context: Context, dependencies: GroupStateRouteDependencies, proposal: GuestEventMatch) {
+async function readEventHost(
+    context: Context,
+    dependencies: GroupStateRouteDependencies,
+    proposal: GuestEventMatch
+): Promise<NonNullable<GuestEventCreation['match']>> {
     const session = await requireGatheringSession(context, proposal.source, {
         readSnapshot: (ref) => dependencies.groupStateService.readCurrentSnapshot(ref),
         nowEpochMs: dependencies.nowEpochMs

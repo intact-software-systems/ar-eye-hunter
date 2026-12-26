@@ -1,3 +1,4 @@
+import { requireOneOf } from '../exact-object-decoding.ts';
 import { GROUP_ACTIVATION_CONDITIONS } from '../group-lifecycle/activation-status/compute-group-activation-condition.ts';
 import {
     GROUP_ACTIVATION_STATUS_KEYS,
@@ -20,20 +21,17 @@ import {
 import { validatedRoomEventFields } from '../room-events/room-event-binding.ts';
 import { validatedRoomGuestFields } from '../room-guests/invitation.ts';
 import { assertGroupMemberFields } from './assert-group-member-fields.ts';
+import { assertAudit, nullableAudit } from './audit-fields.ts';
 import {
-    assertAudit,
     decodeArray,
     decodeRecord,
-    enumValue,
     exact,
     fail,
     nonEmptyString,
     nonNegativeInteger,
-    nullableAudit,
     nullablePositiveInteger,
     nullableString,
     positiveInteger,
-    sameGroupRef,
     type WireObject,
     type WireValue
 } from './wire-fields.ts';
@@ -76,6 +74,30 @@ const GROUP_KEYS = [
     'activationStatus'
 ];
 
+export function sameGroupRef(value: WireObject, ref: GroupRef, label: string): void {
+    if (
+        value.applicationId !== ref.applicationId ||
+        value.workspaceId !== ref.workspaceId ||
+        value.groupId !== ref.groupId
+    ) {
+        fail(`${label} scope is inconsistent`);
+    }
+}
+
+export function causalRevision(
+    value: WireValue,
+    label: string
+): GroupStateCausalRevision {
+    const causal = decodeRecord(value, label);
+    exact(causal, ['groupRevision', 'presenceRevision'], label);
+    nonNegativeInteger(causal.groupRevision, `${label}.groupRevision`);
+    nonNegativeInteger(causal.presenceRevision, `${label}.presenceRevision`);
+    return {
+        groupRevision: causal.groupRevision,
+        presenceRevision: causal.presenceRevision
+    };
+}
+
 export function decodeAuthoritativeGroupMember(value: unknown, ref: GroupRef, label: string): GroupMember {
     const member = decodeRecord(value, label);
     assertGroupMemberFields(member, label);
@@ -98,9 +120,9 @@ export function decodeAuthoritativeGroup(
     nullableString(group.slug, `${label}.slug`);
     nonEmptyString(group.displayName, `${label}.displayName`);
     nullableString(group.description, `${label}.description`);
-    enumValue(group.kind, ['party', 'room', 'team', 'custom'], `${label}.kind`);
-    enumValue(group.status, ['active', 'archived', 'deleted'], `${label}.status`);
-    enumValue(group.joinMode, ['invite-only', 'code', 'open'], `${label}.joinMode`);
+    requireOneOf(group.kind, ['party', 'room', 'team', 'custom'], `${label}.kind`);
+    requireOneOf(group.status, ['active', 'archived', 'deleted'], `${label}.status`);
+    requireOneOf(group.joinMode, ['invite-only', 'code', 'open'], `${label}.joinMode`);
     nullablePositiveInteger(group.maxMembers, `${label}.maxMembers`);
     nullablePositiveInteger(group.maxSessionsPerMember, `${label}.maxSessionsPerMember`);
     const metadata = decodeRecord(group.metadata, `${label}.metadata`);
@@ -110,11 +132,11 @@ export function decodeAuthoritativeGroup(
         positiveInteger(group[key], `${label}.${key}`);
     }
     nonNegativeInteger(group.presenceVersion, `${label}.presenceVersion`);
-    if (
-        group.snapshotVersion !== revision.groupRevision ||
-        group.presenceVersion !== revision.presenceRevision
-    ) {
-        fail(`${label} revisions differ from the authoritative revision`);
+    if (group.snapshotVersion !== revision.groupRevision) {
+        fail(`${label}.snapshotVersion differs from causalRevision.groupRevision`);
+    }
+    if (group.presenceVersion !== revision.presenceRevision) {
+        fail(`${label}.presenceVersion differs from causalRevision.presenceRevision`);
     }
     assertAudit(group.created, `${label}.created`);
     assertAudit(group.updated, `${label}.updated`);
@@ -129,7 +151,7 @@ export function decodeAuthoritativeGroup(
 }
 
 function assertFormation(group: WireObject, label: string): void {
-    enumValue(
+    requireOneOf(
         group.lifecycleState,
         GROUP_LIFECYCLE_STATES,
         `${label}.lifecycleState`
@@ -159,7 +181,7 @@ function assertFormation(group: WireObject, label: string): void {
             `${label}.acceptedLayoutIdentity`
         );
     }
-    enumValue(group.transportState, GROUP_TRANSPORT_STATES, `${label}.transportState`);
+    requireOneOf(group.transportState, GROUP_TRANSPORT_STATES, `${label}.transportState`);
     assertGroupMemberPolicy(decodeRecord(group.memberPolicy, `${label}.memberPolicy`), `${label}.memberPolicy`);
     if (group.activationStatus !== null) {
         validateGroupActivationStatusPayload(
@@ -175,7 +197,7 @@ function assertFormationOutcome(outcome: WireObject, label: string): void {
         ['outcome', 'observedRate', 'atEpochMs', 'formationEpoch'],
         `${label}.lastFormationOutcome`
     );
-    enumValue(
+    requireOneOf(
         outcome.outcome,
         ['activated', 'activated-degraded', 'below-floor'],
         `${label}.lastFormationOutcome.outcome`
@@ -197,7 +219,7 @@ function assertGroupLayoutIdentity(identity: WireObject, label: string): void {
     for (const key of ['groupRevision', 'presenceRevision', 'version'] as const) {
         nonNegativeInteger(identity[key], `${label}.${key}`);
     }
-    enumValue(identity.state, GROUP_LAYOUT_IDENTITY_STATES, `${label}.state`);
+    requireOneOf(identity.state, GROUP_LAYOUT_IDENTITY_STATES, `${label}.state`);
 }
 
 function assertGroupMemberPolicy(memberPolicy: WireObject, label: string): void {
@@ -206,7 +228,7 @@ function assertGroupMemberPolicy(memberPolicy: WireObject, label: string): void 
     if (memberPolicy.maxConcurrentEdgeSetups > MAX_GROUP_CONCURRENT_EDGE_SETUPS) {
         fail(`${label}.maxConcurrentEdgeSetups exceeds the policy bound`);
     }
-    enumValue(memberPolicy.transports, GROUP_ESTABLISHMENT_TRANSPORTS, `${label}.transports`);
+    requireOneOf(memberPolicy.transports, GROUP_ESTABLISHMENT_TRANSPORTS, `${label}.transports`);
 }
 
 function assertGroupLifecycle(group: WireObject, label: string): void {
@@ -230,7 +252,7 @@ export function validateGroupActivationStatusPayload(
     label: string
 ): void {
     exact(status, GROUP_ACTIVATION_STATUS_KEYS, label);
-    enumValue(status.condition, GROUP_ACTIVATION_CONDITIONS, `${label}.condition`);
+    requireOneOf(status.condition, GROUP_ACTIVATION_CONDITIONS, `${label}.condition`);
     const rate = status.coverageRate;
     if (typeof rate !== 'number' || !Number.isFinite(rate) || rate < 0 || rate > 1) {
         fail(`${label}.coverageRate must be a rate between 0 and 1`);

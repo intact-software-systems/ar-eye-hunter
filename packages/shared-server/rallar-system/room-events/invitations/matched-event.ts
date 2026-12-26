@@ -8,6 +8,7 @@ import { GroupMutationAuthorizationError } from '../../group-state/group-mutatio
 import type { GroupMutationComputedWrite } from '../../group-state/mutation/group-mutation-contracts.ts';
 import {
     computeMatchmakingSettlement,
+    type MatchmakingSettlement,
     type MatchmakingSettlementRead
 } from '../../matchmaking/compute-matchmaking-mutation.ts';
 import { computeMatchmakingInvalidation, finishMatchmakingProposal } from '../../matchmaking/compute-matchmaking.ts';
@@ -16,6 +17,7 @@ import type { MatchmakingProposal } from '../../matchmaking/matchmaking-pool.ts'
 import type { MatchmakingRepository } from '../../matchmaking/matchmaking-repository.ts';
 import type { RallarTimingSink } from '../../observability/timing.ts';
 import { computeSha256CanonicalJson } from '../../protocol/compute-sha256-canonical-json.ts';
+import type { GuardedViewPublication } from '../../websocket/outbox/guarded-view-publication.ts';
 import type { GuestEventCreation } from '../guest-event-creation.ts';
 import type { EventInvitationService } from './event-invitation-service.ts';
 import type { EventInvitationRecord } from './event-invitation-store.ts';
@@ -122,7 +124,13 @@ interface EventHandoff extends MatchmakingSettlementRead {
     readonly writes: readonly GroupMutationComputedWrite[];
 }
 
-function computeHandoff(input: EventHandoff) {
+interface EventHandoffComputed {
+    readonly invitation: GuardedViewPublication;
+    readonly settlement: MatchmakingSettlement;
+    readonly validBeforeEpochMs: number;
+}
+
+function computeHandoff(input: EventHandoff): EventHandoffComputed {
     const { match, writes, pool, nowEpochMs } = input;
     const { sender, recipient, creation, proposal } = match;
     const { roomRef: lobby, principalId, requestId, guestTransport } = creation;
@@ -172,7 +180,7 @@ function computeHandoff(input: EventHandoff) {
     };
 }
 
-export function prepareEventHandoff(input: EventHandoff) {
+export function prepareEventHandoff(input: EventHandoff): EventHandoffComputed {
     const result = computeHandoff(input);
     const issue = validateComputedProjection(computeHandoff(input), result, 'Event handoff')[0];
     if (issue) {

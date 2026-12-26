@@ -2,7 +2,8 @@ import {
     requireExactOptionalKeys,
     requireOneOf,
     requirePositiveInteger,
-    requireString
+    requireString,
+    type RequireExactOptionalKeysInput
 } from '../exact-object-decoding.ts';
 import { DEPARTED_GROUP_MEMBER_STATUSES } from '../group-types.ts';
 import { decodeMatchSide } from '../matchmaking/match-side.ts';
@@ -25,7 +26,7 @@ const REQUIRED_MEMBER_KEYS = [
 ];
 
 /** Storage and wire readers own their scope and audit stamp checks. Both read the same membership. */
-export function assertGroupMemberFields(member: Readonly<Record<string, unknown>>, label: string): void {
+export function assertGroupMemberFields(member: RequireExactOptionalKeysInput['value'], label: string): void {
     requireExactOptionalKeys({
         value: member,
         required: REQUIRED_MEMBER_KEYS,
