@@ -1,6 +1,7 @@
 import type { SynchronousNotifications } from '@shared/cache/synchronous-notifications.ts';
 
 import type { TownMatchCheckpoints } from '../agreement/match-checkpoints.ts';
+import { TownLobbyHold } from '../agreement/town-lobby-hold.ts';
 import { permitsGuestFrame } from '../guest-round-clock.ts';
 import type { TownMatchFrame } from '../match-protocol.ts';
 import type { TownMatchRoom } from '../town-match-room.ts';
@@ -25,6 +26,7 @@ export class TownMatchConnection {
     private appointmentError = '';
     private recoveryError = '';
     private appointing = false;
+    private readonly lobbyHold = new TownLobbyHold();
     private readonly dependencies: TownMatchSession.Dependencies;
     private readonly room: TownMatchRoom;
     private readonly round: TownMatchRound;
@@ -51,6 +53,12 @@ export class TownMatchConnection {
         const match = checkpoint?.committed?.state;
         const authorityAligned = checkpoint?.authority.epoch === director.appointment?.epoch &&
             checkpoint?.authority.sessionId === director.appointment?.sessionId;
+        const isAlone = members.length < 2;
+        const holdsLobby = this.lobbyHold.holds({
+            isHost: director.isDirector,
+            hasMatch: match !== undefined,
+            isAlone
+        });
         const { interruption, recovering } = this.round.recovery.status({
             match,
             available,
@@ -71,8 +79,11 @@ export class TownMatchConnection {
             interruption,
             inputGeneration: this.round.generation,
             error: this.error || this.recoveryError || (director.isFresh ? '' : this.appointmentError),
-            appointmentEligibility,
+            appointmentEligibility: holdsLobby && isAlone
+                ? { allowed: true, status: 'allowed' }
+                : appointmentEligibility,
             appointing: this.appointing,
+            holdsLobby,
             livePoses: available && !recovering
                 ? this.round.livePoses.resolve(match, this.dependencies.timers.nowMs())
                 : undefined,
@@ -81,7 +92,13 @@ export class TownMatchConnection {
         };
     }
 
-    async appoint(): Promise<void> {
+    /** The player asks to host. */
+    appoint(): Promise<void> {
+        this.lobbyHold.request();
+        return this.claimHostRole();
+    }
+
+    private async claimHostRole(): Promise<void> {
         if (this.appointing || !this.room.getView().appointmentEligibility.allowed) {
             return;
         }
@@ -113,9 +130,18 @@ export class TownMatchConnection {
 
     async recoverConnection(): Promise<void> {
         const view = this.getView();
+        const { director, members } = this.room.getView();
+        this.lobbyHold.observe({
+            isHost: view.available && view.isDirector,
+            hasMatch: view.match !== undefined,
+            isAlone: members.length < 2
+        }, this.dependencies.timers.nowMs());
         if (!view.recovering) {
             this.round.recovery.resetWait();
-            if (!view.match || view.available) {
+            // The others wait for the first in line, also when its page was loaded again and has no match to recover.
+            const mayHaveToHost = view.match !== undefined ||
+                (director.appointment !== undefined && members.length > 1);
+            if (view.available || !mayHaveToHost) {
                 this.recoveryError = '';
                 return;
             }
@@ -128,12 +154,12 @@ export class TownMatchConnection {
         try {
             const shouldAppoint = await this.room.refreshForRecovery();
             if (shouldAppoint) {
-                await this.appoint();
+                await this.claimHostRole();
             }
         }
         catch (error) {
             // A failed refresh must not starve agreement over a still-authorized live channel.
-            if (!this.signal.aborted) {
+            if (!this.signal.aborted && view.match) {
                 this.recoveryError = error instanceof Error ? error.message : 'The room could not be refreshed.';
             }
         }

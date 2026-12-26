@@ -10,6 +10,7 @@ import {
 } from './checkpoint-policy.ts';
 import { isShownStateAhead } from './is-shown-state-ahead.ts';
 import {
+    canHostGoOnFrom,
     computeRetainedProposals,
     isAcknowledgedByAll,
     isFromParticipant,
@@ -75,6 +76,7 @@ export class TownMatchCheckpoints {
     private resynchronizing = false;
     private wasAway = false;
     private readonly wait = new TownAgreementWait();
+    private readonly waitForReports = new TownAgreementWait();
     private agreedUnderHost = false;
 
     constructor(authority: TownMatchAuthority, localSessionId: string) {
@@ -90,12 +92,13 @@ export class TownMatchCheckpoints {
             recoveryRequired: this.recoveryRequired,
             recoveryCheckpoint: this.recoveryCheckpoint,
             retainedProposals: this.retainedProposals,
-            catchingUp: (this.resynchronizing || this.lostTouch) && this.localSessionId !== this.authority.sessionId,
+            catchingUp: (this.resynchronizing || this.lostTouch) && !this.hosts,
             waitedInVain: this.wait.inVain,
-            returning: this.lostTouch && this.localSessionId !== this.authority.sessionId,
-            recovered: this.recoveryCommitWitness && isReportedByEveryone({
+            returning: this.lostTouch && !this.hosts,
+            recovered: this.waitForReports.inVain || isReportedByEveryone({
                 authority: this.authority,
                 checkpoint: this.recoveryCheckpoint,
+                confirmed: this.recoveryCommitWitness,
                 reportedBy: this.recoverySessions
             })
         };
@@ -163,12 +166,12 @@ export class TownMatchCheckpoints {
             return Either.ofRight(false);
         }
         // Only a host the others could not reach is replaced, whatever it still confirmed to itself meanwhile.
-        this.wasAway ||= this.authority.sessionId === this.localSessionId &&
-            authority.sessionId !== this.localSessionId;
+        this.wasAway ||= this.hosts && authority.sessionId !== this.localSessionId;
         if (authority.epoch !== this.authority.epoch) {
             this.wait.restart();
             this.agreedUnderHost = false;
         }
+        this.waitForReports.restart();
         this.authority = authority;
         this.retainPendingProposal();
         this.recoverySessions.clear();
@@ -179,7 +182,7 @@ export class TownMatchCheckpoints {
     }
 
     interruptTransport(): void {
-        if (this.localSessionId !== this.authority.sessionId) {
+        if (!this.hosts) {
             this.retainPendingProposal();
         }
         this.wasAway = true;
@@ -220,15 +223,23 @@ export class TownMatchCheckpoints {
         return Either.ofRight(this.getState().recovered);
     }
 
-    /** A page without an agreement for too long follows the host, so no single page can stop the others for good. */
+    /**
+     * No single page can stop the others for good. A page without an agreement for too long follows the host. A host
+     * stops waiting for reports, because a page that was loaded again has no state to report; it still confirms nothing
+     * without the answer of everyone who is there.
+     */
     observeWait(now: number): void {
-        const waiting = this.differsFromHost || this.pending !== undefined;
-        this.wait.observe(waiting && this.localSessionId !== this.authority.sessionId, now);
+        this.wait.observe(!this.hosts && (this.differsFromHost || this.pending !== undefined), now);
+        this.waitForReports.observe(
+            canHostGoOnFrom(this.recoveryCheckpoint, this.authority, this.localSessionId),
+            now
+        );
     }
 
     /** The page cannot hear the host, so this time does not count. */
     interruptWait(): void {
         this.wait.interrupt();
+        this.waitForReports.interrupt();
     }
 
     observeHostMatch(proposal: Pick<TownMatchFrame, 'epoch' | 'matchId' | 'sequence'>): void {
@@ -240,7 +251,7 @@ export class TownMatchCheckpoints {
      * matter: its page can have been loaded again since.
      */
     readStateToShowHost(confirmationStalled: boolean): TownCheckpoint | undefined {
-        if (this.authority.sessionId === this.localSessionId || !(this.differsFromHost || confirmationStalled)) {
+        if (this.hosts || !(this.differsFromHost || confirmationStalled)) {
             return undefined;
         }
         return this.recoveryCommitWitness ? this.recoveryCheckpoint : this.committed;
@@ -254,13 +265,16 @@ export class TownMatchCheckpoints {
         const known = this.recoveryCheckpoint ?? this.committed;
         const { authority } = this;
         if (
-            authority.sessionId !== this.localSessionId || this.agreedUnderHost ||
-            !isShownStateAhead({ checkpoint, senderId, authority, known })
+            !this.hosts || this.agreedUnderHost || !isShownStateAhead({ checkpoint, senderId, authority, known })
         ) {
             return false;
         }
         this.settleOn(checkpoint);
         return true;
+    }
+
+    private get hosts(): boolean {
+        return this.localSessionId === this.authority.sessionId;
     }
 
     private get differsFromHost(): boolean {
@@ -303,5 +317,6 @@ export class TownMatchCheckpoints {
         this.resynchronizing = false;
         this.wasAway = false;
         this.wait.restart();
+        this.waitForReports.restart();
     }
 }
