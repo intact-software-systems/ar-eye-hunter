@@ -221,6 +221,8 @@ function installRtcFrameCapture(config: { topicId: string; samplesPerLane: numbe
         const envelopeKind = /^\{"protocol":"[^"]*","kind":"([a-z-]+)"/.exec(text)?.[1];
         if (envelopeKind !== undefined) {
             countLaneFrame(frame, `${channel.label}:${envelopeKind}`);
+            const own = /"senderId":"([^"]+)"/.exec(text)?.[1]; const seq = /"seq":(\d+)/.exec(text)?.[1];
+            if (own && seq) records.frames.push({ atEpochMs: frame.atEpochMs, carrier: 'rtc', direction, kind: envelopeKind as any, msgId: `${envelopeKind}:${own}:${seq}`, frameBytes: frame.bytes });
         }
         if (
             records.samples.filter((sample) => sample.lane === channel.label && sample.direction === direction)

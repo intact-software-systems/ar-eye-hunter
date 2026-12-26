@@ -4,6 +4,13 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { cpus, loadavg } from 'node:os';
 import { dirname } from 'node:path';
 
+import { keepPointerFree } from './keep-pointer-free.ts';
+import { initRelayedPeerConnections } from '../../../packages/shared-test/network-impairment/relayed-peer-connections/init-relayed-peer-connections.ts';
+import { RelayedPeerEndpoints } from '../../../packages/shared-test/network-impairment/relayed-peer-connections/relayed-peer-endpoints.ts';
+import { NetworkImpairmentDatagramRelay } from '../../../packages/shared-test/network-impairment/network-impairment-datagram-relay.ts';
+import { NetworkImpairmentStreamRelay, NETWORK_IMPAIRMENT_STREAM_MAX_HELD_BYTES, NETWORK_IMPAIRMENT_STREAM_SEGMENT_BYTES } from '../../../packages/shared-test/network-impairment/network-impairment-stream-relay.ts';
+import { UNIMPAIRED_NETWORK } from '../../../packages/shared-test/network-impairment/network-impairment.ts';
+import { createDefaultElapsedTimers } from '../../../packages/shared/resilience/timers.ts';
 import { roomBrowserTest, useIsolatedRoomPage, type IsolatedRoomPageRole } from '../room-browser-fixture.ts';
 import { openArenaOperations } from '../room-player-journey.ts';
 import {
@@ -18,7 +25,8 @@ import { prepareDirectorSaturator } from './director-saturator.ts';
 
 const DIRECTOR_TOPIC_ID = 'room.ar-eye-hunter.director';
 const POSE_LANE = 'rtc-game-input:input';
-const WINDOW_MS = 60_000;
+const WINDOW_MS = Number(process.env.TRIAL_WINDOW_MS ?? 60_000);
+const WEAK = Number(process.env.TRIAL_WEAK ?? 0);
 const ARRIVAL_GRACE_MS = 2_000;
 const ROOM_SIZES = [2, 3, 4, 6, 8];
 const ISOLATED_ROLES: readonly IsolatedRoomPageRole[] = [
@@ -43,7 +51,7 @@ roomBrowserTest('director send rates through the RTC limiter and the WS send cap
     );
     const playerCount = Number(process.env.RALLAR_DIRECTOR_SEND_RATES_PLAYERS ?? '2');
     expect(ROOM_SIZES).toContain(playerCount);
-    roomBrowserTest.setTimeout(240_000 + playerCount * 30_000);
+    roomBrowserTest.setTimeout(240_000 + playerCount * 45_000 + WINDOW_MS);
     const testInfo = roomBrowserTest.info();
     await useIsolatedPlayers(
         { browser, testInfo, count: playerCount - 1, use: (others) => measure([page, ...others], testInfo) },
@@ -78,6 +86,50 @@ async function measure(players: readonly Page[], testInfo: TestInfo): Promise<vo
     const apiBaseUrl = `http://127.0.0.1:${process.env.RALLAR_ARENA_API_PORT ?? '8080'}`;
     // A smaller canvas costs a software-rendered browser less per frame, so its pose loop can reach its 20 a second.
     const viewport = toViewport(process.env.RALLAR_DIRECTOR_SEND_RATES_VIEWPORT);
+    const timers = createDefaultElapsedTimers();
+    const relay = NetworkImpairmentDatagramRelay.create({ impairment: UNIMPAIRED_NETWORK, timers, ownerWaitMs: 5000 }).fold((i) => { throw new Error(i.join()); }, (r) => r);
+    const endpoints = new RelayedPeerEndpoints({ relay, timers, registrationWaitMs: 5000 });
+    for (const [index, player] of players.entries()) await initRelayedPeerConnections({ target: player, pageLabel: `p${index}`, endpoints });
+    for (const player of players) await player.addInitScript((less) => { (window as any).__sendLess = less; }, { once: (process.env.TRIAL_LESS ?? '').includes('once'), half: (process.env.TRIAL_LESS ?? '').includes('half'), ref: (process.env.TRIAL_LESS ?? '').includes('ref') });
+    let stream: NetworkImpairmentStreamRelay | undefined;
+    const otherStreams: NetworkImpairmentStreamRelay[] = [];
+    if (process.env.TRIAL_SHARED) {
+        const port = Number(process.env.RALLAR_ARENA_API_PORT); const relayPort = port + 5;
+        stream = (await NetworkImpairmentStreamRelay.open({ impairment: UNIMPAIRED_NETWORK, timers, route: { listenHost: '127.0.0.1', listenPort: relayPort, upstreamHost: '127.0.0.1', upstreamPort: port }, direction: { segmentBytes: NETWORK_IMPAIRMENT_STREAM_SEGMENT_BYTES, maxHeldBytes: NETWORK_IMPAIRMENT_STREAM_MAX_HELD_BYTES } })).fold((f) => { throw new Error(JSON.stringify(f)); }, (r) => r);
+        for (const [index, player] of players.entries()) {
+            if (index === WEAK) continue;
+            const listenPort = relayPort + index + 1;
+            otherStreams.push((await NetworkImpairmentStreamRelay.open({ impairment: { ...UNIMPAIRED_NETWORK, seed: 777 }, timers, route: { listenHost: '127.0.0.1', listenPort, upstreamHost: '127.0.0.1', upstreamPort: port }, direction: { segmentBytes: NETWORK_IMPAIRMENT_STREAM_SEGMENT_BYTES, maxHeldBytes: NETWORK_IMPAIRMENT_STREAM_MAX_HELD_BYTES } })).fold((f) => { throw new Error(JSON.stringify(f)); }, (r) => r));
+            await player.addInitScript(({ port, listenPort }) => { const Native = window.WebSocket; window.WebSocket = class extends Native { constructor(url: string | URL, protocols?: string | string[]) { super(String(url).replace(`:${port}`, `:${listenPort}`), protocols); } } as any; }, { port, listenPort });
+        }
+        await players[WEAK]!.addInitScript(({ port, relayPort, rule, bytes, quietMs, busyBytes, holdMs, stallMs }) => {
+            if (stallMs > 0) setInterval(() => { const end = performance.now() + stallMs; while (performance.now() < end); }, 12_000);
+            const Native = window.WebSocket;
+            window.WebSocket = class extends Native { constructor(url: string | URL, protocols?: string | string[]) { super(String(url).replace(`:${port}`, `:${relayPort}`), protocols); } } as any;
+            const fullSince: Record<string, number | undefined> = {};  const log: any = { doomed: 0, asked: 0, flips: [] as [number, string, number][], sinceFull: 0 }; let server = false; let quiet = quietMs; let returnedAt = -Infinity; let lastBusy = 0; (window as any).__trialNoBreaker = rule.startsWith('sticky') || rule.startsWith('server'); const seen: Record<string, { t: number; drained: number; }[]> = {}; (window as any).__trialLog = log;
+            (window as any).__trial = (where: string, peer: string, now: { buffered: number; drained: number; }, type: string) => {
+                const t = performance.now(); const list = seen[peer] ??= []; list.push({ t, drained: now.drained }); while (list.length > 2 && t - list[1]!.t > 1000) list.shift();
+                if ((!type.endsWith('.live.v1') && !rule.includes('all')) || rule === 'none') return false;
+                if ((where === 'admit') !== rule.endsWith('ws')) return false;
+                log.asked++;
+                let doomed = false;
+                if (rule.startsWith('server')) doomed = true;
+                else if (rule.startsWith('sticky')) {
+                    // Busy is more than one small message: a receipt just handed over still counts as unsent for some ms.
+                    if (server && now.buffered > 0) { log.busy ??= {}; const k = now.buffered > 8192 ? '>8K' : now.buffered > 2048 ? '>2K' : '<=2K'; log.busy[k] = (log.busy[k] ?? 0) + 1; }
+                    if (now.buffered > busyBytes) lastBusy = t;
+                    fullSince[peer] = now.buffered >= bytes ? fullSince[peer] ?? t : undefined;
+                    if (!server && fullSince[peer] !== undefined && t - fullSince[peer]! >= holdMs) { server = true; if (rule.includes('backoff')) quiet = t - returnedAt < 10_000 ? Math.min(quiet * 2, 120_000) : t - returnedAt > 30_000 ? quietMs : quiet; lastBusy = t; log.flips.push([Date.now(), 'server', now.buffered, quiet]); }
+                    else if (server && t - lastBusy >= quiet) { server = false; returnedAt = t; log.flips.push([Date.now(), 'peers', now.buffered]); }
+                    doomed = server;
+                }
+                else if (rule.startsWith('always')) doomed = true; else if (rule.startsWith('fixed')) doomed = now.buffered >= bytes;
+                else { const old = list[0]!; const dt = t - old.t; const rate = (now.drained - old.drained) / Math.max(dt, 1) * 1000; doomed = now.buffered > 0 && dt >= 300 && (now.buffered + 7000) / Math.max(rate, 1) > 0.9; }
+                if (doomed) log.doomed++;
+                return doomed;
+            };
+        }, { port, relayPort, rule: process.env.TRIAL_RULE ?? 'none', bytes: Number(process.env.TRIAL_BYTES ?? 16384), quietMs: Number(process.env.TRIAL_QUIET_MS ?? 5000), busyBytes: Number(process.env.TRIAL_BUSY_BYTES ?? 0), holdMs: Number(process.env.TRIAL_HOLD_MS ?? 0), stallMs: Number(process.env.TRIAL_STALL_MS ?? 0) });
+    }
     const readCaptures = players.map((player, index) => startPageFrameCapture(player, index, DIRECTOR_TOPIC_ID));
     // Opt-in: the director's page writes its own stream on the director's topic at this rate through the window, so
     // the WS server's send buckets meet a busy stream beside the heartbeat.
@@ -90,15 +142,39 @@ async function measure(players: readonly Page[], testInfo: TestInfo): Promise<vo
         await enterOneRoom(players, requireBaseUrl(testInfo), viewport);
         await startMatch(players);
         const rtcReadyPeersAtStart = await Promise.all(players.map(readRtcReadyPeers));
+        for (const player of players) { await keepPointerFree(player); const close = player.getByRole('button', { name: 'Close Ops', exact: true }); if (await close.isVisible()) await close.click(); await player.mouse.click(300, 300); }
+        let walking = true; let back = false;
+        void (async () => { while (walking) { const key = back ? 'KeyS' : 'KeyW'; await Promise.all(players.map((q) => q.keyboard.down(key))); await new Promise((d) => setTimeout(d, 1500)); await Promise.all(players.map((q) => q.keyboard.up(key))); await Promise.all(players.map((q) => q.mouse.click(300, 300))); back = !back; } })().catch(() => undefined);
+        const cap = Number(process.env.TRIAL_CAP ?? 0);
+        const marks: any[] = [];
+        const toCounts = () => ({ at: Date.now(), p2p: [...relay.getCounts().byLinkName].map(([k, v]) => [k, v.offered.bytes, v.released.bytes, v.queueDropped.units]), ws: [stream, ...otherStreams].map((r) => r ? [...r.getCounts().byLinkName].map(([k, v]) => [k.replace(/^\d+:/, ''), v.released.bytes]) : []) });
+        const applyCap = (bytesPerSecond: number) => {
+            marks.push(['before-change', toCounts()]);
+            const wsOnly = process.env.TRIAL_SHARED === 'ws';
+            const [netLatency, netJitter, netLoss] = (process.env.TRIAL_NET ?? '50:0:0').split(':').map(Number) as [number, number, number];
+            const [wsBytes, wsLatency] = (process.env.TRIAL_WS ?? '').split(':').map(Number) as [number, number];
+            relay.setImpairment({ ...UNIMPAIRED_NETWORK, latencyMs: netLatency, jitterMs: netJitter, lossRatio: netLoss, ...(bytesPerSecond > 0 && !wsOnly ? { bytesPerSecond, queueLimitMs: 1000 } : {}) }).fold((i) => { throw new Error(i.join()); }, () => undefined);
+            stream?.setImpairment({ ...UNIMPAIRED_NETWORK, latencyMs: process.env.TRIAL_WS ? wsLatency : wsOnly && bytesPerSecond > 0 ? 400 : netLatency + netJitter / 2, bytesPerSecond: process.env.TRIAL_WS ? wsBytes : bytesPerSecond > 0 ? bytesPerSecond : 'uncapped' }).fold((i) => { throw new Error(i.join()); }, () => undefined);
+            marks.push(['changed', toCounts(), bytesPerSecond]);
+        };
+        const before = relay.getCounts();
+        applyCap(cap);
         const windowStartEpochMs = Math.ceil((Date.now() + 1_000) / 1_000) * 1_000;
         const windowEndEpochMs = windowStartEpochMs + WINDOW_MS;
         await waitUntil(windowStartEpochMs);
+        marks.push(['window-start', toCounts()]); const usageAtStart = await Promise.all(players.map((q) => q.evaluate(() => (window as any).__trialUsage?.())));
+        const plan = (process.env.TRIAL_PLAN ?? '').split('/').filter(Boolean).map((x) => x.split(':').map(Number) as [number, number]);
+        const planTimers = plan.map(([atS, bps]) => setTimeout(() => applyCap(bps), atS * 1000));
         await saturator?.start();
         const freshness = await sampleFreshness(players.slice(1), windowEndEpochMs);
         const saturated = await saturator?.stop();
+        await waitUntil(windowEndEpochMs); marks.push(['window-end', toCounts()]);
         await waitUntil(windowEndEpochMs + ARRIVAL_GRACE_MS);
+        planTimers.forEach(clearTimeout); const usageAtEnd = await Promise.all(players.map((q) => q.evaluate(() => (window as any).__trialUsage?.())));
         const rtcReadyPeersAtEnd = await Promise.all(players.map(readRtcReadyPeers));
         const captures = await Promise.all(readCaptures.map((read) => read()));
+        walking = false; for (const [i, q] of players.entries()) await q.screenshot({ path: `${process.env.TRIAL_OUT}-${i}.png` });
+        writeFileSync(process.env.TRIAL_OUT!, JSON.stringify({ marks, usageAtStart, usageAtEnd, plan, shared: process.env.TRIAL_SHARED, cap, windowStartEpochMs, windowEndEpochMs, traffic: relay.getCounts(), less: process.env.TRIAL_LESS ?? '', links: [...relay.getCounts().byLinkName], ws: stream ? [...stream.getCounts().byLinkName] : [], rule: process.env.TRIAL_RULE, weak: WEAK, net: process.env.TRIAL_NET, wsPath: process.env.TRIAL_WS, log: await players[WEAK]!.evaluate(() => (window as any).__trialLog), before, captures }));
         const capture: DirectorSendRatesCapture = {
             pageCount: players.length,
             directorPageIndex: 0,
@@ -132,6 +208,7 @@ async function measure(players: readonly Page[], testInfo: TestInfo): Promise<vo
         }, testInfo);
     }
     finally {
+        await relay.close?.(); await stream?.close(); for (const other of otherStreams) await other.close();
         capacity.stop();
     }
 }
@@ -165,9 +242,9 @@ async function enterOneRoom(
 async function startMatch(players: readonly Page[]): Promise<void> {
     const [director, ...others] = players as [Page, ...Page[]];
     await appointDirector(director);
-    await director.getByRole('button', { name: '3m', exact: true }).click();
+    await director.getByRole('button', { name: WINDOW_MS > 100_000 ? '5m' : '3m', exact: true }).click();
     for (const player of players) {
-        await expect(player.locator('.match-panel strong')).toHaveText(/^[0-3]:\d{2}$/, { timeout: 30_000 });
+        await expect(player.locator('.match-panel strong')).toHaveText(/^[0-5]:\d{2}$/, { timeout: 30_000 });
     }
     for (const other of others) {
         await other.getByRole('button', { name: 'Diag', exact: true }).click();
@@ -220,7 +297,7 @@ async function registerHunter(page: Page, spaBaseUrl: string, username: string):
 
 async function appointDirector(director: Page): Promise<void> {
     const appoint = director.getByRole('button', { name: 'Appoint this SPA', exact: true });
-    const start = director.getByRole('button', { name: '3m', exact: true });
+    const start = director.getByRole('button', { name: WINDOW_MS > 100_000 ? '5m' : '3m', exact: true });
     // The host's own automatic appointment can land between the enabled check and the click.
     await expect(async () => {
         if (await appoint.isEnabled()) {
