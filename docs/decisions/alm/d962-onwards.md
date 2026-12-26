@@ -5916,14 +5916,36 @@ The question and its options, word for word as put to the maintainer:
   - All offers at one instant, watched for about 33 s, 150 members: with the memory all 750 pairs were done after 23.7
     to 27.9 s and no signal was lost; without the check after 24.6 to 32.8 s, and in one of the three runs 373 of 9,864
     signals had not arrived; with the check 345 to 368 pairs were done.
-  - A read is slow while 50 members or more come back: 0.14 to 0.35 s in the mean, and in most runs a few passed the 1 s
-    deadline, with the check as with the memory. Up to 42 signals in a reconnect were then handed to the relay again;
+  - While 50 members or more come back, the few reads left with the memory took 0.14 to 0.35 s in the mean; with the
+    check a read took 3 to 6 ms, over thousands of reads. In most runs of both a few passed the 1 s deadline. Up to 42 signals in a reconnect were then handed to the relay again;
     with the memory none was lost.
   - 200 members (1,000 links): 48.7 and 52.4 s with the memory (two runs), 113.0 and 124.0 s with the check, where 41
     and 44 % of the signals expired, and 60.4 s without the check (one quiet run; three more were set aside, because
     other work used the machine, and took 64 to 76 s). All offers at one instant are more than the relay carries in 30 s
     at this size, also without the check: 749 of 1,000 pairs were done after 33 s, 860 and 978 with the memory, 252 and
     289 with the check.
+- The length, put to the maintainer again on 2026-12-26, after they had pointed to slow lookups on the live database
+  ("In hetzner platform we have seen the DB lookup being slow even on a simple key based indexed column."): "How long
+  may a server remember who is in a room, before it looks in the database again?" Options: "1 second (Recommended)";
+  "2 seconds"; "Decide after the live run". The maintainer: "1 second (Recommended)".
+- Measured for that question: 150 members with open sockets, 750 pairs that all dial at once, watched for 60 s (100 s in
+  the last row), one API process on the same 4-core machine. The time is that of the last pair, the share that of the
+  signals lost; three runs for each cell unless it says otherwise. Other work used the machine in some runs.
+
+  | The database                         | The check              | 1 s                                | 2 s                          |
+  | ------------------------------------ | ---------------------- | ---------------------------------- | ---------------------------- |
+  | fast                                 | 44 to 47 s, 20 to 22 % | 22 to 29 s, none (one of six 38 s) | 22 to 26 s, none             |
+  | each read 280 ms longer              | 22 pairs, 97 %         | 24 to 29 s, none                   | 25 to 26 s, none             |
+  | each read 600 ms longer, two runs    | not run                | 40 and 42 s, 12 %                  | 30 and 36 s, up to 3 %       |
+  | its five connections kept busy       | 20 to 22 pairs, 97 %   | 748 to 750 pairs, 6 to 12 %        | 544 to 745 pairs, 20 to 27 % |
+  | 2.5 s for each statement, first 10 s | 51 to 57 s, 32 to 36 % | 34 to 36 s, 2 to 5 %               | 31 to 39 s, up to 4 %        |
+
+  - **A connection of its own for the room read** is not built. With one process and busy connections it was the best
+    variant (all 750 pairs after 25 to 37 s, three runs). With three processes, as on the live host, it did not help
+    (one run each): 85 pairs with it, 64 without it, and 91 with no check at all. The signals between processes wait for
+    the same connections. Sending them without the database is slice 2 and 3 of the live delivery plan.
+  - A renewal in the background when half the second is over brought nothing in six quiet runs and is not built.
+  - The live host's own read time is not known yet; the hosted run with `server_timing` will show it.
 - Limit: a session that left, was removed or was banned can pass signals of the room, and be sent them, for up to one
   second after that was stored.
 - Code and tests: `packages/shared-server/rallar-system/communication/rtc-signal-room-check.ts`,

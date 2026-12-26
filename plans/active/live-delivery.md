@@ -791,7 +791,11 @@ To be decided before code. Each is named here, not decided:
   with the other signals, and longer for its own room. The check is `RtcSignalRoomCheck`, which the
   direct path can call as the relay does. The relay handles one signal at a time and the direct path
   many at once, so there the signals that find no remembered room at the same moment have to share
-  one read, and a pair that a shared read refuses needs a read of its own. (b) The rule
+  one read, and a pair that a shared read refuses needs a read of its own. Two more things the relay
+  does not need: reads of one room then overlap, and one that started earlier and answers later must
+  not replace the newer room; and a failed or late read has no lane that hands the signal again, so
+  what happens to the signals that waited for it is to be stated and tested (dropped and counted, or
+  read once more). (b) The rule
   is answered from the room list the process holds in memory, which notices refresh. That needs no
   read, and the list can lack a session that joined and can name one that left until a lease ends
   (D1235, D1243), so D1256 would be amended.
