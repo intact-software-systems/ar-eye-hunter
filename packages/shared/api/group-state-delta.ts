@@ -1,20 +1,21 @@
 import {
-    decodeAuthoritativeGroupMember,
     validateAuthoritativeActiveGroupSession,
-    validateAuthoritativeGroupEvent,
-    validateGroupActivationStatusPayload,
+    validateAuthoritativeGroupEvent
+} from './authoritative-state-validation.ts';
+import { decodeAuthoritativeGroup, decodeAuthoritativeGroupMember } from './authoritative-state/group-fields.ts';
+import {
+    causalRevision,
+    decodeArray,
+    decodeRecord,
+    decodeStringArray,
+    exact,
+    fail,
+    nonNegativeInteger,
+    sameGroupRef,
     type WireObject,
     type WireValue
-} from './authoritative-state-validation.ts';
+} from './authoritative-state/wire-fields.ts';
 import { compareGroupCausalRevision } from './group-client-views.ts';
-import { GROUP_LAYOUT_IDENTITY_KEYS, GROUP_LAYOUT_IDENTITY_STATES } from './group-lifecycle/group-layout-identity.ts';
-import {
-    GROUP_ESTABLISHMENT_TRANSPORTS,
-    GROUP_LIFECYCLE_STATES,
-    GROUP_MEMBER_POLICY_KEYS,
-    GROUP_TRANSPORT_STATES
-} from './group-lifecycle/group-lifecycle-policy.ts';
-import { MAX_GROUP_CONCURRENT_EDGE_SETUPS } from './group-lifecycle/to-normalized-group-lifecycle-policy.ts';
 import {
     comparePublicationGrantPrincipalIds,
     decodeGroupPublicationGrantList,
@@ -25,11 +26,11 @@ import {
     type GroupEvent,
     type GroupMember,
     type GroupPresenceSession,
+    type GroupRef,
     type GroupStateCausalRevision
 } from './group-types.ts';
 import { formatRallarValidation } from './rallar-validation.ts';
-import { validatedRoomEventFields } from './room-events/room-event-binding.ts';
-import { assertRoomGuestManager, validatedRoomGuestFields } from './room-guests/invitation.ts';
+import { assertRoomGuestManager } from './room-guests/invitation.ts';
 import type { StateScope } from './state-types.ts';
 
 /**
@@ -85,44 +86,6 @@ const ENVELOPE_KEYS = [
     'publicationGrants',
     'removedPublicationGrantPrincipalIds'
 ];
-const GROUP_KEYS = [
-    'applicationId',
-    'workspaceId',
-    'groupId',
-    'slug',
-    'displayName',
-    'description',
-    'kind',
-    'status',
-    'joinMode',
-    'maxMembers',
-    'maxSessionsPerMember',
-    'metadata',
-    'activeMemberCount',
-    'ownerPrincipalId',
-    'snapshotVersion',
-    'metadataVersion',
-    'rosterVersion',
-    'presenceVersion',
-    'created',
-    'updated',
-    'archived',
-    'deleted',
-    'expiresAtEpochMs',
-    'emptySinceEpochMs',
-    'purgeAfterEpochMs',
-    'lifecycleState',
-    'formationEpoch',
-    'formationAttemptCount',
-    'lastFormationOutcome',
-    'establishmentStartedAtEpochMs',
-    'formationElectorate',
-    'acceptedLayoutIdentity',
-    'transportState',
-    'memberPolicy',
-    'activationStatus'
-];
-const AUDIT_KEYS = ['atEpochMs', 'actor', 'reason', 'traceId', 'requestId'];
 
 export function validateGroupStateDeltaEnvelope(
     value: unknown,
@@ -148,10 +111,12 @@ export function validateGroupStateDeltaEnvelope(
     if (comparison !== 'equal' && comparison !== 'dominates') {
         fail('GroupStateDeltaEnvelope resulting revision does not follow its predecessor');
     }
-    const group = validateDeltaGroup(envelope.group, ref, resulting);
-    validateDeltaMembers(envelope, ref, group.record);
-    validateDeltaPublicationGrants(envelope, ref);
-    const activeSessionIds = validateDeltaSessionIdentitySets(envelope, ref);
+    const label = 'GroupStateDeltaEnvelope.group';
+    const { group } = decodeAuthoritativeGroup(envelope.group, resulting, label);
+    sameGroupRef(group, ref, label);
+    assertDeltaMembers(envelope, ref, group);
+    assertDeltaPublicationGrants(envelope, ref);
+    const activeSessionIds = decodeDeltaSessionIdentitySets(envelope, ref);
     nonNegativeInteger(envelope.memberCount, 'GroupStateDeltaEnvelope.memberCount');
     nonNegativeInteger(envelope.onlineMemberCount, 'GroupStateDeltaEnvelope.onlineMemberCount');
     if (
@@ -167,137 +132,9 @@ export function validateGroupStateDeltaEnvelope(
     }
 }
 
-function validateDeltaGroup(
-    value: WireValue,
-    ref: Readonly<{ applicationId: string; workspaceId: string; groupId: string; }>,
-    resulting: GroupStateCausalRevision
-): Readonly<{ activeMemberCount: number; status: string; record: WireObject; }> {
-    const label = 'GroupStateDeltaEnvelope.group';
-    const group = decodeRecord(value, label);
-    exact(group, [...GROUP_KEYS, ...validatedRoomGuestFields(group), ...validatedRoomEventFields(group)], label);
-    sameGroupRef(group, ref, label);
-    nullableString(group.slug, `${label}.slug`);
-    nonEmptyString(group.displayName, `${label}.displayName`);
-    nullableString(group.description, `${label}.description`);
-    enumValue(group.kind, ['party', 'room', 'team', 'custom'], `${label}.kind`);
-    enumValue(group.status, ['active', 'archived', 'deleted'], `${label}.status`);
-    enumValue(group.joinMode, ['invite-only', 'code', 'open'], `${label}.joinMode`);
-    nullablePositiveInteger(group.maxMembers, `${label}.maxMembers`);
-    nullablePositiveInteger(group.maxSessionsPerMember, `${label}.maxSessionsPerMember`);
-    decodeRecord(group.metadata, `${label}.metadata`);
-    nonNegativeInteger(group.activeMemberCount, `${label}.activeMemberCount`);
-    nonEmptyString(group.ownerPrincipalId, `${label}.ownerPrincipalId`);
-    for (const key of ['snapshotVersion', 'metadataVersion', 'rosterVersion'] as const) {
-        positiveInteger(group[key], `${label}.${key}`);
-    }
-    nonNegativeInteger(group.presenceVersion, `${label}.presenceVersion`);
-    if (
-        group.snapshotVersion !== resulting.groupRevision ||
-        group.presenceVersion !== resulting.presenceRevision
-    ) {
-        fail(`${label} revisions differ from resultingCausalRevision`);
-    }
-    validateAudit(group.created, `${label}.created`);
-    validateAudit(group.updated, `${label}.updated`);
-    nullableAudit(group.archived, `${label}.archived`);
-    nullableAudit(group.deleted, `${label}.deleted`);
-    validateGroupLifecycle(group, label);
-    for (const key of ['expiresAtEpochMs', 'emptySinceEpochMs', 'purgeAfterEpochMs'] as const) {
-        nullablePositiveInteger(group[key], `${label}.${key}`);
-    }
-    enumValue(
-        group.lifecycleState,
-        GROUP_LIFECYCLE_STATES,
-        `${label}.lifecycleState`
-    );
-    nonNegativeInteger(group.formationEpoch, `${label}.formationEpoch`);
-    nonNegativeInteger(group.formationAttemptCount, `${label}.formationAttemptCount`);
-    if (group.lastFormationOutcome !== null) {
-        const outcome = decodeRecord(group.lastFormationOutcome, `${label}.lastFormationOutcome`);
-        exact(
-            outcome,
-            ['outcome', 'observedRate', 'atEpochMs', 'formationEpoch'],
-            `${label}.lastFormationOutcome`
-        );
-        enumValue(
-            outcome.outcome,
-            ['activated', 'activated-degraded', 'below-floor'],
-            `${label}.lastFormationOutcome.outcome`
-        );
-        if (
-            typeof outcome.observedRate !== 'number' ||
-            !Number.isFinite(outcome.observedRate) ||
-            outcome.observedRate < 0 ||
-            outcome.observedRate > 1
-        ) {
-            fail(`${label}.lastFormationOutcome.observedRate must be within [0, 1]`);
-        }
-        positiveInteger(outcome.atEpochMs, `${label}.lastFormationOutcome.atEpochMs`);
-        nonNegativeInteger(outcome.formationEpoch, `${label}.lastFormationOutcome.formationEpoch`);
-    }
-    nullablePositiveInteger(
-        group.establishmentStartedAtEpochMs,
-        `${label}.establishmentStartedAtEpochMs`
-    );
-    const electorate = decodeArray(group.formationElectorate, `${label}.formationElectorate`);
-    const electoratePrincipalIds = new Set(electorate);
-    if (electoratePrincipalIds.size !== electorate.length) {
-        fail(`${label}.formationElectorate must not repeat principal ids`);
-    }
-    for (const principalId of electorate) {
-        if (typeof principalId !== 'string' || principalId.length === 0) {
-            fail(`${label}.formationElectorate entries must be non-empty strings`);
-        }
-    }
-    if (group.acceptedLayoutIdentity !== null) {
-        validateDeltaGroupLayoutIdentity(
-            decodeRecord(group.acceptedLayoutIdentity, `${label}.acceptedLayoutIdentity`),
-            `${label}.acceptedLayoutIdentity`
-        );
-    }
-    enumValue(group.transportState, GROUP_TRANSPORT_STATES, `${label}.transportState`);
-    validateDeltaGroupMemberPolicy(decodeRecord(group.memberPolicy, `${label}.memberPolicy`), `${label}.memberPolicy`);
-    if (group.activationStatus !== null) {
-        validateGroupActivationStatusPayload(
-            decodeRecord(group.activationStatus, `${label}.activationStatus`),
-            `${label}.activationStatus`
-        );
-    }
-    return { activeMemberCount: group.activeMemberCount, status: group.status, record: group };
-}
-
-function validateDeltaGroupLayoutIdentity(identity: WireObject, label: string): void {
-    exact(identity, GROUP_LAYOUT_IDENTITY_KEYS, label);
-    for (const key of ['groupRevision', 'presenceRevision', 'version'] as const) {
-        nonNegativeInteger(identity[key], `${label}.${key}`);
-    }
-    enumValue(identity.state, GROUP_LAYOUT_IDENTITY_STATES, `${label}.state`);
-}
-
-function validateDeltaGroupMemberPolicy(memberPolicy: WireObject, label: string): void {
-    exact(memberPolicy, GROUP_MEMBER_POLICY_KEYS, label);
-    positiveInteger(memberPolicy.maxConcurrentEdgeSetups, `${label}.maxConcurrentEdgeSetups`);
-    if (memberPolicy.maxConcurrentEdgeSetups > MAX_GROUP_CONCURRENT_EDGE_SETUPS) {
-        fail(`${label}.maxConcurrentEdgeSetups exceeds the policy bound`);
-    }
-    enumValue(memberPolicy.transports, GROUP_ESTABLISHMENT_TRANSPORTS, `${label}.transports`);
-}
-
-function validateGroupLifecycle(group: WireObject, label: string): void {
-    if (group.status === 'active' && (group.archived !== null || group.deleted !== null)) {
-        fail(`${label} lifecycle is invalid`);
-    }
-    if (group.status === 'archived' && (group.archived === null || group.deleted !== null)) {
-        fail(`${label} lifecycle is invalid`);
-    }
-    if (group.status === 'deleted' && group.deleted === null) {
-        fail(`${label} lifecycle is invalid`);
-    }
-}
-
-function validateDeltaMembers(
+function assertDeltaMembers(
     envelope: WireObject,
-    ref: Readonly<{ applicationId: string; workspaceId: string; groupId: string; }>,
+    ref: GroupRef,
     group: WireObject
 ): void {
     const members = decodeArray(envelope.members, 'GroupStateDeltaEnvelope.members');
@@ -322,9 +159,9 @@ function validateDeltaMembers(
     }
 }
 
-function validateDeltaPublicationGrants(
+function assertDeltaPublicationGrants(
     envelope: WireObject,
-    ref: Readonly<{ applicationId: string; workspaceId: string; groupId: string; }>
+    ref: GroupRef
 ): void {
     const grants = decodeGroupPublicationGrantList(envelope.publicationGrants, ref).fold(
         (issues) => fail(`GroupStateDeltaEnvelope.publicationGrants is invalid: ${formatRallarValidation(issues)}`),
@@ -347,9 +184,9 @@ function validateDeltaPublicationGrants(
     }
 }
 
-function validateDeltaSessionIdentitySets(
+function decodeDeltaSessionIdentitySets(
     envelope: WireObject,
-    ref: Readonly<{ applicationId: string; workspaceId: string; groupId: string; }>
+    ref: GroupRef
 ): ReadonlySet<string> {
     const activeSessionIds = new Set(
         uniqueStringArray(envelope.activeSessionIds, 'GroupStateDeltaEnvelope.activeSessionIds')
@@ -379,147 +216,10 @@ function validateDeltaSessionIdentitySets(
     return activeSessionIds;
 }
 
-function validateAudit(value: WireValue, label: string): void {
-    const audit = decodeRecord(value, label);
-    exact(audit, AUDIT_KEYS, label);
-    nonNegativeInteger(audit.atEpochMs, `${label}.atEpochMs`);
-    validateActor(audit.actor, `${label}.actor`);
-    nullableString(audit.reason, `${label}.reason`);
-    nullableString(audit.traceId, `${label}.traceId`);
-    nullableString(audit.requestId, `${label}.requestId`);
-}
-
-function validateActor(value: WireValue, label: string): void {
-    const actor = decodeRecord(value, label);
-    if (actor.kind === 'principal') {
-        exact(actor, ['kind', 'principalId'], label);
-        nonEmptyString(actor.principalId, `${label}.principalId`);
-        return;
-    }
-    if (actor.kind === 'session') {
-        exact(actor, ['kind', 'sessionId', 'principalId'], label);
-        nonEmptyString(actor.sessionId, `${label}.sessionId`);
-        nonEmptyString(actor.principalId, `${label}.principalId`);
-        return;
-    }
-    if (actor.kind === 'service') {
-        exact(actor, ['kind', 'serviceId'], label);
-        nonEmptyString(actor.serviceId, `${label}.serviceId`);
-        return;
-    }
-    fail(`${label}.kind is invalid`);
-}
-
-function nullableAudit(value: WireValue, label: string): void {
-    if (value !== null) {
-        validateAudit(value, label);
-    }
-}
-
-function sameGroupRef(
-    value: WireObject,
-    ref: Readonly<{ applicationId: string; workspaceId: string; groupId: string; }>,
-    label: string
-): void {
-    if (
-        value.applicationId !== ref.applicationId ||
-        value.workspaceId !== ref.workspaceId ||
-        value.groupId !== ref.groupId
-    ) {
-        fail(`${label} scope is inconsistent`);
-    }
-}
-
-function causalRevision(value: WireValue, label: string): GroupStateCausalRevision {
-    const revision = decodeRecord(value, label);
-    exact(revision, ['groupRevision', 'presenceRevision'], label);
-    nonNegativeInteger(revision.groupRevision, `${label}.groupRevision`);
-    nonNegativeInteger(revision.presenceRevision, `${label}.presenceRevision`);
-    return {
-        groupRevision: revision.groupRevision,
-        presenceRevision: revision.presenceRevision
-    };
-}
-
 function uniqueStringArray(value: WireValue, label: string): readonly string[] {
-    const values = decodeArray(value, label);
-    const strings: string[] = [];
-    for (const item of values) {
-        nonEmptyString(item, `${label} item`);
-        strings.push(item);
-    }
+    const strings = decodeStringArray(value, label);
     if (new Set(strings).size !== strings.length) {
         fail(`${label} has duplicate entries`);
     }
     return strings;
-}
-
-function decodeRecord(value: unknown, label: string): WireObject {
-    if (typeof value !== 'object' || value === null || Array.isArray(value)) {
-        fail(`${label} must be an object`);
-    }
-    return value as WireObject;
-}
-
-function decodeArray(value: unknown, label: string): readonly WireValue[] {
-    if (!Array.isArray(value)) {
-        fail(`${label} must be an array`);
-    }
-    return value;
-}
-
-function enumValue(
-    value: WireValue,
-    allowed: readonly string[],
-    label: string
-): asserts value is string {
-    if (typeof value !== 'string' || !allowed.includes(value)) {
-        fail(`${label} is invalid`);
-    }
-}
-
-function exact(value: WireObject, keys: readonly string[], label: string): void {
-    const missing = keys.find((key) => !Object.hasOwn(value, key));
-    if (missing) {
-        fail(`${label} is missing ${missing}`);
-    }
-    const allowed = new Set(keys);
-    const extra = Object.keys(value).find((key) => !allowed.has(key));
-    if (extra) {
-        fail(`${label} has unexpected ${extra}`);
-    }
-}
-
-function nonEmptyString(value: WireValue, label: string): asserts value is string {
-    if (typeof value !== 'string' || value.length === 0) {
-        fail(`${label} is invalid`);
-    }
-}
-
-function nullableString(value: WireValue, label: string): void {
-    if (value !== null) {
-        nonEmptyString(value, label);
-    }
-}
-
-function nullablePositiveInteger(value: WireValue, label: string): void {
-    if (value !== null) {
-        positiveInteger(value, label);
-    }
-}
-
-function nonNegativeInteger(value: WireValue, label: string): asserts value is number {
-    if (!Number.isSafeInteger(value) || Number(value) < 0) {
-        fail(`${label} is invalid`);
-    }
-}
-
-function positiveInteger(value: WireValue, label: string): asserts value is number {
-    if (!Number.isSafeInteger(value) || Number(value) < 1) {
-        fail(`${label} is invalid`);
-    }
-}
-
-function fail(message: string): never {
-    throw new TypeError(message);
 }

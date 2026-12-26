@@ -40,7 +40,7 @@ import {
     requirePositiveSafeInteger,
     requireRecord
 } from '../group-state-validation-primitives.ts';
-import { validateGroupMemberFields } from '@shared/api/validate-group-member-fields.ts';
+import { assertGroupMemberFields } from '@shared/api/authoritative-state/assert-group-member-fields.ts';
 import { validatedRoomGuestFields } from '@shared/api/room-guests/invitation.ts';
 import { requireUnitRate } from '../require-unit-rate.ts';
 import { validateStoredGroupActivationStatus } from './validate-stored-group-activation-status.ts';
@@ -247,7 +247,7 @@ export function validateStoredMember(
     label: string
 ): asserts member is GroupMember {
     const value = requireRecord(member, `${label} value`);
-    validateGroupMemberFields(value, label);
+    assertGroupMemberFields(value, label);
     validateScopedRecord(value, ref, label);
     if (value.joined !== null) {
         validateAuditStamp(value.joined, `${label} joined`);
