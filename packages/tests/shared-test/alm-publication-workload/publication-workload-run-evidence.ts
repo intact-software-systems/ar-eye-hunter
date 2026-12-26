@@ -48,6 +48,8 @@ export interface RunEvidenceInput {
     readonly dropped: number | undefined;
     /** The copies each subscriber's page logged, by sequence number: one named twice is a duplicate. */
     readonly arrivedSeqs: Readonly<Record<string, readonly number[]>>;
+    /** How long after its send, on the API's clock, each copy of a frame reached a subscriber's page. */
+    readonly toArrivalAgeMs: (seq: number) => number;
     readonly layoutEvents: readonly LayoutEventInput[];
     /** The agents next to each agent in every layout of the run, as each page logs them; `undefined` where none does. */
     readonly nextHops: Readonly<Record<string, readonly string[]>> | undefined;
@@ -75,6 +77,7 @@ export function toExactRun(parameters: PublicationWorkloadParameters): RunEviden
         stageCounters: {},
         dropped: undefined,
         arrivedSeqs: Object.fromEntries(toSubscriberIds(parameters).map((agentId) => [agentId, seqs])),
+        toArrivalAgeMs: () => 20,
         layoutEvents: [],
         nextHops: undefined,
         refusedSeqs: undefined,
@@ -256,7 +259,7 @@ function toAgentEventRows(agentId: string, input: RunEvidenceInput): readonly Ap
                 senderId: PUBLISHER_SESSION,
                 seq,
                 sentAtEpochMs: toSentAtApiEpochMs(seq),
-                atEpochMs: toSentAtApiEpochMs(seq) + 20 - SUBSCRIBER_CLOCK.offsetMs
+                atEpochMs: toSentAtApiEpochMs(seq) + input.toArrivalAgeMs(seq) - SUBSCRIBER_CLOCK.offsetMs
             })
         ),
         ...(input.extraRows[agentId] ?? [])
@@ -331,6 +334,28 @@ export function toDiagnosticRow(agentId: string, atEpochMs: number, name: string
         agentId,
         atEpochMs: atEpochMs - offsetMs,
         value: { topic: `rallar.browser.${name}`, payload: { data: detail } }
+    };
+}
+
+/** The readings of a stats row beside its peers; its session is the agent's first where it names none. */
+export interface StatsRowReadings {
+    readonly sessionId?: string | undefined;
+    readonly congestion?: ApiJsonObject;
+    readonly alm?: ApiJsonObject;
+}
+
+/** What the control client's periodic stats leave in the journal; the page's clock is `at` seconds in. */
+export function toStatsRow(agentId: string, at: number, peers: readonly ApiJsonObject[], readings: StatsRowReadings = {}): ApiJsonObject {
+    const atEpochMs = toSentAtApiEpochMs(1) + at * 1_000;
+    const { sessionId, ...others } = { sessionId: agentId === 'agent-1' ? 'session-publisher' : `session-${agentId}`, ...readings };
+    const rallar = { rtcPaths: { ...(sessionId === undefined ? {} : { sessionId }), peers }, ...others };
+    return {
+        kind: 'event',
+        name: `control-stats-${at}`,
+        status: 'stats',
+        agentId,
+        atEpochMs,
+        value: { kind: 'stats', topic: 'rallar.bb.stats', atEpochMs, payload: { atEpochMs, rallar } }
     };
 }
 

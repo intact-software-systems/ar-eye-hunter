@@ -17878,6 +17878,31 @@ Card G, a dead tab's message, asked on its own after the six:
 - Database writes outside AppInbox: none.
 - Source: the orchestrating session's message of 2026-12-26 with the maintainer's answer; #1449.
 
+### D1397
+
+- Date: 2026-12-26
+- Status: In force
+- Question: "Should the proposed tolerance for two identical runs apply (100 ms typical, 150 ms slow)?"
+- Options: "Use this tolerance (my recommendation)": fixed before anyone knows the figures. "Set it after the runs": as
+  the plan worded it; fits the real network better, weaker as evidence.
+- Decision: "Use this tolerance".
+- Rule: two runs of one point and one build agree when the medians of their delivery ages differ by at most 100 ms and
+  the 95th percentiles by at most 150 ms, each age corrected by the measured clock offset of its receiving page. A run
+  partly through the relay makes the pair "not comparable", not failed: a pair of pages relayed at its last reading, or
+  more than 0.1 MB relayed in a run. A pair too far apart without such a reason is followed by one new pair, both are
+  reported, and if that is outside again the maintainer decides. Each run still passes its own judge.
+- Reason: a band taken from the two runs it judges can always be drawn wide enough.
+- Told before the answer: 28 local pairs of one build differed by at most 13 ms in the median and 27 ms in the 95th
+  percentile; no hosted pair existed; clocks were uncertain by up to about 119 ms a run. A repeated pair comes on top of
+  the 16 runs.
+- Consequence: corrects the campaign document's "agree within a band declared from those two runs". The rule holds for
+  the campaign's 16 runs.
+- Code and tests: `apps/rallar-black-box/scripts/publication-workload-verdict/compare-publication-workload-runs.ts`,
+  `packages/tests/rallar-black-box/compare-publication-workload-runs.test.ts`,
+  `packages/tests/shared-test/alm-publication-workload/publication-workload-run-agreement.test.ts`.
+- Database writes outside AppInbox: none.
+- Source: the orchestrating session's message of 2026-12-26 with the maintainer's answer; #1449.
+
 ### D1398
 
 - Date: 2026-12-26

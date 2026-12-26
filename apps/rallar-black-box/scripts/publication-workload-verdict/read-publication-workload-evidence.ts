@@ -6,6 +6,7 @@ import { createInterface } from 'node:readline';
 import type { PublicationWorkloadEvidence } from '@shared-test/rallar-bb-test/conformance/alm/publication-workload/verdict/decode-publication-workload-agent-runs.ts';
 import type { ControlDistributedRunSnapshot } from '@shared-test/rallar-bb-test/control-snapshots.ts';
 import { decodeControlDistributedRunSnapshot } from '@shared-test/rallar-bb-test/distributed-artifact-analysis/decode-control-distributed-run-snapshot.ts';
+import { decodeNonBlankText, decodeRecord } from '@shared-test/rallar-bb-test/runtime/decode-runtime-result-values.ts';
 import type { ApiJsonValue } from '@shared/api/api-json-value.ts';
 import { Either } from '@shared/resilience/Either.ts';
 import { toError } from '@shared/resilience/to-error.ts';
@@ -21,6 +22,7 @@ export interface PublicationWorkloadUnreadableEvidence {
 }
 
 const REPLICA_FAULT_FILE = 'api-replica-fault.json';
+const API_HOST_FIGURES_FILE = 'api-host-figures.json';
 
 /**
  * A run's exported artifacts as the family's judge reads them. The left names each of the three files that is absent or
@@ -55,6 +57,31 @@ export async function readPublicationWorkloadReplicaFaultRecord(
     catch (error) {
         return Either.ofLeft(`${REPLICA_FAULT_FILE} cannot be read: ${toError(error).message}`);
     }
+}
+
+/**
+ * The build the run's API replicas stated, each one named where they stated several. `null` where the artifacts do not
+ * state it of every replica.
+ */
+export async function readPublicationWorkloadApiBuild(artifactDir: string): Promise<string | null> {
+    try {
+        const figures: ApiJsonValue = JSON.parse(
+            await readFile(path.join(artifactDir, API_HOST_FIGURES_FILE), 'utf8')
+        );
+        return decodeApiBuild(decodeRecord(figures).replicaBuilds);
+    }
+    catch {
+        return null;
+    }
+}
+
+/** The recorder writes `notRecorded` in place of one replica's build, or of all. */
+function decodeApiBuild(replicaBuilds: unknown): string | null {
+    const { notRecorded, ...byUnit } = decodeRecord(replicaBuilds);
+    const builds = Object.values(byUnit).map(decodeNonBlankText);
+    return notRecorded !== undefined || builds.length === 0 || builds.includes(undefined)
+        ? null
+        : [...new Set(builds)].toSorted().join(', ');
 }
 
 async function readDistributedRun(filePath: string): Promise<Either<string, ControlDistributedRunSnapshot>> {

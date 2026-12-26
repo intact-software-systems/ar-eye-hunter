@@ -1645,6 +1645,35 @@ number of rooms than its point is refused. The hosted runner runs the command fo
 pass fails its job. The step first removes a verdict an earlier command left. Where the command wrote no summary, the step exits 2 whatever the command exited with, and its
 annotation points to the step's log.
 
+### Whether two runs agree
+
+Each point is run twice on the same build. The two runs agree if the medians of their delivery ages differ by at most
+100 ms and their 95th percentiles by at most 150 ms (D1397). The command judges both runs with the verdict above, compares
+them, and writes `publication-workload-agreement.json` and `publication-workload-agreement.md`:
+
+```sh
+npx tsx apps/rallar-black-box/scripts/publication-workload-verdict/compare-publication-workload-runs.ts \
+  --first <artifacts> --first-manifest <artifacts>/manifest.json \
+  --second <artifacts> --second-manifest <artifacts>/manifest.json --out-dir <dir>
+```
+
+An age is from a frame's send to its arrival in a page's log. The send is on the API's clock, and the arrival is put on it
+by the mean of that agent's two clock readings, before and after the window. All copies that reached any agent count
+together. Of `n` ages in ascending order, counted from 0, the median is the one at place `n / 2` and the 95th percentile the
+one at place `0.95 n`, both rounded down.
+
+| Outcome            | Exit code | Meaning                                                                                                                                                                                                                                 |
+| ------------------ | --------: | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `agree`            |         0 | Both differences are within the tolerance; a difference exactly at it still agrees.                                                                                                                                                     |
+| `outside`          |         1 | A difference is larger. One new pair is run and both pairs are reported. If the new pair is outside too, the maintainer decides.                                                                                                        |
+| `different-routes` |         2 | Different routes, not comparable: a browser pair of either run is relayed at its last reading, or either run's agents relayed more than 100,000 bytes together. This is no failure: both runs are reported and none is repeated for it. |
+| `not-comparable`   |         2 | The runs are of two points or two builds, a run did not pass its verdict, or a run has no ages or lacks a clock reading of an agent that got frames. The reasons are listed. A command that could not run at all exits 2 too.           |
+
+The build is what every API replica stated in `api-host-figures.json`. Where a run's artifacts do not state it, the
+comparison says `not recorded` and goes on.
+
+The tolerance was fixed before any hosted pair existed, so no hosted pair has shown that it fits.
+
 ## Reading a figure under loss
 
 The family's points run one purpose and one receipt mode: every frame is `purpose: 'live'`, so its send is

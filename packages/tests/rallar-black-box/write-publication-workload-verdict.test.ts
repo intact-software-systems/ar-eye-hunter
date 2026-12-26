@@ -1,67 +1,24 @@
-import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { readFile, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
-import { describe, expect, it, onTestFinished } from 'vitest';
+import { describe, expect, it } from 'vitest';
 
 import {
     PUBLICATION_WORKLOAD_VERDICT_EXIT_CODES,
     writePublicationWorkloadVerdict
 } from '../../../apps/rallar-black-box/scripts/publication-workload-verdict/write-publication-workload-verdict.ts';
-import { createHetznerDistributedManifestCatalog } from '../../../apps/rallar-black-box/src/create-hetzner-distributed-manifest-catalog.ts';
 import { PUBLICATION_WORKLOAD_HOSTED_POINTS } from '../../../apps/rallar-black-box/src/hetzner/publication-workload-manifest-entries.ts';
 import { resolvePublicationWorkloadManifestPoint } from '../../../apps/rallar-black-box/src/hetzner/resolve-publication-workload-manifest-point.ts';
 import type { RallarBlackBoxDistributedRunManifest } from '../../shared-test/rallar-bb-test/distributed-run.ts';
 import type { ApiJsonValue } from '../../shared/api/api-json-value.ts';
-import {
-    toDiagnosticRow,
-    toExactRun,
-    toSentAtApiEpochMs,
-    toSeveralRoomVerdictInput,
-    type RunEvidenceInput
-} from '../shared-test/alm-publication-workload/publication-workload-run-evidence.ts';
+import { toDiagnosticRow, toSentAtApiEpochMs } from '../shared-test/alm-publication-workload/publication-workload-run-evidence.ts';
 import {
     materializeCommittedHetznerManifest,
     MATERIALIZED_MANIFEST_PATH,
     toDecodedHetznerManifest
 } from './hetzner-manifest-test-materialization.ts';
-
-/** The first rung's steady state on `rtc`, whose gates pass a subscriber that got 570 of the 600 frames. */
-const MANIFEST_NAME = '26-publication-workload-rtc-15-agent-5m-2hz.json';
+import { findManifest, STEADY_MANIFEST_NAME, toMaterialized, writeArtifacts } from './publication-workload-run-artifacts.ts';
 
 const FIVE_ROOMS_MANIFEST_NAME = '34-publication-workload-rtc-five-rooms-50-agent-5m-2hz.json';
-
-const ROLLUP = {
-    state: 'passed',
-    ok: true,
-    summary: {
-        participants: 15,
-        readyParticipants: 15,
-        passedParticipants: 15,
-        failedParticipants: 0,
-        recipes: 15,
-        passedRecipes: 15,
-        failedRecipes: 0,
-        groupAssertions: 0,
-        passedGroupAssertions: 0,
-        failedGroupAssertions: 0,
-        blockingFailures: 0
-    },
-    failures: []
-};
-
-function findManifest(name: string): RallarBlackBoxDistributedRunManifest {
-    const entry = createHetznerDistributedManifestCatalog().find(({ filePath }) => filePath.endsWith(name));
-    if (entry === undefined) {
-        throw new Error(`The catalogue holds no ${name}.`);
-    }
-    return entry.manifest;
-}
-
-/** The manifest in a group and under a run id of its own, as the runner materializes it. */
-function toMaterialized(manifest: RallarBlackBoxDistributedRunManifest): RallarBlackBoxDistributedRunManifest {
-    const text = JSON.stringify(manifest).replaceAll(`"${manifest.group.groupId}"`, '"run-7-room"');
-    return { ...JSON.parse(text), distributedRunId: 'run-7' };
-}
 
 /** Manifest 34 as the runner's own materializer gives it to a run in a group of its own. */
 async function materializeFiveRooms(): Promise<RallarBlackBoxDistributedRunManifest> {
@@ -79,45 +36,6 @@ async function materializeFiveRooms(): Promise<RallarBlackBoxDistributedRunManif
 /** A room's group and the four after it, as the materializer names them. */
 function toFiveRooms(group: RallarBlackBoxDistributedRunManifest['group']): readonly RallarBlackBoxDistributedRunManifest['group'][] {
     return ['', '-2', '-3', '-4', '-5'].map((suffix) => ({ ...group, groupId: `${group.groupId}${suffix}` }));
-}
-
-/** The files of a run of the manifest, one changed run a room, as the operator script exports them. */
-async function writeArtifacts(
-    manifest: RallarBlackBoxDistributedRunManifest,
-    change: (run: RunEvidenceInput, roomIndex: number) => RunEvidenceInput
-) {
-    const directory = await mkdtemp(path.join(tmpdir(), 'rallar-publication-verdict-'));
-    onTestFinished(() => rm(directory, { recursive: true, force: true }));
-    const { parameters } = resolvePublicationWorkloadManifestPoint(manifest).fold((issue) => {
-        throw new Error(issue);
-    }, (point) => point);
-    const { evidence } = toSeveralRoomVerdictInput(
-        parameters.groups.map((_group, roomIndex) => change(toExactRun(parameters), roomIndex))
-    );
-    const artifactDir = path.join(directory, 'artifacts');
-    const manifestPath = path.join(directory, 'manifest.json');
-    await mkdir(artifactDir);
-    await writeFile(manifestPath, JSON.stringify(manifest));
-    await writeFile(
-        path.join(artifactDir, 'distributed-run.json'),
-        JSON.stringify({
-            ...evidence.distributedRun,
-            distributedRunId: manifest.distributedRunId,
-            controlRunId: manifest.controlRunId,
-            manifest,
-            createdAtEpochMs: 1,
-            updatedAtEpochMs: 2,
-            targetAgentIds: evidence.distributedRun.commandLinks.map(({ agentId }) => agentId),
-            rollup: ROLLUP
-        })
-    );
-    await writeFile(path.join(artifactDir, 'results.jsonl'), toJournal(evidence.resultRows));
-    await writeFile(path.join(artifactDir, 'events.jsonl'), toJournal(evidence.eventRows));
-    return { artifactDir, manifestPath, outDir: path.join(artifactDir, 'analysis') };
-}
-
-function toJournal(rows: readonly ApiJsonValue[]): string {
-    return rows.map((row) => `${JSON.stringify(row)}\n`).join('');
 }
 
 /** As `18-fault-api-replica.sh` writes it. */
@@ -141,7 +59,7 @@ async function readRecord(outDir: string, fileName: string): Promise<ApiJsonValu
 
 describe('publication workload verdict command', () => {
     it('passes an exact run of a materialized manifest and writes its record, figures and summary', async () => {
-        const input = await writeArtifacts(toMaterialized(findManifest(MANIFEST_NAME)), (run) => run);
+        const input = await writeArtifacts(toMaterialized(findManifest(STEADY_MANIFEST_NAME)), (run) => run);
         expect((await writePublicationWorkloadVerdict(input)).outcome).toBe('passed');
         expect(await readRecord(input.outDir, 'publication-workload-verdict.json')).toMatchObject({
             outcome: 'passed',
@@ -155,7 +73,7 @@ describe('publication workload verdict command', () => {
     });
 
     it('fails a run the manifest\'s own gates pass: one subscriber got 599 of the 600 frames', async () => {
-        const input = await writeArtifacts(findManifest(MANIFEST_NAME), (run) => ({
+        const input = await writeArtifacts(findManifest(STEADY_MANIFEST_NAME), (run) => ({
             ...run,
             arrivedSeqs: { ...run.arrivedSeqs, 'agent-9': run.arrivedSeqs['agent-9'].filter((seq) => seq !== 312) }
         }));
@@ -182,7 +100,7 @@ describe('publication workload verdict command', () => {
     });
 
     it('calls a journal cut in the middle of a line, a missing one and another run\'s artifacts unusable', async () => {
-        const manifest = findManifest(MANIFEST_NAME);
+        const manifest = findManifest(STEADY_MANIFEST_NAME);
         const cut = await writeArtifacts(manifest, (run) => run);
         const eventsPath = path.join(cut.artifactDir, 'events.jsonl');
         await writeFile(eventsPath, (await readFile(eventsPath, 'utf8')).slice(0, 100_000));
@@ -198,7 +116,7 @@ describe('publication workload verdict command', () => {
     });
 
     it('fails a run that itself failed, whatever its artifacts lack, and writes no figures', async () => {
-        const manifest = findManifest(MANIFEST_NAME);
+        const manifest = findManifest(STEADY_MANIFEST_NAME);
         const stopped = await writeArtifacts(manifest, (run) => ({
             ...run,
             state: 'failed',
@@ -320,12 +238,12 @@ describe('publication workload manifest point', () => {
 
     it.each([
         ['one room fewer than its point', FIVE_ROOMS_MANIFEST_NAME, ['b', 'c', 'd'], 'names 4 rooms, and stretch-rung-rtc has 5'],
-        ['one room more than its point', MANIFEST_NAME, ['b'], 'names 2 rooms, and first-rung-rtc has 1'],
+        ['one room more than its point', STEADY_MANIFEST_NAME, ['b'], 'names 2 rooms, and first-rung-rtc has 1'],
         ['no list of the point\'s rooms', FIVE_ROOMS_MANIFEST_NAME, undefined, 'names 1 rooms, and stretch-rung-rtc has 5'],
         ['its rooms as one string', FIVE_ROOMS_MANIFEST_NAME, 'b,c,d,e', 'holds metadata.furtherRooms that is no list of room ids'],
         ['a room id that is no string', FIVE_ROOMS_MANIFEST_NAME, ['b', 'c', 'd', 5], 'holds metadata.furtherRooms that is no list of room ids'],
         ['a blank room id', FIVE_ROOMS_MANIFEST_NAME, ['b', 'c', 'd', ' '], 'holds metadata.furtherRooms that is no list of room ids'],
-        ['an empty list', MANIFEST_NAME, [], 'holds metadata.furtherRooms that is no list of room ids']
+        ['an empty list', STEADY_MANIFEST_NAME, [], 'holds metadata.furtherRooms that is no list of room ids']
     ])('refuses a manifest that names %s', (_case, name, furtherRooms, issue) => {
         const manifest = findManifest(name);
         expect(resolvePublicationWorkloadManifestPoint({ ...manifest, metadata: { ...manifest.metadata, furtherRooms } }).left)
