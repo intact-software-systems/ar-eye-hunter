@@ -17211,7 +17211,7 @@ Card G, a dead tab's message, asked on its own after the six:
     slice B is ruled to repair.
 - `fanoutLimit` and `qos.fanout: 'limit'` are unchanged: they keep the first neighbours of the layout in every message.
 - Code: `packages/shared/alm/outbound/publication/al-outbound-publication-stage.ts`,
-  `compute-al-publication-selection.ts` and `compute-al-publication-hand-over.ts` beside it,
+  `al-outbound-publication-turns.ts`, `compute-al-publication-selection.ts` and `compute-al-publication-hand-over.ts` beside it,
   `packages/shared/alm/delivery/is-al-delivery-session-limit-refusal.ts`, `stableRank` in
   `packages/shared/al-contracts/al-policy.ts`, `packages/shared/encoding/fnv1a32.ts` and `to-mixed-bits.ts` beside it.
 - Tests: `packages/tests/shared/alm/outbound/publication/al-outbound-publication-fairness.test.ts` and

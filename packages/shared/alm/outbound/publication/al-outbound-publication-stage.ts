@@ -31,8 +31,8 @@ import {
     toIdleALOutboundPublicationLedgerReport,
     type ALOutboundPublicationLedgerReport
 } from './al-outbound-publication-ledger.ts';
+import { ALOutboundPublicationTurns } from './al-outbound-publication-turns.ts';
 import type { ALOutboundStagedPublication } from './al-outbound-staged-publication.ts';
-import { computeALPublicationHandOver } from './compute-al-publication-hand-over.ts';
 import {
     computeALPublicationReconfiguration,
     isSameALPublicationPolicy,
@@ -78,28 +78,13 @@ const DISPOSED_VERDICT: ALDeliveryAdmissionVerdict = {
     detail: 'The publication stage is disposed.'
 };
 
-/** How many streams have a place in one lane; past it, the first one that holds nothing loses its place. */
-const MAX_KEPT_TURNS = 1_024;
-
-/** How long a lane that a limit of the session refused counts on being told of the next refusal (D1381). */
-const TOLD_OF_LIMIT_MS = 10_000;
-
-/**
- * One live channel's staged values, each stream's oldest first. `streams` is the order of their turns (D478, D1381): a
- * stream joins at the end when it is first staged, and goes back to the end once an opportunity used its turn. One whose
- * values expired or were cancelled before that, or that a limit of the session or the stage's limit of streams refused,
- * keeps its place and holds nothing there until it is staged again.
- */
+/** One live channel: its policy, its staged streams in the order of their turns, and its schedule. */
 interface ALOutboundPublicationLane<TContext> {
     readonly laneKey: string;
     policy: ALPublicationPolicy;
-    readonly streams: Map<string, readonly ALOutboundStagedPublication<TContext>[]>;
+    readonly turns: ALOutboundPublicationTurns<TContext>;
     lastOpportunityAtMs: number | undefined;
     nextOpportunityAtMs: number | undefined;
-    /** The last opportunity a limit of the session refused a value of. */
-    limitRefusedAtMs: number | undefined;
-    /** Where among the streams of a selection the next spread hand-over starts, from 0 up to but not including 1. */
-    spread: number;
 }
 
 interface ALPublicationOpportunity<TContext> {
@@ -188,10 +173,10 @@ export class ALOutboundPublicationStage<TContext> {
         const lane = this.lanes.get(laneKey) ?? createIdleLane<TContext>(laneKey, input.policy);
         this.reconfigureLane(lane, input.policy);
         const publication = toStagedPublication(input, laneKey, this.input.clock.nowMs());
-        const previous = lane.streams.get(publication.streamKey) ?? [];
+        const previous = lane.turns.getValues(publication.streamKey);
         const { retained, displaced } = retainNewest([...previous, publication], lane.policy.retainNewest);
         const yielding = this.ledger.resolveRefusal({ previous, next: retained })?.limit === 'streams'
-            ? findYieldingStream(lane.streams, publication.streamKey)
+            ? lane.turns.findYieldingStream(publication.streamKey)
             : undefined;
         const refusal = resolveStageRefusal(
             lane,
@@ -228,12 +213,12 @@ export class ALOutboundPublicationStage<TContext> {
         if (lane === undefined) {
             return undefined;
         }
-        const streams = [...lane.streams.values()].filter((stream) => stream.length > 0);
+        const streams = lane.turns.getHoldingStreams();
         return {
             laneKey,
             policy: lane.policy,
             nextOpportunityAtMs: lane.nextOpportunityAtMs,
-            staged: streams.reduce((count, stream) => count + stream.length, 0),
+            staged: streams.reduce((count, { values }) => count + values.length, 0),
             streams: streams.length
         };
     }
@@ -245,7 +230,7 @@ export class ALOutboundPublicationStage<TContext> {
             return false;
         }
         const { lane, publication } = found;
-        const stream = lane.streams.get(publication.streamKey) ?? [];
+        const stream = lane.turns.getValues(publication.streamKey);
         this.writeStream(lane, publication.streamKey, stream.filter((value) => value.msgId !== msgId));
         const atMs = this.input.clock.nowMs();
         this.recordOutcome(publication, atMs, { outcome: 'cancelled' });
@@ -270,39 +255,24 @@ export class ALOutboundPublicationStage<TContext> {
         this.disposed = true;
         this.input.queueEngine.excludeTask(this.input.taskId);
         const atMs = this.input.clock.nowMs();
-        const staged = [...this.lanes.values()].flatMap((lane) => [...lane.streams.values()].flat());
+        const staged = [...this.lanes.values()].flatMap((lane) =>
+            lane.turns.getHoldingStreams().flatMap(({ values }) => values)
+        );
         this.lanes.forEach((lane) =>
-            [...lane.streams.keys()].forEach((streamKey) => this.writeStream(lane, streamKey, []))
+            lane.turns.getHoldingStreams().forEach(({ streamKey }) => this.writeStream(lane, streamKey, []))
         );
         this.lanes.clear();
         staged.forEach((publication) => this.settleAdmission(publication, atMs, DISPOSED_VERDICT));
     }
 
-    /**
-     * The one write of a stream's values, so the ledger's totals are always the streams' contents; it moves no turn. A
-     * stream new to the lane joins at the end, and only then can the lane pass `MAX_KEPT_TURNS`.
-     */
+    /** The one write of a stream's values, so the ledger's totals are always the streams' contents. */
     private writeStream(
         lane: ALOutboundPublicationLane<TContext>,
         streamKey: string,
         values: readonly ALOutboundStagedPublication<TContext>[]
     ): void {
-        this.ledger.recordStreamChange({ previous: lane.streams.get(streamKey) ?? [], next: values });
-        if (!lane.streams.has(streamKey) && lane.streams.size >= MAX_KEPT_TURNS) {
-            forgetFirstEmptyStream(lane.streams);
-        }
-        lane.streams.set(streamKey, values);
-    }
-
-    /** Each stream goes to the end with what it still holds, in the order served, unless its place was forgotten. */
-    private endTurns(lane: ALOutboundPublicationLane<TContext>, streamKeys: ReadonlySet<string>): void {
-        for (const streamKey of streamKeys) {
-            const values = lane.streams.get(streamKey);
-            if (values !== undefined) {
-                lane.streams.delete(streamKey);
-                lane.streams.set(streamKey, values);
-            }
-        }
+        this.ledger.recordStreamChange({ previous: lane.turns.getValues(streamKey), next: values });
+        lane.turns.setValues(streamKey, values);
     }
 
     /** A send whose policy differs from its lane's reconfigures the lane before its value is staged (D479). */
@@ -311,9 +281,9 @@ export class ALOutboundPublicationStage<TContext> {
             return;
         }
         const atMs = this.input.clock.nowMs();
-        const streamKeys = [...lane.streams.keys()];
+        const streams = lane.turns.getStreams();
         const reconfiguration = computeALPublicationReconfiguration({
-            streams: [...lane.streams.values()],
+            streams: streams.map(({ values }) => values),
             policy,
             lastOpportunityAtMs: lane.lastOpportunityAtMs,
             nextOpportunityAtMs: lane.nextOpportunityAtMs,
@@ -321,7 +291,7 @@ export class ALOutboundPublicationStage<TContext> {
         });
         lane.policy = policy;
         lane.nextOpportunityAtMs = reconfiguration.nextOpportunityAtMs;
-        streamKeys.forEach((streamKey, index) =>
+        streams.forEach(({ streamKey }, index) =>
             this.writeStream(lane, streamKey, reconfiguration.remaining[index] ?? [])
         );
         this.settleSuperseded(reconfiguration.superseded, atMs, SHRUNK_RETENTION_DETAIL);
@@ -443,39 +413,31 @@ export class ALOutboundPublicationStage<TContext> {
 
     /** A lane its last opportunity emptied stays scheduled for one more boundary, so a value staged meanwhile waits. */
     private async runOpportunity(lane: ALOutboundPublicationLane<TContext>): Promise<void> {
-        if ([...lane.streams.values()].every((stream) => stream.length === 0)) {
+        if (lane.turns.getHoldingStreams().length === 0) {
             lane.nextOpportunityAtMs = undefined;
             return;
         }
         const dueAtMs = lane.nextOpportunityAtMs;
         const atMs = this.input.clock.nowMs();
-        const streamKeys = [...lane.streams.keys()];
+        const streams = lane.turns.getStreams();
         const selection = computeALPublicationSelection({
-            streams: [...lane.streams.values()],
+            streams: streams.map(({ values }) => values),
             drain: lane.policy.drain,
             nowMs: atMs
         });
-        streamKeys.forEach((streamKey, index) => this.writeStream(lane, streamKey, selection.remaining[index] ?? []));
+        streams.forEach(({ streamKey }, index) => this.writeStream(lane, streamKey, selection.remaining[index] ?? []));
         selection.expired.forEach((publication) => this.settleExpired(publication, atMs));
         const deferred = selection.remaining.reduce((count, stream) => count + stream.length, 0);
         this.ledger.count('deferred', deferred);
         this.recordSelection(lane, { dueAtMs, atMs, selection });
         lane.lastOpportunityAtMs = atMs;
         this.scheduleLane(lane, atMs);
-        const handedOver = this.toHandOver(lane, selection.selected, atMs);
+        const handedOver = lane.turns.takeHandOver(selection.selected, atMs);
         const refusedAtLimit = await this.submitSelected(handedOver, atMs, lane.policy.drain);
         if (this.disposed) {
             return;
         }
-        if (refusedAtLimit.length > 0) {
-            lane.limitRefusedAtMs = atMs;
-        }
-        this.endTurns(
-            lane,
-            new Set(
-                selection.selected.filter((value) => !refusedAtLimit.includes(value)).map(({ streamKey }) => streamKey)
-            )
-        );
+        lane.turns.endTurns(selection.selected, refusedAtLimit, atMs);
         writeALOutboundRuntimeDiagnostic(this.input.diagnostics, {
             kind: 'publication-opportunity',
             laneKey: lane.laneKey,
@@ -485,23 +447,6 @@ export class ALOutboundPublicationStage<TContext> {
             expired: selection.expired.length,
             bytes: computeBytes(selection.selected)
         });
-    }
-
-    /**
-     * A lane that is told what a limit refused hands over in the order of the turns, which that answer keeps fair. Any
-     * other lane starts at another stream each time, because the WS server may refuse the tail unheard.
-     */
-    private toHandOver(
-        lane: ALOutboundPublicationLane<TContext>,
-        selected: readonly ALOutboundStagedPublication<TContext>[],
-        atMs: number
-    ): readonly ALOutboundStagedPublication<TContext>[] {
-        if (lane.limitRefusedAtMs !== undefined && atMs - lane.limitRefusedAtMs < TOLD_OF_LIMIT_MS) {
-            return selected;
-        }
-        const { ordered, nextSpread } = computeALPublicationHandOver({ selected, spread: lane.spread });
-        lane.spread = nextSpread;
-        return ordered;
     }
 
     private recordSelection(
@@ -636,37 +581,14 @@ function createIdleLane<TContext>(laneKey: string, policy: ALPublicationPolicy):
     return {
         laneKey,
         policy,
-        streams: new Map(),
+        turns: new ALOutboundPublicationTurns(),
         lastOpportunityAtMs: undefined,
-        nextOpportunityAtMs: undefined,
-        limitRefusedAtMs: undefined,
-        spread: 0
+        nextOpportunityAtMs: undefined
     };
 }
 
 function isLaneDue<TContext>(lane: ALOutboundPublicationLane<TContext>, nowMs: number): boolean {
     return lane.nextOpportunityAtMs !== undefined && lane.nextOpportunityAtMs <= nowMs;
-}
-
-/** The stream whose turn is last of those that hold values, unless the turn of `streamKey` is later still. */
-function findYieldingStream<TContext>(
-    streams: ALOutboundPublicationLane<TContext>['streams'],
-    streamKey: string
-): { streamKey: string; values: readonly ALOutboundStagedPublication<TContext>[]; } | undefined {
-    if (!streams.has(streamKey)) {
-        return undefined;
-    }
-    const last = [...streams].findLast(([key, values]) => key === streamKey || values.length > 0);
-    return last === undefined || last[0] === streamKey ? undefined : { streamKey: last[0], values: last[1] };
-}
-
-function forgetFirstEmptyStream<TContext>(streams: ALOutboundPublicationLane<TContext>['streams']): void {
-    for (const [streamKey, values] of streams) {
-        if (values.length === 0) {
-            streams.delete(streamKey);
-            return;
-        }
-    }
 }
 
 /** The drain budget bounds one value before the ledger's limits do: a value no opportunity could select is oversized. */
@@ -700,7 +622,9 @@ function findStagedPublication<TContext>(
     msgId: string
 ): { lane: ALOutboundPublicationLane<TContext>; publication: ALOutboundStagedPublication<TContext>; } | undefined {
     for (const lane of lanes) {
-        const publication = [...lane.streams.values()].flat().find((value) => value.msgId === msgId);
+        const publication = lane.turns.getHoldingStreams().flatMap(({ values }) => values).find((value) =>
+            value.msgId === msgId
+        );
         if (publication !== undefined) {
             return { lane, publication };
         }

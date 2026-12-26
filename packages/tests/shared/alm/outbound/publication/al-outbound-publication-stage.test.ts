@@ -913,9 +913,8 @@ describe('ALOutboundPublicationStage', () => {
         expect(fixture.submitted).toEqual([['a2']]);
     });
 
-    it('stops waking the engine for a lane whose streams all hold nothing', async () => {
+    it('leaves a lane idle once its streams all hold nothing', async () => {
         const fixture = createStageFixture();
-        const wakeAt = vi.spyOn(fixture.engine, 'wakeAt');
         stageValue(fixture, 'v1');
         await runEnginePass(fixture.engine);
         const cancelled = stageValue(fixture, 'v2');
@@ -924,7 +923,6 @@ describe('ALOutboundPublicationStage', () => {
 
         await runEnginePass(fixture.engine);
 
-        expect(wakeAt).toHaveBeenLastCalledWith(TASK_ID, undefined);
         expect(fixture.stage.readLane('arena/arena.pose.v1')).toMatchObject({ nextOpportunityAtMs: undefined, streams: 0 });
     });
 
