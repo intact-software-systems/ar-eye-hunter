@@ -105,10 +105,10 @@ describe('the NACK the WS server answers a capacity refusal with', () => {
     });
 });
 
-/** A send the id rule refuses whatever the buckets hold: its semantic key is one character over the limit. */
+/** A send the id rule refuses whatever the buckets hold: its supersedence key is one character over the limit. */
 function toOverKeyMessage(msgId: string): ALMessage {
     return {
         ...toMessage(msgId),
-        qos: { dedup: { algo: 'semantic-key', opts: { windowMs: 60_000, semanticKey: 'k'.repeat(129) } } }
+        qos: { supersedence: { algo: 'latest-wins', opts: { supersedenceKey: 'k'.repeat(129) } } }
     };
 }

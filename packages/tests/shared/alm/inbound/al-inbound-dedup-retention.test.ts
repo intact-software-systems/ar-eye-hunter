@@ -22,7 +22,6 @@ const SOURCE: ALInboundMessageRuntime.Source = {
 };
 /** Twice the default 60 s dedup window, so a replay can land past the window and inside the deadline. */
 const DEADLINE_MS = 120_000;
-const INSIDE_THE_WINDOW_MS = 30_000;
 const PAST_THE_WINDOW_MS = 61_000;
 
 interface ObservedAck {
@@ -50,16 +49,6 @@ function createRetriedCopy(msgId: string): ALMessage {
         ...message,
         constraints: { ...message.constraints, expiresAtMs: Date.now() + DEADLINE_MS },
         forwarding: { ...message.forwarding, nextHopPeerIds: [INBOUND_TEST_SELF_PEER_ID] }
-    };
-}
-
-/** A message deduplicated on a key it shares with every other message this helper builds. */
-function createKeyedMessage(msgId: string): ALMessage {
-    const message = createInboundTestMessage({ msgId });
-    return {
-        ...message,
-        constraints: { ...message.constraints, expiresAtMs: Date.now() + DEADLINE_MS },
-        qos: { dedup: { algo: 'semantic-key', opts: { semanticKey: 'room-presence' } } }
     };
 }
 
@@ -121,7 +110,7 @@ describe('inbound dedup retention', () => {
             const copy = createRetriedCopy('copied-under-another-key');
             const underAnotherKey: ALMessage = {
                 ...copy,
-                qos: { ...copy.qos, dedup: { algo: 'semantic-key', opts: { semanticKey: 'another-key' } } }
+                qos: { ...copy.qos, dedup: { algo: 'msg-id+sender' } }
             };
             const ack = { toPeerId: INBOUND_TEST_SENDER_PEER_ID, ackedMsgId: copy.id.msgId, status: 'delivered' };
 
@@ -152,64 +141,6 @@ describe('inbound dedup retention', () => {
             await runtime.runtime.ready();
             expect((await runtime.runtime.admitIncomingMessage(copy, SOURCE)).right).toEqual({ kind: 'duplicate', cause: 'dedup-row' });
             await expect.poll(() => runtime.delivered).toEqual(['dispatched']);
-        }
-    );
-
-    it.each<InboundTestStorage>(['memory', 'indexeddb'])(
-        'keeps the semantic-key window although the message deadline is longer over %s',
-        async (storage) => {
-            const runtime = createRuntime(storage);
-            const startedAtMs = Date.now();
-
-            await runtime.runtime.ready();
-            const first = await runtime.runtime.admitIncomingMessage(
-                createKeyedMessage('first'),
-                SOURCE
-            );
-            await expect.poll(() => runtime.delivered).toEqual(['dispatched']);
-
-            vi.setSystemTime(startedAtMs + INSIDE_THE_WINDOW_MS);
-            const insideTheWindow = await runtime.runtime.admitIncomingMessage(
-                createKeyedMessage('inside'),
-                SOURCE
-            );
-
-            vi.setSystemTime(startedAtMs + PAST_THE_WINDOW_MS);
-            const pastTheWindow = await runtime.runtime.admitIncomingMessage(
-                createKeyedMessage('past'),
-                SOURCE
-            );
-
-            expect([first.right, insideTheWindow.right, pastTheWindow.right]).toEqual([
-                { kind: 'admitted' },
-                { kind: 'duplicate', cause: 'dedup-row' },
-                { kind: 'admitted' }
-            ]);
-            await expect.poll(() => runtime.delivered).toEqual(['dispatched', 'dispatched']);
-        }
-    );
-
-    // Ruled 2026-12-26 (D1382): the receipt says the recipient has this message or an earlier one of the same key.
-    it.each<InboundTestStorage>(['memory', 'indexeddb'])(
-        'acknowledges another message of a delivered semantic key as delivered without handing it over, over %s',
-        async (storage) => {
-            const runtime = createRuntime(storage);
-            const toKeyed = (msgId: string): ALMessage => ({
-                ...createRetriedCopy(msgId),
-                qos: { ...createRetriedCopy(msgId).qos, dedup: { algo: 'semantic-key', opts: { semanticKey: 'door-1' } } }
-            });
-
-            await runtime.runtime.ready();
-            await runtime.runtime.admitIncomingMessage(toKeyed('opened'), SOURCE);
-            await expect.poll(() => runtime.delivered).toEqual(['dispatched']);
-            const closed = await runtime.runtime.admitIncomingMessage(toKeyed('closed'), SOURCE);
-
-            await expect.poll(() => readAcks(runtime).map(({ ackedMsgId, status }) => [ackedMsgId, status])).toEqual([
-                ['opened', 'delivered'],
-                ['closed', 'delivered']
-            ]);
-            expect(closed.right).toEqual({ kind: 'duplicate', cause: 'dedup-row' });
-            expect(runtime.delivered).toEqual(['dispatched']);
         }
     );
 });

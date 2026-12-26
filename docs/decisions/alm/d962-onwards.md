@@ -16017,7 +16017,7 @@ Card G, a dead tab's message, asked on its own after the six:
 ### D1355
 
 - Date: 2026-12-25
-- Status: In force
+- Status: In force; amended by D1373 (eight messages a task instead of one)
 - Other entries: D1326 (the messages that wait for their room), whose bounds stay as they are
 - Question: when a room's state or layout reaches a page late, how are the messages that waited for it judged? D1326 let
   them all in at once, and the page neither drew nor took input until the last of them was judged.
@@ -17532,7 +17532,7 @@ Card G, a dead tab's message, asked on its own after the six:
 ### D1382
 
 - Date: 2026-12-26
-- Status: In force
+- Status: Superseded by D1388
 - Question, put by the orchestrating session: "What should a receipt say when the message was dropped as a repeat: A or B?"
   It concerns `qos.dedup: 'semantic-key'`: a recipient that has a message drops a later one with the same key and another
   id, and answers `delivered` for it.
@@ -17623,6 +17623,80 @@ Card G, a dead tab's message, asked on its own after the six:
   `compute-al-inbound-admission.ts` beside it;
   `packages/tests/shared/alm/inbound/compute-al-inbound-duplicate-changes.test.ts`,
   `packages/tests/shared/multicast/rtc-held-copy-receipt.test.ts`.
+- Database writes outside AppInbox: none.
+- Source: the orchestrating session's order of 2026-12-26.
+
+### D1373
+
+- Date: 2026-12-26
+- Status: In force
+- Other entries: amends D1355; the bounds of D1326 stay as they are
+- Question, from the orchestrating session's order: after a page's room state arrives late, the messages that waited and
+  those that arrive meanwhile should reach the game in order, and the queue should empty. With one message in each
+  browser task (D1355) a page that gets messages about as fast as it judges them never caught up. What replaces that
+  rule?
+- Options, in the order: a number of messages in each task, or a time for judging in each task.
+- Decision, taken by the orchestrating session under delegation, to repair it before 1.0; the number and the second part
+  follow from the measurements below. Two parts:
+  - One task judges at most eight messages. It judges either messages that waited for the room or messages that queued at
+    their arrival, never both, because the former go on later within the task.
+  - A copy that its neighbour sent before is dropped while the earlier one still waits. The earlier one answers for both.
+    Before the room's state is there the second copy is refused with a NACK as before; while the messages are let in it
+    gets no answer, and the sender's receipt schedule sends again if nothing answers the first.
+- Reason for the number: one in a task was too slow, and without a limit the page stood still for up to 0.7 s.
+- Reason for the second part: 60 to 75 % of what arrived at the director's page while the queue stood were repeats. Answers were
+  late, so neighbours sent again, which made the queue longer.
+- Measured in Chromium with the built AR Eye Hunter client, matches of 60 s with 6 players who reload in turn, on a
+  4-core machine that was nearly full (3.3 to 3.9 cores). `main` at 3e36a152a against this change, five pairs, the page
+  with the highest value:
+
+  | Pair | Longest wait in the queue, s | Longest queue, s | Messages over 1 s late | Longest gap between two frames in the queue, ms |
+  | ---- | ---------------------------- | ---------------- | ---------------------- | ----------------------------------------------- |
+  | 1    | 26.6 / 3.7                   | 50.0 / 45.4      | 3,377 / 1,880          | 326 / 448                                       |
+  | 2    | 21.1 / 1.9                   | 43.6 / 14.9      | 2,453 / 441            | 282 / 338                                       |
+  | 3    | 0.9 / 2.7                    | 7.3 / 3.0        | 0 / 34                 | 174 / 202                                       |
+  | 4    | 17.0 / 3.6                   | 30.9 / 10.9      | 1,538 / 402            | 252 / 276                                       |
+  | 5    | 15.6 / 4.7                   | 34.2 / 16.0      | 1,696 / 783            | 224 / 296                                       |
+
+  Matches with the same seed differ, so a pair shows a direction and not a size. Messages that waited for the room and
+  expired there: 1 on `main`, 2 here. Messages that queued at their arrival and expired: 1,157 on `main`, 358 here. One
+  pair with 4 players: at most 0.5 s of queue in both.
+- How long the unchanged bounds last in a full match of 16 players who all fire: 128 copies of a room 0.4 s with the
+  trigger held and 0.7 s at three clicks a second, on a median page. Calculated with the repository's own layout planner
+  from the rates of a measured match of four; a match of 16 was not measured.
+- Price: while the queue stands the page draws less often. The median gap between two frames of the director's page was
+  50 to 52 ms on `main` and 86 to 156 ms here, for a shorter time. A slow device was not measured: a trial at a quarter
+  of the speed gave no usable comparison.
+- What stays: a page that gets more than it can judge is still late, and the queue has no bound (`docs/rallar-alm-limits.md`).
+- What dropping a copy costs: a copy sent again to have the relay pass it to a child it would skip (D1126) does so only at
+  the next attempt when the first copy still waits; and when a connection is replaced while the first copy is in turn and
+  the room loses its layout again before that turn, both are gone unless the sender sends again. Read in the code, not
+  seen in a run.
+- When two rooms' messages alternate in the queue, the rule against mixing brings back one message a task for that
+  stretch.
+- Tried and rejected:
+  - 8 ms of judging in each task: no gain here either (4 players, 3 s held: all in after 1.1 and 1.4 s, one a task 1.6 and
+    1.2 s);
+  - a part of the queue in each task, a quarter plus one: about as fast (one match 8.5 s of queue, another 39.2 s), but a
+    task grows with the queue, so a slow page would stand still longer;
+  - one message a task with repeats dropped: the queue stood for 51 s, up to 13.9 s late;
+  - all at once with repeats dropped: 6.1 and 1.1 s of queue, with standstills up to 0.7 s.
+- Checked, not repaired: when the room names yet another layout while an author's own messages are let in again, a page
+  can show ordered messages and never pass them on, a limit D1354 states (D1374). In a test with 48 messages at once, two rounds
+  of 48 runs each: 28 runs and 251 messages, then 5 runs and 176 on `main`; 17 runs and 224 messages, then 2 runs and 47
+  here. In the second round every such message was admitted and then judged a duplicate, so its queued forward found no
+  layout. Without the second change none was lost. The queue does not cause it.
+- Weak point: messages of one stream that are let in together keep their order only when the browser ends WebCrypto calls
+  in the order they were made. Counted in Chromium (0 of 7,800 out of order), not in Firefox or Safari. With the check of
+  the first of two messages forced to end last, `main` and this change do the same: an ordered stream reaches the app in
+  order, nothing is lost and no receipt leaves before the app has the message; a latest-wins track skips the older
+  value; messages without an order arrive swapped. An ordered stream the page first hears in its middle waits about 7 to
+  11 s for the numbers before it, and then both messages arrive.
+- Code and tests: `packages/shared-web/browser/state-read/rtc-room-frame-waits.ts`; `rtc-room-frame-waits.test.ts`,
+  `rtc-frame-between-layouts.test.ts` and `rtc-frame-checks-out-of-order.test.ts` in
+  `packages/tests/shared-web/state-read/`. The page fixture
+  (`connected-rtc-page-fixture.ts`) ends WebCrypto calls in the order they were made, as Chromium does (0 of 7,800 out of
+  order; Node 2,330 of 7,800).
 - Database writes outside AppInbox: none.
 - Source: the orchestrating session's order of 2026-12-26.
 
@@ -17805,6 +17879,68 @@ Card G, a dead tab's message, asked on its own after the six:
   `apps/grumpy-town/src/match/agreement/recovery-policy.ts`, `packages/tests/grumpy-town/host-stops-waiting.test.ts`,
   `tests/playwright/grumpy-town/host-page-reload.spec.ts`, which joins the required files of the `grumpy-town` game lane.
 - Source: the maintainer's answer of 2026-12-26, relayed word for word by the coordinating session.
+
+### D1388
+
+- Date: 2026-12-26
+- Status: In force
+- Replaces: D1382, which kept and documented the mode.
+- First question to the maintainer, by the orchestrating session: "Should the duplicate filter with an own key be removed
+  for 1.0?" Options, in short: A, remove it (recommended); B, repair it; C, keep it and state the limit. Decision: "A.
+  Make a note in limits and link findings in issue". Later the same day: "Review removal, intelligence in filter
+  instead?", so removal, repair and a filter at the hand-over to the application were built and compared (#1311).
+- Second question, with that comparison: "Should 1.0 ship without the filter by an own key?"
+- Options: A "Ship 1.0 without the filter (my recommendation). It can be added later without changing any messages or
+  stored data. The other way round is harder: removing a public function after 1.0 breaks other people's apps. The design
+  and measurements are kept in issue #1311". B "Build the smarter filter for 1.0. That makes sense if you're planning an
+  app that needs it. It would still need to be built properly, tested and reviewed."
+- Decision: "Yes", so A.
+- Reason: less code; no application uses the mode, and one that needs it puts its own id into the message.
+- Consequence: the value `semantic-key`, the option `semanticKey` and the capacity count `semanticKey` are gone. A page's
+  own send that asks it fails with `invalid-qos`; the server and a receiving page refuse the message as `malformed`.
+- Exception to the [upgrade rule](../../rallar-alm-upgrade-rule.md#the-rule): every ordered message an older build stored
+  to wait for an earlier one carries the default key, used or not. The maintainer was told that nothing stalls if the new
+  build can still read that field, so a stored plan may still name it; it is ignored. Messages may not. It can go once no
+  build from before D1388 runs and the rows it wrote are gone, each at its message's deadline or after 60 minutes when it
+  names none (`plans/backlog.md`). No row is migrated and `AL_ADMISSION_SCHEMA_ID` is not bumped.
+- Measured, one run each, with a row written by the build before this one: a page's stores with a faked clock refused 0 of
+  29 later messages of the stream, a server's with PostgreSQL and a message lifetime of 20 s 0 of 26, and both delivered
+  the stored one. Without the exception the first refused 24 in 120 s and the second 10 in about 30 s. A page stores a
+  waiting message only when its send asks `local-inbox`.
+- Code and tests: `packages/shared/al-contracts/al-policy.ts`, `packages/shared/al-contracts/normalize-al-qos-policy.ts`,
+  `packages/shared/al-contracts/al-message-persistence/assert-persisted-al-qos.ts`,
+  `packages/shared/alm/inbound/decode-al-inbound-plan.ts`,
+  `packages/tests/shared-web/messages/browser-rallar-message-sender.test.ts`,
+  `packages/tests/shared/services/ws-queue-box-server-ingress.test.ts`,
+  `packages/tests/shared/alm/al-inbound-persistence-validation.test.ts`.
+- Database writes outside AppInbox: none.
+- Source: the orchestrating session's message of 2026-12-26 with the maintainer's answer.
+
+### D1390
+
+- Date: 2026-12-26
+- Status: In force
+- Question to the maintainer, by the orchestrating session: is a correction to receipts made before 1.0 or after it? The
+  full text of the question was put to the maintainer in chat.
+- Decision: "Repair it for 1.0". Approved by the maintainer on 26 December.
+- Rule: a receipt is given only for a message this recipient took in. The recipient checks its own record of that before
+  it confirms a repeated copy.
+- Consequence: no stored row, message or default changes, and nothing is written that was not written before. Until the
+  message's deadline the record lives as long as the row that makes a copy a duplicate, and a later copy draws no
+  receipt.
+- Second read: a recipient that finds the dedup row but no owner row reads the owner row again. One commit writes both,
+  and the memory and PostgreSQL stores do not read from one snapshot, so a copy can be taken in between the two reads.
+- Measured: the build before and this one gave the same answers in 3,584 repeats of one message at times around its
+  deadline and its dedup window, in 192 flows (resent, held for a missing number, overtaken by a newer value, over both
+  carriers in either order, after a page load; memory, IndexedDB and PostgreSQL), in 64 flows on PostgreSQL rows the
+  build before wrote, in 96 with two tabs of one session, in 48 with a message kept until its room could be judged, and
+  in 704 with a second copy arriving while the first is taken in.
+- Code and tests: `packages/shared/alm/inbound/admission/compute-al-inbound-duplicate-changes.ts`,
+  `packages/shared/alm/inbound/al-inbound-admission-store.ts`,
+  `packages/tests/shared/alm/inbound/compute-al-inbound-duplicate-changes.test.ts`,
+  `packages/tests/shared/alm/inbound/al-inbound-cross-carrier-duplicate.test.ts`.
+- Database writes outside AppInbox: none.
+- Source: the orchestrating session's message of 2026-12-26 with the maintainer's answer.
 
 ### D1395
 

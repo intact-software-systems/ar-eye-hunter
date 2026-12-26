@@ -150,8 +150,7 @@ How often these happen on `main` is not measured. In #885's own runs, no send wa
 than once (its comments of 2026-11-27). The limits page lists each path under
 [Delivery and repeats](./rallar-alm-limits.md#delivery-and-repeats).
 
-A send the application calls again is a new message with a new id, and no layer drops it
-unless the send asks `semantic-key` dedup. If the
+A send the application calls again is a new message with a new id, and no layer drops it. If the
 application retries a send itself, put its own id in the payload and key on that.
 
 ### At most once per tab

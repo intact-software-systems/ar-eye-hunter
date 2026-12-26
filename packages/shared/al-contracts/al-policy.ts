@@ -10,7 +10,7 @@ import { resolveALMessageExpireAtMs } from './expiry/resolve-al-message-expire-a
 import {
     normalizeALQosPolicy,
     toALDedupKey,
-    toDefaultALSemanticKey
+    toDefaultALSupersedenceKey
 } from './normalize-al-qos-policy.ts';
 import { resolveALOwnedChildPeerIds, type ALOverlayLayout } from './resolve-al-owned-child-peer-ids.ts';
 
@@ -48,7 +48,7 @@ export type ALExpiryAlgo = 'ttl-only' | 'expires-at' | 'fresh-until';
 
 export type ALRetryAlgo = 'none' | 'exp-backoff';
 
-export type ALDedupAlgo = 'msg-id' | 'msg-id+sender' | 'semantic-key';
+export type ALDedupAlgo = 'msg-id' | 'msg-id+sender';
 
 export type ALSupersedenceAlgo = 'none' | 'latest-wins';
 
@@ -84,7 +84,6 @@ export interface ALRetryOptions {
 
 export interface ALDedupOptions {
     readonly windowMs: number;
-    readonly semanticKey?: string;
 }
 
 export interface ALSupersedenceOptions {
@@ -495,7 +494,7 @@ export function resolveSupersedenceKey(
         return undefined;
     }
 
-    return effective.supersedence.opts.supersedenceKey ?? toDefaultALSemanticKey(msg);
+    return effective.supersedence.opts.supersedenceKey ?? toDefaultALSupersedenceKey(msg);
 }
 
 function computeMessageHandlingDecision(
