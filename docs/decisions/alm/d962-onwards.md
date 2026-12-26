@@ -17827,7 +17827,7 @@ Card G, a dead tab's message, asked on its own after the six:
     gets no button: the page waits for the network and returns with it.
   - When the page gives up, the bar says "Grumpy Town could not be reached." and keeps the button.
   - If the server answers that the player is no longer in the town, or that the town is gone, the page stops at once and
-    says that, until the player is in another town. For a town that is gone there is no button.
+    says that, until the player is in another town. The button stays, because a proxy can give such an answer too.
   - A guest's first entry goes the same way. If it takes 7 s the bar says "Still connecting to your town…".
   - If another tab of the player takes the connection, the page says so and never returns by itself.
 - A registered player who is in no town is connected again too; before, that page stayed without a connection.

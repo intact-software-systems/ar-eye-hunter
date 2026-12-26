@@ -168,6 +168,25 @@ describe('a server that no longer accepts the session of an online page', () => 
         expect(online.getState().connection.kind).toBe('steady');
     });
 
+    it('leaves no word about the way back when the session ends during it', async () => {
+        const lifecycle = vi.spyOn(rallar.ws, 'onLifecycle');
+        const online = openOnlinePage();
+        vi.spyOn(rallar, 'setup').mockResolvedValue({ connected: true, session: undefined });
+        await online.start();
+        vi.spyOn(rallar, 'start').mockRejectedValue(new TypeError('Failed to fetch'));
+        vi.useFakeTimers();
+        onTestFinished(() => {
+            vi.useRealTimers();
+        });
+        for (const [listener] of lifecycle.mock.calls) {
+            listener({ kind: 'disconnected', atEpochMs: 100, reason: 'reconnect-exhausted', status: rallar.ws.status() });
+        }
+        await vi.advanceTimersByTimeAsync(7_000);
+        expect(online.getState().connection.kind).toBe('returning');
+        await rallar.auth.endLocalSession();
+        expect(online.getState().connection.kind).toBe('steady');
+    });
+
     it.each(
         [
             { request: 'login', status: 401, told: 'Wrong username or password.' },

@@ -24,6 +24,7 @@ function openAccountPage() {
     const page = {
         session: ANNA as AuthSession | undefined,
         room: undefined as GroupRef | undefined,
+        socket: WS_STATUS.open,
         connect: async (): Promise<void> => {},
         join: async (): Promise<void> => {},
         told: [] as TownConnection.State['kind'][]
@@ -48,7 +49,7 @@ function openAccountPage() {
             }
         },
         ws: {
-            status: () => WS_STATUS.open,
+            status: () => page.socket,
             onStatus: ws.onStatus.bind(ws),
             onLifecycle: (listener: RallarWsLifecycleListener) => {
                 lifecycle.add(listener);
@@ -144,4 +145,17 @@ it('does not enter the town of an account that signed out, nor connect without o
     page.session = { ...ANNA, clientId: 'bert', sessionId: 'second' };
     loseConnection();
     await vi.waitFor(() => expect(asked).toEqual(['connect']));
+});
+
+it('goes on saying that the connection is lost to a player who leaves the town without one', async () => {
+    const { page, recovery, enter, loseConnection } = openAccountPage();
+    enter(MARKET);
+    page.connect = async () => {
+        throw new ApiHttpError('POST', '/presence', 403, 'Refused');
+    };
+    page.socket = WS_STATUS.notConnected;
+    loseConnection();
+    await vi.waitFor(() => expect(page.told.at(-1)).toBe('lost'));
+    recovery.forgetTown();
+    expect(recovery.connection.getState().kind).toBe('lost');
 });

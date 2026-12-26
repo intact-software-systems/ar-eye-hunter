@@ -25,18 +25,11 @@ export class TownConnectionNotice {
     show(state: TownConnection.State): void {
         const text = toNoticeText(state);
         this.notice.dataset.kind = state.kind;
-        this.button.hidden = !hasPress(state);
+        this.button.hidden = state.kind === 'steady' || state.kind === 'reconnecting';
         if (this.text.textContent !== text) {
             this.text.textContent = text;
         }
     }
-}
-
-/** Whether pressing changes anything; a town that no longer exists stays gone. */
-function hasPress(state: TownConnection.State): boolean {
-    return state.kind === 'lost'
-        ? !hasApiErrorStatus(state.error, 404)
-        : state.kind !== 'steady' && state.kind !== 'reconnecting';
 }
 
 function toNoticeText(state: TownConnection.State): string {

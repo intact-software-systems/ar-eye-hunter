@@ -140,7 +140,7 @@ it('tries at once when its player asks during the wait between two attempts', as
 
 it.each([
     { status: 403, told: 'You are no longer in this town. [Reconnect]' },
-    { status: 404, told: 'This town no longer exists.' }
+    { status: 404, told: 'This town no longer exists. [Reconnect]' }
 ])('stops at the server\'s answer $status and says "$told"', async ({ status, told }) => {
     const page = openPage();
     page.server.answer = async () => {
