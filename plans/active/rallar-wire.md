@@ -155,9 +155,9 @@ The captured frames were rewritten step by step. Rates are over both 10 s window
 Stopping heartbeat-driven snapshots and events, and sending room deltas that carry only the change,
 are not in this table. They remove most of the remaining host figure.
 
-The idle rows do not say whether they count HTTP. With PR 1401 the 1 s row is met on the WebSocket (0.35 KiB/s before
-compression, 0.03 on the wire, Derived) and missed with HTTP, which adds about 5.5 KiB/s. It counts as open until heartbeat
-responses are smaller.
+The idle rows count HTTP too (RW21). With PR 1401 an idle member receives 0.35 KiB/s before compression and 0.03 on the wire
+over the WebSocket (Derived); HTTP adds about 5.5 KiB/s. The 1 s row, at most 2 KiB/s on the wire, is met once PR 1438 is live
+(1.84 to 1.92, Measured).
 
 Two rows need care before a budget rests on them:
 
@@ -385,7 +385,7 @@ workloads and the maintainer confirms the numbers before any of them gates a run
 
 | Budget                                                   | Now (Measured) | Proposed before compression | Proposed on the wire |
 | -------------------------------------------------------- | -------------- | --------------------------- | -------------------- |
-| Platform traffic to an idle member, 1 s presence renewal | ~10 KiB/s      | ≤ 1 KiB/s                   | ≤ 0.3 KiB/s          |
+| Platform traffic to an idle member, 1 s presence renewal | ~10 KiB/s      | to be set again (RW21)      | ≤ 2 KiB/s with HTTP  |
 | Platform traffic to an idle member, default 20 s renewal | Not measured   | set after slice 1           | set after slice 1    |
 | Envelope around a small room message                     | ~1,010 B       | ≤ 300 B                     | reported, no budget  |
 | Wire bytes for a payload of N bytes of JSON              | up to 2.4 × N  | ≤ N + envelope              | reported, no budget  |
@@ -440,7 +440,7 @@ slice's evidence select it.
     because `caddy validate` accepts rules that compress too much or nothing.
   - Grumpy Town (1 s) and Dropworks (2.5 s) gain. AR Eye renews at the default 20 s. Relic uses the games host, which has no
     such rule; a short renewal there would need one.
-  - It lowers the wire bytes only: before compression a member still receives 5.4 KiB/s, so the idle row stays open (RW1).
+  - It lowers the wire bytes only: before compression a member still receives 5.4 KiB/s, and that budget is still to be set (RW21).
   - Accepted (RW20): what the size of these compressed answers can reveal, the join code's hash included.
 - **An answer with the leases only, if the idle budget asks for it.** While the revision is unchanged only the lease times
   differ; the body would be 200 B instead of 5.3 KB, and a member would receive about 0.7 KiB/s (Derived), against 1.9 with
@@ -505,7 +505,7 @@ slice's evidence select it.
   invitation secrets travel over HTTP only (read from the wire contracts, not captured). Reading either
   needs an observer of the encrypted frame sizes who also sends into the room. `shared` keeps nothing
   between messages, for a deployment that must rule it out. The maintainer accepted this (RW16).
-- **Rulings are recorded.** The rulings so far are RW1 to RW20 in `docs/decisions/wire.md`. Each
+- **Rulings are recorded.** The rulings so far are RW1 to RW21 in `docs/decisions/wire.md`. Each
   further ruling becomes the next `RW` entry, in the pull request that first
   acts on it.
 
@@ -517,5 +517,5 @@ slice's evidence select it.
    CPU per MB it uploads, but about 20 connections, each within its limits, can still fill one process with some 54 KB/s
    (Derived). No limit on open connections per account, guest or address was found. Clock requests are answered before the
    gate, without a limit (cost Not measured). Not yet put to the maintainer.
-3. Whether the idle budget counts HTTP. If it does, 0.3 KiB/s at a 1 s renewal cannot be met: one HTTP request a second costs
-   about 0.45 KiB/s received with an empty answer (Derived). Not yet put to the maintainer.
+3. The idle budget before compression at a 1 s renewal, now that HTTP counts (RW21). The first proposal, 1 KiB/s, was made without
+   HTTP; a member receives 5.4 KiB/s today. Not yet put to the maintainer.

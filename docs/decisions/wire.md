@@ -25,6 +25,7 @@ meter and the two budgets.
 | [RW18](#rw18) | Refused messages are read up to a limit, then dropped unread             | In force |
 | [RW19](#rw19) | Play may resume up to about 1 s later after a lost host on slow machines | In force |
 | [RW20](#rw20) | Compressed heartbeat answers may hold the join code's hash               | In force |
+| [RW21](#rw21) | The idle budget is 2 KiB/s on the wire and counts HTTP                   | In force |
 
 ### RW1
 
@@ -340,4 +341,19 @@ meter and the two budgets.
 - Limit: the rule is a closed list. An answer that carries an access token or another credential is not added to it.
 - Code and tests: `scripts/hosted-rallar/controller/rallar-controller-role.sh`,
   `packages/tests/hetzner/hosted-api-compression.test.ts`; pull request 1438, not merged when this was recorded
+- Source: the maintainer's answer in the session that ran the compression trial
+
+### RW21
+
+- Date: 2026-12-26
+- Status: In force
+- Question: "The idle traffic budget: should the 2 KiB/s limit also count HTTP traffic such as heartbeats, not only WebSocket
+  traffic?"
+- Options: count HTTP; or count the WebSocket only. The session recommended counting HTTP.
+- Decision: "yes". An idle member of a two-member room that renews each second receives at most 2 KiB/s on the wire, WebSocket
+  and HTTP together, headers included. It replaces the proposed 0.3 KiB/s for that row.
+- Reason: 0.3 KiB/s cannot be met once HTTP counts, because one request a second costs about 0.45 KiB/s received with an empty
+  answer (Derived). With compressed heartbeat answers the member receives 1.84 to 1.92 KiB/s (Measured, pull request 1438).
+- Not decided: the budget before compression for this row, and the numbers for the default 20 s renewal.
+- Code and tests: `plans/active/rallar-wire.md`; no run fails on it yet (RW9)
 - Source: the maintainer's answer in the session that ran the compression trial
