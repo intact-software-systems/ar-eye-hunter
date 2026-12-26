@@ -17,7 +17,8 @@ import {
     type EdgeTrialPageRecord
 } from '../edge-trial-contract.ts';
 import { startEdgeTrialApiServer } from './edge-trial-api-server.ts';
-import { EdgeTrialNetwork, type EdgeTrialNetworkEvidence } from './edge-trial-network.ts';
+import { EdgeTrialNetwork } from './edge-trial-network.ts';
+import type { EdgeTrialNetworkEvidence } from './to-edge-trial-network-evidence.ts';
 
 const REPOSITORY_ROOT = resolve(import.meta.dirname, '../../../../..');
 const PAGE_PORT = 5_199;
