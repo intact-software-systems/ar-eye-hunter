@@ -237,6 +237,16 @@ the ordinary seat target. The [same pool](decisions/rooms.md#rm5) owns one searc
 across both choices, including deadlines, invalidation and retries. Omitting the list disables
 new opposing searches. The shared React panel exposes this choice with `offerOpponents`.
 
+For an opposing proposal the server resolves each search against the two complete party
+bindings. `MatchmakingPlayer.matchSide` identifies the proposed side (`a` or `b`). On the last
+confirmation the same resolution supplies internal admission facts, including those for the
+creator. Group state commits the assignment as `GroupMember.matchSide` in the same transaction
+as the match result. Games read it from the authorized room roster, including on reconnect.
+The assignment belongs to that room, survives a later search and grants no role or permission.
+Ordinary matches omit the field. Set `stateApi.strictReadAuthorization` to true on **every**
+replica serving the rooms before enabling the format. Keep it enabled while those rooms remain
+accessible, including after disabling new searches. See [RM6](decisions/rooms.md#rm6).
+
 `RallarMatchmaking` owns account-fenced recovery and exact ambiguous-write retry. It reads on scoped
 `view.invalidated` notices, socket recovery and foreground return, never on an idle timer, through the
 shared authenticated-resource owner with its coalesced reads, timers and subscription cleanup. The shared HTTP

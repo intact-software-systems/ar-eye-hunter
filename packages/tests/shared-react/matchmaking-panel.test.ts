@@ -51,6 +51,48 @@ it('offers an equal opponent only by opt-in and only lets a present party leader
     }
 });
 
+it('shows the assigned sides before asking a player to confirm', async () => {
+    vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+    const container = document.createElement('div');
+    const root = createRoot(container);
+    const props = createProps(vi.fn(), party);
+    const owner = props.owner;
+    const initial = owner.getState();
+    owner.getState = () => ({
+        ...initial,
+        view: {
+            scope,
+            principalId: 'alice',
+            observedAtEpochMs: 1000,
+            state: {
+                status: 'confirming',
+                searchId: 'pair',
+                expiresAtEpochMs: 31000,
+                leaderPrincipalId: 'alice',
+                players: ['alice', 'bob', 'carol', 'dan'].map((principalId, index) => ({
+                    principalId,
+                    matchSide: index < 2 ? 'b' : 'a',
+                    confirmed: false
+                }))
+            }
+        }
+    });
+    try {
+        await act(async () => root.render(createElement(MatchmakingPanel, props)));
+        const entries = Array.from(container.querySelectorAll('li'), (item) => item.textContent);
+        for (const player of ['You', 'bob']) {
+            expect(entries.find((row) => row?.includes(player))).toContain('Team B');
+        }
+        for (const player of ['carol', 'dan']) {
+            expect(entries.find((row) => row?.includes(player))).toContain('Team A');
+        }
+    }
+    finally {
+        await act(async () => root.unmount());
+        vi.unstubAllGlobals();
+    }
+});
+
 function createProps(find: MatchmakingPanelProps['owner']['find'], roster: PartyRosterView | null): MatchmakingPanelProps {
     const observed = { scope, principalId: 'alice', observedAtEpochMs: 2 };
     const idle = { busy: false, retryPending: false, error: null };

@@ -13,7 +13,7 @@ describe('private matchmaking recovery view', () => {
         for (const principalId of ['alice', 'bob', 'carol']) {
             pool = computeMatchmaking({ partySearches: [], pool, policy, nowEpochMs: 1000, command: start(principalId) }).pool;
         }
-        const reader = new MatchmakingReader({ readCurrent: async () => ({ pool, searchId: 'alice-search', finished: null }) }, () => 1001);
+        const reader = new MatchmakingReader({ readCurrent: async () => ({ pool, partySearches: [], searchId: 'alice-search', finished: null }) }, () => 1001);
         const snapshot = await reader.read({ scope, principalId: 'alice' });
         expect(snapshot.state).toEqual({
             status: 'confirming',
@@ -28,7 +28,10 @@ describe('private matchmaking recovery view', () => {
     it('shows expiry at the deadline even if the durable worker has not run', async () => {
         const pool =
             computeMatchmaking({ partySearches: [], pool: { scope, searching: [], proposals: [] }, policy, nowEpochMs: 1000, command: start('alice') }).pool;
-        const reader = new MatchmakingReader({ readCurrent: async () => ({ pool, searchId: 'alice-search', finished: null }) }, () => 121000);
+        const reader = new MatchmakingReader(
+            { readCurrent: async () => ({ pool, partySearches: [], searchId: 'alice-search', finished: null }) },
+            () => 121000
+        );
         expect((await reader.read({ scope, principalId: 'alice' })).state).toEqual({ status: 'ended', searchId: 'alice-search', reason: 'search-timeout' });
         expect(pool.searching).toHaveLength(1);
     });

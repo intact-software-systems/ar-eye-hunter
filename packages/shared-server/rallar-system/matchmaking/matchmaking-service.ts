@@ -1,7 +1,7 @@
-import { roomLobbyApplicationDefault } from '@shared/api/room-lobbies/room-lobby-policy.ts';
-import { type RoomLobby } from '@shared/api/room-lobbies/room-lobby.ts';
 import type { MatchmakingPolicy } from '@shared/api/matchmaking/matchmaking-policy.ts';
 import type { MatchmakingMutationResult } from '@shared/api/matchmaking/matchmaking-request.ts';
+import { roomLobbyApplicationDefault } from '@shared/api/room-lobbies/room-lobby-policy.ts';
+import { type RoomLobby } from '@shared/api/room-lobbies/room-lobby.ts';
 import { jsonEquals } from '@shared/repository/state-utils.ts';
 import type { RallarServerAppInbox } from '../../rallar-server/rallar-server-app-inbox.ts';
 import { writeRuntimeStateConditionalBatch } from '../../runtime-state/postgres/write-runtime-state-conditional-batch.ts';
@@ -184,14 +184,16 @@ export class MatchmakingService {
         if (issues[0] !== undefined) {
             throw issues[0].cause;
         }
-        return await timeRallarAsync(timing, { ...event, operation: 'commit' }, () =>
-            this.dependencies.appInbox.commit(
-                context,
-                computed.result,
-                (transaction) =>
-                    timeRallarAsync(timing, { ...event, operation: 'write' }, () =>
-                        writeMatchmakingMutation(transaction, computed))
-            ));
+        return await timeRallarAsync(
+            timing,
+            { ...event, operation: 'commit' },
+            () =>
+                this.dependencies.appInbox.commit(context, computed.result, {
+                    validBeforeEpochMs: computed.validBeforeEpochMs,
+                    timing: { sink: timing, event: { ...event, operation: 'write' } },
+                    write: (transaction) => writeMatchmakingMutation(transaction, computed)
+                })
+        );
     }
 
     private async read(command: MatchmakingCommand, attempt: AppInboxCommandAttempt): Promise<MatchmakingService.Read> {
@@ -224,9 +226,13 @@ export class MatchmakingService {
         const proposal = pendingAdmission(pool.pool.proposals, command, nowEpochMs);
         const sessions = await this.readAdmissionSessions(command, proposal, actor, partyAuthority.sessions);
         const admission = proposal === null ? null : await readMatchmakingAdmission({
-            lobbyDefault: roomLobbyApplicationDefault(this.config.lobbyPoliciesByApplication, command.scope.applicationId),
+            lobbyDefault: roomLobbyApplicationDefault(
+                this.config.lobbyPoliciesByApplication,
+                command.scope.applicationId
+            ),
             groups: this.dependencies.groups,
             proposal,
+            partySearches: pool.partySearches,
             command,
             nowEpochMs,
             ...attempt,

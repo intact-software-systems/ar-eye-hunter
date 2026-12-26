@@ -7,6 +7,7 @@
 | [RM3](#rm3) | A shared destination has one consent decision   | In force |
 | [RM4](#rm4) | Commit before the earliest admission deadline   | In force |
 | [RM5](#rm5) | Match two whole parties in the existing pool   | In force |
+| [RM6](#rm6) | Each matched member carries their own side     | In force |
 
 ### RM1
 
@@ -114,4 +115,23 @@
   `packages/shared-server/rallar-system/matchmaking/compute-matchmaking-search.ts`,
   `packages/tests/shared-server/rallar-system/matchmaking/party-matchmaking.test.ts`,
   `packages/tests/shared-server/rallar-system/parties/party-matchmaking-service.test.ts`
+- Source: [PR #1442](https://github.com/intact-software-systems/ar-eye-hunter/pull/1442).
+
+### RM6
+
+- Date: 2026-12-26
+- Status: In force
+- Question: Where can a game recover opponents after the account starts its next search?
+- Options: Retain party pointers, attach both rosters to the group or store a side on the admitted member.
+- Decision: Derive the match-local side from the selected party binding. Show it at confirmation
+  and assign it to the member through trusted cohort admission. Preserve that member's side through
+  subsequent lifecycle writes. The game reads the authorized roster. A later party edit affects
+  only future matches.
+- Reason, as the tests show: The latest matchmaking view changes on a new search. Existing
+  membership visibility limits which player records the reader may see. Keeping the assignment on
+  each member avoids a second roster visible in the group's aggregate fields.
+- Code and tests: `packages/shared-server/rallar-system/matchmaking/matchmaking-party-search.ts`,
+  `packages/shared-server/rallar-system/group-state/mutation/membership/read-new-group-cohort-admission.ts`,
+  `packages/tests/shared-server/rallar-system/parties/party-matchmaking-service.test.ts`,
+  `apps/api-v1/test/matchmaking/matchmaking-integration.test.ts`
 - Source: [PR #1442](https://github.com/intact-software-systems/ar-eye-hunter/pull/1442).

@@ -142,7 +142,9 @@ function MatchmakingConfirmation(
             <ul>
                 {state.players.map((player) => (
                     <li key={player.principalId}>
-                        {player.principalId === snapshot.principalId ? 'You' : player.principalId}:{' '}
+                        {player.principalId === snapshot.principalId ? 'You' : player.principalId}
+                        {player.matchSide && ` · Team ${player.matchSide.toUpperCase()}`}
+                        {': '}
                         {player.confirmed ? 'Confirmed' : 'Not confirmed'}
                     </li>
                 ))}

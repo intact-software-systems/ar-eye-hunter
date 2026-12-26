@@ -6548,6 +6548,8 @@ components:
                 properties:
                   principalId: { type: string, minLength: 1 }
                   confirmed: { type: boolean }
+                  matchSide:
+                    $ref: '#/components/schemas/MatchSide'
         - type: object
           additionalProperties: false
           required: [status, searchId, roomRef, leaderPrincipalId]
@@ -10311,6 +10313,10 @@ components:
           format: int64
           minimum: 0
 
+    MatchSide:
+      type: string
+      enum: [a, b]
+      description: Server-assigned side within a room formed from opposing parties.
     GroupMember:
       type: object
       required:
@@ -10392,6 +10398,9 @@ components:
             banned:
               $ref: '#/components/schemas/AuditStamp'
       properties:
+        matchSide:
+          $ref: '#/components/schemas/MatchSide'
+          readOnly: true
         guestLease:
           type: object
           description: Fixed room-scoped player lease, established on first admission or creation.

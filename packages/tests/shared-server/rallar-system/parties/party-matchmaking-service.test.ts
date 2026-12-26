@@ -5,16 +5,21 @@ import {
     vi
 } from 'vitest';
 
+import type { MatchmakingCommand } from '@shared-server/rallar-system/matchmaking/matchmaking-command.ts';
+import type { MatchmakingProposal } from '@shared-server/rallar-system/matchmaking/matchmaking-pool.ts';
+import { MatchmakingReader } from '@shared-server/rallar-system/matchmaking/matchmaking-reader.ts';
 import type { PartyRef } from '@shared/api/parties/party.ts';
 import { InboxQueueReader } from '@shared/services/inbox-queue-reader.ts';
 
 import { createResourceInboxTestStorage } from '../../queuebox/resource-inbox-test-storage.ts';
 import { createSqlServerAppInbox } from '../../rallar-server/create-test-server-app-inbox.ts';
+import { drainAppInbox } from '../../rallar-server/drain-app-inbox.ts';
 import { createAppInboxTestResilience } from '../app-inbox/test-support/app-inbox-resource-fixtures.ts';
+import { beforeNextCommit } from '../room-events/invitations/before-next-invitation-commit.ts';
 import {
     createRuntime,
-    ref,
-    type PartyServiceFixture
+    PartyServiceFixture,
+    ref
 } from './party-service-fixture.ts';
 
 const scope = { applicationId: ref.applicationId, workspaceId: ref.workspaceId };
@@ -27,7 +32,63 @@ interface Pair {
     readonly partner: string;
 }
 
+interface FinalConfirmation {
+    readonly proposal: MatchmakingProposal;
+    readonly command: MatchmakingCommand;
+}
+
 describe('party matchmaking through authenticated AppInbox', { timeout: 30_000 }, () => {
+    it('persists the two confirmed sides through a replay, changed party and another search', async () => {
+        const storage = await createResourceInboxTestStorage('party_opponent_admission');
+        try {
+            const fixture = await createRuntime(storage, 4);
+            const proposal = await startOpposingMatch(fixture);
+            const reader = new MatchmakingReader(fixture.matchmaking, () => fixture.clock.now);
+            const expected = [
+                { principalId: 'alice', matchSide: 'a' },
+                { principalId: 'bob', matchSide: 'a' },
+                { principalId: 'carol', matchSide: 'b' },
+                { principalId: 'dan', matchSide: 'b' }
+            ];
+            const confirmed = new Set<string>();
+            for (const principalId of ['dan', 'alice', 'bob', 'carol']) {
+                const { state } = await reader.read({ scope, principalId });
+                if (state.status !== 'confirming') {
+                    throw new Error(`Expected a proposal for ${principalId}, received ${state.status}`);
+                }
+                expect(state).not.toHaveProperty('roomRef');
+                expect.soft(state.players.toSorted((a, b) => a.principalId.localeCompare(b.principalId))).toEqual(
+                    expected.map((player) => ({ ...player, confirmed: confirmed.has(player.principalId) }))
+                );
+                expect(await fixture.groups.readSnapshot(proposal.roomRef)).toBeUndefined();
+                const command = fixture.matchCommand(principalId, `confirm-${principalId}`, { action: 'confirm', searchId: state.searchId });
+                const result = await fixture.runMatch(command);
+                expect(result).toMatchObject({ status: 'applied' });
+                confirmed.add(principalId);
+                if (confirmed.size === expected.length) {
+                    expect((await fixture.matchService.mutate.submit({ command, traceId: 'replay' })).right).toEqual(result);
+                }
+            }
+
+            const admitted = await fixture.groups.readSnapshot(proposal.roomRef);
+            expect(admitted?.group.ownerPrincipalId).toBe('alice');
+            expect(admitted?.members.toSorted((a, b) => a.principalId.localeCompare(b.principalId))).toMatchObject(expected);
+            for (const { principalId } of expected) {
+                expect((await reader.read({ scope, principalId })).state).toMatchObject({ status: 'matched', roomRef: proposal.roomRef });
+            }
+            expect(await fixture.run(fixture.command('bob', 'leave', { ref, expectedRosterRevision: 1, intent: { action: 'leave' } })))
+                .toMatchObject({ status: 'applied' });
+            expect(await fixture.runMatch(fixture.matchCommand('bob', 'again', { action: 'start', searchId: 'again' })))
+                .toMatchObject({ status: 'applied' });
+            expect((await reader.read({ scope, principalId: 'bob' })).state).toMatchObject({ status: 'searching', searchId: 'again' });
+            const restarted = new PartyServiceFixture(storage, 4);
+            expect((await restarted.groups.readSnapshot(proposal.roomRef))?.members).toEqual(admitted?.members);
+        }
+        finally {
+            await storage.close();
+        }
+    });
+
     it('rebases simultaneous opposing starts into one proposal and releases both sides after a roster change', async () => {
         const storage = await createResourceInboxTestStorage('party_opponent_race');
         try {
@@ -147,8 +208,9 @@ describe('party matchmaking through authenticated AppInbox', { timeout: 30_000 }
                     searchId: member.searchId
                 }));
             }
-            expect((await fixture.groups.readSnapshot(proposal.roomRef))?.members.map((member) => member.principalId).sort())
-                .toEqual(['alice', 'bob', 'carol', 'dan']);
+            const room = await fixture.groups.readSnapshot(proposal.roomRef);
+            expect(room?.members.map((member) => member.principalId).sort()).toEqual(['alice', 'bob', 'carol', 'dan']);
+            expect(room?.members.some((member) => 'matchSide' in member)).toBe(false);
         }
         finally {
             await storage.close();
@@ -188,21 +250,38 @@ describe('party matchmaking through authenticated AppInbox', { timeout: 30_000 }
         }
     });
 
-    it('rolls back a final confirmation when a party leave wins after the admission read', async () => {
+    it.each([
+        { deadline: 'proposal', reason: 'confirmation-timeout' },
+        { deadline: 'session', reason: 'admission-denied' }
+    ])('admits neither side when a $deadline expires between the final read and commit', async ({ deadline, reason }) => {
+        const storage = await createResourceInboxTestStorage(`party_confirmation_${deadline}_race`);
+        try {
+            const fixture = await createRuntime(storage, 4);
+            const bobExpiresAt = deadline === 'session' ? fixture.clock.now + 15_000 : undefined;
+            const { proposal, command } = await prepareFinalConfirmation(fixture, bobExpiresAt);
+            const expiresAt = bobExpiresAt ?? proposal.expiresAtEpochMs;
+            beforeNextCommit(fixture, () => {
+                fixture.clock.now = expiresAt;
+            });
+            const final = fixture.matchService.mutate.submit({ command, traceId: 'expired-confirmation' });
+            expect((await drainAppInbox(fixture.queue.reader, final)).left).toBeUndefined();
+            expect(fixture.clock.now).toBe(expiresAt);
+            expect(await fixture.groups.readSnapshot(proposal.roomRef)).toBeUndefined();
+            for (const principalId of ['alice', 'bob', 'carol', 'dan']) {
+                const current = await fixture.matchmaking.readCurrent({ scope, principalId, nowEpochMs: fixture.clock.now });
+                expect(current.finished).toMatchObject({ reason, roomRef: null });
+            }
+        }
+        finally {
+            await storage.close();
+        }
+    });
+
+    it('rolls back both sides when a party leave wins after the final admission read', async () => {
         const storage = await createResourceInboxTestStorage('party_confirmation_leave_race');
         try {
-            const fixture = await createRuntime(storage);
-            await formParty(fixture);
-            await fixture.runMatch(fixture.matchCommand('alice', 'search', {
-                action: 'start-party',
-                partyId: ref.partyId,
-                rosterRevision: 1,
-                searchId: 'party-search'
-            }));
-            const proposal = (await fixture.matchmaking.read(scope)).pool.proposals[0]!;
-            const alice = proposal.participants.find((member) => member.principalId === 'alice')!;
-            const bob = proposal.participants.find((member) => member.principalId === 'bob')!;
-            await fixture.runMatch(fixture.matchCommand('alice', 'confirm-alice', { action: 'confirm', searchId: alice.searchId }));
+            const fixture = await createRuntime(storage, 4);
+            const { proposal, command } = await prepareFinalConfirmation(fixture);
             const competingQueue = createSqlServerAppInbox({ database: storage.sql, nowEpochMs: () => fixture.clock.now });
             const partyWriter = fixture.createPartyService(competingQueue.inbox);
             competingQueue.inbox.start();
@@ -217,7 +296,6 @@ describe('party matchmaking through authenticated AppInbox', { timeout: 30_000 }
                 expect((await left.right!.wait()).right).toMatchObject({ status: 'applied' });
                 return read;
             });
-            const command = fixture.matchCommand('bob', 'confirm-bob', { action: 'confirm', searchId: bob.searchId });
             const final = await fixture.matchService.mutate.enqueue({ command, traceId: 'stale-confirmation' });
             await fixture.queue.reader.dequeueInbox(InboxQueueReader.INBOX_DEQUEUE_TYPES, createAppInboxTestResilience(0));
             expect(await fixture.groups.readSnapshot(proposal.roomRef)).toBeUndefined();
@@ -225,7 +303,7 @@ describe('party matchmaking through authenticated AppInbox', { timeout: 30_000 }
             await fixture.queue.reader.dequeueInbox(InboxQueueReader.INBOX_DEQUEUE_TYPES, createAppInboxTestResilience(0));
             expect((await final.right!.wait()).right).toMatchObject({ status: 'refused', code: 'search-ended' });
             expect((await fixture.parties.read(ref)).record?.members.map((member) => member.principalId)).toEqual(['alice']);
-            for (const principalId of ['alice', 'bob']) {
+            for (const principalId of ['alice', 'bob', 'carol', 'dan']) {
                 expect((await fixture.matchmaking.readCurrent({ scope, principalId, nowEpochMs: fixture.clock.now })).finished?.reason)
                     .toBe('declined');
             }
@@ -319,6 +397,40 @@ describe('party matchmaking through authenticated AppInbox', { timeout: 30_000 }
         }
     });
 });
+
+async function startOpposingMatch(fixture: PartyServiceFixture) {
+    for (const party of [first, second]) {
+        await formParty(fixture, party);
+        const searchId = `${party.leader}-search`;
+        const command = fixture.matchCommand(party.leader, searchId, {
+            action: 'start-party',
+            partyId: party.ref.partyId,
+            rosterRevision: 1,
+            searchId,
+            opponents: true
+        });
+        expect(await fixture.runMatch(command)).toMatchObject({ status: 'applied' });
+    }
+    const { pool } = await fixture.matchmaking.read(scope);
+    expect(pool.proposals).toHaveLength(1);
+    return pool.proposals[0]!;
+}
+
+async function prepareFinalConfirmation(fixture: PartyServiceFixture, bobExpiresAt?: number): Promise<FinalConfirmation> {
+    const proposal = await startOpposingMatch(fixture);
+    const dan = proposal.participants.find((member) => member.principalId === 'dan')!;
+    for (const { principalId, searchId } of proposal.participants.filter((member) => member !== dan)) {
+        let command = fixture.matchCommand(principalId, `confirm-${principalId}`, { action: 'confirm', searchId });
+        if (principalId === 'bob' && bobExpiresAt !== undefined) {
+            const session = fixture.sessions.find((session) => session.clientId === principalId)!;
+            await fixture.auth.putSession({ ...session, expiresAtEpochMs: bobExpiresAt });
+            command = { ...command, sessionExpiresAtEpochMs: bobExpiresAt };
+        }
+        expect(await fixture.runMatch(command)).toMatchObject({ status: 'applied' });
+    }
+    const command = fixture.matchCommand('dan', 'confirm-dan', { action: 'confirm', searchId: dan.searchId });
+    return { proposal, command };
+}
 
 async function formParty(fixture: PartyServiceFixture, { ref, leader, partner }: Pair = first): Promise<void> {
     const invitationId = `invite-${partner}`;

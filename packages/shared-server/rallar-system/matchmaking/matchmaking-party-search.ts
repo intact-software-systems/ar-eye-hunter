@@ -5,6 +5,7 @@ import {
     requireRecord,
     requireString
 } from '@shared/api/exact-object-decoding.ts';
+import type { MatchSide } from '@shared/api/matchmaking/match-side.ts';
 import { decodeOpposingPartySize } from '@shared/api/matchmaking/matchmaking-policy.ts';
 import { decodePartyRef } from '@shared/api/parties/party-request.ts';
 import type { PartyRef } from '@shared/api/parties/party.ts';
@@ -139,7 +140,7 @@ function assertWholeParty(
 }
 
 /** Whole, disjoint bindings already belong to one phase. Two equal sides must exhaust this proposal. */
-export function resolveOpposingParties(
+function resolveOpposingParties(
     proposal: MatchmakingProposal,
     bindings: readonly MatchmakingPartySearch[]
 ): readonly [MatchmakingPartySearch, MatchmakingPartySearch] | undefined {
@@ -156,6 +157,24 @@ export function resolveOpposingParties(
         throw new TypeError('Matchmaking proposal requires two complete equal opposing parties');
     }
     return [first, second];
+}
+
+/** The same roster binding determines the side shown at confirmation and written at admission. */
+export function matchSidesBySearch(
+    proposal: MatchmakingProposal,
+    bindings: readonly MatchmakingPartySearch[]
+): ReadonlyMap<string, MatchSide> {
+    const sides = resolveOpposingParties(proposal, bindings);
+    const assignments = new Map<string, MatchSide>();
+    if (sides) {
+        for (const searchId of sides[0].searchIds) {
+            assignments.set(searchId, 'a');
+        }
+        for (const searchId of sides[1].searchIds) {
+            assignments.set(searchId, 'b');
+        }
+    }
+    return assignments;
 }
 
 export function decodeMatchmakingPartyEntry(
