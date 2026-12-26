@@ -79,7 +79,7 @@ a pilot figure. They are not changed afterwards.
 
 # Results
 
-**Interim, 26 of 80 runs. Not a conclusion.** Mostly one round a cell; everything at 50, 100 and 200 pages was never compared with a browser. The full table follows when the rounds are in.
+**Interim: the table is of the first 26 of 80 runs, the notes under it of the first 45 to 64. Not a conclusion.** everything at 50, 100 and 200 pages was never compared with a browser. The full table follows when the rounds are in.
 
 | Cell | Rounds | ACK frames a message | Data frames | RTC kB a message | Busiest page, kB a message | Missed, twice, wrong |
 | ---- | -----: | -------------------: | ----------: | ---------------: | -------------------------: | -------------------: |
@@ -95,3 +95,11 @@ a pilot figure. They are not changed afterwards.
 | S200 |      1 |                3,089 |         570 |            9,227 |                        380 |                    0 |
 
 **The 200-page room only shrinks.** The trial page creates its room with 200 places (`edge-trial-page.ts`). A page that closes keeps its place for a while, so the newcomer that follows it is refused with `group-full`: six refused joins in each run, and the room goes from 200 to 193. The refusal is the server's rule for a full room, not a delivery fault, and it leaves the traffic figures standing. It does mean that no join was tried at 200 pages.
+
+**Interim notes, to be counted again over all runs.**
+
+- No pair missed, no message given twice and no wrong report in the first 64 runs.
+- With one sender the busiest page is a direct neighbour of the sender: the room's confirmations run together there (59 to 91 % of its bytes).
+- **A message ends as `expired` after 30 s because a page of its audience has left.** All of them had a leaver in the audience, and no page that stayed lacked the message. At 50 pages on the good network 8 of 200 messages with a leaver every 6.5 s, 39 of 199 with one every 1.5 s.
+- A data frame grows by 39 bytes for each recipient, because it names them all: about 1.9 kB at 7 pages, 5.5 kB at 100.
+- The code measured is from before #1399 and #1421, both merged to `main` on 2026-12-26.
