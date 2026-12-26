@@ -26,6 +26,7 @@
 #town-management input { max-width: 100%; }
 #town-management img { display: block; margin: 10px auto; }
 
-#town-connection { position: fixed; z-index: 4; top: 132px; left: 50%; transform: translateX(-50%); width: min(92vw, 360px); padding: 14px 16px; border: 2px solid #505746; background: #eee8d4; color: #30382d; box-shadow: 4px 5px 0 #85846d; text-align: center; }
+#town-connection { position: fixed; z-index: 4; bottom: max(12px, env(safe-area-inset-bottom)); left: 50%; transform: translateX(-50%); display: flex; align-items: center; justify-content: space-between; gap: 12px; width: min(94vw, 460px); padding: 10px 14px; border: 2px solid #505746; background: #eee8d4; color: #30382d; box-shadow: 4px 5px 0 #85846d; }
 #town-connection[hidden] { display: none; }
-#town-connection p { margin: 0 0 10px; font-weight: 700; }
+#town-connection p { margin: 0; font-size: 14px; font-weight: 700; }
+#town-connection button { flex: none; }

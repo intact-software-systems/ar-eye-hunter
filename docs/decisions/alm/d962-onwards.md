@@ -17805,3 +17805,50 @@ Card G, a dead tab's message, asked on its own after the six:
   `apps/grumpy-town/src/match/agreement/recovery-policy.ts`, `packages/tests/grumpy-town/host-stops-waiting.test.ts`,
   `tests/playwright/grumpy-town/host-page-reload.spec.ts`, which joins the required files of the `grumpy-town` game lane.
 - Source: the maintainer's answer of 2026-12-26, relayed word for word by the coordinating session.
+
+### D1395
+
+- Date: 2026-12-26
+- Status: In force. Carries out the part of the maintainer's answer in D1376 that says "The page keeps trying for 15
+  minutes, says that the connection is lost, and offers a Reconnect button". The wording, the 7 s and the places were set
+  under delegation and are open to being overturned by the maintainer.
+- Question: how does a Grumpy Town page behave during and after a long outage?
+- As built, the same for guests and registered players, in the lobby, during a round and on its results:
+  - The page returns by itself with the shared way back of D1205, as AR Eye Hunter and Relic Hunters do. Its own copy,
+    which gave up after six attempts, is deleted.
+  - Once its socket has been closed for 7 s, a bar at the bottom says "Connection lost. Returning to your town…" and
+    offers "Reconnect", which tries at once. A shorter drop shows nothing there. The 7 s are those of AR Eye Hunter and
+    Relic Hunters; their rule moved to `packages/shared-web/browser/connection/on-long-reconnect.ts` and is used by all three.
+  - When the page gives up, the bar says "Connection lost. Your town could not be reached." and keeps the button. The 15
+    minutes begin when the platform stops reconnecting the socket itself, about 2.5 minutes after the loss.
+  - If the server answers that the town is gone or the player no longer in it, the page stops at once and says that.
+  - If another tab of the player takes the connection, the page says so and never returns by itself.
+- A registered player who is in no town is connected again too; before, that page stayed without a connection.
+  - Measured in Chromium, two players, one of them without a server. Seconds from the network's return until that page had its
+    connection again, one run each, watched for 60 s:
+
+  | Outage | Who                      | `main`   | As built |
+  | ------ | ------------------------ | -------- | -------- |
+  | 120 s  | guest, in a round        | 1.0      | 2.8      |
+  | 300 s  | guest, in a round        | not back | 2.4      |
+  | 300 s  | registered, in a round   | not back | 5.5      |
+  | 300 s  | registered host, a round | not back | 3.6      |
+  | 300 s  | registered, in the lobby | not back | 1.0      |
+  | 300 s  | guest, in the lobby      | not run  | 0.5      |
+  | 1000 s | guest, in a round        | not run  | 6.3      |
+
+  After each outage in a round the two played another one together; on `main` the page had to be loaded again first after
+  300 s.
+- Measured in Chromium: a second tab of a registered player takes the connection. The first says so and stays without it
+  for the 20 s watched; "Reconnect" there brings its town back, and the second tab then says the same.
+- Limits:
+  - An outage in which nothing arrives and the socket stays open is noticed later: the bar came after 21 s in a round and
+    after 32 s in the lobby (one run each). In a round the game says "Connection paused" after about 4 s in either case.
+  - A round does not outlive the outage: it ends after about 30 s (D1360). The returning player sees "Round interrupted"
+    and can play the next one.
+- Database writes outside AppInbox: none.
+- Code and tests: `apps/grumpy-town/src/online/town-connection.ts`, `town-connection-notice.ts` and
+  `track-account-town-recovery.ts` beside it, `packages/tests/grumpy-town/town-connection.test.ts`,
+  `packages/tests/grumpy-town/account-town-recovery.test.ts`,
+  `packages/tests/shared-react/disconnection/use-long-reconnect.test.ts`.
+- Source: D1376; the coordinating session's messages of 2026-12-26 to the working session.
