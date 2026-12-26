@@ -10397,7 +10397,7 @@ Record, the question as it was put and the answer, word for word:
 ### D1201
 
 - Date: 2026-12-23
-- Status: In force. Not the maintainer's own answer: decided under delegation, and open to being
+- Status: In force; widened by D1375. Not the maintainer's own answer: decided under delegation, and open to being
   overturned by the maintainer.
 - Question, as the working session put it to the coordinating session: "When a host loses connection
   just after confirming a moment the other player never saw confirmed, whose ending counts?"
@@ -13455,7 +13455,7 @@ Card G, a dead tab's message, asked on its own after the six:
 - Code and tests: `.github/workflows/deploy-hetzner-games.yml`, `.github/actions/hetzner-ssh/action.yml`,
   `.github/actions/copy-hetzner-controller-scripts/action.yml`,
   `.github/actions/run-hetzner-controller-rollout/action.yml`,
-  `packages/tests/hetzner/games-rollout-workflow.test.ts`.
+  `packages/tests/hetzner/server-rollout-workflow.test.ts`.
 - Source: the maintainer's words and the answer to a question card, both of 2026-12-23, relayed by the coordinating session. The id was given by it.
 
 ### D1319
@@ -13495,6 +13495,46 @@ Card G, a dead tab's message, asked on its own after the six:
   `packages/tests/hetzner/games-server-changes.test.ts`, `packages/tests/hetzner/deploy-release-gate.test.ts`.
 - Source: the coordinating session's messages of 2026-12-24, after the second manual run (51609793856). The id was given
   by it.
+
+### D1371
+
+- Date: 2026-12-26
+- Status: In force
+- Other entries: D1247 and D1319, the games server's workflow, whose steps it shares; D1276, whose configuration check
+  now also covers this server
+- Question: how is the black-box control server (`control.rallar.intactss.com`) updated? No workflow rolled it out. On
+  2026-12-26 it refused a hosted run (51919478965) because its build did not know the manifest's `clockFrom`.
+- Options, weighed by the implementing session:
+  - A copy of the games workflow, or one action that both use.
+  - A queue of its own, or the one of the distributed runs.
+  - The running build read over SSH from the checkout, or stated by the server.
+- Decision: a workflow of its own, started by hand with one full commit on `main`, with a key of its own. The rollout is
+  one action, `roll-out-hetzner-server`, that the games workflow uses too. It runs in the queue of the distributed runs.
+  The server states its build in `/health`. Before the stop, the new build is asked about its configuration and the
+  stored runs are copied.
+- Reason:
+  - The two rollouts differ in role, host and address only.
+  - Run 51919478965 used this server while it held that queue, and a rollout ends every connection of such a run.
+  - A failed rollout can leave the checkout on a commit that the server does not run, so the checkout proves nothing.
+- What was measured: the refusal, compared with that of the control server at nine commits, dates the old build between
+  2026-11-27 (#923) and 2026-12-23 (#1233). Today's build started on a snapshot that the build of 2026-11-13 wrote.
+  A build of 2026-12-19 (01033788b) did not start any more once today's build had stored a run of manifest 25, and
+  started again with the file from before. So the rollout copies `control-snapshot.json` before the stop and keeps the
+  last five copies.
+- What it costs: each rollout ends the open connections to this server for some seconds, deletes the result files in
+  `/tmp/rallar-distributed-runs` on it, and sets its allowed origins back to the black-box page. The new build is asked
+  about its configuration before the stop, as on the other hosts (D1276), but not whether it can read the stored runs.
+- Database writes outside AppInbox: none.
+- Code and tests: `.github/workflows/deploy-hetzner-control.yml`, `.github/actions/roll-out-hetzner-server/action.yml`,
+  `scripts/hosted-rallar/controller/08-rollout-controller.sh`,
+  `apps/rallar-black-box-control-server/src/check-configuration.ts`,
+  `apps/rallar-black-box-control-server/src/routes/control-http-router.ts`,
+  `packages/tests/hetzner/rollout-configuration-check.test.ts`,
+  `packages/tests/hetzner/server-rollout-workflow.test.ts`.
+- Source: the coordinating session's task of 2026-12-26, which asked for the workflow, its two secrets, shared steps and
+  a stated build. The id was given by it. The maintainer answered "Build the GitHub action" the same day, to "Should the
+  control server get its own GitHub action (A), do you want to update it by hand today (B), or both?". The rest was
+  decided by the implementing session.
 
 ### D1172
 
@@ -16902,7 +16942,7 @@ Card G, a dead tab's message, asked on its own after the six:
 ### D1376
 
 - Date: 2026-12-25
-- Status: In force
+- Status: In force; amended by D1375
 - Other entries: amends D1210, which let a returning player join only a lobby, and only of a host appointed later than
   the one it knew
 - Question: "how should Grumpy Town treat a player who loses the network for a long time?"
@@ -16970,6 +17010,110 @@ Card G, a dead tab's message, asked on its own after the six:
   `packages/tests/grumpy-town/return-to-another-match.test.ts`,
   `packages/tests/grumpy-town/returning-host-ending.test.ts`.
 - Source: the maintainer's answer of 2026-12-25 to the coordinating session's question, relayed word for word.
+
+### D1375
+
+- Date: 2026-12-26
+- Status: In force. How far a returning player goes back is the maintainer's answer; the rest was decided under
+  delegation and is open to being overturned by the maintainer.
+- In short: in Grumpy Town every present player must confirm each state of a match before it counts, so one page that
+  keeps refusing stops everybody. Two things now end that. A host that knows less than the others is shown what they
+  confirmed, and goes on from there. A page that still agrees with nobody after 4.5 s gives way and follows the host.
+- Other entries: amends D1376 in two sentences.
+  - "A player who was never away keeps its round" becomes: unless it has agreed with nobody for 4.5 s under a present
+    host.
+  - "Away" is "never read from a gap in messages": the 4.5 s are such a gap. It is safe here because the host is shown
+    this page's state during that time, so the page rarely gives way to a host that knows less.
+  - It widens D1201, by which a returning host gives up at most 4.5 s of play, and only for a round that has ended:
+    after 4.5 s of waiting any returning player gives up what it has after the host's moment, in a running round too.
+  - It ends D1376's "Open defect", the quick reload named there, and the causes counted there.
+- Question: D1376 left 22 of 600 random sequences in which the players never agreed again, for five different causes. Is
+  each cause repaired by its own rule, or is there one way out?
+- Decision: the coordinating session, 2026-12-25: "ONE bounded way out", which players do not notice and which drops no
+  round that would have gone on.
+- Question to the maintainer: a returning player can have confirmed more of the round than the one the others go on
+  from. It refuses to go back, so everybody stays paused. Options, with the figures below: "A", after 4.5 s of waiting
+  it follows the host to its moment of the round, running or ended, and loses what came after it, in rare cases nearly a
+  whole round; "A2", the same but by at most 4.5 s of play, so that the large case stays stuck until a reload.
+- Decision: the maintainer, 2026-12-26, relayed by the coordinating session: "A: Nobody stays stuck".
+- As built:
+  - A page that does not agree with the host sends it the last state it knows to be confirmed, about once a second,
+    until they agree (message `show`).
+  - A host on which no other player has agreed yet under its present appointment takes over such a state if it is later
+    than its own: a later appointment first, then a higher message number. If two players show different states, the
+    later one wins, whichever arrives first. Two different states with the same number cannot come from unchanged pages;
+    there the first stays.
+  - A page that has waited 4.5 s for an agreement follows the host as if it had been away, and to an earlier moment of
+    the same round as well. A round that had already finished on its screen can become "Round interrupted" this way.
+    Only time in which it can hear that host counts; a new host, or a host that turns to another match, starts the 4.5 s
+    once more. It is the time after which the game already shows "Connection paused".
+  - Until it agrees again, such a page takes the host's word that all have confirmed a state, without the others' own
+    acknowledgements. A host only says so once it has them all, or for a state it took over because all had confirmed it.
+  - Message numbers start from the clock, so they keep rising when a page is loaded again. Dropworks did this already;
+    its counter moved to `packages/shared/resilience/timing/time-seeded-counter.ts`. Numbers are compared only between
+    messages of one author, and as the order of states only under one appointment, so the clocks of two devices are
+    never compared. If the host's clock was set back between the two loads, it numbers on from above the state it is
+    shown (tested with 10 s and one hour).
+- Nothing changes in the server or in who is made host. `TOWN_MATCH_BUILD` stays: a page from before this drops the
+  message `show`, so until it is loaded again the town behaves as before.
+- Trust, a stated limit: the host believes a present player. The checksum shows that a state arrived whole, not that all
+  confirmed it. A changed page could therefore move or stop the round of a host on which the others have not agreed yet.
+  A page that never confirms could already stop every round.
+- Measured in a simulated town, sequences of random outages, returns, reloads and new rounds; "fails" is not all playing
+  together four minutes after everyone is back. The first set shaped the repair, the others were drawn afterwards:
+
+  | 600 sequences each                       | With D1376 | Without A | As built |
+  | ---------------------------------------- | ---------- | --------- | -------- |
+  | The set of D1376                         | 22         | 0         | 0        |
+  | Fresh set                                | 25         | 1         | 0        |
+  | Second fresh set                         | 21         | 1         | 0        |
+  | Fresh set in which everybody may be away | 24         | 1         | 0        |
+
+  In 300 more sequences by an independent reviewer, 2 left a reloaded page that followed each new state and confirmed
+  none. The host's word ends that: 0 of these 300 fail. Of 900 drawn afterwards none fails, with it or without.
+
+  In the three that failed without A the returning player was ahead by 0.2, 0.2 and 1.0 s of play. A2 also ended all
+  three, but not the case in which the first player back has ended the round alone and another returns with more of it.
+  In Chromium that case stayed paused for the 60 s watched before (1 of 1), and now shows "Round interrupted" 7 to 9 s
+  after the second player's network is back (3 of 3).
+- Measured in the same town, rounds of three players nobody is missing from, with a disturbed network or late timers,
+  three runs each, watched for up to 600 s. None was left, restarted or set back, and no host took over a state:
+
+  | Disturbance                                            | Rounds finished, D1376 | As built |
+  | ------------------------------------------------------ | ---------------------- | -------- |
+  | 1 message in 200 is 5 s late                           | 2 of 3                 | 3 of 3   |
+  | 1 message in 200 is 10 s late                          | 3 of 3                 | 3 of 3   |
+  | 1 message in 1000 is 5 to 10 s late                    | 3 of 3                 | 3 of 3   |
+  | 5 % of the messages are lost                           | 3 of 3                 | 3 of 3   |
+  | 30 % are lost                                          | 2 of 3                 | 3 of 3   |
+  | 60 % are lost                                          | 0 of 3                 | 3 of 3   |
+  | A guest's timers are up to 1 s, or up to 6 s late      | 6 of 6                 | 6 of 6   |
+  | The host's timers are up to 1 s, or up to 6 s late     | 6 of 6                 | 6 of 6   |
+  | 30 % lost, 1 in 300 is 8 s late, a guest's timers late | 1 of 3                 | 3 of 3   |
+- Measured in Chromium, three players. The guest is away for 20 s, and the host is lost 3 s before the guest is back, so
+  that the guest is made host. As built, the same round went on 5.0 to 6.0 s after the guest became host (4 of 4). On
+  `main` and with D1376 the round was still paused when the watch ended, 55 to 72 s after the return, 2 of 2 each.
+- Measured in Chromium, the host's page is loaded again and its player presses "Host match": the round went on after the
+  press (2 of 2). With D1376 it stayed paused (one run). A page back within the 0.5 s for which the server keeps the
+  role was met once in a browser, by chance and on `main`: the guest was still paused when the 45 s watched ended. Its
+  repair is proven in the simulated town only, where the host is back in step after 3 s and before never was.
+- Measured in Chromium, a round of three players nobody is missing from: finished by all, without a pause (3 of 3).
+- Limits: once another player has agreed under the present host, that host takes no later state from a returning player,
+  so that player goes back. With 60 % of the messages lost, 4 of 300 reloads of the host's page ended in a new lobby
+  instead of the round, because the other page gave way first (simulated). A guest whose clock was set back between two
+  loads of its page is ignored by the host in that match until its numbers have caught up; before this, every reloaded
+  guest was.
+- Not repaired, both in `plans/backlog.md`: a returned page that keeps its own "interrupted" mark while the round goes
+  on, and a reloaded host for whom the others wait.
+- Not chosen: one rule for each cause (built first, six rules, 0 of the first 600 failed); and a returned page that
+  waits 4 s instead of 2 s before it takes the host role (17 of the first 600 failed).
+- Neither `packages/shared/rallar-game` nor the other games have such an agreement to reuse: there only the host's state
+  counts, and a page asks the host for it.
+- Database writes outside AppInbox: none.
+- Code and tests: `apps/grumpy-town/src/match/agreement/match-checkpoints.ts`,
+  `apps/grumpy-town/src/match/agreement/town-agreement-wait.ts`,
+  `packages/tests/grumpy-town/way-out-of-disagreement.test.ts`, `packages/tests/grumpy-town/shown-state.test.ts`.
+- Source: the coordinating session's messages of 2026-12-25 and 26 to the working session.
 
 ### D1358
 

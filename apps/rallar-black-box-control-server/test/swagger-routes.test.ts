@@ -93,6 +93,7 @@ test('control OpenAPI spec describes the current server and control endpoints', 
     const fleetReport = schemas?.ControlFleetRunReport;
     const fleetBundle = schemas?.ControlFleetReportBundle;
     const geoLocation = schemas?.RallarBlackBoxGeoLocation;
+    expect(schemas?.HealthResponse?.required).toEqual(['ok', 'app', 'protocolVersion', 'build']);
     expect(crdtCapability?.required).toEqual(['supported']);
     assert(crdtCapability?.properties?.transports?.items?.enum?.includes('rtc-with-ws-fallback'));
     assert(distributedArtifact?.properties?.artifactSchemaVersion?.enum?.includes(2));

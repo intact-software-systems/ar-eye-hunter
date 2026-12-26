@@ -588,6 +588,10 @@ request failure and writes `analysis/analysis.json`, `analysis/summary.md` and
 `analysis/fix-proposal.md` naming the failed request, its status and the error
 body. It writes no `performance.md`, because no run exists to measure.
 
+`Unexpected property` in that error usually means that the control server's build is
+older than the manifest. `build.id` in its `/health` names the build; the workflow
+**Deploy Hetzner Control Server** updates it.
+
 ## Failure Handling
 
 The recipe step is allowed to fail while the workflow continues long enough to
