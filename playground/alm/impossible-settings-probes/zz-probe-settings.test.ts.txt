@@ -1,0 +1,74 @@
+import { appendFileSync } from 'node:fs';
+import { it, vi, describe } from 'vitest';
+import { newALMulticastMessage, type ALMessage } from '@shared/al-contracts/al-contract.ts';
+import { parseALControlMessage } from '@shared/al-contracts/al-control.ts';
+import { createLayoutMesh, type LayoutMesh, type SessionNextHops } from './rtc-layout-mesh-fixture.ts';
+import { createOriginSnapshot, ORIGIN_ROOM, useFakeClock } from './rtc-origin-overlay-fixture.ts';
+
+const CHAIN: SessionNextHops = { a: ['b'], b: ['a', 'c'], c: ['b', 'd'], d: ['c', 'g'], g: ['d'] };
+const STAR: SessionNextHops = { a: ['b', 'c', 'd', 'g'], b: ['a'], c: ['a'], d: ['a'], g: ['a'] };
+const out: string[] = [];
+const log = (s: string) => { out.push(s); appendFileSync('/tmp/claude-0/s/965301615051/scratchpad/probe2/r.txt', s + '\n'); };
+type O = any;
+const frame = (n: string, options: O, resourceId = n, extra: O = {}): ALMessage => ({ ...newALMulticastMessage({
+    createdAtEpochMs: Date.now(), senderId: 'a', route: { topicId: 'position', resourceId, contextId: 'room' },
+    groupRef: ORIGIN_ROOM, typeId: 'position.frame.v1', resource: { n }, options }), ...extra });
+const mesh = (t: SessionNextHops) => createLayoutMesh({ snapshot: createOriginSnapshot(Object.keys(t), 4), initialTree: t,
+    sessionIds: Object.keys(t), openEdgePeerIds: (s) => t[s]!, copyBudget: 1e6 });
+async function run(m: LayoutMesh, totalMs: number, delay: number, onStep: (ms: number) => Promise<void> = async () => {}) {
+    const q: { due: number; from: string; to: string; msg: ALMessage; }[] = [];
+    let copies = 0;
+    for (let ms = 0; ms <= totalMs; ms += 10) {
+        await onStep(ms);
+        await vi.advanceTimersByTimeAsync(0);
+        for (const [from, tos] of m.edges) for (const to of tos) {
+            const sent = from === 'a' ? m.origin.channels[to]?.sent ?? [] : await m.peers.get(from)!.readSent(to);
+            const k = `${from}>${to}`;
+            for (const msg of sent.slice(m.carriedCounts.get(k) ?? 0)) { q.push({ due: Date.now() + delay, from, to, msg });
+                if (parseALControlMessage(msg) === undefined) copies++; }
+            m.carriedCounts.set(k, sent.length);
+        }
+        for (const c of q.filter((x) => x.due <= Date.now())) {
+            q.splice(q.indexOf(c), 1);
+            if (c.to !== 'a') await m.peers.get(c.to)!.receive(c.msg, c.from);
+            else if (parseALControlMessage(c.msg) !== undefined) await m.origin.manager.acceptControlMessage(c.msg);
+        }
+        await vi.advanceTimersByTimeAsync(10);
+    }
+    return copies;
+}
+const got = (m: LayoutMesh) => [...m.peers].map(([id, p]) => `${id}:${new Set(p.delivered.map((x) => x.id.msgId)).size}`).join(' ');
+const ends = (m: LayoutMesh) => { const c: Record<string, number> = {};
+    m.origin.settlements.forEach((s: O) => { const k = s.kind + (s.kind === 'admission' ? `/${s.verdict.kind}/${s.verdict.reason ?? ''}` : s.kind === 'acknowledgement' ? `/complete=${s.complete}` : ''); c[k] = (c[k] ?? 0) + 1; }); return JSON.stringify(c); };
+const BE = { reliability: 'best-effort', ack: 'none' };
+async function ten(label: string, t: SessionNextHops, delay: number, options: O, extra?: O, resource?: string) {
+    const m = mesh(t); const verdicts: Record<string, number> = {};
+    const copies = await run(m, 20_000, delay, async (ms) => { if (ms < 5000 && ms % 500 === 0) {
+        const r: O = await m.origin.manager.enqueueIfAbsent(frame(`m${ms}`, options, resource ?? `m${ms}`, extra));
+        const k = `${r.verdict.kind}/${r.verdict.reason ?? ''}`; verdicts[k] = (verdicts[k] ?? 0) + 1; } });
+    log(`${label} | delivered of 10: ${got(m)} | app copies ${copies} | verdicts ${JSON.stringify(verdicts)} | ${ends(m)}`);
+}
+describe('probe', () => {
+    useFakeClock();
+    it('ttl', async () => {
+        await ten('TTL0 star 20ms', STAR, 20, { ...BE, ttlMs: 0 });
+        for (const d of [50, 100, 300]) { await ten(`TTL250 star ${d}ms`, STAR, d, { ...BE, ttlMs: 250 }); await ten(`TTL250 chain ${d}ms/link`, CHAIN, d, { ...BE, ttlMs: 250 }); }
+        await ten('TTL250 at-least-once star 300ms', STAR, 300, { reliability: 'at-least-once', ack: 'all-logical-recipients', ttlMs: 250 });
+    }, 120_000);
+    it('hops', async () => { for (const h of [0, 1, 2, 3, 4]) await ten(`ttlHops ${h} chain`, CHAIN, 20, { ...BE, ttlMs: 5000, ttlHops: h });
+        await ten(`ttlHops 2 receipt chain`, CHAIN, 20, { reliability: 'at-least-once', ack: 'all-logical-recipients', ttlMs: 30000, ttlHops: 2 }); }, 120_000);
+    it('fanout', async () => { await ten('fanoutLimit 1 star', STAR, 20, { ...BE, ttlMs: 5000, fanoutLimit: 1 });
+        await ten('qos limit 1 star', STAR, 20, { ...BE, ttlMs: 5000, qos: { fanout: { algo: 'limit', opts: { limit: 1 } } } });
+        await ten('qos random-k 1 star', STAR, 20, { ...BE, ttlMs: 5000, qos: { fanout: { algo: 'random-k', opts: { limit: 1 } } } }); }, 120_000);
+    it('ack', async () => { for (const [t, a] of [[0, 3], [50, 3], [200, 3], [2000, 3], [2000, 0], [30000, 3]] as const)
+        await ten(`ackTimeout ${t} attempts ${a} star 150ms`, STAR, 150, { reliability: 'at-least-once', ack: 'all-logical-recipients', ttlMs: 10_000,
+            qos: { ack: { algo: 'receiver', opts: { timeoutMs: t } }, retry: { algo: 'exp-backoff', opts: { maxAttempts: a } } } }); }, 120_000);
+    it('dedup', async () => { await ten('semantic-key one resource', STAR, 20, { reliability: 'at-least-once', ack: 'all-logical-recipients', ttlMs: 30_000, qos: { dedup: { algo: 'semantic-key' } } }, {}, 'door-1');
+        await ten('msg-id one resource', STAR, 20, { reliability: 'at-least-once', ack: 'all-logical-recipients', ttlMs: 30_000 }, {}, 'door-1'); }, 120_000);
+    it('burst', async () => { for (const n of [20, 25, 29, 30, 40, 64]) { const m = mesh(STAR); let ok = 0; const later: string[] = [];
+        await run(m, 14_000, 20, async (ms) => {
+            if (ms === 0) { const rs = await Promise.all(Array.from({ length: n }, (_, i) => m.origin.manager.enqueueIfAbsent(frame(`e${i}`, { ...BE, ttlMs: 1000 })))); ok = rs.filter((r) => r.verdict.kind === 'admitted').length; }
+            if (ms >= 1000 && ms % 1000 === 0) { const r: O = await m.origin.manager.enqueueIfAbsent(frame(`cmd${ms}`, { reliability: 'at-least-once', ack: 'all-logical-recipients', ttlMs: 30_000 })); later.push(r.verdict.reason ?? 'ok'); }
+        });
+        log(`BURST ${n}: admitted ${ok}; one command each second afterwards: ${later.join(',')}`); } }, 120_000);
+});

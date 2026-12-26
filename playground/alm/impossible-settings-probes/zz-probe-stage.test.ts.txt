@@ -1,0 +1,29 @@
+import { appendFileSync } from 'node:fs';
+import { it } from 'vitest';
+import { RateLimiter } from '@shared/resilience/rate-limiter.ts';
+import { newALUnicastMessage } from '@shared/al-contracts/al-contract.ts';
+import { AL_PUBLICATION_STAGE_LIMITS } from '@shared/al-contracts/publication/al-publication-stage-limits.ts';
+import { toALPublicationStreamKey } from '@shared/al-contracts/publication/to-al-publication-stream-key.ts';
+import { ALOutboundPublicationStage } from '@shared/alm/outbound/publication/al-outbound-publication-stage.ts';
+import { InboxOutboxEngine } from '@shared/services/inbox-outbox-engine.ts';
+async function go(label: string, c: { cadenceMs: number; every: number; ttl: number; streams: number; msgs: number; bytes: number; size: number; limited?: boolean; }) {
+    const clock = { atMs: 1_760_000_000_000 }; const t0 = clock.atMs; let sent = 0; const ages: number[] = []; const s: Record<string, number> = {}; let total = 0; const perStream = new Map<string, number>(); let refused = 0; const limiter = RateLimiter.initWithTs(1000, 20, t0);
+    const engine = new InboxOutboxEngine({ nowEpochMs: () => clock.atMs, random: () => 0.5, reportTaskFailure: () => undefined });
+    const stage = new ALOutboundPublicationStage<any>({ taskId: 't', queueEngine: engine, clock: { nowMs: () => clock.atMs }, limits: AL_PUBLICATION_STAGE_LIMITS,
+        submit: async (sel) => { sel.forEach((p) => { if (c.limited && !limiter.allowAt(clock.atMs)) return; sent++; ages.push(clock.atMs - p.context.at); perStream.set(p.context.id, (perStream.get(p.context.id) ?? 0) + 1); }); }, settle: (x) => { s[x.kind] = (s[x.kind] ?? 0) + 1; }, diagnostics: () => {} });
+    for (let ms = 0; ms <= 60_000; ms += 10) { clock.atMs = t0 + ms;
+        if (ms % c.every === 0 && ms < 58_000) for (let i = 0; i < c.streams; i++) { total++;
+            const m = newALUnicastMessage({ createdAtEpochMs: Date.now(), senderId: 'self', route: { topicId: 'x', resourceId: `e${i}`, contextId: 'r' }, toPeerId: 'p', typeId: 'x.v1', resource: {} });
+            const msg = { ...m, constraints: { expiresAtMs: clock.atMs + c.ttl } };
+            if (stage.stage({ msg, streamKey: toALPublicationStreamKey(msg), carrier: 'rtc', policy: { cadenceMs: c.cadenceMs, retainNewest: 1, drain: { messages: c.msgs, bytes: c.bytes } }, bytes: c.size, context: { at: clock.atMs, id: `e${i}` } }).kind === 'refused') refused++; }
+        await engine.runOnce(); for (let k = 0; k < 6; k++) await Promise.resolve(); await new Promise((r) => ms % 100 === 0 ? setImmediate(r) : r(0)); }
+    appendFileSync('/tmp/claude-0/s/965301615051/scratchpad/probe2/s.txt', `${label}: published ${total}, left the page ${sent} (${(100 * sent / total).toFixed(1)}%), streams ever sent ${perStream.size}/${c.streams}, refused ${refused}, ${JSON.stringify(s)}\n`);
+    stage.dispose(); await engine.stop?.();
+}
+it('stage', async () => {
+    const b = { cadenceMs: 100, every: 2000, ttl: 1000, streams: 1, msgs: 8, bytes: 65536, size: 400 };
+    await go('60 streams, drain 1 per 100ms, values each 2 s ttl 1 s', { ...b, streams: 60, msgs: 1 });
+    await go('60 streams, drain 1 per 100ms, values each 100ms ttl 1 s', { ...b, streams: 60, msgs: 1, every: 100 });
+    await go('40 streams at 10 Hz, drain 64, carrier 20/s', { ...b, streams: 40, msgs: 64, every: 100, limited: true });
+    await go('40 streams at 10 Hz, drain 2, carrier 20/s', { ...b, streams: 40, msgs: 2, every: 100, limited: true });
+}, 120_000);

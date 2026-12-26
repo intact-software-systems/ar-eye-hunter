@@ -1,0 +1,10 @@
+import { appendFileSync } from 'node:fs';
+import { it } from 'vitest';
+import { newALMulticastMessage } from '@shared/al-contracts/al-contract.ts';
+import { planALMessageHandling } from '@shared/al-contracts/al-policy.ts';
+it('rank', () => { for (const peers of [['b','c','d','g'], Array.from({ length: 4 }, () => crypto.randomUUID()), Array.from({ length: 4 }, () => crypto.randomUUID())]) {
+    const n: Record<string, number> = {};
+    for (let i = 0; i < 2000; i++) { const m = newALMulticastMessage({ createdAtEpochMs: Date.now(), senderId: 'a', route: { topicId: 't', resourceId: 'r', contextId: 'room' }, groupRef: { applicationId: 'x', workspaceId: 'y', groupId: 'room' }, typeId: 't.v1', resource: {}, options: { reliability: 'best-effort', ack: 'none', qos: { fanout: { algo: 'random-k', opts: { limit: 1 } } } } } as any);
+        const p = planALMessageHandling(m, { selfPeerId: 'a', connectedPeerIds: peers, overlayNeighborPeerIds: peers, groupMemberPeerIds: ['a', ...peers], nowMs: Date.now() } as any);
+        for (const h of p.forwarding.nextHopPeerIds) n[h] = (n[h] ?? 0) + 1; }
+    appendFileSync('/tmp/claude-0/s/965301615051/scratchpad/probe2/s.txt', 'random-k 1 of 4, 2000 messages: ' + JSON.stringify(n) + '\n'); } });
