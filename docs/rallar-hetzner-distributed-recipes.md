@@ -32,7 +32,6 @@ browser_log_level: warning         # warning | info | debug
 headless_entry: headless           # operator-spa keeps the rollback route
 browser_engine: chromium           # chromium | firefox | webkit
 install_playwright: true
-npm_ci: false
 wait_for_agents: true
 ready_timeout_seconds: 120
 terminal_timeout_seconds: <blank uses metadata.recommendedTerminalTimeoutSeconds, else 300>
@@ -302,8 +301,8 @@ fails an `operator-spa` agent at start with the refusal text; the default
 `headless` entry registers at the recipe's first connection, where a refused
 registration still reports the following login's 401.
 
-For faster iteration after a successful deploy of the same ref, skip rollout,
-Playwright install, and `npm ci`:
+For faster iteration after a successful deploy of the same ref, skip the rollout
+and the Playwright install:
 
 ```sh
 scripts/hosted-rallar/dispatch-distributed-recipe.sh \
@@ -321,7 +320,6 @@ scripts/hosted-rallar/dispatch-distributed-recipe.sh \
   --ref main \
   --rollout-before-run false \
   --install-playwright true \
-  --npm-ci false \
   --register-before-login true
 ```
 
@@ -343,7 +341,7 @@ manifest file name plus a UTC timestamp (or `--run-id`), uses the manifest's
 `gh workflow run`. It preflights the required repository or `production`
 environment secrets and refuses diagnostic manifests unless `--allow-diagnostic`
 is supplied. The `--fast` flag maps to `rollout_before_run=false`,
-`install_playwright=false`, `npm_ci=false`, `wait_for_agents=true`,
+`install_playwright=false`, `wait_for_agents=true`,
 and `ready_timeout_seconds=60`; it skips setup, not the run, so the manifest's
 recommended terminal timeout still bounds it, and `terminal_timeout_seconds=180`
 applies only to a manifest that recommends none. The helper also
@@ -419,7 +417,6 @@ gh workflow run hetzner-distributed-recipe.yml \
   -f ref=main \
   -f rollout_before_run=false \
   -f install_playwright=false \
-  -f npm_ci=false \
   -f wait_for_agents=true \
   -f ready_timeout_seconds=60 \
   -f stop_after_run=true
@@ -467,9 +464,22 @@ runs:
 14-run-distributed-recipe.sh   # creates, stages, starts, polls, exports
 ```
 
-`operator_phase=prepare` stops after the rollout and writes the marker
+`operator_phase=prepare` stops after the rollout. It first asks the control server
+to resolve the run's targets (`POST /distributed-runs/resolve-targets`), which
+decodes the manifest as creating the run does and creates nothing. When the control
+server refuses the manifest or does not answer, the phase fails with that answer in
+the log and the stage `manifest-acceptance`, before any agent starts. Agents that are
+not connected yet do not fail it. Then the phase writes the marker
 `/tmp/rallar-distributed-prepare-<distributedRunId>.json`; it runs no recipe and
-uploads no distributed artifacts. `operator_phase=run` skips rollout, checks
+uploads no distributed artifacts. The control server is on a host of its own, which
+this rollout does not touch: when it does not know a property of the manifest, it runs
+an older build than the run and needs its own rollout (role `control`).
+
+The check covers the manifest the `prepare` phase was given. A `full` run has no such
+phase, the supported-manifests workflow prepares once with its first manifest, and a
+run id that is already in use is refused only when the run is created.
+
+`operator_phase=run` skips rollout, checks
 `/var/lib/rallar-black-box-control/deployment-readiness.json` against the ref
 for non-external agents, and checks the prepare marker when the manifest sets
 `metadata.rtcTopologyEnv`. Outside the `run` phase such a manifest requires
@@ -574,6 +584,10 @@ no `distributed-run.json`. The analyzer recognises that folder as a control
 request failure and writes `analysis/analysis.json`, `analysis/summary.md` and
 `analysis/fix-proposal.md` naming the failed request, its status and the error
 body. It writes no `performance.md`, because no run exists to measure.
+
+`Unexpected property` in that error usually means that the control server's build is
+older than the manifest. `build.id` in its `/health` names the build; the workflow
+**Deploy Hetzner Control Server** updates it.
 
 ## Failure Handling
 

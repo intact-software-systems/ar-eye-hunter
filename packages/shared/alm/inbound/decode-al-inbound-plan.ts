@@ -83,9 +83,15 @@ const EFFECTIVE_OPTION_FIELDS: Readonly<Record<string, readonly string[]>> = {
     ownership: []
 };
 
+/**
+ * A build before D1388 stored a default `semanticKey` with every plan. Remove this once no such build runs and the rows
+ * it wrote are gone: a waiting row lives to its message's deadline, or 60 minutes when it names none.
+ */
+const FORMER_DEDUP_OPTIONS = ['semanticKey'];
+
 export function decodeALInboundPlan(value: unknown): ALMessageHandlingPlan {
     const plan = decodeALAdmissionRecord(value, PLAN_FIELDS, ['dropReason', 'dropReasonCode']);
-    assertPersistedALQos(plan.requested);
+    assertPersistedALQos(plan.requested, FORMER_DEDUP_OPTIONS);
     assertEffectivePolicy(plan.effective);
     assertNormalizationNotes(plan.notes);
     requireStringArray(plan.unmetRequirements, 'unmet requirements');
@@ -112,7 +118,7 @@ function requireOptionalDropReasonCode(value: PersistedALValue | undefined): voi
 }
 
 function assertEffectivePolicy(value: PersistedALValue): void {
-    assertPersistedALQos(value);
+    assertPersistedALQos(value, FORMER_DEDUP_OPTIONS);
     const effective = requirePersistedALRecord(value, 'effective policy');
     const aspects = Object.keys(EFFECTIVE_OPTION_FIELDS);
     requirePersistedALFields(effective, aspects, aspects);

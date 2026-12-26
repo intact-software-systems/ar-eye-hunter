@@ -54,6 +54,7 @@ export function createApiV1RuntimeTestInput(
     const identity = crypto.randomUUID();
     return {
         database,
+        endingReadDatabase: database,
         backgroundTasks,
         serviceId: `api-${identity}`,
         publisherStreamId: crypto.randomUUID(),

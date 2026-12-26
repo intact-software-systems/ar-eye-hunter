@@ -91,7 +91,7 @@ class BrowserStateHeartbeatRuntime {
     readonly #options: InitHeartbeatOptions;
     readonly #scope: StateScope;
     #groupRecoveryAtEpochMs = 0;
-    /** A room still needs the retry although the round renewed the client session, which alone would skip it. */
+    /** A room still needs the retry although the client session, renewed by now, does not need a round. */
     #roomRetryDue = false;
     readonly #timers: Timers;
     #stopped = false;
@@ -159,29 +159,29 @@ class BrowserStateHeartbeatRuntime {
         if (!this.isCurrent()) {
             return;
         }
-        const renewal = resolveHeartbeatRenewal({
+        const clientRenewal = resolveHeartbeatRenewal({
             nowEpochMs: this.#options.expiryEpochMs(),
             intervalMs: SESSION_HEARTBEAT_INTERVAL_MS,
             marginMs: SESSION_HEARTBEAT_RENEWAL_MARGIN_MS,
             lease: this.readOwnSessionLease()
         });
+        const policy = this.handle.groupPresence;
         if (
-            !this.handle.groupPresence && renewal === 'skip' && !this.#roomRetryDue &&
+            !policy && clientRenewal === 'skip' && !this.#roomRetryDue &&
             this.#timers.nowMs() < this.#groupRecoveryAtEpochMs
         ) {
             return;
         }
         try {
-            const policy = this.handle.groupPresence;
             if (policy) {
-                await new Command((signal) => this.refreshHeartbeat(signal), {
+                await new Command((signal) => this.refreshHeartbeat(clientRenewal, signal), {
                     signal: this.#options.policies?.command?.signal,
                     timeoutMs: policy.requestTimeoutMs,
                     errorOnNull: false
                 }).run();
             }
             else {
-                await this.refreshHeartbeat(this.#options.policies?.command?.signal);
+                await this.refreshHeartbeat(clientRenewal, this.#options.policies?.command?.signal);
             }
         }
         catch (error) {
@@ -201,7 +201,7 @@ class BrowserStateHeartbeatRuntime {
         }
     }
 
-    private async refreshHeartbeat(signal?: AbortSignal): Promise<void> {
+    private async refreshHeartbeat(clientRenewal: HeartbeatRenewalDecision, signal?: AbortSignal): Promise<void> {
         const wsConnectionGeneration = await new Command(
             (signal) => this.#options.ownWsConnectionGeneration?.read(signal),
             {
@@ -229,6 +229,7 @@ class BrowserStateHeartbeatRuntime {
                 : [];
         const refreshed = await refreshStateHeartbeat(this.#clientData, joinedGroups, {
             heartbeatAtEpochMs,
+            isClientRenewalDue: clientRenewal === 'renew',
             generationId: this.handle.generationId,
             wsConnectionGenerationId: wsConnectionGeneration?.right,
             clientSnapshot: clientStateSnapshotsRepository.findClientStateSnapshotByPrincipalId(
@@ -376,8 +377,9 @@ function computeFirstHeartbeatRenewalDelayMs(input: FirstHeartbeatRenewalInput):
 }
 
 /**
- * A lease a client-session connect stamped inside the interval needs no renewal, unless the next interval would come
- * too late. The stamp is on the server's clock: one ahead of the browser's proves nothing about the interval.
+ * A client-session lease that a connect or a renewal stamped inside the interval needs no renewal, unless the next
+ * interval would come too late. The stamp is on the server's clock: one ahead of the browser's proves nothing about the
+ * interval.
  */
 function resolveHeartbeatRenewal(input: HeartbeatRenewalInput): HeartbeatRenewalDecision {
     if (
@@ -400,10 +402,12 @@ async function writeHeartbeatResult(
     joinedGroups: readonly GroupSnapshot[],
     refreshed: RefreshStateHeartbeatResult
 ): Promise<void> {
-    clientStateSnapshotsRepository.setClientStateSnapshotByPrincipalId(
-        refreshed.client.principal.principalId,
-        refreshed.client
-    );
+    if (refreshed.client) {
+        clientStateSnapshotsRepository.setClientStateSnapshotByPrincipalId(
+            refreshed.client.principal.principalId,
+            refreshed.client
+        );
+    }
 
     adoptGroupSnapshotsFromHeartbeat(joinedGroups, refreshed.groups);
 

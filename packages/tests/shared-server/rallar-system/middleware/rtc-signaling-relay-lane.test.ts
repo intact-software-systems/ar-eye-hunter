@@ -34,6 +34,7 @@ import { toALOutboundMessage } from '@shared/alm/outbound/to-al-outbound-message
 import { AppTopics } from '@shared/api/api-config.ts';
 import { ResourceInboxResilience } from '@shared/queuebox/resource-inbox/resource-inbox-resilience.ts';
 import { CircuitBreakerPolicy } from '@shared/resilience/circuit-breaker.ts';
+import { createDefaultTimers } from '@shared/resilience/timers.ts';
 import { ConnectionContext, JsonWebSocketServer } from '@shared/websocket/json-web-socket-server.ts';
 
 import { deliverToOpenSocket } from '@shared-test/shared-server/deliver-to-open-socket.ts';
@@ -46,11 +47,13 @@ import { SimulatedWebSocket } from '../../../shared/native-websocket-fixture.ts'
 import { runTurnsUntil } from '../../../shared/run-turns-until.ts';
 import { attachTestWebSocket } from '../../../shared/websocket/attach-test-web-socket.ts';
 import { createPSqlAdmissionTestStorage } from '../../al-runtime/postgres/create-p-sql-admission-test-storage.ts';
+import { admitRoomNamingSignals, createRtcSignalingRoom } from '../communication/rtc-signaling-relay-fixture.ts';
 import { LIVE_ROOM_REF, LiveRoom } from '../websocket/router/live-room.ts';
 import { createRecordingLiveWsPublication } from '../websocket/router/recording-live-ws-publication.ts';
 import { createRallarMiddlewareTestRuntime } from './rallar-middleware-test-runtime.ts';
 
 const SCOPE = { applicationId: LIVE_ROOM_REF.applicationId, workspaceId: LIVE_ROOM_REF.workspaceId };
+const ROOM = { ...SCOPE, groupId: 'signal-room' };
 const APPLICATION_TOPIC_ID = 'app.notes';
 
 /**
@@ -159,7 +162,7 @@ describe('the WS server relay lane', () => {
         onTestFinished(() => {
             vi.useRealTimers();
         });
-        const server = await createRelayServer(CLUSTER);
+        const server = await createRelayServer(CLUSTER, undefined, 'installed-by-the-test');
         const publication = createRecordingLiveWsPublication();
         const room = new LiveRoom(['sender', 'receiver']);
         const router = new RallarServerWsRouter(server.runtime.wsQBoxServerService, {
@@ -219,7 +222,7 @@ describe('the WS server relay lane', () => {
         onTestFinished(() => {
             vi.useRealTimers();
         });
-        const server = await createRelayServer(CLUSTER);
+        const server = await createRelayServer(CLUSTER, undefined, 'installed-by-the-test');
         const room = new LiveRoom(['sender', 'receiver']);
         const router = new RallarServerWsRouter(server.runtime.wsQBoxServerService, {
             grantedTopics: new WsGrantedTopicSet(),
@@ -336,7 +339,8 @@ const CLUSTER: CreateRallarMiddlewareOptions['keepsVolatileMessageInMemory'] = i
 
 async function createRelayServer(
     keepsVolatileMessageInMemory: CreateRallarMiddlewareOptions['keepsVolatileMessageInMemory'] = undefined,
-    publication: InstallRtcSignalingWsTopicInput['publication'] = undefined
+    publication: InstallRtcSignalingWsTopicInput['publication'] = undefined,
+    inboundAuthority: 'admits-signals' | 'installed-by-the-test' = 'admits-signals'
 ): Promise<RelayServer> {
     const storage = await createPSqlAdmissionTestStorage();
     const recorded = recordPGliteStatements(storage.sql.raw);
@@ -365,11 +369,16 @@ async function createRelayServer(
         inboundVolatileStores: volatile,
         keepsVolatileMessageInMemory
     });
+    if (inboundAuthority === 'admits-signals') {
+        admitRoomNamingSignals(runtime.wsQBoxServerService);
+    }
     installRtcSignalingWsTopic({
         service: runtime.wsQBoxServerService,
         publication,
         decideDelivery: deliverToOpenSocket,
+        readRoom: async () => createRtcSignalingRoom(['sender', 'receiver', 'session-not-here'], ROOM),
         nowEpochMs: Date.now,
+        timers: createDefaultTimers(),
         timing: undefined
     });
     onTestFinished(() => runtime.wsQBoxServerService.dispose());
@@ -415,7 +424,8 @@ function signalingMessage(offerId: string, sdp = 'sdp', toId = 'receiver'): ALMe
                 offerId,
                 connectionGeneration: 1,
                 payload: { description: { type: 'offer', sdp }, candidate: null }
-            }
+            },
+            options: { groupRef: ROOM }
         }
     );
     // A client's carrier stamps the deadline its outbound admission keeps the signal for, as every real signal names.
@@ -441,7 +451,8 @@ function candidateMessage(candidate: string): ALMessage {
                 signalType: 'IceCandidate',
                 connectionGeneration: 1,
                 payload: { description: null, candidate: { candidate } }
-            }
+            },
+            options: { groupRef: ROOM }
         }
     );
     return toALOutboundMessage(message, normalizeALQosPolicy(message).effective);

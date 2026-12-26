@@ -14,8 +14,10 @@ import {
     type RoomDirectorSuccession
 } from '@shared/api/room-directors/room-director-succession-record.ts';
 
+import { decodeTownMatchFrame, type TownMatchAction } from '../../../apps/grumpy-town/src/match/match-protocol.ts';
 import { TownMatchSession } from '../../../apps/grumpy-town/src/match/town-match-session.ts';
 import { townGroupPresence } from '../../../apps/grumpy-town/src/online/town-server.ts';
+import type { PracticeInput } from '../../../apps/grumpy-town/src/practice-rules.ts';
 import {
     createActiveGroupMemberFixture,
     createActiveGroupPresenceSessionFixture,
@@ -60,8 +62,13 @@ export class SimulatedTown {
     private readonly pages = new Map<string, TownPage>();
     private room: GroupSnapshot;
     private matches = 0;
+    private readonly sent: string[] = [];
+    private nextLost: TownMatchAction['kind'] | undefined;
     private deliveries = 0;
+    private isLost: () => boolean = () => false;
     private deliveryDelaysMs: readonly number[] = [30];
+    private readonly extraDelaysMs = new Map<string, number>();
+    private readonly roomNewsDelaysMs = new Map<string, number>();
     private readonly lastArrivals = new Map<string, number>();
 
     constructor(owner: string) {
@@ -98,6 +105,36 @@ export class SimulatedTown {
         match.start();
     }
 
+    /**
+     * The page is loaded again: the same player and session, with nothing of its match left. The server hears it leave at
+     * once, and back `awayMs` later.
+     */
+    async reload(player: string, awayMs: number): Promise<void> {
+        const page = this.pageOf(player);
+        page.match.stop();
+        page.stopRenewal();
+        page.outage = 'closed';
+        if (awayMs > 0) {
+            this.hearLeave(player);
+        }
+        await this.pass(awayMs);
+        this.open(player);
+    }
+
+    /** The server hears that the player's connection closed, instead of waiting for its lease to end. */
+    hearLeave(player: string): void {
+        const now = this.timers.nowMs();
+        const left = this.room.activeSessions.find((session) => session.sessionId === player);
+        if (left) {
+            const metadata = observeRoomDirectorPresence(this.room.group.metadata, { ...left, expiresAtEpochMs: now }, now);
+            this.publishRoom({
+                ...this.room,
+                activeSessions: this.room.activeSessions.filter((session) => session !== left),
+                group: { ...this.room.group, metadata }
+            });
+        }
+    }
+
     cutOff(player: string, outage: TownOutage): void {
         const page = this.pageOf(player);
         page.outage = outage;
@@ -121,12 +158,51 @@ export class SimulatedTown {
         this.deliveryDelaysMs = delaysMs;
     }
 
+    /** What this player sends arrives this much later. */
+    slowDown(player: string, delayMs: number): void {
+        this.extraDelaysMs.set(player, delayMs);
+    }
+
+    /** The page of this player hears of a change of the room this much later than the others. */
+    delayRoomNews(player: string, delayMs: number): void {
+        this.roomNewsDelaysMs.set(player, delayMs);
+    }
+
+    /** This share of the messages never arrives. Which ones looks random and is the same in every run of a `seed`. */
+    loseDeliveries(share: number, seed: number): void {
+        let state = seed;
+        this.isLost = () => {
+            state = (state * 48_271) % 2_147_483_647;
+            return state / 2_147_483_647 < share;
+        };
+    }
+
+    /** The next message of this kind never arrives. */
+    loseNext(kind: TownMatchAction['kind']): void {
+        this.nextLost = kind;
+    }
+
+    /** How many match messages of this kind the pages have sent. */
+    countSent(kind: TownMatchAction['kind']): number {
+        return this.sent.filter((payload) => decodeTownMatchFrame(payload).right?.action.kind === kind).length;
+    }
+
+    /** Whether the server's room still counts the player as present. */
+    lists(player: string): boolean {
+        return this.room.activeSessions.some((session) => session.sessionId === player && session.expiresAtEpochMs > this.timers.nowMs());
+    }
+
     view(player: string): TownMatchSession.View {
         return this.pageOf(player).match.getView();
     }
 
     act(player: string, intent: TownMatchSession.Intent): Promise<void> {
         return this.pageOf(player).match.act(intent);
+    }
+
+    /** The page sends these controls until it is given others. */
+    setControls(player: string, controls: PracticeInput): void {
+        this.pageOf(player).match.setControls(controls);
     }
 
     host(player: string): Promise<void> {
@@ -193,10 +269,18 @@ export class SimulatedTown {
 
     private publishRoom(room: GroupSnapshot): void {
         this.room = room;
-        for (const page of this.pages.values()) {
-            if (!page.outage) {
-                page.room = room;
+        for (const [player, page] of this.pages) {
+            const delayMs = this.roomNewsDelaysMs.get(player) ?? 0;
+            if (page.outage) {
+                continue;
             }
+            if (delayMs === 0) {
+                page.room = room;
+                continue;
+            }
+            this.timers.schedule(() => {
+                page.room = room;
+            }, delayMs);
         }
     }
 
@@ -239,6 +323,11 @@ export class SimulatedTown {
     }
 
     private deliver(sender: string, payload: string, recipients: readonly string[]): void {
+        this.sent.push(payload);
+        if (decodeTownMatchFrame(payload).right?.action.kind === this.nextLost) {
+            this.nextLost = undefined;
+            return;
+        }
         const raw = newALUnicastMessage({
             senderId: sender,
             createdAtEpochMs: this.timers.nowMs(),
@@ -261,7 +350,11 @@ export class SimulatedTown {
         };
         for (const recipient of recipients) {
             const path = `${sender}>${recipient}`;
-            const delayMs = this.deliveryDelaysMs[(this.deliveries += 1) % this.deliveryDelaysMs.length];
+            if (this.isLost()) {
+                continue;
+            }
+            const delayMs = this.deliveryDelaysMs[(this.deliveries += 1) % this.deliveryDelaysMs.length] +
+                (this.extraDelaysMs.get(sender) ?? 0);
             const arrivesAtMs = Math.max(this.timers.nowMs() + delayMs, this.lastArrivals.get(path) ?? 0);
             this.lastArrivals.set(path, arrivesAtMs);
             this.timers.schedule(async () => {

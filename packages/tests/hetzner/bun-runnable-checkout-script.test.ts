@@ -1,3 +1,4 @@
+import { existsSync } from 'node:fs';
 import { chmod, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -42,8 +43,7 @@ async function writeCommitTree(sourceDir: string, shape: CommitShape): Promise<v
         if (shape.kind === 'deno') {
             await writeFile(path.join(sourceDir, appDir, 'deno.json'), '{}\n');
         }
-        // The control server has no such check.
-        if (shape.kind === 'bun' && appDir !== 'apps/rallar-black-box-control-server') {
+        if (shape.kind === 'bun') {
             await writeFile(path.join(sourceDir, appDir, 'src/check-configuration.ts'), 'export {};\n');
         }
     }
@@ -91,11 +91,10 @@ async function createRolloutRepository(context: TestContext, prefix: string): Pr
     return repository;
 }
 
-async function runCheckoutSelfTest(
+async function resolveRef(
     context: TestContext,
     repository: RolloutRepository,
-    repoRef: string,
-    role: 'api' | 'control' = 'api'
+    repoRef: string
 ): Promise<OwnedTestProcessOutcome> {
     return await runOwnedTestProcess(context, {
         executable: 'bash',
@@ -107,9 +106,9 @@ async function runCheckoutSelfTest(
                 LC_ALL: 'C',
                 RALLAR_CHECKOUT_DIR: repository.checkoutDir,
                 RALLAR_REPO_REF: repoRef,
-                RALLAR_CONTROLLER_ROLE: role,
+                RALLAR_CONTROLLER_ROLE: 'api',
                 RALLAR_BUN_SELF_TEST_VERSION: hostBunVersion,
-                RALLAR_ROLLOUT_SCRIPT_SELF_TEST: 'checkout-ref'
+                RALLAR_ROLLOUT_SCRIPT_SELF_TEST: 'resolve-ref'
             }
         }
     });
@@ -145,15 +144,14 @@ async function createControllerStubs(context: TestContext): Promise<string> {
     return directory;
 }
 
-describe('runnable Bun checkout', () => {
-    it('checks out exact commit SHAs without treating them as branch pull refs', async (context) => {
+describe('runnable Bun commit', () => {
+    it('takes exact commit SHAs without treating them as branch names', async (context) => {
         const repository = await createRolloutRepository(context, 'rallar-rollout-sha-ref-');
         const commitSha = (await repository.git(repository.sourceDir, ['rev-parse', 'HEAD'])).stdout.trim();
 
-        const { stdout } = await runCheckoutSelfTest(context, repository, commitSha);
+        const { stdout } = await resolveRef(context, repository, commitSha);
 
-        expect(stdout).toContain(`checkoutHead=${commitSha}`);
-        expect(stdout).toContain('checkoutBranch=HEAD');
+        expect(stdout).toBe(`${commitSha}\n`);
     });
 
     it('follows a rewritten remote branch instead of failing the fast-forward of a diverged local one', async (context) => {
@@ -171,10 +169,9 @@ describe('runnable Bun checkout', () => {
         const rewrittenSha = await commitTree(repository, bunCommit, 'rewritten');
         await repository.git(repository.sourceDir, ['push', '--force', 'origin', 'feature']);
 
-        const { stdout } = await runCheckoutSelfTest(context, repository, 'feature');
+        const { stdout } = await resolveRef(context, repository, 'feature');
 
-        expect(stdout).toContain(`checkoutHead=${rewrittenSha}`);
-        expect(stdout).toContain('checkoutBranch=feature');
+        expect(stdout).toBe(`${rewrittenSha}\n`);
     });
 
     it.for([
@@ -188,21 +185,10 @@ describe('runnable Bun checkout', () => {
         await commitTree(repository, shape, 'unrunnable');
         await repository.git(repository.sourceDir, ['push', '-u', 'origin', 'unrunnable']);
 
-        await expect(runCheckoutSelfTest(context, repository, 'unrunnable')).rejects.toMatchObject({
+        await expect(resolveRef(context, repository, 'unrunnable')).rejects.toMatchObject({
             stderr: expect.stringContaining(refusal)
         });
         expect(await readCheckoutHead(repository)).toBe(headBefore);
-    });
-
-    it('checks out a control server, which has no configuration check', async (context) => {
-        const repository = await createRolloutRepository(context, 'rallar-rollout-control-');
-        await repository.git(repository.sourceDir, ['checkout', '-b', 'control']);
-        const commit = await commitTree(repository, { kind: 'bun-without-check', pinnedBunVersion: hostBunVersion }, 'control');
-        await repository.git(repository.sourceDir, ['push', '-u', 'origin', 'control']);
-
-        const { stdout } = await runCheckoutSelfTest(context, repository, 'control', 'control');
-
-        expect(stdout).toContain(`checkoutHead=${commit}`);
     });
 
     it.for([
@@ -216,6 +202,14 @@ describe('runnable Bun checkout', () => {
         await repository.git(repository.sourceDir, ['push', '-u', 'origin', 'pre-bun']);
         const stubDirectory = await createControllerStubs(context);
         const stubLog = path.join(stubDirectory, 'stub.log');
+        await writeFile(
+            path.join(stubDirectory, 'rallar-black-box-control.service'),
+            `[Service]\nWorkingDirectory=${repository.checkoutDir}/apps/rallar-black-box-control-server\n`
+        );
+
+        const artifact = path.join(stubDirectory, 'artifacts/report.json');
+        await mkdir(path.dirname(artifact));
+        await writeFile(artifact, '{}\n');
 
         await expect(runOwnedTestProcess(context, {
             executable: 'bash',
@@ -231,6 +225,11 @@ describe('runnable Bun checkout', () => {
                     RALLAR_CONTROLLER_ROLE: 'control',
                     RALLAR_CONTROLLER_LOCK_ROOT: path.join(stubDirectory, 'lock'),
                     RALLAR_CHECKOUT_DIR: repository.checkoutDir,
+                    RALLAR_BUILDS_DIR: path.join(stubDirectory, 'releases'),
+                    RALLAR_SYSTEMD_UNIT_DIR: stubDirectory,
+                    RALLAR_DISTRIBUTED_ARTIFACT_DIR: path.join(stubDirectory, 'artifacts'),
+                    RALLAR_ROLLOUT_CONTROL_STATE_DIR: path.join(stubDirectory, 'control'),
+                    RALLAR_ROLLOUT_TMP_DIR: path.join(stubDirectory, 'tmp'),
                     RALLAR_REPO_REF: 'pre-bun',
                     RALLAR_BUN_SELF_TEST_VERSION: hostBunVersion
                 }
@@ -242,5 +241,7 @@ describe('runnable Bun checkout', () => {
         const commands = (await readFile(stubLog, 'utf8').catch(() => '')).split('\n').filter((line) => line !== '');
         expect(commands.filter((line) => /^(systemctl|npm|runuser|chown|rsync) /u.test(line))).toEqual([]);
         expect(await readCheckoutHead(repository)).toBe(headBefore);
+        expect(existsSync(path.join(stubDirectory, 'releases'))).toBe(false);
+        expect(existsSync(artifact)).toBe(true);
     });
 });

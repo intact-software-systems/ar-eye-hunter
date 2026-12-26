@@ -1102,11 +1102,33 @@ const CONTROL_OPENAPI_SPEC: Record<string, unknown> = {
             },
             HealthResponse: {
                 type: 'object',
-                required: ['ok', 'app', 'protocolVersion'],
+                required: ['ok', 'app', 'protocolVersion', 'build'],
                 properties: {
                     ok: { type: 'boolean' },
                     app: { type: 'string', enum: ['rallar-black-box-control-server'] },
-                    protocolVersion: { type: 'integer', enum: [1] }
+                    protocolVersion: { type: 'integer', enum: [1] },
+                    build: {
+                        oneOf: [{ $ref: '#/components/schemas/PlatformBuild' }, { type: 'null' }],
+                        description: 'The build the server was started from; null when it was started without one.'
+                    }
+                }
+            },
+            PlatformBuild: {
+                type: 'object',
+                additionalProperties: false,
+                required: ['id', 'committedAtEpochMs'],
+                properties: {
+                    id: {
+                        type: 'string',
+                        pattern: '^(?:[0-9a-f]{40}|[0-9a-f]{64})$',
+                        description: 'The full commit id.'
+                    },
+                    committedAtEpochMs: {
+                        type: 'integer',
+                        minimum: 0,
+                        maximum: 9007199254740991,
+                        description: 'The commit\'s committer time.'
+                    }
                 }
             },
             ErrorResponse: {

@@ -19,6 +19,9 @@ Use this order:
      `browser-verification`: controller preparation before any recipe.
    - `deployment-readiness`, `service-health`, `ssh`: deployment or controller
      infrastructure before agent startup.
+   - `manifest-acceptance`: the control server refused the manifest or did not
+     answer in the prepare phase. An unknown property means that the control
+     server's build is older than the run; roll it out (role `control`).
    - `distributed targeting`: manifest target policy or agent identity scope.
    - `headless agent readiness`: login, registration, CORS, service status.
    - `distributed barrier`: missing synchronized readiness.

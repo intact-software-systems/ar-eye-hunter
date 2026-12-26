@@ -375,18 +375,24 @@ games   rallar-relic-hunter-server-v1.service
         rallar-ar-eye-hunter-server-v1.service
 ```
 
-The API replicas bind only `127.0.0.1` (`RALLAR_HTTP_HOSTNAME`), so nothing
-reaches them around Caddy. Each replica unit also carries
-`RALLAR_API_REPLICA_COUNT` (the length of the role's replica list), and every
-per-client limit the API env file names (login, registration and WebSocket
-ticket rate limits, state API, group admission, ICE, friends, parties,
-matchmaking and tournament quotas, and the password-derivation concurrency
-bound) is a fleet limit: each replica enforces its share, the limit divided by
-the replica count, rounded up and never below 1. The fleet limit is therefore
-approximate. Round-robin spreads one client's requests evenly only on average,
-so a client can be refused somewhat before the fleet limit when its requests
-cluster on one replica, and rounding up lets the fleet admit up to one request
-fewer than the replica count beyond the limit.
+The API replicas and the game servers bind only `127.0.0.1`
+(`RALLAR_HTTP_HOSTNAME`), so nothing reaches them around Caddy. Their limits per
+client address use the address Caddy sees on the connection: it sets `X-Real-IP`
+itself and removes `Cf-Connecting-Ip` and `Forwarded`. This is right
+while callers connect to Caddy directly, as they do on the games hosts. If a
+proxy is ever put in front of a host, look at these Caddy lines again: Caddy
+would then see that proxy's address for every caller.
+
+Each API replica unit also carries `RALLAR_API_REPLICA_COUNT` (the length of the
+role's replica list), and every per-client limit the API env file names (login,
+registration and WebSocket ticket rate limits, state API, group admission, ICE,
+friends, parties, matchmaking and tournament quotas, and the password-derivation
+concurrency bound) is a fleet limit: each replica enforces its share, the limit
+divided by the replica count, rounded up and never below 1. The fleet limit is
+therefore approximate. Round-robin spreads one client's requests evenly only on
+average, so a client can be refused somewhat before the fleet limit when its
+requests cluster on one replica, and rounding up lets the fleet admit up to one
+request fewer than the replica count beyond the limit.
 
 Caddy is left running so HTTPS/static SPA stays available. To include Caddy:
 
@@ -486,59 +492,115 @@ Caddy stay as they are.
 
 `08-rollout-controller.sh` is intended for routine upgrades after the initial
 deploy has already installed system packages, env files, systemd units, Caddy,
-and the checkout. For the games server, start it from GitHub: see
-[Games Server Rollout](#github-action-games-server-rollout).
+and a first build. Start it from GitHub for the games server and the control server: see
+[Games Server Rollout](#github-action-games-server-rollout) and
+[Control Server Rollout](#github-action-control-server-rollout).
 
 It performs:
 
 ```text
 1. Verify root, validate persisted public settings when preservation is enabled
    (api role), then check required commands, effective existing-store
-   configuration (api/games), and a clean git checkout before changing the
-   selected ref.
-2. Fetch origin and check out RALLAR_REPO_REF, default main; a full commit SHA is
-   checked out detached, while a branch follows its current remote head. The ref
-   is refused, with the checkout and services untouched, unless it carries
-   `package-lock.json`, each role app's `src/main.ts` and no `deno.json`, on
-   api/games each app's `src/check-configuration.ts`, and pins a Bun no newer than the installed one. `02-deploy-controller.sh` uses
-   the same checkout step.
-3. Run npm ci.
+   configuration (api/games), and that nobody changed the files of the running
+   build.
+2. Fetch origin and find the commit of RALLAR_REPO_REF, default main. The commit
+   is refused, with everything untouched, unless it carries `package-lock.json`,
+   each role app's `src/main.ts` and `src/check-configuration.ts` and no
+   `deno.json`, and pins a Bun no newer than the installed one.
+   `02-deploy-controller.sh` refuses the same. Then remove the older builds that
+   nothing uses, and add a folder for the new one
+   (see [The folder of each build](#the-folder-of-each-build)).
+3. Run npm ci in that folder.
 4. On api: build the rallar-black-box SPA with public `VITE_RALLAR_*` defaults.
 5. On api/games: install the Ubuntu `postgresql` server if absent and keep it
    enabled.
-6. On api/games: prepare the replica link certificates, new ones when needed,
-   and ask the new build whether it accepts the configuration it will start with
+6. On api/games: prepare the replica link certificates, new ones when needed.
+   Ask the new build whether it accepts the configuration it will start with
    (see below). A refusal ends the rollout here, with the old build running.
-   Then put the certificates in place, rewrite the role's systemd units and stop the role's services.
+   Then put the certificates in place (api/games) or copy the stored runs
+   (control; a failed copy ends the rollout here too), and stop the role's services.
 7. On api: publish static SPA files to /var/www/rallar-black-box.
 8. On api: write `/etc/rallar/black-box-spa.env` as a non-secret audit file.
-9. On api: install the environment file that was checked in step 6, with the
-   API-v1 browser origin policy and timing settings; on control: refresh
-   control-server browser origin policy.
+9. Put the systemd units that name the new folder in place, with the store failure
+   file of each server on api/games, so that nothing starts as the new build before
+   its store is migrated. On games, each game's unit follows right before that
+   game's migration. On api: install the environment file that was checked in step
+   6, with the API-v1 browser origin policy and timing settings; on control:
+   refresh control-server browser origin policy.
 10. On api/games: retain the validated databases, credentials, and operator
-    allowlist, and run `bunx prisma migrate deploy` in `apps/api-v1` as the
-    `rallar` user (api) or per game store (games).
+    allowlist, and run `bunx prisma migrate deploy` in the new build's `apps/api-v1`
+    as the `rallar` user (api) or per game store (games). It removes the store
+    failure file when it succeeds.
 11. Refresh the role's Caddy reverse-proxy config, start the role's services,
     reload Caddy, and run the role's local/public health checks.
 12. Print the role's service status and recent logs.
 ```
 
-The script refuses a dirty checkout before selecting the requested remote
-branch or full commit. If the VM checkout has local changes, it aborts before changing the running
-version. If the update, dependency install, cache warmup, SPA build, or
+The script refuses to replace a build whose files were changed on the VM. If the download, dependency install, cache warmup, SPA build, or
 configuration check fails, the services remain running on the previous process. If failure happens after
-the services are stopped, the script attempts to start them again, except
-API-v1 after a failed database connection check or migration: the script reports it as an
-`::error::`, writes `/etc/rallar/api-v1.store-failure` (shown by
-`07-status-controller.sh`), and leaves every API replica stopped until a
-rollout succeeds. Each replica unit that `rallar-controller-role.sh` writes carries
-`ConditionPathExists=!/etc/rallar/api-v1.store-failure`, so systemd skips
-starting API-v1 at boot or by hand while that file exists.
+the services are stopped, the script attempts to start them again, except a server whose store
+failure file is there. The script writes `/etc/rallar/<server>.store-failure` right before that server's
+unit changes, and the migration removes it when it has succeeded. The script reports it as an `::error::`
+(`07-status-controller.sh` shows the API's), and the server stays stopped until a rollout
+succeeds. Each unit carries `ConditionPathExists=!` with that file, so systemd skips
+starting the server at boot or by hand while it exists, also after a rollout that was killed. When the first
+game's migration fails, the second game goes on as the old build.
 
 On the api role, `02-deploy-controller.sh` and `08-rollout-controller.sh` write one
 unit per replica the role lists, and disable, stop and delete every
 `rallar-api-v1*.service` the list no longer names, so a shorter replica list
-leaves no stray replica claiming AppInbox work from the shared store.
+leaves no stray replica claiming AppInbox work from the shared store. They remove
+`rallar-black-box-control.service` from an API host in the same way: the control
+server has a host of its own. `/etc/rallar/control-server.env` and
+`/var/lib/rallar-black-box-control` stay, because the api role still reads them.
+On a host that has the control server's unit and no API unit, `02-deploy-controller.sh`
+refuses the role api, which is the default, before it changes anything.
+
+#### The folder of each build
+
+`/opt/rallar/ar-eye-hunter` is the host's git clone. A rollout only fetches into it.
+Every build runs from a git worktree of that clone in a folder of its own:
+
+```text
+/opt/rallar/releases/<commit>-<six characters>
+```
+
+The systemd units name the folder, and nothing else records which build runs:
+
+```sh
+grep -H '^WorkingDirectory=' /etc/systemd/system/rallar-*.service
+```
+
+- A rollout always makes a new folder, also for a commit that ran before. Until it
+  stops the servers it changes neither the units nor the running build's folder, so
+  a server that crashes, or a host that reboots, starts the old build again. This
+  holds during `npm ci`, and after a rollout that failed or was killed there.
+- After the stop, the units name the new folder. They are written beside the live ones
+  first and put in place by renames, so a full disk leaves every live unit whole.
+  Until its store is migrated, a server with a new unit stays stopped, also after a
+  kill or a reboot.
+- The headless workers run from the same folder as the servers.
+- The next rollout removes older folders before it makes its own. It keeps a folder
+  that a file below `/etc/systemd/system` names or that a process runs in, removes
+  only what git knows as a worktree of the clone, and removes nothing when it cannot
+  read the units, or when a process that lives does not show the folder it works in:
+  then the log says `Process <id> does not show the folder it works in`, and each
+  rollout adds about 1 GB until that process is gone. It first lets git repair its worktrees, so it also ends a removal
+  that was killed. A folder it cannot remove costs a warning, not the rollout. To
+  remove one by hand, run `git -C /opt/rallar/ar-eye-hunter worktree repair` and then
+  `git -C /opt/rallar/ar-eye-hunter worktree remove --force --force` with the folder,
+  never `rm`. Put nothing of your own at the path of a build: the repair takes it for
+  that build, and it goes. `02-deploy-controller.sh` removes older folders in the same way.
+- A build takes about 1 GB. The host keeps the running and the previous one, and one
+  more while the headless workers' unit names an older one.
+- To go back, roll out the older commit. A commit from before the build folders uses
+  its own scripts, which install in `/opt/rallar/ar-eye-hunter` and run from there.
+  The next rollout of a newer commit starts from that state by itself.
+
+A rollout that is killed keeps the controller lock until the command it was running
+has ended. A rollout started in that time says `Controller mutation already in progress.`
+On api, one that is killed right after the stop can leave `/etc/rallar/api-v1.env.new`, with
+the same secrets and the same mode 0600 as the live file; the next rollout replaces it.
 
 #### The configuration check
 
@@ -556,12 +618,8 @@ API-v1 configuration validation failed:
 ::error::rallar-api-v1.service: the new build refuses its configuration (see the lines above).
 ```
 
-**Do not restart a service now**: the checkout already holds the new build, so a
-restart would start it with the old unit, on a database that was not migrated. A
-crash or a reboot does the same, so end this state soon:
+The servers keep running, and a crash or a reboot starts the old build again.
 
-- The quickest way is to roll out the commit that is running. It puts the checkout
-  back, and stops and starts the servers like any rollout.
 - The repair is a merged fix. Every later push to `main` that is selected rolls the
   API out again, and the games retry with the next deployment, so the same refusal
   comes back until the fix is merged.
@@ -574,11 +632,11 @@ The check reads the unit that the scripts write. Drop-in files of a unit
 (`/etc/systemd/system/<unit>.d/*.conf`) are not checked: a setting that one of them
 changes shows only at the start.
 
-A build without `src/check-configuration.ts` is refused in step 2, before the
-checkout changes. The workflows copy the scripts of the commit they roll out, so
+A build without `src/check-configuration.ts` is refused in step 2, before
+anything changes. The workflows copy the scripts of the commit they roll out, so
 going back to a build from before the check works: its own scripts do not ask. By
 hand, copy that commit's scripts to the server first. `02-deploy-controller.sh`
-makes the same check before it stops a service, but writes the live units,
+makes the same check on api and games before it stops a service or writes a unit, but writes the live
 environment files and certificates first.
 
 #### Replica link certificates
@@ -622,7 +680,7 @@ servers keep the old files and the next rollout makes the authority again.
 
 Rollback past the API replica split: a ref older than the replica split knows
 only `rallar-api-v1.service`, so its rollout neither stops nor removes the other
-replicas, and they keep running (`Restart=always`) on the swapped checkout. Before
+replicas, and they keep running (`Restart=always`) on the build they had. Before
 rolling back to such a ref, stop and remove them by hand:
 
 ```sh
@@ -706,10 +764,10 @@ WS ticket creation, and the public `wss://.../api/ws/{sessionId}` upgrade:
 RALLAR_SMOKE_USERNAME=alice RALLAR_SMOKE_PASSWORD=secret ./03-smoke-controller.sh
 ```
 
-Override the checkout path:
+Override the paths of the clone and of the builds:
 
 ```sh
-RALLAR_CHECKOUT_DIR=/opt/rallar/ar-eye-hunter ./08-rollout-controller.sh
+RALLAR_CHECKOUT_DIR=/opt/rallar/ar-eye-hunter RALLAR_BUILDS_DIR=/opt/rallar/releases ./08-rollout-controller.sh
 ```
 
 Install Playwright Chromium/dependencies during rollout if needed:
@@ -728,7 +786,7 @@ as `rallar`, and only then switched through
 leaves the active browser unchanged. Stale `__dirlock` files are removed only
 after `RALLAR_PLAYWRIGHT_LOCK_STALE_SECONDS` seconds (`600` by default). For a
 distributed-recipe repair without app redeploy, dispatch with
-`rollout_before_run=false`, `install_playwright=true`, and `npm_ci=false`.
+`rollout_before_run=false` and `install_playwright=true`.
 
 The deployed SPA receives its default API/control/room values at build time.
 `02-deploy-controller.sh` and `08-rollout-controller.sh` derive these public
@@ -897,9 +955,6 @@ RALLAR_INSTALL_PLAYWRIGHT=1
   Install Chromium Linux dependencies as root and the Chromium browser cache as
   the rallar user before starting.
 
-RALLAR_NPM_CI=1
-  Run npm ci before starting.
-
 RALLAR_WAIT_FOR_HEADLESS_WORKERS=0
   Start the service without waiting for control-server registration.
 
@@ -1008,9 +1063,9 @@ Deploy Hetzner Controller
 Run workflow
 ```
 
-The deploy action runs `08-rollout-controller.sh` on the VM. It updates the
-repo checkout, builds the static `rallar-black-box` SPA, publishes it under
-Caddy, restarts API/control, and writes `/etc/rallar/black-box-spa.env` with
+The deploy action runs `08-rollout-controller.sh` on the VM. It installs
+the commit in a new folder, builds the static `rallar-black-box` SPA, publishes it under
+Caddy, restarts the API, and writes `/etc/rallar/black-box-spa.env` with
 the public values baked into the bundle.
 
 The rollout goes on when the run is cancelled or loses its connection. The
@@ -1203,8 +1258,8 @@ It does the following, and stops at the first step that fails:
 
 ```text
 1. Refuse anything but a full commit on main.
-2. Write into the run's summary which commit is checked out on the server and
-   which one each game server states, before anything changes.
+2. Write into the run's summary which commit each game server states, before
+   anything changes.
 3. Copy that commit's controller scripts to the server.
 4. Run 08-rollout-controller.sh, then 03-smoke-controller.sh, as role games.
 5. Read /api/time on both game hosts, and fail unless `build.id` is the commit.
@@ -1227,7 +1282,7 @@ output of the last rollout is on the server in `~/rallar-controller-rollout.log`
 
 **To go back**, run the workflow with the commit on the summary's "Running on"
 lines before the run. If they name none, use the "after this run" commit of the
-last green run; the checked-out commit can be one whose rollout failed. Database
+last green run. Database
 migrations are not undone, and going back does not repair a failed one: that
 game stays stopped until someone fixes it on the server. A commit from before the servers
 stated their build answers `not stated`, so a run to such a commit ends red in
@@ -1260,7 +1315,7 @@ click **New repository variable**, and give the name
 `GAMES_SERVER_AUTOMATIC_UPDATE` and the value `off`. Delete the variable to switch
 it on again.
 
-### Setting it up once
+### Setting the games key up once
 
 The workflow needs two secrets. The key is one made for this workflow, not the
 API server's: it opens the games server only, and can be withdrawn alone.
@@ -1313,6 +1368,84 @@ API server's: it opens the games server only, and can be withdrawn alone.
 To withdraw the key, delete the line that ends in `github-games-rollout` from
 `~/.ssh/authorized_keys` on the server.
 
+## GitHub Action: Control Server Rollout
+
+The workflow `.github/workflows/deploy-hetzner-control.yml` updates the black-box
+control server (role `control`, `control.rallar.intactss.com`). It is started by
+hand and takes the same steps as the games server's, through the action they
+share, `.github/actions/roll-out-hetzner-server` (D1371):
+
+```text
+Actions
+Deploy Hetzner Control Server
+Run workflow
+commit: the full 40-character commit, which must be on main
+```
+
+What differs from the games server:
+
+- The running commit is read from `build.id` in
+  `https://control.rallar.intactss.com/health`.
+- It waits for a distributed run that is going on, and distributed runs wait for
+  it, because a rollout ends every connection to this server. `Manage Hetzner
+  Headless Browsers` is not in that queue: do not start a rollout while its
+  workers are in use.
+- The server is away for some seconds; the stop alone takes at most 70. Its runs are written to
+  disk when it stops and read back when it starts. When it cannot read them, it
+  does not start; its README says how to recover.
+- Before the stop, the stored runs (`control-snapshot.json`) are copied beside
+  themselves as `control-snapshot.json.before-<UTC time>-<short new commit>`. A notice on the
+  run's page names the copy; the last five are kept.
+- The result files in `/tmp/rallar-distributed-runs` on the server are deleted.
+- [The configuration check](#the-configuration-check) runs before the stop, with the
+  environment file as it is on the server. After a refusal nothing is tried again by
+  itself: correct `/etc/rallar/control-server.env` or merge a fix, then start the
+  workflow again. The check does not read the stored runs: a build that cannot read
+  them ends the run red, with the server down.
+- `RALLAR_BLACK_BOX_ALLOWED_ORIGINS` is set back to the black-box page alone, so an
+  origin added by hand on the server is lost.
+- A headless worker on this server is not stopped. It goes on as the older build, whose
+  [folder](#the-folder-of-each-build) stays; restart it to run the new one.
+
+**To go back**, run it with the commit on the summary's "Running on" line. A commit
+from before D1371 does not state its build: a run to such a commit ends red in the
+last step although the rollout succeeded. Where the summary shows `not stated`, take
+the commit on its "Installed" line: that is the build the server's unit names. Where
+it shows `no answer`, take the commit from the summary of an earlier run. The rollout
+uses the scripts of the commit it rolls out, so a run to such a commit neither checks
+the configuration nor copies the stored runs.
+
+An older build does not start on runs that only a newer one can read. The run then ends
+with `Timed out waiting for control health.`, and the server's own log says
+`Could not restore control snapshot`:
+
+```sh
+journalctl -u rallar-black-box-control.service -n 80 --no-pager
+```
+
+Then put the copy back on the server, and run the workflow with the older commit once
+more. Take the copy named by the first run that came **after** the older build. Later
+runs, also the one that went back, copied a file the older build may not be able to
+read. Runs stored since the copy are lost from the server's list; the moved-away file
+still holds them.
+
+```sh
+cd /var/lib/rallar-black-box-control
+copy=<the path in the notice>
+systemctl stop rallar-black-box-control.service
+test -f "$copy" && mv control-snapshot.json control-snapshot.json.newer && cp -p "$copy" control-snapshot.json
+```
+
+### Setting the control key up once
+
+Follow "Setting the games key up once" above, with these differences:
+
+- sign in with `ssh root@control.rallar.intactss.com`
+- write `github-control-rollout` wherever it says `github-games-rollout`
+- name the secrets `HETZNER_CONTROL_SSH_PRIVATE_KEY` and
+  `HETZNER_CONTROL_KNOWN_HOSTS`
+- begin the known-hosts line with `control.rallar.intactss.com`
+
 ## GitHub Action: Headless Browsers
 
 The workflow `.github/workflows/hetzner-headless-browsers.yml` exposes a manual
@@ -1348,7 +1481,6 @@ rallar_black_box_username
 rallar_black_box_password
 register_before_login
 install_playwright
-npm_ci
 wait_for_agents
 ready_timeout_seconds
 ```
@@ -1407,7 +1539,7 @@ worker service, run `08-rollout-controller.sh` for the selected `ref`, refresh
 API/control CORS policy from the public SPA URL, and then start the headless
 worker service. The scripts then come from `ref` too, so an older commit is rolled
 out and started by its own scripts. Set `rollout_before_start=false` when you only want to reuse the
-already-deployed checkout and restart browsers from the existing VM files.
+already-deployed build and restart browsers from the existing VM files.
 
 Use the optional `control_cors_origins` input only when you need additional
 browser origins for the control server. The workflow always appends `spa_url`
@@ -1551,6 +1683,7 @@ RALLAR_CONTROLLER_ROLE=api
 RALLAR_REPO_URL=https://github.com/intact-software-systems/ar-eye-hunter.git
 RALLAR_REPO_REF=main
 RALLAR_CHECKOUT_DIR=/opt/rallar/ar-eye-hunter
+RALLAR_BUILDS_DIR=/opt/rallar/releases
 RALLAR_API_HOST=api.rallar.intactss.com
 RALLAR_CONTROL_HOST=control.rallar.intactss.com
 RALLAR_BLACKBOX_HOST=blackbox.rallar.intactss.com
@@ -1623,30 +1756,31 @@ remove it and restart to return to the default `dedicated`. The figures are in
 
 ## Installed Paths
 
-If the default deploy settings are used, the checked-out repository is installed
-on the Hetzner VM at:
+With the default deploy settings, the Hetzner VM has the git clone and one folder per
+build at:
 
 ```text
 /opt/rallar/ar-eye-hunter
+/opt/rallar/releases/<commit>-<six characters>
 ```
 
-Main app paths:
+Main app paths, below the folder of the running build:
 
 ```text
 API-v1 server (api):
-  /opt/rallar/ar-eye-hunter/apps/api-v1
+  apps/api-v1
 
 Black-box control server (control):
-  /opt/rallar/ar-eye-hunter/apps/rallar-black-box-control-server
+  apps/rallar-black-box-control-server
 
 Relic Hunter server (games):
-  /opt/rallar/ar-eye-hunter/apps/relic-hunter-server-v1
+  apps/relic-hunter-server-v1
 
 AR Eye Hunter server (games):
-  /opt/rallar/ar-eye-hunter/apps/ar-eye-hunter-server-v1
+  apps/ar-eye-hunter-server-v1
 
 SPA source (api):
-  /opt/rallar/ar-eye-hunter/apps/rallar-black-box
+  apps/rallar-black-box
 
 Built/static SPA served by Caddy (api):
   /var/www/rallar-black-box
@@ -1704,7 +1838,7 @@ systemctl cat 'rallar-api-v1*'                    # api, every replica
 systemctl cat rallar-black-box-control            # control
 systemctl cat rallar-relic-hunter-server-v1       # games
 systemctl cat rallar-ar-eye-hunter-server-v1      # games
-ls -la /opt/rallar/ar-eye-hunter
+git -C /opt/rallar/ar-eye-hunter worktree list     # every build on the host
 ls -la /var/www/rallar-black-box                  # api
 ```
 
