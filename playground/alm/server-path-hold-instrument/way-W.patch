@@ -1,0 +1,26 @@
+diff --git a/packages/shared-web/browser/director/browser-director-relay-transport.ts b/packages/shared-web/browser/director/browser-director-relay-transport.ts
+index 7975e8e0a7..c31a4f56c8 100644
+--- a/packages/shared-web/browser/director/browser-director-relay-transport.ts
++++ b/packages/shared-web/browser/director/browser-director-relay-transport.ts
+@@ -117,7 +117,7 @@ export class BrowserDirectorRelayTransport {
+         const delivery = toRoomDelivery(input.ack);
+         const receipt = await input.channel.send(createEnvelope(input), {
+             roomRef: requireRoomRef(input.current),
+-            strategy: 'rtc-with-ws-fallback',
++            strategy: 'ws',
+             ...delivery
+         });
+         return { ...await readRoomSendAdmission(receipt, delivery.ttlMs), receipt };
+diff --git a/packages/shared-web/game/match/rallar-game-live-channel-runtime.ts b/packages/shared-web/game/match/rallar-game-live-channel-runtime.ts
+index aaed2d2d8e..523a15f8d3 100644
+--- a/packages/shared-web/game/match/rallar-game-live-channel-runtime.ts
++++ b/packages/shared-web/game/match/rallar-game-live-channel-runtime.ts
+@@ -118,7 +118,7 @@ export class RallarGameLiveChannelRuntime<TInput, TIntent, TSnapshot, TEvent, TP
+         const handle = await channel.send(envelope, {
+             roomRef: envelope.roomRef,
+             resourceId: RALLAR_GAME_LIVE_RESOURCE_ID,
+-            strategy: 'rtc-with-ws-fallback'
++            strategy: 'ws'
+         });
+         const { lifecycle } = await handle.wait({ until: AL_DELIVERY_ADMITTED_STATES });
+         return toLiveSendResult(lifecycle);

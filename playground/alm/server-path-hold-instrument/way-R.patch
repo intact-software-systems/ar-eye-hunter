@@ -1,0 +1,29 @@
+diff --git a/apps/ar-eye-hunter-v1/src/game/arena-runtime/state/use-arena-presence-actions.ts b/apps/ar-eye-hunter-v1/src/game/arena-runtime/state/use-arena-presence-actions.ts
+index 701c1d7a8d..190a018725 100644
+--- a/apps/ar-eye-hunter-v1/src/game/arena-runtime/state/use-arena-presence-actions.ts
++++ b/apps/ar-eye-hunter-v1/src/game/arena-runtime/state/use-arena-presence-actions.ts
+@@ -96,6 +96,11 @@ function sendArenaPose(
+         input.runBestEffortNetworkTask(() => directorPoses.send(match, poseIntent), generation);
+     }
+ 
++    // The director's own position is in the frame of positions that it sends to everyone.
++    const status = match?.status();
++    if (status?.directorIsFresh && status.directorPeerId === currentSession.sessionId) {
++        return;
++    }
+     input.runBestEffortNetworkTask(() =>
+         match?.sendPresence(presence, {
+             laneId: GAME_MOTION_LANE_ID,
+diff --git a/apps/ar-eye-hunter-v1/src/game/rallar-game-match-adapter.ts b/apps/ar-eye-hunter-v1/src/game/rallar-game-match-adapter.ts
+index 81670fcf03..0781d966e0 100644
+--- a/apps/ar-eye-hunter-v1/src/game/rallar-game-match-adapter.ts
++++ b/apps/ar-eye-hunter-v1/src/game/rallar-game-match-adapter.ts
+@@ -46,7 +46,7 @@ export const ARENA_RALLAR_GAME_DATA_CHANNEL_LANES: readonly RtcDataChannelLaneCo
+ 
+ /** One pose frame a tick: the newest replaces one not yet sent, and one frame leaves at a time. */
+ export const ARENA_POSE_FRAME_PUBLICATION: ALPublicationPolicy = {
+-    cadenceMs: 100,
++    cadenceMs: 200,
+     retainNewest: 1,
+     drain: { messages: 1, bytes: 65_536 }
+ };
