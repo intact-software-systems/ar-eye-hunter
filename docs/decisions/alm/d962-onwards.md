@@ -17414,7 +17414,10 @@ Card G, a dead tab's message, asked on its own after the six:
 - Measured on the page alone, without an author who sends again: messages one after another and a second change at 12
   different moments: 1 of 6,912 not passed on. 48 ordered messages at once without a receipt: 33 of 576 not passed on
   when the second change came over WS, none with the two other kinds of change or with no change.
-- In real rooms: not measured yet.
+- In browsers, on 49e9fd65e with counters added: a forward met a missing layout in 0 of 72,216. 12 runs of 120 s, 15 pages on
+  one machine over RTC, one API process, joins, leaves, rejoins on the same page and closed tabs, 431 layouts. Not covered: a
+  page reload, two API processes, and two layouts within a second while messages flow. In 4 of the runs two pages left 0.3 s
+  apart to bring that about, and the server put each of the 15 pairs into one new layout.
 - Not run: a layout that stays away longer than the receipt, an author who leaves meanwhile, a page reload with many
   messages arriving.
 - No caller in `apps` or `packages` asks for `hop` or `subtree`, tests aside.
