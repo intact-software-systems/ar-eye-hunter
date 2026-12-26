@@ -1,13 +1,22 @@
 import { expect, it } from 'vitest';
 
-import { applyTurn, createPosition, type Position } from '../src/checkers/checkers.ts';
-import { createMatch, playTurn, resign, type TableRules } from '../src/table-match.ts';
-
+import {
+    applyTurn,
+    createPosition,
+    type Position
+} from '../src/checkers/checkers.ts';
+import {
+    createMatch,
+    playTurn,
+    resign,
+    type TableRules
+} from '../src/table-match.ts';
 import { placement, type Placement } from './placement.ts';
 
 it('handles placement, rejects stale replies and isolates a rematch', () => {
     const start = createMatch(placement, 'one');
     const turn = { id: 'one', revision: 0, seat: 0 as const, action: 7 };
+    expect(playTurn(placement, start, { ...turn, seat: 1 })).toBe(start);
     const played = playTurn(placement, start, turn);
     expect(played.position.marks).toEqual([7]);
     expect(played.history).toEqual(['7']);

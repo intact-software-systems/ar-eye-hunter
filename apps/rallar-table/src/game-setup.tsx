@@ -9,10 +9,12 @@ import {
     type ComputerMatchProps,
     type Difficulty
 } from './computer-match.tsx';
+import { checkersGame, fourInARowGame } from './games.ts';
 import { levelsFor } from './library/difficulty.ts';
 import type { SavedSetup } from './library/library-preferences.ts';
 import { useLibraryOwner } from './library/library-store.ts';
 import { ComputerSetup } from './library/use-record-game.ts';
+import { PassAndPlay } from './local/pass-and-play.tsx';
 import type { BoardProps, TurnState } from './table-match.ts';
 
 export interface SetupProps {
@@ -37,8 +39,24 @@ function publicView<P>(position: P) {
 export function GameSetup<P extends TurnState, A>(
     { game, leave, friend, previous, Help, ...match }: GameSetupProps<P, A>
 ) {
+    const [sharing, setSharing] = useState(false);
+    const { id } = match.rules;
+    const supportsSharing = id === checkersGame.id || id === fourInARowGame.id;
+    if (sharing) {
+        return (
+            <PassAndPlay
+                game={game}
+                rules={match.rules}
+                colours={match.colours}
+                Board={match.Board}
+                leave={leave}
+                back={() => setSharing(false)}
+            />
+        );
+    }
     return (
         <GameOptions
+            share={supportsSharing ? () => setSharing(true) : undefined}
             previous={previous}
             game={game}
             leave={leave}
@@ -64,6 +82,7 @@ export function GameSetup<P extends TurnState, A>(
 
 interface GameOptionsProps extends SetupProps {
     readonly id: string;
+    readonly share?: () => void;
     readonly Help: ComponentType;
     readonly counts: readonly number[];
     colours(count: number): readonly string[];
@@ -124,7 +143,7 @@ interface GameChoicesProps extends Omit<GameOptionsProps, 'start'> {
     start(count: number, seat: number, level: Difficulty): void;
 }
 
-function GameChoices({ game, leave, friend, previous, id, counts, colours, Help, start }: GameChoicesProps) {
+function GameChoices({ game, leave, friend, previous, id, counts, colours, Help, start, share }: GameChoicesProps) {
     const [count, setCount] = useState(previous?.count ?? counts[0]);
     const [seat, setSeat] = useState(previous?.seat ?? 0);
     const [level, setLevel] = useState<Difficulty>(previous?.level ?? 'Medium');
@@ -139,6 +158,11 @@ function GameChoices({ game, leave, friend, previous, id, counts, colours, Help,
                     <hr />
                     <h2>Choose opponent</h2>
                     <OpponentChoice friend={friend} />
+                    {share && (
+                        <button className="local-choice" onClick={share}>
+                            Pass and play <span>Share this device</span>
+                        </button>
+                    )}
                     <PlayerCount
                         counts={counts}
                         count={count}

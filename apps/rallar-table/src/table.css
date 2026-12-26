@@ -420,6 +420,10 @@ aside {
     border-block: 1px solid var(--line);
 }
 
+.players,.table [role=status] {
+    overflow-wrap: anywhere;
+}
+
 .players>div {
     font-size: .94rem;
     padding: 13px 0;
@@ -435,6 +439,7 @@ aside {
 }
 
 .players .piece {
+    flex-shrink: 0;
     width: 30px;
 }
 

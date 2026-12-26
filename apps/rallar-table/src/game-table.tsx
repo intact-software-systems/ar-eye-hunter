@@ -1,6 +1,11 @@
-import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
-import { useRecordGame } from './library/use-record-game.ts';
+import {
+    useLayoutEffect,
+    useRef,
+    useState,
+    type ReactNode
+} from 'react';
 
+import { useRecordGame } from './library/use-record-game.ts';
 import type { Match, TurnState } from './table-match.ts';
 
 export interface GameTableProps {
@@ -17,14 +22,20 @@ export interface GameTableProps {
     readonly onRematch: () => void;
     readonly pending?: boolean;
 }
+
 export function GameTable(props: GameTableProps) {
-    const { match, seat, players, status } = props;
     useRecordGame(props);
+    const result = props.match.result;
+    const status = result
+        ? (result.winner === 'draw' ? 'Draw' : result.winner === props.seat ? 'You won' : 'You lost')
+        : props.status;
+    return <TableSurface {...props} status={status} />;
+}
+
+export function TableSurface(props: GameTableProps) {
+    const { match, seat, players, status } = props;
     const result = match.result;
     const lastMove = match.history.at(-1);
-    const headline = result
-        ? (result.winner === 'draw' ? 'Draw' : result.winner === seat ? 'You won' : 'You lost')
-        : status;
     return (
         <main className="table" data-game={props.gameId}>
             <section className="play">{props.board}</section>
@@ -42,13 +53,14 @@ export function GameTable(props: GameTableProps) {
                     ))}
                 </div>
                 <div role="status">
-                    <strong>{headline}</strong>
+                    <strong>{status}</strong>
                     {result && <p>{result.reason}</p>}
                     {lastMove && <p>Last move: {lastMove}</p>}
                 </div>
                 {props.controls}
                 <History match={match} />
                 <MatchActions
+                    key={seat}
                     match={match}
                     pending={props.pending}
                     onRematch={props.onRematch}
