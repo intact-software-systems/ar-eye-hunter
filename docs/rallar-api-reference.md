@@ -1678,6 +1678,15 @@ own receipt. A send asking `ack: 'group-leader'` whose leader has not
 subscribed is NACKed `no-leader`, and a room unicast to an unsubscribed session
 `unauthorized`.
 
+A send that asks `qos.dedup: { algo: 'semantic-key' }` changes what its receipt
+means. A recipient that got an earlier message with the same key inside the
+dedup window (60 s by default) drops this one and still answers `delivered`:
+the receipt then says that the recipient has this message or an earlier one
+with the same key (D1382). Without a `semanticKey` of its own the key is the
+sender, topic, context and `resourceId`. Use it for true repeats, such as one
+order sent twice, and not for values that change: a later value is dropped and
+its receipt completes.
+
 Over WS the server answers for a receipted send it admitted, and until it first
 does the sending page holds the send's first hop: a send with a logical receipt
 that is not addressed to the server and has at least one retry is written again
@@ -1795,7 +1804,7 @@ the next boundary. Each boundary starts with the stream that has waited longest 
 carrier last took a value from it, so one busy stream never starves its
 siblings. A stream whose value expired before its turn, or was refused
 `rate-limited`, keeps its turn. Over `ws` the server refuses what is over its
-send rate without telling the page, and the same streams can then get nothing
+send rate, the page does not learn from that, and the same streams can then get nothing
 (see the [limits page](./rallar-alm-limits.md#capacity)). Two live
 channels never share a budget. A late pass admits once, never a catch-up
 burst. An admitted value continues as any send on its

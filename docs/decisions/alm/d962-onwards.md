@@ -17172,3 +17172,24 @@ Card G, a dead tab's message, asked on its own after the six:
   `packages/tests/shared-web/messages/publication/browser-live-channel-send.test.ts`,
   `packages/tests/shared/al-policy.test.ts`.
 - Database writes outside AppInbox: none.
+
+### D1382
+
+- Date: 2026-12-26
+- Status: In force
+- Question, put by the orchestrating session: "What should a receipt say when the message was dropped as a repeat: A or B?"
+  It concerns `qos.dedup: 'semantic-key'`: a recipient that has a message drops a later one with the same key and another
+  id, and answers `delivered` for it.
+- Options, as put:
+  - A: "Keep it and say so (my recommendation). 'Delivered' then means 'the player has this message or an earlier one with
+    the same key'. That is right for a true repeat, such as the same order sent twice. The cost is that an app using the key
+    for changing values, such as a door opening and closing, loses updates and is told they arrived."
+  - B: "Report it as not delivered. The sender sees who dropped the message. The cost is that a true repeat looks like a
+    failure, so an app may send it again for nothing. It also changes what players answer and what a receipt shows."
+- Decision: "A: Keep and document". No code changes.
+- Reason, as the question or the chosen option gives it: a true repeat has reached the player.
+- Beside it: D855 and D1019 rule that a message held and then completed without a delivery is never confirmed `delivered`.
+  That is one message; this is a later message whose key the recipient has already been served. D125 keeps the window.
+- Code and tests: `packages/shared/alm/inbound/admission/compute-al-inbound-duplicate-changes.ts`,
+  `packages/tests/shared/alm/inbound/al-inbound-dedup-retention.test.ts`.
+- Database writes outside AppInbox: none.
