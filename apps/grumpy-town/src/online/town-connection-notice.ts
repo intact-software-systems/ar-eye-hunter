@@ -25,17 +25,26 @@ export class TownConnectionNotice {
     show(state: TownConnection.State): void {
         const text = toNoticeText(state);
         this.notice.dataset.kind = state.kind;
-        this.button.hidden = state.kind === 'steady' || state.kind === 'reconnecting';
+        this.button.hidden = !hasPress(state);
         if (this.text.textContent !== text) {
             this.text.textContent = text;
         }
     }
 }
 
+/** Whether pressing changes anything; a town that no longer exists stays gone. */
+function hasPress(state: TownConnection.State): boolean {
+    return state.kind === 'lost'
+        ? !hasApiErrorStatus(state.error, 404)
+        : state.kind !== 'steady' && state.kind !== 'reconnecting';
+}
+
 function toNoticeText(state: TownConnection.State): string {
     switch (state.kind) {
         case 'steady':
             return '';
+        case 'entering':
+            return 'Still connecting to your town…';
         case 'reconnecting':
         case 'returning':
             return 'Connection lost. Reconnecting…';
@@ -53,5 +62,5 @@ function toLostText(error: Error): string {
     }
     return hasApiErrorStatus(error, 403)
         ? 'You are no longer in this town.'
-        : 'Connection lost. Grumpy Town could not be reached.';
+        : 'Grumpy Town could not be reached.';
 }

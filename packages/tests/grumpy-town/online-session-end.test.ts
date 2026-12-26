@@ -2,6 +2,7 @@
 
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 
+import { ApiHttpError } from '@shared-web/browser/api/http-error.ts';
 import { rallar, type RallarWsLifecycleEvent } from '@shared-web/browser/rallar.ts';
 import { AUTH_SESSION_STORAGE_KEY, type AuthSession } from '@shared/api/api-config.ts';
 import { resetAuthSessionStorage } from '@shared/api/auth.ts';
@@ -147,6 +148,24 @@ describe('a server that no longer accepts the session of an online page', () => 
             listener(clockEnded);
         }
         await vi.waitFor(() => expect(online.getState().error).toBe(SESSION_ENDED));
+    });
+
+    it('tries again when the player asks, and leaves no word about the connection beside the sign-in form', async () => {
+        const lifecycle = vi.spyOn(rallar.ws, 'onLifecycle');
+        const online = openOnlinePage();
+        vi.spyOn(rallar, 'setup').mockResolvedValue({ connected: true, session: undefined });
+        await online.start();
+        const connects = vi.spyOn(rallar, 'start').mockRejectedValue(new ApiHttpError('POST', '/presence', 403, 'Refused'));
+        for (const [listener] of lifecycle.mock.calls) {
+            listener({ kind: 'disconnected', atEpochMs: 100, reason: 'reconnect-exhausted', status: rallar.ws.status() });
+        }
+        await vi.waitFor(() => expect(online.getState().connection.kind).toBe('lost'));
+        online.reconnect();
+        await vi.waitFor(() => expect(connects).toHaveBeenCalledTimes(2));
+        await vi.waitFor(() => expect(online.getState().connection.kind).toBe('lost'));
+
+        await rallar.auth.endLocalSession();
+        expect(online.getState().connection.kind).toBe('steady');
     });
 
     it.each(

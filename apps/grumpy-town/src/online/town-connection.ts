@@ -4,14 +4,15 @@ import {
     type RejoinAfterSuspension
 } from '@shared-web/browser/connection/server-clock/rejoin-after-suspension.ts';
 import type { RallarWsFacade, RallarWsLifecycleEvent } from '@shared-web/browser/rallar-realtime-facade.ts';
-import { toError } from '@shared/resilience/to-error.ts';
 import { CONNECTION_REPLACED_CLOSE } from '@shared/websocket/is-connection-replaced-close.ts';
 
 export namespace TownConnection {
     export type State =
         /** Nothing to tell the player. */
         | { readonly kind: 'steady'; }
-        /** The platform has been opening the socket again for a while; asking it to hurry has no effect. */
+        /** The page was not in its town yet, and its first entry takes long. */
+        | { readonly kind: 'entering'; }
+        /** The connection is lost, and a press has no effect: the platform opens the socket, or the device is offline. */
         | { readonly kind: 'reconnecting'; }
         /** The page tries to return by itself, and at once when its player asks. */
         | { readonly kind: 'returning'; }
@@ -32,8 +33,8 @@ export namespace TownConnection {
 export class TownConnection {
     private readonly input: TownConnection.Input;
     private readonly wayBack: RejoinAfterSuspension;
-    private readonly firstEntry = new AbortController();
     private state: TownConnection.State = { kind: 'steady' };
+    private hasEntered = true;
     private isLongReconnect = false;
     /** The way back has taken so long on a page that is shown that its player is told. */
     private isLongReturn = false;
@@ -47,6 +48,7 @@ export class TownConnection {
             rejoin: async (signal) => {
                 await input.enterTown(signal);
                 signal.throwIfAborted();
+                this.hasEntered = true;
                 this.change({ kind: 'steady' });
             },
             failed: (error) => this.change({ kind: 'lost', error })
@@ -60,6 +62,9 @@ export class TownConnection {
             }
         });
         document.addEventListener('visibilitychange', () => this.timeReturn(), { signal: input.signal });
+        for (const change of ['online', 'offline']) {
+            window.addEventListener(change, () => input.changed(this.getState()), { signal: input.signal });
+        }
         input.signal.addEventListener('abort', () => {
             clearTimeout(this.longReturn);
             this.wayBack.stop();
@@ -69,20 +74,27 @@ export class TownConnection {
     }
 
     getState(): TownConnection.State {
-        if (this.state.kind === 'steady' && this.isLongReconnect) {
-            return { kind: 'reconnecting' };
+        switch (this.state.kind) {
+            case 'steady':
+                return this.isLongReconnect ? { kind: 'reconnecting' } : this.state;
+            case 'returning':
+                return this.isLongReturn ? this.describeReturn() : { kind: 'steady' };
+            default:
+                return this.state;
         }
-        return this.state.kind === 'returning' && !this.isLongReturn ? { kind: 'steady' } : this.state;
     }
 
-    /** The page's first entry. The way back replaces it when the connection is lost meanwhile. */
+    private describeReturn(): TownConnection.State {
+        if (!navigator.onLine) {
+            return { kind: 'reconnecting' };
+        }
+        return { kind: this.hasEntered ? 'returning' : 'entering' };
+    }
+
+    /** The page's first entry, which goes the way back's way: a hidden page and a short fault do not end it. */
     enter(): void {
-        const signal = AbortSignal.any([this.input.signal, this.firstEntry.signal]);
-        this.input.enterTown(signal).catch((error) => {
-            if (!signal.aborted) {
-                this.change({ kind: 'lost', error: toError(error) });
-            }
-        });
+        this.hasEntered = false;
+        this.wayBack.resume();
     }
 
     /** The player asks for the connection. */
@@ -99,7 +111,6 @@ export class TownConnection {
 
     /** What the player already reads goes on; a player who only looked at another tab is told nothing. */
     private startReturn(): void {
-        this.firstEntry.abort();
         this.isLongReturn = this.getState().kind !== 'steady';
         this.change({ kind: 'returning' });
     }

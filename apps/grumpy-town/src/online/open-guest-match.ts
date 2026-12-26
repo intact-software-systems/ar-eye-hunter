@@ -82,7 +82,9 @@ export async function openGuestMatch({ root, visit, snapshot, pageSignal }: Open
         signal,
         enterTown,
         changed: (state) => {
-            status.textContent = '';
+            if (state.kind !== 'steady') {
+                status.textContent = '';
+            }
             connectionNotice.show(state);
         }
     });

@@ -1767,7 +1767,7 @@ and it has no status list.
   AR Eye Hunter and Relic Hunters keep such a leave and tell the server later (D1205). Found in a review by code and unit
   probes on 2026-12-26 (D1395). During a round the error is behind the game.
 - Grumpy Town does not say why it cannot connect (`town-connection-notice.ts`): a player
-  refused for a slow connection reads "Connection lost. Grumpy Town could not be
+  refused for a slow connection reads "Grumpy Town could not be
   reached." and not that the connection is too slow. Read in code (D1199, #1268).
 - Dropworks shows "Waiting for the host to reconnect…" also when the player's own
   connection is the lost one. It should name the player's own connection. Seen in

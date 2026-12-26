@@ -25,6 +25,7 @@ function openAccountPage() {
         session: ANNA as AuthSession | undefined,
         room: undefined as GroupRef | undefined,
         connect: async (): Promise<void> => {},
+        join: async (): Promise<void> => {},
         told: [] as TownConnection.State['kind'][]
     };
     const browser = {
@@ -42,6 +43,8 @@ function openAccountPage() {
             join: async (room: GroupRef, { signal }: { readonly signal: AbortSignal; }) => {
                 signal.throwIfAborted();
                 asked.push(`enter ${room.groupId}`);
+                signal.addEventListener('abort', () => asked.push(`give up ${room.groupId}`), { once: true });
+                await page.join();
             }
         },
         ws: {
@@ -94,6 +97,23 @@ it('enters the town chosen during the way back and not the one before it', async
     enter({ ...MARKET, groupId: 'harbour' });
     connected.resolve();
     await vi.waitFor(() => expect(asked).toEqual(['connect', 'enter harbour']));
+});
+
+it.each(['leaves the town', 'enters another town'])('gives up a running entry when the player %s', async (choice) => {
+    const { page, asked, recovery, enter, loseConnection } = openAccountPage();
+    enter(MARKET);
+    const joined = Promise.withResolvers<void>();
+    page.join = () => joined.promise;
+    loseConnection();
+    await vi.waitFor(() => expect(asked).toEqual(['connect', 'enter market']));
+    if (choice === 'leaves the town') {
+        recovery.forgetTown();
+    }
+    else {
+        enter({ ...MARKET, groupId: 'harbour' });
+    }
+    expect(asked).toEqual(['connect', 'enter market', 'give up market']);
+    joined.resolve();
 });
 
 it('says nothing about a town that is gone once its player leaves it or enters another one', async () => {

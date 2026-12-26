@@ -17821,11 +17821,14 @@ Card G, a dead tab's message, asked on its own after the six:
     `packages/shared-web/browser/connection/on-long-reconnect.ts` and is used by all three.
   - The platform ends the connection of a hidden page. A page that is shown again returns at once, and the 7 s count from
     that moment, so a player who only looked at another tab reads nothing.
-  - For about the first 2.5 minutes the platform opens the socket again by itself, and a press could not hurry it. After
-    that the page tries, and the bar offers "Reconnect", which tries at once. The 15 minutes begin there.
-  - When the page gives up, the bar says "Connection lost. Grumpy Town could not be reached." and keeps the button.
-  - If the server answers that the town is gone or the player no longer in it, the page stops at once and says that, until
-    the player is in another town.
+  - When a visible page loses its socket, the platform opens it again by itself for about 2.5 minutes, and a press could not
+    hurry it. After that the page tries, and the bar offers "Reconnect", which tries at once. The 15 minutes begin there.
+    On a page that is shown again the page itself tries from the start, so the button comes with the bar. An offline device
+    gets no button: the page waits for the network and returns with it.
+  - When the page gives up, the bar says "Grumpy Town could not be reached." and keeps the button.
+  - If the server answers that the player is no longer in the town, or that the town is gone, the page stops at once and
+    says that, until the player is in another town. For a town that is gone there is no button.
+  - A guest's first entry goes the same way. If it takes 7 s the bar says "Still connecting to your town…".
   - If another tab of the player takes the connection, the page says so and never returns by itself.
 - A registered player who is in no town is connected again too; before, that page stayed without a connection.
 - What the 15 minutes count: attempts and planned waits of a page that is visible and online, not the clock. A hidden page
