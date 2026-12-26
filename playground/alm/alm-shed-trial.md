@@ -205,3 +205,90 @@ instead of delivering them. A form that makes fewer of the weak player's `comman
   weak player's `command`s, in the browser or in the lane test at 30. If none passes, no repair is proposed.
 - The chosen form gets one session without a weak player and one with receipts on. "Through weak" is shown beside every result.
 - Rooms above 30 with receipts are not covered: the lane test itself is overloaded there. That limit goes into the report.
+
+## Results so far
+
+State of 2026-12-26, before the independent recomputation. Shares are of the messages due in the 120 s of bad time: `command` and
+`notification` in time within 30 s, `live` within 1 s. Ranges are the lowest and the highest run. "Weak" is to and from the weak player,
+"healthy" between two others.
+
+### A room of 3, judged
+
+"Mostly `live`", one player with 160 kbit/s each way, five blocks, 55 valid runs, processor at most 62 %.
+
+| Carrier  | Way       | Weak `command` | Weak player connected | Weak `notification` | Healthy `live` | Wrongly failed of 360 |
+| -------- | --------- | -------------- | --------------------- | ------------------- | -------------- | --------------------- |
+| `ws`     | A         | 43 to 50 %     | 58 to 77 %            | 42 to 50 %          | 100 %          | 60 to 68              |
+| `ws`     | R         | 50 to 58 %     | 66 to 74 %            | 50 to 59 %          | 100 %          | 3 to 6                |
+| `ws`     | R + O     | 60 to 67 %     | 67 to 79 %            | **27 to 29 %**      | 100 %          | 0                     |
+| `ws`     | R + O + S | 89 to 92 %     | 86 to 89 %            | 47 to 49 %          | 100 %          | 0                     |
+| `rtc`    | A         | 75 to 78 %     | 100 %                 | 75 to 78 %          | 100 %          | 217 to 233            |
+| `rtc`    | R         | 81 to 86 %     | 100 %                 | 83 to 87 %          | 98 to 99 %     | 123 to 150            |
+| `rtc`    | R + L     | 90 to 95 %     | 100 %                 | 89 to 95 %          | 97 to 100 %    | 41 to 99              |
+| Fallback | A         | 36 to 50 %     | 58 to 73 %            | 36 to 51 %          | 100 %          | 51 to 88              |
+| Fallback | R         | 46 to 58 %     | 58 %                  | 47 to 57 %          | 100 %          | 43 to 48              |
+| Fallback | R + O     | 89 to 93 %     | 80 to 91 %            | 78 to 79 %          | 100 %          | 0 to 9                |
+| Fallback | R + O + S | 92 to 100 %    | 91 to 100 %           | 77 to 86 %          | 100 %          | 0 to 2                |
+
+- R with O and S against A, in points: `command` +44.0 ± 4.6 over `ws` and +52.9 ± 5.8 with fallback, connected +22.2 ± 10.3 and +35.7 ± 7.6.
+  All clear by the rules above. S works at the server; without it the gain in `command` over `ws` is +17.0 ± 1.6, and connected stays below the 10 points asked for.
+- The weak player's own `live` stays at 0 to 7 % whatever is done, except 11 to 16 % under R over `ws`.
+
+### The other conditions, three runs each
+
+A against the last way of its carrier (R + O + S; over `rtc` R + L).
+
+| Condition        | Carrier  | Weak `command`         | Weak `notification` | Healthy `live`              |
+| ---------------- | -------- | ---------------------- | ------------------- | --------------------------- |
+| Good network     | all      | 100 %, 100 %           | 100 %, 100 %        | 100 %, 100 %                |
+| One slowed page  | all      | 100 %, 100 %           | 100 %, 100 %        | 91 to 100 %, 96 to 100 %    |
+| Too much         | `ws`     | 41 to 42 %, 80 to 87 % | 41 to 43, 42 to 48  | 100 %, 100 %                |
+| Too much         | `rtc`    | 51 to 52 %, 55 to 59 % | 50 to 51, 56 to 59  | **94 to 99 %, 31 to 39 %**  |
+| Too much         | Fallback | 24 to 27 %, 57 to 71 % | 24 to 26, 37 to 46  | 100 %, 100 %                |
+| Short queue      | `ws`     | 57 to 61 %, 92 to 93 % | 57 to 61, 50 to 51  | 100 %, 100 %                |
+| Short queue      | `rtc`    | 74 to 82 %, 94 to 99 % | 78 to 80, 96 to 99  | 99 to 100 %, 100 %          |
+| Short queue      | Fallback | 44 to 53 %, 100 %      | 44 to 53, 87 to 89  | 100 %, 100 %                |
+| Room of 8        | `ws`     | 50 to 61 %, 86 to 88 % | 50 to 62, 23 to 24  | 99 to 100 %, 100 %          |
+| Room of 8, 120 s | `rtc`    | 58 to 86 %, 58 to 91 % | 58 to 87, 57 to 90  | **22 to 68 %, 14 to 49 %**  |
+| Room of 8, 120 s | Fallback | 49 to 51 %, 96 to 98 % | 50 to 52, 60 to 81  | **70 to 100 %, 39 to 83 %** |
+
+"120 s" are the runs with the wrong re-plan age. A over `rtc` in the room of 8 has five runs.
+
+### A weak player harms the healthy ones in a room of 8, on unchanged code
+
+`rtc`, A, 15 s re-plan age. Without a weak player, 99 to 100 % of the healthy `live` came in time in all five sessions.
+With one, each session, and where the loss lies in points of all healthy `live`:
+
+| Weak player joins | Its neighbours      | Healthy `live` in time | Lost through it | Lost beside it | Path not seen |
+| ----------------- | ------------------- | ---------------------- | --------------- | -------------- | ------------- |
+| third             | 1                   | 19 %                   | 0               | 81             | 0             |
+| third             | 4                   | 8 %                    | 80              | 6              | 6             |
+| third             | 1                   | 70 %                   | 0               | 29             | 0             |
+| third             | 1, moved once       | 87 %                   | 0               | 12             | 0             |
+| third             | 4                   | 16 %                   | 81              | 0              | 2             |
+| last              | 1                   | 61 %                   | 0               | 36             | 0             |
+| last              | 2, later 1          | 42 %                   | 10              | 46             | 0             |
+| second            | 1                   | 84 %                   | 0               | 15             | 0             |
+| second            | 3 for 115 s, then 1 | 24 %                   | 64              | 8              | 4             |
+
+- **Beside** costs healthy players `live` only: their `command`s came in time to 99 to 100 % there.
+- **Through** costs them `command`s too: 15 and 19 % in time, in the two sessions split so far.
+- `live` is timed from when it was due. In one session with fallback a healthy page beside the weak player was so busy that it offered its messages up to
+  38 s late. The machine was 88 % busy, so that is not yet put down to the product.
+
+### Why a weak relay stays
+
+- The round-trip probe travels in the channel that is full. On the weak player's link it stopped within seconds in every session logged, and the
+  server kept the last 1 to 2 ms for up to 60 s, without weighing its age. After that it had no value, which starts nothing.
+- After five probes without an answer a page never probes that link again, also when the network is good. Shown by a test on the real class
+  for ten good minutes; a repair of three lines exists as a local patch. It waits for the maintainer, as it changes one line of an existing test.
+- A true reading would not be enough. On the real planner, 40 seeded rooms of 8 without a leader for each case, the weak relay became a leaf in 0 % when every link of the
+  layout had a reading, and in 23 to 63 % when about 60 % of the healthy links had one. A link nobody measured weighs as much as the slowest measured one, so the
+  way around the weak player looks as slow as the way through it, and the rule of 25 % refuses. If the weak player is the leader: 0 %.
+- In a room of 30, a mesh by default, no healthy player depended on the weak one alone.
+
+### Not shown
+
+- Loss and delay of the network are not covered: the paths are only narrow. What R costs where a copy is really lost is therefore open.
+- One machine, 3 and 8 players, one weak player, text that hardly compresses. Real game messages compress far better over `ws`.
+- That the full lane causes the loss "beside" is shown in a test without browsers. No repair has run in a browser.
