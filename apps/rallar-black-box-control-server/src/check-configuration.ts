@@ -1,6 +1,6 @@
 import { toError } from '@shared/resilience/to-error.ts';
 
-import { requireBlackBoxControlServerConfiguration } from './control-server-configuration.ts';
+import { requireBlackBoxControlServerConfiguration } from './configuration/control-server-configuration.ts';
 
 try {
     requireBlackBoxControlServerConfiguration(process.env);

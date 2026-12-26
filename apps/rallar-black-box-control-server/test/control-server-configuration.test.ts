@@ -6,7 +6,7 @@ import { RALLAR_BLACK_BOX_CONTROL_MAX_FRAME_BYTES } from '@shared-test/rallar-bb
 import {
     readBlackBoxControlServerConfiguration,
     validateBlackBoxControlServerConfiguration
-} from '../src/control-server-configuration.ts';
+} from '../src/configuration/control-server-configuration.ts';
 
 import {
     BUILD,

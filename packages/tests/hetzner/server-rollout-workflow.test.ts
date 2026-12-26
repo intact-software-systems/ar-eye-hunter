@@ -179,8 +179,14 @@ function rollOutControl(context: TestContext, host: ServerHost, rollout: ServerR
     });
 }
 
-async function readConcurrency(workflow: string): Promise<unknown> {
-    const document = load(await readFile(path.join(repoRoot, '.github/workflows', workflow), 'utf8')) as { readonly concurrency: unknown; };
+interface WorkflowConcurrency {
+    readonly group: string;
+    readonly 'cancel-in-progress': boolean;
+    readonly queue: string;
+}
+
+async function readConcurrency(workflow: string): Promise<WorkflowConcurrency> {
+    const document = load(await readFile(path.join(repoRoot, '.github/workflows', workflow), 'utf8')) as { readonly concurrency: WorkflowConcurrency; };
     return document.concurrency;
 }
 

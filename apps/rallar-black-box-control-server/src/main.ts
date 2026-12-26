@@ -2,10 +2,10 @@ import { initServerProcessShutdown } from '@shared-server/process/init-server-pr
 import { createConsoleRallarTimingSink } from '@shared-server/rallar-system/observability/timing.ts';
 import { createDefaultBackgroundTimers, createDefaultTimers } from '@shared/resilience/timers.ts';
 
+import { requireBlackBoxControlServerConfiguration } from './configuration/control-server-configuration.ts';
 import { ControlAgentSockets } from './control-agent-sockets.ts';
 import { ControlArtifactRecorder } from './control-artifact-recorder.ts';
 import { startControlDeadlineSweep } from './control-deadline-sweep.ts';
-import { requireBlackBoxControlServerConfiguration } from './control-server-configuration.ts';
 import { createRallarBlackBoxControlService } from './control-service.ts';
 import { ControlSnapshotPersistence } from './control-snapshot-persistence.ts';
 import { applyControlCorsHeaders, corsOriginsFromAllowedOrigins } from './cors.ts';

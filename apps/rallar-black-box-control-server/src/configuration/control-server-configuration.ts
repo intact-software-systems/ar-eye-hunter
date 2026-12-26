@@ -12,7 +12,7 @@ import type { Either } from '@shared/resilience/Either.ts';
 import {
     DEFAULT_CONTROL_ARTIFACT_RECORDER_CONFIG,
     type ControlArtifactRecorderConfig
-} from './control-artifact-recorder.ts';
+} from '../control-artifact-recorder.ts';
 
 export type BlackBoxControlEnvironment = Readonly<Record<string, string | undefined>>;
 
