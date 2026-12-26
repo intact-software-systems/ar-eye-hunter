@@ -15511,9 +15511,8 @@ Card G, a dead tab's message, asked on its own after the six:
     reached the late neighbour, and each read `failed` after 8.0 to 8.2 s. While no copy could leave, the receipt has not begun, so the
     message waits for a first link until it expires. Without receipts the copies then leave in the order of
     their stream; of a stream that promises its newest value only, the newest one leaves. With receipts, messages can
-    still arrive out of order, as before (D1353). In a stream that promises no order an older message can now arrive
-    after a newer one: in 250 simulated histories with leaving pages and without receipts 152 times, on `main` never. In
-    149 of them `main` had lost the older message, in 3 both, and in none had it delivered both in order;
+    still arrive out of order, as before (D1353). In a stream that promises no order an older message can arrive
+    after a newer one, as on `main`, and in an ordered stream a kept message that a newer one overtook is dropped (figures below);
   - `hop`, `subtree` and `receiver` go on expecting that neighbour. If another neighbour got its copy and this link opens
     too late or never, the message ends `receipt-exhausted` after about 8 s instead of confirming falsely, naming the
     neighbours that did confirm, and `rtc-with-ws-fallback` then hands it to the server. If a newer layout gives the
@@ -15531,7 +15530,9 @@ Card G, a dead tab's message, asked on its own after the six:
     128 copies is kept too, as on `main`, and sent when the link opens.
 - The app gets each message once; a second copy can cross the link and is dropped there.
 - With no neighbour's link open, `rtc-with-ws-fallback` hands the message to the server at once, as before. Over `rtc` the
-  page keeps it for every neighbour of its layout, also while a link of an earlier layout is open. Before, a volatile
+  page keeps it for every neighbour of its layout, also while a link of an earlier layout is open. With no link open at
+  all, a stored or receipted message sent in the first 7.5 s after a layout change is kept for the neighbours of the
+  replaced layout too, as on `main`; one sent later, or a volatile one without a receipt, is not. Before, a volatile
   message without a receipt failed at once, and with a link of an earlier layout open every message did; with no link at
   all a stored or receipted one was kept already. In a browser run a page whose only new neighbour was still opening sent one, the link opened 2.5 s later,
   and all 14 other pages missed it. The sender is now told `queued` and no longer `unroutable`. A page without a layout, or
@@ -15549,15 +15550,30 @@ Card G, a dead tab's message, asked on its own after the six:
     neighbour's link opened does the sender's handle end `expired`; after a first copy left it stays `transport-accepted`;
   - `hop` can still be confirmed without a neighbour whose link was open, whose copy left at once and that never answered,
     as before this change (D1118), also when the page is reloaded meanwhile;
+  - around a layout change a `hop`, `subtree` or `receiver` message can still be confirmed although a page lacks it
+    (figures below), as on `main`: the page changed its place in the tree and no hop had a copy for it, or it got the
+    copy and dropped it because a newer message of an ordered stream was there first;
   - what `main` delivered by accident: a `hop` or `subtree` message could reach a page behind one that had left or moved,
     because a retry forced by another gap went over the new layout; it no longer does (simulated).
 - Why `hop` needed its own rule: its retry replaces the neighbours it expects by those it sends to. It would have
   confirmed the message without the neighbour whose copy still waited, and that would have ended the copy.
 - Simulated, one neighbour silent, 2,448 cells for each receipt (how its link stood, reload, crash or takeover, storage,
-  retry): `main` confirmed `hop` falsely in 2,025 and `subtree` in 1,384, now none; `receiver` never did. After a timeout or
+  retry): `main` confirmed `hop` falsely in 2,025 and `subtree` in 1,384, now in none of these
+  cells; `receiver` in none on either side. After a timeout or
   a reported gap no hop that had confirmed got a second copy, except for `subtree` where the link closed just after the
   planning: 400, on `main` 588. With only a link outside the layout open, `main` refused all 612 sends over `rtc`; now the
-  522 that could be counted are kept, and none is confirmed falsely.
+  522 that could be counted are kept, and none of these is confirmed falsely.
+- Simulated, 250 random histories of up to two layout changes with links that open late, close and open again, fde15e116
+  against `main` (19f660b28). A page of the room got a message 2,233 times that it missed on `main`, and 61 times the
+  reverse. 55 of the 61 are newest-value messages, each with a newer one received. The other 6, in 4 histories, are of an
+  ordered stream and were overtaken by a newer one; in one of the 4 only in some repeats. No app got a message twice.
+  - Confirmed while a page lacked the message: `subtree` 8 of 281 confirmed, on `main` 139 of 285; two of the 8 `main` had
+    refused to send. `receiver` 2 of 285 and 2 of 239, the same two messages, each overtaken in an ordered stream. `hop`
+    without a neighbour its receipt counted: 4 of 304 and 5 of 314; here three were overtaken at that neighbour and one
+    came later, on `main` all came later. `hop` without a neighbour of the layout it was sent in that never got it,
+    those overtaken left out: 3 here, each taken away by the new layout, and 151 on `main`.
+  - Pairs that reached a page in the wrong order in a stream that promises none: 168, on `main` 234. Of the 168, `main`
+    had lost one of the two in 108, had the same order in 57 and the right one in 3 (2 histories).
 - Evidence before the change: in 28 stored runs of the 15-player recipe with one stopped API process, 16 of 91 late links
   had the sender as parent; 13 updates fell into their opening and 3 missed the neighbour, in 3 runs.
 - Database writes outside AppInbox: none.
