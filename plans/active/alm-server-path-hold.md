@@ -253,3 +253,24 @@ without a cap (E0), 1 of 5 runs held; with the stalls, 2 of 5.
 row; the ALM lane's 120 s is not used. The server's start-up report shows 15000, no run sets the variable, and the runner has not
 changed since the first counted run. So the rows at 7 players need no repeat for that reason. In C1 at 7 players the weak player had
 fewer neighbours at the end than at the start in 1 of 5 runs under A (5 to 3), 3 of 5 under H (5 to 4, 4 to 1, 5 to 1), and none under W.
+
+**Limits of the rows at 7 players.** The shed trial (#1415) found two faults in how links are measured. Rooms of up to 6 players are measured
+fully, so the rows at 2 and 3 players stand. By its calculation the layouts at 7 were made with readings of about 83 % of the links,
+in all ways alike. That adds spread; that it favours no way is inferred. The weak player's place matters as well. The records hold the layout
+at the start and at the end of a run, not between. The number of its neighbours, start to end, by seed (1 is a leaf, more is a relay):
+
+| Row                                          | A                       | H                       | W                       |
+| -------------------------------------------- | ----------------------- | ----------------------- | ----------------------- |
+| C1, the weak publisher, chosen as a relay    | 5-3, 5-5, 5-5, 4-4, 4-4 | 5-5, 4-1, 5-1, 5-4, 4-4 | 5-5, 4-4, 5-5, 4-4, 5-5 |
+| C6, the weak receiver, wherever it was found | 1-1, 2-1, 1-1, 1-1, 1-1 | 1-1, 1-1, 1-1, 2-2, 1-1 | 1-1, 1-1, 3-3, 1-1, 1-1 |
+
+So C1 at 7 shows a weak relay, which is the worst place, and says nothing about a weak leaf.
+
+**Three more rows, the author's reading before the independent review** (`live` within 1 s, five seeds):
+
+- **C4**, the network becomes free: in the bad time A 33 %, H 96 %, S 96 %. In the free time all reach 100 %, and 25 % of the weak player's `live`
+  still went over the server under H and 64 % under S. Nothing was lost or doubled.
+- **C1 at 2 players**: all 100 %, and H never held, as expected.
+- **C6 at 7 players**: to the weak receiver A 3 %, H 96, 96, 95, 54 and 29 %, W 99 to 100 %. In the run with 54 % it was a relay; the
+  run with 29 % is not explained. That run also has 64 messages told `failed` though everyone had them; the other four have 1 together.
+- **S is not taken over H**: in C1, C4 and E1 it is nowhere clearly better by 5 points.
