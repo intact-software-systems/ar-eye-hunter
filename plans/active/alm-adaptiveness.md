@@ -226,7 +226,7 @@ Recorded as D1350, D1328, D1342, D1330. Later rulings of the maintainer are D134
   measurement and adds nothing for applications. The profile's two recovery figures are the
   session's and the orchestrator's definitions, not part of this ruling.
 
-Asked on 2026-12-26 by the plan's orchestrator. Recorded as D1381. It amends ruling 3 for the lifetime of `live` alone.
+Asked on 2026-12-26 by the plan's orchestrator. Recorded as D1382. It amends ruling 3 for the lifetime of `live` alone.
 The scenario, in the maintainer's words: "An app configures time-to-live on live messages to be 250 milliseconds. However,
 let's say there is a group of 5 an none of them can receive any data due to them being further away latency wise. This can
 be noticed in ALM, if there is 100 percent loss, the ttl can be adaptive to achieve some qos."
@@ -386,7 +386,7 @@ priority or replaces it is settled before the level model is designed, not durin
 | Retry interval  | The ACK timeout above, the attempt number         | Grows per attempt, with jitter                                 | The message's remaining lifetime                        |
 | `live` cadence  | Backpressure, congestion episodes, the QoS level  | Slower; recovers in steps when clean                           | `cadenceMs` as the floor, a declared ceiling            |
 | Carrier choice  | Lifetime left against each carrier's estimate     | Hands over while the other carrier can still meet the deadline | The carriers the send allows                            |
-| `live` lifetime | Not chosen; the trial of D1381 compares signals   | Longer, and back when the route allows it                      | The limit the app sets; without one it does not move    |
+| `live` lifetime | Not chosen; the trial of D1382 compares signals   | Longer, and back when the route allows it                      | The limit the app sets; without one it does not move    |
 | Doomed send     | Lifetime left against the estimated one-way delay | Ends `expired` at the sender instead of being sent             | A stated margin; the deadline itself does not move      |
 | Receiver waits  | Inter-arrival jitter per stream                   | Follows the stream                                             | A floor, today's fixed value as the ceiling             |
 | Shed order      | The QoS level                                     | `live`, `notification`, `command`, essential                   | The platform floor                                      |
