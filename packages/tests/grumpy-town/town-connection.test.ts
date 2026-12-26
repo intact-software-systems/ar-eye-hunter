@@ -27,12 +27,14 @@ function openPage() {
     const lifecycle = new Set<RallarWsLifecycleListener>();
     const statuses = new Set<(status: RallarWsStatus) => void>();
     const lifetime = new AbortController();
+    let status = OPEN;
     onTestFinished(() => lifetime.abort());
     const root = document.createElement('div');
     const server = { answer: async (): Promise<void> => {}, attempts: 0 };
     const notice = new TownConnectionNotice(root, () => connection.reconnect());
     const connection = new TownConnection({
         ws: {
+            status: () => status,
             onLifecycle: (listener) => {
                 lifecycle.add(listener);
                 return () => lifecycle.delete(listener);
@@ -53,7 +55,11 @@ function openPage() {
     return {
         server,
         connection,
-        changeStatus: (status: RallarWsStatus) => statuses.forEach((listener) => listener(status)),
+        changeStatus: (next: RallarWsStatus) => {
+            status = next;
+            statuses.forEach((listener) => listener(next));
+        },
+        connect: () => lifecycle.forEach((listener) => void listener({ kind: 'connected', atEpochMs: 0, status: OPEN })),
         end: (reason: string) => lifecycle.forEach((listener) => void listener({ kind: 'disconnected', reason, atEpochMs: 0, status: ENDED })),
         read: () => {
             const button = root.querySelector('button')!;
@@ -158,7 +164,11 @@ it('never returns by itself once another tab has the connection, but offers it',
 
 it('says nothing when the page itself disconnects', async () => {
     const page = openPage();
+    page.changeStatus(RECONNECTING);
+    await vi.advanceTimersByTimeAsync(10_000);
+    page.changeStatus(ENDED);
     page.end('rallar-disconnect');
+    expect(page.read()).toBe('');
     await vi.advanceTimersByTimeAsync(60_000);
     expect(page.read()).toBe('');
     expect(page.server.attempts).toBe(0);
@@ -204,4 +214,64 @@ it('says that the first entry failed', async () => {
     page.connection.enter();
     await vi.advanceTimersByTimeAsync(0);
     expect(page.read()).toBe('Connection lost. Grumpy Town could not be reached. [Reconnect]');
+});
+
+function showPage(visibility: DocumentVisibilityState): void {
+    vi.spyOn(document, 'visibilityState', 'get').mockReturnValue(visibility);
+    document.dispatchEvent(new Event('visibilitychange'));
+}
+
+it('says nothing to a player who only looked at another tab, however long', async () => {
+    const page = openPage();
+    showPage('hidden');
+    // The platform ends the connection of a hidden page.
+    page.end('server-clock-ended: hidden');
+    await vi.advanceTimersByTimeAsync(10 * 60_000);
+    const back = Promise.withResolvers<void>();
+    page.server.answer = () => back.promise;
+    showPage('visible');
+    await vi.advanceTimersByTimeAsync(3_000);
+    expect(page.read()).toBe('');
+    back.resolve();
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(page.read()).toBe('');
+});
+
+it('says that the connection is lost when a page shown again cannot return for 7 s', async () => {
+    const page = openPage();
+    showPage('hidden');
+    page.end('server-clock-ended: hidden');
+    page.server.answer = unreachable;
+    await vi.advanceTimersByTimeAsync(60_000);
+    showPage('visible');
+    await vi.advanceTimersByTimeAsync(6_999);
+    expect(page.read()).toBe('');
+    await vi.advanceTimersByTimeAsync(1);
+    expect(page.read()).toBe(RETURNING);
+});
+
+it('goes on saying it when the platform gives up and the page takes over', async () => {
+    const page = openPage();
+    page.server.answer = unreachable;
+    page.changeStatus(RECONNECTING);
+    await vi.advanceTimersByTimeAsync(150_000);
+    const read: string[] = [];
+    page.changeStatus(ENDED);
+    read.push(page.read());
+    page.end('reconnect-exhausted');
+    read.push(page.read());
+    await vi.advanceTimersByTimeAsync(1_000);
+    read.push(page.read());
+    expect(read).toEqual([RECONNECTING_TEXT, RETURNING, RETURNING]);
+});
+
+it('returns to the town when something else connected the page after it had given up', async () => {
+    const page = openPage();
+    page.server.answer = unreachable;
+    page.end('reconnect-exhausted');
+    await vi.advanceTimersByTimeAsync(16 * 60_000);
+    page.server.answer = async () => {};
+    page.connect();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(page.read()).toBe('');
 });

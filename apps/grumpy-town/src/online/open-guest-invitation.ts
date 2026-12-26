@@ -2,9 +2,9 @@ import { configureApiClient } from '@shared-web/browser/api-client-config.ts';
 import { ApiHttpError } from '@shared-web/browser/api/http-error.ts';
 import { isGuestInvitationVerifier } from '@shared/api/room-guests/invitation.ts';
 
-import { forgetGuestVisit, readGuestVisit, type GuestVisit } from './guest-visit.ts';
 import { chooseTownNickname } from './choose-town-nickname.ts';
 import { enterTownInvitation } from './enter-town-invitation.ts';
+import { forgetGuestVisit, readGuestVisit, type GuestVisit } from './guest-visit.ts';
 import { previewTownInvitation } from './preview-town-invitation.ts';
 import { townApiBaseUrl } from './town-server.ts';
 
@@ -13,7 +13,9 @@ export async function openGuestInvitation(root: HTMLElement, signal: AbortSignal
     const fragment = new URLSearchParams(location.hash.slice(1));
     const room = fragment.get('room') ?? new URLSearchParams(location.search).get('room');
     const invitationSecret = fragment.get('invite');
-    const valid = Boolean(room && room.trim().length && room.length <= 256 && isGuestInvitationVerifier(invitationSecret));
+    const valid = Boolean(
+        room && room.trim().length && room.length <= 256 && isGuestInvitationVerifier(invitationSecret)
+    );
     root.innerHTML = `<main class="loading" hidden>
         <h1>Town invitation</h1>
         <p>Your town nickname is <output aria-label="Your nickname"></output>.</p>
@@ -32,10 +34,14 @@ export async function openGuestInvitation(root: HTMLElement, signal: AbortSignal
     let visit: GuestVisit | undefined;
     try {
         visit = room ? await readGuestVisit(room) : undefined;
-        if (signal.aborted) return;
+        if (signal.aborted) {
+            return;
+        }
     }
     catch {
-        if (signal.aborted) return;
+        if (signal.aborted) {
+            return;
+        }
         panel.hidden = false;
         message.textContent = 'Allow browser storage and reopen the invitation to keep your guest seat.';
         return;
@@ -52,8 +58,14 @@ export async function openGuestInvitation(root: HTMLElement, signal: AbortSignal
         void enter();
     }
     else if (valid && room && invitationSecret) {
-        void previewTownInvitation({ room, invitationSecret, signal, join, message,
-            availability: root.querySelector<HTMLElement>('#availability')! });
+        void previewTownInvitation({
+            room,
+            invitationSecret,
+            signal,
+            join,
+            message,
+            availability: root.querySelector<HTMLElement>('#availability')!
+        });
     }
     else {
         message.textContent = 'Ask the town owner for a fresh invitation.';
@@ -64,18 +76,30 @@ export async function openGuestInvitation(root: HTMLElement, signal: AbortSignal
         shuffle.disabled = true;
         message.textContent = '';
         try {
-            if (room) await enterTownInvitation({ room, invitationSecret: valid ? invitationSecret : null,
-                nickname: output.value, visit, root, signal });
+            if (room) {
+                await enterTownInvitation({
+                    room,
+                    invitationSecret: valid ? invitationSecret : null,
+                    nickname: output.value,
+                    visit,
+                    root,
+                    signal
+                });
+            }
         }
         catch (error) {
             if (signal.aborted) {
                 return;
             }
             const failure = describeGuestEntryFailure(error instanceof ApiHttpError ? error : undefined, valid);
-            if (room) visit = await readGuestVisit(room);
+            if (room) {
+                visit = await readGuestVisit(room);
+            }
             if (failure.clearVisit) {
                 visit = undefined;
-                if (room) await forgetGuestVisit(room);
+                if (room) {
+                    await forgetGuestVisit(room);
+                }
             }
             message.textContent = failure.message;
             join.hidden = !failure.retry;
@@ -93,7 +117,11 @@ function describeGuestEntryFailure(error: ApiHttpError | undefined, validInvitat
         return { clearVisit: true, retry: true, message: 'Town is full. Try again when a seat opens.' };
     }
     if (error && [400, 401, 403, 404].includes(error.status)) {
-        return { clearVisit: true, retry: validInvitation, message: 'Guest access has ended. Ask the owner for a fresh invitation.' };
+        return {
+            clearVisit: true,
+            retry: validInvitation,
+            message: 'Guest access has ended. Ask the owner for a fresh invitation.'
+        };
     }
     return { clearVisit: false, retry: true, message: 'Could not reach your town. Try again.' };
 }

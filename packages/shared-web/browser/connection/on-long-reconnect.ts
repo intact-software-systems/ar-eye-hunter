@@ -1,7 +1,7 @@
 import type { RallarWsFacade, RallarWsStatus } from '../rallar-realtime-facade.ts';
 
 /** A shorter outage shows nothing: most drops are over before a player would read about them. */
-const LONG_RECONNECT_MS = 7_000;
+export const LONG_OUTAGE_MS = 7_000;
 
 /**
  * Tells when a connected page's socket has been closed for 7 s while the platform reconnects it, and when that is over.
@@ -30,7 +30,7 @@ export function onLongReconnect(
         timer ??= setTimeout(() => {
             isLong = true;
             listener(true);
-        }, LONG_RECONNECT_MS);
+        }, LONG_OUTAGE_MS);
     });
     return () => {
         unsubscribe();

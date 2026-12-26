@@ -1,4 +1,4 @@
-import { onLongReconnect } from '@shared-web/browser/connection/on-long-reconnect.ts';
+import { LONG_OUTAGE_MS, onLongReconnect } from '@shared-web/browser/connection/on-long-reconnect.ts';
 import {
     startRejoinAfterSuspension,
     type RejoinAfterSuspension
@@ -20,7 +20,7 @@ export namespace TownConnection {
         /** Another tab of the player took the connection. */
         | { readonly kind: 'replaced'; };
     export interface Input {
-        readonly ws: Pick<RallarWsFacade, 'onLifecycle' | 'onStatus'>;
+        readonly ws: Pick<RallarWsFacade, 'onLifecycle' | 'onStatus' | 'status'>;
         readonly signal: AbortSignal;
         /** Connects and enters the page's town; it changes nothing once the signal has aborted. */
         enterTown(signal: AbortSignal): Promise<void>;
@@ -35,15 +35,15 @@ export class TownConnection {
     private readonly firstEntry = new AbortController();
     private state: TownConnection.State = { kind: 'steady' };
     private isLongReconnect = false;
+    /** The way back has taken so long on a page that is shown that its player is told. */
+    private isLongReturn = false;
+    private longReturn: ReturnType<typeof setTimeout> | undefined;
 
     constructor(input: TownConnection.Input) {
         this.input = input;
         this.wayBack = startRejoinAfterSuspension({
             ws: input.ws,
-            suspended: () => {
-                this.firstEntry.abort();
-                this.change({ kind: 'returning' });
-            },
+            suspended: () => this.startReturn(),
             rejoin: async (signal) => {
                 await input.enterTown(signal);
                 signal.throwIfAborted();
@@ -51,12 +51,17 @@ export class TownConnection {
             },
             failed: (error) => this.change({ kind: 'lost', error })
         });
-        const stopLifecycle = input.ws.onLifecycle((event) => this.observeEnd(event), { emitCurrent: false });
+        const stopLifecycle = input.ws.onLifecycle((event) => this.observeConnection(event), { emitCurrent: false });
         const stopLongReconnect = onLongReconnect(input.ws, (isLong) => {
-            this.isLongReconnect = isLong;
-            input.changed(this.getState());
+            // When the platform gives up, its event follows and says what the page does next.
+            if (isLong || input.ws.status().isOpen) {
+                this.isLongReconnect = isLong;
+                input.changed(this.getState());
+            }
         });
+        document.addEventListener('visibilitychange', () => this.timeReturn(), { signal: input.signal });
         input.signal.addEventListener('abort', () => {
+            clearTimeout(this.longReturn);
             this.wayBack.stop();
             stopLifecycle();
             stopLongReconnect();
@@ -64,7 +69,10 @@ export class TownConnection {
     }
 
     getState(): TownConnection.State {
-        return this.state.kind === 'steady' && this.isLongReconnect ? { kind: 'reconnecting' } : this.state;
+        if (this.state.kind === 'steady' && this.isLongReconnect) {
+            return { kind: 'reconnecting' };
+        }
+        return this.state.kind === 'returning' && !this.isLongReturn ? { kind: 'steady' } : this.state;
     }
 
     /** The page's first entry. The way back replaces it when the connection is lost meanwhile. */
@@ -89,10 +97,33 @@ export class TownConnection {
         }
     }
 
-    private observeEnd({ kind, reason }: RallarWsLifecycleEvent): void {
+    /** What the player already reads goes on; a player who only looked at another tab is told nothing. */
+    private startReturn(): void {
+        this.firstEntry.abort();
+        this.isLongReturn = this.getState().kind !== 'steady';
+        this.change({ kind: 'returning' });
+    }
+
+    private timeReturn(): void {
+        clearTimeout(this.longReturn);
+        if (this.state.kind !== 'returning' || this.isLongReturn || document.visibilityState !== 'visible') {
+            return;
+        }
+        this.longReturn = setTimeout(() => {
+            this.isLongReturn = true;
+            this.input.changed(this.getState());
+        }, LONG_OUTAGE_MS);
+    }
+
+    private observeConnection({ kind, reason }: RallarWsLifecycleEvent): void {
+        if (kind === 'connected' && this.state.kind === 'lost') {
+            this.wayBack.resume();
+        }
         if (kind !== 'disconnected') {
             return;
         }
+        this.isLongReconnect = false;
+        this.input.changed(this.getState());
         if (reason === CONNECTION_REPLACED_CLOSE.reason) {
             this.change({ kind: 'replaced' });
         }
@@ -104,6 +135,7 @@ export class TownConnection {
     private change(state: TownConnection.State): void {
         if (!this.input.signal.aborted) {
             this.state = state;
+            this.timeReturn();
             this.input.changed(this.getState());
         }
     }

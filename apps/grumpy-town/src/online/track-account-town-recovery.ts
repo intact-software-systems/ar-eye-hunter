@@ -23,12 +23,15 @@ export function trackAccountTownRecovery(
     changed: (state: TownConnection.State) => void
 ): AccountTownRecovery {
     let visit: AccountTownVisit | undefined;
-    const forgetTown = (): void => {
-        visit?.left.abort();
-        visit = undefined;
+    const settleIfConnected = (): void => {
         if (browser.ws.status().isOpen) {
             connection.settle();
         }
+    };
+    const forgetTown = (): void => {
+        visit?.left.abort();
+        visit = undefined;
+        settleIfConnected();
     };
     const stop = browser.rooms.onChange(() => {
         const room = browser.rooms.selected();
@@ -36,7 +39,7 @@ export function trackAccountTownRecovery(
         if (room && session && (visit?.session.sessionId !== session.sessionId || !isSameGroupRef(room, visit.room))) {
             visit?.left.abort();
             visit = { room, session, left: new AbortController() };
-            connection.settle();
+            settleIfConnected();
         }
     }, { emitCurrent: false });
     lifetime.addEventListener('abort', stop, { once: true });

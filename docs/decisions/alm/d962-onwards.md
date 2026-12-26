@@ -17819,6 +17819,8 @@ Card G, a dead tab's message, asked on its own after the six:
   - Once its socket has been closed for 7 s, a bar at the bottom says "Connection lost. Reconnecting…". A shorter drop shows
     nothing there. The 7 s are those of AR Eye Hunter and Relic Hunters; their rule moved to
     `packages/shared-web/browser/connection/on-long-reconnect.ts` and is used by all three.
+  - The platform ends the connection of a hidden page. A page that is shown again returns at once, and the 7 s count from
+    that moment, so a player who only looked at another tab reads nothing.
   - For about the first 2.5 minutes the platform opens the socket again by itself, and a press could not hurry it. After
     that the page tries, and the bar offers "Reconnect", which tries at once. The 15 minutes begin there.
   - When the page gives up, the bar says "Connection lost. Grumpy Town could not be reached." and keeps the button.
@@ -17826,6 +17828,13 @@ Card G, a dead tab's message, asked on its own after the six:
     the player is in another town.
   - If another tab of the player takes the connection, the page says so and never returns by itself.
 - A registered player who is in no town is connected again too; before, that page stayed without a connection.
+- What the 15 minutes count: attempts and planned waits of a page that is visible and online, not the clock. A hidden page
+  or a sleeping device tries nothing and uses nothing up, and a page that is shown or comes online starts afresh (D1205).
+- Load when a server comes back, simulated with the shared way back, 200 pages that all lost it at the same moment, 20 runs
+  of each: after 1, 5 and 13 minutes of trying 39 to 40 of them returned in the busiest second on average, 48 at most, and all
+  within 8 s. The waits double from 0.5 to 8 s and each is shortened at random by up to half. Meanwhile a page asks for
+  `/api/config` about ten times a minute, so 200 pages about 33 times a second. In a browser one page made 19 requests in
+  the first 6 s after its return.
 - Measured in Chromium, two players, one of them without a server. Seconds from the network's return until that page had its
   connection again, one run each, watched for 60 s:
 

@@ -72,15 +72,15 @@ it('brings a registered player back to the town', async () => {
     const { page, asked, enter, loseConnection } = openAccountPage();
     enter(MARKET);
     loseConnection();
-    await vi.waitFor(() => expect(page.told).toEqual(['returning', 'steady']));
-    expect(asked).toEqual(['connect', 'enter market']);
+    await vi.waitFor(() => expect(asked).toEqual(['connect', 'enter market']));
+    expect(page.told.at(-1)).toBe('steady');
 });
 
 it('connects a registered player again who is in no town', async () => {
     const { page, asked, loseConnection } = openAccountPage();
     loseConnection();
-    await vi.waitFor(() => expect(page.told).toEqual(['returning', 'steady']));
-    expect(asked).toEqual(['connect']);
+    await vi.waitFor(() => expect(asked).toEqual(['connect']));
+    expect(page.told.at(-1)).toBe('steady');
 });
 
 it('enters the town chosen during the way back and not the one before it', async () => {
@@ -93,8 +93,7 @@ it('enters the town chosen during the way back and not the one before it', async
     recovery.forgetTown();
     enter({ ...MARKET, groupId: 'harbour' });
     connected.resolve();
-    await vi.waitFor(() => expect(page.told.at(-1)).toBe('steady'));
-    expect(asked).toEqual(['connect', 'enter harbour']);
+    await vi.waitFor(() => expect(asked).toEqual(['connect', 'enter harbour']));
 });
 
 it('says nothing about a town that is gone once its player leaves it or enters another one', async () => {
@@ -119,7 +118,7 @@ it('does not enter the town of an account that signed out, nor connect without o
     enter(MARKET);
     page.session = undefined;
     loseConnection();
-    await vi.waitFor(() => expect(page.told).toEqual(['returning', 'steady']));
+    await new Promise((resolve) => setTimeout(resolve, 0));
     expect(asked).toEqual([]);
 
     page.session = { ...ANNA, clientId: 'bert', sessionId: 'second' };
