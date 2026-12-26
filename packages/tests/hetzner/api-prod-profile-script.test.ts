@@ -408,6 +408,17 @@ describe('Hetzner controller API prod profile on the VM Postgres', () => {
         expect(stdout).toContain('publicPreservation=passed');
     }, 30_000);
 
+    it('names the lifecycle scenario that failed, with what it printed', async (context) => {
+        const stubDirectory = await createStubDirectory(context, {
+            docker: '#!/usr/bin/env bash\n[[ "$*" == *TEST_SCENARIO=deploy-initial* ]] || exit 0\necho "the last lines of the container" >&2\nexit 1\n'
+        });
+        await expect(runOwnedTestProcess(context, {
+            executable: 'bash',
+            args: [path.join(repoRoot, 'packages/tests/hetzner/api-prod-profile-lifecycle.sh')],
+            options: { cwd: repoRoot, env: { ...process.env, PATH: `${stubDirectory}/bin:${process.env.PATH}` } }
+        })).rejects.toThrow('the last lines of the container\nThe scenario deploy-initial failed.');
+    });
+
     it.for([
         { profile: 'prod-in-memory', warns: true },
         { profile: 'prod', warns: false }

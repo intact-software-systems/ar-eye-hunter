@@ -33,11 +33,27 @@ if [[ "${1:-}" != --inside ]]; then
 		docker run --rm --network none --user root \
 			--mount "type=bind,src=${repo_root},dst=/repo,readonly" \
 			-e "TEST_SCENARIO=${scenario}" postgres:16 \
-			bash /repo/packages/tests/hetzner/api-prod-profile-lifecycle.sh --inside
+			bash /repo/packages/tests/hetzner/api-prod-profile-lifecycle.sh --inside || {
+				echo "The scenario ${scenario} failed." >&2
+				exit 1
+			}
 	done
 	echo 'deployAndRolloutLifecycle=passed stopFailureFence=passed configPreflight=passed migrationFailureFence=passed publicPreservation=passed'
 	exit 0
 fi
+
+used_build_process=''
+end_scenario() {
+	local status="$1" log
+	[[ -z "${used_build_process}" ]] || kill "${used_build_process}"
+	[[ "${status}" != 0 ]] || return 0
+	for log in /fixture/commands.log /fixture/output.log; do
+		echo "The last lines of ${log}:" >&2
+		tail -n 25 "${log}" >&2 || true
+	done
+}
+trap 'end_scenario "$?"' EXIT
+trap 'echo "${TEST_SCENARIO}, line ${LINENO}: ${BASH_COMMAND}" >&2' ERR
 
 mkdir -p /fixture/bin /fixture/checkout/.git /fixture/checkout/apps/api-v1 /fixture/playwright/active /etc/rallar /etc/systemd/system /var/www/rallar-black-box
 useradd -M rallar
@@ -220,6 +236,11 @@ fi
 # A build that nothing uses any more.
 unused_build="/fixture/releases/$(printf 'b%.0s' {1..40})-unused"
 mkdir -p "${unused_build}/apps"
+# A build that only a process still uses: no unit names it.
+used_build="/fixture/releases/$(printf 'c%.0s' {1..40})-in4use"
+mkdir -p "${used_build}/apps"
+(cd "${used_build}/apps" && exec sleep 600) >/dev/null 2>&1 &
+used_build_process=$!
 
 case "${TEST_SCENARIO}" in
 deploy-initial) rm /etc/rallar/api-v1.env ;;
@@ -230,6 +251,9 @@ deploy-api-on-control-host)
 deploy-secret-directory | rollout-secret-directory) mkdir /etc/rallar/api-v1.secrets.env ;;
 rollout-secret-syntax) printf 'export DATABASE_URL=unsupported\n' >/etc/rallar/api-v1.secrets.env ;;
 esac
+
+# The image brings units of its own.
+units_before="$(ls /etc/systemd/system)"
 
 case "${TEST_SCENARIO}" in
 deploy-control-success) export RALLAR_CONTROLLER_ROLE=control ;;
@@ -349,7 +373,7 @@ deploy-success | deploy-initial | rollout-success | rollout-metered-preserve | r
 		assert_before 'systemctl stop rallar-api-v1.service' 'runuser -u rallar -- bunx prisma migrate deploy'
 	fi
 	assert_before 'systemd-run ' 'runuser -u rallar -- bunx prisma migrate deploy'
-	[[ ! -e "${unused_build}" ]]
+	[[ ! -e "${unused_build}" && -e "${used_build}" ]]
 	assert_every ' ci' "^(runuser -u rallar -- )?npm --prefix ${build_folder} ci$"
 	assert_every 'migrated in' "^migrated in ${build_folder}/apps/api-v1$"
 	for service in rallar-api-v1 rallar-api-v1-2 rallar-api-v1-3; do
@@ -419,7 +443,7 @@ deploy-games-success)
 	[[ ! -e /etc/rallar/ar-eye-hunter-server-v1.store-failure ]]
 	;;
 deploy-api-on-control-host)
-	[[ "$(ls /etc/systemd/system)" == rallar-black-box-control.service ]]
+	[[ "$(ls /etc/systemd/system)" == "${units_before}" ]]
 	[[ -z "${commands}" && -e "${unused_build}" ]]
 	grep -Fq 'Set RALLAR_CONTROLLER_ROLE=control' /fixture/output.log
 	;;

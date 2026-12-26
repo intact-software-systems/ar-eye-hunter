@@ -577,7 +577,9 @@ grep -H '^WorkingDirectory=' /etc/systemd/system/rallar-*.service
 - The next rollout removes older folders before it makes its own. It keeps a folder
   that a file below `/etc/systemd/system` names or that a process runs in, removes
   only what git knows as a worktree of the clone, and removes nothing when it cannot
-  read the units. It first lets git repair its worktrees, so it also ends a removal
+  read the units, or when a process that lives does not show the folder it works in:
+  then the log says `Process <id> does not show the folder it works in`, and each
+  rollout adds about 1 GB until that process is gone. It first lets git repair its worktrees, so it also ends a removal
   that was killed. A folder it cannot remove costs a warning, not the rollout. To
   remove one by hand, run `git -C /opt/rallar/ar-eye-hunter worktree repair` and then
   `git -C /opt/rallar/ar-eye-hunter worktree remove --force --force` with the folder,

@@ -10181,7 +10181,8 @@ Record, the question as it was put and the answer, word for word:
     that is not migrated. Each game's unit changes right before its own migration.
   - The next rollout removes older folders. A folder that a unit file names, or that a process runs
     in, stays, and only git removes one: `git worktree repair` first, which makes the rest of a killed
-    removal removable, then `git worktree remove`.
+    removal removable, then `git worktree remove`. A living process that does not show its folder
+    counts as one that runs in every folder: nothing is removed.
   - The `npm_ci` option of the headless workers is gone: it replaced the running servers' packages.
   - It holds for every host: the API, the games, and the control server, whose workflow (D1371) runs the
     same script. The two workflows that stated the checked-out commit now read the installed one from the

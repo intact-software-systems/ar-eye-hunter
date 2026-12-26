@@ -37,15 +37,29 @@ create_rallar_build_dir() {
 }
 
 # Whether a unit file names the text in any line, or a process works in a folder whose path has it. Units that cannot
-# be read count as in use.
+# be read count as in use, and so does a process that lives and does not show its folder: root sees every one.
 is_rallar_folder_in_use() {
-	local folder_text="$1" unit_dir="${RALLAR_SYSTEMD_UNIT_DIR:-/etc/systemd/system}" grep_status=0 process_dir
+	local folder_text="$1" unit_dir="${RALLAR_SYSTEMD_UNIT_DIR:-/etc/systemd/system}" grep_status=0 process_dir work_dir is_any_shown=0
 	grep -rqF -- "${folder_text}" "${unit_dir}" || grep_status=$?
 	[[ "${grep_status}" == 1 ]] || return 0
-	while IFS= read -r process_dir; do
-		[[ "${process_dir}" != *"${folder_text}"* ]] || return 0
-	done < <(readlink /proc/[0-9]*/cwd)
-	return 1
+	# One process at a time: the readlink of Ubuntu 26.04 stops at the first of several paths it cannot read.
+	for process_dir in "${RALLAR_PROCESS_DIR:-/proc}"/[0-9]*; do
+		if work_dir="$(readlink -- "${process_dir}/cwd")"; then
+			is_any_shown=1
+			[[ "${work_dir}" != *"${folder_text}"* ]] || return 0
+		elif ! has_rallar_process_ended "${process_dir}"; then
+			echo "::warning::Process ${process_dir##*/} does not show the folder it works in." >&2
+			return 0
+		fi
+	done
+	[[ "${is_any_shown}" == 0 ]] || return 1
+	echo '::warning::No process shows the folder it works in.' >&2
+	return 0
+}
+
+# A process that ended has no entry any more, or is a zombie (Z) or dead (X) until its parent asks for its result.
+has_rallar_process_ended() {
+	grep -qs '^State:[[:space:]]*[ZX]' "$1/status" || [[ ! -e "$1" ]]
 }
 
 # Removes the build folders no unit and no process uses, and the clone's own packages once nothing runs from the

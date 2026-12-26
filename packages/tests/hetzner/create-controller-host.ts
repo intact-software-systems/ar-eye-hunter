@@ -60,6 +60,10 @@ export interface ControllerHost {
     /** A copy of the environment file the last check was given. */
     readonly checkedEnvironmentFile: string;
     readonly temporaryDir: string;
+    /** The host's processes, as /proc shows them. */
+    readonly processDir: string;
+    /** Lists a process that works in the folder. */
+    readonly addProcess: (id: number, workDir: string) => Promise<void>;
     /** Merges a build with this name; a build without the check is one from before the servers could be asked. */
     readonly merge: (name: string, hasCheck: boolean) => Promise<string>;
     readonly rollOut: (run: ControllerRun) => Promise<OwnedTestProcessOutcome>;
@@ -99,7 +103,7 @@ export async function createControllerHost(context: TestContext, role: Controlle
     const directory = await mkdtemp(path.join(tmpdir(), 'rallar-controller-host-'));
     context.onTestFinished(() => rm(directory, { recursive: true, force: true }));
     const at = (name: string) => path.join(directory, name);
-    const directories = ['bin', 'units', 'env', 'opt', 'tmp', 'artifacts', 'control', 'npm-cache', 'npm-logs', 'playwright/active', 'source'];
+    const directories = ['bin', 'units', 'env', 'opt', 'tmp', 'artifacts', 'control', 'npm-cache', 'npm-logs', 'playwright/active', 'source', 'processes'];
     for (const name of directories) {
         await mkdir(at(name), { recursive: true });
     }
@@ -112,6 +116,11 @@ export async function createControllerHost(context: TestContext, role: Controlle
     }
     await writeFile(at('.gitconfig'), `[safe]\n\tdirectory = ${at('source/.git')}\n`);
     await writeCommandPorts(directory);
+    const addProcess = async (id: number, workDir: string) => {
+        await mkdir(at(`processes/${id}`));
+        await symlink(workDir, at(`processes/${id}/cwd`));
+    };
+    await addProcess(1, '/');
 
     const git = async (args: readonly string[]) => {
         const result = await runOwnedTestProcess(context, {
@@ -149,6 +158,7 @@ export async function createControllerHost(context: TestContext, role: Controlle
         RALLAR_CHECKOUT_DIR: at('opt/ar-eye-hunter'),
         RALLAR_BUILDS_DIR: at('opt/releases'),
         RALLAR_SYSTEMD_UNIT_DIR: at('units'),
+        RALLAR_PROCESS_DIR: at('processes'),
         RALLAR_API_ENV_FILE: at('env/api.env'),
         RALLAR_CONTROL_ENV_FILE: at('env/control.env'),
         RALLAR_BLACK_BOX_SPA_ENV_FILE: at('env/spa.env'),
@@ -184,6 +194,8 @@ export async function createControllerHost(context: TestContext, role: Controlle
         controlStateDir: at('control'),
         checkedEnvironmentFile: at('checked.env'),
         temporaryDir: at('tmp'),
+        processDir: at('processes'),
+        addProcess,
         merge,
         startWorkers: async (asRole = role) => {
             await writeFile(at('commands.log'), '');

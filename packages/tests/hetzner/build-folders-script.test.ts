@@ -25,6 +25,15 @@ async function createHostRunning(context: TestContext, names: readonly string[])
     return host;
 }
 
+/** Lists a process whose folder nobody can read. */
+async function addProcessWithoutFolder(host: ControllerHost, state: string): Promise<string> {
+    const entry = path.join(host.processDir, '600');
+    await mkdir(entry);
+    await writeFile(path.join(entry, 'cwd'), '');
+    await writeFile(path.join(entry, 'status'), `Name:\tbun\nState:\t${state}\n`);
+    return entry;
+}
+
 /** What a rollout with the scripts of a commit from before this layout leaves: the clone moved, and units that name it. */
 async function goBackToTheClone(host: ControllerHost, commit: string, build: string): Promise<void> {
     await host.git(['-C', host.cloneDir, 'checkout', '--quiet', '--detach', commit]);
@@ -486,11 +495,62 @@ describe('the removal of older builds', () => {
         const second = await host.readRunningBuildDir();
         const server = spawn('sleep', ['600'], { cwd: path.join(second, 'apps/relic-hunter-server-v1'), stdio: 'ignore' });
         context.onTestFinished(() => void server.kill('SIGKILL'));
+        await symlink(`/proc/${server.pid}`, path.join(host.processDir, '700'));
         await goBackToTheClone(host, 'HEAD', 'first');
 
         await host.rollOut(GOOD_RUN);
 
         expect(existsSync(path.join(second, 'node_modules/installed'))).toBe(true);
+    });
+
+    it.for([
+        { process: 'ends during the scan', ends: true },
+        { process: 'has ended and waits for its parent', ends: false }
+    ])('looks past a process that $process', async ({ ends }, context) => {
+        const host = await createHostRunning(context, ['second']);
+        const second = await host.readRunningBuildDir();
+        await host.rollOut(GOOD_RUN);
+        const third = await host.readRunningBuildDir();
+        await host.addProcess(700, path.join(second, 'apps/relic-hunter-server-v1'));
+        await host.rollOut(GOOD_RUN);
+        const ended = await addProcessWithoutFolder(host, 'Z (zombie)');
+        // The one that ends is there again for the scan of the next folder. The readlink of Ubuntu 26.04 stops at the
+        // first path it cannot read.
+        await host.interceptCommand(
+            'readlink',
+            `${ends ? `[[ "$*" == *"${ended}/cwd" ]] && /usr/bin/rm -rf -- "${ended}" || mkdir -p "${ended}"` : ''}
+[[ "$1" != -- ]] || shift
+for path; do /usr/bin/readlink -- "\${path}" || exit 1; done
+exit 0`
+        );
+
+        await host.rollOut(GOOD_RUN);
+
+        expect(existsSync(path.join(second, 'node_modules/installed'))).toBe(true);
+        expect(existsSync(third)).toBe(false);
+    });
+
+    it.for([
+        {
+            why: 'a process does not show its folder',
+            hide: async (host: ControllerHost) => await addProcessWithoutFolder(host, 'S (sleeping)'),
+            says: 'Process 600 does not show the folder it works in.'
+        },
+        {
+            why: 'there is no list of processes',
+            hide: async (host: ControllerHost) => await rm(host.processDir, { recursive: true }),
+            says: 'No process shows the folder it works in.'
+        }
+    ])('removes nothing when $why', async ({ hide, says }, context) => {
+        const host = await createHostRunning(context, ['second']);
+        const second = await host.readRunningBuildDir();
+        await host.rollOut(GOOD_RUN);
+        await hide(host);
+
+        const { stderr } = await host.rollOut(GOOD_RUN);
+
+        expect(existsSync(path.join(second, 'node_modules/installed'))).toBe(true);
+        expect(stderr).toContain(`::warning::${says}`);
     });
 
     it('removes only folders that a rollout made', async (context) => {
@@ -563,9 +623,8 @@ describe('the removal of older builds', () => {
         },
         {
             why: 'a process runs in',
-            keep: async (_host: ControllerHost, folder: string, context: TestContext) => {
-                const server = spawn('sleep', ['600'], { cwd: path.join(folder, 'node_modules'), stdio: 'ignore' });
-                context.onTestFinished(() => void server.kill('SIGKILL'));
+            keep: async (host: ControllerHost, folder: string) => {
+                await host.addProcess(700, path.join(folder, 'node_modules'));
                 return folder;
             }
         },
@@ -604,7 +663,7 @@ describe('the removal of older builds', () => {
         const host = await createHostRunning(context, ['second']);
         const second = await host.readRunningBuildDir();
         await host.rollOut(GOOD_RUN);
-        const kept = await keep(host, second, context);
+        const kept = await keep(host, second);
         await killRemoval(kept);
 
         await host.rollOut(GOOD_RUN);

@@ -1096,8 +1096,10 @@ not counted.
   removal that was killed leaves a folder without its `.git` file, which git refuses too; so
   `git worktree repair` runs first, which writes that file again for the worktrees git knows. It also does
   so when somebody replaced a build by hand with a worktree of another repository at the same path, and
-  that one would go. The script has no `rm` of its own for a build folder. When the units cannot be read nothing is removed. The clone's own `node_modules` goes when
-  nothing runs from it.
+  that one would go. The script has no `rm` of its own for a build folder. When the units cannot be read nothing is removed.
+  Nor is it when a living process does not show its folder: a rollout is root, which sees every process, so
+  that is a state nobody foresaw, and a folder too many is the cheaper mistake. A process that ended says
+  nothing and hides no other. The clone's own `node_modules` goes when nothing runs from it.
 - **Disk.** One build is about 1 GB (0.7 to 0.8 GB packages, 155 MB files; the history is shared). A host holds the
   running and the previous build, one more when the headless workers' unit names an older one. The hosts
   have 17 (API), 27 (games) and 30 GB (control server) free.
