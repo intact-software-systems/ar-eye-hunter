@@ -623,7 +623,10 @@ answers holds them: the side that sends the offers drops a refused signal and
 makes its own offer when it connects (D1334). Automatic reconciliation, direct lane requests, and incoming offers
 use the same cached group permission. Signaling
 is decoded before retry-budget consumption or native allocation. Reusable live
-peers can process subsequent signaling even when new-peer admission is denied.
+peers can process subsequent signaling even when new-peer admission is denied;
+an offer waits, under the same reason, while no room of the connection's
+application and workspace allows dialing its peer, because the answer names that
+room.
 Replacement first tears down the unusable owner, then applies current admission
 and attempt accounting. Creation observers run after native allocation and before
 data/media lane startup; deletion observers run after owned teardown. Reentrant
@@ -646,7 +649,8 @@ connects, not at the device's clock, which can go back between two connects
 never compared with each other: a receiver compares only generations that
 runtimes of the same remote session assigned. A signal's unicast target also
 names, as `groupRef`, the first room in the connection's application and
-workspace that allows dialing the peer; it names none when no such room does.
+workspace that allows dialing the peer. A peer that no such room allows dialing
+is neither dialed nor sent a signal ([D1256](decisions/alm/d962-onwards.md#d1256)).
 
 A connection keeps one mark, the highest remote generation whose Offer or
 Answer it has applied, for the lifetime of the instance, and refuses every

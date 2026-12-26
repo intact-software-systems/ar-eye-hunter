@@ -29,8 +29,8 @@ export namespace WsRtcSignalingTransportUsingWsQBox {
     export interface Dependencies {
         readonly creationEpochMs: () => number;
         /**
-         * The room a signal to the peer names: the first in the connection's application and workspace that allows
-         * dialing the peer. Undefined when none does, and the signal then names no room.
+         * The room a signal to the peer names (D1256): the first in the connection's application and workspace that
+         * allows dialing the peer. Undefined when none does, and the signal is then not sent.
          */
         readonly resolveSignalRoom: (peerId: string) => GroupRef | undefined;
         /** Absent when nothing drains the outbox on a wake. */
@@ -114,10 +114,17 @@ export class WsRtcSignalingTransportUsingWsQBox implements QRtcSignalingTranspor
     /**
      * A rejected signal is re-admitted once, as the same message. Re-admitting the same message id is
      * idempotent, and a status that will never clear is thrown immediately instead. Each call is a new
-     * message, so a signal that its owner sends again passes the receiver's duplicate check.
+     * message, so a signal that its owner sends again passes the receiver's duplicate check, and it names
+     * the room that allows dialing the peer when it is sent.
+     *
+     * A signal names its room, and the server relays it only between current members of that room (D1256): a signal
+     * for a peer that no room of the connection's application and workspace allows dialing is never admitted.
      */
     async send(payload: QRtcSignalingMessage): Promise<void> {
         const room = this.dependencies.resolveSignalRoom(payload.toId);
+        if (room === undefined) {
+            throw new Error(`RTC signal for ${payload.toId} names no room: no room it may name allows dialing it.`);
+        }
         const message = newALUnicastMessage(
             {
                 createdAtEpochMs: this.dependencies.creationEpochMs(),
