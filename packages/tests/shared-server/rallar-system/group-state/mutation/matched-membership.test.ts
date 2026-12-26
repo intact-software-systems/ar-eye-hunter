@@ -9,6 +9,7 @@ import { computeGroupCohortAdmission } from '@shared-server/rallar-system/group-
 import { computeGroupMutation } from '@shared-server/rallar-system/group-state/mutation/orchestration/compute-group-mutation.ts';
 import { GroupMembershipRepository } from '@shared-server/rallar-system/group-state/persistence/membership/group-membership-repository.ts';
 import { validatePersistedGroupMember } from '@shared-server/rallar-system/group-state/persistence/validate-persisted-group.ts';
+import { computeGroupQuickJoin } from '@shared-server/rallar-system/group-state/quick-join/compute-group-quick-join.ts';
 import { createTestGroupStateRepository } from '@shared-test/shared-server/create-test-state-repositories.ts';
 import { validateAuthoritativeGroupSnapshot } from '@shared/api/authoritative-state-validation.ts';
 import { validateGroupStateDeltaEnvelope } from '@shared/api/group-state-delta.ts';
@@ -44,7 +45,7 @@ describe('match assignments belong to the admitted room member', () => {
         }
     });
 
-    it('returns a policy denial for both a direct join and a move into an assigned destination', async () => {
+    it('denies a direct join and a move, and skips an assigned destination in Quick Join', async () => {
         const fixture = await createGroupMoveTestDatabase();
         try {
             const destination = await fixture.repository.readSnapshot(DESTINATION);
@@ -61,6 +62,23 @@ describe('match assignments belong to the admitted room member', () => {
                 code: 'group-policy-denied',
                 principalId: 'outsider'
             });
+            const currentSnapshot = await fixture.repository.readSnapshot(DESTINATION);
+            const actorSessionId = join.command.input.actorSessionId;
+            assert(actorSessionId);
+            const quickJoin = computeGroupQuickJoin({
+                command: {
+                    scope: DESTINATION,
+                    requestId: 'quick-join',
+                    actorPrincipalId: 'outsider',
+                    actorSessionId,
+                    kind: 'room',
+                    q: null,
+                    includeEmpty: true
+                },
+                facts: join.facts,
+                candidates: [{ command: join.command, read: join.read, currentSnapshot }]
+            });
+            expect(quickJoin.result.status).toBe('unavailable');
         }
         finally {
             await fixture.storage.close();
