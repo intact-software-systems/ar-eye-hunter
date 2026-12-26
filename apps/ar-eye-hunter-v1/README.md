@@ -103,6 +103,9 @@ or nothing (2 of 4 trial runs with 6 players).
 The generic game envelope still identifies rooms by `roomId`; this app fallback
 repair does not claim full scope isolation for that separate shared protocol.
 
+Damage that the host has accepted stays, for guests as for the host: an older position message that arrives after the
+damage does not take it back (D1362).
+
 An eliminated player comes back after 1.65 s at a spawn point. The player's own page and the director's page
 apply the same rule, `toRespawnedPlayer` in `packages/ar-eye-hunter/simulation.ts`, and its result depends only on the
 elimination, so they agree without waiting for each other and a player also comes back while no page directs (D1332).

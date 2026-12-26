@@ -146,7 +146,8 @@ async function sendWhileReshaping(members: readonly Member[], skewMs: number): P
     const path = await readRoomPath(members);
     // Two hops: the path's one neighbor, and the other end over the full mesh the path replaced.
     for (const end of [path.sender, path.farRecipient]) {
-        expect(await end.evaluate(({ readReshapeOutcome }) => readReshapeOutcome()), `clocks off by ${skewMs} ms`)
+        const sent = await end.evaluate(({ readReshapeSend }) => readReshapeSend());
+        expect(sent?.outcome, `clocks off by ${skewMs} ms; ${JSON.stringify(sent?.routing)}`)
             .toEqual({ state: 'acknowledged', rtcHops: 2 });
     }
     await setSkew(members, 0, PATH_NEIGHBOR_COUNTS);
@@ -259,6 +260,8 @@ async function openMember({ page, user, roomRef, createsRoom }: OpenMemberInput)
             typeof import('@shared-web/browser/connection/server-clock/rejoin-after-suspension.ts') = await import(
                 packagesUrl + 'shared-web/browser/connection/server-clock/rejoin-after-suspension.ts'
             );
+        const { readableLayoutTransitionsCache }: typeof import('@shared/repository/overlays-repository.ts') =
+            await import(packagesUrl + 'shared/repository/overlays-repository.ts');
         rallar.configure({ apiBaseUrl });
         rallar.setDefaults({ applicationId: roomRef.applicationId, workspaceId: roomRef.workspaceId });
         const { accessToken, clientId } = await rallar.auth.login({ username, password });
@@ -293,18 +296,33 @@ async function openMember({ page, user, roomRef, createsRoom }: OpenMemberInput)
             },
             failed: (error) => returned.reject(error)
         });
-        const lane = rallar.realtime.room({ roomRef });
+        // The lane the notices travel on; a room's default realtime lane can be open while this one is not.
+        const lane = rallar.realtime.room({ roomRef, laneId: 'reliable' });
         const readNeighborCounts = () => {
             const { desiredPeerIds, readyPeerIds } = lane.status().rtc;
             return { desired: desiredPeerIds.length, ready: readyPeerIds.length };
         };
-        const send = async ({ marker, strategy, ttlMs }: NoticeInput) => {
+        /** The accepted layout, and those it replaced with the stamp and the server's time of each replacement. */
+        const readLayouts = () => ({
+            accepted: lane.status().rtc.acceptedLayoutIdentity,
+            replaced: readableLayoutTransitionsCache().readAllValues().flat().map((transition) => ({
+                neighbors: transition.replaced.nextHopSessionIds,
+                replacedBy: transition.replacedBy,
+                replacedAtEpochMs: transition.replacedAtEpochMs
+            }))
+        });
+        const sendWithRouting = async ({ marker, strategy, ttlMs }: NoticeInput) => {
             const handle = await notices.send(marker, { strategy, ttlMs, ack: 'all-logical-recipients' });
-            const outcome = await handle.wait({ timeoutMs: ttlMs * 2 });
-            const { state, evidence } = outcome.lifecycle;
-            return { state, rtcHops: evidence.rtcHopAcceptance?.acceptedPeerIds.length };
+            const layouts = readLayouts();
+            const { state, evidence } = (await handle.wait({ timeoutMs: ttlMs * 2 })).lifecycle;
+            const hops = evidence.rtcHopAcceptance;
+            return {
+                outcome: { state, rtcHops: hops?.acceptedPeerIds.length },
+                routing: { refusedPeerIds: hops?.refusedPeerIds, layouts }
+            };
         };
-        let reshapeOutcome: ReturnType<typeof send> | undefined;
+        const send = async (input: NoticeInput) => (await sendWithRouting(input)).outcome;
+        let reshapeSend: ReturnType<typeof sendWithRouting> | undefined;
         return {
             deliveries,
             readNeighborCounts,
@@ -323,9 +341,9 @@ async function openMember({ page, user, roomRef, createsRoom }: OpenMemberInput)
                         }
                     }, 20);
                 });
-                reshapeOutcome = reshaped.then(() => send(input));
+                reshapeSend = reshaped.then(() => sendWithRouting(input));
             },
-            readReshapeOutcome: () => reshapeOutcome,
+            readReshapeSend: () => reshapeSend,
             async shapeRoom(topology: object): Promise<void> {
                 const response = await fetch(
                     `${apiBaseUrl}/api/state/apps/${roomRef.applicationId}/workspaces/${roomRef.workspaceId}` +

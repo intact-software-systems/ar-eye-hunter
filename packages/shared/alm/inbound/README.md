@@ -848,6 +848,9 @@ record stays, from the same instant, when a newer layout of the room arrives in
 the named one's place; an older or incomparable layout, another room's, a removal
 and a tombstone clear it
 ([`computeAcceptedLayoutTransitions`](../../repository/compute-accepted-layout-transitions.ts)).
+A layout that arrives with the number and the adjacency of the one it takes over
+from is that layout stated again, not a replacement: the layout replaced before
+it stays the newest one, from its own instant (D1369).
 A newer layout can also arrive before the snapshot that names the one before it.
 Beside the planned layout, the session therefore keeps up to four that newer ones
 overtook, whichever arrived first, and accepts one of them when a snapshot names it
@@ -1577,6 +1580,15 @@ when its own read leaves it without the layout; a copy that waits sends nothing,
 sessions come and go before the layout is there. A sender that re-sends on its receipt schedule meanwhile hands over
 copies that wait too; the first is admitted and the others are duplicates of it, each acknowledged. An ordered lane
 delivers its messages in the order of their sequence, those that waited before those that came after the layout.
+
+A copy that comes straight from its author needs no layout to be admitted, so a page that lacks the layout its room names
+delivers it at once. It knows no neighbour to pass it on to, so it keeps that copy as well, and once the layout is accepted
+judges it again: the app gets it once, and the duplicate that was never forwarded gets its first forward, which also waits
+for a neighbour whose channel opens late. The copy waits again while the room names yet another layout, and it stays when
+its author's connection ends, to be judged once more. When its author has left the room it is not passed on. A page whose
+own presence drains still routes over the layout it holds and keeps nothing.
+Under a `hop` or `subtree` receipt a copy waits undelivered instead, as a relayed one does: once admitted under one it is
+only acknowledged again and never passed on.
 
 The copies are let in in the order they were first refused, one in each browser task, so the page draws and takes input
 between them, and each is judged by the room as it is at its turn. A copy of the room that arrives before the last of

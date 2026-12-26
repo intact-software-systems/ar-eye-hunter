@@ -944,6 +944,13 @@ export class ALOutboundMessageRuntime<TPrepared> {
         return ALOutboundMessageRuntime.toEnqueueResult(computed, msg);
     }
 
+    /** Whether the lane the plan names admitted the message, so one planned in memory never reads the durable store. */
+    async hasAdmitted(msgId: string, plan: ALOutboundDispatchPlan<TPrepared>): Promise<boolean> {
+        const lane = this.resolveLaneForPlan(plan);
+        await lane.ready();
+        return await lane.ownsMessage(msgId);
+    }
+
     async retransmitAdmittedMessage(
         retransmission: ALOutboundMessageRuntime.Retransmission<TPrepared>
     ): Promise<ALOutboundEnqueueResult> {
