@@ -123,7 +123,7 @@ it('rolls back the whole handoff when the proposal expires after reading both ma
     expect((await fixture.matchmaking.read(scope)).pool.proposals).toHaveLength(1);
 });
 
-it.each(['before', 'at'] as const)('allows a later voluntary entry only if acceptance commits %s the proposal deadline', async (when) => {
+it.each(['before', 'at'] as const)('enforces the voluntary entry window when acceptance commits %s the proposal deadline', async (when) => {
     const context = await createAccountParties();
     const { fixture, groups, invitations, submit } = context;
     const { recipient, command, expiresAtEpochMs, host } = await proposeMatch(context);
@@ -134,7 +134,7 @@ it.each(['before', 'at'] as const)('allows a later voluntary entry only if accep
     beforeNextCommit(fixture, () => {
         fixture.clock.now = expiresAtEpochMs - (when === 'before' ? 1 : 0);
     });
-    const accepted = await submit({ ...recipient, requestId: 'accept', request: { action: 'accept', invitationId } });
+    const accepted = await submit({ ...recipient, requestId: 'accept-matched-event-001', request: { action: 'accept', invitationId } });
     expect(accepted?.status).toBe(when === 'before' ? 'accepted' : 'unavailable');
     expect((await groups.readSnapshot(lobby))?.group.activeMemberCount).toBe(1);
     fixture.clock.now = expiresAtEpochMs + 1000;
@@ -145,7 +145,7 @@ it.each(['before', 'at'] as const)('allows a later voluntary entry only if accep
         displayName: 'Player',
         accessTokenDigest: await hashAuthSecret(session.accessToken)
     };
-    const result = await submit({ ...recipient, requestId: 'join', request: { action: 'claim', invitationId, lobby, guest } });
+    const result = await submit({ ...recipient, requestId: 'join-matched-event-001', request: { action: 'claim', invitationId, lobby, guest } });
     if (when === 'at') {
         expect(result?.status).toBe('unavailable');
         expect(await invitations.view(recipient)).toBeNull();
