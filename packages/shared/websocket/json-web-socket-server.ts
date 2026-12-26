@@ -1,3 +1,4 @@
+import type { ALMessage } from '../al-contracts/al-contract.ts';
 import { validateJsonMessageSize, type JsonMessageRejection } from '../api/json-message-validation.ts';
 import { computeUtf8ByteLength } from '../encoding/compute-utf8-byte-length.ts';
 import { ExpectedConnectionHolds } from './expected-connection-holds.ts';
@@ -8,7 +9,7 @@ export interface WebSocketServerCallbacks {
     onClose?: (ctx: ConnectionContext, ev: CloseEvent) => void | Promise<void>;
 
     /**
-     * Called when a client sends non-JSON text (JSON.parse fails).
+     * Called when a message callback decodes non-JSON text (JSON.parse fails).
      * You can omit this if you want to ignore parse errors.
      */
     onParseError?: (ctx: ConnectionContext, rawText: string, error: unknown) => void;
@@ -18,9 +19,10 @@ export interface WebSocketServerCallbacks {
 }
 
 export interface WebSocketServerOnMessageCallback {
+    /** A larger message does not reach the callback. */
     readonly maxMessageBytes?: number;
-    onRejected?: (ctx: ConnectionContext, reason: JsonMessageRejection, ev: MessageEvent) => Promise<void>;
-    onMessage: (ctx: ConnectionContext, data: unknown, ev: MessageEvent) => Promise<void>;
+    /** `decode` parses the message on its first call, for every callback: a message nobody decodes is never parsed. */
+    onMessage: (ctx: ConnectionContext, decode: () => unknown, ev: MessageEvent) => Promise<void>;
 }
 
 /** What the server needs of a message to send it: any AL message has it. */
@@ -43,6 +45,11 @@ export namespace ConnectionContext {
         readonly readyState: number;
         /** An audience restriction applied before a native send or a retry is recorded. */
         acceptsOutbound?(text: string): boolean;
+        /**
+         * A sender restriction on decoded messages. `JsonWebSocketServer` does not ask it: `WsQueueBoxServerSocketIngress`
+         * asks it before any authority decides the message, and any other `onMessageDo` callback must ask it itself.
+         */
+        acceptsInbound?(message: ALMessage): Promise<boolean>;
         send(text: string): number;
         close(code?: number, reason?: string): void;
     }
@@ -235,7 +242,8 @@ export class JsonWebSocketServer {
         return true;
     }
 
-    dispatchConnectionMessage(ctx: ConnectionContext, data: unknown): Promise<void> {
+    /** Resolves to why a callback's size limit kept the message from it, once every callback has settled. */
+    dispatchConnectionMessage(ctx: ConnectionContext, data: unknown): Promise<JsonMessageRejection | undefined> {
         return this.dispatchMessage(ctx, { data } as MessageEvent);
     }
 
@@ -277,38 +285,42 @@ export class JsonWebSocketServer {
         }
     }
 
-    private async dispatchMessage(ctx: ConnectionContext, event: MessageEvent): Promise<void> {
+    private async dispatchMessage(
+        ctx: ConnectionContext,
+        event: MessageEvent
+    ): Promise<JsonMessageRejection | undefined> {
         if (this.connections.get(ctx.id) !== ctx) {
-            return;
+            return undefined;
         }
         if (this.onMessageCallbacks.size === 0) {
             this.decodeMessage(ctx, event);
-            return;
+            return undefined;
         }
-        let decoded: unknown = event.data;
-        let hasDecoded = false;
+        let decoded: { readonly value: unknown; } | undefined;
+        const decode = () => {
+            decoded ??= { value: this.decodeMessage(ctx, event) };
+            return decoded.value;
+        };
+        let rejection: JsonMessageRejection | undefined;
         for (const callback of this.onMessageCallbacks.values()) {
             if (this.connections.get(ctx.id) !== ctx) {
-                return;
+                return rejection;
+            }
+            const rejected = callback.maxMessageBytes === undefined
+                ? undefined
+                : validateJsonMessageSize(event.data, callback.maxMessageBytes).left;
+            if (rejected) {
+                rejection = rejected;
+                continue;
             }
             try {
-                if (callback.maxMessageBytes !== undefined) {
-                    const validated = validateJsonMessageSize(event.data, callback.maxMessageBytes);
-                    if (validated.left) {
-                        await callback.onRejected?.(ctx, validated.left, event);
-                        continue;
-                    }
-                }
-                if (!hasDecoded) {
-                    decoded = this.decodeMessage(ctx, event);
-                    hasDecoded = true;
-                }
-                await callback.onMessage(ctx, decoded, event);
+                await callback.onMessage(ctx, decode, event);
             }
             catch (error) {
                 console.error('Callback onMessage failed:', error);
             }
         }
+        return rejection;
     }
 
     private decodeMessage(ctx: ConnectionContext, event: MessageEvent): unknown {

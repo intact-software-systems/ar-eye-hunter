@@ -35,6 +35,8 @@ export namespace WsQueueBoxServerSocketIngress {
         readonly clock: ALInboundMessageRuntime.Clock;
         readonly receipts: WsQueueBoxServerReceiptAggregation;
         readonly connectionCapacity: WsQueueBoxServerConnectionCapacity;
+        /** Whether the server still routes this connection's id to it. */
+        readonly isCurrentConnection: (connection: ConnectionContext) => boolean;
         readonly senderCapacity: WsQueueBoxServerSenderCapacity;
         readonly capacityNack: WsQueueBoxServerCapacityNack;
     }
@@ -45,11 +47,11 @@ export namespace WsQueueBoxServerSocketIngress {
         readonly hold: WsQueueBoxServerFrameHold;
     }
 
-    /** A frame as the socket delivered it, beside the message its JSON decoded to. */
+    /** A frame as the socket delivered it, and the parse and decode of its message, which run only when asked for. */
     export interface IncomingFrame {
         readonly connection: ConnectionContext;
         readonly frame: WsQueueBoxServerFrame;
-        readonly decoded: Either<ALMessageRejection, ALMessage>;
+        readonly decode: () => Either<ALMessageRejection, ALMessage>;
     }
 
     /** What the receipt observer reads of a decoded frame before its authority decides it. */
@@ -69,10 +71,11 @@ export namespace WsQueueBoxServerSocketIngress {
 }
 
 /**
- * A decoded socket frame's way in: the connection gate judges the frame, the inbound authority decides it, the sender
- * gate judges its message, the inbound runtime admits or retains what they let through, and an attached receipt
- * observer records the decision the sender is answered with. A gate's refusal is answered at once with the `capacity`
- * rejection and one `overloaded` NACK attempt: nothing is stored, delivered or receipted for it.
+ * A socket frame's way in: the connection gate judges the frame before it is decoded, a restricted socket judges its
+ * message, the inbound authority decides it, the sender gate judges it, the inbound runtime admits or retains what they
+ * let through, and an attached receipt observer records the decision the sender is answered with. A gate's refusal is
+ * answered at once with the `capacity` rejection and one `overloaded` NACK attempt: nothing is stored, delivered or
+ * receipted for it. A frame refused past the connection's read allowance is not decoded, so no NACK can name its message.
  */
 export class WsQueueBoxServerSocketIngress {
     readonly #serverPeerId: string;
@@ -82,6 +85,7 @@ export class WsQueueBoxServerSocketIngress {
     readonly #receipts: WsQueueBoxServerReceiptAggregation;
     readonly #clock: ALInboundMessageRuntime.Clock;
     readonly #connectionCapacity: WsQueueBoxServerConnectionCapacity;
+    readonly #isCurrentConnection: (connection: ConnectionContext) => boolean;
     readonly #senderCapacity: WsQueueBoxServerSenderCapacity;
     readonly #capacityNack: WsQueueBoxServerCapacityNack;
 
@@ -93,6 +97,7 @@ export class WsQueueBoxServerSocketIngress {
         this.#receipts = dependencies.receipts;
         this.#clock = dependencies.clock;
         this.#connectionCapacity = dependencies.connectionCapacity;
+        this.#isCurrentConnection = dependencies.isCurrentConnection;
         this.#senderCapacity = dependencies.senderCapacity;
         this.#capacityNack = dependencies.capacityNack;
     }
@@ -108,12 +113,39 @@ export class WsQueueBoxServerSocketIngress {
         const { connection } = incoming;
         // A replaced connection keeps its id, so the gate keys a connection on its generation.
         const hold = this.#connectionCapacity.admitFrame(connection.generationId, incoming.frame, this.#clock.nowMs());
+        const refusal = hold.decision.left;
+        if (refusal !== undefined && !hold.isReadable) {
+            return toCapacityDecision(refusal, undefined).result;
+        }
         try {
-            return await this.acceptGatedMessage(incoming.decoded, connection.id, { connection, hold });
+            const decoded = incoming.decode();
+            // An unrestricted socket's message is judged in the turn it arrived in.
+            const accepted = connection.socket.acceptsInbound === undefined
+                ? decoded
+                : await this.restrictMessage(connection, decoded);
+            return await this.acceptGatedMessage(accepted, connection.id, { connection, hold });
         }
         finally {
             hold.settle();
         }
+    }
+
+    /**
+     * The message, when the connection's own socket accepts it. One it does not accept goes on as a message that could
+     * not be read, so it is dropped silently and a refusal of its frame is still counted.
+     */
+    private async restrictMessage(
+        connection: ConnectionContext,
+        decoded: Either<ALMessageRejection, ALMessage>
+    ): Promise<Either<ALMessageRejection, ALMessage>> {
+        if (decoded.right === undefined) {
+            return decoded;
+        }
+        const isAccepted = await connection.socket.acceptsInbound?.(decoded.right);
+        // The socket's answer may have awaited, and a newer connection may have taken the id meanwhile.
+        return isAccepted && this.#isCurrentConnection(connection)
+            ? decoded
+            : Either.ofLeft({ code: 'unauthorized', message: 'The socket does not accept this message' });
     }
 
     dropConnection(connection: ConnectionContext): void {
