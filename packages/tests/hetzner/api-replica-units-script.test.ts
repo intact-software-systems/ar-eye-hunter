@@ -11,6 +11,7 @@ const repoRoot = path.resolve(__dirname, '../../..');
 const roleHelper = path.join(repoRoot, 'scripts/hosted-rallar/controller/rallar-controller-role.sh');
 const replicaLink = path.join(repoRoot, 'scripts/hosted-rallar/controller/rallar-replica-link.sh');
 const bunRuntime = path.join(repoRoot, 'scripts/hosted-rallar/controller/rallar-bun-runtime.sh');
+const rolloutScript = path.join(repoRoot, 'scripts/hosted-rallar/controller/08-rollout-controller.sh');
 
 describe('Hetzner api replica units', () => {
     // The replicas share one executable, so only the identifier tells their raw journal lines apart.
@@ -132,14 +133,21 @@ describe('Hetzner api replica units', () => {
     });
 
     // The API host ran the control server before the control role had a host of its own.
-    it('disables, stops and removes the control server unit left on an API host, idempotently', async (context) => {
-        const host = await createUnitHost(context, ['rallar-black-box-control.service']);
+    it.for([
+        { role: 'api', disabled: ['disable --now rallar-black-box-control.service'] },
+        { role: 'control', disabled: [] },
+        { role: 'games', disabled: [] }
+    ])('removes the control server unit from a host of the role $role: $disabled', async ({ role, disabled }, context) => {
+        const host = await createUnitHost(context, ['rallar-black-box-control.service', 'rallar-black-box-headless-worker.service']);
 
-        await writeTwoReplicaUnits(context, host);
-        await writeTwoReplicaUnits(context, host);
+        await writeRolloutUnits(context, host, role);
+        await writeRolloutUnits(context, host, role);
 
-        expect((await readdir(host.unitDirectory)).sort()).toEqual(['rallar-api-v1-2.service', 'rallar-api-v1.service']);
-        await expect(readFile(host.systemctlLog, 'utf8')).resolves.toBe('disable --now rallar-black-box-control.service\n');
+        const systemctlCalls = (await readFile(host.systemctlLog, 'utf8')).split('\n').filter((line) => line !== '');
+        expect(systemctlCalls).toEqual(disabled);
+        const units = await readdir(host.unitDirectory);
+        expect(units.includes('rallar-black-box-control.service')).toBe(role !== 'api');
+        expect(units).toContain('rallar-black-box-headless-worker.service');
     });
 });
 
@@ -159,6 +167,7 @@ async function createUnitHost(context: TestContext, units: readonly string[]): P
     await mkdir(binDirectory);
     await writeFile(path.join(binDirectory, 'systemctl'), '#!/usr/bin/env bash\nprintf "%s\\n" "$*" >>"$SYSTEMCTL_LOG"\n');
     await chmod(path.join(binDirectory, 'systemctl'), 0o755);
+    await writeFile(path.join(directory, 'systemctl.log'), '');
     for (const unit of units) {
         await writeFile(path.join(unitDirectory, unit), '[Service]\n');
     }
@@ -186,6 +195,25 @@ async function writeTwoReplicaUnits(context: TestContext, host: UnitHost): Promi
                 RALLAR_SYSTEMD_UNIT_DIR: host.unitDirectory,
                 RALLAR_CHECKOUT_DIR: checkout.directory,
                 RALLAR_API_STORE_FAILURE_FILE: '/etc/rallar/api-v1.store-failure'
+            }
+        }
+    });
+}
+
+/** Writes the role's units as the rollout script does, through its self-test, which does nothing else. */
+async function writeRolloutUnits(context: TestContext, host: UnitHost, role: string): Promise<void> {
+    const checkout = await createBuildCheckout(context);
+    await runOwnedTestProcess(context, {
+        executable: 'bash',
+        args: [rolloutScript],
+        options: {
+            env: {
+                PATH: `${host.binDirectory}:${process.env.PATH}`,
+                SYSTEMCTL_LOG: host.systemctlLog,
+                RALLAR_ROLLOUT_SCRIPT_SELF_TEST: 'write-role-units',
+                RALLAR_CONTROLLER_ROLE: role,
+                RALLAR_SYSTEMD_UNIT_DIR: host.unitDirectory,
+                RALLAR_CHECKOUT_DIR: checkout.directory
             }
         }
     });
