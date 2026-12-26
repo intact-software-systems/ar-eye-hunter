@@ -17173,7 +17173,7 @@ Card G, a dead tab's message, asked on its own after the six:
     four UUIDs one was chosen for 1,020 and one for 124. Now they are chosen 466 to 527 and 478 to 521 times. With the sum
     alone mixed, two ids with the same sum, such as `peer-Aa` and `peer-BB`, still tied: 2,000 to 0. Now 1,026 to 974.
 - The hand-over, measured with the real stage: 40, 64, 100 and 200 streams at 1 and 10 Hz, a cadence of 100 and 250 ms, a
-  drain of 64, 30 and 8, one minute each, 36 settings a carrier. `ws` is the server's own send gate with its default
+  drain of 64, 30 and 8, one minute each. 10 Hz with a cadence of 250 ms was left out, so 36 settings a carrier. `ws` is the server's own send gate with its default
   limits, `rtc` the page's 20 a second with a burst of 20. "Starved" is a stream below a quarter of the mean.
 
   | Hand-over                 | `ws`: settings with a starved stream | `ws`: longest wait | `rtc`: settings with a starved stream | `rtc`: longest wait |
@@ -17183,8 +17183,12 @@ Card G, a dead tab's message, asked on its own after the six:
   | Always another start      | 1                                    | 50 s               | 0                                     | 23 s                |
   | As built, by what is told | 1                                    | 50 s               | 0                                     | 12 s                |
 
-  As built no stream gets nothing. The one setting left is 64 streams at 1 Hz, a cadence of 100 ms and a drain of 30:
-  24 streams stay below a quarter, the least at 0.14 of the mean.
+  In these settings as built no stream gets nothing. The one left is 64 streams at 1 Hz, a cadence of 100 ms and a drain
+  of 30: 24 streams stay below a quarter, the least at 0.14 of the mean. Outside them `ws` can do worse: of 288 more
+  settings of 24 to 80 streams 10 had a starved stream, nine of them at a cadence of 50 ms. 168 streams at 10 Hz with a
+  drain of 8 left 8 streams with nothing for a minute; over five minutes each was served, after at most 73.5 s. 272
+  streams with that drain waited up to 180 s. A start drawn from a mixed counter shortened those waits and starved more of
+  the 36 settings (9), so it was not taken. `rtc` had no starved stream in any of them.
 - Cost of an opportunity: it reads every turn of the lane, so it grows with the turns kept, at most 1,024. Measured with
   64 values handed over, without the carrier's own work: 53 us with 64 streams, 69 us with 200, 179 us with 1,024. Staging
   a value past the limit of 64 reads them too: 4 us with 200 streams, 28 us with 1,024.
@@ -17195,7 +17199,8 @@ Card G, a dead tab's message, asked on its own after the six:
   carrier's answer left tens of them. That simulation was throwaway and did not apply the stage's limit of 64 streams, so
   its figures say nothing about more streams than that.
 - Not solved:
-  - More than 1,024 streams of one channel that publish together: some get nothing (1,100 streams, simulated).
+  - More than 1,024 streams of one channel in use or recently used, ids used once included: some get nothing. Simulated
+    with 1,100 streams that publish together, and with 100 lasting streams beside 200 new ids a second.
   - The limit of 64 streams is shared by the live channels of a page, and a stream takes a place only from its own channel.
     Two channels of 64 streams each that always publish in the same order: the second got nothing.
   - The limit of 1,000 staged values has no turns. 40 streams that each stage 40 values between two opportunities: 25

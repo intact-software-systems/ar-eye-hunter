@@ -1806,7 +1806,7 @@ never starves its siblings. A stream whose value expired or was cancelled
 before its turn, or was refused by a limit of the session such as
 `rate-limited`, keeps its turn. Over `ws` the server refuses what is over its
 send rate and the page does not learn it in time, so each boundary hands over
-starting at another stream; the shares are then less even than on `rtc`
+starting at another stream; the shares are then uneven, and a stream can wait minutes
 (see the [limits page](./rallar-alm-limits.md#capacity)). Two live
 channels never share a budget. A late pass admits once, never a catch-up
 burst. An admitted value continues as any send on its
@@ -1825,7 +1825,8 @@ pass one ends `rejected` with
 `failure: { kind: 'refused', reason: 'capacity', limit }`, `limit` naming the
 bound it would pass: `streams`, `staged-values` or `staged-bytes`, beside the
 volatile bound's `admissions`, `bytes`, `age` and `tracks`. A channel may
-publish more than 64 streams, up to 1,024: a stream refused for `streams`
+publish more than 64 streams, up to 1,024 in use or recently used, ids used once
+included: a stream refused for `streams`
 keeps its turn, and once that comes before the turn of a stream that holds a
 place, it takes that place. A value already `staged` can therefore still end
 `rejected` with limit `streams`. `cancel()` on a
