@@ -10,7 +10,7 @@ assertDeclaredNodeVersion();
 const SUITE_TESTS = [
     'packages/tests/**/*.test.ts',
     'packages/shared-rtc-bench/tests/**/*.test.ts',
-    'apps/rallar-table/tests/**/*.test.ts',
+    'apps/rallar-table/tests/**/*.test.{ts,tsx}',
     'apps/relic-hunters-v1/tests/**/*.test.ts'
 ];
 const EXCLUDED_TESTS = [
