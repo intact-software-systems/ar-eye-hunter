@@ -122,7 +122,7 @@ describe('a frame that comes straight from its author while the page lacks the l
     });
 
     it('passes on the frames of an ordered lane in their order, before those that arrive after the layout', async () => {
-        const frames = await createOriginFrames([1, 2, 3, 4].map(createOrderedFrame));
+        const frames = await createOriginFrames([1, 2, 3, 4].map((seq) => createOrderedFrame(seq)));
         const page = await openPageBetweenLayouts();
 
         frames.slice(0, 3).forEach((frame) => page.startReceive(frame, 'a'));
