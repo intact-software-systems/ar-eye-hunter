@@ -2087,8 +2087,17 @@ paths:
     post:
       tags: [Group State]
       summary: Create a private multi-room event with a temporary host
-      description: Retain the guest secret, invitation secret and request ID to recover a lost response.
-      security: []
+      description: |
+        Ordinary creation needs no credentials. To host a proposed match, send match with the
+        source gathering manager's guest bearer and matching x-client-id. Only the designated
+        host can consume the live proposal and offer one event to both gatherings. The capacity
+        and courts must match the proposal. The other manager accepts through event invitations.
+        To recover a lost response, repeat the original request ID and body with the same
+        source identity. Keep both the guest secret and invitation secret private.
+      security:
+        - {}
+        - bearerAuth: []
+          clientIdHeader: []
       parameters:
         - $ref: '#/components/parameters/ApplicationId'
         - $ref: '#/components/parameters/WorkspaceId'
@@ -2109,6 +2118,14 @@ paths:
                 capacity: { type: integer, minimum: 1 }
                 courtCapacities: { type: array, minItems: 1, items: { type: integer, minimum: 1 } }
                 lifetimeMs: { type: integer, minimum: 1000 }
+                match:
+                  type: object
+                  additionalProperties: false
+                  required: [source, searchId, expiresAtEpochMs]
+                  properties:
+                    source: { $ref: '#/components/schemas/GroupRef' }
+                    searchId: { type: string, minLength: 1, maxLength: 96 }
+                    expiresAtEpochMs: { type: integer, minimum: 0, description: Exact proposal deadline from EventMatchSnapshot. }
       responses:
         '200':
           description: The room and the seated creator's room-scoped credential
@@ -2124,6 +2141,7 @@ paths:
                   room: { $ref: '#/components/schemas/GroupRef' }
                   access: { $ref: '#/components/schemas/RoomGuestAccess' }
         '400': { $ref: '#/components/responses/ApiMutationFailure' }
+        '401': { $ref: '#/components/responses/ApiMutationFailure' }
         '403': { $ref: '#/components/responses/ApiMutationFailure' }
         '409': { $ref: '#/components/responses/ApiMutationFailure' }
         '429': { $ref: '#/components/responses/RateLimitedApiMutationFailure' }

@@ -23,6 +23,8 @@ import {
 } from '../../group-state/persistence/aggregate/group-aggregate-storage-keys.ts';
 import { computeSha256CanonicalJson } from '../../protocol/compute-sha256-canonical-json.ts';
 
+export const GUEST_INVITATION_LIFETIME_MS = 900_000;
+
 export interface EventInvitationRecord {
     readonly invitationId: string;
     readonly requestId: string;

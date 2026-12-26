@@ -7,11 +7,10 @@ import { guestRoomProofKey } from '../entry/guest-room-requests.ts';
 
 /** Persist both the scoped creator identity and the seat before exposing its invitation to participants. */
 export async function rememberGuestEventCreator(
-    lobby: GroupRef,
+    key: string,
     guestSecret: string,
     access: RoomGuestAccess
 ): Promise<void> {
-    const key = guestRoomProofKey(lobby);
     const proof = await browserCredentialStore.readOrCreate(key, guestSecret);
     if (proof !== guestSecret) {
         throw new Error('Another guest identity already occupies this browser for the event.');

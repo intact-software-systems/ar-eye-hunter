@@ -178,27 +178,42 @@ function confirmSearch(input: ConfirmSearchInput): MatchmakingTransition {
                 : player
         )
     };
-    const ready = confirmed.participants.every((player) => player.confirmedAtEpochMs !== null);
+    const next = { ...previous, searchId: current.searchId };
+    if (confirmed.participants.every((player) => player.confirmedAtEpochMs !== null)) {
+        return { ...finishMatchmakingProposal(next, confirmed, now), admission: confirmed };
+    }
     return {
-        ...previous,
-        searchId: current.searchId,
+        ...next,
         pool: {
             ...previous.pool,
-            proposals: previous.pool.proposals.flatMap((candidate) =>
-                candidate !== proposal ? [candidate] : ready ? [] : [confirmed]
+            proposals: previous.pool.proposals.map((candidate) => candidate === proposal ? confirmed : candidate)
+        }
+    };
+}
+
+/** Both cohort admission and a guest invitation handoff settle the same private tickets. */
+export function finishMatchmakingProposal(
+    previous: MatchmakingTransition,
+    proposal: MatchmakingProposal,
+    now: number
+): MatchmakingTransition {
+    const first = proposal.participants[0]!;
+    return {
+        ...previous,
+        pool: {
+            ...previous.pool,
+            proposals: previous.pool.proposals.filter((candidate) =>
+                candidate.participants[0]!.searchId !== first.searchId
             )
         },
-        admission: ready ? confirmed : null,
-        finished: ready
-            ? [
-                ...previous.finished,
-                ...confirmed.participants.map((player) => ({
-                    ...finishMatchmakingSearch(player, 'matched', now),
-                    roomRef: confirmed.roomRef,
-                    leaderPrincipalId: confirmed.leaderPrincipalId
-                }))
-            ]
-            : previous.finished
+        finished: [
+            ...previous.finished,
+            ...proposal.participants.map((player) => ({
+                ...finishMatchmakingSearch(player, 'matched', now),
+                roomRef: proposal.roomRef,
+                leaderPrincipalId: proposal.leaderPrincipalId
+            }))
+        ]
     };
 }
 

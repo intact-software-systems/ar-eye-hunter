@@ -9,7 +9,7 @@ import {
     decodeNearbyApplicants
 } from '@shared/api/nearby/nearby-admission.ts';
 import { decodeNearbyRoomResult, type NearbyRoomRequest } from '@shared/api/nearby/nearby-room.ts';
-import { isTemporaryRoomAdmission } from '@shared/api/room-guests/temporary-room.ts';
+import { isTemporaryRoomAdmission, type TemporaryRoomAdmission } from '@shared/api/room-guests/temporary-room.ts';
 
 export interface NearbyProofOrigins {
     readonly host: string;
@@ -51,6 +51,12 @@ export async function proveNearbyRooms(origins: NearbyProofOrigins): Promise<voi
     assert.equal(response.status, 200);
     const admission = await response.json();
     assert.ok(isTemporaryRoomAdmission(admission));
+    await proveAdvertisement(origins, admission, true);
+    const matched = await proveEventInvitations(origins);
+    await proveAdvertisement(origins, matched, false);
+}
+
+async function connectHost(origins: NearbyProofOrigins, admission: TemporaryRoomAdmission) {
     const { access, room } = admission;
     const path = base + '/groups/' + room.groupId;
     const headers = {
@@ -75,11 +81,12 @@ export async function proveNearbyRooms(origins: NearbyProofOrigins): Promise<voi
     );
     await presence.body?.cancel();
     assert.equal(presence.status, 200);
-    await proveAdvertisement(origins, path, headers);
-    await proveEventInvitations(origins);
+
+    return { path, headers };
 }
 
-async function proveAdvertisement(origins: NearbyProofOrigins, path: string, headers: Record<string, string>) {
+async function proveAdvertisement(origins: NearbyProofOrigins, admission: TemporaryRoomAdmission, allowed: boolean) {
+    const { path, headers } = await connectHost(origins, admission);
     const publish = async (origin: string, body: NearbyRoomRequest, requestId: string) => {
         const result = await fetch(origin + toApiMutationRequestPath(path + '/nearby', requestId), {
             method: 'POST',
@@ -92,6 +99,10 @@ async function proveAdvertisement(origins: NearbyProofOrigins, path: string, hea
     const requestId = crypto.randomUUID();
     const request = { action: 'advertise', label: 'Blue table' } as const;
     const active = await publish(origins.host, request, requestId);
+    if (!allowed) {
+        assert.equal(active.status, 'unavailable');
+        return;
+    }
     assert.ok(active.status === 'active');
     assert.deepEqual(await publish(origins.visitor, request, requestId), active);
     const search = async (headers: Record<string, string>) => {

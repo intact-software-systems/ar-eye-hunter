@@ -1,20 +1,38 @@
 import { assertStoredGuestTransfers } from './room-event-guest-transfer.ts';
 import { decodeGuestClaims } from './event-invitation.ts';
 import { decodeEventRecoveryFields, decodeEventRecoveryPolicy } from './event-organizer-recovery.ts';
-import { decodeGuestTransferCommand, decodeGuestTransferDigest, isGuestTransferCommand } from '../room-guests/guest-transfer-command.ts';
-import { assertStoredEventAlerts, decodeEventAlertConsent, decodeEventPushSubscription, decodePushEndpoint } from './room-event-alerts.ts';
+import {
+    decodeGuestTransferCommand,
+    decodeGuestTransferDigest,
+    isGuestTransferCommand
+} from '../room-guests/guest-transfer-command.ts';
+import {
+    assertStoredEventAlerts,
+    decodeEventAlertConsent,
+    decodeEventPushSubscription,
+    decodePushEndpoint
+} from './room-event-alerts.ts';
 import { assertStoredHandover, decodeEventHandover } from './room-event-handover.ts';
-import { isPlainJsonValue, type PlainJsonRecord, type PlainJsonValue } from '../../repository/compare-plain-json.ts';
+import {
+    isPlainJsonValue,
+    type PlainJsonRecord,
+    type PlainJsonValue
+} from '../../repository/compare-plain-json.ts';
 import { assertCourtCapacity } from './room-event-courts.ts';
 import { decodeExactGroupRef } from '../../encoding/decode-exact-group-ref.ts';
-import { requireEpoch, requireExactKeys, requireExactOptionalKeys, requireRecord } from '../exact-object-decoding.ts';
+import {
+    requireEpoch,
+    requireExactKeys,
+    requireExactOptionalKeys,
+    requireRecord
+} from '../exact-object-decoding.ts';
 import { assertValidRallarRouteId } from '../rallar-validation.ts';
 import { isGuestInvitationVerifier } from '../room-guests/invitation.ts';
 import type { RoomEvent } from './room-event.ts';
 
 export function decodeEventRecord(input: unknown, label: string): PlainJsonRecord {
     const row = requireRecord(input, label);
-    if (!isPlainJsonValue(row)) throw new TypeError(label + ' must contain JSON values.');
+    if (!isPlainJsonValue(row)) { throw new TypeError(label + ' must contain JSON values.'); }
     return row;
 }
 
@@ -23,41 +41,41 @@ export function decodeEventOffer(value: PlainJsonValue | undefined): RoomEvent.O
     requireExactKeys(row, ['groupId', 'partyId', 'occurrence', 'offerRevision', 'deadline'], 'Court offer');
     const occurrence = positive(row.occurrence, 'Court occurrence');
     const offerRevision = positive(row.offerRevision, 'Offer revision');
-    if (row.deadline !== null) requireEpoch(row.deadline, 'Claim deadline');
+    if (row.deadline !== null) { requireEpoch(row.deadline, 'Claim deadline'); }
     return { groupId: assertValidRallarRouteId(row.groupId), partyId: assertValidRallarRouteId(row.partyId),
         occurrence, offerRevision, deadline: row.deadline };
 }
 
 export function decodeExpiredEventOffer(value: PlainJsonValue | undefined): RoomEvent.ExpiredOffer {
     const offer = decodeEventOffer(value);
-    if (offer.deadline === null) throw new TypeError('An expired court offer must have a deadline.');
+    if (offer.deadline === null) { throw new TypeError('An expired court offer must have a deadline.'); }
     return { ...offer, deadline: offer.deadline };
 }
 
 function positive(value: PlainJsonValue | undefined, label: string): number {
     requireEpoch(value, label);
-    if (!value) throw new TypeError(label + ' must be positive.');
+    if (!value) { throw new TypeError(label + ' must be positive.'); }
     return value;
 }
 
 function boolean(value: PlainJsonValue | undefined): boolean {
-    if (typeof value !== 'boolean') throw new TypeError('Expected an event boolean.');
+    if (typeof value !== 'boolean') { throw new TypeError('Expected an event boolean.'); }
     return value;
 }
 
 function rows<T>(value: PlainJsonValue | undefined, read: (entry: PlainJsonValue) => T): T[] {
-    if (!Array.isArray(value)) throw new TypeError('Expected an event collection.');
+    if (!Array.isArray(value)) { throw new TypeError('Expected an event collection.'); }
     return value.map(read);
 }
 
 function ids(value: PlainJsonValue | undefined): string[] {
     const result = rows(value, entry => assertValidRallarRouteId(entry));
-    if (new Set(result).size !== result.length) throw new TypeError('Duplicate event identity.');
+    if (new Set(result).size !== result.length) { throw new TypeError('Duplicate event identity.'); }
     return result;
 }
 
 export function decodeEventCourts(value: unknown): RoomEvent.CourtSetup[] {
-    if (!Array.isArray(value)) throw new TypeError('Expected event courts.');
+    if (!Array.isArray(value)) { throw new TypeError('Expected event courts.'); }
     return value.map(item => courtSetup(decodeEventRecord(item, 'Court settings')));
 }
 
@@ -70,7 +88,7 @@ function courtSetup(court: PlainJsonRecord): RoomEvent.CourtSetup {
 
 export function decodeRoomEventCommand(value: unknown): RoomEvent.Command {
     const c = decodeEventRecord(value, 'Room event command');
-    if (isGuestTransferCommand(c.action)) return decodeGuestTransferCommand(c, c.action);
+    if (isGuestTransferCommand(c.action)) { return decodeGuestTransferCommand(c, c.action); }
     switch (c.action) {
         case 'create': {
             requireExactOptionalKeys({ value: c, required: ['action','courts','closesAt'], optional: ['claimWindowMs','emptyReturnWindowMs','organizerRecovery'], label: 'Event creation' });
@@ -116,7 +134,7 @@ export function decodeRoomEventCommand(value: unknown): RoomEvent.Command {
                 occurrence: positive(c.occurrence, 'Court occurrence'), offerRevision: positive(c.offerRevision, 'Offer revision') };
         case 'remove':
             requireExactOptionalKeys({ value: c, required: ['action','targetId'], optional: ['rotateVerifier'], label: 'Event removal' });
-            if (c.rotateVerifier !== undefined && !isGuestInvitationVerifier(c.rotateVerifier)) throw new TypeError('Invalid invitation verifier.');
+            if (c.rotateVerifier !== undefined && !isGuestInvitationVerifier(c.rotateVerifier)) { throw new TypeError('Invalid invitation verifier.'); }
             return { action: c.action, targetId: assertValidRallarRouteId(c.targetId),
                 ...(c.rotateVerifier !== undefined && { rotateVerifier: c.rotateVerifier }) };
         case 'settle': case 'close': case 'leave-queue':
@@ -130,7 +148,7 @@ export function decodeEventParty(value: PlainJsonValue | undefined): RoomEvent.P
     const row = decodeEventRecord(value, 'Party');
     requireExactKeys(row, ['id','players'], 'Party');
     const players = ids(row.players);
-    if (!players.length) throw new TypeError('An event party needs players.');
+    if (!players.length) { throw new TypeError('An event party needs players.'); }
     return { id: assertValidRallarRouteId(row.id), players };
 }
 
@@ -151,25 +169,25 @@ export function decodeEventCourt(value: PlainJsonValue): RoomEvent.Court {
     const seats = rows(stored, seat => {
         const row = decodeEventRecord(seat, 'Court seat');
         requireExactKeys(row, ['principalId','partyId','offerRevision','deadline'], 'Court seat');
-        if (row.deadline !== null) requireEpoch(row.deadline, 'Claim deadline');
+        if (row.deadline !== null) { requireEpoch(row.deadline, 'Claim deadline'); }
         return { principalId: assertValidRallarRouteId(row.principalId), partyId: assertValidRallarRouteId(row.partyId), offerRevision: positive(row.offerRevision, 'Offer revision'), deadline: row.deadline };
     });
-    if (seats.length > settings.capacity) throw new TypeError('Court exceeds its capacity.');
+    if (seats.length > settings.capacity) { throw new TypeError('Court exceeds its capacity.'); }
     return { ...settings, occurrence: positive(occurrence, 'Court occurrence'), seats };
 }
 
 export function decodeRoomEvent(value: unknown): RoomEvent {
     const e = decodeEventRecord(value, 'Room event');
-    requireExactOptionalKeys({ value: e, required: ['lobby','organizerId','createdAt','emptyReturnWindowMs','revision','closesAt','claimWindowMs','closed','courts','queue','proposals','removed'], optional: ['guestHosted', 'organizerWakeAt', 'organizerRecovery', 'handover', 'alerts', 'expiredOffers', 'guestClaims', 'guestTransfers', 'transferred'], label: 'Room event' });
+    requireExactOptionalKeys({ value: e, required: ['lobby','organizerId','createdAt','emptyReturnWindowMs','revision','closesAt','claimWindowMs','closed','courts','queue','proposals','removed'], optional: ['guestHosted', 'organizerWakeAt', 'organizerRecovery', 'handover', 'alerts', 'expiredOffers', 'opposingInvitationId', 'guestClaims', 'guestTransfers', 'transferred'], label: 'Room event' });
     requireEpoch(e.createdAt, 'Event creation time');
-    if (e.guestHosted !== undefined && e.guestHosted !== true) throw new TypeError('Invalid event guest hosting policy.');
+    if (e.guestHosted !== undefined && e.guestHosted !== true) { throw new TypeError('Invalid event guest hosting policy.'); }
     const event = { ...(e.guestHosted && { guestHosted: e.guestHosted }), ...decodeEventRecoveryFields(e),
         ...(e.handover === undefined ? {} : { handover: decodeEventHandover(e.handover) }), createdAt: e.createdAt, emptyReturnWindowMs: positive(e.emptyReturnWindowMs, 'Event return window'),
         lobby: decodeExactGroupRef(e.lobby, 'Event lobby'), organizerId: assertValidRallarRouteId(e.organizerId),
         revision: positive(e.revision, 'Event revision'), closesAt: positive(e.closesAt, 'Event closing time'),
         claimWindowMs: positive(e.claimWindowMs, 'Court claim window'), closed: boolean(e.closed),
         ...(e.transferred !== undefined && { transferred: ids(e.transferred) }),
-        ...(e.guestClaims !== undefined && { guestClaims: decodeGuestClaims(e.guestClaims, e.guestHosted === true) }),
+        ...decodeGuestClaims(e),
         ...(e.guestTransfers !== undefined && { guestTransfers: rows(e.guestTransfers, value => {
             const row = decodeEventRecord(value, 'Guest event transfer');
             requireExactKeys(row, ['principalId', 'digest', 'partyId', 'expiresAtEpochMs'], 'Guest event transfer');
@@ -186,7 +204,7 @@ export function decodeRoomEvent(value: unknown): RoomEvent {
     assertStoredGuestTransfers(event);
     assertStoredEventAlerts(event);
     assertStoredHandover(event);
-    if (!event.courts.length) throw new TypeError('Stored event has no courts.');
+    if (!event.courts.length) { throw new TypeError('Stored event has no courts.'); }
     ids([event.lobby.groupId, ...event.courts.map(c => c.groupId)]);
     ids([...(event.expiredOffers ?? []).map(row => row.principalId), ...event.queue.flatMap(p => p.players), ...event.courts.flatMap(c => c.seats.map(s => s.principalId)), ...event.removed, ...(event.transferred ?? [])]);
     ids([...event.queue, ...event.proposals].map(p => p.id));

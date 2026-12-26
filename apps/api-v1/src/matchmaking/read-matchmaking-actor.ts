@@ -33,6 +33,15 @@ export async function readMatchmakingActor(
         throw authorizationDenied('Event matchmaking is unavailable in this workspace.');
     }
     const source = { ...scope, groupId: assertValidRallarRouteId(groupId) };
+    const session = await requireGatheringSession(context, source, routes);
+    return { scope, session, gathering: { source, routes } };
+}
+
+export async function requireGatheringSession(
+    context: Context,
+    source: GroupRef,
+    routes: Pick<EventMatchRoutes, 'readSnapshot' | 'nowEpochMs'>
+): Promise<IssuedAuthSession> {
     const session = await readRoomGuestSession({
         request: context.req,
         roomRef: source,
@@ -43,5 +52,5 @@ export async function readMatchmakingActor(
     if (!session) {
         throw authorizationDenied('Use the guest credential for this gathering.');
     }
-    return { scope, session, gathering: { source, routes } };
+    return session;
 }

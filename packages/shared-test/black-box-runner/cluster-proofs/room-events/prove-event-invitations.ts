@@ -1,6 +1,7 @@
 import { decodeEventMatchSnapshot, type EventMatchRequest } from '@shared/api/matchmaking/event-match.ts';
 import { decodeMatchmakingMutationResult } from '@shared/api/matchmaking/matchmaking-request.ts';
 import { toApiMutationRequestPath } from '@shared/api/mutation/api-mutation-request.ts';
+import { hashRoomInvitationSecret } from '@shared/api/room-guests/invitation.ts';
 import { isTemporaryRoomAdmission, type TemporaryRoomAdmission } from '@shared/api/room-guests/temporary-room.ts';
 import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
@@ -118,6 +119,28 @@ export async function proveEventInvitations({ host, visitor, withdrawal }: Nearb
     const left = await createRoom(host, false);
     const right = await createRoom(visitor, false);
     await proveEventSearch({ host, visitor, withdrawal }, left, right);
+    const origins = { host, visitor, withdrawal };
+    await provePrivateInvitation(origins, left, right);
+    return proveHostedMatch(origins, left, right);
+}
+
+async function assertPairingBlocksSearch({ host, visitor }: NearbyProofOrigins, left: TemporaryRoomAdmission) {
+    const sender = manager(left);
+    const { rosterRevision } = await sender.view(visitor);
+    const blocked = await sender.change(host, {
+        action: 'start-event',
+        activity,
+        rosterRevision,
+        searchId: crypto.randomUUID()
+    });
+    assert.equal(blocked.status, 'refused');
+}
+
+async function provePrivateInvitation(
+    { host, visitor, withdrawal }: NearbyProofOrigins,
+    left: TemporaryRoomAdmission,
+    right: TemporaryRoomAdmission
+) {
     const a = participant(left);
     const b = participant(right);
     const unrelated = await createRoom(withdrawal, false);
@@ -131,15 +154,7 @@ export async function proveEventInvitations({ host, visitor, withdrawal }: Nearb
     const pairingSecret = secret();
     const open = await a(host, { action: 'open', pairingSecret, lobby, organizerToken: access.accessToken });
     assert.equal(open.status, 'pairing');
-    const sender = manager(left);
-    const { rosterRevision } = await sender.view(visitor);
-    const blocked = await sender.change(host, {
-        action: 'start-event',
-        activity,
-        rosterRevision,
-        searchId: crypto.randomUUID()
-    });
-    assert.equal(blocked.status, 'refused');
+    await assertPairingBlocksSearch({ host, visitor, withdrawal }, left);
     const { invitationId } = open;
     const offer = { action: 'offer', pairingSecret };
     assert.equal((await a(visitor, offer)).status, 'unavailable');
@@ -174,4 +189,139 @@ export async function proveEventInvitations({ host, visitor, withdrawal }: Nearb
     assert.deepEqual(await receiver.change(host, pending.request, pending.id), pending.result);
     assert.equal((await receiver.view(visitor)).status, 'idle');
     assert.equal((await opponent.view(withdrawal)).status, 'idle');
+}
+
+async function proveHostedMatch(
+    origins: NearbyProofOrigins,
+    left: TemporaryRoomAdmission,
+    right: TemporaryRoomAdmission
+) {
+    const { host, visitor, withdrawal } = origins;
+    const first = manager(left);
+    const second = manager(right);
+    await first.start(host);
+    await second.start(visitor);
+    const proposal = await first.view(withdrawal);
+    assert.equal(proposal.status, 'proposed');
+    const sender = proposal.host ? left : right;
+    const recipient = proposal.host ? right : left;
+    const view = proposal.host ? proposal : await second.view(withdrawal);
+    const match = { source: sender.room, searchId: view.searchId, expiresAtEpochMs: view.expiresAtEpochMs };
+    const { created, invitationSecret } = await hostOnce(origins, { sender, recipient }, match);
+    assert.equal((await first.view(withdrawal)).status, 'idle');
+    assert.equal((await second.view(host)).status, 'idle');
+    await proveRestrictedEntry(origins, created, invitationSecret);
+    await proveVoluntaryEntry(origins, { sender, recipient }, created);
+    return created;
+}
+
+interface SelectedParties {
+    readonly sender: TemporaryRoomAdmission;
+    readonly recipient: TemporaryRoomAdmission;
+}
+
+async function hostOnce(
+    { host, visitor, withdrawal }: NearbyProofOrigins,
+    { sender, recipient }: SelectedParties,
+    match: {
+        readonly source: TemporaryRoomAdmission['room'];
+        readonly searchId: string | null;
+        readonly expiresAtEpochMs: number | null;
+    }
+) {
+    const invitationSecret = secret();
+    const body = {
+        guestSecret: secret(),
+        invitationVerifier: await hashRoomInvitationSecret(invitationSecret),
+        displayName: 'Game Night',
+        capacity: 16,
+        courtCapacities: [2],
+        match
+    };
+    const requestId = crypto.randomUUID();
+    const create = async (origin: string, id: string, request: object) => {
+        const actor = sender.access;
+        return fetch(origin + toApiMutationRequestPath(base + '/guest-events', id), {
+            method: 'POST',
+            headers: {
+                'content-type': 'application/json',
+                authorization: 'Bearer ' + actor.accessToken,
+                'x-client-id': actor.clientId
+            },
+            body: JSON.stringify(request)
+        });
+    };
+    for (const change of [{ capacity: 15 }, { courtCapacities: [1] }, { match: { ...match, searchId: 'stale' } }]) {
+        const refused = await create(visitor, crypto.randomUUID(), { ...body, ...change });
+        assert.ok([400, 403, 409].includes(refused.status), 'Refuse an incompatible or obsolete offer');
+        await refused.body?.cancel();
+    }
+    const other = await create(host, crypto.randomUUID(), { ...body, match: { ...match, source: recipient.room } });
+    assert.ok([400, 403, 409].includes(other.status));
+    await other.body?.cancel();
+    const [firstResult, secondResult] = await Promise.all([
+        create(host, requestId, body),
+        create(visitor, requestId, body)
+    ]);
+    assert.equal(firstResult.status, 200);
+    const created = await firstResult.json();
+    assert.ok(isTemporaryRoomAdmission(created));
+    assert.equal(secondResult.status, 200);
+    assert.deepEqual(await secondResult.json(), created);
+    const replay = await create(withdrawal, requestId, body);
+    assert.equal(replay.status, 200);
+    assert.deepEqual(await replay.json(), created);
+    const secondLobby = await create(visitor, crypto.randomUUID(), { ...body, guestSecret: secret() });
+    assert.ok([400, 403, 409].includes(secondLobby.status), 'Match authorizes one event');
+    await secondLobby.body?.cancel();
+    return { created, invitationSecret };
+}
+
+async function proveVoluntaryEntry(
+    { host, visitor, withdrawal }: NearbyProofOrigins,
+    { sender, recipient }: SelectedParties,
+    created: TemporaryRoomAdmission
+) {
+    const receiver = participant(recipient);
+    const organizer = participant(sender);
+    const pending = await receiver(visitor, null);
+    assert.equal(pending.status, 'pending');
+    assert.equal(pending.matchingCode, null);
+    assert.equal(pending.admitted, false);
+    assert.equal((await organizer(host, null)).admitted, true);
+    assert.deepEqual(pending.lobby, created.room);
+    const { invitationId, lobby } = pending;
+    const claim = { action: 'claim', invitationId, lobby, guestSecret: secret(), displayName: 'Blue' };
+    assert.equal((await receiver(host, claim)).status, 'unavailable');
+    assert.equal((await receiver(host, { action: 'accept', invitationId })).status, 'accepted');
+    assert.equal((await receiver(visitor, null)).admitted, false);
+    const id = crypto.randomUUID();
+    const admitted = await receiver(visitor, claim, id);
+    assert.equal(admitted.status, 'admitted');
+    assert.equal((await receiver(withdrawal, claim, id)).access.clientId, admitted.access.clientId);
+    assert.equal((await organizer(visitor, { action: 'revoke', invitationId })).status, 'revoked');
+}
+
+async function proveRestrictedEntry(
+    origins: NearbyProofOrigins,
+    created: TemporaryRoomAdmission,
+    invitationSecret: string
+) {
+    const { room: lobby, access } = created;
+    const path = base + '/groups/' + lobby.groupId;
+    const link = await fetch(origins.visitor + toApiMutationRequestPath(path + '/guests', crypto.randomUUID()), {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ guestSecret: secret(), invitationSecret, displayName: 'Outsider' })
+    });
+    assert.ok(!link.ok, 'A valid generic link cannot grant a matched seat');
+    await link.body?.cancel();
+    const stranger = participant(await createRoom(origins.visitor, false));
+    const opening = await stranger(origins.host, {
+        action: 'open',
+        pairingSecret: secret(),
+        lobby,
+        organizerToken: access.accessToken
+    });
+    assert.equal(opening.status, 'unavailable');
 }

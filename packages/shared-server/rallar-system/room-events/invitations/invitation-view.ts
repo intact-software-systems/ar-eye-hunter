@@ -35,7 +35,7 @@ export function invitationView(read: InvitationRead): EventInvitationView | null
     }
     const side = party === sender ? 'sender' : 'recipient';
     const other = side === 'sender' ? recipient : sender;
-    const matchingCode = recipient && event.guestHosted
+    const matchingCode = recipient && event.guestHosted && !event.stored.opposingInvitationId
         ? computeSha256CanonicalJson({
             invitationId: record.invitationId,
             recipient: record.recipient,

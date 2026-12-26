@@ -17,7 +17,11 @@ import { activeMatchmakingSearches } from '../../matchmaking/matchmaking-pool.ts
 import type { MatchmakingRepository } from '../../matchmaking/matchmaking-repository.ts';
 import type { GuardedViewPublication } from '../../websocket/outbox/guarded-view-publication.ts';
 import { computeAccountEventAdmission } from './account-event-admission.ts';
-import { isInvitationClosed, type EventInvitationRecord } from './event-invitation-store.ts';
+import {
+    GUEST_INVITATION_LIFETIME_MS,
+    isInvitationClosed,
+    type EventInvitationRecord
+} from './event-invitation-store.ts';
 import type { InvitationCommand } from './invitation-command.ts';
 import { invitationStamp, invitationView, memberClaim } from './invitation-view.ts';
 import { publishInvitation } from './publish-invitation.ts';
@@ -119,7 +123,16 @@ export function decideInvitation(read: InvitationRead, command: InvitationComman
                 ? { ...record, status: 'pending' }
                 : null;
         case 'accept':
-            return side === 'recipient' && status === 'pending' ? { ...record, status: 'accepted' } : null;
+            if (side !== 'recipient' || status !== 'pending') {
+                return null;
+            }
+            return {
+                ...record,
+                status: 'accepted',
+                expiresAtEpochMs: event.stored.opposingInvitationId
+                    ? Math.min(event.stored.closesAt, command.capturedAtEpochMs + GUEST_INVITATION_LIFETIME_MS)
+                    : record.expiresAtEpochMs
+            };
         case 'decline':
             return side === 'recipient' && (status === 'offered' || status === 'pending')
                 ? { ...record, status: 'declined' }

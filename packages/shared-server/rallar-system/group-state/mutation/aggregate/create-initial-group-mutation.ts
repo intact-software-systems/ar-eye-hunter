@@ -75,7 +75,10 @@ export function createInitialGroup({
         archived: null,
         deleted: null,
         ...(eventBinding && { eventRoom: eventBinding }),
-        ...(command.input.temporaryCreator && { ...(!eventBinding && { temporaryPlayerRoom: true as const }), guestInvitation: toRoomGuestInvitation(command.input.temporaryCreator.invitationVerifier, audit.atEpochMs) }),
+        ...(command.input.temporaryCreator && !eventBinding?.opposing && {
+            ...(!eventBinding && { temporaryPlayerRoom: true as const }),
+            guestInvitation: toRoomGuestInvitation(command.input.temporaryCreator.invitationVerifier, audit.atEpochMs)
+        }),
         expiresAtEpochMs: command.input.temporaryCreator ? audit.atEpochMs + command.input.temporaryCreator.lifetimeMs : command.input.expiresAtEpochMs,
         emptySinceEpochMs: null,
         purgeAfterEpochMs: command.input.purgeAfterEpochMs,
