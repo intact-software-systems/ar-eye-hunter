@@ -1,5 +1,6 @@
 import type { CupCommand, CupState, CupView } from './cup.ts';
 
+import type { TournamentFormat } from './draw.ts';
 import type { ScreenCommand, ScreenMode } from './screen.ts';
 export const entrantLimit = 8;
 export const entrantNameLength = 24;
@@ -8,6 +9,7 @@ export const tournamentTitleLength = 32;
 export type TournamentCommand = RosterCommand | CupCommand | ScreenCommand | { readonly type: 'lock'; };
 
 export type RosterCommand =
+    | { readonly type: 'format'; readonly format: TournamentFormat; readonly mixedGames: boolean; }
     | { readonly type: 'read'; }
     | { readonly type: 'create'; readonly title: string; }
     | { readonly type: 'register' | 'add'; readonly name: string; readonly publicName: boolean; }
@@ -27,6 +29,8 @@ export interface TournamentEntrant {
 }
 
 export interface TournamentView {
+    readonly format: TournamentFormat;
+    readonly mixedGames: boolean;
     readonly revision: number;
     readonly title: string;
     readonly mode: ScreenMode;

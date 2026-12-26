@@ -1,6 +1,8 @@
 import { nightGames } from '../game-night/round.ts';
-import type { DrawMatch } from './draw.ts';
+import { gameFor } from './cup.ts';
+import { isComplete, type DrawMatch } from './draw.ts';
 import { entrantLabel } from './entrant-label.ts';
+import { estimateFinish } from './estimate-finish.ts';
 import { GameBoard } from './game-board.tsx';
 import type { TournamentView } from './roster.ts';
 import type { TournamentActions } from './use-tournament.ts';
@@ -14,7 +16,12 @@ export function Bracket(props: BracketProps) {
     const { cup, preview, stations } = view;
     const draw = cup ?? preview;
     if (!draw) {
-        return <p>Check in four or eight players and resolve phone requests to preview the draw.</p>;
+        return (
+            <p>
+                Check in {view.format === 'knockout' ? 'four or eight' : 'two to eight'}{' '}
+                players and resolve phone requests to preview the draw.
+            </p>
+        );
     }
     const { matches, champion } = draw.draw;
     return (
@@ -34,7 +41,7 @@ export function Bracket(props: BracketProps) {
                     submit={submit}
                 />
             ))}
-            <ol className="draw-list">
+            <ol className="draw-list" aria-label="Fixtures">
                 {matches.map((match) => <Pair key={match.slot} {...props} match={match} />)}
             </ol>
             {preview && organizer && (
@@ -48,15 +55,21 @@ function Pair({ view, organizer, submit, match }: BracketProps & { readonly matc
     const { slot, attempt, winner, round, players, sources } = match;
     const { cup, stations, entrants } = view;
     const active = cup?.assignments.find((entry) => entry.slot === slot);
-    const pair = players.map((id, i) => id === null ? 'Winner of ' + sources?.[i] : entrantLabel(view, id));
+    const pair = players.map((id, i) =>
+        id === null ? 'Winner of ' + (sources?.[i] ?? slot - 1) : entrantLabel(view, id)
+    );
     const available = stations.filter((station) => !cup?.assignments.some((entry) => entry.station === station));
     const phones = players.every((id) => entrants.some((player) => player.id === id && player.personal));
-    const waiting = cup && !active && winner === null && !players.includes(null);
+    const draw = cup ?? view.preview;
+    const waiting = cup && !active && !isComplete(match) && !players.includes(null);
+    const occupied = cup?.assignments.some((entry) => entry.players.some((id) => players.includes(id)));
     return (
         <li>
             <div>
                 <small>{round} · Match {slot}{attempt > 1 ? ' · Attempt ' + attempt : ''}</small>
+                {draw?.mixedGames && <small>· {nightGames[gameFor(draw, match)]}</small>}
                 <p>{pair.join(' vs ')}</p>
+                {match.drawn && <strong>Draw</strong>}
                 {winner !== null && <strong>Won · {entrantLabel(view, winner)}</strong>}
                 {active && (
                     <strong>
@@ -76,7 +89,7 @@ function Pair({ view, organizer, submit, match }: BracketProps & { readonly matc
                     Reschedule match {slot}
                 </button>
             )}
-            {waiting && (cup.assignments.length >= cup.tableCount
+            {waiting && (occupied ? <span>Waiting for players</span> : cup.assignments.length >= cup.tableCount
                 ? <span>Waiting for a table</span>
                 : !available.length && !phones
                 ? <span>Waiting for a shared station</span>
@@ -101,34 +114,4 @@ function Pair({ view, organizer, submit, match }: BracketProps & { readonly matc
                 : <span>Waiting for a call</span>)}
         </li>
     );
-}
-
-function estimateFinish({ preview, entrants, stations }: TournamentView) {
-    if (!preview) {
-        return '';
-    }
-    const shared = new Set(entrants.filter((player) => !player.personal).map((player) => player.id));
-    if (shared.size && !stations.length) {
-        return 'Estimated finish · pair a station for players without a phone.';
-    }
-    const sharedSlots = new Set<number>();
-    let batches = 0;
-    for (const round of new Set(preview.draw.matches.map((match) => match.round))) {
-        const matches = preview.draw.matches.filter((match) => match.round === round);
-        let needsStation = 0;
-        for (const { slot, players, sources } of matches) {
-            const possibleWinner = sources?.some((source) => sharedSlots.has(source));
-            if (possibleWinner || players.some((id) => id !== null && shared.has(id))) {
-                sharedSlots.add(slot);
-                needsStation++;
-            }
-        }
-        batches += Math.max(
-            Math.ceil(matches.length / preview.tableCount),
-            Math.ceil(needsStation / Math.max(stations.length, 1))
-        );
-    }
-    const minutes = preview.game === 'checkers' ? 15 : 5;
-    return 'Estimated finish · about ' + (batches * minutes) + ' minutes from start at ' + minutes +
-        ' minutes per match, allowing for shared stations.';
 }

@@ -2,6 +2,7 @@ import { useState } from 'react';
 
 import { PairDisplay } from '../game-night/display/pair-display.tsx';
 import { Bracket } from './bracket.tsx';
+import { Competition } from './competition.tsx';
 import { Registration } from './registration.tsx';
 import { entrantLimit, tournamentTitleLength } from './roster.ts';
 import { ScreenControls } from './screen-controls.tsx';
@@ -42,6 +43,7 @@ export function TournamentNight({ lobbyId, organizer, name, back, invitationSecr
                         invitationSecret={invitationSecret}
                     />
                 )}
+                {view && <Competition view={view} organizer={organizer} submit={submit} />}
                 {view && <Bracket view={view} organizer={organizer} submit={submit} />}
                 {view && !view.cup && <Registration view={view} organizer={organizer} name={name} submit={submit} />}
             </fieldset>

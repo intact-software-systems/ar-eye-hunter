@@ -36,7 +36,7 @@ export function decodeTournamentSnapshot(value: unknown, storage: TournamentStor
         if (
             (previous && previous.table >= assignment.table) ||
             assignments.some((entry) =>
-                entry.slot === assignment.slot ||
+                entry.players.some((id) => assignment.players.includes(id)) ||
                 (entry.station !== null && entry.station === assignment.station)
             )
         ) {
@@ -53,10 +53,11 @@ export function decodeTournamentSnapshot(value: unknown, storage: TournamentStor
 
 function decodeRoster(value: unknown): Roster {
     const roster = requireRecord(value, 'Roster');
-    requireExactKeys(roster, ['revision', 'title', 'nextId', 'entrants'], 'Roster');
+    requireExactKeys(roster, ['revision', 'title', 'nextId', 'entrants', 'format', 'mixedGames'], 'Roster');
     requirePositiveInteger(roster.revision, 'Roster revision');
     requirePositiveInteger(roster.nextId, 'Next entrant');
     if (
+        !isTournamentCommand({ type: 'format', format: roster.format, mixedGames: roster.mixedGames }) ||
         !isTournamentCommand({ type: 'create', title: roster.title }) || !Array.isArray(roster.entrants) ||
         roster.entrants.length > entrantLimit || roster.nextId > roster.revision
     ) {
@@ -95,14 +96,14 @@ function decodeDraw(value: unknown, initial: Draw, revision: number): Draw {
     }
     let draw = initial;
     for (const [index, row] of matches.entries()) {
-        const { attempt, winner, players } = requireRecord(row, 'Draw match');
+        const { attempt, winner, players, drawn } = requireRecord(row, 'Draw match');
         requirePositiveInteger(attempt, 'Match attempt');
         const current = draw.matches[index];
         if (attempt > revision) {
             throw new TypeError('Invalid attempt');
         }
         if (attempt > 1) {
-            // A drawn game swaps the seats. Any other retries preserve them, so one transition suffices.
+            // A replay preserves seats, while a knockout or challenge draw swaps them. Only the net order matters.
             const outcome = jsonEquals(current.players, players) ? 'replay' : 'draw';
             const retry = computeDraw(draw, { slot: current.slot, attempt: 1, outcome }).right;
             if (!retry) {
@@ -110,9 +111,11 @@ function decodeDraw(value: unknown, initial: Draw, revision: number): Draw {
             }
             draw = { ...retry, matches: retry.matches.with(index, { ...retry.matches[index], attempt }) };
         }
-        if (winner !== null) {
-            requirePositiveInteger(winner, 'Winner');
-            const advanced = computeDraw(draw, { slot: current.slot, attempt, outcome: winner }).right;
+        if (winner !== null || drawn === true) {
+            if (winner !== null) {
+                requirePositiveInteger(winner, 'Winner');
+            }
+            const advanced = computeDraw(draw, { slot: current.slot, attempt, outcome: winner ?? 'draw' }).right;
             if (!advanced) {
                 throw new TypeError('Impossible tournament result');
             }

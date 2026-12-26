@@ -1,6 +1,7 @@
 import type { RoomEvent } from '../../../../packages/shared/api/room-events/room-event.ts';
 import { Either } from '../../../../packages/shared/resilience/Either.ts';
 
+import type { TournamentFormat } from '../../src/tournament/draw.ts';
 import { entrantLimit, type RosterCommand } from '../../src/tournament/roster.ts';
 
 interface Entrant {
@@ -13,6 +14,8 @@ interface Entrant {
 }
 
 export interface Roster {
+    readonly format: TournamentFormat;
+    readonly mixedGames: boolean;
     readonly revision: number;
     readonly title: string;
     readonly nextId: number;
@@ -29,7 +32,8 @@ export function computeRoster(
     const { principalId, isOrganizer } = event;
     if (
         !isOrganizer &&
-        (command.type === 'create' || command.type === 'add' || command.type === 'attendance' ||
+        (command.type === 'format' || command.type === 'create' || command.type === 'add' ||
+            command.type === 'attendance' ||
             command.type === 'approve' || command.type === 'reject')
     ) {
         return Either.ofLeft(restricted);
@@ -37,10 +41,25 @@ export function computeRoster(
     if (command.type === 'create') {
         return roster
             ? Either.ofLeft('Registration is already open.')
-            : Either.ofRight({ title: command.title, revision: 1, nextId: 1, entrants: [] });
+            : Either.ofRight({
+                format: 'knockout',
+                mixedGames: false,
+                title: command.title,
+                revision: 1,
+                nextId: 1,
+                entrants: []
+            });
     }
     if (!roster) {
         return Either.ofLeft('Registration has not opened.');
+    }
+    if (command.type === 'format') {
+        return Either.ofRight({
+            ...roster,
+            format: command.format,
+            mixedGames: command.mixedGames,
+            revision: roster.revision + 1
+        });
     }
     const { entrants, nextId } = roster;
     const revision = roster.revision + 1;

@@ -1,17 +1,11 @@
 import { RoundBoard } from '../game-night/round-table.tsx';
 import { nightGames } from '../game-night/round.ts';
 import { InvitationQr } from '../table-invitation.tsx';
-import type { AssignmentView, CupView } from './cup.ts';
-import type { DrawMatch } from './draw.ts';
-import { entrantLabel } from './entrant-label.ts';
+import type { AssignmentView } from './cup.ts';
 import type { TournamentView } from './roster.ts';
 import type { TournamentScreen } from './screen.ts';
+import { CallStrip, screenLabel, TournamentDraw } from './television-draw.tsx';
 import './television.css';
-
-interface DrawProps {
-    readonly view: TournamentView;
-    readonly cup: CupView;
-}
 
 export function Television({ screen }: { readonly screen: TournamentScreen; }) {
     const { view, mode, invitation } = screen;
@@ -26,7 +20,7 @@ export function Television({ screen }: { readonly screen: TournamentScreen; }) {
         <section className="cup-tv" aria-label="TV view">
             <div className="cup-banner">
                 <h1>{view.title}</h1>
-                <b>{cup ? nightGames[cup.game] : 'Registration open'}</b>
+                <b>{!cup ? 'Registration open' : cup.mixedGames ? 'Mixed games' : nightGames[cup.game]}</b>
             </div>
             {!cup ? <CheckIn view={view} invitation={invitation} /> : games.length === 0
                 ? <TournamentDraw view={view} cup={cup} />
@@ -67,56 +61,6 @@ function CheckIn({ view, invitation }: Pick<TournamentScreen, 'view' | 'invitati
     );
 }
 
-function TournamentDraw({ view, cup }: DrawProps) {
-    const { matches, champion } = cup.draw;
-    const rounds = [...new Set(matches.map((match) => match.round))];
-    return (
-        <section aria-label="Tournament bracket">
-            {champion !== null && <strong className="cup-champion">Champion · {screenLabel(view, champion)}</strong>}
-            <div className="cup-tree">
-                {rounds.map((round) => (
-                    <div key={round} className="cup-column">
-                        <h2>{round}</h2>
-                        {matches.filter((match) => match.round === round).map((match) => (
-                            <MatchCard key={match.slot} view={view} cup={cup} match={match} />
-                        ))}
-                    </div>
-                ))}
-            </div>
-        </section>
-    );
-}
-
-function MatchCard({ view, cup, match }: DrawProps & { readonly match: DrawMatch; }) {
-    const { winner, slot, players, sources } = match;
-    const active = cup.assignments.find((game) => game.slot === slot);
-    const status = winner !== null
-        ? 'Complete'
-        : !active
-        ? 'Waiting'
-        : active.view.paused
-        ? 'Paused'
-        : active.view.match
-        ? 'Live'
-        : 'Called';
-    return (
-        <div className="cup-slot">
-            <article aria-label={'Match ' + slot}>
-                <small>
-                    #{slot} · {status}
-                    {active && ' · Table ' + active.table}
-                    {active?.station && ' · Station ' + active.station}
-                </small>
-                {players.map((id, index) => (
-                    <bdi key={index} data-winner={winner !== null && winner === id}>
-                        {id === null ? 'Winner of #' + sources?.[index] : screenLabel(view, id)}
-                    </bdi>
-                ))}
-            </article>
-        </div>
-    );
-}
-
 interface BroadcastProps {
     readonly view: TournamentView;
     readonly game: AssignmentView;
@@ -133,7 +77,10 @@ function Broadcast({ view, game, final }: BroadcastProps) {
         : names[side] + ' to move';
     return (
         <section className="night-round" data-game={game.view.game} aria-label={'Table ' + table}>
-            <h2>{final && 'Final · '}Table {table} · {station ? 'Station ' + station : 'Phones'}</h2>
+            <h2>
+                {final && 'Final · '}Table {table} · {station ? 'Station ' + station : 'Phones'}
+                {view.mixedGames && ' · ' + nightGames[game.view.game]}
+            </h2>
             <p>{names.join(' vs ')}</p>
             <strong data-turn={paused ? undefined : side}>{status}</strong>
             {match && (
@@ -143,38 +90,4 @@ function Broadcast({ view, game, final }: BroadcastProps) {
             )}
         </section>
     );
-}
-
-function CallStrip({ view, cup }: DrawProps) {
-    const { matches } = cup.draw;
-    const waiting = matches.filter((match) =>
-        match.winner === null && !cup.assignments.some((game) => game.slot === match.slot)
-    );
-    const next = waiting.find((match) => !match.players.includes(null)) ?? waiting[0];
-    const results = matches.flatMap((match) =>
-        match.winner === null ? [] : [screenLabel(view, match.winner) + ' won #' + match.slot]
-    );
-    return (
-        <div className="cup-strip">
-            {next && (
-                <p>
-                    Next ·{' '}
-                    {next.players.map((id, i) =>
-                        id === null ? 'Winner of #' + next.sources?.[i] : screenLabel(view, id)
-                    ).join(' vs ')}
-                </p>
-            )}
-            {results.length > 0 && <p>{results.join(' · ')}</p>}
-        </div>
-    );
-}
-
-function screenLabel(view: TournamentView, id: number) {
-    const label = entrantLabel(view, id);
-    const characters = Array.from(label);
-    if (characters.length <= 13) {
-        return label;
-    }
-    const shortened = characters.slice(0, 9).join('').trimEnd() + '…';
-    return label.startsWith('#' + id + ' · ') ? shortened : '#' + id + ' · ' + shortened;
 }

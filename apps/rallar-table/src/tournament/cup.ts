@@ -2,7 +2,7 @@ import type { ApiJsonValue } from '../../../../packages/shared/api/api-json-valu
 
 import type { NightGame, RoundView } from '../game-night/round.ts';
 import type { Seat, Turn } from '../table-match.ts';
-import type { Draw } from './draw.ts';
+import type { Draw, DrawMatch } from './draw.ts';
 
 export interface CupAttempt {
     readonly slot: number;
@@ -19,6 +19,7 @@ export type CupCommand =
     );
 
 export interface CupState {
+    readonly mixedGames: boolean;
     readonly game: 'four-in-a-row' | 'checkers';
     readonly tableCount: number;
     readonly draw: Draw;
@@ -38,6 +39,14 @@ export interface CupAssignment extends CupAttempt {
 export interface AssignmentView extends CupAssignment {
     readonly allowed: readonly Seat[];
     readonly view: RoundView;
+}
+
+export function gameFor(cup: CupState, match: DrawMatch) {
+    const rounds = [...new Set(cup.draw.matches.map((entry) => entry.round))];
+    if (cup.mixedGames && rounds.indexOf(match.round) % 2 === 1) {
+        return cup.game === 'checkers' ? 'four-in-a-row' : 'checkers';
+    }
+    return cup.game;
 }
 
 export function isCupGame(game: NightGame): game is CupState['game'] {

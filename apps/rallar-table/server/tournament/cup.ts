@@ -3,6 +3,7 @@ import { Either } from '../../../../packages/shared/resilience/Either.ts';
 import type { NightGame } from '../../src/game-night/round.ts';
 import type { Seat } from '../../src/table-match.ts';
 import {
+    gameFor,
     isCupGame,
     type AssignmentView,
     type CupAssignment,
@@ -10,6 +11,7 @@ import {
     type CupState,
     type CupView
 } from '../../src/tournament/cup.ts';
+import { isComplete } from '../../src/tournament/draw.ts';
 import {
     computeRoundTurn,
     createRoundMatch,
@@ -54,10 +56,11 @@ export function createCup(roster: Roster, game: NightGame, tableCount: number): 
     if (roster.entrants.some((player) => !player.present || player.claimant !== null)) {
         return Either.ofLeft('Check attendance and resolve outstanding phone requests first.');
     }
-    return createDraw(roster.entrants.map((player) => player.id)).mapRight((draw) => ({
+    return createDraw(roster.entrants.map((player) => player.id), roster.format).mapRight((draw) => ({
         game,
         tableCount,
         draw,
+        mixedGames: roster.mixedGames,
         assignments: []
     }));
 }
@@ -108,7 +111,7 @@ function callMatch(
     access: CupAccess
 ): Either<string, Cup> {
     const match = cup.draw.matches.find((entry) => entry.slot === slot && entry.attempt === attempt);
-    if (!match || match.winner !== null) {
+    if (!match || isComplete(match)) {
         return Either.ofLeft('This match is no longer available.');
     }
     const [first, second] = match.players;
@@ -131,7 +134,7 @@ function callMatch(
     ) {
         return Either.ofLeft('This station is unavailable.');
     }
-    const play = createRoundMatch(cup.game, [access.roster.revision, slot, attempt].join('/'));
+    const play = createRoundMatch(gameFor(cup, match), [access.roster.revision, slot, attempt].join('/'));
     const assignment: Assignment = { slot, attempt, table, station, players: [first, second], ready: [], play };
     return Either.ofRight({ ...cup, assignments: [...cup.assignments, assignment].sort((a, b) => a.table - b.table) });
 }
@@ -183,7 +186,7 @@ export function toCupView(cup: Cup, access: CupAccess): CupView {
         const ready = assignment.ready.length;
         const started = ready === 2;
         const view = {
-            ...toVisibleMatch(game, started ? play : undefined, seat),
+            ...toVisibleMatch(play.game, started ? play : undefined, seat),
             seat,
             ready,
             paused: started && isPaused(assignment, access),
@@ -191,5 +194,5 @@ export function toCupView(cup: Cup, access: CupAccess): CupView {
         };
         return { ...publicAssignment, allowed, view };
     });
-    return { game, tableCount, draw, assignments };
+    return { game, tableCount, draw, assignments, mixedGames: cup.mixedGames };
 }

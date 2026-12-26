@@ -11,11 +11,12 @@ test('a knockout requires four or eight distinct registered numbers', () => {
 test('the preview preserves draw order, advances each semifinalist once and waits for both finalists', () => {
     const initial = createDraw([19, 3, 21, 8]).right!;
     expect(initial).toEqual({
+        format: 'knockout',
         champion: null,
         matches: [
-            { slot: 1, round: 'Semifinal', sources: null, players: [19, 3], attempt: 1, winner: null },
-            { slot: 2, round: 'Semifinal', sources: null, players: [21, 8], attempt: 1, winner: null },
-            { slot: 3, round: 'Final', sources: [1, 2], players: [null, null], attempt: 1, winner: null }
+            { slot: 1, round: 'Semifinal', sources: null, players: [19, 3], attempt: 1, winner: null, drawn: false },
+            { slot: 2, round: 'Semifinal', sources: null, players: [21, 8], attempt: 1, winner: null, drawn: false },
+            { slot: 3, round: 'Final', sources: [1, 2], players: [null, null], attempt: 1, winner: null, drawn: false }
         ]
     });
     const first = { slot: 1, attempt: 1, outcome: 19 };

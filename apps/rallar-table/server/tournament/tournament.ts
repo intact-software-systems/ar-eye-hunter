@@ -10,7 +10,6 @@ import { computeRoster, type Roster } from './compute-roster.ts';
 import { computeCup, createCup, type Cup, type CupAccess, type CupActor } from './cup.ts';
 import { isTournamentCommand } from './is-tournament-command.ts';
 import { pilotRestriction } from './pilot.ts';
-
 import { toStationView, toTournamentView } from './to-tournament-view.ts';
 import { TournamentJournal, type TournamentSnapshot, type TournamentStorage } from './tournament-journal.ts';
 
@@ -93,7 +92,7 @@ export class Tournament {
         return this.journal.run(this, () => this.readStation(station, request.command));
     }
 
-    private readStation(station: 1 | 2, command: unknown): LiveStation | undefined {
+    private readStation(station: 1 | 2, command: ApiJsonValue | undefined): LiveStation | undefined {
         if (!this.roster || !this.stations.has(station)) {
             return;
         }
@@ -101,7 +100,7 @@ export class Tournament {
         const actor = { principalId: null, organizer: false, station };
         const error = command === undefined
             ? null
-            : isTournamentCommand(command) && (command.type === 'turn' || command.type === 'ready')
+            : isStationCommand(command)
             ? this.play(command, actor)
             : 'Invalid station action.';
         const view = this.project(actor, this.snapshot());
@@ -194,4 +193,8 @@ export class Tournament {
             showingInvitation: this.invitation !== null
         });
     }
+}
+
+function isStationCommand(command: unknown): command is Extract<CupCommand, { type: 'turn' | 'ready'; }> {
+    return isTournamentCommand(command) && (command.type === 'turn' || command.type === 'ready');
 }

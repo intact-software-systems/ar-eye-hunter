@@ -1,6 +1,14 @@
 import { Either } from '../../../../packages/shared/resilience/Either.ts';
 
-import type { Draw, DrawMatch } from '../../src/tournament/draw.ts';
+import {
+    computeSchedule,
+    isComplete,
+    standings,
+    type Draw,
+    type DrawMatch,
+    type TournamentFormat
+} from '../../src/tournament/draw.ts';
+import { entrantLimit } from '../../src/tournament/roster.ts';
 
 interface DrawResult {
     readonly slot: number;
@@ -8,30 +16,18 @@ interface DrawResult {
     readonly outcome: number | 'draw' | 'replay';
 }
 
-export function createDraw(ids: readonly number[]): Either<string, Draw> {
-    if (ids.length !== 4 && ids.length !== 8) {
+export function createDraw(ids: readonly number[], format: TournamentFormat = 'knockout'): Either<string, Draw> {
+    if (format === 'knockout' && ids.length !== 4 && ids.length !== 8) {
         return Either.ofLeft('Check in four or eight players for a knockout.');
+    }
+    if (ids.length < 2 || ids.length > entrantLimit) {
+        return Either.ofLeft('Check in two to eight players.');
     }
     if (new Set(ids).size !== ids.length || ids.some((id) => !Number.isSafeInteger(id) || id < 1)) {
         return Either.ofLeft('Each player needs a distinct number.');
     }
-    const matches: DrawMatch[] = [];
-    for (let size = ids.length; size >= 2; size /= 2) {
-        const round = size === 8 ? 'Quarterfinal' : size === 4 ? 'Semifinal' : 'Final';
-        const opening = size === ids.length;
-        const previousStart = matches.length - size + 1;
-        for (let i = 0; i < size; i += 2) {
-            matches.push({
-                slot: matches.length + 1,
-                round,
-                sources: opening ? null : [previousStart + i, previousStart + i + 1],
-                players: opening ? [ids[i], ids[i + 1]] : [null, null],
-                attempt: 1,
-                winner: null
-            });
-        }
-    }
-    return Either.ofRight({ matches, champion: null });
+    const matches = computeSchedule(ids, format);
+    return Either.ofRight({ format, matches, champion: null });
 }
 
 export function computeDraw(draw: Draw, { slot, attempt, outcome }: DrawResult): Either<string, Draw> {
@@ -39,8 +35,8 @@ export function computeDraw(draw: Draw, { slot, attempt, outcome }: DrawResult):
     if (!match || match.attempt !== attempt) {
         return Either.ofLeft('This attempt is no longer current.');
     }
-    if (match.winner !== null) {
-        return match.winner === outcome
+    if (isComplete(match)) {
+        return (match.drawn ? 'draw' : match.winner) === outcome
             ? Either.ofRight(draw)
             : Either.ofLeft('The result has already been confirmed.');
     }
@@ -49,7 +45,7 @@ export function computeDraw(draw: Draw, { slot, attempt, outcome }: DrawResult):
         return Either.ofLeft('Wait for both players to advance.');
     }
     const matches = [...draw.matches];
-    if (outcome === 'draw' || outcome === 'replay') {
+    if (outcome === 'replay' || (outcome === 'draw' && draw.format !== 'round-robin')) {
         const { sources } = match;
         matches[slot - 1] = {
             ...match,
@@ -59,17 +55,25 @@ export function computeDraw(draw: Draw, { slot, attempt, outcome }: DrawResult):
         };
         return Either.ofRight({ ...draw, matches });
     }
-    if (outcome !== first && outcome !== second) {
+    if (outcome !== 'draw' && outcome !== first && outcome !== second) {
         return Either.ofLeft('The winner must be one of the two players.');
     }
-    matches[slot - 1] = { ...match, winner: outcome };
-    const next = matches.find((entry) => entry.sources?.includes(slot));
-    if (!next) {
-        return Either.ofRight({ matches, champion: outcome });
+    const winner = outcome === 'draw' ? null : outcome;
+    matches[slot - 1] = { ...match, winner, drawn: winner === null };
+    if (draw.format === 'round-robin') {
+        const league = { ...draw, matches };
+        const leaders = matches.every(isComplete) ? standings(league).filter((entry) => entry.rank === 1) : [];
+        return Either.ofRight({ ...league, champion: leaders.length === 1 ? leaders[0].id : null });
     }
-    const players: DrawMatch['players'] = next.sources?.[0] === slot
-        ? [outcome, next.players[1]]
-        : [next.players[0], outcome];
+    const next = draw.format === 'winner-stays'
+        ? matches[slot]
+        : matches.find((entry) => entry.sources?.includes(slot));
+    if (!next) {
+        return Either.ofRight({ ...draw, matches, champion: winner });
+    }
+    const players: DrawMatch['players'] = next.sources?.[1] === slot
+        ? [next.players[0], winner]
+        : [winner, next.players[1]];
     matches[next.slot - 1] = { ...next, players };
     return Either.ofRight({ ...draw, matches });
 }

@@ -11,6 +11,8 @@ import {
 import type { CupCommand } from '../../src/tournament/cup.ts';
 
 const roster: Roster = {
+    format: 'knockout',
+    mixedGames: false,
     title: 'Cup',
     revision: 12,
     nextId: 5,

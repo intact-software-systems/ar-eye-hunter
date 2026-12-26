@@ -85,7 +85,16 @@ test('a paired TV follows check-in, two boards, the final and champion without t
     await expect(boards).toHaveCount(1);
     await expect(tv.getByText(/Final.*Table 1/)).toBeVisible();
     await expectVisibleScreen(tv);
+    await host.getByRole('button', { name: /Back to lobby/ }).click();
+    const late = await browser.newPage({ viewport: sizes[0] });
+    await pairDisplay(late, host);
+    await expect(late.getByText(/Final.*Table 1/)).toBeVisible();
+    await expect(late.getByText('Player 1 vs Player 3')).toBeVisible();
+    const final = late.getByRole('group', { name: 'Four in a Row board' });
+    await expect(final.getByRole('button', { disabled: true })).toHaveCount(7);
     await finishBoard(first, first, 1);
+    await expect(late.getByText('Champion · Player 1')).toBeVisible();
+    await late.close();
     await expect(bracket).toBeVisible();
     await expect(tv.getByText('Champion · Player 1')).toBeVisible();
     await expectVisibleScreen(tv);
@@ -112,3 +121,35 @@ test('eight public names fit on the TV and a late display sees the locked draw',
     await expectVisibleScreen(tv);
     await tv.close();
 });
+
+for (const format of ['round-robin', 'winner-stays']) {
+    test(
+        format + ' television shows the schedule and standings for eight entrants',
+        async ({ page: host, browser }) => {
+            test.setTimeout(60000);
+            const tv = await browser.newPage({ viewport: sizes[0] });
+            await createGameNight(host, 2, 'four-in-a-row');
+            await pairDisplay(tv, host);
+            await host.getByRole('button', { name: 'Tournament Night' }).click();
+            await host.getByRole('button', { name: 'Open registration' }).click();
+            await host.getByRole('combobox', { name: 'Tournament format' }).selectOption(format);
+            if (format === 'round-robin') {
+                await host.getByRole('checkbox', { name: 'Alternate games' }).click();
+            }
+            await addPlayers(host, ['Alex', 'Bea', 'Cam', 'Dani', 'Eli', 'Fran', 'Gio', 'Hal']);
+            await host.getByRole('button', { name: 'Lock draw' }).click();
+            await expect(tv.getByText(/Next · Player 1 vs Player 2/)).toBeVisible();
+            if (format === 'round-robin') {
+                const scores = tv.getByRole('table', { name: 'Championship points' });
+                await expect(scores.getByRole('rowheader')).toHaveCount(8);
+                await expect(tv.getByText(/0 of 28 matches/)).toBeVisible();
+            }
+            else {
+                await expect(tv.getByText(/0 of 7 matches/)).toBeVisible();
+                await expect(tv.getByText('Player 8', { exact: true })).toBeVisible();
+            }
+            await expectVisibleScreen(tv);
+            await tv.close();
+        }
+    );
+}

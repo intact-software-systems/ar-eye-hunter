@@ -17,7 +17,18 @@ test('only the current organizer opens registration and every request requires l
     expect(await tournament('visitor', 0, create)).toEqual({ ...refused, view: null });
     expect(await tournament(host, 0, create)).toEqual({
         error: null,
-        view: { title: 'Friday cup', revision: 1, entrants: [], mode: 'auto', showingInvitation: false, stations: [], cup: null, preview: null }
+        view: {
+            title: 'Friday cup',
+            revision: 1,
+            entrants: [],
+            format: 'knockout',
+            mixedGames: false,
+            mode: 'auto',
+            showingInvitation: false,
+            stations: [],
+            cup: null,
+            preview: null
+        }
     });
     expect(await tournament(host, 1, create)).toMatchObject(refused);
     event.admitted.delete(host);
@@ -47,7 +58,18 @@ test('namesakes stay distinct, private unless opted in, and withdrawn numbers ar
     const second = { ...first, id: 2, personal: true };
     expect(await tournament(host, 0, read)).toEqual({
         error: null,
-        view: { mode: 'auto', showingInvitation: false, stations: [], cup: null, preview: null, revision: 3, title: create.title, entrants: [first, second] }
+        view: {
+            format: 'knockout',
+            mixedGames: false,
+            mode: 'auto',
+            showingInvitation: false,
+            stations: [],
+            cup: null,
+            preview: null,
+            revision: 3,
+            title: create.title,
+            entrants: [first, second]
+        }
     });
     expect(await tournament('visitor', 3, register)).toMatchObject(refused);
     const rename = { type: 'rename', id: 1, name: 'Beatrice', publicName: true };
@@ -57,6 +79,8 @@ test('namesakes stay distinct, private unless opted in, and withdrawn numbers ar
     expect(await tournament('player-b', 0, read)).toEqual({
         error: null,
         view: {
+            format: 'knockout',
+            mixedGames: false,
             mode: 'auto',
             showingInvitation: false,
             stations: [],

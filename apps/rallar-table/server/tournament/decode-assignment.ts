@@ -5,6 +5,8 @@ import {
     requireString
 } from '../../../../packages/shared/api/exact-object-decoding.ts';
 
+import { gameFor } from '../../src/tournament/cup.ts';
+import { isComplete } from '../../src/tournament/draw.ts';
 import { computeRoundTurn, createRoundMatch } from '../round-match.ts';
 import type { Roster } from './compute-roster.ts';
 import type { Assignment, Cup } from './cup.ts';
@@ -15,7 +17,7 @@ export function decodeAssignment(value: unknown, cup: Cup, roster: Roster): Assi
     requirePositiveInteger(table, 'Table');
     const match = cup.draw.matches[slot - 1];
     if (
-        !isApiJsonObject(play) || !match || match.winner !== null || attempt !== match.attempt ||
+        !isApiJsonObject(play) || !match || isComplete(match) || attempt !== match.attempt ||
         table > cup.tableCount ||
         (station !== null && station !== 1 && station !== 2)
     ) {
@@ -42,7 +44,7 @@ export function decodeAssignment(value: unknown, cup: Cup, roster: Roster): Assi
         station,
         players: [first, second],
         ready,
-        play: decodePlay(play, cup.game, {
+        play: decodePlay(play, gameFor(cup, match), {
             slot,
             attempt: match.attempt,
             revision: roster.revision,

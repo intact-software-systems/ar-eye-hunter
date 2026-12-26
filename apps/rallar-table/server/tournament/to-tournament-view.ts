@@ -33,6 +33,8 @@ export function toTournamentView(
     return {
         mode,
         showingInvitation,
+        format: roster.format,
+        mixedGames: roster.mixedGames,
         revision: roster.revision,
         title: roster.title,
         entrants,

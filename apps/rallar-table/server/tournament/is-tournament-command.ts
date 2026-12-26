@@ -15,6 +15,10 @@ export function isTournamentCommand(command: unknown): command is TournamentComm
     const { type, title, name, publicName, id, present } = command;
     const target = typeof id === 'number' && Number.isSafeInteger(id) && id > 0;
     switch (type) {
+        case 'format':
+            return hasExactKeys(command, ['type', 'format', 'mixedGames']) && typeof command.mixedGames === 'boolean' &&
+                (command.format === 'round-robin' ||
+                    (!command.mixedGames && (command.format === 'knockout' || command.format === 'winner-stays')));
         case 'screen':
             return hasExactKeys(command, ['type', 'mode', 'invitation']) &&
                 modes.some((mode) => mode === command.mode) &&

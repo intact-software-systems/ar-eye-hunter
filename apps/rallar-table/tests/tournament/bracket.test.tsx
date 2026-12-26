@@ -20,11 +20,14 @@ const entrants = Array.from({ length: 8 }, (_, index) => ({
     requestedByMe: false
 }));
 const preview: CupState = {
+    mixedGames: false,
     game: 'four-in-a-row',
     tableCount: 2,
     draw: createDraw(entrants.map((player) => player.id)).right!
 };
 const view: TournamentView = {
+    format: 'knockout',
+    mixedGames: false,
     revision: 1,
     title: 'Friday cup',
     mode: 'auto',
