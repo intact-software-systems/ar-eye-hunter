@@ -3,7 +3,24 @@
 A search ordered in [the search for the best way](alm-edge-reliable-rtc.md#the-search-for-the-best-way-proposed), step 1. [The bench without a browser](alm-edge-reliable-rtc-large-room-bench.md) shows 0.24 to 0.36 % of today's pairs later than 5 s at 7 pages on the good
 network, and the browser 0.57 %. **T** is today's default (`today-fallback`), **E** the new design without the cache (`ends-only`).
 
-**Status: under way.** The sections down to "The runs" were committed before the first counted run.
+**Status: done.** The sections "What was found before any run", "The explanations" and "The runs" were committed before the first counted run.
+
+## The answer
+
+**Why the bench showed too few late messages.** A message comes late when it names a player who has just joined while its sender does not have the layout with that player yet, or when it is sent just after a player left. The bench made both moments too short.
+Its joining page did its own work in no time, its leaver said goodbye where the browser's vanished, and its server's database took no time. Beyond that its planner gets no round trips, so fewer senders stand far from a joiner; that was found too late to be judged.
+
+**Can it be made right for lateness? On the good network yes, roughly. On bad networks no.**
+
+| Question to the bench                                  | May it be used now?                                                                                                                                                                                                             |
+| ------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| How often pairs are late, good network, 7 and 15 pages | **Yes, within a factor of 2 and no finer.** It passed its one more judgement with the whole range inside the mark                                                                                                               |
+| The same at 30 pages                                   | Not judged, the marks name no figure for it. Today has 8 late pairs of 6,534 on the bench and 7 of 6,385 in the browser, so later than 5 s fits. Later than 3 s does not: 8 against 28, and a busy machine is the likely reason |
+| The same above 30 pages                                | Nothing proves it, and the server's work there is that measured at 7 pages. See [other ways](#other-ways-to-judge-lateness-above-30-pages)                                                                                      |
+| How long pairs take on a bad network                   | **No.** It failed again, for the fourth time of five                                                                                                                                                                            |
+| Traffic, losses and why a pair is late                 | Yes, as before: judged again on the changed bench, and all of it held                                                                                                                                                           |
+
+For the first mark, 99.9 % within 3 s, a factor of 2 means at 7 and 15 pages: a share under 0.05 % is a pass, one over 0.2 % a fail, and between them the bench cannot tell. The browser's figure for today, about 0.5 %, is confirmed.
 
 ## What was found before any run
 
@@ -144,6 +161,34 @@ No earlier run used a round from 4100 on. Tuning used 4000 to 4033.
 
 **Foretold from the search runs:** the tail at 7 pages holds near 0.42 %, at 15 near 0.5 %. The delays on mobile-like hold, with T ahead of E at the 95th percentile. Poor is open: E's 99th percentile there hangs on whether 1 % of its pairs are missed.
 
+## What it showed
+
+All 136 runs ended with a result, and none is void. The time limit of my shell stopped them once, after 96; the other 40 were then made with the same code and seeds. A reviewer who was not told my figures computed them from the raw runs with code of their own, and reached the same values and verdicts.
+
+| Family                     | Verdict         | Figures                                                                                  |
+| -------------------------- | --------------- | ---------------------------------------------------------------------------------------- |
+| The four known facts       | **Hold**        | The nearest: 67 % of the late pairs went to a new joiner, where at least 60 % is asked   |
+| Loss and truth             | **Holds**       | Nothing lost, repeated or wrongly reported outside E on poor                             |
+| **Tail, good network**     | **Holds**       | Every range lies inside its mark, see below                                              |
+| **Delay on a bad network** | **Not trusted** | T's 95th percentile on mobile-like fails, and E's 99th on poor is narrow                 |
+| RTC load                   | **Holds**       | ACK frames and bytes, all ten cells within 16 % of the browser's bytes                   |
+| Server load, T             | **Holds, just** | 0.24, 0.85, 1.42, 1.67 and 3.96 copies. At 15, 30 and mobile-like the range reaches over |
+
+| Figure for lateness                   | Bench, range           | Mark          | Browser | Result     |
+| ------------------------------------- | ---------------------- | ------------- | ------: | ---------- |
+| Good, 7, T: later than 5 s            | 0.54 %, 0.44 to 0.65   | 0.285 to 1.14 |    0.57 | Holds      |
+| Good, 15, T: later than 5 s           | 0.58 %, 0.45 to 0.73   | 0.20 to 0.80  |     0.4 | Holds      |
+| Good, 7, E: later than 0.5 s          | 3.04 %, 2.54 to 3.61   | 1.7 to 6.8    |     3.4 | Holds      |
+| Good, 7 and 15, E: later than 3 s     | None of 101,762        | None          |    None | Holds      |
+| Mobile-like, T: 95th percentile       | 5.08 s, 4.07 to 7.08   | 2.17 to 4.88  |    3.25 | **Fails**  |
+| Poor, E: 99th percentile              | 28.7 s, 23.4 to a miss | 18.6 to 41.8  |    27.9 | **Narrow** |
+| The other ten figures of bad networks |                        |               |         | Hold       |
+
+- **Foretold and found:** 7 pages 0.42 % and 0.54, 15 pages 0.5 and 0.58. That mobile-like would hold was wrong. Poor failed where it was said to be open.
+- **On mobile-like the error has changed sides.** The bench now makes today look worse than it is: 5.1 % of its pairs are later than 5 s, 1.35 % in the browser. It still has the new design ahead at the 95th percentile, and the browser has today ahead. Why was not searched for.
+- **What the pass is worth.** The mark is wide, and the browser's figures come from ten rounds at 7 pages and five at 15. At 15 the figure leaves out one browser round with a burst, as the marks say; with it the browser has 3.3 %. The bench showed no such burst in eight rounds.
+- The pass was reached with the fault of the round trips in the bench. The bench stays as it was judged: giving it round trips would need seeds and a judgement of its own, and this was the last one.
+
 # Other ways to judge lateness above 30 pages
 
 **Today's late share can be calculated.** From the rule above, the pairs that joins make late are
@@ -166,7 +211,7 @@ The runs here replace one of 7 players every 13 s, so each stays about a minute 
 | --------------------------------------------------------------------------------------- | ------------------------------------------------------------------- | --------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------- |
 | 1. **Calculate it**, with layouts of the real planner at 50, 100 and 200                | An hour, no browser                                                 | Today's share later than 3 s from joins, at any churn, given a wait                     | The wait in a large room. Leaves. The new designs, whose resends do reach the page     |
 | 2. **Measure the wait with the real server**, and plain WebSocket clients for the pages | About a day of building; one machine holds 200 clients              | The wait at 200 with the server's true work, which option 1 needs. Also with PostgreSQL | What a busy page adds. The links between pages                                         |
-| 3. **The corrected bench**, as far as the judgement below trusts it                     | Nothing to build. A run of 100 pages takes 20 to 30 min             | Both ways side by side on the same rounds, leaves included                              | Work that grows with the room beside the database's: it is a fixed time, measured at 7 |
+| 3. **The corrected bench**, as far as the judgement above trusts it                     | Nothing to build. A run of 100 pages takes 20 to 30 min             | Both ways side by side on the same rounds, leaves included                              | Work that grows with the room beside the database's: it is a fixed time, measured at 7 |
 | 4. **Browser rooms on several machines**, 50 pages and more                             | Needs the maintainer's approval, machines, and a relay between them | The real thing                                                                          | A figure of 0.1 % needs many joins, so many rounds                                     |
 
 **Recommended: 1 and 2 before 4.** They ask for the one figure that nobody has, how long the wait is in a large room.
