@@ -615,7 +615,7 @@ Not ready, in the order the chain needs them:
 
      Manifest 26's rows: `runtime_state_store` 3,893, `resource_inbox` 2,935, `resource_inbox_results` 883, `group_state_events` 247, `client_state_events` 225, `rtc_topology_delivery_log` 4.
 
-     Open: "a level is set from the two runs of one point at one build", as this plan says above. If the rest runs after D1372 and D1373, manifest 26 needs two new runs, 16 instead of 15. It is with the coordinating session and not decided.
+     "A level is set from the two runs of one point at one build", as this plan says above. So the rest is 16 runs, not 15: manifest 26 runs twice again on the final build. They come after D1373 and with the maintainer's own go-ahead (the coordinating session, 2026-12-26).
 
    Since #1418 the prepare phase asks the control server whether it accepts the manifest, so an old build is refused before any browser starts (read in its text and change, not run here).
    - **The go-ahead for two runs**, the maintainer, 2026-12-26, relayed word for word by the coordinating session. Question: "May I start these two hosted test runs today, once #1402's rollout is reported good, and then stop?" Options: "A: Start both today (my recommendation)." / "B: Wait until tomorrow." Answer: "Start both runs today". The two are manifest 25 (5 browsers) and, only if it passes, manifest 26 (15 browsers, `rtc`, steady). It covers nothing else: the other 15 runs of the rung and manifests 07 and 09 are asked later. If the repeat falls on another day, the coordinating session tells the maintainer first.
