@@ -17929,6 +17929,85 @@ Card G, a dead tab's message, asked on its own after the six:
 - Database writes outside AppInbox: none.
 - Source: the orchestrating session's message of 2026-12-26 with the maintainer's answer.
 
+### D1392
+
+- Date: 2026-12-26
+- Status: In force
+- Question: "Should the larger run with 50 players in five rooms be built and run twice before 1.0?"
+- Options: "Build it and run twice (my recommendation)": first a trial on one machine with three small rooms, then two
+  runs on the real servers over direct connections; `ws` and `rtc-with-ws-fallback` are not tested at this size and that
+  is said openly (all three carriers would be six runs). "1.0 without this run": dropped from criterion 5 and stated
+  openly as not tested.
+- Told before the answer: about 100 to 165 lines plus tests, in the test tools only; 11 to 13 minutes a run with almost
+  all parallel jobs taken; 0 to 61 MB of relay allowance a run, up to twice that; about 27,000 rows a run.
+- Decision: "Build it and run twice".
+- Reason: D643 rules the stretch rung as 50 agents in five rooms of ten, and the materialiser refused every room but the
+  manifest's own.
+- Consequence: a manifest of several rooms names the others in `metadata.furtherRooms`. Each recipe lies in exactly one
+  declared room; a stray room is refused as before. Manifest 34 is the stretch rung over `rtc`. The two hosted runs wait
+  until enough relay allowance is left after the campaign's 16 runs, and are reported whatever they show. One-room
+  manifests materialise byte for byte as before.
+- Code and tests: `scripts/hosted-rallar/actions/hetzner-run-manifest-rooms.mjs`,
+  `scripts/hosted-rallar/actions/materialize-hetzner-run-manifest.mjs`,
+  `apps/rallar-black-box/src/hetzner/resolve-publication-workload-manifest-point.ts`,
+  `packages/tests/hetzner/several-room-manifest-materialization.test.ts`,
+  `packages/tests/rallar-black-box/hetzner-publication-workload-stretch-rung-manifest.test.ts`,
+  `packages/tests/rallar-black-box/write-publication-workload-verdict.test.ts`.
+- Database writes outside AppInbox: none.
+- Source: the orchestrating session's message of 2026-12-26 with the maintainer's answer; #1449.
+
+### D1397
+
+- Date: 2026-12-26
+- Status: In force
+- Question: "Should the proposed tolerance for two identical runs apply (100 ms typical, 150 ms slow)?"
+- Options: "Use this tolerance (my recommendation)": fixed before anyone knows the figures. "Set it after the runs": as
+  the plan worded it; fits the real network better, weaker as evidence.
+- Decision: "Use this tolerance".
+- Rule: two runs of one point and one build agree when the medians of their delivery ages differ by at most 100 ms and
+  the 95th percentiles by at most 150 ms, each age corrected by the measured clock offset of its receiving page. Of `n`
+  ages in order, counted from 0, the two are those at places `0.5 n` and `0.95 n`, rounded down. A run partly through
+  the relay makes the pair "not comparable", not failed: a pair of pages relayed at its last reading, or more than 0.1
+  MB relayed in a run. A pair too far apart without such a reason is followed by one new pair, both are reported, and if
+  that is outside again the maintainer decides. Each run still passes its own judge.
+- Applied: a `ws` run's frames take no browser route, so its relayed browser pairs do not count. A route or a build the
+  artifacts do not record is reported beside the outcome and does not change it. What follows a pair that is not
+  comparable is not ruled: both runs are reported.
+- Changed after the freeze: the script was frozen on 2026-12-26 at 21:17 UTC, before any of the 16 runs. It counted only
+  the copies that arrived over `rtc`, so it found no age on a `ws` point and would have left out the copies the fallback
+  brings. The version of this pull request counts both. It also leaves relayed browser pairs out for a `ws` point, and
+  refuses one run given twice, two points, several builds, a run that did not pass its judge and a missing clock
+  reading. All of this was done the same evening, before any of the 16 runs, and changed no limit; on 20 of 20 real runs
+  over `rtc` both versions give the same figures.
+- Reason: a band taken from the two runs it judges can always be drawn wide enough.
+- Told before the answer: 28 local pairs of one build differed by at most 13 ms in the median and 27 ms in the 95th
+  percentile; no hosted pair existed; clocks were uncertain by up to about 119 ms a run. A repeated pair comes on top of
+  the 16 runs.
+- Consequence: corrects the campaign document's "agree within a band declared from those two runs". The rule holds for
+  the campaign's 16 runs.
+- Code and tests: `apps/rallar-black-box/scripts/publication-workload-verdict/compare-publication-workload-runs.ts`,
+  `packages/tests/rallar-black-box/compare-publication-workload-runs.test.ts`,
+  `packages/tests/shared-test/alm-publication-workload/publication-workload-run-agreement.test.ts`.
+- Database writes outside AppInbox: none.
+- Source: the orchestrating session's message of 2026-12-26 with the maintainer's answer; #1449.
+
+### D1399
+
+- Date: 2026-12-26
+- Status: In force
+- Question: "Should there be one extra run with Firefox after the 16 runs?"
+- Options: "One run with Firefox (my recommendation)": the steady `rtc` point (manifest 26), 15 pages all in Firefox,
+  about 11 minutes after the 16, reported only, cannot fail criterion 5; a fault comes to the maintainer with figures
+  before anything changes. "1.0 without a Firefox run": dropped from the plan and stated openly.
+- Decision: "One run with Firefox".
+- Consequence: one hosted run with `browser_engine` set to `firefox` and no code change. It shows neither Firefox with
+  Chrome nor Safari. Not tried locally before: the machine at hand has Chromium only. Where a browser does not name the
+  path in use, the reader takes the first pair marked selected, nominated or succeeded, so the run's relay figures may
+  be wrong; its delivery verdict does not read them.
+- Code and tests: none.
+- Database writes outside AppInbox: none.
+- Source: the orchestrating session's message of 2026-12-26 with the maintainer's answer.
+
 ### D1385
 
 - Date: 2026-12-26
