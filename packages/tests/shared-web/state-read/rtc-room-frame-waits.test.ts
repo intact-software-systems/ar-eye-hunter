@@ -166,6 +166,17 @@ describe('the frames refused for want of their room\'s layout', () => {
         expect(countAnswers(waited)).toEqual({ waiting: 0, givenUp: 0 });
     });
 
+    it('take a further copy from the same neighbour once the first one\'s wait expired', async () => {
+        const fixture = createWaits();
+        const frame = createFrame('repeated');
+        const [first] = fixture.wait('b', [frame]);
+        await fixture.advance(TTL_MS);
+        const [further] = fixture.wait('b', [{ ...createFrame('repeated'), id: frame.id }]);
+        await settle();
+
+        expect([first!.answer, further!.answer]).toEqual(['given-up', 'waiting']);
+    });
+
     it('keep the place of the first copy when it is refused again after a further one arrived', async () => {
         const { refresh } = createWaits();
         const frame = createFrame('1');

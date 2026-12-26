@@ -191,6 +191,21 @@ describe('a frame that reaches a page between two room layouts', () => {
         expect(readCopies(page.delivered, frame!)).toBe(1);
     });
 
+    it('is confirmed only once the app has it when its neighbour sends a further copy while the first one waits', async () => {
+        const [frame] = await createRelayedFrames('b', [createReceiptedFrame()]);
+        const page = await openPageThatMissedTheReplacement();
+        const readReceipts = (sent: readonly ALMessage[]): readonly ALMessage[] => sent.filter((message) => parseALControlMessage(message)?.type === 'ack');
+
+        await receiveBeforeLayout(page, frame!, 'b');
+        await receiveBeforeLayout(page, frame!, 'b');
+        expect({ delivered: page.delivered, receipts: readReceipts(page.readSent('b')) }).toEqual({ delivered: [], receipts: [] });
+        await receiveReplacingLayout(page);
+
+        expect(readCopies(page.delivered, frame!)).toBe(1);
+        expect(readReceipts(page.readSentBeforeDelivery(frame!))).toEqual([]);
+        expect(readReceipts(page.readSent('b')).length).toBeGreaterThan(0);
+    });
+
     it('is not handed over late when it expired before the layout arrived', async () => {
         const [expiring, next] = await createRelayedFrames('b', [
             createFrame('frame-130', { ttlMs: LAYOUT_DELAY_MS }),

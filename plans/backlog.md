@@ -1787,11 +1787,6 @@ and it has no status list.
   again, where both agreed after 164 s, or 4 s with the mark cleared by any confirmed play.
   `town-match-recovery-window.test.ts` holds the present rule on purpose, so its reason has to be found first. To be
   repaired before a page keeps trying to return (D1375).
-- In Grumpy Town nobody takes over by itself when the host's page is loaded again and its player comes first in the
-  order of player ids: the others wait for that player, whose page has no round and so claims nothing. Both see "Host
-  match" and a press goes on with the round. In Chromium in 3 of 3 runs in which the host sorted first, 1 with D1376 and
-  2 with D1375; in the 4 in which the guest did, the guest took over (2026-12-25). An outage alone does not load the page
-  again. Next after D1375.
 - Grumpy Town does not tell the players who stayed who is missing. While one of two is cut off, the other's screen still
   says "2 friends in town" (browser runs of 2026-12-25, D1376).
 - Grumpy Town pauses for the players who stayed when an absent one returns.
@@ -1939,9 +1934,8 @@ and it has no status list.
   Hunter a refused rematch while Ops is open, in Relic Hunters a failed room refresh and a room that could not be created.
 - Grumpy Town's lobby shows the other player by an id instead of the name after "New round" (seen on main eba7e396e,
   2026-12-25). The cause was not looked for.
-- Grumpy Town could end a round of two at once when it can no longer be confirmed, instead of after about 29 s: a partner
-  who comes back in a new session is refused as a witness (`TownMatchCheckpoints`), so the wait is in vain. The page a
-  second page of the same player replaced waits in vain too. Read in code, the first also shown in a unit run.
+- Grumpy Town could end a round at once on a page that a second page of the same player replaced, instead of after about
+  29 s: it waits for an agreement in vain. Read in code only.
 - Shorten the 9 to 12 s that a message with a receipt can take over `rtc-with-ws-fallback` right after its sender's connection
   dropped (D1366, which has the table). Two causes:
   - Another player joins or leaves at that moment. A page refuses the message for good, and it goes to WS only when its

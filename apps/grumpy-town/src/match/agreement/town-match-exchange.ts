@@ -144,7 +144,7 @@ export class TownMatchExchange {
         if (lastProposal) {
             await this.frames.write(lastProposal);
             // A peer can see its own acknowledgement even when the director cannot hear it.
-            if (checkpoints.acknowledgedByAll) {
+            if (checkpoints.acknowledgedByAll && !this.connection.getView().holdsLobby) {
                 await this.writeCheckpointAction('commit', lastProposal);
             }
         }
