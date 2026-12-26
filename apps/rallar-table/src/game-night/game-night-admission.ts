@@ -11,7 +11,7 @@ import { isGuestInvitationVerifier, isRoomGuestDisplayName } from '@shared/api/r
 
 import type { GameNightVisit, InvitedGameNightVisit } from './event.ts';
 import { gameNightNavigation, readPartyId } from './game-night-navigation.ts';
-import { forgetGameNightVisit } from './game-night-visits.ts';
+import { forgetRoomVisit } from './game-night-visits.ts';
 
 export type GameNightAdmission =
     | { readonly visit: GameNightVisit; readonly pendingRequestId?: never; }
@@ -103,7 +103,7 @@ export async function readAdmissionAccess(admission: GameNightAdmission, signal:
         catch (error) {
             if (error instanceof Error && isDefinitiveApiMutationFailure(error)) {
                 await browserCredentialStore.removeIfEqual(guest.key + '.table-visit', toSavedAdmission(admission));
-                await forgetGameNightVisit(lobby.groupId);
+                await forgetRoomVisit('game-night', lobby.groupId);
             }
             throw error;
         }

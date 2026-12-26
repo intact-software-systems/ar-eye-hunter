@@ -1,5 +1,9 @@
 import { browserCredentialStore } from '@shared-web/browser/auth/browser-credential-store.ts';
-import { isApiJsonObject, type ApiJsonValue } from '@shared/api/api-json-value.ts';
+import {
+    isApiJsonObject,
+    type ApiJsonObject,
+    type ApiJsonValue
+} from '@shared/api/api-json-value.ts';
 import { isApiMutationRequestId } from '@shared/api/mutation/api-mutation-request.ts';
 import { isGuestInvitationVerifier, isRoomGuestDisplayName } from '@shared/api/room-guests/invitation.ts';
 
@@ -8,11 +12,18 @@ import { readNightTitle, type NightGame } from './round.ts';
 import { readLayout, type tableLayouts } from './table-layout.ts';
 
 export const gameNightCapacity = 6;
+
 export interface PendingGameNight {
     readonly kind: 'pending';
     readonly sourceParty?: string;
     readonly requestId: string;
     readonly choices: GameNightChoices;
+}
+
+export interface PendingParty {
+    readonly kind: 'pending';
+    readonly requestId: string;
+    readonly displayName: string;
 }
 
 export interface GameNightChoices {
@@ -27,32 +38,49 @@ export interface InvalidCreation {
     discard(): Promise<void>;
 }
 
-interface UnavailableCreation {
+export interface UnavailableCreation {
     readonly kind: 'unavailable';
     readonly message: string;
 }
 
-type CreationAttempt = SavedCreation | InvalidCreation | UnavailableCreation;
-
-interface SavedCreation {
+interface SavedCreation<Entry> {
     readonly kind: 'saved';
     readonly saved: string;
-    readonly entry: PendingGameNight;
+    readonly entry: Entry;
 }
 
-export async function readCreationAttempt(
-    key: string,
-    candidate: string,
-    retryRequestId: string | undefined
-): Promise<CreationAttempt> {
+interface CreationRequest extends ApiJsonObject {
+    readonly requestId: string;
+    readonly displayName: string;
+}
+
+interface CreationReservation<Entry> {
+    readonly key: string;
+    readonly candidate: string;
+    readonly retryRequestId: string | undefined;
+    decode(request: CreationRequest): Entry | undefined;
+}
+
+export function readCreationAttempt(key: string, candidate: string, retryRequestId: string | undefined) {
+    return readSavedCreation({ key, candidate: hostCandidate(candidate), retryRequestId, decode: toPendingGameNight });
+}
+
+export function readPartyCreationAttempt(key: string, candidate: string, retryRequestId: string | undefined) {
+    return readSavedCreation({ key, candidate, retryRequestId, decode: toPendingParty });
+}
+
+async function readSavedCreation<Entry>(
+    { key, candidate, retryRequestId, decode }: CreationReservation<Entry>
+): Promise<SavedCreation<Entry> | InvalidCreation | UnavailableCreation> {
     // Only Create can reserve a new request. Retry must leave a different tab's attempt untouched.
     const saved = retryRequestId === undefined
-        ? await browserCredentialStore.readOrCreate(key, hostCandidate(candidate))
+        ? await browserCredentialStore.readOrCreate(key, candidate)
         : await browserCredentialStore.read(key);
-    const entry = saved === null ? undefined : toPendingGameNight(saved);
-    if (saved === null || (retryRequestId !== undefined && entry?.requestId !== retryRequestId)) {
-        return { kind: 'unavailable', message: 'This Game Night request is no longer pending. Check your other tab.' };
+    const request = saved === null ? undefined : toCreationRequest(saved);
+    if (saved === null || (retryRequestId !== undefined && request?.requestId !== retryRequestId)) {
+        return { kind: 'unavailable', message: 'This request is no longer pending. Check your other tab.' };
     }
+    const entry = request && decode(request);
     if (!entry) {
         return { kind: 'invalid', discard: () => browserCredentialStore.removeIfEqual(key, saved) };
     }
@@ -72,7 +100,7 @@ function hostCandidate(candidate: string) {
     return JSON.stringify({ ...request, sourceParty });
 }
 
-function toPendingGameNight(raw: string): PendingGameNight | undefined {
+function toCreationRequest(raw: string): CreationRequest | undefined {
     let saved: ApiJsonValue;
     try {
         saved = JSON.parse(raw);
@@ -83,14 +111,24 @@ function toPendingGameNight(raw: string): PendingGameNight | undefined {
     if (
         !isApiJsonObject(saved) || !isApiMutationRequestId(saved.requestId) ||
         !isGuestInvitationVerifier(saved.guestSecret) || !isGuestInvitationVerifier(saved.invitationSecret) ||
-        saved.capacity !== gameNightCapacity || saved.lifetimeMs !== undefined ||
-        !isRoomGuestDisplayName(saved.displayName)
+        saved.lifetimeMs !== undefined || !isRoomGuestDisplayName(saved.displayName)
     ) {
         return;
     }
+    return { ...saved, requestId: saved.requestId, displayName: saved.displayName };
+}
+
+function toPendingParty(saved: CreationRequest): PendingParty | undefined {
+    if (saved.capacity !== undefined || saved.courtCapacities !== undefined) {
+        return;
+    }
+    return { kind: 'pending', requestId: saved.requestId, displayName: saved.displayName };
+}
+
+function toPendingGameNight(saved: CreationRequest): PendingGameNight | undefined {
     const title = readNightTitle(saved.displayName);
     const layout = readLayout(saved.courtCapacities);
-    if (!layout || !title || !isRoomGuestDisplayName(title.host)) {
+    if (saved.capacity !== gameNightCapacity || !layout || !title || !isRoomGuestDisplayName(title.host)) {
         return;
     }
     return {

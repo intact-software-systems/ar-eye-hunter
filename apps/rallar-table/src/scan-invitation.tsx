@@ -1,7 +1,12 @@
 import { useState, type SubmitEvent } from 'react';
 
 import { QrScanner } from './qr-scanner.tsx';
-import { readGameNightInvitation, readInvitation, readPartyInvitation } from './read-invitation.ts';
+import {
+    readGameNightInvitation,
+    readInvitation,
+    readPairingSecret,
+    readPartyInvitation
+} from './read-invitation.ts';
 
 interface ScanProps {
     readonly cancel: () => void;
@@ -13,7 +18,10 @@ export function ScanInvitation({ cancel, open }: ScanProps) {
     const [invalid, setInvalid] = useState(false);
 
     function onLink(link: string) {
-        if (!readGameNightInvitation(link) && !readPartyInvitation(link) && !readInvitation(link)) {
+        if (
+            !readGameNightInvitation(link) && !readPartyInvitation(link) && !readPairingSecret(link) &&
+            !readInvitation(link)
+        ) {
             return false;
         }
         open(link);

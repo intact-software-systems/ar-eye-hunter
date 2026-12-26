@@ -11,7 +11,7 @@ import { NextGameNight } from '../tournament/reuse-roster.tsx';
 import type { GameNightVisit } from './event.ts';
 import { accessEnded } from './game-night-failure.ts';
 import { gameNightNavigation } from './game-night-navigation.ts';
-import { forgetGameNightVisit } from './game-night-visits.ts';
+import { forgetRoomVisit } from './game-night-visits.ts';
 import { movedGuest, movedMessage } from './transfer/moved-guest.ts';
 
 interface UnavailableLobbyProps {
@@ -31,7 +31,7 @@ export function UnavailableLobby({ visit, closed, requestedClose }: UnavailableL
         async function confirm() {
             const result = closed ? 'ended' : await checkLobbyAccess(visit, signal);
             if (result === 'ended' && !lifetime.signal.aborted) {
-                await forgetGameNightVisit(visit.lobby.groupId);
+                await forgetRoomVisit('game-night', visit.lobby.groupId);
             }
             if (!lifetime.signal.aborted) {
                 setAccess(result);

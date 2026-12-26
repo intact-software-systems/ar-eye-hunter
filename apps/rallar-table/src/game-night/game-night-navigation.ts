@@ -6,6 +6,8 @@ import type { CourtAlertMessage } from '@shared/api/room-events/court-alert-mess
 
 import { scope } from '../table-participants.ts';
 
+export type RoomVisitKind = 'game-night' | 'party';
+
 export type GameNightScreen =
     | { readonly mode: 'gathering'; readonly action: 'host' | 'find' | 'resume' | 'link'; readonly value: string; }
     | { readonly mode: 'pair'; readonly link: string; }
@@ -19,6 +21,7 @@ interface Destination {
     readonly gameNight?: string;
     readonly sourceParty?: string;
     readonly pausedGameNight?: string;
+    readonly pausedParty?: string;
     readonly alert?: CourtAlertMessage;
     readonly library?: boolean;
 }
@@ -28,11 +31,15 @@ interface Destination {
 class GameNightNavigation {
     private readonly browser: Window;
     private current: Destination;
-    private tabOnly?: string;
+    private readonly tabOnly: Record<RoomVisitKind, string | undefined>;
 
     constructor(browser: Window) {
         this.browser = browser;
         this.current = browser.history.state ?? {};
+        this.tabOnly = {
+            'game-night': this.current.pausedGameNight,
+            party: readPartyId(this.current.pausedParty)
+        };
     }
 
     get active() {
@@ -68,8 +75,8 @@ class GameNightNavigation {
         this.replace({ sourceParty });
     }
 
-    get paused() {
-        return this.current.pausedGameNight;
+    getPausedVisit(kind: RoomVisitKind) {
+        return this.tabOnly[kind];
     }
 
     get alert() {
@@ -126,22 +133,24 @@ class GameNightNavigation {
         }
     }
 
-    keepInTab(groupId: string) {
-        this.tabOnly = groupId;
+    keepInTab(kind: RoomVisitKind, groupId: string) {
+        this.tabOnly[kind] = groupId;
     }
 
-    forget(groupId: string) {
-        if (this.tabOnly === groupId) {
-            this.tabOnly = undefined;
+    forget(kind: RoomVisitKind, groupId: string) {
+        if (this.tabOnly[kind] === groupId) {
+            this.tabOnly[kind] = undefined;
         }
-        if (this.active === groupId || this.paused === groupId) {
+        if (kind === 'game-night' && this.active === groupId) {
             this.replace({});
         }
     }
 
     returnToLibrary(keepPlace: boolean) {
-        const pausedGameNight = this.active ? (keepPlace ? this.tabOnly : undefined) : this.paused;
-        this.replace({ library: true, pausedGameNight });
+        if (!keepPlace && this.active === this.tabOnly['game-night']) {
+            this.tabOnly['game-night'] = undefined;
+        }
+        this.replace({ library: true, pausedGameNight: this.tabOnly['game-night'], pausedParty: this.tabOnly.party });
         // A fresh page restores the stored friend login without ending either account.
         this.browser.location.reload();
     }

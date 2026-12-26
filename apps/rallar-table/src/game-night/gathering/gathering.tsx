@@ -10,7 +10,7 @@ import { scope } from '../../table-participants.ts';
 import { setupTableGuest, stopGameNight } from '../event.ts';
 import { saveApprovedVisit } from '../game-night-admission.ts';
 import { gameNightNavigation } from '../game-night-navigation.ts';
-import { forgetPartyVisit, useRoomVisits } from '../game-night-visits.ts';
+import { forgetRoomVisit, useRoomVisits } from '../game-night-visits.ts';
 import { NearbyHost } from '../nearby/nearby-host.tsx';
 import { NearbySearch } from '../nearby/nearby-search.tsx';
 import { tableRollout } from '../table-rollout.ts';
@@ -129,7 +129,7 @@ export function Gathering(props: GatheringProps) {
             {error && action === 'resume' && (
                 <button
                     onClick={async () => {
-                        await forgetPartyVisit(value);
+                        await forgetRoomVisit('party', value);
                         back();
                     }}
                 >

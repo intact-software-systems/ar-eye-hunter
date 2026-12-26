@@ -23,7 +23,7 @@ import {
 } from './game-night-admission.ts';
 import { gameNightFailure } from './game-night-failure.ts';
 import { gameNightNavigation } from './game-night-navigation.ts';
-import { forgetGameNightVisit, writeGameNightVisit } from './game-night-visits.ts';
+import { forgetRoomVisit, writeRoomVisit } from './game-night-visits.ts';
 import {
     gameNightCapacity,
     readCreationAttempt,
@@ -115,7 +115,7 @@ export async function openGameNight(link: string, signal: AbortSignal): Promise<
 }
 
 async function missingVisit(groupId: string): Promise<GameNightEntry> {
-    await forgetGameNightVisit(groupId);
+    await forgetRoomVisit('game-night', groupId);
     return { kind: 'unavailable', message: 'Reopen your Game Night invitation to join again.' };
 }
 
@@ -199,7 +199,7 @@ export async function connectGameNight(
     const { visit } = admission;
     const { lobby, displayName } = visit;
     signal.throwIfAborted();
-    await writeGameNightVisit(lobby.groupId, Date.now());
+    await writeRoomVisit('game-night', lobby.groupId, Date.now());
     let access;
     try {
         access = await readAdmissionAccess(admission, signal);
@@ -212,7 +212,7 @@ export async function connectGameNight(
     }
     if (!access) {
         if (visit.invitationSecret === null) {
-            await forgetGameNightVisit(lobby.groupId);
+            await forgetRoomVisit('game-night', lobby.groupId);
             return { kind: 'unavailable', message: 'Your access has ended. Ask the host to let you join again.' };
         }
         const missing = await missingVisit(lobby.groupId);
@@ -234,7 +234,7 @@ export async function connectGameNight(
                 ? previewGameNight(invitation, signal, 'moved')
                 : { kind: 'unavailable', message: movedMessage };
         }
-        await forgetGameNightVisit(lobby.groupId);
+        await forgetRoomVisit('game-night', lobby.groupId);
         return failure;
     }
 }
