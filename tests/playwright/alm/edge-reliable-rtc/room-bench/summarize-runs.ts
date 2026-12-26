@@ -7,7 +7,7 @@ import type { EdgeTrialArm } from '../edge-trial-contract.ts';
 import { computeEdgeTrialFigures } from '../run/compute-edge-trial-figures.ts';
 import { toJudgedEdgeTrialRun } from '../run/compute-edge-trial-verdict.ts';
 import type { EdgeTrialRun } from '../run/run-edge-trial.ts';
-import { computeLoadRatios, computeMeanLoad, computeRoomLoad, type RoomLoad } from './compute-load-ratios.ts';
+import { computeLoadRatios, computeMeanLoad, toRoomLoad, type RoomLoad } from './compute-load-ratios.ts';
 import { computeLongTailCause } from './compute-long-tail-cause.ts';
 
 /**
@@ -35,7 +35,7 @@ for (const directory of process.argv.slice(2)) {
         summaries.push({
             cell: `${condition} ${pageCount}p ${sendIntervalMs}ms${name.includes('-one-sender') ? ' one sender' : ''}`,
             arm,
-            load: computeRoomLoad(run),
+            load: toRoomLoad(figures),
             seed,
             messages: figures.messages,
             figures,

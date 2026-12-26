@@ -1,4 +1,4 @@
-import type { EdgeTrialRun } from '../run/run-edge-trial.ts';
+import type { EdgeTrialFigures } from '../run/compute-edge-trial-figures.ts';
 
 /** What the busiest page and the server carry in one run. */
 export interface RoomLoad {
@@ -9,11 +9,11 @@ export interface RoomLoad {
     readonly serverCopiesPerMessage: number;
 }
 
-export function computeRoomLoad(run: EdgeTrialRun): RoomLoad {
+export function toRoomLoad(figures: EdgeTrialFigures): RoomLoad {
     return {
-        busiestFramesPerSecond: computeBusiestRate(run, 'frames'),
-        busiestBytesPerSecond: computeBusiestRate(run, 'bytes'),
-        serverCopiesPerMessage: computeServerCopies(run)
+        busiestFramesPerSecond: figures.busiestPageFramesPerSecond,
+        busiestBytesPerSecond: figures.busiestPageBytesPerSecond,
+        serverCopiesPerMessage: figures.webSocket?.received.dataFramesPerMessage ?? 0
     };
 }
 
@@ -37,17 +37,4 @@ export function computeLoadRatios(
         busiestBytesPerSecond: toRatio('busiestBytesPerSecond'),
         serverCopiesPerMessage: toRatio('serverCopiesPerMessage')
     };
-}
-
-/** A page keeps sending confirmations and resends in the drain, so its frames are spread over that time too. */
-function computeBusiestRate({ participants, input }: EdgeTrialRun, unit: 'frames' | 'bytes'): number {
-    return Math.max(...participants.map(({ sentFrames, measuredMs, leftAtMs }) => {
-        const total = Object.values(sentFrames).reduce((sum, count) => sum + count[unit], 0);
-        return total / (measuredMs + (leftAtMs === undefined ? input.drainMs : 0)) * 1_000;
-    }));
-}
-
-function computeServerCopies({ participants }: EdgeTrialRun): number {
-    const messages = participants.flatMap(({ sends }) => sends).filter(({ audience }) => audience.length > 0).length;
-    return participants.reduce((sum, { webSocket }) => sum + (webSocket?.received.data.frames ?? 0), 0) / messages;
 }
