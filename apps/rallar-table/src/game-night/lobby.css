@@ -1,0 +1,120 @@
+.night {
+    overflow-wrap: anywhere;
+}
+.night > button {
+    margin: 12px 8px 0 0;
+}
+.night > .back {
+    margin: 0 0 24px;
+}
+.night .night-table {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 6px;
+    background: var(--ink);
+    color: #fffaf0;
+    padding: 18px;
+    margin-top: 22px;
+    border-radius: 12px;
+}
+.night ul {
+    list-style: none;
+    padding: 0;
+}
+.night .invitation {
+    border-bottom: 1px solid var(--line);
+    padding-bottom: 18px;
+    margin-bottom: 12px;
+}
+
+.night li {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 8px;
+    min-height: 52px;
+}
+.night li button {
+    min-height: 44px;
+    padding: 6px 14px;
+    margin: 4px;
+}
+.night > p {
+    margin-block: 10px;
+}
+.night-actions, .round-status, .night-offer {
+    display: flex;
+    gap: 10px;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    margin-block: 12px;
+}
+.night-actions .primary { margin: 0; }
+.night-offer {
+    padding: 16px;
+    border: 1px solid var(--accent);
+    background: #fff7dd;
+    border-radius: 12px;
+}
+.night-offer .night-actions { width: 100%; margin: 0; }
+.night-round .play { margin: 16px 0 25px; }
+.night-round .history { margin: 18px 0; }
+.night-round .history li { display: list-item; min-height: 0; }
+.night-round > button + button { margin-left: 6px; }
+.round-status { font-weight: 600; }
+.round-status strong { font-size: 1rem; }
+.turn-clock {
+    display: inline-block;
+    font-variant-numeric: tabular-nums;
+    background: #fff7dd;
+    color: var(--ink);
+    padding: 4px 12px;
+    border-radius: 20px;
+    font-weight: 600;
+}
+
+.night label.night-size {
+    display: flex;
+    gap: 12px;
+    align-items: center;
+    min-height: 44px;
+    cursor: pointer;
+}
+.night-size input {
+    width: 22px;
+    height: 22px;
+    flex-shrink: 0;
+    margin: 0;
+    accent-color: var(--ink);
+}
+
+.night form select {
+    width: 100%;
+    padding: 12px;
+    border: 1px solid var(--ink);
+    background: #fffdf7;
+    color: inherit;
+    margin-top: 6px;
+    border-radius: 9px;
+    font: inherit;
+}
+.night-round[data-game="battleship"] .play {
+    background: var(--ink);
+    border-radius: 12px;
+    padding: 16px 8px;
+}
+@media (max-width: 480px) {
+    .night:has(.night-round) > h1 {
+        font-size: 2rem;
+    }
+    .night:has(.night-round) > .night-actions .primary {
+        margin-top: 0;
+    }
+    .night:has(.night-round) .night-table {
+        margin-top: 12px;
+        padding: 12px;
+    }
+}

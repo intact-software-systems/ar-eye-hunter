@@ -1,0 +1,154 @@
+import { WebSocket } from 'ws';
+
+import { isApiJsonObject, type ApiJsonValue } from '../../../packages/shared/api/api-json-value.ts';
+import type { RoomEvent } from '../../../packages/shared/api/room-events/room-event.ts';
+import type { Timers } from '../../../packages/shared/resilience/timers.ts';
+
+import type { LiveDisplay } from '../src/game-night/display/display-view.ts';
+import { turnSeconds, type NightGame } from '../src/game-night/round.ts';
+import type { TournamentReply } from '../src/tournament/roster.ts';
+import { EveningScores } from './evening-scores.ts';
+import { TableRound } from './table-round.ts';
+import { Tournament } from './tournament/tournament.ts';
+import { readTableEvent, verifyRound, type LobbyAccess } from './verify-round.ts';
+
+export namespace EventCourts {
+    export interface Dependencies {
+        readonly target: string;
+        readonly timers: Timers;
+        readonly random: () => number;
+        readonly newMatchId: () => string;
+    }
+    export interface Lobby {
+        readonly game: NightGame;
+        readonly closesAt: number;
+        readonly courts: Map<string, TableRound>;
+        readonly scores: EveningScores;
+        readonly tournament: Tournament;
+        readonly cancelExpiry: () => void;
+    }
+}
+
+export class EventCourts {
+    private readonly lobbies = new Map<string, EventCourts.Lobby>();
+    private readonly dependencies: EventCourts.Dependencies;
+    private ended = false;
+
+    constructor(dependencies: EventCourts.Dependencies) {
+        this.dependencies = dependencies;
+    }
+
+    private getActiveLobby(event: RoomEvent.View, now: number) {
+        const lobby = this.lobbies.get(event.lobby.groupId);
+        return lobby && lobby.closesAt === event.closesAt && now < lobby.closesAt ? lobby : undefined;
+    }
+
+    async tournament(ticket: ApiJsonValue): Promise<TournamentReply> {
+        const event = await readTableEvent(this.dependencies.target, ticket);
+        const lobby = event && this.getActiveLobby(event, this.dependencies.timers.nowMs());
+        if (!event || !lobby || !isApiJsonObject(ticket)) {
+            return { error: 'Reconnect to Game Night.', view: null };
+        }
+        return lobby.tournament.respond(event, ticket);
+    }
+
+    publicView(event: RoomEvent.View): LiveDisplay | undefined {
+        const now = this.dependencies.timers.nowMs();
+        const lobby = this.getActiveLobby(event, now);
+        if (!lobby) {
+            return;
+        }
+        const tables = event.courts.map(({ groupId, occurrence, capacity, availableSeats }) => {
+            // Release rotates the court in Rallar before the next players connect to this referee.
+            const round = lobby.courts.get(groupId);
+            const occupied = availableSeats < capacity && round?.config.occurrence === occurrence;
+            return { computer: capacity === 1, view: occupied ? round.publicView() : null };
+        });
+        return { status: 'live', game: lobby.game, tables, scores: lobby.scores.toStandings(), now };
+    }
+
+    async connect(socket: WebSocket, ticket: ApiJsonValue) {
+        const { target, timers } = this.dependencies;
+        const access = await verifyRound(target, ticket);
+        if (socket.readyState !== WebSocket.OPEN) {
+            return;
+        }
+        if (typeof access === 'number') {
+            return socket.close(access);
+        }
+        const { lobbyId, closesAt } = access;
+        if (this.ended || closesAt <= timers.nowMs()) {
+            return socket.close(4004);
+        }
+        const lobby = this.lobbies.get(lobbyId);
+        if (lobby && (lobby.closesAt !== closesAt || access.kind !== 'standings' && lobby.game !== access.game)) {
+            return socket.close(4001);
+        }
+        if (access.kind === 'standings') {
+            socket.send(JSON.stringify((lobby?.scores ?? new EveningScores()).toStandings()));
+            return socket.close(1000);
+        }
+        if (access.kind === 'lobby') {
+            const active = lobby ?? this.startLobby(access);
+            const game = active.game;
+            socket.send(JSON.stringify(access.timed ? { game, turnSeconds } : { game }));
+            return socket.close(1000);
+        }
+
+        const { groupId, occurrence } = access;
+        let round = lobby?.courts.get(groupId);
+        if (!lobby || !round || round.config.occurrence > occurrence || round.config.capacity !== access.capacity) {
+            return socket.close(4004);
+        }
+        if (round.config.occurrence < occurrence) {
+            round.end();
+            round = new TableRound({ ...round.config, occurrence, interrupted: false });
+            lobby.courts.set(groupId, round);
+        }
+        round.connect({ socket, ticket, access });
+    }
+
+    end() {
+        this.ended = true;
+        for (const lobbyId of this.lobbies.keys()) {
+            this.endLobby(lobbyId);
+        }
+    }
+
+    private startLobby({ lobbyId, game, timed, closesAt, courts }: LobbyAccess) {
+        const { timers } = this.dependencies;
+        const rounds = new Map<string, TableRound>();
+        const scores = new EveningScores();
+        for (const { groupId, occurrence, availableSeats, capacity } of courts) {
+            // An occupied court seen before this referee has any state may have lost a position.
+            rounds.set(
+                groupId,
+                new TableRound({
+                    ...this.dependencies,
+                    scores,
+                    game,
+                    timed,
+                    capacity,
+                    occurrence,
+                    interrupted: availableSeats < capacity
+                })
+            );
+        }
+        const cancelExpiry = timers.schedule(() => this.endLobby(lobbyId), closesAt - timers.nowMs());
+        const lobby = { game, closesAt, courts: rounds, scores, cancelExpiry, tournament: new Tournament() };
+        this.lobbies.set(lobbyId, lobby);
+        return lobby;
+    }
+
+    private endLobby(lobbyId: string) {
+        const lobby = this.lobbies.get(lobbyId);
+        if (!lobby) {
+            return;
+        }
+        this.lobbies.delete(lobbyId);
+        lobby.cancelExpiry();
+        for (const round of lobby.courts.values()) {
+            round.end();
+        }
+    }
+}

@@ -1,0 +1,38 @@
+{
+  "name": "rallar-table",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "dev:api": "bun run --no-env-file --preload ./local-api.ts ../api-v1/src/main.ts",
+    "typecheck": "tsc --noEmit && tsc -p tsconfig.worker.json",
+    "build": "npm run typecheck && vite build",
+    "test": "vitest run tests",
+    "test:browser": "playwright test --config playwright.config.ts"
+  },
+  "dependencies": {
+    "@types/ws": "8.18.2",
+    "@weshell/xiangqi.js": "1.0.6",
+    "chess.js": "1.4.0",
+    "jsqr": "1.4.0",
+    "react": "^19.2.7",
+    "react-dom": "^19.2.7",
+    "three": "0.180.0",
+    "tsshogi": "2.3.4",
+    "uqr": "0.1.2",
+    "ws": "8.23.0"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.65.0",
+    "@types/react": "^19.2.17",
+    "@types/react-dom": "^19.2.3",
+    "@types/three": "0.180.0",
+    "@types/web-push": "3.6.4",
+    "@vitejs/plugin-react": "^6.0.3",
+    "typescript": "7.0.2",
+    "vite": "^8.3.8",
+    "vitest": "^5.1.0",
+    "web-push": "4.0.0"
+  }
+}

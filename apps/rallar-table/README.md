@@ -1,0 +1,267 @@
+# Rallar Table
+
+Choose a classic from the library. Every game offers Easy, Medium and Hard computer play and Rallar friend play.
+
+From the repository root with workspace dependencies installed, run
+`npm --workspace rallar-table run dev` and open http://127.0.0.1:5181.
+Choose a game, a level and a side. Computer play works without
+a Rallar account or server. Open **How to play** for the rules.
+
+Hex, Checkers, Reversi and Four in a Row also offer Beginner and Expert. Beginner
+leaves openings for practice. Expert searches more replies before choosing a move.
+
+Star a game to pin it. **Play again** remembers up to three games after a move and opens
+setup for confirmation. Favorites, recent choices and saved opponents stay on this browser.
+Anonymous and signed-in libraries are separate. Clearing recent games keeps your favorites.
+
+In Xiangqi, Red starts. Choose Latin labels or Chinese characters and select a piece to
+see the moves allowed by the river, palace and cannon screens. Stalemate is a loss.
+The game follows [Club Xiangqi](https://www.clubxiangqi.com/rules/) for ongoing checks,
+chases and automatic draws. See **How to play** for the move limits.
+
+In Shogi, play Sente or Gote. Switch between Latin and Japanese labels with **Kanji**.
+Select a captured piece from your hand to see legal drops. A promotion choice stays local
+until you decide. The game uses [FESA rules](https://fesashogi.eu/rules/) with automatic
+repetition adjudication and validated entering-king declarations.
+
+In Hex, Red connects top to bottom and Blue connects left to right. On the second move,
+Blue can swap the opening stone across the diagonal. Zoom in to inspect a cell or use
+the arrow keys to move and Space to place a stone.
+
+In Morris, select an empty point to place a stone. After placement, select your stone
+and its destination. A mill prompts for a removal before the turn is sent. For example,
+`d6×a7` places at d6 and removes a7. `d2–d3` slides or flies from d2 to d3.
+
+For a local friend match, start `npm --workspace rallar-table run dev:api` in another
+terminal first. This uses Bun and the real API with ephemeral in-memory accounts and rooms.
+Use a separate browser profile or device per player. Choose **Friend**, sign in, select
+the table size where offered and create a table. Have each guest scan the QR using a phone
+camera or **Scan QR code**. The same link works by paste. Reveal and share the code separately.
+Sign in, enter the code, join and select **Ready**. Camera frames are decoded locally.
+
+After a result, use **Remember opponent on this device** and give the person a local name.
+Both players can open **Play with friends**. Select a title and invite a saved player.
+Keep that page open while the recipient accepts or declines. The offer lasts up to five
+minutes and lapses after ten seconds without sender contact. Both people choose **Ready**.
+If delivery is unavailable, create a QR table and share the code separately.
+
+For the same group, use **Choose another game** after a result. Everyone must agree.
+Decline to return to the result. Six players can rematch Chinese Checkers or leave.
+For 9×9, 13×13 or 19×19 Go, pass twice to review the score. Mark whole dead groups and agree twice,
+or resume play to settle a disagreement on the board. Zoom in and drag the larger boards
+for precise placement. Each board size has its own invitation and saved setup.
+
+Set TABLE_API_TARGET on Vite to use a configured API. For phones, open the same trusted
+HTTPS origin on every device before creating the table. A loopback link stays on one device.
+Route /api (including WebSockets) to Rallar and both /table-play and /table-offers to the Table server.
+The Vite dev and preview configurations attach that server automatically. A static build by
+itself cannot referee a game. Use one process for a room's lifetime. Restarting loses matches.
+
+The original two-seat games, Backgammon and Kalah trust the creator's browser. Keep it open.
+Go, larger tables and private games run in memory outside player browsers. Everyone must vote
+to rotate seats. Leaving ends the table. Reconnect within one minute of a dropped connection.
+No ranked play, durable saves or mixed computer and human rooms are provided.
+
+## Install on a phone
+
+Open the trusted HTTPS site and choose **Install Rallar Table**. On iPhone use
+Safari's Share menu and **Add to Home Screen**. Open the installed app before
+joining an evening. Choose **Scan QR code** to scan the host's code or paste the
+invitation there. An installed app may have separate storage from the browser.
+If you already joined elsewhere, return there to avoid taking a second place.
+
+Serve the production build at the origin root with the manifest and icons.
+Serve `/table-worker.js` as JavaScript. The worker handles failed home page
+navigations with **Retry**. You need a connection to launch the app. Close all
+Table windows after play to let a waiting worker update take effect.
+
+## Table-ready alerts
+
+In the lobby choose **Notify me when my table is ready** on each device where
+you want alerts. Allow notifications, wait for confirmation, then choose **Play next**.
+An alert lets you check a seat offer. Tap **Take seat** to accept before time runs out.
+If the offer has expired you can queue again. **Turn off alerts** withdraws consent
+for this evening on this device. You can always use the lobby without notifications.
+
+For deployment, follow the [Rallar Web Push setup](../../examples/pickup-event/README.md).
+Supply the same VAPID credentials to each API replica through secret storage and
+keep them stable across restarts. The browser uses the public capability endpoint.
+Delivery needs internet access even on home Wi-Fi. The browser tests use temporary
+keys and a simulated push service. Use the [phone checklist](field-test.md) for delivery.
+
+## Roll out or pause Game Night features
+
+Install the app first. To run a lobby without new alert subscriptions, build with
+`VITE_GAME_NIGHT=true VITE_TABLE_ALERTS=false`. Enable enrollment after configuring
+the API and verifying the public key. Keep the same HTTPS origin and serve the
+replacement worker at `/table-worker.js` with root scope. Keep previous assets
+available to open games. Close all Table windows after play to activate the update.
+Leave guest storage and subscriptions intact.
+
+These build settings default to enabled inside Game Night. Each `false` setting
+changes the controls shown by the next client build. The referee and Rallar still
+validate every move and event action. Already open clients keep their prior settings.
+
+| Build setting                  | What pauses                                       | What remains available                     |
+| ------------------------------ | ------------------------------------------------- | ------------------------------------------ |
+| `VITE_TABLE_ALERTS=false`      | New alert enrollment                              | Opt-out and verification of pending clicks |
+| `VITE_TABLE_TRANSFER=false`    | Issuing or replacing codes                        | Cancel or redeem an existing code          |
+| `VITE_TABLE_EXTRA_GAMES=false` | Hosting new Hex, Reversi and Four in a Row nights | Existing invitations and rounds            |
+| `VITE_TABLE_MIXED=false`       | Offering a computer at a new Table 2              | Existing computer tables                   |
+| `VITE_TABLE_STANDINGS=false`   | Opening TV and standings                          | Ordinary watching and referee scoring      |
+| `VITE_TABLE_CLOCK=false`       | Starting a new timed night                        | Existing deadlines and results             |
+
+After deployment reopen from the Home Screen. Confirm **Resume Game Night**
+restores the same guest, check an outstanding alert, and verify **Turn off alerts**
+still works. Rebuild without the relevant override to resume offering the feature.
+
+## Game Night pilot
+
+Use the [home Wi-Fi field test](field-test.md) to check a full evening on phones.
+
+Start the local API as above and launch the browser with
+`VITE_GAME_NIGHT=true npm --workspace rallar-table run dev`. Choose **Host Game Night**,
+choose Checkers, Battleship, Hex, Reversi or Four in a Row, enter a name and
+optionally select **Two tables** for four
+simultaneous players. The game applies to both tables for the evening. A guest can check
+the game before joining, then accept or decline the seat separately. The short code by
+each guest's name helps the host distinguish guests who chose the same name.
+Share the participant QR or copied link. Visitors choose a name
+and tap **Join**. The link admits anyone who has it, so share it privately.
+Use **Back to library** to keep your place. On the same device and browser profile,
+choose **Resume Game Night** even after closing the window. Reopen the invitation
+if the browser could not save your visit. The host can remove a participant after
+releasing any claimed seat, or close the evening.
+
+Use **Offer hosting** in Participants before leaving. The other guest must choose
+**Accept hosting**. This preserves the boards, queue and invitation. If the host disappears,
+wait for **Claim hosting**. The local API allows recovery after two minutes without the host
+when no successors have been nominated. The first claim the server accepts wins.
+
+Choose **Play next**, then **Take seat** before the offer expires. **Watch** leaves
+your place in the queue intact. Use **Resume seat** after a reload. **Leave round**
+interrupts play without a winner. The host can release even a partially filled table.
+Each release starts a fresh round for the next pair. In Battleship only the player can see
+their fleet. Watchers can switch between Navy and Gold shots. A seated host sees the other
+table's turn and result without leaving their own board.
+
+Route WebSocket upgrades for `/table-round` to the same Table instance throughout the
+evening. The referee keeps positions in memory. If it restarts, release affected tables
+before resuming play. Reopen the lobby after a restart. Already occupied tables are
+interrupted even if they were still waiting for the second player.
+
+The development API allows six people and up to two tables. Set `TABLE_GAME_NIGHT_API=false`
+when launching that API to exercise disabled hosting. Other deployments must explicitly include
+`"rallar-table":{"workspaceId":"default","defaultCapacity":6,"maximumCapacity":6,"maximumCourts":2}` in their
+complete `RALLAR_GUEST_EVENT_POLICIES_BY_APPLICATION_JSON` object and restart the API.
+This policy restricts creation to the default workspace. The front-end switch controls visibility, while
+the API controls guest creation. Use trusted HTTPS on a shared network for camera access.
+
+## Add a game
+
+Define a stable ID and rules version in `src/games.ts` for a host-run game or `src/party/games.ts` for a server-run game. Register lazy setup, rules and friend match views in `src/catalogue.ts`. Keep the game ID
+stable across the catalogue and rules. Implement TableRules in the feature with its position,
+complete action, decoders, notation, computer strategy and board. GameSetup passes the
+rules, board, colours and worker factory to ComputerMatch. Use runComputer in the worker and useBoardScene for WebGL lifecycle. GameTable renders the common
+controls. Give OnlineMatch the board, colours, rules and decoders. It connects the controls
+to OnlineTable for seat checks, retries and snapshots.
+
+For more than two seats or hidden information, implement PartyGame with supported counts,
+a rules factory, public move descriptions and a view for each seat. Use PartySetup and
+PartyMatch. Only the acting seat's view goes to the computer worker. Register the game in
+server/create-referee.ts as well as the catalogue. Keep server rules independent of browser
+modules. Test private views on initial deal, turns and reconnect, including the move list.
+
+For a new difficulty range, compare fixed tactical positions and games from both seats,
+measure worker latency on representative boards and qualify the game in `src/library/difficulty.ts`.
+Setup and recent games use the same list.
+
+The shared pan surface and carved-piece renderer live in `src/board/`. The browser
+journeys under `browser/recovery/` interrupt a submitted turn, compare both players’
+views and continue the match. They cover Hex, Shogi, Xiangqi and both larger Go sizes.
+
+See `tests/placement.ts` and `tests/online` for a single-location game using the same lifecycle.
+See the [decisions](../../docs/decisions/rallar-table.md) for the limits of casual play.
+
+Run `npm --workspace rallar-table test`, `npm --workspace rallar-table run build` and
+`npm --workspace rallar-table run test:browser`. The last command needs Playwright Chromium and
+Bun and starts its own API and Vite servers on ports 18281 and 5281.
+
+## Rallar diagnostics for field tests
+
+Set `VITE_TABLE_DIAGNOSTICS=true` when building a field client. Add
+`VITE_GAME_NIGHT=true` to include Game Night. Ordinary builds omit the drawer.
+Open **Diagnostics** in the header. The preview updates every second while open.
+**Copy diagnostics** copies the visible report for manual sharing. It never uploads a report.
+
+Compare the lobby connection with the round connection. A working lobby can still
+have an interrupted board. Check the offer result separately. An expired offer
+can follow a successful return. A device subscription alone cannot confirm consent
+for an evening. A missing observation reads **unknown**. Measurements more than
+30 seconds old are marked **stale**. The panel sends no test messages. An event
+refresh includes server processing time and cannot measure socket latency.
+
+## Move a waiting guest
+
+When waiting or holding an offer, select **Get transfer code**. On the destination
+device open the original invitation and choose **Transfer my place** with the code
+before joining. This works at capacity. An offer keeps its deadline. A host must
+hand over hosting first, and a seated player must finish the round and queue again.
+
+Keep the code private. **Cancel transfer** revokes an unused code. If a reply is
+lost, retry on the same device with the same code. After a successful move the old
+device loses the place. Choose notifications again on the receiving device.
+
+## A computer at the second table
+
+Select **Two tables** and **Computer at Table 2** when hosting. Rallar offers
+the two human places at Table 1 first. A third player can choose **Play against
+computer** or decline before play begins. The computer uses Easy difficulty.
+It sees only its own Battleship view. Later guests can watch or wait for a
+place. Releasing either table leaves the other game alone.
+
+## Standings and TV view
+
+In the lobby choose **Evening standings** for wins, draws and losses by participant
+code. Human and computer games have separate tables. Only completed rounds count.
+The referee keeps these scores in memory. Restarting it clears the scores.
+
+For a shared screen, join the invitation as a guest and choose **TV view** before
+queueing. This uses one of the six lobby places and no playing seat. Both boards
+follow the current pair through releases. The screen uses spectator views and
+omits guest names, invitations and hosting controls. Select **Exit TV view** to
+return to the lobby.
+
+## Timed Four in a Row
+
+The host can select **30 seconds per turn** when creating a Four in a Row
+evening. The default is untimed. The clock starts when both sides are ready
+and resets after a legal move. The same rule applies at a computer table.
+A disconnect does not stop the clock. The player whose turn it is can still
+move if the other player disconnects. Rejoin using **Resume seat**. When
+everyone disconnects, the referee settles an elapsed turn once someone
+reopens the same round.
+
+The server decides whether the move arrived in time when it processes the
+verified turn. At the deadline the opponent wins. The display can briefly
+show **Checking result…** while waiting for the referee. Seat offers have
+their own deadlines. Releasing an unfinished table awards no points.
+
+## Finding the Game Night code
+
+- [Lobby lifecycle](src/game-night/lobby.tsx) calls [openGameNight](src/game-night/event.ts)
+  to restore a visit or inspect an invitation. Leaving aborts the subscription and
+  stops the guest session. [ActiveLobby](src/game-night/active-lobby.tsx) owns table
+  selection and passes event actions to [seating](src/game-night/seating.tsx).
+- [TableAlerts](src/game-night/alerts/table-alerts.tsx) manages consent.
+  The [worker](src/install/table-worker.ts) forwards clicks to
+  [TableAlertsOpened](src/game-night/alerts/table-alerts-opened.tsx). Seating
+  refreshes the private offer before presenting a claim. [SendPlace](src/game-night/transfer/send-place.tsx)
+  and [ReceiveTransfer](src/game-night/transfer/receive-transfer.tsx) move a visit.
+- [useRound](src/game-night/use-round.ts) connects a player or watcher and closes
+  that socket on exit. [EventCourts](server/event-courts.ts) checks
+  [access](server/verify-round.ts) and retires old rounds on rotation.
+  [TableRound](server/table-round.ts) serializes turns and deadlines, projects
+  each view and records finished games in [EveningScores](server/evening-scores.ts).
+  [TV and standings](src/game-night/standings/scoreboard.tsx) read spectator views
+  and public totals. Ending the lobby discards its in-memory tables and scores.

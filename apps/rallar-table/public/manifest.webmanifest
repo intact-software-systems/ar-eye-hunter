@@ -1,0 +1,15 @@
+{
+    "id": "/",
+    "name": "Rallar Table",
+    "short_name": "Rallar Table",
+    "description": "Play board games against the computer, meet friends or join a Game Night.",
+    "start_url": "/",
+    "scope": "/",
+    "display": "standalone",
+    "theme_color": "#fcf7ed",
+    "background_color": "#fcf7ed",
+    "icons": [
+        { "src": "/table-192.png", "type": "image/png", "sizes": "192x192", "purpose": "any" },
+        { "src": "/table-512.png", "type": "image/png", "sizes": "512x512", "purpose": "any maskable" }
+    ]
+}

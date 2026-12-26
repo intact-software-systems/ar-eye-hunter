@@ -176,6 +176,11 @@ function decodeJson(raw: string): ApiV1ConfigurationSourceValue {
 
 const ENVIRONMENT_SETTINGS: readonly EnvironmentSetting[] = [
     {
+        name: 'RALLAR_GUEST_EVENT_POLICIES_BY_APPLICATION_JSON',
+        decode: decodeJson,
+        apply: (source, value) => source.group.guestEventPoliciesByApplication = value
+    },
+    {
         name: 'RALLAR_TEMPORARY_ROOM_POLICIES_BY_APPLICATION_JSON',
         decode: decodeJson,
         apply: (source, value) => source.group.temporaryRoomPoliciesByApplication = value

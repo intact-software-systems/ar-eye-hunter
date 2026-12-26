@@ -1,0 +1,159 @@
+# Game Night on home Wi-Fi
+
+Allow about 15 minutes for **Run one Checkers evening** alone. Schedule the other
+exercises separately. Use six independent browser sessions, including Safari on a
+physical iPhone and Chrome on a physical Android phone. Label the sessions A to F.
+Use temporary names and keep the invitation private. Have a stopwatch ready.
+
+Open the same trusted HTTPS site and its `/api/config` path on each device. Check that
+both respond. Stop if the certificate is untrusted. Record reachability failures
+separately from problems joining or playing.
+
+## Check installation and return
+
+Use a separate evening for this check. On both phones open **Install Rallar Table**
+and follow the instructions. Launch from the Home Screen. Check the icon and
+standalone layout, including the edges of the display. Keep another participant
+in a normal browser throughout. Scan the host's code inside each installed app.
+Choose **Play next** and **Take seat**. Play one turn, return to the library on
+one phone and close both apps. Launch again from the icons and choose
+**Resume Game Night**, then **Resume seat**. Check the original position and
+verify with the host that each player appears once in the same seat.
+
+Close the apps and disconnect one phone from all networks. Reopen it, reconnect
+and tap **Retry**. Verify the same place is available. Restore the original
+network settings, close the evening and check that a fresh launch no longer
+offers it after the device observes closure.
+
+## Receive a table alert with the app closed
+
+Use a trusted HTTPS origin with Web Push enabled and internet access for delivery.
+Keep the host's roster open on another device. Use one Checkers table, two seated
+players and a fifth player in a normal browser without alerts. Run this sequence
+once on each installed phone with the other phone out of the queue.
+
+1. On the test phone choose **Notify me when my table is ready**, grant permission
+   and wait for confirmation. Choose **Play next**. Check the host sees the waiting
+   player. Close the installed app, lock the screen and release the occupied table.
+2. Tap the system notification immediately. Check that the lock screen showed no
+   names or invitation details. Confirm the guest sees the offer and time remaining.
+   Choose **Take seat**. The host should see the same guest once. Fill the other seat
+   with the browser player. Verify both can play.
+3. Release the table, fill it again and queue the phone followed by the browser
+   player. Close the app and release again. Have the browser player take the other
+   seat. Wait for the host to see the phone's offer expire. Have another guest take
+   its place. Open the old notification. Check the expiry explanation, choose
+   **Play next** and verify the seated pair can still play.
+4. Hand hosting over. Disconnect the phone briefly while waiting, then reconnect
+   and repeat the timely return with the new host. Turn off alerts on this phone
+   and verify queueing and taking a seat from the lobby still work.
+
+Record delivered, missed, timely and expired returns separately. Count a tap only
+when a real system notification arrived. If the host confirms a live offer but the
+notification never arrives, record the miss and use the lobby. An opened URL or
+simulated worker event cannot prove delivery.
+
+## Inspect a missed seat in a field build
+
+1. Before joining, open **Diagnostics** in the header. Check the display mode,
+   service worker, push support and notification permission. Close the drawer,
+   join and opt in. Check the event consent after confirmation. On a new
+   launch, an unknown consent means this client has no confirmation yet.
+2. After a late return, check for a recovered click, private refresh and expired
+   offer. Verify no claim happened until you chose **Take seat** on a live offer.
+3. During a separate round interrupt the connection briefly. Restore the network
+   and reconnect. Compare lobby and round status, occurrence and last revision
+   with the other player. Check that an old sample is marked stale.
+4. As a Battleship watcher, inspect the preview. Stop if you see a name, code,
+   link, identifier, board position or private fleet. If safe, choose
+   **Copy diagnostics** and compare the pasted text with the preview at copy
+   time. Delete the copy and clear the clipboard after the check.
+
+## Run one Checkers evening
+
+1. A chooses **Host Game Night**, **Checkers** and **Two tables** and creates the
+   event. A uses **Copy link** and keeps the participant invitation in a private
+   temporary note for step 8. Time each scan until the lobby appears.
+   B, C and D scan the same invitation together, enter names and tap **Join**. Refresh D
+   during admission. A should see four participants including one host. Nobody signs in.
+2. B uses the Android phone and chooses **Play next** and **Take seat**. C chooses **Play next** on the iPhone
+   and locks it while the offer is visible. Keep C locked for more than two minutes.
+   E and F join. D, E and F each queue and take a seat in turn. Wait for the last
+   offer if necessary. Unlock C. Confirm the four seated players retain their seats
+   and C can queue again. A and C should **Watch** Table 1 and choose **Play next**.
+3. Play an opening move on Table 2. On Table 1 check B is Red.
+   Disable cellular data, move c3 to d4 and immediately
+   switch Wi-Fi off. Turn Wi-Fi back on and start timing recovery when it reconnects.
+   Use **Reconnect** or **Resume seat** if prompted.
+   Compare the move list, position and turn across
+   both players and watchers. An accepted move appears once. If you see
+   **Round interrupted · no winner**, record it. In either case, leave Table 1
+   in place until step 4.
+4. Time both rotations in steps 4 and 5 from confirmation until the next
+   pair's first move. On Table 1, A chooses **Release table** and taps
+   **End interrupted round** if shown, otherwise **Confirm release**.
+   A and C choose **Take seat** when they receive
+   their offers. Check the opening position and empty history. Read the seat labels
+   to find Red. Play one move. Verify the previous pair cannot move. Table 2 should
+   retain its first move and accept a reply. If an old release request is still
+   pending, let it arrive and verify the replacement survives. Record this as
+   untested if no delayed request occurred. A new release targets the new round.
+5. The previous pair queue again. A releases Table 1 a second time. The returning
+   pair take seats and play from a clean opening without scanning again.
+6. A uses **Offer hosting** for a seated player. That player chooses **Accept hosting**.
+   Verify only the new host has release controls. Close A's browser. Verify play
+   continues and the new host can release Table 1.
+7. Close all the new host's tabs without handing over. Wait for **Claim hosting**
+   (at least two minutes under the local policy). Two survivors try to claim at
+   once. Verify only one gains organizer controls.
+8. The organizer selects **Close Game Night** and **Confirm close**. Check that
+   existing tabs show the event is closed and play has stopped. Open the link
+   saved in step 1 in a fresh browser session. Verify the visitor cannot join
+   and sees a message that the event is closed or the invitation has expired.
+   A full event or connection error leaves closure unverified.
+
+Stop on unauthorized play, duplicate seats, disclosure of private information or
+unexplained disagreement. Record the step, temporary labels and last agreed move
+number. Even if you stop early, delete the private note, clear the link from the
+clipboard and restore any network settings you changed. A browser simulation
+does not establish a phone result.
+
+## Record the outcome
+
+Record the build revision for each run. For each temporary session label (A to F),
+record device, OS and browser versions, display mode and network type. Compare
+what the host and guest observed as the guest joined the queue, received an offer,
+took a seat or saw the offer expire. Note any disagreement. Repeat the comparison
+after host handoff and network interruption.
+
+Keep physical installation and notification delivery marked **pending** for each
+phone until observed on that device. Record delivered and missed notifications
+separately from timely and expired returns. For each exercise record successes
+over attempts, elapsed seconds where timed, interventions and any untested steps.
+Share only this summary. Exclude names, URLs, QR and transfer codes, screenshots,
+credentials, private boards and raw traces.
+
+## Move a guest between browser and installed app
+
+Open the same invitation on both devices. Join in the browser, fill the lobby,
+and queue ahead of another waiting guest. Select **Get transfer code**. Enter
+the code in the installed app and choose **Transfer my place**. Compare the
+roster and queue with the host. Expect a single place and the same order.
+Check that the old browser explains the move. Opt in separately in the app.
+
+Repeat with an active offer and compare the remaining time. Test cancelling a
+code before redemption. If the receiving device loses its reply, reopen the
+invitation there and retry with the original code. Open an old notification on
+the source and verify it cannot take a seat. Never record the code.
+
+## Watch a timed game
+
+Create a Four in a Row night with **30 seconds per turn** and two tables.
+Open **TV view** on an unseated guest device. Fill both tables. Check both
+boards against the players’ screens. On one table play a move, lock the next
+player’s phone for 35 seconds and then resume. Compare the last move, winner
+and **Time expired** message with the TV. Open **Evening standings** on the
+phone before release. Expect one win and one loss even after a host change.
+Keep the other pair playing within the time limit throughout this check.
+Release their unfinished table and wait 35 seconds. It should add no
+result. Repeat with **Computer at Table 2** and check its separate totals.

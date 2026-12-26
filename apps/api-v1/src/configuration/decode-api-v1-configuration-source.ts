@@ -274,6 +274,7 @@ const ENVIRONMENT_NAME_BY_PATH: Readonly<Record<string, string>> = {
     'authentication.rateLimits.registrationUsername': 'RALLAR_REGISTRATION_USER_RATE_LIMIT',
     'clientSessions.disconnectedRetentionMs': 'RALLAR_CLIENT_SESSION_DISCONNECTED_RETENTION_MS',
     'stateApi.strictReadAuthorization': 'RALLAR_STATE_STRICT_READ_AUTH',
+    'group.guestEventPoliciesByApplication': 'RALLAR_GUEST_EVENT_POLICIES_BY_APPLICATION_JSON',
     'group.temporaryRoomPoliciesByApplication': 'RALLAR_TEMPORARY_ROOM_POLICIES_BY_APPLICATION_JSON',
     'group.roomOwnedAppDataBindings': 'RALLAR_ROOM_OWNED_APP_DATA_BINDINGS_JSON',
     'group.eventHandoverWindowMs': 'RALLAR_EVENT_HANDOVER_WINDOW_MS',
