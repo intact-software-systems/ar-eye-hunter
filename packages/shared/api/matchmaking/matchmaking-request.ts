@@ -33,12 +33,17 @@ export interface MatchmakingMutationResult {
     readonly code: MatchmakingRefusal | null;
 }
 
-export function decodeMatchmakingRequest(value: unknown): MatchmakingRequest {
-    const request = requireRecord(value, 'Matchmaking request');
-    requireString(request.searchId, 'Search identity');
-    if (request.searchId.length > 96) {
+export function decodeSearchId(value: unknown): string {
+    requireString(value, 'Search identity');
+    if (value.length > 96) {
         throw new TypeError('Search identity must contain at most 96 characters');
     }
+    return assertValidRallarRouteId(value);
+}
+
+export function decodeMatchmakingRequest(value: unknown): MatchmakingRequest {
+    const request = requireRecord(value, 'Matchmaking request');
+    const searchId = decodeSearchId(request.searchId);
     if (request.action === 'start-party') {
         requireExactOptionalKeys({
             value: request,
@@ -53,7 +58,7 @@ export function decodeMatchmakingRequest(value: unknown): MatchmakingRequest {
         return {
             action: 'start-party',
             ...(request.opponents ? { opponents: true } : {}),
-            searchId: assertValidRallarRouteId(request.searchId),
+            searchId,
             partyId: assertValidRallarRouteId(request.partyId),
             rosterRevision: request.rosterRevision
         };
@@ -61,7 +66,7 @@ export function decodeMatchmakingRequest(value: unknown): MatchmakingRequest {
     requireExactKeys(request, ['action', 'searchId'], 'Matchmaking request');
     return {
         action: requireOneOf(request.action, ['start', 'confirm', 'cancel'], 'Matchmaking action'),
-        searchId: assertValidRallarRouteId(request.searchId)
+        searchId
     };
 }
 

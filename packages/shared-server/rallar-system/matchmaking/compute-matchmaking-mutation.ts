@@ -23,8 +23,7 @@ import { GroupPolicyDeniedError } from '../group-state/policy/group-policy-resul
 import { computeMatchmakingPublication } from './compute-matchmaking-publication.ts';
 import { computeMatchmakingStorage } from './compute-matchmaking-storage.ts';
 import { computeMatchmaking } from './compute-matchmaking.ts';
-import type { MatchmakingCommand } from './matchmaking-command.ts';
-import { computeMatchmakingDeadlines } from './matchmaking-deadline.ts';
+import { computeMatchmakingDeadlines, matchmakingCommitDeadline } from './matchmaking-deadline.ts';
 import {
     areMatchmakingPartiesCurrent,
     computeMatchmakingPartyGuards,
@@ -100,7 +99,7 @@ export function computeMatchmakingExpiry(read: MatchmakingExpiryRead): Matchmaki
 
 export function computeMatchmakingMutation(read: MatchmakingService.Read): MatchmakingMutation {
     const { command } = read;
-    if (!isCurrentActor(read, command)) {
+    if (command.groupId ? !read.eventAuthority : !isCurrentActor(read, command)) {
         return refused(read, 'unauthorized');
     }
     if (read.finished !== null) {
@@ -120,13 +119,22 @@ export function computeMatchmakingMutation(read: MatchmakingService.Read): Match
     if (partyStart?.left !== undefined) {
         return refused(read, partyStart.left);
     }
+    const event = read.eventAuthority;
+    if (command.request.action === 'start-event' && !event?.gathering) {
+        return refused(
+            read,
+            event?.manager.available && command.request.rosterRevision === event.manager.revision
+                ? 'opponents-unavailable'
+                : 'party-changed'
+        );
+    }
     const proposed = computeMatchmaking({
         partySearches: read.pool.partySearches,
         pool: read.pool.pool,
         policy: command.policy,
         nowEpochMs: read.nowEpochMs,
-        command: toMatchmakingIntent(command, command.capturedAtEpochMs, partyStart?.right ?? null)
-    });
+        command: toMatchmakingIntent(read, command.capturedAtEpochMs, partyStart?.right ?? null)
+    }, event?.stale);
     const admissions = proposed.admission === null ? [] : computeAdmission(read, proposed);
     const transition = proposed.admission !== null && admissions.length === 0 ? failedAdmission(proposed) : proposed;
     return computeAcceptedMatchmakingMutation({ read, transition, admissions, serviceId: command.serviceId });
@@ -159,10 +167,7 @@ function computeAcceptedMatchmakingMutation(input: AcceptedMatchmakingMutationIn
         transition,
         storage,
         admissions,
-        validBeforeEpochMs: transition.admission === null ? null : Math.min(
-            transition.admission.expiresAtEpochMs,
-            ...transition.admission.participants.map((player) => player.sessionExpiresAtEpochMs)
-        ),
+        validBeforeEpochMs: matchmakingCommitDeadline(read.eventAuthority, transition),
         outbox: [
             ...publication.outbox,
             ...computeMatchmakingDeadlines({
@@ -186,10 +191,11 @@ function computeAcceptedMatchmakingMutation(input: AcceptedMatchmakingMutationIn
 }
 
 function toMatchmakingIntent(
-    command: MatchmakingCommand,
+    read: MatchmakingService.Read,
     capturedAtEpochMs: number,
     party: MatchmakingPartyStart | null
 ): MatchmakingIntent {
+    const { command } = read;
     const actor = {
         principalId: command.principalId,
         sessionId: command.sessionId,
@@ -197,6 +203,13 @@ function toMatchmakingIntent(
         sessionExpiresAtEpochMs: command.sessionExpiresAtEpochMs,
         capturedAtEpochMs
     };
+    if (command.request.action === 'start-event') {
+        const gathering = read.eventAuthority?.gathering;
+        if (!gathering) {
+            throw new TypeError('An event search requires its admitted gathering');
+        }
+        return { ...actor, action: 'start-event', searchId: command.request.searchId, gathering };
+    }
     if (command.request.action === 'start-party') {
         if (party === null) {
             throw new TypeError('Party search intent requires its admitted roster');
@@ -233,6 +246,8 @@ function computeAuthorizedMatchmakingStorage(
             effects: [
                 ...prepared.batch.effects,
                 ...authority,
+                ...read.eventAuthority?.manager.fences ?? [],
+                ...read.eventAuthority?.opponent?.fences ?? [],
                 ...computeMatchmakingPartyGuards(read.partyAuthority),
                 ...provenance
             ]
@@ -260,7 +275,7 @@ export async function writeMatchmakingMutation(transaction: PSqlSql, computed: M
 
 function isCurrentActor(read: MatchmakingService.Read, actor: MatchmakingActor): boolean {
     const session = read.sessions.find((stored) => stored.value.sessionId === actor.sessionId)?.value;
-    return session !== undefined && session.clientId === actor.principalId &&
+    return session !== undefined && !session.guestRoom && session.clientId === actor.principalId &&
         session.issuedAtEpochMs === actor.sessionIssuedAtEpochMs &&
         session.expiresAtEpochMs === actor.sessionExpiresAtEpochMs &&
         session.expiresAtEpochMs > read.nowEpochMs;

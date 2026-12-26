@@ -1,3 +1,5 @@
+import type { GroupRef } from '@shared/api/group-types.ts';
+import type { EventMatchSnapshot } from '@shared/api/matchmaking/event-match.ts';
 import type { MatchmakingPolicy } from '@shared/api/matchmaking/matchmaking-policy.ts';
 import type { MatchmakingMutationResult } from '@shared/api/matchmaking/matchmaking-request.ts';
 import { roomLobbyApplicationDefault } from '@shared/api/room-lobbies/room-lobby-policy.ts';
@@ -19,12 +21,14 @@ import { timeRallarAsync, type RallarTimingSink } from '../observability/timing.
 import type { PartyRepository } from '../parties/persistence/party-repository.ts';
 import { computeSha256CanonicalJson } from '../protocol/compute-sha256-canonical-json.ts';
 import { decodeJsonWireValue } from '../protocol/json-wire-identity.ts';
+import type { EventInvitationService } from '../room-events/invitations/event-invitation-service.ts';
 import {
     computeMatchmakingExpiry,
     computeMatchmakingMutation,
     validateMatchmakingMutation,
     writeMatchmakingMutation
 } from './compute-matchmaking-mutation.ts';
+import { readEventMatchAuthority, readEventMatchView, type EventMatchAuthority } from './event-match-authority.ts';
 import { readMatchmakingAdmission } from './matchmaking-admission.ts';
 import { decodeMatchmakingCommand, decodeMatchmakingResult, type MatchmakingCommand } from './matchmaking-command.ts';
 import { decodeMatchmakingDeadline, type MatchmakingDeadline } from './matchmaking-deadline.ts';
@@ -42,6 +46,7 @@ export namespace MatchmakingService {
     }
 
     export interface Dependencies {
+        readonly invitations?: Pick<EventInvitationService, 'readAvailableGathering'>;
         readonly appInbox: RallarServerAppInbox;
         readonly repository: MatchmakingRepository;
         readonly parties: PartyRepository;
@@ -57,6 +62,7 @@ export namespace MatchmakingService {
         readonly attempt: AppInboxCommandAttempt;
         readonly nowEpochMs: number;
         readonly pool: MatchmakingRepository.Read;
+        readonly eventAuthority: EventMatchAuthority | null;
         readonly partyAuthority: MatchmakingPartyAuthority;
         readonly finished: MatchmakingFinished | null;
         readonly sessions: readonly RuntimeStateEntryValue<PersistedAuthSession>[];
@@ -100,6 +106,22 @@ export class MatchmakingService {
             decodeResult: decodeMatchmakingResult,
             writeQueuedCommand: (command, context) => this.writeQueuedCommand(command, context)
         });
+    }
+
+    async readEventMatch(source: GroupRef, principalId: string, sessionId: string): Promise<EventMatchSnapshot | null> {
+        const { invitations, repository, nowEpochMs } = this.dependencies;
+        const { applicationId, workspaceId } = source;
+        const formats = this.config.policiesByApplication[applicationId]?.eventFormats;
+        if (!invitations || !formats) {
+            return null;
+        }
+        const now = nowEpochMs();
+        const { pool } = await repository.readCurrent({
+            scope: { applicationId, workspaceId },
+            principalId,
+            nowEpochMs: now
+        });
+        return readEventMatchView({ invitations, pool, now, formats }, { source, principalId, sessionId });
     }
 
     private registerExpiry(): RallarServerAppInbox.Operation<MatchmakingDeadline, MatchmakingDeadline> {
@@ -207,7 +229,7 @@ export class MatchmakingService {
         ];
         const [pool, actor, finished] = await Promise.all([
             this.dependencies.repository.read(command.scope, principals),
-            this.dependencies.authSessions.findSessionBySessionIdEntry(command.sessionId),
+            command.groupId ? undefined : this.dependencies.authSessions.findSessionBySessionIdEntry(command.sessionId),
             this.dependencies.repository.readFinished({
                 scope: command.scope,
                 principalId: command.principalId,
@@ -215,6 +237,15 @@ export class MatchmakingService {
                 nowEpochMs
             })
         ]);
+        const { invitations } = this.dependencies;
+        const eventAuthority = command.groupId && invitations
+            ? await readEventMatchAuthority({
+                invitations,
+                pool: pool.pool,
+                now: nowEpochMs,
+                formats: this.config.policiesByApplication[command.scope.applicationId]?.eventFormats ?? []
+            }, command)
+            : null;
         const partyAuthority = await readMatchmakingPartyAuthority({
             command,
             pool,
@@ -244,6 +275,7 @@ export class MatchmakingService {
             nowEpochMs,
             pool,
             partyAuthority,
+            eventAuthority,
             finished,
             sessions,
             admission,

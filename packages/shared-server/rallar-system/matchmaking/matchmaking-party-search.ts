@@ -130,7 +130,7 @@ function assertWholeParty(
     for (const identity of binding.searchIds) {
         const current = searches.get(identity);
         if (
-            !current || current.phase !== first.phase ||
+            !current || current.search.gathering || current.phase !== first.phase ||
             current.search.createdAtEpochMs !== first.search.createdAtEpochMs ||
             current.search.expiresAtEpochMs !== first.search.expiresAtEpochMs
         ) {

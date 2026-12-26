@@ -1,4 +1,5 @@
 import { isSameGroupScope } from '@shared/api/api-type-utils.ts';
+import type { GroupRef } from '@shared/api/group-types.ts';
 import type { RuntimeStateGuardedBatchEffect } from '../../../runtime-state/guarded-batch/runtime-state-guarded-batch.ts';
 import { readDeliveredConsent } from './account-delivery.ts';
 import type { AccountParty } from './account-party.ts';
@@ -11,11 +12,12 @@ import {
     type InvitationSlot
 } from './event-invitation-store.ts';
 import {
+    readGuestParty,
     readInvitationEvent,
     type GuestPartyAuthority
 } from './invitation-authority.ts';
 import type { InvitationActor, InvitationCommand } from './invitation-command.ts';
-import { readOrganizerSession, readSessions } from './invitation-sessions.ts';
+import { readInvitationSession, readOrganizerSession, readSessions } from './invitation-sessions.ts';
 import { readSource, readTarget, type InvitationTarget, type InvitationTargetRead } from './invitation-target.ts';
 import { actorParty } from './invitation-view.ts';
 
@@ -99,18 +101,58 @@ async function slotsAvailable(
             }
             continue;
         }
-        if (!slot.invitationId) {
-            continue;
-        }
-        const previous = await readEventInvitation(deps.runtime, actor.source, slot.invitationId);
-        if (
-            previous && !isInvitationClosed(previous.value) &&
-            previous.value.expiresAtEpochMs > now && await stillShared(deps, previous.value, now)
-        ) {
+        if (await slotOccupied(deps, slot, actor.source, now)) {
             return false;
         }
     }
     return true;
+}
+
+async function slotOccupied(
+    deps: EventInvitationService.Dependencies,
+    slot: InvitationSlot,
+    source: InvitationActor['source'],
+    now: number
+) {
+    if (!slot.invitationId) {
+        return false;
+    }
+    const previous = await readEventInvitation(deps.runtime, source, slot.invitationId);
+    return !!previous && !isInvitationClosed(previous.value) && previous.value.expiresAtEpochMs > now &&
+        await stillShared(deps, previous.value, now);
+}
+
+export interface GatheringManager extends InvitationActor {
+    readonly source: GroupRef;
+}
+export interface GatheringAuthority extends GuestPartyAuthority {
+    readonly available: boolean;
+}
+
+export async function readAvailableGathering(
+    deps: EventInvitationService.Dependencies,
+    actor: GatheringManager,
+    now: number
+): Promise<GatheringAuthority | null> {
+    const { source } = actor;
+    if (!deps.scopes.some((scope) => isSameGroupScope(scope, source))) {
+        return null;
+    }
+    const [party, session] = await Promise.all([
+        readGuestParty(deps, source, now),
+        readInvitationSession(deps, actor, now)
+    ]);
+    if (!party || !session || party.leader !== actor.principalId) {
+        return null;
+    }
+    // Invitation binding always fences the same source group. Read its slot after acquiring that revision.
+    const slot = await readInvitationSlot(deps.runtime, source);
+    return {
+        ...party,
+        available: !await slotOccupied(deps, slot, source, now),
+        validBeforeEpochMs: Math.min(party.validBeforeEpochMs, session.expiresAtEpochMs),
+        fences: [...party.fences, session.fence]
+    };
 }
 
 async function stillShared(deps: EventInvitationService.Dependencies, record: EventInvitationRecord, now: number) {

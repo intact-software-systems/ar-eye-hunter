@@ -436,9 +436,7 @@ if (import.meta.main) {
     const artifacts = await runManagedClusterProof({
         applicationNamePrefix: 'room-event',
         environmentOverrides: {
-            RALLAR_NEARBY_JSON: nearbyProofEnvironment(),
-            RALLAR_TEMPORARY_ROOM_POLICIES_BY_APPLICATION_JSON: '{"pickup-event":{}}',
-            RALLAR_EVENT_INVITATION_SCOPES_JSON: '[{"applicationId":"pickup-event","workspaceId":"nearby-proof"}]',
+            ...nearbyProofEnvironment(),
             RALLAR_EVENT_HANDOVER_WINDOW_MS: '5000'
         },
         runScenario: runEventNight

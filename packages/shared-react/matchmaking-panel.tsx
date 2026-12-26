@@ -1,7 +1,10 @@
 import { useEffect, useState } from 'react';
 
+import type { AuthenticatedResource } from '@shared-web/browser/api/authenticated-resource.ts';
+import type { EventMatchmaking } from '@shared-web/browser/matchmaking/event-matchmaking.ts';
 import type { RallarMatchmaking } from '@shared-web/browser/matchmaking/rallar-matchmaking.ts';
 import type { RallarParty } from '@shared-web/browser/parties/rallar-party.ts';
+import type { EventMatchSnapshot } from '@shared/api/matchmaking/event-match.ts';
 import type { MatchmakingEndedReason, MatchmakingSnapshot } from '@shared/api/matchmaking/matchmaking-snapshot.ts';
 import type { PartyView } from '@shared/api/parties/party-view.ts';
 
@@ -15,6 +18,22 @@ export interface MatchmakingPanelProps {
     readonly offerOpponents?: true;
 }
 
+export interface EventMatchmakingPanelProps {
+    readonly owner: Pick<
+        EventMatchmaking,
+        'getState' | 'onChange' | 'start' | 'stop' | 'find' | 'cancel' | 'retry' | 'refresh'
+    >;
+    readonly activity: string;
+    readonly hostLabel?: string;
+    readonly disabled?: boolean;
+    onHost(proposal: EventMatchSnapshot): void;
+}
+
+interface SearchFeedbackProps {
+    readonly owner: Pick<RallarMatchmaking, 'retry' | 'refresh'>;
+    readonly state: AuthenticatedResource.State<MatchmakingSnapshot | EventMatchSnapshot>;
+}
+
 const ENDED_MESSAGES: Readonly<Record<MatchmakingEndedReason, string>> = {
     'search-timeout': 'No group was found before the search ended.',
     'confirmation-timeout': 'Confirmation timed out. All reservations were released.',
@@ -26,12 +45,7 @@ const ENDED_MESSAGES: Readonly<Record<MatchmakingEndedReason, string>> = {
 export function MatchmakingPanel({ owner, party, findLabel, offerOpponents }: MatchmakingPanelProps) {
     const [partyState, setPartyState] = useState(party.getState());
     useEffect(() => party.onChange(setPartyState), [party]);
-    const [state, setState] = useState(owner.getState());
-    useEffect(() => owner.onChange(setState), [owner]);
-    useEffect(() => {
-        void owner.start();
-        return () => owner.stop();
-    }, [owner]);
+    const state = useMatchmakingState(owner);
     const disabled = state.busy || state.retryPending;
     return (
         <section className="panel stack" aria-label="Find players">
@@ -54,6 +68,68 @@ export function MatchmakingPanel({ owner, party, findLabel, offerOpponents }: Ma
                     offerOpponents={offerOpponents}
                 />
             )}
+            <SearchFeedback state={state} owner={owner} />
+        </section>
+    );
+}
+
+export function EventMatchmakingPanel(props: EventMatchmakingPanelProps) {
+    const { owner, activity, onHost, hostLabel = 'Host event' } = props;
+    const state = useMatchmakingState(owner);
+    const { view } = state;
+    const disabled = props.disabled || state.busy || state.retryPending;
+    return (
+        <section aria-label="Party matchmaking">
+            {view?.status === 'idle' && (
+                <button
+                    type="button"
+                    disabled={disabled}
+                    onClick={() => void owner.find(activity)}
+                >
+                    Find another party
+                </button>
+            )}
+            {view && view.status !== 'idle' && (
+                <>
+                    <p role="status">
+                        {view.status === 'searching'
+                            ? 'Searching for another party'
+                            : `Party of ${view.opponentSize} found`}
+                        {' · '}Your party of {view.size} · {view.activity}
+                        {view.expiresAtEpochMs !== null && (
+                            <>· Until {new Date(view.expiresAtEpochMs).toLocaleTimeString()}</>
+                        )}
+                    </p>
+                    {view.activity !== activity && <p>Select the original activity or cancel this search.</p>}
+                    {view.status === 'proposed' && view.activity === activity && (view.host
+                        ? <button type="button" disabled={disabled} onClick={() => onHost(view)}>{hostLabel}</button>
+                        : <p>Waiting for the other host to send an invitation.</p>)}
+                    <button type="button" disabled={disabled} onClick={() => void owner.cancel()}>Cancel search</button>
+                </>
+            )}
+            <SearchFeedback owner={owner} state={state} />
+        </section>
+    );
+}
+
+function useMatchmakingState<View>(
+    owner: Pick<AuthenticatedResource<View, never>, 'getState' | 'onChange' | 'start' | 'stop'>
+): AuthenticatedResource.State<View> {
+    const [observation, setObservation] = useState(() => ({ owner, state: owner.getState() }));
+    useEffect(() => {
+        const unsubscribe = owner.onChange((state) => setObservation({ owner, state }));
+        void owner.start();
+        return () => {
+            unsubscribe();
+            owner.stop();
+        };
+    }, [owner]);
+    return observation.owner === owner ? observation.state : owner.getState();
+}
+
+function SearchFeedback({ state, owner }: SearchFeedbackProps) {
+    return (
+        <>
             {!state.view && !state.error && <p role="status">Checking your search…</p>}
             {state.busy && <p role="status">Updating your search…</p>}
             {state.error && <p role="alert">{state.error}</p>}
@@ -63,7 +139,7 @@ export function MatchmakingPanel({ owner, party, findLabel, offerOpponents }: Ma
                 </button>
             )}
             <button type="button" disabled={state.busy} onClick={() => void owner.refresh()}>Refresh search</button>
-        </section>
+        </>
     );
 }
 

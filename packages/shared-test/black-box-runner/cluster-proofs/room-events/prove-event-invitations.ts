@@ -1,3 +1,5 @@
+import { decodeEventMatchSnapshot, type EventMatchRequest } from '@shared/api/matchmaking/event-match.ts';
+import { decodeMatchmakingMutationResult } from '@shared/api/matchmaking/matchmaking-request.ts';
 import { toApiMutationRequestPath } from '@shared/api/mutation/api-mutation-request.ts';
 import { isTemporaryRoomAdmission, type TemporaryRoomAdmission } from '@shared/api/room-guests/temporary-room.ts';
 import assert from 'node:assert/strict';
@@ -6,6 +8,16 @@ import type { NearbyProofOrigins } from './prove-nearby-rooms.ts';
 
 export const invitationScope = { applicationId: 'pickup-event', workspaceId: 'nearby-proof' };
 const base = '/api/state/apps/pickup-event/workspaces/nearby-proof';
+const activity = 'rotation';
+export const eventMatchProofPolicy = JSON.stringify({
+    'pickup-event': {
+        players: 2,
+        searchTimeoutMs: 120000,
+        confirmationTimeoutMs: 60000,
+        maxSearching: 32,
+        eventFormats: [{ activity, capacity: 16, courtCapacities: [2] }]
+    }
+});
 const secret = () => randomBytes(32).toString('hex');
 
 async function createRoom(origin: string, event: boolean): Promise<TemporaryRoomAdmission> {
@@ -44,14 +56,84 @@ function participant({ room, access }: TemporaryRoomAdmission) {
     };
 }
 
+function manager({ room, access }: TemporaryRoomAdmission) {
+    const path = '/api/matchmaking/apps/pickup-event/workspaces/nearby-proof/gatherings/' + room.groupId;
+    const headers = {
+        'content-type': 'application/json',
+        authorization: 'Bearer ' + access.accessToken,
+        'x-client-id': access.clientId
+    };
+    async function view(origin: string) {
+        const response = await fetch(origin + path, { headers });
+        assert.equal(response.status, 200, path);
+        assert.match(response.headers.get('cache-control') ?? '', /no-store/);
+        return decodeEventMatchSnapshot(await response.json());
+    }
+    async function change(origin: string, request: EventMatchRequest, id = crypto.randomUUID()) {
+        const response = await fetch(origin + toApiMutationRequestPath(path, id), {
+            headers,
+            method: 'POST',
+            body: JSON.stringify(request)
+        });
+        assert.equal(response.status, 200, path);
+        return decodeMatchmakingMutationResult(await response.json());
+    }
+    async function start(origin: string) {
+        const { rosterRevision } = await view(origin);
+        const request = { action: 'start-event', activity, rosterRevision, searchId: crypto.randomUUID() } as const;
+        const id = crypto.randomUUID();
+        const result = await change(origin, request, id);
+        assert.equal(result.status, 'applied');
+        return { request, id, result };
+    }
+    return { view, start, change };
+}
+
+async function proveEventSearch(
+    origins: NearbyProofOrigins,
+    left: TemporaryRoomAdmission,
+    right: TemporaryRoomAdmission
+) {
+    const { host, visitor, withdrawal } = origins;
+    const first = manager(left);
+    const second = manager(right);
+    const [a, b] = await Promise.all([first.start(host), second.start(visitor)]);
+    const one = await first.view(withdrawal);
+    const two = await second.view(host);
+    assert.equal(one.status, 'proposed');
+    assert.equal(two.status, 'proposed');
+    assert.notEqual(one.host, two.host);
+    assert.equal(one.opponentSize, 1);
+    assert.equal(one.expiresAtEpochMs, two.expiresAtEpochMs);
+    assert.deepEqual(await first.change(visitor, a.request, a.id), a.result);
+    assert.equal(
+        (await second.change(withdrawal, { action: 'cancel', searchId: b.request.searchId })).status,
+        'applied'
+    );
+    assert.equal((await first.view(host)).status, 'idle');
+    assert.equal((await second.view(visitor)).status, 'idle');
+}
+
 export async function proveEventInvitations({ host, visitor, withdrawal }: NearbyProofOrigins) {
-    const a = participant(await createRoom(host, false));
-    const b = participant(await createRoom(visitor, false));
+    const left = await createRoom(host, false);
+    const right = await createRoom(visitor, false);
+    await proveEventSearch({ host, visitor, withdrawal }, left, right);
+    const a = participant(left);
+    const b = participant(right);
     const other = participant(await createRoom(withdrawal, false));
     const { room: lobby, access } = await createRoom(host, true);
     const pairingSecret = secret();
     const open = await a(host, { action: 'open', pairingSecret, lobby, organizerToken: access.accessToken });
     assert.equal(open.status, 'pairing');
+    const sender = manager(left);
+    const { rosterRevision } = await sender.view(visitor);
+    const blocked = await sender.change(host, {
+        action: 'start-event',
+        activity,
+        rosterRevision,
+        searchId: crypto.randomUUID()
+    });
+    assert.equal(blocked.status, 'refused');
     const { invitationId } = open;
     const offer = { action: 'offer', pairingSecret };
     assert.equal((await a(visitor, offer)).status, 'unavailable');

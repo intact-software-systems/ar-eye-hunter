@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
-import { invitationScope, proveEventInvitations } from './prove-event-invitations.ts';
+import { eventMatchProofPolicy, invitationScope, proveEventInvitations } from './prove-event-invitations.ts';
 
 import { toApiMutationRequestPath } from '@shared/api/mutation/api-mutation-request.ts';
 import {
@@ -21,15 +21,21 @@ const scope = invitationScope;
 const base = '/api/state/apps/' + scope.applicationId + '/workspaces/' + scope.workspaceId;
 const firstHouse = { 'x-forwarded-for': '192.0.2.12' };
 
-export function nearbyProofEnvironment(): string {
-    return JSON.stringify({
-        scopes: [scope],
-        policy: {
-            mode: 'trusted-proxy',
-            trustedProxyAddresses: ['127.0.0.1', '::1'],
-            secret: randomBytes(32).toString('hex')
-        }
-    });
+export function nearbyProofEnvironment() {
+    return {
+        RALLAR_MATCHMAKING_POLICIES_BY_APPLICATION_JSON: eventMatchProofPolicy,
+        RALLAR_STATE_STRICT_READ_AUTH: 'true',
+        RALLAR_TEMPORARY_ROOM_POLICIES_BY_APPLICATION_JSON: JSON.stringify({ [scope.applicationId]: {} }),
+        RALLAR_EVENT_INVITATION_SCOPES_JSON: JSON.stringify([scope]),
+        RALLAR_NEARBY_JSON: JSON.stringify({
+            scopes: [scope],
+            policy: {
+                mode: 'trusted-proxy',
+                trustedProxyAddresses: ['127.0.0.1', '::1'],
+                secret: randomBytes(32).toString('hex')
+            }
+        })
+    };
 }
 
 export async function proveNearbyRooms(origins: NearbyProofOrigins): Promise<void> {
