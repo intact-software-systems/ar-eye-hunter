@@ -17,6 +17,7 @@ import { startRepeating } from '@shared/resilience/timing/start-repeating.ts';
 import { toError } from '@shared/resilience/to-error.ts';
 
 import { readApiBaseUrl } from '../../api-client-config.ts';
+import { ApiHttpError } from '../../api/http-error.ts';
 import { sendApiHttpRequest } from '../../api/send-api-http-request.ts';
 import { toStateGroupHttpPath, toStateScopeHttpPath } from '../../api/state-http-path.ts';
 import { browserCredentialStore } from '../../auth/browser-credential-store.ts';
@@ -102,9 +103,22 @@ export class NearbyAdmission {
 
     async status(signal: AbortSignal): Promise<NearbyAdmissionStatus> {
         const { application, roomRef } = this.visit;
-        const result = decodeNearbyAdmissionStatus(
-            await this.guest.post(path(roomRef) + '/status', { application }, signal)
-        );
+        let result: NearbyAdmissionStatus;
+        try {
+            result = decodeNearbyAdmissionStatus(
+                await this.guest.post(path(roomRef) + '/status', { application }, signal)
+            );
+        }
+        catch (error) {
+            // Approval may outlive the room. The server checks the seat again before returning access.
+            if (
+                !(error instanceof ApiHttpError && error.status === 403 &&
+                    error.mutationFailure?.code === 'guest-access-ended')
+            ) {
+                throw error;
+            }
+            result = { status: 'unavailable' };
+        }
         signal.throwIfAborted();
         if (result.status === 'admitted') {
             await saveEventGuestAccess(this.guest.key, result.access);
