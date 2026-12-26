@@ -32,7 +32,9 @@ test('league draws are final, tied leaders share first place and independent res
         outcome: players.includes(1) ? players[0] === 1 ? players[1]! : players[0]! : 'draw' as const
     }));
     const tied = results.reduce((draw, result) => computeDraw(draw, result).right!, initial);
-    expect(tied).toEqual(results.toReversed().reduce((draw, result) => computeDraw(draw, result).right!, initial));
+    const reverse = results.toReversed().reduce((draw, result) => computeDraw(draw, result).right!, initial);
+    expect(reverse.matches).toEqual(tied.matches);
+    expect(reverse.champion).toEqual(tied.champion);
     expect(tied.matches.every(isComplete)).toBe(true);
     expect(tied.champion).toBeNull();
     expect(standings(tied)).toEqual([

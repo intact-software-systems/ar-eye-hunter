@@ -47,6 +47,8 @@ The Hex, Shogi, Xiangqi and larger Go browser tests cited in RT23–RT27 now liv
 | [RT40](#rt40) | Register tournament entrants separately from lobby devices  | In force                  |
 | [RT41](#rt41) | Separate station permissions from TV viewing                | In force                  |
 | [RT42](#rt42) | Referee digital cups across restarts                        | In force                  |
+| [RT43](#rt43) | Score leagues and challenges independently of the boards    | In force                  |
+| [RT44](#rt44) | Require agreement at physical boards                        | In force                  |
 
 ### RT1
 
@@ -709,4 +711,36 @@ The Hex, Shogi, Xiangqi and larger Go browser tests cited in RT23–RT27 now liv
   still be valid. Restarting the in-memory guest API ends those sessions.
 - Code and tests: `apps/rallar-table/server/tournament/`, `apps/rallar-table/server/persistence/`,
   `apps/rallar-table/tests/persistence/`, `apps/rallar-table/browser/tournament/eight.spec.ts`
+- Source: [Tournament Night](https://github.com/intact-software-systems/ar-eye-hunter/blob/26dde145327bab49275339064d32c34cb5da7346/plans/active/rallar-table-tournament-night.md)
+
+### RT43
+
+- Date: 2026-12-26
+- Status: In force
+- Question: What determines a winner outside knockout play?
+- Options: Reuse casual scores or score the locked schedule from accepted results.
+- Decision: Round robin awards three points for a win, one for a draw and zero for a loss.
+  Equal points share rank. An alternating league starts with the selected game, changes games
+  each round and keeps separate per-game results. It needs at least three players. Winner stays
+  offers each challenger one place in order and replays ties with starting seats swapped.
+- Reason: Casual games and varying board scores must have no effect on a championship. League
+  matches can finish out of order, so the TV uses the last two accepted results in finish order.
+- Code and tests: `apps/rallar-table/server/tournament/draw.ts`, `apps/rallar-table/src/tournament/draw.ts`,
+  `apps/rallar-table/browser/tournament/formats.spec.ts`
+- Source: [Tournament Night](https://github.com/intact-software-systems/ar-eye-hunter/blob/26dde145327bab49275339064d32c34cb5da7346/plans/active/rallar-table-tournament-night.md)
+
+### RT44
+
+- Date: 2026-12-26
+- Status: In force
+- Question: When can a result from a physical board advance a draw?
+- Options: Accept a single report or wait for two matching reports with a witness for manual seats.
+- Decision: A phone owner reports only for their seat. The organiser records each device-free
+  player's answer separately and witnesses their agreement. Any mismatch keeps the pairing
+  pending. A repeated identical report leaves the revision unchanged. Accepted results retain
+  their physical or digital origin through referee restart.
+- Reason: The referee cannot observe moves on a physical board. A witness is a trust decision
+  within the group. Concurrent edits must never approve a different pair of answers.
+- Code and tests: `apps/rallar-table/server/tournament/physical.ts`,
+  `apps/rallar-table/tests/tournament/reports.test.ts`, `apps/rallar-table/browser/tournament/physical.spec.ts`
 - Source: [Tournament Night](https://github.com/intact-software-systems/ar-eye-hunter/blob/26dde145327bab49275339064d32c34cb5da7346/plans/active/rallar-table-tournament-night.md)

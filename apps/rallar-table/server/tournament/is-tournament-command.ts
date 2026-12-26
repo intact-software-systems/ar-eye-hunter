@@ -58,6 +58,12 @@ function isCupCommand(command: ApiJsonObject) {
     switch (type) {
         case 'call':
             return (station === null || station === 1 || station === 2) && hasExactKeys(command, [...base, 'station']);
+        case 'report':
+            return (seat === 0 || seat === 1) &&
+                (command.outcome === 'draw' || Number.isSafeInteger(command.outcome)) &&
+                hasExactKeys(command, [...base, 'seat', 'outcome']);
+        case 'witness':
+        case 'physical':
         case 'reschedule':
             return hasExactKeys(command, base);
         case 'ready':
@@ -68,4 +74,8 @@ function isCupCommand(command: ApiJsonObject) {
         default:
             return false;
     }
+}
+
+export function isStationCommand(command: unknown): command is Extract<TournamentCommand, { type: 'turn' | 'ready'; }> {
+    return isTournamentCommand(command) && (command.type === 'turn' || command.type === 'ready');
 }

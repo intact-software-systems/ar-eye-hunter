@@ -14,6 +14,9 @@ export type CupCommand =
     & (
         | { readonly type: 'call'; readonly station: 1 | 2 | null; }
         | { readonly type: 'reschedule'; }
+        | { readonly type: 'physical'; }
+        | { readonly type: 'report'; readonly seat: Seat; readonly outcome: number | 'draw'; }
+        | { readonly type: 'witness'; }
         | { readonly type: 'ready'; readonly seat: Seat; }
         | ({ readonly type: 'turn'; } & Turn<ApiJsonValue>)
     );
@@ -29,7 +32,13 @@ export interface CupView extends CupState {
     readonly assignments: readonly AssignmentView[];
 }
 
+export interface PhysicalReport {
+    readonly reports: readonly [number | 'draw' | null, number | 'draw' | null];
+    readonly needsWitness: boolean;
+}
+
 export interface CupAssignment extends CupAttempt {
+    readonly physical: PhysicalReport | null;
     readonly table: number;
     readonly station: 1 | 2 | null;
     readonly players: readonly [number, number];
@@ -51,4 +60,24 @@ export function gameFor(cup: CupState, match: DrawMatch) {
 
 export function isCupGame(game: NightGame): game is CupState['game'] {
     return game === 'four-in-a-row' || game === 'checkers';
+}
+
+export function physicalStatus({ reports: [first, second] }: PhysicalReport) {
+    if (first === null || second === null) {
+        return 'pending';
+    }
+    return first === second ? 'agreed' : 'disputed';
+}
+
+export function equipmentLabel({ physical, station }: CupAssignment) {
+    return physical ? 'Physical board' : station ? 'Station ' + station : 'Phones';
+}
+
+export function reportLabel(report: PhysicalReport) {
+    const status = physicalStatus(report);
+    return status === 'disputed'
+        ? 'Disputed result'
+        : status === 'agreed'
+        ? 'Awaiting witness'
+        : 'Awaiting confirmation';
 }

@@ -14,9 +14,9 @@ test('the preview preserves draw order, advances each semifinalist once and wait
         format: 'knockout',
         champion: null,
         matches: [
-            { slot: 1, round: 'Semifinal', sources: null, players: [19, 3], attempt: 1, winner: null, drawn: false },
-            { slot: 2, round: 'Semifinal', sources: null, players: [21, 8], attempt: 1, winner: null, drawn: false },
-            { slot: 3, round: 'Final', sources: [1, 2], players: [null, null], attempt: 1, winner: null, drawn: false }
+            { slot: 1, round: 'Semifinal', sources: null, players: [19, 3], attempt: 1, winner: null, drawn: false, evidence: null },
+            { slot: 2, round: 'Semifinal', sources: null, players: [21, 8], attempt: 1, winner: null, drawn: false, evidence: null },
+            { slot: 3, round: 'Final', sources: [1, 2], players: [null, null], attempt: 1, winner: null, drawn: false, evidence: null }
         ]
     });
     const first = { slot: 1, attempt: 1, outcome: 19 };

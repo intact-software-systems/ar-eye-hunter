@@ -8,7 +8,7 @@ import type { ScreenMode, TournamentScreen } from '../../src/tournament/screen.t
 import type { LiveStation } from '../../src/tournament/station-view.ts';
 import { computeRoster, type Roster } from './compute-roster.ts';
 import { computeCup, createCup, type Cup, type CupAccess, type CupActor } from './cup.ts';
-import { isTournamentCommand } from './is-tournament-command.ts';
+import { isStationCommand, isTournamentCommand } from './is-tournament-command.ts';
 import { pilotRestriction } from './pilot.ts';
 import { toStationView, toTournamentView } from './to-tournament-view.ts';
 import { TournamentJournal, type TournamentSnapshot, type TournamentStorage } from './tournament-journal.ts';
@@ -138,13 +138,16 @@ export class Tournament {
             this.invitation = command.invitation;
             return null;
         }
-        if (command.type === 'ready' || command.type === 'turn' || command.type === 'call') {
+        if (
+            command.type === 'ready' || command.type === 'turn' || command.type === 'call' ||
+            command.type === 'physical'
+        ) {
             return this.play(command, actor);
         }
         if (revision !== (this.roster?.revision ?? 0)) {
             return 'The tournament changed. Check the latest draw and try again.';
         }
-        if (command.type === 'reschedule') {
+        if (command.type === 'reschedule' || command.type === 'report' || command.type === 'witness') {
             return this.play(command, actor);
         }
         if (this.cup) {
@@ -193,8 +196,4 @@ export class Tournament {
             showingInvitation: this.invitation !== null
         });
     }
-}
-
-function isStationCommand(command: unknown): command is Extract<CupCommand, { type: 'turn' | 'ready'; }> {
-    return isTournamentCommand(command) && (command.type === 'turn' || command.type === 'ready');
 }

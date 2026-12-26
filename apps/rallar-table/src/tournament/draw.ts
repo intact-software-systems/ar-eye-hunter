@@ -1,10 +1,14 @@
 export type TournamentFormat = 'knockout' | 'round-robin' | 'winner-stays';
 
-export interface Draw {
-    readonly format: TournamentFormat;
-    readonly matches: readonly DrawMatch[];
-    readonly champion: number | null;
-}
+export type Draw =
+    & {
+        readonly matches: readonly DrawMatch[];
+        readonly champion: number | null;
+    }
+    & (
+        | { readonly format: 'knockout' | 'winner-stays'; }
+        | { readonly format: 'round-robin'; readonly recentResults: readonly number[]; }
+    );
 
 export interface DrawMatch {
     readonly slot: number;
@@ -14,6 +18,7 @@ export interface DrawMatch {
     readonly attempt: number;
     readonly winner: number | null;
     readonly drawn: boolean;
+    readonly evidence: 'physical' | 'digital' | null;
 }
 
 export interface Standing {
@@ -45,7 +50,7 @@ export function standings(draw: Draw): readonly Standing[] {
     }));
 }
 
-const opening = { attempt: 1, winner: null, drawn: false, sources: null };
+const opening = { evidence: null, attempt: 1, winner: null, drawn: false, sources: null };
 
 export function computeSchedule(ids: readonly number[], format: TournamentFormat): DrawMatch[] {
     return format === 'round-robin'

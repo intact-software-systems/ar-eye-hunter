@@ -143,6 +143,17 @@ for (const format of ['round-robin', 'winner-stays']) {
                 const scores = tv.getByRole('table', { name: 'Championship points' });
                 await expect(scores.getByRole('rowheader')).toHaveCount(8);
                 await expect(tv.getByText(/0 of 28 matches/)).toBeVisible();
+                await host.getByRole('combobox', { name: 'TV view' }).selectOption('bracket');
+                const tablet = await browser.newPage();
+                await connectTablet(host, tablet);
+                await host.getByRole('button', { name: 'Call match 1 · Station 1' }).click();
+                const pairing = tv.getByRole('article', { name: 'Match 1' });
+                await expect(pairing).toContainText('Called · Table 1 · Station 1');
+                await expect(pairing).toContainText('Player 1');
+                await expect(pairing).toContainText('Player 2');
+                await readyTablet(tablet);
+                await expect(pairing).toContainText('Live · Table 1 · Station 1');
+                await tablet.close();
             }
             else {
                 await expect(tv.getByText(/0 of 7 matches/)).toBeVisible();

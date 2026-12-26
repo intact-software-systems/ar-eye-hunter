@@ -27,10 +27,18 @@ export function createDraw(ids: readonly number[], format: TournamentFormat = 'k
         return Either.ofLeft('Each player needs a distinct number.');
     }
     const matches = computeSchedule(ids, format);
-    return Either.ofRight({ format, matches, champion: null });
+    return Either.ofRight(
+        format === 'round-robin'
+            ? { format, matches, champion: null, recentResults: [] }
+            : { format, matches, champion: null }
+    );
 }
 
-export function computeDraw(draw: Draw, { slot, attempt, outcome }: DrawResult): Either<string, Draw> {
+export function computeDraw(
+    draw: Draw,
+    { slot, attempt, outcome }: DrawResult,
+    evidence: 'physical' | 'digital' = 'digital'
+): Either<string, Draw> {
     const match = draw.matches.find((entry) => entry.slot === slot);
     if (!match || match.attempt !== attempt) {
         return Either.ofLeft('This attempt is no longer current.');
@@ -59,9 +67,9 @@ export function computeDraw(draw: Draw, { slot, attempt, outcome }: DrawResult):
         return Either.ofLeft('The winner must be one of the two players.');
     }
     const winner = outcome === 'draw' ? null : outcome;
-    matches[slot - 1] = { ...match, winner, drawn: winner === null };
+    matches[slot - 1] = { ...match, winner, evidence, drawn: winner === null };
     if (draw.format === 'round-robin') {
-        const league = { ...draw, matches };
+        const league = { ...draw, matches, recentResults: [...draw.recentResults, slot].slice(-2) };
         const leaders = matches.every(isComplete) ? standings(league).filter((entry) => entry.rank === 1) : [];
         return Either.ofRight({ ...league, champion: leaders.length === 1 ? leaders[0].id : null });
     }

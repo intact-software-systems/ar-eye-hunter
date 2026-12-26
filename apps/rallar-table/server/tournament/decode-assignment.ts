@@ -5,19 +5,20 @@ import {
     requireString
 } from '../../../../packages/shared/api/exact-object-decoding.ts';
 
-import { gameFor } from '../../src/tournament/cup.ts';
+import { gameFor, physicalStatus, type PhysicalReport } from '../../src/tournament/cup.ts';
 import { isComplete } from '../../src/tournament/draw.ts';
 import { computeRoundTurn, createRoundMatch } from '../round-match.ts';
 import type { Roster } from './compute-roster.ts';
 import type { Assignment, Cup } from './cup.ts';
+import { createPhysicalReport } from './physical.ts';
 
 export function decodeAssignment(value: unknown, cup: Cup, roster: Roster): Assignment {
-    const { slot, attempt, table, station, ready, play } = requireRecord(value, 'Assignment');
+    const { slot, attempt, table, station, ready, play, physical } = requireRecord(value, 'Assignment');
     requirePositiveInteger(slot, 'Slot');
     requirePositiveInteger(table, 'Table');
     const match = cup.draw.matches[slot - 1];
     if (
-        !isApiJsonObject(play) || !match || isComplete(match) || attempt !== match.attempt ||
+        !match || isComplete(match) || attempt !== match.attempt ||
         table > cup.tableCount ||
         (station !== null && station !== 1 && station !== 2)
     ) {
@@ -26,7 +27,8 @@ export function decodeAssignment(value: unknown, cup: Cup, roster: Roster): Assi
     const [first, second] = match.players;
     if (
         first === null || second === null ||
-        (station === null && !match.players.every((id) => roster.entrants.find((player) => player.id === id)?.owner))
+        (play !== null && station === null &&
+            !match.players.every((id) => roster.entrants.find((player) => player.id === id)?.owner))
     ) {
         throw new TypeError('Invalid assigned players');
     }
@@ -37,7 +39,19 @@ export function decodeAssignment(value: unknown, cup: Cup, roster: Roster): Assi
     ) {
         throw new TypeError('Invalid ready seats');
     }
+    if (play === null) {
+        if (station !== null || ready.length) {
+            throw new TypeError('Unexpected device assignment');
+        }
+        const players: readonly [number, number] = [first, second];
+        const report = decodeReport(physical, players, roster);
+        return { slot, attempt: match.attempt, table, station, players, ready, physical: report, play: null };
+    }
+    if (!isApiJsonObject(play)) {
+        throw new TypeError('Missing match');
+    }
     return {
+        physical: null,
         slot,
         attempt: match.attempt,
         table,
@@ -82,4 +96,19 @@ function decodePlay(value: ApiJsonObject, game: Cup['game'], binding: MatchBindi
         }
     }
     return play;
+}
+
+function decodeReport(value: unknown, players: readonly [number, number], roster: Roster): PhysicalReport {
+    const { reports } = requireRecord(value, 'Physical report');
+    if (
+        !Array.isArray(reports) || reports.length !== 2 ||
+        reports.some((entry) => entry !== null && entry !== 'draw' && !players.includes(entry))
+    ) {
+        throw new TypeError('Invalid physical report');
+    }
+    const result: PhysicalReport = { ...createPhysicalReport(players, roster), reports: [reports[0], reports[1]] };
+    if (!result.needsWitness && physicalStatus(result) === 'agreed') {
+        throw new TypeError('Already agreed');
+    }
+    return result;
 }

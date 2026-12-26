@@ -16,6 +16,7 @@ export function pilotRestriction(command: TournamentCommand) {
         case 'claim':
         case 'create':
             return isPaused('registration') ? 'New registrations are paused.' : null;
+        case 'physical':
         case 'call':
             return isPaused('assignments') ? 'New assignments are paused.' : null;
         default:

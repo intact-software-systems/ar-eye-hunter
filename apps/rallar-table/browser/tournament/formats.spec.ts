@@ -12,7 +12,10 @@ test('an eight-player league previews all 28 fixtures and publishes scoring befo
     await page.getByLabel('Tournament format').selectOption('round-robin', { timeout: 3000 });
     await page.getByLabel('Alternate games').click();
     await expect(page.getByLabel('Alternate games')).toBeChecked();
-    await addPlayers(page, ['Ari', 'Bea', 'Cam', 'Dan', 'Eli', 'Fran', 'Gio', 'Hal']);
+    await addPlayers(page, ['Ari', 'Bea']);
+    await expect(page.getByRole('button', { name: 'Lock draw' })).toHaveCount(0);
+    await expect(page.getByText(/three.*players/i)).toBeVisible();
+    await addPlayers(page, ['Cam', 'Dan', 'Eli', 'Fran', 'Gio', 'Hal']);
     await expect(page.getByText(/28 matches/)).toBeVisible();
     await expect(page.getByText(/3 points.*draw.*share/i)).toBeVisible();
     await expect(page.getByRole('list', { name: 'Fixtures' }).getByRole('listitem')).toHaveCount(28);

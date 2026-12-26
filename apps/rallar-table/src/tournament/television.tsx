@@ -1,7 +1,7 @@
 import { RoundBoard } from '../game-night/round-table.tsx';
 import { nightGames } from '../game-night/round.ts';
 import { InvitationQr } from '../table-invitation.tsx';
-import type { AssignmentView } from './cup.ts';
+import { equipmentLabel, reportLabel, type AssignmentView } from './cup.ts';
 import type { TournamentView } from './roster.ts';
 import type { TournamentScreen } from './screen.ts';
 import { CallStrip, screenLabel, TournamentDraw } from './television-draw.tsx';
@@ -68,17 +68,17 @@ interface BroadcastProps {
 }
 
 function Broadcast({ view, game, final }: BroadcastProps) {
-    const { players, table, station, ready } = game;
+    const { players, table, physical, ready } = game;
     const { match, paused } = game.view;
     const names = players.map((id) => screenLabel(view, id));
     const side = match?.position.side;
-    const status = paused ? 'Paused · reconnecting' : side === undefined
+    const status = physical ? reportLabel(physical) : paused ? 'Paused · reconnecting' : side === undefined
         ? 'Called · ' + ready.length + ' of 2 ready'
         : names[side] + ' to move';
     return (
         <section className="night-round" data-game={game.view.game} aria-label={'Table ' + table}>
             <h2>
-                {final && 'Final · '}Table {table} · {station ? 'Station ' + station : 'Phones'}
+                {final && 'Final · '}Table {table} · {equipmentLabel(game)}
                 {view.mixedGames && ' · ' + nightGames[game.view.game]}
             </h2>
             <p>{names.join(' vs ')}</p>

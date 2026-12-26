@@ -11,6 +11,12 @@ test('only the host can choose a mixed round robin and each match uses its publi
     expect(await tournament(host, 1, format)).toMatchObject({ error: null });
     for (let i = 0; i < 4; i++) {
         await tournament(host, i + 2, { type: 'add', name: 'Guest ' + i, publicName: false });
+        if (i === 1) {
+            expect(await tournament(host, 4, { type: 'lock' })).toMatchObject({
+                error: expect.stringMatching(/three.*players/i),
+                view: { preview: null, cup: null }
+            });
+        }
     }
     const tablet = { kind: 'station', key: crypto.randomUUID() };
     const { code } = await station(tablet);

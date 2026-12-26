@@ -207,3 +207,11 @@
 .cup-schedule .cup-column {
     grid-template-columns: repeat(3, minmax(0,1fr));
 }
+.cup-league:has(.cup-column) {
+    display: grid;
+    grid-template-columns: 3fr 2fr;
+    gap: 1em;
+}
+.cup-league .cup-column {
+    grid-template-columns: 1fr;
+}

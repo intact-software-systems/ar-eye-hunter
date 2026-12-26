@@ -1,9 +1,10 @@
 import { nightGames } from '../game-night/round.ts';
-import { gameFor } from './cup.ts';
+import { equipmentLabel, gameFor, reportLabel } from './cup.ts';
 import { isComplete, type DrawMatch } from './draw.ts';
 import { entrantLabel } from './entrant-label.ts';
 import { estimateFinish } from './estimate-finish.ts';
 import { GameBoard } from './game-board.tsx';
+import { PhysicalBoard } from './physical-board.tsx';
 import type { TournamentView } from './roster.ts';
 import type { TournamentActions } from './use-tournament.ts';
 
@@ -18,7 +19,9 @@ export function Bracket(props: BracketProps) {
     if (!draw) {
         return (
             <p>
-                Check in {view.format === 'knockout' ? 'four or eight' : 'two to eight'}{' '}
+                Check in{' '}
+                {view.format === 'knockout' ? 'four or eight' : view.mixedGames ? 'three to eight' : 'two to eight'}
+                {' '}
                 players and resolve phone requests to preview the draw.
             </p>
         );
@@ -33,14 +36,25 @@ export function Bracket(props: BracketProps) {
                 {stations.length} shared stations
             </p>
             {preview && <p>{estimateFinish(view)}</p>}
-            {cup?.assignments.map((assignment) => (
-                <GameBoard
-                    key={assignment.slot}
-                    assignment={assignment}
-                    labels={assignment.players.map((id) => entrantLabel(view, id))}
-                    submit={submit}
-                />
-            ))}
+            {cup?.assignments.map((assignment) =>
+                assignment.physical
+                    ? (
+                        <PhysicalBoard
+                            key={assignment.slot}
+                            assignment={assignment}
+                            report={assignment.physical}
+                            {...props}
+                        />
+                    )
+                    : (
+                        <GameBoard
+                            key={assignment.slot}
+                            assignment={assignment}
+                            labels={assignment.players.map((id) => entrantLabel(view, id))}
+                            submit={submit}
+                        />
+                    )
+            )}
             <ol className="draw-list" aria-label="Fixtures">
                 {matches.map((match) => <Pair key={match.slot} {...props} match={match} />)}
             </ol>
@@ -53,28 +67,36 @@ export function Bracket(props: BracketProps) {
 
 function Pair({ view, organizer, submit, match }: BracketProps & { readonly match: DrawMatch; }) {
     const { slot, attempt, winner, round, players, sources } = match;
-    const { cup, stations, entrants } = view;
+    const { cup } = view;
     const active = cup?.assignments.find((entry) => entry.slot === slot);
     const pair = players.map((id, i) =>
         id === null ? 'Winner of ' + (sources?.[i] ?? slot - 1) : entrantLabel(view, id)
     );
-    const available = stations.filter((station) => !cup?.assignments.some((entry) => entry.station === station));
-    const phones = players.every((id) => entrants.some((player) => player.id === id && player.personal));
     const draw = cup ?? view.preview;
     const waiting = cup && !active && !isComplete(match) && !players.includes(null);
-    const occupied = cup?.assignments.some((entry) => entry.players.some((id) => players.includes(id)));
+
     return (
         <li>
             <div>
                 <small>{round} · Match {slot}{attempt > 1 ? ' · Attempt ' + attempt : ''}</small>
                 {draw?.mixedGames && <small>· {nightGames[gameFor(draw, match)]}</small>}
                 <p>{pair.join(' vs ')}</p>
-                {match.drawn && <strong>Draw</strong>}
-                {winner !== null && <strong>Won · {entrantLabel(view, winner)}</strong>}
+                {match.drawn && <strong>Draw{match.evidence === 'physical' ? ' · Physical board' : ''}</strong>}
+                {winner !== null && (
+                    <strong>
+                        Won · {entrantLabel(view, winner)}
+                        {match.evidence === 'physical' ? ' · Physical board' : ''}
+                    </strong>
+                )}
                 {active && (
                     <strong>
-                        Table {active.table} · {active.station ? 'Station ' + active.station : 'Phones'} ·{' '}
-                        {active.view.paused ? 'Paused' : active.ready.length === 2 ? 'Live' : 'Called'}
+                        Table {active.table} · {equipmentLabel(active)} · {active.physical
+                            ? reportLabel(active.physical)
+                            : active.view.paused
+                            ? 'Paused'
+                            : active.ready.length === 2
+                            ? 'Live'
+                            : 'Called'}
                     </strong>
                 )}
             </div>
@@ -89,13 +111,39 @@ function Pair({ view, organizer, submit, match }: BracketProps & { readonly matc
                     Reschedule match {slot}
                 </button>
             )}
-            {waiting && (occupied ? <span>Waiting for players</span> : cup.assignments.length >= cup.tableCount
-                ? <span>Waiting for a table</span>
-                : !available.length && !phones
-                ? <span>Waiting for a shared station</span>
-                : organizer
+
+            {waiting && <CallOptions view={view} organizer={organizer} submit={submit} match={match} />}
+        </li>
+    );
+}
+
+function CallOptions({ view, organizer, submit, match }: BracketProps & { readonly match: DrawMatch; }) {
+    const { slot, attempt, players } = match;
+    const { cup, stations, entrants } = view;
+    if (!cup) {
+        return null;
+    }
+    if (cup.assignments.some((entry) => entry.players.some((id) => players.includes(id)))) {
+        return <span>Waiting for players</span>;
+    }
+    if (cup.assignments.length >= cup.tableCount) {
+        return <span>Waiting for a table</span>;
+    }
+    const available = stations.filter((station) => !cup?.assignments.some((entry) => entry.station === station));
+    const phones = players.every((id) => entrants.some((player) => player.id === id && player.personal));
+
+    return (
+        <>
+            {!available.length && !phones && (
+                <span>
+                    {stations.length
+                        ? 'Waiting for a shared station'
+                        : 'Use a physical board or pair a shared station.'}
+                </span>
+            )}
+            {organizer
                 ? (
-                    <>
+                    <div className="night-actions">
                         {phones && (
                             <button onClick={() => submit({ type: 'call', slot, attempt, station: null })}>
                                 Call match {slot} · Phones
@@ -109,9 +157,12 @@ function Pair({ view, organizer, submit, match }: BracketProps & { readonly matc
                                 Call match {slot} · Station {station}
                             </button>
                         ))}
-                    </>
+                        <button onClick={() => submit({ type: 'physical', slot, attempt })}>
+                            Call match {slot} · Physical board
+                        </button>
+                    </div>
                 )
-                : <span>Waiting for a call</span>)}
-        </li>
+                : <span>Waiting for a call</span>}
+        </>
     );
 }

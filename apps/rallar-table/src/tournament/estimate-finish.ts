@@ -10,7 +10,7 @@ export function estimateFinish({ preview, entrants, stations }: TournamentView) 
     }
     const shared = new Set(entrants.filter((player) => !player.personal).map((player) => player.id));
     if (shared.size && !stations.length) {
-        return 'Estimated finish · pair a station for players without a phone.';
+        return 'Estimated finish · pair a station for a digital estimate, or play on a physical board.';
     }
     const sharedSlots = new Set<number>();
     let duration = 0;

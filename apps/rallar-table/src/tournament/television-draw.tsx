@@ -1,6 +1,6 @@
 import { nightGames } from '../game-night/round.ts';
 import { League } from './competition.tsx';
-import { gameFor, type CupView } from './cup.ts';
+import { gameFor, reportLabel, type CupView } from './cup.ts';
 import { isComplete, type DrawMatch } from './draw.ts';
 import { entrantLabel } from './entrant-label.ts';
 import type { TournamentView } from './roster.ts';
@@ -29,9 +29,18 @@ export function TournamentDraw({ view, cup }: DrawProps) {
                 </h2>
                 {title}
                 {league
-                    ? <League view={view} cup={cup} label={screenLabel} details={false} />
+                    ? (
+                        <div className="cup-league">
+                            <League view={view} cup={cup} label={screenLabel} details={false} />
+                            {cup.assignments.length > 0 && (
+                                <div className="cup-column">
+                                    {cup.assignments.map(({ slot }) => card(matches[slot - 1]))}
+                                </div>
+                            )}
+                        </div>
+                    )
                     : <div className="cup-column">{matches.map(card)}</div>}
-                {!matches.every(isComplete) && <CallStrip view={view} cup={cup} />}
+                {(league || !matches.every(isComplete)) && <CallStrip view={view} cup={cup} />}
             </section>
         );
     }
@@ -55,9 +64,11 @@ function MatchCard({ view, cup, match }: DrawProps & { readonly match: DrawMatch
     const { winner, slot, players } = match;
     const active = cup.assignments.find((game) => game.slot === slot);
     const status = isComplete(match)
-        ? 'Complete'
+        ? 'Complete' + resultSource(match)
         : !active
         ? 'Waiting'
+        : active.physical
+        ? reportLabel(active.physical)
         : active.view.paused
         ? 'Paused'
         : active.view.match
@@ -69,6 +80,7 @@ function MatchCard({ view, cup, match }: DrawProps & { readonly match: DrawMatch
                 <small>
                     #{slot} · {status}
                     {active && ' · Table ' + active.table}
+                    {active?.physical && ' · Physical board'}
                     {active?.station && ' · Station ' + active.station}
                 </small>
                 {players.map((id, index) => (
@@ -79,6 +91,10 @@ function MatchCard({ view, cup, match }: DrawProps & { readonly match: DrawMatch
             </article>
         </div>
     );
+}
+
+function resultSource(match: DrawMatch) {
+    return match.evidence === 'physical' ? ' · Physical board' : '';
 }
 
 function placeholder(match: DrawMatch, index: number) {
@@ -92,11 +108,14 @@ export function CallStrip({ view, cup }: DrawProps) {
     );
     const busy = new Set(cup.assignments.flatMap((game) => game.players));
     const next = waiting.find((match) => match.players.every((id) => id !== null && !busy.has(id))) ?? waiting[0];
-    const results = matches.flatMap((match) => {
-        if (match.drawn) {
-            return ['Draw #' + match.slot];
+    const recent = cup.draw.format === 'round-robin'
+        ? cup.draw.recentResults.map((slot) => matches[slot - 1])
+        : matches;
+    const results = recent.flatMap((match) => {
+        if (match.winner !== null) {
+            return [screenLabel(view, match.winner) + ' won #' + match.slot + resultSource(match)];
         }
-        return match.winner === null ? [] : [screenLabel(view, match.winner) + ' won #' + match.slot];
+        return match.drawn ? ['Draw #' + match.slot + resultSource(match)] : [];
     });
     return (
         <div className="cup-strip">

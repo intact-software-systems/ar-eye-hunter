@@ -61,6 +61,7 @@ test('the draw list follows the board through a pause and reconnection', () => {
                     table: 1,
                     station: null,
                     players: [1, 2],
+                    physical: null,
                     ready: [0, 1],
                     allowed: [],
                     view: {
@@ -97,6 +98,7 @@ test('the TV calls a known semifinal before a placeholder and keeps out-of-order
                     table: 1,
                     station: null,
                     players,
+                    physical: null,
                     ready: [],
                     allowed: [],
                     view: { game: 'four-in-a-row', seat: null, ready: 0, interrupted: false, paused: false }

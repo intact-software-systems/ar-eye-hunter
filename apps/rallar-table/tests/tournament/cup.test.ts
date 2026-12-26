@@ -46,6 +46,9 @@ function apply(cup: Cup, command: CupCommand, access: CupAccess) {
 function playColumns(cup: Cup, slot: number, columns: string) {
     const assignment = cup.assignments.find((match) => match.slot === slot)!;
     const { attempt, play } = assignment;
+    if (!play) {
+        throw new Error('Missing digital game');
+    }
     let current = cup;
     for (const [index, column] of Array.from(columns).entries()) {
         const revision = play.match.revision + index;
@@ -121,7 +124,7 @@ test('phone seats require their own confirmation and current assignment, turn an
         slot: 1,
         attempt: 1,
         seat: 0,
-        id: waiting.assignments[0].play.match.id,
+        id: waiting.assignments[0].play!.match.id,
         revision: 0,
         action: 2
     } as const;
@@ -164,7 +167,7 @@ test('two simultaneous tables finish in either order and a shared final crowns t
     expect(computeCup(called, ready, alice).left).toEqual(expect.any(String));
     const final = apply(apply(called, ready, station), { ...ready, seat: 1 }, station);
     const close = playColumns(final, 3, '061626');
-    const last = { type: 'turn', slot: 3, attempt: 1, seat: 0, id: close.assignments[0].play.match.id, revision: 6, action: 3 } as const;
+    const last = { type: 'turn', slot: 3, attempt: 1, seat: 0, id: close.assignments[0].play!.match.id, revision: 6, action: 3 } as const;
     const finished = apply(close, last, station);
     expect(finished.draw.champion).toBe(1);
     expect(finished.assignments).toHaveLength(0);
@@ -180,5 +183,5 @@ test('a full-board draw frees the tablet and starts a fresh attempt with swapped
     expect(draw.draw.matches[1]).toMatchObject({ attempt: 2, players: [4, 3], winner: null });
     const retry = apply(draw, { ...tablet, attempt: 2 }, host);
     expect(retry.assignments[0].ready).toEqual([]);
-    expect(retry.assignments[0].play.match.id).not.toEqual(live.assignments[0].play.match.id);
+    expect(retry.assignments[0].play!.match.id).not.toEqual(live.assignments[0].play!.match.id);
 });

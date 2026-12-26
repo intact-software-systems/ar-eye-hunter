@@ -61,7 +61,7 @@ export function computeRoster(
             revision: roster.revision + 1
         });
     }
-    const { entrants, nextId } = roster;
+    const { entrants } = roster;
     const revision = roster.revision + 1;
     if (
         (command.type === 'claim' || command.type === 'register') &&
@@ -69,22 +69,29 @@ export function computeRoster(
     ) {
         return Either.ofLeft('This phone already has an entry or a pending request.');
     }
-    if (!('id' in command)) {
-        if (entrants.length >= entrantLimit) {
-            return Either.ofLeft('Registration is full.');
-        }
-        const owner = command.type === 'register' ? principalId : null;
-        const player = {
-            id: nextId,
-            name: command.name,
-            publicName: command.publicName,
-            present: true,
-            owner,
-            claimant: null
-        };
-        return Either.ofRight({ ...roster, revision, nextId: nextId + 1, entrants: [...entrants, player] });
+    return 'id' in command
+        ? computeEntrantChange({ ...roster, revision }, event, command)
+        : addEntrant({ ...roster, revision }, principalId, command);
+}
+
+function addEntrant(
+    roster: Roster,
+    principalId: string,
+    command: Extract<RosterCommand, { type: 'add' | 'register'; }>
+): Either<string, Roster> {
+    const { entrants, nextId } = roster;
+    if (entrants.length >= entrantLimit) {
+        return Either.ofLeft('Registration is full.');
     }
-    return computeEntrantChange({ ...roster, revision }, event, command);
+    const player = {
+        id: nextId,
+        name: command.name,
+        publicName: command.publicName,
+        present: true,
+        owner: command.type === 'register' ? principalId : null,
+        claimant: null
+    };
+    return Either.ofRight({ ...roster, nextId: nextId + 1, entrants: [...entrants, player] });
 }
 
 function computeEntrantChange(

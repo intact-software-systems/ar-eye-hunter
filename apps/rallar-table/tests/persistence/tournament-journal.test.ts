@@ -16,13 +16,13 @@ function savedTournament() {
         format: 'knockout',
         champion: null,
         matches: [
-            { slot: 1, attempt: 1, round: 'Semifinal', players: [1, 2], sources: null, winner: null, drawn: false },
-            { slot: 2, attempt: 1, round: 'Semifinal', players: [3, 4], sources: null, winner: null, drawn: false },
-            { slot: 3, attempt: 1, round: 'Final', players: [null, null], sources: [1, 2], winner: null, drawn: false }
+            { slot: 1, attempt: 1, round: 'Semifinal', players: [1, 2], sources: null, winner: null, drawn: false, evidence: null },
+            { slot: 2, attempt: 1, round: 'Semifinal', players: [3, 4], sources: null, winner: null, drawn: false, evidence: null },
+            { slot: 3, attempt: 1, round: 'Final', players: [null, null], sources: [1, 2], winner: null, drawn: false, evidence: null }
         ]
     };
     const match = { id: '6/1/1', revision: 1, history: ['1'], position: { side: 1, columns: [[0], [], [], [], [], [], []] } };
-    const assignment = { slot: 1, attempt: 1, table: 1, station: 1, players: [1, 2], ready: [0, 1], play: { game: 'four-in-a-row', match } };
+    const assignment = { physical: null, slot: 1, attempt: 1, table: 1, station: 1, players: [1, 2], ready: [0, 1], play: { game: 'four-in-a-row', match } };
     return {
         roster: { format: 'knockout', mixedGames: false, title: 'Friday', revision: 10, nextId: 5, entrants },
         cup: { mixedGames: false, game: 'four-in-a-row', tableCount: 2, draw, assignments: [assignment] }
@@ -43,7 +43,11 @@ test('recovery rejects impossible advancement, wrong event settings, and invalid
             cup: {
                 ...cup,
                 assignments: [],
-                draw: { ...cup.draw, champion: 1, matches: cup.draw.matches.map((m) => m.slot === 3 ? { ...m, players: [1, 3], winner: 1 } : m) }
+                draw: {
+                    ...cup.draw,
+                    champion: 1,
+                    matches: cup.draw.matches.map((m) => m.slot === 3 ? { ...m, players: [1, 3], winner: 1, evidence: 'digital' } : m)
+                }
             }
         },
         { roster, cup: { ...cup, assignments: [{ ...assignment, play: { ...play, match: { ...play.match, id: '6/2/1' } } }] } },
@@ -90,9 +94,9 @@ test('a completed replay with swapped finalists retains the champion', () => {
         format: 'knockout',
         champion: 3,
         matches: [
-            { ...first, winner: 1 },
-            { ...second, winner: 3 },
-            { ...final, sources: [2, 1], players: [3, 1], winner: 3, attempt: 3 }
+            { ...first, winner: 1, evidence: 'digital' },
+            { ...second, winner: 3, evidence: 'digital' },
+            { ...final, sources: [2, 1], players: [3, 1], winner: 3, evidence: 'digital', attempt: 3 }
         ]
     };
     const snapshot = { roster: { ...roster, revision: 88 }, cup: { ...cup, draw, assignments: [] } };
@@ -107,9 +111,9 @@ test('winner stays restores the defending player and respects a replay with swap
         format,
         champion: null,
         matches: [
-            { slot: 1, round: 'Challenge 1', sources: null, players: [1, 2], attempt: 1, winner: 2, drawn: false },
-            { slot: 2, round: 'Challenge 2', sources: null, players: [3, 2], attempt: 2, winner: 3, drawn: false },
-            { slot: 3, round: 'Challenge 3', sources: null, players: [3, 4], attempt: 1, winner: null, drawn: false }
+            { slot: 1, round: 'Challenge 1', sources: null, players: [1, 2], attempt: 1, winner: 2, evidence: 'digital', drawn: false },
+            { slot: 2, round: 'Challenge 2', sources: null, players: [3, 2], attempt: 2, winner: 3, evidence: 'digital', drawn: false },
+            { slot: 3, round: 'Challenge 3', sources: null, players: [3, 4], attempt: 1, winner: null, drawn: false, evidence: null }
         ]
     };
     const cup = { ...saved.cup, draw, assignments: [] };
@@ -131,10 +135,21 @@ test('a mixed league restores final draws and the scheduled game, without double
         attempt: 1,
         sources: null,
         winner: null,
+        evidence: index === 0 ? 'digital' : null,
         drawn: index === 0
     }));
-    const draw = { format, champion: null, matches };
-    const assignment = { table: 1, station: 1, slot: 3, attempt: 1, players: [3, 1], ready: [], play: createRoundMatch('checkers', '89/3/1') };
+    const draw = { format, champion: null, matches, recentResults: [1] };
+    const league = { ...saved.cup, mixedGames: true, draw, assignments: [] };
+    const finished = matches.map((match) => ({ ...match, evidence: [1, 4, 6].includes(match.slot) ? 'digital' : null, drawn: [1, 4, 6].includes(match.slot) }));
+    function restore(recentResults: number[]) {
+        const cup = { ...league, draw: { ...draw, matches: finished, recentResults } };
+        return decodeTournamentSnapshot({ roster, cup }, storage);
+    }
+    expect(restore([6, 1])).toMatchObject({ cup: { draw: { recentResults: [6, 1] } } });
+    for (const invalid of [[1], [1, 1], [2, 1], [4, 6, 1]]) {
+        expect(() => restore(invalid)).toThrow(TypeError);
+    }
+    const assignment = { physical: null, table: 1, station: 1, slot: 3, attempt: 1, players: [3, 1], ready: [], play: createRoundMatch('checkers', '89/3/1') };
     const cup = { ...saved.cup, mixedGames: true, draw, assignments: [assignment] };
     expect(decodeTournamentSnapshot({ roster, cup }, storage)).toEqual({ roster, cup });
     const drawn = { ...assignment, players: [1, 2], slot: 1, play: createRoundMatch('four-in-a-row', '89/1/1') };
@@ -142,4 +157,14 @@ test('a mixed league restores final draws and the scheduled game, without double
     for (const assignments of [[drawn], [assignment, duplicate], [{ ...assignment, play: createRoundMatch('four-in-a-row', '89/3/1') }]]) {
         expect(() => decodeTournamentSnapshot({ roster, cup: { ...cup, assignments } }, storage)).toThrow(TypeError);
     }
+});
+
+test('recovery keeps a disputed physical result pending with the original players', () => {
+    const { roster, cup } = savedTournament();
+    const physical = { reports: [1, 2], needsWitness: true };
+    const assignment = { ...cup.assignments[0], station: null, play: null, ready: [], physical };
+    const saved = { roster, cup: { ...cup, assignments: [assignment] } };
+    expect(decodeTournamentSnapshot(saved, storage)).toEqual(saved);
+    physical.reports[1] = 3;
+    expect(() => decodeTournamentSnapshot(saved, storage)).toThrow(TypeError);
 });
