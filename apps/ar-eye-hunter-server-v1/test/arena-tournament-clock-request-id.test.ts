@@ -1,7 +1,6 @@
 import { test } from 'bun:test';
 import assert from 'node:assert/strict';
 
-import { requireApiAuthSession } from '@api-v1/src/services/request-auth-service.ts';
 import { prepareIntegrationRallarServer, type TracedRallarServer } from '@api-v1/test/db/pglite-traced-rallar-test-runtime.ts';
 import {
     cancelTournamentTestCup,
@@ -16,14 +15,12 @@ import {
 import { waitFor } from '@api-v1/test/wait-for.ts';
 import { EMPTY_INPUT } from '@ar-eye-hunter/arena-player-state.ts';
 import { decodeArenaTournamentSnapshot } from '@ar-eye-hunter/arena-tournament-snapshot.ts';
-import { ARENA_TOURNAMENT_SNAPSHOT_SENDER } from '@ar-eye-hunter/arena-tournament-stream.ts';
 import { decodeArenaTournamentCommand, type ArenaTournamentMutation } from '@ar-eye-hunter/server/arena-tournament-mutation.ts';
-import { AR_EYE_TOURNAMENT_DATA_BINDING } from '@ar-eye-hunter/server/arena-tournament-room.ts';
 import type { TournamentArenaInput } from '@ar-eye-hunter/tournament-arena.ts';
-import { AppTopics, type AuthSession } from '@shared/api/api-config.ts';
+import type { AuthSession } from '@shared/api/api-config.ts';
 
-import { registerArenaTournamentRoutes } from '../src/arena-tournament-routes.ts';
-import { ARENA_TOURNAMENT_GAME_PROFILE, createArenaTournamentServices } from '../src/create-arena-tournament-services.ts';
+import { ARENA_TOURNAMENT_GAME_PROFILE } from '../src/create-arena-tournament-services.ts';
+import { ARENA_TEST_CONFIGURATION, startArenaTestServer } from './arena-tournament-test-server.ts';
 
 const ARENA_CLOCK_TOPIC = 'app:ar-eye:tournament-clock';
 const TEST_TIMEOUT_MS = 90_000;
@@ -49,7 +46,8 @@ interface HeldArenaTick {
 
 test('ticks the arena on beside a player\'s input of the same id', async () => {
     const time: ArenaTestTime = { heldAtEpochMs: null };
-    const server = await startArenaTestServer(time);
+    const server = await prepareIntegrationRallarServer(ARENA_TEST_CONFIGURATION);
+    startArenaTestServer(server, { nowEpochMs: () => time.heldAtEpochMs ?? Date.now(), onSnapshotPublished: () => {} });
     try {
         const cup = await createTournamentTestCup(server, ARENA_TOURNAMENT_GAME_PROFILE.scope);
         const { roomRef } = await startTournamentTestMatch(cup);
@@ -79,43 +77,6 @@ test('ticks the arena on beside a player\'s input of the same id', async () => {
         await server.stop();
     }
 }, TEST_TIMEOUT_MS);
-
-async function startArenaTestServer(time: ArenaTestTime): Promise<TracedRallarServer> {
-    const nowEpochMs = () => time.heldAtEpochMs ?? Date.now();
-    const server = await prepareIntegrationRallarServer({
-        group: { roomOwnedAppDataBindings: [{ ...AR_EYE_TOURNAMENT_DATA_BINDING }] },
-        tournaments: { profiles: [{ ...ARENA_TOURNAMENT_GAME_PROFILE, noShowGraceMs: 600_000 }] }
-    });
-    const { app, rallar } = server;
-    const sessions = rallar.runtime.authSessionRepository;
-    rallar.ws.defineTopic({
-        topicId: AppTopics.serverRoomSnapshot,
-        scope: 'room',
-        fanout: 'live-only',
-        participation: 'server',
-        serverProducerIds: [ARENA_TOURNAMENT_SNAPSHOT_SENDER]
-    });
-    const services = createArenaTournamentServices({
-        database: server.sql,
-        groups: rallar.runtime.groupsRepository,
-        sessions,
-        appInbox: rallar.appInbox,
-        ws: rallar.ws,
-        registerStop: (stop) => rallar.runtime.backgroundTasks.register(stop),
-        outbox: rallar.runtime.outboxQueueReader,
-        bindings: [AR_EYE_TOURNAMENT_DATA_BINDING],
-        serviceId: 'arena-clock-request-id',
-        nowEpochMs
-    });
-    registerArenaTournamentRoutes(app, {
-        ...services,
-        nowEpochMs,
-        requireSession: (request) => requireApiAuthSession(request, sessions)
-    });
-    rallar.mountRest(app);
-    rallar.start();
-    return server;
-}
 
 /** Holds the arena's time and waits for the tick that is due only after it. */
 async function holdArenaBeforeTick({ server, roomId, time }: ArenaTestMatch): Promise<HeldArenaTick> {
