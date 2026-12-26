@@ -36,8 +36,8 @@ export function invitationView(read: InvitationRead): EventInvitationView | null
     }
     const side = party === sender ? 'sender' : 'recipient';
     const other = side === 'sender' ? recipient : sender;
-    const matched = !!event.stored.opposingInvitationId;
-    const matchingCode = recipient && event.guestHosted && !matched
+    const { matchedActivity } = event.stored;
+    const matchingCode = recipient && event.guestHosted && !matchedActivity
         ? computeSha256CanonicalJson({
             invitationId: record.invitationId,
             recipient: record.recipient,
@@ -58,7 +58,8 @@ export function invitationView(read: InvitationRead): EventInvitationView | null
         side,
         leader,
         matchingCode,
-        counterpart: !other || matched
+        ...(matchedActivity && { matchedActivity }),
+        counterpart: !other || matchedActivity
             ? null
             : 'label' in other && typeof other.label === 'string'
             ? other.label

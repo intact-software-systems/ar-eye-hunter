@@ -279,7 +279,9 @@ The host passes the panel's source, search ID and deadline to
 replays the original creation request. [RM8](decisions/rooms.md#rm8) binds the new organizer
 session, the matching roster terms and both invitation slots in the same guarded commit as the
 lobby, courts and settlement. `EventInvitations` handles recipient acceptance and individual
-claims. The host has one place. Generic invitations and nearby access remain unavailable even if
+claims. Both the private invitation and event view expose the server-selected
+[`matchedActivity`](decisions/rooms.md#rm10) so a game can enforce it independently of the
+organizer's display title. The host has one place. Generic invitations and nearby access remain unavailable even if
 the organizer changes. A transferring player uses the lobby reference and a separate transfer code.
 
 [RM9](decisions/rooms.md#rm9) keeps the event queue in final consent order. For an opposing

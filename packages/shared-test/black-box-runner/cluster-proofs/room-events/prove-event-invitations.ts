@@ -162,6 +162,7 @@ async function provePrivateInvitation(
     assert.equal((await other(host, offer)).status, 'unavailable');
     assert.equal(await other(host, null), null);
     const offered = await a(withdrawal, null);
+    assert.equal('matchedActivity' in offered, false);
     assert.ok(Number.isSafeInteger(offered.observedAtEpochMs) && offered.observedAtEpochMs < offered.expiresAtEpochMs);
     assert.equal(offered.matchingCode, (await b(host, null)).matchingCode);
     assert.ok(offered.matchingCode);
@@ -286,6 +287,7 @@ async function proveVoluntaryEntry(
     const organizer = participant(sender);
     const pending = await receiver(visitor, null);
     assert.equal(pending.status, 'pending');
+    assert.equal(pending.matchedActivity, activity);
     assert.equal(pending.matchingCode, null);
     assert.equal(pending.admitted, false);
     assert.equal((await organizer(host, null)).admitted, true);

@@ -1621,6 +1621,7 @@ paths:
                       leader: { type: boolean }
                       counterpart: { type: [string, 'null'] }
                       matchingCode: { type: [string, 'null'] }
+                      matchedActivity: { $ref: '#/components/schemas/EventMatchActivity' }
                       lobby: { $ref: '#/components/schemas/GroupRef' }
                       title: { type: string, minLength: 1 }
                       available: { type: [integer, 'null'], minimum: 0 }
@@ -12421,6 +12422,7 @@ components:
       type: object
       required: [lobby, principalId, revision, closesAt, closed, courts, queue, proposals, offer, handover, lastExpiredOffer]
       properties:
+        matchedActivity: { $ref: '#/components/schemas/EventMatchActivity' }
         lobby: { $ref: '#/components/schemas/GroupRef' }
         principalId: { type: string }
         revision: { type: integer, minimum: 1 }

@@ -24,6 +24,7 @@ function matched(capacities = [2, 2]): RoomEvent {
     return decodeRoomEvent({
         ...event,
         opposingInvitationId: 'c'.repeat(64),
+        matchedActivity: 'rotation',
         guestClaims: ['A1', 'A2', 'A3', 'A4', 'B1', 'B2', 'B3'].map((principalId, index) => ({
             principalId,
             claim: String(index).repeat(64),
@@ -159,6 +160,6 @@ it('limits court size only in opposing play', () => {
     const event = matched();
     const courts = [{ ...event.courts[0], capacity: 3 }];
     expect(() => decodeRoomEvent({ ...event, courts })).toThrow();
-    const { opposingInvitationId, guestClaims, ...ordinary } = event;
+    const { opposingInvitationId, matchedActivity, guestClaims, ...ordinary } = event;
     expect(decodeRoomEvent({ ...ordinary, courts }).courts).toEqual(courts);
 });

@@ -67,7 +67,11 @@ it('keeps the exact matched invitation and sides private, including through a gu
     const visitor = { principalId: 'guest', claim: 'b'.repeat(64), matchSide: 'b' };
     const opposingInvitationId = 'c'.repeat(64);
     const guestClaims = [host, visitor];
-    const matched = { ...event, opposingInvitationId, guestClaims };
+    const matched = { ...event, opposingInvitationId, matchedActivity: 'rotation', guestClaims };
+    expect(projectRoomEvent(event, 'host')).not.toHaveProperty('matchedActivity');
+    expect(() => decodeRoomEvent({ ...event, opposingInvitationId, guestClaims })).toThrow();
+    expect(() => decodeRoomEvent({ ...event, matchedActivity: 'rotation' })).toThrow();
+    expect(() => decodeRoomEvent({ ...matched, matchedActivity: 'wrong/scope' })).toThrow();
     const stored = decodeRoomEvent(matched);
     expect(stored).toEqual(matched);
     for (const { principalId } of guestClaims) {
@@ -99,6 +103,7 @@ it('keeps the exact matched invitation and sides private, including through a gu
         command: { action: 'redeem-transfer', transferDigest }
     });
     expect(decodeRoomEvent(moved).guestClaims).toEqual([host, { ...visitor, principalId: 'device' }]);
+    expect(projectRoomEvent(decodeRoomEvent(moved), 'device')).toMatchObject({ matchedActivity: 'rotation' });
 });
 
 it('admits only an explicit opposing guest binding with no generic invitation', () => {

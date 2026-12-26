@@ -40,6 +40,7 @@ it('accepts only a verified event claim and keeps the matched lobby private afte
         const event: RoomEvent = {
             ...createRoomEvent({ lobby: roomRef, organizerId: host.clientId, guestHosted: true, command, nowEpochMs }),
             opposingInvitationId: 'f'.repeat(64),
+            matchedActivity: 'rotation',
             guestClaims: [{ claim: '1'.repeat(64), principalId: host.clientId, matchSide: 'a' }]
         };
         const input = { lobbyRef: roomRef, actor, nowEpochMs, traceId: 'matched' };
