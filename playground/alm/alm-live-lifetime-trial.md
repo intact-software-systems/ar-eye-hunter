@@ -454,4 +454,6 @@ from a diagnostic read beside `rallar.messages.readLinkEstimateDiagnostics()`.
 - The good network, the stall and the full `rtc` uplinks warmed `rtc` up for 5 s and not for the 20 s that section 2 states.
 
 **How it was checked.** A reviewer who had not made the trial recomputed sections 5, 6, 8 and 9 and the costs of section 7 from the raw files with code of their own. The figures agreed but for
-small ones, corrected above, and several explanations were narrowed. Not checked again: section 1. The raw files, 0.5 GB, are not kept.
+small ones, corrected above, and several explanations were narrowed. Not checked again: section 1. The raw files, 0.5 GB, are not in the
+repository. Each session's figures are: [sections 5, 6 and 9](alm-live-lifetime-sessions.csv), of the worst-off player but for the share older than 250 ms, which is over all delivered
+values; and [section 8](alm-live-lifetime-clock-sessions.csv).
