@@ -307,6 +307,22 @@ Found while asking why the planner's records lacked readings. It needs no weak p
 - **Other readers of the planned record** (read, not run): dialling reads both records; the sending side and the room formation handle want the plan that is ahead, and nothing is what they
   expect after acceptance. None was found that goes wrong the same way.
 
+**Both repairs in the browser.** Room of 8 over `rtc`, the weak player joins last, 150 s of good network after the bad time. The pick is repaired in all four sessions, the
+probe that goes on in two:
+
+| Session        | Processor  | Layout links measured before the bad time | Probes on the weak link                 | First reading after the bad time |
+| -------------- | ---------- | ----------------------------------------- | --------------------------------------- | -------------------------------- |
+| Pick alone     | 93 %, void | 8 of 8                                    | until 1 s, then none to the end (274 s) | none                             |
+| Pick alone     | 69 %       | 7 of 7                                    | until 1 s, then none to the end (274 s) | none                             |
+| Pick and probe | 83 %       | 8 of 8                                    | again from 126 s, every 5 s             | 171 s                            |
+| Pick and probe | 71 %       | 7 of 7                                    | again from 126 s, every 5 s             | 131 s                            |
+
+- At 171 s the answers came late because the other side's channel stayed nearly full until then: its backlog outlived the bad time by 50 s, and a full channel drops the answer.
+- During the bad time neither repair gives a true reading, and the healthy players' `live` is no better: 48 % (pick alone), 37 and 56 % (both). The weak player was no relay in these sessions.
+- Each repair changes one existing test, which is the maintainer's to rule on. The probe: the last line of "reports a missing peer after exactly the configured unanswered ping
+  threshold", that no further ping leaves. The pick: "notifies with final desired and canonical degree-limited RTT peers" gave the page an accepted layout and expected the hashed peer; its limit
+  goes from 1 to 2 and it expects the layout's neighbour. The other 1,509 tests of the 79 files around the pick pass, and 1,386 in 91 files around the probe.
+
 **Which earlier numbers rest on such readings.**
 
 - Not slice 1's link estimates: they come from receipts and refusals of ALM's own messages, not from these probes.
