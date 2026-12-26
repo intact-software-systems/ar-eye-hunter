@@ -1790,7 +1790,12 @@ fault that was only read before building its repair.
   to 10 a second, and in a mesh about two copies of each pass through every page. The rates are from real matches of 4,
   spread to 16 with the planner and the page's own forwarding; a match of 16 was too much for the machine. Without the
   relayed positions, up to 10 a second for each player with no direct connection to the director. What is refused is mostly
-  sent again, so shots come late rather than never. Larger bounds were not counted again. To settle first: a room of 16 is a mesh by default, where several copies of one message wait side
+  sent again, so shots come late rather than never.
+  Larger bounds, counted the same day by replaying that traffic through the real class, re-sends included, seconds until
+  the first message is lost on the median page with the trigger held and at three clicks a second: today's 0.44 and 0.80,
+  four times them 1.19 and 1.84, eight times 1.82 and 2.94; the director's page a little less. Four times holds up to
+  3.5 MiB and eight times 5.7 MiB after 1.47 s. Time costs more than memory: the page lets held messages in one by one,
+  11 to 32 ms each, and 44 to 158 ms on a loaded director's page (4 cores, local), so 512 take many seconds. To settle first: a room of 16 is a mesh by default, where several copies of one message wait side
   by side (counted: at most 2, in a mesh of 7), and what more waiting messages cost a slow page (D1355). A log line that
   names the bound that was reached belongs with it. Not for 1.0 unless the maintainer rules otherwise on the bounds. [run: this entry]
 - The plan record's cause `dead-link-end`, the fields that feed it and the ten
