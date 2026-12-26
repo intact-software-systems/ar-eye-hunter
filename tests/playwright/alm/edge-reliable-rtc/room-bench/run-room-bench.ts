@@ -1,0 +1,276 @@
+import { createSeededRandom } from '@shared/random/create-seeded-random.ts';
+import { toError } from '@shared/resilience/to-error.ts';
+
+import type { EdgeTrialParticipant, EdgeTrialRun, EdgeTrialRunInput } from '../run/run-edge-trial.ts';
+import { SimulatedNetwork } from './simulated-network.ts';
+import {
+    compileSimulatedPagePrograms,
+    openSimulatedPage,
+    type SimulatedPage,
+    type SimulatedPagePrograms
+} from './simulated-page.ts';
+import { SimulatedPeerNetwork, type SimulatedPeerTimes } from './simulated-peer-connection.ts';
+import { SimulatedRealm } from './simulated-realm.ts';
+import { SIMULATED_API_ORIGIN, SimulatedServer } from './simulated-server.ts';
+import { VirtualClock } from './virtual-clock.ts';
+
+const STARTED_AT_MS = Date.UTC(2026, 0, 1);
+const ENTER_TIMEOUT_MS = 60_000;
+const ROOM_READY_TIMEOUT_MS = 120_000;
+/** As the browser runs wait for the links of the last layout. */
+const LINKS_OPEN_MS = 5_000;
+const CONDITION_MARGIN_MS = 60_000;
+const JOIN_WAVE = 5;
+const ROOM_ID = 'trial';
+
+export interface RoomBenchInput extends
+    Omit<
+        EdgeTrialRunInput,
+        | 'apiLogPath'
+        | 'chromiumPath'
+        | 'closedLink'
+        | 'port'
+        | 'profilePathPrefix'
+        | 'lossShare'
+        | 'cacheForgetShare'
+    > {
+    readonly senders: 'every-page' | 'first-page';
+    readonly peerTimes: SimulatedPeerTimes;
+    /** Where the bundled server is written. */
+    readonly bundleDirectory: string;
+}
+
+/** What the run cost this machine, and `taskCount`, on which two runs of one seed agree. */
+export interface RoomBenchCost {
+    readonly formingMs: number;
+    readonly runningMs: number;
+    readonly peakMemoryBytes: number;
+    readonly taskCount: number;
+}
+
+export interface RoomBenchRun {
+    readonly run: EdgeTrialRun;
+    readonly cost: RoomBenchCost;
+}
+
+interface PresentPlayer {
+    readonly name: string;
+    readonly sessionId: string;
+    readonly simulated: SimulatedPage;
+    readonly joinedAtMs: number;
+}
+
+/**
+ * One trial run without a browser. It follows the browser run step by step and draws from the seed in the same order,
+ * and answers the same record, so the trial's judge reads either. A process makes one run: the server is loaded once.
+ */
+export async function runRoomBench(input: RoomBenchInput): Promise<RoomBenchRun> {
+    const clock = new VirtualClock(STARTED_AT_MS);
+    const [server, programs] = await Promise.all([
+        SimulatedServer.start({
+            ...input,
+            realm: new SimulatedRealm('server', clock, input.seed),
+            log: createServerLog()
+        }),
+        compileSimulatedPagePrograms()
+    ]);
+    return await new SimulatedRoom(input, { clock, server, programs }).run();
+}
+
+class SimulatedRoom {
+    private readonly input: RoomBenchInput;
+    private readonly clock: VirtualClock;
+    private readonly server: SimulatedServer;
+    private readonly programs: SimulatedPagePrograms;
+    private readonly network: SimulatedNetwork;
+    private readonly peers: SimulatedPeerNetwork;
+    private readonly random: () => number;
+    private readonly ended: EdgeTrialParticipant[] = [];
+    private readonly failedJoins: string[] = [];
+    private present: PresentPlayer[] = [];
+    private opened = 0;
+    private peakMemoryBytes = 0;
+
+    constructor(
+        input: RoomBenchInput,
+        host: {
+            readonly clock: VirtualClock;
+            readonly server: SimulatedServer;
+            readonly programs: SimulatedPagePrograms;
+        }
+    ) {
+        this.input = input;
+        this.clock = host.clock;
+        this.server = host.server;
+        this.programs = host.programs;
+        this.network = new SimulatedNetwork(host.clock);
+        this.peers = new SimulatedPeerNetwork(this.network, input.peerTimes);
+        this.random = createSeededRandom(input.seed);
+    }
+
+    async run(): Promise<RoomBenchRun> {
+        const { condition, seed, durationMs, drainMs } = this.input;
+        const formingFromMs = performance.now();
+        await this.formRoom();
+        const runningFromMs = performance.now();
+        this.network.startCondition(condition, seed, durationMs + drainMs + CONDITION_MARGIN_MS);
+        const startedAtMs = this.clock.nowMs();
+        this.present.forEach((player) => this.startSending(player));
+        await this.churnUntil(startedAtMs + durationMs);
+        this.present.forEach(({ simulated }) => simulated.page.stopSending());
+        const stoppedAtMs = this.clock.nowMs();
+        await this.runUntil(stoppedAtMs + drainMs);
+        this.present.forEach((player) => this.ended.push(this.toEnded(player, startedAtMs, undefined)));
+        return {
+            run: {
+                input: {
+                    ...this.input,
+                    apiLogPath: '',
+                    chromiumPath: undefined,
+                    closedLink: undefined,
+                    port: 0,
+                    profilePathPrefix: undefined,
+                    lossShare: 0,
+                    cacheForgetShare: 0
+                },
+                startedAtMs,
+                stoppedAtMs,
+                participants: this.ended,
+                failedJoins: this.failedJoins,
+                network: { condition, stalls: [], stretches: [], bypassIssues: [] },
+                hostBusyShare: 0,
+                closedLink: undefined
+            },
+            cost: {
+                formingMs: runningFromMs - formingFromMs,
+                runningMs: performance.now() - runningFromMs,
+                peakMemoryBytes: this.peakMemoryBytes,
+                taskCount: this.clock.taskCount
+            }
+        };
+    }
+
+    private async formRoom(): Promise<void> {
+        await this.join();
+        while (this.present.length < this.input.pageCount) {
+            const wave = Math.min(JOIN_WAVE, this.input.pageCount - this.present.length);
+            await this.clock.runUntilSettled(
+                Promise.all(Array.from({ length: wave }, () => this.openPlayer())),
+                ENTER_TIMEOUT_MS
+            );
+        }
+        const deadlineAtMs = this.clock.nowMs() + ROOM_READY_TIMEOUT_MS;
+        while (
+            !this.present.every(({ simulated }) => simulated.page.readActiveSessionCount() === this.input.pageCount)
+        ) {
+            if (this.clock.nowMs() > deadlineAtMs) {
+                throw new Error('The simulated room did not form');
+            }
+            await this.runUntil(this.clock.nowMs() + 250);
+        }
+        await this.runUntil(this.clock.nowMs() + LINKS_OPEN_MS);
+    }
+
+    private async churnUntil(endAtMs: number): Promise<void> {
+        const { churnEveryMs } = this.input;
+        let leaves = true;
+        while (churnEveryMs > 0 && this.clock.nowMs() + churnEveryMs < endAtMs) {
+            const nextAtMs = this.clock.nowMs() + churnEveryMs;
+            await (leaves ? this.leave() : this.joinRunningRoom());
+            leaves = !leaves;
+            await this.runUntil(nextAtMs);
+        }
+        await this.runUntil(endAtMs);
+    }
+
+    private async leave(): Promise<void> {
+        const leavers = this.present.slice(1);
+        const player = leavers[Math.floor(this.random() * leavers.length)]!;
+        this.present = this.present.filter((stayer) => stayer !== player);
+        this.ended.push(this.toEnded(player, 0, this.clock.nowMs()));
+        player.simulated.close();
+    }
+
+    private async joinRunningRoom(): Promise<void> {
+        await this.join().then(
+            (player) => this.startSending(player),
+            (error) => this.failedJoins.push(toError(error).message)
+        );
+    }
+
+    private async join(): Promise<PresentPlayer> {
+        return await this.clock.runUntilSettled(this.openPlayer(), ENTER_TIMEOUT_MS);
+    }
+
+    private async openPlayer(): Promise<PresentPlayer> {
+        this.opened += 1;
+        const name = `p${this.opened}`;
+        const simulated = openSimulatedPage({
+            name,
+            seed: this.input.seed * 1_000 + this.opened,
+            clock: this.clock,
+            network: this.network,
+            peers: this.peers,
+            server: this.server,
+            programs: this.programs
+        });
+        const { arm, ackDelayMs, confirmationTtlMs, ackTimeoutMs, maxResends, gapWaitMs } = this.input;
+        const sessionId = await simulated.page.enter({
+            arm,
+            ackDelayMs,
+            confirmationTtlMs,
+            ackTimeoutMs,
+            maxResends,
+            gapWaitMs,
+            lossShare: 0,
+            cacheForgetShare: 0,
+            observesLinks: false,
+            apiBaseUrl: SIMULATED_API_ORIGIN,
+            pageName: name,
+            roomId: ROOM_ID,
+            createsRoom: name === 'p1'
+        }).catch((error) => {
+            simulated.close();
+            throw error;
+        });
+        const player = { name, sessionId, simulated, joinedAtMs: this.clock.nowMs() };
+        this.present.push(player);
+        return player;
+    }
+
+    private startSending({ name, simulated }: PresentPlayer): void {
+        const { sendIntervalMs, payloadBytes, senders } = this.input;
+        const delayMs = this.random() * sendIntervalMs;
+        if (senders === 'every-page' || name === 'p1') {
+            simulated.page.startSending({ delayMs, intervalMs: sendIntervalMs, payloadBytes });
+        }
+    }
+
+    private async runUntil(untilMs: number): Promise<void> {
+        // In steps, so the memory is seen while the room runs.
+        while (this.clock.nowMs() < untilMs) {
+            await this.clock.runUntil(Math.min(untilMs, this.clock.nowMs() + 1_000));
+            this.peakMemoryBytes = Math.max(this.peakMemoryBytes, process.memoryUsage.rss());
+        }
+    }
+
+    private toEnded(player: PresentPlayer, measuredFromMs: number, leftAtMs: number | undefined): EdgeTrialParticipant {
+        const { name, joinedAtMs, simulated } = player;
+        return {
+            ...simulated.page.readRecord(),
+            name,
+            joinedAtMs,
+            leftAtMs,
+            taskMs: 0,
+            measuredMs: this.clock.nowMs() - Math.max(joinedAtMs, measuredFromMs),
+            consoleErrors: simulated.consoleErrors,
+            contactedHosts: []
+        };
+    }
+}
+
+/** The server's timing lines are many; only what it calls a fault is told. */
+function createServerLog(): Console {
+    const silent = () => undefined;
+    return Object.assign(Object.create(console) as Console, { log: silent, info: silent, debug: silent, warn: silent });
+}

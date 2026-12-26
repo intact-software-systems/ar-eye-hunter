@@ -1,0 +1,69 @@
+import { mkdir, writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import { parseArgs } from 'node:util';
+
+import type { AlmSevereConditionName } from '../../../../../packages/shared-test/rallar-bb-test/conformance/alm/severe-environment/create-alm-severe-conditions.ts';
+import type { EdgeTrialArm } from '../edge-trial-contract.ts';
+import { computeEdgeTrialFigures } from '../run/compute-edge-trial-figures.ts';
+import { runRoomBench } from './run-room-bench.ts';
+
+/** One run in this process. The options and their defaults are those of the browser runs, `../run/main.ts`. */
+const { values } = parseArgs({
+    options: {
+        arm: { type: 'string', default: 'today-fallback' },
+        seed: { type: 'string', default: '1000' },
+        pages: { type: 'string', default: '7' },
+        seconds: { type: 'string', default: '90' },
+        drain: { type: 'string', default: '32' },
+        churn: { type: 'string', default: '6500' },
+        'ack-delay': { type: 'string', default: '50' },
+        'ack-timeout': { type: 'string', default: '2000' },
+        resends: { type: 'string', default: '3' },
+        'gap-wait': { type: 'string', default: '300' },
+        condition: { type: 'string', default: 'good' },
+        'pair-stay': { type: 'string', default: '9000' },
+        'confirmation-ttl': { type: 'string', default: '30000' },
+        degree: { type: 'string', default: '5' },
+        mesh: { type: 'string', default: '16' },
+        interval: { type: 'string', default: '1000' },
+        senders: { type: 'string', default: 'every-page' },
+        /** What a browser needs for a connection beside the network; the defaults were tuned on the browser runs. */
+        'description-ms': { type: 'string', default: '3' },
+        'handshake-ms': { type: 'string', default: '100' },
+        'remote-close-ms': { type: 'string', default: '10' },
+        out: { type: 'string', default: 'tmp/edge/bench' }
+    }
+});
+
+await mkdir(values.out, { recursive: true });
+const { run, cost } = await runRoomBench({
+    arm: values.arm as EdgeTrialArm,
+    condition: values.condition as AlmSevereConditionName,
+    seed: Number(values.seed),
+    pageCount: Number(values.pages),
+    durationMs: Number(values.seconds) * 1_000,
+    drainMs: Number(values.drain) * 1_000,
+    pairStayMs: Number(values['pair-stay']),
+    churnEveryMs: Number(values.churn),
+    sendIntervalMs: Number(values.interval),
+    payloadBytes: 200,
+    ackDelayMs: Number(values['ack-delay']),
+    confirmationTtlMs: Number(values['confirmation-ttl']),
+    ackTimeoutMs: Number(values['ack-timeout']),
+    maxResends: Number(values.resends),
+    gapWaitMs: Number(values['gap-wait']),
+    degreeLimit: Number(values.degree),
+    meshMinSize: Number(values.mesh),
+    senders: values.senders as 'every-page' | 'first-page',
+    peerTimes: {
+        descriptionMs: Number(values['description-ms']),
+        handshakeMs: Number(values['handshake-ms']),
+        remoteCloseMs: Number(values['remote-close-ms'])
+    },
+    bundleDirectory: join(values.out, `server-${process.pid}`)
+});
+const name = `${values.condition}-${values.pages}p-${values.interval}ms-${values.seed}-${values.arm}`;
+await writeFile(join(values.out, `${name}.json`), JSON.stringify(run));
+console.log(name, JSON.stringify(computeEdgeTrialFigures(run)), JSON.stringify(cost));
+// The server's workers would run on for ever.
+process.exit(0);
