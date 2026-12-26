@@ -206,6 +206,21 @@ instead of delivering them. A form that makes fewer of the weak player's `comman
 - The chosen form gets one session without a weak player and one with receipts on. "Through weak" is shown beside every result.
 - Rooms above 30 with receipts are not covered: the lane test itself is overloaded there. That limit goes into the report.
 
+**A mesh from 5 players, 2026-12-26, written before any browser run of it.** Asked by the coordinating session after the planner table: no new rule and no new field, only
+the threshold `RALLAR_RTC_TOPOLOGY_MESH_MIN_SIZE`, 5 and not 16.
+
+- **Four ways:** today; the lane repair; the mesh; both. The lane form is the one that the rule above picks. If it picks none, the coordinating session is asked first.
+- **Runs:** room of 8 over `rtc`, 15 s, "mostly `live`", senders are players 1, 2 and 3, and player 3 is the weak one. Five blocks, one run at a time, the order turned.
+  The price is read in a wholly healthy room: three runs each for today and the mesh, one each for the two others.
+- **Better:** healthy `live` in time, all healthy pairs of a run together, is on average at least 10 points above today's, and the difference is clear: more than 2.31 times
+  the root of the sum of the two squared standard errors. "Both" is better than the mesh alone, or than the repair alone, by the same measure.
+- **No harm to the weak player:** its `command`s and `notification`s are not more than 5 points below today's on average. More than 5 points and clear means it fails;
+  more than 5 points and not clear is reported as undecided, not as a pass. Its own `live` and whether it stayed connected are shown.
+- **No harm to a healthy room:** `live`, `command` and `notification` in time at least 99 % in every run with the mesh.
+- **The price, shown and not judged:** bytes sent and received by each page, the most and the mean, receipts, and processor. Calculated beforehand: 1.55 times the copies.
+- A run above 90 % processor is void and repeated once. The lowest run of each way is shown beside the mean.
+- Not covered: 5, 12 and 15 players in browsers, joining and leaving, dead connections in a small mesh, a room with a leader, and more than one weak player.
+
 ## Results so far
 
 State of 2026-12-26, before the independent recomputation. Shares are of the messages due in the 120 s of bad time: `command` and
@@ -402,6 +417,32 @@ Two more ways were tried on the same bench, at 8, recorded values, the pick of t
   leader while an appointed director is present; AR Eye, Grumpy Town and Dropworks appoint one, none was found in Relic.
 - What today's rule rests on: D230 for the 25 % and 10 ms, D205 and D659 for the weight of a link nobody measured. No decision was found for the 60 s and the 30 s.
 - During the work another test reset this code by mistake, twice. The runs above start after that, and the main ones at 8 were repeated with a checksum of the code.
+
+### What a mesh from 5 players would change, calculated
+
+**Where the tree comes from:** a plan of 2026-06-03 (`plans/rallar-rtc-topology-tree-mesh-plan.md` at `36c0795d8`) states star to 4, tree from 5 to 15 and mesh from 16. It gives a
+reason for the star's end (at most 3 links) and for the limit of 5 links, which holds for tree and mesh. It gives none for a tree and not a mesh from 5 to 15, and no measurement.
+No entry in the decision record sets it. It is a setting of the server and of a room, so a change of the default is small.
+
+The real planner and the real choice of next hops, 40 rooms each, no browser. Today's tree → mesh. Each player is taken as the weak one in turn. Calm links; "a/b" is calm / recorded values.
+
+| Players                                               | 5         | 8         | 12           | 15           |
+| ----------------------------------------------------- | --------- | --------- | ------------ | ------------ |
+| Healthy pairs with no way around the weak player      | 28 → 0 %  | 20 → 0 %  | 16 → 0 %     | 15 → 0 %     |
+| The same, worst-placed weak player                    | 80 → 0 %  | 81 → 0 %  | 77 → 0 %     | 75 → 0 %     |
+| Links of a page, mean                                 | 1.6 → 2.8 | 1.8 → 3.3 | 1.8 → 3.5    | 1.9 → 3.6    |
+| Copies of one value, whole room                       | 4 → 5.2   | 7 → 10.9  | 11 → 19.4    | 14 → 26.3    |
+| Copies the weak player passes on, one value from each | 2.4 → 2.4 | 5.3 → 7.6 | 9.2 → 15.9   | 12.1 → 22.7  |
+| Copies the busiest page sends, one value from each    | 10 → 9    | 27 → 21   | 47 → 36      | 60 → 48      |
+| Receipts for one `command` (3 to 5 rooms)             | 11 → 12   | 18 → 26   | 35 → 72      | 44 → 149     |
+| Longest way in hops                                   | 3.2 → 2.0 | 3.9 → 3.0 | 4.7 → 3.5    | 5.3 → 4.1    |
+| New layouts an hour, healthy room                     | 0/0.4 → 0 | 0/4 → 0   | 0.1/12.6 → 0 | 0.1/11.9 → 0 |
+
+- **The mesh takes away the dependence completely; the price is 1.3 to 1.9 times the copies**, for the weak player too. What that does to a weak player's full lane is not calculated: only a run can tell.
+- **No page chooses a way.** It sends to every neighbour that the copy does not already name as visited. The first copy to arrive counts and is passed on, later ones are dropped. So
+  nothing has to notice that the weak player is slow. `live` and a room's `command`s go the same ways.
+- When the weak player passed nothing on, exactly the pairs without a way around it were missed, in all 800 cases tried.
+- What a mesh gives up: a reported dead connection changes its layout only when the room would fall apart ([limits](../../docs/rallar-alm-limits.md)); in a tree every report does.
 
 ### Not shown
 
