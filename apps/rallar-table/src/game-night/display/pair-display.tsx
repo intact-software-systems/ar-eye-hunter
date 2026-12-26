@@ -6,10 +6,10 @@ interface PairDisplayProps {
     readonly lobbyId: string;
     readonly station?: boolean;
 }
-export function PairDisplay({ lobbyId, station = false }: PairDisplayProps) {
+
+function usePairing({ lobbyId, station }: PairDisplayProps) {
     const [number, select] = useState(1);
     const device = station ? 'station' : 'TV';
-    const [open, setOpen] = useState(false);
     const [busy, setBusy] = useState(false);
     const [message, report] = useState('');
     const [code, setCode] = useState('');
@@ -46,6 +46,13 @@ export function PairDisplay({ lobbyId, station = false }: PairDisplayProps) {
         }
     }
 
+    return { number, select, device, busy, message, code, setCode, submit };
+}
+
+export function PairDisplay(props: PairDisplayProps) {
+    const { station } = props;
+    const [open, setOpen] = useState(false);
+    const { number, select, device, busy, message, code, setCode, submit } = usePairing(props);
     return (
         <div>
             <button type="button" aria-expanded={open} onClick={() => setOpen(!open)}>Pair {device}</button>

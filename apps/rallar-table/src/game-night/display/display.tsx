@@ -94,7 +94,15 @@ function ExitStation({ stationKey, storageKey }: { readonly stationKey: string; 
     return (
         <>
             <button disabled={busy} onClick={exit}>Exit station</button>
-            {failed && <p role="alert">Could not confirm exit. Retry or ask the host to disconnect this station.</p>}
+            {failed && (
+                <>
+                    <p role="alert">
+                        Could not confirm exit. Retry or ask the host to disconnect this station in Tournament Night.
+                        Returning to the library may leave this tablet paired.
+                    </p>
+                    <button disabled={busy} onClick={() => location.replace('/')}>Return to library</button>
+                </>
+            )}
         </>
     );
 }

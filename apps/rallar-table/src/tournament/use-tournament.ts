@@ -11,11 +11,10 @@ export interface TournamentActions {
     submit(command: TournamentCommand): Promise<boolean>;
 }
 
-export function useTournament(lobbyId: string) {
+function useTournamentFeed(lobbyId: string) {
     const [view, show] = useState<TournamentView | null>();
     const [error, report] = useState<string | null>(null);
     const [offline, setOffline] = useState(false);
-    const [busy, setBusy] = useState(false);
     const pending = useRef(false);
     const [lifetime] = useState(() => new AbortController());
     const { signal } = lifetime;
@@ -59,6 +58,13 @@ export function useTournament(lobbyId: string) {
             lifetime.abort();
         };
     }, [signal, lifetime, lobbyId]);
+
+    return { view, show, error, report, offline, setOffline, pending, signal };
+}
+
+export function useTournament(lobbyId: string) {
+    const { view, show, error, report, offline, setOffline, pending, signal } = useTournamentFeed(lobbyId);
+    const [busy, setBusy] = useState(false);
 
     async function submit(command: TournamentCommand) {
         if (pending.current || offline || view === undefined) {

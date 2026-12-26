@@ -5,6 +5,24 @@ import { createGameNight } from '../game-night/guest-lobby.ts';
 test.use({ trace: 'off', video: 'off', screenshot: 'off' });
 test.skip(process.env.TABLE_GAME_NIGHT_API === 'false', 'Requires guest creation');
 
+test('a station can return to the library with its key intact if the referee never responds', async ({ page }) => {
+    await page.routeWebSocket('**/table-station', (socket) => {
+        socket.onMessage(() => socket.close());
+    });
+    await page.goto('/');
+    const start = page.getByRole('button', { name: 'Shared station' });
+    await start.click();
+    await expect(page.getByText('Connection lost · reconnecting')).toBeVisible();
+    const key = await page.evaluate(() => sessionStorage.getItem('rallar.table.station'));
+    expect(!!key).toBe(true);
+    page.once('dialog', (dialog) => dialog.accept());
+    await page.getByRole('button', { name: 'Exit station' }).click();
+    await expect(page.getByRole('alert')).toContainText('ask the host');
+    await page.getByRole('button', { name: 'Return to library' }).click();
+    await expect(start).toBeVisible();
+    expect(await page.evaluate((saved) => sessionStorage.getItem('rallar.table.station') === saved, key)).toBe(true);
+});
+
 async function pairStation(page: Page, tablet: Page) {
     const code = await tablet.getByRole('region', { name: 'Station code' }).innerText();
     await page.getByLabel('Station code').fill(code);
