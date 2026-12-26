@@ -20,12 +20,14 @@ export interface TrialSegment {
     /** What the page's sender is told; `kind` is read in the page. */
     readonly lifetime: Parameters<TrialPage['start']>[0]['lifetime'];
     readonly seconds: number;
-    /** Values sent before this many seconds are not judged; absent, 2. */
-    readonly warmUpSeconds?: number;
+    /** The part of the segment that is judged, in seconds from its start; absent, nothing is. */
+    readonly judged?: Readonly<{ from: number; to: number; }>;
     /** Links that hold from this segment on. */
     readonly links?: readonly PlayerLink[];
-    /** Links that take over this many seconds into the segment. */
-    readonly change?: Readonly<{ afterSeconds: number; links: readonly PlayerLink[]; }>;
+    /** At this many seconds into the segment other links take over, or every uplink stalls. */
+    readonly changes?: readonly Readonly<{ atSeconds: number; links?: readonly PlayerLink[]; stallMs?: number; }>[];
+    /** The filler is random text, which the server's connection cannot compress away. */
+    readonly randomFill?: boolean;
     readonly intervalMs?: number;
     readonly fillBytes?: number;
 }
@@ -33,7 +35,6 @@ export interface TrialSegment {
 export interface TrialSession {
     readonly name: string;
     readonly links: readonly PlayerLink[];
-    /** Links in force only while the players connect; absent, the session's own. */
     readonly segments: readonly TrialSegment[];
 }
 
@@ -142,15 +143,19 @@ try {
                     carrier: segment.carrier,
                     lifetime: segment.lifetime,
                     intervalMs: segment.intervalMs ?? 100,
-                    fillBytes: segment.fillBytes ?? 200
+                    fillBytes: segment.fillBytes ?? 200,
+                    randomFill: segment.randomFill ?? false
                 })
             )
         );
-        let changedAtMs: number | undefined;
-        if (segment.change !== undefined) {
-            await wait(segment.change.afterSeconds * 1000);
-            links.setLinks(segment.change.links);
-            changedAtMs = nowMs();
+        for (const { atSeconds, links: changed, stallMs } of segment.changes ?? []) {
+            await wait(fromMs + atSeconds * 1000 - nowMs());
+            if (changed !== undefined) {
+                links.setLinks(changed);
+            }
+            if (stallMs !== undefined) {
+                links.stall(stallMs);
+            }
         }
         await wait(fromMs + segment.seconds * 1000 - nowMs());
         await Promise.all(players.map((page) => page.evaluate(() => window.trial.stop())));
@@ -160,7 +165,6 @@ try {
             ...segment,
             fromMs,
             toMs,
-            changedAtMs,
             upBytes: links.upBytes.map((bytes, player) => bytes - upBytesBefore[player]),
             dropped: links.dropped.map((count, player) => count - droppedBefore[player])
         });

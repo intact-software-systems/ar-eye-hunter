@@ -21,6 +21,7 @@ const LOOPBACK = '127.0.0.1';
 export class PlayerLinks {
     readonly #links: PlayerLink[];
     readonly #upFreeAtMs: number[];
+    #stalledUntilMs = 0;
     readonly upBytes: number[];
     readonly dropped: number[];
 
@@ -38,6 +39,11 @@ export class PlayerLinks {
         });
     }
 
+    /** Nothing leaves any uplink for this long; what waits then leaves at once. */
+    stall(ms: number): void {
+        this.#stalledUntilMs = performance.now() + ms;
+    }
+
     getQueueMs(player: number): number {
         return Math.max(0, this.#upFreeAtMs[player] - performance.now());
     }
@@ -48,7 +54,7 @@ export class PlayerLinks {
         const nowMs = performance.now();
         if (upBytesPerSecond === undefined) {
             this.upBytes[player] += bytes;
-            return nowMs + upMs;
+            return Math.max(nowMs, this.#stalledUntilMs) + upMs;
         }
         const startsAtMs = Math.max(nowMs, this.#upFreeAtMs[player]);
         if (kind === 'udp' && startsAtMs - nowMs > QUEUE_LIMIT_MS) {

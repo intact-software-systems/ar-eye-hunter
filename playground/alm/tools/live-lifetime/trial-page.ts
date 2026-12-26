@@ -185,11 +185,15 @@ interface TrialStart {
     readonly lifetime: TrialLifetime;
     readonly intervalMs: number;
     readonly fillBytes: number;
+    readonly randomFill: boolean;
 }
 
 function start(input: TrialStart): void {
     const channel = openChannel(roomRef!);
-    const fill = 'x'.repeat(input.fillBytes);
+    const toFill = (): string =>
+        input.randomFill
+            ? btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(input.fillBytes * 3 / 4))))
+            : 'x'.repeat(input.fillBytes);
     let n = 0;
     const timer = setInterval(() => {
         const atMs = nowMs();
@@ -197,7 +201,7 @@ function start(input: TrialStart): void {
         const { ttlMs } = input.lifetime;
         const value: typeof sent[number] = { label: input.label, n, atMs, ttlMs };
         sent.push(value);
-        void channel.send({ label: input.label, n, atMs, fill }, {
+        void channel.send({ label: input.label, n, atMs, fill: toFill() }, {
             resourceId: 'pose',
             ttlMs,
             strategy: input.carrier
