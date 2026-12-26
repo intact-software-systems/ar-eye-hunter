@@ -1,10 +1,12 @@
 import 'fake-indexeddb/auto';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import type { ALAckMode, ALMessage } from '@shared/al-contracts/al-contract.ts';
+import { parseALControlMessage } from '@shared/al-contracts/al-control.ts';
 import type { ALDurabilityAlgo } from '@shared/al-contracts/al-policy.ts';
 import { createVolatileALInboundRuntimeStores } from '@shared/alm/al-runtime-stores.ts';
 import type { ALInboundMessageRuntime, ALVolatileInboundRuntimeStores } from '@shared/alm/inbound/al-inbound-message-runtime.ts';
+import { computeALInboundPlanningObservations } from '@shared/alm/inbound/al-inbound-planner-snapshot.ts';
 import { createPassThroughIndexedDbOperationObserver } from '@shared/persistence/indexed-db-operation-observer.ts';
 
 import { createInboundTestRoomMessage } from '../create-inbound-test-room-message.ts';
@@ -79,6 +81,68 @@ describe('a copy over the other carrier of a message a session already admitted'
             .toEqual([message.payload.resource]);
     });
 });
+
+describe('a copy over WS whose reads the RTC copy\'s commit falls between', () => {
+    it.each([1, 2, 3, 4])('is receipted on both carriers when that commit falls after read %i', async (readCount) => {
+        const receiver = await createTwoCarrierReceiver('memory');
+        const message = createInboundTestRoomMessage(`commit-after-read-${readCount}`, 'receiver', 'local-inbox');
+        const committed = commitAfterRead(receiver.backend, readCount, async () => {
+            expect((await receiver.overRtc.runtime.admitIncomingMessage(message, RTC_ARRIVAL)).right).toEqual({ kind: 'admitted' });
+        });
+
+        await receiver.overWs.runtime.admitIncomingMessage(message, WS_ARRIVAL);
+        await drainBoth(receiver);
+
+        expect(committed).toHaveBeenCalledOnce();
+        expect(readAckStatuses(receiver.overRtc)).toEqual(['delivered']);
+        expect(readAckStatuses(receiver.overWs)).toEqual(['delivered']);
+        expect(receiver.overRtc.delivered.length + receiver.overWs.delivered.length).toBe(1);
+    });
+});
+
+describe('one read of a message whose first copy commits between its owner row and its dedup row', () => {
+    it('holds both rows, so the copy is a duplicate by its dedup row', async () => {
+        const receiver = await createTwoCarrierReceiver('memory');
+        const message = createInboundTestRoomMessage('commit-between-rows', 'receiver', 'local-inbox');
+        commitAfterRead(receiver.backend, 1, async () => {
+            await receiver.overRtc.runtime.admitIncomingMessage(message, RTC_ARRIVAL);
+        });
+
+        const read = await readInboundTestDecisionSurface(receiver.overWs.stores.admissionStore, message);
+
+        expect(read.observations.messageOwner).toBeDefined();
+        expect(computeALInboundPlanningObservations(read).duplicateCause).toBe('dedup-row');
+    });
+});
+
+/** Runs `commit` once, after row read `readCount` of the backend's next read session. */
+function commitAfterRead(backend: TwoCarrierReceiver['backend'], readCount: number, commit: () => Promise<void>) {
+    const readWithin = backend.readWithin.bind(backend);
+    const committed = vi.fn(commit);
+    let reads = 0;
+    vi.spyOn(backend, 'readWithin').mockImplementationOnce((read) =>
+        readWithin((session) =>
+            read({
+                read: async (key, decode) => {
+                    const value = await session.read(key, decode);
+                    reads += 1;
+                    if (reads === readCount) {
+                        await committed();
+                    }
+                    return value;
+                },
+                list: (prefix, decode) => session.list(prefix, decode),
+                readWork: (key) => session.readWork(key)
+            })
+        )
+    );
+    return committed;
+}
+
+function readAckStatuses(fixture: InboundTestRuntime) {
+    return fixture.controlSends.flat().map(parseALControlMessage)
+        .flatMap((control) => control?.type === 'ack' ? [control.payload.status] : []);
+}
 
 /** Both carriers over one durable pair and the session's production volatile pair, with its sweep. */
 interface VolatileTwoCarrierReceiver {

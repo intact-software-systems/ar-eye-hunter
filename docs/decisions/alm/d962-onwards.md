@@ -17915,3 +17915,29 @@ Card G, a dead tab's message, asked on its own after the six:
   `packages/tests/shared/alm/al-inbound-persistence-validation.test.ts`.
 - Database writes outside AppInbox: none.
 - Source: the orchestrating session's message of 2026-12-26 with the maintainer's answer.
+
+### D1390
+
+- Date: 2026-12-26
+- Status: In force
+- Question to the maintainer, by the orchestrating session: is a correction to receipts made before 1.0 or after it? The
+  full text of the question was put to the maintainer in chat.
+- Decision: "Repair it for 1.0". Approved by the maintainer on 26 December.
+- Rule: a receipt is given only for a message this recipient took in. The recipient checks its own record of that before
+  it confirms a repeated copy.
+- Consequence: no stored row, message or default changes, and nothing is written that was not written before. Until the
+  message's deadline the record lives as long as the row that makes a copy a duplicate, and a later copy draws no
+  receipt.
+- Second read: a recipient that finds the dedup row but no owner row reads the owner row again. One commit writes both,
+  and the memory and PostgreSQL stores do not read from one snapshot, so a copy can be taken in between the two reads.
+- Measured: the build before and this one gave the same answers in 3,584 repeats of one message at times around its
+  deadline and its dedup window, in 192 flows (resent, held for a missing number, overtaken by a newer value, over both
+  carriers in either order, after a page load; memory, IndexedDB and PostgreSQL), in 64 flows on PostgreSQL rows the
+  build before wrote, in 96 with two tabs of one session, in 48 with a message kept until its room could be judged, and
+  in 704 with a second copy arriving while the first is taken in.
+- Code and tests: `packages/shared/alm/inbound/admission/compute-al-inbound-duplicate-changes.ts`,
+  `packages/shared/alm/inbound/al-inbound-admission-store.ts`,
+  `packages/tests/shared/alm/inbound/compute-al-inbound-duplicate-changes.test.ts`,
+  `packages/tests/shared/alm/inbound/al-inbound-cross-carrier-duplicate.test.ts`.
+- Database writes outside AppInbox: none.
+- Source: the orchestrating session's message of 2026-12-26 with the maintainer's answer.
