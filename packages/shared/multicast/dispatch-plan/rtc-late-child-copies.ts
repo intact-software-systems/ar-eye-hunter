@@ -8,7 +8,7 @@ import type {
     ALOutboundRuntimeDiagnosticsSink
 } from '../../alm/outbound/al-outbound-message-runtime.ts';
 import type { ALOutboundTransportMessage } from '../../alm/outbound/al-outbound-transport-message.ts';
-import { writeALOutboundLateChildLeftOutDiagnostics } from '../../alm/outbound/lane/write-al-outbound-late-child-left-out-diagnostics.ts';
+import { writeALOutboundLateChildLeftOutDiagnostics } from '../../alm/outbound/congestion/write-al-outbound-late-child-left-out-diagnostics.ts';
 import { LatestRepository } from '../../cache/LatestRepository.ts';
 import {
     RtcChildCopyOrder,

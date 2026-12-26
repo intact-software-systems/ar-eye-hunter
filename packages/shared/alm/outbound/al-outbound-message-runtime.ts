@@ -49,6 +49,7 @@ import type { ALOutboundDispatchAdmission } from './al-outbound-dispatch-admissi
 import { controlTargetMsgId, type ALOutboundControlSource } from './compute-al-outbound-control-admission.ts';
 import type { ALOutboundComputedDto } from './compute-al-outbound-dispatch.ts';
 import type { ALOutboundCongestionDrop } from './congestion/to-al-outbound-congestion-drop.ts';
+import type { ALOutboundLateChildLeftOutDiagnostic } from './congestion/write-al-outbound-late-child-left-out-diagnostics.ts';
 import type {
     ALOutboundControlAdmissionResult,
     ALOutboundRecipientAuthentication
@@ -70,7 +71,6 @@ import type { ALOutboundStoreLane } from './lane/al-outbound-store-lane.ts';
 import type { ALOrderingBatchSequences } from './lane/compute-al-outbound-group-sent-positions.ts';
 import { createALOutboundStoreLanes } from './lane/create-al-outbound-store-lanes.ts';
 import type { ALOutboundEffectDrainDiagnostic } from './lane/to-al-outbound-work-diagnostic.ts';
-import type { ALOutboundLateChildLeftOutDiagnostic } from './lane/write-al-outbound-late-child-left-out-diagnostics.ts';
 import { ALOutboundPageMessageEnds } from './message-end/al-outbound-page-message-ends.ts';
 
 export type { ALOutboundControlAdmission } from './control/al-outbound-control-admission.ts';
