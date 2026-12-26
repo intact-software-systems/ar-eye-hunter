@@ -20,7 +20,9 @@ export interface LateShotHandOver {
     readonly stepTimeoutMs: number;
 }
 
-const SHOT_MARK = 'director-combat-tick';
+const TICK_KIND = 'director-combat-tick';
+/** A tick with a shot, as its frame states it: the message is JSON in a string of the frame. Others bring enemies' hits. */
+const SHOT_MARK = String.raw`${TICK_KIND}\",\"shots\":[{`;
 
 function readEdgeOrder(candidate: JsonObject): DirectorShotArrival['edgeOrder'] {
     const stated = candidate['edgeOrder'];
@@ -32,12 +34,12 @@ function readEdgeOrder(candidate: JsonObject): DirectorShotArrival['edgeOrder'] 
 function toDirectorShotArrival(frame: MarkedPageFrame): DirectorShotArrival {
     const shots = findInFrame(
         frame.text,
-        (candidate) => candidate['kind'] === SHOT_MARK ? candidate['shots'] : undefined
+        (candidate) => candidate['kind'] === TICK_KIND ? candidate['shots'] : undefined
     );
     const accepted = Array.isArray(shots) && shots.length === 1 ? shots[0] : undefined;
     const shot = isJsonObject(accepted) ? accepted['shot'] : undefined;
     const shotSeq = isJsonObject(shot) ? shot['seq'] : undefined;
-    // The test fires further apart than a tick lasts, so each tick brings one shot and the order of ticks is the shots'.
+    // The test fires further apart than a tick lasts, so a tick with a shot brings one and the order of ticks is the shots'.
     if (typeof shotSeq !== 'number') {
         throw new Error(`A director's tick does not bring one shot: ${frame.text}`);
     }

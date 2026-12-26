@@ -28,6 +28,8 @@ export interface RallarStateCacheReadPort {
     onCacheChange(listener: StateCacheChangeListener): RallarUnsubscribe;
     readGroupSnapshots(): readonly GroupSnapshot[];
     findGroupSnapshotByRef(roomRef: GroupRef): GroupSnapshot | undefined;
+    /** The snapshot the cache last held of the room, expired or not; it is gone once it was removed. */
+    findLastGroupSnapshotByRef(roomRef: GroupRef): GroupSnapshot | undefined;
     /** Whether the cache ever held the room, which outlives the snapshot's TTL. */
     wasGroupSnapshotObserved(roomRef: GroupRef): boolean;
     findFirstGroupRefForSession(sessionId: string): GroupRef | undefined;
@@ -73,6 +75,7 @@ export function createRallarStateCacheReadPort(): RallarStateCacheReadPort {
         onCacheChange: (listener) => browserStateCacheLifecycle.onChange(listener),
         readGroupSnapshots: () => groupStateSnapshotsRepository.getAllGroupStateSnapshots(),
         findGroupSnapshotByRef: (roomRef) => groupStateSnapshotsRepository.findGroupStateSnapshotByRef(roomRef),
+        findLastGroupSnapshotByRef: (roomRef) => groupStateSnapshotsRepository.findLastGroupStateSnapshotByRef(roomRef),
         wasGroupSnapshotObserved: (roomRef) =>
             groupStateSnapshotsRepository.wasGroupStateSnapshotObservedByRef(roomRef),
         findFirstGroupRefForSession: (sessionId) =>

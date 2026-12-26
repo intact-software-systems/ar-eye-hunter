@@ -11,12 +11,275 @@ nothing. The maintainer decides on slice 3 of the [Adaptive ALM plan](../../plan
 - **Lost datagrams touch `rtc` only.** The profile's relay for the server's connections carries TCP, which cannot lose a
   packet. A real network with loss would slow `ws` down too, so "mobile-like" and "poor" are kinder to `ws`, and to
   fallback, than to `rtc`.
-- **`main` compresses WebSockets since #1374,** and the commit measured did not. What stays usable is listed under "Other
-  open work this touches".
+- **`main` compresses WebSockets since #1374,** and the commit measured did not. The next part says what that changes.
+
+## After the baseline: what holds on `main`
+
+Local runs of 2026-12-25 and 26 on f9eb799ef7, which contains #1374, or where stated on afc142671a, 8a7124d1bf or ae5320929f; one machine, one or two
+runs each. They are no part of the
+baseline and claim no clear difference.
+
+**"Narrow" over `ws` is no longer a weakness; with fallback it still is.** Seed 1, one run each. `live` copies that arrived:
+
+| Carrier               | `live` arrived     | Bytes in the minute, of 1.8 MB a link                                  |
+| --------------------- | ------------------ | ---------------------------------------------------------------------- |
+| `ws`                  | all 1,164          | 0.10 MB to the page that only receives; no second copies               |
+| `ws`, compression off | 128 of 1,164       | full, as in the baseline: 296 messages published again                 |
+| `rtc` with fallback   | 293 of 1,154 (25%) | each of the publishers' four peer links full; 0.02 MB a page over `ws` |
+| `rtc`                 | 125 of 1,120 (11%) | peer links full                                                        |
+
+- The profile's filler is one repeated letter, but that is not the main reason. Two Grumpy Town rounds, recorded with #1356's
+  recorder and compressed with zlib, shrink from 8 kB to 290 to 400 bytes a message; the profile's 3,900-byte message
+  becomes about 150. By calculation, messages that shrink like the game's would use about 12% of the link.
+- So weakness 6, and weakness 4 on "narrow" over `ws`, do not show on `main` in this workload. The server can still send
+  second copies into a full connection; no evidence says that anyone meets it now.
+
+**Why so few `live` messages go to the server when the peer link is full.** Read in code, then counted in the log of the
+fallback run:
+
+- A message goes over at once when every next hop has 64 KiB or more unsent in ALM's own channel (`compute-rtc-backpressure.ts`, asked once, at admission), when the circuit breaker is open, or past 20 hand-offs a second. Otherwise it goes over after three tries that found the channel full
+  (`resolve-al-delivery-fallback-trigger.ts`).
+- At 240 kbit/s, 64 KiB is 2.2 s of waiting, and a `live` message lives 1 s. The first one went over about 8 s after the
+  network turned narrow.
+- 38 of 577 messages went over, and all 76 of their copies arrived, half of them within 0.16 s. Of those sent at once over
+  `rtc`, 164 of 704 copies arrived; of those first held back on one link, 53 of 374. 709 copies arrived expired and had used the full link.
+
+**AR Eye Hunter shows it, and worst on a middling link.** Three pages walked in one arena for 60 s a run, with the profile's
+relay on their peer links: 50 ms delay, and a cap for each link and direction that holds up to 1 s of traffic. Share of the director's position frames that
+arrived within 1 s, at each of the two other players:
+
+| Cap a link | First run   | Second run  | Frames sent over `ws` |
+| ---------- | ----------- | ----------- | --------------------- |
+| None       | 100, 100%   | 100, 100%   | none                  |
+| 750 kbit/s | 100, 100%   |             | none                  |
+| 625 kbit/s | 73, 68%     |             | 4%                    |
+| 500 kbit/s | **35, 48%** | **41, 48%** | 22 to 27%             |
+| 375 kbit/s | 55, 52%     |             | 46%                   |
+| 240 kbit/s | 93, 93%     | 90, 90%     | 88 to 91%             |
+
+- On a slow link the queue reaches 64 KiB and the server path takes over. On a middling one it stays below that and is still
+  longer than a second.
+- Without a cap the director offers each player about 88 kB/s, 0.7 Mbit/s: 55 in position frames, 25 in its own position on a
+  realtime lane, 8 in snapshots. The lane has no fallback and was late too: 39 to 53% within 1 s at 500 kbit/s.
+- With two others it needs an uplink of about 1.5 Mbit/s without shots, and 2 Mbit/s with them; more with each player. Ofcom reports that 20% of 4G upload
+  tests were below 1 Mbit/s (Mobile Matters 2024, from a search extract; the report was not opened).
+- **Limits.** The pages were rendered in software, at 7 to 8 frames a second where the game aims at 10. The API kept its data
+  in memory. Every link had a cap of its own and the server path had none, which favours fallback.
+
+**One uplink for everything, as on a phone.** The same game with three players, the
+director and two others, now with shots, and one cap for the director's WebSocket and all its
+peer links together; its few HTTP requests are not capped. The capped path holds up to 1 s of traffic, which was chosen,
+as in "narrow". So on a full link messages arrive about 1 s old, close to the limit of 1 s that the shares below use, and
+that makes equal runs differ much. At 2.5 Mbit/s f9eb799ef7 got 100% through in both runs.
+
+Lowest and highest over both players and two runs, on afc142671a, which contains #1395, with switches in a throwaway copy
+(b0e7025a10, taken back by the next commit):
+
+| What the director's page does                                                 | Uplink      | Positions within 1 s | Events within 1 s | Median age of positions |
+| ----------------------------------------------------------------------------- | ----------- | -------------------- | ----------------- | ----------------------- |
+| Today                                                                         | 1.0 Mbit/s  | 46 to 51%            | 47 to 53%         | 0.94 s                  |
+|                                                                               | 1.25 Mbit/s | 21 to 24%            | 17 to 40%         | 1.24 s                  |
+| (a) Names the room by its three ids, not by its whole record                  | 1.0 Mbit/s  | 20 to 45%            | 27 to 43%         | 1.15 s                  |
+|                                                                               | 1.25 Mbit/s | 30 to 50%            | 28 to 37%         | 1.06 s                  |
+| (b) Its own position once, position frames half as often                      | 1.0 Mbit/s  | 31 to 46%            | 31 to 40%         | 1.06 s                  |
+|                                                                               | 1.25 Mbit/s | **99 to 100%**       | **100%**          | 0.47 s                  |
+| (a) and (b)                                                                   | 1.0 Mbit/s  | **98 to 100%**       | **99 to 100%**    | 0.46 s                  |
+|                                                                               | 1.25 Mbit/s | **100%**             | **100%**          | 0.29 s                  |
+| (c) Every message with fallback goes to the server once 16 KiB wait in a link | 1.0 Mbit/s  | 64 to 69%            | 62 to 68%         | 0.83 s                  |
+|                                                                               | 1.25 Mbit/s | 43 to 55%            | 40 to 60%         | 0.99 s                  |
+| (d) Every message with fallback goes to the server, always                    | 1.0 Mbit/s  | **92 to 100%**       | **94 to 100%**    | 0.38 s                  |
+|                                                                               | 1.25 Mbit/s | **99 to 100%**       | **100%**          | 0.28 s                  |
+
+- **Once the traffic fits, everything is on time; before that a saving does not help,** and at 1.0 Mbit/s (a) and (b) alone even look worse than today. What gets through also depends on
+  how much crosses to the server: today 68% of the positions did at 1.0 Mbit/s and 33% at 1.25, which fits that the smaller
+  uplink does better.
+- **The server path is by far the cheaper one for the sender,** since it takes one compressed copy where the peer links take one
+  uncompressed copy for each player. Under (d) all positions, all events and 40 to 46% of the snapshots took about 3 to 4 kB/s of the
+  uplink, and what stayed on the peer links about 74 to 92 kB/s: the realtime lanes, which have no fallback, among them the
+  other snapshots. Without a cap the peer links take about 215 to 236 kB/s today. These are estimates for the 60 s, since the relay
+  counted over a longer time.
+- **(d) keeps the game as it is,** at its full rate. What it costs was not measured: load on the server, more for each player to
+  receive over one connection, and two hops in place of one: without a cap the newest position shown was 0.05 to 0.07 s older at the median and 0.11 to 0.14 s at the 95th percentile, in one run. Here the server stood on the same machine, and neither the
+  other players' links nor the server's were capped. **(d) was not tried on a network that loses packets,** nor with more than three
+  players.
+- **The peer carrier's circuit breaker had a part in all of this.** Ten refusals in a row, a full channel among them, open it for
+  10 s (`is-rtc-enqueue-breaker-success.ts`), and then every message goes over at once. Under (d) it did about four fifths of
+  the handing over, by calculation. So (c) does not measure a limit of 16 KiB by itself, and today's hand-over probably
+  comes partly in bursts of 10 s (inferred). A real rule would choose the server first and not run into it.
+- **(a) alone is not the cure:** at 1.0 Mbit/s no more got through than today, and at 1.25 half of the positions were still
+  late at best, two runs each.
+- **But (a) is waste, and its removal costs the player nothing.** #1407 has repaired it. The game match runtime (`createEnvelope` in
+  `packages/shared-web/game/match/rallar-game-match-routing-runtime.ts`) puts the whole room object into every message where its
+  type asks for a room reference: name, metadata, who created and changed it. A position message is 2.9 kB with it and 1.4 kB
+  without; in one run without a cap the director offered 161 kB/s and not 222 to 242. The object comes in where the room
+  state uses a group as a reference (`room-group-state-translation.ts`). The game's own size test expects 1,524 bytes, because
+  it passes a plain reference. The wire plan does not list it.
+- **(b) has two parts, which were not run apart and not judged by eye.** Sending the director's own position once and not twice is
+  probably not noticed: the frame holds it. Half as many frames perhaps is. Positions come 4 times a second and not 7 to 8 here, and the newest one shown is about 0.1 s
+  older on a clean link. The director's position goes only in the frame. Offered in one run: 120 kB/s, with (a) 105.
+
+**Rules for the position frames alone are a trade, and not shown to help.** They came first and led to a wrong conclusion: that
+the server path cannot help, since it shares the uplink, and that the game must send less. It shares the uplink but is far
+cheaper there, and moving the positions alone took the hand-over away from the events. On f9eb799ef7, two runs each, with a limit of 16 KiB unsent in ALM's channel to any one player, or with the rate measured over the last second:
+
+| Rule for position frames | Positions, 1.0 Mbit/s         | Events, 1.0 | Positions, 1.25 Mbit/s        | Events, 1.25 |
+| ------------------------ | ----------------------------- | ----------- | ----------------------------- | ------------ |
+| Today                    | 22 to 66%                     | 21 to 66%   | 30 to 40%                     | 35 to 41%    |
+| 16 KiB, to the server    | 38 to 63%                     | 15 to 22%   | 48 to 72%                     | 14 to 29%    |
+| Measured, to the server  | 37 to 68%                     | 16 to 39%   | not run                       | not run      |
+| Measured, drop           | 47 to 57%, of a fifth fewer   | 38 to 52%   | 18 to 51%, of a fifth fewer   | 13 to 51%    |
+| 16 KiB, drop             | 25 to 66%, of a fifth as many | 6 to 38%    | 31 to 56%, of a third as many | 13 to 23%    |
+
+- At 1.25 Mbit/s the fixed limit brings positions through and events not. Likely, and inferred: with the positions gone the
+  channel stays below 64 KiB, so events are no longer handed to the server: 2% of them were, against 39% today. That is why
+  (c) moves everything.
+- Neither measured rule clearly beat today's build. To drop, the measured rule did better than the fixed one; to hand over,
+  it did not. A measured rate is the "doomed send" of the plan's section 5.3 and counts as adaptive.
+- The players' shots and hits to the director were not harmed: 97 to 100% arrived within 1 s. They travel the other way. Their
+  own positions, on a realtime lane, were on time in 66 to 100% of cases, today and under the rules alike.
+- #1395 alone shows no improvement in what gets through. Events offered fell from 28 to about 13 kB/s; the runs before it
+  also had more shots.
+
+**A switch that holds brings most of the game back.** On ae5320929f, which contains #1406 and #1407, the repair of (a); three players,
+two runs each. The rules are switches in a throwaway copy (500d753ce6, taken back by the next commit). They run on the director's
+page only, and leave the circuit breaker out.
+
+**The rule:** once any peer link holds 64 KiB unsent in ALM's channel, today's own limit, every message with fallback goes to the server.
+After 15 s in which every link held less than 8 KiB, the peer links are tried again. A try that fails within 10 s doubles the wait, up to 120 s. The first table and the cases below use this wait of 15 s; the one recommended, 60 s, follows after it.
+
+| Uplink, weak 1 to 2 s before the minute | Rule       | Positions within 1 s | Events within 1 s | Seconds of the minute in which most positions were late |
+| --------------------------------------- | ---------- | -------------------- | ----------------- | ------------------------------------------------------- |
+| 1.0 Mbit/s                              | Today      | 17 to 35%            | 14 to 30%         | 39 to 52                                                |
+|                                         | The switch | **86 to 88%**        | **82 to 89%**     | 8 to 9                                                  |
+|                                         | Always (d) | 100%                 | 100%              | 0                                                       |
+| 1.25 Mbit/s                             | Today      | 49 to 52%            | 43 to 60%         | 28 to 30                                                |
+|                                         | The switch | **92 to 95%**        | **92 to 95%**     | 2 to 5                                                  |
+|                                         | Always (d) | 100%                 | 100%              | 0                                                       |
+
+- **The late seconds are its price for finding out.** The link has to fill before the switch comes, 3 to 7 s into the measured minute at 1.0 and 12
+  to 14 s at 1.25, and again at each try to go back. In the second minute of a weak uplink 0 or 1 second was late.
+- **While the uplink stays weak, a first wait of 60 s costs fewer late seconds than one of 15 s,** by about two in two minutes. The way back
+  after the uplink is free was not run with it, and comes later by design. Counted over the two minutes that begin with the cap, two runs each, for each of
+  the two other players:
+
+| Uplink      | First wait | Positions within 1 s | Until the switch | Late seconds before it | Late seconds from tries | Others |
+| ----------- | ---------- | -------------------- | ---------------- | ---------------------- | ----------------------- | ------ |
+| 1.0 Mbit/s  | 15 s       | 94 to 95%            | 7 to 8 s         | 2 to 3                 | 3 to 4                  | 0      |
+|             | **60 s**   | 95 to 97%            | 4 to 7 s         | 3                      | **1 to 2**              | 0      |
+| 1.25 Mbit/s | 15 s       | 94 to 95%            | 11 to 13 s       | 3 to 4                 | 3 to 4                  | 0      |
+|             | **60 s**   | 95 to 97%            | 11 s             | 3 to 5                 | **0 to 2**              | 0      |
+
+- **None of the three ways back that were tried comes soon and stays calm.** While only small messages use ALM's channel on a peer link,
+  a freed link and a weak one look the same there, so every return is a trial. The uplink was weak for 120 s and then free, two
+  runs each; the last row is from the test in which the cap came and went every 60 s:
+
+| Way back                                | Changes in the weak 2 minutes | Back after the uplink was free         |
+| --------------------------------------- | ----------------------------- | -------------------------------------- |
+| Under 8 KiB for 15 s                    | 13                            | 14 and 16 s                            |
+| The same, with the doubling wait        | 5 to 6                        | 1 s, and not within the free 2 minutes |
+| Completely empty for 5 s, on 8a7124d1bf | 1 a weak minute               | 11 s, 53 s, or not within the minute   |
+
+- **Staying longer on the server costs little when the server is near:** 5 kB/s into it and 11 kB/s out of it for the room, and
+  positions 0.07 s older. The other players then receive 45 to 48 kB/s over the peer links and not 105 to 117. With a server path of 400 ms
+  positions were about 0.55 s old at the median, and not 0.13. The server's processor time was not measured.
+- **On a good network it stayed quiet, but a page that stalls can trip it.** In two runs of two minutes without a cap it never fired. It
+  did fire 4 s after the end of these and other runs, when the harness had held the director's page still and it then sent
+  everything at once. With pauses of 1 s every 12 s on purpose nothing happened; with pauses of 3 s one run of two
+  switched, for 16 s and without a late message. Asking that the link stays full for 0.5 s gave none in two runs, which is
+  too few to tell, and up to 3 points less at the caps.
+- **64 KiB leaves little room.** Without a cap one channel held up to 44 kB, and limits of 16 and 32 KiB fired there.
+
+**Where it does not help, or harms:**
+
+| Case                                                            | Positions within 1 s, today | With the switch |
+| --------------------------------------------------------------- | --------------------------- | --------------- |
+| Peer links at 1.0 Mbit/s, server path weak: 30 kB/s, 400 ms     | 46 to 53%                   | 88 to 92%       |
+| Peer links at 1.0 Mbit/s, server path too small: 4 kB/s, 800 ms | 11 to 22%                   | **6 to 7%**     |
+| 5% packet loss on the peer links only, 100 to 400 ms, no cap    | 94 to 98%                   | 98 to 100%      |
+| The same at 1.0 Mbit/s                                          | 94 to 96%                   | 96 to 99%       |
+
+- **A stated limit: it can hold the worse path,** when the server path carries less than the game needs there, about 5 kB/s. With 4 kB/s both
+  builds are unplayable. In both rows the server path had its own capacity beside the peer cap; on a phone they share one. Unsent bytes will probably not show it, since the system's own buffers take them (inferred). A guard would need the age of receipts or of the server's clock samples, which is a measured figure. None was built.
+- **Loss alone trips it, and did no harm here:** today's build already sends 95 to 98% over the server then, because the browser slows the
+  peer links down. What stays on them, the realtime lanes, arrives after 5 s. The profile's server path cannot lose packets, so
+  this does not show that the server is the right place on a phone, whose one radio link loses them for both.
+- **A guest with a weak uplink is not helped,** as tried at 240 kbit/s, where 7 to 26% of a guest's shots and 2 to 8% of its positions reached the director within 1 s,
+  with and without the switch. Its realtime lanes fill the uplink, and in the two runs with the switch ALM's channel never reached the limit. That weakness is not one of the fallback; it is in `plans/backlog.md`.
+- **Not measured:** more than three players (six were tried and this machine cannot carry their pages), a real phone, a distant server.
+
+**What came before on 8a7124d1bf,** with (a) not yet repaired and "empty for 5 s" as the way back: 98 to 99% and 95 to 100% against 54 to 61% and
+25 to 57% today, 0 to 1 late events dropped a run against 9 to 25. The switch came about 1 s after the cap, mostly before the
+measured minute began, so those shares leave out its first bad seconds.
+
+**Sending less alone, on 8a7124d1bf:** (a) and the director's own position once, at the full frame rate, gave 28 to 43% and 64 to 90%. So
+without a rule the frame rate would have to come down.
+
+**Order, from reading.** Events carry their place in the sender's stream on either carrier; a receiver waits up to 3 s for a missing
+one and then drops it. Positions are latest-wins. One change of carrier cost at most one event and some late positions; each
+further change costs again.
+
+**Where it would live, from reading:** beside `decideBackpressure` in `packages/shared/multicast/web-rtc-overlay-multicast-manager.ts`,
+which today asks for every message anew whether every next hop is full; the hand-over is written by
+`packages/shared-web/browser/messages/browser-rallar-message-dispatch.ts`, and the breaker must not count its refusals (`is-rtc-enqueue-breaker-success.ts`). At that place the code does not know whether a send has a fallback, and a send over `rtc` alone must not be refused, so that has to be passed down. The plan calls it the carrier choice (section 5.3). #1373 changes other files of the same folder and not
+these three. Every send with that fallback would get it: those that name it, as AR Eye Hunter's match does, and those that name no strategy, since it is the default (`browser-typed-message-channels.ts`, `browser-rallar-message-sender.ts`). Among the games that is AR Eye Hunter's match alone today: Grumpy Town and Dropworks top up
+their realtime lanes themselves, and Relic Hunters sends over `ws`.
+
+**What an app can learn today about a full link, from reading:**
+
+- It can ask: `rallar.rtc.status()` (`packages/shared-web/browser/rallar-rtc-facade.ts`) gives each channel's unsent bytes, and
+  `rallar.messages.readUsage()` (`packages/shared-web/browser/messages/rallar-message-operations.ts`) the time spent congested
+  and what became of staged `live` messages. A send's handle ends `superseded`, `expired` or `rejected` with `congested`. The
+  [API reference](../../docs/rallar-api-reference.md) describes them under "Congestion" and beside the `live` channel.
+- It is not told: no event says that a link became full or free, and no figure says how late messages arrive. A `live`
+  message that arrives too late reads as sent at its sender, since it asks no receipt.
+- Nothing knows that all links share one uplink, and nothing reduces what is offered: `cadenceMs` is fixed by the app.
+
+**Judgement: one plain correction comes before anything adaptive,** now that (a) is repaired: let a full uplink move what has a fallback to
+the server and keep it there, with a first wait of 60 s, doubling to 120 s. It needs no measured figure and brings most of the
+game back. (c), which decides again for each message, did not. The price is up to two minutes on the server after the link has
+recovered, which is small with a near server. Known limits: the first seconds stay late, a page that stalls can trip it, a server path
+that carries almost nothing makes it worse, and a weak guest gets nothing from it. It changes what `rtc` with fallback means, so it
+is the maintainer's to decide. (b) is the game's choice.
+
+## A slow device
+
+The step the maintainer asked for (D1357): does ALM fail completely when a device is slow for a while, and how does it come
+back? On a good network the browser slowed one page's processor, for 30 s not at all, then as below, then 60 s not at all.
+Lowest and highest of three runs each:
+
+| The slowed page and its share of what was due while slow | Slow: a quarter of the speed, 60 s | Overloaded: a twentieth, 150 s                 |
+| -------------------------------------------------------- | ---------------------------------- | ---------------------------------------------- |
+| It only receives: `live` / `command` over `ws`           | 100% / 100%                        | 0 to 16% / 63 to 100%                          |
+| `live` / `command` over `rtc`                            | 100% / 100%                        | 0 to 11% / 8 to 96%                            |
+| `live` / `command` with fallback                         | 100% / 100%                        | 0 to 1% / 29 to 57%                            |
+| It sends: `live` / `command` it could send at all        | 53 to 78% / 82 to 92%              | 4 to 14% / 14 to 43%                           |
+| Its connection                                           | never lost                         | lost in 17 of 18 runs, first after 62 to 131 s |
+| **The two other players, with each other**               | **100% / 100%**                    | **100% / 100%**                                |
+
+- **A slow device is only later.** The median command took 64 to 276 ms where it took 13 to 44 ms unslowed.
+- **An overloaded device fails, alone.** It gets almost no `live` in time and loses commands. Of the little it still sends, 40 to
+  93% of `live` and 68 to 100% of commands arrive, so the others miss that player. Between the two others 2 copies were lost
+  in all 36 runs, and they never lost their connection.
+- **It comes back by itself, without anyone pressing reconnect.** No page gave up. It was connected again within 0.3 to 43 s,
+  mostly while still overloaded, and everything was back to normal 0.5 to 18 s after the browser had lifted the slowdown, which itself took 0.5 to 30 s on
+  the frozen page. So an overloaded phase lasted 150 to 180 s.
+- **Why it leaves:** the platform ends a connection whose server clock it could not check in time.
+- **The cause of the loss was the frozen page.** The worst delay of its timer in a second was 0.7 to 2.7 s at the median and up to 35 s, against under
+  0.1 s and at most 0.3 s unslowed. A `live` message lives 1 s and a command 30 s, so no rule for sending could have helped it much.
+  This is judgement; no rule was tried.
+- **How it was run.** On this one development machine, not on hosted runners as D1357 first had it, with a throwaway
+  instrument and without the lane's cells: commit f9eb799ef7 with the changes of ef2aeaa120, which the next commit takes
+  back. The machine was replaced during the series: 26 runs had an Intel Xeon at 2.8 GHz and 10 one at 2.6 GHz. Runs
+  without a slowed page stood early in the series on the first machine, and at the start and the end on the second: nothing was
+  lost in any of the six.
+- Four earlier trials of the overloaded page are not in the table; they showed the same.
+- **One overloaded run left no record** and was repeated: its page froze for so long that it could not register with the relay.
+- **Limits.** The browser slows a page's main thread; its network and WebRTC threads stay fast. The page's load was 5 ms of fixed
+  work a frame, which was chosen and not taken from a game. Three runs show a range and no clear difference.
 
 ## In short
 
-All of this holds for the commit measured.
+All of this holds for the commit measured, 9da1c8327.
 
 1. **On a mobile-like network ALM holds.** No `command` was lost in 30 runs, and 89 to 98% of `live` arrived.
 2. **On a poor network over `rtc` alone it does not.** 7 to 15% of `live` arrived, 4 to 10% of the `command` copies were
@@ -29,7 +292,7 @@ All of this holds for the commit measured.
    something on it asks for the connection. The documents say so; it is still what a player meets.
 6. **Whether behaviour that adapts would help was not tested.** Retries, second copies and coming back look like plain
    corrections. `live` on a connection that is too full is open: a plain correction is to be tried first. These are
-   judgements; no correction was tried except #1379's, twice. Earlier, D262 found no gain from adaptive retries.
+   judgements; in the baseline no correction was tried except #1379's, twice; the part above tries some. Earlier, D262 found no gain from adaptive retries.
 7. **A gap of the instrument, not a pass:** all 300 lane cells passed, but none began a send during a stall. Receipts,
    ordering, carrier hand-over and rejoin after a reload have not been tested against stalls.
 
@@ -43,13 +306,13 @@ one of the existing browser tests of ALM.
 The order and the costs are judgement. "Small" is one place and its tests, "medium" is several places. Every correction
 changes what the product does, so each needs the maintainer's ruling and a comparison against a new run of this profile.
 
-| What the player notices                                                         | Who meets it today                                                                                                                         | Smallest correction                                                                                        | Cost                                              | Weakness |
-| ------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------- | ------------------------------------------------- | -------- |
-| The network is back, but the room does not come back by itself                  | A page that only receives; the games as listed in 7                                                                                        | #1379 for AR Eye Hunter and Relic Hunters. For every app: a visible page goes on trying, slowly            | #1379 is written; for every app small to medium   | 7        |
-| Others freeze or jump most of the time on a poor or a full network              | AR Eye Hunter, whose director sends everyone's positions as `live` with fallback; every app with `live` channels                           | Hold a `live` message back while more waits than leaves within its lifetime, on the page and on the server | Small on the page, medium with the server         | 4        |
-| An action takes seconds, is lost, or is reported as failed although it happened | Lost or falsely failed: apps that send `command` over `rtc` alone. Slow, inferred: AR Eye Hunter's hits and match start too, with fallback | Do not charge a try for a copy that never left. Until then: send with fallback, which lost none here       | Small, but it reopens D1346. #1373 may replace it | 1, 2, 5  |
-| Actions of others come later and later on a narrow connection                   | Apps that send large messages over `ws`; without compression                                                                               | The server sends no second copy while the first still waits                                                | Medium: the server does not know what waits       | 6        |
-| Others stand still for some seconds after a stall                               | AR Eye Hunter; apps that use `live` over `rtc`, with fallback as well                                                                      | None can be named: the cause is not known. First one run with the browser's transport log                  | Small, and it only measures                       | 3        |
+| What the player notices                                                         | Who meets it today                                                                                                                         | Smallest correction                                                                                                                               | Cost                                              | Weakness |
+| ------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------- | -------- |
+| The network is back, but the room does not come back by itself                  | A page that only receives; the games as listed in 7                                                                                        | #1379 for AR Eye Hunter and Relic Hunters. For every app: a visible page goes on trying, slowly                                                   | #1379 is merged; for every app small to medium    | 7        |
+| Others freeze or jump most of the time on a poor or a full network              | AR Eye Hunter, whose director sends everyone's positions as `live` with fallback; every app with `live` channels                           | Once an uplink is full, send what has a fallback over the server and stay there for a while. The room record in every message is repaired (#1407) | Small to medium, with the circuit breaker         | 4        |
+| An action takes seconds, is lost, or is reported as failed although it happened | Lost or falsely failed: apps that send `command` over `rtc` alone. Slow, inferred: AR Eye Hunter's hits and match start too, with fallback | Do not charge a try for a copy that never left. Until then: send with fallback, which lost none here                                              | Small, but it reopens D1346. #1373 may replace it | 1, 2, 5  |
+| Others stand still for some seconds after a stall                               | AR Eye Hunter; apps that use `live` over `rtc`, with fallback as well                                                                      | None can be named: the cause is not known. First one run with the browser's transport log                                                         | Small, and it only measures                       | 3        |
+| Actions of others come later and later on a narrow connection                   | Nobody known, since #1374. Before it: apps that send large messages over `ws`                                                              | None now. The server would send no second copy while the first still waits                                                                        | Medium: the server does not know what waits       | 6        |
 
 **What the games use, from reading:**
 
@@ -69,14 +332,15 @@ Named, not decided:
   weaknesses 1, 2 and 5, so a correction there may be replaced by it.
 - **#1374 compresses every WebSocket of API-v1, and was merged into `main` after the commit measured here.** The profile
   fills its messages with one repeated letter. By a calculation with zlib a payload of 3,900 bytes then takes about 0.1 kB;
-  a game's message shrinks too, by less. What that leaves of this baseline on today's `main`, by reasoning and not by a run:
+  a game's message shrinks too, by less. What that leaves of this baseline on `main`:
   - Every condition over `rtc`: usable. Its messages do not go over a WebSocket.
-  - Good, "mobile-like", "poor" and past the limit, over `ws` and with fallback: probably usable. They have no limit on
-    bandwidth, so smaller messages should change little.
-  - "Narrow" over `ws` and with fallback: **not usable.** It would no longer be narrow.
+  - Good, "mobile-like", "poor" and past the limit, over `ws` and with fallback: probably usable, by reasoning. They have no
+    limit on bandwidth, so smaller messages should change little.
+  - "Narrow" over `ws`: **not usable,** as the run above shows. With fallback one run gave the same share of `live` as the
+    baseline.
 
-  Before the profile runs again its filler must shrink as much as a game's messages do; the plan now says so.
-- **#1379 (draft)** gives AR Eye Hunter and Relic Hunters 15 minutes of tries; see 7.
+  Each run now records the server's compression setting, and runs that differ in it are not joined.
+- **#1379,** merged since, gives AR Eye Hunter and Relic Hunters 15 minutes of tries; see 7.
 
 ## What was run
 
@@ -237,7 +501,7 @@ Share of the copies that did not arrive, by when they were sent; all runs of a c
 - **What is written:** the page stays away by design. The API reference says that after six attempts "nothing more is
   attempted; offer the player a button", and that rooms return with the next connection "which the application or its next
   operation opens". D1165 rules that Rallar does not reconnect a page its user had hidden.
-- **#1379, not merged when this was written, changes this point** for AR Eye Hunter and Relic Hunters: 15 minutes of tries in
+- **#1379, merged since the commit measured, changes this point** for AR Eye Hunter and Relic Hunters: 15 minutes of tries in
   place of six. In the same two runs with its code the page that only receives was back after 1.6 and 2.1 s.
 - **Judgement: a plain correction,** but of documented behaviour, so it is a choice and not a fault. It rests on the two runs
   without the press and the two with #1379's code.
@@ -273,7 +537,7 @@ Share of the copies that did not arrive, by when they were sent; all runs of a c
 
 ## What this does not say
 
-- Nothing about real phones, slow devices, larger rooms, or joining a room on a bad network. A slow device is measured next (D1357).
+- Nothing about real phones, slow devices, larger rooms, or joining a room on a bad network. A slow device was measured afterwards; see above.
 - Nothing about what adaptive behaviour would gain. No mechanism was tried.
 - Carriers are not ranked by small differences, since each ran on other machines. The gaps on "poor" are far larger than
   any difference between two identical runs of "mobile-like", the only condition that ran twice.

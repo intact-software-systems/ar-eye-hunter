@@ -111,7 +111,7 @@ describe('a relay\'s re-send of the copy it forwarded to a child not yet in sync
         await vi.advanceTimersByTimeAsync(2_500);
 
         expect(warn).toHaveBeenCalledWith(
-            `Skipping relay forward re-send of ${row.msg.id.msgId} to d: no route to the late children now`
+            `Skipping relay forward re-send of ${row.msg.id.msgId} to d: no route to the unconfirmed children now`
         );
     });
 });

@@ -1,5 +1,6 @@
 import { isApiAnswer, isTemporaryApiFailure } from '@shared-web/browser/api/read-api-view.ts';
 import { rallar } from '@shared-web/browser/rallar.ts';
+import { isRoomLeftByLastOwner } from '@shared-web/browser/rooms/entry/is-room-left-by-last-owner.ts';
 import { RallarRoomEntry } from '@shared-web/browser/rooms/entry/rallar-room-entry.ts';
 import { RallarRecentRooms } from '@shared-web/browser/rooms/recent-rooms/rallar-recent-rooms.ts';
 import { CommandTimedOutError } from '@shared/cache/Command.ts';
@@ -75,6 +76,11 @@ export function forgetUntoldArenaLeave(): void {
     untoldArenaLeave = undefined;
 }
 
+/** The platform still names the arena until the server is told; the page shows its player outside it. */
+export function isArenaLeftUntold(roomId: string | undefined): boolean {
+    return untoldArenaLeave !== undefined && untoldArenaLeave.roomId === roomId;
+}
+
 /** The player chose this arena again. */
 export function keepArena(roomId: string): void {
     if (untoldArenaLeave?.roomId === roomId) {
@@ -142,9 +148,11 @@ async function leaveAndForgetArena(
             untoldArenaLeave = leave;
             return 'untold';
         }
-        // A last owner stays a member, but is out of the arena as after a leave that succeeds (D1327).
         if (isApiAnswer(failure, [403])) {
             forgetEnteredArena(roomId);
+        }
+        if (isRoomLeftByLastOwner(rallar.rooms, roomId, failure)) {
+            return 'told';
         }
         throw error;
     }

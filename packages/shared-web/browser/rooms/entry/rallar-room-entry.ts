@@ -425,7 +425,7 @@ export class RallarRoomEntry {
             return;
         }
         if (!state.currentRoomRef) {
-            if (this.state.status === 'entered') {
+            if (this.state.status === 'entered' && !state.shownRoom) {
                 this.cancel();
             }
             return;

@@ -2,8 +2,8 @@ import { expect, type Page } from '@playwright/test';
 
 import { COMPACT_GAME_WINDOW, setGameWindow } from '../game-window.ts';
 import { roomBrowserTest } from '../room-browser-fixture.ts';
-import { ArenaPickupWalk } from './arena-pickup-walk.ts';
 import { findInFrame } from './director-frame-capture.ts';
+import { dropPickupsBehindFirstSpawn } from './drop-pickups-behind-first-spawn.ts';
 import { enterDirectedArena } from './enter-directed-arena.ts';
 import { keepPointerFree } from './keep-pointer-free.ts';
 
@@ -24,11 +24,12 @@ interface SentFrame {
 roomBrowserTest(
     'a guest who walks onto a pickup sends an exclusive claim for it and takes its weapon',
     async ({ page: alice, guest: bob }) => {
-        // The guest walks 45 units across the software-rendered arena, then waits there for a pickup to drop.
         roomBrowserTest.setTimeout(300_000);
         roomBrowserTest.skip(process.env.RALLAR_ARENA_FULL_STACK !== '1', 'Requires the local API-v1 memory fixture.');
         const pickupIntentSends = observePickupIntentSends(bob);
-        const walk = await ArenaPickupWalk.observe(bob);
+        // Over the arena's own distances a slowly drawn page is a matter of luck: a drop expires after 12 s, and enemies
+        // can eliminate the guest on the way.
+        await Promise.all([alice, bob].map(dropPickupsBehindFirstSpawn));
         // Only a player who is not the director sends an intent: the director's own is routed in its page.
         await enterDirectedArena(alice, bob);
 
@@ -41,7 +42,13 @@ roomBrowserTest(
         await bob.getByLabel('AR Eye Hunter gameplay canvas').click({ position: { x: 400, y: 200 } });
         // A step covers at most 50 ms however long the frame took, so a slowly drawn page walks slowly.
         await setGameWindow([alice, bob], COMPACT_GAME_WINDOW);
-        await walk.walkUntil(async () => await weapon.innerText() !== 'Pulse Rifle', 200_000);
+        await expect(async () => {
+            // Held keys: pressed anew at each look, because the page forgets them when it reconnects.
+            await bob.keyboard.down('ShiftLeft');
+            await bob.keyboard.down('KeyS');
+            expect(await weapon.innerText(), 'the weapon of the guest who stands where pickups drop')
+                .not.toBe('Pulse Rifle');
+        }).toPass({ timeout: 200_000 });
 
         expect(pickupIntentSends, 'bob took a pickup, so its intent left his page on the WebSocket')
             .not.toEqual([]);

@@ -2,10 +2,11 @@ import { Either } from '@shared/resilience/Either.ts';
 
 import type { TownMatchIdentity, TownMatchState } from '../town-match.ts';
 import {
+    isLaterCheckpoint,
     sameCheckpoint,
     sameRoster,
     validateCheckpointProposal,
-    validateCheckpointTransition
+    validateCheckpointSuccession
 } from './checkpoint-policy.ts';
 
 export interface TownMatchAuthority {
@@ -192,9 +193,8 @@ export class TownMatchCheckpoints {
             const previous = this.recoveryCheckpoint;
             if (
                 !committed ||
-                (previous && (candidate.epoch < previous.epoch ||
-                    (candidate.epoch === previous.epoch && candidate.sequence <= previous.sequence))) ||
-                validateCheckpointTransition(previous?.state, candidate.state).length > 0
+                (previous && !isLaterCheckpoint(candidate, previous)) ||
+                validateCheckpointSuccession({ previous, next: candidate, wasAway: this.wasAway }).length > 0
             ) {
                 return Either.ofLeft(
                     'Recovery must name committed state or a locally verified proposal with a commit witness.'
@@ -215,9 +215,8 @@ export class TownMatchCheckpoints {
         const latest = this.retainedProposals[0];
         if (
             pending &&
-            (!latest || pending.epoch > latest.epoch ||
-                (pending.epoch === latest.epoch && pending.sequence > latest.sequence)) &&
-            validateCheckpointTransition(latest?.state, pending.state).length === 0
+            (!latest || isLaterCheckpoint(pending, latest)) &&
+            validateCheckpointSuccession({ previous: latest, next: pending, wasAway: this.wasAway }).length === 0
         ) {
             this.retainedProposals = [pending, ...this.retainedProposals].slice(0, 2);
         }

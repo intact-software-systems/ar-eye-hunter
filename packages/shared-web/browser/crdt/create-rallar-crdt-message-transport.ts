@@ -10,6 +10,12 @@ import type { RallarMessage, RallarMessageHandle } from '@shared-web/browser/mes
 import type { RallarMessagesOperations } from '@shared-web/browser/messages/rallar-message-operations.ts';
 import { AL_DELIVERY_ADMITTED_STATES, isALDeliveryAdmitted } from '@shared/alm/delivery/al-delivery-lifecycle.ts';
 
+/**
+ * An RTC send is admitted while no neighbour's channel is open, and may reach nobody before it expires: the next
+ * transport of the strategy carries the update too, and the update a peer gets twice is applied once.
+ */
+const RTC_WAITS_FOR_NEIGHBOUR_REASON = 'The RTC message waits for the channel of a first neighbour to open.';
+
 export function createRallarCrdtMessageTransport(
     messages: RallarMessagesOperations
 ): RallarCrdtMessageTransport {
@@ -45,11 +51,15 @@ async function readRallarCrdtTransportSendResult(
         until: AL_DELIVERY_ADMITTED_STATES,
         timeoutMs: BrowserRallarMessageSender.DEFAULT_MESSAGE_TTL_MS
     });
+    const { evidence } = outcome.lifecycle;
+    if (isALDeliveryAdmitted(outcome.lifecycle) && evidence.rtcHopAcceptance?.acceptedPeerIds.length === 0) {
+        return { transport, status: 'failed', reason: RTC_WAITS_FOR_NEIGHBOUR_REASON };
+    }
     return {
         transport,
         status: isALDeliveryAdmitted(outcome.lifecycle) ? 'sent' : 'failed',
-        reason: outcome.lifecycle.evidence.reason,
-        failure: outcome.lifecycle.evidence.failure
+        reason: evidence.reason,
+        failure: evidence.failure
     };
 }
 
