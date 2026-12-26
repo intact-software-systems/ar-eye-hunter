@@ -231,6 +231,12 @@ export namespace QRtcPeerConnection {
         mediaPolicy: QRtcMediaPolicy | undefined;
         makingOffer: boolean;
         ignoreOffer: boolean;
+        /**
+         * What `pc` answered after its last applied description. It is kept because each read of the native attribute waits
+         * for another browser thread, and in Chromium only a description was seen to change it (D1389). Undefined without
+         * a native connection.
+         */
+        canTrickleIceCandidates: boolean | null | undefined;
         /** Remote candidates held until the native connection holds the remote description of their generation. */
         iceCandidateQueue: QRtcIceCandidateSignal[];
         reconnectAttempts: number;
@@ -356,6 +362,7 @@ export class QRtcPeerConnection extends RtcNativePeerObservation {
             mediaPolicy: undefined,
             makingOffer: false,
             ignoreOffer: false,
+            canTrickleIceCandidates: undefined,
             iceCandidateQueue: [],
             reconnectAttempts: 0,
             reconnectTimer: undefined,
@@ -456,6 +463,7 @@ export class QRtcPeerConnection extends RtcNativePeerObservation {
 
     private startNativeConnection(pc: RTCPeerConnection): void {
         this.status.pc = pc;
+        this.status.canTrickleIceCandidates = null;
         this.hadLocalDescription = false;
         this.hasLocalDataChannel = false;
         this.answeredOfferIds.clear();
@@ -481,6 +489,9 @@ export class QRtcPeerConnection extends RtcNativePeerObservation {
         const binding = this.nativeBindingFor(pc);
         try {
             await this.captureNativeInvocation(nativeBatch, apply);
+            if (this.status.pc === pc) {
+                this.status.canTrickleIceCandidates = pc.canTrickleIceCandidates;
+            }
             if (binding && !binding.retired) {
                 this.observeNativeState(binding, 'transport-attached', nativeBatch);
             }

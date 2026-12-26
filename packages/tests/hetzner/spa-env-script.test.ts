@@ -185,11 +185,19 @@ spa.example.test {
         {
             role: 'games',
             expected: `relic.example.test {
-\treverse_proxy 127.0.0.1:8090
+\treverse_proxy 127.0.0.1:8090 {
+\t\theader_up X-Real-IP {remote_host}
+\t\theader_up -Cf-Connecting-Ip
+\t\theader_up -Forwarded
+\t}
 }
 
 ar-eye.example.test {
-\treverse_proxy 127.0.0.1:8091
+\treverse_proxy 127.0.0.1:8091 {
+\t\theader_up X-Real-IP {remote_host}
+\t\theader_up -Cf-Connecting-Ip
+\t\theader_up -Forwarded
+\t}
 }
 `
         }

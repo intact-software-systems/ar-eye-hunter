@@ -284,6 +284,29 @@ describe('Rallar message send', () => {
         expect(rtcDefault.qos).toEqual({ durability: { algo: 'volatile' } });
     });
 
+    // Ruled 2026-12-26 (D1388): dedup by an application's own key is gone, and a send that still asks it is told so.
+    it.each(
+        [
+            ['ws', 'mode', '{"dedup":{"algo":"semantic-key"}}', 'msg-id, msg-id+sender'],
+            ['rtc', 'mode', '{"dedup":{"algo":"semantic-key"}}', 'msg-id, msg-id+sender'],
+            ['ws', 'key', '{"dedup":{"algo":"msg-id","opts":{"semanticKey":"door-1"}}}', 'unknown fields'],
+            ['rtc', 'key', '{"dedup":{"algo":"msg-id","opts":{"semanticKey":"door-1"}}}', 'unknown fields']
+        ] as const
+    )('refuses a %s send that names the removed dedup %s', async (strategy, _removed, qos, named) => {
+        const channel = createRallarTestFacade().messages.room<{ text: string; }>({
+            topicId: 'room.chat',
+            typeId: 'chat.message.v1',
+            roomRef: { applicationId: 'app-1', workspaceId: 'workspace-1', groupId: 'room-1' },
+            purpose: 'notification',
+            access: 'members'
+        });
+
+        await expect(channel.send({ text: 'door opened' }, { strategy, qos: JSON.parse(qos) })).rejects.toMatchObject({
+            name: 'RallarValidationError',
+            issues: [expect.objectContaining({ path: '$.qos', code: 'invalid-qos', message: expect.stringContaining(named) })]
+        });
+    });
+
     it('rejects a QoS request the envelope cannot carry', async () => {
         await expect(
             createRallarTestFacade().messages.ws.send({
