@@ -71,7 +71,7 @@ full link and in the 3 s after a route recovers.
 | full        | all 10 ms, uplink 30 kB/s, and 150 kB/s; values of 1,500 bytes     | `rtc`, fallback | harm                  |
 | full `ws`   | all 10 ms, uplink 15 kB/s; values of 1,500 bytes, not compressible | `ws`            | harm                  |
 | recovers    | 175 ms, then 10 ms; and at 10 ms a stall of 1.5 s                  | all three       | harm in the 3 s after |
-| larger room | ten players at 60 ms                                               | `ws`, `rtc`     | gain, by links passed |
+| larger room | eight players at 60 ms, five values a second                       | `ws`, `rtc`     | gain, by links passed |
 
 A session warms `rtc` up for 20 s before anything is judged. The first 14 s after connecting are not part of the comparison.
 
@@ -88,3 +88,14 @@ sender uses 1,000 ms as soon as one player got less than half of the last second
 spread over more than 100 ms, which is a queue. It returns to the smallest lifetime that covers 1.25 times the oldest age
 reported, never below 250 ms, after 5 s in which that holds. The telling is done by the trial's page over the product's own
 messages; nothing in the product does it today.
+
+### Changes to the rules, before the runs that count
+
+Two rounds were thrown away on 2026-12-26, because the machine did not keep up with several sessions at once. The first was
+stopped unread. Of the second, one session a case, the figures were read: that is how the fault was found. With the server
+behind, it passed on only the newest `live` value, as it may, so over `ws` half of the values were never sent on, and none of that
+was expiry. The measures, the smallest gain, the harms and what ends the trial are unchanged. What changed:
+
+- Sessions run one at a time.
+- A session counts only if 99% of the gaps between a page's sends are at most 1.2 times the interval; otherwise it is run again.
+- The larger room has eight players and not ten, with five values a second each, since this machine cannot carry ten pages.
