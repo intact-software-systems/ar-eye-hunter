@@ -169,7 +169,10 @@ describe('a page whose server time changes while copies wait for a late neighbou
 
     // The browser's session ends with the reading that fails; the row is still there for the next connection.
     it('sends no waiting copy, and fails nothing beside its row, once the server time can no longer be told', async () => {
-        const reported = vi.spyOn(console, 'error').mockImplementation(() => {});
+        const reported: string[] = [];
+        vi.spyOn(console, 'error').mockImplementation((where: string) => {
+            reported.push(where);
+        });
         const page = openPage(0);
         page.ready.peerIds = ['c'];
         await page.manager.enqueueLegIfAbsent(createFrame('message', 'none'), 'hold');
@@ -182,6 +185,6 @@ describe('a page whose server time changes while copies wait for a late neighbou
         await page.manager.dispose();
 
         expect(readNames(page.channels.d!.sent)).toEqual([]);
-        expect(reported.mock.calls.map(([where]) => where)).toEqual(['Retained ALM work failed']);
+        expect(reported).toEqual(['Retained ALM work failed']);
     });
 });
