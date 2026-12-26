@@ -25,6 +25,7 @@ export class TownMatchConnection {
     private appointmentError = '';
     private recoveryError = '';
     private appointing = false;
+    private lobbyRequested = false;
     private readonly dependencies: TownMatchSession.Dependencies;
     private readonly room: TownMatchRoom;
     private readonly round: TownMatchRound;
@@ -71,7 +72,7 @@ export class TownMatchConnection {
             interruption,
             inputGeneration: this.round.generation,
             error: this.error || this.recoveryError || (director.isFresh ? '' : this.appointmentError),
-            appointmentEligibility,
+            appointmentEligibility: this.waitsForOthers ? { allowed: true, status: 'allowed' } : appointmentEligibility,
             appointing: this.appointing,
             livePoses: available && !recovering
                 ? this.round.livePoses.resolve(match, this.dependencies.timers.nowMs())
@@ -81,7 +82,23 @@ export class TownMatchConnection {
         };
     }
 
-    async appoint(): Promise<void> {
+    /**
+     * A page that took the host role by itself and is alone has no round yet: the others can still bring it. It opens a
+     * lobby only once its player asks for one.
+     */
+    get waitsForOthers(): boolean {
+        const { director, members } = this.room.getView();
+        return director.isDirector && members.length < 2 && !this.lobbyRequested &&
+            this.round.checkpoints?.getState().committed === undefined;
+    }
+
+    /** The player asks to host. */
+    appoint(): Promise<void> {
+        this.lobbyRequested = true;
+        return this.claimHostRole();
+    }
+
+    private async claimHostRole(): Promise<void> {
         if (this.appointing || !this.room.getView().appointmentEligibility.allowed) {
             return;
         }
@@ -132,12 +149,12 @@ export class TownMatchConnection {
         try {
             const shouldAppoint = await this.room.refreshForRecovery();
             if (shouldAppoint) {
-                await this.appoint();
+                await this.claimHostRole();
             }
         }
         catch (error) {
             // A failed refresh must not starve agreement over a still-authorized live channel.
-            if (!this.signal.aborted) {
+            if (!this.signal.aborted && view.match) {
                 this.recoveryError = error instanceof Error ? error.message : 'The room could not be refreshed.';
             }
         }

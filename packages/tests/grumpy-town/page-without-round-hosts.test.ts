@@ -52,10 +52,50 @@ it('leaves a player whose page is loaded again alone in the town to press for a 
     await town.until('both share one match', () => ['alice', 'bob'].every((player) => town.view(player).match?.matchId === matchId), PLAYS_ON_WITHIN_MS);
 });
 
+it.each([0, 3_000, 9_000])('keeps the round of a player lost %d ms before the reload, who the server still lists', async (lostMs) => {
+    const { town, matchId } = await openRound(['alice', 'bob']);
+    town.cutOff('bob', 'closed');
+    await town.pass(lostMs);
+    await town.reload('alice', 1_000);
+    await town.pass(15_000);
+    expect(town.view('alice')).toMatchObject({ isDirector: true, match: undefined, appointmentEligibility: { allowed: true } });
+
+    town.bringBack('bob');
+    await expectRoundGoesOn(town, ['alice', 'bob'], matchId);
+});
+
+it('opens a lobby for a player who hosts alone and presses for it', async () => {
+    const { town, matchId } = await openRound(['alice', 'bob']);
+    town.cutOff('bob', 'closed');
+    await town.reload('alice', 1_000);
+    await town.pass(15_000);
+
+    await town.host('alice');
+    await town.until('alice has a lobby', () => town.view('alice').match?.phase === 'lobby', 2_000);
+    expect(town.view('alice').match?.matchId).not.toBe(matchId);
+    expect(town.view('alice').appointmentEligibility.allowed).toBe(false);
+});
+
+it('lets a player who comes first in line and never played take over from a lost host', async () => {
+    const { town, matchId } = await openRound(['bob', 'carol', 'dave']);
+    town.open('alice');
+    town.cutOff('bob', 'closed');
+    await town.until('alice hosts', () => town.view('alice').isDirector, 20_000);
+    await town.until(
+        'all show one match',
+        () => ['alice', 'carol', 'dave'].every((player) => town.view(player).match?.matchId === matchId),
+        PLAYS_ON_WITHIN_MS
+    );
+});
+
 it('opens no town by itself that never had a host', async () => {
     const town = new SimulatedTown('alice');
     onTestFinished(() => town.stop());
     town.open('alice');
+    town.open('bob');
     await town.pass(10_000);
-    expect(town.view('alice')).toMatchObject({ isDirector: false, match: undefined, appointmentEligibility: { allowed: true } });
+    for (const player of ['alice', 'bob']) {
+        expect(town.view(player)).toMatchObject({ isDirector: false, match: undefined });
+    }
+    expect(town.view('alice').appointmentEligibility.allowed).toBe(true);
 });
