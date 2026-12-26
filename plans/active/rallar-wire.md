@@ -435,7 +435,8 @@ slice's evidence select it.
     ICE, join codes and every guest route.
   - Two traps that `caddy validate` accepts: a bare `encode` compresses nothing in 2.6.2, and `*` in a path does not cross `/`.
     So the test runs the rule in a real Caddy.
-  - First to know: whether Cloudflare stands before the hosted API and already compresses. The repository does not say.
+  - No API traffic passes through Cloudflare: the apps talk to Hetzner directly (the maintainer, 2026-12-26). So nothing
+    compresses these answers before this slice. The maintainer asked to build it the same day.
   - Acceptance: at most 2 KiB/s received by an idle member of a two-member room at 1 s; no route with a secret compressed.
 - **An answer with the leases only, if the idle budget asks for it.** While the revision is unchanged only the lease times
   differ; the body would be 200 B instead of 5.3 KB, and a member would receive about 0.7 KiB/s (Derived). A full answer
