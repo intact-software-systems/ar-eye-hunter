@@ -13500,7 +13500,8 @@ Card G, a dead tab's message, asked on its own after the six:
 
 - Date: 2026-12-26
 - Status: In force
-- Other entries: D1247 and D1319, the games server's workflow, whose steps it shares
+- Other entries: D1247 and D1319, the games server's workflow, whose steps it shares; D1276, whose configuration check
+  now also covers this server
 - Question: how is the black-box control server (`control.rallar.intactss.com`) updated? No workflow rolled it out. On
   2026-12-26 it refused a hosted run (51919478965) because its build did not know the manifest's `clockFrom`.
 - Options, weighed by the implementing session:
@@ -13509,7 +13510,8 @@ Card G, a dead tab's message, asked on its own after the six:
   - The running build read over SSH from the checkout, or stated by the server.
 - Decision: a workflow of its own, started by hand with one full commit on `main`, with a key of its own. The rollout is
   one action, `roll-out-hetzner-server`, that the games workflow uses too. It runs in the queue of the distributed runs.
-  The server states its build in `/health`.
+  The server states its build in `/health`. Before the stop, the new build is asked about its configuration and the
+  stored runs are copied.
 - Reason:
   - The two rollouts differ in role, host and address only.
   - Run 51919478965 used this server while it held that queue, and a rollout ends every connection of such a run.
@@ -13524,7 +13526,10 @@ Card G, a dead tab's message, asked on its own after the six:
   about its configuration before the stop, as on the other hosts (D1276), but not whether it can read the stored runs.
 - Database writes outside AppInbox: none.
 - Code and tests: `.github/workflows/deploy-hetzner-control.yml`, `.github/actions/roll-out-hetzner-server/action.yml`,
+  `scripts/hosted-rallar/controller/08-rollout-controller.sh`,
+  `apps/rallar-black-box-control-server/src/check-configuration.ts`,
   `apps/rallar-black-box-control-server/src/routes/control-http-router.ts`,
+  `packages/tests/hetzner/rollout-configuration-check.test.ts`,
   `packages/tests/hetzner/server-rollout-workflow.test.ts`.
 - Source: the coordinating session's task of 2026-12-26, which asked for the workflow, its two secrets, shared steps and
   a stated build. The id was given by it. The maintainer answered "Build the GitHub action" the same day, to "Should the

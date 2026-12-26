@@ -486,8 +486,9 @@ Caddy stay as they are.
 
 `08-rollout-controller.sh` is intended for routine upgrades after the initial
 deploy has already installed system packages, env files, systemd units, Caddy,
-and the checkout. For the games server, start it from GitHub: see
-[Games Server Rollout](#github-action-games-server-rollout).
+and the checkout. Start it from GitHub for the games server and the control server: see
+[Games Server Rollout](#github-action-games-server-rollout) and
+[Control Server Rollout](#github-action-control-server-rollout).
 
 It performs:
 
@@ -499,18 +500,19 @@ It performs:
 2. Fetch origin and check out RALLAR_REPO_REF, default main; a full commit SHA is
    checked out detached, while a branch follows its current remote head. The ref
    is refused, with the checkout and services untouched, unless it carries
-   `package-lock.json`, each role app's `src/main.ts` and no `deno.json`,
-   and each app's `src/check-configuration.ts`, and pins a Bun no newer than the installed one. `02-deploy-controller.sh` uses
-   the same checkout step.
+   `package-lock.json`, each role app's `src/main.ts` and
+   `src/check-configuration.ts` and no `deno.json`, and pins a Bun no newer than
+   the installed one. `02-deploy-controller.sh` uses the same checkout step.
 3. Run npm ci.
 4. On api: build the rallar-black-box SPA with public `VITE_RALLAR_*` defaults.
 5. On api/games: install the Ubuntu `postgresql` server if absent and keep it
    enabled.
-6. On api/games: prepare the replica link certificates, new ones when needed. Then ask the new build whether it accepts the configuration it will start with
+6. On api/games: prepare the replica link certificates, new ones when needed.
+   Ask the new build whether it accepts the configuration it will start with
    (see below). A refusal ends the rollout here, with the old build running.
-   Then put the certificates in place, rewrite the role's systemd units and stop the role's services.
-   On control, there are no certificates; the build is asked with the live environment
-   file. Then the stored runs are copied, and a failed copy ends the rollout here.
+   Then put the certificates in place (api/games) or copy the stored runs
+   (control; a failed copy ends the rollout here too), rewrite the role's systemd
+   units and stop the role's services.
 7. On api: publish static SPA files to /var/www/rallar-black-box.
 8. On api: write `/etc/rallar/black-box-spa.env` as a non-secret audit file.
 9. On api: install the environment file that was checked in step 6, with the
@@ -579,7 +581,7 @@ A build without `src/check-configuration.ts` is refused in step 2, before the
 checkout changes. The workflows copy the scripts of the commit they roll out, so
 going back to a build from before the check works: its own scripts do not ask. By
 hand, copy that commit's scripts to the server first. `02-deploy-controller.sh`
-makes the same check before it stops a service, but writes the live units,
+makes the same check on api and games before it stops a service, but writes the live units,
 environment files and certificates first.
 
 #### Replica link certificates
@@ -1011,7 +1013,7 @@ Run workflow
 
 The deploy action runs `08-rollout-controller.sh` on the VM. It updates the
 repo checkout, builds the static `rallar-black-box` SPA, publishes it under
-Caddy, restarts API/control, and writes `/etc/rallar/black-box-spa.env` with
+Caddy, restarts the API, and writes `/etc/rallar/black-box-spa.env` with
 the public values baked into the bundle.
 
 The rollout goes on when the run is cancelled or loses its connection. The
@@ -1336,36 +1338,40 @@ What differs from the games server:
   it, because a rollout ends every connection to this server. `Manage Hetzner
   Headless Browsers` is not in that queue: do not start a rollout while its
   workers are in use.
-- The server is stopped for some seconds, and at most 70. Its runs are written to
+- The server is away for some seconds; the stop alone takes at most 70. Its runs are written to
   disk when it stops and read back when it starts. When it cannot read them, it
   does not start; its README says how to recover.
 - Before the stop, the stored runs (`control-snapshot.json`) are copied beside
-  themselves as `control-snapshot.json.before-<UTC time>`. A notice on the run's page
-  names the copy; the last five are kept.
+  themselves as `control-snapshot.json.before-<UTC time>-<new commit>`. A notice on the
+  run's page names the copy; the last five are kept.
 - The result files in `/tmp/rallar-distributed-runs` on the server are deleted.
 - The configuration check runs before the stop, with the environment file as it is on
   the server. It does not read the stored runs: a build that cannot read them ends the
   run red, with the server down.
 - `RALLAR_BLACK_BOX_ALLOWED_ORIGINS` is set back to the black-box page alone, so an
   origin added by hand on the server is lost.
-- A headless worker on this server is not stopped, but the rollout deletes the
-  browser build it was started from.
+- A headless worker on this server is not stopped, but the rollout replaces the
+  `node_modules` it runs from: restart it afterwards.
 
 **To go back**, run it with the commit on the summary's "Running on" line. A commit
 from before D1371 does not state its build: a run to such a commit ends red in the
 last step although the rollout succeeded, and the first run shows `not stated`, so
-note its "Checked out" commit instead.
+note its "Checked out" commit instead. The rollout uses the scripts of the commit it
+rolls out, so a run to such a commit neither checks the configuration nor copies the
+stored runs.
 
 An older build does not start on runs that only the newer one can read
 (`Could not restore control snapshot`). Then put the copy back on the server, and run
-the workflow with the older commit once more. Runs stored since the copy are lost
+the workflow with the older commit once more. Take the copy that the run which brought
+the **newer** build named; the run that went back made one too, of the file the older
+build cannot read. Runs stored since the copy are lost
 from the server's list; the moved-away file still holds them:
 
 ```sh
 cd /var/lib/rallar-black-box-control
 systemctl stop rallar-black-box-control.service
 mv control-snapshot.json control-snapshot.json.newer
-cp -p control-snapshot.json.before-<UTC time> control-snapshot.json
+cp -p control-snapshot.json.before-<UTC time>-<newer commit> control-snapshot.json
 ```
 
 ### Setting the control key up once

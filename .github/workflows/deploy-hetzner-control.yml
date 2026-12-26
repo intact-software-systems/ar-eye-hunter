@@ -38,10 +38,12 @@ jobs:
       - name: State what the rollout does to this server
         run: |
           cat >> "${GITHUB_STEP_SUMMARY}" <<'SUMMARY'
+          ### What a rollout does to the control server
+
           - The server stops for some seconds, and every connection to it ends.
           - The result files in `/tmp/rallar-distributed-runs` on the server are deleted.
           - The allowed origins are set back to the black-box page alone.
-          - The stored runs are copied first. A notice of this run names the copy, which an older build may need to start.
+          - The stored runs are copied first. A notice of this run names the copy, which the way back may need (controller README, "Control Server Rollout").
 
           SUMMARY
 

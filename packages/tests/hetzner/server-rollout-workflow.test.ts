@@ -46,6 +46,7 @@ const privateKey = 'fixture-private-key';
 const commandPorts = {
     ssh: `printf '%s\\n' "$*" >> "$HOST_HOME/ssh-calls"
 shift 3
+if [[ -n "\${REFUSE_LOGIN:-}" ]]; then echo 'Permission denied (publickey).' >&2; exit 255; fi
 if [[ -z "\${LOSE_CONNECTION:-}" ]]; then HOME="$HOST_HOME" exec bash -c "$*"; fi
 HOME="$HOST_HOME" bash -c "$*" | head -n 1 >/dev/null || true
 exit 255`,
@@ -363,6 +364,15 @@ describe('the control server rollout workflow', () => {
         const host = await createServerHost(context);
         await expect(rollOutControl(context, host, { commit: host.mainCommit, environment: { CONTROL_BUILD: host.previousCommit } }))
             .rejects.toMatchObject({ stderr: expect.stringContaining('control.rallar.intactss.com does not run the requested commit') });
+    });
+
+    it('says in a plain sentence that the server refuses the login, and changes nothing', async (context) => {
+        const host = await createServerHost(context);
+        await expect(rollOutControl(context, host, { commit: host.mainCommit, environment: { REFUSE_LOGIN: '1' } })).rejects.toMatchObject({
+            stderr: expect.stringMatching(/Permission denied[^]*::error::Could not sign in to control\.rallar\.intactss\.com.*HETZNER_CONTROL_KNOWN_HOSTS/)
+        });
+        expect(existsSync(path.join(host.hostHome, 'effects'))).toBe(false);
+        expect(existsSync(path.join(host.hostHome, 'rallar-controller'))).toBe(false);
     });
 
     it('names its own secrets when they are missing', async (context) => {

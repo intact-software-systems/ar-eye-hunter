@@ -63,7 +63,10 @@ runs:
       run: |
         set -euo pipefail
         checkout_commit="$(ssh -i ~/.ssh/hetzner "root@${HETZNER_HOST}" \
-          'git -C "${RALLAR_CHECKOUT_DIR:-/opt/rallar/ar-eye-hunter}" rev-parse HEAD')"
+          'git -C "${RALLAR_CHECKOUT_DIR:-/opt/rallar/ar-eye-hunter}" rev-parse HEAD')" || {
+          echo "::error::Could not sign in to ${HETZNER_HOST} and read its checkout. Nothing was changed. The line above gives the cause; for a refused login or host key, set HETZNER_${ROLE^^}_SSH_PRIVATE_KEY and HETZNER_${ROLE^^}_KNOWN_HOSTS again." >&2
+          exit 1
+        }
         {
           printf '### Rollout of the %s server\n\n' "${ROLE}"
           printf -- '- Requested commit: `%s`\n' "${COMMIT}"
@@ -72,7 +75,7 @@ runs:
             running="$(curl -fsS --max-time 10 "${url}" | jq -r '.build.id // "not stated"')" || running='no answer'
             printf -- '- Running on %s before this run: `%s`\n' "$(cut -d/ -f3 <<< "${url}")" "${running}"
           done
-          printf '\nTo go back, run this workflow with the commit from a "Running on" line above, not the checked-out one.\n\n'
+          printf '\nTo go back, run this workflow with the commit from a "Running on" line above. The checked-out one is right only where nothing is stated and no rollout failed since.\n\n'
         } | tee -a "${GITHUB_STEP_SUMMARY}"
 
     - name: Copy controller scripts

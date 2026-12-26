@@ -304,6 +304,7 @@ describe('the rollout of the control server', () => {
         const copy = path.join(host.controlStateDir, copies[4]!);
         expect(await readFile(copy, 'utf8')).toBe('what the old build stored');
         expect(await readFile(snapshotFile, 'utf8')).toBe('what the old build stored');
+        expect(copy).toMatch(/\.before-\d{8}T\d{6}Z-abcdef0$/);
         expect(stdout).toContain(`::notice::The stored runs from before this rollout are in ${copy}`);
     });
 
