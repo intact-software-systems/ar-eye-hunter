@@ -5778,6 +5778,9 @@ The question and its options, word for word as put to the maintainer:
 - Confirmed by the maintainer, 2026-12-25, asked whether the read can be avoided and shown its cost and three cached
   forms: "We keep the read, but make a followup of "Remember a successful check for about 1 second" If we want to
   support large rooms > 100, then it might be an issue."
+  - Order ruled by the maintainer, 2026-12-26, shown the figures below beside "the check and the follow-up at once" and
+    "the check without a follow-up": "A: check now, then memory (Recommended)". The check is merged first and the
+    follow-up is built directly after it.
   - The follow-up is not built. It belongs to [#1380](https://github.com/intact-software-systems/ar-eye-hunter/issues/1380).
     A member that just left would pass for up to that second.
   - Its reason to exist is a mass reconnect, measured on 2026-12-26: every member of one room lost its connection for 25 s
