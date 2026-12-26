@@ -108,3 +108,14 @@ of what it received; over `rtc` 16 and 18 %. A WebSocket loses nothing, so such 
 - R is judged as a way of step 2 and of step 3, with the same measures and thresholds. If R alone reaches what refusing reaches,
   within 5 points, R is the simpler one and shedding is not needed for that gain.
 - The two runs at a time used 92 % of the machine, so **the judging runs go on one at a time**.
+
+**A third addition, 2026-12-26, after the screening on "mostly `live`" and before any run of it.** W kept the weak player
+connected all the time over `ws` in its one run, against 58 % under A, but the two healthy players' `live` fell from 100 to 31 %:
+a fast link also has more than 8 KiB unanswered when answers come twice a second. That is harm, so W is not judged.
+
+- **O** asks for time and not bytes. Over `ws` it reads how long the oldest `command` or `notification` handed to the socket has
+  waited for the server's first answer; an answer to a later one counts for it too, since a WebSocket keeps the order. `live`
+  is refused from 500 ms, `notification` from 1,500 ms, `command` never. Over `rtc` it is L. The two times are chosen: half and
+  one and a half times the 1 s that a `live` message lives and a clock answer may take.
+- **The judging runs** are A, R, O, R with O, and R with O and S, on "mostly `live`"; over `rtc`, where S has no part, A, R, T and R with
+  L. E is not judged: in its screening runs it stopped nearly all `live` and `notification` between the two healthy players over `rtc`.
