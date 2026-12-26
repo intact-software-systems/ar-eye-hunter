@@ -17,7 +17,8 @@ A comparison for [reliable RTC delivery owned by the two ends](alm-edge-reliable
 3. **It does not remove the wait.** In the main loss case the server now delivers after 4.1 to 4.5 s in place of 8.1 to 8.5 s. The new design
    delivers those pairs after about 2 s.
 4. **On a bad network the smaller change was the best of the three.** The new design, as the trial has it, was the worst on the
-   poor one: it missed 21 of 3,073 pairs, since it has no way past a slow RTC path.
+   poor one: it missed 21 of 3,073 pairs. Traced afterwards, the causes are mixed: relays that left, resends that never
+   left the sender, links that lost a frame, and copies that came too late.
 5. **In a room of 30 it is the other way round.** The new design sends 71 % fewer ACK frames and 42 % fewer RTC bytes than today, its busiest page
    uses half the CPU, and its median delivery takes 0.14 s in place of 0.35 s. The smaller change gives none of that. These are four rounds.
 6. **No arm lost a pair on the good network** or handed an application a message twice, in any counted round.
@@ -204,6 +205,29 @@ Five runs each on seeds of cells 1 and 4, made after the main cells, so machine 
 
 **Handing over at the first missed deadline** looks better than one resend in both settings, at about 1.6 times the server traffic at 7 pages. It
 was not run at 15 or 30 pages, where a confirmation often takes longer than 2 s, nor on the poor network. It needs those runs before anyone chooses it.
+
+## Handing over at the first missed deadline, in rotated rounds
+
+**Status: the runs have not started.** This part was written and committed before the first of them. The two settings above suggested it, so this
+asks where it had not been run. Arms: Today, Early (one resend) and **Zero** (`deadline-fallback`, no resend: RTC ends at 2 s). Rotated, new seeds, the settings of the
+cells above.
+
+| Cell | Network, pages | A message a page every | Rounds | Seeds        | A pair counts when both stayed |
+| ---- | -------------- | ---------------------: | -----: | ------------ | -----------------------------: |
+| 6    | good, 15       |                  2.5 s |      6 | 1520 to 1525 |                            9 s |
+| 7    | good, 30, mesh |                   45 s |      5 | 1540 to 1544 |                            9 s |
+| 8    | poor, 7        |                    4 s |      6 | 1560 to 1565 |                           31 s |
+
+The rules for a void round are the same, each replaced once. A void round is also reported with the arm that was too busy, since a burst of hand-overs may be its cause.
+
+**Zero is better than Early** when, in every cell: it misses no more pairs and gives nothing twice; its time lost to late pairs is lower, with p at most
+0.05 in cells 6 and 8; its 99th percentile is not higher; the server sends on at most 1.5 times the data of Early; and its busiest page's CPU is at most
+1.1 times Early's.
+
+**Early is better** when Zero misses more pairs in any cell, or the server sends on more than twice Early's data in two cells, or Zero
+has more rounds that are void for a busy machine than Early.
+
+**Undecided** is everything else. Needless hand-overs are reported against the 10 % mark that Early already missed on poor.
 
 ## A possible platform fault, not proven
 
