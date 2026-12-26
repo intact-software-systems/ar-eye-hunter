@@ -17927,7 +17927,7 @@ Card G, a dead tab's message, asked on its own after the six:
   it confirms a repeated copy.
 - Consequence: no stored row, message or default changes, and nothing is written that was not written before. Until the
   message's deadline the record lives as long as the row that makes a copy a duplicate, and a later copy draws no
-  receipt, so an honest repeat keeps every receipt it got before.
+  receipt.
 - Second read: a recipient that finds the dedup row but no owner row reads the owner row again. One commit writes both,
   and the memory and PostgreSQL stores do not read from one snapshot, so a copy can be taken in between the two reads.
 - Measured: the build before and this one gave the same answers in 3,584 repeats of one message at times around its
