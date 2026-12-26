@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { EdgeReceiverStreams } from '../../../../../tests/playwright/alm/edge-reliable-rtc/ledger/edge-receiver-streams.ts';
-import { EdgeRelayCache, type EdgeCachedFrame } from '../../../../../tests/playwright/alm/edge-reliable-rtc/ledger/edge-relay-cache.ts';
+import { EdgeRelayCache, toLiveFrames, type EdgeCachedFrame } from '../../../../../tests/playwright/alm/edge-reliable-rtc/ledger/edge-relay-cache.ts';
 import { EdgeSenderStream } from '../../../../../tests/playwright/alm/edge-reliable-rtc/ledger/edge-sender-stream.ts';
 import { toRangesFrom, toRangesWith, type PositionRange } from '../../../../../tests/playwright/alm/edge-reliable-rtc/ledger/position-ranges.ts';
 
@@ -219,6 +219,12 @@ describe('the relay cache', () => {
 
         expect(cache.readFramesFor('b', request, 0)).toEqual([]);
         expect(cache.resolveMissReason(request)).toBe(reason);
+    });
+
+    it('lends a frame up to the deadline of its message and not after, as the carrier delivers it', () => {
+        const frames = [{ ...toFrame(1), expiresAtMs: 30_001 }, { ...toFrame(2), expiresAtMs: 30_000 }];
+
+        expect(toLiveFrames(frames, 30_000).map(({ payload }) => payload)).toEqual(['m1']);
     });
 
     it('does not take a frame that may still be under way for one held for others', () => {

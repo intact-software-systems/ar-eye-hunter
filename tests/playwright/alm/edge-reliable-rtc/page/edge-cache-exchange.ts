@@ -14,6 +14,7 @@ import {
 import type { EdgeStreamStatement } from '../ledger/edge-receiver-streams.ts';
 import {
     EdgeRelayCache,
+    toLiveFrames,
     type EdgeCachedFrame,
     type EdgeCacheRequest,
     type EdgeRelayCachePolicy
@@ -101,12 +102,10 @@ export class EdgeCacheExchange<TPayload extends object> {
     }
 
     /**
-     * Passes first copies on, as a relay forwards any first copy, so the pages below refill too. The answer has a
-     * lifetime of its own, so a frame in it may come after the deadline of its message: that is no delivery.
+     * Passes first copies on, as a relay forwards any first copy, so the pages below refill too.
      */
     private acceptAnswer(frames: readonly EdgeCachedFrame<TPayload>[], fromPeerId: string): void {
-        const nowMs = this.dependencies.nowMs();
-        const live = frames.filter(({ expiresAtMs }) => expiresAtMs > nowMs);
+        const live = toLiveFrames(frames, this.dependencies.nowMs());
         const first = live.filter((frame) => this.dependencies.acceptFrame(frame, fromPeerId) === 'first');
         this.dependencies.counts.doubleRepairs += live.length - first.length;
         for (const neighbourId of this.dependencies.readNeighbourIds()) {

@@ -116,6 +116,14 @@ export class EdgeRelayCache<TPayload> {
     }
 }
 
+/** An answer has a lifetime of its own, so a frame in it may come after the deadline of its message: that is no delivery. */
+export function toLiveFrames<TPayload>(
+    frames: readonly EdgeCachedFrame<TPayload>[],
+    nowMs: number
+): readonly EdgeCachedFrame<TPayload>[] {
+    return frames.filter(({ expiresAtMs }) => expiresAtMs > nowMs);
+}
+
 function isCovered(statement: EdgeStreamStatement | undefined, position: number): boolean {
     return statement !== undefined &&
         (position < statement.lowestOpenPosition || isPositionInRanges(statement.ranges, position));
