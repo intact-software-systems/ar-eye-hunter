@@ -6,7 +6,7 @@ and it has no status list.
 
 Each entry that describes a fault ends with its evidence. `[run: ...]` names where a run that shows it is recorded,
 `[run not recorded]` a run whose record was not found, and `[read in code, not run]` a fault with no run
-behind it. On 2026-12-25 the 203 marked points were 103 with a recorded run, 9 with a run not recorded and 91 read only. A point
+behind it. On 2026-12-25 the 203 marked points were 103 with a recorded run, 11 with a run not recorded and 89 read only. A point
 inside a longer entry counts by itself. An entry with no mark is an idea or housekeeping and claims no fault. Test a
 fault that was only read before building its repair.
 
@@ -398,18 +398,20 @@ fault that was only read before building its repair.
   `unsupported` producers. Ruled a stated limit on 2026-12-04, "Keep as a stated
   limit (Recommended)" (plan item 26 (c)); `docs/rallar-alm-limits.md` states it
   under "Delivery and repeats". No step is planned. [run: `al-outbound-revoked-publisher-replan.test.ts`]
-- A held send frozen before it was held whose room arrives between its
-  admission's plan and its sign is signed unjudged (#1047, D585): the admission
-  plans before its store read and reuses that plan
-  (`al-outbound-dispatch-admission.ts`, `readObservedDispatchDecision`), but the
-  RTC signer reads the room cache again at sign time
-  (`rtc-signed-publication-carrier.ts`, `isSignableNow`), so a plan made without
-  the room is signed with it; its dequeue leaves the signed row alone and sends
-  it, and the keyless recipient's receipt reads `unknown-key`, the limit #1047
-  closed elsewhere. Not built in #1047: closing it needs the plan to carry the
-  room it saw to the sign, which reaches the RTC planner and the dispatch plan
-  contract beyond the admission and the signer; leaving a held plan unsigned
-  instead breaks the held signed-frame tests (D756, D762). [read in code, not run]
+- A held send that its caller froze before the hold, and whose room arrives during
+  its admission, is signed unjudged (#1047, D585): the admission plans without the
+  room (`al-outbound-dispatch-admission.ts`, `readObservedDispatchDecision`), and
+  the RTC signer reads the room again at sign time
+  (`rtc-signed-publication-carrier.ts`, `isSignableNow`). Reached only when forced.
+  Run on 2026-12-26 on main 3e44a1507 with the real admission, planner and signer
+  on a fake IndexedDB, the room arriving at 31 moments in each of 3 runs: a message
+  frozen by its caller was sent to the member without a key in 57 of 93 sends, one
+  built as the browser sender builds it in 0 of 93. By reading, no public browser
+  send builds the frozen form. When forced, the sender ends with
+  `receipt-exhausted` instead of an early refusal. Closing it needs the plan to
+  carry the room it saw to the sign, which reaches the RTC planner and the dispatch
+  plan contract; leaving a held plan unsigned instead breaks the held signed-frame
+  tests (D756, D762). [run not recorded]
 - A same-statement dedupe at a relay still reads `unauthorized` (S8-ii): the
   origin's `control-admission` diagnostic reads `duplicate` for an honest
   repeat since the relay statement rules (D707, "Origin only"), but a relay's
@@ -1449,17 +1451,18 @@ fault that was only read before building its repair.
   room, and decides nothing from it there (`changeFromCheckedRoom` in
   `change-relic-room.ts`). It is part of the about one second longer that D1200
   states after a 25 s outage. What leaving it out would save is not measured. [run: D1200]
-- A browser cleanup sweep that observes another context's reset of an ALM
-  database leaves the next connect's stores reporting `restored`, not
-  `storage-reset`. The sweep's open reports the reset under the database name
-  and records the database as `'opened'` in the document map
-  (`initAdmissionStorageOpening` in
-  `packages/shared/alm/open-indexed-db-admission-database.ts`), so the next
-  connect's open finds it `existing`: the store's reset sink never fires and
-  `storageResets.notify` in `packages/shared/alm/al-runtime-stores.ts` never
-  runs. Read from the code, not run; on `main` before the C2-a reclaim, which
-  handles only its own `schema-mismatch` reset this way. It needs a red test
-  before any change. [read in code, not run]
+- Where a browser cannot list its databases (`indexedDB.databases()` is missing), a
+  cleanup sweep that opens an ALM database another page deleted leaves the next
+  connect's stores reporting `restored`, not `storage-reset`: the sweep's open
+  records the database as `'opened'` (`initAdmissionStorageOpening` in
+  `packages/shared/alm/open-indexed-db-admission-database.ts`), and the store's
+  reset sink never fires. Run on 2026-12-26 on main 3e44a1507 with the real stores
+  and sweep on a fake IndexedDB: `restored` in 5 of 5 without the listing, the
+  correct `storage-reset` in 5 of 5 with it, since the sweep then opens only what
+  it finds listed; a deletion right after the listing still hides it. Only the
+  status is wrong: the deletion loses the stored messages with or without the
+  sweep, nothing was sent twice, and no app acts on `storage-reset`. No product
+  code deletes a database. Cleared site data and a real browser were not run. [run not recorded]
 - AR Eye Hunter: a room link to a full arena says "Room entry was denied. Check that the room and invitation or code are still valid." (3 of 3 runs, `main` 655ce6862, 2026-12-25). A click on the arena in the list says that it is full since D1338 (#1378). By reading, the game can tell the case without a platform change: `entry.failure.cause` is the server's error with the code `group-full`. Shown in `arena-ui/arena-room-entry.tsx`. [run not recorded]
 - AR Eye Hunter's top bar does not fit a phone held upright. At 390x844 and 360x640 "Diag" lies outside the right
   edge, so diagnostics and "Request sync" cannot be reached, and "Ops" covers part of the audio button. Held
