@@ -253,10 +253,10 @@ function toReceiptExhaustedLifecycle(
         ...settlement.outsideAudiencePeerIds
     ];
     // A server that never answered the handed-over copy names nobody, so what the left carrier knew stands.
-    if (failed.evidence.carrierFallback !== undefined && expectedPeerIds.length === 0) {
+    if (!hopReceipt && failed.evidence.carrierFallback !== undefined && expectedPeerIds.length === 0) {
         return failed;
     }
-    const confirmedBefore = toConfirmedBeforeHandOver(failed.evidence, expectedPeerIds);
+    const confirmedBefore = hopReceipt ? [] : toConfirmedBeforeHandOver(failed.evidence, expectedPeerIds);
     return {
         ...failed,
         evidence: {
@@ -553,7 +553,9 @@ function toAcknowledgementEvidence(
     evidence: ALDeliveryEvidence,
     settlement: ALDeliveryAcknowledgementSettlement
 ): ALDeliveryEvidence {
-    const confirmedBefore = toConfirmedBeforeHandOver(evidence, settlement.expectedRecipientPeerIds);
+    const confirmedBefore = isALLogicalReceiptMode(settlement.mode)
+        ? toConfirmedBeforeHandOver(evidence, settlement.expectedRecipientPeerIds)
+        : [];
     return {
         ...evidence,
         receiptMode: settlement.mode,

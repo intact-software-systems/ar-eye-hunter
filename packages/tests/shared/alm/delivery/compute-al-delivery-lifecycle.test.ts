@@ -754,6 +754,21 @@ describe('the receipt of a message handed over for its missing recipients', () =
         });
     });
 
+    it('joins no next hops, which a hop receipt lists where a recipient receipt lists recipients', () => {
+        const serverHop = {
+            ...toServerReceipt(['server'], ['server']),
+            mode: 'hop' as const,
+            confirmedHopPeerIds: ['server'],
+            unconfirmedHopPeerIds: []
+        };
+
+        expect(computeALDeliveryLifecycle(toHandedOver(), serverHop).evidence).toMatchObject({
+            confirmedHopPeerIds: ['server'],
+            expectedRecipientPeerIds: ['server'],
+            confirmedRecipientPeerIds: ['server']
+        });
+    });
+
     it('keeps the RTC confirmations when the WS leg ends its receipt unconfirmed', () => {
         const ended = computeALDeliveryLifecycle(toHandedOver(), toServerLegEnd(['d']));
 
