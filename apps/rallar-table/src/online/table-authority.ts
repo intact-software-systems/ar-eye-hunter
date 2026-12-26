@@ -146,10 +146,11 @@ export class TableAuthority<P extends TurnState, A> {
         if (sameParticipant(occupied, sender)) {
             return '';
         }
-        const seats = [...snapshot.seats] as [TableParticipant | null, TableParticipant | null];
-        seats[seat] = sender;
-        const ready = seats.every((seated) => participants.some((participant) => sameParticipant(participant, seated)));
-        if (snapshot.phase === 'lobby' && ready) {
+        const seats: TableSnapshot<P>['seats'] = seat === 0
+            ? [sender, snapshot.seats[1]]
+            : [snapshot.seats[0], sender];
+        // A confirmed seat survives a presence gap. Each turn still requires both sessions to be live.
+        if (snapshot.phase === 'lobby' && seats[0] && seats[1]) {
             this.current = snapshot.match.result
                 ? { ...snapshot, seats, phase: 'finished', match: { ...snapshot.match, result: snapshot.match.result } }
                 : { ...snapshot, seats, phase: 'active' };

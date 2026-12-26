@@ -232,6 +232,34 @@ it.each(['room', 'session'])('waits for server time without losing the host, the
     friend.stop();
 });
 
+it('starts play when the same guest returns after missing the host’s readiness confirmation', async () => {
+    const room = beginTest();
+    const owner = room.table(host);
+    const friend = room.table(guest);
+    room.failure = 'before-delivery';
+    await owner.start();
+    await friend.start();
+    room.failure = 'before-delivery';
+    await vi.advanceTimersByTimeAsync(500);
+    const initial = await room.ports.get(host)?.readSnapshot?.();
+    expect(initial?.seats).toEqual([null, expect.objectContaining({ principalId: guest })]);
+
+    const both = room.snapshot;
+    room.disconnected.add(guest);
+    room.snapshot = { ...both, activeSessions: both.activeSessions.filter((session) => session.principalId !== guest) };
+    await vi.advanceTimersByTimeAsync(3000);
+    expect(room.view(host)).toMatchObject({ canPlay: false, pending: false });
+
+    room.disconnected.delete(guest);
+    room.snapshot = both;
+    await vi.advanceTimersByTimeAsync(3000);
+    expect(room.view(host).canPlay).toBe(true);
+    owner.play(7);
+    expect(room.view(guest).match?.history).toEqual(['7']);
+    owner.stop();
+    friend.stop();
+});
+
 it('uses the same placement decision on both clients, repairs a failed send and recovers a reconnect', async () => {
     const room = beginTest();
     const owner = room.table(host);
