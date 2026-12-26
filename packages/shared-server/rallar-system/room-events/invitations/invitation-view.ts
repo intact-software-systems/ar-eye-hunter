@@ -1,3 +1,4 @@
+import type { GroupRef } from '@shared/api/group-types.ts';
 import type { EventInvitationView } from '@shared/api/room-events/event-invitation.ts';
 import { computeSha256CanonicalJson } from '../../protocol/compute-sha256-canonical-json.ts';
 import { sameSource } from './event-invitation-store.ts';
@@ -8,8 +9,8 @@ export function actorParty(read: InvitationRead) {
     return sameSource(read.actor.source, read.record.sender) ? read.sender : read.recipient;
 }
 
-export function memberClaim(actor: InvitationActor) {
-    return computeSha256CanonicalJson({ source: actor.source, principalId: actor.principalId });
+export function memberClaim(actor: Pick<InvitationActor, 'source' | 'principalId'>, lobby: GroupRef) {
+    return computeSha256CanonicalJson({ source: actor.source, principalId: actor.principalId, lobby });
 }
 
 export function invitationStamp({ record, slots }: InvitationRead) {
@@ -41,7 +42,14 @@ export function invitationView(read: InvitationRead): EventInvitationView | null
             revision: record.recipientRevision
         }).slice(0, 8).toUpperCase()
         : null;
-    const admitted = new Set(event.accountMembers);
+    const admitted = new Set(event.admitted);
+    if (event.guestHosted) {
+        admitted.add(memberClaim({ source: record.sender, principalId: sender.leader }, record.lobby));
+    }
+    const hasPlace = (source: InvitationActor['source'], principalId: string) =>
+        admitted.has(event.guestHosted ? memberClaim({ source, principalId }, record.lobby) : principalId);
+    const remaining = (source: InvitationActor['source'], members: readonly string[]) =>
+        members.filter((id) => !hasPlace(source, id)).length;
     return {
         invitationId: record.invitationId,
         status: record.status,
@@ -52,13 +60,10 @@ export function invitationView(read: InvitationRead): EventInvitationView | null
         lobby: record.lobby,
         title: event.title,
         available: event.available,
-        placesNeeded: event.guestHosted
-            ? sender.members.length + (recipient?.members.length ?? 0) - 1 - record.claims.length
-            : [...sender.members, ...(recipient?.members ?? [])].filter((member) => !admitted.has(member)).length,
+        placesNeeded: remaining(record.sender, sender.members) +
+            (record.recipient && recipient ? remaining(record.recipient, recipient.members) : 0),
         observedAtEpochMs: read.now,
         expiresAtEpochMs: record.expiresAtEpochMs,
-        admitted: event.guestHosted
-            ? (side === 'sender' && leader) || record.claims.includes(memberClaim(actor))
-            : admitted.has(actor.principalId)
+        admitted: hasPlace(actor.source, actor.principalId)
     };
 }

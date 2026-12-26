@@ -19,15 +19,7 @@ import {
     sender,
     serviceId
 } from './account-invitation-fixture.ts';
-
-function beforeNextCommit(fixture: PartyServiceFixture, intervene: () => Promise<void> | void) {
-    const { inbox } = fixture.queue;
-    const commit = inbox.commit.bind(inbox);
-    vi.spyOn(inbox, 'commit').mockImplementationOnce(async (context, result, write) => {
-        await intervene();
-        return commit(context, result, write);
-    });
-}
+import { beforeNextCommit } from './before-next-invitation-commit.ts';
 
 function expectWriteRetry(fixture: PartyServiceFixture, requestId: string) {
     const writes = fixture.timing.filter((event) => event.requestId === requestId && event.operation === 'write');
@@ -123,17 +115,29 @@ it('expires a claim between submission and delivery without forgetting the accep
     expect((await groups.readSnapshot(lobby))?.group.activeMemberCount).toBe(1);
 });
 
-it('rejects a claim when the consent deadline passes after the worker read and before commit', async () => {
+it.each(['consent', 'claimant', 'organizer', 'empty event'])('rejects a claim when the %s deadline passes before commit', async (deadline) => {
     const { fixture, invitations, groups, submit } = await createAccountParties();
+    if (deadline === 'empty event') {
+        fixture.clock.now += 25_000;
+    }
     expect((await submit(invite))?.status).toBe('pending');
     expect((await submit(accept))?.status).toBe('accepted');
+    const expiresAt = fixture.clock.now + (deadline === 'consent' ? friendLifetimeMs : 5_000);
+    if (deadline === 'organizer' || deadline === 'claimant') {
+        const session = fixture.sessions[deadline === 'claimant' ? 1 : 0]!;
+        await fixture.auth.putSession({ ...session, expiresAtEpochMs: expiresAt });
+    }
     beforeNextCommit(fixture, () => {
-        fixture.clock.now += friendLifetimeMs;
+        fixture.clock.now = expiresAt;
     });
     const result = await submit(claim);
+    const group = (await groups.readSnapshot(lobby))!.group;
+    if (deadline === 'empty event') {
+        expect(await groups.isTemporaryGroupAvailable(group, fixture.clock.now)).toBe(false);
+    }
     expect(await invitations.view(recipient)).toBeNull();
-    expect(result).toEqual({ status: 'unavailable', invitationId });
-    expect((await groups.readSnapshot(lobby))?.group.activeMemberCount).toBe(1);
+    expect({ result, players: group.activeMemberCount }).toEqual({ result: { status: 'unavailable', invitationId }, players: 1 });
+    expectWriteRetry(fixture, claim.requestId);
 });
 
 it('admits only the first member to commit when two members read the last place', async () => {

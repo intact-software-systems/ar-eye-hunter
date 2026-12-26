@@ -1,9 +1,12 @@
 import { randomBytes } from 'node:crypto';
 import { expect, it, vi } from 'vitest';
 
+import type { RallarServerAppInbox } from '@shared-server/rallar-server/rallar-server-app-inbox.ts';
+import type { AppInboxFailure } from '@shared-server/rallar-system/app-inbox/app-inbox-failure.ts';
 import { NearbyService } from '@shared-server/rallar-system/nearby/nearby-service.ts';
 import type { NearbyRoomDependencies, NearbyRoomIssuer } from '@shared-server/rallar-system/nearby/read-nearby-room.ts';
-import type { NearbyRoomRequest } from '@shared/api/nearby/nearby-room.ts';
+import type { NearbyRoomRequest, NearbyRoomResult } from '@shared/api/nearby/nearby-room.ts';
+import type { Either } from '@shared/resilience/Either.ts';
 import { InboxQueueReader } from '@shared/services/inbox-queue-reader.ts';
 
 import { createSqlServerAppInbox } from '../../rallar-server/create-test-server-app-inbox.ts';
@@ -20,7 +23,19 @@ const otherNetwork = 'b'.repeat(64);
 const handle = 'c'.repeat(64);
 const advertise = { action: 'advertise', label: 'Friends' } as const;
 
-function createReplica(fixture: RetentionDatabaseFixture, dependencies: NearbyRoomDependencies, issuer: NearbyRoomIssuer) {
+interface Replica {
+    readonly service: NearbyService;
+    readonly reader: InboxQueueReader;
+    submit(requestId: string, request: NearbyRoomRequest, source?: string): Promise<NearbyRoomResult>;
+    enqueue(
+        requestId: string,
+        request: NearbyRoomRequest,
+        source?: string
+    ): Promise<Either<AppInboxFailure, RallarServerAppInbox.Admission<NearbyRoomResult>> | undefined>;
+    setHandle(value: string): void;
+}
+
+function createReplica(fixture: RetentionDatabaseFixture, dependencies: NearbyRoomDependencies, issuer: NearbyRoomIssuer): Replica {
     const nowEpochMs = () => fixture.nowEpochMs;
     const queue = createSqlServerAppInbox({ database: fixture.storage.sql, nowEpochMs });
     let nextHandle = handle;

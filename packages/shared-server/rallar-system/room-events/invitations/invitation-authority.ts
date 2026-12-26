@@ -1,5 +1,6 @@
 import { countGroupPlayers } from '@shared/api/group-spectating.ts';
 import type { GroupMember, GroupRef } from '@shared/api/group-types.ts';
+import type { RoomEvent } from '@shared/api/room-events/room-event.ts';
 import { roomGuestAccessMode } from '@shared/api/room-guests/access.ts';
 
 import { fenceRuntimeStateEntry } from '../../../runtime-state/guarded-batch/fence-runtime-state-entry.ts';
@@ -16,6 +17,7 @@ export interface InvitationAuthorityDependencies {
 
 export interface GuestPartyAuthority {
     readonly leader: string;
+    readonly validBeforeEpochMs: number;
     readonly revision: string;
     readonly members: readonly string[];
     readonly label: string;
@@ -24,11 +26,14 @@ export interface GuestPartyAuthority {
 
 export interface InvitationEventAuthority {
     readonly organizer: string;
+    readonly validBeforeEpochMs: number;
     readonly revision: string;
     readonly guestHosted: boolean;
     readonly title: string;
     readonly available: number | null;
-    readonly accountMembers: readonly string[];
+    readonly stored: RoomEvent;
+    readonly admitted: readonly string[];
+    readonly removedClaims: readonly string[];
     readonly removed: readonly string[];
     readonly fences: readonly RuntimeStateGuardedBatchEffect[];
 }
@@ -44,10 +49,16 @@ export async function readGuestParty(
     }
     const { snapshot, authorityGuard } = room;
     const { group } = snapshot;
-    if (
-        !group.temporaryPlayerRoom || group.eventRoom ||
-        !await groups.isTemporaryGroupAvailable(group, now, authorityGuard.entry.revision)
-    ) {
+    if (!group.temporaryPlayerRoom || group.eventRoom) {
+        return null;
+    }
+    const deadline = await groups.readTemporaryGroupDeadline({
+        group,
+        now,
+        expectedRevision: authorityGuard.entry.revision,
+        event: undefined
+    });
+    if (deadline === null) {
         return null;
     }
     const roster = snapshot.members.filter((member) => roomGuestAccessMode(group, member, now) === 'room');
@@ -59,6 +70,7 @@ export async function readGuestParty(
     // Roster changes survive a leave and return. Heartbeats and same-value transaction fences do not change consent.
     return {
         leader: leader.principalId,
+        validBeforeEpochMs: Math.min(deadline, ...roster.map((member) => member.guestLease!.expiresAtEpochMs)),
         revision: computeSha256CanonicalJson({
             members,
             rosterVersion: group.rosterVersion,
@@ -84,9 +96,17 @@ export async function readInvitationEvent(
     const { organizerId, removed, guestHosted } = event.value;
     if (
         group.eventRoom?.lobbyGroupId !== lobby.groupId || group.eventRoom.guestHosted !== guestHosted ||
-        group.ownerPrincipalId !== organizerId || removed.includes(organizerId) ||
-        !await groups.isTemporaryGroupAvailable(group, now, authorityGuard.entry.revision)
+        group.ownerPrincipalId !== organizerId || removed.includes(organizerId)
     ) {
+        return null;
+    }
+    const deadline = await groups.readTemporaryGroupDeadline({
+        group,
+        now,
+        expectedRevision: authorityGuard.entry.revision,
+        event: event.value
+    });
+    if (deadline === null) {
         return null;
     }
     const organizer = snapshot.members.find((member) => member.principalId === organizerId);
@@ -97,14 +117,21 @@ export async function readInvitationEvent(
     ) {
         return null;
     }
+    const active = snapshot.members.filter((member) => member.status === 'active');
+    const admitted = new Set(active.map((member) => member.principalId));
+    const claims = event.value.guestClaims ?? [];
     return {
         organizer: organizerId,
+        validBeforeEpochMs: Math.min(deadline, organizer.guestLease?.expiresAtEpochMs ?? deadline),
         revision: computeSha256CanonicalJson(managerTerm(organizer)),
         guestHosted: guestHosted === true,
         title: group.displayName,
         available: group.maxMembers === null ? null : Math.max(0, group.maxMembers - countGroupPlayers(snapshot)),
-        accountMembers: snapshot.members.filter((member) => member.status === 'active' && !member.guestLease)
-            .map((member) => member.principalId),
+        stored: event.value,
+        admitted: guestHosted
+            ? claims.filter(({ principalId }) => admitted.has(principalId)).map(({ claim }) => claim)
+            : active.filter((member) => !member.guestLease).map((member) => member.principalId),
+        removedClaims: claims.filter(({ principalId }) => removed.includes(principalId)).map(({ claim }) => claim),
         removed,
         fences: [
             fenceRuntimeStateEntry(GROUPS_NAMESPACE, authorityGuard.entry),

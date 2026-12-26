@@ -34,7 +34,11 @@ import {
     createAppInboxHandlerRuntime,
     type AppInboxHandlerRuntime
 } from '../rallar-system/app-inbox/handler/app-inbox-handler-runtime.ts';
-import type { RallarTimingSink } from '../rallar-system/observability/timing.ts';
+import {
+    timeRallarAsync,
+    type RallarTimingEventInput,
+    type RallarTimingSink
+} from '../rallar-system/observability/timing.ts';
 import {
     computeMutationCommandDigest,
     decodeJsonWireText,
@@ -77,6 +81,10 @@ export namespace RallarServerAppInbox {
     export interface ConditionalWrite {
         readonly validBeforeEpochMs: number | null;
         readonly write: PSqlTransactionWrite<void>;
+        readonly timing: {
+            readonly sink: RallarTimingSink | undefined;
+            readonly event: RallarTimingEventInput;
+        } | null;
     }
 
     /** Existing canonical application envelope; optional fields follow the persisted AppInbox wire contract. */
@@ -211,9 +219,10 @@ export class RallarServerAppInbox {
         if (!this.activeContexts.has(context)) {
             throw new TypeError('Application AppInbox commit requires its active registered attempt');
         }
-        const { write, validBeforeEpochMs } = typeof mutation === 'function'
-            ? { write: mutation, validBeforeEpochMs: null }
-            : mutation;
+        const { write, validBeforeEpochMs, timing }: RallarServerAppInbox.ConditionalWrite =
+            typeof mutation === 'function'
+                ? { write: mutation, validBeforeEpochMs: null, timing: null }
+                : mutation;
         const completionInput = {
             ...this.handlers.transactionWriter.readCompletionFacts(context),
             validBeforeEpochMs,
@@ -225,7 +234,13 @@ export class RallarServerAppInbox {
         if (issues[0]) {
             throw issues[0].cause;
         }
-        await this.handlers.transactionWriter.writeComputedMutation(context, completion, write);
+        const persist = () => this.handlers.transactionWriter.writeComputedMutation(context, completion, write);
+        if (timing) {
+            await timeRallarAsync(timing.sink, timing.event, persist);
+        }
+        else {
+            await persist();
+        }
         this.wakeOwningQueue();
         return result;
     }

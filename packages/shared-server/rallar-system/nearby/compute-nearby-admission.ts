@@ -129,6 +129,7 @@ export function computeNearbyAdmission(read: AdmissionRead | null): AdmissionDec
         ? { status: 'pending', application }
         : { status: action === 'approve' ? 'approved' : action === 'cancel' ? 'cancelled' : 'declined' };
     const validBeforeEpochMs = Math.min(
+        authority.validBeforeEpochMs,
         command.expiresAtEpochMs,
         proof.expiresAtEpochMs,
         read.lease.entry.expireAtTimestamp
