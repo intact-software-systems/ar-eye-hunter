@@ -6,6 +6,7 @@ import { parseALControlMessage } from '@shared/al-contracts/al-control.ts';
 import type { ALDurabilityAlgo } from '@shared/al-contracts/al-policy.ts';
 import { createVolatileALInboundRuntimeStores } from '@shared/alm/al-runtime-stores.ts';
 import type { ALInboundMessageRuntime, ALVolatileInboundRuntimeStores } from '@shared/alm/inbound/al-inbound-message-runtime.ts';
+import { computeALInboundPlanningObservations } from '@shared/alm/inbound/al-inbound-planner-snapshot.ts';
 import { createPassThroughIndexedDbOperationObserver } from '@shared/persistence/indexed-db-operation-observer.ts';
 
 import { createInboundTestRoomMessage } from '../create-inbound-test-room-message.ts';
@@ -96,6 +97,21 @@ describe('a copy over WS whose reads the RTC copy\'s commit falls between', () =
         expect(readAckStatuses(receiver.overRtc)).toEqual(['delivered']);
         expect(readAckStatuses(receiver.overWs)).toEqual(['delivered']);
         expect(receiver.overRtc.delivered.length + receiver.overWs.delivered.length).toBe(1);
+    });
+});
+
+describe('one read of a message whose first copy commits between its owner row and its dedup row', () => {
+    it('holds both rows, so the copy is a duplicate by its dedup row', async () => {
+        const receiver = await createTwoCarrierReceiver('memory');
+        const message = createInboundTestRoomMessage('commit-between-rows', 'receiver', 'local-inbox');
+        commitAfterRead(receiver.backend, 1, async () => {
+            await receiver.overRtc.runtime.admitIncomingMessage(message, RTC_ARRIVAL);
+        });
+
+        const read = await readInboundTestDecisionSurface(receiver.overWs.stores.admissionStore, message);
+
+        expect(read.observations.messageOwner).toBeDefined();
+        expect(computeALInboundPlanningObservations(read).duplicateCause).toBe('dedup-row');
     });
 });
 
