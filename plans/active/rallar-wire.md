@@ -301,7 +301,7 @@ The medium-scale gate passed in all four runs, its constants unchanged (2,842 op
 - **CPU per connection was not bounded.** 5,000 messages that unpack to exactly 128 KiB took 0.83 MB of upload and
   2.5 to 3.4 s of server CPU, and the connection stayed open (Measured, with this repository's socket code and capacity
   gate on Bun, no database). The gate refuses nearly all of them, but only after they are parsed and decoded. Without
-  compression the CPU is the same (3.2 s) and the upload 655 MB. The read limit (RW18, PR 1400, not merged yet) brings the same flood to 0.5 to 0.6 s.
+  compression the CPU is the same (3.2 s) and the upload 655 MB. The read limit (RW18, PR 1400, merged 2026-12-26) brings the same flood to 0.5 to 0.6 s.
 
 ### The wire meter, 2026-12-25
 
