@@ -160,12 +160,16 @@ describe('a server that no longer accepts the session of an online page', () => 
             listener({ kind: 'disconnected', atEpochMs: 100, reason: 'reconnect-exhausted', status: rallar.ws.status() });
         }
         await vi.waitFor(() => expect(online.getState().connection.kind).toBe('lost'));
+        const second = new ApiHttpError('POST', '/presence', 404, 'Gone');
+        connects.mockRejectedValue(second);
         online.reconnect();
-        await vi.waitFor(() => expect(connects).toHaveBeenCalledTimes(2));
-        await vi.waitFor(() => expect(online.getState().connection.kind).toBe('lost'));
+        await vi.waitFor(() => expect(online.getState().connection).toEqual({ kind: 'lost', error: second }));
 
+        const signedIn = rallar.session();
         await rallar.auth.endLocalSession();
         expect(online.getState().connection.kind).toBe('steady');
+        vi.spyOn(rallar, 'session').mockReturnValue(signedIn);
+        expect(online.getState().connection.kind, 'at the next sign-in').toBe('steady');
     });
 
     it('leaves no word about the way back when the session ends during it', async () => {

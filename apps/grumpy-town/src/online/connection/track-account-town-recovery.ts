@@ -6,6 +6,8 @@ import { TownConnection } from './town-connection.ts';
 
 export interface AccountTownRecovery {
     readonly connection: TownConnection;
+    /** Without a session there is no town to return to; the page then says why the session ended. */
+    getState(): TownConnection.State;
     /** The account leaves its town, so a way back must not enter it again. */
     forgetTown(): void;
 }
@@ -20,7 +22,7 @@ interface AccountTownVisit {
 export function trackAccountTownRecovery(
     browser: RallarFacade,
     lifetime: AbortSignal,
-    changed: (state: TownConnection.State) => void
+    changed: () => void
 ): AccountTownRecovery {
     let visit: AccountTownVisit | undefined;
     const settleIfConnected = (): void => {
@@ -61,5 +63,9 @@ export function trackAccountTownRecovery(
         },
         changed
     });
-    return { connection, forgetTown };
+    return {
+        connection,
+        getState: () => browser.session() ? connection.getState() : { kind: 'steady' },
+        forgetTown
+    };
 }

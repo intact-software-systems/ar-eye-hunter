@@ -4,8 +4,8 @@ import { afterEach, beforeEach, expect, it, onTestFinished, vi } from 'vitest';
 import { ApiHttpError } from '@shared-web/browser/api/http-error.ts';
 import type { RallarWsLifecycleListener, RallarWsStatus } from '@shared-web/browser/rallar-realtime-facade.ts';
 
-import { TownConnectionNotice } from '../../../apps/grumpy-town/src/online/town-connection-notice.ts';
-import { TownConnection } from '../../../apps/grumpy-town/src/online/town-connection.ts';
+import { TownConnectionNotice } from '../../../apps/grumpy-town/src/online/connection/town-connection-notice.ts';
+import { TownConnection } from '../../../apps/grumpy-town/src/online/connection/town-connection.ts';
 
 const OPEN: RallarWsStatus = {
     connectState: 'connected',

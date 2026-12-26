@@ -6,8 +6,8 @@ import type { RallarFacade, RallarRoomState, RallarWsLifecycleListener } from '@
 import type { AuthSession } from '@shared/api/api-config.ts';
 import type { GroupRef } from '@shared/api/group-types.ts';
 
-import type { TownConnection } from '../../../apps/grumpy-town/src/online/town-connection.ts';
-import { trackAccountTownRecovery } from '../../../apps/grumpy-town/src/online/track-account-town-recovery.ts';
+import type { TownConnection } from '../../../apps/grumpy-town/src/online/connection/town-connection.ts';
+import { trackAccountTownRecovery } from '../../../apps/grumpy-town/src/online/connection/track-account-town-recovery.ts';
 import { SwitchableWsStatus, WS_STATUS } from '../shared-react/disconnection/switchable-ws-status.ts';
 
 const ANNA: AuthSession = { clientId: 'anna', accessToken: 'token', username: 'anna', sessionId: 'first', expiresAtEpochMs: Infinity };
@@ -58,7 +58,7 @@ function openAccountPage() {
         }
     };
     // The recovery uses this much of the facade; a full fake would hide which part.
-    const recovery = trackAccountTownRecovery(browser as object as RallarFacade, lifetime.signal, ({ kind }) => page.told.push(kind));
+    const recovery = trackAccountTownRecovery(browser as object as RallarFacade, lifetime.signal, () => page.told.push(recovery.getState().kind));
     return {
         page,
         asked,

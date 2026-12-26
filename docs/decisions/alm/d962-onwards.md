@@ -12164,7 +12164,7 @@ Record, the question as it was put and the answer, word for word:
   `apps/ar-eye-hunter-v1/src/game/arena-runtime/state/use-arena-runtime-state.ts`,
   `apps/ar-eye-hunter-v1/src/game/arena-runtime/transport/use-arena-connection-session-lifecycle.ts`,
   `apps/grumpy-town/src/online/online-lobby.ts`, `apps/grumpy-town/src/online/online-session.ts`,
-  `apps/grumpy-town/src/online/track-account-town-recovery.ts`; the server's 401 to a guest:
+  `apps/grumpy-town/src/online/connection/track-account-town-recovery.ts`; the server's 401 to a guest:
   `packages/shared-server/http/request-auth-service.ts`, `packages/shared-server/http/room-guest-request.ts`,
   `apps/api-v1/src/composition/create-api-v1-route-installers.ts`;
   `packages/tests/shared-web/api/authenticated-resource.test.ts`,
@@ -18018,7 +18018,7 @@ Card G, a dead tab's message, asked on its own after the six:
     which gave up after six attempts, is deleted.
   - Once its socket has been closed for 7 s, a bar at the bottom says "Connection lost. Reconnecting…". A shorter drop shows
     nothing there. The 7 s are those of AR Eye Hunter and Relic Hunters; their rule moved to
-    `packages/shared-web/browser/connection/on-long-reconnect.ts` and is used by all three.
+    `packages/shared-web/browser/websocket/on-long-reconnect.ts` and is used by all three.
   - The platform ends the connection of a hidden page. A page that is shown again returns at once, and the 7 s count from
     that moment, so a player who only looked at another tab reads nothing.
   - When a visible page loses its socket, the platform opens it again by itself for about 2.5 minutes, and a press could not
@@ -18073,7 +18073,7 @@ Card G, a dead tab's message, asked on its own after the six:
   - A round does not outlive the outage: it ends after about 30 s (D1360). The returning player sees "Round interrupted"
     and can play the next one.
 - Database writes outside AppInbox: none.
-- Code and tests: `apps/grumpy-town/src/online/town-connection.ts`, `town-connection-notice.ts` and
+- Code and tests: `apps/grumpy-town/src/online/connection/town-connection.ts`, `town-connection-notice.ts` and
   `track-account-town-recovery.ts` beside it, `packages/tests/grumpy-town/town-connection.test.ts`,
   `packages/tests/grumpy-town/account-town-recovery.test.ts`,
   `packages/tests/shared-react/disconnection/use-long-reconnect.test.ts`.

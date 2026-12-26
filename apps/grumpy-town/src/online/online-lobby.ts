@@ -4,11 +4,11 @@ import { rallar } from '@shared-web/browser/rallar.ts';
 
 import { requirePracticeElement } from '../practice-controls.ts';
 import { townPageReload } from '../town-page-reload.ts';
+import { TownConnectionNotice } from './connection/town-connection-notice.ts';
 import { OnlineMatch } from './online-match.ts';
 import { renderFriends, renderMatchmaking } from './online-panels.ts';
 import { OnlineSession } from './online-session.ts';
 import { renderRoom } from './render-room.ts';
-import { TownConnectionNotice } from './town-connection-notice.ts';
 import { townApiBaseUrl } from './town-server.ts';
 
 export class OnlineLobby {

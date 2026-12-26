@@ -2,12 +2,12 @@ import { rallar } from '@shared-web/browser/rallar.ts';
 import type { GroupSnapshot } from '@shared/api/group-types.ts';
 
 import { townPageReload } from '../town-page-reload.ts';
+import { TownConnectionNotice } from './connection/town-connection-notice.ts';
+import { TownConnection } from './connection/town-connection.ts';
 import { GuestConnectionDiagnostics } from './guest-connection-diagnostics.ts';
 import { forgetGuestVisit, type AdmittedGuestVisit } from './guest-visit.ts';
 import { OnlineMatch } from './online-match.ts';
 import { TemporaryTownManagement } from './temporary-town-management.ts';
-import { TownConnectionNotice } from './town-connection-notice.ts';
-import { TownConnection } from './town-connection.ts';
 import { GRUMPY_TOWN_SCOPE, townApiBaseUrl, townGroupPresence } from './town-server.ts';
 import './online.css';
 

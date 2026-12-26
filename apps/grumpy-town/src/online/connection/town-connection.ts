@@ -1,9 +1,9 @@
-import { LONG_OUTAGE_MS, onLongReconnect } from '@shared-web/browser/connection/on-long-reconnect.ts';
 import {
     startRejoinAfterSuspension,
     type RejoinAfterSuspension
 } from '@shared-web/browser/connection/server-clock/rejoin-after-suspension.ts';
 import type { RallarWsFacade, RallarWsLifecycleEvent } from '@shared-web/browser/rallar-realtime-facade.ts';
+import { LONG_OUTAGE_MS, onLongReconnect } from '@shared-web/browser/websocket/on-long-reconnect.ts';
 import { CONNECTION_REPLACED_CLOSE } from '@shared/websocket/is-connection-replaced-close.ts';
 
 export namespace TownConnection {
