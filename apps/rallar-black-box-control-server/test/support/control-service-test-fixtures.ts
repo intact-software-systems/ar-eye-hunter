@@ -87,7 +87,7 @@ export function toControlServiceInput(
         dependencies: {
             now: overrides.now ?? (() => Date.now()),
             createCommandId: overrides.createCommandId ?? (() => crypto.randomUUID()),
-            createRunToken: () => crypto.randomUUID(),
+            createRunTokenId: () => crypto.randomUUID(),
             toDistributedRunRollup,
             timingSink: overrides.timingSink
         },
@@ -96,7 +96,8 @@ export function toControlServiceInput(
             allowedCommandKinds: overrides.allowedCommandKinds,
             commandRateLimitMax: overrides.commandRateLimitMax ?? 120,
             commandRateLimitWindowMs: overrides.commandRateLimitWindowMs ?? 60_000,
-            runtimeRetentionBounds: overrides.runtimeRetentionBounds ?? PRODUCTION_RUNTIME_RETENTION_BOUNDS
+            runtimeRetentionBounds: overrides.runtimeRetentionBounds ?? PRODUCTION_RUNTIME_RETENTION_BOUNDS,
+            runTokenSecret: 'run-token-secret'
         }
     };
 }

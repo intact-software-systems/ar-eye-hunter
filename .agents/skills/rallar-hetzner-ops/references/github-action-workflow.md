@@ -175,10 +175,7 @@ expiry; recipe cleanup must never delete or reset unrelated data.
 - `HETZNER_KNOWN_HOSTS`
 - `RALLAR_BLACK_BOX_USERNAME`
 - `RALLAR_BLACK_BOX_PASSWORD`
-
-Optional:
-
-- `RALLAR_BLACK_BOX_CONTROL_TOKEN`
+- `RALLAR_BLACK_BOX_CONTROL_READ_TOKEN`: the control server's admin token, for reading runs and issuing run tokens
 
 ## Remote Behavior
 

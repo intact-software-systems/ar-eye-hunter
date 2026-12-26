@@ -143,8 +143,9 @@ jobs:
           ref: ${{ inputs.ref }}
 
       # The requested ref can be older than this workflow, as in a rollback, so the rule by which the run restarts the API,
-      # the check of its manifest and the export of its journals come from this workflow's own commit.
-      - name: Checkout the restart rule, the manifest check and the journal export
+      # the check of its manifest, the start of its workers, which need run tokens, and the export of its journals come from
+      # this workflow's own commit.
+      - name: Checkout this workflow's own controller scripts
         uses: actions/checkout@v7
         with:
           path: .rallar-workflow
@@ -461,8 +462,8 @@ jobs:
           REMOTE
           scp -i ~/.ssh/hetzner -r scripts/hosted-rallar/controller/. \
             "${HETZNER_USER}@${HETZNER_HOST}:~/rallar-controller/"
-          for script in rallar-api-rollout-cause.sh rallar-control-server.sh \
-            17-export-run-journals.sh 22-export-own-run-journals.sh; do
+          for script in rallar-api-rollout-cause.sh 09-start-headless-workers.sh rallar-control-server.sh \
+            rallar-headless-worker-env.sh rallar-build-folders.sh 17-export-run-journals.sh 22-export-own-run-journals.sh; do
             scp -i ~/.ssh/hetzner ".rallar-workflow/scripts/hosted-rallar/controller/${script}" \
               "${HETZNER_USER}@${HETZNER_HOST}:~/rallar-controller/"
           done
@@ -498,7 +499,6 @@ jobs:
           RALLAR_BLACK_BOX_BROWSER_LOG_LEVEL: ${{ inputs.browser_log_level }}
           RALLAR_BLACK_BOX_HEADLESS_ENTRY: ${{ inputs.headless_entry }}
           RALLAR_BLACK_BOX_BROWSER_ENGINE: ${{ inputs.browser_engine }}
-          RALLAR_BLACK_BOX_CONTROL_TOKEN: ${{ secrets.RALLAR_BLACK_BOX_CONTROL_TOKEN }}
           RALLAR_BLACK_BOX_CONTROL_READ_TOKEN: ${{ secrets.RALLAR_BLACK_BOX_CONTROL_READ_TOKEN || secrets.RALLAR_BLACK_BOX_CONTROL_TOKEN }}
           RALLAR_BLACK_BOX_CONTROL_URL: ${{ inputs.control_url }}
           RALLAR_CONTROL_HTTP_URL: ${{ inputs.control_http_url }}
@@ -561,7 +561,6 @@ jobs:
             printf 'RALLAR_BLACK_BOX_BROWSER_LOG_LEVEL=%s\n' "$(quote "${RALLAR_BLACK_BOX_BROWSER_LOG_LEVEL}")"
             printf 'RALLAR_BLACK_BOX_HEADLESS_ENTRY=%s\n' "$(quote "${RALLAR_BLACK_BOX_HEADLESS_ENTRY}")"
             printf 'RALLAR_BLACK_BOX_BROWSER_ENGINE=%s\n' "$(quote "${RALLAR_BLACK_BOX_BROWSER_ENGINE}")"
-            printf 'RALLAR_BLACK_BOX_CONTROL_TOKEN=%s\n' "$(quote "${RALLAR_BLACK_BOX_CONTROL_TOKEN}")"
             printf 'RALLAR_BLACK_BOX_CONTROL_READ_TOKEN=%s\n' "$(quote "${RALLAR_BLACK_BOX_CONTROL_READ_TOKEN}")"
             printf 'RALLAR_BLACK_BOX_CONTROL_URL=%s\n' "$(quote "${RALLAR_BLACK_BOX_CONTROL_URL}")"
             printf 'RALLAR_CONTROL_HTTP_URL=%s\n' "$(quote "${RALLAR_CONTROL_HTTP_URL}")"

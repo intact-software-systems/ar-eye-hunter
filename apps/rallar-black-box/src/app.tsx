@@ -248,7 +248,8 @@ function AppExperience() {
         authBusy,
         authError,
         setAuthSession,
-        logout
+        logout,
+        controlCredentialPolicy: initialRecipeConsoleControlCredentialPolicy
     };
 
     return (

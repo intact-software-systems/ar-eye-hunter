@@ -94,11 +94,10 @@ comparison; success cannot establish CPU-only causality or replace hosted scale 
   from GitHub-hosted runners.
 - The workflow secrets are configured: `RALLAR_BLACK_BOX_USERNAME`,
   `RALLAR_BLACK_BOX_PASSWORD`, `HETZNER_SSH_PRIVATE_KEY`,
-  `HETZNER_KNOWN_HOSTS`, `HETZNER_HOST`, and `HETZNER_USER`. For hardened
-  control servers, also configure `RALLAR_BLACK_BOX_CONTROL_READ_TOKEN` with an
-  admin/operator token; the workflow uses it to mint short-lived per-agent run
-  tokens and to poll protected read endpoints. `RALLAR_BLACK_BOX_CONTROL_TOKEN`
-  remains a legacy fallback for older deployments.
+  `HETZNER_KNOWN_HOSTS`, `HETZNER_HOST`, and `HETZNER_USER`. Also configure
+  `RALLAR_BLACK_BOX_CONTROL_READ_TOKEN` with the control server's admin token: the
+  workflow issues each agent's run token with it and reads runs with it. **Manage
+  Hetzner Headless Browsers** with `action=check-access` says whether it is accepted.
   `RALLAR_BLACK_BOX_USERNAME` remains required by the Hetzner operator reusable
   runner in both `prepare-hetzner` and `operator` phases. It is the reusable
   runner's operator credential, not a GitHub-hosted per-agent username; the
@@ -330,8 +329,8 @@ principal. The workflow supplies the existing per-agent
   billing window or a higher allowance is available.
 - Registration timeout: confirm the public SPA, API, and control URLs are
   reachable from GitHub-hosted runners, credentials are valid, and the
-  `RALLAR_BLACK_BOX_CONTROL_READ_TOKEN` secret can mint per-agent run tokens
-  when control-server hardening is enabled.
+  `RALLAR_BLACK_BOX_CONTROL_READ_TOKEN` secret is accepted (**Manage Hetzner Headless
+  Browsers**, `action=check-access`).
 - TURN or ICE issues: inspect fleet and RTC artifacts before rerunning larger
   smokes.
 - Manifest count mismatch: set `target_agent_count` to the manifest

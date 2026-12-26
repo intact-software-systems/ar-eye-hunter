@@ -18031,3 +18031,32 @@ Card G, a dead tab's message, asked on its own after the six:
   `packages/tests/shared-test/drop-foreign-launch-addresses.test.ts`,
   `tests/playwright/rallar-black-box/link-address.spec.ts`
 - Source: the coordinating session, 2026-12-26.
+
+### D1396
+
+- Date: 2026-12-26
+- Status: In force
+- Question: what does the access key of the control server for test runs cover?
+- Options: not recorded
+- Decision, approved by the maintainer: reading runs takes an operator's key, and joining a run as an agent takes a run token.
+  The server listens on `127.0.0.1` only, and Caddy serves it over HTTPS. The command in the systemd unit says
+  all three.
+- As built:
+  - A run token is signed, with the secret that signs operator tokens and an audience of its own. It names its run, the
+    run's creation, its agent and its end time. So it lasts over a restart of the server, and does nothing to a later run
+    of the same name. The creation time is in milliseconds.
+  - A reset keeps the run, its connected agents and their tokens. A deletion ends the tokens. An agent that is
+    connected stays so when its token ends, or when a cleanup of old runs by an operator deletes its run.
+  - Price: one run token alone cannot be withdrawn. Weighed against it was a stored hash of each token, which a crash
+    between two writes of the runs would lose.
+  - A run is written before its first token is answered, and a deletion before it is answered.
+  - `09-start-headless-workers.sh`, the GitHub agents, the consoles and the mixed RTC agents issue one token per agent.
+    It lasts as long as the run may take, or a day where no run ends the agent.
+  - The server refuses to start when it asks for run tokens and has no secret to sign them with.
+- Database writes outside AppInbox: none.
+- Code and tests: `packages/shared-server/http/black-box-run-token.ts`,
+  `apps/rallar-black-box-control-server/src/control-snapshot-persistence.ts` (`saveRun`),
+  `scripts/hosted-rallar/controller/rallar-control-server.sh`, `scripts/hosted-rallar/controller/rallar-bun-runtime.sh`,
+  `apps/rallar-black-box-control-server/test/control-run-token-lifetime.test.ts`,
+  `packages/tests/hetzner/control-run-tokens-script.test.ts`
+- Source: the maintainer's answer of 2026-12-26, relayed by the coordinating session.

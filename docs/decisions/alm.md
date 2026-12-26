@@ -1407,3 +1407,4 @@ sentence, or the question); its status.
 - [D1390](alm/d962-onwards.md#d1390): For which messages does a recipient give a receipt? "Repair it for 1.0": only for a message it took in. Status: In force.
 - [D1393](alm/d962-onwards.md#d1393): Who states the caller's address to the games servers? Caddy, for Relic and AR Eye as for the API, and both servers listen on `127.0.0.1` only. Status: In force.
 - [D1398](alm/d962-onwards.md#d1398): Which addresses may a link to the black-box pages name? Only an origin the page was built with, or a loopback address on a loopback page. Status: In force.
+- [D1396](alm/d962-onwards.md#d1396): What does the access key of the control server for test runs cover? An operator's key to read runs, a signed run token for each agent that outlasts a restart, and the server behind Caddy only. Status: In force.

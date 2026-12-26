@@ -442,11 +442,10 @@ RALLAR_BLACK_BOX_USERNAME
 RALLAR_BLACK_BOX_PASSWORD
 ```
 
-Optional:
+For the control server, also:
 
 ```text
-RALLAR_BLACK_BOX_CONTROL_READ_TOKEN   # admin/operator token for protected control reads
-RALLAR_BLACK_BOX_CONTROL_TOKEN        # legacy fallback for the read token
+RALLAR_BLACK_BOX_CONTROL_READ_TOKEN   # its admin token, for reading runs and issuing the agents' run tokens
 ```
 
 ## Remote Execution
