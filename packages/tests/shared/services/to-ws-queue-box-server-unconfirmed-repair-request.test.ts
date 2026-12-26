@@ -11,6 +11,7 @@ const REQUEST: ALOutboundRepairRequest = {
     repair: { enabled: true, algo: 'retransmit', maxAttempts: 3 },
     failedPeerIds: ['a', 'b', 'c'],
     refusedPeerIds: [],
+    confirmedPeerIds: [],
     completedHopPeerIds: [],
     missingRanges: []
 };

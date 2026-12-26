@@ -2,10 +2,12 @@ import { describe, expect, it, vi } from 'vitest';
 
 import { newALMulticastMessage, type ALMessage } from '@shared/al-contracts/al-contract.ts';
 import type { ALQosPolicyRequest } from '@shared/al-contracts/al-policy.ts';
+import { createDefaultInMemoryALOutboundRuntimeStores, createVolatileALOutboundMemory } from '@shared/alm/al-runtime-stores.ts';
+import { decodeALOutboundTransportMessage } from '@shared/alm/outbound/al-outbound-transport-message.ts';
 import type { OverlayInfo } from '@shared/api/api-config.ts';
 import { toScopedOverlayId } from '@shared/api/api-type-utils.ts';
 import type { GroupRef, GroupSnapshot } from '@shared/api/group-types.ts';
-import { RTC_RELAY_LATE_CHILD_MAX_COPIES } from '@shared/multicast/dispatch-plan/rtc-relay-late-child-copies.ts';
+import { RTC_LATE_CHILD_MAX_COPIES } from '@shared/multicast/dispatch-plan/rtc-late-child-copies.ts';
 
 import { conflictOutboundCommitAttempts } from '../alm/outbound-runtime-test-fixture.ts';
 import { SimulatedNativeRtcDataChannel } from '../native-rtc-connection-fixture.ts';
@@ -20,7 +22,7 @@ import {
     useFakeClock
 } from './rtc-origin-overlay-fixture.ts';
 import { signPublication } from './rtc-publication-proof-fixtures.ts';
-import { createRtcRelayOverlayFixture, type RtcRelayOverlayFixture } from './rtc-relay-overlay-fixture.ts';
+import { createRtcRelayOverlayFixture, type RtcRelayOverlayFixture, type RtcRelayOverlayFixtureInput } from './rtc-relay-overlay-fixture.ts';
 
 /**
  * The relay `b` below `a`, with the open child `c` and the child `d`, whose channel is still opening when frames arrive.
@@ -92,12 +94,16 @@ async function createOwnFrame(name: string): Promise<ALMessage> {
     return { ...frame, targets: { mode: 'multicast', groupRef: ORIGIN_ROOM } };
 }
 
-function createRelay(sessionIds: readonly string[] = Object.keys(TREE)): RtcRelayOverlayFixture {
+function createRelay(
+    sessionIds: readonly string[] = Object.keys(TREE),
+    page: Pick<RtcRelayOverlayFixtureInput, 'openingPeerIds' | 'outboundStores'> = {}
+): RtcRelayOverlayFixture {
     return createRtcRelayOverlayFixture({
         selfPeerId: 'b',
         snapshot: createOriginSnapshot(sessionIds, 4),
         neighbourPeerIds: ['a', 'c', 'd'],
-        openingPeerIds: ['d'],
+        openingPeerIds: page.openingPeerIds ?? ['d'],
+        outboundStores: page.outboundStores,
         initialOverlay: createOriginOverlay(TREE.b, TREE),
         overlayIds: [toScopedOverlayId(ORIGIN_ROOM)]
     });
@@ -217,7 +223,7 @@ function dropNextQueuedSend(relay: RtcRelayOverlayFixture): void {
 }
 
 function readLeftOutEvents(relay: RtcRelayOverlayFixture) {
-    return relay.outboundDiagnostics.filter((event) => event.kind === 'relay-child-left-out');
+    return relay.outboundDiagnostics.filter((event) => event.kind === 'late-child-left-out');
 }
 
 describe('a relay whose channel to a child opens after a frame arrived', () => {
@@ -422,12 +428,12 @@ describe('a relay whose channel to a child opens after a frame arrived', () => {
         await relay.enqueue(await createOwnFrame('own-open'));
         await vi.advanceTimersByTimeAsync(LAYOUT_GAP_MS);
         expect(getSentNames(relay, 'a')).toEqual(['own-closed', 'own-open']);
-        expect(getSentNames(relay, 'd')).toEqual(['own-open']);
+        expect(getSentNames(relay, 'd')).toEqual(['own-closed', 'own-open']);
 
         relay.acceptOverlay(overlay);
         await vi.advanceTimersByTimeAsync(SETTLE_MS);
         expect(getSentNames(relay, 'c')).toEqual(['kept', 'own-closed', 'own-open']);
-        expect(getSentNames(relay, 'd')).toEqual(['own-open', 'kept']);
+        expect(getSentNames(relay, 'd')).toEqual(['own-closed', 'own-open', 'kept']);
     });
 
     it('gives a child that moved below another relay nothing once the replaced layout\'s overlap ended', async () => {
@@ -535,6 +541,49 @@ describe('a relay whose channel to a child opens after a frame arrived', () => {
         await vi.advanceTimersByTimeAsync(1_000);
 
         expect(await readSentNames(relay, 'd')).toEqual(names);
+    });
+
+    // The first frames arrive while no child's channel is open, the next one once `c`'s is.
+    it.each([200, 4_200])('gives a child whose channel opens %i ms after its sibling\'s got a newer frame the older ones first', async (lateMs) => {
+        const relay = createRelay(undefined, { openingPeerIds: ['c', 'd'] });
+        const names = await receiveKeptFrames(relay, 3);
+        await vi.advanceTimersByTimeAsync(1_000);
+        await relay.openEdge('c');
+        await vi.advanceTimersByTimeAsync(300);
+        await relay.receive(await createFrame({ ...PLAIN_FRAME, name: 'newer' }), 'a');
+        await vi.advanceTimersByTimeAsync(lateMs);
+        await relay.openEdge('d');
+        await vi.advanceTimersByTimeAsync(SETTLE_MS);
+
+        expect(await readSentNames(relay, 'c')).toEqual([...names, 'newer']);
+        expect(await readSentNames(relay, 'd')).toEqual([...names, 'newer']);
+    });
+
+    it('gives the child the stored frames of a page that was disposed before those the next page takes', async () => {
+        const { backend } = createVolatileALOutboundMemory({ nowMs: Date.now, workNowMs: Date.now }, undefined);
+        const openPage = () =>
+            createRelay(undefined, {
+                outboundStores: createDefaultInMemoryALOutboundRuntimeStores({
+                    nowMs: Date.now,
+                    canonicalScope: 'browser-session:b',
+                    decodePrepared: decodeALOutboundTransportMessage,
+                    outboundBackend: backend
+                })
+            });
+        const before = openPage();
+        const older = await Promise.all(['older-0', 'older-1'].map((name) => createFrame({ ...PLAIN_FRAME, durability: 'local-outbox', name })));
+        await before.receiveEach(older, 'a');
+        await vi.advanceTimersByTimeAsync(1_000);
+        await before.dispose();
+        const after = openPage();
+        await after.resumeStoredWork();
+        await vi.advanceTimersByTimeAsync(100);
+        await after.receive(await createFrame({ ...PLAIN_FRAME, durability: 'local-outbox', name: 'newer' }), 'a');
+        await vi.advanceTimersByTimeAsync(1_000);
+        await after.openEdge('d');
+        await vi.advanceTimersByTimeAsync(SETTLE_MS);
+
+        expect(await readSentNames(after, 'd')).toEqual(['older-0', 'older-1', 'newer']);
     });
 
     it('serves the open child of a later frame at once while 128 frames wait for the late one', async () => {
@@ -666,7 +715,7 @@ describe('a relay whose channel to a child opens after a frame arrived', () => {
         expect(await readSentNames(relay, 'd')).toEqual([]);
     });
 
-    it('leaves the late child out of this session\'s own send', async () => {
+    it('gives the late child this session\'s own send once its channel opens', async () => {
         const relay = createRelay();
         await relay.enqueue(await createOwnFrame('own'));
         await relay.readSent('c');
@@ -674,7 +723,7 @@ describe('a relay whose channel to a child opens after a frame arrived', () => {
         await vi.advanceTimersByTimeAsync(SETTLE_MS);
 
         expect(await readSentNames(relay, 'c')).toEqual(['own']);
-        expect(await readSentNames(relay, 'd')).toEqual([]);
+        expect(await readSentNames(relay, 'd')).toEqual(['own']);
     });
 
     it('ends at once with 128 kept frames when the page disposes the relay, and sends nothing after', async () => {
@@ -692,7 +741,7 @@ describe('a relay whose channel to a child opens after a frame arrived', () => {
     it('leaves the child out of a frame past the bound, states it, and serves the open child', async () => {
         const relay = createRelay();
         const frames = await Promise.all(
-            Array.from({ length: RTC_RELAY_LATE_CHILD_MAX_COPIES + 1 }, (_, index) => createFrame({ ...PLAIN_FRAME, name: `frame-${index}` }))
+            Array.from({ length: RTC_LATE_CHILD_MAX_COPIES + 1 }, (_, index) => createFrame({ ...PLAIN_FRAME, name: `frame-${index}` }))
         );
         await relay.receiveEach(frames, 'a');
         const live = await createFrame({ ...LIVE_FRAME, name: 'live' });
@@ -700,11 +749,11 @@ describe('a relay whose channel to a child opens after a frame arrived', () => {
         const names = frames.map((frame) => frame.route.resourceId);
 
         expect(readLeftOutEvents(relay)).toEqual([{
-            kind: 'relay-child-left-out',
+            kind: 'late-child-left-out',
             msgId: frames.at(-1)!.id.msgId,
             typeId: 'position.frame.v1',
             childPeerId: 'd',
-            limit: RTC_RELAY_LATE_CHILD_MAX_COPIES,
+            limit: RTC_LATE_CHILD_MAX_COPIES,
             traceId: frames.at(-1)!.id.traceId,
             corrId: frames.at(-1)!.id.msgId
         }]);

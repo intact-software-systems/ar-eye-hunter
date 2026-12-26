@@ -1,5 +1,5 @@
 import type { ALMessage } from '../al-contracts/al-contract.ts';
-import { planALMessageHandling, type ALQosNormalizationInput } from '../al-contracts/al-policy.ts';
+import { planALMessageHandling } from '../al-contracts/al-policy.ts';
 import type { PeerId } from '../api/api-config.ts';
 import type { WebRtcConnectionService } from '../services/web-rtc-connection-service.ts';
 import { toRtcServedRecipientPeerIds } from './dispatch-plan/to-rtc-served-recipient-peer-ids.ts';
@@ -7,6 +7,7 @@ import type {
     OverlayMulticastDispatchPlan,
     OverlayMulticasterContext,
     OverlayMulticastForwarding,
+    OverlayMulticastOrigination,
     WebRtcOverlayMulticaster
 } from './overlay-multicast-contracts.ts';
 import {
@@ -28,9 +29,9 @@ export class WebRtcOverlayMulticastService implements WebRtcOverlayMulticaster {
     createOriginatingPlan(
         msg: ALMessage,
         context: OverlayMulticasterContext,
-        qos?: ALQosNormalizationInput
+        origination: OverlayMulticastOrigination
     ): OverlayMulticastDispatchPlan {
-        return this.createDispatchPlan(msg, context, { fromPeerId: undefined, awaitedChildPeerIds: [], qos });
+        return this.createDispatchPlan(msg, context, { ...origination, fromPeerId: undefined });
     }
 
     createForwardingPlan(
