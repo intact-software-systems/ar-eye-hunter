@@ -20,7 +20,7 @@ since shipping the change is not approved.
 3. **It does not remove the wait.** In the main loss case the server now delivers after 4.1 to 4.5 s in place of 8.1 to 8.5 s. The new design
    delivers those pairs after about 2 s.
 4. **On a bad network the smaller change was the best of the three.** The new design, as the trial has it, was the worst on the
-   poor one: it missed 21 of 3,073 pairs, since it has no way past a slow RTC path.
+   poor one: it missed 21 of 3,073 pairs, for [mixed causes](#why-the-new-design-missed-21-pairs-on-the-poor-network).
 5. **In a room of 30 it is the other way round.** The new design sends 71 % fewer ACK frames and 42 % fewer RTC bytes than today, its busiest page
    uses half the CPU, and its median delivery takes 0.14 s in place of 0.35 s. The smaller change gives none of that. These are four rounds.
 6. **No arm lost a pair on the good network** or handed an application a message twice, in any counted round.
@@ -190,6 +190,23 @@ Today's third resend is of some use: 15 of 141 pairs later than 5 s arrived with
   A shorter RTC leg leaves the server's leg more time before the message expires; that this is the reason was not traced.
 - **Ends on the poor network** missed 21 of 3,073 pairs. Each message expired after 30 s, with one resend after 15 s, the timer that the cache check set.
   A design with a fallback, which the plan intends, might not miss them. That was not run.
+
+## Why the new design missed 21 pairs on the poor network
+
+Traced afterwards from the stored runs. A slow path is only part of it. The 21 pairs are 16 messages, and 13 of them come from one seed (1463), so they are not 21 independent cases.
+
+| What became of it                                                 | First copy | The one resend, after 15 s |
+| ----------------------------------------------------------------- | ---------: | -------------------------: |
+| Never left the sender                                             |          0 |                          7 |
+| Too late, or one relay short of the recipient when the 30 s ended |          3 |                          5 |
+| On a link of a relay that left 0.3 to 3.8 s later                 |          7 |                          1 |
+| Never came out of a link whose two pages stayed                   |          4 |                          5 |
+| Reached other pages, with no frame toward this part of the room   |          7 |                          3 |
+
+- **A resend that the page refuses to send is not tried again.** The refusals are kept by page, so for 3 of the 7 a full queue is the likely reason and for 4 it cannot be told from a missing route.
+- Every recipient got 10 to 41 other messages in those 30 s, so none was cut off. 16 of the 21 had been in the room for 17 s or more.
+- Five resends reached the recipient between 30 ms before and 1.8 s after the end, so an earlier one might have made it. That was not run.
+- Not known: which relay should have forwarded, as the runs hold no layout; and whether a frame that never came out was lost or dropped with a replaced link.
 
 ## Two more settings, outside the rotated rounds
 

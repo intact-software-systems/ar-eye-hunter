@@ -592,7 +592,8 @@ Before the fix ships, a hand-over with no resend at all is measured at 15 and 30
 - **So the faster delivery of the follow-up runs holds on a good network only.** The ends alone were worse than the default in all six rounds on the poor one. They still
   send 13 to 26 % fewer RTC bytes.
 - **The default goes round a clogged link over the server, and the trial's ledger has no such way.** With a ledger that may use the server for the missing recipients, slice 2 item 3, this was not
-  measured. That item is therefore no refinement: without it the design must not replace the default. The trial's server path loses no packet, which favours the default.
+  measured. That item is therefore no refinement: without it the design must not replace the default. A trace of 21 missed pairs found mixed causes: relays that left, frames lost on a link, and
+  a single resend that in 7 pairs never left the sender. So a resend that the carrier refuses has to be tried again soon, which the trial's ledger does not do. The trial's server path loses no packet, which favours the default.
 - **A fixed resend time does harm.** 2 s in place of 4 s gave 34 missed pairs in place of none on the mobile-like network, and 8 s in place of 15 s gave 136 against 23 on the poor one. The time has to follow the
   measured round trip. That was not tried.
 - **The cache is not shown to pay in any of eight settings.** On the poor network it did not, by the criteria set beforehand. In deep rooms it repaired more the deeper the recipient, as expected, and the outcome was not better;
