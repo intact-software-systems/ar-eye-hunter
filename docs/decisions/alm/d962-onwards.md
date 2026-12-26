@@ -17484,8 +17484,26 @@ Card G, a dead tab's message, asked on its own after the six:
     catches 61 of the 66 cases. But of the 131 players it named, 54 did have the message."
   - C: "Look into another number first."
 - Decision: "A".
+- Second question to the maintainer, the same day: "Should these ten points be stated as limits for 1.0?" The ten:
+  1. a confirmed message is reported as "failed" and the last player still gets it up to 1.7 s later; an app that sends
+     again as a new message gives it twice; 10 of 1,928;
+  2. if a direct connection opens late, only 128 messages are kept for that player, about 4.6 s of traffic in a room of
+     15; local connections took 2.2 s at most;
+  3. after two quick layout changes in a certain order a message is missing; 0 of 17,136, only a built test triggers it;
+  4. an old frozen tab still gets chat and notices too; nothing is lost;
+  5. a repeated logout closes the connection up to 82 ms later;
+  6. after a server failure a page asks for a new connection every 2.5 s for 2 minutes;
+  7. a server without a database forgets its delivery records at a restart (read from the code);
+  8. on a local development server live messages come up to about 0.1 s later;
+  9. "expired" is told up to 10 s late (read from the code);
+  10. which older values of a replaced key arrive can vary; the newest always arrives.
+- Options: A "State all ten as limits (my recommendation). Nothing here breaks a game, and for number 1 the page advises
+  apps to put their own ID in the message." B "Look into one of them first."
+- Decision: "A".
+- In 2 the question said that the latest 128 messages are kept. The page keeps the first 128; a later one misses the
+  player, except that of a latest-value stream only the newest is kept.
 - Row 4 was put too narrowly. With `receiver`, 89 of 1,928 sends read `failed`; in 10 of them the last player got the
-  send 0.3 to 1.7 s after that. The limits page states this apart, as not ruled. One run before D1372 (689cefd02) had 2
+  send 0.3 to 1.7 s after that. The limits page states this apart; it is number 1 of the second question below. One run before D1372 (689cefd02) had 2
   such sends of 241, so it is not an effect of that repair. With `subtree` 59 of 1,920 read `failed`; in 2 every player
   had the send already, in 25 the last one got it up to 2.0 s later.
 - Row 3 was put too favourably: after a reload the page's application has no handle, so it is not told. The page's
