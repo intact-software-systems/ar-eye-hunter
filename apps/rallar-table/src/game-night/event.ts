@@ -180,10 +180,7 @@ export async function hostGameNight(
         }, signal);
     }
     catch (error) {
-        if (!recovery) {
-            throw error;
-        }
-        return recovery;
+        return recovery ?? gameNightFailure(toError(error), choices.match);
     }
     const visit: GameNightVisit = {
         lobby: created.room,
