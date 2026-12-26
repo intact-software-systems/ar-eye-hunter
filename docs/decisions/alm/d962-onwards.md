@@ -17974,21 +17974,31 @@ Card G, a dead tab's message, asked on its own after the six:
   within 8 s. The waits double from 0.5 to 8 s and each is shortened at random by up to half. Meanwhile a page asks for
   `/api/config` about ten times a minute, so 200 pages about 33 times a second. In a browser one page made 19 requests in
   the first 6 s after its return.
-- Measured in Chromium, two players, one of them without a server. Seconds from the network's return until that page had its
-  connection again, one run each, watched for 60 s:
+- Measured in Chromium, two players, one of them in a round and without a server. Seconds from the network's return, or from
+  the press on "Reconnect", until that page had its connection again, watched for 60 s:
 
-  | Outage | Who                      | `main`   | As built |
-  | ------ | ------------------------ | -------- | -------- |
-  | 120 s  | guest, in a round        | 1.0      | 2.8      |
-  | 300 s  | guest, in a round        | not back | 2.4      |
-  | 300 s  | registered, in a round   | not back | 5.5      |
-  | 300 s  | registered host, a round | not back | 3.6      |
-  | 300 s  | registered, in the lobby | not back | 1.0      |
-  | 300 s  | guest, in the lobby      | not run  | 0.5      |
-  | 1000 s | guest, in a round        | not run  | 6.3      |
+  | Outage                  | Who             | `main`           | As built, 3 runs each |
+  | ----------------------- | --------------- | ---------------- | --------------------- |
+  | 5 minutes               | guest           | not back, 3 of 3 | 0.3 to 5.3            |
+  | 5 minutes               | registered      | not back, 3 of 3 | 2.3 to 4.9            |
+  | 5 minutes               | registered host | not back, 3 of 3 | 1.2 to 5.5            |
+  | 14 minutes              | guest           | not back, 1 of 1 | 1.2 to 4.8            |
+  | 14 minutes              | registered      | not run          | 0.7 to 6.4            |
+  | 14 minutes              | registered host | not run          | 1.0 to 1.9            |
+  | 20 minutes, "Reconnect" | guest           | no such button   | 0.2 to 0.9            |
+  | 20 minutes, "Reconnect" | registered      | no such button   | 0.3 to 0.6            |
+  | 20 minutes, "Reconnect" | registered host | no such button   | 0.3 to 1.4            |
 
-  After each outage in a round the two played another one together; on `main` the page had to be loaded again first after
-  300 s.
+  After every outage the two played another round together; on `main` the page had to be loaded again first. The page gave
+  up 1022 to 1043 s after the outage began. One run each before the review's repairs: 1.0 s in the lobby (registered), 0.5 s
+  in the lobby (guest), and 2.8 s after an outage of 2 minutes (`main` 1.0 s).
+- The same with a guest's page that nobody looks at, shown again 60 s after the network's return. Seconds from then: a page
+  that reports itself hidden 0.1 to 1.4 (5 minutes, 3 runs) and 0.1 (18 minutes, 1 run). A browser whose processes are all
+  stopped, as on a sleeping device, and which hears nothing when it wakes: 0.2 to 0.4 (5 minutes, 3 runs), 0.3 (20 minutes,
+  1 run), and 0.4 for a registered player and a registered host (1 run each); `main` returns there too (0.6, 1 run). No page
+  gave up meanwhile. A real phone was not tried.
+- The saved town of a registered player stayed in the tab in all of these runs, also after the platform had given up and
+  after the page had.
 - Measured in Chromium: a second tab of a registered player takes the connection. The first says so and stays without it
   for the 20 s watched; "Reconnect" there brings its town back, and the second tab then says the same.
 - Limits:
