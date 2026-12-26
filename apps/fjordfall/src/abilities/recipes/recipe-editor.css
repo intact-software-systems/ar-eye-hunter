@@ -1,0 +1,110 @@
+.recipe-editor, .recipe-fields { display: grid; align-content: start; gap: 10px; min-width: 0; }
+.recipe-editor .swim-window { min-height: min(30dvh, 50vw); }
+.recipe-fields input, .recipe-fields select { min-width: 0; max-width: 64%; }
+.recipe-fields input[type=range] { max-width: 100%; }
+.recipe-fields small { color: var(--soft); line-height: 1.45; }
+.recipe-fields button.primary { position: sticky; bottom: 0; }
+@media (min-width: 760px), (orientation: landscape) and (min-width: 560px) {
+    dialog.swim-workshop:has(.recipe-editor) { width: min(94vw, 1040px); }
+    .recipe-editor:has(.swim-window) { grid-template-columns: minmax(0, 1fr) min(44vw, 340px); }
+    .recipe-editor .swim-window { min-height: min(55dvh, 36vw); }
+}
+
+.motion-preview { display:grid; gap: 8px; grid-template-rows: 1fr auto; min-width: 0; }
+@media (max-height: 600px) and (orientation: portrait) {
+    .motion-preview .swim-window { min-height: min(27dvh, 48vw); }
+}
+@media (max-height: 480px) and (orientation: landscape) {
+    dialog.swim-workshop[open]:has(.recipe-editor) { padding: 8px; gap: 6px; }
+    .recipe-editor .swim-window { min-height: 48dvh; }
+}
+
+.painted-joints { display: grid; justify-items: center; text-align: center; gap: 8px; }
+.painted-joints svg {
+    width: min(100%, 44dvh, 340px);
+    height: auto;
+    aspect-ratio: 1;
+    background: #94afbf;
+    border-radius: 12px;
+    cursor: crosshair;
+    touch-action: manipulation;
+}
+.painted-joints svg:not(:focus-visible) .aim { display: none; }
+.painted-joints .row { flex-wrap: wrap; justify-content: center; }
+.painted-joints button { padding-inline: 8px; }
+
+/* Keep the same stage while switching between fitted and painted wheels. */
+dialog.swim-workshop:has(.recipe-editor[data-compare=true]) {
+    height: min(94dvh, 820px);
+    align-content: start;
+}
+.drive-heading {
+    display: grid;
+    grid-template-columns: 44px minmax(0, 1fr);
+    align-items: center;
+    gap: 4px;
+}
+.drive-heading svg {
+    width: 44px;
+    height: 44px;
+    border-radius: 6px;
+    background: #92b6c9;
+}
+.drive-heading button, .drive-heading + .row button {
+    padding: 2px 3px;
+    font-size: 14px;
+    line-height: 1.2;
+}
+.drive-heading .row { gap: 4px; }
+
+dialog.swim-workshop[open]:has(.recipe-editor[data-compare=true]) {
+    display: grid;
+    grid-template-rows: auto minmax(0, 1fr);
+    grid-template-columns: minmax(0, 1fr);
+}
+.recipe-editor[data-compare=true] {
+    grid-template-rows: auto minmax(0, 1fr);
+    min-height: 0;
+}
+.recipe-editor[data-compare=true] .recipe-fields {
+    overflow-y: auto;
+    scroll-padding-bottom: 74px;
+    padding: 3px;
+}
+@media (min-width: 760px), (orientation: landscape) and (min-width: 560px) {
+    .recipe-editor[data-compare=true] { grid-template-rows: minmax(0, 1fr); }
+}
+@media (orientation: portrait) and (max-height: 640px) {
+    .recipe-editor[data-compare=true] .swim-window { min-height: 23dvh; }
+    .recipe-editor[data-compare=true] .recipe-fields { gap: 6px; }
+    /* Leave room for the 52px action row without scrolling the comparison between taps. */
+    .recipe-editor[data-compare=true] .recipe-fields:has([data-current-world=true]) { scroll-padding-bottom: 60px; }
+}
+@media (max-width: 559px) and (orientation: landscape) {
+    .recipe-editor[data-compare=true] { grid-template-rows: auto auto; }
+    .recipe-editor[data-compare=true] .recipe-fields { overflow-y: visible; }
+}
+
+.ride-options { display: contents; }
+.travel-parts .recipe-editor .recipe-fields {
+    overflow: visible;
+    min-height: 124px;
+    grid-template-rows: minmax(0, 1fr) auto;
+    align-content: stretch;
+}
+.travel-parts .ride-options {
+    display: grid;
+    align-content: start;
+    gap: inherit;
+    overflow-y: auto;
+    padding: 3px;
+}
+.travel-parts .recipe-fields > :is(button.primary, .release-actions) { position: static; }
+@media (orientation: landscape) and (min-width: 480px) {
+    .travel-parts .recipe-editor[data-compare=true] {
+        grid-template-columns: minmax(0, 1fr) min(46vw, 340px);
+        grid-template-rows: minmax(0, 1fr);
+    }
+    .travel-parts .motion-preview { overflow-y: auto; }
+    .travel-parts .motion-preview .swim-window { min-height: 100px; }
+}

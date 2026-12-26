@@ -1,0 +1,11 @@
+{
+  "id": "fjord-landmarks",
+  "sourceRevision": "1",
+  "rights": "Original artwork created with Codex for reuse in Rallar games. No third-party assets.",
+  "bounds": {
+    "min": [-3.017, 0, -2.243],
+    "max": [3.017, 8.18, 2.243]
+  },
+  "pivot": "base-centre",
+  "budget": { "bytes": 786432, "triangles": 6600, "materials": 1 }
+}

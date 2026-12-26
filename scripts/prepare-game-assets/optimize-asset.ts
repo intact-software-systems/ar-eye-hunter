@@ -2,6 +2,7 @@ import {
     getBounds,
     NodeIO,
     Primitive,
+    VertexLayout,
     type Document,
     type Node,
     type vec3
@@ -15,7 +16,11 @@ import {
 
 import { Either } from '../../packages/shared/resilience/Either.ts';
 
-import type { AssetBudget, AssetDescription } from './asset-description.ts';
+import type {
+    AssetBudget,
+    AssetDescription,
+    SelectedAsset
+} from './asset-description.ts';
 import { checkAnimation } from './check-animation.ts';
 import {
     prepareTextures,
@@ -50,9 +55,12 @@ interface AssetRead {
 export async function optimizeAsset(
     raw: Uint8Array,
     description: AssetDescription,
-    gameBudget: AssetBudget
+    { budget: gameBudget, fullDetailOnly = false, separateVertexAttributes }: SelectedAsset
 ): Promise<Either<string, PreparedAssetLevel[]>> {
     const io = new NodeIO();
+    if (separateVertexAttributes) {
+        io.setVertexLayout(VertexLayout.SEPARATE);
+    }
     const maxEdge = Math.min(4096, gameBudget.textureSize ?? 4096);
     const source = await readCheckedAsset({ io, bytes: raw, description, resize: { maxEdge, divisor: 1 } });
     if (!source.right) {
@@ -75,12 +83,12 @@ export async function optimizeAsset(
         return Either.ofLeft(`prepared ${base.left}`);
     }
 
-    const targets = [
+    const levels = [toPreparedLevel(base.right)];
+    const targets = fullDetailOnly ? [] : [
         { ratio: 0.5, error: 0.015 },
         { ratio: 0.2, error: 0.035 },
         { ratio: description.animation?.kind === 'skinned' ? 0.12 : 0.08, error: 0.054 }
     ];
-    const levels: PreparedAssetLevel[] = [toPreparedLevel(base.right)];
     for (const [index, target] of targets.entries()) {
         const document = cloneDocument(master);
         await simplifyGeometry(document, target);

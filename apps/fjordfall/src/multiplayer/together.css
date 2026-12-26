@@ -1,0 +1,120 @@
+dialog[open]:has(.room-setup, .room-choice) {
+    max-height: 94dvh;
+    padding: 12px;
+    gap: 8px;
+}
+
+.room-choice {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    gap: 12px;
+    align-items: center;
+    padding: 4px;
+    overflow: auto;
+}
+
+.room-choice button:last-child { grid-column: 1 / -1; }
+
+.room-setup {
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+    gap: 8px;
+}
+
+.room-setup .together {
+    grid-auto-rows: max-content;
+    grid-template-columns: minmax(0, 1fr);
+    padding: 4px;
+    overflow: auto;
+    scroll-padding-block: 4px;
+}
+
+.together select, .together input { width: 56%; padding-inline: 8px; }
+.together label:has(.invitation-preset) { display: grid; grid-template-columns: minmax(0, 1fr); }
+.together .invitation-preset { width: 100%; }
+.room-setup input[type=checkbox] { width: 44px; }
+.together label { min-height: 48px; }
+.room-actions { display: flex; gap: 8px; }
+.room-actions button { padding-inline: 8px; }
+.room-actions .primary { flex: 1; }
+.room-choice button, .room-actions button { min-height: 48px; }
+
+[data-workshop-review] {
+    min-width: 0;
+    overflow-wrap: anywhere;
+    gap: 8px;
+}
+[data-workshop-review]:focus { outline: 3px solid #ffb751; }
+[data-workshop-review] p { margin: 0; }
+.review-pair {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+    text-align: center;
+}
+.review-pair span { min-width: 0; }
+.review-pair svg { display: block; width: 100%; height: clamp(44px, 10dvh, 88px); }
+
+.draft-audience { grid-column: 1 / -1; font-size: 13px; }
+@media (orientation: portrait) {
+    .workshop-actions:has(.draft-audience) { flex-wrap: wrap; }
+    .draft-audience { flex-basis: 100%; }
+}
+@media (orientation: landscape) and (max-height: 440px) {
+    .studio.workshop .workshop-actions:has(.draft-audience) { width: min(46vw, 300px); }
+    .workshop-panel:has(.draft-audience) input[type=range]:focus-visible { outline-offset: -4px; }
+    .studio.workshop:has(.draft-audience) > header nav {
+        margin-top: 36px;
+        width: calc(100% - min(46vw, 300px));
+        overflow-x: auto;
+    }
+    .studio.workshop:has(.draft-audience) > header nav button { flex: 1 0 44px; }
+    .studio.workshop:has(.draft-audience) > header nav button[aria-pressed] { flex-basis: 56px; }
+    .draft-audience {
+        position: absolute;
+        bottom: 100%;
+        right: 0;
+        width: calc(100vw - env(safe-area-inset-left) - env(safe-area-inset-right));
+        height: 36px;
+        display: grid;
+        align-items: center;
+        padding-inline: 8px;
+        background: var(--panel);
+        text-align: center;
+        line-height: 16px;
+    }
+}
+
+.performers {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+    overflow: auto;
+}
+.performers :is(button, span) {
+    display: grid;
+    justify-items: center;
+    gap: 6px;
+    text-align: center;
+    overflow-wrap: anywhere;
+    white-space: normal;
+    min-width: 0;
+}
+.performers svg { width: 100%; height: 72px; }
+.performers button[aria-pressed=true] { box-shadow: inset 0 0 0 3px var(--accent, #47ebbf); }
+.gift-preview { overflow: auto; }
+.gift-preview svg { width: 100%; height: clamp(64px, 20dvh, 148px); }
+.gift-preview p { margin: 8px 0; }
+
+.account-choice { display:grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap:6px; }
+.account-choice label { border:1px solid var(--line); border-radius:10px; font-size:14px; padding:4px; gap:4px; cursor:pointer; }
+.account-choice label:has(:checked) { border-color:var(--mint); background:var(--ui-selected, #225047); }
+.account-choice input[type=radio] { flex:none; width:18px; height:18px; margin:2px; }
+
+.host-preview { display:grid; gap:4px; overflow-wrap:anywhere; }
+.host-preview > div { display:flex; align-items:center; gap:6px; }
+.host-preview [role=img] { display:grid; background:var(--ui-control,#28394a); border-radius:8px; padding:2px; }
+.room-setup .story-setting { display: grid; gap: 4px; grid-template-columns: minmax(0, 1fr); }
+.story-setting select { width: 100%; }
+.performers.preview svg { height: clamp(44px, 8dvh, 72px); }

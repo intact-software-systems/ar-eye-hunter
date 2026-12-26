@@ -10,3 +10,174 @@ The [decision record](README.md) describes the format. The area uses the prefix 
 - [FJ6](fjordfall/fj1-onwards.md#fj6) Cross-object targets — In force
 - [FJ7](fjordfall/fj1-onwards.md#fj7) Desktop, tablet and phone — In force
 - [FJ8](fjordfall/fj1-onwards.md#fj8) Local worlds and file transfer — In force
+- [FJ9](fjordfall/fj1-onwards.md#fj9) Abilities before advanced rules — In force
+- [FJ10](fjordfall/fj1-onwards.md#fj10) Automatic movement and cameras — In force
+- [FJ11](fjordfall/fj1-onwards.md#fj11) Parts and autonomous motion — In force
+- [FJ12](fjordfall/fj1-onwards.md#fj12) Conditional rules and game creation — In force
+- [FJ13](fjordfall/fj1-onwards.md#fj13) Editable voxel landscapes — In force
+- [FJ14](fjordfall/fj1-onwards.md#fj14) Host-managed multiplayer — In force
+- [FJ15](fjordfall/fj1-onwards.md#fj15) Private reusable creations — In force
+- [FJ16](fjordfall/fj1-onwards.md#fj16) Director confirmation of room revisions — In force
+- [FJ17](fjordfall/fj1-onwards.md#fj17) Separate creation from placement — In force
+- [FJ18](fjordfall/fj1-onwards.md#fj18) Whole creation and part animation — In force
+- [FJ19](fjordfall/fj1-onwards.md#fj19) Swimming creations and private trials — In force
+- [FJ20](fjordfall/fj1-onwards.md#fj20) Home and disposable lagoon exploration — In force
+- [FJ21](fjordfall/fj1-onwards.md#fj21) Release a swimmer in the current project — In force
+- [FJ22](fjordfall/fj1-onwards.md#fj22) Choose a launch area in a landscape — In force
+- [FJ23](fjordfall/fj1-onwards.md#fj23) Link solo releases to their saved designs — In force
+- [FJ24](fjordfall/fj1-onwards.md#fj24) A brief view of a released swimmer — In force
+- [FJ25](fjordfall/fj1-onwards.md#fj25) Revise the swimming route on a placed fish — In force
+- [FJ26](fjordfall/fj1-onwards.md#fj26) Working drafts in My library — In force
+- [FJ27](fjordfall/fj1-onwards.md#fj27) Let a single face keep its own finish — In force
+- [FJ28](fjordfall/fj1-onwards.md#fj28) Select how much of a creation to finish — In force
+- [FJ29](fjordfall/fj1-onwards.md#fj29) Keep a later artist’s repaint when undoing in Build — In force
+- [FJ30](fjordfall/fj1-onwards.md#fj30) Show a friend’s current face in shared Build — In force
+- [FJ31](fjordfall/fj1-onwards.md#fj31) Drag painting in Build — In force
+- [FJ32](fjordfall/fj1-onwards.md#fj32) Keep the body behind a layered eye — In force
+- [FJ33](fjordfall/fj1-onwards.md#fj33) Shared drawing history across missed changes — In force
+- [FJ34](fjordfall/fj34.md#fj34) Bring drawings to life with shared Blender assets in Three.js — In force
+- [FJ35](fjordfall/fj35.md#fj35) Keep swimming direction independent of optional fin art — In force
+- [FJ36](fjordfall/fj36.md#fj36) Show a large drawing swimming before checking the destination — In force
+- [FJ37](fjordfall/fj37.md#fj37) Give a drawing removable wings and wheels without changing its controls — In force
+- [FJ38](fjordfall/fj38.md#fj38) Let an animated drawing look at visitors without repainting it — In force
+- [FJ39](fjordfall/fj39.md#fj39) Keep Pip optional and save borrowed eyes as private drafts — In force, amended by FJ40
+- [FJ40](fjordfall/fj40.md#fj40) Extend the solo experiment to five more landscapes before the phone and player trials — In force
+- [FJ41](fjordfall/fj41.md#fj41) Bring an invention into a new editable solo adventure — In force
+- [FJ42](fjordfall/fj42.md#fj42) Give player drawings two walking boots or six crawling legs — In force
+- [FJ43](fjordfall/fj43.md#fj43) Remember one companion by its saved home and visit other solo worlds — In force, amended by FJ44, FJ45, FJ46, FJ47, FJ48, FJ50 and FJ101
+- [FJ44](fjordfall/fj44.md#fj44) Choose ground, flight or swimming for a travelling companion — In force
+- [FJ45](fjordfall/fj45.md#fj45) Let a travelling companion guide both solo adventures — In force
+- [FJ46](fjordfall/fj46.md#fj46) Teach the current companion named tricks and copy its moves — In force, amended by FJ101
+- [FJ47](fjordfall/fj47.md#fj47) Build and decorate a cabin at the companion’s saved spot — In force, amended by FJ101
+- [FJ48](fjordfall/fj48.md#fj48) Wake a drawing and remember a companion’s personality and favourite interaction — In force, amended by FJ50
+- [FJ49](fjordfall/fj49.md#fj49) Mix magic paint by pigment and compose three-note songs for drawings — In force
+- [FJ50](fjordfall/fj50.md#fj50) Grow a companion’s flower and switch one drawing between wheels and wings — In force
+- [FJ51](fjordfall/fj51.md#fj51) Combine saved drawings as editable parts of one invention — In force
+- [FJ52](fjordfall/fj52.md#fj52) Drive hinges and motors with switches between drawings — In force
+- [FJ53](fjordfall/fj53.md#fj53) Move opted-in cargo with whole drawings in solo play — In force
+- [FJ54](fjordfall/fj54.md#fj54) Share the first download with the offline installer — In force, amended by FJ60
+- [FJ55](fjordfall/fj55.md#fj55) Transfer cargo with crane grippers and conveyor belts — In force
+- [FJ56](fjordfall/fj56.md#fj56) Drive and fly with a manual gripper and one attached load — In force
+- [FJ57](fjordfall/fj57.md#fj57) Sense arrivals and switch on delivery lines in solo play — In force
+- [FJ58](fjordfall/fj58.md#fj58) Light the northern sky from the landscape clock — In force
+- [FJ59](fjordfall/fj59.md#fj59) Score the original parcel in The Broken Bridge — In force
+- [FJ60](fjordfall/fj60.md#fj60) Compare first-visit transfers as the artwork grows — In force, amended by FJ155
+- [FJ61](fjordfall/fj61.md#fj61) Shade editable shores using terrain faces and the landscape sky — In force
+- [FJ62](fjordfall/fj62.md#fj62) Trace a creation's wake from its positions in play — In force
+- [FJ63](fjordfall/fj63.md#fj63) Plant the editable meadow from terrain and animate it with the water clock — In force
+- [FJ64](fjordfall/fj64.md#fj64) Light the porch locally and anchor drawings to the ground — In force
+- [FJ65](fjordfall/fj65.md#fj65) Give six starting views a skyline and keep the ground editable — In force
+- [FJ66](fjordfall/fj66.md#fj66) Borrow scenery as drawings with editable blocks and motors — In force
+- [FJ67](fjordfall/fj67.md#fj67) Compare ten finishes while keeping the same drawing and handling — In force
+- [FJ68](fjordfall/fj68.md#fj68) Show weather on the ground and on a companion — In force
+- [FJ69](fjordfall/fj69.md#fj69) Let offline play continue with an evicted model — In force
+- [FJ70](fjordfall/fj70.md#fj70) Let the sky clear over the same water and ground — In force
+- [FJ71](fjordfall/fj71.md#fj71) Reward standing still with a quiet wildlife visit — In force
+- [FJ72](fjordfall/fj72.md#fj72) Give a drawing a local effect in solo free play — In force
+- [FJ73](fjordfall/fj73.md#fj73) Give a rainbow a separate walking surface — In force
+- [FJ74](fjordfall/fj74.md#fj74) Build a workshop from editable drawings — In force
+- [FJ75](fjordfall/fj75.md#fj75) Invite a resident while a parcel travels between buildings — In force
+- [FJ76](fjordfall/fj76.md#fj76) Choose a season and opt into winter skating — In force
+- [FJ77](fjordfall/fj77.md#fj77) Choose an optional camera while keeping control — In force
+- [FJ78](fjordfall/fj78.md#fj78) Keep framed postcards in this browser profile — In force
+- [FJ79](fjordfall/fj79.md#fj79) Steer a drawing along the seabed in The Deep Blue — In force
+- [FJ80](fjordfall/fj80.md#fj80) Fly a star or carry an ember with a drawing — In force
+- [FJ81](fjordfall/fj81.md#fj81) Light a forest path and power a workshop with a motor — In force
+- [FJ82](fjordfall/fj82.md#fj82) Offer Alpine Flowers as an optional offline download — In force
+- [FJ83](fjordfall/fj83.md#fj83) Let the player decide which outlines become solid — In force
+- [FJ84](fjordfall/fj84.md#fj84) Keep the whole model and both finish paths within reach on a phone — In force, amended by FJ88
+- [FJ85](fjordfall/fj85.md#fj85) Keep extra views and anchored strokes optional — In force
+- [FJ86](fjordfall/fj86.md#fj86) Make Fjordfall a creative toy with powerful tools — In force
+- [FJ87](fjordfall/fj87.md#fj87) Keep editor controls stable and consequences beside the action — In force
+- [FJ88](fjordfall/fj88.md#fj88) Keep Make 3D and the four Create categories in place — In force
+- [FJ89](fjordfall/fj89.md#fj89) Show where an editable copy will go before starting play — In force
+- [FJ90](fjordfall/fj90.md#fj90) Keep small drawings readable in moonlit water — In force
+- [FJ91](fjordfall/fj91.md#fj91) Fit editable ideas around the player’s drawing — In force
+- [FJ92](fjordfall/fj92.md#fj92) Round uniform layers while keeping original ink and openings — In force
+- [FJ93](fjordfall/fj93.md#fj93) Bend a connected part on its own drawing layer — In force
+- [FJ94](fjordfall/fj94.md#fj94) Let a drawing greet a visitor with an expression — In force
+- [FJ95](fjordfall/fj95.md#fj95) Let a drawing fly with its own multicolour wings — In force
+- [FJ96](fjordfall/fj96.md#fj96) Let the first drawing borrow editable kit parts — In force
+- [FJ97](fjordfall/fj97.md#fj97) Keep my explorer on this device across worlds — In force
+- [FJ98](fjordfall/fj98.md#fj98) Fit a copy of my drawing to my explorer — In force
+- [FJ99](fjordfall/fj99.md#fj99) Become a drawing for a solo walk — In force
+- [FJ100](fjordfall/fj100.md#fj100) Sign a postcard with my own artwork by choice — In force
+- [FJ101](fjordfall/fj101.md#fj101) Keep each friend's memories when changing travel partners — In force
+- [FJ102](fjordfall/fj102.md#fj102) Let two friends remember one shared greeting — In force
+- [FJ103](fjordfall/fj103.md#fj103) Remember a favourite place for a walk in the home world — In force
+- [FJ104](fjordfall/fj104.md#fj104) Fit friends to the furniture in a cabin — In force
+- [FJ105](fjordfall/fj105.md#fj105) Grow a flower in a drawing’s colours — In force
+- [FJ106](fjordfall/fj106.md#fj106) Take a parcel to a neighbour’s porch — In force
+- [FJ107](fjordfall/fj107.md#fj107) Take a repaired crossing home from an adventure — In force
+- [FJ108](fjordfall/fj108.md#fj108) Make a private story from chosen postcards — In force
+- [FJ109](fjordfall/fj109.md#fj109) Visit saved worlds through miniature displays in an editable harbour — In force
+- [FJ110](fjordfall/fj110.md#fj110) Invite a visitor with a blank canvas and explicit role choice — In force
+- [FJ111](fjordfall/fj111.md#fj111) Show unfinished work on Continue — In force
+- [FJ112](fjordfall/fj112.md#fj112) Trace a signal between two drawings — In force
+- [FJ113](fjordfall/fj113.md#fj113) Wake a giant with a drawing’s own tune — In force
+- [FJ114](fjordfall/fj114.md#fj114) Restore the garden by driving, sending signals or drawing a path — In force
+- [FJ115](fjordfall/fj115.md#fj115) Rescue a family by boat or air — In force
+- [FJ116](fjordfall/fj116.md#fj116) Invite a friend to perform on a separate stage — In force
+- [FJ117](fjordfall/fj117.md#fj117) Give someone one editable drawing offline — In force
+- [FJ118](fjordfall/fj118.md#fj118) Keep the entire paper available for the first mark — In force
+- [FJ119](fjordfall/fj119.md#fj119) Preview a first mark in motion before committing it — In force
+- [FJ120](fjordfall/fj120.md#fj120) Land a copy on the open bank with matching paper — In force
+- [FJ121](fjordfall/fj121.md#fj121) Invite a hop beside the landed drawing — In force
+- [FJ122](fjordfall/fj122.md#fj122) Make friends with the landed drawing and honour quiet islands — In force
+- [FJ123](fjordfall/fj123.md#fj123) Revisit one creation and save a private postcard — In force
+- [FJ124](fjordfall/fj124.md#fj124) Compare depth while waking and preserve selected sharp corners — In force, amended by FJ149
+- [FJ125](fjordfall/fj125.md#fj125) Show the depth of a local pull or taper in the working view — In force
+- [FJ126](fjordfall/fj126.md#fj126) Brush a directional finish across existing colours — In force
+- [FJ127](fjordfall/fj127.md#fj127) Give a face its own gaze, depth, highlights and individual eye positions — In force
+- [FJ128](fjordfall/fj128.md#fj128) Offer movable joints on editable wings, ears and feet — In force
+- [FJ129](fjordfall/fj129.md#fj129) Let a joint trail a turn while staying attached — In force
+- [FJ130](fjordfall/fj130.md#fj130) Let a curious companion point at a visible invention — In force
+- [FJ131](fjordfall/fj131.md#fj131) Ground steps and bank travelling parts — In force
+- [FJ132](fjordfall/fj132.md#fj132) Remember a favourite trick with its book — In force
+- [FJ133](fjordfall/fj133.md#fj133) Remember a discovery only with the friend who was there — In force
+- [FJ134](fjordfall/fj134.md#fj134) Let two friends suggest a game after greeting — In force
+- [FJ135](fjordfall/fj135.md#fj135) Join or stop a round of catch — In force
+- [FJ136](fjordfall/fj136.md#fj136) Lead the player through the island with a shell song — In force
+- [FJ137](fjordfall/fj137.md#fj137) Reach the pearl court three ways — In force
+- [FJ138](fjordfall/fj138.md#fj138) Let showers reveal a flower trail and crown — In force
+- [FJ139](fjordfall/fj139.md#fj139) Follow a rabbit to the rain garden — In force
+- [FJ140](fjordfall/fj140.md#fj140) Keep the tide gate opening separately from the switch — In force
+- [FJ141](fjordfall/fj141.md#fj141) Give Puffin Spires its own skyline and a return signal — In force
+- [FJ142](fjordfall/fj142.md#fj142) Keep the hinge shown during fitting — In force
+- [FJ143](fjordfall/fj143.md#fj143) Compare a sprung trailer on the same rough road — In force
+- [FJ144](fjordfall/fj144.md#fj144) Lift a real gate with a removable live pulley — In force
+- [FJ145](fjordfall/fj145.md#fj145) Return the same shells through a size sorter — In force
+- [FJ146](fjordfall/fj146.md#fj146) Teach a movement route by showing it — In force
+- [FJ147](fjordfall/fj147.md#fj147) Make a replayable race from the existing shell trail — In force
+- [FJ148](fjordfall/fj148.md#fj148) Preserve the drawing before animating it — In force
+- [FJ149](fjordfall/fj149.md#fj149) Share a reversible first shape and preserve painted openings — In force
+- [FJ150](fjordfall/fj150.md#fj150) Light the visible contour and raise one patch — In force
+- [FJ151](fjordfall/fj151.md#fj151) Keep replies temporary and carry a pose into play or a postcard — In force
+- [FJ152](fjordfall/fj152.md#fj152) Keep the shore crossing local to a solo visit — In force
+- [FJ153](fjordfall/fj153.md#fj153) Remember the shell with the friend who visited — In force
+- [FJ154](fjordfall/fj154.md#fj154) Choose local portraits and export selected story pages — In force
+- [FJ155](fjordfall/fj155.md#fj155) Restore the offline installation target for Worth Showing — In force
+- [FJ156](fjordfall/fj156.md#fj156) Reuse the archived Wake drawing after a hard close — In force
+- [FJ157](fjordfall/fj157.md#fj157) Judge form from multiple angles and keep the drawing editable — In force
+- [FJ158](fjordfall/fj158.md#fj158) Refine the existing surface and keep guides temporary — In force
+- [FJ159](fjordfall/fj159.md#fj159) Let familiar friends inspire a second drawing in solo play — In force
+- [FJ160](fjordfall/fj160.md#fj160) Protect the original through drawing, exhibition and performance — In force
+- [FJ161](fjordfall/fj161.md#fj161) Lead The Living Storybook with a curious friend and a discovered crossing — In force
+- [FJ162](fjordfall/fj162.md#fj162) Keep deliberate choices and rehearse adventures privately — In force
+- [FJ163](fjordfall/fj163.md#fj163) Start The Wonder of Creation with shape comparisons and direct touch — In force
+- [FJ164](fjordfall/fj164.md#fj164) Keep deliberate edits and separate visitor worlds from temporary play — In force
+- [FJ165](fjordfall/fj165.md#fj165) Compare form and movement before adding authored art to The Magic of Playing — In force
+- [FJ166](fjordfall/fj166.md#fj166) Keep experiments separate and review contributed parts — In force
+- [FJ167](fjordfall/fj167.md#fj167) Test direct editing and world responses in one editable village — In force
+- [FJ168](fjordfall/fj168.md#fj168) Walk the supported crossing and share a separate challenge — In force
+- [FJ169](fjordfall/fj169.md#fj169) Carry one creation through a reversible placement preview — In force
+- [FJ170](fjordfall/fj170.md#fj170) Resume a private swim preview against the current lake — In force
+- [FJ171](fjordfall/fj171.md#fj171) Follow twelve original drawings from paper through play and revision — In force
+- [FJ172](fjordfall/fj172.md#fj172) Keep the maker’s drawing distinct from a performance or visitor copy — In force
+- [FJ173](fjordfall/fj173.md#fj173) Keep the chosen spot during play and draw again in the same world — In force
+- [FJ174](fjordfall/fj174.md#fj174) Keep the subject clear and reveal precise tools by task — In force
+- [FJ175](fjordfall/fj175.md#fj175) Freeze new features until players can find their way on phone and iPad — In force
+- [FJ176](fjordfall/fj176.md#fj176) Follow the chosen destination and unwind placement without losing work — In force
+- [FJ177](fjordfall/fj177.md#fj177) Measure unaided choices and recovery before simplifying each activity — In force
+- [FJ178](fjordfall/fj178.md#fj178) Choose powers and placement in either order for the same creation — In force
+- [FJ179](fjordfall/fj178.md#fj179) Simplify competing journeys by player intent and saved outcome — In force

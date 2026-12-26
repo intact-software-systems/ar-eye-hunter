@@ -1,0 +1,143 @@
+import {
+    computeSize,
+    computeVolume,
+    GRID_SIZE,
+    type Sketch
+} from '../../drawing/extrusion.ts';
+import { starter } from '../../drawing/guide/starters.ts';
+import { createObject, type FjordWorld } from '../../world/fjord-world.ts';
+import { computeFootprint, overlaps } from '../../world/geometry/footprint.ts';
+import type { Terrain, TerrainMaterial } from '../landscapes.ts';
+import {
+    groundLevel,
+    inside,
+    protectedCell,
+    terrainCell,
+    type Cell
+} from '../voxel-world.ts';
+import { approachLength } from './stairs.ts';
+import { walls } from './walls.ts';
+
+export const roomStyles = ['Cabin', 'Treehouse', 'Cellar', 'Castle'] as const;
+
+export interface Room {
+    readonly style: typeof roomStyles[number];
+    readonly occupant: string;
+    readonly width: number;
+    readonly door: number;
+    readonly offset: number;
+    readonly windows: boolean;
+    readonly panes: readonly TerrainMaterial[];
+    readonly approach: 'Ramp' | 'Stairs';
+    readonly bed: boolean;
+    readonly furniture: string;
+    readonly drawing: string;
+}
+
+export const defaultRoom: Room = {
+    width: 8,
+    style: 'Cabin',
+    occupant: '',
+    door: 2,
+    offset: 0,
+    windows: true,
+    panes: ['Wood', 'Air', 'Wood', 'Wood', 'Air', 'Wood'],
+    approach: 'Stairs',
+    bed: false,
+    furniture: '',
+    drawing: ''
+};
+
+interface RoomPlan {
+    readonly world: FjordWorld;
+    readonly issue: string;
+    readonly front: TerrainMaterial[][];
+}
+
+const timber = ['Wood', 'Sand', 'Rock', 'Snow', 'Leaves'] as const;
+
+function facade(sketch: Sketch, room: Room) {
+    const { minX, maxX, minRow, maxRow } = computeVolume(sketch);
+    const { width, door, offset } = room;
+    const height = Math.round(width * .75);
+    const opening = width === 12 ? 5 : 3;
+    return Array.from({ length: height }, (_, y) =>
+        Array.from({ length: width }, (_, x): TerrainMaterial => {
+            if (
+                y < opening && x >= width / 2 + offset - Math.floor(door / 2) &&
+                x < width / 2 + offset + Math.ceil(door / 2)
+            ) {
+                return 'Air';
+            }
+            if (y === opening && Math.abs(x - width / 2 - offset) <= door / 2) {
+                return 'Wood';
+            }
+            const row = maxRow - Math.floor((y + .5) * (maxRow - minRow + 1) / height);
+            const col = minX + Math.floor((x + .5) * (maxX - minX + 1) / width);
+            const ink = sketch.grid[row * GRID_SIZE + col];
+            if (!ink) {
+                return 'Air';
+            }
+            return timber[(ink - 1) % timber.length];
+        }));
+}
+
+export function plotIssue(terrain: Terrain, site: Cell) {
+    const { x, y, z } = site;
+    if (!inside(terrain, x, z) || protectedCell(x, z) || y > 231 || y < -250) {
+        return 'Move the plot away from the spawn or map edge.';
+    }
+    if (groundLevel(terrain, site) !== y || terrainCell(terrain, { ...site, y: y - 1 }) === 'Water') {
+        return 'Choose level dry ground.';
+    }
+    return '';
+}
+
+function furnish(world: FjordWorld, room: Room, site: Cell) {
+    const sketch = world.objects.find((item) => item.id === room.furniture)?.sketch ??
+        starter(['WWWWWWWWWWWW', 'BBBBBBBBBBBB', 'NN        NN']);
+    const point = { x: site.x - room.width / 2 + 3, z: site.z - 4 };
+    let id = 'bed';
+    for (let i = 1; world.objects.some((item) => item.id === id); i++) {
+        id = 'bed-' + i;
+    }
+    const bed = { ...createObject({ ...world, sketch }, id, point), name: 'Bed', solid: false, scale: .5 };
+    return { ...world, objects: [...world.objects, bed] };
+}
+
+export function roomPlan(world: FjordWorld, center: Cell, room: Room): RoomPlan {
+    const terrain = world.terrain;
+    const sketch = world.objects.find((item) => item.id === room.drawing)?.sketch ?? world.sketch;
+    const front = facade(sketch, room);
+    if (!sketch.grid.some(Boolean) || !terrain) {
+        return { issue: 'Draw the front of a house first.', world, front };
+    }
+    const site = { ...center, y: groundLevel(terrain, center) };
+    const occupant = world.objects.find((item) => item.id === room.occupant);
+    if (occupant) {
+        const size = computeSize(computeVolume(occupant.sketch), occupant.scale);
+        if (size.width > room.door || size.height > (room.width === 12 ? 5 : 3)) {
+            return { issue: 'Choose a wider door or taller room, or shrink ' + occupant.name + '.', world, front };
+        }
+    }
+    const rise = room.style === 'Treehouse' ? 3 : room.style === 'Cellar' ? -3 : 0;
+    const approach = rise ? approachLength(room) + 1 : 1;
+    const plot = { x: site.x, z: site.z + (approach - 5) / 2, width: room.width, depth: 7 + approach, yaw: 0 };
+    if (
+        world.objects.some((item) => overlaps(computeFootprint(item), plot)) ||
+        (world.game && overlaps({ ...world.game.spawn, width: 2, depth: 2, yaw: 0 }, plot))
+    ) {
+        return { issue: 'Move clear of other drawings and the game start.', world, front };
+    }
+    for (let i = -room.width / 2; i < room.width / 2; i++) {
+        for (let depth = -approach; depth <= 6; depth++) {
+            const issue = plotIssue(terrain, { x: center.x + i, y: site.y, z: center.z - depth });
+            if (issue) {
+                return { issue, world, front };
+            }
+        }
+    }
+    const edits = walls(room, front, { ...site, y: site.y + rise });
+    const next = { ...world, terrain: { ...terrain, edits: { ...terrain.edits, ...edits } } };
+    return { world: room.bed ? furnish(next, room, site) : next, front, issue: '' };
+}

@@ -1,0 +1,81 @@
+dialog.shape-handle[open] {
+    display: grid;
+    grid-template-rows: auto minmax(0,1fr) auto auto;
+    width: min(620px, 98vw);
+    height: min(740px, 96dvh);
+    padding: 6px;
+    background: #18344b;
+    color: white;
+    gap: 4px;
+    border: 1px solid #578188;
+    border-radius: 16px;
+}
+.shape-handle .row { display:flex; gap:4px; }
+.shape-handle .row button { padding: 4px; min-height:44px; flex:1; }
+.touch-view { position:relative; background:radial-gradient(#a9c8d2,#46708b); overflow:hidden; border-radius:12px; }
+.shape-handle .touch-view canvas { position:absolute; inset:0; width:100%; height:100%; touch-action:none; }
+.touch-view i { position:absolute; border:3px solid #fff; box-shadow:0 0 0 2px #142336; width:32px; height:32px; border-radius:50%; pointer-events:none; }
+.shape-handle footer { display:flex; align-items:center; gap:4px; min-height:44px; font-size:13px; }
+.shape-handle footer canvas { position:static; width:min(22vw,100px); height:auto; }
+.shape-handle .touch-view canvas + canvas { pointer-events:none; background:radial-gradient(#a9c8d2,#46708b); }
+.touch-view:focus-within { outline:2px solid white; }
+.patch-options { display:flex; gap:6px; align-items:center; justify-content:space-evenly; }
+.patch-options label,.patch-options select { display:flex; align-items:center; font-size:14px; min-height:44px; min-width:0; }
+.patch-options select { width:max-content; height:44px; flex:none; }
+.shape-handle[open] { grid-template-columns: minmax(0, 1fr); }
+.shape-handle .row button { min-width:44px; font-size:14px; }
+.patch-options label { gap:3px; line-height:1.15; }
+.patch-options input[type=checkbox] {
+    margin:0;
+    width:22px;
+    height:22px;
+    min-height:22px;
+    min-width:22px;
+    flex:none;
+    accent-color:var(--mint);
+}
+.touch-view output {
+    position:absolute;
+    transform:translate(-50%, -50%);
+    pointer-events:none;
+    color:#123449;
+    background:var(--mint);
+    border-radius:16px;
+    font-weight:bold;
+    padding:5px 9px;
+}
+.touch-view .mirror-axis {
+    position: absolute;
+    inset: 0 auto 0 50%;
+    border-left: 2px dashed white;
+    filter: drop-shadow(1px 0 1px #102b38);
+    pointer-events: none;
+}
+.shape-handle .view-toggle { min-height:44px; min-width:48px; padding:3px; font-size:14px; }
+.shape-handle[data-compact=true] { grid-template-rows: auto minmax(0,1fr) auto; }
+.shape-handle footer select,.patch-options button { min-height:44px; min-width:44px; font-size:13px; padding:3px; }
+.patch-options button[aria-pressed=true] { background:var(--mint); color:#102a37; }
+@media(max-width:390px){.patch-options label { flex-direction:column; text-align:center; flex:1; font-size:12px; }}
+dialog.shape-handle[open] { max-width:98vw; max-height:98dvh; }
+dialog.shape-handle[data-compact=true] { width:98vw; height:98dvh; padding:4px; }
+
+.shape-cube {
+    position:absolute;
+    top:16px;
+    right:16px;
+    width:40px;
+    height:40px;
+    pointer-events:none;
+}
+.shape-cube span[hidden] {display:none;}
+.shape-cube span {
+    position:absolute;
+    inset:0;
+    border:1px solid #193144;
+    background:#dcfffa;
+    color:#123449;
+    font-size:12px;
+    display:grid;
+    place-items:center;
+    backface-visibility:hidden;
+}

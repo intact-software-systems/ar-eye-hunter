@@ -1,0 +1,11 @@
+{
+  "id": "fjord-alpine",
+  "sourceRevision": "2",
+  "rights": "Original artwork created with Codex for reuse in Rallar games. No third-party assets.",
+  "bounds": {
+    "min": [-0.78, 0, -0.78],
+    "max": [0.78, 2.6, 0.78]
+  },
+  "pivot": "base-centre",
+  "budget": { "bytes": 32768, "triangles": 230, "materials": 1 }
+}

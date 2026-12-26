@@ -1,16 +1,32 @@
 import { load } from 'js-yaml';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
-import { describe, expect, it } from 'vitest';
+import {
+    describe,
+    expect,
+    it
+} from 'vitest';
+
+import fjordfallSmokeConfig from '../../../apps/fjordfall/smoke.config.ts';
 
 interface WorkflowStep {
+    readonly env?: Readonly<Record<string, string>>;
+    readonly shell?: string;
     readonly run?: string;
+    readonly if?: string;
+    readonly uses?: string;
+    readonly with?: { readonly path?: string; };
     readonly 'continue-on-error'?: boolean;
 }
 
 interface WorkflowJob {
+    readonly if?: string;
+    readonly needs?: string | readonly string[];
     readonly steps?: readonly WorkflowStep[];
-    readonly strategy?: Readonly<{ matrix: Readonly<{ lane?: readonly string[]; }>; }>;
+    readonly strategy?: {
+        readonly 'fail-fast': boolean;
+        readonly matrix: { readonly lane?: readonly string[]; readonly shard?: readonly number[]; };
+    };
 }
 
 interface WorkflowDocument {
@@ -24,9 +40,16 @@ const releaseGate = load(
 const gamesReleaseGate = load(
     readFileSync(path.join(repoRoot, '.github/workflows/games-release-gate.yml'), 'utf8')
 ) as WorkflowDocument;
+const fjordfallObservation = load(
+    readFileSync(path.join(repoRoot, '.github/workflows/fjordfall-browser-observation.yml'), 'utf8')
+) as WorkflowDocument;
 
 function toRunText(jobs: Readonly<Record<string, WorkflowJob>>): string {
     return Object.values(jobs).flatMap((job) => (job.steps ?? []).map((step) => step.run ?? '')).join('\n');
+}
+
+function isUpload(step: WorkflowStep): boolean {
+    return step.uses?.startsWith('actions/upload-artifact@') === true;
 }
 
 describe('Games Release Gate lanes', () => {
@@ -47,12 +70,58 @@ describe('Games Release Gate lanes', () => {
         }
     });
 
-    it('runs only the three game lanes', () => {
-        expect(Object.keys(gamesReleaseGate.jobs).toSorted()).toEqual([
-            'bun-games',
-            'checks-games',
-            'e2e-game-rooms'
+    it.each([
+        { job: gamesReleaseGate.jobs['fjordfall-smoke'], config: 'apps/fjordfall/smoke.config.ts' },
+        {
+            job: fjordfallObservation.jobs['fjordfall-browser-observation'],
+            config: 'apps/fjordfall/playwright.config.ts'
+        }
+    ])('runs every shard of $config exactly once', ({ job, config }) => {
+        const shards = job.strategy?.matrix.shard ?? [];
+        expect(shards.length).toBeGreaterThan(1);
+        expect(shards).toEqual(Array.from({ length: shards.length }, (_, index) => index + 1));
+        expect(job.strategy?.['fail-fast']).toBe(false);
+        expect(toRunText({ job })).toContain(`npx playwright test --config ${config}`);
+        expect(toRunText({ job })).toContain('--shard=${{ matrix.shard }}/${{ strategy.job-total }}');
+    });
+
+    it('leaves the full Fjordfall suite to the nightly run', () => {
+        expect(gamesRun).not.toContain('apps/fjordfall/playwright.config.ts');
+    });
+
+    it('names only spec files that exist in the Fjordfall smoke set', () => {
+        const patterns = [fjordfallSmokeConfig.testMatch ?? []].flat().map(String);
+
+        expect(patterns.length).toBeGreaterThan(0);
+        expect(patterns.filter((pattern) => !existsSync(path.join(repoRoot, 'tests/playwright', pattern.replace('**/', ''))))).toEqual([]);
+    });
+
+    it('runs the Fjordfall jobs, and no other game job, only when the caller selects them', () => {
+        const conditional = Object.entries(gamesReleaseGate.jobs).filter(([, job]) => job.if !== undefined);
+
+        expect(conditional.map(([name, job]) => [name, job.if])).toEqual([
+            ['fjordfall-smoke', '${{ inputs.run_fjordfall }}'],
+            ['fjordfall-multiplayer', '${{ inputs.run_fjordfall }}']
         ]);
+    });
+
+    it('gives every Fjordfall browser command Mesa and a virtual display', () => {
+        const jobs = { ...gamesReleaseGate.jobs, ...fjordfallObservation.jobs };
+        const commands = Object.values(jobs).flatMap((job) => job.steps ?? []).filter((step) => step.run?.includes('playwright test --config apps/fjordfall/'));
+
+        expect(commands).toHaveLength(3);
+        for (const step of commands) {
+            expect(step.shell).toBe('xvfb-run -a bash --noprofile --norc -eo pipefail {0}');
+            expect(step.env?.FJORDFALL_CHROMIUM_RENDERER).toBe('mesa');
+        }
+    });
+
+    it('keeps private Fjordfall room output out of release artifacts even after a failure', () => {
+        const multiplayerSteps = gamesReleaseGate.jobs['fjordfall-multiplayer'].steps ?? [];
+        expect(multiplayerSteps.filter(isUpload)).toEqual([]);
+        for (const step of Object.values(gamesReleaseGate.jobs).flatMap((job) => job.steps ?? []).filter(isUpload)) {
+            expect(step.with?.path).not.toContain('tmp/fjordfall-multiplayer');
+        }
     });
 
     it('routes game Bun tests through the split script', () => {

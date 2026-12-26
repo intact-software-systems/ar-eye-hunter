@@ -86,6 +86,15 @@ Only ship files in the current index. Preparation publishes that index last and 
 files only when the digest matches. Older files can remain in the ignored directory so a failed
 batch leaves the previous index usable. A staging cleanup warning leaves publication unchanged.
 
+For a prop that always uses the full model, set `"fullDetailOnly": true` beside `id` and
+`budget` in that game’s `game-assets.json`. Preparation validates and publishes level zero
+and skips generating lower levels. Omit the field or set it to `false` for adaptive detail.
+
+For a model served with gzip, try `"separateVertexAttributes": true` in its game selection.
+This groups positions, normals and other attributes into separate buffer views in each GLB.
+The default layout interleaves them. Compare compressed transfer bytes and rendering on target
+devices before adopting the switch. The raw file can grow and must still fit its byte budget.
+
 Level zero keeps the full geometry. Each lower level starts from that master and simplifies each
 material primitive separately, locking vertices on its extreme planes and protecting disjoint UV
 bands. The targets are 50%, 20% and 8% of the original triangles with relative error limits of 0.015, 0.035 and 0.054. The

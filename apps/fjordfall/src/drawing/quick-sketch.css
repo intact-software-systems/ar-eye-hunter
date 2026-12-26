@@ -1,0 +1,23 @@
+.quick-paper {
+    position: relative;
+    height: min(45dvh, 72vw, 330px);
+    min-height: 144px;
+    border-radius: 12px;
+    background: #304962;
+    overflow: hidden;
+    cursor: crosshair;
+}
+.quick-sketch { display: flex; flex-direction: column; gap: 8px; min-height: 0; }
+.quick-sketch .row { gap: 4px; flex: none; flex-wrap: wrap; container-type: inline-size; }
+.quick-sketch button { padding: 4px; flex: 1; }
+.quick-sketch i { display: block; width: 20px; height: 20px; border-radius: 50%; outline: 1px solid #ffffffaf; }
+
+@container (width < 332px) {
+    .quick-sketch .row button:has(i) { flex-basis: 20%; }
+}
+
+@media (min-width: 480px) and (max-height: 420px) {
+    dialog:has(.quick-sketch) { width: min(94vw, 700px); }
+    .quick-sketch { display: grid; grid-template-columns: 40% 1fr; }
+    .quick-paper { grid-row: span 3; height: auto; min-height: 45dvh; }
+}

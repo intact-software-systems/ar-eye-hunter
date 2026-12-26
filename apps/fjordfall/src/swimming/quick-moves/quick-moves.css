@@ -1,0 +1,51 @@
+.quick-moves {
+    display: grid;
+    gap: 8px;
+    text-align: left;
+    overflow-wrap: anywhere;
+    padding-bottom: 12px;
+    border-bottom: 1px solid var(--line);
+}
+.quick-moves button {
+    width: 100%;
+    min-height: 48px;
+    padding: 4px;
+    gap: 4px;
+}
+.quick-moves svg { width: 20px; height: 20px; }
+.quick-moves small { display: block; font-size: 12px; }
+.destination-moves { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); align-items: center; gap: 8px; }
+.destination-moves small { grid-column: 1/-1; }
+.destination-moves button:last-child:nth-child(even):not(:only-of-type) { grid-column: 1/-1; }
+.destination-moves:has(button:only-of-type) small { grid-column: 2; grid-row: 1; }
+.destination-moves button:only-of-type { grid-column: 1; grid-row: 1; }
+
+@media (max-height: 480px) and (orientation: landscape) {
+    .swim-workshop:has(.quick-moves) .swim-window { max-height: 68dvh; }
+    .quick-moves, .destination-moves { gap: 4px; }
+    .quick-moves button { min-height: 44px; line-height: 1.15; }
+    .destination-moves:has(button:nth-of-type(4)) {
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+    }
+    /* Keep a fifth launch on the same row so Face remains in view. */
+    .destination-moves:has(button:nth-of-type(5):last-child) {
+        grid-template-columns: repeat(5, minmax(44px, 1fr));
+    }
+    .destination-moves button:nth-of-type(5):last-child:not(:only-of-type) { grid-column: auto; }
+    .destination-moves:has(button:nth-of-type(4)) button {
+        flex-direction: column;
+        gap: 2px;
+        padding: 2px;
+        font-size: 12px;
+    }
+}
+
+.flight-title { display: flex; gap: 3px; align-items: center; }
+.suggested-flight .flight-title svg { display: block; width: 19px; height: 19px; }
+@media (prefers-reduced-motion: no-preference) {
+    .flight-title svg { animation: flight-sample 1.3s ease-in-out 2; }
+}
+@keyframes flight-sample {
+    0%, 100% { transform: translateY(1px); }
+    50% { transform: translateY(-4px) rotate(-12deg); }
+}

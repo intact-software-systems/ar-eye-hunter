@@ -1,0 +1,3 @@
+.experiment .ability-icon { width:32px; height:32px; }
+.experiment.row > button:first-child { flex:1; gap:10px; }
+.experiment .swim-window { height: clamp(135px, 100dvh - 375px, 360px); }

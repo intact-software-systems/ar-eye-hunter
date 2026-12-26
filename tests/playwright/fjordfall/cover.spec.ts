@@ -1,0 +1,35 @@
+import { expect, test } from '@playwright/test';
+
+import { button } from './studio-controls.ts';
+
+test('choose a full postcard after turning the phone without hunting for nested scrollers', async ({ page }) => {
+    await page.goto('/');
+    for (
+        const name of [
+            'Start drawing',
+            'Try the trout',
+            'Wake up',
+            'Save to album',
+            'Back to editing',
+            'Back to drawing',
+            'Home screen',
+            'My view of home'
+        ]
+    ) {
+        await button(page, name).click();
+    }
+    const postcard = button(page, 'Postcard 1');
+    for (const [width, height] of [[480, 320], [568, 320], [844, 390], [390, 844], [320, 568]]) {
+        await page.setViewportSize({ width, height });
+        for (const choice of [button(page, 'Automatic'), postcard]) {
+            await choice.scrollIntoViewIfNeeded();
+            await expect(choice).toBeInViewport({ ratio: 1, timeout: 1500 });
+            await expect(button(page, 'Close')).toBeInViewport({ ratio: 1 });
+            await expect(button(page, 'Use on Continue')).toBeInViewport({ ratio: 1 });
+        }
+    }
+    await postcard.click();
+    await button(page, 'Use on Continue').click();
+    await expect(button(page, 'Continue').getByAltText('Home portrait')).toBeVisible();
+    await expect(button(page, 'My view of home')).toHaveText('Cover');
+});

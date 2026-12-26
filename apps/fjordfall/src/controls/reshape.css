@@ -1,0 +1,52 @@
+dialog.reshape[open] {
+    width: min(96vw, 740px);
+    max-height: 96dvh;
+    max-width: 96vw;
+    padding: 7px;
+    gap: 5px;
+    color: inherit;
+    font-size: 15px;
+}
+.reshape > * { flex-shrink: 0; }
+.reshape-title, .reshape-actions, .reshape-tools, .reshape-views {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 5px;
+    align-items: center;
+}
+.reshape-title label { justify-content: end; }
+.reshape-title select { width: 60px; height: 44px; }
+.reshape-tools { grid-template-columns: repeat(4,minmax(0,1fr)); }
+.reshape-tools button:first-child { grid-column: span 2; }
+.reshape-actions:has(:nth-child(3)) { grid-template-columns: 1fr 1.3fr 1fr; }
+.reshape-actions button { padding-inline: 2px; font-size: 14px; }
+.reshape-tools button, .reshape-result button { font-size: 14px; padding: 3px; }
+.reshape-views { grid-template-columns: 1.2fr 1fr; }
+.reshape-input, .reshape-result { min-width: 0; background: var(--ui-surface,#0b192f); border-radius: 8px; }
+.reshape-input { aspect-ratio: 1; cursor: crosshair; }
+.reshape-result { display: grid; grid-template-rows: minmax(0,1fr) auto; align-self: stretch; }
+.reshape-views canvas { position: static; }
+.reshape small { text-align: left; line-height: 1.25; min-height: 2.5em; }
+.reshape [role=status] { color: var(--soft); }
+@media(orientation:landscape) and (max-height:600px) {
+    dialog.reshape[open] {
+        display: grid;
+        grid-template-columns: 224px minmax(0,1fr);
+        gap: 2px 8px;
+        padding: 4px;
+    }
+    .reshape-tools { row-gap: 2px; }
+    .reshape > :not(.reshape-views) { grid-column: 1; }
+    .reshape-views { grid-column: 2; grid-row: 1/6; align-self:center; }
+}
+.reshape-title { grid-template-columns: 1.25fr 1fr 1fr auto; gap: 4px; }
+.reshape-title button { font-size: 13px; padding: 2px; }
+.reshape-views:not([data-view=Both]) { grid-template-columns: minmax(0,1fr); }
+.reshape-views:not([data-view=Both]) > div { width: min(100%, 46dvh); justify-self: center; aspect-ratio: 1; }
+.reshape-result[hidden] { display: none; }
+@media(orientation:landscape) and (max-height:600px) {
+    .reshape small { min-height:0; font-size:12px; }
+    .reshape-title label span { display:none; }
+    .reshape-views:not([data-view=Both]) > div { width: min(100%, 85dvh); }
+}
+.workshop-panel .sculpt-tools:has(> button:nth-child(7)) { grid-template-columns: repeat(3,minmax(0,1fr)); }

@@ -20,3 +20,5 @@
 | [GA16](game-assets/ga16.md#ga16) | Validate an author export across affected games | In force, amended by GA18 |
 | [GA17](game-assets/ga17.md#ga17) | Compare frames and rehearse world poses in Studio | In force |
 | [GA18](game-assets/ga18.md#ga18) | Bundle the Blender export adapter with author tooling | In force |
+| [GA19](game-assets/ga19.md#ga19) | Select a single full-detail model for repeated scenery | In force |
+| [GA20](game-assets/ga20.md#ga20) | Choose the vertex layout during game asset preparation | In force |

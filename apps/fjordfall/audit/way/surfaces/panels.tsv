@@ -1,0 +1,801 @@
+Area	Layout	Panel	Peak targets	Actions	Exit candidates	Other panel observed
+Adventures	desktop	Adventures	13	13	—	Start adventure → Play
+Adventures	desktop	Arrival tray	19	1	—	Edit tools → Editor
+Adventures	desktop	Bring to life	25	12	—	Here · Fjordfall → Play / Meet companion → Play / Release fish → Play
+Adventures	desktop	Choose world	19	12	Stop show → Choose world	Adventures → Adventures / Grasslands → Play / Little Fjord Village → Play / Secret islands → Play / Watch parade → Play
+Adventures	desktop	Editor	45	38	Done → Editor / Resume play → Play / Undo → Editor	Draw → Paper / Landmarks → Landmarks / Play · Enter world → Play / Rehearse adventure → Play / Resume play → Play / Test game → Rescue · 4 objectives / Test game → Sandbox · 5 objectives / Try World effect → World effect / Worlds → Local worlds
+Adventures	desktop	Exploration map	8	1	Back → Play	Back → Play
+Adventures	desktop	Field guide	3	2	—	Start fish → Paper
+Adventures	desktop	Home	13	5	—	CreateStart drawing → Paper / Explore lagoon → Play / Open Secret islands → Play / PlayChoose world or adventure → Choose world / Settings → Settings
+Adventures	desktop	Landmarks	17	3	—	Add shell factory → Editor / Add workshop → Editor
+Adventures	desktop	Local worlds	14	5	Close → Editor / Home → Home	Close → Editor / Home → Home / Import world → Editor / Settings → Settings
+Adventures	desktop	My companion	14	6	Close → Play	Close → Play
+Adventures	desktop	Paper	37	13	Home screen → Home	Build → Editor / Guide → Field guide / Home screen → Home / Make 3D → Workshop / Worlds → Local worlds
+Adventures	desktop	Photo mode	10	1	Back to freeze → Play	Back to freeze → Play
+Adventures	desktop	Placement	21	1	—	Place here → Arrival tray
+Adventures	desktop	Play	15	19	Back to play → Play / Resume → Play	Edit world → Editor / Keep lighthouse in Story Harbour → Editor / Map → Exploration map / My companion → My companion / Photo mode → Photo mode / Play menu → Play menu / Quick build → Quick build
+Adventures	desktop	Play menu	14	5	Close → Play / Escape → Play	1×¼× SlowFreeze → Play / Close → Play / Escape → Play
+Adventures	desktop	Quick build	14	5	—	Lay a pine plank → Editor / Use as crossing → Editor
+Adventures	desktop	Rescue · 4 objectives	8	2	—	Edit world → Editor
+Adventures	desktop	Sandbox · 5 objectives	10	2	—	Edit world → Editor
+Adventures	desktop	Settings	13	2	Close → Editor / Close → Home / Close → Paper	Close → Editor / Close → Home / Close → Paper
+Adventures	desktop	Workshop	24	2	—	Bring into my world → Placement / Bring to life → Bring to life
+Adventures	desktop	World effect	9	2	—	—
+Adventures	phone	Adventures	13	13	—	Start adventure → Play
+Adventures	phone	Arrival tray	19	1	—	Edit tools → Editor
+Adventures	phone	Bring to life	21	12	—	Here · Fjordfall → Play / Meet companion → Play / Release fish → Play
+Adventures	phone	Choose world	17	12	Stop show → Choose world	Adventures → Adventures / Grasslands → Play / Little Fjord Village → Play / Secret islands → Play / Watch parade → Play
+Adventures	phone	Editor	39	48	Done → Editor / Resume play → Play / Undo → Editor	Draw → Paper / Landmarks → Landmarks / Play · Enter world → Play / Rehearse adventure → Play / Resume play → Play / Test game → Rescue · 4 objectives / Test game → Sandbox · 5 objectives / Try World effect → World effect / Worlds → Local worlds
+Adventures	phone	Exploration map	8	1	Back → Play	Back → Play
+Adventures	phone	Field guide	3	2	—	Start fish → Paper
+Adventures	phone	Home	13	5	—	CreateStart drawing → Paper / Explore lagoon → Play / Open Secret islands → Play / PlayChoose world or adventure → Choose world / Settings → Settings
+Adventures	phone	Home screen	6	2	Resume → Play	Photo mode → Photo mode / Resume → Play
+Adventures	phone	Landmarks	13	3	—	Add shell factory → Editor / Add workshop → Editor
+Adventures	phone	Local worlds	14	5	Close → Editor / Home → Home	Close → Editor / Home → Home / Import world → Editor / Settings → Settings
+Adventures	phone	My companion	14	6	Close → Play	Close → Play
+Adventures	phone	Paper	26	13	Home screen → Home	Build → Editor / Home screen → Home / Make 3D → Workshop / Worlds → Local worlds
+Adventures	phone	Photo mode	11	1	Back to freeze → Home screen	Back to freeze → Home screen
+Adventures	phone	Placement	21	1	—	Place here → Arrival tray
+Adventures	phone	Play	17	19	Back to play → Play	Edit world → Editor / Keep lighthouse in Story Harbour → Editor / Map → Exploration map / My companion → My companion / Play menu → Play menu / Quick build → Quick build
+Adventures	phone	Play menu	14	5	Close → Play / Escape → Play	1×¼× SlowFreeze → Home screen / 1×¼× SlowFreeze → Play / Close → Play / Escape → Play
+Adventures	phone	Quick build	16	5	—	Lay a pine plank → Editor / Use as crossing → Editor
+Adventures	phone	Rescue · 4 objectives	9	2	—	Edit world → Editor
+Adventures	phone	Sandbox · 5 objectives	11	2	—	Edit world → Editor
+Adventures	phone	Settings	13	2	Close → Editor / Close → Home / Close → Paper	Close → Editor / Close → Home / Close → Paper
+Adventures	phone	Workshop	23	2	—	Bring into my world → Placement / Bring to life → Bring to life
+Adventures	phone	World effect	10	2	—	—
+Adventures	tablet	Adventures	13	13	—	Start adventure → Play
+Adventures	tablet	Arrival tray	19	1	—	Edit tools → Editor
+Adventures	tablet	Bring to life	25	12	—	Here · Fjordfall → Play / Meet companion → Play / Release fish → Play
+Adventures	tablet	Choose world	23	12	Stop show → Choose world	Adventures → Adventures / Grasslands → Play / Little Fjord Village → Play / Secret islands → Play / Watch parade → Play
+Adventures	tablet	Editor	51	38	Done → Editor / Resume play → Play / Undo → Editor	Draw → Paper / Landmarks → Landmarks / Play · Enter world → Play / Rehearse adventure → Play / Resume play → Play / Test game → Rescue · 4 objectives / Test game → Sandbox · 5 objectives / Try World effect → World effect / Worlds → Local worlds
+Adventures	tablet	Exploration map	8	1	Back → Play	Back → Play
+Adventures	tablet	Field guide	3	2	—	Start fish → Paper
+Adventures	tablet	Home	13	5	—	CreateStart drawing → Paper / Explore lagoon → Play / Open Secret islands → Play / PlayChoose world or adventure → Choose world / Settings → Settings
+Adventures	tablet	Landmarks	25	3	—	Add shell factory → Editor / Add workshop → Editor
+Adventures	tablet	Local worlds	14	5	Close → Editor / Home → Home	Close → Editor / Home → Home / Import world → Editor / Settings → Settings
+Adventures	tablet	My companion	14	6	Close → Play	Close → Play
+Adventures	tablet	Paper	33	13	Home screen → Home	Build → Editor / Guide → Field guide / Home screen → Home / Make 3D → Workshop / Worlds → Local worlds
+Adventures	tablet	Photo mode	11	1	Back to freeze → Play	Back to freeze → Play
+Adventures	tablet	Placement	21	1	—	Place here → Arrival tray
+Adventures	tablet	Play	17	21	Back to play → Play / Resume → Play	Edit world → Editor / Keep lighthouse in Story Harbour → Editor / Map → Exploration map / My companion → My companion / Photo mode → Photo mode / Play menu → Play menu / Quick build → Quick build
+Adventures	tablet	Play menu	14	5	Close → Play / Escape → Play	1×¼× SlowFreeze → Play / Close → Play / Escape → Play
+Adventures	tablet	Quick build	21	5	—	Lay a pine plank → Editor / Use as crossing → Editor
+Adventures	tablet	Rescue · 4 objectives	9	2	—	Edit world → Editor
+Adventures	tablet	Sandbox · 5 objectives	11	2	—	Edit world → Editor
+Adventures	tablet	Settings	16	2	Close → Editor / Close → Home / Close → Paper	Close → Editor / Close → Home / Close → Paper
+Adventures	tablet	Workshop	25	2	—	Bring into my world → Placement / Bring to life → Bring to life
+Adventures	tablet	World effect	10	2	—	—
+Adventures	wide	Adventures	13	13	—	Start adventure → Play
+Adventures	wide	Arrival tray	19	1	—	Edit tools → Editor
+Adventures	wide	Bring to life	22	4	—	—
+Adventures	wide	Choose world	11	12	Stop show → Choose world	Adventures → Adventures / Grasslands → Play / Little Fjord Village → Play / Secret islands → Play / Watch parade → Play
+Adventures	wide	Editor	33	23	Resume play → Play / Undo → Editor	Landmarks → Landmarks / Play · Enter world → Play / Resume play → Play / Try World effect → World effect / Worlds → Local worlds
+Adventures	wide	Exploration map	8	1	Back → Play	Back → Play
+Adventures	wide	Home	13	5	—	CreateStart drawing → Paper / Explore lagoon → Play / Open Secret islands → Play / PlayChoose world or adventure → Choose world / Settings → Settings
+Adventures	wide	Landmarks	9	2	—	Add workshop → Editor
+Adventures	wide	Local worlds	11	5	Close → Editor / Home → Home	Close → Editor / Home → Home / Import world → Editor / Settings → Settings
+Adventures	wide	My companion	11	3	Close → Play	Close → Play
+Adventures	wide	Paper	23	11	Home screen → Home	Home screen → Home / Make 3D → Workshop / Worlds → Local worlds
+Adventures	wide	Placement	21	1	—	Place here → Arrival tray
+Adventures	wide	Play	17	17	—	Edit world → Editor / Keep lighthouse in Story Harbour → Editor / Map → Exploration map / My companion → My companion / Play menu → Play menu / Quick build → Quick build
+Adventures	wide	Play menu	14	4	Close → Play / Escape → Play	1×¼× SlowFreeze → Play / Close → Play / Escape → Play
+Adventures	wide	Quick build	9	5	—	Lay a pine plank → Editor / Use as crossing → Editor
+Adventures	wide	Settings	7	2	Close → Editor / Close → Home	Close → Editor / Close → Home
+Adventures	wide	Workshop	23	2	—	Bring into my world → Placement / Bring to life → Bring to life
+Adventures	wide	World effect	10	2	—	—
+Arrival	desktop	Arrival tray	19	1	—	Edit tools → Editor
+Arrival	desktop	Bring to life	25	28	Done moving → Bring to life / Undo placement → Bring to life	Here · Fjordfall → Play / Keep face → Workshop / Keep here · Start driving → Play / Keep here · Take flight → Play / Meet companion → Play
+Arrival	desktop	Choose world	23	34	Cancel map → Choose world / Undo stroke → Choose world	Archipelago → Play / Blank world → Paper / Create world → Paper / Grasslands → Play / Trout Bay · 0 objects → Paper
+Arrival	desktop	Editor	43	23	Undo → Editor	Attach & place → Arrival tray / Draw → Paper / Landmarks → Landmarks / Play · Enter world → Play / Reposition → Placement / Worlds → Local worlds
+Arrival	desktop	Exploration map	8	3	—	Guide me → Play
+Arrival	desktop	Field guide	4	2	—	Start car → Paper
+Arrival	desktop	Home	13	6	—	Continue → Paper / CreateStart drawing → Paper / My explorer → My explorer / My library → My library / PlayChoose world or adventure → Choose world / Settings → Settings
+Arrival	desktop	Landmarks	16	2	Escape → Editor	Boathouse → Placement / Escape → Editor
+Arrival	desktop	Local worlds	14	10	Close → Editor / Close → Paper / Home → Home	Close → Editor / Close → Paper / Home → Home / Import world → Paper / New world → Paper / Settings → Settings
+Arrival	desktop	Make it magical	15	9	Cancel → Make it magical	Keep idea → Paper
+Arrival	desktop	My companion	13	6	Close → Play	Close → Play / Introduce → Play
+Arrival	desktop	My explorer	20	16	BadgeHelmetFaceBootsWingsCapeBackpackHair ✓Horns ✓TailJacket → My explorer / BadgeHelmetFaceBootsWingsCapeBackpackHair ✓HornsTailJacket ✓ → My explorer / BadgeHelmetFaceBootsWingsCapeBackpackHairHornsTailJacket ✓Fi → My explorer / BadgeHelmetFaceBootsWingsCapeBackpackHairHornsTailJacketFins → My explorer / Cancel → Home / Undo outfit → My explorer	Cancel → Home
+Arrival	desktop	My library	10	2	—	—
+Arrival	desktop	Paper	47	22	Undo → Paper	Build → Editor / Guide → Field guide / Make 3D → Workshop / Make it magical → Make it magical / Worlds → Local worlds
+Arrival	desktop	Photo mode	10	1	Back to freeze → Play	Back to freeze → Play
+Arrival	desktop	Placement	36	6	Cancel → Editor / TopBottomLeftRightFrontBack → Placement	Cancel → Editor / Place here → Arrival tray / Preview snap → Editor
+Arrival	desktop	Play	13	8	Back to My island → Play / Resume → Play	Edit world → Editor / Map → Exploration map / My companion → My companion / Photo mode → Photo mode / Play menu → Play menu
+Arrival	desktop	Play menu	13	1	—	1×¼× SlowFreeze → Play
+Arrival	desktop	Settings	12	6	Close → Home / Close → Paper	Close → Home / Close → Paper / Workspace layout → Workspace layout
+Arrival	desktop	Workshop	39	13	Home screen → Home / Undo choice → Workshop	Bring into my world → Placement / Bring to life → Bring to life / Home screen → Home / Worlds → Local worlds
+Arrival	desktop	Workspace layout	15	8	Cancel layout → Settings	Apply layout → Settings / Cancel layout → Settings
+Arrival	phone	Arrival tray	19	1	—	Edit tools → Editor
+Arrival	phone	Bring to life	21	29	Cancel → Workshop / Done moving → Bring to life / Undo placement → Bring to life	Cancel → Workshop / Here · Fjordfall → Play / Keep face → Workshop / Keep here · Start driving → Play / Keep here · Take flight → Play / Meet companion → Play
+Arrival	phone	Choose world	18	39	Back → Choose world / Cancel map → Choose world / Undo stroke → Choose world	Archipelago → Play / Blank world → Paper / Create island → Editor / Create world → Paper / Explore → Play / Grasslands → Play / Trout Bay · 0 objects → Paper
+Arrival	phone	Editor	39	21	Undo → Editor	Attach & place → Arrival tray / Draw → Paper / Landmarks → Landmarks / Play · Enter world → Play / Worlds → Local worlds
+Arrival	phone	Exploration map	8	3	—	Guide me → Play
+Arrival	phone	Field guide	4	2	—	Start car → Paper
+Arrival	phone	Home	13	7	—	Continue → Paper / CreateStart drawing → Paper / Explore lagoon → Play / My explorer → My explorer / My library → My library / PlayChoose world or adventure → Choose world / Settings → Settings
+Arrival	phone	Home screen	6	2	Resume → Play	Photo mode → Photo mode / Resume → Play
+Arrival	phone	Landmarks	12	1	—	Boathouse → Placement
+Arrival	phone	Local worlds	14	10	Close → Editor / Close → Paper / Home → Home	Close → Editor / Close → Paper / Home → Home / Import world → Paper / New world → Paper / Settings → Settings
+Arrival	phone	Make it magical	15	9	Cancel → Make it magical	Keep idea → Paper
+Arrival	phone	My companion	13	7	Close → Play	Close → Play / Introduce → Play
+Arrival	phone	My explorer	21	16	BadgeHelmetFaceBootsWingsCapeBackpackHair ✓Horns ✓TailJacket → My explorer / BadgeHelmetFaceBootsWingsCapeBackpackHair ✓HornsTailJacket ✓ → My explorer / BadgeHelmetFaceBootsWingsCapeBackpackHairHornsTailJacket ✓Fi → My explorer / BadgeHelmetFaceBootsWingsCapeBackpackHairHornsTailJacketFins → My explorer / Cancel → Home / Undo outfit → My explorer	Cancel → Home
+Arrival	phone	My library	13	2	—	—
+Arrival	phone	Paper	34	22	Undo → Paper	Build → Editor / Guide → Field guide / Make 3D → Workshop / Make it magical → Make it magical / Worlds → Local worlds
+Arrival	phone	Photo mode	11	1	Back to freeze → Home screen	Back to freeze → Home screen
+Arrival	phone	Placement	34	5	TopBottomLeftRightFrontBack → Placement	Place here → Arrival tray / Preview snap → Editor
+Arrival	phone	Play	14	12	Back home → Home / Back to My island → Play / Return to shore → Play	Back home → Home / Edit world → Editor / Map → Exploration map / My companion → My companion / Play menu → Play menu
+Arrival	phone	Play menu	13	1	—	1×¼× SlowFreeze → Home screen
+Arrival	phone	Settings	13	7	Close → Home / Close → Paper	Close → Home / Close → Paper / Workspace layout → Workspace layout
+Arrival	phone	Workshop	36	14	Home screen → Home / Undo choice → Workshop	Bring into my world → Placement / Bring to life → Bring to life / Home screen → Home / Play · Enter world → Play / Worlds → Local worlds
+Arrival	phone	Workspace layout	15	8	Cancel layout → Settings	Apply layout → Settings / Cancel layout → Settings
+Arrival	tablet	Arrival tray	19	1	—	Edit tools → Editor
+Arrival	tablet	Bring to life	25	28	Done moving → Bring to life / Undo placement → Bring to life	Here · Fjordfall → Play / Keep face → Workshop / Keep here · Start driving → Play / Keep here · Take flight → Play / Meet companion → Play
+Arrival	tablet	Choose world	25	34	Cancel map → Choose world / Undo stroke → Choose world	Archipelago → Play / Blank world → Paper / Create world → Paper / Grasslands → Play / Trout Bay · 0 objects → Paper
+Arrival	tablet	Editor	52	21	Undo → Editor	Attach & place → Arrival tray / Draw → Paper / Landmarks → Landmarks / Play · Enter world → Play / Worlds → Local worlds
+Arrival	tablet	Exploration map	8	3	—	Guide me → Play
+Arrival	tablet	Field guide	4	2	—	Start car → Paper
+Arrival	tablet	Home	13	7	—	Continue → Paper / CreateStart drawing → Paper / Explore lagoon → Play / My explorer → My explorer / My library → My library / PlayChoose world or adventure → Choose world / Settings → Settings
+Arrival	tablet	Landmarks	23	1	—	Boathouse → Placement
+Arrival	tablet	Local worlds	14	10	Close → Editor / Close → Paper / Home → Home	Close → Editor / Close → Paper / Home → Home / Import world → Paper / New world → Paper / Settings → Settings
+Arrival	tablet	Make it magical	15	9	Cancel → Make it magical	Keep idea → Paper
+Arrival	tablet	My companion	13	6	Close → Play	Close → Play / Introduce → Play
+Arrival	tablet	My explorer	20	16	BadgeHelmetFaceBootsWingsCapeBackpackHair ✓Horns ✓TailJacket → My explorer / BadgeHelmetFaceBootsWingsCapeBackpackHair ✓HornsTailJacket ✓ → My explorer / BadgeHelmetFaceBootsWingsCapeBackpackHairHornsTailJacket ✓Fi → My explorer / BadgeHelmetFaceBootsWingsCapeBackpackHairHornsTailJacketFins → My explorer / Cancel → Home / Undo outfit → My explorer	Cancel → Home
+Arrival	tablet	My library	18	2	—	—
+Arrival	tablet	Paper	42	22	Undo → Paper	Build → Editor / Guide → Field guide / Make 3D → Workshop / Make it magical → Make it magical / Worlds → Local worlds
+Arrival	tablet	Photo mode	11	1	Back to freeze → Play	Back to freeze → Play
+Arrival	tablet	Placement	36	6	Cancel → Editor / TopBottomLeftRightFrontBack → Placement	Cancel → Editor / Place here → Arrival tray / Preview snap → Editor
+Arrival	tablet	Play	14	13	Back home → Home / Back to My island → Play / Resume → Play / Return to shore → Play	Back home → Home / Edit world → Editor / Map → Exploration map / My companion → My companion / Photo mode → Photo mode / Play menu → Play menu
+Arrival	tablet	Play menu	13	1	—	1×¼× SlowFreeze → Play
+Arrival	tablet	Settings	16	7	Close → Home / Close → Paper	Close → Home / Close → Paper / Workspace layout → Workspace layout
+Arrival	tablet	Workshop	38	13	Home screen → Home / Undo choice → Workshop	Bring into my world → Placement / Bring to life → Bring to life / Home screen → Home / Worlds → Local worlds
+Arrival	tablet	Workspace layout	15	8	Cancel layout → Settings	Apply layout → Settings / Cancel layout → Settings
+Arrival	wide	Arrival tray	19	1	—	Edit tools → Editor
+Arrival	wide	Bring to life	22	28	Done moving → Bring to life / Undo placement → Bring to life	Here · Fjordfall → Play / Keep face → Workshop / Keep here · Start driving → Play / Keep here · Take flight → Play / Meet companion → Play
+Arrival	wide	Choose world	15	26	Cancel map → Choose world / Undo stroke → Choose world	Archipelago → Play / Create island → Editor / Create world → Paper / Trout Bay · 0 objects → Paper
+Arrival	wide	Editor	33	10	—	Draw → Paper / Play · Enter world → Play / Worlds → Local worlds
+Arrival	wide	Home	13	7	—	Continue → Paper / CreateStart drawing → Paper / Explore lagoon → Play / My explorer → My explorer / My library → My library / PlayChoose world or adventure → Choose world / Settings → Settings
+Arrival	wide	Local worlds	11	9	Close → Editor / Close → Paper / Home → Home	Close → Editor / Close → Paper / Home → Home / New world → Paper / Settings → Settings
+Arrival	wide	Make it magical	15	9	Cancel → Make it magical	Keep idea → Paper
+Arrival	wide	My companion	11	6	Close → Play	Close → Play / Introduce → Play
+Arrival	wide	My explorer	20	16	BadgeHelmetFaceBootsWingsCapeBackpackHair ✓Horns ✓TailJacket → My explorer / BadgeHelmetFaceBootsWingsCapeBackpackHair ✓HornsTailJacket ✓ → My explorer / BadgeHelmetFaceBootsWingsCapeBackpackHairHornsTailJacket ✓Fi → My explorer / BadgeHelmetFaceBootsWingsCapeBackpackHairHornsTailJacketFins → My explorer / Cancel → Home / Undo outfit → My explorer	Cancel → Home
+Arrival	wide	My library	7	1	—	—
+Arrival	wide	Paper	34	20	Undo → Paper	Make 3D → Workshop / Make it magical → Make it magical / Worlds → Local worlds
+Arrival	wide	Placement	21	1	—	Place here → Arrival tray
+Arrival	wide	Play	14	9	Back home → Home / Back to My island → Play / Return to shore → Play	Back home → Home / Edit world → Editor / My companion → My companion
+Arrival	wide	Settings	7	7	Close → Home / Close → Paper	Close → Home / Close → Paper / Workspace layout → Workspace layout
+Arrival	wide	Workshop	29	9	Home screen → Home / Undo choice → Workshop	Bring into my world → Placement / Bring to life → Bring to life / Home screen → Home / Worlds → Local worlds
+Arrival	wide	Workspace layout	9	8	Cancel layout → Settings	Apply layout → Settings / Cancel layout → Settings
+Bringing to life	desktop	Arrival tray	20	3	Resume exploring → Play	Edit tools → Editor / Resume exploring → Play / Worlds → Local worlds
+Bringing to life	desktop	Become a drawing	4	2	—	Become → Play
+Bringing to life	desktop	Bring to life	25	43	Back → Bring to life / Cancel → Workshop / Undo placement → Bring to life	Cancel → Workshop / Drive now → Play / Fly now → Play / Here · Fjordfall → Play / Keep Moving platform → Workshop / Keep face → Workshop / Keep for later → Workshop / Keep here · Start driving → Play / Keep here · Start walking → Play / Meet companion → Play / Release at 75% → Play / Release fish → Play / Step ashore in new Archipelago → Play / Swim now → Play
+Bringing to life	desktop	Choose world	17	3	—	Archipelago → Play / Fjordfall → Play / Grasslands → Play
+Bringing to life	desktop	Combine drawings	23	5	—	—
+Bringing to life	desktop	Creation 1 actions	8	1	—	Edit creation → Workshop
+Bringing to life	desktop	Drive	11	1	—	—
+Bringing to life	desktop	Edit swimming	20	5	Done → Workshop / Undo point → Edit swimming	Done → Workshop
+Bringing to life	desktop	Editor	42	26	Cancel borrowing → Editor	Draw → Paper / Edit creation → Workshop / Make it move → Moving part / Move to water → Placement / Play · Enter world → Play / Powers → Workshop / Try Float → Float / Try Fly → Fly / Worlds → Local worlds
+Bringing to life	desktop	Find pairs	15	11	Back → Find pairs / Leave out → Find pairs	Keep flight → Workshop
+Bringing to life	desktop	First friend	5	3	Back → Play	Back → Play / Come with me → Play
+Bringing to life	desktop	Float	11	1	—	Keep ability → Editor
+Bringing to life	desktop	Home	13	3	—	CreateStart drawing → Paper / My explorer → My explorer / PlayChoose world or adventure → Choose world
+Bringing to life	desktop	Local worlds	14	6	Close → Editor / Close → Paper / Close → Workshop / Home → Home	Close → Editor / Close → Paper / Close → Workshop / Fjordfall · 0 objects → Workshop / Home → Home / Import world → Editor / New world → Paper
+Bringing to life	desktop	Magic paint	29	7	Cancel → Workshop	Cancel → Workshop / Keep paint → Workshop
+Bringing to life	desktop	Make it magical	15	4	Cancel → Paper	Cancel → Paper / Keep idea → Paper
+Bringing to life	desktop	Make music	12	8	Cancel → Workshop	Cancel → Workshop / Keep tune → Workshop
+Bringing to life	desktop	Meet Pip	17	5	—	Place in this world → Placement
+Bringing to life	desktop	Meet Skim	12	7	—	Place in this world → Placement
+Bringing to life	desktop	Moving part	9	5	Cancel → Editor	Cancel → Editor / Keep motion → Editor
+Bringing to life	desktop	My companion	17	42	Back → My companion / Close → Play	Close → Play / Confirm forget companion → Play / Copy my steps → Play / Dance together → Play / Introduce → Play
+Bringing to life	desktop	My explorer	21	4	Done → Home	Done → Home
+Bringing to life	desktop	Paper	47	26	Undo → Paper	Animate → Bring to life / Make 3D → Workshop / Make it magical → Make it magical / Wake up → Wake up / Worlds → Local worlds
+Bringing to life	desktop	Photo mode	10	1	Resume → Play	Resume → Play
+Bringing to life	desktop	Placement	29	4	Cancel → Editor / Cancel → Workshop	Cancel → Editor / Cancel → Workshop / Move here → Arrival tray / Place here → Arrival tray
+Bringing to life	desktop	Play	16	26	Exit Creation 1 → Play / Resume → Play / Return to avatar → Play / Return to shore → Play / Stop copying → Play / Stop dance → Play	Actions for Creation 1 → Creation 1 actions / Edit fish → Workshop / Edit world → Editor / How did you do that? → Meet Pip / How did you do that? → Meet Skim / Make friends → First friend / My companion → My companion / Photo mode → Photo mode / Play menu → Play menu
+Bringing to life	desktop	Play menu	13	8	Close → Play / Hide residents → Play menu	1×¼× SlowFreeze → Play / Become a drawing → Become a drawing / Celebrate → Play / Close → Play / Wave → Play
+Bringing to life	desktop	Try finishes	20	4	—	Keep finish → Workshop
+Bringing to life	desktop	Wake up	13	7	Back to drawing → Paper	Back to drawing → Paper / Keep movement → Workshop / Swim now → Play
+Bringing to life	desktop	Workshop	48	43	Back → Workshop / Done → Workshop / Undo choice → Workshop / Undo → Workshop	Apply changes → Arrival tray / Bring into my world → Placement / Bring to life → Bring to life / Choose water → Placement / Combine → Combine drawings / Edit swimming → Edit swimming / Find pairs → Find pairs / Fly copyin Fjordfall → Play / Magic paint → Magic paint / Make music → Make music / Try Drive → Drive / Try finishes → Try finishes / Try it → Play / Worlds → Local worlds
+Bringing to life	phone	Arrival tray	20	3	Resume exploring → Play / Resume exploring → Play menu	Edit tools → Editor / Resume exploring → Play / Resume exploring → Play menu / Worlds → Local worlds
+Bringing to life	phone	Become a drawing	4	2	—	Become → Play
+Bringing to life	phone	Bring to life	23	44	Back → Bring to life / Cancel → Workshop / Undo placement → Bring to life	Cancel → Workshop / Drive now → Play / Fly now → Play / Here · Fjordfall → Play / Keep Moving platform → Workshop / Keep face → Workshop / Keep for later → Workshop / Keep here · Start driving → Play / Keep here · Start walking → Play / Meet companion → Play / Release at 75% → Play / Release fish → Play / Step ashore in new Archipelago → Play / Swim now → Play
+Bringing to life	phone	Choose world	16	3	—	Archipelago → Editor / Archipelago → Play / Fjordfall → Play / Grasslands → Play
+Bringing to life	phone	Combine drawings	24	6	—	Attach part → Workshop
+Bringing to life	phone	Creation 1 actions	8	1	—	Edit creation → Workshop
+Bringing to life	phone	Drive	14	1	—	—
+Bringing to life	phone	Edit swimming	20	5	Done → Workshop / Undo point → Edit swimming	Done → Workshop
+Bringing to life	phone	Editor	38	26	Cancel borrowing → Editor	Draw → Paper / Edit creation → Workshop / Make it move → Moving part / Move to water → Placement / Play · Enter world → Play / Powers → Workshop / Try Float → Float / Worlds → Local worlds
+Bringing to life	phone	Exploration map	8	1	Back → Play	Back → Play
+Bringing to life	phone	Find pairs	15	12	Back → Find pairs / Leave out → Find pairs / Resume preview → Find pairs	Keep flight → Workshop
+Bringing to life	phone	First friend	5	3	Back → Play	Back → Play / Come with me → Play
+Bringing to life	phone	Float	14	1	—	Keep ability → Editor
+Bringing to life	phone	Home	13	3	—	CreateStart drawing → Paper / My explorer → My explorer / PlayChoose world or adventure → Choose world
+Bringing to life	phone	Home screen	6	1	Resume → Play	Resume → Play
+Bringing to life	phone	Local worlds	14	6	Close → Arrival tray / Close → Editor / Close → Paper / Close → Workshop / Home → Home	Close → Arrival tray / Close → Editor / Close → Paper / Close → Workshop / Fjordfall · 0 objects → Workshop / Home → Home / Import world → Editor / Import world → Paper / New world → Paper
+Bringing to life	phone	Magic paint	33	7	Cancel → Workshop	Cancel → Workshop / Keep paint → Workshop
+Bringing to life	phone	Make it magical	15	4	Cancel → Paper	Cancel → Paper / Keep idea → Paper
+Bringing to life	phone	Make music	12	8	Cancel → Workshop	Cancel → Workshop / Keep tune → Workshop
+Bringing to life	phone	Meet Pip	17	5	—	Place in this world → Placement
+Bringing to life	phone	Meet Skim	12	7	—	Place in this world → Arrival tray
+Bringing to life	phone	Moving part	9	5	Cancel → Editor	Cancel → Editor / Keep motion → Editor
+Bringing to life	phone	My companion	17	47	Back → My companion / Close → Play	Close → Play / Confirm forget companion → Play / Copy my steps → Play / Dance together → Play / Introduce → Play / Save home → Paper / Skip → Play
+Bringing to life	phone	My explorer	21	4	Done → Home	Done → Home
+Bringing to life	phone	Paper	35	27	Undo → Paper	Animate → Bring to life / Explore world → Play / Make 3D → Workshop / Make it magical → Make it magical / Wake up → Wake up / Worlds → Local worlds
+Bringing to life	phone	Photo mode	11	1	Resume → Play	Resume → Play
+Bringing to life	phone	Placement	29	4	Cancel → Editor / Cancel → Workshop	Cancel → Editor / Cancel → Workshop / Move here → Arrival tray / Place here → Arrival tray
+Bringing to life	phone	Play	17	25	Exit Creation 1 → Play / Return to avatar → Play / Return to shore → Play / Stop copying → Play / Stop dance → Play	Actions for Creation 1 → Creation 1 actions / Edit fish → Workshop / Edit world → Editor / How did you do that? → Meet Pip / How did you do that? → Meet Skim / Make friends → First friend / My companion → My companion / Photo mode → Photo mode / Play menu → Play menu
+Bringing to life	phone	Play menu	13	8	Close → Play / Hide residents → Play menu	1×¼× SlowFreeze → Home screen / Become a drawing → Become a drawing / Celebrate → Play / Close → Play / Wave → Play
+Bringing to life	phone	Try finishes	20	4	—	Keep finish → Workshop
+Bringing to life	phone	Wake up	13	7	Back to drawing → Paper	Back to drawing → Paper / Keep movement → Workshop / Swim now → Play
+Bringing to life	phone	Workshop	42	43	Back → Workshop / Done → Workshop / Undo choice → Workshop / Undo → Workshop	Apply changes → Arrival tray / Bring into my world → Placement / Bring to life → Bring to life / Choose water → Placement / Combine → Combine drawings / Edit swimming → Edit swimming / Find pairs → Find pairs / Fly copyin Fjordfall → Play / Magic paint → Magic paint / Make music → Make music / Try Drive → Drive / Try finishes → Try finishes / Try it → Play / Worlds → Local worlds
+Bringing to life	tablet	Arrival tray	20	3	Resume exploring → Play	Edit tools → Editor / Resume exploring → Play / Worlds → Local worlds
+Bringing to life	tablet	Become a drawing	4	2	—	Become → Play
+Bringing to life	tablet	Bring to life	25	43	Back → Bring to life / Cancel → Workshop / Undo placement → Bring to life	Cancel → Workshop / Drive now → Play / Fly now → Play / Here · Fjordfall → Play / Keep Moving platform → Workshop / Keep face → Workshop / Keep for later → Workshop / Keep here · Start driving → Play / Keep here · Start walking → Play / Meet companion → Play / Release at 75% → Play / Release fish → Play / Step ashore in new Archipelago → Play / Swim now → Play
+Bringing to life	tablet	Choose world	26	3	—	Archipelago → Play / Fjordfall → Play / Grasslands → Play
+Bringing to life	tablet	Combine drawings	23	5	—	—
+Bringing to life	tablet	Creation 1 actions	8	1	—	Edit creation → Workshop
+Bringing to life	tablet	Drive	14	1	—	—
+Bringing to life	tablet	Edit swimming	20	5	Done → Workshop / Undo point → Edit swimming	Done → Workshop
+Bringing to life	tablet	Editor	50	26	Cancel borrowing → Editor	Draw → Paper / Edit creation → Workshop / Make it move → Moving part / Move to water → Placement / Play · Enter world → Play / Powers → Workshop / Try Float → Float / Try Fly → Fly / Worlds → Local worlds
+Bringing to life	tablet	Find pairs	15	12	Back → Find pairs / Leave out → Find pairs / Resume preview → Find pairs	Keep flight → Workshop
+Bringing to life	tablet	First friend	5	3	Back → Play	Back → Play / Come with me → Play
+Bringing to life	tablet	Float	14	1	—	Keep ability → Editor
+Bringing to life	tablet	Home	13	3	—	CreateStart drawing → Paper / My explorer → My explorer / PlayChoose world or adventure → Choose world
+Bringing to life	tablet	Local worlds	14	6	Close → Editor / Close → Paper / Close → Workshop / Home → Home	Close → Editor / Close → Paper / Close → Workshop / Fjordfall · 0 objects → Workshop / Home → Home / Import world → Editor / New world → Paper
+Bringing to life	tablet	Magic paint	37	7	Cancel → Workshop	Cancel → Workshop / Keep paint → Workshop
+Bringing to life	tablet	Make it magical	15	4	Cancel → Paper	Cancel → Paper / Keep idea → Paper
+Bringing to life	tablet	Make music	12	8	Cancel → Workshop	Cancel → Workshop / Keep tune → Workshop
+Bringing to life	tablet	Meet Pip	17	5	—	Place in this world → Placement
+Bringing to life	tablet	Meet Skim	12	7	—	Place in this world → Placement
+Bringing to life	tablet	Moving part	9	5	Cancel → Editor	Cancel → Editor / Keep motion → Editor
+Bringing to life	tablet	My companion	17	42	Back → My companion / Close → Play	Close → Play / Confirm forget companion → Play / Copy my steps → Play / Dance together → Play / Introduce → Play
+Bringing to life	tablet	My explorer	21	4	Done → Home	Done → Home
+Bringing to life	tablet	Paper	43	26	Undo → Paper	Animate → Bring to life / Make 3D → Workshop / Make it magical → Make it magical / Wake up → Wake up / Worlds → Local worlds
+Bringing to life	tablet	Photo mode	11	1	Resume → Play	Resume → Play
+Bringing to life	tablet	Placement	29	4	Cancel → Editor / Cancel → Workshop	Cancel → Editor / Cancel → Workshop / Move here → Arrival tray / Place here → Arrival tray
+Bringing to life	tablet	Play	17	26	Exit Creation 1 → Play / Resume → Play / Return to avatar → Play / Return to shore → Play / Stop copying → Play / Stop dance → Play	Actions for Creation 1 → Creation 1 actions / Edit fish → Workshop / Edit world → Editor / How did you do that? → Meet Pip / How did you do that? → Meet Skim / Make friends → First friend / My companion → My companion / Photo mode → Photo mode / Play menu → Play menu
+Bringing to life	tablet	Play menu	13	8	Close → Play / Hide residents → Play menu	1×¼× SlowFreeze → Play / Become a drawing → Become a drawing / Celebrate → Play / Close → Play / Wave → Play
+Bringing to life	tablet	Try finishes	20	4	—	Keep finish → Workshop
+Bringing to life	tablet	Wake up	13	7	Back to drawing → Paper	Back to drawing → Paper / Keep movement → Workshop / Swim now → Play
+Bringing to life	tablet	Workshop	53	43	Back → Workshop / Done → Workshop / Undo choice → Workshop / Undo → Workshop	Apply changes → Arrival tray / Bring into my world → Placement / Bring to life → Bring to life / Choose water → Placement / Combine → Combine drawings / Edit swimming → Edit swimming / Find pairs → Find pairs / Fly copyin Fjordfall → Play / Magic paint → Magic paint / Make music → Make music / Try Drive → Drive / Try finishes → Try finishes / Try it → Play / Worlds → Local worlds
+Bringing to life	wide	Arrival tray	20	3	Resume exploring → Play	Edit tools → Editor / Resume exploring → Play / Worlds → Local worlds
+Bringing to life	wide	Become a drawing	4	2	—	Become → Play
+Bringing to life	wide	Bring to life	22	42	Back → Bring to life / Cancel → Workshop / Undo placement → Bring to life	Cancel → Workshop / Drive now → Play / Fly now → Play / Here · Fjordfall → Play / Keep Moving platform → Workshop / Keep face → Workshop / Keep for later → Workshop / Keep here · Start driving → Play / Keep here · Start walking → Play / Meet companion → Play / Release at 75% → Play / Release fish → Play / Step ashore in new Archipelago → Play / Swim now → Play
+Bringing to life	wide	Choose world	14	3	—	Archipelago → Play / Fjordfall → Play / Grasslands → Play
+Bringing to life	wide	Combine drawings	23	5	—	—
+Bringing to life	wide	Creation 1 actions	8	1	—	Edit creation → Workshop
+Bringing to life	wide	Drive	14	1	—	—
+Bringing to life	wide	Edit swimming	14	5	Done → Workshop / Undo point → Edit swimming	Done → Workshop
+Bringing to life	wide	Editor	34	26	Cancel borrowing → Editor	Draw → Paper / Edit creation → Workshop / Make it move → Moving part / Move to water → Placement / Play · Enter world → Play / Powers → Workshop / Try Float → Float / Worlds → Local worlds
+Bringing to life	wide	Find pairs	15	12	Back → Find pairs / Leave out → Find pairs / Resume preview → Find pairs	Keep flight → Workshop
+Bringing to life	wide	First friend	5	3	Back → Play	Back → Play / Come with me → Play
+Bringing to life	wide	Float	14	1	—	Keep ability → Editor
+Bringing to life	wide	Home	13	3	—	CreateStart drawing → Paper / My explorer → My explorer / PlayChoose world or adventure → Choose world
+Bringing to life	wide	Home screen	6	1	Resume → Play	Resume → Play
+Bringing to life	wide	Local worlds	11	6	Close → Editor / Close → Paper / Close → Workshop / Home → Home	Close → Editor / Close → Paper / Close → Workshop / Fjordfall · 0 objects → Workshop / Home → Home / Import world → Editor / New world → Paper
+Bringing to life	wide	Magic paint	33	7	Cancel → Workshop	Cancel → Workshop / Keep paint → Workshop
+Bringing to life	wide	Make it magical	15	4	Cancel → Paper	Cancel → Paper / Keep idea → Paper
+Bringing to life	wide	Make music	12	8	Cancel → Workshop	Cancel → Workshop / Keep tune → Workshop
+Bringing to life	wide	Meet Pip	17	5	—	Place in this world → Placement
+Bringing to life	wide	Meet Skim	12	7	—	Place in this world → Placement
+Bringing to life	wide	Moving part	7	5	Cancel → Editor	Cancel → Editor / Keep motion → Editor
+Bringing to life	wide	My companion	16	42	Back → My companion / Close → Play	Close → Play / Confirm forget companion → Play / Copy my steps → Play / Dance together → Play / Introduce → Play
+Bringing to life	wide	My explorer	21	4	Done → Home	Done → Home
+Bringing to life	wide	Paper	35	25	Undo → Paper	Make 3D → Bring to life / Make 3D → Local worlds / Make 3D → Workshop / Make it magical → Make it magical / Wake up → Wake up / Worlds → Local worlds
+Bringing to life	wide	Photo mode	11	1	Resume → Play	Resume → Play
+Bringing to life	wide	Placement	29	4	Cancel → Editor / Cancel → Workshop	Cancel → Editor / Cancel → Workshop / Move here → Arrival tray / Place here → Arrival tray
+Bringing to life	wide	Play	17	26	Exit Creation 1 → Play / Return to avatar → Play / Return to shore → Play / Stop copying → Play / Stop dance → Play	Actions for Creation 1 → Creation 1 actions / Edit fish → Workshop / Edit world → Editor / How did you do that? → Meet Pip / How did you do that? → Meet Skim / Make friends → First friend / My companion → My companion / Photo mode → Photo mode / Play menu → Play menu
+Bringing to life	wide	Play menu	13	8	Close → Play / Hide residents → Play menu	1×¼× SlowFreeze → Home screen / Become a drawing → Become a drawing / Celebrate → Play / Close → Play / Wave → Play
+Bringing to life	wide	Try finishes	20	4	—	Keep finish → Workshop
+Bringing to life	wide	Wake up	13	7	Back to drawing → Paper	Back to drawing → Paper / Keep movement → Workshop / Swim now → Play
+Bringing to life	wide	Workshop	40	43	Back → Workshop / Done → Workshop / Undo choice → Workshop / Undo → Workshop	Apply changes → Arrival tray / Bring into my world → Placement / Bring to life → Bring to life / Choose water → Placement / Combine → Combine drawings / Edit swimming → Edit swimming / Find pairs → Find pairs / Fly copyin Fjordfall → Play / Magic paint → Magic paint / Make music → Make music / Try Drive → Drive / Try finishes → Try finishes / Try it → Play / Worlds → Local worlds
+Building	desktop	Arrival tray	20	4	Resume exploring → Play / Undo → Editor	Edit tools → Editor / Resume exploring → Play / Undo → Editor / Worlds → Local worlds
+Building	desktop	Combine drawings	22	8	—	Attach part → Workshop
+Building	desktop	Editor	44	81	Cancel → Editor / Cancel → Workshop / Done → Editor / Escape → Editor / Undo → Editor	Attach & place → Arrival tray / Cancel → Workshop / Draw another → Paper / Draw → Paper / Landmarks → Landmarks / Move group → Placement / Play · Enter world → Play / Repeat → Repeat creations / Reposition → Placement / Test machine → Objects · 7 / Worlds → Local worlds
+Building	desktop	Find pairs	15	2	—	Keep flight → Workshop
+Building	desktop	Home	9	2	—	CreateStart drawing → Paper / Settings → Settings
+Building	desktop	Landmarks	17	2	—	Add delivery line → Editor
+Building	desktop	Local worlds	12	3	Close → Editor	Close → Editor / Import world → Editor
+Building	desktop	Make it magical	15	2	—	Keep idea → Paper
+Building	desktop	Paper	47	16	—	Build → Editor / Explore world → Play / Make 3D → Workshop / Make it magical → Make it magical / Worlds → Local worlds
+Building	desktop	Placement	37	11	TopBottomLeftRightFrontBack → Placement	Move here → Arrival tray / Place here → Arrival tray / Preview snap → Editor
+Building	desktop	Play	13	6	Back → Workshop	Back → Workshop / Edit world → Editor / Play menu → Play menu / Quick build → Quick build
+Building	desktop	Play menu	9	1	—	—
+Building	desktop	Quick build	5	2	Escape → Play	Draw a creation → Paper / Escape → Play
+Building	desktop	Repeat creations	15	3	Cancel → Editor	Cancel → Editor / Place 3 copies → Editor
+Building	desktop	Settings	12	2	—	—
+Building	desktop	Workshop	44	32	Cancel → Workshop / Stop following → Workshop / Stop preview → Workshop / Undo → Workshop	Bring into my world → Placement / Combine → Combine drawings / Find pairs → Find pairs / Try it → Play
+Building	phone	Arrival tray	20	4	Resume exploring → Play / Undo → Editor	Edit tools → Editor / Resume exploring → Play / Undo → Editor / Worlds → Local worlds
+Building	phone	Combine drawings	22	8	—	Attach part → Workshop
+Building	phone	Editor	43	81	Cancel → Editor / Cancel → Workshop / Done → Editor / Escape → Editor / Undo → Editor	Attach & place → Arrival tray / Cancel → Workshop / Draw another → Paper / Draw → Paper / Landmarks → Landmarks / Move group → Placement / Play · Enter world → Play / Repeat → Repeat creations / Reposition → Placement / Sandbox → Play / Worlds → Local worlds
+Building	phone	Find pairs	15	2	—	Keep flight → Workshop
+Building	phone	Home	9	2	—	CreateStart drawing → Paper / Settings → Settings
+Building	phone	Landmarks	13	2	—	Add delivery line → Editor
+Building	phone	Local worlds	12	3	Close → Editor	Close → Editor / Import world → Editor
+Building	phone	Make it magical	15	2	—	Keep idea → Paper
+Building	phone	Paper	35	16	—	Build → Editor / Explore world → Quick build / Make 3D → Workshop / Make it magical → Make it magical / Worlds → Local worlds
+Building	phone	Placement	33	11	TopBottomLeftRightFrontBack → Placement	Move here → Arrival tray / Place here → Arrival tray / Preview snap → Editor
+Building	phone	Play	16	8	Back → Workshop / Hide controls → Play	Back → Workshop / Edit world → Editor / Play menu → Play menu / Quick build → Quick build
+Building	phone	Play menu	12	2	—	—
+Building	phone	Quick build	5	2	Escape → Play	Draw a creation → Paper / Escape → Play
+Building	phone	Repeat creations	15	3	Cancel → Editor	Cancel → Editor / Place 3 copies → Editor
+Building	phone	Settings	12	2	—	—
+Building	phone	Workshop	42	32	Cancel → Workshop / Stop following → Workshop / Stop preview → Workshop / Undo → Workshop	Bring into my world → Placement / Combine → Combine drawings / Find pairs → Find pairs / Try it → Play
+Building	tablet	Arrival tray	20	4	Resume exploring → Play / Undo → Editor	Edit tools → Editor / Resume exploring → Play / Undo → Editor / Worlds → Local worlds
+Building	tablet	Combine drawings	22	8	—	Attach part → Workshop
+Building	tablet	Editor	52	81	Cancel → Editor / Cancel → Workshop / Done → Editor / Escape → Editor / Undo → Editor	Attach & place → Arrival tray / Cancel → Workshop / Draw another → Paper / Draw → Paper / Landmarks → Landmarks / Move group → Placement / Play · Enter world → Play / Repeat → Repeat creations / Reposition → Placement / Test machine → Objects · 7 / Worlds → Local worlds
+Building	tablet	Find pairs	15	2	—	Keep flight → Workshop
+Building	tablet	Home	9	2	—	CreateStart drawing → Paper / Settings → Settings
+Building	tablet	Landmarks	25	2	—	Add delivery line → Editor
+Building	tablet	Local worlds	12	3	Close → Editor	Close → Editor / Import world → Editor
+Building	tablet	Make it magical	15	2	—	Keep idea → Paper
+Building	tablet	Paper	43	16	—	Build → Editor / Explore world → Play / Make 3D → Workshop / Make it magical → Make it magical / Worlds → Local worlds
+Building	tablet	Placement	37	11	TopBottomLeftRightFrontBack → Placement	Move here → Arrival tray / Place here → Arrival tray / Preview snap → Editor
+Building	tablet	Play	16	6	Back → Workshop	Back → Workshop / Edit world → Editor / Play menu → Play menu / Quick build → Quick build
+Building	tablet	Play menu	9	1	—	—
+Building	tablet	Quick build	5	2	Escape → Play	Draw a creation → Paper / Escape → Play
+Building	tablet	Repeat creations	15	3	Cancel → Editor	Cancel → Editor / Place 3 copies → Editor
+Building	tablet	Settings	15	2	—	—
+Building	tablet	Workshop	45	32	Cancel → Workshop / Stop following → Workshop / Stop preview → Workshop / Undo → Workshop	Bring into my world → Placement / Combine → Combine drawings / Find pairs → Find pairs / Try it → Play
+Building	wide	Arrival tray	20	4	Resume exploring → Play / Undo → Editor	Edit tools → Editor / Resume exploring → Play / Undo → Editor / Worlds → Local worlds
+Building	wide	Combine drawings	22	8	—	Attach part → Workshop
+Building	wide	Editor	33	42	Cancel → Workshop / Done → Editor / Undo → Editor	Attach & place → Arrival tray / Cancel → Workshop / Draw another → Paper / Draw → Paper / Move group → Placement / Play · Enter world → Play / Repeat → Repeat creations / Reposition → Placement / Worlds → Local worlds
+Building	wide	Find pairs	15	2	—	Keep flight → Workshop
+Building	wide	Home	9	2	—	CreateStart drawing → Paper / Settings → Settings
+Building	wide	Local worlds	9	3	Close → Editor	Close → Editor / Import world → Editor
+Building	wide	Make it magical	15	2	—	Keep idea → Paper
+Building	wide	Paper	35	16	—	Build → Editor / Explore world → Play / Make 3D → Workshop / Make it magical → Make it magical / Worlds → Local worlds
+Building	wide	Placement	29	11	TopBottomLeftRightFrontBack → Placement	Move here → Arrival tray / Place here → Arrival tray / Preview snap → Editor
+Building	wide	Play	16	6	Back → Workshop	Back → Workshop / Edit world → Editor / Play menu → Play menu / Quick build → Quick build
+Building	wide	Play menu	9	1	—	—
+Building	wide	Quick build	5	2	Escape → Play	Draw a creation → Paper / Escape → Play
+Building	wide	Repeat creations	15	3	Cancel → Editor	Cancel → Editor / Place 3 copies → Editor
+Building	wide	Settings	6	2	—	—
+Building	wide	Workshop	38	32	Cancel → Workshop / Stop following → Workshop / Stop preview → Workshop / Undo → Workshop	Bring into my world → Placement / Combine → Combine drawings / Find pairs → Find pairs / Try it → Play
+Making	desktop	Adventures	6	1	Escape → Choose world	Escape → Choose world
+Making	desktop	Arrival tray	19	4	—	Draw another → Paper / Edit tools → Editor / Play with Creation 1 → Play / Worlds → Local worlds
+Making	desktop	Bring to life	25	33	Cancel → Workshop / Done moving → Bring to life	Cancel → Workshop / Keep face → Workshop / Place in world → Editor / Release fish → Play
+Making	desktop	Choose world	24	15	Undo template → Choose world	Adventures → Adventures / Create world → Paper / My templates → My templates / Rescue in a car → Play
+Making	desktop	Creation 1 actions	8	1	—	Shape → Shape by touch
+Making	desktop	Drawing layers	14	4	Done → Paper	Done → Paper
+Making	desktop	Drawing options	18	8	—	Apply selection → Paper
+Making	desktop	Edit six views	41	35	Back blocks → Edit six views / Back to views → Edit six views / Close → Edit six views / Done → Workshop / Expand Back → Edit six views / Undo edit → Edit six views	Done → Workshop
+Making	desktop	Editor	50	24	Hide → Editor / Stop preview → Editor / Undo → Editor	Create 3D → Workshop / Edit creation → Workshop / Play · Enter world → Play / Worlds → Local worlds
+Making	desktop	Face	16	4	—	Keep face → Workshop
+Making	desktop	Home	13	5	—	Continue → Workshop / CreateStart drawing → Paper / My view of home → My view of home / PlayChoose world or adventure → Choose world / Settings → Settings
+Making	desktop	Local worlds	17	8	Close → Arrival tray / Close → Editor / Close → Paper / Close → Workshop / Escape → Workshop	Close → Arrival tray / Close → Editor / Close → Paper / Close → Workshop / Edit a copy → Workshop / Escape → Workshop / Import world → Editor / Settings → Settings / Together → Play together
+Making	desktop	Magic paint	23	6	—	Keep paint → Workshop
+Making	desktop	Make it magical	15	7	Cancel → Paper	Cancel → Paper / Keep idea → Paper
+Making	desktop	My templates	7	8	—	Use Quiet harbour → Choose world
+Making	desktop	Paper	47	33	Home screen → Home / Undo → Paper	Build → Editor / Drawing options → Drawing options / Explore world → Play / Home screen → Home / Ideas → Editable starters / Layers → Drawing layers / Make 3D → Workshop / Make it magical → Make it magical / Place drawing → Placement / Wake up → Wake up / Worlds → Local worlds
+Making	desktop	Placement	35	3	—	Place here → Arrival tray
+Making	desktop	Play	15	6	Exit Creation 1 → Play	Actions for Creation 1 → Creation 1 actions / Draw → Paper / Edit world → Editor / Play menu → Play menu
+Making	desktop	Play menu	9	2	Close → Play	Close → Play
+Making	desktop	Play together	11	9	Back → Play together	—
+Making	desktop	Reshape	18	1	Cancel → Workshop	Cancel → Workshop
+Making	desktop	Review changes	5	5	Cancel → Review changes	Update creation → Workshop
+Making	desktop	Settings	12	4	Close → Home	Close → Home
+Making	desktop	Shape by touch	12	5	Cancel → Workshop	Cancel → Workshop / Keep edit → Play / Keep edit → Workshop
+Making	desktop	Try finishes	20	2	Cancel → Workshop	Cancel → Workshop
+Making	desktop	Wake up	13	3	Back to drawing → Paper / Back to editing → Wake up	Back to drawing → Paper
+Making	desktop	Workshop	52	68	Back one stage → Workshop / Back → Workshop / Done → Workshop / Escape → Workshop / Hide tools → Workshop / Hide → Workshop / Home screen → Home / Stop preview → Workshop / Undo choice → Workshop / Undo → Workshop	Apply changes → Arrival tray / Bring into my world → Placement / Bring to life → Bring to life / Draw → Paper / Edit six views → Edit six views / Expression → Face / Home screen → Home / Magic paint → Magic paint / Shape by touch → Shape by touch / Shape → Review changes / Stretch → Reshape / Try finishes → Try finishes / Worlds → Local worlds
+Making	phone	Adventures	8	1	Escape → Choose world	Escape → Choose world
+Making	phone	Arrival tray	19	4	—	Draw another → Paper / Edit tools → Editor / Play with Creation 1 → Play / Worlds → Local worlds
+Making	phone	Bring to life	22	36	Cancel → Workshop / Done moving → Bring to life	Cancel → Workshop / Keep face → Workshop / Keep here · Start driving → Play / Place in world → Editor / Release fish → Play
+Making	phone	Choose world	19	15	Undo template → Choose world	Adventures → Adventures / Create world → Paper / My templates → My templates / Rescue in a car → Play
+Making	phone	Creation 1 actions	8	1	—	Shape → Shape by touch
+Making	phone	Drawing layers	14	4	Done → Paper	Done → Paper
+Making	phone	Drawing options	18	8	—	Apply selection → Paper
+Making	phone	Edit six views	30	35	Back blocks → Edit six views / Back to views → Edit six views / Close → Edit six views / Done → Workshop / Expand Back → Edit six views / Undo edit → Edit six views	Done → Workshop
+Making	phone	Editor	41	24	Hide → Editor / Stop preview → Editor / Undo → Editor	Create 3D → Workshop / Edit creation → Workshop / Play · Enter world → Play / Worlds → Local worlds
+Making	phone	Exploration map	8	1	Back → Play	Back → Play
+Making	phone	Face	16	4	—	Keep face → Workshop
+Making	phone	Home	13	5	—	Continue → Workshop / CreateStart drawing → Paper / My view of home → My view of home / PlayChoose world or adventure → Choose world / Settings → Settings
+Making	phone	Home screen	6	1	—	Photo mode → Photo mode
+Making	phone	Local worlds	17	9	Close → Arrival tray / Close → Editor / Close → Paper / Close → Workshop / Escape → Workshop	Close → Arrival tray / Close → Editor / Close → Paper / Close → Workshop / Edit a copy → Workshop / Escape → Workshop / Import world → Editor / Import world → Paper / Settings → Settings / Together → Play together
+Making	phone	Magic paint	33	12	—	Keep paint → Workshop
+Making	phone	Make it magical	15	8	Cancel → Paper	Cancel → Paper / Keep idea → Paper
+Making	phone	My templates	7	8	—	Use Quiet harbour → Choose world
+Making	phone	Paper	35	34	Home screen → Home / Undo → Paper	Build → Editor / Drawing options → Drawing options / Explore world → Play / Home screen → Home / Ideas → Editable starters / Layers → Drawing layers / Make 3D → Workshop / Make it magical → Make it magical / Place drawing → Placement / Wake up → Wake up / Worlds → Local worlds
+Making	phone	Photo mode	12	2	—	—
+Making	phone	Placement	32	3	—	Place here → Arrival tray
+Making	phone	Play	16	7	Exit Creation 1 → Play	Actions for Creation 1 → Creation 1 actions / Draw → Paper / Edit world → Editor / Play menu → Play menu
+Making	phone	Play menu	9	3	Close → Play	1×¼× SlowFreeze → Home screen / Close → Play
+Making	phone	Play together	11	9	Back → Play together	—
+Making	phone	Review changes	5	5	Cancel → Review changes	Update creation → Workshop
+Making	phone	Settings	13	4	Close → Home / Close → Paper	Close → Home / Close → Paper
+Making	phone	Shape by touch	12	5	Cancel → Workshop	Cancel → Workshop / Keep edit → Play / Keep edit → Workshop
+Making	phone	Try finishes	20	2	Cancel → Workshop	Cancel → Workshop
+Making	phone	Wake up	13	3	Back to drawing → Paper / Back to editing → Wake up	Back to drawing → Paper
+Making	phone	Workshop	42	68	Back one stage → Workshop / Back → Workshop / Done → Workshop / Escape → Workshop / Hide tools → Workshop / Hide → Workshop / Home screen → Home / Stop preview → Workshop / Undo choice → Workshop / Undo → Workshop	Apply changes → Arrival tray / Bring into my world → Placement / Bring to life → Bring to life / Draw → Paper / Edit six views → Edit six views / Expression → Face / Home screen → Home / Magic paint → Magic paint / Shape by touch → Shape by touch / Shape → Review changes / Try finishes → Try finishes / Worlds → Local worlds
+Making	tablet	Adventures	9	1	Escape → Choose world	Escape → Choose world
+Making	tablet	Arrival tray	19	4	—	Draw another → Paper / Edit tools → Editor / Play with Creation 1 → Play / Worlds → Local worlds
+Making	tablet	Bring to life	25	33	Cancel → Workshop / Done moving → Bring to life	Cancel → Workshop / Keep face → Workshop / NoneSmileFangsSurprise → Workshop / Place in world → Editor / Release fish → Play
+Making	tablet	Choose world	26	15	Undo template → Choose world	Adventures → Adventures / Create world → Paper / My templates → My templates / Rescue in a car → Play
+Making	tablet	Creation 1 actions	8	1	—	Shape → Shape by touch
+Making	tablet	Drawing layers	14	4	Done → Paper	Done → Paper
+Making	tablet	Drawing options	18	8	—	Apply selection → Paper
+Making	tablet	Edit six views	38	35	Back blocks → Edit six views / Back to views → Edit six views / Close → Edit six views / Done → Workshop / Expand Back → Edit six views / Undo edit → Edit six views	Done → Workshop
+Making	tablet	Editor	56	24	Hide → Editor / Stop preview → Editor / Undo → Editor	Create 3D → Workshop / Edit creation → Workshop / Play · Enter world → Play / Worlds → Local worlds
+Making	tablet	Face	16	4	—	Keep face → Workshop
+Making	tablet	Home	13	5	—	Continue → Workshop / CreateStart drawing → Paper / My view of home → My view of home / PlayChoose world or adventure → Choose world / Settings → Settings
+Making	tablet	Local worlds	25	8	Close → Arrival tray / Close → Editor / Close → Paper / Close → Workshop / Escape → Workshop	Close → Arrival tray / Close → Editor / Close → Paper / Close → Workshop / Edit a copy → Workshop / Escape → Workshop / Import world → Editor / Settings → Settings / Together → Play together
+Making	tablet	Magic paint	37	6	—	Keep paint → Workshop
+Making	tablet	Make it magical	15	7	Cancel → Paper	Cancel → Paper / Keep idea → Paper
+Making	tablet	My templates	7	8	—	Use Quiet harbour → Choose world
+Making	tablet	Paper	43	34	Home screen → Home / Undo → Paper	Build → Editor / Drawing options → Drawing options / Explore world → Play / Home screen → Home / Ideas → Editable starters / Layers → Drawing layers / Make 3D → Workshop / Make it magical → Make it magical / Place drawing → Placement / Wake up → Wake up / Worlds → Local worlds
+Making	tablet	Placement	35	3	—	Place here → Arrival tray
+Making	tablet	Play	16	6	Exit Creation 1 → Play	Actions for Creation 1 → Creation 1 actions / Draw → Paper / Edit world → Editor / Play menu → Play menu
+Making	tablet	Play menu	9	2	Close → Play	Close → Play
+Making	tablet	Play together	11	9	Back → Play together	—
+Making	tablet	Review changes	5	5	Cancel → Review changes	Update creation → Workshop
+Making	tablet	Settings	16	4	Close → Home	Close → Home
+Making	tablet	Shape by touch	12	5	Cancel → Workshop	Cancel → Workshop / Keep edit → Play / Keep edit → Workshop
+Making	tablet	Try finishes	20	2	Cancel → Workshop	Cancel → Workshop
+Making	tablet	Wake up	13	3	Back to drawing → Paper / Back to editing → Wake up	Back to drawing → Paper
+Making	tablet	Workshop	53	65	Back one stage → Workshop / Back → Workshop / Done → Workshop / Escape → Workshop / Hide tools → Workshop / Hide → Workshop / Home screen → Home / Stop preview → Workshop / Undo choice → Workshop / Undo → Workshop	Apply changes → Arrival tray / Bring into my world → Placement / Bring to life → Bring to life / Draw → Paper / Edit six views → Edit six views / Expression → Face / Home screen → Home / Magic paint → Magic paint / Shape by touch → Shape by touch / Shape → Review changes / Try finishes → Try finishes / Worlds → Local worlds
+Making	wide	Adventures	3	1	Escape → Choose world	Escape → Choose world
+Making	wide	Arrival tray	19	4	—	Draw another → Paper / Edit tools → Editor / Play with Creation 1 → Play / Worlds → Local worlds
+Making	wide	Bring to life	22	33	Cancel → Workshop / Done moving → Bring to life	Cancel → Workshop / Keep face → Workshop / Place in world → Editor / Release fish → Play
+Making	wide	Choose world	10	2	—	Adventures → Adventures
+Making	wide	Creation 1 actions	8	1	—	Shape → Shape by touch
+Making	wide	Drawing layers	9	4	Done → Paper	Done → Paper
+Making	wide	Drawing options	18	8	—	Apply selection → Paper
+Making	wide	Edit six views	29	24	Back blocks → Edit six views / Back to views → Edit six views / Done → Workshop / Expand Back → Edit six views / Undo edit → Edit six views	Done → Workshop
+Making	wide	Editor	35	23	Hide → Editor / Stop preview → Editor / Undo → Editor	Edit creation → Workshop / Play · Enter world → Play / Worlds → Local worlds
+Making	wide	Face	16	4	—	Keep face → Workshop
+Making	wide	Home	13	5	—	Continue → Workshop / CreateStart drawing → Paper / My view of home → My view of home / PlayChoose world or adventure → Choose world / Settings → Settings
+Making	wide	Local worlds	13	8	Close → Arrival tray / Close → Editor / Close → Paper / Close → Workshop / Escape → Workshop	Close → Arrival tray / Close → Editor / Close → Paper / Close → Workshop / Edit a copy → Workshop / Escape → Workshop / Import world → Editor / Settings → Settings / Together → Play together
+Making	wide	Magic paint	31	6	—	Keep paint → Workshop
+Making	wide	Make it magical	15	7	Cancel → Paper	Cancel → Paper / Keep idea → Paper
+Making	wide	Paper	35	32	Home screen → Home / Undo → Paper	Drawing options → Drawing options / Explore world → Play / Home screen → Home / Ideas → Editable starters / Layers → Drawing layers / Make 3D → Workshop / Make it magical → Make it magical / Place drawing → Placement / Wake up → Wake up / Worlds → Local worlds
+Making	wide	Placement	21	1	—	Place here → Arrival tray
+Making	wide	Play	16	6	Exit Creation 1 → Play	Actions for Creation 1 → Creation 1 actions / Draw → Paper / Edit world → Editor / Play menu → Play menu
+Making	wide	Play menu	9	2	Close → Play	Close → Play
+Making	wide	Play together	6	9	Back → Play together	—
+Making	wide	Review changes	4	5	Cancel → Review changes	Update creation → Workshop
+Making	wide	Settings	6	4	Close → Home	Close → Home
+Making	wide	Shape by touch	12	5	Cancel → Workshop	Cancel → Workshop / Keep edit → Play / Keep edit → Workshop
+Making	wide	Try finishes	20	2	Cancel → Workshop	Cancel → Workshop
+Making	wide	Wake up	13	3	Back to drawing → Paper / Back to editing → Wake up	Back to drawing → Paper
+Making	wide	Workshop	41	61	Back one stage → Workshop / Back → Workshop / Done → Workshop / Escape → Workshop / Hide tools → Workshop / Hide → Workshop / Home screen → Home / Stop preview → Workshop / Undo choice → Workshop / Undo → Workshop	Apply changes → Arrival tray / Bring into my world → Placement / Bring to life → Bring to life / Draw → Paper / Edit six views → Edit six views / Expression → Face / Home screen → Home / Magic paint → Magic paint / Shape by touch → Shape by touch / Shape → Review changes / Try finishes → Try finishes / Worlds → Local worlds
+Personal work	desktop	Arrival tray	19	2	—	Edit tools → Editor / Worlds → Local worlds
+Personal work	desktop	Bring to life	25	4	—	Here · Fjordfall → Play / Step ashore in new Archipelago → Play
+Personal work	desktop	Choose world	17	8	—	Blank world → Paper / Grasslands → Play
+Personal work	desktop	Editable starters	12	1	—	Trace this → Paper
+Personal work	desktop	Editor	45	15	Undo → Editor	Play my adventure → Play / Play · Enter world → Play / Worlds → Local worlds
+Personal work	desktop	Home	13	4	—	CreateStart drawing → Paper / My explorer → My explorer / My library → My library / PlayChoose world or adventure → Choose world
+Personal work	desktop	Local worlds	16	15	Escape → Editor	Escape → Editor / First whale → Editor / Import world → Editor / New world → Paper / Place a copy → Placement / Together → Play together
+Personal work	desktop	My Fjordfall Album	9	9	Back to library → My library / Cancel → My Fjordfall Album	Back to library → My library / Open Play → Play
+Personal work	desktop	My companion	12	10	Back → My companion	—
+Personal work	desktop	My explorer	20	2	—	—
+Personal work	desktop	My library	15	1	—	Postcards → My Fjordfall Album
+Personal work	desktop	Paper	37	9	—	Build → Editor / Ideas → Editable starters / Make 3D → Workshop / Worlds → Local worlds
+Personal work	desktop	Photo mode	11	8	—	—
+Personal work	desktop	Placement	21	1	—	Place here → Arrival tray
+Personal work	desktop	Play	13	6	Back → Workshop / Home screen → Home	Back → Workshop / Edit world → Editor / Home screen → Home / My companion → My companion / Photo mode → Photo mode / Play menu → Play menu
+Personal work	desktop	Play menu	13	8	Back to editing → Play menu / Back to menu → Play menu / Close → Play	1×¼× SlowFreeze → Play / Close → Play
+Personal work	desktop	Play together	7	5	Done → Local worlds	Done → Local worlds
+Personal work	desktop	Workshop	40	10	—	Bring into my world → Placement / Bring to life → Bring to life / Try it → Play / Worlds → Local worlds
+Personal work	phone	Arrival tray	19	2	—	Edit tools → Editor / Worlds → Local worlds
+Personal work	phone	Bring to life	21	4	—	Here · Fjordfall → Play / Step ashore in new Archipelago → Play
+Personal work	phone	Choose world	17	8	—	Blank world → Paper / Grasslands → Play
+Personal work	phone	Drive	14	1	—	Keep ability → Editor
+Personal work	phone	Editable starters	12	1	—	Trace this → Paper
+Personal work	phone	Editor	38	17	Undo → Editor	Play my adventure → Play / Play · Enter world → Play / Try Drive → Drive / Worlds → Local worlds
+Personal work	phone	Home	13	4	—	CreateStart drawing → Paper / My explorer → My explorer / My library → My library / PlayChoose world or adventure → Choose world
+Personal work	phone	Home screen	6	1	—	Photo mode → Photo mode
+Personal work	phone	Local worlds	18	18	Close → Workshop / Escape → Editor	Close → Workshop / Escape → Editor / First whale → Editor / Import world → Editor / New world → Paper / Place a copy → Placement / Together → Play together / Try a copy → Play
+Personal work	phone	My Fjordfall Album	9	9	Back to library → My library / Cancel → My Fjordfall Album	Back to library → My library / Open Play → Play
+Personal work	phone	My companion	12	10	Back → My companion	—
+Personal work	phone	My library	15	1	—	Postcards → My Fjordfall Album
+Personal work	phone	Paper	26	9	—	Build → Editor / Ideas → Editable starters / Make 3D → Workshop / Worlds → Local worlds
+Personal work	phone	Photo mode	12	8	—	—
+Personal work	phone	Placement	21	1	—	Place here → Arrival tray
+Personal work	phone	Play	14	5	Back → Workshop / Home screen → Home	Back → Workshop / Edit world → Editor / Home screen → Home / My companion → My companion / Play menu → Play menu
+Personal work	phone	Play menu	13	8	Back to editing → Play menu / Back to menu → Play menu / Close → Play	1×¼× SlowFreeze → Home screen / Close → Play
+Personal work	phone	Play together	7	5	Done → Local worlds	Done → Local worlds
+Personal work	phone	Workshop	37	10	—	Bring into my world → Placement / Bring to life → Bring to life / Try it → Play / Worlds → Local worlds
+Personal work	tablet	Arrival tray	19	2	—	Edit tools → Editor / Worlds → Local worlds
+Personal work	tablet	Bring to life	25	4	—	Here · Fjordfall → Play / Step ashore in new Archipelago → Play
+Personal work	tablet	Choose world	23	8	—	Blank world → Paper / Grasslands → Play
+Personal work	tablet	Editable starters	12	1	—	Trace this → Paper
+Personal work	tablet	Editor	50	15	Undo → Editor	Play my adventure → Play / Play · Enter world → Play / Worlds → Local worlds
+Personal work	tablet	Home	13	4	—	CreateStart drawing → Paper / My explorer → My explorer / My library → My library / PlayChoose world or adventure → Choose world
+Personal work	tablet	Local worlds	28	15	Escape → Editor	Escape → Editor / First whale → Editor / Import world → Editor / New world → Paper / Place a copy → Placement / Together → Play together
+Personal work	tablet	My Fjordfall Album	9	9	Back to library → My library / Cancel → My Fjordfall Album	Back to library → My library / Open Play → Play
+Personal work	tablet	My companion	12	10	Back → My companion	—
+Personal work	tablet	My library	24	1	—	Postcards → My Fjordfall Album
+Personal work	tablet	Paper	33	9	—	Build → Editor / Ideas → Editable starters / Make 3D → Workshop / Worlds → Local worlds
+Personal work	tablet	Photo mode	12	8	—	—
+Personal work	tablet	Placement	21	1	—	Place here → Arrival tray
+Personal work	tablet	Play	14	6	Back → Workshop / Home screen → Home	Back → Workshop / Edit world → Editor / Home screen → Home / My companion → My companion / Photo mode → Photo mode / Play menu → Play menu
+Personal work	tablet	Play menu	13	8	Back to editing → Play menu / Back to menu → Play menu / Close → Play	1×¼× SlowFreeze → Play / Close → Play
+Personal work	tablet	Play together	7	5	Done → Local worlds	Done → Local worlds
+Personal work	tablet	Workshop	38	10	—	Bring into my world → Placement / Bring to life → Bring to life / Try it → Play / Worlds → Local worlds
+Personal work	wide	Arrival tray	19	2	—	Edit tools → Editor / Worlds → Local worlds
+Personal work	wide	Bring to life	22	4	—	Here · Fjordfall → Play / Step ashore in new Archipelago → Play
+Personal work	wide	Choose world	14	8	—	Blank world → Paper / Grasslands → Play
+Personal work	wide	Editable starters	12	1	—	Trace this → Paper
+Personal work	wide	Editor	33	6	—	Play · Enter world → Play / Worlds → Local worlds
+Personal work	wide	Home	13	4	—	CreateStart drawing → Paper / My explorer → My explorer / My library → My library / PlayChoose world or adventure → Choose world
+Personal work	wide	Home screen	6	1	—	Photo mode → Photo mode
+Personal work	wide	Local worlds	11	15	Escape → Editor	Escape → Editor / First whale → Editor / Import world → Editor / New world → Paper / Place a copy → Placement / Together → Play together
+Personal work	wide	My Fjordfall Album	9	9	Back to library → My library / Cancel → My Fjordfall Album	Back to library → My library / Open Play → Play
+Personal work	wide	My companion	11	10	Back → My companion	—
+Personal work	wide	My library	8	1	—	Postcards → My Fjordfall Album
+Personal work	wide	Paper	23	8	—	Ideas → Editable starters / Make 3D → Workshop / Worlds → Local worlds
+Personal work	wide	Photo mode	11	8	—	—
+Personal work	wide	Placement	21	1	—	Place here → Arrival tray
+Personal work	wide	Play	14	4	Back → Workshop / Home screen → Home	Back → Workshop / Home screen → Home / My companion → My companion / Play menu → Play menu
+Personal work	wide	Play menu	13	8	Back to editing → Play menu / Back to menu → Play menu / Close → Play	1×¼× SlowFreeze → Home screen / Close → Play
+Personal work	wide	Play together	6	5	Done → Local worlds	Done → Local worlds
+Personal work	wide	Workshop	38	10	—	Bring into my world → Placement / Bring to life → Bring to life / Try it → Play / Worlds → Local worlds
+Placement	desktop	Arrival tray	20	7	Escape → Paper / Undo → Editor	Draw another → Paper / Edit tools → Editor / Escape → Paper / Play with Creation 1 → Play / Play with Creation 2 → Play / Undo → Editor / Worlds → Local worlds
+Placement	desktop	Bring to life	25	17	Escape → Bring to life / Undo placement → Bring to life	Keep here · Set sail → Play / Release fish → Local worlds / Release fish → Play / Step ashore in new Archipelago → Play / Swim now → Play
+Placement	desktop	Choose world	16	1	—	Archipelago → Play
+Placement	desktop	Creation 1 actions	8	1	—	Move → Placement
+Placement	desktop	Editor	45	12	Escape → Arrival tray	Draw → Paper / Edit creation → Workshop / Escape → Arrival tray / Make a copy → Placement / Play · Enter world → Exploration map / Play · Enter world → Play / Worlds → Local worlds
+Placement	desktop	Exploration map	8	2	Back → Play	Back → Play
+Placement	desktop	Field guide	6	1	Close guide → Workshop	Close guide → Workshop
+Placement	desktop	Home	9	2	—	CreateStart drawing → Paper / PlayChoose world or adventure → Choose world
+Placement	desktop	Local worlds	16	8	Back up library → Local worlds / Close → Arrival tray / Close → Editor / Close → Paper / Close → Placement / Close → Workshop / Escape → Workshop	Close → Arrival tray / Close → Editor / Close → Paper / Close → Placement / Close → Workshop / Escape → Workshop / Export → Editor / Fjordfall · 0 objects → Workshop / Import world → Paper / Settings → Settings
+Placement	desktop	Paper	47	15	—	Explore world → Play / Make 3D → Workshop / Wake up → Wake up / Worlds → Local worlds
+Placement	desktop	Placement	38	19	Back → Placement / Cancel → Editor / Cancel → Workshop / Hide tools → Placement / Undo adjustment → Placement	Cancel → Editor / Cancel → Workshop / Move here → Arrival tray / Place here → Arrival tray / Place here → Editor / Worlds → Local worlds
+Placement	desktop	Play	15	10	Dismiss hop → Play	Actions for Creation 1 → Creation 1 actions / Draw another → Paper / Draw → Paper / Edit world → Editor / Map → Exploration map
+Placement	desktop	Settings	13	1	Escape → Local worlds	Escape → Local worlds
+Placement	desktop	Wake up	13	1	—	Keep movement → Workshop
+Placement	desktop	Workshop	41	15	—	Apply changes → Arrival tray / Bring into my world → Placement / Bring to life → Bring to life / Choose land → Placement / Choose water → Placement / Draw → Paper / Guide → Field guide / Play · Enter world → Play / Worlds → Local worlds
+Placement	phone	Arrival tray	20	7	Escape → Paper / Undo → Editor	Draw another → Paper / Edit tools → Editor / Escape → Paper / Play with Creation 1 → Play / Play with Creation 2 → Play / Undo → Editor / Worlds → Local worlds
+Placement	phone	Bring to life	21	19	Escape → Bring to life / Undo placement → Bring to life	Keep here · Set sail → Play / Keep here → Play / Release fish → Local worlds / Release fish → Play / Step ashore in new Archipelago → Play / Swim now → Play
+Placement	phone	Choose world	16	1	—	Archipelago → Play
+Placement	phone	Creation 1 actions	8	1	—	Move → Placement
+Placement	phone	Editor	39	12	Escape → Arrival tray	Draw → Paper / Edit creation → Workshop / Escape → Arrival tray / Make a copy → Placement / Play · Enter world → Exploration map / Play · Enter world → Play / Worlds → Local worlds
+Placement	phone	Exploration map	8	2	Back → Play	Back → Play
+Placement	phone	Home	9	2	—	CreateStart drawing → Paper / PlayChoose world or adventure → Choose world
+Placement	phone	Local worlds	18	6	Back up library → Local worlds / Close → Arrival tray / Close → Editor / Close → Paper / Close → Placement / Close → Workshop	Close → Arrival tray / Close → Editor / Close → Paper / Close → Placement / Close → Workshop / Export → Editor / Fjordfall · 0 objects → Workshop / Import world → Paper
+Placement	phone	Paper	34	15	—	Explore world → Play / Make 3D → Workshop / Wake up → Wake up / Worlds → Local worlds
+Placement	phone	Placement	34	17	Back → Placement / Cancel → Editor / Cancel → Workshop / Undo adjustment → Placement	Cancel → Editor / Cancel → Workshop / Move here → Arrival tray / Place here → Arrival tray / Place here → Editor / Worlds → Local worlds
+Placement	phone	Play	16	9	Dismiss hop → Play	Actions for Creation 1 → Creation 1 actions / Draw another → Paper / Draw → Paper / Edit world → Editor
+Placement	phone	Shape by touch	12	1	Cancel → Workshop	Cancel → Workshop
+Placement	phone	Wake up	13	1	—	Keep movement → Workshop
+Placement	phone	Workshop	38	16	—	Apply changes → Arrival tray / Bring into my world → Placement / Bring to life → Bring to life / Choose land → Placement / Choose water → Placement / Draw → Paper / Play · Enter world → Play / Shape by touch → Shape by touch / Worlds → Local worlds
+Placement	tablet	Arrival tray	20	7	Escape → Paper / Undo → Editor	Draw another → Paper / Edit tools → Editor / Escape → Paper / Play with Creation 1 → Play / Play with Creation 2 → Play / Undo → Editor / Worlds → Local worlds
+Placement	tablet	Bring to life	25	18	Escape → Bring to life / Undo placement → Bring to life	Keep here · Set sail → Play / Release fish → Local worlds / Release fish → Play / Step ashore in new Archipelago → Play / Swim now → Play
+Placement	tablet	Choose world	23	1	—	Archipelago → Play
+Placement	tablet	Creation 1 actions	8	1	—	Move → Placement
+Placement	tablet	Editor	48	11	Escape → Arrival tray	Draw → Paper / Edit creation → Workshop / Escape → Arrival tray / Make a copy → Placement / Play · Enter world → Exploration map / Play · Enter world → Play / Worlds → Local worlds
+Placement	tablet	Exploration map	8	2	Back → Play	Back → Play
+Placement	tablet	Home	9	2	—	CreateStart drawing → Paper / PlayChoose world or adventure → Choose world
+Placement	tablet	Local worlds	25	6	Back up library → Local worlds / Close → Arrival tray / Close → Editor / Close → Paper / Close → Placement / Close → Workshop	Close → Arrival tray / Close → Editor / Close → Paper / Close → Placement / Close → Workshop / Export → Editor / Fjordfall · 0 objects → Workshop / Import world → Paper
+Placement	tablet	Paper	42	15	—	Explore world → Play / Make 3D → Workshop / Wake up → Wake up / Worlds → Local worlds
+Placement	tablet	Placement	38	17	Back → Placement / Cancel → Editor / Cancel → Workshop / Undo adjustment → Placement	Cancel → Editor / Cancel → Workshop / Move here → Arrival tray / Place here → Arrival tray / Place here → Editor / Worlds → Local worlds
+Placement	tablet	Play	16	9	Dismiss hop → Play	Actions for Creation 1 → Creation 1 actions / Draw another → Paper / Draw → Paper / Edit world → Editor
+Placement	tablet	Wake up	13	1	—	Keep movement → Workshop
+Placement	tablet	Workshop	40	13	—	Apply changes → Arrival tray / Bring into my world → Placement / Bring to life → Bring to life / Choose land → Placement / Choose water → Placement / Draw → Paper / Worlds → Local worlds
+Placement	wide	Arrival tray	20	7	Escape → Paper / Undo → Editor	Draw another → Paper / Edit tools → Editor / Escape → Paper / Play with Creation 1 → Play / Play with Creation 2 → Play / Undo → Editor / Worlds → Local worlds
+Placement	wide	Bring to life	22	18	Escape → Bring to life / Undo placement → Bring to life	Keep here · Set sail → Play / Release fish → Local worlds / Release fish → Play / Step ashore in new Archipelago → Play / Swim now → Play
+Placement	wide	Choose world	11	1	—	Archipelago → Play
+Placement	wide	Creation 1 actions	8	1	—	Move → Placement
+Placement	wide	Editor	33	11	Escape → Arrival tray	Draw → Paper / Edit creation → Workshop / Escape → Arrival tray / Make a copy → Placement / Play · Enter world → Exploration map / Play · Enter world → Play / Worlds → Local worlds
+Placement	wide	Exploration map	8	2	Back → Play	Back → Play
+Placement	wide	Home	9	2	—	CreateStart drawing → Paper / PlayChoose world or adventure → Choose world
+Placement	wide	Local worlds	11	6	Back up library → Local worlds / Close → Arrival tray / Close → Editor / Close → Paper / Close → Placement / Close → Workshop	Close → Arrival tray / Close → Editor / Close → Paper / Close → Placement / Close → Workshop / Export → Editor / Fjordfall · 0 objects → Workshop / Import world → Paper
+Placement	wide	Paper	34	15	—	Explore world → Play / Make 3D → Workshop / Wake up → Wake up / Worlds → Local worlds
+Placement	wide	Placement	31	17	Back → Placement / Cancel → Editor / Cancel → Workshop / Undo adjustment → Placement	Cancel → Editor / Cancel → Workshop / Move here → Arrival tray / Place here → Arrival tray / Place here → Editor / Worlds → Local worlds
+Placement	wide	Play	16	15	Dismiss hop → Play / Return home → Play / Return to shore → Play	Actions for Creation 1 → Creation 1 actions / Draw another → Paper / Draw → Paper / Edit world → Editor
+Placement	wide	Wake up	13	1	—	Keep movement → Workshop
+Placement	wide	Workshop	38	13	—	Apply changes → Arrival tray / Bring into my world → Placement / Bring to life → Bring to life / Choose land → Placement / Choose water → Placement / Draw → Paper / Worlds → Local worlds
+Playing	desktop	Adventures	7	4	—	Start adventure → Play
+Playing	desktop	Arrival tray	20	2	Resume exploring → Play	Edit tools → Editor / Resume exploring → Play
+Playing	desktop	Bring to life	25	33	Back to preview → Bring to life	Here · Fjordfall → Play / Keep for later → Workshop / Keep here · Start driving → Play / Keep here · Take flight → Play / Keep here → Play / Release fish → Play / Step ashore in new Archipelago → Play / Swim now → Play
+Playing	desktop	Choose world	21	9	—	Adventures → Adventures / Archipelago → Play / Create world → Paper / Follow the stream → Play / Grasslands → Play / Snowlands → Play
+Playing	desktop	Creation 1 actions	9	3	Escape → Play	Escape → Play
+Playing	desktop	Editor	45	43	Done → Editor / Home screen → Home	Draw → Paper / Home screen → Home / Landmarks → Landmarks / Play · Enter world → Play / Worlds → Local worlds
+Playing	desktop	Exploration map	10	8	Back → Play	Back → Play / Guide me → Play
+Playing	desktop	Home	14	6	—	Continue → Play / CreateStart drawing → Paper / My explorer → My explorer / My library → My library / PlayChoose world or adventure → Choose world / Settings → Settings
+Playing	desktop	Invite Bramble	4	2	—	Sit on Seat → Play / Walk through Door → Play
+Playing	desktop	Landmarks	17	3	—	Add delivery line → Editor / Add workshop → Editor
+Playing	desktop	Local worlds	18	7	Close → Editor / Close → Workshop	Close → Editor / Close → Workshop / Import world → Editor / Import world → Paper / New world → Paper / Settings → Settings
+Playing	desktop	My companion	14	10	Back → My companion / Close → Play	Close → Play
+Playing	desktop	My explorer	21	4	Done → Home	Done → Home
+Playing	desktop	My library	17	1	—	Visit in Archipelago → Play
+Playing	desktop	Paper	47	17	—	Animate → Bring to life / Build → Editor / Make 3D → Workshop / Worlds → Local worlds
+Playing	desktop	Photo mode	11	6	Back to freeze → Play / Escape → Play	Back to freeze → Play / Escape → Play
+Playing	desktop	Placement	36	4	—	Place here → Arrival tray
+Playing	desktop	Play	16	32	Back to Fjordfall → Play / Exit Creation 1 → Play / Hide controls → Play / Home screen → Home / Resume → Play / Return to avatar → Play / Return to shore → Play	Actions for Creation 1 → Creation 1 actions / Draw → Paper / Edit fish → Workshop / Edit world → Editor / Edit world → Paper / Home screen → Home / Invite Bramble → Invite Bramble / Keep cart → Workshop / Make friends → First friend / Map → Exploration map / MapSwim to… → Exploration map / My companion → My companion / Photo mode → Photo mode / Play menu → Play menu
+Playing	desktop	Play menu	13	7	Close → Play / Escape → Play / Hide residents → Play menu	1×¼× SlowFreeze → Photo mode / 1×¼× SlowFreeze → Play / Close → Play / Escape → Play / Reset → Play / Shots → Trip shots
+Playing	desktop	Settings	13	4	Back → Local worlds / Close → Editor / Close → Home / Close → Paper	Back → Local worlds / Close → Editor / Close → Home / Close → Paper
+Playing	desktop	Trip shots	7	2	Close → Play	Close → Play / Low drive → Play
+Playing	desktop	Wheels	18	2	—	Test cart → Play
+Playing	desktop	Workshop	42	9	Cancel preview → Workshop	Apply changes → Arrival tray / Bring into my world → Placement / Bring to life → Bring to life / Wheels → Wheels / Worlds → Local worlds
+Playing	phone	Adventures	8	4	—	Start adventure → Play
+Playing	phone	Arrival tray	20	2	Resume exploring → Play	Edit tools → Editor / Resume exploring → Play
+Playing	phone	Bring to life	21	33	Back to preview → Bring to life	Here · Fjordfall → Play / Keep for later → Workshop / Keep here · Start driving → Play / Keep here · Take flight → Play / Keep here → Play / Release fish → Play / Step ashore in new Archipelago → Play / Swim now → Play
+Playing	phone	Choose world	17	16	—	Adventures → Adventures / Archipelago → Editor / Archipelago → Play / Create world → Paper / Explore → Play / Follow the stream → Play / Grasslands → Play / Highlands → Play / Rescue in a car → Play / Snowlands → Play
+Playing	phone	Creation 1 actions	9	4	Escape → Play	Escape → Play
+Playing	phone	Editor	38	32	Done → Editor / Home screen → Home	Draw → Paper / Home screen → Home / Landmarks → Landmarks / Play · Enter world → Play / Worlds → Local worlds
+Playing	phone	Exploration map	10	8	Back → Play	Back → Play / Guide me → Play
+Playing	phone	Home	14	6	—	Continue → Play / CreateStart drawing → Paper / My explorer → My explorer / My library → My library / PlayChoose world or adventure → Choose world / Settings → Settings
+Playing	phone	Home screen	6	3	Resume → Play	Photo mode → Photo mode / Play menu → Play menu / Resume → Play
+Playing	phone	Invite Bramble	4	2	—	Sit on Seat → Play / Walk through Door → Play
+Playing	phone	Landmarks	13	3	—	Add delivery line → Editor / Add workshop → Editor
+Playing	phone	Local worlds	18	7	Close → Editor / Close → Workshop / Home → Home	Close → Editor / Close → Workshop / Home → Home / Import world → Editor / Import world → Paper / New world → Paper / Settings → Settings
+Playing	phone	My companion	14	10	Back → My companion / Close → Play	Close → Play
+Playing	phone	My explorer	21	11	BadgeHelmetFaceBoots ✓WingsCapeBackpackHairHornsTailJacketFi → My explorer / BadgeHelmetFaceBootsWingsCapeBackpackHairHornsTailJacketFins → My explorer / Done → Home	Done → Home
+Playing	phone	My library	17	1	—	Visit in Archipelago → Play
+Playing	phone	Paper	35	18	—	Animate → Bring to life / Build → Editor / Make 3D → Workshop / Wake up → Wake up / Worlds → Local worlds
+Playing	phone	Photo mode	12	6	Back to freeze → Home screen / Escape → Home screen	Back to freeze → Home screen / Escape → Home screen
+Playing	phone	Placement	22	1	—	Place here → Arrival tray
+Playing	phone	Play	19	29	Back to Fjordfall → Play / Exit Creation 1 → Play / Hide controls → Play / Home screen → Home / Return to avatar → Play / Return to shore → Play	Actions for Creation 1 → Creation 1 actions / Draw → Paper / Edit fish → Workshop / Edit world → Editor / Home screen → Home / Invite Bramble → Invite Bramble / Keep cart → Workshop / Make friends → First friend / Map → Exploration map / MapSwim to… → Exploration map / My companion → My companion / Play menu → Play menu
+Playing	phone	Play menu	13	7	Close → Play / Escape → Play / Hide residents → Play menu	1×¼× SlowFreeze → Home screen / 1×¼× SlowFreeze → Photo mode / 1×¼× SlowFreeze → Play / Close → Play / Escape → Play / Reset → Play / Shots → Trip shots
+Playing	phone	Settings	13	5	Back → Local worlds / Close → Editor / Close → Home / Close → Paper	Back → Local worlds / Close → Editor / Close → Home / Close → Paper
+Playing	phone	Trip shots	7	2	Close → Play	Close → Play / Low drive → Play
+Playing	phone	Wake up	11	2	—	Swim now → Play
+Playing	phone	Wheels	18	2	—	Test cart → Play
+Playing	phone	Workshop	39	8	—	Apply changes → Arrival tray / Bring into my world → Placement / Bring to life → Bring to life / Wheels → Wheels / Worlds → Local worlds
+Playing	tablet	Adventures	9	4	—	Start adventure → Play
+Playing	tablet	Arrival tray	20	2	Resume exploring → Play	Edit tools → Editor / Resume exploring → Play
+Playing	tablet	Bring to life	25	33	Back to preview → Bring to life	Here · Fjordfall → Play / Keep for later → Workshop / Keep here · Start driving → Play / Keep here · Take flight → Play / Keep here → Play / Release fish → Play / Step ashore in new Archipelago → Play / Swim now → Play
+Playing	tablet	Choose world	23	10	—	Adventures → Adventures / Archipelago → Play / Create world → Paper / Follow the stream → Play / Grasslands → Play / Rescue in a car → Play / Snowlands → Play
+Playing	tablet	Creation 1 actions	9	3	Escape → Play	Escape → Play
+Playing	tablet	Editor	52	32	Done → Editor / Home screen → Home	Draw → Paper / Home screen → Home / Landmarks → Landmarks / Play · Enter world → Play / Worlds → Local worlds
+Playing	tablet	Exploration map	10	8	Back → Play	Back → Play / Guide me → Play
+Playing	tablet	Home	14	6	—	Continue → Play / CreateStart drawing → Paper / My explorer → My explorer / My library → My library / PlayChoose world or adventure → Choose world / Settings → Settings
+Playing	tablet	Invite Bramble	4	2	—	Sit on Seat → Play / Walk through Door → Play
+Playing	tablet	Landmarks	25	3	—	Add delivery line → Editor / Add workshop → Editor
+Playing	tablet	Local worlds	18	7	Close → Editor / Close → Workshop	Close → Editor / Close → Workshop / Import world → Editor / Import world → Paper / New world → Paper / Settings → Settings
+Playing	tablet	My companion	14	10	Back → My companion / Close → Play	Close → Play
+Playing	tablet	My explorer	21	4	Done → Home	Done → Home
+Playing	tablet	My library	27	1	—	Visit in Archipelago → Play
+Playing	tablet	Paper	43	17	—	Animate → Bring to life / Build → Editor / Make 3D → Workshop / Worlds → Local worlds
+Playing	tablet	Photo mode	12	6	Back to freeze → Play / Escape → Play	Back to freeze → Play / Escape → Play
+Playing	tablet	Placement	22	1	—	Place here → Arrival tray
+Playing	tablet	Play	19	31	Back to Fjordfall → Play / Exit Creation 1 → Play / Hide controls → Play / Home screen → Home / Resume → Play / Return to avatar → Play / Return to shore → Play	Actions for Creation 1 → Creation 1 actions / Draw → Paper / Edit fish → Workshop / Edit world → Editor / Edit world → Paper / Home screen → Home / Invite Bramble → Invite Bramble / Keep cart → Workshop / Make friends → First friend / Map → Exploration map / MapSwim to… → Exploration map / My companion → My companion / Photo mode → Photo mode / Play menu → Play menu
+Playing	tablet	Play menu	13	7	Close → Play / Escape → Play / Hide residents → Play menu	1×¼× SlowFreeze → Photo mode / 1×¼× SlowFreeze → Play / Close → Play / Escape → Play / Reset → Play / Shots → Trip shots
+Playing	tablet	Settings	16	4	Back → Local worlds / Close → Editor / Close → Home / Close → Paper	Back → Local worlds / Close → Editor / Close → Home / Close → Paper
+Playing	tablet	Trip shots	7	2	Close → Play	Close → Play / Low drive → Play
+Playing	tablet	Wheels	18	2	—	Test cart → Play
+Playing	tablet	Workshop	42	8	—	Apply changes → Arrival tray / Bring into my world → Placement / Bring to life → Bring to life / Wheels → Wheels / Worlds → Local worlds
+Playing	wide	Adventures	5	4	—	Start adventure → Play
+Playing	wide	Arrival tray	20	2	Resume exploring → Play	Edit tools → Editor / Resume exploring → Play
+Playing	wide	Bring to life	22	33	Back to preview → Bring to life	Here · Fjordfall → Play / Keep for later → Workshop / Keep here · Start driving → Play / Keep here · Take flight → Play / Keep here → Play / Release fish → Play / Step ashore in new Archipelago → Play / Swim now → Play
+Playing	wide	Choose world	11	7	—	Adventures → Adventures / Archipelago → Editor / Archipelago → Play / Follow the stream → Play / Grasslands → Play / Rescue in a car → Play / Snowlands → Play
+Playing	wide	Creation 1 actions	9	3	Escape → Play	Escape → Play
+Playing	wide	Editor	33	19	Home screen → Home	Draw → Paper / Home screen → Home / Landmarks → Landmarks / Play · Enter world → Play / Worlds → Local worlds
+Playing	wide	Exploration map	10	8	Back → Play	Back → Play / Guide me → Play
+Playing	wide	Home	14	6	—	Continue → Play / CreateStart drawing → Paper / My explorer → My explorer / My library → My library / PlayChoose world or adventure → Choose world / Settings → Settings
+Playing	wide	Home screen	6	3	Resume → Play	Photo mode → Photo mode / Play menu → Play menu / Resume → Play
+Playing	wide	Invite Bramble	4	2	—	Sit on Seat → Play / Walk through Door → Play
+Playing	wide	Landmarks	9	3	—	Add delivery line → Editor / Add workshop → Editor
+Playing	wide	Local worlds	12	6	Close → Editor / Close → Workshop	Close → Editor / Close → Workshop / Import world → Editor / New world → Paper / Settings → Settings
+Playing	wide	My companion	14	10	Back → My companion / Close → Play	Close → Play
+Playing	wide	My explorer	21	4	Done → Home	Done → Home
+Playing	wide	My library	12	1	—	Visit in Archipelago → Play
+Playing	wide	Paper	35	16	—	Animate → Bring to life / Make 3D → Workshop / Worlds → Local worlds
+Playing	wide	Photo mode	11	6	Back to freeze → Home screen / Escape → Home screen	Back to freeze → Home screen / Escape → Home screen
+Playing	wide	Placement	22	1	—	Place here → Arrival tray
+Playing	wide	Play	19	28	Back to Fjordfall → Unknown / Exit Creation 1 → Play / Hide controls → Play / Home screen → Home / Return to avatar → Play / Return to shore → Play	Actions for Creation 1 → Creation 1 actions / Draw → Paper / Edit fish → Workshop / Edit world → Editor / Home screen → Home / Invite Bramble → Invite Bramble / Keep cart → Workshop / Make friends → First friend / Map → Exploration map / MapSwim to… → Exploration map / My companion → My companion / Play menu → Play menu
+Playing	wide	Play menu	13	7	Close → Play / Escape → Play / Hide residents → Play menu	1×¼× SlowFreeze → Home screen / 1×¼× SlowFreeze → Photo mode / 1×¼× SlowFreeze → Play / Close → Play / Escape → Play / Reset → Play / Shots → Trip shots
+Playing	wide	Settings	7	3	Close → Editor / Close → Home	Close → Editor / Close → Home
+Playing	wide	Trip shots	7	2	Close → Play	Close → Play / Low drive → Play
+Playing	wide	Wheels	16	2	—	Test cart → Play
+Playing	wide	Workshop	38	8	—	Apply changes → Arrival tray / Bring into my world → Placement / Bring to life → Bring to life / Wheels → Wheels / Worlds → Local worlds
+Shared worlds	desktop	Arrival tray	20	2	Undo → Editor	Undo → Editor / Worlds → Local worlds
+Shared worlds	desktop	Bring to life	25	7	—	Here · Fjordfall → Play / Meet companion → Play
+Shared worlds	desktop	Choose world	16	2	—	Highlands → Play / Little Fjord Village → Play
+Shared worlds	desktop	Draw together	13	4	Cancel → Play	Cancel → Play / Preview here → Placement
+Shared worlds	desktop	Editor	41	5	Undo → Editor	Draw → Paper / Play · Enter world → Play / Worlds → Local worlds
+Shared worlds	desktop	Home	9	1	—	PlayChoose world or adventure → Choose world
+Shared worlds	desktop	Local worlds	13	8	Escape → Arrival tray / Escape → Editor	Escape → Arrival tray / Escape → Editor / New world → Paper
+Shared worlds	desktop	My companion	14	19	Back → My companion / Close → Play / Resume deliveries → My companion	Close → Play / Draw here → Draw together / Introduce → Play / Make another friend → Paper
+Shared worlds	desktop	Paper	37	4	—	Make 3D → Workshop / Worlds → Local worlds
+Shared worlds	desktop	Placement	21	1	—	Place here → Arrival tray
+Shared worlds	desktop	Play	14	4	—	Edit world → Editor / My companion → My companion / Quick build → Quick build
+Shared worlds	desktop	Quick build	12	2	—	Pack a picnic basket → Editor
+Shared worlds	desktop	Workshop	23	1	—	Bring to life → Bring to life
+Shared worlds	phone	Arrival tray	20	2	Undo → Editor	Undo → Editor / Worlds → Local worlds
+Shared worlds	phone	Bring to life	21	7	—	Here · Fjordfall → Play / Meet companion → Play
+Shared worlds	phone	Choose world	15	2	—	Highlands → Play / Little Fjord Village → Play
+Shared worlds	phone	Draw together	13	4	Cancel → Play	Cancel → Play / Preview here → Placement
+Shared worlds	phone	Editor	38	5	Undo → Editor	Draw → Paper / Play · Enter world → Play / Worlds → Local worlds
+Shared worlds	phone	Home	9	1	—	PlayChoose world or adventure → Choose world
+Shared worlds	phone	Local worlds	14	8	Escape → Arrival tray / Escape → Editor	Escape → Arrival tray / Escape → Editor / New world → Paper
+Shared worlds	phone	My companion	14	19	Back → My companion / Close → Play / Resume deliveries → My companion	Close → Play / Draw here → Draw together / Introduce → Play / Make another friend → Paper
+Shared worlds	phone	Paper	26	4	—	Make 3D → Workshop / Worlds → Local worlds
+Shared worlds	phone	Placement	21	1	—	Place here → Arrival tray
+Shared worlds	phone	Play	15	4	—	Edit world → Editor / My companion → My companion / Quick build → Quick build
+Shared worlds	phone	Quick build	12	2	—	Pack a picnic basket → Editor
+Shared worlds	phone	Workshop	22	1	—	Bring to life → Bring to life
+Shared worlds	tablet	Arrival tray	20	2	Undo → Editor	Undo → Editor / Worlds → Local worlds
+Shared worlds	tablet	Bring to life	25	7	—	Here · Fjordfall → Play / Meet companion → Play
+Shared worlds	tablet	Choose world	23	2	—	Highlands → Play / Little Fjord Village → Play
+Shared worlds	tablet	Draw together	13	4	Cancel → Play	Cancel → Play / Preview here → Placement
+Shared worlds	tablet	Editor	48	5	Undo → Editor	Draw → Paper / Play · Enter world → Play / Worlds → Local worlds
+Shared worlds	tablet	Home	9	1	—	PlayChoose world or adventure → Choose world
+Shared worlds	tablet	Local worlds	17	8	Escape → Arrival tray / Escape → Editor	Escape → Arrival tray / Escape → Editor / New world → Paper
+Shared worlds	tablet	My companion	14	19	Back → My companion / Close → Play / Resume deliveries → My companion	Close → Play / Draw here → Draw together / Introduce → Play / Make another friend → Paper
+Shared worlds	tablet	Paper	33	4	—	Make 3D → Workshop / Worlds → Local worlds
+Shared worlds	tablet	Placement	21	1	—	Place here → Arrival tray
+Shared worlds	tablet	Play	15	4	—	Edit world → Editor / My companion → My companion / Quick build → Quick build
+Shared worlds	tablet	Quick build	12	2	—	Pack a picnic basket → Editor
+Shared worlds	tablet	Workshop	24	1	—	Bring to life → Bring to life
+Shared worlds	wide	Arrival tray	20	2	Undo → Editor	Undo → Editor / Worlds → Local worlds
+Shared worlds	wide	Bring to life	22	7	—	Here · Fjordfall → Play / Meet companion → Play
+Shared worlds	wide	Choose world	11	2	—	Highlands → Editor / Little Fjord Village → Play
+Shared worlds	wide	Draw together	13	4	Cancel → Play	Cancel → Play / Preview here → Placement
+Shared worlds	wide	Editor	33	5	Undo → Editor	Draw → Paper / Play · Enter world → Play / Worlds → Local worlds
+Shared worlds	wide	Home	9	1	—	PlayChoose world or adventure → Choose world
+Shared worlds	wide	Local worlds	9	8	Escape → Arrival tray / Escape → Editor	Escape → Arrival tray / Escape → Editor / New world → Paper
+Shared worlds	wide	My companion	14	18	Back → My companion / Close → Play / Resume deliveries → My companion	Close → Play / Draw here → Draw together / Introduce → Play / Make another friend → Paper
+Shared worlds	wide	Paper	23	4	—	Make 3D → Workshop / Worlds → Local worlds
+Shared worlds	wide	Placement	21	1	—	Place here → Arrival tray
+Shared worlds	wide	Play	15	4	—	Edit world → Editor / My companion → My companion / Quick build → Quick build
+Shared worlds	wide	Quick build	5	2	—	Pack a picnic basket → Editor
+Shared worlds	wide	Workshop	23	1	—	Bring to life → Bring to life
+System states	desktop	Arrival tray	20	3	Undo → Editor	Edit tools → Editor / Undo → Editor / Worlds → Local worlds
+System states	desktop	Bring to life	25	8	—	Release fish → Play
+System states	desktop	Choose world	16	2	—	Grasslands → Play
+System states	desktop	Drawing options	11	3	Done → Paper	Done → Paper
+System states	desktop	Drive	11	2	—	—
+System states	desktop	Editor	42	8	—	Move group → Placement / Play · Enter world → Play / Repeat → Repeat creations / Worlds → Local worlds
+System states	desktop	Home	9	3	—	CreateStart drawing → Paper / PlayChoose world or adventure → Choose world / Settings → Settings
+System states	desktop	Local worlds	14	8	Back up library → Local worlds / Close → Workshop	Close → Workshop / Settings → Settings
+System states	desktop	Paper	47	12	—	Drawing options → Drawing options / Make 3D → Workshop / Worlds → Local worlds
+System states	desktop	Photo mode	10	1	Back to freeze → Play	Back to freeze → Play
+System states	desktop	Placement	36	9	Cancel → Editor	Cancel → Editor / Move here → Arrival tray / Place here → Arrival tray
+System states	desktop	Play	15	5	Resume → Play	Edit fish → Workshop / Edit world → Editor / Photo mode → Photo mode / Play menu → Play menu
+System states	desktop	Play menu	12	1	—	1×¼× SlowFreeze → Play
+System states	desktop	Repeat creations	15	1	—	Place 3 copies → Editor
+System states	desktop	Settings	13	6	Close → Editor / Close → Home / Close → Paper / Exit full screen → Settings	Close → Editor / Close → Home / Close → Paper
+System states	desktop	Workshop	41	29	Done → Workshop / Undo choice → Workshop	Apply changes → Arrival tray / Bring into my world → Placement / Bring to life → Bring to life / Build → Editor / Place in water → Bring to life / Try Drive → Drive / Worlds → Local worlds
+System states	phone	Arrival tray	20	3	Undo → Editor	Edit tools → Editor / Undo → Editor / Worlds → Local worlds
+System states	phone	Bring to life	21	8	—	Release fish → Play
+System states	phone	Choose world	16	3	—	Fjordfall → Play / Grasslands → Play
+System states	phone	Drawing options	15	3	Done → Paper	Done → Paper
+System states	phone	Drive	14	2	—	—
+System states	phone	Editor	38	8	—	Move group → Placement / Play · Enter world → Play / Repeat → Repeat creations / Worlds → Local worlds
+System states	phone	Exploration map	8	1	Back → Play	Back → Play
+System states	phone	Home	9	3	—	CreateStart drawing → Paper / PlayChoose world or adventure → Choose world / Settings → Settings
+System states	phone	Home screen	6	2	Resume → Play	Photo mode → Photo mode / Resume → Play
+System states	phone	Local worlds	14	11	Back up library → Local worlds / Close → Workshop	Busy shore · 24 objects → Editor / Close → Workshop / Fjordfall · 0 objects → Paper / Import world → Editor / Settings → Settings
+System states	phone	Paper	34	16	—	Drawing options → Drawing options / Make 3D → Workshop / Wake up → Wake up / Worlds → Local worlds
+System states	phone	Photo mode	11	1	Back to freeze → Home screen	Back to freeze → Home screen
+System states	phone	Placement	32	9	Cancel → Editor	Cancel → Editor / Move here → Arrival tray / Place here → Arrival tray
+System states	phone	Play	16	5	—	Edit fish → Workshop / Edit world → Editor / Map → Exploration map / Play menu → Play menu
+System states	phone	Play menu	13	2	—	1×¼× SlowFreeze → Home screen
+System states	phone	Repeat creations	15	1	—	Place 3 copies → Editor
+System states	phone	Settings	12	5	Close → Editor / Close → Home	Close → Editor / Close → Home
+System states	phone	Wake up	13	3	Back to drawing → Paper	Back to drawing → Paper
+System states	phone	Workshop	38	29	Done → Workshop / Undo choice → Workshop	Apply changes → Arrival tray / Bring into my world → Placement / Bring to life → Bring to life / Build → Editor / Place in water → Bring to life / Try Drive → Drive / Worlds → Local worlds
+System states	tablet	Arrival tray	20	3	Undo → Editor	Edit tools → Editor / Undo → Editor / Worlds → Local worlds
+System states	tablet	Bring to life	25	8	—	Release fish → Play
+System states	tablet	Choose world	23	2	—	Grasslands → Play
+System states	tablet	Drawing options	15	3	Done → Paper	Done → Paper
+System states	tablet	Drive	14	2	—	—
+System states	tablet	Editor	51	8	—	Move group → Placement / Play · Enter world → Play / Repeat → Repeat creations / Worlds → Local worlds
+System states	tablet	Home	9	3	—	CreateStart drawing → Paper / PlayChoose world or adventure → Choose world / Settings → Settings
+System states	tablet	Local worlds	15	8	Back up library → Local worlds / Close → Workshop	Close → Workshop / Settings → Settings
+System states	tablet	Paper	42	12	—	Drawing options → Drawing options / Make 3D → Workshop / Worlds → Local worlds
+System states	tablet	Photo mode	11	1	Back to freeze → Play	Back to freeze → Play
+System states	tablet	Placement	36	9	Cancel → Editor	Cancel → Editor / Move here → Arrival tray / Place here → Arrival tray
+System states	tablet	Play	16	5	Resume → Play	Edit fish → Workshop / Edit world → Editor / Photo mode → Photo mode / Play menu → Play menu
+System states	tablet	Play menu	12	1	—	1×¼× SlowFreeze → Play
+System states	tablet	Repeat creations	15	1	—	Place 3 copies → Editor
+System states	tablet	Settings	16	6	Close → Editor / Close → Home / Close → Paper / Exit full screen → Settings	Close → Editor / Close → Home / Close → Paper
+System states	tablet	Workshop	40	29	Done → Workshop / Undo choice → Workshop	Apply changes → Arrival tray / Bring into my world → Placement / Bring to life → Bring to life / Build → Editor / Place in water → Bring to life / Try Drive → Drive / Worlds → Local worlds
+System states	wide	Arrival tray	20	3	Undo → Editor	Edit tools → Editor / Undo → Editor / Worlds → Local worlds
+System states	wide	Bring to life	22	8	—	Release fish → Play
+System states	wide	Choose world	11	2	—	Grasslands → Play
+System states	wide	Drawing options	5	3	Done → Paper	Done → Paper
+System states	wide	Drive	14	2	—	—
+System states	wide	Editor	34	8	—	Move group → Placement / Play · Enter world → Play / Repeat → Repeat creations / Worlds → Local worlds
+System states	wide	Home	9	3	—	CreateStart drawing → Paper / PlayChoose world or adventure → Choose world / Settings → Settings
+System states	wide	Home screen	6	2	Resume → Play	Photo mode → Photo mode / Resume → Play
+System states	wide	Local worlds	11	8	Back up library → Local worlds / Close → Workshop	Close → Workshop / Settings → Settings
+System states	wide	Paper	34	12	—	Drawing options → Drawing options / Make 3D → Workshop / Worlds → Local worlds
+System states	wide	Photo mode	11	1	Back to freeze → Home screen	Back to freeze → Home screen
+System states	wide	Placement	30	9	Cancel → Editor	Cancel → Editor / Move here → Arrival tray / Place here → Arrival tray
+System states	wide	Play	16	3	—	Edit fish → Workshop / Edit world → Editor / Play menu → Play menu
+System states	wide	Play menu	12	1	—	1×¼× SlowFreeze → Home screen
+System states	wide	Repeat creations	15	1	—	Place 3 copies → Editor
+System states	wide	Settings	6	4	Close → Editor / Close → Home	Close → Editor / Close → Home
+System states	wide	Workshop	38	29	Done → Workshop / Undo choice → Workshop	Apply changes → Arrival tray / Bring into my world → Placement / Bring to life → Bring to life / Build → Editor / Place in water → Bring to life / Try Drive → Drive / Worlds → Local worlds

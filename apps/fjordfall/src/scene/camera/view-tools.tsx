@@ -1,0 +1,262 @@
+import {
+    useEffect,
+    useRef,
+    useState
+} from 'react';
+
+import { selectInRectangle } from '../../controls/build/build-selection.ts';
+import { resolveDrawingSide } from '../../layers/projection/block-projections.ts';
+import type { Studio } from '../../world/studio.ts';
+import type { FjordScene } from '../fjord-scene.ts';
+import type { CameraView } from './camera-framing.ts';
+import {
+    CameraPresets,
+    ForwardControls,
+    useCameraView,
+    ViewCube,
+    type CubeProps
+} from './view-cube.tsx';
+import './view-tools.css';
+
+interface Props {
+    readonly scene: FjordScene;
+    readonly studio: Studio;
+}
+
+interface CameraMenu {
+    readonly open: boolean;
+    readonly show: (open: boolean) => void;
+}
+
+function useFocusKey(scene: FjordScene, item: Studio['selection']) {
+    useEffect(() => {
+        if (!item) {
+            return;
+        }
+        function focus(event: KeyboardEvent) {
+            if (
+                event.key.toLowerCase() !== 'f' || event.ctrlKey || event.metaKey || event.altKey ||
+                document.querySelector('dialog[open]')
+            ) {
+                return;
+            }
+            if (
+                event.target instanceof HTMLElement && event.target.closest('input,textarea,select,[contenteditable]')
+            ) {
+                return;
+            }
+            scene.focus(item);
+        }
+        window.addEventListener('keydown', focus);
+        return () => window.removeEventListener('keydown', focus);
+    }, [item, scene]);
+}
+
+export function ViewTools({ scene, studio, open, show }: Props & CameraMenu) {
+    const { mode, pending, target, outline, multi } = studio.snapshot();
+    const item = target || multi ? undefined : pending ?? outline?.model ?? studio.selection;
+    useFocusKey(scene, item);
+    if (mode === 'Create' && !target) {
+        return <WorkshopCamera item={item} scene={scene} studio={studio} open={open} show={show} />;
+    }
+    return (
+        <>
+            <div className="view-tools">
+                {(mode === 'Build' || target) && <button onClick={() => scene.focus(undefined)}>View</button>}
+                {multi && (
+                    <button onClick={() => selectInRectangle({ studio, scene })}>
+                        Select visible
+                    </button>
+                )}
+                {item && <button title="Focus (F)" onClick={() => scene.focus(item)}>Focus</button>}
+                <button aria-label="Zoom in" onClick={() => scene.orbit(0, 0, 0.75)}>+</button>
+                <button aria-label="Zoom out" onClick={() => scene.orbit(0, 0, 1.4)}>−</button>
+                {pending && (
+                    <select
+                        aria-label="Placement angle"
+                        value=""
+                        onChange={(event) => {
+                            const angle = event.target.value;
+                            if (angle === 'Top' || angle === 'Right' || angle === '3D') {
+                                scene.snap(angle);
+                            }
+                        }}
+                    >
+                        <option disabled value="">Angle</option>
+                        <option value="Top">Top</option>
+                        <option value="Right">Side</option>
+                        <option value="3D">3D</option>
+                    </select>
+                )}
+                {multi && <small role="status">{multi.length} selected</small>}
+            </div>
+        </>
+    );
+}
+
+interface WorkshopCameraProps extends Props, CameraMenu {
+    readonly item: Studio['selection'];
+}
+
+type FocusHint = 'new' | 'showing' | 'seen';
+const focusReturn = 'Tap Painted side to see your drawing again.';
+
+interface ShortcutProps extends Pick<WorkshopCameraProps, 'scene' | 'open' | 'item'> {
+    readonly view: CameraView | 'Free';
+    readonly hint: FocusHint;
+    readonly seen: () => void;
+}
+
+function WorkshopShortcuts({ scene, open, item, hint, seen, view }: ShortcutProps) {
+    const painted = item && resolveDrawingSide(item.forward);
+    const angle = view === painted
+        ? { label: '3D angle', view: '3D' as const }
+        : { label: 'Painted side', view: painted };
+
+    return (
+        <div className="workshop-shortcuts">
+            {angle.view && !open && (
+                <button
+                    className="painted-side"
+                    data-initial={hint === 'new' && view === '3D'}
+                    onClick={() => {
+                        seen();
+                        scene.snap(angle.view!);
+                    }}
+                >
+                    {angle.label}
+                </button>
+            )}
+            {hint === 'showing' && !open && painted && view === '3D' && (
+                <small role="status" className="focus-return" aria-label={focusReturn}>
+                    <span>{focusReturn}</span>
+                    <span aria-hidden="true">← See art</span>
+                </small>
+            )}
+        </div>
+    );
+}
+
+function WorkshopCamera({ scene, studio, open, show, item }: WorkshopCameraProps) {
+    const cube = useRef<HTMLDivElement>(null);
+    const view = useCameraView(scene, cube);
+    const camera = { scene, studio, open, view };
+    const [hint, setHint] = useState<FocusHint>('new');
+    useEffect(() => {
+        if (hint === 'showing') {
+            const timer = window.setTimeout(() => setHint('seen'), 5500);
+            return () => window.clearTimeout(timer);
+        }
+    }, [hint]);
+    const trigger = useRef<HTMLButtonElement>(null);
+    function close() {
+        show(false);
+        trigger.current?.focus();
+    }
+    function replay() {
+        if (item) {
+            close();
+            scene.replayDrawing(item.id);
+        }
+    }
+    return (
+        <div
+            className="workshop-camera"
+            onKeyDown={(event) => {
+                if (open && event.key === 'Escape') {
+                    event.preventDefault();
+                    close();
+                }
+            }}
+        >
+            <WorkshopShortcuts {...camera} item={item} hint={hint} seen={() => setHint('seen')} />
+            <div className="camera-trigger">
+                <button
+                    title="Focus (F)"
+                    onClick={() => {
+                        scene.focus(item);
+                        if (hint === 'new' && item) {
+                            setHint('showing');
+                        }
+                    }}
+                >
+                    Focus
+                </button>
+                <button ref={trigger} aria-expanded={open} aria-label="Camera" onClick={() => show(!open)}>
+                    Camera
+                    <output aria-label="Camera view">{view}</output>
+                </button>
+            </div>
+            <AnglePanel {...camera} cube={cube} replay={item ? replay : undefined} close={close} />
+        </div>
+    );
+}
+
+function CameraModes({ scene, studio }: Props) {
+    const { tool, partTool } = studio.snapshot();
+    function choose(mode: 'Orbit' | 'Pan') {
+        if (partTool && partTool.shape !== 'Orbit') {
+            studio.partTool({ ...partTool, shape: 'Orbit' });
+        }
+        studio.tool(mode);
+    }
+    return (
+        <div className="row">
+            {(['Orbit', 'Pan'] as const).map((mode) => (
+                <button
+                    key={mode}
+                    aria-pressed={tool === mode && (!partTool || partTool.shape === 'Orbit')}
+                    onClick={() => choose(mode)}
+                >
+                    {mode}
+                </button>
+            ))}
+            <button aria-label="Zoom in" onClick={() => scene.orbit(0, 0, .75)}>+</button>
+            <button aria-label="Zoom out" onClick={() => scene.orbit(0, 0, 1.4)}>−</button>
+        </div>
+    );
+}
+
+function CameraDirections({ scene }: Pick<Props, 'scene'>) {
+    return (
+        <>
+            <div className="row">
+                Turn
+                <button aria-label="Turn left" onClick={() => scene.orbit(.25, 0, 1)}>←</button>
+                <button aria-label="Turn right" onClick={() => scene.orbit(-.25, 0, 1)}>→</button>
+                <button aria-label="Turn up" onClick={() => scene.orbit(0, .25, 1)}>↑</button>
+                <button aria-label="Turn down" onClick={() => scene.orbit(0, -.25, 1)}>↓</button>
+            </div>
+            <div className="row">
+                Pan
+                <button aria-label="Pan left" onClick={() => scene.pinch(-24, 0, 1)}>←</button>
+                <button aria-label="Pan right" onClick={() => scene.pinch(24, 0, 1)}>→</button>
+                <button aria-label="Pan up" onClick={() => scene.pinch(0, -24, 1)}>↑</button>
+                <button aria-label="Pan down" onClick={() => scene.pinch(0, 24, 1)}>↓</button>
+            </div>
+        </>
+    );
+}
+
+interface PanelProps extends Props, CubeProps {
+    readonly open: boolean;
+    readonly view: CameraView | 'Free';
+    readonly close: () => void;
+    readonly replay: (() => void) | undefined;
+}
+function AnglePanel({ open, scene, studio, cube, view, replay, close }: PanelProps) {
+    return (
+        <section aria-label="Camera controls" hidden={!open}>
+            <ViewCube scene={scene} studio={studio} cube={cube} view={view}>
+                {replay && <button onClick={replay}>Replay</button>}
+                <button onClick={close}>Done</button>
+            </ViewCube>
+            <div className="camera-adjustments">
+                <CameraPresets scene={scene} view={view} />
+                <ForwardControls scene={scene} studio={studio} view={view} />
+                <CameraModes scene={scene} studio={studio} />
+                <CameraDirections scene={scene} />
+            </div>
+        </section>
+    );
+}

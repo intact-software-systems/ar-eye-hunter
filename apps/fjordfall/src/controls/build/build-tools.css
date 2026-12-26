@@ -1,0 +1,39 @@
+.build-intents {
+    display: grid;
+    grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr) minmax(0, .8fr);
+    gap: 4px;
+    font-size: var(--editor-detail);
+}
+.inspector .build-intents button {
+    position: relative;
+    padding: 4px 0;
+    overflow-wrap: anywhere;
+}
+.inspector .object-tabs.machine-tabs {
+    grid-template-columns: 1fr 1.2fr .85fr 1.2fr .9fr;
+}
+@container object-tabs (width < 18em) {
+    .machine-tabs button:nth-child(n + 3) { grid-column: span 1; }
+    .machine-tabs button:nth-child(2) { grid-column: span 3; }
+    .machine-tabs button:nth-child(3), .machine-tabs button:nth-child(4) { grid-column: span 2; }
+}
+.build-intents span {
+    position: absolute;
+    bottom: 0;
+    right: 4px;
+    line-height: 1;
+    font-size: 12px;
+}
+.inspector:has(.build-intents) { gap: 8px; }
+.build-body { overflow-anchor: none; }
+.build-body .selection-title { justify-content: space-between; }
+.build-body .selection-title strong { min-width: 0; }
+.build-body .selection-title button { flex: none; }
+.build-body:has(.build-intents) .build-cards {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    max-height: none;
+    overflow: visible;
+}
+.build-cards button { min-height: 48px; text-align: left; padding: 4px; }
+.build-cards svg { flex: none; }
+.build-cards small { display: block; color: var(--mint); }

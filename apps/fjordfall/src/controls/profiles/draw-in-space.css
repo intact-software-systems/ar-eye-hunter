@@ -1,0 +1,44 @@
+dialog.space-dialog[open] {
+    display:grid;
+    grid-template-columns:minmax(0,1fr);
+    grid-template-rows:auto minmax(0,1fr) auto auto;
+    width:min(96vw,680px);
+    height:min(96dvh,860px);
+    max-height:96dvh;
+    max-width:96vw;
+    padding:7px;
+    gap:5px;
+    color:inherit;
+}
+.space-dialog:has(.space-plane)[open] {grid-template-rows:auto minmax(0,2fr) minmax(0,1fr) auto auto;}
+.space-anchor,.space-model,.space-plane {position:relative; border-radius:10px; background:#102337; min-height:0;}
+.space-dialog .space-actions {display:flex;gap:4px;}
+.space-dialog .space-actions button {flex:1; font-size:13px; padding:2px;}
+.space-actions:first-child button:first-child {flex:1.75;}
+.space-dialog small {font-size:14px;line-height:1.2;}
+.space-dialog>small {min-height:2.4em;}
+.space-plane {display:grid;grid-template-rows:auto minmax(0,1fr) auto;text-align:center;color:#fff;}
+.space-plane strong {font-size:14px;}
+.space-plane>div {position:relative;}
+.space-dialog canvas:focus-visible {outline:2px solid white;outline-offset:-3px;}
+@media(orientation:landscape) and (max-height:600px) {
+    dialog.space-dialog[open] {
+        grid-template-columns:minmax(0,1fr) minmax(245px,1fr);
+        grid-template-rows:auto 1fr auto;
+        width:min(96vw,940px);
+    }
+    dialog.space-dialog[open]:has(.space-plane) {grid-template-rows:auto 1fr auto auto;}
+    .space-plane,.space-anchor {grid-column:1;grid-row:1/-1;}
+    .space-dialog > :not(.space-anchor,.space-plane) {grid-column:2;}
+}
+.space-model {background:radial-gradient(ellipse at center,#51799b,#172f4b);}
+
+.space-dialog[open]:has(.plane-size[data-large=true]) {grid-template-rows:auto minmax(0,1fr) auto auto;}
+.space-dialog:has(.plane-size[data-large=true]) :is(.space-model,.space-actions:last-child button:first-child) {display:none;}
+@media(orientation:landscape) and (max-height:600px) {
+    .space-dialog[open]:has(.plane-size[data-large=true]) {grid-template-columns:minmax(0,1fr) 200px;grid-template-rows:auto 1fr auto;}
+    .space-dialog:has(.plane-size[data-large=true]) .space-actions {display:grid; grid-template-columns:1fr 1fr;}
+}
+.space-plane select {appearance:none; height:44px; min-height:44px; font-size:16px;}
+.space-plane strong button { min-height:44px; min-width:44px; margin-right:4px; padding:3px; font-size:14px; }
+.space-plane strong {display:flex; align-items:center; justify-content:center; min-height:44px; gap:2px;}
