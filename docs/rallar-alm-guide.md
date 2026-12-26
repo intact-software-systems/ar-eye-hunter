@@ -150,7 +150,8 @@ How often these happen on `main` is not measured. In #885's own runs, no send wa
 than once (its comments of 2026-11-27). The limits page lists each path under
 [Delivery and repeats](./rallar-alm-limits.md#delivery-and-repeats).
 
-A send the application calls again is a new message with a new id, and no layer drops it. If the
+A send the application calls again is a new message with a new id, and no layer drops it
+unless the send asks `semantic-key` dedup. If the
 application retries a send itself, put its own id in the payload and key on that.
 
 ### At most once per tab
@@ -210,6 +211,11 @@ function applyAward(award: ScoreAward, message: RallarMessage<ScoreAward>): void
 awards.onRtc(applyAward);
 awards.onWs(applyAward);
 ```
+
+On a page, a set like this mostly repeats what the tab does itself ("At most once per tab"): it
+helps only for a message the tab forgot. What no layer can decide for you is a repeat you send
+yourself, an older value of your own state that arrives after a newer one from another source, and
+a rule of your game, such as one pick-up for each item.
 
 A set in memory does not survive a reload, which is one of the repeat paths above. Where a repeat
 after a reload would do harm, keep the applied ids where the effect itself is kept, or make the
@@ -397,7 +403,8 @@ The two orders are different promises
   track: 42 of 45 sends at a 2 s outage, which leaves the page without a socket for about 15 s
   ([limits page](rallar-alm-limits.md#delivery-and-repeats)). Do not use hop order over WebSocket for anything that must
   survive an outage: send without order, ask a `receiver` receipt, and send again what is reported as failed
-  ([D1220](decisions/alm/d962-onwards.md#d1220)).
+  ([D1220](decisions/alm/d962-onwards.md#d1220)). Give such messages an id of your own in the payload:
+  one reported as failed may still arrive.
 
   Values that replace each other (`supersedenceKey`) leave their sequences behind on any hop-ordered
   track: the receiving app is told `gave-up` for replaced values it was never sent, and the newest

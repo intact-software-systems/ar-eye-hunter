@@ -17550,6 +17550,43 @@ Card G, a dead tab's message, asked on its own after the six:
   `packages/tests/shared/alm/inbound/al-inbound-dedup-retention.test.ts`.
 - Database writes outside AppInbox: none.
 
+### D1374
+
+- Date: 2026-12-26
+- Status: In force
+- Question, from the orchestrating session's order: a page that shows a room message over RTC while its layout is missing
+  passes it on later. When the room changes again just as it does, the message is not passed on. Is a sender told an
+  untrue success, and is a repair needed before 1.0?
+- Options: try the forward again, or correct the stated limits.
+- Decision, taken by the orchestrating session under delegation: correct the text, no repair. A confirmed `receiver`
+  receipt stayed true in every run.
+- Measured on `main` at 49e9fd65e in simulation, with the real author, page and next page, one run for each case; the
+  missing layout came 150 ms after the messages, each with a lifetime of 30 s:
+  - The second change forced exactly at the forward, ordered and unordered. `receiver`: the author sends again, the next
+    page has the message after about 2 s and only then is it confirmed. `subtree`: the same after 0.4 s. `hop`:
+    confirmed, and the next page never gets it; that receipt states only the author's neighbours. `none`: lost, and
+    nobody is told.
+  - Batches of 1 to 48 `receiver` messages at once while the layout is missing, no second change: 188 of 188 arrived,
+    none confirmed before the next page had it. The slowest took 3.9 s (48 ordered; 196 copies sent for 48 messages).
+- Measured on the page alone, without an author who sends again: messages one after another and a second change at 12
+  different moments: 1 of 6,912 not passed on. 48 ordered messages at once without a receipt: 33 of 576 not passed on
+  when the second change came over WS, none with the two other kinds of change or with no change.
+- In browser runs on one machine, on 49e9fd65e with counters added: a forward met a missing layout in 0 of 72,216 forwards; no
+  page reload, one API process, no two layout changes within a second while messages were sent. 12 runs of 120 s over RTC,
+  15 pages, 431 layouts, with joins, leaves, rejoins on the same page and closed tabs. In 4 of the runs two pages left 0.3 s
+  apart to bring two changes close together, and the server put each of the 15 pairs into one new layout.
+- With page reloads, same setup, 8 runs of 120 s with 156 reloads: a missing layout in 0 of 51,307 forwards. This says little
+  about the moment after a reload, because a page that has just reloaded seldom passes anything on. In the 4 runs that timed
+  it, 14 of 78 reloaded pages did, the first 5.6 s after its load, with 724 forwards in the 5 s from each page's first. In
+  the other 4 runs a page had its layout about 2 s after the reload, 3.6 s at most. There, three messages reached one page's
+  listener within 70 ms before its public status showed a layout; whether the relay had it by then is not known. It did not
+  happen again in the timed runs.
+- Not run: a layout that stays away longer than the receipt, an author who leaves meanwhile, two API processes.
+- No caller in `apps` or `packages` asks for `hop` or `subtree`, tests aside.
+- Code and tests: no code changed; the measuring tests are not kept.
+- Database writes outside AppInbox: none.
+- Source: the orchestrating session's order of 2026-12-26; D1354 states the limit first.
+
 ### D1372
 
 - Date: 2026-12-26
@@ -17588,6 +17625,117 @@ Card G, a dead tab's message, asked on its own after the six:
   `packages/tests/shared/multicast/rtc-held-copy-receipt.test.ts`.
 - Database writes outside AppInbox: none.
 - Source: the orchestrating session's order of 2026-12-26.
+
+### D1387
+
+- Date: 2026-12-26
+- Status: In force
+- Question to the maintainer, by the orchestrating session: "Should these six gaps stay as stated limits for 1.0?" The
+  six, as put:
+  1. unconfirmed updates do not reach every player while people keep joining and leaving, about 3 in 100;
+  2. on a very bad network a new direct connection takes longer than 8 s; a confirmed message misses that player and the
+     sender is told so; 5 of 60 connections;
+  3. a player reloads, or everyone they are connected to changes, while their message waits: it is lost and the sender is
+     told so; common, but only in this rare moment, forced in tests;
+  4. the sender sees "failed" even though everyone got it, only in the two preview types;
+  5. "delivered" although someone who just joined does not get it: 66 of 1,861, only in `subtree`; `receiver` once in
+     1,839, for a player who had joined 25 ms earlier;
+  6. after a reload a page holds only a limited number of waiting messages: reached in 1 of 27 reloads, all 25 refused
+     were duplicates.
+- Options, as put:
+  - A: "State all six as limits (my recommendation). The limits page gets these figures and advises developers to use the
+    normal confirmation."
+  - B: "State the limits, and add a list for number 5 of players who may not have the message. It costs almost nothing and
+    catches 61 of the 66 cases. But of the 131 players it named, 54 did have the message."
+  - C: "Look into another number first."
+- Decision: "A".
+- Second question to the maintainer, the same day: "Should these ten points be stated as limits for 1.0?" The ten:
+  1. a confirmed message is reported as "failed" and the last player still gets it up to 1.7 s later; an app that sends
+     again as a new message gives it twice; 10 of 1,928;
+  2. if a direct connection opens late, only the latest 128 messages are kept for that player, about 4.6 s of traffic in a room of
+     15; local connections took 2.2 s at most;
+  3. after two quick layout changes in a certain order a message is missing; 0 of 17,136, only a built test triggers it;
+  4. an old frozen tab still gets chat and notices too; nothing is lost;
+  5. a repeated logout closes the connection up to 82 ms later;
+  6. after a server failure a page asks for a new connection every 2.5 s for 2 minutes;
+  7. a server without a database forgets its delivery records at a restart (read from the code);
+  8. on a local development server live messages come up to about 0.1 s later;
+  9. "expired" is told up to 10 s late (read from the code);
+  10. which older values of a replaced key arrive can vary; the newest always arrives.
+- Options: A "State all ten as limits (my recommendation). Nothing here breaks a game, and for number 1 the page advises
+  apps to put their own ID in the message." B "Look into one of them first."
+- Decision: "A".
+- Third question to the maintainer, the same day: "Should a missing last value of a live stream on an overloaded page stay
+  a stated limit?" (D1248), put with the figures below.
+- Options: A "State it as a limit (my recommendation). The limits page gets these figures and advises sending final values,
+  such as a final score, as a normal message." B "Repair it before 1.0. We haven't looked at how big a repair would be
+  yet. It would only help on pages where the game barely runs anyway."
+- Decision: "State it as a limit". D1286, written in #1309, has the same answer to the same question of 2026-12-23; the
+  figures below are new.
+- Second question, 4: it said that nothing is lost. That holds for the repeats on the old socket only, so what the same entry
+  of the limits page says an older tab can lose was asked as a fourth question the same day: "Should this short gap in an
+  older second tab stay a stated limit?"
+- Figures given: an older tab that another tab of its session replaces misses messages for 1 to 8 ms normally (10 runs,
+  nothing missed); about 3 s when its server process freezes for 3 s (10 runs, all 48 to 55 missed); about 14 s when that
+  process does not hear of the takeover (over 20 runs; only messages about the user's own data and answers to document
+  edits). The newer tab missed nothing. Also named: a message that waits for a connection still opening is lost if that
+  connection never opens.
+- Options: A "State it as a limit (my recommendation). It only affects a tab that's being replaced anyway." B "Repair it
+  before 1.0. We haven't looked at how big that would be. The gain is small, because the newer tab already has everything."
+- Decision: "A". Not named in the question: a waiting message is also lost when 64 newer ones wait or the process stops.
+- Second question, 2: it said that the latest 128 messages are kept. The page keeps the first 128; a later one misses the
+  player, except that of a latest-value stream only the newest is kept.
+- First question, 4: put too narrowly. With `receiver`, 89 of 1,928 sends read `failed`; in 10 of them the last player got the
+  send 0.3 to 1.7 s after that. The limits page states this apart; it is number 1 of the second question above. One run
+  before D1372 (689cefd02) had 2 such sends of 241, so it is not an effect of that repair. With `subtree` 59 of 1,920 read `failed`; in 2 every player
+  had the send already, in 25 the last one got it up to 2.0 s later.
+- First question, 3: put too favourably: after a reload the page's application has no handle, so it is not told. The page's
+  diagnostics state the end. The limits page says so.
+- Measured for the first question, 1, on 2026-12-26: 15 browser pages on one machine in a tree, RTC alone, one best-effort send a second from
+  every page with a life of 5 s, a join or leave every 2.5 s on average, about 182 s a run, ten runs a row:
+
+  | Seeds                 | Build     | Missed of due    | Share  |
+  | --------------------- | --------- | ---------------- | ------ |
+  | 11 to 20              | 590dd705a | 7,872 of 258,271 | 3.05 % |
+  | 21 to 30, alternating | 590dd705a | 6,982 of 256,926 | 2.72 % |
+  | 21 to 30, alternating | 042afdeac | 7,990 of 262,183 | 3.05 % |
+
+  The two builds do not differ measurably (590dd705a minus 042afdeac: -0.34 points as the mean over the pairs of runs,
+  95 % interval -1.06 to +0.39). Single runs gave 1.6 to 4.9 %. Half of the leaves were a closed tab: after 26 of 175 closed tabs, in the first
+  row's runs, some player heard nothing from some other for more than 2.5 s, 5.1 s at most. A send counts when its player
+  was in the room and stayed 5 s more. The logs are not kept in the repository.
+- Measured for the first question, 2, on `main` of 26 December 2026, morning: 10 browser runs with 3 pages, before the connection 100 to
+  400 ms of delay each way, 5 % loss and stalls of 1 to 5 s. All 60 link ends opened, median 4.1 s, slowest 11.0 s, 5
+  later than 8 s, in 3 of the runs. No receipted send was made.
+- Measured for the first question, 4 and 5: 8 browser runs at 49e9fd65e with one line added that only reports, 15 pages over RTC, 154 joins,
+  leaves or closed pages and 268 layout changes, four senders with a `receiver` or a `subtree` send every second in turn.
+  `receiver`: 1,839 confirmed, 1 falsely. `subtree`: 1,861 confirmed, 66 falsely; in 61 the player had no place in the
+  layout yet, nearly always one who had joined less than a second before, in 5 the page was changing its place. The harness is not kept.
+- Measured for the second question, 1, on 37d523fdb: sending the content again under a second message id with the same
+  `semantic-key` is no way out. 40 simulated RTC runs with one or three players behind a relay: 0 of the 58 players who
+  had missed the first got the second; without the key 58 of 58.
+- Tried for a page that changes its place, not taken: sending again to pages that moved. In 1,374 simulated `subtree`
+  sends it took false confirmations from 7 to 2, but 16 sends that every page had then ended `receipt-exhausted`.
+- Not seen on this code: a send confirmed with only the connection of an earlier layout open, 0 of 105 simulated.
+  D1359 had seen it for 1 of 14 `subtree` sends in browsers, on an earlier build.
+- Measured for the third question, on `main` 37d523fdb, unchanged: four browser pages in one room, PostgreSQL, 3 API
+  processes, no added delay or loss, 4 runs of 480 s, a live channel set as AR Eye Hunter's (100 ms, the newest value, 1 s
+  to live). A stream is 1 to 2.5 s of values, a last value, then 4 s of silence.
+
+  | Load on the sending page                    | Streams | Last value never sent | Sent, but nobody got it |
+  | ------------------------------------------- | ------- | --------------------- | ----------------------- |
+  | ordinary                                    | 550     | 0                     | 1                       |
+  | processor slowed six times                  | 131     | 0                     | 2                       |
+  | freezes of 100 to 600 ms                    | 132     | 0                     | 0                       |
+  | ordinary, busy from the last value on       | 134     | 0                     | 0                       |
+  | busy, 240 ms of work with 4 ms free between | 121     | 15                    | 3                       |
+
+  All 15 last values came directly behind another (15 of 63 such streams on the busy page, 0 of 58 with at most one value a
+  turn) and ended `expired` without an attempt. Of the 6 that were sent and reached nobody, 4 had waited 979 to 991 ms of
+  their second. On the busy page's 15, the other pages stayed at the value before the last, published 3 to 57 ms earlier. Not covered: hidden pages, slow storage, real slow devices. The harness is not kept.
+- Code and tests: none; `docs/rallar-alm-limits.md`.
+- Database writes outside AppInbox: none.
+- Source: the orchestrating session's message of 2026-12-26 with the maintainer's answer.
 
 ### D1385
 
