@@ -1,5 +1,5 @@
 import { isLaterCheckpoint } from './checkpoint-policy.ts';
-import type { TownCheckpoint, TownMatchAuthority } from './match-checkpoints.ts';
+import type { TownCheckpoint, TownMatchAuthority, TownMatchCheckpoints } from './match-checkpoints.ts';
 
 interface RecoveryReports {
     readonly authority: TownMatchAuthority;
@@ -17,6 +17,14 @@ export function isFromParticipant(
         [authority.members, checkpoint.state.members].every((members) =>
             members.some((member) => member.sessionId === senderId)
         );
+}
+
+export function isAcknowledgedByAll(
+    authority: TownMatchAuthority,
+    pending: TownMatchCheckpoints.Pending | undefined
+): boolean {
+    return pending !== undefined &&
+        authority.members.every((member) => pending.acknowledgements.includes(member.sessionId));
 }
 
 /** Whether every present player of the recovery checkpoint has reported it, the host among them. */

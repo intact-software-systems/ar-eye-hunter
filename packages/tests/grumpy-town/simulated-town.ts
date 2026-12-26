@@ -15,6 +15,7 @@ import {
 } from '@shared/api/room-directors/room-director-succession-record.ts';
 
 import { decodeTownMatchFrame, type TownMatchAction } from '../../../apps/grumpy-town/src/match/match-protocol.ts';
+import type { PracticeInput } from '../../../apps/grumpy-town/src/match/practice-rules.ts';
 import { TownMatchSession } from '../../../apps/grumpy-town/src/match/town-match-session.ts';
 import { townGroupPresence } from '../../../apps/grumpy-town/src/online/town-server.ts';
 import {
@@ -172,6 +173,11 @@ export class SimulatedTown {
 
     act(player: string, intent: TownMatchSession.Intent): Promise<void> {
         return this.pageOf(player).match.act(intent);
+    }
+
+    /** The page sends these controls until it is given others. */
+    setControls(player: string, controls: PracticeInput): void {
+        this.pageOf(player).match.setControls(controls);
     }
 
     host(player: string): Promise<void> {

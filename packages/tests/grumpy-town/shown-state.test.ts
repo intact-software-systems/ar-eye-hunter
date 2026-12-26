@@ -135,6 +135,16 @@ describe('a player without an agreement', () => {
         }
     );
 
+    it('goes by the host\'s word that all have agreed, without the acknowledgements of the others', () => {
+        const guest = openWaitingGuest();
+        guest.observeWait(10_000);
+        guest.observeWait(14_500);
+        guest.propose(otherMatch, 'carol-session');
+        expect(guest.commit(otherMatch, 'alice-session').left).toBeDefined();
+        expect(guest.commit(otherMatch, 'carol-session').right).toBe(true);
+        expect(guest.getState().committed).toBe(otherMatch);
+    });
+
     it('keeps the earlier moment it went back to when the next host has it confirmed', () => {
         const guest = openWaitingGuest();
         const earlier: TownCheckpoint = { ...toPlayingAt(2, 9), state: toPlayingAt(2, 1).state };

@@ -8,8 +8,13 @@ import {
     sameRoster,
     validateCheckpointProposal
 } from './checkpoint-policy.ts';
-import { computeRetainedProposals, isFromParticipant, isReportedByEveryone } from './recovery-policy.ts';
-import { isShownStateAhead } from './shown-state-policy.ts';
+import { isShownStateAhead } from './is-shown-state-ahead.ts';
+import {
+    computeRetainedProposals,
+    isAcknowledgedByAll,
+    isFromParticipant,
+    isReportedByEveryone
+} from './recovery-policy.ts';
 import { TownAgreementWait } from './town-agreement-wait.ts';
 
 export interface TownMatchAuthority {
@@ -272,14 +277,14 @@ export class TownMatchCheckpoints {
     }
 
     get acknowledgedByAll(): boolean {
-        const pending = this.pending;
-        return !!pending &&
-            this.authority.members.every((member) => pending.acknowledgements.includes(member.sessionId));
+        return isAcknowledgedByAll(this.authority, this.pending);
     }
 
     private commitAcknowledged(): boolean {
         const pending = this.pending;
-        if (!pending?.commitReceived || !this.acknowledgedByAll) {
+        // A host confirms only what everyone acknowledged. A page that waited in vain takes its word for that: the next
+        // proposal can arrive before the others' acknowledgements, time and again.
+        if (!pending?.commitReceived || !(this.wait.inVain || this.acknowledgedByAll)) {
             return false;
         }
         this.settleOn(pending.checkpoint);

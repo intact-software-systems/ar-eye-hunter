@@ -124,12 +124,14 @@ export class TownMatchRound {
         }
         this.simulation?.stop();
         this.simulation = working ? new TownMatchSimulation(working, this.dependencies.timers.nowMs()) : undefined;
-        this.controls = {
-            x: 0,
-            z: 0,
-            dash: working?.players.find((player) => player.id === session.clientId)
-                ?.consumedDash ?? 0
-        };
+        this.resetControls(working);
+    }
+
+    /** Dashes are counted, so the count goes on from the one in this state. */
+    private resetControls(state: TownMatchState | undefined): void {
+        const localId = this.dependencies.browser.session()?.clientId;
+        const dash = state?.players.find((player) => player.id === localId)?.consumedDash ?? 0;
+        this.controls = { x: 0, z: 0, dash };
     }
 
     interruptTransport(): void {
@@ -212,6 +214,7 @@ export class TownMatchRound {
         if (before && now && now.matchId === before.matchId && now.tick < before.tick) {
             this.generation += 1;
             this.livePoses.clear();
+            this.resetControls(now);
         }
     }
 
