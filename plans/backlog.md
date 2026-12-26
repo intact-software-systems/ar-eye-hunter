@@ -871,6 +871,11 @@ and it has no status list.
   ("Expected WebSocket message was not received"), at `dc7de3ea4`; the same
   recipe failed so on PR #847 at a docs-only head, and it was green in every
   local cluster run since.
+  It failed so again on 2026-12-25 in "API v1 formation-large Postgres" (run
+  51818002262, job 160198159890) at `5f3899871`, a head of #1390 without
+  product code: seven database sessions of the second server were ended, and
+  broadcast two did not reach bob there within 15 s. The job's server logs were
+  not read.
 - On a receipted WS send the first-hop wait gives up at about 8 s while a gap
   renewal runs to 7 s and 10.5 s with its stretch, so the last renewal mostly
   finds the message ended and is served nothing (a run showed request 4 at
