@@ -16330,6 +16330,22 @@ Card G, a dead tab's message, asked on its own after the six:
 - Database writes outside AppInbox: none.
 - Source: the maintainer in person, 2026-12-25, in the session that ran the trial.
 
+### D1380
+
+- Date: 2026-12-26
+- Status: In force
+- Other entries: D1374 (the comparison whose recommendation this sets aside)
+- Question: "Shall I finish the cheaper fix in its own draft PR and park the new design?" Claude recommended it, with the new design to be taken up when
+  rooms of about 30 matter.
+- Options: "Fix now, park design"; "Discuss first".
+- Decision: neither yet. "rooms with sizes 2-200 (or more) matter to Rallar"; "I want us to be fair and evidence based in the comparisons, not take
+  the fast and quick way out."; and "I am looking for alternative algorithms in ALM for reliable transfer, this is a promising one. I still don't know if it is
+  better than the one we already ship."
+- What follows: the recommendation is withdrawn. A search over several ways, with today's as the baseline, is proposed in
+  `plans/active/alm-edge-reliable-rtc.md`; its start is not approved yet.
+- Database writes outside AppInbox: none.
+- Source: the maintainer in person, 2026-12-26, in the session that ran the trial.
+
 ### D1350
 
 - Date: 2026-12-24

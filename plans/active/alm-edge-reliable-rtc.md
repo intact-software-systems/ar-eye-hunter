@@ -9,7 +9,8 @@ did the job alone and the cache added little on one machine without network dela
 room now takes one path to each recipient, the one product change so far. The [counted runs](#counted-results) are done: the two ends
 lost no sent pair, and pass the marks, one of them as the maintainer ruled it. Against Rallar's default carrier, which
 lost nothing either, the [follow-up runs](#follow-up-runs) show a shorter tail and less traffic, on a good network. On a poor one the default is better
-([third check](#2-contract-and-cutover-design)). A [cheaper fix](alm-edge-reliable-rtc-early-handover.md) removes the long tail too. All checks are in; the maintainer's go or stop is next.
+([third check](#2-contract-and-cutover-design)). A [cheaper fix](alm-edge-reliable-rtc-early-handover.md) removes the long tail too. Rooms of 2 to 200 or more have to work, and nothing is measured above 30.
+This design is now one candidate in a [wider search](#the-search-for-the-best-way-proposed), which waits for the maintainer.
 
 **Scope.** RTC room sends with a `receiver` receipt, `volatile` or `local-checkpoint` (D1371). The trial covered `volatile` only. It is a track after ALM
 1.0 and changes none of the exit criteria in [the readiness plan](alm-v1-production-readiness.md).
@@ -565,9 +566,8 @@ resend in today's path.
   "undecided" by the marks set beforehand. It takes 29 added lines in 2 product files. On the good network no pair took longer than 5.4 s, against 8.5 s at 7 pages and 17.5 s at 15 today; the ends alone stay under 3 s.
   On the bad networks it was the best of the three. It lowers no traffic: in a mesh of 30 the ends alone send 71 % fewer ACK frames and 42 % fewer RTC bytes than today, with half the CPU on the busiest page (4 rounds).
 
-**Recommendation after all checks, not ruled yet: ship the cheaper fix, and park this design.** The long tail and the good network's gains no longer carry it.
-What is left for it is the load of rooms of about 30. It is worth taking up again when such rooms matter, and then with the server as a second way and a resend time that follows the round trip.
-Before the fix ships, a hand-over with no resend at all is measured at 15 and 30 pages and on the poor network: at 7 pages it was better still (slowest 2.6 s), at about 1.6 times the server traffic.
+**No recommendation stands.** Claude recommended on 2026-12-26 to ship the cheaper fix and park this design, as rooms of 30 looked like a case for later. The maintainer answered that rooms of 2 to 200
+or more matter, that the comparison has to be fair, and that this design is one candidate among others ([D1380](../../docs/decisions/alm/d962-onwards.md#d1380)). See [The search for the best way](#the-search-for-the-best-way-proposed).
 
 **Second check, done: a link that stays closed does defeat a resend in a real mesh room** ([result](alm-edge-reliable-rtc-closed-link-check.md)).
 
@@ -626,6 +626,65 @@ The rest only after a go. Settle, with the trial's figures and in this order, as
 
 Done when each question is ruled and the change that replaces the relay's receipt state is planned as
 its own slices.
+
+### The search for the best way, proposed
+
+Not started; it waits for the maintainer. The question is no longer whether this design should ship. It is which way of reliable delivery is best for rooms of 2 to 200 or more. What Rallar ships today is
+the baseline to beat, and "today's is good enough" is a possible answer. The runs so far cannot settle it:
+
+- **They stop at 30 pages**, with four rounds there.
+- **The new design ran unfinished**: no server for who is still missing, no new try after a refused resend, a fixed wait before a resend.
+- **The earlier hand-over ran unfinished too**: it hands over to the whole room when one player is missing, and that grows with the room. The server sent on 0.34 copies a message at 7 pages and 3.92 at 30 (today 0.28 and 2.37).
+- **The server's path lost no packets**, which favours whoever uses it.
+- **Other ways were left out.**
+
+**What the planner's own layouts say.** Calculated on 2026-12-26 with the server's planner: at most 5 links a page, no measured round trips, one message, each recipient's confirmation on its own shortest path and none combined.
+At 30 pages the runs measured 86 ACK frames for the ends alone, against 75 calculated.
+
+| Room | Confirmations the sender gets | ACK frames, all links | Farthest page | Passed on by the busiest relay |
+| ---: | ----------------------------: | --------------------: | ------------: | -----------------------------: |
+|   16 |                            15 |                    33 |        4 hops |                              7 |
+|   30 |                            29 |                    75 |        5 hops |                             13 |
+|   50 |                            49 |                   145 |        6 hops |                             23 |
+|  100 |                            99 |                   354 |        6 hops |                             47 |
+|  200 |                           199 |                   845 |        8 hops |                             98 |
+
+So one confirmation from each recipient to the sender costs hundreds of frames a message at 200, in the new design too. That is why ways with fewer confirmations are among the candidates. Today's path was not calculated.
+**Above 256 recipients nothing here works yet**: RTC refuses the audience and the server gives no receipt.
+
+**The candidates.** Each is measured in the form that would ship. All get the same rule for the wait before a resend, following the measured round trip, and the same hand-over to the server for the missing recipients only.
+
+| Way | What it is                                                                     | What speaks for it                             | What speaks against it                                                                  |
+| --- | ------------------------------------------------------------------------------ | ---------------------------------------------- | --------------------------------------------------------------------------------------- |
+| T   | Today, unchanged                                                               | Shipped; missed nothing in any counted run     | Repairs take about 8 s; most ACK frames                                                 |
+| H   | Today, with the earlier hand-over                                              | Small; about 4 s                               | Leans on the server                                                                     |
+| P   | Today, with a resend that a finished relay passes on (option A of D1215)       | Repairs the main cause itself                  | Relays keep their records; small test only                                              |
+| E   | The two ends own delivery: this plan                                           | Fast on a good network, simpler relays         | Each recipient still confirms to the sender                                             |
+| N   | The receiver asks for what it misses, and states what it has only now and then | Few confirmations, so it may suit 100 and more | The sender learns later that all have it; a lost last message needs a signal of its own |
+| G   | Neighbours compare what they have now and then and fill each other's gaps      | Repair is local, however large the room        | Steady background traffic; the relay cache, a near relative, was not shown to pay       |
+
+N and G are ideas and have not been built or measured. A channel with `order: 'edge'` already asks for gaps, which N could build on. Extra repair data sent beforehand is left out: the losses seen came from players
+who moved, links that closed and full queues, not from single packets, which the channel repairs itself.
+
+**Rooms:** 2, 7, 15, 30, 50, 100 and 200. **Networks:** good, mobile-like and poor, with the server's path impaired as well. **Load:** one sender, and all pages sending. Joins, leaves and a closed link in each.
+
+**In steps, and each can stop the search:**
+
+1. **A test bench for large rooms.** One machine holds 30 browser pages at most, so the real send, relay and receive code runs in one process over simulated links. It gives deliveries, frames, bytes and times, and no browser CPU.
+   It is first checked against the browser runs at 7, 15 and 30. If it does not reproduce them, it is not used.
+2. **Today at 50, 100 and 200.** This shows whether today's way has a problem there at all, and which.
+3. **All candidates on the bench**, on trial branches. The weak ones go out, by the marks.
+4. **The best two and today in browser rooms** up to 30. A hosted run with 50 browsers is a later check that needs its own approval.
+
+**Marks, to be agreed before step 2.** A way beats today only when all of this holds:
+
+1. It misses no pair, gives no application a message twice and tells no wrong outcome, on every network and size where today manages that.
+2. Its 99th percentile and slowest delivery are better than today's, beyond the range that chance explains, on the good and the mobile-like network, and no worse on the poor one.
+3. Its busiest page (frames, bytes, and CPU where measured) and the server's traffic are no worse than today's.
+4. It is chosen over the whole range. If different ways win at different sizes, that is reported as it is, with the cost of keeping two.
+5. "Undecided" stays a possible answer, and so does "none is good enough at 200".
+
+Rounds are set from the spread of a pilot. An agent that does not know which way is which judges the figures.
 
 ## After that
 

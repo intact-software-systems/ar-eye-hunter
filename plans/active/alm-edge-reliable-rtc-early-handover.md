@@ -25,6 +25,8 @@ since shipping the change is not approved.
    uses half the CPU, and its median delivery takes 0.14 s in place of 0.35 s. The smaller change gives none of that. These are four rounds.
 6. **No arm lost a pair on the good network** or handed an application a message twice, in any counted round.
 
+**The recommendation below is withdrawn** ([D1380](../../docs/decisions/alm/d962-onwards.md#d1380)): rooms of 2 to 200 matter, and nothing here was measured above 30.
+
 **Recommendation: the smaller change now, the new design later.** This is a judgement and not what the marks say. The long tail alone is no
 longer a reason for the larger plan. What is left for it is load in large rooms, plain `rtc`, no message data through the server, and a simpler
 relay. Before a go it needs a way past a slow RTC path, which the plan's fallback for the missing recipients could be.
